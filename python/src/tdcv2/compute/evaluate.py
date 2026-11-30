@@ -80,6 +80,22 @@ def evaluate(compute_element, fields: Callable[[str], str | None]) -> str:
     return to_output(_slot(_children_of(compute_element), Scope(fields)))
 
 
+def evaluate_row(
+    column: str, compute_element, row: int, fields: Callable[[str], str | None]
+) -> str:
+    """One row of a ``<compute>`` column, with a failure that says where it happened.
+
+    ``check`` cannot see a run-time failure coming — ``<at>`` past the end of a list depends on
+    what the row drew — so the message is all the reader gets, and ``<at>: index 1 is out of
+    range`` alone left a config with ten ``<compute>`` columns to be searched by hand. Every
+    engine evaluates a row through here, so all of them name the column and the row the same way.
+    """
+    try:
+        return evaluate(compute_element, fields)
+    except ComputeError as error:
+        raise ComputeError(f'compute ("{column}") on row {row + 1}: {error}') from error
+
+
 def evaluate_predicate(valid_element, fields: Callable[[str], str | None]) -> bool:
     """A ``<valid>`` element's single predicate, for a pack generator's reject-and-retry."""
     children = _children_of(valid_element)

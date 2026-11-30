@@ -975,6 +975,21 @@
         ]
       }
     },
+    "branch-derived/a-date-offset-in-a-mix-case-prints-in-its-own-local": {
+      "engine2": {
+        "refused": "a date measured from another column (\"C\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+      },
+      "engine3": {
+        "lines": [
+          "2026-03-12 -",
+          "2026-10-01 Freitag 2 Oktober",
+          "2026-05-16 Sonntag 17 Mai",
+          "2026-06-22 -",
+          "2026-09-25 Samstag 26 September",
+          "2026-04-19 -"
+        ]
+      }
+    },
     "comparisons/strict-equality-matches-the-number-written-beside-it": {
       "engine2": {
         "lines": ["0: is0 not1", "1: is1", "2: not1", "3: not1"]
@@ -1489,6 +1504,43 @@
           "2026-03-15 + = ",
           "2026-03-17 + = ",
           "2026-03-09 + = "
+        ]
+      }
+    },
+    "date-offset/measured-from-a-walked-axis-keeps-the-time-its-text-drops": {
+      "engine2": {
+        "refused": "a date measured from another column (\"Same\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+      },
+      "engine3": {
+        "lines": [
+          "2024-01-01 | 2024-01-01T13:07:09 | 2024-01-01 18:07 | 2024-01-03 13:07",
+          "2024-01-02 | 2024-01-02T20:07:09 | 2024-01-03 01:07 | 2024-01-04 20:07",
+          "2024-01-04 | 2024-01-04T03:07:09 | 2024-01-04 08:07 | 2024-01-06 03:07",
+          "2024-01-05 | 2024-01-05T10:07:09 | 2024-01-05 15:07 | 2024-01-07 10:07"
+        ]
+      }
+    },
+    "date-offset/an-open-walk-printed-without-time-keeps-it-too": {
+      "engine2": {
+        "refused": "a date measured from another column (\"Closed\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+      },
+      "engine3": {
+        "lines": [
+          "2024-03-01 2024-03-01 10:00",
+          "2024-03-01 2024-03-01 16:00",
+          "2024-03-01 2024-03-01 22:00"
+        ]
+      }
+    },
+    "date-offset/an-offset-prints-in-its-own-local": {
+      "engine2": {
+        "refused": "a date measured from another column (\"Arrives\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+      },
+      "engine3": {
+        "lines": [
+          "среда 24 января 2024 | четверг 25 января 2024 | Samstag 27 Januar | Monday 22 January",
+          "понедельник 21 октября 2024 | вторник 22 октября 2024 | Donnerstag 24 Oktober | Saturday 19 October",
+          "среда 8 мая 2024 | четверг 9 мая 2024 | Samstag 11 Mai | Monday 6 May"
         ]
       }
     },

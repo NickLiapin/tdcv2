@@ -19,6 +19,7 @@ export {
   daysInMonth,
   fromEpochDay,
   fromEpochMillis,
+  inPrintableYears,
   isLeapYear,
   startOfDay,
   subtractUtcYears,

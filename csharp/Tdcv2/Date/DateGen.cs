@@ -294,10 +294,11 @@ public static class DateGen
         private readonly long _perCycle;
         private readonly string _format;
         private readonly string? _locale;
+        private readonly IReadOnlyDictionary<string, string> _attrs;
 
         internal Axis(
             long? size, PlainDateTime start, DateStep.Spec step, IReadOnlyList<long> offsets,
-            long perCycle, string format, string? locale)
+            long perCycle, string format, string? locale, IReadOnlyDictionary<string, string> attrs)
         {
             Size = size;
             _start = start;
@@ -306,6 +307,7 @@ public static class DateGen
             _perCycle = perCycle;
             _format = format;
             _locale = locale;
+            _attrs = attrs;
         }
 
         /// <summary>How many positions the axis holds, or null when it is open.</summary>
@@ -318,7 +320,28 @@ public static class DateGen
         /// The k-th value BEFORE <c>format=</c> turns it into one locale's spelling of it —
         /// what a column measuring from this one has to read.
         /// </summary>
+        /// <remarks>
+        /// Only an OPEN axis can leave the years 1 to 9999 — a closed one wraps at its end — and it
+        /// walks for as many rows as the run asks for, so the edge of the calendar is a property
+        /// of the count, and the refusal names the walk rather than a row.
+        /// </remarks>
         public PlainDateTime ValueAt(long k)
+        {
+            PlainDateTime value = Stepped(k);
+            if (Calendar.InPrintableYears(value))
+            {
+                return value;
+            }
+
+            string from = (_attrs.GetValueOrDefault("from") ?? string.Empty).Trim();
+            string step = (_attrs.GetValueOrDefault("step") ?? string.Empty).Trim();
+            throw new InvalidOperationException(
+                $"date walk from=\"{from}\" step=\"{(step.Length == 0 ? "1d" : step)}\" runs out "
+                + "of the years 1 to 9999 before the last row, and a date prints with a four-digit "
+                + "year. Give the walk a to= inside the calendar, or a smaller step=.");
+        }
+
+        private PlainDateTime Stepped(long k)
         {
             if (_offsets.Count == 0)
             {
@@ -348,7 +371,8 @@ public static class DateGen
         if (plan.Fixed is PlainDateTime only)
         {
             return new Axis(
-                1, only, DateStep.DefaultStep, Array.Empty<long>(), 1, plan.Format, plan.Locale);
+                1, only, DateStep.DefaultStep, Array.Empty<long>(), 1, plan.Format, plan.Locale,
+                attrs);
         }
 
         // `weekdays=` keeps only some of the candidates, so the k-th KEPT one is wanted rather than
@@ -397,7 +421,8 @@ public static class DateGen
             }
         }
 
-        return new Axis(size, plan.Start, step, offsets, perCycle, plan.Format, plan.Locale);
+        return new Axis(
+            size, plan.Start, step, offsets, perCycle, plan.Format, plan.Locale, attrs);
     }
 
     private static PlainDateTime Pick(Plan plan, Sfc32 prng)

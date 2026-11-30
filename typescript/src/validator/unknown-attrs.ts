@@ -605,6 +605,34 @@ function reportIgnored(
 }
 
 /**
+ * Why `repeat=` cannot sit on a generator that publishes one value per row.
+ *
+ * Kept apart from the formatting-layer note the other wrappers get: that one ends by pointing
+ * at `${{Total|mask:x}}`, which answers `mask=` and is no answer to someone asking for a list.
+ */
+function repeatNote(type: string, value: string | undefined, measuresFrom: boolean): string {
+  if (type === 'pool') {
+    const pool = (value ?? '').trim() || 'Products';
+    return (
+      `a type="pool" reference draws one member of "${pool}" per row — a whole record — so ` +
+      'there is no list for repeat= to build. A list in one cell is repeat= on a generator ' +
+      'that draws values, such as type="text" or type="regex"; to print every member of the ' +
+      `pool, iterate it with <line each="${pool}">.`
+    );
+  }
+  if (measuresFrom) {
+    return (
+      'a date measured from another column with of= has one date per row, measured from that ' +
+      "row's source, so there is no list for repeat= to build."
+    );
+  }
+  return (
+    `a type="${type}" generator publishes one value per row, computed from columns that ` +
+    'already exist, so there is no list for repeat= to build.'
+  );
+}
+
+/**
  * A `type="template"` generator is not put through the union: it accepts
  * whatever parameters its pack declares, and `pack-params.ts` judges those
  * with the registry in hand. Guessing without it is how false errors get
@@ -700,9 +728,11 @@ export function checkGenAttrs(attrs: readonly AttrContext[], diagnostics: Diagno
       reportIgnored(
         attr,
         name,
-        'a date measured from another column with of= is built in declaration order, ' +
-          'before the formatting layer runs — the same place a running total is built. ' +
-          'Apply it where the value is printed instead: ${{Later|mask:x}}, ${{Later|upper}}.',
+        name === 'repeat'
+          ? repeatNote(type, value, true)
+          : 'a date measured from another column with of= is built in declaration order, ' +
+              'before the formatting layer runs — the same place a running total is built. ' +
+              'Apply it where the value is printed instead: ${{Later|mask:x}}, ${{Later|upper}}.',
         [...GEN_ATTRIBUTES],
         diagnostics,
       );
@@ -721,9 +751,11 @@ export function checkGenAttrs(attrs: readonly AttrContext[], diagnostics: Diagno
       reportIgnored(
         attr,
         name,
-        `a type="${type}" generator publishes ${held} as it stands — the formatting ` +
-          'layer does not run for it. Apply it where the value is printed instead: ' +
-          '${{Total|mask:x}}, ${{Total|upper}}.',
+        name === 'repeat'
+          ? repeatNote(type, value, false)
+          : `a type="${type}" generator publishes ${held} as it stands — the formatting ` +
+              'layer does not run for it. Apply it where the value is printed instead: ' +
+              '${{Total|mask:x}}, ${{Total|upper}}.',
         [...GEN_ATTRIBUTES],
         diagnostics,
       );

@@ -15,6 +15,40 @@ page — is tracked in that implementation's own changelog:
 
 ## [Unreleased]
 
+### Fixed
+
+- **A date measured from a walked axis keeps the time the axis stepped to.** Before, in the
+  Rust, Java and C# packages, `of=` read a walked source (`order="sequential"`) by its printed
+  text, so a source stepping by hours with `format="YYYY-MM-DD"` put every date measured from
+  it at midnight. The npm and Python packages measured from the date the axis produced, which
+  is what the date page describes. Now all five do.
+- **`local=` on a date with `of=` chooses the language it prints in.** Before, it was accepted
+  and ignored in all five, and the offset printed in the language of the `<env>`. Now it
+  works as on any other date; without it the offset still prints in the `<env>` language.
+- **A date that leaves the years 1 to 9999 stops the run with an error.** Before, an offset
+  past either edge printed `0000-12-02`, `00-1-11-29` or `10002-06-10`, the Python package
+  landed a day away from the others below year 1, and the C# package stopped with a .NET
+  message that named no column. An endless walk past 9999 printed `10000-01-01`. Now an offset
+  that lands outside the years 1 to 9999 is refused with its column and row, and an endless
+  walk that would pass them is refused with its `from=` and `step=`. A bound written in year
+  0, such as `from="0000-01-01"`, is `TDC151` in all five: before, the Rust and Java packages
+  printed `0000-…` dates from it and the C# package stopped on a .NET message even under
+  `check`. The start of a walk with no end (`from=` with `order="sequential"` and no `to=`)
+  is checked the same way: before, `check` passed `from="2026-13-01"` in the Python, Rust and
+  Java packages, and the run then stopped with no code or position.
+- **A run-time error inside `<compute>` names the column and the row:**
+  `compute ("Total") on row 2: <at>: index 1 is out of range and no default is set`. Before,
+  the line gave only the second half, and a config with several `<compute>` columns had to be
+  searched by hand. `check` cannot catch these, because they depend on what the row drew.
+- **`repeat=` on a pool reference, a running total, a `stat`, a formula or a date offset
+  explains itself.** Before, `TDC015` gave the note written for `mask=` and `case=`, which
+  pointed at `${{Total|mask:x}}`. Now it says that the generator publishes one value per row,
+  so there is no list to build, and for a pool where a list in one cell comes from instead.
+- **`mask=`, `case=`, `missing=`, `repeat=` and `anomaly=` on a `formula` are refused in all
+  five (`TDC015`).** Before, the npm and Python packages refused them, and the Rust, Java and
+  C# packages called the config valid and then ignored them, so `mask="x"` printed the whole
+  number. Apply the formatting where the value is printed instead: `${{F|mask:x}}`.
+
 ## [0.5.0] — 2026-11-25
 
 ### Changed

@@ -24,6 +24,18 @@ public final class Calendar {
     };
   }
 
+  /**
+   * True when {@code value} falls in the years 1 to 9999 — the years a date can be printed with.
+   *
+   * <p>Every format prints a four-digit year, and a calendar that starts at year 1 has no agreed
+   * day before it, so outside this band the five implementations printed {@code 0000}, {@code
+   * 00-1} and {@code 10002}, disagreed by a day, or stopped on a platform error. A date that
+   * arithmetic carries past either edge is refused instead, by whoever moved it there.
+   */
+  public static boolean inPrintableYears(PlainDateTime value) {
+    return value.year() >= 1 && value.year() <= 9999;
+  }
+
   public static long toEpochMillis(PlainDateTime v) {
     return LocalDateTime.of(
             v.year(), v.month(), v.day(), v.hour(), v.minute(), v.second(), v.millisecond() * 1_000_000)

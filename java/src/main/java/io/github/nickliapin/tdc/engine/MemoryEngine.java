@@ -948,7 +948,8 @@ public final class MemoryEngine {
                   prng,
                   config.locale(),
                   wantsInstant.contains(spec.name()),
-                  columns);
+                  columns,
+                  row -> row >= mask.length || mask[row]);
           // `parent=` blanks the rows its parent did not pick — AFTER the build, so a ranged
           // offset still draws on every row and the picked rows keep their dates.
           String[] kept = built.values();
@@ -1176,8 +1177,10 @@ public final class MemoryEngine {
         for (int i = 0; i < count; i++) {
           final int row = i;
           values[i] =
-              Compute.evaluate(
+              Compute.evaluateRow(
+                  spec.name(),
                   (TDCParser.OpenCloseElementContext) spec.compute(),
+                  row,
                   name -> {
                     String[] column = columns.get(name);
                     return column == null ? null : column[row];
@@ -3125,19 +3128,24 @@ public final class MemoryEngine {
       return out;
     }
 
-    return finishKeyed(
+    // The sink goes in here too. A walked date — order="sequential" — is never built a row at a
+    // time, so every top-level one lands on this path; handed null, it kept no instant, the
+    // offset measuring from it found none and read its TEXT instead, and a format= that printed
+    // only the day put every offset at midnight. The reference passes its sink on this path.
+    List<String> whole =
         generate(
-            gen, count, prng, packs, config, nowMillis, baseDir, rowLinks, null, siblings,
+            gen, count, prng, packs, config, nowMillis, baseDir, rowLinks, instants, siblings,
             // INHERITED, not false: this is the whole-column path, but a pack body built for
             // one row runs its own sequences through it, and those are still one row of the run.
             // Flattened to false, a nested pack body lost the row from its seed — the domain
             // half of every generated e-mail moved.
-            stream::rowAt, stream.id(), stream.oneRow()),
-        gen,
-        prng,
-        anomalyFlags,
-        stream,
-        siblings == null ? null : new Neighbours(siblings, null));
+            stream::rowAt, stream.id(), stream.oneRow());
+    Neighbours neighbours = siblings == null ? null : new Neighbours(siblings, null);
+    // A date is not one of the inline types, so its modifiers are the in-order ones — and the
+    // instant behind any cell `missing=` blanks is cleared with it.
+    return instants != null && !PerRow.INLINE_ANOMALY_TYPES.contains(gen.type())
+        ? finish(whole, gen.attrs(), prng, anomalyFlags, instants, neighbours)
+        : finishKeyed(whole, gen, prng, anomalyFlags, stream, neighbours);
   }
 
   /**
@@ -4031,8 +4039,10 @@ public final class MemoryEngine {
   }
 
   private static String computeRow(Config.SequenceSpec spec, Map<String, String[]> local, int row) {
-    return Compute.evaluate(
+    return Compute.evaluateRow(
+        spec.name(),
         (TDCParser.OpenCloseElementContext) spec.compute(),
+        row,
         name -> {
           String[] column = local.get(name);
           return column == null ? null : column[row];

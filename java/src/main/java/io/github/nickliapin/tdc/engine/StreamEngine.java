@@ -469,9 +469,11 @@ public final class StreamEngine {
         columns.put(
             spec.name(),
             row ->
-                io.github.nickliapin.tdc.compute.Compute.evaluate(
+                io.github.nickliapin.tdc.compute.Compute.evaluateRow(
+                    computed.name(),
                     (io.github.nickliapin.tdc.parser.generated.TDCParser.OpenCloseElementContext)
                         computed.compute(),
+                    row,
                     name -> valueAt(name, row)));
         continue;
       }

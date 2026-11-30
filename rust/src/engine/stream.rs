@@ -364,7 +364,11 @@ enum Column {
         /// has no spike to label, and `missing_when=` narrows which cells those are.
         missing: Option<imperfections::Missing>,
     },
-    Compute(Box<Element>),
+    /// `<compute>`, named so that a row it cannot compute says which column it was.
+    Compute {
+        name: String,
+        tree: Box<Element>,
+    },
     /// `<gen type="formula">` — arithmetic over this row's other columns.
     ///
     /// Lazy like `Compute`, and for the same reason: it reads siblings and draws nothing,
@@ -895,7 +899,13 @@ impl<'a> StreamEngine<'a> {
                 Source::Compute(tree) => {
                     // Derived from other columns and nothing else, so it
                     // resolves per row for free.
-                    self.put(&spec.name, Column::Compute(tree.clone()));
+                    self.put(
+                        &spec.name,
+                        Column::Compute {
+                            name: spec.name.clone(),
+                            tree: tree.clone(),
+                        },
+                    );
                 }
                 Source::Mix(mix) => {
                     // "#switch" is what the reference keys a top-level mix by —
@@ -2860,10 +2870,12 @@ impl StreamEngine<'_> {
                 // An OPEN axis has no size and never wraps: row r is simply the
                 // r-th step.
                 let value = match axis.size {
-                    None => axis.at(i64::from(r)),
-                    Some(size) => {
-                        axis.at(memory::sequential_index(size as usize, r as usize, *cycle)? as i64)
-                    }
+                    None => axis.at(i64::from(r))?,
+                    Some(size) => axis.at(memory::sequential_index(
+                        size as usize,
+                        r as usize,
+                        *cycle,
+                    )? as i64)?,
                 };
                 self.modify(modifier, row, Some(value), 0)
             }
@@ -3212,9 +3224,9 @@ impl StreamEngine<'_> {
                 None => self.value_of(base, row),
             },
 
-            Column::Compute(tree) => {
+            Column::Compute { name, tree } => {
                 let fields = StreamFields { engine: self, row };
-                compute::evaluate(tree, &fields)
+                compute::evaluate_row(name, tree, row.max(0) as usize, &fields)
                     .map(Some)
                     .map_err(|e| EngineError::Invalid(e.message))
             }
@@ -3835,7 +3847,7 @@ impl BodyLookup<'_, '_> {
     fn value(&self, name: &str) -> Option<String> {
         let column = self.columns.get(name)?;
         match column {
-            Column::Compute(tree) => {
+            Column::Compute { tree, .. } => {
                 let fields = BodyFields { body: self };
                 compute::evaluate(tree, &fields).ok()
             }

@@ -1064,7 +1064,8 @@ public static class MemoryEngine
                         prng,
                         ctx.Locale,
                         wantsInstant.Contains(spec.Name),
-                        columns);
+                        columns,
+                        mask);
                     // `parent=` blanks the rows its parent did not pick — AFTER the build, so a
                     // ranged offset still draws on every row and the picked rows keep their dates.
                     for (int row = 0; row < count && row < mask.Length; row++)
@@ -1781,7 +1782,9 @@ public static class MemoryEngine
 
     private static string ComputeRow(
         SequenceSpec spec, IReadOnlyDictionary<string, string[]> columns, int row) =>
-        Tdcv2.Compute.Compute.Evaluate(
+        Tdcv2.Compute.Compute.EvaluateRow(
+            spec.Name,
+            row,
             (TDCParser.OpenCloseElementContext)spec.Compute!,
             Tdcv2.Compute.Compute.FieldsOf(
                 name => columns.TryGetValue(name, out string[]? column) ? column[row] : null));
@@ -4177,9 +4180,14 @@ public static class MemoryEngine
                     ColumnStreamId = stream.Id,
                     ColumnRow = count == 1 ? stream.RowAt(0) : null,
                 },
-                null,
+                // The sink goes down this path too. A WALKED date is never built row by row — it
+                // reads the position, not the randomness — so a keyed build of one lands here, and
+                // with no sink its instants were never kept: the offset fell back to reading the
+                // printed text, and a source with format="YYYY-MM-DD" put every offset at
+                // midnight.
+                instants,
                 stream.RowAt),
-            gen, prng, anomalyFlags, stream, ctx);
+            gen, prng, anomalyFlags, stream, ctx, instants);
     }
 
     /// <summary>
@@ -4193,10 +4201,11 @@ public static class MemoryEngine
         Sfc32 prng,
         bool[]? anomalyFlags,
         PerRow.Stream stream,
-        Ctx? cols = null) =>
+        Ctx? cols = null,
+        List<long?>? instants = null) =>
         PerRow.InlineAnomalyTypes.Contains(gen.Type)
             ? FinishWith(values, gen.Attrs, prng, anomalyFlags, stream, cols)
-            : Finish(values, gen.Attrs, prng, anomalyFlags, null, cols);
+            : Finish(values, gen.Attrs, prng, anomalyFlags, instants, cols);
 
     /// <summary>
     /// <see cref="Finish"/>, with the anomaly and missing draws taken from a stream rather than

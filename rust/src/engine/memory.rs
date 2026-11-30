@@ -455,6 +455,9 @@ fn date_offset_column(
     let Some(source) = columns.get(&of).cloned() else {
         return Ok(()); // unknown column — the validator reports it
     };
+    // `parent=` blanks the rows its parent did not pick — AFTER the build, so a ranged
+    // offset still draws on every row and the picked rows keep their dates.
+    let kept_row = |row: usize| mask.get(row).copied().unwrap_or(true);
     let (values, own) = date_offset::build(
         &spec.name,
         &gen.attrs,
@@ -465,10 +468,8 @@ fn date_offset_column(
         locale,
         wants_instant.contains(&spec.name),
         columns,
+        &kept_row,
     )?;
-    // `parent=` blanks the rows its parent did not pick — AFTER the build, so a ranged
-    // offset still draws on every row and the picked rows keep their dates.
-    let kept_row = |row: usize| mask.get(row).copied().unwrap_or(true);
     let values: Vec<Option<String>> = values
         .into_iter()
         .enumerate()
@@ -1423,7 +1424,7 @@ fn build_columns_with(
                 // decides what it can see.
                 let mut derived = Vec::with_capacity(count);
                 for row in 0..count {
-                    derived.push(Some(compute_row(tree, &columns, row)?));
+                    derived.push(Some(compute_row(&spec.name, tree, &columns, row)?));
                 }
                 columns.insert(spec.name.clone(), derived);
             }
@@ -2541,11 +2542,15 @@ fn format_values(
 
 /// One column's worth of values, drawn from the shared stream.
 /// `finish`, with the anomaly and missing draws taken from a stream rather than in order.
+///
+/// A cell `missing=` blanks loses its instant here too, as it does in [`finish_into`].
+#[allow(clippy::too_many_arguments)]
 fn finish_with(
     mut values: Vec<String>,
     attrs: &BTreeMap<String, String>,
     prng: &mut Sfc32,
     mut anomaly_flags: Option<&mut [bool]>,
+    mut instants: Option<&mut Vec<Option<i64>>>,
     stream: Option<&per_row::Stream>,
     cols: ColumnsView<'_>,
 ) -> EngineResult<Vec<String>> {
@@ -2578,6 +2583,10 @@ fn finish_with(
                     }
                     if per_row::purpose_draw(s, "#miss", s.row_at(i)) < missing.probability {
                         *value = missing.token.clone();
+                        if let Some(slot) = instants.as_deref_mut().and_then(|sink| sink.get_mut(i))
+                        {
+                            *slot = None;
+                        }
                         // A blanked cell has no spike left to label. `anomaly_flag` is the
                         // ground truth an outlier detector is scored against, and the
                         // anomalies page promises the flag and the spike "can never
@@ -2602,6 +2611,13 @@ fn finish_with(
                     for i in 0..values.len().min(flags.len()) {
                         if values[i] != before[i] {
                             flags[i] = false;
+                        }
+                    }
+                }
+                if let Some(sink) = instants {
+                    for i in 0..values.len().min(sink.len()) {
+                        if values[i] != before[i] {
+                            sink[i] = None;
                         }
                     }
                 }
@@ -2903,7 +2919,7 @@ pub(super) fn column_values_into(
     };
     if let Some((values, percents)) = listed {
         let laid = per_row::exact_text_layout(&values, &percents, count, stream, layouts);
-        return finish_keyed(laid, gen, prng, anomaly_flags, Some(stream), cols);
+        return finish_keyed(laid, gen, prng, anomaly_flags, None, Some(stream), cols);
     }
 
     // `sample="exact"` on a quantile read is a PLAN, like the layout above: every row
@@ -2933,7 +2949,7 @@ pub(super) fn column_values_into(
                 )
             })
             .collect();
-        return finish_keyed(swept, gen, prng, anomaly_flags, Some(stream), cols);
+        return finish_keyed(swept, gen, prng, anomaly_flags, None, Some(stream), cols);
     }
 
     // Two types the streaming engine builds INLINE: the value follows the position, and only
@@ -2941,11 +2957,11 @@ pub(super) fn column_values_into(
     match gen.gen_type.as_str() {
         "timeseries" => {
             let built = timeseries_keyed(&gen.attrs, count, stream)?;
-            return finish_keyed(built, gen, prng, anomaly_flags, Some(stream), cols);
+            return finish_keyed(built, gen, prng, anomaly_flags, None, Some(stream), cols);
         }
         "pattern" => {
             let built = pattern_keyed(&gen.attrs, count, env, stream)?;
-            return finish_keyed(built, gen, prng, anomaly_flags, Some(stream), cols);
+            return finish_keyed(built, gen, prng, anomaly_flags, None, Some(stream), cols);
         }
         _ => {}
     }
@@ -3010,12 +3026,16 @@ pub(super) fn column_values_into(
         rows: &here,
         siblings: env,
     };
+    // The instants go along too. A WALKED date is built here — `order="sequential"` is a
+    // whole-column plan, never a per-row draw — and with no sink this far down, a column
+    // measuring from it fell back to reading its TEXT: a walk printed as `YYYY-MM-DD` put
+    // every offset at midnight, and nothing said so.
     let drawn = generate_in_column(
         gen,
         count,
         prng,
         env,
-        None,
+        instants.as_deref_mut(),
         Some(&scope),
         // The row goes with the build only when the build IS one row of the run — which the
         // count alone does not say. A pack that needs the WHOLE column, in a run of count="1",
@@ -3034,7 +3054,15 @@ pub(super) fn column_values_into(
             },
         )),
     )?;
-    finish_keyed(drawn, gen, prng, anomaly_flags, Some(stream), cols)
+    finish_keyed(
+        drawn,
+        gen,
+        prng,
+        anomaly_flags,
+        instants,
+        Some(stream),
+        cols,
+    )
 }
 
 /// `anomaly=`, `missing=` and the formatting layer for ONE element of a repeating LISTED
@@ -3169,12 +3197,21 @@ fn finish_keyed(
     gen: &Gen,
     prng: &mut Sfc32,
     anomaly_flags: Option<&mut [bool]>,
+    instants: Option<&mut Vec<Option<i64>>>,
     stream: Option<&per_row::Stream>,
     cols: ColumnsView<'_>,
 ) -> EngineResult<Vec<String>> {
     match stream.filter(|_| per_row::is_inline_anomaly(&gen.gen_type)) {
-        Some(s) => finish_with(values, &gen.attrs, prng, anomaly_flags, Some(s), cols),
-        None => finish(values, &gen.attrs, prng, anomaly_flags, cols),
+        Some(s) => finish_with(
+            values,
+            &gen.attrs,
+            prng,
+            anomaly_flags,
+            instants,
+            Some(s),
+            cols,
+        ),
+        None => finish_into(values, &gen.attrs, prng, anomaly_flags, instants, cols),
     }
 }
 
@@ -3343,10 +3380,10 @@ pub(super) fn generate_in_column(
             // sink stayed empty and the offset read every row as "this row has no date".
             if let Some(sink) = instants {
                 for i in 0..count {
-                    sink.push(Some(to_epoch_millis(axis.value_at(step_at(i)?))));
+                    sink.push(Some(to_epoch_millis(axis.value_at(step_at(i)?)?)));
                 }
             }
-            (0..count).map(|i| Ok(axis.at(step_at(i)?))).collect()
+            (0..count).map(|i| axis.at(step_at(i)?)).collect()
         }
         "date" => date::gen::generate_into(
             &gen.attrs,
@@ -4448,14 +4485,15 @@ fn condition_at(
     evaluate::as_condition(source, &scope)
 }
 
-/// One row of a `<compute>` sequence, against the columns already built.
+/// One row of the `<compute>` sequence `column`, against the columns already built.
 fn compute_row(
+    column: &str,
     tree: &Element,
     columns: &BTreeMap<String, Vec<Option<String>>>,
     row: usize,
 ) -> EngineResult<String> {
     let fields = ColumnFields { columns, row };
-    compute::evaluate(tree, &fields).map_err(|e| EngineError::Invalid(e.message))
+    compute::evaluate_row(column, tree, row, &fields).map_err(|e| EngineError::Invalid(e.message))
 }
 
 /// The columns of one row, as the compute layer sees them.
@@ -4594,7 +4632,7 @@ fn materialize_local(
     if let Source::Compute(tree) = &spec.source {
         let mut values = Vec::with_capacity(count);
         for row in 0..count {
-            values.push(Some(compute_row(tree, local, row)?));
+            values.push(Some(compute_row(&spec.name, tree, local, row)?));
         }
         return Ok(vec![(spec.name.clone(), values)]);
     }
@@ -4746,7 +4784,7 @@ fn enforce_valid(
             // recompute read row 0 of every column it named.
             for spec in &pack.sequences {
                 if let Source::Compute(tree) = &spec.source {
-                    let value = compute_row(tree, local, row)?;
+                    let value = compute_row(&spec.name, tree, local, row)?;
                     if let Some(column) = local.get_mut(&spec.name) {
                         column[row] = Some(value);
                     }

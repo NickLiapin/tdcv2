@@ -651,6 +651,17 @@ length.
 `<current_index/>` is what pairs the two lists: element *k* of the quantities multiplies
 element *k* of the prices.
 
+> [!NOTE]
+> **The two lists must be the same length**
+>
+> The pairing holds only while both lists are equally long, which the same fixed `repeat="3"`
+> on both guarantees. With `repeat="1..4"` each column draws its own length. On a row where the
+> prices run out first, `<at>` stops the run with an error that names the column and the row.
+> `check` cannot see this coming, because whether a list is long enough depends on what the row
+> drew. On a row where the quantities are the shorter list, the extra prices are never read and
+> the total leaves them out. `default="0"` on the `<at>` ([below](#a-fallback-for-out-of-range-access))
+> removes the error, not the mismatch.
+
 ### Counting and indexing
 
 ```xml

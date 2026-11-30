@@ -189,6 +189,10 @@ algo que usted calcule y escriba:
 Suba `count` a un millón y el eje recorre un millón de días. Nada se expande en una lista,
 así que el rango no cuesta memoria por largo que sea.
 
+El único límite es el calendario. Una fecha se imprime con un año de cuatro cifras, así que un
+eje que pasaría del año 9999 antes de la última fila detiene la ejecución con un error en vez
+de imprimir un año de cinco cifras. Dele un `to` dentro del calendario, o un `step` menor.
+
 ### `step` — cuánto avanza cada fila
 
 Por omisión, un día. `step` toma un número y una unidad, y las unidades se suman:
@@ -483,6 +487,10 @@ Meses y años avanzan por el calendario y no por un número fijo de días, así 
 `2026-01-31` más un mes es `2026-02-28` — el mismo ajuste que hace
 [`step`](#un-paso-de-calendario-conserva-el-día-del-mes).
 
+Una fecha se imprime con un año de cuatro cifras, así que un desplazamiento tiene que caer en
+los años 1 a 9999. Uno que cae fuera detiene la ejecución con un error que nombra la columna
+del desplazamiento y la fila. Acorte `plus`, o aleje la fuente del borde del calendario.
+
 ### Una distancia leída de otra columna
 
 El fin de una cita es su inicio más **su propia** duración, y la duración es de cada fila: un
@@ -545,6 +553,13 @@ El único caso en que no hay nada que leer es una fecha que TDC no generó — u
 columna cargada con [`file`](./file.mdx), por ejemplo. Allí solo existe el texto,
 así que debe estar en forma ISO (`YYYY-MM-DD`), que significa lo mismo en
 cualquier locale. Lo demás se rechaza en vez de adivinarse.
+
+Lo mismo vale para una fuente recorrida. Un eje que avanza por horas e imprime solo la
+fecha sigue pasando la hora de cada fila a las fechas que se miden desde él.
+
+El `format` y el `local` propios del desplazamiento deciden cómo se imprime **él**, sea cual
+sea el de la fuente. Una fuente impresa en ruso puede tener un desplazamiento impreso en
+alemán, y un desplazamiento sin `local` se imprime en el idioma del `<env>`.
 
 ### La fuente puede estar recorrida, sorteada o ser otro desplazamiento
 
@@ -820,6 +835,8 @@ corto sigue la misma regla que el completo. En ruso `D MMMM` es `15 марта` 
 - Un desplazamiento trabaja sobre la fecha que generó la columna fuente, no sobre el texto que
   imprimió, así que vale cualquier `format` y cualquier `local`. Solo una fecha que TDC no
   generó — leída de un fichero — tiene que estar en forma ISO.
+- Las fechas viven en los años 1 a 9999, los que un año de cuatro cifras puede escribir. Un
+  desplazamiento o un recorrido sin final que salga de ellos detiene la ejecución con un error.
 - `format` aplica **solo** a fechas. Sobre identificadores de plantilla (SSN, IBAN, teléfono…) es un error — dele forma a esos con [filtros de interpolación](../core-concepts/output-formatting.mdx).
 
 ## Vea también

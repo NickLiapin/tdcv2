@@ -61,6 +61,10 @@ public final class DateOffset {
    * <p>A row whose source is empty — outside a parent filter, or a source that was itself filtered
    * — stays empty. There is no date to measure from, and inventing one would put a value in a cell
    * the config said should have none.
+   *
+   * <p>{@code keeps} is the {@code parent=} filter the caller applies afterwards, or null when
+   * there is none. The build still draws on every row — that keeps the picked rows' dates where
+   * they were — so it is read only to tell a row that will be blanked from one that will print.
    */
   public static Column build(
       String name,
@@ -71,7 +75,8 @@ public final class DateOffset {
       Prng.Sfc32 prng,
       String locale,
       boolean keepInstants,
-      Map<String, String[]> columns) {
+      Map<String, String[]> columns,
+      java.util.function.IntPredicate keeps) {
     String[] values = new String[count];
     DateStep.OffsetResult parsed = DateStep.parseOffset(attrs.get("plus"));
     DateStep.ColumnOffset byColumn =
@@ -84,6 +89,9 @@ public final class DateOffset {
 
     String format = attrs.get("format");
     format = format == null || format.trim().isEmpty() ? "L" : format.trim();
+    // Its own `local=` first, as on any other date: the offset is a date this column prints, and
+    // the language it prints in is the column's to choose, not the environment's.
+    String printIn = attrs.getOrDefault("local", locale);
     // An offset is itself a date this engine produced, so it keeps its own value when a THIRD
     // column measures from it — signed, expires a year later, remind a month before that.
     Long[] own = keepInstants ? new Long[count] : null;
@@ -108,12 +116,39 @@ public final class DateOffset {
         DateStep.OffsetSpec offset = parsed.offset();
         landed = DateStep.applyOffset(start, offset, drawSteps(offset, prng));
       }
+      if (!Calendar.inPrintableYears(landed)) {
+        // A row the parent filter blanks afterwards has no date to refuse.
+        if (keeps != null && !keeps.test(i)) {
+          continue;
+        }
+        throw outsideTheCalendar(name, i);
+      }
       if (own != null) {
         own[i] = Calendar.toEpochMillis(landed);
       }
-      values[i] = DateFormatter.format(landed, format, locale);
+      values[i] = DateFormatter.format(landed, format, printIn);
     }
     return new Column(values, own);
+  }
+
+  /**
+   * The refusal for an offset that carries row {@code i} past year 1 or year 9999.
+   *
+   * <p>Refused rather than printed: a four-digit year has no spelling for year 0 or year 10000,
+   * and the calendar has no agreed day before year 1, so the answers that came out there — {@code
+   * 0000}, {@code 00-1}, {@code 10002}, a day apart between two implementations — were not dates
+   * anyone could use.
+   */
+  public static DateOffsetException outsideTheCalendar(String column, int i) {
+    return new DateOffsetException(
+        "date offset (\""
+            + column
+            + "\"): on row "
+            + (i + 1)
+            + " the date lands outside the years 1 to 9999, and a date prints with a four-digit "
+            + "year. Shorten plus=, or keep the column it is measured from further from the edge "
+            + "of the calendar.",
+        null);
   }
 
   /** The largest whole number every implementation reads exactly — JavaScript's safe integer. */

@@ -16,8 +16,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from ..compute import evaluate as compute_evaluate
 from ..compute import evaluate_predicate
+from ..compute import evaluate_row as compute_row
 from ..date import gen as date_gen
 from ..date.plain import to_epoch_millis
 from ..distribution import hamilton, percent_mask
@@ -745,6 +745,7 @@ def _build_columns(
                     config.locale,
                     name in wants_instant,
                     columns,
+                    None if spec.parent is None else mask,
                 )
                 # `parent=` blanks the rows its parent did not pick — AFTER the build, so a ranged
                 # offset still draws on every row and the picked rows keep their dates.
@@ -772,8 +773,10 @@ def _build_columns(
             # Derived, not drawn: no PRNG at all. A check digit is a function of the values
             # already in the row, so it takes nothing from the stream and adding one shifts
             # nothing.
-            columns[spec.name or ""] = [
-                compute_evaluate(spec.compute, _row_lookup(columns, row)) for row in range(count)
+            name = spec.name or ""
+            columns[name] = [
+                compute_row(name, spec.compute, row, _row_lookup(columns, row))
+                for row in range(count)
             ]
             continue
         if spec.is_conditional:
@@ -2988,7 +2991,9 @@ def _materialize_local(
     """
     name = spec.name or ""
     if spec.is_computed:
-        return {name: [compute_evaluate(spec.compute, _row_lookup(local, i)) for i in range(count)]}
+        return {
+            name: [compute_row(name, spec.compute, i, _row_lookup(local, i)) for i in range(count)]
+        }
     if spec.is_compound:
         assert spec.fields is not None
         # Declaration order off the shared prng: a pack body is a nested build with no stream
@@ -3076,7 +3081,9 @@ def _enforce_valid(pack, local, count: int, run: _Run, overrides: dict[str, str]
             # Derived values follow their inputs, in declaration order.
             for spec in pack.sequences:
                 if spec.is_computed:
-                    local[spec.name][row] = compute_evaluate(spec.compute, _row_lookup(local, row))
+                    local[spec.name][row] = compute_row(
+                        spec.name, spec.compute, row, _row_lookup(local, row)
+                    )
 
 
 # ── rendering ───────────────────────────────────────────────────────────────────────────────

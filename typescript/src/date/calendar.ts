@@ -50,6 +50,18 @@ export function assertValidDateTime(value: PlainDateTime, source: string): void 
   }
 }
 
+/**
+ * True when `value` falls in the years 1 to 9999 — the years a date can be printed with.
+ *
+ * Every format prints a four-digit year, and a calendar that starts at year 1 has no
+ * agreed day before it, so outside this band the five implementations printed `0000`,
+ * `00-1` and `10002`, disagreed by a day, or stopped on a platform error. A date that
+ * arithmetic carries past either edge is refused instead, by whoever moved it there.
+ */
+export function inPrintableYears(value: PlainDateTime): boolean {
+  return value.year >= 1 && value.year <= 9999;
+}
+
 export function toEpochMillis(value: PlainDateTime): number {
   // `Date.UTC` reads a year below 100 as 1900 + year, so the year is set separately — and
   // together with the month and the day. Set alone, after the day, it moved February 29 to

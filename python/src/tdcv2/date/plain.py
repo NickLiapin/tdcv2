@@ -74,6 +74,17 @@ def assert_valid(value: PlainDateTime, source: str) -> None:
         raise DateError(f'date: invalid millisecond in "{source}"')
 
 
+def in_printable_years(value: PlainDateTime) -> bool:
+    """True when ``value`` falls in the years 1 to 9999 — the years a date can be printed with.
+
+    Every format prints a four-digit year, and a calendar that starts at year 1 has no agreed day
+    before it, so outside this band the five implementations printed ``0000``, ``00-1`` and
+    ``10002``, disagreed by a day, or stopped on a platform error. A date that arithmetic carries
+    past either edge is refused instead, by whoever moved it there.
+    """
+    return 1 <= value.year <= 9999
+
+
 def to_epoch_millis(value: PlainDateTime) -> int:
     days = _days_from_civil(value.year, value.month, value.day)
     seconds = value.hour * 3600 + value.minute * 60 + value.second
@@ -120,9 +131,14 @@ def _days_from_civil(year: int, month: int, day: int) -> int:
     Written out rather than delegated: it has to give the same answer for year 1 and year 9999 in
     all three implementations, and the shifted-era trick makes the negative side fall out of the
     same arithmetic instead of needing a separate branch.
+
+    The era is a plain ``//``. The published form subtracts 399 from a negative year first, to
+    make C's truncating division round down — Python's already does, so doing both counted one
+    era too many below 1 March of year 0 and put the dates there a day off. Nothing prints such a
+    date (they are refused as outside the calendar), but the refusal reads the year from here.
     """
     y = year - (1 if month <= 2 else 0)
-    era = (y if y >= 0 else y - 399) // 400
+    era = y // 400
     yoe = y - era * 400
     doy = (153 * (month + (-3 if month > 2 else 9)) + 2) // 5 + day - 1
     doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
@@ -131,7 +147,8 @@ def _days_from_civil(year: int, month: int, day: int) -> int:
 
 def _civil_from_days(days: int) -> tuple[int, int, int]:
     z = days + 719468
-    era = (z if z >= 0 else z - 146096) // 146097
+    # Floor division already — see `_days_from_civil` for why there is no `- 146096` here.
+    era = z // 146097
     doe = z - era * 146097
     yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
     y = yoe + era * 400

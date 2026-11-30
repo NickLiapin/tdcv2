@@ -140,6 +140,27 @@
       "description": "The line the check must not cross: an ordinary range, and value=\"birth\" with its own age window, stay accepted.",
       "config": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"D\"><gen type=\"date\" from=\"2010-01-01\" to=\"2020-01-01\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{D}}</data></line></block></tdc>",
       "expected": []
+    },
+    {
+      "name": "year-zero-in-a-date-bound-is-refused",
+      "demonstrates": "TDC151",
+      "description": "A date prints with a four-digit year and the calendar starts at year 1, so 0000-01-01 is not a date TDC can produce. Refused where it is written, in all five — before, two implementations printed 0000-10-18 from it and a third stopped on a platform error even under check.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"0000-01-01\" to=\"0000-12-31\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{D}}</data></line></block></tdc>",
+      "expected": ["error TDC151 1:82"]
+    },
+    {
+      "name": "a-bad-start-on-an-endless-walk-is-refused-by-check",
+      "demonstrates": "TDC151",
+      "description": "An open walk has a from= and no to=, and its start is parsed like any other bound. check used to skip it in three implementations — a lone from= was taken for half of a from/to pair that TDC150 reports elsewhere — so the config was called valid and the run then stopped without a code or a position.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"2026-13-01\" order=\"sequential\" step=\"1d\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{D}}</data></line></block></tdc>",
+      "expected": ["error TDC151 1:82"]
+    },
+    {
+      "name": "year-zero-at-the-start-of-an-endless-walk-is-refused",
+      "demonstrates": "TDC151",
+      "description": "The same year rule as a drawn range: the walk would start in year 0, which no four-digit year spells.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"0000-12-30\" order=\"sequential\" step=\"1d\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{D}}</data></line></block></tdc>",
+      "expected": ["error TDC151 1:82"]
     }
   ]
 }

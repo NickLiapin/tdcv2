@@ -24,7 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..compute import evaluate as compute_evaluate
+from ..compute import evaluate_row as compute_row
 from ..date import gen as date_gen
 from ..distribution import hamilton, percent_mask
 from ..expr import as_condition
@@ -603,8 +603,12 @@ class StreamEngine:
             self._apply_env_uniq(group, by_name)
 
     def _computed_column(self, spec: SequenceSpec) -> Column:
+        name = spec.name or ""
+
         def column(row: int) -> str | None:
-            return compute_evaluate(spec.compute, lambda name: self._value_or_none(name, row))
+            return compute_row(
+                name, spec.compute, row, lambda field: self._value_or_none(field, row)
+            )
 
         return column
 

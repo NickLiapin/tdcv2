@@ -15,7 +15,7 @@
 //! second separator matching the first — is the part a hand-written reader is
 //! most likely to drop, so it is checked explicitly below.
 
-use super::{days_in_month, PlainDateTime};
+use super::{days_in_month, in_printable_years, PlainDateTime};
 use crate::engine::{invalid, EngineResult};
 
 /// A parsed value plus whether the text carried a time — which decides the
@@ -180,6 +180,12 @@ fn digits(text: &[char], from: usize, count: usize) -> Option<i32> {
 }
 
 fn assert_valid(v: PlainDateTime, source: &str) -> EngineResult<()> {
+    // Four digits read 0000 as readily as 2026, and year 0 is no year a date can print with
+    // or the calendar has an agreed day in — `from="0000-01-01"` walked on into `0000-10-18`.
+    // Refused where it is written, as the reference refuses it.
+    if !in_printable_years(v) {
+        return invalid(&format!("date: invalid year in \"{source}\""));
+    }
     if v.month < 1 || v.month > 12 {
         return invalid(&format!("date: invalid month in \"{source}\""));
     }

@@ -295,6 +295,8 @@ public final class DateGen {
     private final long perCycle;
     private final String format;
     private final String locale;
+    /** How the config wrote the walk — {@code from="…" step="…"} — or null for a fixed date. */
+    private final String walk;
 
     private Axis(
         Long size,
@@ -303,7 +305,8 @@ public final class DateGen {
         List<Long> offsets,
         long perCycle,
         String format,
-        String locale) {
+        String locale,
+        String walk) {
       this.size = size;
       this.start = start;
       this.step = step;
@@ -311,6 +314,7 @@ public final class DateGen {
       this.perCycle = perCycle;
       this.format = format;
       this.locale = locale;
+      this.walk = walk;
     }
 
     /** How many positions the axis holds, or {@code null} when it is open. */
@@ -328,6 +332,21 @@ public final class DateGen {
      * column measuring from this one has to read.
      */
     public PlainDateTime valueAt(long k) {
+      PlainDateTime value = stepped(k);
+      // Only an OPEN axis can get past the edge — a closed one wraps at an end that is itself a
+      // date — and it walks for as many rows as the run asks for, so the edge of the calendar is
+      // a property of the count. Checked on the value, before any format= spells it.
+      if (walk == null || Calendar.inPrintableYears(value)) {
+        return value;
+      }
+      throw new IllegalArgumentException(
+          "date walk "
+              + walk
+              + " runs out of the years 1 to 9999 before the last row, and a date prints with a "
+              + "four-digit year. Give the walk a to= inside the calendar, or a smaller step=.");
+    }
+
+    private PlainDateTime stepped(long k) {
       if (offsets.isEmpty()) {
         return DateStep.addStep(start, step, k);
       }
@@ -357,7 +376,7 @@ public final class DateGen {
         throw new IllegalArgumentException("date generator: invalid generation plan");
       }
       return new Axis(
-          1L, fixed, DateStep.DEFAULT_STEP, List.of(), 1, plan.format(), plan.locale());
+          1L, fixed, DateStep.DEFAULT_STEP, List.of(), 1, plan.format(), plan.locale(), null);
     }
 
     // `weekdays=` keeps only some of the candidates, so the k-th KEPT one is wanted rather than
@@ -388,7 +407,11 @@ public final class DateGen {
         size = Math.max(1, whole + partial);
       }
     }
-    return new Axis(size, plan.start(), step, offsets, perCycle, plan.format(), plan.locale());
+    String from = attrs.get("from") == null ? "" : attrs.get("from").trim();
+    String stepText = attrs.get("step") == null ? "" : attrs.get("step").trim();
+    String walk = "from=\"" + from + "\" step=\"" + (stepText.isEmpty() ? "1d" : stepText) + "\"";
+    return new Axis(
+        size, plan.start(), step, offsets, perCycle, plan.format(), plan.locale(), walk);
   }
 
   private static PlainDateTime pick(Plan plan, Prng.Sfc32 prng) {

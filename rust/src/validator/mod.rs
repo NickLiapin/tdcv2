@@ -263,6 +263,34 @@ fn candidates_max(names: &[&str], most: usize) -> String {
     )
 }
 
+/// Why `repeat=` cannot sit on a generator that publishes one value per row.
+///
+/// Kept apart from the formatting-layer note the other wrappers get: that one ends by pointing
+/// at `${{Total|mask:x}}`, which answers `mask=` and is no answer to someone asking for a list.
+fn repeat_note(gen_type: &str, value: Option<&str>, measures_from: bool) -> String {
+    if gen_type == "pool" {
+        let pool = match value.map_or("", str::trim) {
+            "" => "Products",
+            named => named,
+        };
+        return format!(
+            "a type=\"pool\" reference draws one member of \"{pool}\" per row — a whole record — \
+             so there is no list for repeat= to build. A list in one cell is repeat= on a \
+             generator that draws values, such as type=\"text\" or type=\"regex\"; to print \
+             every member of the pool, iterate it with <line each=\"{pool}\">."
+        );
+    }
+    if measures_from {
+        return "a date measured from another column with of= has one date per row, measured \
+                from that row's source, so there is no list for repeat= to build."
+            .to_string();
+    }
+    format!(
+        "a type=\"{gen_type}\" generator publishes one value per row, computed from columns that \
+         already exist, so there is no list for repeat= to build."
+    )
+}
+
 /// Attributes whose refusal has a SENTENCE of its own, keyed by tag and name.
 ///
 /// The generic complaint — check the spelling — is right about a typo and useless about a word
@@ -4198,14 +4226,16 @@ impl Validator {
                 && attrs.get("of").map(|v| v.trim()).unwrap_or("") != ""
                 && tables::OFFSET_WRAPPERS_NOT_READ.contains(&name.as_str())
             {
-                self.ignored(
-                    gen,
-                    name,
+                let why = if name == "repeat" {
+                    repeat_note("date", attrs.get("value").map(String::as_str), true)
+                } else {
                     "a date measured from another column with of= is built in declaration \
                      order, before the formatting layer runs — the same place a running \
                      total is built. Apply it where the value is printed instead: \
-                     ${{Later|mask:x}}, ${{Later|upper}}.",
-                );
+                     ${{Later|mask:x}}, ${{Later|upper}}."
+                        .to_string()
+                };
+                self.ignored(gen, name, &why);
                 continue;
             }
 
@@ -4226,15 +4256,16 @@ impl Validator {
                     } else {
                         "its number"
                     };
-                    self.ignored(
-                        gen,
-                        name,
-                        &format!(
+                    let why = if name == "repeat" {
+                        repeat_note(t, attrs.get("value").map(String::as_str), false)
+                    } else {
+                        format!(
                             "a type=\"{t}\" generator publishes {held} as it stands — the \
                              formatting layer does not run for it. Apply it where the value is \
                              printed instead: ${{{{Total|mask:x}}}}, ${{{{Total|upper}}}}."
-                        ),
-                    );
+                        )
+                    };
+                    self.ignored(gen, name, &why);
                     continue;
                 }
             }
@@ -8142,13 +8173,25 @@ fn primary_date_attr(attrs: &Attrs) -> &'static str {
 fn date_values_problem(attrs: &Attrs) -> Option<String> {
     let fail = |e: crate::engine::EngineError| Some(e.message().to_string());
 
-    if let (Some(from), Some(to)) = (attrs.get("from"), attrs.get("to")) {
-        if let Err(e) = date::parse::date_time(from) {
-            return fail(e);
+    let walked = attrs.get("order").map(|o| o.trim()) == Some("sequential");
+    match (attrs.get("from"), attrs.get("to")) {
+        (Some(from), Some(to)) => {
+            if let Err(e) = date::parse::date_time(from) {
+                return fail(e);
+            }
+            if let Err(e) = date::parse::date_time(to) {
+                return fail(e);
+            }
         }
-        if let Err(e) = date::parse::date_time(to) {
-            return fail(e);
+        // An OPEN walk is its start and nothing else, so the start is read here too. Only
+        // the pair used to be, and `from="2026-13-01"` with no `to=` passed `check` and then
+        // stopped the run with no code. A lone end on a DRAWN date is TDC150's to report.
+        (Some(from), None) if walked => {
+            if let Err(e) = date::parse::date_time(from) {
+                return fail(e);
+            }
         }
+        _ => {}
     }
     if let Some(range) = attrs.get("range") {
         if let Err(e) = date::parse::range(range) {

@@ -100,6 +100,16 @@ pub fn civil_from_days(days: i64) -> (i32, i32, i32) {
     ((y + i64::from(m <= 2)) as i32, m as i32, d as i32)
 }
 
+/// True when `value` falls in the years 1 to 9999 — the years a date can be printed with.
+///
+/// Every format prints a four-digit year, and a calendar that starts at year 1 has no
+/// agreed day before it, so outside this band the five implementations printed `0000`,
+/// `00-1` and `10002`, disagreed by a day, or stopped on a platform error. A date that
+/// arithmetic carries past either edge is refused instead, by whoever moved it there.
+pub fn in_printable_years(value: PlainDateTime) -> bool {
+    (1..=9999).contains(&value.year)
+}
+
 pub fn to_epoch_millis(v: PlainDateTime) -> i64 {
     days_from_civil(v.year, v.month, v.day) * MS_PER_DAY
         + i64::from(v.hour) * 3_600_000

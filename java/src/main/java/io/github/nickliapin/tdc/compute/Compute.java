@@ -64,6 +64,25 @@ public final class Compute {
   }
 
   /**
+   * One row of a {@code <compute>} column, with a failure that says where it happened.
+   *
+   * <p>{@code check} cannot see a run-time failure coming — {@code <at>} past the end of a list
+   * depends on what the row drew — so the message is all the reader gets, and {@code <at>: index
+   * 1 is out of range} alone left a config with ten {@code <compute>} columns to be searched by
+   * hand. Every engine evaluates a row through here, so all of them name the column and the row
+   * the same way.
+   */
+  public static String evaluateRow(
+      String column, TDCParser.OpenCloseElementContext computeEl, int row, Fields fields) {
+    try {
+      return evaluate(computeEl, fields);
+    } catch (ComputeError error) {
+      throw new ComputeError(
+          "compute (\"" + column + "\") on row " + (row + 1) + ": " + error.getMessage());
+    }
+  }
+
+  /**
    * Evaluate a {@code <valid>} element's predicate.
    *
    * <p>Some identifiers have combinations that are structurally impossible — a date that does not

@@ -72,6 +72,12 @@ public final class DateParse {
   }
 
   private static void assertValid(PlainDateTime v, String source) {
+    // Four digits read year 0 as well, and the calendar starts at year 1: 0000-01-01 has no
+    // agreed day and no four-digit year a date can print with. Refused where it is written,
+    // rather than printed as 0000-10-18 from a bound nobody can check.
+    if (!Calendar.inPrintableYears(v)) {
+      throw new IllegalArgumentException("date: invalid year in \"" + source + "\"");
+    }
     if (v.month() < 1 || v.month() > 12) {
       throw new IllegalArgumentException("date: invalid month in \"" + source + "\"");
     }

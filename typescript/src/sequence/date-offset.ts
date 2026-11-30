@@ -34,6 +34,7 @@ import {
   addStep,
   applyOffset,
   fromEpochMillis,
+  inPrintableYears,
   parseColumnOffset,
   parseOffset,
   toEpochMillis,
@@ -89,6 +90,9 @@ export function registerDateOffset(
   if (byColumn && !distance) return;
 
   const format = (attrs['format'] ?? '').trim() || 'L';
+  // Its own `local=` first, as on any other date: the offset is a date this column prints, and
+  // the language it prints in is the column's to choose, not the environment's.
+  const printIn = attrs['local'] ?? locale;
   const values = new Array<string | undefined>(count);
   // An offset is itself a date this engine produced, so it keeps its own value
   // when a THIRD column measures from it — signed, expires a year later, remind
@@ -99,6 +103,7 @@ export function registerDateOffset(
     ? new Array<number | undefined>(count).fill(undefined)
     : undefined;
 
+  const keep = parentRowFilter(spec, registry);
   for (let i = 0; i < count; i++) {
     const from = sequenceValueAt(source, i);
     if (from === undefined || from.trim() === '') {
@@ -121,14 +126,18 @@ export function registerDateOffset(
     } else if (parsed.ok) {
       landed = applyOffset(start, parsed.offset, drawSteps(parsed.offset, prng));
     } else continue;
+    if (!inPrintableYears(landed)) {
+      // A row the parent filter blanks below has no date to refuse.
+      if (keep && !keep(i)) continue;
+      throw outsideTheCalendar(spec.name, i);
+    }
     if (instants) instants[i] = toEpochMillis(landed);
-    values[i] = formatDateTime(landed, format, locale);
+    values[i] = formatDateTime(landed, format, printIn);
   }
   // `parent=` blanks the rows its parent did not pick. Applied AFTER the loop rather
   // than by skipping those rows: a ranged offset draws once per row, and drawing on
   // every row keeps the picked rows' dates — and every column after this one —
   // exactly where they were before the filter was honoured.
-  const keep = parentRowFilter(spec, registry);
   if (keep) {
     for (let i = 0; i < count; i++) {
       if (keep(i)) continue;
@@ -189,6 +198,22 @@ export function startOfRow(
 /** Row `i`'s instant, when `source` kept them — the first reading `startOfRow` tries. */
 export function instantReader(source: Sequence): ((row: number) => number | undefined) | undefined {
   return source.instants ? (row) => sequenceInstantAt(source, row) : undefined;
+}
+
+/**
+ * The refusal for an offset that carries row `i` past year 1 or year 9999.
+ *
+ * Refused rather than printed: a four-digit year has no spelling for year 0 or year 10000,
+ * and the calendar has no agreed day before year 1, so the answers that came out there —
+ * `0000`, `00-1`, `10002`, a day apart between two implementations — were not dates anyone
+ * could use.
+ */
+export function outsideTheCalendar(column: string, i: number): DateOffsetError {
+  return new DateOffsetError(
+    `date offset ("${column}"): on row ${String(i + 1)} the date lands outside the years 1 to ` +
+      '9999, and a date prints with a four-digit year. Shorten plus=, or keep the column it is ' +
+      'measured from further from the edge of the calendar.',
+  );
 }
 
 /**

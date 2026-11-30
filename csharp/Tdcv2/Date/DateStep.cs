@@ -177,21 +177,43 @@ public static class DateStep
         return true;
     }
 
+    /// <summary>
+    /// About a hundred million years in milliseconds: past either edge of the calendar from any
+    /// start inside it, and small enough that adding a start to it cannot overflow.
+    /// </summary>
+    private const long FarMillis = 3_000_000_000_000_000_000L;
+
+    /// <summary>The same reach in months, small enough that its year still fits in an <c>int</c>.</summary>
+    private const long FarMonths = 1_200_000_000L;
+
     /// <summary><c>start</c> advanced by <c>n</c> steps.</summary>
     /// <remarks>
     /// A calendar month has no fixed length, so stepping by month or year keeps the DAY OF MONTH
     /// and clamps it to the last day of a shorter one: 31 January plus one month is 28 February,
     /// not 3 March. That is the same rule <c>SubtractUtcYears</c> already applies to
     /// <c>person.b_day</c>, so the engine answers one way about calendars rather than two.
+    /// <para>
+    /// The result may fall outside the years 1 to 9999. It is returned as it is, and whoever moved
+    /// the date there refuses it (<see cref="Calendar.InPrintableYears"/>) naming its column. A
+    /// distance far past either edge is capped first, because only which side it lands on matters
+    /// there, and the uncapped product overflows a <c>long</c> and can wrap back INTO the calendar
+    /// as a date that looks right.
+    /// </para>
     /// </remarks>
     public static PlainDateTime AddStep(PlainDateTime start, Spec step, long n)
     {
         if (step.Months == 0)
         {
-            return Calendar.FromEpochMillis(Calendar.ToEpochMillis(start) + (n * step.Ms));
+            long moved = step.Ms > 0 && n > FarMillis / step.Ms ? FarMillis
+                : step.Ms > 0 && n < -(FarMillis / step.Ms) ? -FarMillis
+                : n * step.Ms;
+            return Calendar.FromEpochMillis(Calendar.ToEpochMillis(start) + moved);
         }
 
-        long months = ((long)start.Year * 12) + (start.Month - 1) + (n * step.Months);
+        long monthsMoved = step.Months > 0 && n > FarMonths / step.Months ? FarMonths
+            : step.Months > 0 && n < -(FarMonths / step.Months) ? -FarMonths
+            : n * step.Months;
+        long months = ((long)start.Year * 12) + (start.Month - 1) + monthsMoved;
         int year = (int)FloorDiv(months, 12);
         int month = (int)FloorMod(months, 12) + 1;
         return new PlainDateTime(

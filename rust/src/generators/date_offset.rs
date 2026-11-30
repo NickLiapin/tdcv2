@@ -18,7 +18,9 @@ use std::collections::BTreeMap;
 use crate::date::calendar::{
     add_step, apply_offset, parse_column_offset, parse_offset, ColumnOffset, OffsetSpec,
 };
-use crate::date::{format, from_epoch_millis, parse, to_epoch_millis, PlainDateTime};
+use crate::date::{
+    format, from_epoch_millis, in_printable_years, parse, to_epoch_millis, PlainDateTime,
+};
 use crate::engine::{invalid, EngineResult};
 use crate::prng::Sfc32;
 
@@ -45,6 +47,9 @@ pub type OffsetColumn = (Vec<Option<String>>, Option<Vec<Option<i64>>>);
 /// A row whose source is empty — outside a parent filter, or a source that was
 /// itself filtered — stays empty. There is no date to measure from, and inventing
 /// one would put a value in a cell the config said should have none.
+///
+/// `kept` is the `parent=` filter: the caller blanks the rows it rejects afterwards,
+/// and a row about to be blanked has no date to refuse for leaving the calendar.
 #[allow(clippy::too_many_arguments)]
 pub fn build(
     name: &str,
@@ -56,6 +61,7 @@ pub fn build(
     locale: Option<&str>,
     keep_instants: bool,
     columns: &BTreeMap<String, Vec<Option<String>>>,
+    kept: &dyn Fn(usize) -> bool,
 ) -> EngineResult<OffsetColumn> {
     let plus = attrs.get("plus").map(String::as_str);
     let parsed = parse_offset(plus);
@@ -72,6 +78,9 @@ pub fn build(
 
     let fmt = attrs.get("format").map(|s| s.trim()).unwrap_or("");
     let fmt = if fmt.is_empty() { "L" } else { fmt };
+    // Its own `local=` first, as on any other date: the offset is a date this column prints,
+    // and the language it prints in is the column's to choose, not the environment's.
+    let print_in = attrs.get("local").map(String::as_str).or(locale);
     let mut values: Vec<Option<String>> = vec![None; count];
     // An offset is itself a date this engine produced, so it keeps its own value
     // when a THIRD column measures from it — signed, expires a year later, remind
@@ -99,12 +108,34 @@ pub fn build(
             (_, _, Ok(offset)) => apply_offset(start, offset, draw_steps(offset, prng)),
             _ => continue,
         };
+        if !in_printable_years(landed) {
+            // A row the parent filter blanks has no date to refuse.
+            if !kept(i) {
+                continue;
+            }
+            return outside_the_calendar(name, i);
+        }
         if let Some(sink) = own.as_mut() {
             sink[i] = Some(to_epoch_millis(landed));
         }
-        *cell = Some(format::format(landed, Some(fmt), locale));
+        *cell = Some(format::format(landed, Some(fmt), print_in));
     }
     Ok((values, own))
+}
+
+/// The refusal for an offset that carries row `i` past year 1 or year 9999.
+///
+/// Refused rather than printed: a four-digit year has no spelling for year 0 or year 10000,
+/// and the calendar has no agreed day before year 1, so the answers that came out there —
+/// `0000`, `00-1`, `10002`, a day apart between two implementations — were not dates anyone
+/// could use.
+pub fn outside_the_calendar<T>(column: &str, i: usize) -> EngineResult<T> {
+    invalid(&format!(
+        "date offset (\"{column}\"): on row {} the date lands outside the years 1 to 9999, \
+         and a date prints with a four-digit year. Shorten plus=, or keep the column it is \
+         measured from further from the edge of the calendar.",
+        i + 1
+    ))
 }
 
 /// The date row `i` is measured FROM, or `None` when the row has none.
@@ -193,6 +224,9 @@ pub fn draw_steps(offset: OffsetSpec, prng: &mut Sfc32) -> i64 {
     if offset.lo == offset.hi {
         return offset.lo;
     }
-    let span = offset.hi - offset.lo + 1;
-    offset.lo + (span - 1).min((prng.next() * span as f64) as i64)
+    // Wide enough for any two bounds `plus=` parses: `-9e18..9e18` spans more than an i64
+    // holds, and the step drawn from it is still one.
+    let span = i128::from(offset.hi) - i128::from(offset.lo) + 1;
+    let pick = (span - 1).min((prng.next() * span as f64) as i128);
+    i64::try_from(i128::from(offset.lo) + pick).unwrap_or(offset.hi)
 }

@@ -27,7 +27,7 @@ from ..date.calendar import (
     parse_offset,
 )
 from ..date.formatter import format_date_time
-from ..date.plain import PlainDateTime, from_epoch_millis, to_epoch_millis
+from ..date.plain import PlainDateTime, from_epoch_millis, in_printable_years, to_epoch_millis
 from ..prng.prng import Sfc32
 
 
@@ -55,6 +55,7 @@ def build(
     locale: str,
     keep_instants: bool,
     columns: dict | None = None,
+    kept: list[bool] | None = None,
 ) -> tuple[list[str | None], list[int | None] | None]:
     """The offset column, and its own instants when a third column measures from it.
 
@@ -65,6 +66,9 @@ def build(
     A row whose source is empty — outside a parent filter, or a source that was itself filtered —
     stays empty. There is no date to measure from, and inventing one would put a value in a cell
     the config said should have none.
+
+    ``kept`` is the ``parent=`` filter the caller applies afterwards, when there is one: a row it
+    blanks has no date to refuse, so a date it would carry off the calendar is not an error.
     """
     parsed = parse_offset(attrs.get("plus"))
     by_column = None if parsed.ok else parse_column_offset(attrs.get("plus"))
@@ -75,6 +79,9 @@ def build(
         return ([None] * count, None)
 
     fmt = (attrs.get("format") or "").strip() or "L"
+    # Its own `local=` first, as on any other date: the offset is a date this column prints, and
+    # the language it prints in is the column's to choose, not the environment's.
+    print_in = attrs.get("local", locale)
     values: list[str | None] = [None] * count
     # An offset is itself a date this engine produced, so it keeps its own value when a THIRD
     # column measures from it — signed, expires a year later, remind a month before that.
@@ -97,10 +104,30 @@ def build(
             landed = apply_offset(start, parsed.offset, draw_steps(parsed.offset, prng))
         else:
             continue
+        if not in_printable_years(landed):
+            # A row the parent filter blanks afterwards has no date to refuse.
+            if kept is not None and not kept[i]:
+                continue
+            raise outside_the_calendar(name, i)
         if own is not None:
             own[i] = to_epoch_millis(landed)
-        values[i] = format_date_time(landed, fmt, locale)
+        values[i] = format_date_time(landed, fmt, print_in)
     return (values, own)
+
+
+def outside_the_calendar(column: str, i: int) -> DateOffsetError:
+    """The refusal for an offset that carries row ``i`` past year 1 or year 9999.
+
+    Refused rather than printed: a four-digit year has no spelling for year 0 or year 10000, and
+    the calendar has no agreed day before year 1, so the answers that came out there — ``0000``,
+    ``00-1``, ``10002``, a day apart between two implementations — were not dates anyone could
+    use.
+    """
+    return DateOffsetError(
+        f'date offset ("{column}"): on row {i + 1} the date lands outside the years 1 to 9999, '
+        "and a date prints with a four-digit year. Shorten plus=, or keep the column it is "
+        "measured from further from the edge of the calendar."
+    )
 
 
 def start_of_row(

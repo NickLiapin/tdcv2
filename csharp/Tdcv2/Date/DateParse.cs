@@ -85,6 +85,15 @@ public static class DateParse
 
     private static void AssertValid(PlainDateTime v, string source)
     {
+        // Four digits reach year 0, and the calendar starts at year 1: there is no agreed day
+        // there and no year a date can print as. Refused here, where it is written, so `check`
+        // reports it at the attribute — reaching DateTime first stopped even `check` on a .NET
+        // message that named nothing.
+        if (!Calendar.InPrintableYears(v))
+        {
+            throw new ArgumentException($"date: invalid year in \"{source}\"");
+        }
+
         if (v.Month < 1 || v.Month > 12)
         {
             throw new ArgumentException($"date: invalid month in \"{source}\"");

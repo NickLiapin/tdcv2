@@ -60,7 +60,16 @@
     "runningOnEngine3": "<tdc><env count=\"4\" seed=\"s\" local=\"en\" engine=\"3\"><sequence name=\"N\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"R\"><gen type=\"running\" of=\"N\" accumulate=\"sum\"/></sequence></env><block><line><data>${{N}} ${{R}}</data></line></block></tdc>",
     "runningBig": "<tdc><env count=\"120000\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"R\"><gen type=\"running\" of=\"N\" accumulate=\"sum\"/></sequence></env><block><line><data>${{N}} ${{R}}</data></line></block></tdc>",
     "offsetDistanceFraction": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"Start\"><gen type=\"date\" from=\"2026-03-02\" to=\"2026-03-09\"/></sequence><sequence name=\"Hrs\"><gen type=\"text\" value=\"1.5\"/></sequence><sequence name=\"End\"><gen type=\"date\" of=\"Start\" plus=\"Hrs h\"/></sequence></env><block><line><data>${{End}}</data></line></block></tdc>",
-    "singleQuoted": "<tdc><env count=\"2\"  seed=\"s\"><sequence name=\"Q\"><gen type=\"text\" value='say \"hi\"'/></sequence></env><block><line><data if='Q != \"\"'>${{Q}}</data></line></block></tdc>\n"
+    "singleQuoted": "<tdc><env count=\"2\"  seed=\"s\"><sequence name=\"Q\"><gen type=\"text\" value='say \"hi\"'/></sequence></env><block><line><data if='Q != \"\"'>${{Q}}</data></line></block></tdc>\n",
+    "offsetBeforeYearOne": "<tdc><env count=\"3\" seed=\"dates\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"0001-01-01\" to=\"0001-01-03\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"B\"><gen type=\"date\" of=\"D\" plus=\"-400d\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{D}};${{B}}</data></line></block></tdc>",
+    "offsetMonthBeforeYearOne": "<tdc><env count=\"3\" seed=\"dates\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"0001-01-01\" to=\"0001-01-03\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"M\"><gen type=\"date\" of=\"D\" plus=\"-1mo\" format=\"YYYY-MM-DD dddd\"/></sequence></env><block><line><data>${{D}};${{M}}</data></line></block></tdc>",
+    "offsetPastYear9999": "<tdc><env count=\"4\" seed=\"dates\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"9999-12-01\" to=\"9999-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Due\"><gen type=\"date\" of=\"D\" plus=\"1000d\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{D}};${{Due}}</data></line></block></tdc>",
+    "walkPastYear9999": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"9999-12-30\" order=\"sequential\" step=\"1d\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{D}}</data></line></block></tdc>",
+    "atPastTheList": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"Qty\"><gen type=\"text\" value=\"1|2,3|4\" order=\"sequential\"/></sequence><sequence name=\"Price\"><gen type=\"text\" value=\"10|20,30\" order=\"sequential\"/></sequence><sequence name=\"Total\"><compute><result><reduce><over><split sep=\"|\"><field name=\"Qty\"/></split></over><init><int v=\"0\"/></init><do><add><acc/><multiply><to_number><current/></to_number><to_number><at><in><split sep=\"|\"><field name=\"Price\"/></split></in><index><current_index/></index></at></to_number></multiply></add></do></reduce></result></compute></sequence></env><block><line><data>${{Qty}} @ ${{Price}} -> ${{Total}}</data></line></block></tdc>",
+    "repeatOnPool": "<tdc><env count=\"2\" seed=\"p\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence></pool><sequence name=\"Items\"><gen type=\"pool\" value=\"Products\" repeat=\"1..3\"/></sequence></env><block><line><data>${{Items.sku}}</data></line></block></tdc>",
+    "repeatOnRunning": "<tdc><env count=\"2\" seed=\"p\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"T\"><gen type=\"running\" of=\"N\" repeat=\"2\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>",
+    "offsetPastYear9999InAMixCase": "<tdc><env count=\"6\" seed=\"br\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"9999-12-01\" to=\"9999-12-31\" format=\"YYYY-MM-DD\"/></sequence><mix name=\"C\" percent=\"50\"><case><data>-</data></case><case><gen type=\"date\" of=\"D\" plus=\"60d\" format=\"YYYY-MM-DD\"/></case></mix></env><block><line><data>${{D}} ${{C}}</data></line></block></tdc>",
+    "atPastTheListInMemory": "<tdc><env count=\"3\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"Qty\"><gen type=\"text\" value=\"1|2,3|4\" order=\"sequential\"/></sequence><sequence name=\"Price\"><gen type=\"text\" value=\"10|20,30\" order=\"sequential\"/></sequence><sequence name=\"Total\"><compute><result><reduce><over><split sep=\"|\"><field name=\"Qty\"/></split></over><init><int v=\"0\"/></init><do><add><acc/><multiply><to_number><current/></to_number><to_number><at><in><split sep=\"|\"><field name=\"Price\"/></split></in><index><current_index/></index></at></to_number></multiply></add></do></reduce></result></compute></sequence></env><block><line><data>${{Qty}} @ ${{Price}} -> ${{Total}}</data></line></block></tdc>"
   },
   "cases": [
     {
@@ -1776,13 +1785,13 @@
     },
     {
       "name": "a <compute> that cannot read a number is one line, not a stack trace",
-      "note": "The same leak in C# alone: every runtime refusal of the compute layer — <to_number>, <encode> — ended in an unhandled exception and exit code 134.",
+      "note": "The same leak in C# alone: every runtime refusal of the compute layer — <to_number>, <encode> — ended in an unhandled exception and exit code 134. The line names the column and the row as well: check cannot see a run-time failure coming, so the message is all the reader has to find it by.",
       "files": {
         "bad.tdc": "@computeOverText"
       },
       "argv": ["{dir}/bad.tdc"],
       "exit": 1,
-      "stderr": "tdcv2: <to_number>: \"abc\" is not a valid integer\n"
+      "stderr": "tdcv2: compute (\"K\") on row 1: <to_number>: \"abc\" is not a valid integer\n"
     },
     {
       "name": "a statistic over text is refused, not printed as NaN",
@@ -1889,6 +1898,109 @@
       "argv": ["{dir}/bad.tdc"],
       "exit": 1,
       "stderr": "tdcv2: date offset (\"End\"): \"1.5\" in column \"Hrs\" on row 1 is not a whole number. plus= reads the distance from that column, so it has to hold one — 15, -3, 120; for a fraction of an hour, count in minutes.\n"
+    },
+    {
+      "name": "a date offset that lands before year 1 is refused naming the column and the row",
+      "note": "Below year 1 the five printed three answers: 00-1-11-29 in three of them, a day later in a fourth, and a platform exception from the fifth. A four-digit year has no spelling there and the calendar no agreed day, so it is refused, in one line, by the column that moved the date.",
+      "files": {
+        "bad.tdc": "@offsetBeforeYearOne"
+      },
+      "argv": ["{dir}/bad.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: date offset (\"B\"): on row 1 the date lands outside the years 1 to 9999, and a date prints with a four-digit year. Shorten plus=, or keep the column it is measured from further from the edge of the calendar.\n"
+    },
+    {
+      "name": "a month before the first of January, year 1, is year 0 and is refused too",
+      "note": "A calendar unit reaches the edge by a different road than a day count: month arithmetic, not milliseconds. It printed 0000-12-02 Saturday — a year no format can spell.",
+      "files": {
+        "bad.tdc": "@offsetMonthBeforeYearOne"
+      },
+      "argv": ["{dir}/bad.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: date offset (\"M\"): on row 1 the date lands outside the years 1 to 9999, and a date prints with a four-digit year. Shorten plus=, or keep the column it is measured from further from the edge of the calendar.\n"
+    },
+    {
+      "name": "a date offset that lands past year 9999 is refused naming the column and the row",
+      "note": "The other edge. Four implementations printed a five-digit year, 10002-…, and the fifth stopped on a platform exception with no word of which column.",
+      "files": {
+        "bad.tdc": "@offsetPastYear9999"
+      },
+      "argv": ["{dir}/bad.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: date offset (\"Due\"): on row 1 the date lands outside the years 1 to 9999, and a date prints with a four-digit year. Shorten plus=, or keep the column it is measured from further from the edge of the calendar.\n"
+    },
+    {
+      "name": "a date offset inside a <mix> case that lands past year 9999 is refused the same way",
+      "note": "The branch builder measures an offset separately from the column builder, so the edge is checked there too. The case visits its rows in the order the layout dealt them (3, 5, 2), so the row named is the first one it reached, not the first in the file — all five agree on it.",
+      "files": {
+        "bad.tdc": "@offsetPastYear9999InAMixCase"
+      },
+      "argv": ["{dir}/bad.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: date offset (\"C\"): on row 3 the date lands outside the years 1 to 9999, and a date prints with a four-digit year. Shorten plus=, or keep the column it is measured from further from the edge of the calendar.\n"
+    },
+    {
+      "name": "a walk with no end that runs past year 9999 is refused",
+      "note": "An open walk steps for as many rows as the run asks, so the edge of the calendar is a property of the count: here the third row. It printed 10000-01-01 in four implementations and stopped on a platform exception in the fifth.",
+      "files": {
+        "bad.tdc": "@walkPastYear9999"
+      },
+      "argv": ["{dir}/bad.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: date walk from=\"9999-12-30\" step=\"1d\" runs out of the years 1 to 9999 before the last row, and a date prints with a four-digit year. Give the walk a to= inside the calendar, or a smaller step=.\n"
+    },
+    {
+      "name": "an <at> past the end of its list names the compute column and the row",
+      "note": "Row 1 has two quantities and two prices and computes; row 2 has two quantities and one price, so <at> asks for a second price that is not there. check cannot see that coming — it depends on what the row holds — so the run-time line is all the reader gets, and it has to say which column and which row.",
+      "files": {
+        "bad.tdc": "@atPastTheList"
+      },
+      "argv": ["{dir}/bad.tdc"],
+      "exit": 1,
+      "stderr": "tdcv2: compute (\"Total\") on row 2: <at>: index 1 is out of range and no default is set\n"
+    },
+    {
+      "name": "the in-memory engine names the compute column and the row the same way",
+      "note": "The config above routes to the streaming engine on its own; mode=\"memory\" sends the same columns down the in-memory path, which evaluates <compute> in a different place and has to say the same line.",
+      "files": {
+        "bad.tdc": "@atPastTheListInMemory"
+      },
+      "argv": ["{dir}/bad.tdc"],
+      "exit": 1,
+      "stderr": "tdcv2: compute (\"Total\") on row 2: <at>: index 1 is out of range and no default is set\n"
+    },
+    {
+      "name": "repeat= on a pool reference says a pool hands out one record and where a list comes from",
+      "note": "The note used to be the formatting-layer one every other wrapper gets, ending in ${{Total|mask:x}} — an answer to mask=, and none to someone asking for a list.",
+      "files": {
+        "bad.tdc": "@repeatOnPool"
+      },
+      "argv": ["check", "{dir}/bad.tdc"],
+      "exit": 1,
+      "stderrContains": [
+        "error[TDC015]",
+        "<gen> has no \"repeat\" attribute",
+        "a type=\"pool\" reference draws one member of \"Products\" per row — a whole record — so there is no list for repeat= to build. A list in one cell is repeat= on a generator that draws values, such as type=\"text\" or type=\"regex\"; to print every member of the pool, iterate it with <line each=\"Products\">."
+      ],
+      "stderrExcludes": ["formatting layer"]
+    },
+    {
+      "name": "repeat= on a running total says there is no list to build",
+      "files": {
+        "bad.tdc": "@repeatOnRunning"
+      },
+      "argv": ["check", "{dir}/bad.tdc"],
+      "exit": 1,
+      "stderrContains": [
+        "error[TDC015]",
+        "a type=\"running\" generator publishes one value per row, computed from columns that already exist, so there is no list for repeat= to build."
+      ],
+      "stderrExcludes": ["formatting layer"]
     }
   ],
   "gaps": {

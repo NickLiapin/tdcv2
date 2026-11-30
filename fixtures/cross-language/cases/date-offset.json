@@ -109,6 +109,37 @@
         "2026-03-17 + = ",
         "2026-03-09 + = "
       ]
+    },
+    {
+      "name": "measured-from-a-walked-axis-keeps-the-time-its-text-drops",
+      "description": "A walk stepping a day and seven hours, printed as a date only, with dates measured from it printed with their time. The offset is measured from the date the axis produced, not from the text it printed, so the time survives the source's format: 13:07:09 plus nothing is 13:07:09, plus five hours is 18:07:09. Measured from the text instead, every row lands at midnight and nothing says so.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"Shipped\"><gen type=\"date\" from=\"2024-01-01T13:07:09\" to=\"2026-12-31\" order=\"sequential\" step=\"1d7h\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Same\"><gen type=\"date\" of=\"Shipped\" plus=\"0d\" format=\"YYYY-MM-DDTHH:mm:ss\"/></sequence><sequence name=\"Later\"><gen type=\"date\" of=\"Shipped\" plus=\"5h\" format=\"YYYY-MM-DD HH:mm\"/></sequence><sequence name=\"Week\"><gen type=\"date\" of=\"Shipped\" plus=\"2d\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{Shipped}} | ${{Same}} | ${{Later}} | ${{Week}}</data></line></block></tdc>",
+      "expected": [
+        "2024-01-01 | 2024-01-01T13:07:09 | 2024-01-01 18:07 | 2024-01-03 13:07",
+        "2024-01-02 | 2024-01-02T20:07:09 | 2024-01-03 01:07 | 2024-01-04 20:07",
+        "2024-01-04 | 2024-01-04T03:07:09 | 2024-01-04 08:07 | 2024-01-06 03:07",
+        "2024-01-05 | 2024-01-05T10:07:09 | 2024-01-05 15:07 | 2024-01-07 10:07"
+      ]
+    },
+    {
+      "name": "an-open-walk-printed-without-time-keeps-it-too",
+      "description": "The same walk with no to=, which is built by a different branch of the axis — an open walk has no end to wrap at. The hours it steps by still reach the column measured from it.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"Opened\"><gen type=\"date\" from=\"2024-03-01T08:30:00\" order=\"sequential\" step=\"6h\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Closed\"><gen type=\"date\" of=\"Opened\" plus=\"90m\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{Opened}} ${{Closed}}</data></line></block></tdc>",
+      "expected": [
+        "2024-03-01 2024-03-01 10:00",
+        "2024-03-01 2024-03-01 16:00",
+        "2024-03-01 2024-03-01 22:00"
+      ]
+    },
+    {
+      "name": "an-offset-prints-in-its-own-local",
+      "description": "local= on a date measured from another column chooses the language it prints in, as it does on any other date. The environment says en; the source and the first offset say ru and print in Russian, the second offset says de and prints in German, and the third says nothing and falls back to the environment.",
+      "config": "<tdc><env count=\"3\" seed=\"loc\" local=\"en\" mode=\"memory\"><sequence name=\"Booked\"><gen type=\"date\" from=\"2024-01-01\" to=\"2024-12-31\" format=\"dddd D MMMM YYYY\" local=\"ru\"/></sequence><sequence name=\"Arrives\"><gen type=\"date\" of=\"Booked\" plus=\"1d\" format=\"dddd D MMMM YYYY\" local=\"ru\"/></sequence><sequence name=\"Leaves\"><gen type=\"date\" of=\"Booked\" plus=\"3d\" format=\"dddd D MMMM\" local=\"de\"/></sequence><sequence name=\"Paid\"><gen type=\"date\" of=\"Booked\" plus=\"-2d\" format=\"dddd D MMMM\"/></sequence></env><block><line><data>${{Booked}} | ${{Arrives}} | ${{Leaves}} | ${{Paid}}</data></line></block></tdc>",
+      "expected": [
+        "среда 24 января 2024 | четверг 25 января 2024 | Samstag 27 Januar | Monday 22 January",
+        "понедельник 21 октября 2024 | вторник 22 октября 2024 | Donnerstag 24 Oktober | Saturday 19 October",
+        "среда 8 мая 2024 | четверг 9 мая 2024 | Samstag 11 Mai | Monday 6 May"
+      ]
     }
   ]
 }

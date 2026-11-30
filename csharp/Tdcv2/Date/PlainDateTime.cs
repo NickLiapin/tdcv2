@@ -36,11 +36,78 @@ public static class Calendar
         return (long)(utc - DateTime.UnixEpoch).TotalMilliseconds;
     }
 
+    /// <summary>The first millisecond of year 1, where <see cref="DateTime"/> starts.</summary>
+    public const long FirstPrintableMillis = -62_135_596_800_000L;
+
+    /// <summary>The last millisecond of year 9999, where <see cref="DateTime"/> stops.</summary>
+    public const long LastPrintableMillis = 253_402_300_799_999L;
+
+    /// <summary>
+    /// True when <c>value</c> falls in the years 1 to 9999 — the years a date can be printed with.
+    /// </summary>
+    /// <remarks>
+    /// Every format prints a four-digit year, and a calendar that starts at year 1 has no agreed
+    /// day before it, so outside this band the five implementations printed <c>0000</c>,
+    /// <c>00-1</c> and <c>10002</c>, disagreed by a day, or stopped on a platform error. A date
+    /// that arithmetic carries past either edge is refused instead, by whoever moved it there.
+    /// </remarks>
+    public static bool InPrintableYears(PlainDateTime value) =>
+        value.Year >= 1 && value.Year <= 9999;
+
     public static PlainDateTime FromEpochMillis(long ms)
     {
+        if (ms < FirstPrintableMillis || ms > LastPrintableMillis)
+        {
+            return BeyondTheYears(ms);
+        }
+
         DateTime t = DateTime.UnixEpoch.AddMilliseconds(ms);
         return new PlainDateTime(
             t.Year, t.Month, t.Day, t.Hour, t.Minute, t.Second, t.Millisecond);
+    }
+
+    /// <summary>
+    /// The date <c>ms</c> falls on outside the years 1 to 9999, where <see cref="DateTime"/> has
+    /// none to give.
+    /// </summary>
+    /// <remarks>
+    /// Arithmetic carries a date there — a thousand days after 9999-12-01, a walk with no end — and
+    /// the caller refuses it by its year (<see cref="InPrintableYears"/>), naming the column that
+    /// moved it. <see cref="DateTime"/> threw first instead, and the run stopped on a platform
+    /// message that named nothing. The same proleptic Gregorian calendar, carried on past its range
+    /// (Hinnant's <c>civil_from_days</c>), so the date is the true one even though it never prints.
+    /// </remarks>
+    private static PlainDateTime BeyondTheYears(long ms)
+    {
+        long day = FloorDiv(ms, MsPerDay);
+        long within = ms - (day * MsPerDay);
+        long z = day + 719_468;
+        long era = FloorDiv(z, 146_097);
+        long doe = z - (era * 146_097);
+        long yoe = (doe - (doe / 1460) + (doe / 36_524) - (doe / 146_096)) / 365;
+        long doy = doe - ((365 * yoe) + (yoe / 4) - (yoe / 100));
+        long mp = ((5 * doy) + 2) / 153;
+        int month = (int)(mp < 10 ? mp + 3 : mp - 9);
+        long year = yoe + (era * 400) + (month <= 2 ? 1 : 0);
+        return new PlainDateTime(
+            (int)year,
+            month,
+            (int)(doy - (((153 * mp) + 2) / 5) + 1),
+            (int)(within / 3_600_000),
+            (int)(within / 60_000 % 60),
+            (int)(within / 1000 % 60),
+            (int)(within % 1000));
+    }
+
+    /// <summary>Days from 1970-01-01 to this date (Hinnant's <c>days_from_civil</c>), for any year.</summary>
+    private static long DaysFromCivil(long year, int month, int day)
+    {
+        long y = month <= 2 ? year - 1 : year;
+        long era = FloorDiv(y, 400);
+        long yoe = y - (era * 400);
+        long doy = ((153 * (month > 2 ? month - 3 : month + 9)) + 2) / 5 + day - 1;
+        long doe = (yoe * 365) + (yoe / 4) - (yoe / 100) + doy;
+        return (era * 146_097) + doe - 719_468;
     }
 
     public static long ToEpochDay(PlainDateTime v) =>
@@ -67,8 +134,22 @@ public static class Calendar
     }
 
     /// <summary>Day of week, Sunday = 0, to match the reference's weekday tables.</summary>
-    public static int Weekday(PlainDateTime v) =>
-        (int)new DateTime(v.Year, v.Month, v.Day, 0, 0, 0, DateTimeKind.Utc).DayOfWeek;
+    /// <remarks>
+    /// Total over every year: a <c>weekdays=</c> filter lays out one cycle of candidates from the
+    /// start of a walk, and near year 9999 some of them fall past it. Those are refused when the
+    /// walk reaches them, but the cycle has to be laid out first, and the 1970-01-01 Thursday the
+    /// arithmetic counts from is the one <see cref="DateTime"/> agrees with.
+    /// </remarks>
+    public static int Weekday(PlainDateTime v)
+    {
+        if (InPrintableYears(v))
+        {
+            return (int)new DateTime(v.Year, v.Month, v.Day, 0, 0, 0, DateTimeKind.Utc).DayOfWeek;
+        }
+
+        long fromThursday = DaysFromCivil(v.Year, v.Month, v.Day) + 4;
+        return (int)(fromThursday - (FloorDiv(fromThursday, 7) * 7));
+    }
 
     /// <summary>Division that rounds toward negative infinity, as the reference's does.</summary>
     internal static long FloorDiv(long a, long b)

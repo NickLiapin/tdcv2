@@ -88,6 +88,8 @@ internal static class BranchDerived
                 format = "L";
             }
 
+            // Its own `local=` first, as the whole-column offset reads it.
+            string? printIn = gen.Attrs.GetValueOrDefault("local") ?? ctx.Locale;
             long?[]? kept = ctx.Instants is not null && ctx.Instants.TryGetValue(of, out long?[]? found)
                 ? found
                 : null;
@@ -131,8 +133,14 @@ internal static class BranchDerived
                 {
                     continue;
                 }
+
+                if (!Calendar.InPrintableYears(landed))
+                {
+                    throw DateOffset.OutsideTheCalendar(column, row);
+                }
+
                 stamps[i] = Calendar.ToEpochMillis(landed);
-                output[i] = DateFormatter.Format(landed, format, ctx.Locale);
+                output[i] = DateFormatter.Format(landed, format, printIn);
             }
         }
 

@@ -15,6 +15,11 @@ use super::{
 
 const MS_PER_SECOND: i64 = 1000;
 
+/// The furthest from the epoch [`add_step`] lands, in milliseconds: about 146 million years,
+/// far outside any printable year, and well inside what `from_epoch_millis` can take apart
+/// without overflowing.
+const FAR_MS: i64 = i64::MAX / 2;
+
 /// How far one row advances: milliseconds, or months. Exactly one is non-zero.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StepSpec {
@@ -81,7 +86,7 @@ pub fn parse_step(raw: Option<&str>) -> Result<StepSpec, StepError> {
         let days: i64 = value.parse().map_err(|_| StepError::Syntax)?;
         return if days >= 1 {
             Ok(StepSpec {
-                ms: days * MS_PER_DAY,
+                ms: days.saturating_mul(MS_PER_DAY),
                 months: 0,
             })
         } else {
@@ -119,10 +124,12 @@ pub fn parse_step(raw: Option<&str>) -> Result<StepSpec, StepError> {
         }
         seen.push(unit.to_string());
 
+        // Saturating, so a step too long to hold stays too long rather than wrapping into
+        // a short one — or into zero, which reads as no step at all.
         if let Some(per) = fixed_unit_ms(unit) {
-            ms += count * per;
+            ms = ms.saturating_add(count.saturating_mul(per));
         } else if let Some(per) = calendar_unit_months(unit) {
-            months += count * per;
+            months = months.saturating_add(count.saturating_mul(per));
         } else {
             return Err(StepError::Syntax);
         }
@@ -144,12 +151,23 @@ pub fn parse_step(raw: Option<&str>) -> Result<StepSpec, StepError> {
 /// one month is 28 February, not 3 March. That is the same rule
 /// `subtract_utc_years` already applies to `person.b_day`, so the engine answers
 /// one way about calendars rather than two.
+///
+/// The arithmetic saturates instead of wrapping. A distance read from a column, or a long
+/// walk by a long step, can overflow, and a wrapped sum lands on an ordinary-looking date
+/// with nothing to say it is wrong; saturated, it lands far outside the calendar, where the
+/// caller's printable-years check refuses it out loud.
 pub fn add_step(start: PlainDateTime, step: StepSpec, n: i64) -> PlainDateTime {
     if step.months == 0 {
-        return from_epoch_millis(to_epoch_millis(start) + n * step.ms);
+        let ms = to_epoch_millis(start).saturating_add(n.saturating_mul(step.ms));
+        return from_epoch_millis(ms.clamp(-FAR_MS, FAR_MS));
     }
-    let months = i64::from(start.year) * 12 + i64::from(start.month - 1) + n * step.months;
-    let year = months.div_euclid(12) as i32;
+    let months = (i64::from(start.year) * 12 + i64::from(start.month - 1))
+        .saturating_add(n.saturating_mul(step.months));
+    let year = i32::try_from(months.div_euclid(12)).unwrap_or(if months < 0 {
+        i32::MIN
+    } else {
+        i32::MAX
+    });
     let month = months.rem_euclid(12) as i32 + 1;
     PlainDateTime {
         year,

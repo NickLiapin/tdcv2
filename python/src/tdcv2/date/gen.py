@@ -27,6 +27,7 @@ from .plain import (
     Precision,
     from_epoch_day,
     from_epoch_millis,
+    in_printable_years,
     subtract_years,
     to_epoch_day,
     to_epoch_millis,
@@ -229,11 +230,24 @@ def date_axis(attrs: dict[str, str], locale: str, now: int) -> Axis:
             if calendar.weekday_of(calendar.add_step(start, step, i)) in keep
         ]
 
-    def candidate_at(k: int) -> PlainDateTime:
+    def stepped(k: int) -> PlainDateTime:
         if keep is None or not offsets:
             return calendar.add_step(start, step, k)
         cycles, within = divmod(k, len(offsets))
         return calendar.add_step(start, step, cycles * per_cycle + offsets[within])
+
+    # Only an OPEN axis can get here — a closed one wraps at its end — and it walks for as many
+    # rows as the run asks for, so the edge of the calendar is a property of the count.
+    def candidate_at(k: int) -> PlainDateTime:
+        value = stepped(k)
+        if in_printable_years(value):
+            return value
+        raise DateError(
+            f'date walk from="{(attrs.get("from") or "").strip()}" '
+            f'step="{(attrs.get("step") or "").strip() or "1d"}" runs out of the years 1 to 9999 '
+            "before the last row, and a date prints with a four-digit year. Give the walk a to= "
+            "inside the calendar, or a smaller step=."
+        )
 
     if _is_open_axis(attrs) or plan.end is None:
         return Axis(None, lambda k: render(candidate_at(k)), candidate_at)

@@ -173,6 +173,12 @@ public final class Validator {
       Map.of(
           "running", java.util.Set.of("mask", "case", "missing", "missing_as", "missing_when", "repeat", "anomaly", "anomaly_factor"),
           "stat", java.util.Set.of("mask", "case", "missing", "missing_as", "missing_when", "repeat", "anomaly", "anomaly_factor"),
+          // A formula is resolved in declaration order, before the formatting layer runs — the
+          // position `running` and `stat` hold, so the same list. Each of these left the column
+          // byte-identical to the plain run (mask= kept 483 as 483, repeat= produced one value)
+          // while `check` called the config valid; the interpolation filter where the value is
+          // PRINTED already does the job, so `${{Weight|mask:x}}` is the answer.
+          "formula", java.util.Set.of("mask", "case", "missing", "missing_as", "missing_when", "repeat", "anomaly", "anomaly_factor"),
           // A pool reference hands the row a whole MEMBER from a table built before the run,
           // so there is no value of its own for the formatting layer to reach.
           "pool", java.util.Set.of("mask", "case", "missing", "missing_as", "missing_when", "repeat", "anomaly", "anomaly_factor", "percent"));
@@ -4321,6 +4327,29 @@ public final class Validator {
    * indistinguishable from a typo — and the data comes out looking fine either way, which is what
    * makes it worth stopping for. All errors, matching the reference.
    */
+  /**
+   * Why {@code repeat=} cannot sit on a generator that publishes one value per row.
+   *
+   * <p>Kept apart from the formatting-layer note the other wrappers get: that one ends by pointing
+   * at {@code ${{Total|mask:x}}}, which answers {@code mask=} and is no answer to someone asking
+   * for a list.
+   */
+  private static String repeatNote(String type, String value, boolean measuresFrom) {
+    if ("pool".equals(type)) {
+      String pool = value == null || value.trim().isEmpty() ? "Products" : value.trim();
+      return "a type=\"pool\" reference draws one member of \"" + pool + "\" per row — a whole "
+          + "record — so there is no list for repeat= to build. A list in one cell is repeat= on "
+          + "a generator that draws values, such as type=\"text\" or type=\"regex\"; to print "
+          + "every member of the pool, iterate it with <line each=\"" + pool + "\">.";
+    }
+    if (measuresFrom) {
+      return "a date measured from another column with of= has one date per row, measured from "
+          + "that row's source, so there is no list for repeat= to build.";
+    }
+    return "a type=\"" + type + "\" generator publishes one value per row, computed from columns "
+        + "that already exist, so there is no list for repeat= to build.";
+  }
+
   private void checkGenAttributes(
       TDCParser.SelfClosingElementContext gen, Map<String, String> attrs, String type) {
     if ("template".equals(type)) {
@@ -4390,10 +4419,12 @@ public final class Validator {
           && !attrs.getOrDefault("of", "").trim().isEmpty()
           && OFFSET_WRAPPERS_NOT_READ.contains(name)) {
         ignored(gen, name,
-            "a date measured from another column with of= is built in declaration order, "
-                + "before the formatting layer runs — the same place a running total is built. "
-                + "Apply it where the value is printed instead: ${{Later|mask:x}}, "
-                + "${{Later|upper}}.");
+            "repeat".equals(name)
+                ? repeatNote(type, attrs.get("value"), true)
+                : "a date measured from another column with of= is built in declaration order, "
+                    + "before the formatting layer runs — the same place a running total is "
+                    + "built. Apply it where the value is printed instead: ${{Later|mask:x}}, "
+                    + "${{Later|upper}}.");
         continue;
       }
       // A wrapper the type never puts its value through. Separate from the ownership table
@@ -4405,9 +4436,11 @@ public final class Validator {
         // `running` and `stat` and then templated over the type name.
         String held = "pool".equals(type) ? "the member it drew" : "its number";
         ignored(gen, name,
-            "a type=\"" + type + "\" generator publishes " + held + " as it stands — the "
-                + "formatting layer does not run for it. Apply it where the value is printed "
-                + "instead: ${{Total|mask:x}}, ${{Total|upper}}.");
+            "repeat".equals(name)
+                ? repeatNote(type, attrs.get("value"), false)
+                : "a type=\"" + type + "\" generator publishes " + held + " as it stands — the "
+                    + "formatting layer does not run for it. Apply it where the value is printed "
+                    + "instead: ${{Total|mask:x}}, ${{Total|upper}}.");
         continue;
       }
       java.util.Set<String> owners = ATTRIBUTE_OWNERS.get(name);
@@ -5924,9 +5957,17 @@ public final class Validator {
 
   private void checkDateValues(
       TDCParser.SelfClosingElementContext gen, Map<String, String> attrs) {
+    boolean from = attrs.get("from") != null;
+    boolean to = attrs.get("to") != null;
+    // An open walk's lone from= is a bound like any other, not half of a pair: skipping it here
+    // let check call 2026-13-01 valid and left the run to stop with no code and no position. A
+    // lone bound on a DRAWN date is TDC150's to report, so it is still not parsed twice over.
+    boolean openAxis = "sequential".equals(trimmed(attrs.get("order"))) && from && !to;
     try {
-      if (attrs.get("from") != null && attrs.get("to") != null) {
+      if (from && (to || openAxis)) {
         DateParse.dateTime(attrs.get("from"));
+      }
+      if (from && to) {
         DateParse.dateTime(attrs.get("to"));
       }
       if (attrs.get("range") != null) {

@@ -199,6 +199,10 @@ work out and write down:
 Raise `count` to a million and the axis simply runs a million days. Nothing is expanded
 into a list, so the range costs no memory however long it is.
 
+The one limit is the calendar. A date prints with a four-digit year, so an axis that would
+pass the year 9999 before the last row stops the run with an error rather than printing a
+five-digit year. Give it a `to` inside the calendar, or a smaller `step`.
+
 ### `step` — how far each row moves
 
 The default is one day. `step` takes a number and a unit, and units add up:
@@ -512,6 +516,10 @@ Months and years move by the calendar rather than by a fixed number of days, so
 `2026-01-31` plus one month is `2026-02-28` — the same clamping
 [`step`](#a-calendar-step-keeps-the-day-of-the-month) does.
 
+A date prints with a four-digit year, so an offset has to land in the years 1 to 9999. One
+that lands outside them stops the run with an error that names the offset's column and the
+row. Shorten `plus`, or keep the source further from the edge of the calendar.
+
 ### A distance read from another column
 
 The end of an appointment is its start plus **its own** length, and the length belongs to the
@@ -577,6 +585,13 @@ The one case with nothing to read from is a date TDC did not generate — a colu
 loaded by [`file`](./file.md#top), for instance. There only the text exists, so it
 must be in ISO form (`YYYY-MM-DD`), which means one thing in every locale.
 Anything else is refused rather than guessed at.
+
+This holds for a walked source as well. An axis that steps by hours and prints only the
+date still hands each row's time to the dates measured from it.
+
+The offset's own `format` and `local` decide how **it** prints, whatever the source used.
+A source printed in Russian can have an offset printed in German, and an offset with no
+`local` prints in the language of the `<env>`.
 
 ### The source may be walked, drawn, or another offset
 
@@ -859,6 +874,8 @@ name follows the same rule as the full one. In Russian `D MMMM` is `15 март�
 - An offset works from the date the source column generated, not from the text it printed,
   so any `format` and any `local` are fine. Only a date TDC did not generate — one read from
   a file — has to be in ISO form.
+- Dates live in the years 1 to 9999, the years a four-digit year can spell. An offset or an
+  endless walk that leaves them stops the run with an error.
 - `format` applies **only** to dates. On template identifiers (SSN, IBAN, phone…) it is an error — shape those with [interpolation filters](../core-concepts/output-formatting.md#top) instead.
 
 ## See also

@@ -89,6 +89,9 @@ final class BranchDerived {
     if (readable) {
       String format = gen.attr("format", "").trim();
       format = format.isEmpty() ? "L" : format;
+      // Its own `local=`, read here as it is on the whole-column offset: this builder is the
+      // only one an offset inside a `<case>` meets, so the language it prints in is chosen here.
+      String printIn = gen.attrs().getOrDefault("local", locale);
       Long[] kept =
           stream == null || stream.instants() == null ? null : stream.instants().get(source);
       String column = stream == null ? "" : stream.id().split("#", -1)[0];
@@ -119,8 +122,11 @@ final class BranchDerived {
           Prng.Sfc32 draw = stream == null ? prng : PerRow.rowGenerator(stream, row);
           landed = DateStep.applyOffset(start, offset, DateOffset.drawSteps(offset, draw));
         }
+        if (!Calendar.inPrintableYears(landed)) {
+          throw DateOffset.outsideTheCalendar(column, row);
+        }
         stamps[i] = Calendar.toEpochMillis(landed);
-        out.set(i, DateFormatter.format(landed, format, locale));
+        out.set(i, DateFormatter.format(landed, format, printIn));
       }
     }
     if (instants != null) {

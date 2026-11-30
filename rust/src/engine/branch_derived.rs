@@ -16,7 +16,7 @@ use super::memory::Env;
 use super::per_row::{self, Stream};
 use super::EngineResult;
 use crate::date::calendar::{add_step, apply_offset, parse_column_offset, parse_offset};
-use crate::date::{format, to_epoch_millis};
+use crate::date::{format, in_printable_years, to_epoch_millis};
 use crate::generators::{date_offset, formula};
 use crate::model::{Case, CasePart, Config, Gen, Source, Switch};
 use crate::prng::Sfc32;
@@ -84,6 +84,14 @@ pub fn values(
     if env.has_sibling(&source) && readable && (parsed.is_ok() || by_column.is_some()) {
         let fmt = gen.attrs.get("format").map(|s| s.trim()).unwrap_or("");
         let fmt = if fmt.is_empty() { "L" } else { fmt };
+        // Its own `local=` first, as the whole-column offset reads it: the branch is a different
+        // builder, and a language read in one of the two and not the other printed half a
+        // column in the environment's.
+        let print_in = gen
+            .attrs
+            .get("local")
+            .map(String::as_str)
+            .or(env.config.locale.as_deref());
         let kept_instants = env.sibling_instants(&source);
         let column = stream
             .map(|s| s.id.split('#').next().unwrap_or("").to_string())
@@ -125,8 +133,11 @@ pub fn values(
                 }
                 (None, Err(_)) => continue,
             };
+            if !in_printable_years(landed) {
+                return date_offset::outside_the_calendar(&column, row);
+            }
             stamps[i] = Some(to_epoch_millis(landed));
-            out[i] = format::format(landed, Some(fmt), env.config.locale.as_deref());
+            out[i] = format::format(landed, Some(fmt), print_in);
         }
     }
     if let Some(sink) = instants {

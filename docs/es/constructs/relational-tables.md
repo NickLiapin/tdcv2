@@ -412,10 +412,6 @@ conocen cuando se escribe el config.
 > ninguna lista recorrida puede decir eso. Las reglas del recorrido y las dos formas que
 > rechaza están en [`order=` / `cycle=`](../generators/overview.md#top).
 
-**legal** — uno enviado se pagó antes, uno cancelado nunca se
-envió — y los desenlaces caen en las proporciones exactas que declaró `<mix>`. De las tres
-líneas solo se dispara una por registro, porque `parent` deja vacías las otras dos.
-
 **Por qué está hecho así.** Una columna de estado que cambiara «mirando la fila anterior»
 obligaría a calcular la ejecución en orden, desde la primera fila. Elegir un camino entero
 por adelantado y desplegarlo mantiene cada registro independiente — así que esto funciona

@@ -533,6 +533,21 @@ WRAPPERS_NOT_READ: dict[str, frozenset[str]] = {
             "anomaly_factor",
         }
     ),
+    # A formula is resolved in declaration order, before the formatting layer runs — the same
+    # position `running` and `stat` hold, and so the same list. Over 20 rows each of these came
+    # out byte-identical to the plain run while `check` called the config valid.
+    "formula": frozenset(
+        {
+            "mask",
+            "case",
+            "missing",
+            "missing_as",
+            "missing_when",
+            "repeat",
+            "anomaly",
+            "anomaly_factor",
+        }
+    ),
     # A pool reference hands the row a whole MEMBER from a table built before the run. There is
     # no value of its own for the formatting layer to reach, so every one of these sat on it doing
     # nothing while `check` called the config valid — six rows over a four-member pool came out
@@ -998,6 +1013,32 @@ def _prev_calls(node) -> list[list]:
 
     walk(node)
     return calls
+
+
+def _repeat_note(type_: str, value: str | None, measures_from: bool) -> str:
+    """Why ``repeat=`` cannot sit on a generator that publishes one value per row.
+
+    Kept apart from the formatting-layer note the other wrappers get: that one ends by pointing
+    at ``${{Total|mask:x}}``, which answers ``mask=`` and is no answer to someone asking for a
+    list.
+    """
+    if type_ == "pool":
+        pool = (value or "").strip() or "Products"
+        return (
+            f'a type="pool" reference draws one member of "{pool}" per row — a whole record — so '
+            "there is no list for repeat= to build. A list in one cell is repeat= on a generator "
+            'that draws values, such as type="text" or type="regex"; to print every member of '
+            f'the pool, iterate it with <line each="{pool}">.'
+        )
+    if measures_from:
+        return (
+            "a date measured from another column with of= has one date per row, measured from "
+            "that row's source, so there is no list for repeat= to build."
+        )
+    return (
+        f'a type="{type_}" generator publishes one value per row, computed from columns that '
+        "already exist, so there is no list for repeat= to build."
+    )
 
 
 class _Validator:
@@ -4085,7 +4126,9 @@ class _Validator:
                 self._ignored(
                     gen,
                     name,
-                    "a date measured from another column with of= is built in declaration "
+                    _repeat_note(type_, attrs.get("value"), True)
+                    if name == "repeat"
+                    else "a date measured from another column with of= is built in declaration "
                     "order, before the formatting layer runs — the same place a running "
                     "total is built. Apply it where the value is printed instead: "
                     "${{Later|mask:x}}, ${{Later|upper}}.",
@@ -4102,7 +4145,9 @@ class _Validator:
                 self._ignored(
                     gen,
                     name,
-                    f'a type="{type_}" generator publishes {held} as it stands — the '
+                    _repeat_note(type_, attrs.get("value"), False)
+                    if name == "repeat"
+                    else f'a type="{type_}" generator publishes {held} as it stands — the '
                     "formatting layer does not run for it. Apply it where the value is "
                     "printed instead: ${{Total|mask:x}}, ${{Total|upper}}.",
                 )
@@ -5190,9 +5235,15 @@ class _Validator:
         crash at render time instead of a diagnostic at validation time — and the reference
         reports it here.
         """
+        has_from = attrs.get("from") is not None
+        has_to = attrs.get("to") is not None
+        # A walk with no end is `from=` alone, and that start is a date like any other. Only a
+        # lone end on a DRAWN date is left unparsed: TDC150 has already said it means nothing.
+        open_axis = has_from and not has_to and (attrs.get("order") or "").strip() == "sequential"
         try:
-            if attrs.get("from") is not None and attrs.get("to") is not None:
+            if has_from and (has_to or open_axis):
                 date_parse.date_time(attrs["from"])
+            if has_from and has_to:
                 date_parse.date_time(attrs["to"])
             if attrs.get("range") is not None:
                 date_parse.value_range(attrs["range"])

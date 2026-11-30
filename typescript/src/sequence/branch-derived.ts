@@ -22,12 +22,12 @@ import {
   parseOffset,
   toEpochMillis,
 } from '../date/calendar.js';
-import { formatDateTime } from '../date/index.js';
+import { formatDateTime, inPrintableYears } from '../date/index.js';
 import { evaluateValueInScope } from '../expr/index.js';
 import { seekableGen } from '../prng/seekable.js';
 
 import type { SequenceBuildContext } from './context.js';
-import { drawSteps, startOfRow, stepsFromColumn } from './date-offset.js';
+import { drawSteps, outsideTheCalendar, startOfRow, stepsFromColumn } from './date-offset.js';
 import { columnScope, formulaDecimals, renderFormulaValue } from './formula.js';
 import type { ColumnsRead } from './formula.js';
 import { absoluteRow } from './per-row.js';
@@ -113,6 +113,7 @@ function branchDateOffset(
   if (ctx.hasColumn?.(of) !== true || (!parsed.ok && !byColumn)) return out;
   if (byColumn && !ctx.hasColumn(byColumn.column)) return out;
   const format = (gen.attrs['format'] ?? '').trim() || 'L';
+  const printIn = gen.attrs['local'] ?? locale;
   const instantAt = ctx.instantsOf?.(of);
   const column = (ctx.streamId ?? '').split('#')[0] ?? '';
   for (let i = 0; i < count; i++) {
@@ -135,8 +136,9 @@ function branchDateOffset(
           : prng;
       landed = applyOffset(start, parsed.offset, drawSteps(parsed.offset, draw));
     } else continue;
+    if (!inPrintableYears(landed)) throw outsideTheCalendar(column, row);
     if (instantsOut) instantsOut[i] = toEpochMillis(landed);
-    out[i] = formatDateTime(landed, format, locale);
+    out[i] = formatDateTime(landed, format, printIn);
   }
   return out;
 }

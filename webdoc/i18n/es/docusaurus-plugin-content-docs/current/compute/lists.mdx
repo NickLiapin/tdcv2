@@ -640,6 +640,17 @@ misma longitud.
 `<current_index/>` es lo que empareja las dos listas: el elemento *k* de las cantidades
 multiplica al elemento *k* de los precios.
 
+:::note[Las dos listas deben tener la misma longitud]
+El emparejamiento solo vale mientras las dos listas son igual de largas, y eso lo garantiza el
+mismo `repeat="3"` fijo en ambas. Con `repeat="1..4"` cada columna elige su propia longitud. En
+una fila donde los precios se acaban antes, `<at>` detiene la ejecución con un error que nombra
+la columna y la fila. `check` no puede verlo de antemano, porque que una lista alcance depende
+de lo que salió en la fila. En una fila donde la lista más corta es la de cantidades, los
+precios sobrantes nunca se leen y el total los deja fuera. `default="0"` en el `<at>`
+([abajo](#un-respaldo-para-el-acceso-fuera-de-rango)) quita el error, no la diferencia de
+longitudes.
+:::
+
 ### Contar e indexar
 
 ```xml

@@ -18,7 +18,7 @@ from dataclasses import replace
 
 from ..date.calendar import add_step, apply_offset, parse_column_offset, parse_offset
 from ..date.formatter import format_date_time
-from ..date.plain import to_epoch_millis
+from ..date.plain import in_printable_years, to_epoch_millis
 from ..expr.evaluate import as_value
 from ..generators import date_offset as date_offset_gen
 from ..generators import formula as formula_gen
@@ -86,6 +86,7 @@ def _date_offset(gen, count: int, run, instants_out: list[int | None] | None) ->
         known = known and run.has_column is not None and run.has_column(by_column.column)
     if known and (parsed.offset is not None or by_column is not None):
         fmt = (gen.attrs.get("format") or "").strip() or "L"
+        print_in = gen.attrs.get("local", run.config.locale)
         instants = run.instants_of(source) if run.instants_of else None
         column = (run.stream_id or "").split("#")[0]
         keyed = per_row.keyed(run)
@@ -111,8 +112,10 @@ def _date_offset(gen, count: int, run, instants_out: list[int | None] | None) ->
                 landed = apply_offset(start, offset, date_offset_gen.draw_steps(offset, draw))
             else:
                 continue
+            if not in_printable_years(landed):
+                raise date_offset_gen.outside_the_calendar(column, row)
             stamps[i] = to_epoch_millis(landed)
-            out[i] = format_date_time(landed, fmt, run.config.locale)
+            out[i] = format_date_time(landed, fmt, print_in)
     if instants_out is not None:
         instants_out.extend(stamps)
     return out

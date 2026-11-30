@@ -85,6 +85,30 @@ public static class Compute
     }
 
     /// <summary>
+    /// One row of a <c>&lt;compute&gt;</c> column, with a failure that says where it happened.
+    /// </summary>
+    /// <remarks>
+    /// <c>check</c> cannot see a run-time failure coming — <c>&lt;at&gt;</c> past the end of a list
+    /// depends on what the row drew — so the message is all the reader gets, and
+    /// <c>&lt;at&gt;: index 1 is out of range</c> alone left a config with ten <c>&lt;compute&gt;</c>
+    /// columns to be searched by hand. Every engine evaluates a row through here, so all of them
+    /// name the column and the row the same way.
+    /// </remarks>
+    /// <param name="row">The row of the run, counted from 0; the message counts from 1.</param>
+    public static string EvaluateRow(
+        string column, int row, TDCParser.OpenCloseElementContext computeEl, IFields fields)
+    {
+        try
+        {
+            return Evaluate(computeEl, fields);
+        }
+        catch (ComputeError error)
+        {
+            throw new ComputeError($"compute (\"{column}\") on row {row + 1}: {error.Message}");
+        }
+    }
+
+    /// <summary>
     /// Evaluate a <c>&lt;valid&gt;</c> element's predicate.
     /// </summary>
     /// <remarks>

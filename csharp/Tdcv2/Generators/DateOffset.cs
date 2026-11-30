@@ -43,6 +43,11 @@ public static class DateOffset
     /// cell the config said should have none.
     /// </para>
     /// </remarks>
+    /// <param name="kept">
+    /// Which rows <c>parent=</c> keeps, or null for every row. The caller blanks the others after
+    /// the build; here they only excuse a row whose date leaves the calendar, since a cell that
+    /// will be blank has no date to refuse.
+    /// </param>
     public static (string[] Values, long?[]? Instants) Build(
         string name,
         IReadOnlyDictionary<string, string> attrs,
@@ -52,7 +57,8 @@ public static class DateOffset
         Sfc32 prng,
         string? locale,
         bool keepInstants,
-        IReadOnlyDictionary<string, string[]> columns)
+        IReadOnlyDictionary<string, string[]> columns,
+        bool[]? kept = null)
     {
         var values = new string[count];
         DateStep.OffsetResult parsed = DateStep.ParseOffset(attrs.GetValueOrDefault("plus"));
@@ -73,6 +79,10 @@ public static class DateOffset
         {
             format = "L";
         }
+
+        // Its own `local=` first, as on any other date: the offset is a date this column prints,
+        // and the language it prints in is the column's to choose, not the environment's.
+        string? printIn = attrs.GetValueOrDefault("local") ?? locale;
 
         // An offset is itself a date this engine produced, so it keeps its own value when a THIRD
         // column measures from it — signed, expires a year later, remind a month before that.
@@ -112,16 +122,41 @@ public static class DateOffset
                 continue;
             }
 
+            if (!Calendar.InPrintableYears(landed))
+            {
+                // A row the parent filter blanks after the build has no date to refuse.
+                if (kept is not null && i < kept.Length && !kept[i])
+                {
+                    continue;
+                }
+
+                throw OutsideTheCalendar(name, i);
+            }
+
             if (own is not null)
             {
                 own[i] = Calendar.ToEpochMillis(landed);
             }
 
-            values[i] = DateFormatter.Format(landed, format, locale);
+            values[i] = DateFormatter.Format(landed, format, printIn);
         }
 
         return (values, own);
     }
+
+    /// <summary>The refusal for an offset that carries row <c>i</c> past year 1 or year 9999.</summary>
+    /// <remarks>
+    /// Refused rather than printed: a four-digit year has no spelling for year 0 or year 10000, and
+    /// the calendar has no agreed day before year 1, so the answers that came out there —
+    /// <c>0000</c>, <c>00-1</c>, <c>10002</c>, a day apart between two implementations, and here a
+    /// .NET message naming no column — were not dates anyone could use.
+    /// </remarks>
+    internal static DateOffsetException OutsideTheCalendar(string name, int i) =>
+        new(
+            $"date offset (\"{name}\"): on row {i + 1} the date lands outside the years 1 to 9999, "
+            + "and a date prints with a four-digit year. Shorten plus=, or keep the column it is "
+            + "measured from further from the edge of the calendar.",
+            null);
 
     /// <summary>The largest whole number every implementation reads exactly — JavaScript's safe integer.</summary>
     private const long MaxSafe = 9_007_199_254_740_991L;

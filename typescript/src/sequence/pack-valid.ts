@@ -9,9 +9,11 @@
  * explaining, and `build.ts` is large enough already.
  */
 
-import { evaluateCompute, evaluateComputePredicate } from '../compute/index.js';
+import { evaluateComputePredicate } from '../compute/index.js';
 import type { OpenCloseElementContext } from '../generated/TDCParser.js';
+
 import { buildGenValues, streamCtx, type SequenceBuildOptions } from './build.js';
+import { computeRow } from './compute-sequence.js';
 import type { Sequence, SequenceSpec } from './types.js';
 import { sequenceValueAt } from './types.js';
 
@@ -98,10 +100,15 @@ export function enforceValid(
         if (!spec.compute) continue;
         const seq = registry[spec.name];
         if (seq) {
-          (seq.values as (string | undefined)[])[i] = evaluateCompute(spec.compute.node, (name) => {
-            const s = registry[name];
-            return s ? sequenceValueAt(s, i) : undefined;
-          });
+          (seq.values as (string | undefined)[])[i] = computeRow(
+            spec.name,
+            spec.compute.node,
+            i,
+            (name) => {
+              const s = registry[name];
+              return s ? sequenceValueAt(s, i) : undefined;
+            },
+          );
         }
       }
     }

@@ -259,6 +259,19 @@
         "call 14:29 40 -",
         "call 12:17 40 -"
       ]
+    },
+    {
+      "name": "a-date-offset-in-a-mix-case-prints-in-its-own-local",
+      "description": "The offset inside a <mix> case is built by the branch builder, not the column one, so its local= is read there too: half the rows print the day after the source in German while the environment says en.",
+      "config": "<tdc><env count=\"6\" seed=\"br\" local=\"en\" mode=\"memory\"><sequence name=\"D\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-12-31\" format=\"YYYY-MM-DD\"/></sequence><mix name=\"C\" percent=\"50\"><case><data>-</data></case><case><gen type=\"date\" of=\"D\" plus=\"1d\" format=\"dddd D MMMM\" local=\"de\"/></case></mix></env><block><line><data>${{D}} ${{C}}</data></line></block></tdc>",
+      "expected": [
+        "2026-03-12 -",
+        "2026-10-01 Freitag 2 Oktober",
+        "2026-05-16 Sonntag 17 Mai",
+        "2026-06-22 -",
+        "2026-09-25 Samstag 26 September",
+        "2026-04-19 -"
+      ]
     }
   ]
 }

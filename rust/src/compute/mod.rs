@@ -24,7 +24,7 @@ pub mod value;
 
 use std::collections::BTreeMap;
 
-use value::{as_int, as_str, err, ComputeResult, Value};
+use value::{as_int, as_str, err, ComputeError, ComputeResult, Value};
 
 use crate::format::{mask, transforms};
 use crate::parser::ast::{Element, Kind};
@@ -76,6 +76,24 @@ impl<'a> Scope<'a> {
 pub fn evaluate(compute_el: &Element, fields: &dyn Fields) -> ComputeResult<String> {
     let scope = Scope::new(fields);
     value::to_output(&eval_slot(&compute_el.children, &scope)?)
+}
+
+/// One row of a `<compute>` column, with a failure that says where it happened.
+///
+/// `check` cannot see a run-time failure coming — `<at>` past the end of a list depends on
+/// what the row drew — so the message is all the reader gets, and `<at>: index 1 is out of
+/// range` alone left a config with ten `<compute>` columns to be searched by hand. Every
+/// engine evaluates a row through here, so all of them name the column and the row the same
+/// way. `row` counts from zero; the message counts from one, as a reader does.
+pub fn evaluate_row(
+    column: &str,
+    compute_el: &Element,
+    row: usize,
+    fields: &dyn Fields,
+) -> ComputeResult<String> {
+    evaluate(compute_el, fields).map_err(|e| ComputeError {
+        message: format!("compute (\"{column}\") on row {}: {}", row + 1, e.message),
+    })
 }
 
 /// Evaluate a `<valid>` element's predicate.

@@ -11,8 +11,8 @@
 use std::collections::BTreeMap;
 
 use super::{
-    calendar, floor_div, format, from_epoch_day, from_epoch_millis, parse, subtract_utc_years,
-    to_epoch_day, to_epoch_millis, PlainDateTime, MS_PER_DAY,
+    calendar, floor_div, format, from_epoch_day, from_epoch_millis, in_printable_years, parse,
+    subtract_utc_years, to_epoch_day, to_epoch_millis, PlainDateTime, MS_PER_DAY,
 };
 use crate::engine::{invalid, EngineResult};
 use crate::prng::Sfc32;
@@ -366,24 +366,43 @@ pub struct Axis {
     per_cycle: i64,
     format: String,
     locale: Option<String>,
+    /// `from=` and `step=` as the walk was written, for the refusal when it leaves the
+    /// calendar. `None` for a fixed date, which does not walk anywhere.
+    walk: Option<(String, String)>,
 }
 
 impl Axis {
     /// The k-th value of the axis, rendered.
-    pub fn at(&self, k: i64) -> String {
-        format::format(self.value_at(k), Some(&self.format), self.locale.as_deref())
+    pub fn at(&self, k: i64) -> EngineResult<String> {
+        Ok(format::format(
+            self.value_at(k)?,
+            Some(&self.format),
+            self.locale.as_deref(),
+        ))
     }
 
     /// The k-th value of the axis, BEFORE `format=` turns it into one locale's
     /// spelling of it — what a column measuring from this one has to read.
-    pub fn value_at(&self, k: i64) -> PlainDateTime {
-        if self.offsets.is_empty() {
+    ///
+    /// Only an OPEN axis can reach the edge of the calendar — a closed one wraps at its
+    /// end — and it walks for as many rows as the run asks for, so where it runs out is a
+    /// property of the count, and is refused on the row that gets there.
+    pub fn value_at(&self, k: i64) -> EngineResult<PlainDateTime> {
+        let value = if self.offsets.is_empty() {
             calendar::add_step(self.start, self.step, k)
         } else {
             let n = self.offsets.len() as i64;
             let cycles = k.div_euclid(n);
             let within = self.offsets[k.rem_euclid(n) as usize];
             calendar::add_step(self.start, self.step, cycles * self.per_cycle + within)
+        };
+        match &self.walk {
+            Some((from, step)) if !in_printable_years(value) => invalid(&format!(
+                "date walk from=\"{from}\" step=\"{step}\" runs out of the years 1 to 9999 \
+                 before the last row, and a date prints with a four-digit year. Give the walk a \
+                 to= inside the calendar, or a smaller step=."
+            )),
+            _ => Ok(value),
         }
     }
 }
@@ -419,6 +438,7 @@ pub fn date_axis(
             per_cycle: 1,
             format: plan.format,
             locale: plan.locale,
+            walk: None,
         });
     }
 
@@ -465,6 +485,13 @@ pub fn date_axis(
         per_cycle,
         format: plan.format,
         locale: plan.locale,
+        walk: Some((
+            attrs.get("from").map_or("", |f| f.trim()).to_string(),
+            match attrs.get("step").map_or("", |s| s.trim()) {
+                "" => "1d".to_string(),
+                written => written.to_string(),
+            },
+        )),
     })
 }
 

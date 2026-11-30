@@ -729,7 +729,9 @@ public sealed class StreamEngine
                 SequenceSpec computed = spec;
                 Put(
                     spec.Name,
-                    row => Compute.Compute.Evaluate(
+                    row => Compute.Compute.EvaluateRow(
+                        computed.Name,
+                        row,
                         (TDCParser.OpenCloseElementContext)computed.Compute!,
                         Compute.Compute.FieldsOf(name => ValueAt(name, row))));
                 continue;

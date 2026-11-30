@@ -408,6 +408,13 @@
       "expected": ["error TDC015 1:155"]
     },
     {
+      "name": "mask-and-repeat-on-a-formula-are-refused-not-ignored",
+      "demonstrates": "TDC015",
+      "description": "A formula is computed in declaration order, before the formatting layer, the same place a running total is; mask= left 483 as 483 and repeat= produced one value. Refused in all five — three implementations called this config valid while the other two refused it.",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"N\"><gen type=\"number\" value=\"10..99\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"N * 2\" mask=\"x\" repeat=\"2\"/></sequence></env><block><line><data>[${{F}}]</data></line></block></tdc>",
+      "expected": ["error TDC015 1:152", "error TDC015 1:163"]
+    },
+    {
       "name": "the-same-wrappers-still-work-on-a-number",
       "demonstrates": "",
       "description": "the refusal is per type: a number puts its value through the whole formatting layer",

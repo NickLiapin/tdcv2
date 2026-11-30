@@ -689,7 +689,7 @@ pub const OFFSET_WRAPPERS_NOT_READ: [&str; 9] = [
     "percent",
 ];
 
-pub const WRAPPERS_NOT_READ: [(&str, &[&str]); 3] = [
+pub const WRAPPERS_NOT_READ: [(&str, &[&str]); 4] = [
     (
         "running",
         &[
@@ -705,6 +705,23 @@ pub const WRAPPERS_NOT_READ: [(&str, &[&str]); 3] = [
     ),
     (
         "stat",
+        &[
+            "mask",
+            "case",
+            "missing",
+            "missing_as",
+            "missing_when",
+            "repeat",
+            "anomaly",
+            "anomaly_factor",
+        ],
+    ),
+    // A formula is resolved in declaration order too, the position `running` and `stat`
+    // hold, and so it gets the same list. This port had left it out: `mask=`, `case=`,
+    // `missing=`, `anomaly=` and `repeat=` sat on a formula doing nothing while `check`
+    // called the config valid, and the reference refused every one of them.
+    (
+        "formula",
         &[
             "mask",
             "case",

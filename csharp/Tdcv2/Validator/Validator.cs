@@ -176,6 +176,11 @@ public sealed class Validator
         {
             ["running"] = Set("mask", "case", "missing", "missing_as", "missing_when", "repeat", "anomaly", "anomaly_factor"),
             ["stat"] = Set("mask", "case", "missing", "missing_as", "missing_when", "repeat", "anomaly", "anomaly_factor"),
+            // A formula is resolved in declaration order, before the formatting layer runs — the
+            // place `running` and `stat` hold, so the same list. mask= left 483 as 483 and repeat=
+            // produced one value while `check` called the config valid; the interpolation filter
+            // runs where the value is PRINTED, so `${{Weight|mask:x}}` is the answer that exists.
+            ["formula"] = Set("mask", "case", "missing", "missing_as", "missing_when", "repeat", "anomaly", "anomaly_factor"),
             // A pool reference hands the row a whole MEMBER from a table built before the run,
             // so there is no value of its own for the formatting layer to reach.
             ["pool"] = Set("mask", "case", "missing", "missing_as", "missing_when", "repeat", "anomaly", "anomaly_factor", "percent"),
@@ -5024,10 +5029,12 @@ public sealed class Validator
             {
                 Ignored(
                     gen, name,
-                    "a date measured from another column with of= is built in declaration "
-                    + "order, before the formatting layer runs — the same place a running total "
-                    + "is built. Apply it where the value is printed instead: "
-                    + "${{Later|mask:x}}, ${{Later|upper}}.");
+                    name == "repeat"
+                        ? RepeatNote(type, attrs.GetValueOrDefault("value"), true)
+                        : "a date measured from another column with of= is built in declaration "
+                          + "order, before the formatting layer runs — the same place a running "
+                          + "total is built. Apply it where the value is printed instead: "
+                          + "${{Later|mask:x}}, ${{Later|upper}}.");
                 continue;
             }
 
@@ -5044,9 +5051,11 @@ public sealed class Validator
                 string held = type == "pool" ? "the member it drew" : "its number";
                 Ignored(
                     gen, name,
-                    $"a type=\"{type}\" generator publishes {held} as it stands — the "
-                    + "formatting layer does not run for it. Apply it where the value is printed "
-                    + "instead: ${{Total|mask:x}}, ${{Total|upper}}.");
+                    name == "repeat"
+                        ? RepeatNote(type, attrs.GetValueOrDefault("value"), false)
+                        : $"a type=\"{type}\" generator publishes {held} as it stands — the "
+                          + "formatting layer does not run for it. Apply it where the value is "
+                          + "printed instead: ${{Total|mask:x}}, ${{Total|upper}}.");
                 continue;
             }
 
@@ -5060,6 +5069,39 @@ public sealed class Validator
                     $"\"{name}\" belongs to {belongs} — a type=\"{type}\" generator ignores it.");
             }
         }
+    }
+
+    /// <summary>Why <c>repeat=</c> cannot sit on a generator that publishes one value per row.</summary>
+    /// <remarks>
+    /// Kept apart from the formatting-layer note the other wrappers get: that one ends by pointing
+    /// at <c>${{Total|mask:x}}</c>, which answers <c>mask=</c> and is no answer to someone asking
+    /// for a list.
+    /// </remarks>
+    private static string RepeatNote(string? type, string? value, bool measuresFrom)
+    {
+        if (type == "pool")
+        {
+            string pool = (value ?? string.Empty).Trim();
+            if (pool.Length == 0)
+            {
+                pool = "Products";
+            }
+
+            return $"a type=\"pool\" reference draws one member of \"{pool}\" per row — a whole "
+                + "record — so there is no list for repeat= to build. A list in one cell is "
+                + "repeat= on a generator that draws values, such as type=\"text\" or "
+                + "type=\"regex\"; to print every member of the pool, iterate it with "
+                + $"<line each=\"{pool}\">.";
+        }
+
+        if (measuresFrom)
+        {
+            return "a date measured from another column with of= has one date per row, measured "
+                + "from that row's source, so there is no list for repeat= to build.";
+        }
+
+        return $"a type=\"{type}\" generator publishes one value per row, computed from columns "
+            + "that already exist, so there is no list for repeat= to build.";
     }
 
     /// <summary>
@@ -6355,10 +6397,19 @@ public sealed class Validator
     {
         try
         {
-            if (attrs.TryGetValue("from", out string? from) && attrs.TryGetValue("to", out string? to))
+            bool hasFrom = attrs.TryGetValue("from", out string? from);
+            bool hasTo = attrs.TryGetValue("to", out string? to);
+            if (hasFrom && hasTo)
             {
-                DateParse.DateTime(from);
-                DateParse.DateTime(to);
+                DateParse.DateTime(from!);
+                DateParse.DateTime(to!);
+            }
+            else if (hasFrom && (attrs.GetValueOrDefault("order") ?? "").Trim() == "sequential")
+            {
+                // `from=` alone is an open walk's start, and is read as one. Unread, a year 0 there
+                // passed `check` and was refused only by the run. A lone end on a DRAWN date is
+                // TDC150's to report, so it is not parsed for a second complaint.
+                DateParse.DateTime(from!);
             }
 
             if (attrs.TryGetValue("range", out string? range))

@@ -12,6 +12,7 @@ import {
   formatDateTime,
   fromEpochDay,
   fromEpochMillis,
+  inPrintableYears,
   parseDateRangeValue,
   parseDateTimeStrict,
   parseLegacyDateRange,
@@ -152,11 +153,23 @@ export function dateAxis(
       })()
     : undefined;
 
-  const candidateAt = (k: number): PlainDateTime => {
+  const stepped = (k: number): PlainDateTime => {
     if (!filtered || filtered.offsets.length === 0) return addStep(start, step, k);
     const cycles = Math.floor(k / filtered.offsets.length);
     const within = filtered.offsets[k % filtered.offsets.length] ?? 0;
     return addStep(start, step, cycles * filtered.perCycle + within);
+  };
+  // Only an OPEN axis can get here — a closed one wraps at its end — and it walks for as
+  // many rows as the run asks for, so the edge of the calendar is a property of the count.
+  const candidateAt = (k: number): PlainDateTime => {
+    const value = stepped(k);
+    if (inPrintableYears(value)) return value;
+    throw new DateRuntimeError(
+      `date walk from="${(attrs.from ?? '').trim()}" step="${(attrs.step ?? '').trim() || '1d'}" ` +
+        'runs out of the years ' +
+        '1 to 9999 before the last row, and a date prints with a four-digit year. ' +
+        'Give the walk a to= inside the calendar, or a smaller step=.',
+    );
   };
 
   if (isOpenAxis(attrs)) {

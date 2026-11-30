@@ -31,7 +31,6 @@
  * be finite-value (text) sequences; `parent` must name a value (`P.V`).
  */
 
-import { evaluateCompute } from '../compute/index.js';
 import { applyEnvUniq } from './stream-uniq.js';
 import { computeCountsPerValue } from '../distribution/hamilton.js';
 import { interpolate } from '../processor/interpolate.js';
@@ -55,6 +54,7 @@ import { anomalyFlagSequence, missingAnomalyMod, type RawAt } from './stream-ano
 import { buildMixSeq } from './stream-mix.js';
 import { httpInputWindows, lazy, rememberLastRow, rememberRows } from './stream-lazy.js';
 import { lazyFormula } from './formula.js';
+import { computeRow } from './compute-sequence.js';
 import { redrawUntilFresh, redrawUntilFreshAt } from './repeat-distinct.js';
 import { poolRefName } from './pool.js';
 import { poolGroupPicks } from './pool-member.js';
@@ -264,8 +264,9 @@ export function buildLazyRegistry(
       // registry at row `i` (captured by reference, fully populated by render
       // time — the same pattern as conditional/switch). No PRNG, so no domain.
       const computeNode = spec.compute.node;
+      const column = spec.name;
       registry[spec.name] = lazy(spec.name, (i) =>
-        evaluateCompute(computeNode, (fieldName) => {
+        computeRow(column, computeNode, i, (fieldName) => {
           const seq = registry[fieldName];
           return seq ? sequenceValueAt(seq, i) : undefined;
         }),
