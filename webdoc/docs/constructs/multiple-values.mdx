@@ -280,6 +280,14 @@ you know **which reading broke**.
 If instead you want "the whole record is corrupt," that's a different job for a
 different tool: a `<mix>` branch with a record-level `flag`, not `repeat`.
 
+**A missing element keeps its place, so the gap stays visible.** `|x|z` is a list of three
+whose first element is missing. A [`<line each>`](relational-tables.mdx) prints a line for it
+with an empty value, and [Parquet](#in-parquet-a-real-list) writes `null` there. A cell whose
+elements were all blanked, such as `|`, is still a list of two missing values rather than an
+empty cell, so [`stat`](../generators/stat.mdx) with `op="count"` counts it. What to do with a
+gap is left to whoever reads the data. To give a row no list at all, use `repeat="0..3"` or a
+[`parent`](../guides/hierarchical-dependencies.mdx) filter.
+
 ## Word lists and exact proportions
 
 The most common list is a set of tags, and `repeat` works straight on the

@@ -308,6 +308,15 @@ rompió**.
 Si en cambio lo que quiere es «el registro entero está corrupto», ese es otro trabajo para
 otra herramienta: una rama de `<mix>` con un `flag` a nivel de registro, no `repeat`.
 
+**Un elemento faltante conserva su lugar, así que el hueco sigue a la vista.** `|x|z` es una
+lista de tres a la que le falta el primer elemento. Un [`<line each>`](relational-tables.md#top)
+imprime una línea para él con un valor vacío, y [Parquet](#en-parquet-una-lista-de-verdad)
+escribe `null` en su lugar. Una celda con todos sus elementos vaciados, como `|`, sigue siendo
+una lista de dos valores faltantes y no una celda vacía, así que [`stat`](../generators/stat.md#top)
+con `op="count"` la cuenta. Qué hacer con un hueco lo decide quien lee los datos. Para que una
+fila no tenga lista en absoluto, use `repeat="0..3"` o un filtro
+[`parent`](../guides/hierarchical-dependencies.md#top).
+
 ## Listas de palabras y proporciones exactas
 
 La lista más común es un conjunto de etiquetas, y `repeat` funciona directo sobre el

@@ -111,7 +111,8 @@ all three rather than three.
 Every op but `count` is arithmetic, so it needs numbers. A column holding a word is refused,
 naming the column and the first cell that is not a number, rather than printing `NaN` on every
 row. A number here is what the running total reads as one: digits, an optional sign and an
-optional fraction. `count` counts any cell.
+optional fraction. `count` counts any cell. A list cell counts once, even when [`missing=`](../constructs/multiple-values.md#missing-anomalies-and-formatting-act-per-element)
+blanked every element in it: `|` is a list of two missing values, not an empty cell.
 
 ## Exact decimals, and `decimals=`
 

@@ -114,7 +114,9 @@ así que una columna filtrada significa una sola cosa en las tres y no tres dist
 Todas las operaciones salvo `count` son aritmética, así que necesitan números. Una columna que
 contiene una palabra se rechaza, nombrando la columna y la primera celda que no es un número,
 en vez de imprimir `NaN` en cada fila. Un número aquí es lo que el total acumulado lee como tal:
-dígitos, un signo opcional y una parte decimal opcional. `count` cuenta cualquier celda.
+dígitos, un signo opcional y una parte decimal opcional. `count` cuenta cualquier celda. Una celda con una lista cuenta una vez, aunque
+[`missing=`](../constructs/multiple-values.md#los-valores-faltantes-las-anomalías-y-el-formato-actúan-por-elemento)
+haya vaciado todos sus elementos: `|` es una lista de dos valores faltantes, no una celda vacía.
 
 ## Céntimos exactos y `decimals=`
 
