@@ -6630,6 +6630,86 @@
         ]
       }
     },
+    "row-pool/an-order-with-as-many-lines-as-its-size-column-says": {
+      "engine2": {
+        "lines": [
+          "1 size=0 qty=[] total=[] n=0",
+          "2 size=2 qty=[1,5] total=[18,100] n=2",
+          "3 size=1 qty=[1] total=[20] n=1",
+          "4 size=1 qty=[1] total=[58] n=1",
+          "5 size=0 qty=[] total=[] n=0",
+          "6 size=0 qty=[] total=[] n=0"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "1 size=0 qty=[] total=[] n=0",
+          "2 size=2 qty=[1,5] total=[18,100] n=2",
+          "3 size=1 qty=[1] total=[20] n=1",
+          "4 size=1 qty=[1] total=[58] n=1",
+          "5 size=0 qty=[] total=[] n=0",
+          "6 size=0 qty=[] total=[] n=0"
+        ]
+      }
+    },
+    "row-pool/a-range-sizes-each-row-on-its-own": {
+      "engine2": {
+        "lines": [
+          "1 n=1 qty=[5] M=391",
+          "2 n=1 qty=[1] M=957",
+          "3 n=0 qty=[] M=958",
+          "4 n=0 qty=[] M=886",
+          "5 n=1 qty=[2] M=773",
+          "6 n=1 qty=[5] M=296"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "1 n=1 qty=[5] M=391",
+          "2 n=1 qty=[1] M=957",
+          "3 n=0 qty=[] M=958",
+          "4 n=0 qty=[] M=886",
+          "5 n=1 qty=[2] M=773",
+          "6 n=1 qty=[5] M=296"
+        ]
+      }
+    },
+    "row-pool/the-same-marker-without-the-pool": {
+      "engine2": {
+        "lines": [
+          "1 M=391",
+          "2 M=957",
+          "3 M=958",
+          "4 M=886",
+          "5 M=773",
+          "6 M=296"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "1 M=391",
+          "2 M=957",
+          "3 M=958",
+          "4 M=886",
+          "5 M=773",
+          "6 M=296"
+        ]
+      }
+    },
+    "row-pool/a-visit-measured-from-its-patients-admission": {
+      "engine2": {
+        "refused": "a member of a per-row pool (\"Visits.at\") measures a date from its row, and a streaming column keeps no date to measure from; the in-memory engine handles it (run without a forced streaming engine)"
+      },
+      "engine3": {
+        "lines": [
+          "19.02.2026 -> [2026-02-22,2026-02-21]",
+          "14.03.2026 -> [2026-03-15]",
+          "18.02.2026 -> [2026-02-21]",
+          "22.03.2026 -> [2026-03-24]",
+          "29.03.2026 -> [2026-04-01]"
+        ]
+      }
+    },
     "running/a-running-total-down-a-column": {
       "engine2": {
         "refused": "a running total (\"Balance\") is the accumulation of every row before it, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"

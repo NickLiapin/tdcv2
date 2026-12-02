@@ -69,7 +69,8 @@
     "repeatOnPool": "<tdc><env count=\"2\" seed=\"p\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence></pool><sequence name=\"Items\"><gen type=\"pool\" value=\"Products\" repeat=\"1..3\"/></sequence></env><block><line><data>${{Items.sku}}</data></line></block></tdc>",
     "repeatOnRunning": "<tdc><env count=\"2\" seed=\"p\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"T\"><gen type=\"running\" of=\"N\" repeat=\"2\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>",
     "offsetPastYear9999InAMixCase": "<tdc><env count=\"6\" seed=\"br\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"9999-12-01\" to=\"9999-12-31\" format=\"YYYY-MM-DD\"/></sequence><mix name=\"C\" percent=\"50\"><case><data>-</data></case><case><gen type=\"date\" of=\"D\" plus=\"60d\" format=\"YYYY-MM-DD\"/></case></mix></env><block><line><data>${{D}} ${{C}}</data></line></block></tdc>",
-    "atPastTheListInMemory": "<tdc><env count=\"3\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"Qty\"><gen type=\"text\" value=\"1|2,3|4\" order=\"sequential\"/></sequence><sequence name=\"Price\"><gen type=\"text\" value=\"10|20,30\" order=\"sequential\"/></sequence><sequence name=\"Total\"><compute><result><reduce><over><split sep=\"|\"><field name=\"Qty\"/></split></over><init><int v=\"0\"/></init><do><add><acc/><multiply><to_number><current/></to_number><to_number><at><in><split sep=\"|\"><field name=\"Price\"/></split></in><index><current_index/></index></at></to_number></multiply></add></do></reduce></result></compute></sequence></env><block><line><data>${{Qty}} @ ${{Price}} -> ${{Total}}</data></line></block></tdc>"
+    "atPastTheListInMemory": "<tdc><env count=\"3\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"Qty\"><gen type=\"text\" value=\"1|2,3|4\" order=\"sequential\"/></sequence><sequence name=\"Price\"><gen type=\"text\" value=\"10|20,30\" order=\"sequential\"/></sequence><sequence name=\"Total\"><compute><result><reduce><over><split sep=\"|\"><field name=\"Qty\"/></split></over><init><int v=\"0\"/></init><do><add><acc/><multiply><to_number><current/></to_number><to_number><at><in><split sep=\"|\"><field name=\"Price\"/></split></in><index><current_index/></index></at></to_number></multiply></add></do></reduce></result></compute></sequence></env><block><line><data>${{Qty}} @ ${{Price}} -> ${{Total}}</data></line></block></tdc>",
+    "rowPoolOrders": "<tdc><env count=\"12\" seed=\"shop\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Size\"><gen type=\"number\" value=\"0..3\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"Size\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence></pool></env><block><line><data>${{Id}} size=${{Size}} qty=[${{Lines.qty}}] total=[${{Lines.total}}] n=${{Lines._length}}</data></line></block></tdc>"
   },
   "cases": [
     {
@@ -2001,6 +2002,16 @@
         "a type=\"running\" generator publishes one value per row, computed from columns that already exist, so there is no list for repeat= to build."
       ],
       "stderrExcludes": ["formatting layer"]
+    },
+    {
+      "name": "a per-row pool gives the same bytes split over three jobs",
+      "note": "Each row builds its table from a seed keyed by the row alone, so a worker that starts at row 5 builds rows 5 to 8 exactly as one process does. Pinned to the single-process output.",
+      "files": {
+        "orders.tdc": "@rowPoolOrders"
+      },
+      "argv": ["{dir}/orders.tdc", "--jobs", "3"],
+      "exit": 0,
+      "stdout": "1 size=0 qty=[] total=[] n=0\n2 size=2 qty=[1,5] total=[18,100] n=2\n3 size=1 qty=[1] total=[20] n=1\n4 size=1 qty=[1] total=[58] n=1\n5 size=0 qty=[] total=[] n=0\n6 size=0 qty=[] total=[] n=0\n7 size=0 qty=[] total=[] n=0\n8 size=2 qty=[5,3] total=[120,54] n=2\n9 size=1 qty=[3] total=[72] n=1\n10 size=2 qty=[1,1] total=[22,58] n=2\n11 size=0 qty=[] total=[] n=0\n12 size=1 qty=[1] total=[22] n=1\n"
     }
   ],
   "gaps": {

@@ -22,6 +22,7 @@ import type { SequenceBuildOptions } from './build.js';
 import { buildPoolTable, poolSeed } from './pool-build.js';
 import { seekableInt } from '../prng/seekable.js';
 import { ROW_POOL_MAX_MEMBERS, type RowPoolCount } from './row-pool-count.js';
+import { StreamUnsupportedError } from './stream-errors.js';
 
 /** A per-row pool: a pool body, and how many members each row's table holds. */
 export interface RowPoolSpec extends PoolSpec {
@@ -254,4 +255,60 @@ export function registerRowPool(
   }
   const length = `${spec.name}._length`;
   registry[length] = { name: length, values: tables.map((t) => String(t.count)) };
+}
+
+/**
+ * The member of a per-row pool that measures a date from a column of its ROW, if any.
+ *
+ * Such a member needs the instant the row's date column kept, and a streaming column keeps
+ * none — the same reason a plain date offset goes to the in-memory engine. A member measuring
+ * from another member is fine anywhere: both are built inside the pool's own table.
+ */
+export function rowDateReader(spec: RowPoolSpec): string | undefined {
+  const own = new Set(spec.specs.map((s) => s.name));
+  for (const member of spec.specs) {
+    const of = member.gen?.type === 'date' ? (member.gen.attrs['of'] ?? '').trim() : '';
+    if (of !== '' && !own.has(of)) return `${spec.name}.${member.name}`;
+  }
+  return undefined;
+}
+
+/**
+ * The streaming engines' per-row pool: the same access, read lazily. Each field resolves row
+ * `i` by building that row's table — once, thanks to the last-row cache — and nothing is held
+ * for any other row.
+ */
+export function registerLazyRowPool(
+  spec: RowPoolSpec,
+  registry: Record<string, Sequence>,
+  specs: readonly SequenceSpec[],
+  locale: string,
+  now: number,
+  options: SequenceBuildOptions,
+): void {
+  const reader = rowDateReader(spec);
+  if (reader !== undefined) {
+    throw new StreamUnsupportedError(
+      `a member of a per-row pool ("${reader}") measures a date from its row, and a ` +
+        'streaming column keeps no date to measure from; the in-memory engine handles it ' +
+        '(run without a forced streaming engine)',
+    );
+  }
+  const access = rowPoolAccess(spec, registry, specs, locale, now, options);
+  registry[spec.name] = { name: spec.name, values: [], resolve: () => undefined, rowPool: access };
+  for (const field of access.fields) {
+    const path = `${spec.name}.${field}`;
+    registry[path] = {
+      name: path,
+      values: [],
+      resolve: (row) => (access.tableAt(row).columns[field] ?? []).join(','),
+      items: (row) => access.tableAt(row).columns[field] ?? [],
+    };
+  }
+  const length = `${spec.name}._length`;
+  registry[length] = {
+    name: length,
+    values: [],
+    resolve: (row) => String(access.tableAt(row).count),
+  };
 }

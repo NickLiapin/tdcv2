@@ -8,6 +8,7 @@
  * implementation has to agree on.
  */
 
+import { rowDateReader } from '../sequence/row-pool.js';
 import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
 import type { CaseSpec, SequenceSpec, SwitchSpec } from '../sequence/index.js';
 import { isDynamicTemplateValue } from '../validator/known.js';
@@ -277,6 +278,10 @@ function derivedColumn(specs: readonly SequenceSpec[]): string | undefined {
   if (stat !== undefined) return `"${stat}" is computed over every row`;
   const offset = genOwner(specs, (g) => g.type === 'date' && (g.attrs['of'] ?? '').trim() !== '');
   if (offset !== undefined) return `"${offset}" is a date offset from another column`;
+  for (const spec of specs) {
+    const reader = spec.rowPool ? rowDateReader(spec.rowPool) : undefined;
+    if (reader !== undefined) return `"${reader}" measures a date from its row`;
+  }
   return undefined;
 }
 

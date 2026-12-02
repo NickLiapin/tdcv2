@@ -55,6 +55,13 @@ import { buildMixSeq } from './stream-mix.js';
 import { httpInputWindows, lazy, rememberLastRow, rememberRows } from './stream-lazy.js';
 import { lazyFormula } from './formula.js';
 import { computeRow } from './compute-sequence.js';
+import { registerLazyRowPool } from './row-pool.js';
+import {
+  DISTINCT_FUSE,
+  distinctFuseError,
+  distinctValues,
+  envDistinctFuseError,
+} from './stream-distinct-errors.js';
 import { redrawUntilFresh, redrawUntilFreshAt } from './repeat-distinct.js';
 import { poolRefName } from './pool.js';
 import { poolGroupPicks } from './pool-member.js';
@@ -111,9 +118,6 @@ import type {
   SequenceSpec,
   SwitchSpec,
 } from './types.js';
-
-/** Max redraws before a `<distinct>` row is declared unsatisfiable (matches Engine 1). */
-const DISTINCT_FUSE = 1000;
 
 /** What a finite-value sequence exposes so its children can nest under it. */
 interface ParentCapable {
@@ -256,6 +260,11 @@ export function buildLazyRegistry(
         registry,
         parents,
       );
+      continue;
+    }
+
+    if (spec.rowPool) {
+      registerLazyRowPool(spec.rowPool, registry, specs, locale, now, { ...options, seed });
       continue;
     }
 
@@ -1212,14 +1221,6 @@ function applyDistinct(
   return out;
 }
 
-function distinctFuseError(seqName: string, fieldName: string): Error {
-  return new Error(
-    `stream mode: <distinct> in sequence "${seqName}": could not find a value for field ` +
-      `"${fieldName}" different from the others after ${String(DISTINCT_FUSE)} attempts — ` +
-      'its source likely has too few distinct values.',
-  );
-}
-
 /**
  * Env-level `<distinct>`: the wrapped scalar sequences must differ from each
  * other within a row. Same per-row repair as in-sequence `<distinct>`, but the
@@ -1285,27 +1286,6 @@ function applyEnvDistinct(
   for (const name of members) {
     registry[name] = lazy(name, (i) => repairedRow(i).get(name));
   }
-}
-
-function envDistinctFuseError(name: string): Error {
-  return new Error(
-    `stream mode: <distinct> across sequences: could not find a value for sequence ` +
-      `"${name}" different from the others after ${String(DISTINCT_FUSE)} attempts — ` +
-      'its source likely has too few distinct values.',
-  );
-}
-
-/** Distinct values in first-seen order (dedup keeps the mixed-radix a bijection). */
-function distinctValues(list: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const v of list) {
-    if (!seen.has(v)) {
-      seen.add(v);
-      out.push(v);
-    }
-  }
-  return out;
 }
 
 /**
