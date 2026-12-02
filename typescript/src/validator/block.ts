@@ -27,6 +27,7 @@ import {
 
 import { checkData } from './data-element.js';
 import { checkBlockDataRefs } from './data-refs.js';
+import { checkRowPoolListRefs, type RowPoolInfo } from './row-pool.js';
 import { checkLineConditionalColumns, checkLineEach, eachNames } from './each.js';
 import { checkIfExpression } from './expr-check.js';
 import { childNode, childTagName, reportMisplaced } from './placement.js';
@@ -40,6 +41,7 @@ export interface BlockCheckCtx {
   readonly poolFields: ReadonlyMap<string, readonly string[]>;
   readonly poolReferences: readonly string[];
   readonly listSeparators: ReadonlyMap<string, string>;
+  readonly rowPools: ReadonlyMap<string, RowPoolInfo>;
   rememberExpression(attr: AttrContext, expr: string, eachBuiltins?: readonly string[]): void;
 }
 
@@ -217,6 +219,13 @@ function checkLine(lineEl: OpenCloseElementContext, ctx: BlockCheckCtx, scope: O
           ctx.poolReferences,
           ctx.listSeparators,
           walked,
+        );
+        checkRowPoolListRefs(
+          extractDataText(k.node),
+          k.node,
+          ctx.rowPools,
+          walked,
+          ctx.diagnostics,
         );
       }
       continue;

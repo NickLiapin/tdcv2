@@ -69,12 +69,17 @@ export function checkPoolDeclaration(
    * pool's own field names before they leave scope.
    */
   pending?: PendingExpression[],
+  /**
+   * For a per-row pool, the row's columns declared above it: what its `count=` may name, and
+   * what an `if=` inside it may read besides the pool's own fields.
+   */
+  rowColumns?: readonly string[],
 ): void {
-  checkPool(pool, diagnostics);
+  checkPool(pool, diagnostics, rowColumns);
   checkPoolMemberRefs(pool, above, diagnostics);
   const from = pending?.length ?? 0;
   checkPoolMembers(pool, diagnostics, checkers, declaredSequences, (names) => {
-    if (pending) scopePending(pending, from, names);
+    if (pending) scopePending(pending, from, rowColumns ? [...rowColumns, ...names] : names);
   });
   const declared = extractAttrs(pool.attr())['name'];
   if (!declared) return;

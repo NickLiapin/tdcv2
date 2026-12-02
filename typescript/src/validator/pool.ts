@@ -28,7 +28,13 @@ import {
   elementKind,
   elementName,
   extractAttrs,
+  findAttr,
 } from '../processor/walk.js';
+import {
+  declaresLifetime,
+  parseRowPoolCount,
+  ROW_POOL_MAX_MEMBERS,
+} from '../sequence/row-pool-count.js';
 
 import { attrValueRange, nodeRange } from '../errors/source-map.js';
 import { closestMatch } from '../errors/suggestions.js';
@@ -592,7 +598,12 @@ const FORBIDDEN_IN_POOL: Readonly<Record<string, string>> = {
  * body with the same checks it uses on `<env>`, which is the whole point of the
  * construct.
  */
-export function checkPool(pool: OpenCloseElementContext, diagnostics: Diagnostic[]): void {
+export function checkPool(
+  pool: OpenCloseElementContext,
+  diagnostics: Diagnostic[],
+  /** The row's columns declared above the pool — what a per-row pool's `count=` may name. */
+  rowColumns: readonly string[] = [],
+): void {
   const attrs = extractAttrs(pool.attr());
 
   const name = attrs['name'];
@@ -608,7 +619,9 @@ export function checkPool(pool: OpenCloseElementContext, diagnostics: Diagnostic
   }
 
   const rawCount = attrs['count'];
-  if (rawCount === undefined || rawCount.trim() === '') {
+  if (declaresLifetime(attrs)) {
+    checkRowPoolLifetime(pool, attrs, rowColumns, diagnostics);
+  } else if (rawCount === undefined || rawCount.trim() === '') {
     diagnostics.push({
       severity: 'error',
       source: 'validator',
@@ -652,6 +665,50 @@ export function checkPool(pool: OpenCloseElementContext, diagnostics: Diagnostic
 }
 
 /**
+ * `per=` and `count=` of a pool that lives per row.
+ *
+ * A run-wide pool's count is "how big is the table"; a per-row pool's is "how many members does
+ * THIS row get", so it reads differently: zero is allowed, a range draws per row, and a column
+ * declared above can say it row by row. Anything else is TDC318 — a count that cannot be read is
+ * a pool that cannot be built.
+ */
+function checkRowPoolLifetime(
+  pool: OpenCloseElementContext,
+  attrs: Readonly<Record<string, string>>,
+  rowColumns: readonly string[],
+  diagnostics: Diagnostic[],
+): void {
+  const per = (attrs['per'] ?? '').trim();
+  if (per !== 'row') {
+    const at = findAttr(pool.attr(), 'per');
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...(at ? attrValueRange(at) : nodeRange(pool)),
+      message: `per="${per}" is not how long a pool can live`,
+      hint: 'Without per= a pool is built once for the whole run; per="row" builds it again for every row, with that row\'s own number of members.',
+      code: 'TDC317',
+    });
+    return;
+  }
+  const raw = attrs['count'] ?? '';
+  const count = parseRowPoolCount(raw);
+  if (count && (count.kind !== 'column' || rowColumns.includes(count.column))) return;
+  const at = findAttr(pool.attr(), 'count');
+  diagnostics.push({
+    severity: 'error',
+    source: 'validator',
+    ...(at ? attrValueRange(at) : nodeRange(pool)),
+    message:
+      count?.kind === 'column'
+        ? `count="${raw}" names no column declared above the pool`
+        : `count="${raw}" is not a number of members for one row`,
+    hint: `A per-row pool takes count="3", count="1..4" (the smaller bound first) or the name of a column declared above it, whose whole number sizes each row — from 0 to ${ROW_POOL_MAX_MEMBERS.toLocaleString('en-US')}.`,
+    code: 'TDC318',
+  });
+}
+
+/**
  * Teach the rest of the validator about a `<gen type="pool">` reference.
  *
  * It publishes the pool's fields under the sequence's own name, so
@@ -672,6 +729,10 @@ export interface PoolRefContext {
    * there is checked against that pool's own fields.
    */
   readonly currentPool?: string | undefined;
+  /** The pools built again for every row — never drawn from (TDC319). */
+  readonly rowPools?: ReadonlyMap<string, unknown>;
+  /** While a per-row pool is walked: the row's columns its members may also read. */
+  readonly rowColumns?: readonly string[] | undefined;
 }
 
 export function registerPoolReference(
@@ -685,6 +746,19 @@ export function registerPoolReference(
     const attrs = extractAttrs(gen.attr());
     if (attrs['type'] !== 'pool') continue;
     const poolName = (attrs['value'] ?? '').trim();
+    if (ctx.rowPools?.has(poolName) === true) {
+      // Not "unknown pool": it is declared, and saying otherwise would send the reader looking
+      // for a typo. It is the row's own list, with no single member for a reference to take.
+      diagnostics.push({
+        severity: 'error',
+        source: 'validator',
+        ...nodeRange(gen),
+        message: `<gen type="pool"> draws from "${poolName}", which is built per row`,
+        hint: `A per-row pool belongs to its row whole. Read its fields as \${{${poolName}.field}}, count its members with \${{${poolName}._length}}, or print them one per line with <line each="${poolName}">.`,
+        code: 'TDC319',
+      });
+      continue;
+    }
     if (!poolFields.has(poolName)) {
       const suggestion = closestMatch(poolName, [...poolFields.keys()]);
       diagnostics.push({
@@ -706,7 +780,10 @@ export function registerPoolReference(
     const scope =
       enclosing === undefined
         ? undefined
-        : { pool: enclosing, names: poolFields.get(enclosing) ?? [] };
+        : {
+            pool: enclosing,
+            names: [...(ctx.rowColumns ?? []), ...(poolFields.get(enclosing) ?? [])],
+          };
     checkFilterAmbiguity(gen, fields, scope?.names ?? declaredSequences, diagnostics);
     const pendingFilter = pendingFilterFor(gen, fields, diagnostics.length, scope);
     if (pendingFilter) pendingPoolFilters.push(pendingFilter);

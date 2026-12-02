@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "a-per-row-pool-sized-by-a-column-is-valid",
+      "demonstrates": "",
+      "description": "The order example: a catalogue pool, a column that says how many lines each order has, and a per-row pool whose members draw a product and compute their own total. Its fields, its _length and an each over it are all readable, and nothing warns that the pool is unread.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Size\"><gen type=\"number\" value=\"0..3\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"Size\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence></pool></env><block><line><data>${{Id}} [${{Lines.qty}}] ${{Lines._length}}</data></line><line each=\"Lines\"><data>  ${{_item_id}} ${{Lines.product.sku}} ${{Lines.total}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-per-row-pool-sized-by-a-range-is-valid",
+      "demonstrates": "",
+      "description": "count=\"0..3\" draws each row its own size, zero included.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Size\"><gen type=\"number\" value=\"0..3\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"0..3\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence></pool></env><block><line><data>${{Id}} [${{Lines.qty}}] ${{Lines._length}}</data></line><line each=\"Lines\"><data>  ${{_item_id}} ${{Lines.product.sku}} ${{Lines.total}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-member-may-read-a-column-of-its-row",
+      "demonstrates": "",
+      "description": "A name inside a per-row pool that is not one of its fields is a column of the row, declared above the pool: a member total reading the row's Bonus.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Bonus\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Size\"><gen type=\"number\" value=\"0..3\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"Size\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price + Bonus\"/></sequence></pool></env><block><line><data>${{Id}} [${{Lines.qty}}] ${{Lines._length}}</data></line><line each=\"Lines\"><data>  ${{_item_id}} ${{Lines.product.sku}} ${{Lines.total}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "per-takes-row",
+      "demonstrates": "TDC317",
+      "description": "per= says how long a pool lives; this step knows the run (no per=) and one row (per=\"row\").",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Size\"><gen type=\"number\" value=\"0..3\"/></sequence><pool name=\"Lines\" per=\"day\" count=\"Size\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence></pool></env><block><line><data>${{Id}} [${{Lines.qty}}] ${{Lines._length}}</data></line><line each=\"Lines\"><data>  ${{_item_id}} ${{Lines.product.sku}} ${{Lines.total}}</data></line></block></tdc>",
+      "expected": ["error TDC317 1:374"]
+    },
+    {
+      "name": "count-names-no-column",
+      "demonstrates": "TDC318",
+      "description": "count= of a per-row pool is a number, a range, or a column declared above — Nope is none of them.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Size\"><gen type=\"number\" value=\"0..3\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"Nope\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence></pool></env><block><line><data>${{Id}} [${{Lines.qty}}] ${{Lines._length}}</data></line><line each=\"Lines\"><data>  ${{_item_id}} ${{Lines.product.sku}} ${{Lines.total}}</data></line></block></tdc>",
+      "expected": ["error TDC318 1:386"]
+    },
+    {
+      "name": "count-range-backwards",
+      "demonstrates": "TDC318",
+      "description": "5..2 counts down; the smaller bound comes first, as in every other range.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Size\"><gen type=\"number\" value=\"0..3\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"5..2\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence></pool></env><block><line><data>${{Id}} [${{Lines.qty}}] ${{Lines._length}}</data></line><line each=\"Lines\"><data>  ${{_item_id}} ${{Lines.product.sku}} ${{Lines.total}}</data></line></block></tdc>",
+      "expected": ["error TDC318 1:386"]
+    },
+    {
+      "name": "count-past-the-row-limit",
+      "demonstrates": "TDC318",
+      "description": "A row holds at most 10000 members of its own pool.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Size\"><gen type=\"number\" value=\"0..3\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"10001\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence></pool></env><block><line><data>${{Id}} [${{Lines.qty}}] ${{Lines._length}}</data></line><line each=\"Lines\"><data>  ${{_item_id}} ${{Lines.product.sku}} ${{Lines.total}}</data></line></block></tdc>",
+      "expected": ["error TDC318 1:386"]
+    },
+    {
+      "name": "count-names-a-column-declared-below",
+      "demonstrates": "TDC318",
+      "description": "The pool is built at its place in the row, so the column that sizes it has to exist by then.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Size\"><gen type=\"number\" value=\"0..3\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"Later\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence></pool><sequence name=\"Later\"><gen type=\"number\" value=\"1..3\"/></sequence></env><block><line><data>${{Id}} [${{Lines.qty}}] ${{Lines._length}}</data></line><line each=\"Lines\"><data>  ${{_item_id}} ${{Lines.product.sku}} ${{Lines.total}}</data></line></block></tdc>",
+      "expected": ["error TDC318 1:386"]
+    },
+    {
+      "name": "a-per-row-pool-is-not-drawn-from",
+      "demonstrates": "TDC319",
+      "description": "A per-row pool belongs to its row whole; there is no single member for a reference to take.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Size\"><gen type=\"number\" value=\"0..3\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"Size\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence></pool><sequence name=\"Pick\"><gen type=\"pool\" value=\"Lines\"/></sequence></env><block><line><data>${{Id}} [${{Lines.qty}}] ${{Lines._length}}</data></line><line each=\"Lines\"><data>  ${{_item_id}} ${{Lines.product.sku}} ${{Lines.total}}</data></line></block></tdc>",
+      "expected": ["error TDC319 1:639"]
+    },
+    {
+      "name": "a-field-named-like-a-row-column",
+      "demonstrates": "TDC320",
+      "description": "Inside a per-row pool Id would mean both the member's field and the row's column.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Size\"><gen type=\"number\" value=\"0..3\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"Size\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence></pool></env><block><line><data>${{Id}} [${{Lines.qty}}] ${{Lines._length}}</data></line><line each=\"Lines\"><data>  ${{_item_id}} ${{Lines.product.sku}} ${{Lines.total}}</data></line></block></tdc>",
+      "expected": ["error TDC320 1:626"]
+    },
+    {
+      "name": "a-list-field-read-outside-each",
+      "demonstrates": "TDC321",
+      "description": "tags is a list on every member, so outside an each over the pool Lines.tags would be a list of lists, which has no printed form.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Size\"><gen type=\"number\" value=\"0..3\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"Size\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence><sequence name=\"tags\"><gen type=\"text\" value=\"a,b,c\" repeat=\"1..2\" separator=\";\"/></sequence></pool></env><block><line><data>${{Id}} [${{Lines.qty}}] ${{Lines._length}}</data></line><line><data>${{Lines.tags}}</data></line><line each=\"Lines\"><data>  ${{_item_id}} ${{Lines.product.sku}} ${{Lines.total}}</data></line></block></tdc>",
+      "expected": ["error TDC321 1:798"]
+    },
+    {
+      "name": "a-list-field-read-inside-each-is-fine",
+      "demonstrates": "",
+      "description": "Inside an each over the pool, Lines.tags is one member's list — an ordinary list.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Size\"><gen type=\"number\" value=\"0..3\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"Size\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence><sequence name=\"tags\"><gen type=\"text\" value=\"a,b,c\" repeat=\"1..2\" separator=\";\"/></sequence></pool></env><block><line><data>${{Id}} [${{Lines.qty}}] ${{Lines._length}}</data></line><line each=\"Lines\"><data>  ${{_item_id}} ${{Lines.product.sku}} ${{Lines.total}} ${{Lines.tags}}</data></line></block></tdc>",
+      "expected": []
+    }
+  ]
+}

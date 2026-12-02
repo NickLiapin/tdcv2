@@ -128,6 +128,13 @@ import type { PackParams, PackParamWidths } from './pack-params.js';
 import { checkRootRegexMaxLength } from './regex-max-length.js';
 import { runPendingCaseData } from './data-refs.js';
 import { checkBlock, checkFixtures } from './block.js';
+import {
+  checkRowPoolFieldNames,
+  collectRowPools,
+  isRowPoolNode,
+  rowPoolNames,
+  type RowPoolInfo,
+} from './row-pool.js';
 
 export interface ValidationResult {
   readonly diagnostics: readonly Diagnostic[];
@@ -359,6 +366,12 @@ class Ctx {
   /** How many members each pool declares — see `collectPoolCounts`. */
   public poolCounts: ReadonlyMap<string, number> = new Map();
 
+  /** The pools built again for every row (`per="row"`) — see `row-pool.ts`. */
+  public rowPools: ReadonlyMap<string, RowPoolInfo> = new Map();
+
+  /** While a per-row pool is walked: the row's columns declared above it, which its members may read. */
+  public rowColumns: readonly string[] | undefined = undefined;
+
   /** Of those fields, the ones whose value list the config writes down — TDC225. */
   public poolFieldValues: ReadonlyMap<string, ReadonlyMap<string, readonly string[]>> = new Map();
 
@@ -565,6 +578,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
   ctx.poolFields = collectPoolFields(envEl);
   ctx.poolCounts = collectPoolCounts(envEl);
   ctx.poolFieldValues = collectPoolFieldValues(envEl);
+  ctx.rowPools = collectRowPools(envEl, ctx.poolFields);
   const poolsRead = collectPoolReferences(envEl);
   for (const printed of ctx.eachPools) poolsRead.add(printed);
 
@@ -617,6 +631,32 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
 
     // A <pool> is a miniature <env>: its own attributes are checked here, and
     // its body goes through the very same member checks as the top level.
+    if (name === 'pool' && k.kind === 'open' && isRowPoolNode(k.node)) {
+      // Built inside a row rather than before the run, so its members may read the row's columns
+      // declared above it — and the row reads it back, by its fields, from everything below.
+      const poolName = extractAttrs(k.node.attr())['name']?.trim() ?? '';
+      const rowColumns = [...ctx.declaredSequences];
+      checkRowPoolFieldNames(k.node, rowColumns, ctx.diagnostics);
+      ctx.currentPool = poolName;
+      ctx.poolNamesFrom = ctx.declaredSequences.length;
+      ctx.rowColumns = rowColumns;
+      checkPoolDeclaration(
+        k.node,
+        poolsAbove,
+        ctx.diagnostics,
+        memberCheckers(ctx),
+        ctx.declaredSequences,
+        ctx.pendingExpressions,
+        rowColumns,
+      );
+      ctx.currentPool = undefined;
+      ctx.poolNamesFrom = undefined;
+      ctx.rowColumns = undefined;
+      const info = ctx.rowPools.get(poolName);
+      if (info) ctx.declaredSequences.push(...rowPoolNames(poolName, info));
+      continue;
+    }
+
     if (name === 'pool' && k.kind === 'open') {
       // `poolsAbove` grows as the walk goes: a member may draw from a pool
       // already seen and from nothing else, which makes a cycle unwritable.

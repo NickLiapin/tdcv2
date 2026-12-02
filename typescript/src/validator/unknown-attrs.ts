@@ -81,7 +81,7 @@ export const CLOSED_TAG_ATTRIBUTES: ReadonlyMap<string, ReadonlySet<string>> = n
   ['default', new Set(['comment'])],
   // `<data>` takes `name`/`type` for typed output as well as `if`/`pair`.
   ['data', new Set(['if', 'pair', 'name', 'type', 'comment'])],
-  ['pool', new Set(['name', 'count', 'comment'])],
+  ['pool', new Set(['name', 'count', 'per', 'comment'])],
   // A group wrapper says what must hold BETWEEN the sequences inside it; it has
   // no settings of its own. `uniq="true"` is an attribute of <sequence>, not of
   // <uniq> — writing it on the wrapper is a common slip and now says so.
