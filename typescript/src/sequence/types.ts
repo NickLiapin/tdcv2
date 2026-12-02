@@ -10,7 +10,7 @@
  * See docs/vision/02-sequences.md for the domain model.
  */
 
-import type { RowPoolSpec } from './row-pool.js';
+import type { RowPoolAccess, RowPoolSpec } from './row-pool.js';
 import type { OpenCloseElementContext } from '../generated/TDCParser.js';
 
 import type { AttrMap } from '../processor/attrs.js';
@@ -251,6 +251,14 @@ export interface Sequence {
    * instant, and the offset falls back to reading ISO text.
    */
   readonly instants?: readonly (number | undefined)[];
+  /** A per-row pool's own entry: the table each row built — see `row-pool.ts`. */
+  readonly rowPool?: RowPoolAccess;
+  /**
+   * Row `i`'s list, element by element, for a column that knows its elements better than its
+   * printed text does: a per-row pool's field keeps a member value holding a comma as ONE
+   * element, where splitting the joined text would make two.
+   */
+  readonly items?: (i: number) => readonly string[] | undefined;
 }
 
 /** Read a sequence's value for row `i` — lazy resolver if present, else array. */

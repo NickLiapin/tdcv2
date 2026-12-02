@@ -184,6 +184,9 @@ export function offsetSources(specs: readonly SequenceSpec[]): Set<string> {
     for (const c of spec.mixSpec?.cases ?? []) visitParts(c.parts);
     for (const e of spec.switchSpec?.entries ?? []) visitParts(e.value.parts);
     if (spec.switchSpec?.fallback) visitParts(spec.switchSpec.fallback.parts);
+    // A member of a per-row pool may measure from a column of its row — the visit after the
+    // patient's own admission — so that column has to keep its instants too.
+    if (spec.rowPool) for (const source of offsetSources(spec.rowPool.specs)) sources.add(source);
   }
   return sources;
 }

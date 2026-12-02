@@ -15,7 +15,8 @@
  * in-memory engine does.
  */
 
-import type { Sequence } from './types.js';
+import { sequenceInstantAt, sequenceValueAt } from './types.js';
+import type { Sequence, SequenceSpec } from './types.js';
 import type { PoolSpec, PoolTable, PoolTables } from './pool.js';
 import type { SequenceBuildOptions } from './build.js';
 import { buildPoolTable, poolSeed } from './pool-build.js';
@@ -118,4 +119,139 @@ function spreadOuter(
       : { name, values: new Array<string | undefined>(size).fill(value) };
   }
   return spread;
+}
+
+/** What the row reads its pool through: the table one row built, and the room keys leave for it. */
+export interface RowPoolAccess {
+  tableAt(row: number): PoolTable;
+  /** The most members any row can have — the stride of `_item_id` in an `each` over the pool. */
+  readonly maxMembers: number;
+  /** The fields the row reads, `Lines.<field>`, known before any row is built. */
+  readonly fields: readonly string[];
+}
+
+/**
+ * The fields a per-row pool publishes, in declaration order, worked out from its body rather
+ * than from a built table — a row with no members has no table to ask.
+ *
+ * The same rule the validator declares them by: a member's own name, a compound member's
+ * `name.field`s, and for a member drawn from a run-wide pool that pool's fields under its name.
+ */
+export function rowPoolFields(spec: RowPoolSpec, pools: PoolTables): string[] {
+  const fields: string[] = [];
+  for (const member of spec.specs) {
+    if (member.gen?.type === 'pool') {
+      const table = pools[(member.gen.attrs['value'] ?? '').trim()];
+      for (const field of table?.fields ?? []) fields.push(`${member.name}.${field}`);
+      continue;
+    }
+    fields.push(member.name);
+    for (const field of member.gens ?? []) fields.push(`${member.name}.${field.name}`);
+  }
+  return fields;
+}
+
+/**
+ * The most members a row can get: the fixed count, the top of the range, or — sized by a column
+ * — the top of that column's number range when its generator says one, and the limit otherwise.
+ * It only spaces out `_item_id`, so an overestimate costs gaps in the keys and nothing else.
+ */
+export function rowPoolMaxMembers(spec: RowPoolSpec, specs: readonly SequenceSpec[]): number {
+  const count = spec.countSpec;
+  if (count === undefined) return 0;
+  if (count.kind === 'fixed') return count.n;
+  if (count.kind === 'range') return count.hi;
+  const sizer = specs.find((s) => s.name === count.column)?.gen;
+  const top = /^\s*[0-9]+\s*\.\.\s*([0-9]+)\s*$/.exec(
+    sizer?.type === 'number' ? (sizer.attrs['value'] ?? '') : '',
+  );
+  return top ? Math.min(Number(top[1]), ROW_POOL_MAX_MEMBERS) : ROW_POOL_MAX_MEMBERS;
+}
+
+/**
+ * Row by row access to a per-row pool, for an engine that reads rows as it goes.
+ *
+ * `registry` is read for the row's own columns — only those already declared when the pool was
+ * reached, so a column below can read the pool and the pool can never read it back. The last
+ * row's table is kept: a row reads its pool's fields several times, and building it once is the
+ * difference between one build per row and one per read.
+ */
+export function rowPoolAccess(
+  spec: RowPoolSpec,
+  registry: Readonly<Record<string, Sequence>>,
+  specs: readonly SequenceSpec[],
+  locale: string,
+  now: number,
+  options: SequenceBuildOptions,
+): RowPoolAccess {
+  const seed = options.seed ?? '';
+  const pools = options.pools ?? {};
+  // Builtins stay out: a member has its own, and `_count` inside the pool is the member's place.
+  const above = Object.keys(registry).filter((n) => !n.startsWith('_') && !registry[n]?.rowPool);
+  const memberOptions: SequenceBuildOptions = {
+    regexMaxLength: options.regexMaxLength,
+    dataSources: options.dataSources,
+    packs: options.packs,
+  };
+  let cachedRow = -1;
+  let cached: PoolTable | undefined;
+  return {
+    maxMembers: rowPoolMaxMembers(spec, specs),
+    fields: rowPoolFields(spec, pools),
+    tableAt(row: number): PoolTable {
+      if (cached && cachedRow === row) return cached;
+      const read = (name: string): string | undefined => {
+        const seq = registry[name];
+        return seq ? sequenceValueAt(seq, row) : undefined;
+      };
+      const outer: Record<string, Sequence> = {};
+      for (const name of above) {
+        const seq = registry[name];
+        if (!seq) continue;
+        const instant = sequenceInstantAt(seq, row);
+        outer[name] = seq.instants
+          ? { name, values: [read(name)], instants: [instant] }
+          : { name, values: [read(name)] };
+      }
+      const size = rowPoolSize(spec, seed, row, read);
+      cached = buildRowPool(spec, seed, row, size, outer, pools, locale, now, memberOptions);
+      cachedRow = row;
+      return cached;
+    },
+  };
+}
+
+/**
+ * The in-memory engine's per-row pool: every row's table built in row order, and the columns the
+ * row reads it by — `Lines` itself (for `each`), `Lines.<field>` joined with a comma and holding
+ * its exact elements beside the text, and `Lines._length`.
+ */
+export function registerRowPool(
+  spec: RowPoolSpec,
+  registry: Record<string, Sequence>,
+  count: number,
+  specs: readonly SequenceSpec[],
+  locale: string,
+  now: number,
+  options: SequenceBuildOptions,
+): void {
+  const access = rowPoolAccess(spec, registry, specs, locale, now, options);
+  const tables = Array.from({ length: count }, (_, row) => access.tableAt(row));
+  const tableAt = (row: number): PoolTable =>
+    tables[row] ?? { name: spec.name, count: 0, fields: [], columns: {} };
+  registry[spec.name] = {
+    name: spec.name,
+    values: new Array<string | undefined>(count).fill(undefined),
+    rowPool: { tableAt, maxMembers: access.maxMembers, fields: access.fields },
+  };
+  for (const field of access.fields) {
+    const path = `${spec.name}.${field}`;
+    registry[path] = {
+      name: path,
+      values: tables.map((t) => (t.columns[field] ?? []).join(',')),
+      items: (row) => tableAt(row).columns[field] ?? [],
+    };
+  }
+  const length = `${spec.name}._length`;
+  registry[length] = { name: length, values: tables.map((t) => String(t.count)) };
 }

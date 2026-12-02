@@ -86,6 +86,7 @@ import { buildFileValues } from './file-values.js';
 import { buildRepeatedValues, parseRepeat } from './repeat.js';
 import { buildKeyedRepeatDraws, buildKeyedRepeatLayout } from './repeat-keyed.js';
 import { elementModifier, spreadInstants } from './build-elements.js';
+import { registerRowPool } from './row-pool.js';
 import { enforceUniqRedrawing } from './enforce-uniq.js';
 import { enforceEnvDistinct, enforceEnvUniq } from './env-groups.js';
 import { checkEnvUniqCapacity } from './uniq-capacity.js';
@@ -458,6 +459,10 @@ export function buildSequences(
         options.seed ?? '',
         groupPicks.get(spec.name),
       );
+      continue;
+    }
+    if (spec.rowPool) {
+      registerRowPool(spec.rowPool, registry, count, specs, locale, now, options);
       continue;
     }
     // A column derived from other columns — running, stat, formula, a date
