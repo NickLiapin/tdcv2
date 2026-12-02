@@ -6710,6 +6710,124 @@
         ]
       }
     },
+    "row-pool/each-prints-the-lines-of-its-own-row": {
+      "engine2": {
+        "lines": [
+          "INSERT INTO orders VALUES (1);",
+          "INSERT INTO order_lines VALUES (1, 1, 'SKU-5054', 5, 100);",
+          "INSERT INTO order_lines VALUES (2, 1, 'SKU-0841', 1, 58);",
+          "INSERT INTO orders VALUES (2);",
+          "INSERT INTO order_lines VALUES (4, 2, 'SKU-3561', 1, 18);",
+          "INSERT INTO order_lines VALUES (5, 2, 'SKU-5054', 5, 100);",
+          "INSERT INTO orders VALUES (3);",
+          "INSERT INTO order_lines VALUES (7, 3, 'SKU-5054', 1, 20);",
+          "INSERT INTO orders VALUES (4);",
+          "INSERT INTO order_lines VALUES (10, 4, 'SKU-0841', 1, 58);"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "INSERT INTO orders VALUES (1);",
+          "INSERT INTO order_lines VALUES (1, 1, 'SKU-5054', 5, 100);",
+          "INSERT INTO order_lines VALUES (2, 1, 'SKU-0841', 1, 58);",
+          "INSERT INTO orders VALUES (2);",
+          "INSERT INTO order_lines VALUES (4, 2, 'SKU-3561', 1, 18);",
+          "INSERT INTO order_lines VALUES (5, 2, 'SKU-5054', 5, 100);",
+          "INSERT INTO orders VALUES (3);",
+          "INSERT INTO order_lines VALUES (7, 3, 'SKU-5054', 1, 20);",
+          "INSERT INTO orders VALUES (4);",
+          "INSERT INTO order_lines VALUES (10, 4, 'SKU-0841', 1, 58);"
+        ]
+      }
+    },
+    "row-pool/a-group-builds-a-json-array-of-the-lines": {
+      "engine2": {
+        "lines": [
+          "{\"id\": 1, \"lines\": [",
+          "  {\"sku\": \"SKU-5054\", \"qty\": 5},",
+          "  {\"sku\": \"SKU-0841\", \"qty\": 1}",
+          "]}",
+          "{\"id\": 2, \"lines\": [",
+          "  {\"sku\": \"SKU-3561\", \"qty\": 1},",
+          "  {\"sku\": \"SKU-5054\", \"qty\": 5}",
+          "]}",
+          "{\"id\": 3, \"lines\": [",
+          "  {\"sku\": \"SKU-5054\", \"qty\": 1}",
+          "]}",
+          "{\"id\": 4, \"lines\": [",
+          "  {\"sku\": \"SKU-0841\", \"qty\": 1}",
+          "]}"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "{\"id\": 1, \"lines\": [",
+          "  {\"sku\": \"SKU-5054\", \"qty\": 5},",
+          "  {\"sku\": \"SKU-0841\", \"qty\": 1}",
+          "]}",
+          "{\"id\": 2, \"lines\": [",
+          "  {\"sku\": \"SKU-3561\", \"qty\": 1},",
+          "  {\"sku\": \"SKU-5054\", \"qty\": 5}",
+          "]}",
+          "{\"id\": 3, \"lines\": [",
+          "  {\"sku\": \"SKU-5054\", \"qty\": 1}",
+          "]}",
+          "{\"id\": 4, \"lines\": [",
+          "  {\"sku\": \"SKU-0841\", \"qty\": 1}",
+          "]}"
+        ]
+      }
+    },
+    "row-pool/a-filtered-each-counts-the-lines-it-prints": {
+      "engine2": {
+        "lines": [
+          "order 1: [5,1]",
+          "  #1 of member 1: qty 5",
+          "order 2: [1,5]",
+          "  #1 of member 2: qty 5",
+          "order 3: [1]",
+          "order 4: [1]"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "order 1: [5,1]",
+          "  #1 of member 1: qty 5",
+          "order 2: [1,5]",
+          "  #1 of member 2: qty 5",
+          "order 3: [1]",
+          "order 4: [1]"
+        ]
+      }
+    },
+    "row-pool/a-member-value-holding-a-comma-prints-whole": {
+      "engine2": {
+        "lines": [
+          "1: Oak St, 2,Main St, 5",
+          "  [Oak St, 2]",
+          "  [Main St, 5]",
+          "2: Oak St, 7,Oak St, 8",
+          "  [Oak St, 7]",
+          "  [Oak St, 8]",
+          "3: Main St, 7,Oak St, 6",
+          "  [Main St, 7]",
+          "  [Oak St, 6]"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "1: Oak St, 2,Main St, 5",
+          "  [Oak St, 2]",
+          "  [Main St, 5]",
+          "2: Oak St, 7,Oak St, 8",
+          "  [Oak St, 7]",
+          "  [Oak St, 8]",
+          "3: Main St, 7,Oak St, 6",
+          "  [Main St, 7]",
+          "  [Oak St, 6]"
+        ]
+      }
+    },
     "running/a-running-total-down-a-column": {
       "engine2": {
         "refused": "a running total (\"Balance\") is the accumulation of every row before it, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"

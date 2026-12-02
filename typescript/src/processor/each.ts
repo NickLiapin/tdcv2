@@ -199,12 +199,17 @@ export function eachRegistries(
 ): SequenceRegistry[] {
   const candidates: SequenceRegistry[] = [];
   const source = base[name];
-  const table = source === undefined ? pools?.[name] : undefined;
+  // A per-row pool walks THIS row's table. Its keys get a block of `maxMembers` per row, so
+  // they stay unique over the run however many members each row drew — gaps where a row drew
+  // fewer, exactly as a list's lane does.
+  const own = source?.rowPool;
+  const table = own ? own.tableAt(iteration) : source === undefined ? pools?.[name] : undefined;
+  const keyBase = own ? iteration * own.maxMembers : 0;
   if (table) {
     for (let m = 0; m < table.count; m++) {
       const overlay: Record<string, Sequence> = {
         [ITEM_INDEX]: constant(ITEM_INDEX, String(m + 1)),
-        [ITEM_ID]: constant(ITEM_ID, String(m + 1)),
+        [ITEM_ID]: constant(ITEM_ID, String(keyBase + m + 1)),
       };
       for (const field of table.fields) {
         const path = `${name}.${field}`;

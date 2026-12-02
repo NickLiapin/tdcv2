@@ -52,6 +52,73 @@
         "22.03.2026 -> [2026-03-24]",
         "29.03.2026 -> [2026-04-01]"
       ]
+    },
+    {
+      "name": "each-prints-the-lines-of-its-own-row",
+      "description": "The child table: one INSERT per line of THIS order, each with the order's Id as its foreign key. _item_id is (row - 1) x 3 + k with k counted from 1, because count=\"1..3\" can give a row three lines at most — unique over the run, with gaps where an order has fewer.",
+      "config": "<tdc><env count=\"4\" seed=\"shop\" local=\"en\" mode=\"memory\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"1..3\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence></pool></env><block><line><data>INSERT INTO orders VALUES (${{Id}});</data></line><line each=\"Lines\"><data>INSERT INTO order_lines VALUES (${{_item_id}}, ${{Id}}, '${{Lines.product.sku}}', ${{Lines.qty}}, ${{Lines.total}});</data></line></block></tdc>",
+      "expected": [
+        "INSERT INTO orders VALUES (1);",
+        "INSERT INTO order_lines VALUES (1, 1, 'SKU-5054', 5, 100);",
+        "INSERT INTO order_lines VALUES (2, 1, 'SKU-0841', 1, 58);",
+        "INSERT INTO orders VALUES (2);",
+        "INSERT INTO order_lines VALUES (4, 2, 'SKU-3561', 1, 18);",
+        "INSERT INTO order_lines VALUES (5, 2, 'SKU-5054', 5, 100);",
+        "INSERT INTO orders VALUES (3);",
+        "INSERT INTO order_lines VALUES (7, 3, 'SKU-5054', 1, 20);",
+        "INSERT INTO orders VALUES (4);",
+        "INSERT INTO order_lines VALUES (10, 4, 'SKU-0841', 1, 58);"
+      ]
+    },
+    {
+      "name": "a-group-builds-a-json-array-of-the-lines",
+      "description": "A <group each> over the pool prints several lines per member, and Lines._last puts the comma between members and not after the last one, so every order is a well-formed JSON array.",
+      "config": "<tdc><env count=\"4\" seed=\"shop\" local=\"en\" mode=\"memory\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"1..3\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence></pool></env><block><line><data>{\"id\": ${{Id}}, \"lines\": [</data></line><group each=\"Lines\"><line><data>  {\"sku\": ${{Lines.product.sku | json}}, \"qty\": ${{Lines.qty}}}</data><data if=\"!Lines._last\">,</data></line></group><line><data>]}</data></line></block></tdc>",
+      "expected": [
+        "{\"id\": 1, \"lines\": [",
+        "  {\"sku\": \"SKU-5054\", \"qty\": 5},",
+        "  {\"sku\": \"SKU-0841\", \"qty\": 1}",
+        "]}",
+        "{\"id\": 2, \"lines\": [",
+        "  {\"sku\": \"SKU-3561\", \"qty\": 1},",
+        "  {\"sku\": \"SKU-5054\", \"qty\": 5}",
+        "]}",
+        "{\"id\": 3, \"lines\": [",
+        "  {\"sku\": \"SKU-5054\", \"qty\": 1}",
+        "]}",
+        "{\"id\": 4, \"lines\": [",
+        "  {\"sku\": \"SKU-0841\", \"qty\": 1}",
+        "]}"
+      ]
+    },
+    {
+      "name": "a-filtered-each-counts-the-lines-it-prints",
+      "description": "if= on the each line is asked of every member; Lines._item numbers the lines that pass, while _item keeps the member's place in the row.",
+      "config": "<tdc><env count=\"4\" seed=\"shop\" local=\"en\" mode=\"memory\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"1..3\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence></pool></env><block><line><data>order ${{Id}}: [${{Lines.qty}}]</data></line><line each=\"Lines\" if=\"Lines.qty > 2\"><data>  #${{Lines._item}} of member ${{_item}}: qty ${{Lines.qty}}</data></line></block></tdc>",
+      "expected": [
+        "order 1: [5,1]",
+        "  #1 of member 1: qty 5",
+        "order 2: [1,5]",
+        "  #1 of member 2: qty 5",
+        "order 3: [1]",
+        "order 4: [1]"
+      ]
+    },
+    {
+      "name": "a-member-value-holding-a-comma-prints-whole",
+      "description": "A street like \"Main St, 5\" holds a comma. Inside the each it is one member's value and prints whole; outside, the row's list is joined with a comma, so the printed text has more commas than members — which is why the list keeps its elements beside the text.",
+      "config": "<tdc><env count=\"3\" seed=\"addr\" local=\"en\" mode=\"memory\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><pool name=\"Addresses\" per=\"row\" count=\"2\"><sequence name=\"street\"><gen type=\"regex\" value=\"(Main|Oak) St, [1-9]\"/></sequence></pool></env><block><line><data>${{Id}}: ${{Addresses.street}}</data></line><line each=\"Addresses\"><data>  [${{Addresses.street}}]</data></line></block></tdc>",
+      "expected": [
+        "1: Oak St, 2,Main St, 5",
+        "  [Oak St, 2]",
+        "  [Main St, 5]",
+        "2: Oak St, 7,Oak St, 8",
+        "  [Oak St, 7]",
+        "  [Oak St, 8]",
+        "3: Main St, 7,Oak St, 6",
+        "  [Main St, 7]",
+        "  [Oak St, 6]"
+      ]
     }
   ]
 }
