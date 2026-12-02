@@ -21,6 +21,8 @@
 
 import type { OpenCloseElementContext, SelfClosingElementContext } from '../generated/TDCParser.js';
 import type { AssertSpec } from './assert.js';
+import type { RowPoolSpec } from './row-pool.js';
+import { declaresLifetime, parseRowPoolCount } from './row-pool-count.js';
 import {
   collectSequenceGens,
   contentElements,
@@ -56,6 +58,23 @@ export function extractSequenceSpecs(env: OpenCloseElementContext | undefined): 
     if (spec) specs.push(spec);
   }
   return specs;
+}
+
+/**
+ * A `<pool per="row">` as the engine reads it: its body exactly as a run-wide pool's, and a
+ * count that is read per row. A count the validator refused (TDC318) reads as no count at all,
+ * so the pool is empty rather than guessed at.
+ */
+function rowPoolSpecFrom(node: OpenCloseElementContext): RowPoolSpec {
+  const attrs = extractAttrs(node.attr());
+  return {
+    name: (attrs['name'] ?? '').trim(),
+    count: 0,
+    countSpec: parseRowPoolCount(attrs['count']),
+    specs: extractSequenceSpecs(node),
+    uniqGroups: extractEnvUniqGroups(node),
+    distinctGroups: extractEnvDistinctGroups(node),
+  };
 }
 
 /** Env-level wrapper tags that group whole `<sequence>`s. */
@@ -159,6 +178,8 @@ function* envSequenceNodes(env: OpenCloseElementContext): Generator<OpenCloseEle
     const name = elementName(k.node);
     if (name === 'sequence' || name === 'mix' || name === 'switch') {
       yield k.node;
+    } else if (name === 'pool' && declaresLifetime(extractAttrs(k.node.attr()))) {
+      yield k.node;
     } else if ((ENV_SEQUENCE_WRAPPERS as readonly string[]).includes(name)) {
       for (const inner of contentElements(k.node.content())) {
         const ik = elementKind(inner);
@@ -173,6 +194,10 @@ function* envSequenceNodes(env: OpenCloseElementContext): Generator<OpenCloseEle
 }
 
 function specFromSequence(node: OpenCloseElementContext): SequenceSpec | undefined {
+  if (elementName(node) === 'pool') {
+    const rowPool = rowPoolSpecFrom(node);
+    return rowPool.name === '' ? undefined : { name: rowPool.name, rowPool };
+  }
   // Standalone env-level `<mix name="…">` — distribution sequence.
   if (elementName(node) === 'mix') return specFromMix(node);
   // Standalone env-level `<switch name="…" on="…">` — lookup sequence.

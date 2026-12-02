@@ -29,6 +29,7 @@ import type { OpenCloseElementContext } from '../generated/TDCParser.js';
 import { contentElements, elementKind, elementName, extractAttrs } from '../processor/walk.js';
 
 import { seekableInt } from '../prng/seekable.js';
+import { declaresLifetime } from './row-pool-count.js';
 import { extractEnvDistinctGroups, extractEnvUniqGroups, extractSequenceSpecs } from './extract.js';
 import type { SequenceSpec } from './types.js';
 
@@ -58,6 +59,9 @@ export function extractPoolSpecs(env: OpenCloseElementContext | undefined): Pool
   const pools: PoolSpec[] = [];
   for (const node of poolNodes(env)) {
     const attrs = extractAttrs(node.attr());
+    // A per-row pool is not a table of the run: it stands among the sequences, where it is built
+    // for each row — see `extractSequenceSpecs`.
+    if (declaresLifetime(attrs)) continue;
     const count = Number(attrs['count']);
     pools.push({
       name: attrs['name'] ?? '',

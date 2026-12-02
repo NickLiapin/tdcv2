@@ -42,42 +42,61 @@ export function buildPoolTables(
   const tables: Record<string, PoolTable> = {};
   for (const pool of pools) {
     if (pool.name === '' || pool.count < 1) continue; // the validator already said so
-    const prng = createPrng(poolSeed(seed, pool.name));
-    const registry = buildSequences(pool.specs, pool.count, prng, locale, now, {
+    // The pools already built — so a MEMBER can reference one, the same way a
+    // row does. Declaration order is the whole cycle check: a pool can only
+    // see the pools above it, so `Doctors` reaching `Clinics` is a table
+    // lookup and `Clinics` reaching `Doctors` is a name that does not exist.
+    tables[pool.name] = buildPoolTable(pool, pool.count, poolSeed(seed, pool.name), locale, now, {
       ...options,
-      // The pools already built — so a MEMBER can reference one, the same way a
-      // row does. Declaration order is the whole cycle check: a pool can only
-      // see the pools above it, so `Doctors` reaching `Clinics` is a table
-      // lookup and `Clinics` reaching `Doctors` is a name that does not exist.
       pools: tables,
-      // Its own derived seed, so the member a doctor works at is fixed by the
-      // pool rather than by wherever the run happens to have got to.
-      seed: poolSeed(seed, pool.name),
-      envDistinctGroups: pool.distinctGroups,
-      envUniqGroups: pool.uniqGroups,
     });
-
-    const fields: string[] = [];
-    const columns: Record<string, readonly string[]> = {};
-    for (const spec of pool.specs) {
-      const column = registry[spec.name];
-      if (column) {
-        fields.push(spec.name);
-        columns[spec.name] = column.values.map((v) => v ?? '');
-      }
-      // A compound member column also publishes `Name.Field`; a pool exposes
-      // those under the same dotted name, so `${{Doctor.address.city}}` reads
-      // the way the config wrote it. A member that references another pool has
-      // ONLY these — a record has no scalar value — which is why the loop above
-      // may find nothing and this one still runs.
-      for (const [key, seq] of Object.entries(registry)) {
-        if (!key.startsWith(`${spec.name}.`)) continue;
-        fields.push(key);
-        columns[key] = seq.values.map((v) => v ?? '');
-      }
-    }
-
-    tables[pool.name] = { name: pool.name, count: pool.count, fields, columns };
   }
   return tables;
+}
+
+/**
+ * One pool's table: `count` members built from `seed`.
+ *
+ * Shared by the run-wide pools above and by a per-row pool, which calls it once per row with that
+ * row's size and a seed keyed by the row — so the two kinds of pool cannot drift apart in what a
+ * member may hold.
+ */
+export function buildPoolTable(
+  pool: PoolSpec,
+  count: number,
+  seed: string,
+  locale: string,
+  now: number,
+  options: SequenceBuildOptions,
+): PoolTable {
+  if (count < 1) return { name: pool.name, count: 0, fields: [], columns: {} };
+  const registry = buildSequences(pool.specs, count, createPrng(seed), locale, now, {
+    ...options,
+    // Its own derived seed, so the member a doctor works at is fixed by the
+    // pool rather than by wherever the run happens to have got to.
+    seed,
+    envDistinctGroups: pool.distinctGroups,
+    envUniqGroups: pool.uniqGroups,
+  });
+
+  const fields: string[] = [];
+  const columns: Record<string, readonly string[]> = {};
+  for (const spec of pool.specs) {
+    const column = registry[spec.name];
+    if (column) {
+      fields.push(spec.name);
+      columns[spec.name] = column.values.map((v) => v ?? '');
+    }
+    // A compound member column also publishes `Name.Field`; a pool exposes
+    // those under the same dotted name, so `${{Doctor.address.city}}` reads
+    // the way the config wrote it. A member that references another pool has
+    // ONLY these — a record has no scalar value — which is why the loop above
+    // may find nothing and this one still runs.
+    for (const [key, seq] of Object.entries(registry)) {
+      if (!key.startsWith(`${spec.name}.`)) continue;
+      fields.push(key);
+      columns[key] = seq.values.map((v) => v ?? '');
+    }
+  }
+  return { name: pool.name, count, fields, columns };
 }

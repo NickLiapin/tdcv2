@@ -10,6 +10,7 @@
  * See docs/vision/02-sequences.md for the domain model.
  */
 
+import type { RowPoolSpec } from './row-pool.js';
 import type { OpenCloseElementContext } from '../generated/TDCParser.js';
 
 import type { AttrMap } from '../processor/attrs.js';
@@ -35,6 +36,11 @@ import type { AttrMap } from '../processor/attrs.js';
  */
 export interface SequenceSpec {
   readonly name: string;
+  /**
+   * `<pool per="row">` standing at this place among the sequences: built again for every row,
+   * after the columns above it and before the ones below — see `row-pool.ts`.
+   */
+  readonly rowPool?: RowPoolSpec;
   /**
    * Parent reference in `Name.Value` dotnotation, e.g. `Gender.Male`.
    * When present, the sequence only materializes values in rows where

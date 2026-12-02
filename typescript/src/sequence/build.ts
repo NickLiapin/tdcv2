@@ -32,7 +32,7 @@ import { decrementGenerator, incrementGenerator } from '../generators/counter.js
 import { dateAxis, dateGenerator } from '../generators/date.js';
 import { toEpochMillis } from '../date/index.js';
 
-import { applyAnomaly, keepShape, parseAnomaly } from '../generators/anomaly.js';
+import { applyAnomaly, parseAnomaly } from '../generators/anomaly.js';
 import { applyMissing, missingEligibility, parseMissing } from '../generators/missing.js';
 import { numberGenerator } from '../generators/number.js';
 import { patternGenDraws, patternGenValue } from '../generators/pattern.js';
@@ -83,12 +83,9 @@ import { assembleAt, computeParentMask, orderedRows } from './assemble.js';
 import type { LinkedFileRowPlan, SequenceBuildContext } from './context.js';
 import { buildUniqueValues } from './uniq-simple.js';
 import { buildFileValues } from './file-values.js';
-import { buildRepeatedValues, parseRepeat, type RepeatSpec } from './repeat.js';
-import {
-  buildKeyedRepeatDraws,
-  buildKeyedRepeatLayout,
-  keyedElementUniforms,
-} from './repeat-keyed.js';
+import { buildRepeatedValues, parseRepeat } from './repeat.js';
+import { buildKeyedRepeatDraws, buildKeyedRepeatLayout } from './repeat-keyed.js';
+import { elementModifier, spreadInstants } from './build-elements.js';
 import { enforceUniqRedrawing } from './enforce-uniq.js';
 import { enforceEnvDistinct, enforceEnvUniq } from './env-groups.js';
 import { checkEnvUniqCapacity } from './uniq-capacity.js';
@@ -199,6 +196,12 @@ export interface SequenceBuildOptions {
    * rather than from wherever the main generator happens to have got to.
    */
   readonly seed?: string | undefined;
+  /**
+   * Columns of the ROW a per-row pool is built inside — one value each, the row's own. A member
+   * reads a name that is not one of its fields from here: the visit after the patient's own
+   * admission. The validator has made sure none of them is also a field (TDC320).
+   */
+  readonly outer?: Readonly<Record<string, Sequence>> | undefined;
   readonly dataSources?: DataSourceOptions | undefined;
   readonly packs?: PackRegistry | undefined;
   /**
@@ -401,6 +404,7 @@ export function buildSequences(
       values: new Array<string>(count).fill(String(count)),
     },
   };
+  if (options.outer) Object.assign(registry, options.outer);
 
   // A config-level `<distinct>` or `<uniq>` over references to a pool is
   // settled at PICK time, not on finished columns: a record has no value to
@@ -774,20 +778,6 @@ function materializeSimple(
   return filled ? { ...sequence, instants: spreadInstants(rows, instants, count) } : sequence;
 }
 
-/** Put each drawn instant on the row its value landed on. */
-function spreadInstants(
-  rows: readonly number[],
-  instants: readonly (number | undefined)[],
-  count: number,
-): (number | undefined)[] {
-  const out = new Array<number | undefined>(count).fill(undefined);
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    if (row !== undefined) out[row] = instants[i];
-  }
-  return out;
-}
-
 /**
  * Materialize a `<mix>` sequence, plus — when it declares `flag="NAME"` — the
  * ground-truth companion column marking rows that chose an `anomaly="true"`
@@ -1068,41 +1058,6 @@ export function buildGenValues(
     (n, flagsOut) => buildGenValuesOnce(gen, n, prng, locale, now, ctx, flagsOut),
     flagTextOut,
   );
-}
-
-/**
- * `anomaly=`, `missing=` and the formatting layer applied to ONE element of a
- * repeating listed column. The two probability draws come off the row's `#anom`
- * and `#miss` streams with a budget of the row's maximum length, so element k
- * always gets the same uniform however long its row turned out to be.
- */
-function elementModifier(
-  gen: GenSpec,
-  repeat: RepeatSpec,
-  seed: string,
-  streamId: string,
-): ((row: number, value: string, k: number) => string) | undefined {
-  const anomaly = parseAnomaly(gen.attrs);
-  const missing = parseMissing(gen.attrs);
-  const fmt = genFormatter(gen.attrs['mask'], gen.attrs['case']);
-  const hasAnomaly = anomaly !== undefined && anomaly.p > 0;
-  const hasMissing = missing !== undefined && missing.p > 0;
-  if (!hasAnomaly && !hasMissing && !fmt) return undefined;
-
-  const anomAt = hasAnomaly ? keyedElementUniforms(seed, streamId, '#anom', repeat.max) : undefined;
-  const missAt = hasMissing ? keyedElementUniforms(seed, streamId, '#miss', repeat.max) : undefined;
-  return (row, value, k) => {
-    let out = value;
-    if (anomaly && anomAt && anomAt(row, k) < anomaly.p) {
-      const n = Number(out);
-      // The `repeat=` path spikes each ELEMENT here rather than through
-      // `applyAnomaly`, and used to re-stringify — so a repeated column lost the
-      // shape the plain one kept: `rep=[73.5,73.5]` beside a plain `73.50`.
-      if (Number.isFinite(n)) out = keepShape(out, n * anomaly.factor);
-    }
-    if (missing && missAt && missAt(row, k) < missing.p) out = missing.token;
-    return fmt ? fmt(out) : out;
-  };
 }
 
 function buildGenValuesOnce(
