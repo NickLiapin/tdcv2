@@ -101,6 +101,13 @@
       "config": "<tdc><env count=\"8\" seed=\"pq-blank\" local=\"en\" mode=\"memory\"><pool name=\"Docs\" count=\"3\"><sequence name=\"room\"><gen type=\"number\" value=\"100..199\"/></sequence></pool><sequence name=\"Age\"><gen type=\"number\" value=\"10..30\"/></sequence><sequence name=\"Gender\"><gen type=\"text\" value=\"Male,Female\"/></sequence><sequence name=\"Score\" parent=\"Gender.Male\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Adult\"><gen type=\"text\" value=\"yes\" if=\"Age >= 18\"/></sequence><sequence name=\"Seen\" parent=\"Adult\"><gen type=\"pool\" value=\"Docs\"/></sequence><sequence name=\"Bonus\"><gen type=\"number\" value=\"1..5\" if=\"Age >= 18\"/></sequence><sequence name=\"Tier\"><gen type=\"number\" value=\"1..3\" if=\"Age >= 25\"/><gen type=\"number\" value=\"7..9\"/></sequence><sequence name=\"Pay\"><gen type=\"number\" value=\"100..900\" missing=\"0.5\" missing_as=\"NULL\"/></sequence></env><block><line><data name=\"score\">${{Score}}</data><data name=\"adult\">${{Adult}}</data><data name=\"room\">${{Seen.room}}</data><data name=\"bonus\">${{Bonus}}</data><data name=\"tier\">${{Tier}}</data><data name=\"pay\">${{Pay}}</data></line></block></tdc>",
       "size": 783,
       "sha256": "f4ed9d17a0ff85c94ff4c617d250d097490c0a650f7d9670637d7369b17937bb"
+    },
+    {
+      "name": "per-row-pool-fields-are-lists",
+      "description": "A per-row pool field is a LIST column: one element per member of the row, an empty list where the row has none, and a member value holding a comma stays one element because it is written from the members, not by splitting the printed text.",
+      "config": "<tdc><env count=\"6\" seed=\"pq-rowpool\" inject=\"${{%}}\">\n<pool name=\"Lines\" per=\"row\" count=\"0..3\"><sequence name=\"qty\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"street\"><gen type=\"regex\" value=\"(Main|Oak) St, [1-9]\"/></sequence></pool>\n</env><block><line><data name=\"qty\">${{Lines.qty}}</data><data name=\"street\">${{Lines.street}}</data></line></block></tdc>",
+      "size": 437,
+      "sha256": "e0c383fee799e16556544252ef7778efb3de74e1438b772270806286f3427e77"
     }
   ]
 }

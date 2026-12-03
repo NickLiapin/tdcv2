@@ -59,6 +59,11 @@ interface Plan {
   readonly types: readonly OutputColumnType[];
   /** For a list column, what to split the rendered cell on. */
   readonly separators: readonly (string | undefined)[];
+  /**
+   * The one name a column's template consists of, when it is one — so a list column whose source
+   * knows its elements (a per-row pool's field) is written from them rather than re-split.
+   */
+  readonly soles: readonly (string | undefined)[];
   readonly count: number;
   readonly inject: string;
   readonly registry: ReturnType<typeof prepareRender>['registry'];
@@ -95,16 +100,25 @@ function planFrom(
   const pools = extractPoolSpecs(envNode);
   // Resolution order: an explicit type= wins; otherwise ask the generator that
   // feeds the column; otherwise fall back to text. We never guess from values.
-  const sources = declared.map((column) => {
-    const name = soleReference(column.template, env.inject);
-    return name === undefined ? undefined : resolveColumnSource(name, specs, pools);
-  });
+  const soles = declared.map((column) => soleReference(column.template, env.inject));
+  const sources = soles.map((name) =>
+    name === undefined ? undefined : resolveColumnSource(name, specs, pools),
+  );
   const types = declared.map((column, i): OutputColumnType => {
     if (column.type) return column.type;
     const source = sources[i];
-    const type =
-      (source === undefined ? undefined : deriveOutputColumnType(source.name, source.specs)) ??
-      DEFAULT_TYPE;
+    const derived =
+      source === undefined ? undefined : deriveOutputColumnType(source.name, source.specs);
+    const type: OutputColumnType =
+      source?.list === true
+        ? {
+            kind: 'list',
+            element:
+              derived && !isListType(derived) && !isMapType(derived)
+                ? derived
+                : parseColumnType('string'),
+          }
+        : (derived ?? DEFAULT_TYPE);
     // A cell the config may leave empty (`parent=`, an `if=` with no fallback)
     // is a NULL, not a reason to stop: the column was never declared required.
     // A list has no NULL of its own — an empty cell is an empty list.
@@ -122,7 +136,16 @@ function planFrom(
     name: column.name,
     type: types[i] ?? DEFAULT_TYPE,
   }));
-  return { declared, schema, types, separators, count: env.count, inject: env.inject, registry };
+  return {
+    declared,
+    schema,
+    types,
+    separators,
+    soles,
+    count: env.count,
+    inject: env.inject,
+    registry,
+  };
 }
 
 /** Rows `[from, to)`, or the whole file when no range is given. */
@@ -159,7 +182,9 @@ function* batches(
             // An empty cell is an EMPTY LIST, not a list holding one blank —
             // "" split on "," would otherwise yield a phantom element.
             const sep = p.separators[index] ?? ',';
-            batch[index]?.push(text === '' ? [] : text.split(sep));
+            const sole = p.soles[index];
+            const items = sole === undefined ? undefined : p.registry[sole]?.items?.(row);
+            batch[index]?.push(items ? [...items] : text === '' ? [] : text.split(sep));
           } else if (isMapType(type)) {
             const sep = p.separators[index] ?? ',';
             batch[index]?.push(parseMapCell(text, sep, type.value.nullable));

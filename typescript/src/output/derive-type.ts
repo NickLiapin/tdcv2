@@ -22,6 +22,8 @@ export interface ColumnSource {
   readonly specs: readonly SequenceSpec[];
   /** `parent=` or an `if=` with no fallback somewhere on the way — the cell may be empty. */
   readonly blank: boolean;
+  /** A per-row pool's field: the column is a LIST of what `name` would be. */
+  readonly list?: boolean;
 }
 
 /** A sequence whose cell the config itself may leave empty on some rows. */
@@ -48,6 +50,11 @@ export function resolveColumnSource(
   const head = specs.find((s) => s.name === name.slice(0, dot));
   const rest = name.slice(dot + 1);
   if (!head) return undefined;
+  // `Lines.qty` reads one value per member of the row's own pool: a list of whatever `qty` is.
+  if (head.rowPool) {
+    const inner = resolveColumnSource(rest, head.rowPool.specs, pools);
+    return inner && { ...inner, list: true };
+  }
   const blank = canBeBlank(head);
   if (head.gen?.type === 'pool') {
     const pool = pools.find((p) => p.name === (head.gen?.attrs['value'] ?? '').trim());
