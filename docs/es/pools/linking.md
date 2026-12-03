@@ -4,7 +4,7 @@
 
 📖 **[Abrir en el sitio de documentación →](https://nickliapin.github.io/tdcv2/es/docs/pools/linking)**
 
-← Anterior: [Acotar con filter](./filter.md#top) · **[Contenido](../README.md#top)** · Siguiente: [Visión general](../constructs/overview.md#top) →
+← Anterior: [Acotar con filter](./filter.md#top) · **[Contenido](../README.md#top)** · Siguiente: [Un pool para cada fila](./per-row.md#top) →
 
 ---
 
@@ -256,6 +256,6 @@ configuración no cambia. De eso trata la construcción.
 
 ---
 
-← Anterior: [Acotar con filter](./filter.md#top) · **[Contenido](../README.md#top)** · Siguiente: [Visión general](../constructs/overview.md#top) →
+← Anterior: [Acotar con filter](./filter.md#top) · **[Contenido](../README.md#top)** · Siguiente: [Un pool para cada fila](./per-row.md#top) →
 
 📖 **[Abrir en el sitio de documentación →](https://nickliapin.github.io/tdcv2/es/docs/pools/linking)**

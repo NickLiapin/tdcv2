@@ -4,7 +4,7 @@
 
 📖 **[Read this on the documentation site →](https://nickliapin.github.io/tdcv2/docs/pools/linking)**
 
-← Previous: [Narrowing with filter](./filter.md#top) · **[Contents](../README.md#top)** · Next: [Overview](../constructs/overview.md#top) →
+← Previous: [Narrowing with filter](./filter.md#top) · **[Contents](../README.md#top)** · Next: [A pool for every row](./per-row.md#top) →
 
 ---
 
@@ -248,6 +248,6 @@ shape changes. That is the point of the construct.
 
 ---
 
-← Previous: [Narrowing with filter](./filter.md#top) · **[Contents](../README.md#top)** · Next: [Overview](../constructs/overview.md#top) →
+← Previous: [Narrowing with filter](./filter.md#top) · **[Contents](../README.md#top)** · Next: [A pool for every row](./per-row.md#top) →
 
 📖 **[Read this on the documentation site →](https://nickliapin.github.io/tdcv2/docs/pools/linking)**

@@ -364,24 +364,29 @@ depende `prev()`.
 
 ## Listas dentro de una fila
 
-Una secuencia con `repeat=` pone varios valores en un mismo campo, unidos por su
-`separator=`. Una expresión ve el **texto unido**, porque eso es lo que el campo contiene:
-`split` es el puente que convierte una lista en una lista.
+Una secuencia con `repeat=` pone varios valores en un campo, unidos por su `separator=`. Al
+imprimirse, y al compararse con `==`, el campo es ese texto unido. Las funciones de listas lo leen
+como lista: `sum`, `mean`, `median`, `stddev`, `count`, `at`, `join`, `min` y `max`, al recibir
+la columna por su nombre, reciben sus elementos. Los campos de un
+[pool por fila](../pools/per-row.mdx) se leen igual.
 
 ```xml
 <sequence name="Prices">
   <gen type="number" value="10..200" repeat="3" separator=","/>
 </sequence>
 <sequence name="Basket">
-  <gen if="sum(split(Prices, ',')) > 300" type="text" value="large"/>
+  <gen if="sum(Prices) > 300" type="text" value="large"/>
   <gen type="text" value="ordinary"/>
 </sequence>
 ```
 
-`min` y `max` leen una lista igual de bien que argumentos sueltos: funcionan tanto
-`max(split(Prices, ','))` como `max(1, 9, 4)`. Un separador vacío corta en caracteres
-sueltos, la misma unidad que cuenta `len`, así que `count(split(s, ''))` y `len(s)` nunca
-discrepan.
+Las demás funciones y todos los operadores siguen viendo el texto: `len(Prices)` cuenta sus
+caracteres, separadores incluidos. `split` es para un texto que no es una columna de lista,
+como `split(Code, '-')`.
+
+`min` y `max` leen una lista igual de bien que argumentos sueltos: funcionan tanto `max(Prices)`
+como `max(1, 9, 4)`. Un separador vacío corta en caracteres sueltos, la misma unidad que cuenta
+`len`, así que `count(split(s, ''))` y `len(s)` nunca discrepan.
 
 :::note[`at` cuenta desde cero y rechaza un índice que no lo es]
 `at(list, 0)` es el primer elemento. **Pasado el final el resultado es texto vacío**, y a
@@ -389,19 +394,18 @@ propósito: `repeat="1..4"` hace filas de longitudes distintas, y preguntar por 
 elemento de una fila de dos es una pregunta real con una respuesta vacía. Para preguntar
 antes está `count(list)`.
 
-Todo lo demás se rechaza en vez de responder con esa misma cadena vacía: un índice
-negativo, uno fraccionario, uno que no es un número, y un sujeto que nunca se cortó. Ese
-último es el error que todo el mundo comete primero —
+Todo lo demás se rechaza en vez de responder con esa misma cadena vacía: un índice negativo,
+uno fraccionario, uno que no es un número, y un sujeto que no es una lista:
 
 ```xml
-<gen if="at(Prices, 1) > 100" …/>   <!-- rechazado: TDC260 -->
-<gen if="at(split(Prices, ','), 1) > 100" …/>   <!-- lo que se quería decir -->
+<gen if="at(Code, 1) > 100" …/>     <!-- rechazado: TDC260 — Code tiene un solo valor -->
+<gen if="at(Prices, 1) > 100" …/>   <!-- Prices es una lista repeat=: su segundo elemento -->
 ```
 
-`Prices` es el texto unido, así que la primera línea pedía el segundo elemento de una lista
-de uno y dejaba la columna en blanco mientras la ejecución informaba de éxito. Los errores
-escritos tal cual los detecta `tdcv2 check` antes de que exista una fila; un índice que se
-calcula sobre la marcha — `at(list, _count - 1)` — se comprueba al construir la fila.
+`Code` tiene un valor por fila, así que la primera línea pide el segundo elemento de algo que no
+tiene elementos. Los errores escritos tal cual los detecta `tdcv2 check` antes de que exista una
+fila; un índice que se calcula sobre la marcha — `at(list, _count - 1)` — se comprueba al
+construir la fila.
 :::
 
 ## Por qué TDC calcula sus propias funciones trascendentes

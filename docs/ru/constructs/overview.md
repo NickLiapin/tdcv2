@@ -4,7 +4,7 @@
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/constructs/overview)**
 
-← Назад: [Связывание пулов](../pools/linking.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Выбор между значениями (mix)](./mix.md#top) →
+← Назад: [Пул для каждой строки](../pools/per-row.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Выбор между значениями (mix)](./mix.md#top) →
 
 ---
 
@@ -102,6 +102,6 @@ _сколько_ их ляжет в ячейку, можно ли ему пов�
 
 ---
 
-← Назад: [Связывание пулов](../pools/linking.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Выбор между значениями (mix)](./mix.md#top) →
+← Назад: [Пул для каждой строки](../pools/per-row.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Выбор между значениями (mix)](./mix.md#top) →
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/constructs/overview)**

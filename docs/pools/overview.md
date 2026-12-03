@@ -257,6 +257,8 @@ patient rows at the same cost as a thousand, and works on every
 - [Printing a whole pool](../constructs/relational-tables.md#a-whole-pool-record-by-record) —
   `<line each="Doctors">` writes the pool record by record: a lookup table, or an array in a
   JSON document
+- [A pool for every row](per-row.md#top) — `per="row"` builds the pool again for every row, so an
+  order owns its lines and a patient their visits
 
 ---
 

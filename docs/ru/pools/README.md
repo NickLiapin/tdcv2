@@ -13,6 +13,7 @@
 - [Обзор](./overview.md#top)
 - [Отбор через filter](./filter.md#top)
 - [Связывание пулов](./linking.md#top)
+- [Пул для каждой строки](./per-row.md#top)
 
 ---
 

@@ -13,6 +13,7 @@
 - [Overview](./overview.md#top)
 - [Narrowing with filter](./filter.md#top)
 - [Linking pools together](./linking.md#top)
+- [A pool for every row](./per-row.md#top)
 
 ---
 

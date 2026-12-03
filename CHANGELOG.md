@@ -15,6 +15,27 @@ page — is tracked in that implementation's own changelog:
 
 ## [Unreleased]
 
+### Added
+
+- **A pool for every row: `<pool per="row">`.** A pool was built once for the whole run, with
+  a fixed number of members, so a record could not own a list of records: an order's lines, a
+  patient's visits, a customer's addresses. Two `repeat=` columns beside each other drew their
+  lengths separately and fell out of step. Now `per="row"` builds the pool again for every
+  row, with that row's own number of members: `count="3"`, `count="1..4"`, or a column
+  declared above. Everything a pool may hold works over the row's members, including
+  references to other pools, formulas and dates. A member may also read the columns of its own
+  row. The row prints its members with `<line each>` or `<group each>`, reads a field as a list
+  (`${{Lines.qty}}`) and counts them with `${{Lines._length}}`. In Parquet a field is a list
+  column. New diagnostics: `TDC317`–`TDC321`.
+- **`uniq="true"` on a pool reference inside a pool.** Before, it was refused (`TDC218`). Now
+  it draws the referenced records without replacement, so an order never holds one product
+  twice and four doctors get four different offices.
+- **The list functions read a list column directly.** Before, a `repeat=` column reached an
+  expression as its joined text: `sum(Prices)` added up one string, `count(Prices)` was 1,
+  and `at(Prices, 0)` was `TDC260`. Now `sum`, `mean`, `median`, `stddev`, `count`, `at`,
+  `join`, `min` and `max` read a `repeat=` column or a per-row pool's field as its elements,
+  with no `split()`. Every other function still reads the text, so `len(Prices)` is unchanged.
+
 ### Fixed
 
 - **A date measured from a walked axis keeps the time the axis stepped to.** Before, in the

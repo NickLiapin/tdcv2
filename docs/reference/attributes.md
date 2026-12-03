@@ -59,6 +59,7 @@ belongs in a `<data>` body, which takes every character as written.
 | `that`      | On `<assert>`: the condition the finished run must satisfy, in the `if=` language                                                                            | [Self-checking configs](../constructs/self-checking.md#top)             |
 | `says`      | On `<assert>`: the sentence a reader is given when it does not hold                                                                                         | [Self-checking configs](../constructs/self-checking.md#top)             |
 | `reset`     | On `<gen type="running">`: a column whose change restarts the total                                                                                         | [Running total](../generators/running.md#top)                           |
+| `per`       | On `<pool>`: `per="row"` builds the pool again for every row, with that row's own number of members (`count="1..4"`, or a column) | [A pool for every row](../pools/per-row.md#top) |
 
 ## Generator values
 

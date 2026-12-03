@@ -4,7 +4,7 @@
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/pools/linking)**
 
-← Назад: [Отбор через filter](./filter.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Обзор](../constructs/overview.md#top) →
+← Назад: [Отбор через filter](./filter.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Пул для каждой строки](./per-row.md#top) →
 
 ---
 
@@ -249,6 +249,6 @@ Linda needs a therapist -> Dr. Brown, North clinic, tel 233
 
 ---
 
-← Назад: [Отбор через filter](./filter.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Обзор](../constructs/overview.md#top) →
+← Назад: [Отбор через filter](./filter.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Пул для каждой строки](./per-row.md#top) →
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/pools/linking)**

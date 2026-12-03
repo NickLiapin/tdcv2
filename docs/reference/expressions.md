@@ -376,23 +376,29 @@ depends on.
 
 ## Lists inside one row
 
-A sequence with `repeat=` puts several values in one field, joined by its `separator=`.
-An expression sees the **joined text**, because that is what the field holds — so `split`
-is how a list becomes a list, and everything else works on what it hands back.
+A sequence with `repeat=` puts several values in one field, joined by its `separator=`. Printed,
+and compared with `==`, the field is that joined text. The list functions read it as a list
+instead: `sum`, `mean`, `median`, `stddev`, `count`, `at`, `join`, `min` and `max`, handed the
+column by name, get its elements. The fields of a [per-row pool](../pools/per-row.md#top) read the
+same way.
 
 ```xml
 <sequence name="Prices">
   <gen type="number" value="10..200" repeat="3" separator=","/>
 </sequence>
 <sequence name="Basket">
-  <gen if="sum(split(Prices, ',')) > 300" type="text" value="large"/>
+  <gen if="sum(Prices) > 300" type="text" value="large"/>
   <gen type="text" value="ordinary"/>
 </sequence>
 ```
 
-`min` and `max` read a list as readily as loose arguments: `max(split(Prices, ','))` and
-`max(1, 9, 4)` both work. An empty separator cuts into single characters, the same unit
-`len` counts, so `count(split(s, ''))` and `len(s)` never disagree.
+Every other function and every operator still sees the text: `len(Prices)` counts its
+characters, separators included. `split` is for text that is not a list column, such as
+`split(Code, '-')`.
+
+`min` and `max` read a list as readily as loose arguments: `max(Prices)` and `max(1, 9, 4)` both
+work. An empty separator cuts into single characters, the same unit `len` counts, so
+`count(split(s, ''))` and `len(s)` never disagree.
 
 > [!NOTE]
 > **`at` counts from zero, and refuses an index that is not one**
@@ -403,18 +409,16 @@ is how a list becomes a list, and everything else works on what it hands back.
 > first.
 >
 > Everything else is refused rather than answered with that same empty string: a negative
-> index, a fractional one, an index that is not a number, and a subject that was never split.
-> That last one is the mistake everybody makes first —
+> index, a fractional one, an index that is not a number, and a subject that is not a list:
 >
 > ```xml
-> <gen if="at(Prices, 1) > 100" …/>   <!-- refused: TDC260 -->
-> <gen if="at(split(Prices, ','), 1) > 100" …/>   <!-- what was meant -->
+> <gen if="at(Code, 1) > 100" …/>     <!-- refused: TDC260 — Code holds one value -->
+> <gen if="at(Prices, 1) > 100" …/>   <!-- Prices is a repeat= list: its second element -->
 > ```
 >
-> `Prices` is the joined text, so the first line asked for the second element of a
-> one-element list and used to render a blank column while the run reported success.
-> Written-out mistakes are caught by `tdcv2 check` before a row exists; an index worked out
-> at run time — `at(list, _count - 1)` — is checked as the row is built.
+> `Code` holds one value per row, so the first line asks for the second element of something
+> that has no elements. Written-out mistakes are caught by `tdcv2 check` before a row exists; an
+> index worked out at run time — `at(list, _count - 1)` — is checked as the row is built.
 
 ## Why TDC computes its own transcendentals
 

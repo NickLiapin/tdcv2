@@ -259,6 +259,8 @@ millones de filas de pacientes al mismo coste que mil, y funciona en todos los
 - [Un pool entero](../constructs/relational-tables.md#un-pool-entero-registro-a-registro) —
   `<line each="Doctors">` imprime el pool registro por registro: una tabla de consulta, o un
   arreglo en un documento JSON
+- [Un pool para cada fila](per-row.md#top) — `per="row"` construye el pool de nuevo para cada
+  fila: un pedido tiene sus líneas y un paciente sus visitas
 
 ---
 
