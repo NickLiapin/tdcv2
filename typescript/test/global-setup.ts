@@ -16,11 +16,33 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { dirname, resolve } from 'node:path';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-export function setup(): void {
+const TEMP_VARIABLES = ['TMPDIR', 'TEMP', 'TMP'] as const;
+
+/**
+ * One temp folder for the whole run, removed at the end.
+ *
+ * Dozens of tests make a folder with `mkdtempSync(join(tmpdir(), …))` and leave it behind; by
+ * December 2026 the system temp folder held 8,600 such entries, 1.1 GB. Pointing `os.tmpdir()` at a folder of our own catches every one of
+ * them, including those of the CLI processes the tests spawn, which inherit the variable.
+ * Workers are started after this runs, so they see it too.
+ */
+export function setup(): () => void {
+  const saved = new Map(TEMP_VARIABLES.map((name) => [name, process.env[name]]));
+  const runDir = mkdtempSync(join(tmpdir(), 'tdcv2-test-run-'));
+  for (const name of TEMP_VARIABLES) process.env[name] = runDir;
   execFileSync('npm', ['run', 'build'], { cwd: pkgRoot, stdio: 'ignore' });
+  return () => {
+    for (const [name, value] of saved) {
+      if (value === undefined) Reflect.deleteProperty(process.env, name);
+      else process.env[name] = value;
+    }
+    rmSync(runDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  };
 }
