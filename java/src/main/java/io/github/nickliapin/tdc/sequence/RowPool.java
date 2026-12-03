@@ -4,10 +4,8 @@ import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.prng.Seekable;
 import java.math.BigInteger;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -222,29 +220,5 @@ public final class RowPool {
     }
     BigInteger hi = new BigInteger(top.group(1));
     return hi.min(BigInteger.valueOf(MAX_MEMBERS)).intValue();
-  }
-
-  /**
-   * The member of a per-row pool that measures a date from a column of its ROW, if any.
-   *
-   * <p>Such a member needs the instant the row's date column kept, and a streaming column keeps
-   * none — the same reason a plain date offset goes to the in-memory engine. A member measuring
-   * from another member is fine anywhere: both are built inside the pool's own table.
-   */
-  public static String dateReader(Config.RowPoolSpec spec) {
-    Set<String> own = new HashSet<>();
-    for (Config.SequenceSpec member : spec.sequences()) {
-      own.add(member.name());
-    }
-    for (Config.SequenceSpec member : spec.sequences()) {
-      String of =
-          member.gen() != null && "date".equals(member.gen().type())
-              ? member.gen().attr("of", "").trim()
-              : "";
-      if (!of.isEmpty() && !own.contains(of)) {
-        return spec.name() + "." + member.name();
-      }
-    }
-    return null;
   }
 }

@@ -4080,6 +4080,28 @@
         ]
       }
     },
+    "keyed-draws/a-plain-row-link-draws-as-the-streaming-engines-do": {
+      "engine2": {
+        "lines": [
+          "Avon/OH",
+          "Avon/OH",
+          "Carlow/MI",
+          "Brent/IN",
+          "Carlow/MI",
+          "Carlow/MI"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "Avon/OH",
+          "Avon/OH",
+          "Carlow/MI",
+          "Brent/IN",
+          "Carlow/MI",
+          "Carlow/MI"
+        ]
+      }
+    },
     "mix-switch/mix-exact-percents": {
       "engine2": {
         "lines": ["A", "B", "A", "B", "B", "B", "B", "A", "B", "B"]

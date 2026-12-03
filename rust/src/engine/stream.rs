@@ -21,10 +21,10 @@
 //! — a `<compute>`, an `if=` — simply calls back into the engine.
 //!
 //! What this engine will not do, it refuses by name rather than approximating. A
-//! weighted choice inside `advanced_regex`, a percent-weighted `uniq`, a
-//! template address that interpolates a field: each needs the whole column at
-//! once, and answering from one row would produce data that looks right and is
-//! not. Those configs belong to another engine, and the router sends them there.
+//! weighted choice inside `advanced_regex`, a percent-weighted `uniq`, a running
+//! total: each needs the whole column at once, and answering from one row would
+//! produce data that looks right and is not. Those configs belong to another
+//! engine, and the router sends them there.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -469,6 +469,35 @@ enum Column {
     RowPoolLength {
         pool: std::rc::Rc<row_pool::Access>,
     },
+    /// `<gen type="date" of="…">` — a date measured from row `i` of another column and nothing
+    /// else, so it is answered a row at a time like a formula.
+    DateOffset(Box<Offset>),
+    /// A whole column of templates whose address interpolates a field: each row resolves its
+    /// own address and draws from the stream keyed by the row — the call the in-memory engine
+    /// makes for the same row, so the bytes are the same.
+    DynamicTemplate {
+        domain: Domain,
+        gen: Gen,
+        name: String,
+    },
+}
+
+/// A date offset, as the streaming engines measure it: row by row, with the same keyed draw the
+/// in-memory engine makes.
+#[derive(Clone, Debug)]
+struct Offset {
+    /// The column the messages name.
+    name: String,
+    /// The stream a ranged `plus=` draws from: the column's own name, or a branch's stream.
+    stream: String,
+    gen: Gen,
+    /// A whole column's `parent=`, as a question about the row — the in-memory engine's mask.
+    parent: Option<(String, Option<String>)>,
+    /// The rows a branch covers; every row for a whole column.
+    domain: Domain,
+    /// The last row measured and where it landed, so the text and the instant a later offset
+    /// reads cost one measurement between them.
+    last: RefCell<Option<(i32, Option<date::PlainDateTime>)>>,
 }
 
 /// One piece of a composed value: a literal, or a column drawn per row.
@@ -548,6 +577,9 @@ pub struct StreamEngine<'a> {
     /// member. Replayed per row rather than materialised, because a pick is a
     /// pure function of the row and bounded memory is the whole point here.
     pool_groups: BTreeMap<String, std::rc::Rc<Vec<PoolRefParams>>>,
+    /// The date columns some offset measures from, which answer their instants row by row —
+    /// see [`StreamEngine::instant_at`].
+    instant_sources: std::collections::BTreeSet<String>,
     /// The first failure a lookup swallowed, waiting to be re-raised.
     ///
     /// Interpolation and the expression layer cannot return a `Result` — they
@@ -790,6 +822,7 @@ impl<'a> StreamEngine<'a> {
             .into_iter()
             .map(|(k, v)| (k, std::rc::Rc::new(v)))
             .collect(),
+            instant_sources: instant_sources(config),
             failure: RefCell::new(None),
         };
         engine.build_columns()?;
@@ -923,17 +956,25 @@ impl<'a> StreamEngine<'a> {
                     ));
                 }
 
-                // A date measured from another date reads a SIBLING column as the row is
-                // built, and the streaming path has no way to do that yet — the same reason
-                // a dynamic template defers. Refused by name, and the router hands the config
-                // to the in-memory engine.
+                // A date measured from another date needs only the SAME row of its source,
+                // so it streams for the same reason a formula does: see `offset_landed`.
                 if date_offset::is_offset(&gen.gen_type, &gen.attrs) {
-                    return unsupported(&format!(
-                        "a date measured from another column (\"{}\") reads that column as the \
-                         row is built, and the streaming path has no way to do that yet; the \
-                         in-memory engine handles it (run without a forced streaming engine)",
-                        spec.name
-                    ));
+                    let parent = trim_to_none(spec.parent.as_deref()).map(|p| match p.find('.') {
+                        Some(dot) => (p[..dot].to_string(), Some(p[dot + 1..].to_string())),
+                        None => (p.to_string(), None),
+                    });
+                    self.put(
+                        &spec.name,
+                        Column::DateOffset(Box::new(Offset {
+                            name: spec.name.clone(),
+                            stream: spec.name.clone(),
+                            gen: gen.clone(),
+                            parent,
+                            domain: Domain::all(self.count),
+                            last: RefCell::new(None),
+                        })),
+                    );
+                    continue;
                 }
             }
 
@@ -1073,6 +1114,22 @@ impl<'a> StreamEngine<'a> {
                     }
                     self.apply_distinct(spec, fields)?;
                 }
+                // A template whose address interpolates a field, as a whole column: each row
+                // resolves its own address. Inside a `<case>` or a compound it is still refused
+                // (see `build_gen`).
+                Source::Gen(gen)
+                    if gen.gen_type == "template" && gen.attr_or("value", "").contains("${{") =>
+                {
+                    let domain = self.domain_of(spec)?;
+                    self.put(
+                        &spec.name,
+                        Column::DynamicTemplate {
+                            domain,
+                            gen: gen.clone(),
+                            name: spec.name.clone(),
+                        },
+                    );
+                }
                 Source::Gen(gen) => {
                     let domain = self.domain_of(spec)?;
                     let built = self.build_gen(&spec.name, gen, domain)?;
@@ -1104,13 +1161,9 @@ impl<'a> StreamEngine<'a> {
 
     /// `<pool per="row">`: `Name.<field>` and `Name._length`, read from the row's own table.
     ///
-    /// A member that measures a date from a column of its row needs the instant that column
-    /// kept, and a streaming column keeps none — refused by name, and the router sends such a
-    /// config to the in-memory engine.
+    /// A member that measures a date from a column of its row reads that column's instant
+    /// through [`StreamEngine::instant_at`], as a whole-column offset does.
     fn build_row_pool(&mut self, spec: &RowPoolSpec, config: &Config) -> EngineResult<()> {
-        if let Some(reader) = crate::sequence::row_pool::row_date_reader(spec) {
-            return unsupported(&crate::sequence::row_pool::row_date_refusal(&reader));
-        }
         let tables: BTreeMap<String, PoolTable> = self
             .pool_tables
             .iter()
@@ -1158,7 +1211,13 @@ impl<'a> StreamEngine<'a> {
             row.max(0) as usize,
             &reach,
             &|name| self.value_at(name, row),
-            &|_| None,
+            &|name| match self.instant_at(name, row) {
+                Ok(kept) => kept,
+                Err(e) => {
+                    self.remember(e);
+                    None
+                }
+            },
         )
     }
 
@@ -1381,16 +1440,18 @@ impl StreamEngine<'_> {
                 gen.attr_or("value", "")
             ));
         }
-        // A date offset inside a `<case>` or an `if=` branch — the same refusal the whole-column
-        // form meets in `build_columns`, for the same reason: the source's instant is not
-        // something the lazy path keeps.
+        // A date offset inside a `<case>` or an `if=` branch reads only its own row, as the
+        // whole-column form does: the same measurement, its step drawn from the branch's stream
+        // keyed by the row — the draw the in-memory engine's branch makes.
         if date_offset::is_offset(gen_type, attrs) {
-            return unsupported(&format!(
-                "a date measured from another column (\"{}\") reads that column as the row is \
-                 built, and the streaming path has no way to do that yet; the in-memory engine \
-                 handles it (run without a forced streaming engine)",
-                stream_id.split('#').next().unwrap_or("")
-            ));
+            return Ok(Built::plain(Column::DateOffset(Box::new(Offset {
+                name: stream_id.split('#').next().unwrap_or("").to_string(),
+                stream: stream_id.to_string(),
+                gen: gen.clone(),
+                parent: None,
+                domain,
+                last: RefCell::new(None),
+            }))));
         }
         // A formula in a branch reads only its own row: the same lazy column a whole-column
         // formula is, asked only for the rows the branch holds.
@@ -3410,6 +3471,38 @@ impl StreamEngine<'_> {
                 result
             }
 
+            Column::DateOffset(offset) => {
+                let Some(landed) = self.offset_landed(offset, row)? else {
+                    return Ok(None);
+                };
+                let attrs = &offset.gen.attrs;
+                let fmt = attrs.get("format").map(|s| s.trim()).unwrap_or("");
+                let fmt = if fmt.is_empty() { "L" } else { fmt };
+                // Its own `local=` first, as on any other date.
+                let print_in = attrs.get("local").map(String::as_str).or(self
+                    .env
+                    .config
+                    .locale
+                    .as_deref());
+                Ok(Some(date::format::format(landed, Some(fmt), print_in)))
+            }
+
+            Column::DynamicTemplate { domain, gen, name } => {
+                if self.pop_index_at(domain, row)?.is_none() {
+                    return Ok(None);
+                }
+                let value = memory::dynamic_template_at(
+                    gen,
+                    name,
+                    row.max(0) as usize,
+                    &StreamLookup { engine: self, row },
+                    &self.drawing_seed(),
+                    &self.env,
+                )?;
+                self.raise_pending()?;
+                Ok(Some(value))
+            }
+
             Column::Formula {
                 parent: Some((name, wanted)),
                 ..
@@ -3449,6 +3542,131 @@ impl StreamEngine<'_> {
             None => value.is_some(),
             Some(want) => value.as_deref() == Some(want),
         }
+    }
+
+    /// Where row `row` of an offset lands, or `None` when the row has no date: outside its
+    /// parent's pick or its branch, or with nothing in the column it measures from.
+    fn offset_landed(
+        &self,
+        offset: &Offset,
+        row: i32,
+    ) -> EngineResult<Option<date::PlainDateTime>> {
+        if let Some((seen, landed)) = *offset.last.borrow() {
+            if seen == row {
+                return Ok(landed);
+            }
+        }
+        let kept = match &offset.parent {
+            Some((name, wanted)) => self.parent_keeps(name, wanted.as_deref(), row),
+            None => self.pop_index_at(&offset.domain, row)?.is_some(),
+        };
+        let landed = if kept {
+            date_offset::landed_at(
+                &offset.name,
+                &offset.stream,
+                &offset.gen.attrs,
+                &self.drawing_seed(),
+                row.max(0) as usize,
+                &|name| self.value_at(name, row),
+                &|name| self.instant_at(name, row),
+            )?
+        } else {
+            None
+        };
+        *offset.last.borrow_mut() = Some((row, landed));
+        Ok(landed)
+    }
+
+    /// Row `row`'s instant of column `name`: `Some(kept)` when the column keeps instants —
+    /// `kept` being `None` on a row with no date — and `None` when it keeps only its text.
+    ///
+    /// The in-memory engine keeps them in an array beside the text. A streaming column has no
+    /// array, so it answers row by row: an offset reports where it landed, a drawn date rebuilds
+    /// the row's draw with the dates kept, a walked axis reads its own step. A cell `missing=`
+    /// blanked has no date, as in memory.
+    fn instant_at(&self, name: &str, row: i32) -> EngineResult<Option<Option<i64>>> {
+        let Some(column) = self.columns.get(name) else {
+            return Ok(None);
+        };
+        if let Column::DateOffset(offset) = column {
+            return Ok(Some(
+                self.offset_landed(offset, row)?.map(date::to_epoch_millis),
+            ));
+        }
+        if !self.instant_sources.contains(name) {
+            return Ok(None);
+        }
+        let blank = |engine: &Self| -> EngineResult<bool> {
+            Ok(engine.value_at(name, row)?.unwrap_or_default().is_empty())
+        };
+        match column {
+            Column::WalkedDate {
+                domain,
+                axis,
+                cycle,
+                ..
+            } => {
+                if blank(self)? {
+                    return Ok(Some(None));
+                }
+                let Some(r) = self.pop_index_at(domain, row)? else {
+                    return Ok(Some(None));
+                };
+                let k = match axis.size {
+                    None => i64::from(r),
+                    Some(size) => {
+                        memory::sequential_index(size as usize, r as usize, *cycle)? as i64
+                    }
+                };
+                Ok(Some(Some(date::to_epoch_millis(axis.value_at(k)?))))
+            }
+            Column::Plain { gen, stream, .. } if gen.gen_type == "date" => {
+                if blank(self)? {
+                    return Ok(Some(None));
+                }
+                Ok(Some(self.drawn_instant(gen, stream, row)?))
+            }
+            Column::Absent => Ok(Some(None)),
+            _ => Ok(None),
+        }
+    }
+
+    /// The date behind row `row` of a drawn date column, from the very build [`one_value`]
+    /// makes — same stream, same row — so the instant an offset measures from is the date whose
+    /// text the row printed.
+    ///
+    /// [`one_value`]: StreamEngine::one_value
+    fn drawn_instant(&self, gen: &Gen, stream_id: &str, row: i32) -> EngineResult<Option<i64>> {
+        let seed = self.drawing_seed();
+        let mut prng = seekable::generator(&seed, stream_id, row);
+        let here = [row.max(0) as usize];
+        let scope = memory::SiblingScope {
+            rows: &here,
+            siblings: self,
+        };
+        let mut instants: Vec<Option<i64>> = Vec::new();
+        let drawn = memory::generate_in_column(
+            gen,
+            1,
+            &mut prng,
+            &self.env,
+            Some(&mut instants),
+            Some(&scope),
+            Some((&seed, stream_id, Some(here[0]))),
+        )?;
+        let mut spiked = [false];
+        memory::finish_into(
+            drawn,
+            &gen.attrs,
+            &mut prng,
+            Some(&mut spiked),
+            Some(&mut instants),
+            Some(memory::Neighbours {
+                siblings: self,
+                rows: &here,
+            }),
+        )?;
+        Ok(instants.first().copied().flatten())
     }
 
     /// The whole group's values for one row, with collisions redrawn.
@@ -4113,6 +4331,24 @@ fn long_attr(raw: Option<&String>, fallback: i64) -> EngineResult<i64> {
 fn trim_to_none(value: Option<&str>) -> Option<&str> {
     let trimmed = value?.trim();
     (!trimmed.is_empty()).then_some(trimmed)
+}
+
+/// The drawn or walked date columns some offset measures from — a simple `<sequence>` holding
+/// one `<gen type="date">`. What the in-memory engine keeps instants for, and so what answers
+/// them here; anything else is read back from its ISO text, on both engines.
+fn instant_sources(config: &Config) -> std::collections::BTreeSet<String> {
+    let sources = super::branch_derived::offset_sources(config);
+    config
+        .sequences
+        .iter()
+        .filter(|spec| {
+            !spec.uniq
+                && sources.contains(&spec.name)
+                && matches!(&spec.source, Source::Gen(gen)
+                    if gen.gen_type == "date" && !date_offset::is_offset(&gen.gen_type, &gen.attrs))
+        })
+        .map(|spec| spec.name.clone())
+        .collect()
 }
 
 /// A candidate member's fields first, then the row's columns — for a filter the

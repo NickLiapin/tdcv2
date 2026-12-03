@@ -46,7 +46,7 @@ from ..model.config import Config, Gen, Group, Item, Line, SequenceSpec
 from ..packs import DataPacks
 from ..parser import config_builder
 from ..pattern import gen as patterns
-from ..prng import permute, rand, seekable
+from ..prng import permute, seekable
 from ..prng.prng import Sfc32, create
 from ..prng.seekable import open_unit
 from ..sequence import assertions, uniq_simple
@@ -434,7 +434,7 @@ def row_pool_access(
     tables: dict[str, pool_mod.PoolTable],
     declared: list[str],
     read: Callable[[str, int], str | None],
-    instants_of: Callable[[str], list[int | None] | None] | None,
+    instants_of: Callable[[str], date_offset_gen.Instants | None] | None,
 ) -> row_pool_mod.RowPoolAccess:
     """Row by row access to the per-row pool ``spec``, for either kind of engine.
 
@@ -927,7 +927,7 @@ def _build_columns(
                     source,
                     instants.get(date_offset_gen.source_of(spec.gen.attrs)),
                     count,
-                    run.prng,
+                    config.seed,
                     config.locale,
                     name in wants_instant,
                     columns,
@@ -977,9 +977,11 @@ def _build_columns(
             # `common.vehicle.model.${{Brand}}` — the pack to draw from is decided by another
             # column, so the address is not known until the row is. Built here rather than in the
             # generator, because this is the only place the sibling columns exist.
-            columns[spec.name or ""] = _spread(
-                rows, _dynamic_template(spec.gen, rows, columns, run), count
+            name = spec.name or ""
+            produced = _dynamic_template(
+                spec.gen, name, rows, lambda row: _row_lookup(columns, row), run
             )
+            columns[name] = _spread(rows, produced, count)
             continue
 
         # An http column's uniq is a check of the answers (engine/http_uniq.py) — there is
@@ -991,7 +993,9 @@ def _build_columns(
             produced = (
                 []
                 if applicable == 0
-                else uniq_simple.build_unique_values(spec.name or "", spec.gen, applicable, run)
+                else uniq_simple.build_unique_values(
+                    spec.name or "", spec.gen, applicable, _own_stream(run, spec.name or "")
+                )
             )
             columns[spec.name or ""] = _spread(rows, produced, count)
             _list_items(spec, columns, lists)
@@ -1103,7 +1107,9 @@ def _composed(
         if applicable == 0:
             values: list[str] = []
         elif item is uniq_part:
-            values = uniq_simple.build_unique_values(spec.name or "", gen, applicable, run)
+            values = uniq_simple.build_unique_values(
+                spec.name or "", gen, applicable, _own_stream(run, spec.name or "")
+            )
         else:
             values = _column_values(gen, applicable, part_run)
         if item.field is not None:
@@ -1366,7 +1372,22 @@ def _parent_mask(spec: SequenceSpec, columns, count: int) -> list[bool]:
     return [parent[i] == parent_value for i in range(count)]
 
 
-def _dynamic_template(gen: Gen, rows: list[int], columns, run: _Run) -> list[str]:
+def _own_stream(run: _Run, column: str) -> _Run:
+    """The run with the stream a WHOLE-COLUMN draw takes — ``uniq="true"`` without replacement.
+
+    Its own, named after the column. It used to be the stream this engine threads through the
+    whole config, so a ranged date offset declared above moved every value of it.
+    """
+    return replace(run, prng=create(f"{run.config.seed}|{column}|uniq"))
+
+
+def _dynamic_template(
+    gen: Gen,
+    column: str,
+    rows: list[int],
+    lookup_at: Callable[[int], Callable[[str], str | None]],
+    run: _Run,
+) -> list[str]:
     """A template whose address names another column.
 
     The row decides where its value comes from: a car's model list depends on its make, a
@@ -1375,20 +1396,25 @@ def _dynamic_template(gen: Gen, rows: list[int], columns, run: _Run) -> list[str
 
     One row at a time, necessarily — the address changes with it — and only on the rows the parent
     selected, so a filtered-out row draws nothing rather than drawing from whatever address an
-    empty interpolation happens to produce.
+    empty interpolation happens to produce. ``lookup_at`` is one row's view of the columns.
+
+    Each row draws from ``seed|column|row``, like every other drawn column: a row's value does not
+    depend on how many draws the columns above it made, and the streaming engines build row ``i``
+    alone with this same call.
     """
     template = gen.attr("value")
     locale = gen.attrs.get("local") or run.config.locale
 
     out: list[str] = []
     for row in rows:
-        address = interpolate.apply(template, run.config.inject, _row_lookup(columns, row))
+        prng = seekable.generator(run.config.seed, column, row)
+        address = interpolate.apply(template, run.config.inject, lookup_at(row))
         weighted = _dynamic_weighted_values(address, locale, run)
         if weighted is not None:
-            out.append(_weighted_pick(run.prng, *weighted))
+            out.append(_weighted_pick(prng, *weighted))
             continue
         resolved = Gen("template", {**gen.attrs, "value": address, "local": locale})
-        built = _generate(resolved, 1, replace(run, per_row=True))
+        built = _generate(resolved, 1, replace(run, prng=prng, per_row=True))
         out.append(built[0] if built else "")
     return out
 
@@ -1709,9 +1735,7 @@ def case_data_reader(text: str, run: _Run) -> Callable[[int], str] | None:
     ``None`` back means the text holds no reference and is the literal it has always been.
     """
     inject = run.config.inject or interpolate.DEFAULT_INJECT
-    if not any(
-        not isinstance(seg, str) for seg in interpolate.compile_template(text, inject)
-    ):
+    if not any(not isinstance(seg, str) for seg in interpolate.compile_template(text, inject)):
         return None
 
     def read(row: int) -> str:
@@ -2937,6 +2961,7 @@ def _formula(
         if mask is not None and not mask[i]:
             values.append(None)
             continue
+
         # The previous row, for `prev()`. Two cases, and the first is the point:
         # THIS column reads `values[i - 1]`, the row just computed — a random walk
         # and a Markov chain are exactly that, and it works because this loop goes
@@ -2998,16 +3023,24 @@ def _linked_file_values(row_key: str, attrs: dict[str, str], count: int, run: _R
     plan = run.row_links.get(row_key)
 
     if plan is None:
+        # Neither draws from the stream the rest of the config shares. A plain link takes each
+        # card's row from the link's own stream keyed by the card — the very draw the streaming
+        # engines make, so all three agree. A weighted one needs the whole column for its quota
+        # and takes a stream of its own, so the columns around it no longer move it.
+        seed = run.config.seed
+        stream = f"filerowlink|{row_key}"
         weighted = file_gen.weighted_rows(attrs, source)
         if weighted is not None:
             # With weight=, the shared rows follow the file's counts exactly; every linked field
             # then reads those same rows.
+            own = create(f"{seed}|{stream}|weight")
             indexes = [
-                int(i)
-                for i in hamilton.distribute(count, weighted.values, weighted.percents, run.prng)
+                int(i) for i in hamilton.distribute(count, weighted.values, weighted.percents, own)
             ]
         else:
-            indexes = [rand.next_int(run.prng, 0, len(source.rows)) for _ in range(count)]
+            indexes = [
+                seekable.next_int(seed, stream, card, len(source.rows)) for card in range(count)
+            ]
         plan = (source.source_key, indexes)
         run.row_links[row_key] = plan
     else:

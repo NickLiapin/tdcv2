@@ -88,9 +88,15 @@ def _date_offset(gen, count: int, run, instants_out: list[int | None] | None) ->
         fmt = (gen.attrs.get("format") or "").strip() or "L"
         print_in = gen.attrs.get("local", run.config.locale)
         instants = run.instants_of(source) if run.instants_of else None
-        column = (run.stream_id or "").split("#")[0]
+        # The streaming engines carry the column's stream under its own name (see
+        # `_Run.column_stream_id`).
+        column = (run.stream_id or run.column_stream_id or "").split("#")[0]
         keyed = per_row.keyed(run)
-        for i in range(count):
+        # In the order of the file, not of the layout that dealt the rows to this branch: each
+        # row's draw is keyed by the row, so the order changes no value — only which failing row a
+        # refusal names first, and the streaming engines meet the rows in file order.
+        positions = sorted(range(count), key=lambda i: per_row.absolute_row(run, i))
+        for i in positions:
             row = per_row.absolute_row(run, i)
             if run.kept_rows is not None and row not in run.kept_rows:
                 continue

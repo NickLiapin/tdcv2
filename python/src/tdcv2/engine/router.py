@@ -21,7 +21,6 @@ from dataclasses import dataclass
 from ..generators import advanced_regex
 from ..model.config import Config, Gen
 from ..packs import DataPacks
-from . import row_pool
 
 #: How each engine is named next to its number.
 ENGINE_LABELS = {1: "in memory", 2: "streaming", 3: "exact, on disk"}
@@ -106,11 +105,10 @@ def _disk_route(config: Config) -> EngineChoice:
     # No mode at all means disk: a config says how big its run is, not how to hold it, and the
     # engine that can stream is the right default for a generator whose whole point is volume.
 
-    # A template address that names a field resolves per row against the other columns; only the
-    # in-memory engine has them all.
-    dynamic = _gen_owner(
-        config, lambda gen: gen.type == "template" and _is_dynamic(gen.attr("value"))
-    )
+    # A compound FIELD whose template address names a field. A whole column of that shape streams
+    # — each row resolves its own address and draws keyed by the row — but a field of a compound
+    # is built with its record, on the in-memory engine's path.
+    dynamic = _dynamic_template_owner(config)
     if dynamic is not None:
         return EngineChoice(1, f'"{dynamic}" picks its pack per row')
     # weight= with row= draws a linked record to an exact quota, which needs the global total.
@@ -160,28 +158,17 @@ def _disk_route(config: Config) -> EngineChoice:
     switch_share = _unstreamable_switch_percent(config)
     if switch_share is not None:
         return EngineChoice(1, f'a share inside "{switch_share}" needs the whole column')
-    # A column derived from other rows — a running total, a statistic, a date offset — is
-    # refused by name by the streaming builder. Deciding it here keeps that refusal from reaching
-    # a parallel worker, which has nothing to fall back to.
+    # A column derived from other rows — a running total, a statistic — is refused by name by
+    # the streaming builder. Deciding it here keeps that refusal from reaching a parallel worker,
+    # which has nothing to fall back to.
     running = _gen_owner(config, lambda gen: gen.type == "running")
     if running is not None:
         return EngineChoice(1, f'"{running}" adds up the rows before it')
     stat = _gen_owner(config, lambda gen: gen.type == "stat")
     if stat is not None:
         return EngineChoice(1, f'"{stat}" is computed over every row')
-    offset = _gen_owner(
-        config, lambda gen: gen.type == "date" and _trim_to_none(gen.attrs.get("of")) is not None
-    )
-    if offset is not None:
-        return EngineChoice(1, f'"{offset}" is a date offset from another column')
-    # A member of a per-row pool measuring a date from its row needs the instant the row's date
-    # column kept, which a streaming column does not keep.
-    for spec in config.sequences:
-        reader = None if spec.row_pool is None else row_pool.row_date_reader(spec.row_pool)
-        if reader is not None:
-            return EngineChoice(1, f'"{reader}" measures a date from its row')
     # `parent="Name"` with no value narrows a column to the rows where the parent produced
-    # anything, which needs the parent's whole column. Same reason as the three above.
+    # anything, which needs the parent's whole column. Same reason as the two above.
     for spec in config.sequences:
         parent = (spec.parent or "").strip()
         if parent and ("." not in parent or parent[parent.index(".") + 1 :] == ""):
@@ -408,6 +395,15 @@ def _draws_whole_column(packs: DataPacks, gen, locale: str, seen: frozenset[str]
 def _is_dynamic(value: str) -> bool:
     """``common.vehicle.model.${{Brand}}`` — an address that is not known until the row is."""
     return "${{" in value
+
+
+def _dynamic_template_owner(config: Config) -> str | None:
+    """The first compound holding a field whose ``<gen type="template">`` address names a field."""
+    for spec in config.sequences:
+        for f in _fields_of(spec):
+            if f.gen is not None and f.gen.type == "template" and _is_dynamic(f.gen.attr("value")):
+                return spec.name
+    return None
 
 
 def _gen_owner(config: Config, test: Callable[[Gen], bool]) -> str | None:

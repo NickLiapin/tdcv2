@@ -1,7 +1,6 @@
 using Tdcv2.Generators;
 using Tdcv2.Model;
 using Tdcv2.Packs;
-using Tdcv2.Sequence;
 
 namespace Tdcv2.Engine;
 
@@ -161,10 +160,13 @@ public static class EngineRouter
         // No mode at all means disk: a config says how big its run is, not how to hold it, and the
         // engine that can stream is the right default for a generator whose whole point is volume.
 
-        // A template address that names a field resolves per row against the other columns; only
-        // the in-memory engine has them all.
-        string? dynamic =
-            GenOwner(config, gen => gen.Type == "template" && IsDynamic(gen.Attr("value") ?? ""));
+        // A compound FIELD whose template address names a field. A whole column of that shape
+        // streams — each row resolves its own address and draws keyed by the row — but a field of
+        // a compound is built with its record, on the in-memory engine's path.
+        string? dynamic = config.Sequences.FirstOrDefault(spec => FieldsOf(spec).Any(
+            f => f.Gen is not null
+                && f.Gen.Type == "template"
+                && IsDynamic(f.Gen.Attr("value") ?? "")))?.Name;
         if (dynamic is not null)
         {
             return new Choice(1, $"\"{dynamic}\" picks its pack per row");
@@ -222,9 +224,10 @@ public static class EngineRouter
             return new Choice(1, $"a share inside \"{switchShare}\" needs the whole column");
         }
 
-        // A column derived from other rows — a running total, a statistic, a date offset — is
-        // refused by name by the streaming builder. Deciding it here keeps that refusal from
-        // reaching a parallel worker, which has nothing to fall back to.
+        // A column derived from other rows — a running total, a statistic — is refused by name by
+        // the streaming builder. Deciding it here keeps that refusal from reaching a parallel
+        // worker, which has nothing to fall back to. A date offset and a formula read only their
+        // own row, so they stream.
         string? running = GenOwner(config, gen => gen.Type == "running");
         if (running is not null)
         {
@@ -237,25 +240,8 @@ public static class EngineRouter
             return new Choice(1, $"\"{stat}\" is computed over every row");
         }
 
-        string? offset = GenOwner(
-            config,
-            gen => gen.Type == "date" && TrimToNull(gen.Attrs.GetValueOrDefault("of")) is not null);
-        if (offset is not null)
-        {
-            return new Choice(1, $"\"{offset}\" is a date offset from another column");
-        }
-
-        foreach (SequenceSpec spec in config.Sequences)
-        {
-            string? reader = spec.RowPool is null ? null : RowPool.DateReader(spec.RowPool);
-            if (reader is not null)
-            {
-                return new Choice(1, $"\"{reader}\" measures a date from its row");
-            }
-        }
-
         // parent="Name" with no value narrows a column to the rows where the parent produced
-        // anything, which needs the parent's whole column. Same reason as the three above.
+        // anything, which needs the parent's whole column. Same reason as the two above.
         foreach (SequenceSpec spec in config.Sequences)
         {
             string parent = (spec.Parent ?? "").Trim();

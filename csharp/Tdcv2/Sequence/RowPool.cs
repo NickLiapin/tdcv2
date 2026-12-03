@@ -151,28 +151,6 @@ public static class RowPool
         }
     }
 
-    /// <summary>
-    /// The member of a per-row pool that measures a date from a column of its ROW, if any.
-    /// </summary>
-    /// <remarks>
-    /// Such a member needs the instant the row's date column kept, and a streaming column keeps
-    /// none — the same reason a plain date offset goes to the in-memory engine. A member measuring
-    /// from another member is fine anywhere: both are built inside the pool's own table.
-    /// </remarks>
-    public static string? DateReader(RowPoolSpec spec)
-    {
-        var own = new HashSet<string>(spec.Body.Sequences.Select(s => s.Name), StringComparer.Ordinal);
-        foreach (SequenceSpec member in spec.Body.Sequences)
-        {
-            string of = member.Gen?.Type == "date" ? (member.Gen.Attr("of") ?? "").Trim() : "";
-            if (of.Length > 0 && !own.Contains(of))
-            {
-                return $"{spec.Name}.{member.Name}";
-            }
-        }
-
-        return null;
-    }
 }
 
 /// <summary>What a row reads its per-row pool through: the table one row built, and the room keys leave for it.</summary>

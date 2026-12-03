@@ -7,7 +7,9 @@ import io.github.nickliapin.tdc.date.DateStep;
 import io.github.nickliapin.tdc.date.PlainDateTime;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.prng.Prng;
+import io.github.nickliapin.tdc.prng.Seekable;
 import java.util.Map;
+import java.util.function.IntFunction;
 
 /**
  * {@code <gen type="date" of="Admitted" plus="3..10d">} — a date measured from another date.
@@ -63,8 +65,10 @@ public final class DateOffset {
    * the config said should have none.
    *
    * <p>{@code keeps} is the {@code parent=} filter the caller applies afterwards, or null when
-   * there is none. The build still draws on every row — that keeps the picked rows' dates where
-   * they were — so it is read only to tell a row that will be blanked from one that will print.
+   * there is none. It is read only to tell a row that will be blanked from one that will print.
+   *
+   * <p>{@code seed} is the run's: a ranged {@code plus=} draws each row from the column's own
+   * stream, keyed by the row — see {@link #offsetSteps}.
    */
   public static Column build(
       String name,
@@ -72,7 +76,7 @@ public final class DateOffset {
       String[] source,
       Long[] instants,
       int count,
-      Prng.Sfc32 prng,
+      String seed,
       String locale,
       boolean keepInstants,
       Map<String, String[]> columns,
@@ -114,7 +118,7 @@ public final class DateOffset {
         landed = DateStep.addStep(start, byColumn.unit(), steps);
       } else {
         DateStep.OffsetSpec offset = parsed.offset();
-        landed = DateStep.applyOffset(start, offset, drawSteps(offset, prng));
+        landed = DateStep.applyOffset(start, offset, offsetSteps(offset, seed, name, i));
       }
       if (!Calendar.inPrintableYears(landed)) {
         // A row the parent filter blanks afterwards has no date to refuse.
@@ -129,6 +133,110 @@ public final class DateOffset {
       values[i] = DateFormatter.format(landed, format, printIn);
     }
     return new Column(values, own);
+  }
+
+  /** A streaming offset column: its text and its instant, both answered for one row at a time. */
+  public record Lazy(IntFunction<String> text, IntFunction<Long> instant) {}
+
+  /**
+   * The offset column for the streaming engines.
+   *
+   * <p>Row {@code i} is measured from row {@code i} of its source and nothing else, with the same
+   * keyed draw {@link #build} makes — so the bytes are the in-memory engine's, row by row. The
+   * landed date is kept for the last row asked, so the text and the instant a later offset reads
+   * cost one measurement between them.
+   *
+   * @param has whether a column of that name exists
+   * @param valueAt a column's text on a row
+   * @param instantsOf a column's instants, read a row at a time, or {@code null} when it keeps none
+   * @param keeps the {@code parent=} filter, or {@code null} when there is none
+   */
+  public static Lazy lazy(
+      String name,
+      Map<String, String> attrs,
+      String seed,
+      String locale,
+      java.util.function.Predicate<String> has,
+      java.util.function.BiFunction<String, Integer, String> valueAt,
+      java.util.function.Function<String, IntFunction<Long>> instantsOf,
+      java.util.function.IntPredicate keeps) {
+    String of = sourceOf(attrs);
+    DateStep.OffsetResult parsed = DateStep.parseOffset(attrs.get("plus"));
+    DateStep.ColumnOffset byColumn =
+        parsed.ok() ? null : DateStep.parseColumnOffset(attrs.get("plus"));
+    String rawFormat = attrs.get("format");
+    String format = rawFormat == null || rawFormat.trim().isEmpty() ? "L" : rawFormat.trim();
+    String printIn = attrs.getOrDefault("local", locale);
+    // One immutable record, so a reader on another thread sees a whole answer or misses.
+    record Landed(int row, PlainDateTime at) {}
+    java.util.concurrent.atomic.AtomicReference<Landed> last =
+        new java.util.concurrent.atomic.AtomicReference<>(new Landed(-1, null));
+    IntFunction<PlainDateTime> landedAt =
+        i -> {
+          Landed seen = last.get();
+          if (seen.row() == i) {
+            return seen.at();
+          }
+          PlainDateTime landed = measure(name, attrs, of, parsed, byColumn, seed, i, has,
+              valueAt, instantsOf, keeps);
+          last.set(new Landed(i, landed));
+          return landed;
+        };
+    return new Lazy(
+        i -> {
+          PlainDateTime landed = landedAt.apply(i);
+          return landed == null ? null : DateFormatter.format(landed, format, printIn);
+        },
+        i -> {
+          PlainDateTime landed = landedAt.apply(i);
+          return landed == null ? null : Calendar.toEpochMillis(landed);
+        });
+  }
+
+  /** Row {@code i} of a streaming offset column, or null when the row has no date. */
+  private static PlainDateTime measure(
+      String name,
+      Map<String, String> attrs,
+      String of,
+      DateStep.OffsetResult parsed,
+      DateStep.ColumnOffset byColumn,
+      String seed,
+      int i,
+      java.util.function.Predicate<String> has,
+      java.util.function.BiFunction<String, Integer, String> valueAt,
+      java.util.function.Function<String, IntFunction<Long>> instantsOf,
+      java.util.function.IntPredicate keeps) {
+    if (!has.test(of) || (keeps != null && !keeps.test(i))) {
+      return null;
+    }
+    String from = valueAt.apply(of, i);
+    if (from == null || from.trim().isEmpty()) {
+      return null;
+    }
+    PlainDateTime start = startOfRow(name, attrs, instantsOf.apply(of), i, from);
+    if (start == null) {
+      return null;
+    }
+    PlainDateTime landed;
+    if (byColumn != null) {
+      if (!has.test(byColumn.column())) {
+        return null;
+      }
+      Long steps = stepsFromColumn(name, byColumn, valueAt.apply(byColumn.column(), i), i);
+      if (steps == null) {
+        return null;
+      }
+      landed = DateStep.addStep(start, byColumn.unit(), steps);
+    } else if (parsed.ok()) {
+      DateStep.OffsetSpec offset = parsed.offset();
+      landed = DateStep.applyOffset(start, offset, offsetSteps(offset, seed, name, i));
+    } else {
+      return null;
+    }
+    if (!Calendar.inPrintableYears(landed)) {
+      throw outsideTheCalendar(name, i);
+    }
+    return landed;
   }
 
   /**
@@ -214,8 +322,19 @@ public final class DateOffset {
    */
   public static PlainDateTime startOfRow(
       String name, Map<String, String> attrs, Long[] instants, int i, String text) {
-    if (instants != null) {
-      Long kept = i < instants.length ? instants[i] : null;
+    IntFunction<Long> instantAt =
+        instants == null ? null : row -> row < instants.length ? instants[row] : null;
+    return startOfRow(name, attrs, instantAt, i, text);
+  }
+
+  /**
+   * The same, reading the source's instants a row at a time — a streaming column has no array of
+   * them, only an answer for the row asked. {@code null} when the source keeps none.
+   */
+  public static PlainDateTime startOfRow(
+      String name, Map<String, String> attrs, IntFunction<Long> instantAt, int i, String text) {
+    if (instantAt != null) {
+      Long kept = instantAt.apply(i);
       return kept == null ? null : Calendar.fromEpochMillis(kept);
     }
     try {
@@ -233,6 +352,20 @@ public final class DateOffset {
               + "and only the ISO form (YYYY-MM-DD) means the same thing in every locale.",
           error);
     }
+  }
+
+  /**
+   * How many steps row {@code i} of the offset column {@code column} moves under a ranged
+   * {@code plus=}.
+   *
+   * <p>The draw comes from the column's own stream keyed by the row — the scheme every other
+   * drawn column uses. It used to come from the one stream the in-memory engine threads through
+   * the whole config, in declaration order, which had two costs: another ranged offset added
+   * ABOVE moved every value here, and row 5,000,000 could not be computed without the 4,999,999
+   * before it, so a config holding a date offset could not stream at all.
+   */
+  public static long offsetSteps(DateStep.OffsetSpec offset, String seed, String column, int i) {
+    return drawSteps(offset, Seekable.generator(seed, column, i));
   }
 
   /**

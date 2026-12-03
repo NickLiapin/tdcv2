@@ -28,6 +28,20 @@
         "Jerry 46 Brent/IN 2025-10-11",
         "Effie 56 Carlow/MI 2025-09-19"
       ]
+    },
+    {
+      "name": "a-plain-row-link-draws-as-the-streaming-engines-do",
+      "description": "Two columns of one file joined by row= with no weight=: each card takes the row its link draws from the stream keyed by the card — the draw the streaming engines make — so the in-memory engine prints what they print.",
+      "config": "<tdc><env count=\"6\" seed=\"keyed\" local=\"en\" mode=\"memory\"><sequence name=\"C\"><gen type=\"file\" src=\"weighted-cities.csv\" column=\"city\" row=\"r\"/></sequence><sequence name=\"S\"><gen type=\"file\" src=\"weighted-cities.csv\" column=\"state\" row=\"r\"/></sequence></env><block><line><data>${{C}}/${{S}}</data></line></block></tdc>",
+      "dataPath": "data",
+      "expected": [
+        "Avon/OH",
+        "Avon/OH",
+        "Carlow/MI",
+        "Brent/IN",
+        "Carlow/MI",
+        "Carlow/MI"
+      ]
     }
   ]
 }

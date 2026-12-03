@@ -13,19 +13,20 @@ nobody has to materialize. The same trick carries everything that divides a colu
 weighted number.
 
 What this engine will not do, it refuses BY NAME rather than approximating. A weighted choice
-inside ``advanced_regex``, a percent-weighted ``uniq``, a template address that interpolates a
-field: each needs the whole column at once, and answering from one row would produce data that
-looks right and is not. Those configs belong to another engine, and the router sends them there.
+inside ``advanced_regex``, a percent-weighted ``uniq``: each needs the whole column at once, and
+answering from one row would produce data that looks right and is not. Those configs belong to
+another engine, and the router sends them there.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ..compute import evaluate_row as compute_row
 from ..date import gen as date_gen
+from ..date.plain import to_epoch_millis
 from ..distribution import hamilton, percent_mask
 from ..expr import as_condition
 from ..expr.match_key import match_key
@@ -47,7 +48,7 @@ from ..prng.prng import create
 from ..sequence import assertions
 from ..sequence import pool as pool_mod
 from ..stats import timeseries
-from . import each, http_uniq, memory
+from . import branch_derived, each, http_uniq, memory
 from . import row_pool as row_pool_mod
 from .memory import composes_own_value
 
@@ -191,8 +192,10 @@ class StreamEngine:
         "count",
         "exact_uniq",
         "http",
+        "instant_columns",
         "lists",
         "now_millis",
+        "offset_sources",
         "on_progress",
         "on_uniq_plan",
         "packs",
@@ -241,6 +244,10 @@ class StreamEngine:
         # The list columns' elements, and the per-row pools — each read lazily, row by row.
         self.lists: dict[str, Callable[[int], list[str]]] = {}
         self.row_pools: dict[str, row_pool_mod.RowPoolAccess] = {}
+        # The instants of the date columns some offset measures from, read row by row — the
+        # in-memory engine keeps them in a list beside the text, and a streaming column has none.
+        self.instant_columns: dict[str, Callable[[int], int | None]] = {}
+        self.offset_sources = branch_derived.offset_sources(config.sequences)
         self._build_columns()
         # What an each= may walk besides a list: the run-wide pools and the per-row ones.
         self.walked = {**self.pool_tables, **self.row_pools}
@@ -557,15 +564,11 @@ class StreamEngine:
                     "the largest share; the in-memory engine handles it (run without a forced "
                     "streaming engine)"
                 )
-            # A date measured from another date reads a SIBLING column as the row is built,
-            # and the streaming path has no way to do that yet — the same reason a dynamic
-            # template defers. Refused by name, and the router hands the config to memory.
+            # A date measured from another date needs only the SAME row of its source, so it
+            # streams: see `date_offset_gen.lazy`.
             if date_offset_gen.is_offset(spec.gen):
-                raise UnsupportedError(
-                    f'a date measured from another column ("{spec.name}") reads that column as '
-                    "the row is built, and the streaming path has no way to do that yet; the "
-                    "in-memory engine handles it (run without a forced streaming engine)"
-                )
+                self._build_date_offset(spec)
+                continue
             # An http column's uniq is a check of its answers, not an arrangement — see http_uniq.
             if spec.uniq and not (spec.gen is not None and spec.gen.type == "http"):
                 self._build_uniq(spec)
@@ -606,11 +609,13 @@ class StreamEngine:
                     _b(row) if _k(row) else None
                 )
                 continue
-            self._register(
-                spec.name or "",
-                self._build_gen(spec.name or "", spec.gen, self._domain_of(spec)),
-            )
+            if spec.gen is not None and _is_dynamic_template(spec.gen):
+                self._build_dynamic_template(spec)
+                continue
+            domain = self._domain_of(spec)
+            self._register(spec.name or "", self._build_gen(spec.name or "", spec.gen, domain))
             self._list_items(spec)
+            self._lazy_instants(spec, domain)
 
         for group in self.config.env_distinct_groups:
             self._apply_env_distinct(group, by_name)
@@ -625,15 +630,8 @@ class StreamEngine:
         table — once, thanks to the last-row cache — and nothing is held for any other row."""
         spec_pool = spec.row_pool
         assert spec_pool is not None
-        reader = row_pool_mod.row_date_reader(spec_pool)
-        if reader is not None:
-            raise UnsupportedError(
-                f'a member of a per-row pool ("{reader}") measures a date from its row, and a '
-                "streaming column keeps no date to measure from; the in-memory engine handles it "
-                "(run without a forced streaming engine)"
-            )
         # Read through the registry at call time, so a row's columns come from the same cached
-        # answers its line prints.
+        # answers its line prints — and a date column's instant from its row-by-row reader.
         access = memory.row_pool_access(
             spec_pool,
             self.config,
@@ -643,7 +641,7 @@ class StreamEngine:
             self.pool_tables,
             list(self.columns),
             lambda name, row: self.columns[name](row),
-            None,
+            self._instants_of,
         )
         self.row_pools[spec_pool.name] = access
         for field_name in access.fields:
@@ -655,6 +653,97 @@ class StreamEngine:
             self.columns[path] = lambda row, e=elements: ",".join(e(row))
             self.lists[path] = elements
         self.columns[f"{spec_pool.name}._length"] = lambda row: str(access.table_at(row).count)
+
+    def _instants_of(self, name: str) -> Callable[[int], int | None] | None:
+        """A date column's instants, row by row — ``None`` for a column that keeps none."""
+        return self.instant_columns.get(name)
+
+    def _build_date_offset(self, spec: SequenceSpec) -> None:
+        """A date measured from another one: row ``i`` from row ``i`` of its source, with the
+        in-memory engine's keyed draw, so the bytes are that engine's row by row."""
+        assert spec.gen is not None
+        name = spec.name or ""
+        text_at, millis_at = date_offset_gen.lazy(
+            name,
+            spec.gen.attrs,
+            self.seed,
+            self.config.locale,
+            lambda column, row: self.columns[column](row) if column in self.columns else None,
+            lambda column: column in self.columns,
+            self._instants_of,
+            None if _trim_to_none(spec.parent) is None else self._parent_row_filter(spec),
+        )
+        self.columns[name] = text_at
+        self.instant_columns[name] = millis_at
+
+    def _build_dynamic_template(self, spec: SequenceSpec) -> None:
+        """A template whose address names another column, built a row at a time.
+
+        Row ``i`` resolves its own address and draws from the stream keyed by the row — the call
+        the in-memory engine makes for the same row, so the bytes are the same. A row its parent
+        filter leaves out has no value.
+        """
+        assert spec.gen is not None
+        name = spec.name or ""
+        gen = spec.gen
+        domain = self._domain_of(spec)
+        run = self._case_run()
+
+        def column(row: int) -> str | None:
+            if domain.pop_index_at(row) is None:
+                return None
+            return memory._dynamic_template(gen, name, [row], self._lookup, run)[0]
+
+        self.columns[name] = column
+
+    def _lazy_instants(self, spec: SequenceSpec, domain: Domain) -> None:
+        """The instants of a date column some offset measures from, answered row by row.
+
+        A drawn date rebuilds the row's draw with the dates kept, a walked axis reads its own
+        step. A cell ``missing=`` blanked has no date, as in memory; a ``repeat=`` date keeps
+        none there either, so the offset reads its text on both engines.
+        """
+        gen = spec.gen
+        name = spec.name or ""
+        if (
+            gen is None
+            or gen.type != "date"
+            or name not in self.offset_sources
+            or name in self.instant_columns
+            or repeat_gen.parse(gen.attrs) is not None
+        ):
+            return
+
+        def blank(row: int) -> bool:
+            return (self.columns[name](row) or "") == ""
+
+        if gen.attrs.get("order") == "sequential":
+            axis = date_gen.date_axis(
+                gen.attrs, gen.attrs.get("local") or self.config.locale, self.now_millis
+            )
+            cycle = gen.attrs.get("cycle") != "false"
+
+            def walked(row: int) -> int | None:
+                r = None if blank(row) else domain.pop_index_at(row)
+                if r is None:
+                    return None
+                k = r if axis.size is None else memory.sequential_index(axis.size, r, cycle)
+                return to_epoch_millis(axis.value_at(k))
+
+            self.instant_columns[name] = walked
+            return
+
+        def drawn(row: int) -> int | None:
+            if blank(row):
+                return None
+            # The very build the row's text came from — same stream, same row — with the dates
+            # kept, so the instant is the date whose text the row printed.
+            kept: list[int | None] = []
+            prng = seekable.generator(self.seed, name, row)
+            memory._generate(gen, 1, self._row_run(prng, row, name), kept)
+            return kept[0] if kept else None
+
+        self.instant_columns[name] = drawn
 
     def _list_items(self, spec: SequenceSpec) -> None:
         """A ``repeat=`` column's elements beside its joined text — see the in-memory engine."""
@@ -837,15 +926,22 @@ class StreamEngine:
                 f'template value "{attrs.get("value", "")}" interpolates a field; '
                 "the in-memory engine resolves it per row"
             )
-        # A date offset inside a `<case>` or an `if=` branch — the same refusal the whole-column
-        # form meets in `_build_columns`, for the same reason: the source's instant is not
-        # something the lazy path keeps.
+        # A date offset inside a `<case>` or an `if=` branch: the in-memory engine's branch
+        # measurement, made for one row — its draw keyed by the row on this part's stream.
         if date_offset_gen.is_offset(gen):
-            raise UnsupportedError(
-                f'a date measured from another column ("{stream_id.split("#")[0]}") reads that '
-                "column as the row is built, and the streaming path has no way to do that yet; "
-                "the in-memory engine handles it (run without a forced streaming engine)"
-            )
+
+            def measured(row: int) -> str | None:
+                if domain.pop_index_at(row) is None:
+                    return None
+                prng = seekable.generator(self.seed, stream_id, row)
+                run = replace(
+                    self._row_run(prng, row, stream_id),
+                    has_column=lambda name: name in self.columns,
+                    instants_of=self._instants_of,
+                )
+                return branch_derived.values(gen, 1, run)[0]
+
+            return Built(measured)
 
         # An empty subset — a parent value with no rows of its own. Always inactive.
         if domain.size == 0:
@@ -1296,29 +1392,7 @@ class StreamEngine:
         the order the in-memory engine takes them in. Splitting them across two streams would give
         a different column for the same seed, which is the one thing neither engine may do.
         """
-        # A distribution parameter written as an expression reads a SIBLING column, so the
-        # one-row run needs the registry the way the in-memory engine has it — and it needs to
-        # know which row it is on, or `_count` and the sibling would both answer for row one.
-        run = memory._Run(
-            self.config,
-            self.packs,
-            self.now_millis,
-            self.base_dir,
-            prng,
-            rows=None if row is None else [row],
-            # The COLUMN's name travels with the one-row run under its OWN name, because the
-            # in-memory engine's one-row path has it and anything derived from it has to come out
-            # the same on both engines. A pack generator is the case that showed it: its body is
-            # seeded from the column's identity. Not as ``stream_id``, deliberately — that would
-            # switch on every whole-column layout inside a one-row build, and it changed what a
-            # ``<distinct>`` redraw answered.
-            column_stream_id=stream_id,
-            per_row=True,
-            value_at=lambda name, r: (
-                (self.columns[name](r) or "") if name in self.columns else None
-            ),
-            http=self.http,
-        )
+        run = self._row_run(prng, row, stream_id)
         repeat = repeat_gen.parse(gen.attrs)
         if repeat is None:
             return memory._finish(
@@ -1340,6 +1414,32 @@ class StreamEngine:
             lambda slots: memory._finish(
                 memory._generate(gen, slots, run), gen.attrs, prng, [False] * slots, reader=run
             ),
+        )
+
+    def _row_run(self, prng, row: int | None, stream_id: str | None) -> memory._Run:
+        """The in-memory engine's run for ONE row of a column, drawing from ``prng``."""
+        # A distribution parameter written as an expression reads a SIBLING column, so the
+        # one-row run needs the registry the way the in-memory engine has it — and it needs to
+        # know which row it is on, or `_count` and the sibling would both answer for row one.
+        return memory._Run(
+            self.config,
+            self.packs,
+            self.now_millis,
+            self.base_dir,
+            prng,
+            rows=None if row is None else [row],
+            # The COLUMN's name travels with the one-row run under its OWN name, because the
+            # in-memory engine's one-row path has it and anything derived from it has to come out
+            # the same on both engines. A pack generator is the case that showed it: its body is
+            # seeded from the column's identity. Not as ``stream_id``, deliberately — that would
+            # switch on every whole-column layout inside a one-row build, and it changed what a
+            # ``<distinct>`` redraw answered.
+            column_stream_id=stream_id,
+            per_row=True,
+            value_at=lambda name, r: (
+                (self.columns[name](r) or "") if name in self.columns else None
+            ),
+            http=self.http,
         )
 
     def _build_whole_column_pack(self, spec) -> bool:
@@ -2313,6 +2413,11 @@ def _cumulative(counts: list[int]) -> list[int]:
         acc += c
         out.append(acc)
     return out
+
+
+def _is_dynamic_template(gen: Gen) -> bool:
+    """A ``<gen type="template">`` whose address interpolates a field, resolved per row."""
+    return gen.type == "template" and "${{" in gen.attrs.get("value", "")
 
 
 def _wrap(mod, column: Column) -> Column:

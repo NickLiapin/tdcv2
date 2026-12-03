@@ -1,7 +1,10 @@
 package io.github.nickliapin.tdc.engine;
 
 import io.github.nickliapin.tdc.expr.MatchKey;
+import io.github.nickliapin.tdc.date.DateFormatter;
 import io.github.nickliapin.tdc.date.DateGen;
+import io.github.nickliapin.tdc.date.DateStep;
+import io.github.nickliapin.tdc.date.PlainDateTime;
 import io.github.nickliapin.tdc.distribution.Hamilton;
 import io.github.nickliapin.tdc.distribution.PercentMask;
 import io.github.nickliapin.tdc.expr.Evaluate;
@@ -26,7 +29,6 @@ import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Seekable;
 import io.github.nickliapin.tdc.sequence.Assertions;
 import io.github.nickliapin.tdc.sequence.Pool;
-import io.github.nickliapin.tdc.sequence.RowPool;
 import io.github.nickliapin.tdc.stats.Timeseries;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -56,10 +58,9 @@ import java.util.function.IntFunction;
  * file columns, {@code repeat=} lengths, and the length groups of a weighted number.
  *
  * <p>What this engine will not do, it refuses by name rather than approximating. A weighted
- * choice inside {@code advanced_regex}, a percent-weighted {@code uniq}, a template address that
- * interpolates a field: each needs the whole column at once, and answering from one row would
- * produce data that looks right and is not. Those configs belong to another engine, and the
- * router sends them there.
+ * choice inside {@code advanced_regex}, a percent-weighted {@code uniq}, a running total: each
+ * needs the whole column at once, and answering from one row would produce data that looks right
+ * and is not. Those configs belong to another engine, and the router sends them there.
  */
 public final class StreamEngine {
 
@@ -149,6 +150,13 @@ public final class StreamEngine {
   private final Map<String, IntFunction<List<String>>> items = new LinkedHashMap<>();
   /** Every per-row pool by name: the table a row builds when it is read. */
   private final Map<String, RowPools.Walk> rowPools = new LinkedHashMap<>();
+  /**
+   * The instants of the date columns some offset measures from, row by row. The in-memory engine
+   * keeps them in an array beside the text; a streaming column has none, so it answers per row.
+   */
+  private final Map<String, IntFunction<Long>> instants = new LinkedHashMap<>();
+  /** The columns some date offset measures from, wherever the offset stands. */
+  private Set<String> offsetSources = Set.of();
 
   private StreamEngine(
       Config config,
@@ -364,6 +372,7 @@ public final class StreamEngine {
     // Pools are computed before anything streams — small, and off a derived seed, so the
     // bounded-memory promise is untouched and no other column moves.
     poolTables = MemoryEngine.buildPoolTables(config, packs, nowMillis, baseDir);
+    offsetSources = BranchDerived.offsetSources(config);
 
     columns.put("_count", row -> String.valueOf(row + 1));
     columns.put("_first", row -> row == 0 ? "true" : "false");
@@ -456,16 +465,11 @@ public final class StreamEngine {
                 + "the in-memory engine handles it (run without a forced streaming engine)");
       }
 
-      // A date measured from another date reads a SIBLING column as the row is built, and the
-      // streaming path has no way to do that yet — the same reason a dynamic template defers.
-      // Refused by name, and the router hands the config to the in-memory engine.
+      // A date measured from another date streams for the same reason a formula does: row i
+      // needs row i of its source and nothing else, and its draw is keyed by the row.
       if (DateOffset.isOffset(spec.gen())) {
-        throw new Unsupported(
-            "a date measured from another column (\""
-                + spec.name()
-                + "\") reads that column as the row is built, and the streaming path has no way "
-                + "to do that yet; the in-memory engine handles it (run without a forced "
-                + "streaming engine)");
+        registerOffset(spec);
+        continue;
       }
 
       if (spec.gen() != null && "pool".equals(spec.gen().type())) {
@@ -520,7 +524,26 @@ public final class StreamEngine {
         buildCompound(spec);
         continue;
       }
-      register(spec.name(), buildGen(spec.name(), spec.gen(), domainOf(spec)));
+      // A template whose address names another column: each row resolves its own address and
+      // draws from the stream keyed by the row — the call the in-memory engine makes for the
+      // same row. A row its parent filter leaves out has no value.
+      if (MemoryEngine.isDynamicTemplate(spec.gen())) {
+        Domain domain = domainOf(spec);
+        Config.Gen gen = spec.gen();
+        String name = spec.name();
+        columns.put(
+            name,
+            row ->
+                domain.popIndexAt().apply(row) == null
+                    ? null
+                    : MemoryEngine.dynamicTemplateRow(
+                        gen, name, row, columns::containsKey, n -> valueAt(n, row), packs, config,
+                        nowMillis, baseDir));
+        continue;
+      }
+      Domain domain = domainOf(spec);
+      register(spec.name(), buildGen(spec.name(), spec.gen(), domain));
+      keepInstants(spec, domain);
     }
 
     for (List<String> group : config.envDistinctGroups()) {
@@ -956,14 +979,6 @@ public final class StreamEngine {
    * table — once, thanks to the last-row cache — and nothing is held for any other row.
    */
   private void registerRowPool(Config.RowPoolSpec pool) {
-    String reader = RowPool.dateReader(pool);
-    if (reader != null) {
-      throw new Unsupported(
-          "a member of a per-row pool (\""
-              + reader
-              + "\") measures a date from its row, and a streaming column keeps no date to measure"
-              + " from; the in-memory engine handles it (run without a forced streaming engine)");
-    }
     List<String> above = new ArrayList<>();
     for (String name : columns.keySet()) {
       if (!name.startsWith("_")) {
@@ -976,8 +991,10 @@ public final class StreamEngine {
             config.sequences(),
             above,
             this::valueAt,
-            (name, row) -> null,
-            name -> false,
+            // A member measuring a date from its row reads the instant behind the row's date, as
+            // it does in memory — the value, not how format= spelled it.
+            (name, row) -> instantAt(name, row),
+            instants::containsKey,
             config,
             packs,
             nowMillis,
@@ -1157,6 +1174,148 @@ public final class StreamEngine {
     return new Domain(parent.quotaOf(parentValue), row -> parent.childRankAt(row, parentValue));
   }
 
+  // ── date offsets ─────────────────────────────────────────────────────────────────────────
+
+  /**
+   * A whole-column date offset, read a row at a time.
+   *
+   * <p>{@code parent=} is a question about the row, asked of the lazy registry — the filter the
+   * in-memory engine applies to the finished column.
+   */
+  private void registerOffset(Config.SequenceSpec spec) {
+    String parentRef = spec.parent() == null ? "" : spec.parent().trim();
+    int parentDot = parentRef.indexOf('.');
+    String parentName = parentDot < 0 ? parentRef : parentRef.substring(0, parentDot);
+    String parentWanted = parentDot < 0 ? null : parentRef.substring(parentDot + 1);
+    java.util.function.IntPredicate keeps =
+        parentRef.isEmpty()
+            ? null
+            : row -> {
+              String parentValue = valueAt(parentName, row);
+              return parentWanted == null ? parentValue != null : parentWanted.equals(parentValue);
+            };
+    DateOffset.Lazy lazy =
+        DateOffset.lazy(
+            spec.name(),
+            spec.gen().attrs(),
+            seed,
+            config.locale(),
+            columns::containsKey,
+            this::valueAt,
+            instants::get,
+            keeps);
+    columns.put(spec.name(), lazy.text()::apply);
+    // An offset is itself a date, so a THIRD column may measure from it.
+    instants.put(spec.name(), lazy.instant());
+  }
+
+  /** The instant behind {@code name}'s date on {@code row}, or null when it keeps none. */
+  private Long instantAt(String name, int row) {
+    IntFunction<Long> reader = instants.get(name);
+    return reader == null ? null : reader.apply(row);
+  }
+
+  /**
+   * A date column some offset measures from answers its instants row by row: a drawn date
+   * rebuilds the row's draw with the dates kept, a walked axis reads its own step. A cell
+   * {@code missing=} blanked has no date, as in memory.
+   */
+  private void keepInstants(Config.SequenceSpec spec, Domain domain) {
+    Config.Gen gen = spec.gen();
+    String name = spec.name();
+    if (gen == null
+        || !"date".equals(gen.type())
+        || !offsetSources.contains(name)
+        || Repeat.parse(gen.attrs()) != null) {
+      return;
+    }
+    Map<String, String> attrs = gen.attrs();
+    java.util.function.IntPredicate blank = row -> nullToEmpty(valueAt(name, row)).isEmpty();
+    if ("sequential".equals(attrs.get("order"))) {
+      DateGen.Axis axis = DateGen.dateAxis(attrs, localeOf(attrs), nowMillis);
+      boolean cycle = !"false".equals(attrs.get("cycle"));
+      instants.put(
+          name,
+          row -> {
+            Integer r = blank.test(row) ? null : domain.popIndexAt().apply(row);
+            if (r == null) {
+              return null;
+            }
+            long k = axis.size() == null ? r : MemoryEngine.sequentialIndex(axis.size(), r, cycle);
+            return io.github.nickliapin.tdc.date.Calendar.toEpochMillis(axis.valueAt(k));
+          });
+      return;
+    }
+    instants.put(name, row -> blank.test(row) ? null : drawnInstant(gen, name, row));
+  }
+
+  /**
+   * The date behind row {@code row} of a drawn date column, from the very build its text comes
+   * from — same stream, same row — so the instant an offset measures from is the date the row
+   * printed.
+   */
+  private Long drawnInstant(Config.Gen gen, String streamId, int row) {
+    MemoryEngine.Siblings siblings =
+        new MemoryEngine.Siblings(
+            columns::containsKey, (n, at) -> valueAt(n, at), this::itemsAt);
+    List<Long> kept = new ArrayList<>(1);
+    MemoryEngine.generate(
+        gen, 1, Seekable.generator(seed, streamId, row), packs, config, nowMillis, baseDir,
+        new LinkedHashMap<>(), kept, siblings, position -> row, streamId, true);
+    return kept.isEmpty() ? null : kept.get(0);
+  }
+
+  /**
+   * Row {@code row} of a date offset standing in a branch — the measurement the in-memory
+   * engine's branch builder makes, with the same draw: the branch's stream keyed by the row.
+   * {@code ""} when the row has nothing to measure.
+   */
+  private String branchOffsetAt(Config.Gen gen, String streamId, int row) {
+    Map<String, String> attrs = gen.attrs();
+    String of = DateOffset.sourceOf(attrs);
+    DateStep.OffsetResult parsed = DateStep.parseOffset(attrs.get("plus"));
+    DateStep.ColumnOffset byColumn =
+        parsed.ok() ? null : DateStep.parseColumnOffset(attrs.get("plus"));
+    // An unknown column or a bad plus= is a diagnostic, not a crash.
+    if (!columns.containsKey(of)
+        || (byColumn == null && !parsed.ok())
+        || (byColumn != null && !columns.containsKey(byColumn.column()))) {
+      return "";
+    }
+    String format = gen.attr("format", "").trim();
+    format = format.isEmpty() ? "L" : format;
+    String printIn = attrs.getOrDefault("local", config.locale());
+    String column = streamId.split("#", -1)[0];
+    String text = valueAt(of, row);
+    if (text == null || text.trim().isEmpty()) {
+      return "";
+    }
+    PlainDateTime start = DateOffset.startOfRow(column, attrs, instants.get(of), row, text);
+    if (start == null) {
+      return "";
+    }
+    PlainDateTime landed;
+    if (byColumn != null) {
+      Long steps =
+          DateOffset.stepsFromColumn(column, byColumn, valueAt(byColumn.column(), row), row);
+      if (steps == null) {
+        return "";
+      }
+      landed = DateStep.addStep(start, byColumn.unit(), steps);
+    } else {
+      DateStep.OffsetSpec offset = parsed.offset();
+      landed =
+          DateStep.applyOffset(
+              start,
+              offset,
+              DateOffset.drawSteps(offset, Seekable.generator(seed, streamId, row)));
+    }
+    if (!io.github.nickliapin.tdc.date.Calendar.inPrintableYears(landed)) {
+      throw DateOffset.outsideTheCalendar(column, row);
+    }
+    return DateFormatter.format(landed, format, printIn);
+  }
+
   // ── one generator ────────────────────────────────────────────────────────────────────────
 
   private Built buildGen(String streamId, Config.Gen gen, Domain domain) {
@@ -1175,16 +1334,12 @@ public final class StreamEngine {
               + attrs.getOrDefault("value", "")
               + "\" interpolates a field; the in-memory engine resolves it per row");
     }
-    // A date offset inside a `<case>` or an `if=` branch — the same refusal the whole-column form
-    // meets in buildColumns(), for the same reason: the source's instant is not something the
-    // lazy path keeps.
+    // A date offset inside a `<case>` or an `if=` branch reads only its own row, as the
+    // whole-column one does: the same measurement, asked only for the rows the branch holds.
     if (DateOffset.isOffset(gen)) {
-      throw new Unsupported(
-          "a date measured from another column (\""
-              + streamId.split("#", -1)[0]
-              + "\") reads that column as the row is built, and the streaming path has no way "
-              + "to do that yet; the in-memory engine handles it (run without a forced "
-              + "streaming engine)");
+      return new Built(
+          row ->
+              domain.popIndexAt().apply(row) == null ? null : branchOffsetAt(gen, streamId, row));
     }
     // A formula in a branch reads only its own row: the same lazy column a whole-column formula
     // is, asked only for the rows the branch holds.

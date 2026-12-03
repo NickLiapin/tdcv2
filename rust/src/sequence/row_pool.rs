@@ -174,42 +174,6 @@ fn top_of_range(value: &str) -> Option<usize> {
     (whole(lo) && whole(hi)).then(|| hi.parse::<usize>().ok())?
 }
 
-/// The member of a per-row pool that measures a date from a column of its ROW, if any, as
-/// `Pool.member`.
-///
-/// Such a member needs the instant the row's date column kept, and a streaming column keeps
-/// none — the same reason a plain date offset goes to the in-memory engine. A member measuring
-/// from another member is fine anywhere: both are built inside the pool's own table.
-pub fn row_date_reader(spec: &RowPoolSpec) -> Option<String> {
-    let own: Vec<&str> = spec
-        .pool
-        .sequences
-        .iter()
-        .map(|s| s.name.as_str())
-        .collect();
-    for member in &spec.pool.sequences {
-        let Some(gen) = member.gen() else { continue };
-        if gen.gen_type != "date" {
-            continue;
-        }
-        let of = gen.attr_or("of", "").trim();
-        if !of.is_empty() && !own.contains(&of) {
-            return Some(format!("{}.{}", spec.pool.name, member.name));
-        }
-    }
-    None
-}
-
-/// The streaming engines' refusal of a member that measures a date from its row. Worded as the
-/// reference words it.
-pub fn row_date_refusal(reader: &str) -> String {
-    format!(
-        "a member of a per-row pool (\"{reader}\") measures a date from its row, and a streaming \
-         column keeps no date to measure from; the in-memory engine handles it (run without a \
-         forced streaming engine)"
-    )
-}
-
 /// The refusal a row gets when its pool cannot be built because a `uniq="true"` reference asked
 /// for more different members than the referenced pool holds — the run-wide message, with the
 /// pool and the row in front.

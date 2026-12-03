@@ -34,7 +34,7 @@ use crate::generators::date_offset;
 use crate::generators::formula;
 use crate::generators::stat;
 use crate::generators::{
-    advanced_regex, counter, file, imperfections, number, quantile, rand, regex, repeat, symbol,
+    advanced_regex, counter, file, imperfections, number, quantile, regex, repeat, symbol,
 };
 use crate::model::{
     Branch, Case, CasePart, Config, Field, Gen, Item, Line, Mix, PoolSpec, SequenceSpec, Source,
@@ -474,7 +474,7 @@ fn date_offset_column(
     instants: &mut BTreeMap<String, Vec<Option<i64>>>,
     wants_instant: &BTreeSet<String>,
     count: usize,
-    prng: &mut Sfc32,
+    seed: &str,
     locale: Option<&str>,
     mask: &[bool],
 ) -> EngineResult<()> {
@@ -482,8 +482,8 @@ fn date_offset_column(
     let Some(source) = columns.get(&of).cloned() else {
         return Ok(()); // unknown column — the validator reports it
     };
-    // `parent=` blanks the rows its parent did not pick — AFTER the build, so a ranged
-    // offset still draws on every row and the picked rows keep their dates.
+    // `parent=` blanks the rows its parent did not pick — AFTER the build. Each row's draw is
+    // keyed by the row, so the picked rows keep their dates whichever rows are blanked.
     let kept_row = |row: usize| mask.get(row).copied().unwrap_or(true);
     let (values, own) = date_offset::build(
         &spec.name,
@@ -491,7 +491,7 @@ fn date_offset_column(
         &source,
         instants.get(&of),
         count,
-        prng,
+        seed,
         locale,
         wants_instant.contains(&spec.name),
         columns,
@@ -1291,7 +1291,7 @@ fn build_columns_with(
                     &mut instants,
                     &wants_instant,
                     count,
-                    &mut prng,
+                    &env.config.seed,
                     env.config.locale.as_deref(),
                     &mask,
                 )?;
@@ -1307,7 +1307,22 @@ fn build_columns_with(
             Source::Gen(gen)
                 if gen.gen_type == "template" && gen.attr_or("value", "").contains("${{") =>
             {
-                let values = dynamic_template(gen, &mask, &columns, &mut prng, env)?;
+                let lookup = |row: usize| RowLookup {
+                    columns: &columns,
+                    row,
+                    lists: None,
+                };
+                let mut values = Vec::with_capacity(rows.len());
+                for &row in &rows {
+                    values.push(dynamic_template_at(
+                        gen,
+                        &spec.name,
+                        row,
+                        &lookup(row),
+                        &env.config.seed,
+                        env,
+                    )?);
+                }
                 columns.insert(spec.name.clone(), spread(&rows, values, count));
             }
 
@@ -1325,7 +1340,13 @@ fn build_columns_with(
                 let values = if applicable == 0 {
                     Vec::new()
                 } else {
-                    super::uniq_simple::build(&spec.name, gen, applicable, &mut prng, env)?
+                    super::uniq_simple::build(
+                        &spec.name,
+                        gen,
+                        applicable,
+                        &mut own_stream(&env.config.seed, &spec.name),
+                        env,
+                    )?
                 };
                 columns.insert(spec.name.clone(), spread(&rows, values, count));
             }
@@ -1608,7 +1629,11 @@ fn build_columns_with(
                             unnamed += 1;
                             let values = if uniq_draw {
                                 super::uniq_simple::build(
-                                    &spec.name, gen, applicable, &mut prng, env,
+                                    &spec.name,
+                                    gen,
+                                    applicable,
+                                    &mut own_stream(&env.config.seed, &spec.name),
+                                    env,
                                 )?
                             } else {
                                 column_values(
@@ -3650,7 +3675,7 @@ fn file_values(gen: &Gen, count: usize, prng: &mut Sfc32, env: &Env) -> EngineRe
         .map(|r| r.trim().to_string())
         .filter(|r| !r.is_empty())
     {
-        return linked_file_values(&row_key, attrs, count, prng, env);
+        return linked_file_values(&row_key, attrs, count, env);
     }
 
     // `read="quantile"` reads the SAME file as a distribution rather than a bag: sorted
@@ -3688,7 +3713,6 @@ fn linked_file_values(
     row_key: &str,
     attrs: &BTreeMap<String, String>,
     count: usize,
-    prng: &mut Sfc32,
     env: &Env,
 ) -> EngineResult<Vec<String>> {
     let source = file::load_rows(attrs, env.base_dir, env.packs.data_roots())?;
@@ -3709,17 +3733,35 @@ fn linked_file_values(
             plan
         }
         None => {
+            // Neither draws from the stream the rest of the config shares. A plain link takes
+            // each card's row from the link's own stream keyed by the card — the very draw the
+            // streaming engines make, so all three agree. A weighted one needs the whole column
+            // for its quota and takes a stream of its own, so the columns around it no longer
+            // move it.
+            let seed = env.config.seed.as_str();
+            let stream = format!("filerowlink|{row_key}");
             let indexes = match file::weighted_rows(attrs, &source)? {
                 // With weight=, the shared rows follow the file's counts exactly;
                 // every linked field then reads those same rows.
-                Some(weighted) => {
-                    hamilton::distribute(count as i32, &weighted.values, &weighted.percents, prng)
-                        .iter()
-                        .map(|i| i.parse().unwrap_or(0))
-                        .collect()
-                }
+                Some(weighted) => hamilton::distribute(
+                    count as i32,
+                    &weighted.values,
+                    &weighted.percents,
+                    &mut prng::create(&format!("{seed}|{stream}|weight")),
+                )
+                .iter()
+                .map(|i| i.parse().unwrap_or(0))
+                .collect(),
                 None => (0..count)
-                    .map(|_| rand::next_int(prng, 0, source.rows.len() as i32).max(0) as usize)
+                    .map(|card| {
+                        seekable::next_int(
+                            seed,
+                            &stream,
+                            i32::try_from(card).unwrap_or(i32::MAX),
+                            source.rows.len() as i32,
+                        )
+                        .max(0) as usize
+                    })
                     .collect(),
             };
             let plan = RowLinkPlan {
@@ -4257,55 +4299,44 @@ fn distributed(
     Ok(result)
 }
 
-/// A template whose address names another column.
+/// A template whose address names another column, on ONE row.
 ///
 /// The row decides where its value comes from: a car's model list depends on its
 /// make, a region's cities on its country. That is the difference between data
 /// that is merely plausible per column and data that holds together across a
 /// record.
 ///
-/// One row at a time, necessarily — the address changes with it — and only on
-/// the rows the parent selected, so a filtered-out row draws nothing rather than
-/// drawing from whatever address an empty interpolation happens to produce.
-fn dynamic_template(
+/// The row draws from the column's own stream keyed by the row — `seed | column | row` — like
+/// every other drawn column: its value does not depend on how many draws the columns above it
+/// made, and the streaming engines build row `row` alone, with the same bytes. `lookup` is the
+/// row's other columns, which the address is interpolated against.
+pub(super) fn dynamic_template_at(
     gen: &Gen,
-    mask: &[bool],
-    columns: &BTreeMap<String, Vec<Option<String>>>,
-    prng: &mut Sfc32,
+    column: &str,
+    row: usize,
+    lookup: &dyn interpolate::Lookup,
+    seed: &str,
     env: &Env,
-) -> EngineResult<Vec<String>> {
-    let template = gen.attr_or("value", "").to_string();
+) -> EngineResult<String> {
+    let template = gen.attr_or("value", "");
     let locale = match gen.attr("local").map(str::trim).filter(|l| !l.is_empty()) {
         Some(l) => l.to_string(),
         None => env.config.locale_or_default().to_string(),
     };
+    let mut prng = seekable::generator(seed, column, i32::try_from(row).unwrap_or(i32::MAX));
+    let address = interpolate::apply(template, env.config.inject.as_deref(), lookup)?;
 
-    let mut result = Vec::new();
-    for (row, on) in mask.iter().enumerate() {
-        if !on {
-            continue;
-        }
-        let lookup = RowLookup {
-            columns,
-            row,
-            lists: None,
-        };
-        let address = interpolate::apply(&template, env.config.inject.as_deref(), &lookup)?;
-
-        if let Some((values, percents)) = dynamic_weighted_values(&address, &locale, env) {
-            result.push(weighted_pick(prng, &values, &percents));
-            continue;
-        }
-
-        let mut attrs = gen.attrs.clone();
-        attrs.insert("value".to_string(), address);
-        attrs.insert("local".to_string(), locale.clone());
-        let resolved = Gen::new("template", attrs);
-
-        let built = template_values(&resolved, 1, prng, env, None)?;
-        result.push(built.into_iter().next().unwrap_or_default());
+    if let Some((values, percents)) = dynamic_weighted_values(&address, &locale, env) {
+        return Ok(weighted_pick(&mut prng, &values, &percents));
     }
-    Ok(result)
+
+    let mut attrs = gen.attrs.clone();
+    attrs.insert("value".to_string(), address);
+    attrs.insert("local".to_string(), locale);
+    let resolved = Gen::new("template", attrs);
+
+    let built = template_values(&resolved, 1, &mut prng, env, None)?;
+    Ok(built.into_iter().next().unwrap_or_default())
 }
 
 /// The values and shares of a WEIGHTED list pack, or `None` when this is not one.
@@ -4396,6 +4427,13 @@ fn parent_mask(
             Some(want) => column.get(i).and_then(Option::as_deref) == Some(want),
         })
         .collect())
+}
+
+/// The stream a WHOLE-COLUMN draw takes — `uniq="true"` without replacement: its own, named
+/// after the column. It used to be the stream this engine threads through the whole config,
+/// so a ranged date offset declared above moved every value of it.
+fn own_stream(seed: &str, column: &str) -> Sfc32 {
+    prng::create(&format!("{seed}|{column}|uniq"))
 }
 
 /// Lay dense produced values back over the full row range, leaving filtered rows

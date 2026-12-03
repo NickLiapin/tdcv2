@@ -16,6 +16,7 @@ declared ABOVE it.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 
 from ..date import parse as date_parse
 from ..date.calendar import (
@@ -28,7 +29,12 @@ from ..date.calendar import (
 )
 from ..date.formatter import format_date_time
 from ..date.plain import PlainDateTime, from_epoch_millis, in_printable_years, to_epoch_millis
+from ..prng import seekable
 from ..prng.prng import Sfc32
+
+#: A date column's instants: the list the in-memory engine keeps beside the text, or — for a
+#: streaming column, which has no list — a reader that answers one row at a time.
+Instants = list[int | None] | Callable[[int], int | None]
 
 
 class DateOffsetError(ValueError):
@@ -51,7 +57,7 @@ def build(
     source: list[str | None],
     instants: list[int | None] | None,
     count: int,
-    prng: Sfc32,
+    seed: str,
     locale: str,
     keep_instants: bool,
     columns: dict | None = None,
@@ -60,8 +66,8 @@ def build(
     """The offset column, and its own instants when a third column measures from it.
 
     One draw per row, and only when the offset is a RANGE: ``plus="7d"`` is a fixed distance and
-    consumes no randomness at all, so a config that pins the interval leaves every other column
-    exactly where it was.
+    consumes no randomness at all. The draw comes from the column's own stream keyed by the row
+    (:func:`offset_steps`), so no other column moves it and the streaming engines make it too.
 
     A row whose source is empty — outside a parent filter, or a source that was itself filtered —
     stays empty. There is no date to measure from, and inventing one would put a value in a cell
@@ -101,7 +107,7 @@ def build(
                 continue
             landed = add_step(start, by_column.unit, steps)
         elif parsed.offset is not None:
-            landed = apply_offset(start, parsed.offset, draw_steps(parsed.offset, prng))
+            landed = apply_offset(start, parsed.offset, offset_steps(parsed.offset, seed, name, i))
         else:
             continue
         if not in_printable_years(landed):
@@ -130,10 +136,17 @@ def outside_the_calendar(column: str, i: int) -> DateOffsetError:
     )
 
 
+def instant_at(instants: Instants, i: int) -> int | None:
+    """Row ``i``'s instant, from a kept list or a streaming column's reader alike."""
+    if callable(instants):
+        return instants(i)
+    return instants[i] if i < len(instants) else None
+
+
 def start_of_row(
     name: str,
     attrs: dict[str, str],
-    instants: list[int | None] | None,
+    instants: Instants | None,
     i: int,
     text: str,
 ) -> PlainDateTime | None:
@@ -154,7 +167,7 @@ def start_of_row(
        and the 3rd of February in another.
     """
     if instants is not None:
-        millis = instants[i] if i < len(instants) else None
+        millis = instant_at(instants, i)
         return None if millis is None else from_epoch_millis(millis)
     try:
         return date_parse.date_time(text.strip()).value
@@ -194,6 +207,18 @@ def steps_from_column(name: str, offset: ColumnOffset, cell: str | None, i: int)
     return offset.sign * n
 
 
+def offset_steps(offset: OffsetSpec, seed: str, column: str, i: int) -> int:
+    """How many steps row ``i`` of the offset column ``column`` moves under a ranged ``plus=``.
+
+    The draw comes from the column's own stream keyed by the row — the scheme every other drawn
+    column uses. It used to come from the one stream the in-memory engine threads through the
+    whole config, in declaration order, which had two costs: another ranged offset added ABOVE
+    moved every value here, and row 5,000,000 could not be computed without the 4,999,999 before
+    it, so a config holding a date offset could not stream at all.
+    """
+    return draw_steps(offset, seekable.generator(seed, column, i))
+
+
 def draw_steps(offset: OffsetSpec, prng: Sfc32) -> int:
     """How many steps this row moves.
 
@@ -204,3 +229,72 @@ def draw_steps(offset: OffsetSpec, prng: Sfc32) -> int:
         return offset.lo
     span = offset.hi - offset.lo + 1
     return offset.lo + min(span - 1, int(prng.next() * span))
+
+
+def lazy(
+    name: str,
+    attrs: dict[str, str],
+    seed: str,
+    locale: str,
+    value_at: Callable[[str, int], str | None],
+    has_column: Callable[[str], bool],
+    instants_of: Callable[[str], Instants | None],
+    keep: Callable[[int], bool] | None,
+) -> tuple[Callable[[int], str | None], Callable[[int], int | None]]:
+    """The offset column for the streaming engines: its text and its instants, row by row.
+
+    Row ``i`` is measured from row ``i`` of its source and nothing else, with the same keyed draw
+    the in-memory engine makes — so the bytes are the in-memory engine's, row by row. ``keep`` is
+    the ``parent=`` filter, when there is one. The landed date is kept for the last row asked, so
+    the text and the instant a later offset reads cost one measurement between them.
+    """
+    of = source_of(attrs)
+    parsed = parse_offset(attrs.get("plus"))
+    by_column = None if parsed.ok else parse_column_offset(attrs.get("plus"))
+    fmt = (attrs.get("format") or "").strip() or "L"
+    print_in = attrs.get("local", locale)
+    # The row and its date in ONE tuple, swapped in a single assignment, as the streaming
+    # engine's own last-row cache does.
+    last: list[tuple[int, PlainDateTime | None]] = [(-1, None)]
+
+    def measure(i: int) -> PlainDateTime | None:
+        if not has_column(of) or (keep is not None and not keep(i)):
+            return None
+        text = value_at(of, i)
+        if text is None or text.strip() == "":
+            return None
+        start = start_of_row(name, attrs, instants_of(of), i, text)
+        if start is None:
+            return None
+        if by_column is not None:
+            if not has_column(by_column.column):
+                return None
+            steps = steps_from_column(name, by_column, value_at(by_column.column, i), i)
+            if steps is None:
+                return None
+            landed = add_step(start, by_column.unit, steps)
+        elif parsed.offset is not None:
+            landed = apply_offset(start, parsed.offset, offset_steps(parsed.offset, seed, name, i))
+        else:
+            return None
+        if not in_printable_years(landed):
+            raise outside_the_calendar(name, i)
+        return landed
+
+    def landed_at(i: int) -> PlainDateTime | None:
+        seen, landed = last[0]
+        if seen == i:
+            return landed
+        landed = measure(i)
+        last[0] = (i, landed)
+        return landed
+
+    def text_at(i: int) -> str | None:
+        landed = landed_at(i)
+        return None if landed is None else format_date_time(landed, fmt, print_in)
+
+    def millis_at(i: int) -> int | None:
+        landed = landed_at(i)
+        return None if landed is None else to_epoch_millis(landed)
+
+    return (text_at, millis_at)

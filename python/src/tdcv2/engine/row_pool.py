@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
+from ..generators import date_offset as date_offset_gen
 from ..model.config import RowPoolSpec, SequenceSpec
 from ..prng import seekable
 from ..sequence import pool as pool_mod
@@ -125,22 +126,6 @@ def row_pool_max_members(spec: RowPoolSpec, sequences: list[SequenceSpec]) -> in
     return min(int(top.group(1)), ROW_POOL_MAX_MEMBERS) if top else ROW_POOL_MAX_MEMBERS
 
 
-def row_date_reader(spec: RowPoolSpec) -> str | None:
-    """The member of a per-row pool that measures a date from a column of its ROW, if any.
-
-    Such a member needs the instant the row's date column kept, and a streaming column keeps
-    none — the same reason a plain date offset goes to the in-memory engine. A member measuring
-    from another member is fine anywhere: both are built inside the pool's own table.
-    """
-    own = {member.name for member in spec.sequences}
-    for member in spec.sequences:
-        gen = member.gen
-        of = (gen.attrs.get("of") or "").strip() if gen is not None and gen.type == "date" else ""
-        if of and of not in own:
-            return f"{spec.name}.{member.name}"
-    return None
-
-
 class RowPoolAccess:
     """Row by row access to a per-row pool: the table one row built, and the room keys leave it.
 
@@ -171,7 +156,7 @@ class RowPoolAccess:
         seed: str,
         above: list[str],
         read: Callable[[str, int], str | None],
-        instants_of: Callable[[str], list[int | None] | None] | None,
+        instants_of: Callable[[str], date_offset_gen.Instants | None] | None,
         build: TableBuilder,
         max_members: int,
         fields: list[str],
@@ -216,7 +201,7 @@ class RowPoolAccess:
             for name in self._above:
                 kept = self._instants_of(name)
                 if kept is not None:
-                    instants[name] = kept[row] if row < len(kept) else None
+                    instants[name] = date_offset_gen.instant_at(kept, row)
         size = row_pool_size(spec, self._seed, row, lambda column: values.get(column))
         try:
             return self._build(

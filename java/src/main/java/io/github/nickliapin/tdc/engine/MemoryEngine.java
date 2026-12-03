@@ -33,7 +33,6 @@ import io.github.nickliapin.tdc.sequence.Pool;
 import io.github.nickliapin.tdc.prng.Permute;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Seekable;
-import io.github.nickliapin.tdc.prng.Random;
 import io.github.nickliapin.tdc.sequence.Uniq;
 import io.github.nickliapin.tdc.stats.DistParams;
 import io.github.nickliapin.tdc.stats.Distribution;
@@ -1167,13 +1166,13 @@ public final class MemoryEngine {
                   offsetSource,
                   instants.get(of),
                   count,
-                  prng,
+                  config.seed(),
                   config.locale(),
                   wantsInstant.contains(spec.name()),
                   columns,
                   row -> row >= mask.length || mask[row]);
-          // `parent=` blanks the rows its parent did not pick — AFTER the build, so a ranged
-          // offset still draws on every row and the picked rows keep their dates.
+          // `parent=` blanks the rows its parent did not pick — AFTER the build. A ranged offset
+          // draws each row from its own keyed stream, so the picked rows keep their dates.
           String[] kept = built.values();
           Long[] keptInstants = built.instants();
           for (int row = 0; row < count; row++) {
@@ -1244,8 +1243,8 @@ public final class MemoryEngine {
             values =
                 new ArrayList<>(
                     UniqSimple.build(
-                        spec.name(), gen, applicable, prng, packs, config.locale(), baseDir,
-                        config.regexMaxLength()));
+                        spec.name(), gen, applicable, ownStream(config, spec.name()), packs,
+                        config.locale(), baseDir, config.regexMaxLength()));
           } else {
             values =
                 new ArrayList<>(
@@ -1428,13 +1427,27 @@ public final class MemoryEngine {
       // `common.vehicle.model.${{Brand}}` — the pack to draw from is decided by another
       // column, so the address is not known until the row is. Built here rather than in the
       // generator, because this is the only place the sibling columns exist.
-      if ("template".equals(spec.gen().type()) && spec.gen().attr("value", "").contains("${{")) {
-        columns.put(
-            spec.name(),
-            spread(
-                rows,
-                dynamicTemplate(spec.gen(), mask, columns, prng, packs, config, nowMillis, baseDir),
-                count));
+      // Each row draws from its own keyed stream, so the streaming engines build the same row the
+      // same way.
+      if (isDynamicTemplate(spec.gen())) {
+        List<String> produced = new ArrayList<>(applicable);
+        for (int row : rows) {
+          produced.add(
+              dynamicTemplateRow(
+                  spec.gen(),
+                  spec.name(),
+                  row,
+                  columns::containsKey,
+                  name -> {
+                    String[] column = columns.get(name);
+                    return column == null || row >= column.length ? null : column[row];
+                  },
+                  packs,
+                  config,
+                  nowMillis,
+                  baseDir));
+        }
+        columns.put(spec.name(), spread(rows, produced, count));
         continue;
       }
 
@@ -1450,8 +1463,8 @@ public final class MemoryEngine {
             applicable == 0
                 ? List.of()
                 : UniqSimple.build(
-                    spec.name(), spec.gen(), applicable, prng, packs, config.locale(), baseDir,
-                    config.regexMaxLength());
+                    spec.name(), spec.gen(), applicable, ownStream(config, spec.name()), packs,
+                    config.locale(), baseDir, config.regexMaxLength());
         columns.put(spec.name(), spread(rows, unique, count));
         continue;
       }
@@ -3942,23 +3955,30 @@ public final class MemoryEngine {
       int count,
       Path baseDir,
       List<Path> roots,
-      Prng.Sfc32 prng,
+      String seed,
       Map<String, RowLinkPlan> rowLinks) {
     FileGen.RowSource source = FileGen.loadRows(attrs, baseDir, roots);
     RowLinkPlan plan = rowLinks.get(rowKey);
 
     if (plan == null) {
+      // Neither draws from the stream the rest of the config shares. A plain link takes each
+      // card's row from the link's own stream keyed by the card — the very draw the streaming
+      // engines make, so all three agree. A weighted one needs the whole column for its quota and
+      // takes a stream of its own, so the columns around it no longer move it.
+      String stream = "filerowlink|" + rowKey;
       List<Integer> indexes = new ArrayList<>(count);
       FileGen.Weighted weighted = FileGen.weightedRows(attrs, source);
       if (weighted != null) {
         // With weight=, the shared rows follow the file's counts exactly; every linked field
         // then reads those same rows.
-        for (String index : Hamilton.distribute(count, weighted.values(), weighted.percents(), prng)) {
+        Prng.Sfc32 own = Prng.create(seed + "|" + stream + "|weight");
+        for (String index :
+            Hamilton.distribute(count, weighted.values(), weighted.percents(), own)) {
           indexes.add(Integer.parseInt(index));
         }
       } else {
-        for (int i = 0; i < count; i++) {
-          indexes.add(Random.nextInt(prng, 0, source.rows().size()));
+        for (int card = 0; card < count; card++) {
+          indexes.add(Seekable.nextInt(seed, stream, card, source.rows().size()));
         }
       }
       plan = new RowLinkPlan(source.sourceKey(), indexes);
@@ -4403,8 +4423,14 @@ public final class MemoryEngine {
   }
 
   /** Lay dense produced values back over the full row range, leaving filtered rows null. */
+  /** A {@code <gen type="template">} whose address interpolates a field, resolved per row. */
+  static boolean isDynamicTemplate(Config.Gen gen) {
+    return gen != null && "template".equals(gen.type()) && gen.attr("value", "").contains("${{");
+  }
+
   /**
-   * A template whose address names another column.
+   * Row {@code row} of a template whose address names another column, in the column {@code
+   * column}.
    *
    * <p>The row decides where its value comes from: a car's model list depends on its make, a
    * region's cities on its country. That is the difference between data that is merely plausible
@@ -4412,13 +4438,17 @@ public final class MemoryEngine {
    *
    * <p>One row at a time, necessarily — the address changes with it — and only on the rows the
    * parent selected, so a filtered-out row draws nothing rather than drawing from whatever
-   * address an empty interpolation happens to produce.
+   * address an empty interpolation happens to produce. The row draws from the column's own
+   * stream keyed by the row, like every other drawn column: a row's value does not depend on how
+   * many draws the columns above it made, and the streaming engines build the row alone with
+   * this same call, so the bytes are the same.
    */
-  private static List<String> dynamicTemplate(
+  static String dynamicTemplateRow(
       Config.Gen gen,
-      boolean[] mask,
-      Map<String, String[]> columns,
-      Prng.Sfc32 prng,
+      String column,
+      int row,
+      java.util.function.Predicate<String> has,
+      java.util.function.Function<String, String> valueOf,
       DataPacks packs,
       Config config,
       long nowMillis,
@@ -4428,40 +4458,41 @@ public final class MemoryEngine {
     if (locale.isBlank()) {
       locale = config.locale();
     }
-    List<String> out = new ArrayList<>();
-    for (int row = 0; row < mask.length; row++) {
-      if (!mask[row]) {
-        continue;
-      }
-      int current = row;
-      String address =
-          Interpolate.apply(
-              template,
-              config.inject(),
-              new Interpolate.Lookup() {
-                @Override
-                public boolean has(String name) {
-                  return columns.containsKey(name);
-                }
+    Prng.Sfc32 prng = Seekable.generator(config.seed(), column, row);
+    String address =
+        Interpolate.apply(
+            template,
+            config.inject(),
+            new Interpolate.Lookup() {
+              @Override
+              public boolean has(String name) {
+                return has.test(name);
+              }
 
-                @Override
-                public String value(String name) {
-                  String[] column = columns.get(name);
-                  String v = column == null ? null : column[current];
-                  return v == null ? "" : v;
-                }
-              });
-      DataPacks.Entry weighted = dynamicWeightedEntry(address, locale, packs);
-      if (weighted != null) {
-        out.add(weightedPick(prng, weighted.values(), weighted.percents()));
-        continue;
-      }
-      Config.Gen resolved = new Config.Gen("template", withValue(gen.attrs(), address));
-      List<String> built =
-          generate(resolved, 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>());
-      out.add(built.isEmpty() ? "" : built.get(0));
+              @Override
+              public String value(String name) {
+                String v = valueOf.apply(name);
+                return v == null ? "" : v;
+              }
+            });
+    DataPacks.Entry weighted = dynamicWeightedEntry(address, locale, packs);
+    if (weighted != null) {
+      return weightedPick(prng, weighted.values(), weighted.percents());
     }
-    return out;
+    Config.Gen resolved = new Config.Gen("template", withValue(gen.attrs(), address));
+    List<String> built =
+        generate(resolved, 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>());
+    return built.isEmpty() ? "" : built.get(0);
+  }
+
+  /**
+   * The stream a WHOLE-COLUMN draw takes — {@code uniq="true"} without replacement: its own,
+   * named after the column. It used to be the stream this engine threads through the whole
+   * config, so a ranged date offset declared above moved every value of it. Inside a pool the
+   * seed is the pool's own.
+   */
+  private static Prng.Sfc32 ownStream(Config config, String column) {
+    return Prng.create(config.seed() + "|" + column + "|uniq");
   }
 
   /**
@@ -4707,7 +4738,7 @@ public final class MemoryEngine {
         String rowKey = trimToNull(gen.attrs().get("row"));
         if (rowKey != null) {
           return linkedFileValues(
-              rowKey, gen.attrs(), count, baseDir, packs.dataRoots(), prng, rowLinks);
+              rowKey, gen.attrs(), count, baseDir, packs.dataRoots(), config.seed(), rowLinks);
         }
         FileGen.Weighted weighted = FileGen.loadWeighted(gen.attrs(), baseDir, packs.dataRoots());
         if (weighted != null) {

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Tdcv2.Generators;
 using Tdcv2.Model;
 using Tdcv2.Sequence;
 
@@ -84,8 +85,8 @@ internal static class RowPoolColumns
     /// <remarks>
     /// <paramref name="cell"/> reads the row's own columns — the ones declared above the pool —
     /// and <paramref name="above"/> names them; each becomes a column of the pool holding the
-    /// row's one value on every member, with the instant <paramref name="instant"/> kept for it
-    /// where the row has one, so a member measuring from the row's date measures from the value
+    /// row's one value on every member, with the instant <paramref name="instantsOf"/> reads for it
+    /// where the column keeps them, so a member measuring from the row's date measures from the value
     /// and not from whatever format the row printed it in. A uniq= that asks for more members than
     /// a referenced pool holds is refused with the pool and the row named.
     /// </remarks>
@@ -95,7 +96,7 @@ internal static class RowPoolColumns
         string seed,
         IReadOnlyList<string> above,
         Func<string, string?> cell,
-        Func<string, long?[]?> instant,
+        Func<string, Func<int, long?>?> instantsOf,
         MemoryEngine.Ctx ctx,
         IReadOnlyDictionary<string, PoolTable> pools)
     {
@@ -113,10 +114,10 @@ internal static class RowPoolColumns
             var spread = new string[size];
             Array.Fill(spread, value);
             outer[name] = spread;
-            if (instant(name) is { } kept)
+            if (instantsOf(name) is { } instantAt)
             {
                 var moments = new long?[size];
-                Array.Fill(moments, row < kept.Length ? kept[row] : null);
+                Array.Fill(moments, instantAt(row));
                 outerInstants[name] = moments;
             }
         }
@@ -158,7 +159,7 @@ internal static class RowPoolColumns
                 name => columns.TryGetValue(name, out string[]? column) && at < column.Length
                     ? column[at]
                     : null,
-                name => instants.TryGetValue(name, out long?[]? kept) ? kept : null,
+                name => DateOffset.ReaderOf(instants.GetValueOrDefault(name)),
                 ctx,
                 pools);
         }

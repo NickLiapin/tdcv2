@@ -151,11 +151,19 @@ pub fn explain(config: &Config, _packs: Option<&DataPacks>) -> EngineResult<Engi
 
 /// `mode="disk"`, the default: the fastest engine the config allows, and why.
 fn disk_route(config: &Config) -> EngineChoice {
-    // A template address that names a field resolves per row against the other
-    // columns; only the in-memory engine has them all.
-    if let Some(name) = gen_owner(config, |gen| {
-        gen.gen_type == "template" && is_dynamic(gen.attr_or("value", ""))
-    }) {
+    // A compound FIELD whose template address names a field. A whole column of that shape
+    // streams — each row resolves its own address and draws keyed by the row — but a field of
+    // a compound is built with its record, on the in-memory engine's path.
+    if let Some(name) = config
+        .sequences
+        .iter()
+        .find(|spec| {
+            fields_of(spec)
+                .iter()
+                .any(|gen| gen.gen_type == "template" && is_dynamic(gen.attr_or("value", "")))
+        })
+        .map(|spec| spec.name.clone())
+    {
         return EngineChoice::new(1, format!("\"{name}\" picks its pack per row"));
     }
 
@@ -213,8 +221,8 @@ fn disk_route(config: &Config) -> EngineChoice {
             format!("a share inside \"{name}\" needs the whole column"),
         );
     }
-    // A column derived from other rows — a running total, a statistic, a date offset — is
-    // refused by name by the streaming builder. Deciding it here keeps that refusal from
+    // A column derived from other rows — a running total, a statistic — is refused by name
+    // by the streaming builder. Deciding it here keeps that refusal from
     // reaching a parallel worker, which has nothing to fall back to.
     if let Some(name) = gen_owner(config, |gen| gen.gen_type == "running") {
         return EngineChoice::new(1, format!("\"{name}\" adds up the rows before it"));
@@ -222,25 +230,8 @@ fn disk_route(config: &Config) -> EngineChoice {
     if let Some(name) = gen_owner(config, |gen| gen.gen_type == "stat") {
         return EngineChoice::new(1, format!("\"{name}\" is computed over every row"));
     }
-    if let Some(name) = gen_owner(config, |gen| {
-        gen.gen_type == "date" && trim_to_none(gen.attr("of")).is_some()
-    }) {
-        return EngineChoice::new(
-            1,
-            format!("\"{name}\" is a date offset from another column"),
-        );
-    }
-    // The same measurement made by a member of a per-row pool, from a column of its row.
-    for spec in &config.sequences {
-        if let Some(reader) = spec
-            .row_pool()
-            .and_then(crate::sequence::row_pool::row_date_reader)
-        {
-            return EngineChoice::new(1, format!("\"{reader}\" measures a date from its row"));
-        }
-    }
     // `parent="Name"` with no value narrows a column to the rows where the parent produced
-    // anything, which needs the parent's whole column. Same reason as the three above.
+    // anything, which needs the parent's whole column. Same reason as the two above.
     for spec in &config.sequences {
         let parent = spec.parent.as_deref().unwrap_or("").trim();
         if parent.is_empty() {

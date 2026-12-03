@@ -97,7 +97,12 @@ pub fn values(
         let column = stream
             .map(|s| s.id.split('#').next().unwrap_or("").to_string())
             .unwrap_or_default();
-        for i in 0..count {
+        // In the order of the file, not of the layout that dealt the rows to this branch: each
+        // row's draw is keyed by the row, so the order changes no value — only which failing row
+        // a refusal names first, and the streaming engines meet the rows in file order.
+        let mut positions: Vec<usize> = (0..count).collect();
+        positions.sort_by_key(|&i| row_of(i));
+        for i in positions {
             let row = row_of(i);
             if !kept(row) {
                 continue;

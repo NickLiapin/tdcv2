@@ -22,7 +22,7 @@ use crate::date::{
     format, from_epoch_millis, in_printable_years, parse, to_epoch_millis, PlainDateTime,
 };
 use crate::engine::{invalid, EngineResult};
-use crate::prng::Sfc32;
+use crate::prng::{seekable, Sfc32};
 
 /// The column this date is measured from, or `""` when the generator did not say.
 pub fn source_of(attrs: &BTreeMap<String, String>) -> &str {
@@ -40,9 +40,8 @@ pub type OffsetColumn = (Vec<Option<String>>, Option<Vec<Option<i64>>>);
 
 /// The offset column, and its own instants when a third column measures from it.
 ///
-/// One draw per row, and only when the offset is a RANGE: `plus="7d"` is a fixed
-/// distance and consumes no randomness at all, so a config that pins the interval
-/// leaves every other column exactly where it was.
+/// A RANGED `plus=` draws each row's step from the column's own stream keyed by the
+/// row — see [`offset_steps`] — and `plus="7d"` is a fixed distance that draws nothing.
 ///
 /// A row whose source is empty — outside a parent filter, or a source that was
 /// itself filtered — stays empty. There is no date to measure from, and inventing
@@ -57,7 +56,7 @@ pub fn build(
     source: &[Option<String>],
     instants: Option<&Vec<Option<i64>>>,
     count: usize,
-    prng: &mut Sfc32,
+    seed: &str,
     locale: Option<&str>,
     keep_instants: bool,
     columns: &BTreeMap<String, Vec<Option<String>>>,
@@ -105,7 +104,7 @@ pub fn build(
                 };
                 add_step(start, by.unit, steps)
             }
-            (_, _, Ok(offset)) => apply_offset(start, offset, draw_steps(offset, prng)),
+            (_, _, Ok(offset)) => apply_offset(start, offset, offset_steps(offset, seed, name, i)),
             _ => continue,
         };
         if !in_printable_years(landed) {
@@ -161,8 +160,25 @@ pub fn start_of_row(
     i: usize,
     text: &str,
 ) -> EngineResult<Option<PlainDateTime>> {
-    if let Some(kept) = instants {
-        return Ok(kept.get(i).copied().flatten().map(from_epoch_millis));
+    start_from(
+        name,
+        attrs,
+        instants.map(|kept| kept.get(i).copied().flatten()),
+        text,
+    )
+}
+
+/// The same reading, handed the row's instant directly: `Some(kept)` when the source column
+/// keeps instants — `kept` being this row's, or `None` where `missing=` blanked it — and `None`
+/// when it keeps none and only its text is left. What a streaming column answers row by row.
+pub fn start_from(
+    name: &str,
+    attrs: &BTreeMap<String, String>,
+    instant: Option<Option<i64>>,
+    text: &str,
+) -> EngineResult<Option<PlainDateTime>> {
+    if let Some(kept) = instant {
+        return Ok(kept.map(from_epoch_millis));
     }
     match parse::date_time(text.trim()) {
         Ok(parsed) => Ok(Some(parsed.value)),
@@ -214,6 +230,76 @@ pub fn steps_from_column(
             i + 1
         )),
     }
+}
+
+/// How many steps row `i` of the offset column `column` moves under a ranged `plus=`.
+///
+/// The draw comes from the column's own stream keyed by the row — the scheme every other drawn
+/// column uses. It used to come from the one stream the in-memory engine threads through the
+/// whole config, in declaration order, which had two costs: another ranged offset added ABOVE
+/// moved every value here, and row 5,000,000 could not be computed without the 4,999,999 before
+/// it, so a config holding a date offset could not stream at all.
+pub fn offset_steps(offset: OffsetSpec, seed: &str, column: &str, i: usize) -> i64 {
+    draw_steps(
+        offset,
+        &mut seekable::generator(seed, column, i32::try_from(i).unwrap_or(i32::MAX)),
+    )
+}
+
+/// The date row `row` of an offset lands on, measured from row `row` of its source and nothing
+/// else — what the streaming engines compute a row at a time, with the draw the in-memory
+/// engine makes for the same row, so the bytes are the same.
+///
+/// `name` is the column the messages name, `stream` the one a ranged `plus=` draws from (the
+/// column itself, or a branch's own stream). `read` is a sibling's text on this row, `None`
+/// for a column that does not exist or has no value here; `instant` is `Some(kept)` for a
+/// column that keeps instants and `None` for one that keeps only its text. `None` back means
+/// the row has no date — no source, no distance, or a `plus=` the validator reports.
+#[allow(clippy::too_many_arguments)]
+pub fn landed_at(
+    name: &str,
+    stream: &str,
+    attrs: &BTreeMap<String, String>,
+    seed: &str,
+    row: usize,
+    read: &dyn Fn(&str) -> EngineResult<Option<String>>,
+    instant: &dyn Fn(&str) -> EngineResult<Option<Option<i64>>>,
+) -> EngineResult<Option<PlainDateTime>> {
+    let of = source_of(attrs);
+    let plus = attrs.get("plus").map(String::as_str);
+    let parsed = parse_offset(plus);
+    let by_column = if parsed.is_ok() {
+        None
+    } else {
+        parse_column_offset(plus)
+    };
+    if parsed.is_err() && by_column.is_none() {
+        return Ok(None);
+    }
+    let Some(text) = read(of)? else {
+        return Ok(None);
+    };
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    let Some(start) = start_from(name, attrs, instant(of)?, &text)? else {
+        return Ok(None);
+    };
+    let landed = match (&by_column, parsed) {
+        (Some(by), _) => {
+            let cell = read(&by.column)?;
+            let Some(steps) = steps_from_column(name, by, cell.as_deref(), row)? else {
+                return Ok(None);
+            };
+            add_step(start, by.unit, steps)
+        }
+        (None, Ok(offset)) => apply_offset(start, offset, offset_steps(offset, seed, stream, row)),
+        (None, Err(_)) => return Ok(None),
+    };
+    if !in_printable_years(landed) {
+        return outside_the_calendar(name, row);
+    }
+    Ok(Some(landed))
 }
 
 /// How many steps this row moves.

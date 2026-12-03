@@ -33,12 +33,12 @@ namespace Tdcv2.Engine;
 /// </para>
 /// <para>
 /// What this engine will not do, it refuses by name rather than approximating. A weighted choice
-/// inside <c>advanced_regex</c>, a percent-weighted <c>uniq</c>, a template address that interpolates
-/// a field: each needs the whole column at once, and answering from one row would produce data that
-/// looks right and is not. Those configs belong to another engine, and the router sends them there.
+/// inside <c>advanced_regex</c>, a percent-weighted <c>uniq</c>, a running total: each needs the
+/// whole column at once, and answering from one row would produce data that looks right and is not.
+/// Those configs belong to another engine, and the router sends them there.
 /// </para>
 /// </remarks>
-public sealed class StreamEngine
+public sealed partial class StreamEngine
 {
     /// <summary>A column that answers per row. <c>null</c> means the row is outside a parent filter.</summary>
     public delegate string? Column(int row);
@@ -300,6 +300,8 @@ public sealed class StreamEngine
         }
 
         _columns[name] = column;
+        // A column put in another's place does not carry the instants of the one it replaced.
+        _instants.Remove(name);
     }
 
     /// <summary>
@@ -598,21 +600,11 @@ public sealed class StreamEngine
     /// </summary>
     /// <remarks>
     /// The table is the in-memory engine's own, built from the same seed with the same machinery,
-    /// so the two cannot disagree about a member. Only a member measuring a date from a column of
-    /// its ROW is refused: it needs the instant that column generated, and a streaming column
-    /// keeps none — the router sends such a config to the in-memory engine.
+    /// so the two cannot disagree about a member. A member measuring a date from a column of its
+    /// ROW reads the instant that column answers for the row, as it reads the kept one in memory.
     /// </remarks>
     private void BuildRowPool(RowPoolSpec spec)
     {
-        string? reader = RowPool.DateReader(spec);
-        if (reader is not null)
-        {
-            throw new UnsupportedHere(
-                $"a member of a per-row pool (\"{reader}\") measures a date from its row, and a "
-                + "streaming column keeps no date to measure from; the in-memory engine handles it "
-                + "(run without a forced streaming engine)");
-        }
-
         // Only the columns already declared: a column below can read the pool and the pool can
         // never read it back. Builtins stay out — a member has its own.
         List<string> above = _columns.Keys.Where(name => !name.StartsWith('_')).ToList();
@@ -636,7 +628,7 @@ public sealed class StreamEngine
             }
 
             PoolTable table = RowPoolColumns.Table(
-                spec, row, _seed, above, name => ValueAt(name, row), _ => null, ctx, pools);
+                spec, row, _seed, above, name => ValueAt(name, row), InstantsOf, ctx, pools);
             Volatile.Write(ref cached, new CachedTable(row, table));
             return table;
         }
@@ -670,6 +662,9 @@ public sealed class StreamEngine
                 _nowMillis,
                 _baseDir,
                 new Dictionary<string, MemoryEngine.RowLinkPlan>(StringComparer.Ordinal)));
+
+        // Columns some date offset measures from, which answer their instants row by row.
+        _offsetSources = BranchDerived.OffsetSources(_config);
 
         Put("_count", row => (row + 1).ToString(CultureInfo.InvariantCulture));
         Put("_first", row => row == 0 ? "true" : "false");
@@ -717,27 +712,15 @@ public sealed class StreamEngine
             {
                 string formulaSource = Formula.ExpressionOf(spec.Gen.Attrs);
                 int? formulaDecimals = Formula.DecimalsOf(spec.Gen.Attrs);
-                // `parent=` as a question about the row, asked of the lazy registry as the
-                // reference does — not a quota of a finite parent, which a bare parent="Name"
-                // does not have.
-                string parentRef = spec.Parent?.Trim() ?? "";
-                int parentDot = parentRef.IndexOf('.');
-                string parentName = parentDot < 0 ? parentRef : parentRef[..parentDot];
-                string? parentWanted = parentDot < 0 ? null : parentRef[(parentDot + 1)..];
+                // `parent=` as a question about the row — see ParentFilter.
+                Func<int, bool>? keep = ParentFilter(spec);
                 Put(
                     spec.Name,
                     row =>
                     {
-                        if (parentRef.Length > 0)
+                        if (keep is not null && !keep(row))
                         {
-                            string? parentValue = ValueAt(parentName, row);
-                            bool kept = parentWanted is null
-                                ? parentValue is not null
-                                : parentWanted == parentValue;
-                            if (!kept)
-                            {
-                                return null;
-                            }
+                            return null;
                         }
 
                         return Formula.ValueAtRow(
@@ -764,15 +747,13 @@ public sealed class StreamEngine
                     + "engine)");
             }
 
-            // A date measured from another date reads a SIBLING column as the row is built, and
-            // the streaming path has no way to do that yet — the same reason a dynamic template
-            // defers. Refused by name, and the router hands the config to the in-memory engine.
+            // A date measured from another one streams for the same reason a formula does: row i
+            // is measured from row i of its source and nothing else, with the draw keyed by the
+            // row. See LazyDateOffset.
             if (spec.Gen is not null && DateOffset.IsOffset(spec.Gen.Type, spec.Gen.Attrs))
             {
-                throw new UnsupportedHere(
-                    $"a date measured from another column (\"{spec.Name}\") reads that column as "
-                    + "the row is built, and the streaming path has no way to do that yet; the "
-                    + "in-memory engine handles it (run without a forced streaming engine)");
+                BuildDateOffset(spec);
+                continue;
             }
 
             if (spec.Gen is not null && spec.Gen.Type == "pool")
@@ -845,7 +826,15 @@ public sealed class StreamEngine
                 continue;
             }
 
-            Register(spec.Name, BuildGen(spec.Name, spec.Gen!, DomainOf(spec)));
+            Domain domain = DomainOf(spec);
+            if (IsDynamicTemplate(spec.Gen!))
+            {
+                BuildDynamicTemplate(spec, domain);
+                continue;
+            }
+
+            Register(spec.Name, BuildGen(spec.Name, spec.Gen!, domain));
+            LazyInstants(spec, domain);
             if (Repeat.Parse(spec.Gen!.Attrs) is { } repeat)
             {
                 // The list functions read a repeating column's elements rather than its text. An
@@ -1253,6 +1242,8 @@ public sealed class StreamEngine
             throw Unsupported("advanced_regex weighted choice \"(?%{…})\"", streamId);
         }
 
+        // A whole column of these streams (see BuildDynamicTemplate). A field of a compound, a
+        // case part or a branch is built with the rest of its record, on the in-memory path.
         if (type == "template" && attrs.GetValueOrDefault("value", "").Contains("${{"))
         {
             throw new UnsupportedHere(
@@ -1260,15 +1251,11 @@ public sealed class StreamEngine
                 + "the in-memory engine resolves it per row");
         }
 
-        // A date offset inside a `<case>` or an `if=` branch — the same refusal the whole-column
-        // form meets in BuildColumns(), for the same reason: the source's instant is not something
-        // the lazy path keeps.
+        // A date offset inside a `<case>` or an `if=` branch reads only its own row, like the
+        // whole-column form: see BranchDateOffset.
         if (DateOffset.IsOffset(type, attrs))
         {
-            throw new UnsupportedHere(
-                $"a date measured from another column (\"{streamId.Split('#')[0]}\") reads that "
-                + "column as the row is built, and the streaming path has no way to do that yet; "
-                + "the in-memory engine handles it (run without a forced streaming engine)");
+            return new Built(BranchDateOffset(streamId, attrs, domain));
         }
 
         // A formula in a branch reads only its own row: the same lazy column a whole-column
@@ -1783,7 +1770,28 @@ public sealed class StreamEngine
     private IReadOnlyList<string> GenValues(
         Gen gen, Sfc32 prng, bool[]? flagsOut, int row = 0, string? streamId = null)
     {
-        var ctx = new MemoryEngine.Ctx(
+        MemoryEngine.Ctx ctx = OneRowCtx(row, streamId);
+
+        Repeat.Spec? repeat = Repeat.Parse(gen.Attrs);
+        if (repeat is null)
+        {
+            return MemoryEngine.Finish(
+                MemoryEngine.Generate(gen, 1, prng, ctx, null, _ => row), gen.Attrs, prng,
+                flagsOut ?? new bool[1], null,
+                // One value, on THIS row — what `missing_when=` needs to read a sibling.
+                ctx, _ => row);
+        }
+
+        return Repeat.Build(
+            repeat.Value, 1, prng,
+            slots => MemoryEngine.Finish(
+                MemoryEngine.Generate(gen, slots, prng, ctx, null, _ => row),
+                gen.Attrs, prng, new bool[slots], null, ctx, _ => row));
+    }
+
+    /// <summary>The context of a one-row build: row <paramref name="row"/> of the column <paramref name="streamId"/>.</summary>
+    private MemoryEngine.Ctx OneRowCtx(int row, string? streamId) =>
+        new MemoryEngine.Ctx(
             _config, _packs, _nowMillis, _baseDir,
             new Dictionary<string, MemoryEngine.RowLinkPlan>(StringComparer.Ordinal),
             null,
@@ -1803,23 +1811,6 @@ public sealed class StreamEngine
             // One row of the run, which is what lets a pack body's seed carry the row.
             true,
             Http: _http);
-
-        Repeat.Spec? repeat = Repeat.Parse(gen.Attrs);
-        if (repeat is null)
-        {
-            return MemoryEngine.Finish(
-                MemoryEngine.Generate(gen, 1, prng, ctx, null, _ => row), gen.Attrs, prng,
-                flagsOut ?? new bool[1], null,
-                // One value, on THIS row — what `missing_when=` needs to read a sibling.
-                ctx, _ => row);
-        }
-
-        return Repeat.Build(
-            repeat.Value, 1, prng,
-            slots => MemoryEngine.Finish(
-                MemoryEngine.Generate(gen, slots, prng, ctx, null, _ => row),
-                gen.Attrs, prng, new bool[slots], null, ctx, _ => row));
-    }
 
     /// <summary>A <c>&lt;gen type="template"&gt;</c> pointing at a pack that carries its own shares.</summary>
     /// <summary>The value list of a PLAIN pack or a PLAIN file — no weights, no rows, no quantile.</summary>

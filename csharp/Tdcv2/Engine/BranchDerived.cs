@@ -96,11 +96,23 @@ internal static class BranchDerived
 
             // Its own `local=` first, as the whole-column offset reads it.
             string? printIn = gen.Attrs.GetValueOrDefault("local") ?? ctx.Locale;
-            long?[]? kept = ctx.Instants is not null && ctx.Instants.TryGetValue(of, out long?[]? found)
-                ? found
-                : null;
-            string column = stream is null ? string.Empty : stream.Id.Split('#')[0];
-            for (int i = 0; i < count; i++)
+            Func<int, long?>? kept = DateOffset.ReaderOf(
+                ctx.Instants is not null && ctx.Instants.TryGetValue(of, out long?[]? found)
+                    ? found
+                    : null);
+            // A one-row build carries the column's stream under its own name (see StreamEngine).
+            string column = (stream?.Id ?? ctx.ColumnStreamId ?? string.Empty).Split('#')[0];
+            // In the order of the file, not of the layout that dealt the rows to this branch: each
+            // row's draw is keyed by the row, so the order changes no value — only which failing
+            // row a refusal names first, and the streaming engines meet the rows in file order.
+            int[] positions = new int[count];
+            for (int p = 0; p < count; p++)
+            {
+                positions[p] = p;
+            }
+
+            Array.Sort(positions, (a, b) => RowOf(a).CompareTo(RowOf(b)));
+            foreach (int i in positions)
             {
                 int row = RowOf(i);
                 if (!Kept(row))

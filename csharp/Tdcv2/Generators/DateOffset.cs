@@ -35,8 +35,9 @@ public static class DateOffset
     /// <summary>The offset column, and its own instants when a third column measures from it.</summary>
     /// <remarks>
     /// One draw per row, and only when the offset is a RANGE: <c>plus="7d"</c> is a fixed distance
-    /// and consumes no randomness at all, so a config that pins the interval leaves every other
-    /// column exactly where it was.
+    /// and consumes no randomness at all. A ranged one draws from the column's own stream keyed by
+    /// the row (see <see cref="OffsetSteps"/>), so no other column moves it and the streaming
+    /// engines build the same row the same way.
     /// <para>
     /// A row whose source is empty — outside a parent filter, or a source that was itself filtered
     /// — stays empty. There is no date to measure from, and inventing one would put a value in a
@@ -54,7 +55,7 @@ public static class DateOffset
         IReadOnlyList<string> source,
         long?[]? instants,
         int count,
-        Sfc32 prng,
+        string seed,
         string? locale,
         bool keepInstants,
         IReadOnlyDictionary<string, string[]> columns,
@@ -96,7 +97,7 @@ public static class DateOffset
                 continue;
             }
 
-            PlainDateTime? start = StartOfRow(name, attrs, instants, i, text);
+            PlainDateTime? start = StartOfRow(name, attrs, ReaderOf(instants), i, text);
             if (start is not { } from)
             {
                 continue;
@@ -115,7 +116,7 @@ public static class DateOffset
             }
             else if (parsed.Offset is { } offset)
             {
-                landed = DateStep.ApplyOffset(from, offset, DrawSteps(offset, prng));
+                landed = DateStep.ApplyOffset(from, offset, OffsetSteps(offset, seed, name, i));
             }
             else
             {
@@ -222,14 +223,13 @@ public static class DateOffset
     internal static PlainDateTime? StartOfRow(
         string name,
         IReadOnlyDictionary<string, string> attrs,
-        long?[]? instants,
+        Func<int, long?>? instantAt,
         int i,
         string text)
     {
-        if (instants is not null)
+        if (instantAt is not null)
         {
-            long? kept = i < instants.Length ? instants[i] : null;
-            return kept is { } millis ? Calendar.FromEpochMillis(millis) : null;
+            return instantAt(i) is { } millis ? Calendar.FromEpochMillis(millis) : null;
         }
 
         try
@@ -247,6 +247,21 @@ public static class DateOffset
         }
     }
 
+    /// <summary>Row <c>i</c>'s instant out of a column's kept array — the first reading <see cref="StartOfRow"/> tries.</summary>
+    internal static Func<int, long?>? ReaderOf(long?[]? instants) =>
+        instants is null ? null : i => i >= 0 && i < instants.Length ? instants[i] : null;
+
+    /// <summary>How many steps row <c>i</c> of the offset column <c>column</c> moves under a ranged <c>plus=</c>.</summary>
+    /// <remarks>
+    /// The draw comes from the column's own stream keyed by the row — the scheme every other drawn
+    /// column uses. It used to come from the one stream the in-memory engine threads through the
+    /// whole config, in declaration order, which had two costs: another ranged offset added ABOVE
+    /// moved every value here, and row 5,000,000 could not be computed without the 4,999,999
+    /// before it, so a config holding a date offset could not stream at all.
+    /// </remarks>
+    internal static long OffsetSteps(DateStep.OffsetSpec offset, string seed, string column, int i) =>
+        DrawSteps(offset, Seekable.Generator(seed, column, i));
+
     /// <summary>How many steps this row moves.</summary>
     /// <remarks>
     /// A fixed offset takes no draw, which is what lets <c>plus="7d"</c> be added to a config
@@ -262,6 +277,132 @@ public static class DateOffset
         long span = offset.Hi - offset.Lo + 1;
         return offset.Lo + Math.Min(span - 1, (long)(prng.Next() * span));
     }
+}
+
+/// <summary>
+/// The offset column for the streaming engines: row <c>i</c> is measured from row <c>i</c> of its
+/// source and nothing else, with the same keyed draw the in-memory engine makes — so the bytes are
+/// the in-memory engine's, row by row.
+/// </summary>
+/// <remarks>
+/// The landed date is kept for the last row asked, so the text and the instant a later offset
+/// reads cost one measurement between them. One record, swapped whole, so a reader on another
+/// thread sees a row's number beside that row's date or misses.
+/// </remarks>
+internal sealed class LazyDateOffset
+{
+    private readonly string _name;
+    private readonly string _of;
+    private readonly string _seed;
+    private readonly string _format;
+    private readonly string? _printIn;
+    private readonly DateStep.OffsetResult _parsed;
+    private readonly DateStep.ColumnOffset? _byColumn;
+    private readonly IReadOnlyDictionary<string, string> _attrs;
+    private readonly Func<string, int, string?> _valueAt;
+    private readonly Func<string, bool> _has;
+    private readonly Func<string, Func<int, long?>?> _instantsOf;
+    private readonly Func<int, bool>? _keep;
+    private Landed? _last;
+
+    /// <param name="has">Whether a column of that name exists — read when a row is asked for.</param>
+    /// <param name="valueAt">A sibling column's text on a row.</param>
+    /// <param name="instantsOf">A sibling column's instants, when it keeps them.</param>
+    /// <param name="keep">Which rows <c>parent=</c> keeps, or null for every row.</param>
+    public LazyDateOffset(
+        string name,
+        IReadOnlyDictionary<string, string> attrs,
+        string seed,
+        string? locale,
+        Func<string, bool> has,
+        Func<string, int, string?> valueAt,
+        Func<string, Func<int, long?>?> instantsOf,
+        Func<int, bool>? keep)
+    {
+        _name = name;
+        _attrs = attrs;
+        _of = DateOffset.SourceOf(attrs);
+        _seed = seed;
+        _parsed = DateStep.ParseOffset(attrs.GetValueOrDefault("plus"));
+        _byColumn = _parsed.Ok ? null : DateStep.ParseColumnOffset(attrs.GetValueOrDefault("plus"));
+        string format = (attrs.GetValueOrDefault("format") ?? string.Empty).Trim();
+        _format = format.Length == 0 ? "L" : format;
+        _printIn = attrs.GetValueOrDefault("local") ?? locale;
+        _has = has;
+        _valueAt = valueAt;
+        _instantsOf = instantsOf;
+        _keep = keep;
+    }
+
+    /// <summary>Row <c>i</c>'s text, or null when the row has no date.</summary>
+    public string? Resolve(int i) =>
+        LandedAt(i) is { } landed ? DateFormatter.Format(landed, _format, _printIn) : null;
+
+    /// <summary>Row <c>i</c>'s instant — what a third column measuring from this one reads.</summary>
+    public long? InstantAt(int i) =>
+        LandedAt(i) is { } landed ? Calendar.ToEpochMillis(landed) : null;
+
+    private PlainDateTime? LandedAt(int i)
+    {
+        Landed? seen = System.Threading.Volatile.Read(ref _last);
+        if (seen is not null && seen.Row == i)
+        {
+            return seen.Date;
+        }
+
+        PlainDateTime? landed = Measure(i);
+        System.Threading.Volatile.Write(ref _last, new Landed(i, landed));
+        return landed;
+    }
+
+    private PlainDateTime? Measure(int i)
+    {
+        if (!_has(_of) || (_keep is not null && !_keep(i)))
+        {
+            return null;
+        }
+
+        string? from = _valueAt(_of, i);
+        if (string.IsNullOrWhiteSpace(from))
+        {
+            return null;
+        }
+
+        if (DateOffset.StartOfRow(_name, _attrs, _instantsOf(_of), i, from) is not { } start)
+        {
+            return null;
+        }
+
+        PlainDateTime landed;
+        if (_byColumn is not null)
+        {
+            if (!_has(_byColumn.Column)
+                || DateOffset.StepsFromColumn(_name, _byColumn, _valueAt(_byColumn.Column, i), i)
+                    is not { } steps)
+            {
+                return null;
+            }
+
+            landed = DateStep.AddStep(start, _byColumn.Unit, steps);
+        }
+        else if (_parsed.Offset is { } offset)
+        {
+            landed = DateStep.ApplyOffset(start, offset, DateOffset.OffsetSteps(offset, _seed, _name, i));
+        }
+        else
+        {
+            return null;
+        }
+
+        if (!Calendar.InPrintableYears(landed))
+        {
+            throw DateOffset.OutsideTheCalendar(_name, i);
+        }
+
+        return landed;
+    }
+
+    private sealed record Landed(int Row, PlainDateTime? Date);
 }
 
 /// <summary>A source column an offset cannot read.</summary>

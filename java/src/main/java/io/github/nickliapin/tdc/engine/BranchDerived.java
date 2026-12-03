@@ -97,7 +97,17 @@ final class BranchDerived {
       Long[] kept =
           stream == null || stream.instants() == null ? null : stream.instants().get(source);
       String column = stream == null ? "" : stream.id().split("#", -1)[0];
+      // In the order of the file, not of the layout that dealt the rows to this branch: each
+      // row's draw is keyed by the row, so the order changes no value — only which failing row a
+      // refusal names first, and the streaming engine meets the rows in file order.
+      Integer[] positions = new Integer[count];
       for (int i = 0; i < count; i++) {
+        positions[i] = i;
+      }
+      java.util.Arrays.sort(
+          positions,
+          java.util.Comparator.comparingInt(i -> stream == null ? i : stream.rowAt(i)));
+      for (int i : positions) {
         int row = stream == null ? i : stream.rowAt(i);
         if (stream != null && !stream.keeps(row)) {
           continue;

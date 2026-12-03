@@ -3,7 +3,6 @@ package io.github.nickliapin.tdc.engine;
 import io.github.nickliapin.tdc.generators.AdvancedRegexGen;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
-import io.github.nickliapin.tdc.sequence.RowPool;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -130,10 +129,10 @@ public final class EngineRouter {
     // No mode at all means disk: a config says how big its run is, not how to hold it, and the
     // engine that can stream is the right default for a generator whose whole point is volume.
 
-    // A template address that names a field resolves per row against the other columns; only
-    // the in-memory engine has them all.
-    String dynamic =
-        genOwner(config, gen -> "template".equals(gen.type()) && isDynamic(gen.attr("value", "")));
+    // A compound FIELD whose template address names a field. A whole column of that shape
+    // streams — each row resolves its own address and draws keyed by the row — but a field of a
+    // compound is built with its record, on the in-memory engine's path.
+    String dynamic = dynamicTemplateOwner(config);
     if (dynamic != null) {
       return new Choice(1, "\"" + dynamic + "\" picks its pack per row");
     }
@@ -185,9 +184,9 @@ public final class EngineRouter {
     if (switchShare != null) {
       return new Choice(1, "a share inside \"" + switchShare + "\" needs the whole column");
     }
-    // A column derived from other rows — a running total, a statistic, a date offset — is
-    // refused by name by the streaming builder. Deciding it here keeps that refusal from reaching
-    // a parallel worker, which has nothing to fall back to.
+    // A column derived from other rows — a running total, a statistic — is refused by name by
+    // the streaming builder. Deciding it here keeps that refusal from reaching a parallel worker,
+    // which has nothing to fall back to. A date offset reads only its own row, and streams.
     String running = genOwner(config, gen -> "running".equals(gen.type()));
     if (running != null) {
       return new Choice(1, "\"" + running + "\" adds up the rows before it");
@@ -196,26 +195,8 @@ public final class EngineRouter {
     if (stat != null) {
       return new Choice(1, "\"" + stat + "\" is computed over every row");
     }
-    String offset =
-        genOwner(
-            config,
-            gen -> "date".equals(gen.type()) && trimToNull(gen.attrs().get("of")) != null);
-    if (offset != null) {
-      return new Choice(1, "\"" + offset + "\" is a date offset from another column");
-    }
-    // The same measurement made by a member of a per-row pool from a column of its row: the
-    // streaming builder keeps no instant to measure from, and refuses it by name.
-    for (Config.SequenceSpec spec : config.sequences()) {
-      String reader =
-          spec.rowPool() == null
-              ? null
-              : RowPool.dateReader(spec.rowPool());
-      if (reader != null) {
-        return new Choice(1, "\"" + reader + "\" measures a date from its row");
-      }
-    }
     // parent="Name" with no value narrows a column to the rows where the parent produced
-    // anything, which needs the parent's whole column. Same reason as the three above.
+    // anything, which needs the parent's whole column. Same reason as the two above.
     for (Config.SequenceSpec spec : config.sequences()) {
       String parent = trimmed(spec.parent());
       if (parent.isEmpty()) {
@@ -428,6 +409,19 @@ public final class EngineRouter {
   /** {@code common.vehicle.model.${{Brand}}} — an address that is not known until the row is. */
   private static boolean isDynamic(String value) {
     return value.contains("${{");
+  }
+
+  /** The first compound whose field is a template that interpolates a field, or null. */
+  private static String dynamicTemplateOwner(Config config) {
+    for (Config.SequenceSpec spec : config.sequences()) {
+      for (Config.Field field : fieldsOf(spec)) {
+        Config.Gen gen = field.gen();
+        if (gen != null && "template".equals(gen.type()) && isDynamic(gen.attr("value", ""))) {
+          return spec.name();
+        }
+      }
+    }
+    return null;
   }
 
   /** Every {@code <gen>} in the config, simple or a compound's field. */

@@ -1134,13 +1134,13 @@ public static class MemoryEngine
                         offsetSource,
                         instants.GetValueOrDefault(of),
                         count,
-                        prng,
+                        config.Seed,
                         ctx.Locale,
                         wantsInstant.Contains(spec.Name),
                         columns,
                         mask);
-                    // `parent=` blanks the rows its parent did not pick — AFTER the build, so a
-                    // ranged offset still draws on every row and the picked rows keep their dates.
+                    // `parent=` blanks the rows its parent did not pick — AFTER the build. Each
+                    // row's draw is keyed by the row, so a blanked row moves nothing either way.
                     for (int row = 0; row < count && row < mask.Length; row++)
                     {
                         if (mask[row])
@@ -1290,8 +1290,8 @@ public static class MemoryEngine
                     else if (ReferenceEquals(item, uniqPart))
                     {
                         drawn = UniqSimple.Build(
-                            spec.Name, item.Gen!, applicable, prng, ctx.Packs,
-                            ctx.Config.Locale, ctx.BaseDir, ctx.RegexMax);
+                            spec.Name, item.Gen!, applicable, OwnStream(config.Seed, spec.Name),
+                            ctx.Packs, ctx.Config.Locale, ctx.BaseDir, ctx.RegexMax);
                     }
                     else
                     {
@@ -1369,7 +1369,7 @@ public static class MemoryEngine
             if (spec.Gen!.Type == "template" && (spec.Gen.Attr("value") ?? "").Contains("${{"))
             {
                 columns[spec.Name] =
-                    Spread(rows, DynamicTemplate(spec.Gen, mask, columns, prng, ctx), count);
+                    Spread(rows, DynamicTemplate(spec.Gen, spec.Name, mask, columns, ctx), count);
                 continue;
             }
 
@@ -1383,8 +1383,8 @@ public static class MemoryEngine
                     applicable == 0
                         ? Array.Empty<string>()
                         : UniqSimple.Build(
-                            spec.Name, spec.Gen, applicable, prng, ctx.Packs,
-                            ctx.Config.Locale, ctx.BaseDir, ctx.RegexMax);
+                            spec.Name, spec.Gen, applicable, OwnStream(config.Seed, spec.Name),
+                            ctx.Packs, ctx.Config.Locale, ctx.BaseDir, ctx.RegexMax);
                 columns[spec.Name] = Spread(rows, unique, count);
                 continue;
             }
@@ -1771,7 +1771,7 @@ public static class MemoryEngine
                 string? rowKey = gen.Attrs.GetValueOrDefault("row")?.Trim();
                 if (!string.IsNullOrEmpty(rowKey))
                 {
-                    return LinkedFileValues(rowKey, gen.Attrs, count, prng, ctx);
+                    return LinkedFileValues(rowKey, gen.Attrs, count, ctx);
                 }
 
                 FileGen.Weighted? weighted =
@@ -1898,8 +1898,19 @@ public static class MemoryEngine
     internal static bool ComposesOwnValue(IReadOnlyList<Item> items) =>
         items.Any(item => item.ConstantName is null && (item.Gen is not null || item.Text is not null));
 
+    /// <summary>
+    /// The stream a WHOLE-COLUMN draw takes — <c>uniq="true"</c> without replacement: its own,
+    /// named after the column.
+    /// </summary>
+    /// <remarks>
+    /// It used to be the stream this engine threads through the whole config, so a ranged date
+    /// offset declared above moved every value of it. Inside a pool the seed is the pool's.
+    /// </remarks>
+    private static Sfc32 OwnStream(string seed, string column) =>
+        Prng.Prng.Create(seed + "|" + column + "|uniq");
+
     private static IReadOnlyList<string> LinkedFileValues(
-        string rowKey, IReadOnlyDictionary<string, string> attrs, int count, Sfc32 prng, Ctx ctx)
+        string rowKey, IReadOnlyDictionary<string, string> attrs, int count, Ctx ctx)
     {
         FileGen.RowSource source = FileGen.LoadRows(attrs, ctx.BaseDir, ctx.Packs.DataRoots);
 
@@ -1907,21 +1918,28 @@ public static class MemoryEngine
         {
             var indexes = new List<int>(count);
             FileGen.Weighted? weighted = FileGen.WeightedRows(attrs, source);
+            // Neither draws from the stream the rest of the config shares. A plain link takes each
+            // card's row from the link's own stream keyed by the card — the very draw the streaming
+            // engines make, so all three agree. A weighted one needs the whole column for its
+            // quota and takes a stream of its own, so the columns around it no longer move it.
+            string seed = ctx.Config.Seed;
+            string linkStream = "filerowlink|" + rowKey;
             if (weighted is not null)
             {
                 // With weight=, the shared rows follow the file's counts exactly; every linked
                 // field then reads those same rows.
-                foreach (string index in
-                         Hamilton.Distribute(count, weighted.Values, weighted.Percents, prng))
+                foreach (string index in Hamilton.Distribute(
+                             count, weighted.Values, weighted.Percents,
+                             Prng.Prng.Create(seed + "|" + linkStream + "|weight")))
                 {
                     indexes.Add(int.Parse(index, CultureInfo.InvariantCulture));
                 }
             }
             else
             {
-                for (int i = 0; i < count; i++)
+                for (int card = 0; card < count; card++)
                 {
-                    indexes.Add(Rand.NextInt(prng, 0, source.Rows.Count));
+                    indexes.Add(Seekable.NextInt(seed, linkStream, card, source.Rows.Count));
                 }
             }
 
@@ -2011,17 +2029,15 @@ public static class MemoryEngine
     /// parent selected, so a filtered-out row draws nothing rather than drawing from whatever
     /// address an empty interpolation happens to produce.
     /// </para>
+    /// <para>
+    /// Each row draws from its own stream keyed by the row, like every other drawn column: a row's
+    /// name does not depend on how many draws the columns above it made, and the streaming engines
+    /// build row <c>i</c> alone, the same way — see <see cref="DynamicTemplateAt"/>.
+    /// </para>
     /// </remarks>
     private static List<string> DynamicTemplate(
-        Gen gen, bool[] mask, IReadOnlyDictionary<string, string[]> columns, Sfc32 prng, Ctx ctx)
+        Gen gen, string column, bool[] mask, IReadOnlyDictionary<string, string[]> columns, Ctx ctx)
     {
-        string template = gen.Attr("value") ?? "";
-        string? locale = gen.Attrs.GetValueOrDefault("local");
-        if (string.IsNullOrWhiteSpace(locale))
-        {
-            locale = ctx.Locale;
-        }
-
         var result = new List<string>();
         for (int row = 0; row < mask.Length; row++)
         {
@@ -2030,26 +2046,46 @@ public static class MemoryEngine
                 continue;
             }
 
-            string address = Interpolate.Apply(
-                template, ctx.Config.Inject, new RowLookup(columns, row));
-            DataPacks.Entry? weighted = DynamicWeightedEntry(address, locale ?? "", ctx);
-            if (weighted is not null)
-            {
-                result.Add(WeightedPick(prng, weighted.Values, weighted.Percents!));
-                continue;
-            }
-
-            var attrs = new Dictionary<string, string>(gen.Attrs, StringComparer.Ordinal)
-            {
-                ["value"] = address,
-                ["local"] = locale ?? "",
-            };
-            IReadOnlyList<string> built = Template(
-                new Gen("template", attrs), 1, prng, ctx with { Config = ctx.Config });
-            result.Add(built.Count == 0 ? "" : built[0]);
+            result.Add(DynamicTemplateAt(gen, column, row, new RowLookup(columns, row), ctx));
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Row <paramref name="row"/> of a template whose address names another column: the address
+    /// interpolated from the row, and ONE value drawn from <c>seed|column|row</c>.
+    /// </summary>
+    /// <remarks>
+    /// Shared by both engines, so the streaming engine's row is the in-memory engine's byte for
+    /// byte. <paramref name="lookup"/> is how the row's columns are read: the finished columns
+    /// here, the lazy registry there.
+    /// </remarks>
+    internal static string DynamicTemplateAt(
+        Gen gen, string column, int row, Interpolate.ILookup lookup, Ctx ctx)
+    {
+        string template = gen.Attr("value") ?? "";
+        string? locale = gen.Attrs.GetValueOrDefault("local");
+        if (string.IsNullOrWhiteSpace(locale))
+        {
+            locale = ctx.Locale;
+        }
+
+        Sfc32 prng = Seekable.Generator(ctx.Config.Seed, column, row);
+        string address = Interpolate.Apply(template, ctx.Config.Inject, lookup);
+        DataPacks.Entry? weighted = DynamicWeightedEntry(address, locale ?? "", ctx);
+        if (weighted is not null)
+        {
+            return WeightedPick(prng, weighted.Values, weighted.Percents!);
+        }
+
+        var attrs = new Dictionary<string, string>(gen.Attrs, StringComparer.Ordinal)
+        {
+            ["value"] = address,
+            ["local"] = locale ?? "",
+        };
+        IReadOnlyList<string> built = Template(new Gen("template", attrs), 1, prng, ctx);
+        return built.Count == 0 ? "" : built[0];
     }
 
     /// <summary>
