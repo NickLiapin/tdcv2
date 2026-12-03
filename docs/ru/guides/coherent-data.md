@@ -51,11 +51,11 @@ value="common.vehicle.model.${{Brand}}"
 `./run showroom.tdc`
 
 ```
-Honda CR-V
-Toyota Corolla
-Ford Maverick
-Chevrolet Bolt EV
-Nissan Kicks
+Honda Ridgeline
+Toyota Tundra
+Ford Explorer
+Chevrolet Suburban
+Nissan Maxima
 ```
 
 Каждая модель принадлежит своему бренду. Причём `common.vehicle.brand` — **взвешенный**

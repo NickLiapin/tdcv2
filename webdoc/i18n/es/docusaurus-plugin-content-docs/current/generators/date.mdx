@@ -672,11 +672,11 @@ funcionan hoy.
 Un `type="date"` normal sin `of` lee cada uno de ellos con normalidad; es el
 desplazamiento el que no puede.
 
-Un desplazamiento lee una columna hermana mientras se construye la fila, algo que
-la vía de streaming aún no sabe hacer, así que una configuración que lo use se
-construye [en memoria](../guides/large-outputs.mdx). TDC la encamina allí por su
-cuenta; solo se nota si se fuerza el motor de flujo con `--engine 2`, que lo rechaza por
-nombre en vez de aproximarlo.
+Un desplazamiento lee solo su propia fila: la fecha desde la que mide y, con
+`plus="Length m"`, la distancia. Un `plus=` con rango sortea cada fila desde un flujo ligado a
+esa fila. Así que un desplazamiento va [en flujo](../guides/large-outputs.mdx) como cualquier
+otra columna: una configuración llena de desplazamientos corre con memoria acotada, `--jobs` la
+reparte, y todos los motores imprimen los mismos bytes.
 
 ## Formato de la salida
 

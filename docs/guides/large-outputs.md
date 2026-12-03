@@ -69,17 +69,20 @@ TDC guarantee).
 ## Which engine runs your config
 
 `mode="disk"` asks for bounded memory. It does not always get it. TDC reads the config
-first, and six shapes route the run to the **small in-memory engine**, whose memory grows
+first, and five shapes route the run to the **small in-memory engine**, whose memory grows
 with the row count. They are checked in this order.
 
 | Shape                                                                                                                                                                | Why it cannot stream                                                                                                                           |
 | :------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- |
-| A [`template`](../generators/template.md#top) `value` that interpolates a field — `common.vehicle.model.${{Brand}}`                                                     | The address is not known until the sibling column has a value, so it has to be resolved per row against the other sequences.                   |
 | [`weight=`](../generators/file.md#top) and [`row=`](../generators/file.md#top) on the same `file` generator                                                                | Weighting a linked row draw to an exact quota needs the file's totals up front. **`weight=` on its own streams** — it is the pair that cannot.                                                                |
 | `uniq="true"` on a single drawn column, alone or beside literal text                                                                                                 | The draw is **without replacement**, so the pool and the set already taken both span the whole column.                                         |
 | A `percent=` inside a [`<switch>`](../constructs/switch.md#a-share-inside-a-branch) branch keyed on several values — `is="US\|CA\|MX"` — or inside `<default>`      | The share is a quota over the branch's own rows, and those rows are a union of subsets, or what every other branch left behind. Neither can be numbered one row at a time. |
-| A column **derived from another column** — a [running total](../generators/running.md#top), a [statistic](../generators/stat.md#top), a [date measured from another column](../generators/date.md#top), a formula | Each reads a column that has to exist first, which the streaming builder refuses by name. |
+| A [running total](../generators/running.md#top) or a [statistic](../generators/stat.md#top) | A running total adds up the rows before its own, and a statistic is computed over every row of the run. |
 | A bare [`parent="Name"`](../guides/hierarchical-dependencies.md#top) with no value                                                                                       | It narrows a column to the rows where the parent produced anything, and that is not knowable without the parent's whole column. |
+
+A formula, a date measured from another column, and a template whose address reads another
+column are not on the list. Each reads only its own row, and its draw, if it has one, is
+keyed by the row, so each streams like any other column.
 
 One more shape reaches the same engine without being on this list: a pack body carrying
 its own `<valid>`. Rejecting a drawn row and drawing again is a decision about the whole
@@ -146,7 +149,7 @@ tdcv2: stream mode: uniq (a whole-column rearrangement) ("K") is not supported y
 You normally never see a message like that. The router picks the engine itself, and a
 refusal only surfaces when a config _names_ a streaming engine and so has asked to be told.
 
-A downgrade is not a bug. Each of the six shapes is a promise about a whole column, and an
+A downgrade is not a bug. Each of the five shapes is a promise about a whole column, and an
 engine that answered it from one row would emit data that looks right and is not. What it
 costs is memory: on the in-memory engine the whole column is held, so a run using one of
 these shapes is bounded by RAM rather than by disk. [`preflight()`](#preflight--a-memory-risk-estimate)
@@ -757,7 +760,7 @@ takes two sequence slots: `Person.FirstName` and `Person.LastName`.
 
 - For a file of any size, just use `writeFile()` or the CLI — it's disk by default, and
   memory doesn't grow with rows.
-- Before a very large run, check the config against [the six shapes that route it back
+- Before a very large run, check the config against [the five shapes that route it back
   into memory](#which-engine-runs-your-config). Simple `uniq="true"` is the one to watch.
 - To speed up a big run, add [`--jobs N`](../reference/cli.md#top) (on the fast engine).
 - `toString()` suits tests and small results, but collects all text into one

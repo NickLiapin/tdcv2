@@ -39,18 +39,18 @@ own number of members, and the row owns the result.
 
 <Terminal title="./run orders.tdc">
 {`INSERT INTO orders VALUES (1, 714);
-INSERT INTO order_lines VALUES (1, 1, 'SKU-2974', 3, 219);
-INSERT INTO order_lines VALUES (2, 1, 'SKU-7664', 5, 495);
+INSERT INTO order_lines VALUES (1, 1, 'SKU-3945', 3, 219);
+INSERT INTO order_lines VALUES (2, 1, 'SKU-3751', 5, 495);
 INSERT INTO orders VALUES (2, 146);
-INSERT INTO order_lines VALUES (4, 2, 'SKU-2974', 2, 146);
+INSERT INTO order_lines VALUES (4, 2, 'SKU-3945', 2, 146);
 INSERT INTO orders VALUES (3, 249);
-INSERT INTO order_lines VALUES (7, 3, 'SKU-7664', 1, 99);
-INSERT INTO order_lines VALUES (8, 3, 'SKU-4253', 1, 77);
-INSERT INTO order_lines VALUES (9, 3, 'SKU-2974', 1, 73);
+INSERT INTO order_lines VALUES (7, 3, 'SKU-3751', 1, 99);
+INSERT INTO order_lines VALUES (8, 3, 'SKU-7400', 1, 77);
+INSERT INTO order_lines VALUES (9, 3, 'SKU-3945', 1, 73);
 INSERT INTO orders VALUES (4, 500);
-INSERT INTO order_lines VALUES (10, 4, 'SKU-2974', 5, 365);
-INSERT INTO order_lines VALUES (11, 4, 'SKU-7664', 1, 99);
-INSERT INTO order_lines VALUES (12, 4, 'SKU-0752', 2, 36);`}
+INSERT INTO order_lines VALUES (10, 4, 'SKU-3945', 5, 365);
+INSERT INTO order_lines VALUES (11, 4, 'SKU-3751', 1, 99);
+INSERT INTO order_lines VALUES (12, 4, 'SKU-9432', 2, 36);`}
 </Terminal>
 
 Every order has as many lines as its `Size` says. Each line takes a product from the
@@ -100,7 +100,7 @@ three days after its own patient's admission:
 <Terminal title="./run visits.tdc">
 {`20.01.2026 -> 2026-01-22
 27.03.2026 -> 2026-03-29
-20.02.2026 -> 2026-02-23`}
+20.02.2026 -> 2026-02-21`}
 </Terminal>
 
 A name inside the pool is either one of its fields or a column of the row, never both. A field
@@ -153,6 +153,5 @@ themselves: `[5,7]`, and `[]` for a row with none.
   take (`TDC319`). Read its fields, its `_length`, or print it with `each`.
 - Each row's pool comes from a seed of its own, the run's seed with the pool's name and the
   row number. Adding a per-row pool moves no other column. A row can be built without the rows
-  before it, so the streaming engine and `--jobs` produce the same bytes. The one exception
-  goes to the in-memory engine: a member that measures a date from a column of its row.
+  before it, so the streaming engine and `--jobs` produce the same bytes.
 - A per-row pool lives for one row. What one row writes, the next does not see.

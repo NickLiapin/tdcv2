@@ -51,14 +51,14 @@
 `./run clinics.tdc`
 
 ```
-Dr. Johnson @ North (tel 825)
-Dr. Johnson @ North (tel 825)
-Dr. Williams @ East (tel 997)
+Dr. Johnson @ East (tel 825)
+Dr. Johnson @ East (tel 825)
+Dr. Williams @ North (tel 997)
 Dr. Brown @ South (tel 415)
 Dr. Brown @ South (tel 415)
-Dr. Williams @ East (tel 997)
-Dr. Smith @ East (tel 997)
-Dr. Williams @ East (tel 997)
+Dr. Williams @ North (tel 997)
+Dr. Smith @ North (tel 997)
+Dr. Williams @ North (tel 997)
 ```
 
 > [!NOTE]
@@ -73,10 +73,10 @@ Dr. Williams @ East (tel 997)
 - **Точка уходит на уровень глубже.** `at` называет целую клинику, поэтому своего
   значения у неё нет; её поля — это `${{Seen.at.city}}` и `${{Seen.at.phone}}`. Написать
   `${{Seen.at}}` нельзя по той же причине, по которой нельзя `${{Seen}}`.
-- **Связь закреплена на члене, а не на строке.** Доктор Джонс в восточной клинике в
-  каждой строке, где он появляется, потому что клиника решилась тогда, когда строился
+- **Связь закреплена на члене, а не на строке.** Dr. Johnson в клинике East в каждой
+  строке, где выпал этот врач, потому что клиника решилась тогда, когда строился
   _врач_.
-- **Поля самой клиники ездят вместе.** East — это всегда 300: телефон принадлежит записи
+- **Поля самой клиники ездят вместе.** East — это всегда 825: телефон принадлежит записи
   клиники, а не строке.
 
 ### Правило порядка
@@ -143,14 +143,14 @@ note: Pools are built in declaration order, so a pool can only read the pools ab
 `./run team.tdc`
 
 ```
-Dr. Smith (South) + nurse Margaret (South)
-Dr. Garcia (East) + nurse Linda (East)
-Dr. Williams (South) + nurse Margaret (South)
-Dr. Brown (North) + nurse Dorothy (North)
-Dr. Garcia (East) + nurse Linda (East)
-Dr. Garcia (East) + nurse Linda (East)
-Dr. Jones (East) + nurse Jennifer (East)
-Dr. Smith (South) + nurse Susan (South)
+Dr. Smith (East) + nurse Mary (East)
+Dr. Garcia (North) + nurse Barbara (North)
+Dr. Williams (East) + nurse Mary (East)
+Dr. Brown (South) + nurse Margaret (South)
+Dr. Garcia (North) + nurse Barbara (North)
+Dr. Garcia (North) + nurse Barbara (North)
+Dr. Jones (North) + nurse Elizabeth (North)
+Dr. Smith (East) + nurse Linda (East)
 ```
 
 Фильтр в одном выражении дотягивается через две связи: `Seen.at.city` — это город клиники
@@ -200,16 +200,16 @@ Dr. Smith (South) + nurse Susan (South)
 `./run clinic.tdc`
 
 ```
-Barbara needs a therapist -> Dr. Jones, South clinic, tel 233
-Mary needs a therapist -> Dr. Garcia, East clinic, tel 255
-Dorothy needs a therapist -> Dr. Davis, South clinic, tel 233
-Jennifer needs a therapist -> Dr. Brown, North clinic, tel 233
-Elizabeth needs a surgeon -> Dr. Williams, South clinic, tel 233
-Patricia needs a surgeon -> Dr. Williams, South clinic, tel 233
-Susan needs a therapist -> Dr. Miller, East clinic, tel 255
-Sarah needs a surgeon -> Dr. Williams, South clinic, tel 233
-Margaret needs a therapist -> Dr. Davis, South clinic, tel 233
-Linda needs a therapist -> Dr. Brown, North clinic, tel 233
+Barbara needs a therapist -> Dr. Jones, East clinic, tel 233
+Mary needs a therapist -> Dr. Garcia, North clinic, tel 255
+Dorothy needs a therapist -> Dr. Davis, East clinic, tel 233
+Jennifer needs a therapist -> Dr. Brown, South clinic, tel 233
+Elizabeth needs a surgeon -> Dr. Williams, East clinic, tel 233
+Patricia needs a surgeon -> Dr. Williams, East clinic, tel 233
+Susan needs a therapist -> Dr. Miller, North clinic, tel 255
+Sarah needs a surgeon -> Dr. Williams, East clinic, tel 233
+Margaret needs a therapist -> Dr. Davis, East clinic, tel 233
+Linda needs a therapist -> Dr. Brown, South clinic, tel 233
 ```
 
 Каждое условие этого конфига выполняется в каждой строке, и ни одно не написано дважды:

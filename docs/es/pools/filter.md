@@ -140,14 +140,14 @@ pagar:
 `./run shop.tdc`
 
 ```
-budget 232 -> Clock at 11
-budget 124 -> Desk at 92
-budget 61 -> Clock at 11
-budget 148 -> Clock at 11
-budget 208 -> Rug at 198
-budget 54 -> Clock at 11
-budget 102 -> Desk at 92
-budget 60 -> Clock at 11
+budget 232 -> Rug at 11
+budget 124 -> Clock at 92
+budget 61 -> Rug at 11
+budget 148 -> Rug at 11
+budget 208 -> Lamp at 198
+budget 54 -> Rug at 11
+budget 102 -> Clock at 92
+budget 60 -> Rug at 11
 ```
 
 Nadie compra por encima de su presupuesto, y no hubo que enumerar nada a mano.

@@ -707,10 +707,10 @@ instead — `${{Later|mask:x}}`, `${{Later|upper}}` — which is where it works 
 A plain `type="date"` with no `of` reads every one of them normally; it is the offset
 that cannot.
 
-An offset reads a sibling column as the row is built, which the streaming path
-cannot do yet, so a config using one is built [in memory](../guides/large-outputs.md#top).
-TDC routes it there on its own; you only notice if you force the streaming engine with
-`--engine 2`, which refuses it by name rather than approximating.
+An offset reads only its own row: the date it measures from and, for `plus="Length m"`, the
+distance. A ranged `plus=` draws each row from a stream keyed by that row. So an offset
+[streams](../guides/large-outputs.md#top) like any other column: a config full of offsets runs in
+bounded memory, `--jobs` splits it, and every engine prints the same bytes.
 
 ## Formatting the output
 

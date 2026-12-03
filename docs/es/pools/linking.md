@@ -52,14 +52,14 @@ clínicas:
 `./run clinics.tdc`
 
 ```
-Dr. Johnson @ North (tel 825)
-Dr. Johnson @ North (tel 825)
-Dr. Williams @ East (tel 997)
+Dr. Johnson @ East (tel 825)
+Dr. Johnson @ East (tel 825)
+Dr. Williams @ North (tel 997)
 Dr. Brown @ South (tel 415)
 Dr. Brown @ South (tel 415)
-Dr. Williams @ East (tel 997)
-Dr. Smith @ East (tel 997)
-Dr. Williams @ East (tel 997)
+Dr. Williams @ North (tel 997)
+Dr. Smith @ North (tel 997)
+Dr. Williams @ North (tel 997)
 ```
 
 > [!NOTE]
@@ -74,10 +74,10 @@ Tres hechos que se leen en esa salida:
 - **El punto baja un nivel más.** `at` nombra una clínica entera, así que no tiene valor
   propio; sus campos son `${{Seen.at.city}}` y `${{Seen.at.phone}}`. Escribir
   `${{Seen.at}}` se rechaza por la misma razón que `${{Seen}}`.
-- **El enlace queda fijado por miembro, no por fila.** El Dr. Jones está en la clínica East
-  en todas las filas donde aparece, porque la clínica se decidió cuando se construyó el
-  _médico_.
-- **Los campos de la clínica viajan juntos.** East siempre es 300 — el teléfono pertenece
+- **El enlace queda fijado por miembro, no por fila.** El Dr. Johnson está en la clínica East
+  en todas las filas que sortean a ese médico, porque la clínica se decidió cuando se
+  construyó el _médico_.
+- **Los campos de la clínica viajan juntos.** East siempre es 825 — el teléfono pertenece
   al registro de la clínica, no a la fila.
 
 ### La regla del orden
@@ -147,14 +147,14 @@ de la fila:
 `./run team.tdc`
 
 ```
-Dr. Smith (South) + nurse Margaret (South)
-Dr. Garcia (East) + nurse Linda (East)
-Dr. Williams (South) + nurse Margaret (South)
-Dr. Brown (North) + nurse Dorothy (North)
-Dr. Garcia (East) + nurse Linda (East)
-Dr. Garcia (East) + nurse Linda (East)
-Dr. Jones (East) + nurse Jennifer (East)
-Dr. Smith (South) + nurse Susan (South)
+Dr. Smith (East) + nurse Mary (East)
+Dr. Garcia (North) + nurse Barbara (North)
+Dr. Williams (East) + nurse Mary (East)
+Dr. Brown (South) + nurse Margaret (South)
+Dr. Garcia (North) + nurse Barbara (North)
+Dr. Garcia (North) + nurse Barbara (North)
+Dr. Jones (North) + nurse Elizabeth (North)
+Dr. Smith (East) + nurse Linda (East)
 ```
 
 El filtro atraviesa dos enlaces en una sola expresión: `Seen.at.city` es la ciudad de la
@@ -204,16 +204,16 @@ necesita una especialidad y le atiende un médico que la tiene.
 `./run clinic.tdc`
 
 ```
-Barbara needs a therapist -> Dr. Jones, South clinic, tel 233
-Mary needs a therapist -> Dr. Garcia, East clinic, tel 255
-Dorothy needs a therapist -> Dr. Davis, South clinic, tel 233
-Jennifer needs a therapist -> Dr. Brown, North clinic, tel 233
-Elizabeth needs a surgeon -> Dr. Williams, South clinic, tel 233
-Patricia needs a surgeon -> Dr. Williams, South clinic, tel 233
-Susan needs a therapist -> Dr. Miller, East clinic, tel 255
-Sarah needs a surgeon -> Dr. Williams, South clinic, tel 233
-Margaret needs a therapist -> Dr. Davis, South clinic, tel 233
-Linda needs a therapist -> Dr. Brown, North clinic, tel 233
+Barbara needs a therapist -> Dr. Jones, East clinic, tel 233
+Mary needs a therapist -> Dr. Garcia, North clinic, tel 255
+Dorothy needs a therapist -> Dr. Davis, East clinic, tel 233
+Jennifer needs a therapist -> Dr. Brown, South clinic, tel 233
+Elizabeth needs a surgeon -> Dr. Williams, East clinic, tel 233
+Patricia needs a surgeon -> Dr. Williams, East clinic, tel 233
+Susan needs a therapist -> Dr. Miller, North clinic, tel 255
+Sarah needs a surgeon -> Dr. Williams, East clinic, tel 233
+Margaret needs a therapist -> Dr. Davis, East clinic, tel 233
+Linda needs a therapist -> Dr. Brown, South clinic, tel 233
 ```
 
 Cada restricción de esa configuración se cumple en todas las filas, y ninguna se escribió

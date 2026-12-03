@@ -46,14 +46,14 @@ A member of one pool can hold a whole member of another. Doctors belong to clini
 ```
 
 <Terminal title="./run clinics.tdc">
-{`Dr. Johnson @ North (tel 825)
-Dr. Johnson @ North (tel 825)
-Dr. Williams @ East (tel 997)
+{`Dr. Johnson @ East (tel 825)
+Dr. Johnson @ East (tel 825)
+Dr. Williams @ North (tel 997)
 Dr. Brown @ South (tel 415)
 Dr. Brown @ South (tel 415)
-Dr. Williams @ East (tel 997)
-Dr. Smith @ East (tel 997)
-Dr. Williams @ East (tel 997)`}
+Dr. Williams @ North (tel 997)
+Dr. Smith @ North (tel 997)
+Dr. Williams @ North (tel 997)`}
 </Terminal>
 
 :::note[Outputs are illustrative]
@@ -66,10 +66,10 @@ Three facts to read off that output:
 - **The dot goes one level deeper.** `at` names a whole clinic, so it has no value of
   its own; its fields are `${{Seen.at.city}}` and `${{Seen.at.phone}}`. Writing
   `${{Seen.at}}` is refused for the same reason `${{Seen}}` is.
-- **The link is fixed per member, not per row.** Dr. Jones is at the East clinic on
-  every row where he appears, because the clinic was decided when the _doctor_ was
+- **The link is fixed per member, not per row.** Dr. Johnson is at the East clinic on
+  every row that draws that doctor, because the clinic was decided when the _doctor_ was
   built.
-- **The clinic's own fields travel together.** East is always 300 — the phone belongs to
+- **The clinic's own fields travel together.** East is always 825 — the phone belongs to
   the clinic record, not to the row.
 
 ### The order rule
@@ -132,14 +132,14 @@ nurse can be filtered to the clinic the row's doctor works at:
 ```
 
 <Terminal title="./run team.tdc">
-{`Dr. Smith (South) + nurse Margaret (South)
-Dr. Garcia (East) + nurse Linda (East)
-Dr. Williams (South) + nurse Margaret (South)
-Dr. Brown (North) + nurse Dorothy (North)
-Dr. Garcia (East) + nurse Linda (East)
-Dr. Garcia (East) + nurse Linda (East)
-Dr. Jones (East) + nurse Jennifer (East)
-Dr. Smith (South) + nurse Susan (South)`}
+{`Dr. Smith (East) + nurse Mary (East)
+Dr. Garcia (North) + nurse Barbara (North)
+Dr. Williams (East) + nurse Mary (East)
+Dr. Brown (South) + nurse Margaret (South)
+Dr. Garcia (North) + nurse Barbara (North)
+Dr. Garcia (North) + nurse Barbara (North)
+Dr. Jones (North) + nurse Elizabeth (North)
+Dr. Smith (East) + nurse Linda (East)`}
 </Terminal>
 
 The filter reaches through two links in one expression: `Seen.at.city` is the row's
@@ -187,16 +187,16 @@ doctor who has it.
 ```
 
 <Terminal title="./run clinic.tdc">
-{`Barbara needs a therapist -> Dr. Jones, South clinic, tel 233
-Mary needs a therapist -> Dr. Garcia, East clinic, tel 255
-Dorothy needs a therapist -> Dr. Davis, South clinic, tel 233
-Jennifer needs a therapist -> Dr. Brown, North clinic, tel 233
-Elizabeth needs a surgeon -> Dr. Williams, South clinic, tel 233
-Patricia needs a surgeon -> Dr. Williams, South clinic, tel 233
-Susan needs a therapist -> Dr. Miller, East clinic, tel 255
-Sarah needs a surgeon -> Dr. Williams, South clinic, tel 233
-Margaret needs a therapist -> Dr. Davis, South clinic, tel 233
-Linda needs a therapist -> Dr. Brown, North clinic, tel 233`}
+{`Barbara needs a therapist -> Dr. Jones, East clinic, tel 233
+Mary needs a therapist -> Dr. Garcia, North clinic, tel 255
+Dorothy needs a therapist -> Dr. Davis, East clinic, tel 233
+Jennifer needs a therapist -> Dr. Brown, South clinic, tel 233
+Elizabeth needs a surgeon -> Dr. Williams, East clinic, tel 233
+Patricia needs a surgeon -> Dr. Williams, East clinic, tel 233
+Susan needs a therapist -> Dr. Miller, North clinic, tel 255
+Sarah needs a surgeon -> Dr. Williams, East clinic, tel 233
+Margaret needs a therapist -> Dr. Davis, East clinic, tel 233
+Linda needs a therapist -> Dr. Brown, South clinic, tel 233`}
 </Terminal>
 
 Every constraint in that config holds in every row, and none of them was written twice:

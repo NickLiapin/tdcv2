@@ -15,6 +15,26 @@ page — is tracked in that implementation's own changelog:
 
 ## [Unreleased]
 
+### Changed
+
+- **A date measured from another column, and a template whose address reads another column,
+  stream.** Before, a config holding either went to the in-memory engine. Its memory grew
+  with the row count, so a config with a chain of dates stopped at a few million rows when
+  memory ran out. Now each reads only its own row, and its draw is keyed by the row. Such a
+  config runs on the streaming engine in bounded memory, and `--jobs` splits it.
+- **The values of four constructs change once, with the same seed.** These four:
+  - a date offset with a ranged `plus=` (`plus="1..30d"`);
+  - a template whose address interpolates a field (`value="person.${{G}}.firstName"`);
+  - `uniq="true"` on a simple sequence;
+  - a file row link `row=`, with or without `weight=`.
+
+  They drew from one stream shared by the whole config, in declaration order. So a ranged
+  offset added above any of them moved its values, and the in-memory engine printed a plain
+  `row=` link differently from the other two engines. Now each draws from a stream of its
+  own, keyed by the column and, where it can be, by the row. Ranges, shares and uniqueness
+  are unchanged; only which values are drawn differs. A fixed `plus="7d"` and a distance
+  read from a column draw nothing and are unchanged.
+
 ### Added
 
 - **A pool for every row: `<pool per="row">`.** A pool was built once for the whole run, with

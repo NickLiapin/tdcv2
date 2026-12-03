@@ -44,18 +44,18 @@ fila**, con el número de miembros de esa fila, y el resultado es de esa fila.
 
 ```
 INSERT INTO orders VALUES (1, 714);
-INSERT INTO order_lines VALUES (1, 1, 'SKU-2974', 3, 219);
-INSERT INTO order_lines VALUES (2, 1, 'SKU-7664', 5, 495);
+INSERT INTO order_lines VALUES (1, 1, 'SKU-3945', 3, 219);
+INSERT INTO order_lines VALUES (2, 1, 'SKU-3751', 5, 495);
 INSERT INTO orders VALUES (2, 146);
-INSERT INTO order_lines VALUES (4, 2, 'SKU-2974', 2, 146);
+INSERT INTO order_lines VALUES (4, 2, 'SKU-3945', 2, 146);
 INSERT INTO orders VALUES (3, 249);
-INSERT INTO order_lines VALUES (7, 3, 'SKU-7664', 1, 99);
-INSERT INTO order_lines VALUES (8, 3, 'SKU-4253', 1, 77);
-INSERT INTO order_lines VALUES (9, 3, 'SKU-2974', 1, 73);
+INSERT INTO order_lines VALUES (7, 3, 'SKU-3751', 1, 99);
+INSERT INTO order_lines VALUES (8, 3, 'SKU-7400', 1, 77);
+INSERT INTO order_lines VALUES (9, 3, 'SKU-3945', 1, 73);
 INSERT INTO orders VALUES (4, 500);
-INSERT INTO order_lines VALUES (10, 4, 'SKU-2974', 5, 365);
-INSERT INTO order_lines VALUES (11, 4, 'SKU-7664', 1, 99);
-INSERT INTO order_lines VALUES (12, 4, 'SKU-0752', 2, 36);
+INSERT INTO order_lines VALUES (10, 4, 'SKU-3945', 5, 365);
+INSERT INTO order_lines VALUES (11, 4, 'SKU-3751', 1, 99);
+INSERT INTO order_lines VALUES (12, 4, 'SKU-9432', 2, 36);
 ```
 
 Cada pedido tiene tantas líneas como dice su `Size`. Cada línea toma un producto del catálogo,
@@ -108,7 +108,7 @@ visita cae de uno a tres días después del ingreso de su propio paciente:
 ```
 20.01.2026 -> 2026-01-22
 27.03.2026 -> 2026-03-29
-20.02.2026 -> 2026-02-23
+20.02.2026 -> 2026-02-21
 ```
 
 Un nombre dentro del pool es uno de sus campos o una columna de la fila, nunca las dos cosas. Un
@@ -165,8 +165,6 @@ los propios miembros: `[5,7]`, y `[]` para una fila sin miembros.
 - El pool de cada fila sale de una semilla propia: la de la ejecución, el nombre del pool y el
   número de fila. Añadir un pool por fila no mueve ninguna otra columna. Una fila se puede
   construir sin las anteriores, así que el motor de streaming y `--jobs` dan los mismos bytes.
-  La única excepción va al motor en memoria: un miembro que mide una fecha desde una columna de
-  su fila.
 - Un pool por fila vive una fila. Lo que escribe una fila no lo ve la siguiente.
 
 ---

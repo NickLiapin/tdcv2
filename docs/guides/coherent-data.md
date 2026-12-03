@@ -51,11 +51,11 @@ with `${{Brand}}`:
 `./run showroom.tdc`
 
 ```
-Honda CR-V
-Toyota Corolla
-Ford Maverick
-Chevrolet Bolt EV
-Nissan Kicks
+Honda Ridgeline
+Toyota Tundra
+Ford Explorer
+Chevrolet Suburban
+Nissan Maxima
 ```
 
 Every model belongs to its brand. And `common.vehicle.brand` is a **weighted** pack

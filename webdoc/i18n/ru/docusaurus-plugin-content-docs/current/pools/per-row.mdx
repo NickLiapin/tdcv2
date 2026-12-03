@@ -39,18 +39,18 @@ import Terminal from '@site/src/components/Terminal';
 
 <Terminal title="./run orders.tdc">
 {`INSERT INTO orders VALUES (1, 714);
-INSERT INTO order_lines VALUES (1, 1, 'SKU-2974', 3, 219);
-INSERT INTO order_lines VALUES (2, 1, 'SKU-7664', 5, 495);
+INSERT INTO order_lines VALUES (1, 1, 'SKU-3945', 3, 219);
+INSERT INTO order_lines VALUES (2, 1, 'SKU-3751', 5, 495);
 INSERT INTO orders VALUES (2, 146);
-INSERT INTO order_lines VALUES (4, 2, 'SKU-2974', 2, 146);
+INSERT INTO order_lines VALUES (4, 2, 'SKU-3945', 2, 146);
 INSERT INTO orders VALUES (3, 249);
-INSERT INTO order_lines VALUES (7, 3, 'SKU-7664', 1, 99);
-INSERT INTO order_lines VALUES (8, 3, 'SKU-4253', 1, 77);
-INSERT INTO order_lines VALUES (9, 3, 'SKU-2974', 1, 73);
+INSERT INTO order_lines VALUES (7, 3, 'SKU-3751', 1, 99);
+INSERT INTO order_lines VALUES (8, 3, 'SKU-7400', 1, 77);
+INSERT INTO order_lines VALUES (9, 3, 'SKU-3945', 1, 73);
 INSERT INTO orders VALUES (4, 500);
-INSERT INTO order_lines VALUES (10, 4, 'SKU-2974', 5, 365);
-INSERT INTO order_lines VALUES (11, 4, 'SKU-7664', 1, 99);
-INSERT INTO order_lines VALUES (12, 4, 'SKU-0752', 2, 36);`}
+INSERT INTO order_lines VALUES (10, 4, 'SKU-3945', 5, 365);
+INSERT INTO order_lines VALUES (11, 4, 'SKU-3751', 1, 99);
+INSERT INTO order_lines VALUES (12, 4, 'SKU-9432', 2, 36);`}
 </Terminal>
 
 У каждого заказа столько позиций, сколько сказано в `Size`. Каждая позиция берёт товар из
@@ -100,7 +100,7 @@ INSERT INTO order_lines VALUES (12, 4, 'SKU-0752', 2, 36);`}
 <Terminal title="./run visits.tdc">
 {`20.01.2026 -> 2026-01-22
 27.03.2026 -> 2026-03-29
-20.02.2026 -> 2026-02-23`}
+20.02.2026 -> 2026-02-21`}
 </Terminal>
 
 Имя внутри пула — это либо одно из его полей, либо колонка строки, но не то и другое сразу.
@@ -152,6 +152,5 @@ INSERT INTO order_lines VALUES (12, 4, 'SKU-0752', 2, 36);`}
   (`TDC319`). Читайте его поля, его `_length` или печатайте его через `each`.
 - Пул каждой строки строится из собственного сида: сид запуска, имя пула и номер строки.
   Добавление пула на строку не сдвигает ни одной другой колонки. Строку можно построить без
-  предыдущих, поэтому потоковый движок и `--jobs` дают те же байты. Единственное исключение
-  идёт в движок «в памяти»: член, который отсчитывает дату от колонки своей строки.
+  предыдущих, поэтому потоковый движок и `--jobs` дают те же байты.
 - Пул на строку живёт одну строку. Что записала одна строка, следующая не видит.
