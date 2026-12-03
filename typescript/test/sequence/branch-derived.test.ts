@@ -250,13 +250,13 @@ describe('a date offset in a branch', () => {
     expect(shared).toBeGreaterThan(3);
   });
 
-  it('is the in-memory engine’s: engine 2 refuses it by name, auto-routing runs it', () => {
+  it('streams: engine 2 builds it row by row and prints what engine 1 prints', () => {
     const config = tdc(
       6,
       `${D('YYYY-MM-DD')}<mix name="C"><case><gen type="date" of="D" plus="1d" format="YYYY-MM-DD"/></case></mix>`,
       '${{D}} ${{C}}',
     );
-    expect(() => run(config, 2)).toThrow(/a date measured from another column \("C"\)/);
+    expect(run(config, 2)).toEqual(run(config, 1));
     const lines = run(config);
     expect(lines).toEqual(run(config, 1));
     for (const line of lines) {

@@ -38,9 +38,10 @@ fn mode_says_what_may_be_held_and_the_router_picks_from_that() {
 fn an_engine_named_outright_skips_every_other_rule() {
     // Including the rules that would otherwise force memory — which is what
     // makes engine= useful for a benchmark and a poor default for anything else.
-    let dynamic = r#"<sequence name="V"><gen type="template" value="a.b.${{X}}"/></sequence>"#;
-    assert_eq!(engine_for(r#"engine="2""#, dynamic), 2);
-    assert_eq!(engine_for("", dynamic), 1, "without engine=, memory wins");
+    let weighted =
+        r#"<sequence name="V"><gen type="file" src="a.csv" weight="w" row="r"/></sequence>"#;
+    assert_eq!(engine_for(r#"engine="2""#, weighted), 2);
+    assert_eq!(engine_for("", weighted), 1, "without engine=, memory wins");
 }
 
 #[test]
@@ -56,10 +57,20 @@ fn two_things_pull_a_disk_config_back_into_memory() {
     assert_eq!(
         engine_for(
             "",
-            r#"<sequence name="V"><gen type="template" value="vehicle.model.${{Brand}}"/></sequence>"#
+            r#"<sequence name="V" uniq="true"><gen type="number" value="1..100"/></sequence>"#
         ),
         1,
-        "an address not known until the row is"
+        "a draw without replacement spans the whole column"
+    );
+    // A template whose address reads another column is NOT one of them any more: each row
+    // resolves its own address and draws keyed by the row, so it streams.
+    assert_eq!(
+        engine_for(
+            "",
+            r#"<sequence name="V"><gen type="template" value="vehicle.model.${{Brand}}"/></sequence>"#
+        ),
+        2,
+        "an address resolved per row streams"
     );
     assert_eq!(
         engine_for(

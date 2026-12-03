@@ -12,6 +12,61 @@ now works differently — newest first, each with a link to where the docs expla
 Changes inside the engine that alter nothing you write or read are left out; every change is
 in the [changelog](https://github.com/NickLiapin/tdcv2/blob/main/CHANGELOG.md).
 
+## 3 December 2026 — version 0.5.1
+
+New: a pool built again for every row, and date offsets that stream. One change needs a look
+on your side: with the same seed, four constructs now draw different values (see the second
+bullet). Configs work unchanged.
+
+- **A pool for every row: `<pool per="row">`.** Before, a pool was built once for the whole
+  run, so a record could not own a list of records — an order's lines, a patient's visits. Two
+  `repeat=` columns beside each other also fell out of step. Now `per="row"` builds the pool
+  again for every row, with that row's own number of members: `count="3"`, `count="1..4"`, or
+  a column. The row prints its members with `<line each>`, reads a field as a list
+  (`${{Lines.qty}}`) and counts them with `${{Lines._length}}`. A member can read the columns
+  of its own row. → [A pool for every row](./pools/per-row.mdx)
+- **With the same seed, four constructs draw new values, once.** These four:
+  - a date offset with a ranged `plus=`;
+  - a template whose address reads another column (`person.${{G}}.firstName`);
+  - `uniq="true"` on a simple column;
+  - a file `row=` link.
+
+  Before, they shared one stream of random numbers in declaration order. Adding a ranged
+  offset above any of them moved its values, and the in-memory engine printed a plain `row=`
+  link differently from the other two. Now each draws from a stream of its own. Ranges, shares
+  and uniqueness are unchanged. **What to do:** if you keep expected files for these columns,
+  regenerate them once. → [Which engine runs your config](./guides/large-outputs.mdx#which-engine-runs-your-config)
+- **A date offset and a template that reads another column stream.** Before, either one sent
+  the whole config to the in-memory engine, whose memory grows with the row count, so a chain
+  of dates stopped at a few million rows. Now each reads only its own row, runs on the
+  streaming engine in bounded memory, and `--jobs` splits it. →
+  [The offset reads the value, not the printed text](./generators/date.mdx#the-offset-reads-the-value-not-the-printed-text)
+- **List functions read a list column directly.** Before, a `repeat=` column reached an
+  expression as its joined text: `sum(Prices)` added up one string, `count(Prices)` was 1, and
+  `at(Prices, 0)` was `TDC260`. Now `sum`, `count`, `at`, `min`, `max` and the other list
+  functions read its elements, with no `split()`. `len(Prices)` still counts characters. →
+  [Lists inside one row](./reference/expressions.mdx#lists-inside-one-row)
+- **`uniq="true"` on a pool reference inside a pool.** Before, it was refused. Now the
+  references take different records: no order holds one product twice. →
+  [No member twice](./pools/per-row.mdx#no-member-twice-uniq-on-a-reference)
+- **A date offset measured from a walked axis keeps its time.** Before, the Rust, Java and C#
+  packages measured from the axis's printed text, so a source printed as `YYYY-MM-DD` put every
+  offset at midnight. Now all five measure from the date itself. `local=` on an offset now
+  chooses its language; before, it was ignored. →
+  [The offset reads the value, not the printed text](./generators/date.mdx#the-offset-reads-the-value-not-the-printed-text)
+- **A date outside the years 1 to 9999 stops the run.** Before, an offset past either edge
+  printed `0000-12-02` or `10002-06-10`, and the C# package stopped on a .NET message. Now an
+  offset that leaves those years is refused with its column and row. A walk with no end is
+  refused with its `from=` and `step=`, and a bound in year 0 is `TDC151`. →
+  [`plus` — the distance](./generators/date.mdx#plus--the-distance)
+- **A run-time error inside `<compute>` names its column and row**, as in
+  `compute ("Total") on row 2: <at>: index 1 is out of range`. Before, only the second half
+  was printed. → [Compute](./compute/overview.mdx)
+- **`repeat=` on a pool reference or a derived column explains itself (`TDC015`).** Before,
+  the note talked about masks. `mask=`, `repeat=` and the other wrappers on a `formula` are now
+  refused in all five; before, three packages ignored them. →
+  [Errors](./reference/errors.mdx)
+
 ## 25 November 2026 — version 0.5.0
 
 One change needs work on your side: a service that checks the `secret=` signature has to sign

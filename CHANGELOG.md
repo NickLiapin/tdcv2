@@ -15,6 +15,8 @@ page — is tracked in that implementation's own changelog:
 
 ## [Unreleased]
 
+## [0.5.1] — 2026-12-03
+
 ### Changed
 
 - **A date measured from another column, and a template whose address reads another column,
@@ -46,7 +48,10 @@ page — is tracked in that implementation's own changelog:
   references to other pools, formulas and dates. A member may also read the columns of its own
   row. The row prints its members with `<line each>` or `<group each>`, reads a field as a list
   (`${{Lines.qty}}`) and counts them with `${{Lines._length}}`. In Parquet a field is a list
-  column. New diagnostics: `TDC317`–`TDC321`.
+  column. New diagnostics: `TDC317` (`per=` that is not `row`), `TDC318` (a `count=` that is
+  not a number of members for one row), `TDC319` (a per-row pool named by a reference),
+  `TDC320` (a field named like a row column above the pool) and `TDC321` (a list field read
+  outside an `each` over the pool).
 - **`uniq="true"` on a pool reference inside a pool.** Before, it was refused (`TDC218`). Now
   it draws the referenced records without replacement, so an order never holds one product
   twice and four doctors get four different offices.

@@ -16,6 +16,65 @@ donde la documentación lo explica ahora. Los cambios dentro del motor que no al
 que usted escribe o lee quedan fuera; todos los cambios están en el
 [registro de cambios](https://github.com/NickLiapin/tdcv2/blob/main/CHANGELOG.md).
 
+## 3 de diciembre de 2026 — versión 0.5.1
+
+Novedades: un pool que se construye de nuevo para cada fila, y fechas medidas desde otras que
+van en flujo. Un cambio merece una revisión de su parte: con la misma semilla, cuatro
+construcciones sortean ahora otros valores (vea el segundo punto). Las configuraciones
+funcionan sin cambios.
+
+- **Un pool para cada fila: `<pool per="row">`.** Antes, un pool se construía una vez para toda
+  la ejecución, así que un registro no podía tener una lista de registros: las líneas de un
+  pedido, las visitas de un paciente. Dos columnas con `repeat=` una junto a otra además se
+  desacompasaban. Ahora `per="row"` construye el pool de nuevo para cada fila, con el número de
+  miembros de esa fila: `count="3"`, `count="1..4"` o una columna. La fila imprime sus miembros
+  con `<line each>`, lee un campo como lista (`${{Lines.qty}}`) y los cuenta con
+  `${{Lines._length}}`. Un miembro puede leer las columnas de su propia fila. →
+  [Un pool para cada fila](./pools/per-row.md#top)
+- **Con la misma semilla, cuatro construcciones sortean valores nuevos, una vez.** Estas cuatro:
+  - una fecha medida desde otra con un `plus=` de rango;
+  - una plantilla cuya dirección lee otra columna (`person.${{G}}.firstName`);
+  - `uniq="true"` en una columna simple;
+  - un enlace de filas de fichero `row=`.
+
+  Antes compartían un solo flujo de números aleatorios, en orden de declaración. Un
+  desplazamiento con rango añadido encima de cualquiera de ellas movía sus valores, y el motor
+  en memoria imprimía un `row=` simple distinto de los otros dos. Ahora cada una sortea de un
+  flujo propio. Rangos, proporciones y unicidad no cambian. **Qué hacer:** si guarda ficheros
+  esperados de estas columnas, regenérelos una vez. →
+  [Qué motor corre su configuración](./guides/large-outputs.md#qué-motor-corre-su-configuración)
+- **Una fecha medida desde otra y una plantilla que lee otra columna van en flujo.** Antes,
+  cualquiera de ellas mandaba toda la configuración al motor en memoria, cuya memoria crece con
+  el número de filas, y una cadena de fechas se detenía en unos pocos millones de filas. Ahora
+  cada una lee solo su propia fila, corre en el motor de flujo con memoria acotada, y `--jobs`
+  la reparte. →
+  [El desplazamiento lee el valor, no el texto impreso](./generators/date.md#el-desplazamiento-lee-el-valor-no-el-texto-impreso)
+- **Las funciones de listas leen una columna de lista directamente.** Antes, una columna con
+  `repeat=` llegaba a la expresión como su texto unido: `sum(Prices)` sumaba una cadena,
+  `count(Prices)` era 1 y `at(Prices, 0)` era `TDC260`. Ahora `sum`, `count`, `at`, `min`, `max`
+  y las demás funciones de listas leen sus elementos, sin `split()`. `len(Prices)` sigue
+  contando caracteres. → [Listas dentro de una fila](./reference/expressions.md#listas-dentro-de-una-fila)
+- **`uniq="true"` en una referencia a un pool dentro de un pool.** Antes se rechazaba. Ahora
+  las referencias toman registros distintos: ningún pedido tiene dos veces el mismo producto. →
+  [Sin repetir](./pools/per-row.md#sin-repetir-uniq-en-una-referencia)
+- **Una fecha medida desde un eje recorrido conserva su hora.** Antes, los paquetes de Rust,
+  Java y C# medían desde el texto impreso del eje, así que una fuente impresa como `YYYY-MM-DD`
+  ponía todos los desplazamientos a medianoche. Ahora los cinco miden desde la fecha misma.
+  `local=` en un desplazamiento elige ahora su idioma; antes se ignoraba. →
+  [El desplazamiento lee el valor, no el texto impreso](./generators/date.md#el-desplazamiento-lee-el-valor-no-el-texto-impreso)
+- **Una fecha fuera de los años 1 a 9999 detiene la ejecución.** Antes, un desplazamiento más
+  allá de cualquiera de los bordes imprimía `0000-12-02` o `10002-06-10`, y el paquete de C# se
+  detenía con un mensaje de .NET. Ahora un desplazamiento que sale de esos años se rechaza con su
+  columna y su fila. Un recorrido sin final se rechaza con su `from=` y su `step=`, y un límite
+  en el año 0 es `TDC151`. → [`plus` — la distancia](./generators/date.md#plus--la-distancia)
+- **Un error de ejecución dentro de `<compute>` nombra su columna y su fila**, como en
+  `compute ("Total") on row 2: <at>: index 1 is out of range`. Antes solo se imprimía la
+  segunda mitad. → [Compute](./compute/overview.md#top)
+- **`repeat=` en una referencia a un pool o en una columna derivada se explica (`TDC015`).**
+  Antes la nota hablaba de máscaras. `mask=`, `repeat=` y los demás envoltorios en una `formula`
+  se rechazan ahora en los cinco; antes tres paquetes los ignoraban. →
+  [Errores](./reference/errors.md#top)
+
 ## 25 de noviembre de 2026 — versión 0.5.0
 
 Un cambio requiere trabajo de su parte: un servicio que comprueba la firma de `secret=` tiene

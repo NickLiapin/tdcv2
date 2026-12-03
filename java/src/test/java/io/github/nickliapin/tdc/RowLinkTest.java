@@ -53,15 +53,16 @@ class RowLinkTest {
   @DisplayName("linked columns come from one row, and match the reference exactly")
   void matchesTheReference(@TempDir Path dir) throws IOException {
     places(dir);
-    // Captured from the reference with this config and seed.
+    // Captured from the reference with this config and seed. Since 0.5.1 a link draws each
+    // card's row from its own stream keyed by the card, the draw the streaming engines make.
     assertEquals(
         List.of(
             "Tomsk|634000|Tomsk Oblast",
-            "Tomsk|634000|Tomsk Oblast",
-            "Perm|614000|Perm Krai",
             "Omsk|644000|Omsk Oblast",
-            "Perm|614000|Perm Krai",
-            "Tomsk|634000|Tomsk Oblast"),
+            "Tomsk|634000|Tomsk Oblast",
+            "Tomsk|634000|Tomsk Oblast",
+            "Tomsk|634000|Tomsk Oblast",
+            "Perm|614000|Perm Krai"),
         linked(dir, 6).toString().lines().toList());
   }
 
