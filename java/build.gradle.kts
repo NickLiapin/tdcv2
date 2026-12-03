@@ -47,7 +47,7 @@ dependencies {
     api("org.antlr:antlr4-runtime:4.13.2")
 
     // Test-only. Jackson reads the shared cross-language vectors, which are JSON.
-    testImplementation("org.junit.jupiter:junit-jupiter:5.14.4")
+    testImplementation("org.junit.jupiter:junit-jupiter:5.14.5")
     testImplementation("com.fasterxml.jackson.core:jackson-databind:2.23.0")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
