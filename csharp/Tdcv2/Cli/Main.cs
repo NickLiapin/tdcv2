@@ -86,7 +86,29 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
 ";
 
     /// <summary>Run the CLI. Returns the exit code rather than exiting, so tests can drive it.</summary>
-    public static int Run(IReadOnlyList<string> argv, TextWriter stdout, TextWriter stderr)
+    public static int Run(IReadOnlyList<string> argv, TextWriter stdout, TextWriter stderr) =>
+        Run(argv, stdout, stderr, null);
+
+    /// <summary>
+    /// The same, with the generated rows written to <paramref name="rows"/> when there is no
+    /// <c>-o</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The process passes stdout twice: as the console's writer, for everything a person reads —
+    /// help, <c>init</c>'s questions, <c>pack</c>'s lists — and as its raw stream, for the data. The
+    /// two want opposite things. A question must reach the terminal before its answer is read, so
+    /// the console writer flushes on every call; a run of two million rows written that way is two
+    /// million writes. The rows go through a buffered UTF-8 writer over the stream instead, the
+    /// same one <c>-o</c> writes a file with, so stdout and a file get the same bytes.
+    /// </para>
+    /// <para>
+    /// Without it (a test, an embedding) the rows go to <paramref name="stdout"/>, record by
+    /// record all the same.
+    /// </para>
+    /// </remarks>
+    public static int Run(
+        IReadOnlyList<string> argv, TextWriter stdout, TextWriter stderr, Stream? rows)
     {
         // init and pack take the working directory as their subject rather than a file, which is
         // why they are dispatched by name here instead of going through the option parser.
@@ -141,7 +163,7 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
             return 2;
         }
 
-        return Generate(options, stdout, stderr);
+        return Generate(options, stdout, stderr, rows);
     }
 
     /// <summary>What to say when the config named on the command line is not there.</summary>
@@ -154,7 +176,8 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
         "  `tdcv2 init` writes a config and three worked examples into this folder,\n" +
         "  then prints the command that runs the first one.\n";
 
-    private static int Generate(Args.Options options, TextWriter stdout, TextWriter stderr)
+    private static int Generate(
+        Args.Options options, TextWriter stdout, TextWriter stderr, Stream? rows)
     {
         // Checked here rather than left to the reader: this is the first error a newcomer can
         // hit and it used to be the worst one in the product — a raw "Could not find file" with
@@ -198,7 +221,7 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
             };
             data = new Tdc(built);
 
-            int code = Produce(data, options, stdout, stderr);
+            int code = Produce(data, options, stdout, stderr, rows);
             if (code == 0)
             {
                 status?.Finish();
@@ -208,6 +231,7 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
         }
         catch (TdcDiagnosticException e)
         {
+            FlushRows(stdout);
             Report(stderr, ForTheRun(e.Diagnostics), options.Input, e.Source);
             return 1;
         }
@@ -218,8 +242,28 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
         // <to_number> over text. A list is the shape that lets the next one through.
         catch (Exception e)
         {
+            FlushRows(stdout);
             Fail(stderr, e.Message, false);
             return 1;
+        }
+    }
+
+    /// <summary>
+    /// Push the rows a failed run already wrote out to their reader before the error is reported.
+    /// </summary>
+    /// <remarks>
+    /// The rows before the failing one are complete — the engine hands each record over whole — and
+    /// a reader downstream may already be using them; on a terminal they belong ABOVE the error,
+    /// not after it. A writer that cannot take them (the reader has gone) is not the news.
+    /// </remarks>
+    private static void FlushRows(TextWriter stdout)
+    {
+        try
+        {
+            stdout.Flush();
+        }
+        catch (IOException)
+        {
         }
     }
 
@@ -356,7 +400,7 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
     /// for failure saw a crash, not a rejected config.
     /// </remarks>
     private static int Produce(
-        Tdc data, Args.Options options, TextWriter stdout, TextWriter stderr)
+        Tdc data, Args.Options options, TextWriter stdout, TextWriter stderr, Stream? rows)
     {
         Report(stderr, ForTheRun(data.Diagnostics), options.Input, data.Source);
 
@@ -384,8 +428,11 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
         }
 
         // Ask what the run will cost before starting it. A config that cannot fit says so in a
-        // millisecond here and takes minutes to say so by thrashing.
-        Diagnostic? budget = data.Preflight(options.Output is null);
+        // millisecond here and takes minutes to say so by thrashing. Stdout is charged what a file
+        // is, because it is now written the way a file is — record by record on a streaming
+        // engine — and the reference's CLI asks the same question for both. It used to be charged
+        // the whole output held as one string, and to pay it.
+        Diagnostic? budget = data.Preflight(false);
         if (budget is not null)
         {
             ReportOne(stderr, budget, options.Input, data.Source);
@@ -403,9 +450,20 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
             // the config.
             data.WriteFile(options.Output, options.Jobs ?? 0);
         }
+        else if (rows is not null)
+        {
+            // Streamed, as the file is: the run used to be built into one string and printed at
+            // the end, which held the whole output in memory — 1.2 GB for 100,000 rows of 3 KB,
+            // where -o took 69 MB — and printed nothing at all when a late row failed. `big.tdc
+            // | gzip` is the ordinary way to take a big output, so stdout is no place to be
+            // worse than a file. One thread, as before: --jobs splits a file, not a pipe. The
+            // writer flushes the rows before the failing one on its own way out.
+            data.WriteTo(rows);
+        }
         else
         {
-            stdout.Write(data.ToString());
+            data.WriteTo(stdout);
+            stdout.Flush();
         }
 
         return 0;

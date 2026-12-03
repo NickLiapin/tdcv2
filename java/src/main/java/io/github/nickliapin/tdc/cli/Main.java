@@ -341,7 +341,11 @@ public final class Main {
 
     // Ask what the run will cost before starting it. A config that cannot fit says so in a
     // millisecond here and takes minutes to say so by thrashing.
-    Diagnostic budget = data.preflight(options.output() == null);
+    //
+    // Not charged for the output as one string, on stdout any more than on -o: both write the run
+    // through writeTo, record by record, as the reference's CLI does. (Engine 1 keeps its rendered
+    // text beside its columns whichever way it is written; the estimate leaves that out on both.)
+    Diagnostic budget = data.preflight(false);
     if (budget != null) {
       reportOne(budget, options.input(), data.source());
       if (budget.severity() == Diagnostic.Severity.ERROR) {
@@ -366,10 +370,86 @@ public final class Main {
         note("--jobs needs -o and is ignored writing to stdout — running single-threaded.");
       }
 
-      System.out.print(data);
+      // Record by record, the way -o writes: `tdcv2 big.tdc | gzip` is how a big output is meant
+      // to be taken, and printing the run as one string held all of it first — 1.3 GB of heap for
+      // 100,000 records of 3 KB, and OutOfMemoryError further on, where -o stayed flat.
+      //
+      // UTF-8 whatever the platform says, as the file is: the bytes of a run must not depend on
+      // the locale of the terminal that started it. System.out encodes with that locale, and
+      // under LANG=C it turned every non-ASCII letter into "?".
+      Stdout sink = new Stdout(System.out);
+      try {
+        data.writeTo(
+            new java.io.BufferedWriter(
+                new java.io.OutputStreamWriter(sink, java.nio.charset.StandardCharsets.UTF_8),
+                1 << 16));
+      } catch (RuntimeException e) {
+        // `tdcv2 big.tdc | head`: the reader took the lines it wanted and closed the pipe. That is
+        // the ordinary end of the run, not a failure worth a message nobody is left to read.
+        if (sink.readerLeft()) {
+          return 0;
+        }
+        throw e;
+      }
     }
 
     return 0;
+  }
+
+  /**
+   * {@code System.out} as a plain byte stream that says when the reader has gone.
+   *
+   * <p>Bytes, not text: written through it, the output is encoded once, as UTF-8, by the caller.
+   * And {@code System.out} rather than the file descriptor beneath it, so that whatever stands in
+   * for stdout — a test capturing it, an embedding program — receives the run.
+   *
+   * <p>A {@link java.io.PrintStream} swallows a failed write and only records it, so a closed pipe
+   * used to go unnoticed and the run went on generating records for nobody. The check after each
+   * write turns it into an error that stops the run; {@link #readerLeft} lets the caller tell that
+   * error from a real one. It is asked once per buffer, not per record, so it costs nothing.
+   *
+   * <p>The stream keeps no cause, so a full disk under {@code > out.txt} reads the same as a closed
+   * pipe and ends the run at exit 0 — as every failed write to stdout did before this existed.
+   */
+  private static final class Stdout extends java.io.OutputStream {
+
+    private final java.io.PrintStream out;
+    private boolean readerLeft;
+
+    Stdout(java.io.PrintStream out) {
+      this.out = out;
+    }
+
+    @Override
+    public void write(int b) throws java.io.IOException {
+      out.write(b);
+      check();
+    }
+
+    @Override
+    public void write(byte[] b, int off, int len) throws java.io.IOException {
+      out.write(b, off, len);
+      check();
+    }
+
+    @Override
+    public void flush() throws java.io.IOException {
+      out.flush();
+      check();
+    }
+
+    /** Whether a write to stdout failed — the reader closed the pipe. */
+    boolean readerLeft() {
+      return readerLeft;
+    }
+
+    private void check() throws java.io.IOException {
+      // checkError() flushes first, so a failure still inside the stream's buffer is seen too.
+      if (out.checkError()) {
+        readerLeft = true;
+        throw new java.io.IOException("stdout is closed");
+      }
+    }
   }
 
   /** {@code tdcv2 check <file>} — the validator alone, for an editor or a pre-commit hook. */

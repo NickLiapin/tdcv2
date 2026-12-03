@@ -15,6 +15,16 @@ page — is tracked in that implementation's own changelog:
 
 ## [Unreleased]
 
+### Changed
+
+- **A date offset or a formula under `parent=` on a `<switch>` or a `<mix>` runs on the
+  streaming engine.** Before, any `parent=` that did not name a listed `<sequence>` sent the
+  config to engine 3, with the reason "which is not a list of values". These two columns
+  never needed it: each computes a row from that row alone, and keeps or blanks it by reading
+  the parent's value on that row. Now they stream, and `--jobs` splits the run. The output is
+  unchanged. A column that draws over its parent's rows, such as a text column with
+  `percent=`, still needs a listed `<sequence>` as its parent, as before.
+
 ## [0.5.1] — 2026-12-03
 
 ### Changed

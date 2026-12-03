@@ -368,8 +368,16 @@ public final class EngineRouter {
       if (weighted) {
         return "\"" + spec.name() + "\" has a weighted choice in advanced_regex";
       }
+      // A formula and a date offset compute row i from row i and keep or blank it by reading the
+      // parent's value there, so a parent that is a <switch> or a <mix> asks nothing of them.
+      // Every other child draws over the parent's subset, and its rank inside it comes from a
+      // listed parent's layout.
       String parent = trimToNull(spec.parent());
-      if (parent != null && !parentIsFiniteText(byName, parent)) {
+      boolean readsParentPerRow =
+          spec.gen() != null
+              && ("formula".equals(spec.gen().type())
+                  || io.github.nickliapin.tdc.generators.DateOffset.isOffset(spec.gen()));
+      if (parent != null && !parentIsFiniteText(byName, parent) && !readsParentPerRow) {
         return "\"" + spec.name() + "\" has parent=\"" + parent + "\", which is not a list of values";
       }
     }

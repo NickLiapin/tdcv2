@@ -72,7 +72,11 @@
     "atPastTheListInMemory": "<tdc><env count=\"3\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"Qty\"><gen type=\"text\" value=\"1|2,3|4\" order=\"sequential\"/></sequence><sequence name=\"Price\"><gen type=\"text\" value=\"10|20,30\" order=\"sequential\"/></sequence><sequence name=\"Total\"><compute><result><reduce><over><split sep=\"|\"><field name=\"Qty\"/></split></over><init><int v=\"0\"/></init><do><add><acc/><multiply><to_number><current/></to_number><to_number><at><in><split sep=\"|\"><field name=\"Price\"/></split></in><index><current_index/></index></at></to_number></multiply></add></do></reduce></result></compute></sequence></env><block><line><data>${{Qty}} @ ${{Price}} -> ${{Total}}</data></line></block></tdc>",
     "rowPoolOrders": "<tdc><env count=\"12\" seed=\"shop\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Size\"><gen type=\"number\" value=\"0..3\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"Size\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence></pool></env><block><line><data>${{Id}} size=${{Size}} qty=[${{Lines.qty}}] total=[${{Lines.total}}] n=${{Lines._length}}</data></line></block></tdc>",
     "rowPoolUniqTooFew": "<tdc><env count=\"2\" seed=\"shop\" local=\"en\"><pool name=\"Products\" count=\"3\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"4\"><sequence name=\"product\" uniq=\"true\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence></pool></env><block><line><data>${{Id}}: ${{Lines.product.sku}}</data></line></block></tdc>",
-    "offsetPastYear9999InAMixCaseInMemory": "<tdc><env count=\"6\" seed=\"br\" local=\"en\" mode=\"memory\"><sequence name=\"D\"><gen type=\"date\" from=\"9999-12-01\" to=\"9999-12-31\" format=\"YYYY-MM-DD\"/></sequence><mix name=\"C\" percent=\"50\"><case><data>-</data></case><case><gen type=\"date\" of=\"D\" plus=\"60d\" format=\"YYYY-MM-DD\"/></case></mix></env><block><line><data>${{D}} ${{C}}</data></line></block></tdc>"
+    "offsetPastYear9999InAMixCaseInMemory": "<tdc><env count=\"6\" seed=\"br\" local=\"en\" mode=\"memory\"><sequence name=\"D\"><gen type=\"date\" from=\"9999-12-01\" to=\"9999-12-31\" format=\"YYYY-MM-DD\"/></sequence><mix name=\"C\" percent=\"50\"><case><data>-</data></case><case><gen type=\"date\" of=\"D\" plus=\"60d\" format=\"YYYY-MM-DD\"/></case></mix></env><block><line><data>${{D}} ${{C}}</data></line></block></tdc>",
+    "offsetPastYear9999OnRow3": "<tdc><env count=\"5\" seed=\"dates\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"9999-12-27\" step=\"1d\" order=\"sequential\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Due\"><gen type=\"date\" of=\"D\" plus=\"3d\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{D}};${{Due}}</data></line></block></tdc>",
+    "framedOffsetPastYear9999OnRow3": "<tdc><env count=\"5\" seed=\"dates\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"9999-12-27\" step=\"1d\" order=\"sequential\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Due\"><gen type=\"date\" of=\"D\" plus=\"3d\" format=\"YYYY-MM-DD\"/></sequence><before><line><data>[</data></line></before><after><line><data>]</data></line></after><before_block><line><data>  {</data></line></before_block><after_block><line><data>  }</data></line></after_block><delimiter_block><line><data>  ,</data></line></delimiter_block></env><block><line><data>    \"due\": \"${{Due}}\"</data></line></block></tdc>",
+    "rowLocalUnderSwitch": "<tdc><env count=\"6\" seed=\"m\" local=\"en\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Dx\"><gen type=\"text\" value=\"a,b,c\" percent=\"50,25,25\"/></sequence><switch name=\"HasB\" on=\"Dx\"><map>a:N, b:Y, c:Y</map></switch><sequence name=\"Adm\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"BAdm\" parent=\"HasB.Y\"><gen type=\"date\" of=\"Adm\" plus=\"1..9d\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Twice\" parent=\"HasB.Y\"><gen type=\"formula\" expr=\"Id * 2\"/></sequence></env><block><line><data>${{Id}}|${{Dx}}|${{HasB}}|${{Adm}}|${{BAdm}}|${{Twice}}</data></line></block></tdc>",
+    "listedUnderSwitch": "<tdc><env count=\"6\" seed=\"m\" local=\"en\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Dx\"><gen type=\"text\" value=\"a,b,c\" percent=\"50,25,25\"/></sequence><switch name=\"HasB\" on=\"Dx\"><map>a:N, b:Y, c:Y</map></switch><sequence name=\"Adm\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Ward\" parent=\"HasB.Y\"><gen type=\"text\" value=\"x,y\" percent=\"50,50\"/></sequence></env><block><line><data>${{Id}}|${{HasB}}|${{Ward}}</data></line></block></tdc>"
   },
   "cases": [
     {
@@ -347,6 +351,39 @@
       "exit": 0,
       "stderrContains": [
         "tdcv2: runs on engine 2 (streaming): every column can be built one row at a time\n"
+      ]
+    },
+    {
+      "name": "check sends a date offset and a formula under a <switch> parent to the streaming engine",
+      "note": "Both compute row i from row i and keep or blank it by reading the parent there, so a parent that is a <switch> rather than a listed <sequence> asks nothing of them. They used to route to engine 3, which streamed them the same way and cost more; in four implementations that path held the whole run in memory.",
+      "files": {
+        "a.tdc": "@rowLocalUnderSwitch"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stderrContains": [
+        "tdcv2: runs on engine 2 (streaming): every column can be built one row at a time\n"
+      ]
+    },
+    {
+      "name": "a date offset and a formula under a <switch> parent print the same rows on the streaming engine",
+      "files": {
+        "a.tdc": "@rowLocalUnderSwitch"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "1|a|N|2025-01-12||\n2|c|Y|2025-11-10|2025-11-16|4\n3|b|Y|2025-01-01|2025-01-02|6\n4|a|N|2025-08-26||\n5|a|N|2025-07-13||\n6|c|Y|2025-01-02|2025-01-11|12\n"
+    },
+    {
+      "name": "check still sends a listed child under a <switch> parent to the exact engine",
+      "note": "A text column with percent= under parent= draws over the parent's subset, and its place in that subset comes from the parent's layout, which only a listed <sequence> has. The streaming engine cannot nest there.",
+      "files": {
+        "a.tdc": "@listedUnderSwitch"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stderrContains": [
+        "tdcv2: runs on engine 3 (exact, on disk): \"Ward\" has parent=\"HasB.Y\", which is not a list of values\n"
       ]
     },
     {
@@ -1008,7 +1045,7 @@
     },
     {
       "name": "a run too big for this machine's memory is refused before it starts",
-      "note": "Two billion records held in RAM is hundreds of gigabytes on any reading of the estimate, so the answer does not depend on the machine running the test — which is what lets this be a shared case at all. The numbers in the message legitimately differ (a JVM reports its heap ceiling, the others the physical total, and a run to stdout is charged for the string it builds while `-o` is not); the code, the refusal and the silent stdout do not. `mode=\"memory\"` is what makes count a memory cost: the streaming engines hold one row.",
+      "note": "Two billion records held in RAM is hundreds of gigabytes on any reading of the estimate, so the answer does not depend on the machine running the test — which is what lets this be a shared case at all. The numbers in the message legitimately differ (a JVM reports its heap ceiling, the others the physical total); the code, the refusal and the silent stdout do not. `mode=\"memory\"` is what makes count a memory cost: the streaming engines hold one row.",
       "files": {
         "big.tdc": "@tooBigForMemory"
       },
@@ -1934,13 +1971,13 @@
     },
     {
       "name": "a date offset inside a <mix> case that lands past year 9999 is refused the same way",
-      "note": "The branch builder measures an offset separately from the column builder, so the edge is checked there too. Every engine meets the rows in file order and names the first that fails — row 2, the first row the case holds — and all five agree on it.",
+      "note": "The branch builder measures an offset separately from the column builder, so the edge is checked there too. Every engine meets the rows in file order and names the first that fails — row 2, the first row the case holds — and all five agree on it. Row 1 has already been printed when row 2 fails: the streaming engine writes each row as it is made.",
       "files": {
         "bad.tdc": "@offsetPastYear9999InAMixCase"
       },
       "argv": ["{dir}/bad.tdc"],
       "exit": 1,
-      "stdout": "",
+      "stdout": "9999-12-06 -\n",
       "stderr": "tdcv2: date offset (\"C\"): on row 2 the date lands outside the years 1 to 9999, and a date prints with a four-digit year. Shorten plus=, or keep the column it is measured from further from the edge of the calendar.\n"
     },
     {
@@ -1955,14 +1992,59 @@
       "stderr": "tdcv2: date offset (\"C\"): on row 2 the date lands outside the years 1 to 9999, and a date prints with a four-digit year. Shorten plus=, or keep the column it is measured from further from the edge of the calendar.\n"
     },
     {
+      "name": "a streaming run that fails on row 3 has already printed rows 1 and 2",
+      "note": "The streaming engine writes each row as it is made, so rows before the failing one are on stdout when the error comes; a reader piping the output on already has them. An implementation that builds the whole output before printing it prints nothing here, which is also what made it hold the whole run in memory on the way to stdout.",
+      "files": {
+        "late.tdc": "@offsetPastYear9999OnRow3"
+      },
+      "argv": ["{dir}/late.tdc"],
+      "exit": 1,
+      "stdout": "9999-12-27;9999-12-30\n9999-12-28;9999-12-31\n",
+      "stderr": "tdcv2: date offset (\"Due\"): on row 3 the date lands outside the years 1 to 9999, and a date prints with a four-digit year. Shorten plus=, or keep the column it is measured from further from the edge of the calendar.\n"
+    },
+    {
+      "name": "a framed record that fails is not half printed",
+      "note": "A record is written whole or not at all: its <before_block> is part of it, so the failing row 3 leaves no opening brace behind. The delimiter after row 2 is row 2's own, as it is on a run that does not fail.",
+      "files": {
+        "framed.tdc": "@framedOffsetPastYear9999OnRow3"
+      },
+      "argv": ["{dir}/framed.tdc"],
+      "exit": 1,
+      "stdout": "[\n  {\n    \"due\": \"9999-12-30\"\n  }\n  ,\n  {\n    \"due\": \"9999-12-31\"\n  }\n  ,\n",
+      "stderr": "tdcv2: date offset (\"Due\"): on row 3 the date lands outside the years 1 to 9999, and a date prints with a four-digit year. Shorten plus=, or keep the column it is measured from further from the edge of the calendar.\n"
+    },
+    {
+      "name": "the in-memory engine fails the same row before printing anything",
+      "note": "Engine 1 builds every column before the first row is written, so the failure comes first and stdout stays empty. Same row, same message, as the streaming engine.",
+      "files": {
+        "late.tdc": "@offsetPastYear9999OnRow3"
+      },
+      "argv": ["{dir}/late.tdc", "--engine", "1"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: date offset (\"Due\"): on row 3 the date lands outside the years 1 to 9999, and a date prints with a four-digit year. Shorten plus=, or keep the column it is measured from further from the edge of the calendar.\n"
+    },
+    {
+      "name": "a streaming run that fails partway into a file leaves no file behind",
+      "note": "The rows go to a file beside the destination, which is moved over it only when the run finishes. A failure on row 3 leaves the destination as it was: here, absent.",
+      "files": {
+        "late.tdc": "@offsetPastYear9999OnRow3"
+      },
+      "argv": ["{dir}/late.tdc", "-o", "{dir}/out.txt"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: date offset (\"Due\"): on row 3 the date lands outside the years 1 to 9999, and a date prints with a four-digit year. Shorten plus=, or keep the column it is measured from further from the edge of the calendar.\n",
+      "absent": ["out.txt"]
+    },
+    {
       "name": "a walk with no end that runs past year 9999 is refused",
-      "note": "An open walk steps for as many rows as the run asks, so the edge of the calendar is a property of the count: here the third row. It printed 10000-01-01 in four implementations and stopped on a platform exception in the fifth.",
+      "note": "An open walk steps for as many rows as the run asks, so the edge of the calendar is a property of the count: here the third row. It printed 10000-01-01 in four implementations and stopped on a platform exception in the fifth. The two rows before it are on stdout by then.",
       "files": {
         "bad.tdc": "@walkPastYear9999"
       },
       "argv": ["{dir}/bad.tdc"],
       "exit": 1,
-      "stdout": "",
+      "stdout": "9999-12-30\n9999-12-31\n",
       "stderr": "tdcv2: date walk from=\"9999-12-30\" step=\"1d\" runs out of the years 1 to 9999 before the last row, and a date prints with a four-digit year. Give the walk a to= inside the calendar, or a smaller step=.\n"
     },
     {

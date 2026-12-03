@@ -408,7 +408,7 @@ public final class TDC {
     this.onProgress = options.onProgress;
   }
 
-  /** The whole output as one string. */
+  /** The whole output as one string. For a run too large to hold, see {@link #writeTo}. */
   @Override
   public String toString() {
     return run().text();
@@ -504,6 +504,41 @@ public final class TDC {
       }
     } catch (IOException e) {
       throw new UncheckedIOException("cannot write " + target, e);
+    }
+  }
+
+  /**
+   * Write the output to {@code out} — a pipe, a socket, a stream the caller already holds.
+   *
+   * <p>On a streaming engine the records go out as they are produced, so this, like {@link
+   * #writeFile}, can write a run larger than the machine's memory. {@code toString()} cannot: it
+   * is the whole run as one value. The engine is settled before the first character is written,
+   * a fallback to the in-memory engine included — nothing written to a stream can be taken back,
+   * so the choice cannot be left to the middle of the run.
+   *
+   * <p>{@code out} is flushed when the run ends, and also when a record fails partway through: the
+   * complete records before the failure are with the reader by the time the error reaches the
+   * caller, so a reader piping the output on already has them. A record is never written in part.
+   * The caller keeps {@code out} and closes it. A failure to write to it arrives as an {@link
+   * UncheckedIOException}, as it does from {@link #writeFile}.
+   */
+  public void writeTo(java.io.Writer out) {
+    RowSource rows = run();
+    try {
+      rows.writeTo(out);
+    } catch (RuntimeException e) {
+      try {
+        out.flush();
+      } catch (IOException | RuntimeException secondary) {
+        // The destination itself may be what failed; the first error is the one worth telling.
+        e.addSuppressed(secondary);
+      }
+      throw e;
+    }
+    try {
+      out.flush();
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot write the generated data", e);
     }
   }
 

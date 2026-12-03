@@ -29,6 +29,7 @@ from array import array
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TextIO
 
 from . import engine
 from .engine import parallel, router
@@ -49,6 +50,10 @@ BYTES_PER_CELL = 40
 
 # A rendered record, roughly — enough to notice a run that will not fit.
 BYTES_PER_RENDERED_CARD = 200
+
+# How much text `write_to` gathers before one write: big enough that a run of millions of short
+# rows is not millions of writes, small enough that holding it costs nothing worth measuring.
+WRITE_BATCH_CHARS = 1 << 20
 
 
 # Past half the memory the run is worth a word; past nine tenths it is worth stopping for.
@@ -393,6 +398,54 @@ class TDC:
         with open_atomically(path, "w", encoding="utf-8") as out:
             self._run().write_to(out.write)
 
+    def write_to(self, out: TextIO) -> None:
+        """The output written to an open text stream — ``sys.stdout``, an ``io.StringIO``.
+
+        On a streaming engine the records go out as they are made, a batch of about a megabyte at
+        a time, so the run's memory stays flat however much it writes: ``tdcv2 big.tdc | gzip``
+        used to hold the whole output as one string on the way to the pipe, measured at 2.3 GB
+        for a run ``-o`` wrote in 57 MB.
+
+        A row that fails partway into the run leaves every row before it written and flushed, and
+        never part of itself: a reader on the other end of a pipe already has those rows, and a
+        stream cannot be un-written anyway. The in-memory engine builds every row before the
+        first is handed over, so there a failure comes before anything is written. Which engine
+        runs — including a fallback from a streaming engine that refuses the config — is settled
+        before the first byte, for the same reason.
+
+        The stream is flushed, not closed. Parquet is binary and has no place on a text stream;
+        ``write_file`` with a ``.parquet`` name is where it lives.
+        """
+        write = out.write
+        # Built before the first write: this is where an engine refuses and another takes over,
+        # and a stream that already holds rows from the first cannot take that back.
+        result = self._run()
+        pending: list[str] = []
+        size = 0
+        try:
+            for record in result.records():
+                pending.append(record)
+                size += len(record)
+                # One write per batch rather than per record: a write a row is most of the cost
+                # of a large run that is not being written to a file.
+                if size >= WRITE_BATCH_CHARS:
+                    # Emptied BEFORE the write, so a write that fails — a closed pipe — is not
+                    # tried a second time on the way out below.
+                    batch = "".join(pending)
+                    pending.clear()
+                    size = 0
+                    write(batch)
+        finally:
+            # On the way out either way: the rows made before a failure belong on the stream
+            # before the failure is reported, and pending only ever holds whole records.
+            if pending:
+                batch = "".join(pending)
+                pending.clear()
+                write(batch)
+            flush = getattr(out, "flush", None)
+            if flush is not None:
+                flush()
+
     def _worker_count(self, workers: int | str | None) -> int:
         """How many processes to actually use, which is one whenever splitting is not safe."""
         if workers is None:
@@ -613,7 +666,7 @@ class TDC:
         bytes exactly".
 
         ``materialized`` is whether the whole output will be held as one string, as ``str()`` does.
-        A run written straight to a file does not pay that.
+        A run written straight to a file, or to a stream with ``write_to``, does not pay that.
         """
         # A streaming engine holds one row, not the run, so its cost does not grow with count.
         streaming = self.engine() != 1

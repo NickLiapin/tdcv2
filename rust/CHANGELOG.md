@@ -11,6 +11,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `tdcv2 config.tdc` without `-o` used to build the whole output before printing it, so a
+  large run piped on (`| gzip`) needed memory in proportion to its size: 612 MB at two
+  million short rows. It now streams like `-o` does, at about 4 MB whatever the count. A run
+  that fails partway has already printed every complete row before the failing one.
+- Engine 3 streams too. Before, a run routed to it held the whole output even with `-o`:
+  97 MB at 300 000 rows, against 4 MB on engine 2.
+
 ## [0.5.1] — 2026-12-03
 
 ### Changed

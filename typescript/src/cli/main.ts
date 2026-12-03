@@ -642,15 +642,27 @@ export async function main(argv: readonly string[]): Promise<number> {
       // Batch cards into ~1 MB buffers, written SYNCHRONOUSLY to stdout (fd 1).
       // One `write` per card is one syscall per row; and async
       // `process.stdout.write` would race `process.exit` and truncate output.
+      //
+      // A row that fails partway through the run still leaves the rows before it
+      // on stdout: a reader that pipes the output on already has them, and the
+      // batch they sit in used to be dropped with the error. Each chunk is one
+      // whole record, so what is flushed is always complete rows. The buffer is
+      // emptied before the write, so a write that fails (a closed pipe) is not
+      // tried a second time on the way out.
       let buf = '';
-      for (const chunk of tdc.toIterator()) {
-        buf += chunk;
-        if (buf.length >= WRITE_BATCH_BYTES) {
-          cliIo.writeStdout(buf);
-          buf = '';
+      const flush = (): void => {
+        const out = buf;
+        buf = '';
+        if (out.length > 0) cliIo.writeStdout(out);
+      };
+      try {
+        for (const chunk of tdc.toIterator()) {
+          buf += chunk;
+          if (buf.length >= WRITE_BATCH_BYTES) flush();
         }
+      } finally {
+        flush();
       }
-      if (buf.length > 0) cliIo.writeStdout(buf);
     }
     finishProgress?.();
     return 0;

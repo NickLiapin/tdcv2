@@ -2795,9 +2795,19 @@ public sealed partial class StreamEngine
         Fixtures fx = _config.Fixtures;
         IReadOnlyDictionary<string, Repeat.Spec> eachInfo = EachInfo();
 
+        // Each record is rendered whole into `unit` and only then handed to the output, and so are
+        // the opening and closing fixtures. A row can fail partway — a date pushed past year 9999,
+        // a pool with no candidate — after its <before_block> or its first line was rendered, and
+        // the output may be a pipe that is flushed on the way out of a failed run: what reaches it
+        // must be the rows before the failing one, never the head of the failing one.
+        var unit = new StringWriter(CultureInfo.InvariantCulture);
+        StringBuilder text = unit.GetStringBuilder();
+
         if (from == 0)
         {
-            Emit(output, fx.Before, 0, eachInfo);
+            Emit(unit, fx.Before, 0, eachInfo);
+            output.Write(text);
+            text.Clear();
         }
 
         // About one report per half-percent: cheap enough to leave on always.
@@ -2812,7 +2822,7 @@ public sealed partial class StreamEngine
             // Before the row is written, not after: a row that fails its own config's claim
             // should not reach the file when the engine can still help it.
             Assertions.CheckRow(_config, ValueAt, _columns.ContainsKey, row);
-            Emit(output, fx.BeforeBlock, row, eachInfo);
+            Emit(unit, fx.BeforeBlock, row, eachInfo);
 
             var active = new List<Line>();
             foreach (Line line in _config.Block)
@@ -2835,25 +2845,32 @@ public sealed partial class StreamEngine
 
             for (int i = 0; i < emitted.Count; i++)
             {
-                Emit(output, fx.BeforeLine, row, eachInfo);
-                output.Write(emitted[i]);
-                Emit(output, fx.AfterLine, row, eachInfo);
+                Emit(unit, fx.BeforeLine, row, eachInfo);
+                unit.Write(emitted[i]);
+                Emit(unit, fx.AfterLine, row, eachInfo);
                 if (i < emitted.Count - 1)
                 {
-                    Emit(output, fx.DelimiterLine, row, eachInfo);
+                    Emit(unit, fx.DelimiterLine, row, eachInfo);
                 }
             }
 
-            Emit(output, fx.AfterBlock, row, eachInfo);
+            Emit(unit, fx.AfterBlock, row, eachInfo);
+            // The delimiter after a record travels with it, as the reference's record chunk
+            // carries it: a run stopped by the next row ends on the same bytes in every port.
             if (row < _count - 1)
             {
-                Emit(output, fx.DelimiterBlock, row, eachInfo);
+                Emit(unit, fx.DelimiterBlock, row, eachInfo);
             }
+
+            output.Write(text);
+            text.Clear();
         }
 
         if (to == _count)
         {
-            Emit(output, fx.After, _count - 1, eachInfo);
+            Emit(unit, fx.After, _count - 1, eachInfo);
+            output.Write(text);
+            text.Clear();
         }
 
         // Said at the end as well as along the way: a phase a watcher sees CLOSE is a phase it

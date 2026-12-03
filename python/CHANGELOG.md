@@ -11,6 +11,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `TDC.write_to(stream)` writes the run to an open text stream (`sys.stdout`, an
+  `io.StringIO`) as it is produced, in batches, so memory stays flat however long
+  the run is.
+
+### Fixed
+
+- `tdcv2 config.tdc` without `-o` used to build the whole output as one string
+  before printing any of it, so a large run piped on (`| gzip`) needed memory in
+  proportion to its size. It now streams like `-o` does. A run that fails partway
+  has already printed every complete row before the failing one, as the other
+  implementations do.
+
 ## [0.5.1] — 2026-12-03
 
 ### Changed

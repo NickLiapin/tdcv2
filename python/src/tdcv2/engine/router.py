@@ -19,6 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..generators import advanced_regex
+from ..generators import date_offset as date_offset_gen
 from ..model.config import Config, Gen
 from ..packs import DataPacks
 
@@ -292,13 +293,27 @@ def _exact_reason(config: Config) -> str | None:
         for f in _fields_of(spec):
             if _is_weighted_advanced_regex(f.gen):
                 return weighted
+        # A formula and a date offset compute row i from row i and keep or blank it by reading
+        # the parent's value there, so a parent that is a <switch> or a <mix> asks nothing of
+        # them. Every other child draws over the parent's subset, and its rank inside it comes
+        # from a listed parent's layout.
         parent = _trim_to_none(spec.parent)
-        if parent is not None and not _parent_is_finite_text(by_name, parent):
+        if (
+            parent is not None
+            and not _parent_is_finite_text(by_name, parent)
+            and not _reads_parent_per_row(spec)
+        ):
             return f'"{spec.name}" has parent="{parent}", which is not a list of values'
     if config.env_uniq_groups:
         group = ", ".join(f'"{name}"' for name in config.env_uniq_groups[0])
         return f"a <uniq> group over {group}"
     return None
+
+
+def _reads_parent_per_row(spec: object) -> bool:
+    """A formula or a date offset: row i from row i, kept or blanked by the parent on that row."""
+    gen = getattr(spec, "gen", None)
+    return gen is not None and (gen.type == "formula" or date_offset_gen.is_offset(gen))
 
 
 def _parent_is_finite_text(by_name, reference: str) -> bool:

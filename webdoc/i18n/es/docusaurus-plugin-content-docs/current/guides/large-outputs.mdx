@@ -342,6 +342,13 @@ de 700), y dentro de las 300 mujeres, exactamente 180/120 (60/40 de 300). En las
 «ajenas» el campo hijo queda en blanco — `Male` está vacío en las filas femeninas, y
 `Female` en las masculinas.
 
+Un hijo que sortea sobre el subconjunto, como estos dos, necesita un padre que sea una
+`<sequence>` con lista de valores: su lugar entre las filas del padre sale de esa lista. Una
+[fórmula](../generators/formula.mdx) o un [desplazamiento de fecha](../generators/date.mdx)
+no sortean sobre el subconjunto. Calculan cada fila a partir de esa fila, y la conservan o la
+dejan en blanco según el valor del padre en ella, así que su padre también puede ser un
+`<switch>` o un `<mix>`, y siguen en streaming.
+
 ### Unicidad en todo el conjunto de datos (`uniq`)
 
 [`uniq="true"`](../constructs/unique-values.mdx) en una secuencia compuesta hace que la **tupla de todos
@@ -758,6 +765,9 @@ ocupa dos ranuras de secuencia: `Person.FirstName` y `Person.LastName`.
 
 - Para un archivo de cualquier tamaño, simplemente use `writeFile()` o la CLI — a disco por
   omisión, y la memoria no crece con las filas.
+- Una tubería funciona como un archivo: `tdcv2 big.tdc | gzip > big.csv.gz` retiene una fila
+  a la vez. Si una fila falla a mitad de la corrida, todas las filas completas anteriores ya
+  salieron por la tubería; con `-o` el archivo queda como estaba.
 - Antes de una corrida muy grande, revise la configuración contra [las cinco formas que la
   rutean de vuelta a memoria](#qué-motor-corre-su-configuración). El `uniq="true"` simple
   es la que hay que vigilar.

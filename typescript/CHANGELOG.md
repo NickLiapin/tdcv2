@@ -11,6 +11,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A run to stdout that failed partway dropped the last batch of rows it had already made:
+  up to a megabyte before the failing row never reached the pipe. Every complete row before
+  the failing one is now printed before the error.
+- The `--jobs` help said 2.9 GB on eleven workers. That was the start of a run; memory grows
+  to about 6 GB and then stays there, at 20 and at 60 million rows alike.
+
 ## [0.5.1] — 2026-12-03
 
 ### Changed

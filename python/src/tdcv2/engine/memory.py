@@ -96,6 +96,15 @@ class Rendered:
     def write_to(self, emit) -> None:
         emit(self.output)
 
+    def records(self):
+        """The text in one piece — the same call the streaming engines answer record by record.
+
+        Every row was rendered before the first could be handed over, so a row that fails does so
+        before anything is written, and there is nothing to gain from cutting the text up again.
+        """
+        if self.output:
+            yield self.output
+
     def value(self, column: str, row: int) -> str | None:
         values = self.columns.get(column)
         return None if values is None else values[row]

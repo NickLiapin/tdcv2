@@ -375,8 +375,10 @@ def _produce(data: TDC, options: Options) -> int:
         )
 
     # Ask what the run will cost before starting it. A config that cannot fit says so in a
-    # millisecond here and takes minutes to say so by thrashing.
-    budget = data.preflight(materialized=options.output is None)
+    # millisecond here and takes minutes to say so by thrashing. Neither destination holds the
+    # output as one string — standard output is written as it is made, like the file — so
+    # neither is charged for one.
+    budget = data.preflight(materialized=False)
     if budget is not None:
         _report_one(budget, options.input, data.source)
         if budget.severity is Severity.ERROR:
@@ -385,9 +387,14 @@ def _produce(data: TDC, options: Options) -> int:
     if options.output is not None:
         data.write_file(options.output, workers=_workers(options, data))
     else:
-        # Straight to stdout in one write per record batch rather than per record: a syscall a
-        # row is most of the cost of a large run that is not being written to a file.
-        sys.stdout.write(str(data))
+        # Written as it is made, a batch at a time, through the same text layer as before — so
+        # the bytes, the encoding and the line endings are what they always were. It used to be
+        # `str(data)`: the whole run held as one string before the first byte reached the pipe,
+        # which cost `tdcv2 big.tdc | gzip` gigabytes the file path never needed, and printed
+        # nothing at all of a run that failed on its last row. Still one process, as it always
+        # was: the workers each write a file of their own that the parent joins, and `--jobs`
+        # says it needs -o.
+        data.write_to(sys.stdout)
 
     return 0
 

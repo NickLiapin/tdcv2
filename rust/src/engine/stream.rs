@@ -3969,22 +3969,34 @@ impl StreamEngine<'_> {
         Ok(out)
     }
 
-    /// The run, written a piece at a time into any sink that accepts text.
+    /// The run, written a record at a time into any sink that accepts text.
     ///
     /// The same code path `text_result` uses, so the bytes cannot differ between
-    /// a run bound for a String and one bound for a file — the difference is only
-    /// where each piece goes once it exists. That is what lets `-o` hold one row
-    /// instead of the whole output, which is what "streaming" was supposed to
-    /// mean here and did not.
-    fn write_result<W: std::fmt::Write>(&self, out: &mut W) -> EngineResult<()> {
+    /// a run bound for a String and one bound for a file or stdout — the
+    /// difference is only where each record goes once it exists. That is what
+    /// lets `-o` and a pipe hold one row instead of the whole output, which is
+    /// what "streaming" was supposed to mean here and did not.
+    ///
+    /// The sink is handed whole records — the `before` fixture, then each row
+    /// with its block fixtures and delimiter, then `after` — never a part of
+    /// one. A row that fails halfway is built in a buffer of its own and never
+    /// reaches the sink, so stdout, which cannot take anything back, holds
+    /// exactly the rows before the failing one.
+    pub fn write_result<W: std::fmt::Write>(&self, sink: &mut W) -> EngineResult<()> {
         let fx = &self.env.config.fixtures;
         let each = memory::each_info(self.env.config)?;
 
-        self.emit(out, &fx.before, 0, &each)?;
+        // One buffer for the whole run, cleared per record: the copy into the
+        // sink is a memcpy, and an allocation per row would not be.
+        let mut record = String::new();
+        self.emit(&mut record, &fx.before, 0, &each)?;
+        write_all(sink, &record)?;
         // About one report per half-percent: cheap enough to leave on always.
         let total = self.count.max(0) as usize;
         let report_every = (total / 200).max(1);
         for row in 0..self.count {
+            record.clear();
+            let out = &mut record;
             if let Some(report) = self.on_progress {
                 let done = row.max(0) as usize;
                 if done % report_every == 0 {
@@ -4036,8 +4048,11 @@ impl StreamEngine<'_> {
             if row + 1 < self.count {
                 self.emit(out, &fx.delimiter_block, row, &each)?;
             }
+            write_all(sink, &record)?;
         }
-        self.emit(out, &fx.after, (self.count - 1).max(0), &each)?;
+        record.clear();
+        self.emit(&mut record, &fx.after, (self.count - 1).max(0), &each)?;
+        write_all(sink, &record)?;
         // Said at the end as well as along the way: a phase a watcher sees CLOSE
         // is a phase it can tell from a stall. The sweep above reports every
         // half-percent and so stops short.

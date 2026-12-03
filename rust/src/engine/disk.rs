@@ -95,12 +95,8 @@ pub fn rows_in_named(
 ) -> EngineResult<Box<dyn RowSource>> {
     match stream::rows_exact_watched(config, packs, now_millis, base_dir, on_progress) {
         Ok(rows) => Ok(Box::new(rows)),
-        Err(e) if falls_back(&e) => {
-            let stopped_by_the_cap = exact_uniq::is_repair_needed(&e);
-            if let Some(refusal) = refuse_if_it_must(&e, config.count, named && stopped_by_the_cap)
-            {
-                return Err(refusal);
-            }
+        Err(e) => {
+            fallback_after(config, e, named)?;
             Ok(Box::new(memory::run_in_watched(
                 config,
                 packs,
@@ -109,7 +105,23 @@ pub fn rows_in_named(
                 on_progress,
             )?))
         }
-        Err(e) => Err(e),
+    }
+}
+
+/// What a refusal from the exact streaming engine means: `Ok` hands the run to
+/// the in-memory engine, `Err` is the error to report.
+///
+/// Its own function because three routes drive this engine — the rows above, a
+/// file and stdout — and the rules for when it may fall back must not drift
+/// between them.
+pub(crate) fn fallback_after(config: &Config, error: EngineError, named: bool) -> EngineResult<()> {
+    if !falls_back(&error) {
+        return Err(error);
+    }
+    let stopped_by_the_cap = exact_uniq::is_repair_needed(&error);
+    match refuse_if_it_must(&error, config.count, named && stopped_by_the_cap) {
+        Some(refusal) => Err(refusal),
+        None => Ok(()),
     }
 }
 

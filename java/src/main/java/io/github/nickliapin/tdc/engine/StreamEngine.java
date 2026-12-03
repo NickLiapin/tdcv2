@@ -2714,6 +2714,10 @@ public final class StreamEngine {
       }
       // About one report per half-percent: cheap enough to leave on always.
       int reportEvery = Math.max(1, (to - from) / 200);
+      // A record is assembled whole and only then handed to `out`. A value can fail on any row —
+      // a date pushed past year 9999 — and on stdout what was written stays written: the reader
+      // must be left holding complete records, never the first half of the one that failed.
+      StringBuilder record = new StringBuilder();
       for (int row = from; row < to; row++) {
         if (onProgress != null && (row - from) % reportEvery == 0) {
           onProgress.report("render", row - from, to - from);
@@ -2721,7 +2725,8 @@ public final class StreamEngine {
         // Before the row is written, not after: a row that fails its own config's claim should
         // not reach the file when the engine can still help it.
         Assertions.checkRow(config, this::valueAt, columns::containsKey, row);
-        emit(out, fx.beforeBlock(), row, eachInfo);
+        record.setLength(0);
+        emit(record, fx.beforeBlock(), row, eachInfo);
 
         List<Config.Line> active = new ArrayList<>();
         for (Config.Line line : config.block()) {
@@ -2741,18 +2746,19 @@ public final class StreamEngine {
           emitted.addAll(renderLine(line, row, eachInfo));
         }
         for (int i = 0; i < emitted.size(); i++) {
-          emit(out, fx.beforeLine(), row, eachInfo);
-          out.append(emitted.get(i));
-          emit(out, fx.afterLine(), row, eachInfo);
+          emit(record, fx.beforeLine(), row, eachInfo);
+          record.append(emitted.get(i));
+          emit(record, fx.afterLine(), row, eachInfo);
           if (i < emitted.size() - 1) {
-            emit(out, fx.delimiterLine(), row, eachInfo);
+            emit(record, fx.delimiterLine(), row, eachInfo);
           }
         }
 
-        emit(out, fx.afterBlock(), row, eachInfo);
+        emit(record, fx.afterBlock(), row, eachInfo);
         if (row < count - 1) {
-          emit(out, fx.delimiterBlock(), row, eachInfo);
+          emit(record, fx.delimiterBlock(), row, eachInfo);
         }
+        out.append(record);
       }
       if (to == count) {
         emit(out, fx.after(), count - 1, eachInfo);

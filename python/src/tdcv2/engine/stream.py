@@ -20,7 +20,7 @@ another engine, and the router sends them there.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -309,12 +309,32 @@ class StreamEngine:
         exactly the bytes ``write_to`` would have produced — which is what lets several processes
         split one run between them (see ``engine/parallel.py``).
         """
+        for record in self.records(start, stop):
+            emit(record)
+
+    def records(self, start: int = 0, stop: int | None = None) -> Iterator[str]:
+        """Rows ``[start, stop)`` as text, one whole record at a time.
+
+        A record is everything one row writes: its block's opening fixture, its lines, its
+        closing fixture and the delimiter after it. The run's own opening and closing fixtures
+        come as records of their own. So a consumer that stops between two records — because a
+        later row failed — has written whole rows and never part of one, which is what lets
+        standard output carry the rows made before a failure without carrying a torn one.
+        """
+        if stop is None:
+            stop = self.count
         fx = self.config.fixtures
         each_info = self._each_info()
         self.http.restrict(start, stop)
 
+        parts: list[str] = []
+        emit = parts.append
+
         if start == 0:
             self._emit(emit, fx.before, 0, each_info)
+            if parts:
+                yield "".join(parts)
+                parts.clear()
         # About one report per half-percent: cheap enough to leave on always.
         total = stop - start
         report_every = max(1, total // 200)
@@ -356,8 +376,14 @@ class StreamEngine:
             self._emit(emit, fx.after_block, row, each_info)
             if row < self.count - 1:
                 self._emit(emit, fx.delimiter_block, row, each_info)
+            if parts:
+                yield "".join(parts)
+                parts.clear()
         if stop == self.count:
             self._emit(emit, fx.after, self.count - 1, each_info)
+            if parts:
+                yield "".join(parts)
+                parts.clear()
         # Said at the end as well as along the way: a phase a watcher sees CLOSE is a phase it
         # can tell from a stall. The sweep above reports every half-percent and so stops short.
         if self.on_progress is not None:

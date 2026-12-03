@@ -438,7 +438,8 @@ public sealed class Tdc
     /// </remarks>
     /// <param name="materialized">
     /// Whether the whole output will be held as one string, as <see cref="ToString"/> does. A run
-    /// written straight to a file does not pay that.
+    /// written straight to a file or a stream (<see cref="WriteFile(string)"/>,
+    /// <see cref="WriteTo(Stream)"/>) does not pay that.
     /// </param>
     public Diagnostic? Preflight(bool materialized = true)
     {
@@ -563,13 +564,69 @@ public sealed class Tdc
         // stops partway leaves the previous file exactly as it was. It used to open the file
         // before the run was built, so a refusal left it truncated to nothing.
         using AtomicFile atomic = AtomicFile.Open(target);
-        using (var single = new StreamWriter(
-            atomic.Stream, new System.Text.UTF8Encoding(false), 1 << 16, leaveOpen: true))
+        WriteTo(atomic.Stream);
+        atomic.Commit();
+    }
+
+    /// <summary>
+    /// Write the output to <paramref name="output"/> as UTF-8 — the bytes <see cref="WriteFile(string)"/>
+    /// puts in a file — record by record where the engine streams.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The way to send a large run down a pipe or a socket: a streaming engine hands over one record
+    /// at a time, so memory stays flat however many there are, where <see cref="ToString"/> holds the
+    /// whole output first. The stream is left open — it belongs to the caller.
+    /// </para>
+    /// <para>
+    /// A run that fails partway has already written every record before the failing one, and they
+    /// are flushed to <paramref name="output"/> before the error is thrown: a reader downstream may
+    /// be consuming them as they come, and holding back rows it has every right to would make a
+    /// failure on row three million look like a failure before row one. Never a part of a record —
+    /// each one is handed over whole.
+    /// </para>
+    /// </remarks>
+    public void WriteTo(Stream output)
+    {
+        // No byte-order mark: the output is data another program reads, and a BOM would be three
+        // bytes in front of its first field that the file path never writes.
+        var writer = new StreamWriter(output, new System.Text.UTF8Encoding(false), 1 << 16, leaveOpen: true);
+        try
         {
-            _run.Value.WriteTo(single);
+            WriteTo(writer);
+        }
+        catch
+        {
+            // The error that stopped the run is the news; a sink that also refuses the rows before
+            // it (a reader that has gone away) must not replace it with its own complaint.
+            try
+            {
+                writer.Dispose();
+            }
+            catch (IOException)
+            {
+            }
+
+            throw;
         }
 
-        atomic.Commit();
+        writer.Dispose();
+    }
+
+    /// <summary>
+    /// The same, into a <see cref="TextWriter"/> the caller owns; it is written to and not flushed
+    /// or closed.
+    /// </summary>
+    public void WriteTo(TextWriter output)
+    {
+        // The engine is settled HERE, before the first character goes out. Building the run is
+        // where a config the router sent to a streaming engine can be turned away — a construct
+        // that needs the whole column, a uniq the bounded repair cannot place — and handed to the
+        // in-memory engine instead. Those refusals are raised while the columns are built, never
+        // while a row is read, so by the time anything is written the engine that will write
+        // every row is the one already chosen: a pipe cannot be told to forget what it was sent.
+        IRowSource run = _run.Value;
+        run.WriteTo(output);
     }
 
     /// <summary>The records one at a time, without building a list of them.</summary>

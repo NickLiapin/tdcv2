@@ -22,7 +22,7 @@
 //! outcome available and the reason these checks exist.
 
 use super::{invalid, EngineResult};
-use crate::generators::advanced_regex;
+use crate::generators::{advanced_regex, date_offset};
 use crate::model::{Config, Gen, SequenceSpec, Source, Switch};
 use crate::packs::DataPacks;
 
@@ -400,8 +400,14 @@ fn exact_reason(config: &Config) -> Option<String> {
                 spec.name
             ));
         }
+        // A formula and a date offset compute row i from row i and keep or blank it by reading
+        // the parent's value there, so a parent that is a <switch> or a <mix> asks nothing of
+        // them. Every other child draws over the parent's subset, and its rank inside it comes
+        // from a listed parent's layout.
+        let reads_parent_per_row = matches!(&spec.source, Source::Gen(gen)
+            if gen.gen_type == "formula" || date_offset::is_offset(&gen.gen_type, &gen.attrs));
         if let Some(parent) = trim_to_none(spec.parent.as_deref()) {
-            if !parent_is_finite_text(config, parent) {
+            if !parent_is_finite_text(config, parent) && !reads_parent_per_row {
                 return Some(format!(
                     "\"{}\" has parent=\"{parent}\", which is not a list of values",
                     spec.name

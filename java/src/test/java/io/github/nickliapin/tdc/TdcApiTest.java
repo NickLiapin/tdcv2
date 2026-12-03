@@ -150,6 +150,39 @@ class TdcApiTest {
   }
 
   @Test
+  @DisplayName("writeTo writes exactly what toString returns, on every engine")
+  void writesToAWriter() {
+    for (int engine = 1; engine <= 3; engine++) {
+      TDC tdc = config(GENDER_CONFIG.replace("mode=\"memory\" ", "")).engine(engine).build();
+      java.io.StringWriter out = new java.io.StringWriter();
+      tdc.writeTo(out);
+      assertEquals(tdc.toString(), out.toString(), "engine " + engine);
+    }
+  }
+
+  @Test
+  @DisplayName("writeTo leaves the complete records before a failing one with the reader")
+  void writeToKeepsTheRecordsBeforeAFailure() {
+    // Row 3 measures three days past 9999-12-29. A streaming run has written rows 1 and 2 by
+    // then, and they must be flushed out of the writer's buffer before the error is thrown —
+    // with nothing of row 3 itself, even though a before_block opens every record.
+    String late =
+        "<tdc><env count=\"5\" seed=\"dates\" local=\"en\">"
+            + "<sequence name=\"D\"><gen type=\"date\" from=\"9999-12-27\" step=\"1d\""
+            + " order=\"sequential\" format=\"YYYY-MM-DD\"/></sequence>"
+            + "<sequence name=\"Due\"><gen type=\"date\" of=\"D\" plus=\"3d\""
+            + " format=\"YYYY-MM-DD\"/></sequence>"
+            + "<before_block><line><data>{</data></line></before_block></env>"
+            + "<block><line><data>${{D}};${{Due}}</data></line></block></tdc>";
+    java.io.StringWriter flushed = new java.io.StringWriter();
+    java.io.Writer out = new java.io.BufferedWriter(flushed, 1 << 16);
+    RuntimeException error =
+        assertThrows(RuntimeException.class, () -> config(late).build().writeTo(out));
+    assertTrue(error.getMessage().contains("on row 3"), error.getMessage());
+    assertEquals("{\n9999-12-27;9999-12-30\n{\n9999-12-28;9999-12-31\n", flushed.toString());
+  }
+
+  @Test
   @DisplayName("a config file is read from disk")
   void readsAConfigFile(@TempDir Path dir) throws IOException {
     Path file = dir.resolve("users.tdc");

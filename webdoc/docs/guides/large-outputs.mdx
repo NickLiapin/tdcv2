@@ -323,6 +323,13 @@ Exactly 700 `M` and 300 `F`; inside the 700 males exactly 350/210/140 (50/30/20 
 inside the 300 females exactly 180/120 (60/40 of 300). On "foreign" rows the child field
 is blank — `Male` is empty on female rows, `Female` on male rows.
 
+A child that draws over the subset, as these two do, needs a parent that is a listed
+`<sequence>`: its place among the parent's rows comes from that list. A
+[formula](../generators/formula.mdx) or a [date offset](../generators/date.mdx) does not
+draw over the subset. It computes each row from that row, and keeps or blanks it by reading
+the parent's value there, so its parent may also be a `<switch>` or a `<mix>`, and it still
+streams.
+
 ### Uniqueness across the whole dataset (`uniq`)
 
 [`uniq="true"`](../constructs/unique-values.mdx) on a compound sequence makes the **tuple of all its
@@ -729,6 +736,9 @@ takes two sequence slots: `Person.FirstName` and `Person.LastName`.
 
 - For a file of any size, just use `writeFile()` or the CLI — it's disk by default, and
   memory doesn't grow with rows.
+- A pipe works like a file: `tdcv2 big.tdc | gzip > big.csv.gz` holds one row at a time.
+  If a row fails partway, every complete row before it has already gone down the pipe; with
+  `-o` the file is left as it was.
 - Before a very large run, check the config against [the five shapes that route it back
   into memory](#which-engine-runs-your-config). Simple `uniq="true"` is the one to watch.
 - To speed up a big run, add [`--jobs N`](../reference/cli.mdx) (on the fast engine).

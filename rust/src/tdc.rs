@@ -28,6 +28,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::engine::router::EngineChoice;
+use crate::engine::stream::StreamEngine;
 use crate::engine::{self, EngineError, RowSource};
 use crate::errors::{has_errors, Diagnostic, Severity};
 use crate::human_bytes::human_bytes;
@@ -811,58 +812,123 @@ impl Plan {
     /// that — the rows are produced and handed to the file as they appear.
     ///
     /// Returns `false` when this run cannot take the streaming path — Parquet
-    /// needs the whole table to write its footer, and the in-memory and
-    /// exact-on-disk engines hold the run by design. The caller then builds and
-    /// writes the ordinary way; nothing here changes what the bytes are.
+    /// needs the whole table to write its footer, the in-memory engine holds the
+    /// run by design, and a streaming engine may refuse a config the router sent
+    /// it. The caller then builds and writes the ordinary way; nothing here
+    /// changes what the bytes are.
     pub fn write_streaming(&self, target: &Path) -> Result<bool, TdcError> {
         let parquet = target
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("parquet"));
-        if parquet || self.engine != 2 {
+        if parquet || self.engine == 1 {
             return Ok(false);
         }
 
-        let (file, pending) = Pending::create(target)
-            .map_err(|e| TdcError::Io(format!("cannot write \"{}\": {e}", target.display())))?;
-        let mut sink = FileSink {
-            out: std::io::BufWriter::new(file),
-            error: None,
+        let cannot_write =
+            |e: std::io::Error| TdcError::Io(format!("cannot write \"{}\": {e}", target.display()));
+        // The pending file is dropped on every way out but the commit, which
+        // takes the partial file with it and leaves the destination as it was —
+        // it used to delete the destination instead.
+        let (file, pending) = Pending::create(target).map_err(cannot_write)?;
+        let Some(engine) = self.streaming_engine()? else {
+            return Ok(false);
         };
-        let hook = self.on_progress.clone();
-        let report =
-            hook.map(|h| move |phase: &str, done: usize, total: usize| (h.0)(phase, done, total));
-        let rendered = crate::engine::stream::write_in(
+        let mut sink = Sink::new(std::io::BufWriter::new(file));
+        let rendered = engine.write_result(&mut sink);
+        // The sink's own failure is the better message: the engine only knows
+        // that a write refused, while the sink kept the reason the OS gave.
+        if let Some(e) = sink.finish() {
+            return Err(cannot_write(e));
+        }
+        drop(sink);
+        if let Err(e) = rendered {
+            // A file, unlike stdout, can still be thrown away, so a refusal that
+            // only shows on a row hands the run on exactly as one at build time.
+            engine::fallback_after(&self.config, self.engine, e)?;
+            return Ok(false);
+        }
+        pending.commit().map_err(cannot_write)?;
+        Ok(true)
+    }
+
+    /// Write the run into `out` a row at a time, holding one row rather than the
+    /// whole output — what the command line does with stdout.
+    ///
+    /// The outer result is the writer's: a reader that closed the pipe ends the
+    /// run there, and whether that is a failure is the caller's call — `| head`
+    /// is not one. The inner result is the run's, as in
+    /// [`Plan::write_streaming`]: `false` when it has to be built in memory
+    /// instead, which is decided before the first byte reaches `out`, because
+    /// nothing written there can be taken back.
+    ///
+    /// A row that fails partway through the run leaves the rows before it in
+    /// `out`, whole — never a part of one — and flushed before this returns, so
+    /// a reader piping the output on already has them when the error is told.
+    pub fn write_streaming_to(
+        &self,
+        out: &mut dyn std::io::Write,
+    ) -> std::io::Result<Result<bool, TdcError>> {
+        let engine = match self.streaming_engine() {
+            Ok(Some(engine)) => engine,
+            Ok(None) => return Ok(Ok(false)),
+            Err(e) => return Ok(Err(e)),
+        };
+        let mut sink = Sink::new(out);
+        let rendered = engine.write_result(&mut sink);
+        if let Some(e) = sink.finish() {
+            return Err(e);
+        }
+        Ok(match rendered {
+            Ok(()) => Ok(true),
+            // Nothing has gone out yet, so a refusal raised on the first row can
+            // still hand the run on. After that the rows are someone else's and
+            // the refusal is the answer.
+            Err(e) if !sink.wrote => engine::fallback_after(&self.config, self.engine, e)
+                .map(|()| false)
+                .map_err(TdcError::from),
+            Err(e) => Err(e.into()),
+        })
+    }
+
+    /// The streaming engine this run writes from, built — or `None` when it has
+    /// to be built in memory instead.
+    ///
+    /// Built BEFORE anything is written, because building is where a streaming
+    /// engine refuses: a running total, a shape the lazy path cannot express, a
+    /// uniq too tight for engine 3's bounded repair. An auto-routed run goes to
+    /// the in-memory engine on those, and that has to be settled while the
+    /// destination is untouched. A row can still fail later — a date offset that
+    /// leaves the calendar on row 3 — but that is the config's error on every
+    /// engine, not a reason to change engines.
+    fn streaming_engine(&self) -> Result<Option<StreamEngine<'_>>, TdcError> {
+        if self.engine == 1 {
+            return Ok(None);
+        }
+        // Asked first, as the ordinary route asks it before choosing an engine:
+        // it reads the specs, so an infeasible uniq group is turned away before
+        // a single column is built.
+        engine::memory::check_env_uniq_capacity(&self.config, self.config.count.max(0) as usize)?;
+        let watch = self
+            .on_progress
+            .as_ref()
+            .map(|hook| &*hook.0 as &dyn Fn(&str, usize, usize));
+        // Engine 3 is this engine with `uniq` built exactly and verified; engine
+        // 2 is the same code with that one setting off.
+        let built = StreamEngine::build_with(
             &self.config,
             &self.packs,
             self.now_millis,
             self.base_dir.as_deref(),
-            &mut sink,
-            report.as_ref().map(|f| f as &dyn Fn(&str, usize, usize)),
+            self.engine == 3,
+            watch,
         );
-        // The sink's own failure is the better message: the engine only knows
-        // that a write refused, while the sink kept the reason the OS gave.
-        if let Some(e) = sink.finish(target)? {
-            return Err(e);
-        }
-        // The streaming engine can refuse a config the router sent it — a running
-        // total is the plain case — and when nobody named an engine, the answer is
-        // to build it in memory instead. Saying "no" here does exactly that: the
-        // caller writes the ordinary way. The pending file is dropped on every way
-        // out but the last, which takes the partial file with it and leaves the
-        // destination as it was — it used to delete the destination instead.
-        drop(sink);
-        if let Err(e) = &rendered {
-            if matches!(e, crate::engine::EngineError::Unsupported(_))
-                && !crate::engine::engine_was_named(&self.config)
-            {
-                return Ok(false);
+        match built {
+            Ok(engine) => Ok(Some(engine)),
+            Err(e) => {
+                engine::fallback_after(&self.config, self.engine, e)?;
+                Ok(None)
             }
         }
-        rendered?;
-        pending
-            .commit()
-            .map_err(|e| TdcError::Io(format!("cannot write \"{}\": {e}", target.display())))?;
-        Ok(true)
     }
 
     /// Write a Parquet file straight off the engine, without materialising the
@@ -1167,35 +1233,49 @@ fn now() -> i64 {
         .unwrap_or(0)
 }
 
-/// A file seen as somewhere text can be written.
+/// A writer seen as somewhere text can be written — a file, or stdout.
 ///
 /// `std::fmt::Write` is what the renderer speaks, and it cannot carry an error:
 /// its failure type is empty. So the real cause is kept here and asked for once
 /// the run is over, which is also the only place it can be reported usefully.
-struct FileSink {
-    out: std::io::BufWriter<std::fs::File>,
+struct Sink<W: std::io::Write> {
+    out: W,
     error: Option<std::io::Error>,
+    /// Whether any byte has gone out: until one has, the run can still be handed
+    /// to another engine.
+    wrote: bool,
 }
 
-impl FileSink {
-    /// Flush, and hand back whatever went wrong along the way.
-    fn finish(&mut self, target: &Path) -> Result<Option<TdcError>, TdcError> {
-        use std::io::Write as _;
-        if let Err(e) = self.out.flush() {
-            self.error.get_or_insert(e);
+impl<W: std::io::Write> Sink<W> {
+    fn new(out: W) -> Self {
+        Sink {
+            out,
+            error: None,
+            wrote: false,
         }
-        Ok(self
-            .error
-            .take()
-            .map(|e| TdcError::Io(format!("cannot write \"{}\": {e}", target.display()))))
+    }
+
+    /// Flush, and hand back whatever went wrong along the way.
+    fn finish(&mut self) -> Option<std::io::Error> {
+        if self.error.is_none() {
+            if let Err(e) = self.out.flush() {
+                self.error = Some(e);
+            }
+        }
+        self.error.take()
     }
 }
 
-impl std::fmt::Write for FileSink {
+impl<W: std::io::Write> std::fmt::Write for Sink<W> {
     fn write_str(&mut self, text: &str) -> std::fmt::Result {
-        use std::io::Write as _;
+        if text.is_empty() {
+            return Ok(());
+        }
         match self.out.write_all(text.as_bytes()) {
-            Ok(()) => Ok(()),
+            Ok(()) => {
+                self.wrote = true;
+                Ok(())
+            }
             Err(e) => {
                 self.error.get_or_insert(e);
                 Err(std::fmt::Error)

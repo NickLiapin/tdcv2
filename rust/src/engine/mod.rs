@@ -116,6 +116,20 @@ fn recoverable(config: &Config, error: &EngineError) -> bool {
     matches!(error, EngineError::Unsupported(_)) && !engine_was_named(config)
 }
 
+/// What a streaming engine's refusal means for this run: `Ok` builds it in
+/// memory instead, `Err` is the error to report.
+///
+/// For a caller that drives engine 2 or 3 itself — writing a file or stdout a
+/// row at a time — rather than through [`run_in_watched`], so the decision is
+/// the same one whichever way the rows leave.
+pub fn fallback_after(config: &Config, engine: u8, error: EngineError) -> EngineResult<()> {
+    match engine {
+        3 => disk::fallback_after(config, error, engine_was_named(config)),
+        _ if recoverable(config, &error) => Ok(()),
+        _ => Err(error),
+    }
+}
+
 /// A finished run, seen from the outside: how many records, what they are
 /// called, what a given record holds.
 ///

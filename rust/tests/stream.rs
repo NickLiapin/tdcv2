@@ -251,6 +251,88 @@ mod streaming_write {
         assert_eq!(written, expected, "the streamed file differs from the text");
     }
 
+    fn plan_on(engine: u8, count: i32) -> tdcv2::Plan {
+        tdcv2::Tdc::plan(tdcv2::Options {
+            config_string: Some(source_for(count)),
+            engine: Some(engine),
+            ..Default::default()
+        })
+        .expect("a valid config")
+    }
+
+    /// stdout used to be the one destination that still built the whole run
+    /// first: a million rows piped to gzip cost a gigabyte. It now takes the
+    /// same row-at-a-time path as a file, on both streaming engines.
+    #[test]
+    fn stdout_holds_exactly_what_the_ordinary_path_produces() {
+        let expected = tdcv2::Tdc::from_string(&source_for(20_000))
+            .expect("the run")
+            .text();
+        for engine in [2, 3] {
+            let mut out: Vec<u8> = Vec::new();
+            let streamed = plan_on(engine, 20_000)
+                .write_streaming_to(&mut out)
+                .expect("the writer")
+                .expect("the run");
+            assert!(streamed, "engine {engine} must take the streaming path");
+            assert_eq!(
+                String::from_utf8(out).expect("UTF-8"),
+                expected,
+                "engine {engine}: the streamed stdout differs from the text"
+            );
+        }
+    }
+
+    /// Engine 3 held the whole run on the way to a file, too: it declined the
+    /// streaming path outright, as if exact uniq needed the output in memory.
+    /// It needs the uniq columns' repairs, which it keeps either way.
+    #[test]
+    fn engine_three_streams_to_a_file() {
+        let expected = tdcv2::Tdc::from_string(&source_for(5_000))
+            .expect("the run")
+            .text();
+        let target = std::env::temp_dir().join("tdcv2-streaming-write-e3.csv");
+        assert!(plan_on(3, 5_000)
+            .write_streaming(&target)
+            .expect("the write"));
+        let written = std::fs::read_to_string(&target).expect("the file");
+        let _ = std::fs::remove_file(&target);
+        assert_eq!(written, expected, "engine 3's streamed file differs");
+    }
+
+    /// stdout cannot take a row back, so what reaches it is whole records only.
+    /// Row 3 writes its line and then fails in its `<after_block>`; without a
+    /// buffer per row, that line went out ahead of the error, half a record.
+    #[test]
+    fn a_failing_row_leaves_only_the_whole_rows_before_it() {
+        let source = "<tdc><env count=\"5\" seed=\"dates\" local=\"en\">\
+             <sequence name=\"D\"><gen type=\"date\" from=\"9999-12-27\" step=\"1d\" \
+             order=\"sequential\" format=\"YYYY-MM-DD\"/></sequence>\
+             <sequence name=\"Due\"><gen type=\"date\" of=\"D\" plus=\"3d\" \
+             format=\"YYYY-MM-DD\"/></sequence>\
+             <after_block><line><data>due ${{Due}}</data></line></after_block></env>\
+             <block><line><data>${{D}}</data></line></block></tdc>";
+        for engine in [2, 3] {
+            let plan = tdcv2::Tdc::plan(tdcv2::Options {
+                config_string: Some(source.to_string()),
+                engine: Some(engine),
+                ..Default::default()
+            })
+            .expect("a valid config");
+            let mut out: Vec<u8> = Vec::new();
+            let failed = plan
+                .write_streaming_to(&mut out)
+                .expect("the writer")
+                .expect_err("row 3 leaves the calendar");
+            assert!(failed.to_string().contains("on row 3"), "{failed}");
+            assert_eq!(
+                String::from_utf8(out).expect("UTF-8"),
+                "9999-12-27\ndue 9999-12-30\n9999-12-28\ndue 9999-12-31\n",
+                "engine {engine}"
+            );
+        }
+    }
+
     #[test]
     fn parquet_declines_the_streaming_path() {
         // Parquet writes a footer describing the whole table, so it cannot be

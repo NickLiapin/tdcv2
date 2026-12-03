@@ -20,6 +20,23 @@ the next build, and nothing else is edited.
 
 ## [Unreleased]
 
+### Added
+
+- `TDC.writeTo(Writer)` writes the run to a writer you own, record by record on the
+  streaming engines, so memory stays flat however long the run is. The engine is chosen,
+  fallbacks included, before the first character is written. If a row fails partway, the
+  rows before it have already been written and flushed, and never a part of the failing row.
+
+### Fixed
+
+- `tdcv2 config.tdc` without `-o` used to build the whole output as one string before
+  printing it, so a large run piped on (`| gzip`) needed memory in proportion to its size:
+  `-Xmx256m` ran out at six million short rows. It now streams like `-o` does; ten million
+  rows fit in `-Xmx32m`. A run that fails partway has already printed every complete row
+  before the failing one. A closed pipe (`| head`) now stops the run at once instead of
+  generating the rest for nobody, and stdout is UTF-8 under any locale (`LANG=C` printed
+  `?` for every non-ASCII character).
+
 ## [0.5.1] — 2026-12-03
 
 ### Changed

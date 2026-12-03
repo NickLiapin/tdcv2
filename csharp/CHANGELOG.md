@@ -11,6 +11,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `Tdc.WriteTo(Stream)` and `Tdc.WriteTo(TextWriter)` write the output to a stream
+  or writer you own, record by record on the streaming engines, so memory stays flat
+  however large the run is. Until now the only ways out were `ToString()`, which holds
+  the whole output, and `WriteFile`. The stream gets the same UTF-8 bytes `WriteFile`
+  puts in a file. If a row fails partway, the rows before it have already been
+  written and flushed, and never a part of the failing row.
+
+### Fixed
+
+- `tdcv2 config.tdc` without `-o` used to build the whole output before printing any of
+  it, so a large run piped on (`| gzip`) needed memory in proportion to its size: 215 MB
+  at two million short rows, and `OutOfMemoryException` under a 64 MB heap limit. It now
+  streams like `-o` does (68 MB). A run that fails partway has already printed every
+  complete row before the failing one. Unicode on stdout is now the same UTF-8 the file
+  gets, whatever the console's locale.
+
 ## [0.5.1] — 2026-12-03
 
 ### Changed
