@@ -94,10 +94,11 @@ Options:
                            auto-parallelizes big splittable files and stays
                            single-threaded otherwise. The output is identical
                            either way, but the COST is not: each worker keeps
-                           its own heap, so memory grows with the job count —
-                           a million rows took 0.7 GB at --jobs 1 and 2.9 GB
-                           on eleven workers. Use --jobs 1 when memory matters
-                           more than wall time
+                           its own heap, so memory grows with the job count,
+                           not with the rows: 0.7 GB at --jobs 1, about 6 GB
+                           on eleven workers, the same at 20 and 60 million
+                           rows. Use --jobs 1 when memory matters more than
+                           wall time
   --mode <memory|disk>     Advanced. disk (default): bounded memory, scales to
                            any size — TDC picks the streaming or exact engine
                            automatically from the config. memory: the small,
