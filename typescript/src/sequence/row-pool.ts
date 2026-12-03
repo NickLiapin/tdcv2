@@ -23,6 +23,7 @@ import { buildPoolTable, poolSeed } from './pool-build.js';
 import { seekableInt } from '../prng/seekable.js';
 import { ROW_POOL_MAX_MEMBERS, type RowPoolCount } from './row-pool-count.js';
 import { StreamUnsupportedError } from './stream-errors.js';
+import { PoolUniqError } from './pool-ref.js';
 
 /** A per-row pool: a pool body, and how many members each row's table holds. */
 export interface RowPoolSpec extends PoolSpec {
@@ -215,7 +216,12 @@ export function rowPoolAccess(
           : { name, values: [read(name)] };
       }
       const size = rowPoolSize(spec, seed, row, read);
-      cached = buildRowPool(spec, seed, row, size, outer, pools, locale, now, memberOptions);
+      try {
+        cached = buildRowPool(spec, seed, row, size, outer, pools, locale, now, memberOptions);
+      } catch (error) {
+        if (!(error instanceof PoolUniqError)) throw error;
+        throw new RowPoolError(`pool "${spec.name}" on row ${String(row + 1)}: ${error.message}`);
+      }
       cachedRow = row;
       return cached;
     },

@@ -152,6 +152,30 @@
         "17;83;89 sum=189 first=17 count=3 len=8",
         "63;81;18 sum=162 first=63 count=3 len=8"
       ]
+    },
+    {
+      "name": "no-product-twice-in-one-order",
+      "description": "uniq=\"true\" on the reference inside a per-row pool: the three lines of an order take three different products from a catalogue of five, drawn without replacement — while different orders may of course share products.",
+      "config": "<tdc><env count=\"6\" seed=\"shop\" local=\"en\" mode=\"memory\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"3\"><sequence name=\"product\" uniq=\"true\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence></pool></env><block><line><data>${{Id}}: ${{Lines.product.sku}}</data></line></block></tdc>",
+      "expected": [
+        "1: SKU-0841,SKU-3561,SKU-0625",
+        "2: SKU-0931,SKU-5054,SKU-0625",
+        "3: SKU-5054,SKU-0931,SKU-3561",
+        "4: SKU-0841,SKU-5054,SKU-0931",
+        "5: SKU-3561,SKU-0931,SKU-5054",
+        "6: SKU-0841,SKU-3561,SKU-0931"
+      ]
+    },
+    {
+      "name": "distinct-members-in-an-ordinary-pool-too",
+      "description": "The same uniq= in a pool built once for the run: four doctors take four different offices out of six. One mechanism for both kinds of pool.",
+      "config": "<tdc><env count=\"1\" seed=\"clinic\" local=\"en\" mode=\"memory\"><pool name=\"Offices\" count=\"6\"><sequence name=\"room\"><gen type=\"increment\" value=\"101\"/></sequence></pool><pool name=\"Doctors\" count=\"4\"><sequence name=\"office\" uniq=\"true\"><gen type=\"pool\" value=\"Offices\"/></sequence></pool></env><block><line each=\"Doctors\"><data>doctor ${{_item}} in room ${{Doctors.office.room}}</data></line></block></tdc>",
+      "expected": [
+        "doctor 1 in room 101",
+        "doctor 2 in room 106",
+        "doctor 3 in room 102",
+        "doctor 4 in room 104"
+      ]
     }
   ]
 }

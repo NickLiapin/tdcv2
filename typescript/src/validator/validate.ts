@@ -931,7 +931,10 @@ function checkSequenceBody(seqEl: OpenCloseElementContext, ctx: Ctx): void {
     // doing nothing, and six rows over a four-member pool came out byte-identical
     // with and without it. `uniq` INSIDE the <pool> is the working spelling: it
     // makes the members themselves distinct.
-    if (collectSequenceGens(seqEl).nodes.some((g) => extractAttrs(g.attr())['type'] === 'pool')) {
+    if (
+      ctx.currentPool === undefined &&
+      collectSequenceGens(seqEl).nodes.some((g) => extractAttrs(g.attr())['type'] === 'pool')
+    ) {
       checkUniqUnsupported(
         seqEl,
         name,

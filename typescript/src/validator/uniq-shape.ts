@@ -64,6 +64,8 @@ export function checkUniqUnsupported(
 export interface UniqDrawCtx {
   readonly locale: string;
   readonly packGenerators?: ReadonlySet<string> | undefined;
+  /** The `<pool>` being walked, when this sequence is one of its members. */
+  readonly currentPool?: string | undefined;
 }
 
 /** The way out for a value that has no list to draw from. */
@@ -120,6 +122,21 @@ export function checkUniqDraw(
   if (gen === undefined || drawn.length !== 1) return;
   const attrs = extractAttrs(gen.attr());
   const type = attrs['type'] ?? '';
+  // Inside a pool a reference takes a member for each MEMBER of this pool, and uniq= makes
+  // those different from one another: an order whose lines never repeat a product. The draw is
+  // without replacement over the referenced pool's members, so there is something to draw.
+  // A filter would narrow that per member, and is not combined with it.
+  if (type === 'pool' && ctx.currentPool !== undefined) {
+    if ((attrs['filter'] ?? '').trim() === '') return;
+    checkUniqUnsupported(
+      seqEl,
+      name,
+      'it draws without replacement from the whole pool, and filter= would narrow each draw ' +
+        'to different members',
+      diagnostics,
+    );
+    return;
+  }
   const reason = uniqUnsupportedReason({ type, attrs });
   if (reason !== undefined) {
     checkUniqUnsupported(seqEl, name, reason, diagnostics, COUNTER_HINT);

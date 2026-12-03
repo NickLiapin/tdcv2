@@ -6882,6 +6882,46 @@
         ]
       }
     },
+    "row-pool/no-product-twice-in-one-order": {
+      "engine2": {
+        "lines": [
+          "1: SKU-0841,SKU-3561,SKU-0625",
+          "2: SKU-0931,SKU-5054,SKU-0625",
+          "3: SKU-5054,SKU-0931,SKU-3561",
+          "4: SKU-0841,SKU-5054,SKU-0931",
+          "5: SKU-3561,SKU-0931,SKU-5054",
+          "6: SKU-0841,SKU-3561,SKU-0931"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "1: SKU-0841,SKU-3561,SKU-0625",
+          "2: SKU-0931,SKU-5054,SKU-0625",
+          "3: SKU-5054,SKU-0931,SKU-3561",
+          "4: SKU-0841,SKU-5054,SKU-0931",
+          "5: SKU-3561,SKU-0931,SKU-5054",
+          "6: SKU-0841,SKU-3561,SKU-0931"
+        ]
+      }
+    },
+    "row-pool/distinct-members-in-an-ordinary-pool-too": {
+      "engine2": {
+        "lines": [
+          "doctor 1 in room 101",
+          "doctor 2 in room 106",
+          "doctor 3 in room 102",
+          "doctor 4 in room 104"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "doctor 1 in room 101",
+          "doctor 2 in room 106",
+          "doctor 3 in room 102",
+          "doctor 4 in room 104"
+        ]
+      }
+    },
     "running/a-running-total-down-a-column": {
       "engine2": {
         "refused": "a running total (\"Balance\") is the accumulation of every row before it, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"

@@ -84,6 +84,20 @@
       "description": "Inside an each over the pool, Lines.tags is one member's list — an ordinary list.",
       "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Size\"><gen type=\"number\" value=\"0..3\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"Size\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence><sequence name=\"tags\"><gen type=\"text\" value=\"a,b,c\" repeat=\"1..2\" separator=\";\"/></sequence></pool></env><block><line><data>${{Id}} [${{Lines.qty}}] ${{Lines._length}}</data></line><line each=\"Lines\"><data>  ${{_item_id}} ${{Lines.product.sku}} ${{Lines.total}} ${{Lines.tags}}</data></line></block></tdc>",
       "expected": []
+    },
+    {
+      "name": "uniq-beside-filter-on-a-reference-in-a-pool",
+      "demonstrates": "TDC218",
+      "description": "uniq= draws without replacement from the whole referenced pool; a filter= would narrow each draw to different members, so the two are not combined.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><pool name=\"Lines\" per=\"row\" count=\"2\"><sequence name=\"product\" uniq=\"true\"><gen type=\"pool\" value=\"Products\" filter=\"price > 50\"/></sequence></pool></env><block><line each=\"Lines\"><data>${{Lines.product.sku}}</data></line></block></tdc>",
+      "expected": ["error TDC218 1:302"]
+    },
+    {
+      "name": "uniq-on-a-reference-in-a-pool-is-valid",
+      "demonstrates": "",
+      "description": "Inside a pool, uniq=\"true\" on a reference makes the members take different records of the referenced pool.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><pool name=\"Lines\" per=\"row\" count=\"2\"><sequence name=\"product\" uniq=\"true\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence></pool></env><block><line each=\"Lines\"><data>${{Lines.product.sku}}</data></line></block></tdc>",
+      "expected": []
     }
   ]
 }

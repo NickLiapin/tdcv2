@@ -8,6 +8,7 @@
  * import from pointing back.
  */
 
+import { seekableInt } from '../prng/seekable.js';
 import { computeParentMask } from './assemble.js';
 import { memberPicker } from './pool-member.js';
 import { type PoolTables } from './pool.js';
@@ -43,9 +44,13 @@ export function registerPoolRef(
   // One pick per ROW, shared by every field: this is what makes the first name
   // and the last name in a row belong to the same doctor. Not one pick per
   // field, which is exactly how "Дмитрий Иванова" would get out.
-  const memberAt = groupPick ?? memberPicker(spec, poolName, table, registry, seed, count).pick;
   const members = new Array<number>(count);
-  for (let i = 0; i < count; i++) members[i] = mask[i] ? memberAt(i) : -1;
+  if (spec.uniq === true) {
+    distinctMembers(spec.name, poolName, table.count, mask, seed, members);
+  } else {
+    const memberAt = groupPick ?? memberPicker(spec, poolName, table, registry, seed, count).pick;
+    for (let i = 0; i < count; i++) members[i] = mask[i] ? memberAt(i) : -1;
+  }
 
   for (const field of table.fields) {
     const column = table.columns[field];
@@ -96,4 +101,49 @@ export function lazyPoolRefColumns(
     };
   }
   return columns;
+}
+
+/** More different members asked for than the referenced pool holds. */
+export class PoolUniqError extends Error {
+  public override readonly name = 'PoolUniqError';
+}
+
+/**
+ * `uniq="true"` on a reference inside a pool: each member of THIS pool takes a different member
+ * of the referenced one — an order whose lines never repeat a product.
+ *
+ * A partial Fisher–Yates shuffle of the referenced members, one draw per pick from the
+ * reference's own `#uniq` stream: the k-th picking row swaps position k with one of the
+ * positions still free and takes what lands there. Rows a parent filter leaves out take nothing
+ * and draw nothing.
+ */
+function distinctMembers(
+  refName: string,
+  poolName: string,
+  size: number,
+  mask: readonly boolean[],
+  seed: string,
+  out: number[],
+): void {
+  const wanted = mask.filter(Boolean).length;
+  if (wanted > size) {
+    throw new PoolUniqError(
+      `uniq="true" on "${refName}" asks for ${String(wanted)} different members of ` +
+        `"${poolName}", which has ${String(size)}.`,
+    );
+  }
+  const order = Array.from({ length: size }, (_, m) => m);
+  let k = 0;
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i]) {
+      out[i] = -1;
+      continue;
+    }
+    const j = k + seekableInt(seed, `pool-ref:${refName}#uniq`, k, size - k);
+    const taken = order[j] ?? 0;
+    order[j] = order[k] ?? 0;
+    order[k] = taken;
+    out[i] = taken;
+    k += 1;
+  }
 }
