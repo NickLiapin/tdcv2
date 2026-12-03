@@ -22,7 +22,8 @@ import {
 import { distributeByPercent } from '../distribution/hamilton.js';
 import { WeightedFileError, loadWeightedValues, weightColumnOf } from '../generators/weighted.js';
 import { randomInt } from '../prng/random.js';
-import { openUnit } from '../prng/seekable.js';
+import { openUnit, seekableInt } from '../prng/seekable.js';
+import { createPrng } from '../prng/prng.js';
 import {
   exactQuantileAt,
   quantileAt,
@@ -138,10 +139,25 @@ export function buildFileValues(
     // With `weight=` the shared rows are drawn to an EXACT quota by the weight
     // column (every linked field then follows those same rows); without it the
     // rows are uniform. Either way the plan is one row index per card.
+    //
+    // Neither draws from the stream the rest of the config shares. A plain link takes each
+    // card's row from the link's own stream keyed by the card — the very draw the streaming
+    // engines make, so all three agree. A weighted one needs the whole column for its quota and
+    // takes a stream of its own, so the columns around it no longer move it.
+    const stream = `filerowlink|${rowKey}`;
     const indexes =
       weightColumn !== undefined
-        ? weightedRowIndexes(source, weightColumn, count, prng)
-        : Array.from({ length: count }, () => randomInt(prng, 0, source.rows.length));
+        ? weightedRowIndexes(
+            source,
+            weightColumn,
+            count,
+            ctx.seed === undefined ? prng : createPrng(`${ctx.seed}|${stream}|weight`),
+          )
+        : Array.from({ length: count }, (_, card) =>
+            ctx.seed === undefined
+              ? randomInt(prng, 0, source.rows.length)
+              : seekableInt(ctx.seed, stream, card, source.rows.length),
+          );
     plan = { sourceKey, indexes };
     ctx.fileRowLinks.set(rowKey, plan);
   } else {

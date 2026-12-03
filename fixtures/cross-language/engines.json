@@ -803,7 +803,16 @@
     },
     "branch-derived/a-date-offset-in-a-mix-case": {
       "engine2": {
-        "refused": "a date measured from another column (\"C\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "2026-03-12 -",
+          "2026-10-01 2026-10-02",
+          "2026-05-16 -",
+          "2026-06-22 2026-06-23",
+          "2026-09-25 2026-09-26",
+          "2026-04-19 -",
+          "2026-11-10 2026-11-11",
+          "2026-08-22 -"
+        ]
       },
       "engine3": {
         "lines": [
@@ -820,7 +829,16 @@
     },
     "branch-derived/a-date-offset-in-a-case-measures-the-value-not-its-spelling": {
       "engine2": {
-        "refused": "a date measured from another column (\"C\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "12.03.2026 0 -",
+          "01.10.2026 3 1 November 2026",
+          "16.05.2026 0 -",
+          "22.06.2026 2 22 July 2026",
+          "25.09.2026 2 25 October 2026",
+          "19.04.2026 3 19 May 2026",
+          "10.11.2026 0 -",
+          "22.08.2026 1 22 September 2026"
+        ]
       },
       "engine3": {
         "lines": [
@@ -837,7 +855,18 @@
     },
     "branch-derived/a-ranged-date-offset-in-a-case": {
       "engine2": {
-        "refused": "a date measured from another column (\"C\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "2026-03-12 -",
+          "2026-10-01 2026-10-05",
+          "2026-05-16 -",
+          "2026-06-22 2026-06-25",
+          "2026-09-25 2026-09-29",
+          "2026-04-19 2026-04-26",
+          "2026-11-10 2026-11-20",
+          "2026-08-22 -",
+          "2026-08-22 -",
+          "2026-06-30 2026-07-09"
+        ]
       },
       "engine3": {
         "lines": [
@@ -856,7 +885,16 @@
     },
     "branch-derived/a-date-offset-as-the-fallback-branch": {
       "engine2": {
-        "refused": "a date measured from another column (\"C\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "2026-03-12 0 -",
+          "2026-10-01 3 2026-09-24",
+          "2026-05-16 0 -",
+          "2026-06-22 2 2026-06-15",
+          "2026-09-25 2 2026-09-18",
+          "2026-04-19 3 2026-04-12",
+          "2026-11-10 0 -",
+          "2026-08-22 1 2026-08-15"
+        ]
       },
       "engine3": {
         "lines": [
@@ -873,7 +911,16 @@
     },
     "branch-derived/a-date-offset-in-a-branch-over-an-empty-cell": {
       "engine2": {
-        "refused": "a date measured from another column (\"C\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "2026-03-12|d=2026-03-10",
+          "2026-10-01|d=2026-09-29",
+          "2026-05-16|d=2026-05-14",
+          "2026-06-22|d=2026-06-20",
+          "2026-09-25|d=2026-09-23",
+          "|d=",
+          "|d=",
+          "2026-08-22|d=2026-08-20"
+        ]
       },
       "engine3": {
         "lines": [
@@ -924,7 +971,16 @@
     },
     "branch-derived/a date offset carrying its own if": {
       "engine2": {
-        "refused": "a date measured from another column (\"C\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "2026-03-12 0 -",
+          "2026-10-01 3 2026-10-08",
+          "2026-05-16 0 -",
+          "2026-06-22 2 2026-06-29",
+          "2026-09-25 2 2026-10-02",
+          "2026-04-19 3 2026-04-26",
+          "2026-11-10 0 -",
+          "2026-08-22 1 -"
+        ]
       },
       "engine3": {
         "lines": [
@@ -941,7 +997,18 @@
     },
     "branch-derived/a date offset in a switch nested inside a case": {
       "engine2": {
-        "refused": "a date measured from another column (\"C\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "12.03.2026 0 -",
+          "01.10.2026 3 2026-10-03",
+          "16.05.2026 0 zero",
+          "22.06.2026 2 2026-06-24",
+          "25.09.2026 2 2026-09-27",
+          "19.04.2026 3 2026-04-21",
+          "10.11.2026 0 zero",
+          "22.08.2026 1 -",
+          "22.08.2026 1 -",
+          "30.06.2026 2 2026-07-02"
+        ]
       },
       "engine3": {
         "lines": [
@@ -960,7 +1027,16 @@
     },
     "branch-derived/a-date-offset-reading-its-distance-in-a-switch-case": {
       "engine2": {
-        "refused": "a date measured from another column (\"End\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "visit 15:14 10 15:24",
+          "visit 15:30 10 15:40",
+          "call 14:14 20 -",
+          "visit 13:03 40 13:43",
+          "visit 14:41 20 15:01",
+          "call 15:17 20 -",
+          "call 14:29 40 -",
+          "call 12:17 40 -"
+        ]
       },
       "engine3": {
         "lines": [
@@ -977,7 +1053,14 @@
     },
     "branch-derived/a-date-offset-in-a-mix-case-prints-in-its-own-local": {
       "engine2": {
-        "refused": "a date measured from another column (\"C\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "2026-03-12 -",
+          "2026-10-01 Freitag 2 Oktober",
+          "2026-05-16 Sonntag 17 Mai",
+          "2026-06-22 -",
+          "2026-09-25 Samstag 26 September",
+          "2026-04-19 -"
+        ]
       },
       "engine3": {
         "lines": [
@@ -1380,36 +1463,54 @@
     },
     "date-offset/an-interval-drawn-per-row": {
       "engine2": {
-        "refused": "a date measured from another column (\"Discharged\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "2026-01-31 2026-02-08",
+          "2026-01-19 2026-01-29",
+          "2026-01-28 2026-02-04",
+          "2026-02-26 2026-03-07",
+          "2026-02-25 2026-03-05",
+          "2026-02-27 2026-03-08"
+        ]
       },
       "engine3": {
         "lines": [
-          "2026-01-31 2026-02-06",
-          "2026-01-19 2026-01-24",
-          "2026-01-28 2026-02-07",
-          "2026-02-26 2026-03-06",
-          "2026-02-25 2026-02-28",
+          "2026-01-31 2026-02-08",
+          "2026-01-19 2026-01-29",
+          "2026-01-28 2026-02-04",
+          "2026-02-26 2026-03-07",
+          "2026-02-25 2026-03-05",
           "2026-02-27 2026-03-08"
         ]
       }
     },
     "date-offset/measured-from-a-walked-source": {
       "engine2": {
-        "refused": "a date measured from another column (\"Delivered\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "2026-01-01,2026-01-03",
+          "2026-01-02,2026-01-07",
+          "2026-01-03,2026-01-05",
+          "2026-01-04,2026-01-07",
+          "2026-01-05,2026-01-12"
+        ]
       },
       "engine3": {
         "lines": [
-          "2026-01-01,2026-01-06",
-          "2026-01-02,2026-01-06",
-          "2026-01-03,2026-01-12",
-          "2026-01-04,2026-01-11",
-          "2026-01-05,2026-01-07"
+          "2026-01-01,2026-01-03",
+          "2026-01-02,2026-01-07",
+          "2026-01-03,2026-01-05",
+          "2026-01-04,2026-01-07",
+          "2026-01-05,2026-01-12"
         ]
       }
     },
     "date-offset/a-fixed-offset-is-the-same-distance-every-row": {
       "engine2": {
-        "refused": "a date measured from another column (\"Shipped\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "2026-01-12 2026-01-19 593",
+          "2026-01-27 2026-02-03 138",
+          "2026-01-10 2026-01-17 984",
+          "2026-01-03 2026-01-10 284"
+        ]
       },
       "engine3": {
         "lines": [
@@ -1422,7 +1523,11 @@
     },
     "date-offset/the-offset-measures-the-value-not-its-spelling": {
       "engine2": {
-        "refused": "a date measured from another column (\"Expires\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "January 31 | 2026-02-28 | 2027-01-31",
+          "January 31 | 2026-02-28 | 2027-01-31",
+          "January 31 | 2026-02-28 | 2027-01-31"
+        ]
       },
       "engine3": {
         "lines": [
@@ -1434,7 +1539,11 @@
     },
     "date-offset/an-offset-can-be-measured-from-another-offset": {
       "engine2": {
-        "refused": "a date measured from another column (\"Expires\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "24 January 2026 | 24 January 2027 | 25 December 2026",
+          "11 February 2026 | 11 February 2027 | 12 January 2027",
+          "27 January 2026 | 27 January 2027 | 28 December 2026"
+        ]
       },
       "engine3": {
         "lines": [
@@ -1446,20 +1555,25 @@
     },
     "date-offset/an-offset-counts-backwards-too": {
       "engine2": {
-        "refused": "a date measured from another column (\"Made\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "2026-06-26 2026-06-23",
+          "2026-06-27 2026-06-21",
+          "2026-06-21 2026-06-15",
+          "2026-06-23 2026-06-14"
+        ]
       },
       "engine3": {
         "lines": [
-          "2026-06-26 2026-06-19",
-          "2026-06-27 2026-06-19",
-          "2026-06-21 2026-06-18",
-          "2026-06-23 2026-06-18"
+          "2026-06-26 2026-06-23",
+          "2026-06-27 2026-06-21",
+          "2026-06-21 2026-06-15",
+          "2026-06-23 2026-06-14"
         ]
       }
     },
     "date-offset/a-source-cell-with-no-date-measures-nothing": {
       "engine2": {
-        "refused": "a date measured from another column (\"Follow\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": ["[][]", "[][]", "[][]"]
       },
       "engine3": {
         "lines": ["[][]", "[][]", "[][]"]
@@ -1467,7 +1581,11 @@
     },
     "date-offset/an-offset-with-no-mode-goes-where-it-must": {
       "engine2": {
-        "refused": "a date measured from another column (\"End\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "2026-01-30/2026-02-02",
+          "2026-01-16/2026-01-19",
+          "2026-01-19/2026-01-23"
+        ]
       },
       "engine3": {
         "lines": [
@@ -1479,7 +1597,14 @@
     },
     "date-offset/date-offset-plus-reads-the-distance-from-a-column": {
       "engine2": {
-        "refused": "a date measured from another column (\"End\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "2026-03-02 15:35 prep 15:05 end 16:05 free 16:15 bill 2026-03-03 (30m, 1d)",
+          "2026-03-02 11:26 prep 11:11 end 11:41 free 11:56 bill 2026-03-04 (15m, 2d)",
+          "2026-03-02 11:35 prep 10:50 end 12:20 free 12:25 bill 2026-03-05 (45m, 3d)",
+          "2026-03-02 13:32 prep 12:32 end 14:32 free 14:42 bill 2026-03-04 (60m, 2d)",
+          "2026-03-02 12:53 prep 11:53 end 13:53 free 14:08 bill 2026-03-03 (60m, 1d)",
+          "2026-03-02 14:38 prep 14:08 end 15:08 free 15:18 bill 2026-03-04 (30m, 2d)"
+        ]
       },
       "engine3": {
         "lines": [
@@ -1494,7 +1619,14 @@
     },
     "date-offset/date-offset-plus-column-with-an-empty-cell": {
       "engine2": {
-        "refused": "a date measured from another column (\"Due\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "2026-03-29 +2 = 2026-03-31",
+          "2026-03-19 +9 = 2026-03-28",
+          "2026-03-18 +2 = 2026-03-20",
+          "2026-03-15 + = ",
+          "2026-03-17 + = ",
+          "2026-03-09 + = "
+        ]
       },
       "engine3": {
         "lines": [
@@ -1509,7 +1641,12 @@
     },
     "date-offset/measured-from-a-walked-axis-keeps-the-time-its-text-drops": {
       "engine2": {
-        "refused": "a date measured from another column (\"Same\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "2024-01-01 | 2024-01-01T13:07:09 | 2024-01-01 18:07 | 2024-01-03 13:07",
+          "2024-01-02 | 2024-01-02T20:07:09 | 2024-01-03 01:07 | 2024-01-04 20:07",
+          "2024-01-04 | 2024-01-04T03:07:09 | 2024-01-04 08:07 | 2024-01-06 03:07",
+          "2024-01-05 | 2024-01-05T10:07:09 | 2024-01-05 15:07 | 2024-01-07 10:07"
+        ]
       },
       "engine3": {
         "lines": [
@@ -1522,7 +1659,11 @@
     },
     "date-offset/an-open-walk-printed-without-time-keeps-it-too": {
       "engine2": {
-        "refused": "a date measured from another column (\"Closed\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "2024-03-01 2024-03-01 10:00",
+          "2024-03-01 2024-03-01 16:00",
+          "2024-03-01 2024-03-01 22:00"
+        ]
       },
       "engine3": {
         "lines": [
@@ -1534,7 +1675,11 @@
     },
     "date-offset/an-offset-prints-in-its-own-local": {
       "engine2": {
-        "refused": "a date measured from another column (\"Arrives\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "среда 24 января 2024 | четверг 25 января 2024 | Samstag 27 Januar | Monday 22 January",
+          "понедельник 21 октября 2024 | вторник 22 октября 2024 | Donnerstag 24 Oktober | Saturday 19 October",
+          "среда 8 мая 2024 | четверг 9 мая 2024 | Samstag 11 Mai | Monday 6 May"
+        ]
       },
       "engine3": {
         "lines": [
@@ -1922,7 +2067,12 @@
     },
     "dates/a-leap-day-stays-a-leap-day": {
       "engine2": {
-        "refused": "a date measured from another column (\"B\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "2024-02-27 2024-02-26 2024-02-28 | 2024-02-29 2024-02-28",
+          "2024-02-28 2024-02-27 2024-02-29 | 2024-02-29 2024-02-28",
+          "2024-02-29 2024-02-28 2024-03-01 | 2024-02-29 2024-02-28",
+          "2024-03-01 2024-02-29 2024-03-02 | 2024-02-29 2024-02-28"
+        ]
       },
       "engine3": {
         "lines": [
@@ -2150,17 +2300,26 @@
     },
     "derived-columns/a-date-offset-under-parent-keeps-the-picked-rows-dates": {
       "engine2": {
-        "refused": "a date measured from another column (\"Due\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "pending 2026-11-28  938",
+          "paid 2026-02-15 2026-02-20 622",
+          "pending 2026-03-27  785",
+          "paid 2026-04-09 2026-04-19 552",
+          "paid 2026-01-04 2026-01-09 582",
+          "pending 2026-11-30  200",
+          "paid 2026-01-07 2026-01-17 780",
+          "pending 2026-11-04  434"
+        ]
       },
       "engine3": {
         "lines": [
           "pending 2026-11-28  938",
-          "paid 2026-02-15 2026-02-24 622",
+          "paid 2026-02-15 2026-02-20 622",
           "pending 2026-03-27  785",
-          "paid 2026-04-09 2026-04-14 552",
-          "paid 2026-01-04 2026-01-12 582",
+          "paid 2026-04-09 2026-04-19 552",
+          "paid 2026-01-04 2026-01-09 582",
           "pending 2026-11-30  200",
-          "paid 2026-01-07 2026-01-12 780",
+          "paid 2026-01-07 2026-01-17 780",
           "pending 2026-11-04  434"
         ]
       }
@@ -3888,6 +4047,36 @@
           "5,3,30",
           "6,4,40",
           "5,1,10"
+        ]
+      }
+    },
+    "keyed-draws/nothing-shifts-when-a-ranged-offset-is-added-above": {
+      "engine2": {
+        "refused": "stream mode: uniq (a whole-column rearrangement) (\"U\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "Willie 76 Avon/OH 2025-10-12",
+          "Mary 68 Carlow/MI 2025-03-28",
+          "David 88 Carlow/MI 2025-03-26",
+          "Karen 48 Brent/IN 2025-07-07",
+          "Jerry 46 Brent/IN 2025-10-11",
+          "Effie 56 Carlow/MI 2025-09-19"
+        ]
+      }
+    },
+    "keyed-draws/the-same-columns-with-nothing-above": {
+      "engine2": {
+        "refused": "stream mode: uniq (a whole-column rearrangement) (\"U\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "Willie 76 Avon/OH 2025-10-12",
+          "Mary 68 Carlow/MI 2025-03-28",
+          "David 88 Carlow/MI 2025-03-26",
+          "Karen 48 Brent/IN 2025-07-07",
+          "Jerry 46 Brent/IN 2025-10-11",
+          "Effie 56 Carlow/MI 2025-09-19"
         ]
       }
     },
@@ -5728,24 +5917,24 @@
       "engine2": {
         "lines": [
           "Brooks|Dunn",
-          "Adams|Chase",
-          "Adams|Brooks",
-          "Dunn|Adams",
-          "Dunn|Chase",
-          "Brooks|Chase",
           "Chase|Adams",
+          "Chase|Brooks",
+          "Dunn|Chase",
+          "Dunn|Adams",
+          "Brooks|Adams",
+          "Adams|Chase",
           "Dunn|Brooks"
         ]
       },
       "engine3": {
         "lines": [
           "Brooks|Dunn",
-          "Adams|Chase",
-          "Adams|Brooks",
-          "Dunn|Adams",
-          "Dunn|Chase",
-          "Brooks|Chase",
           "Chase|Adams",
+          "Chase|Brooks",
+          "Dunn|Chase",
+          "Dunn|Adams",
+          "Brooks|Adams",
+          "Adams|Chase",
           "Dunn|Brooks"
         ]
       }
@@ -5753,26 +5942,26 @@
     "pool/distinct-over-references-composes-with-filter": {
       "engine2": {
         "lines": [
-          "cardio|Dunn|Chase",
-          "cardio|Brooks|Dunn",
-          "neuro|Adams|Frost",
-          "cardio|Chase|Brooks",
-          "neuro|Frost|Adams",
-          "neuro|Adams|Ellis",
-          "neuro|Frost|Adams",
-          "cardio|Brooks|Chase"
+          "cardio|Brooks|Chase",
+          "cardio|Adams|Brooks",
+          "neuro|Dunn|Ellis",
+          "cardio|Chase|Adams",
+          "neuro|Ellis|Dunn",
+          "neuro|Dunn|Frost",
+          "neuro|Ellis|Dunn",
+          "cardio|Adams|Chase"
         ]
       },
       "engine3": {
         "lines": [
-          "cardio|Dunn|Chase",
-          "cardio|Brooks|Dunn",
-          "neuro|Adams|Frost",
-          "cardio|Chase|Brooks",
-          "neuro|Frost|Adams",
-          "neuro|Adams|Ellis",
-          "neuro|Frost|Adams",
-          "cardio|Brooks|Chase"
+          "cardio|Brooks|Chase",
+          "cardio|Adams|Brooks",
+          "neuro|Dunn|Ellis",
+          "cardio|Chase|Adams",
+          "neuro|Ellis|Dunn",
+          "neuro|Dunn|Frost",
+          "neuro|Ellis|Dunn",
+          "cardio|Adams|Chase"
         ]
       }
     },
@@ -5782,13 +5971,13 @@
       },
       "engine3": {
         "lines": [
-          "Chase|Adams",
-          "Chase|Ellis",
-          "Chase|Chase",
+          "Adams|Dunn",
+          "Adams|Ellis",
           "Adams|Adams",
+          "Dunn|Dunn",
+          "Dunn|Adams",
           "Adams|Chase",
-          "Chase|Dunn",
-          "Dunn|Chase",
+          "Chase|Adams",
           "Brooks|Ellis"
         ]
       }
@@ -5831,12 +6020,17 @@
     },
     "pool/a-date-offset-measures-from-a-field-of-a-pool-record": {
       "engine2": {
-        "refused": "a date measured from another column (\"B\") reads that column as the row is built, and the streaming path has no way to do that yet; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "2024-01-01 2023-12-30",
+          "2024-01-04 2024-01-01",
+          "2024-01-03 2024-01-02",
+          "2024-01-05 2024-01-03"
+        ]
       },
       "engine3": {
         "lines": [
           "2024-01-01 2023-12-30",
-          "2024-01-04 2024-01-02",
+          "2024-01-04 2024-01-01",
           "2024-01-03 2024-01-02",
           "2024-01-05 2024-01-03"
         ]
@@ -6346,22 +6540,35 @@
     },
     "rare-paths/weighted-pack-behind-an-interpolated-address": {
       "engine2": {
-        "refused": "template value \"person.${{Sex}}.firstName\" interpolates a field; the in-memory engine resolves it per row"
+        "lines": [
+          "male Matthew",
+          "male Benjamin",
+          "male Michael",
+          "male Dean",
+          "male Donald",
+          "male Juan",
+          "female Elaine",
+          "female Alma",
+          "female Donna",
+          "female Paula",
+          "female Brenda",
+          "female Sheryl"
+        ]
       },
       "engine3": {
         "lines": [
-          "male William",
-          "male Aiden",
-          "male Johnny",
-          "male Eric",
-          "male Quintin",
-          "male Philip",
-          "female Marilyn",
-          "female Maryann",
-          "female Isabel",
-          "female Geraldine",
-          "female Lucia",
-          "female Tiffany"
+          "male Matthew",
+          "male Benjamin",
+          "male Michael",
+          "male Dean",
+          "male Donald",
+          "male Juan",
+          "female Elaine",
+          "female Alma",
+          "female Donna",
+          "female Paula",
+          "female Brenda",
+          "female Sheryl"
         ]
       }
     },
@@ -6698,15 +6905,21 @@
     },
     "row-pool/a-visit-measured-from-its-patients-admission": {
       "engine2": {
-        "refused": "a member of a per-row pool (\"Visits.at\") measures a date from its row, and a streaming column keeps no date to measure from; the in-memory engine handles it (run without a forced streaming engine)"
+        "lines": [
+          "19.02.2026 -> [2026-02-22,2026-02-20]",
+          "14.03.2026 -> [2026-03-17]",
+          "18.02.2026 -> [2026-02-19]",
+          "22.03.2026 -> [2026-03-24]",
+          "29.03.2026 -> [2026-03-31]"
+        ]
       },
       "engine3": {
         "lines": [
-          "19.02.2026 -> [2026-02-22,2026-02-21]",
-          "14.03.2026 -> [2026-03-15]",
-          "18.02.2026 -> [2026-02-21]",
+          "19.02.2026 -> [2026-02-22,2026-02-20]",
+          "14.03.2026 -> [2026-03-17]",
+          "18.02.2026 -> [2026-02-19]",
           "22.03.2026 -> [2026-03-24]",
-          "29.03.2026 -> [2026-04-01]"
+          "29.03.2026 -> [2026-03-31]"
         ]
       }
     },
@@ -6714,29 +6927,29 @@
       "engine2": {
         "lines": [
           "INSERT INTO orders VALUES (1);",
-          "INSERT INTO order_lines VALUES (1, 1, 'SKU-5054', 5, 100);",
-          "INSERT INTO order_lines VALUES (2, 1, 'SKU-0841', 1, 58);",
+          "INSERT INTO order_lines VALUES (1, 1, 'SKU-1613', 5, 100);",
+          "INSERT INTO order_lines VALUES (2, 1, 'SKU-1268', 1, 58);",
           "INSERT INTO orders VALUES (2);",
-          "INSERT INTO order_lines VALUES (4, 2, 'SKU-3561', 1, 18);",
-          "INSERT INTO order_lines VALUES (5, 2, 'SKU-5054', 5, 100);",
+          "INSERT INTO order_lines VALUES (4, 2, 'SKU-2253', 1, 18);",
+          "INSERT INTO order_lines VALUES (5, 2, 'SKU-1613', 5, 100);",
           "INSERT INTO orders VALUES (3);",
-          "INSERT INTO order_lines VALUES (7, 3, 'SKU-5054', 1, 20);",
+          "INSERT INTO order_lines VALUES (7, 3, 'SKU-1613', 1, 20);",
           "INSERT INTO orders VALUES (4);",
-          "INSERT INTO order_lines VALUES (10, 4, 'SKU-0841', 1, 58);"
+          "INSERT INTO order_lines VALUES (10, 4, 'SKU-1268', 1, 58);"
         ]
       },
       "engine3": {
         "lines": [
           "INSERT INTO orders VALUES (1);",
-          "INSERT INTO order_lines VALUES (1, 1, 'SKU-5054', 5, 100);",
-          "INSERT INTO order_lines VALUES (2, 1, 'SKU-0841', 1, 58);",
+          "INSERT INTO order_lines VALUES (1, 1, 'SKU-1613', 5, 100);",
+          "INSERT INTO order_lines VALUES (2, 1, 'SKU-1268', 1, 58);",
           "INSERT INTO orders VALUES (2);",
-          "INSERT INTO order_lines VALUES (4, 2, 'SKU-3561', 1, 18);",
-          "INSERT INTO order_lines VALUES (5, 2, 'SKU-5054', 5, 100);",
+          "INSERT INTO order_lines VALUES (4, 2, 'SKU-2253', 1, 18);",
+          "INSERT INTO order_lines VALUES (5, 2, 'SKU-1613', 5, 100);",
           "INSERT INTO orders VALUES (3);",
-          "INSERT INTO order_lines VALUES (7, 3, 'SKU-5054', 1, 20);",
+          "INSERT INTO order_lines VALUES (7, 3, 'SKU-1613', 1, 20);",
           "INSERT INTO orders VALUES (4);",
-          "INSERT INTO order_lines VALUES (10, 4, 'SKU-0841', 1, 58);"
+          "INSERT INTO order_lines VALUES (10, 4, 'SKU-1268', 1, 58);"
         ]
       }
     },
@@ -6744,36 +6957,36 @@
       "engine2": {
         "lines": [
           "{\"id\": 1, \"lines\": [",
-          "  {\"sku\": \"SKU-5054\", \"qty\": 5},",
-          "  {\"sku\": \"SKU-0841\", \"qty\": 1}",
+          "  {\"sku\": \"SKU-1613\", \"qty\": 5},",
+          "  {\"sku\": \"SKU-1268\", \"qty\": 1}",
           "]}",
           "{\"id\": 2, \"lines\": [",
-          "  {\"sku\": \"SKU-3561\", \"qty\": 1},",
-          "  {\"sku\": \"SKU-5054\", \"qty\": 5}",
+          "  {\"sku\": \"SKU-2253\", \"qty\": 1},",
+          "  {\"sku\": \"SKU-1613\", \"qty\": 5}",
           "]}",
           "{\"id\": 3, \"lines\": [",
-          "  {\"sku\": \"SKU-5054\", \"qty\": 1}",
+          "  {\"sku\": \"SKU-1613\", \"qty\": 1}",
           "]}",
           "{\"id\": 4, \"lines\": [",
-          "  {\"sku\": \"SKU-0841\", \"qty\": 1}",
+          "  {\"sku\": \"SKU-1268\", \"qty\": 1}",
           "]}"
         ]
       },
       "engine3": {
         "lines": [
           "{\"id\": 1, \"lines\": [",
-          "  {\"sku\": \"SKU-5054\", \"qty\": 5},",
-          "  {\"sku\": \"SKU-0841\", \"qty\": 1}",
+          "  {\"sku\": \"SKU-1613\", \"qty\": 5},",
+          "  {\"sku\": \"SKU-1268\", \"qty\": 1}",
           "]}",
           "{\"id\": 2, \"lines\": [",
-          "  {\"sku\": \"SKU-3561\", \"qty\": 1},",
-          "  {\"sku\": \"SKU-5054\", \"qty\": 5}",
+          "  {\"sku\": \"SKU-2253\", \"qty\": 1},",
+          "  {\"sku\": \"SKU-1613\", \"qty\": 5}",
           "]}",
           "{\"id\": 3, \"lines\": [",
-          "  {\"sku\": \"SKU-5054\", \"qty\": 1}",
+          "  {\"sku\": \"SKU-1613\", \"qty\": 1}",
           "]}",
           "{\"id\": 4, \"lines\": [",
-          "  {\"sku\": \"SKU-0841\", \"qty\": 1}",
+          "  {\"sku\": \"SKU-1268\", \"qty\": 1}",
           "]}"
         ]
       }
@@ -6885,22 +7098,22 @@
     "row-pool/no-product-twice-in-one-order": {
       "engine2": {
         "lines": [
-          "1: SKU-0841,SKU-3561,SKU-0625",
-          "2: SKU-0931,SKU-5054,SKU-0625",
-          "3: SKU-5054,SKU-0931,SKU-3561",
-          "4: SKU-0841,SKU-5054,SKU-0931",
-          "5: SKU-3561,SKU-0931,SKU-5054",
-          "6: SKU-0841,SKU-3561,SKU-0931"
+          "1: SKU-1268,SKU-2253,SKU-6562",
+          "2: SKU-0167,SKU-1613,SKU-6562",
+          "3: SKU-1613,SKU-0167,SKU-2253",
+          "4: SKU-1268,SKU-1613,SKU-0167",
+          "5: SKU-2253,SKU-0167,SKU-1613",
+          "6: SKU-1268,SKU-2253,SKU-0167"
         ]
       },
       "engine3": {
         "lines": [
-          "1: SKU-0841,SKU-3561,SKU-0625",
-          "2: SKU-0931,SKU-5054,SKU-0625",
-          "3: SKU-5054,SKU-0931,SKU-3561",
-          "4: SKU-0841,SKU-5054,SKU-0931",
-          "5: SKU-3561,SKU-0931,SKU-5054",
-          "6: SKU-0841,SKU-3561,SKU-0931"
+          "1: SKU-1268,SKU-2253,SKU-6562",
+          "2: SKU-0167,SKU-1613,SKU-6562",
+          "3: SKU-1613,SKU-0167,SKU-2253",
+          "4: SKU-1268,SKU-1613,SKU-0167",
+          "5: SKU-2253,SKU-0167,SKU-1613",
+          "6: SKU-1268,SKU-2253,SKU-0167"
         ]
       }
     },
@@ -8183,12 +8396,12 @@
       },
       "engine3": {
         "lines": [
-          "Honda CR-V",
-          "Toyota Corolla",
-          "Ford Maverick",
-          "Hyundai Santa Cruz",
-          "Nissan Kicks",
-          "Chevrolet Trax"
+          "Honda Ridgeline",
+          "Toyota Tundra",
+          "Ford Explorer",
+          "Hyundai Palisade",
+          "Nissan Maxima",
+          "Chevrolet Corvette"
         ]
       }
     },
@@ -8915,7 +9128,7 @@
         "refused": "stream mode: uniq (a whole-column rearrangement) (\"G\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
       },
       "engine3": {
-        "lines": ["c", "a", "d", "e", "b"]
+        "lines": ["d", "a", "b", "c", "e"]
       }
     },
     "uniq-distinct/uniq-simple-int-range": {
@@ -8924,18 +9137,18 @@
       },
       "engine3": {
         "lines": [
-          "19",
-          "9",
-          "30",
-          "8",
-          "4",
-          "33",
-          "6",
-          "34",
-          "25",
-          "11",
+          "31",
           "3",
-          "10"
+          "2",
+          "10",
+          "36",
+          "23",
+          "28",
+          "24",
+          "8",
+          "7",
+          "4",
+          "17"
         ]
       }
     },
@@ -8945,15 +9158,15 @@
       },
       "engine3": {
         "lines": [
-          "Alexander",
-          "Thomas",
-          "Dennis",
-          "Gavin",
-          "Richard",
+          "Lloyd",
+          "John",
           "Robert",
-          "Andre",
-          "David",
-          "Tim",
+          "Anthony",
+          "Hubert",
+          "Jordan",
+          "Michael",
+          "Jayden",
+          "William",
           "Craig"
         ]
       }
@@ -8979,7 +9192,7 @@
         "refused": "stream mode: uniq (a whole-column rearrangement) (\"Lower\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
       },
       "engine3": {
-        "lines": ["4,2", "3,7", "8,1", "6,3", "1,8", "7,6", "5,5", "2,4"]
+        "lines": ["5,7", "3,6", "2,3", "8,2", "7,8", "1,5", "6,4", "4,1"]
       }
     },
     "uniq-distinct/a-switch-in-a-distinct-group-is-redrawn-inside-its-own-branch": {
@@ -9151,56 +9364,56 @@
       },
       "engine3": {
         "lines": [
-          "SI-8983",
-          "PX-0615",
-          "HX-1466",
-          "IQ-6625",
-          "MR-5193",
-          "WD-8848",
-          "PU-1769",
-          "TI-0943",
-          "KB-8979",
-          "DO-3889",
-          "SD-3856",
-          "ZG-4469",
-          "WB-7371",
-          "UB-1096",
-          "JV-0899",
-          "HA-2735",
-          "WR-4250",
-          "VS-2791",
-          "YI-7905",
-          "LP-9643",
-          "NK-1137",
-          "TH-8642",
-          "KA-6128",
-          "YE-3620",
-          "LE-3481",
-          "OB-6419",
-          "UW-6398",
-          "WH-8636",
-          "YJ-6364",
-          "PP-0616",
-          "WK-7588",
-          "DC-0097",
-          "GL-4233",
-          "JB-2004",
-          "ME-2151",
-          "WO-0327",
-          "FB-6017",
-          "RD-3088",
-          "XQ-9580",
-          "PC-0210",
-          "ZW-9258",
-          "FN-4611",
-          "EK-0079",
-          "JI-8520",
-          "VH-9613",
-          "ZL-7539",
-          "CB-0153",
-          "SX-4035",
-          "UB-7547",
-          "BJ-3563"
+          "AK-2697",
+          "QH-6888",
+          "DD-1541",
+          "OO-2804",
+          "TE-7599",
+          "HU-9966",
+          "VK-5727",
+          "IN-8190",
+          "KV-7193",
+          "FO-7716",
+          "FN-6411",
+          "FY-7824",
+          "MV-0874",
+          "ST-9686",
+          "GO-7144",
+          "ZO-8492",
+          "BY-2685",
+          "XT-8787",
+          "KJ-0063",
+          "UY-1901",
+          "NV-8579",
+          "GX-6538",
+          "VP-2631",
+          "CN-1051",
+          "AG-6963",
+          "GH-7414",
+          "SU-4784",
+          "EI-1693",
+          "BH-7299",
+          "RV-8178",
+          "GF-1413",
+          "KA-6464",
+          "HX-9721",
+          "ZU-4323",
+          "SK-7663",
+          "CR-0959",
+          "OW-2251",
+          "LT-1477",
+          "IK-4427",
+          "ET-2798",
+          "MZ-6493",
+          "ZQ-6349",
+          "GR-6822",
+          "TF-6827",
+          "ZJ-3971",
+          "RI-6133",
+          "QC-8410",
+          "AU-3833",
+          "OB-1488",
+          "BO-5080"
         ]
       }
     },
@@ -9210,106 +9423,106 @@
       },
       "engine3": {
         "lines": [
-          "61",
-          "50",
-          "02",
-          "25",
-          "11",
-          "57",
-          "41",
-          "01",
-          "91",
-          "54",
-          "53",
-          "79",
-          "30",
-          "98",
-          "95",
-          "36",
-          "72",
-          "44",
-          "75",
-          "58",
-          "32",
-          "89",
-          "42",
-          "94",
-          "14",
-          "92",
-          "31",
-          "71",
-          "93",
-          "74",
-          "00",
-          "76",
-          "16",
-          "04",
-          "66",
-          "27",
-          "73",
-          "38",
-          "63",
-          "08",
-          "46",
-          "96",
-          "83",
-          "33",
-          "59",
-          "64",
-          "12",
-          "56",
-          "84",
-          "19",
-          "68",
-          "20",
-          "69",
-          "45",
-          "62",
-          "40",
-          "15",
-          "03",
-          "37",
-          "34",
-          "43",
-          "86",
-          "39",
-          "55",
-          "85",
-          "60",
-          "18",
-          "82",
-          "65",
-          "35",
-          "78",
-          "97",
-          "05",
-          "81",
-          "48",
-          "22",
-          "51",
-          "10",
-          "90",
-          "17",
-          "28",
-          "67",
-          "24",
-          "06",
-          "88",
-          "29",
-          "26",
-          "23",
-          "47",
-          "80",
-          "99",
-          "13",
-          "09",
-          "87",
-          "52",
-          "77",
-          "70",
           "07",
+          "16",
+          "02",
+          "89",
+          "93",
+          "49",
+          "06",
+          "77",
+          "97",
+          "13",
+          "96",
+          "37",
+          "58",
+          "85",
+          "23",
+          "19",
+          "17",
+          "74",
+          "32",
+          "22",
+          "55",
+          "14",
+          "79",
+          "98",
+          "41",
+          "59",
+          "81",
+          "33",
+          "45",
+          "29",
+          "92",
+          "88",
+          "68",
+          "91",
+          "28",
+          "90",
+          "15",
+          "42",
+          "40",
+          "38",
+          "53",
+          "84",
+          "10",
+          "95",
+          "34",
+          "78",
+          "27",
           "21",
-          "49"
+          "26",
+          "64",
+          "66",
+          "44",
+          "08",
+          "99",
+          "03",
+          "76",
+          "35",
+          "51",
+          "52",
+          "30",
+          "24",
+          "43",
+          "54",
+          "57",
+          "61",
+          "70",
+          "01",
+          "71",
+          "87",
+          "46",
+          "94",
+          "83",
+          "20",
+          "36",
+          "39",
+          "05",
+          "62",
+          "50",
+          "65",
+          "11",
+          "82",
+          "80",
+          "18",
+          "31",
+          "69",
+          "75",
+          "86",
+          "25",
+          "00",
+          "56",
+          "04",
+          "63",
+          "60",
+          "67",
+          "73",
+          "09",
+          "47",
+          "12",
+          "48",
+          "72"
         ]
       }
     },
@@ -9319,45 +9532,45 @@
       },
       "engine3": {
         "lines": [
-          "bcc",
-          "bb",
-          "b",
-          "a",
-          "cc",
-          "caa",
-          "cb",
-          "aaa",
-          "aba",
-          "ac",
-          "ccb",
           "c",
-          "ca",
-          "bba",
-          "bac",
-          "aa",
-          "aca",
-          "cbb",
-          "acc",
           "ab",
-          "aac",
-          "baa",
-          "aab",
-          "ba",
-          "acb",
-          "cca",
-          "bbc",
-          "abb",
-          "bbb",
+          "aa",
+          "a",
+          "ca",
+          "cb",
+          "cc",
+          "b",
+          "aaa",
+          "ac",
           "bca",
-          "bab",
-          "abc",
-          "cba",
+          "cca",
+          "cbc",
+          "bb",
           "bc",
-          "cac",
+          "acb",
+          "ba",
+          "bcc",
+          "abc",
+          "caa",
           "ccc",
+          "bbb",
+          "cac",
           "cab",
+          "aca",
+          "acc",
+          "bbc",
+          "bba",
+          "cbb",
+          "baa",
+          "ccb",
+          "aba",
+          "cba",
+          "bab",
+          "bac",
+          "aac",
           "bcb",
-          "cbc"
+          "aab",
+          "abb"
         ]
       }
     },
@@ -9367,26 +9580,26 @@
       },
       "engine3": {
         "lines": [
-          "bb-3",
-          "aa-2",
-          "aa-7",
-          "bb-9",
-          "aa-1",
-          "aa-4",
-          "aa-5",
-          "bb-4",
-          "aa-3",
-          "bb-1",
-          "bb-8",
-          "bb-5",
-          "aa-6",
-          "bb-2",
-          "aa-8",
-          "aa-0",
           "bb-0",
-          "bb-7",
           "aa-9",
-          "bb-6"
+          "bb-7",
+          "bb-2",
+          "aa-2",
+          "aa-6",
+          "aa-5",
+          "bb-3",
+          "bb-1",
+          "aa-1",
+          "aa-3",
+          "aa-8",
+          "aa-7",
+          "bb-4",
+          "bb-6",
+          "bb-5",
+          "aa-4",
+          "bb-9",
+          "bb-8",
+          "aa-0"
         ]
       }
     },
@@ -9396,136 +9609,136 @@
       },
       "engine3": {
         "lines": [
-          "RU-78",
-          "RU-13",
-          "US-45",
-          "RU-71",
-          "RU-18",
-          "RU-50",
-          "RU-51",
-          "RU-59",
-          "US-75",
+          "RU-09",
+          "US-67",
+          "RU-63",
+          "RU-39",
           "RU-95",
-          "RU-55",
-          "RU-45",
-          "RU-88",
-          "RU-40",
-          "US-73",
-          "RU-97",
-          "RU-48",
-          "US-12",
-          "US-79",
-          "US-04",
-          "RU-86",
-          "RU-89",
-          "US-13",
-          "RU-52",
-          "US-33",
-          "RU-76",
-          "RU-84",
-          "US-00",
-          "RU-49",
-          "RU-26",
-          "RU-82",
-          "RU-20",
-          "RU-41",
-          "US-86",
-          "US-56",
-          "US-20",
-          "RU-35",
-          "RU-54",
-          "RU-68",
-          "US-82",
-          "RU-38",
-          "RU-28",
-          "US-47",
-          "US-85",
-          "US-96",
-          "RU-03",
-          "RU-04",
-          "RU-34",
-          "RU-66",
-          "RU-00",
-          "RU-60",
-          "RU-70",
-          "RU-31",
-          "RU-15",
-          "RU-72",
-          "RU-44",
           "US-88",
-          "RU-32",
-          "RU-57",
-          "RU-91",
-          "RU-96",
-          "US-81",
-          "RU-81",
+          "US-30",
+          "RU-47",
+          "RU-93",
+          "RU-11",
+          "RU-77",
+          "RU-24",
+          "US-35",
+          "RU-46",
+          "RU-87",
+          "RU-30",
+          "RU-52",
+          "RU-44",
+          "RU-27",
+          "RU-16",
+          "RU-73",
+          "RU-23",
+          "US-44",
+          "RU-98",
+          "US-62",
+          "RU-19",
+          "RU-54",
+          "US-92",
+          "RU-74",
+          "US-72",
+          "RU-50",
+          "RU-21",
+          "RU-22",
+          "US-60",
+          "RU-76",
+          "RU-72",
+          "RU-82",
+          "RU-25",
+          "RU-31",
+          "RU-28",
+          "RU-00",
+          "RU-51",
+          "RU-10",
+          "RU-55",
+          "RU-14",
           "RU-58",
           "RU-85",
-          "US-67",
-          "US-90",
-          "RU-24",
-          "RU-21",
-          "US-70",
-          "RU-27",
-          "RU-29",
-          "US-68",
-          "RU-14",
-          "RU-94",
-          "US-91",
-          "RU-17",
-          "RU-30",
-          "RU-93",
-          "RU-80",
-          "RU-79",
-          "RU-61",
-          "RU-99",
-          "RU-98",
-          "RU-47",
-          "RU-07",
-          "US-62",
-          "RU-33",
-          "RU-87",
-          "RU-46",
-          "RU-56",
-          "RU-09",
           "US-77",
-          "RU-02",
-          "RU-36",
-          "RU-75",
-          "RU-63",
-          "RU-06",
-          "US-83",
-          "RU-69",
-          "RU-12",
-          "RU-25",
-          "RU-16",
-          "RU-65",
-          "RU-08",
-          "RU-92",
-          "RU-64",
-          "RU-10",
-          "US-30",
-          "US-46",
-          "RU-19",
-          "RU-53",
-          "US-71",
-          "RU-67",
-          "RU-22",
-          "RU-77",
-          "RU-73",
-          "RU-83",
-          "US-16",
-          "US-99",
-          "US-66",
+          "RU-17",
+          "RU-97",
           "US-55",
-          "US-42",
-          "RU-11",
-          "US-80",
-          "US-15",
-          "US-44",
-          "US-10",
+          "RU-33",
+          "US-05",
+          "US-32",
+          "RU-68",
+          "RU-49",
+          "US-33",
+          "RU-36",
+          "RU-71",
+          "RU-64",
+          "RU-02",
+          "RU-65",
+          "RU-37",
+          "RU-15",
+          "RU-60",
           "US-38",
-          "RU-62"
+          "RU-03",
+          "RU-32",
+          "US-43",
+          "US-82",
+          "US-41",
+          "RU-56",
+          "RU-13",
+          "US-83",
+          "US-07",
+          "RU-94",
+          "US-56",
+          "US-17",
+          "RU-12",
+          "US-27",
+          "RU-41",
+          "US-31",
+          "RU-84",
+          "US-53",
+          "RU-06",
+          "US-99",
+          "RU-45",
+          "US-51",
+          "RU-59",
+          "RU-26",
+          "RU-89",
+          "US-84",
+          "US-22",
+          "RU-08",
+          "RU-70",
+          "RU-99",
+          "RU-38",
+          "RU-92",
+          "RU-96",
+          "RU-07",
+          "RU-34",
+          "RU-57",
+          "RU-20",
+          "RU-91",
+          "US-89",
+          "RU-29",
+          "RU-01",
+          "US-93",
+          "RU-69",
+          "RU-05",
+          "US-97",
+          "US-66",
+          "RU-75",
+          "US-86",
+          "RU-66",
+          "RU-04",
+          "RU-88",
+          "RU-62",
+          "US-50",
+          "US-58",
+          "US-78",
+          "US-64",
+          "RU-81",
+          "RU-48",
+          "RU-61",
+          "RU-67",
+          "RU-35",
+          "US-21",
+          "RU-43",
+          "RU-86"
         ]
       }
     },
@@ -9535,26 +9748,26 @@
       },
       "engine3": {
         "lines": [
-          "B4",
-          "B3",
-          "A0",
+          "A7",
+          "A4",
+          "B1",
           "B5",
+          "B3",
+          "A5",
+          "A2",
           "A8",
-          "B2",
+          "B7",
+          "A1",
+          "B4",
           "A6",
           "B9",
-          "A5",
-          "A1",
-          "A3",
-          "B7",
-          "A2",
-          "A7",
-          "B1",
-          "B6",
           "B0",
+          "A0",
+          "B2",
+          "B6",
           "B8",
-          "A9",
-          "A4"
+          "A3",
+          "A9"
         ]
       }
     },
@@ -9564,66 +9777,66 @@
       },
       "engine3": {
         "lines": [
-          "M-b8",
-          "F-y7",
-          "M-c0",
-          "F-x9",
-          "M-b5",
-          "F-y8",
-          "F-z0",
-          "M-b0",
-          "F-y4",
-          "M-a1",
-          "F-x7",
-          "M-c3",
-          "F-y1",
-          "F-y5",
-          "M-a9",
-          "F-x4",
-          "M-c7",
-          "F-y2",
-          "F-x0",
-          "F-z7",
-          "M-a5",
-          "M-b6",
-          "M-a7",
-          "F-z5",
-          "M-a0",
-          "F-z1",
-          "M-b3",
-          "F-x5",
-          "F-y6",
-          "F-x3",
-          "M-a4",
-          "F-z4",
-          "M-c5",
-          "M-b7",
-          "F-x8",
-          "F-x2",
-          "M-b2",
-          "F-z3",
-          "F-z9",
           "M-b4",
-          "F-x1",
-          "F-y9",
-          "M-c8",
-          "F-z2",
-          "M-c1",
-          "F-z6",
-          "F-y0",
-          "M-a8",
-          "M-c6",
-          "F-x6",
-          "M-a3",
-          "M-c2",
-          "M-a6",
-          "M-b1",
-          "M-c9",
+          "M-c0",
+          "M-b3",
+          "F-y7",
+          "M-c3",
           "M-a2",
-          "M-c4",
-          "M-b9",
+          "M-b1",
+          "M-b2",
+          "F-x8",
+          "M-a1",
+          "M-b8",
           "F-z8",
-          "F-y3"
+          "M-a6",
+          "M-c5",
+          "F-x5",
+          "F-y5",
+          "M-a0",
+          "M-c9",
+          "F-z6",
+          "F-x9",
+          "M-a3",
+          "M-c8",
+          "F-z4",
+          "M-c6",
+          "F-y6",
+          "M-b7",
+          "F-x6",
+          "M-a4",
+          "F-z7",
+          "F-z1",
+          "F-y8",
+          "M-a9",
+          "F-z5",
+          "M-a5",
+          "F-z2",
+          "M-c7",
+          "M-c2",
+          "F-y9",
+          "M-a8",
+          "F-x7",
+          "F-y2",
+          "M-c4",
+          "F-y3",
+          "F-x4",
+          "F-x0",
+          "F-z9",
+          "F-z3",
+          "M-c1",
+          "F-y0",
+          "F-y4",
+          "M-a7",
+          "F-z0",
+          "M-b9",
+          "F-y1",
+          "M-b5",
+          "F-x2",
+          "M-b6",
+          "M-b0",
+          "F-x1",
+          "F-x3"
         ]
       }
     },
@@ -9633,26 +9846,26 @@
       },
       "engine3": {
         "lines": [
-          "c1",
-          "c3",
-          "b7",
-          "b6",
-          "c0",
-          "c9",
-          "b4",
-          "c6",
-          "c5",
-          "a4",
-          "c8",
-          "b8",
-          "a8",
-          "a7",
-          "a5",
-          "c2",
+          "b9",
           "b1",
-          "a9",
+          "a2",
+          "c3",
+          "c9",
+          "a5",
+          "c0",
+          "c2",
+          "b4",
+          "c1",
+          "a4",
+          "c4",
           "c7",
-          "c4"
+          "c8",
+          "c6",
+          "a6",
+          "b3",
+          "c5",
+          "b5",
+          "a9"
         ]
       }
     },
@@ -9662,35 +9875,35 @@
       },
       "engine3": {
         "lines": [
-          "bb4",
-          "bb1",
-          "bb0",
-          "bb3",
-          "ab5",
-          "aa8",
-          "ba1",
-          "aa1",
-          "ab2",
-          "ba3",
-          "aa4",
-          "ba0",
-          "aa2",
-          "bb5",
-          "ba8",
-          "ba9",
-          "ab3",
-          "ab6",
-          "ab4",
-          "ba2",
-          "aa5",
+          "bb6",
+          "bb9",
           "ab0",
           "ba7",
-          "bb9",
-          "bb2",
-          "ab9",
-          "ab1",
           "aa3",
+          "ba0",
+          "ba6",
+          "aa7",
+          "aa4",
+          "bb4",
+          "ab4",
+          "aa8",
+          "ab2",
           "ba5",
+          "ba9",
+          "aa9",
+          "aa5",
+          "ab8",
+          "bb8",
+          "bb7",
+          "bb3",
+          "bb1",
+          "ba2",
+          "ab5",
+          "bb2",
+          "bb0",
+          "aa1",
+          "aa0",
+          "ab1",
           "aa6"
         ]
       }
@@ -9701,66 +9914,66 @@
       },
       "engine3": {
         "lines": [
-          "b45",
-          "x51",
-          "x10",
-          "x03",
-          "x46",
-          "x47",
-          "x13",
-          "b26",
-          "x79",
-          "x25",
-          "a88",
-          "x56",
-          "x64",
-          "b36",
-          "a06",
-          "b11",
-          "x19",
-          "x98",
-          "b40",
-          "x53",
-          "x50",
-          "b16",
-          "b48",
-          "a05",
-          "a97",
           "b42",
-          "x60",
-          "x80",
-          "x86",
-          "b28",
-          "x32",
-          "x96",
-          "a36",
-          "x12",
-          "a69",
-          "a99",
-          "a13",
-          "a84",
-          "x54",
-          "a00",
-          "b17",
-          "a72",
+          "b04",
           "a77",
-          "a25",
-          "b00",
-          "a07",
-          "a79",
+          "x74",
+          "x95",
+          "x15",
+          "x85",
+          "b65",
+          "x22",
+          "x14",
+          "x27",
+          "x70",
+          "x79",
+          "x44",
+          "x43",
+          "a69",
+          "x53",
+          "a31",
+          "x60",
+          "x88",
+          "x49",
+          "a42",
+          "a91",
+          "b76",
+          "b31",
+          "a63",
+          "b09",
+          "b94",
+          "x13",
+          "x34",
+          "a70",
+          "b68",
+          "a80",
+          "a46",
+          "b93",
           "b60",
-          "b75",
-          "b74",
-          "b78",
-          "x33",
-          "x31",
-          "a17",
-          "x09",
-          "x39",
-          "x61",
-          "x23",
+          "a54",
           "b02",
-          "x72"
+          "a24",
+          "a01",
+          "x62",
+          "x65",
+          "a32",
+          "a74",
+          "b69",
+          "a52",
+          "b56",
+          "x48",
+          "x59",
+          "b78",
+          "b33",
+          "x90",
+          "x58",
+          "x73",
+          "x56",
+          "b25",
+          "x97",
+          "a08",
+          "x25",
+          "x92"
         ]
       }
     },
@@ -9770,26 +9983,26 @@
       },
       "engine3": {
         "lines": [
-          "yb4",
-          "ya6",
-          "yb5",
-          "yb3",
-          "xa4",
-          "xb5",
-          "xb7",
-          "yb7",
-          "ya4",
-          "ya3",
-          "xa8",
-          "xb4",
-          "yb2",
           "ya8",
-          "xa0",
-          "xb1",
-          "xa6",
-          "ya0",
-          "yb0",
-          "ya9"
+          "yb5",
+          "ya6",
+          "xb0",
+          "xa4",
+          "xb4",
+          "xa5",
+          "ya1",
+          "xb7",
+          "ya4",
+          "xb6",
+          "yb9",
+          "ya7",
+          "yb3",
+          "xa2",
+          "yb2",
+          "xa9",
+          "yb6",
+          "ya9",
+          "yb0"
         ]
       }
     }

@@ -9,6 +9,8 @@ import { genFormatter } from '../format/transforms.js';
 import { keyedElementUniforms } from './repeat-keyed.js';
 import type { RepeatSpec } from './repeat.js';
 import type { GenSpec } from './types.js';
+import type { SequenceBuildContext } from './context.js';
+import { createPrng } from '../prng/prng.js';
 
 /** Put each drawn instant on the row its value landed on. */
 export function spreadInstants(
@@ -57,4 +59,17 @@ export function elementModifier(
     if (missing && missAt && missAt(row, k) < missing.p) out = missing.token;
     return fmt ? fmt(out) : out;
   };
+}
+
+/**
+ * The stream a WHOLE-COLUMN draw takes — `uniq="true"` without replacement — when the run has a
+ * seed: its own, named after the column. It used to be the stream the in-memory engine threads
+ * through the whole config, so a ranged date offset declared above moved every value of it.
+ */
+export function ownStream(
+  ctx: SequenceBuildContext,
+  column: string,
+  fallback: () => number,
+): () => number {
+  return ctx.seed === undefined ? fallback : createPrng(`${ctx.seed}|${column}|uniq`);
 }

@@ -4,8 +4,7 @@
  *
  * Every refusal here names a construct whose answer is a property of the WHOLE
  * column: a running total is the sum of the rows before it, a statistic needs
- * the rows after it as well, a date measured from a sibling needs a column the
- * lazy path cannot reach, a pack generator with a share apportions its quota
+ * the rows after it as well, a pack generator with a share apportions its quota
  * over the run.
  *
  * The timing is the load-bearing part. `buildExactDiskRegistry` wraps the
@@ -30,9 +29,8 @@ import type { GenSpec, SequenceSpec } from './types.js';
  * Refuse `spec` if the streaming path cannot answer it a row at a time.
  *
  * Returns normally when it can. Ordered so the message a user sees names the
- * most specific reason: a `<gen type="date" of=…>` is a date before it is
- * anything else, and a pack generator is refused for its quota rather than for
- * being a template.
+ * most specific reason: a pack generator is refused for its quota rather than
+ * for being a template.
  */
 export function refuseIfWholeColumn(spec: SequenceSpec): void {
   const gen = spec.gen;
@@ -57,18 +55,6 @@ export function refuseIfWholeColumn(spec: SequenceSpec): void {
       `a statistic ("${spec.name}") is computed over every row of the run, including the ` +
         'ones after this one, so it cannot be computed one row at a time; the in-memory ' +
         'engine handles it (run without a forced streaming engine)',
-    );
-  }
-
-  // A date measured from another date needs only the SAME row of its source, so
-  // unlike a running total it is not the idea that resists streaming — the
-  // streaming path simply has no way to read a sibling column lazily, which is
-  // why a dynamic template defers too. Refused by name until it has one.
-  if (gen.type === 'date' && (gen.attrs['of'] ?? '').trim() !== '') {
-    throw new StreamUnsupportedError(
-      `a date measured from another column ("${spec.name}") reads that column as the row is ` +
-        'built, and the streaming path has no way to do that yet; the in-memory engine ' +
-        'handles it (run without a forced streaming engine)',
     );
   }
 
@@ -102,17 +88,6 @@ export function refuseIfLazyImpossible(gen: GenSpec, streamId: string): void {
   // every row into the top branch.
   if (gen.type === 'advanced_regex' && advancedRegexHasWeightedChoice(gen.attrs['value'] ?? '')) {
     throw unsupported('advanced_regex weighted choice "(?%{…})"', streamId);
-  }
-
-  // A date offset inside a `<case>` or an `if=` branch — the same refusal the
-  // whole-column form meets in `refuseIfWholeColumn`, for the same reason: the
-  // source's instant is not something the lazy path keeps.
-  if (gen.type === 'date' && (gen.attrs['of'] ?? '').trim() !== '') {
-    throw new StreamUnsupportedError(
-      `a date measured from another column ("${streamId.split('#')[0] ?? ''}") reads that ` +
-        'column as the row is built, and the streaming path has no way to do that yet; the ' +
-        'in-memory engine handles it (run without a forced streaming engine)',
-    );
   }
 
   /*

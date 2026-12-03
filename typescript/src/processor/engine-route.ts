@@ -8,7 +8,6 @@
  * implementation has to agree on.
  */
 
-import { rowDateReader } from '../sequence/row-pool.js';
 import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
 import type { CaseSpec, SequenceSpec, SwitchSpec } from '../sequence/index.js';
 import { isDynamicTemplateValue } from '../validator/known.js';
@@ -276,12 +275,6 @@ function derivedColumn(specs: readonly SequenceSpec[]): string | undefined {
   if (running !== undefined) return `"${running}" adds up the rows before it`;
   const stat = genOwner(specs, (g) => g.type === 'stat');
   if (stat !== undefined) return `"${stat}" is computed over every row`;
-  const offset = genOwner(specs, (g) => g.type === 'date' && (g.attrs['of'] ?? '').trim() !== '');
-  if (offset !== undefined) return `"${offset}" is a date offset from another column`;
-  for (const spec of specs) {
-    const reader = spec.rowPool ? rowDateReader(spec.rowPool) : undefined;
-    if (reader !== undefined) return `"${reader}" measures a date from its row`;
-  }
   return undefined;
 }
 
@@ -322,12 +315,15 @@ function genOwner(
   return specs.find((s) => check(s.gen) || (s.gens ?? []).some((f) => check(f.gen)))?.name;
 }
 
-/** Any simple `<gen type="template">` whose `value` interpolates a field. */
+/**
+ * A compound FIELD whose `<gen type="template">` interpolates a field. A whole column of that
+ * shape streams — each row resolves its own address and draws keyed by the row — but a field
+ * of a compound is built with its record, on the in-memory engine's path.
+ */
 function dynamicTemplateOwner(specs: readonly SequenceSpec[]): string | undefined {
-  return genOwner(
-    specs,
-    (g) => g.type === 'template' && isDynamicTemplateValue(g.attrs['value'] ?? ''),
-  );
+  const dynamic = (g: { readonly type: string; readonly attrs: AttrMap }): boolean =>
+    g.type === 'template' && isDynamicTemplateValue(g.attrs['value'] ?? '');
+  return specs.find((s) => (s.gens ?? []).some((f) => dynamic(f.gen)))?.name;
 }
 
 /**

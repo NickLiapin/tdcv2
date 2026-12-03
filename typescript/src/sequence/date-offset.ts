@@ -41,6 +41,7 @@ import {
 } from '../date/calendar.js';
 import type { ColumnOffset, OffsetSpec } from '../date/calendar.js';
 import { parentRowFilter } from './assemble.js';
+import { seekableGen } from '../prng/seekable.js';
 import { sequenceInstantAt, sequenceValueAt } from './types.js';
 import type { Sequence, SequenceSpec } from './types.js';
 
@@ -74,7 +75,7 @@ export function registerDateOffset(
   spec: SequenceSpec,
   registry: Record<string, Sequence>,
   count: number,
-  prng: () => number,
+  seed: string,
   locale: string,
   instantColumns?: ReadonlySet<string>,
 ): void {
@@ -124,7 +125,7 @@ export function registerDateOffset(
       }
       landed = addStep(start, byColumn.unit, steps);
     } else if (parsed.ok) {
-      landed = applyOffset(start, parsed.offset, drawSteps(parsed.offset, prng));
+      landed = applyOffset(start, parsed.offset, offsetSteps(parsed.offset, seed, spec.name, i));
     } else continue;
     if (!inPrintableYears(landed)) {
       // A row the parent filter blanks below has no date to refuse.
@@ -197,7 +198,7 @@ export function startOfRow(
 
 /** Row `i`'s instant, when `source` kept them — the first reading `startOfRow` tries. */
 export function instantReader(source: Sequence): ((row: number) => number | undefined) | undefined {
-  return source.instants ? (row) => sequenceInstantAt(source, row) : undefined;
+  return source.instants || source.instantAt ? (row) => sequenceInstantAt(source, row) : undefined;
 }
 
 /**
@@ -245,6 +246,19 @@ export function stepsFromColumn(
 }
 
 /**
+ * How many steps row `i` of the offset column `column` moves under a ranged `plus=`.
+ *
+ * The draw comes from the column's own stream keyed by the row — the scheme every other drawn
+ * column uses. It used to come from the one stream the in-memory engine threads through the
+ * whole config, in declaration order, which had two costs: another ranged offset added ABOVE
+ * moved every value here, and row 5,000,000 could not be computed without the 4,999,999 before
+ * it, so a config holding a date offset could not stream at all.
+ */
+export function offsetSteps(offset: OffsetSpec, seed: string, column: string, i: number): number {
+  return drawSteps(offset, seekableGen(seed, column, i));
+}
+
+/**
  * How many steps this row moves.
  *
  * A fixed offset takes no draw, which is what lets `plus="7d"` be added to a
@@ -255,4 +269,64 @@ export function drawSteps(offset: OffsetSpec, prng: () => number): number {
   if (offset.lo === offset.hi) return offset.lo;
   const span = offset.hi - offset.lo + 1;
   return offset.lo + Math.min(span - 1, Math.floor(prng() * span));
+}
+
+/**
+ * The offset column for the streaming engines: row `i` is measured from row `i` of its source
+ * and nothing else, with the same keyed draw the in-memory engine makes — so the bytes are the
+ * in-memory engine's, row by row. The landed date is kept for the last row asked, so the text
+ * and the instant a later offset reads cost one measurement between them.
+ */
+export function lazyDateOffset(
+  spec: SequenceSpec,
+  registry: Record<string, Sequence>,
+  seed: string,
+  locale: string,
+): Sequence {
+  const attrs = spec.gen?.attrs ?? {};
+  const of = offsetOf(spec);
+  const parsed = parseOffset(attrs['plus']);
+  const byColumn = parsed.ok ? undefined : parseColumnOffset(attrs['plus']);
+  const format = (attrs['format'] ?? '').trim() || 'L';
+  const printIn = attrs['local'] ?? locale;
+  const keep = parentRowFilter(spec, registry);
+  let lastRow = -1;
+  let last: PlainDateTime | undefined;
+  const landedAt = (i: number): PlainDateTime | undefined => {
+    if (i === lastRow) return last;
+    lastRow = i;
+    last = undefined;
+    const source = registry[of];
+    if (!source || (keep && !keep(i))) return undefined;
+    const from = sequenceValueAt(source, i);
+    if (from === undefined || from.trim() === '') return undefined;
+    const start = startOfRow(spec.name, of, instantReader(source), i, from);
+    if (!start) return undefined;
+    let landed: PlainDateTime;
+    if (byColumn) {
+      const distance = registry[byColumn.column];
+      const steps = distance
+        ? stepsFromColumn(spec.name, byColumn, sequenceValueAt(distance, i), i)
+        : undefined;
+      if (steps === undefined) return undefined;
+      landed = addStep(start, byColumn.unit, steps);
+    } else if (parsed.ok) {
+      landed = applyOffset(start, parsed.offset, offsetSteps(parsed.offset, seed, spec.name, i));
+    } else return undefined;
+    if (!inPrintableYears(landed)) throw outsideTheCalendar(spec.name, i);
+    last = landed;
+    return landed;
+  };
+  return {
+    name: spec.name,
+    values: [],
+    resolve: (i) => {
+      const landed = landedAt(i);
+      return landed ? formatDateTime(landed, format, printIn) : undefined;
+    },
+    instantAt: (i) => {
+      const landed = landedAt(i);
+      return landed ? toEpochMillis(landed) : undefined;
+    },
+  };
 }

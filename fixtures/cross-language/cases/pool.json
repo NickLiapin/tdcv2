@@ -79,12 +79,12 @@
       "config": "<tdc><env count=\"8\" seed=\"clinic\" local=\"en\" mode=\"memory\"><pool name=\"Doctors\" count=\"4\"><sequence name=\"name\" uniq=\"true\"><gen type=\"text\" value=\"Adams,Brooks,Chase,Dunn\"/></sequence></pool><distinct><sequence name=\"Duty\"><gen type=\"pool\" value=\"Doctors\"/></sequence><sequence name=\"Seen\"><gen type=\"pool\" value=\"Doctors\"/></sequence></distinct></env><block><line><data>${{Duty.name}}|${{Seen.name}}</data></line></block></tdc>",
       "expected": [
         "Brooks|Dunn",
-        "Adams|Chase",
-        "Adams|Brooks",
-        "Dunn|Adams",
-        "Dunn|Chase",
-        "Brooks|Chase",
         "Chase|Adams",
+        "Chase|Brooks",
+        "Dunn|Chase",
+        "Dunn|Adams",
+        "Brooks|Adams",
+        "Adams|Chase",
         "Dunn|Brooks"
       ]
     },
@@ -93,14 +93,14 @@
       "description": "The repair draws from the candidates a filter= leaves standing, so both promises hold at once: every row's two doctors are different people AND both are in the department the row asked for. That is why the candidate SET is what the group works with, not just the pick.",
       "config": "<tdc><env count=\"8\" seed=\"clinic\" local=\"en\" mode=\"memory\"><pool name=\"Doctors\" count=\"6\"><sequence name=\"name\" uniq=\"true\"><gen type=\"text\" value=\"Adams,Brooks,Chase,Dunn,Ellis,Frost\"/></sequence><sequence name=\"dept\"><gen type=\"text\" value=\"cardio,neuro\" order=\"sequential\"/></sequence></pool><sequence name=\"Want\"><gen type=\"text\" value=\"cardio,neuro\"/></sequence><distinct><sequence name=\"A\"><gen type=\"pool\" value=\"Doctors\" filter=\"dept == Want\"/></sequence><sequence name=\"B\"><gen type=\"pool\" value=\"Doctors\" filter=\"dept == Want\"/></sequence></distinct></env><block><line><data>${{Want}}|${{A.name}}|${{B.name}}</data></line></block></tdc>",
       "expected": [
-        "cardio|Dunn|Chase",
-        "cardio|Brooks|Dunn",
-        "neuro|Adams|Frost",
-        "cardio|Chase|Brooks",
-        "neuro|Frost|Adams",
-        "neuro|Adams|Ellis",
-        "neuro|Frost|Adams",
-        "cardio|Brooks|Chase"
+        "cardio|Brooks|Chase",
+        "cardio|Adams|Brooks",
+        "neuro|Dunn|Ellis",
+        "cardio|Chase|Adams",
+        "neuro|Ellis|Dunn",
+        "neuro|Dunn|Frost",
+        "neuro|Ellis|Dunn",
+        "cardio|Adams|Chase"
       ]
     },
     {
@@ -108,13 +108,13 @@
       "description": "A config-level <uniq> around references is one axis further out than <distinct>: no two ROWS take the same combination of members. Kept by rearranging the picks rather than redrawing, so each reference keeps its multiset and the fields follow — a field is a pure function of the member. Rows may still repeat a member within themselves; that is <distinct>'s job, not this one.",
       "config": "<tdc><env count=\"8\" seed=\"clinic\" local=\"en\" mode=\"memory\"><pool name=\"Doctors\" count=\"5\"><sequence name=\"name\" uniq=\"true\"><gen type=\"text\" value=\"Adams,Brooks,Chase,Dunn,Ellis\"/></sequence></pool><uniq><sequence name=\"A\"><gen type=\"pool\" value=\"Doctors\"/></sequence><sequence name=\"B\"><gen type=\"pool\" value=\"Doctors\"/></sequence></uniq></env><block><line><data>${{A.name}}|${{B.name}}</data></line></block></tdc>",
       "expected": [
-        "Chase|Adams",
-        "Chase|Ellis",
-        "Chase|Chase",
+        "Adams|Dunn",
+        "Adams|Ellis",
         "Adams|Adams",
+        "Dunn|Dunn",
+        "Dunn|Adams",
         "Adams|Chase",
-        "Chase|Dunn",
-        "Dunn|Chase",
+        "Chase|Adams",
         "Brooks|Ellis"
       ]
     },
@@ -148,7 +148,7 @@
       "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Days\" count=\"5\"><sequence name=\"di\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"ddate\"><gen type=\"date\" from=\"2024-01-01\" order=\"sequential\" step=\"1d\" format=\"YYYY-MM-DD\"/></sequence></pool><sequence name=\"K\"><gen type=\"text\" value=\"1,2,3,4,5\"/></sequence><sequence name=\"D\"><gen type=\"pool\" value=\"Days\" filter=\"di == K\"/></sequence><sequence name=\"B\"><gen type=\"date\" of=\"D.ddate\" plus=\"-3..-1d\" format=\"YYYY-MM-DD\"/></sequence><assert each=\"D.di == K\" says=\"x\"/></env><block><line><data>${{D.ddate}} ${{B}}</data></line></block></tdc>",
       "expected": [
         "2024-01-01 2023-12-30",
-        "2024-01-04 2024-01-02",
+        "2024-01-04 2024-01-01",
         "2024-01-03 2024-01-02",
         "2024-01-05 2024-01-03"
       ]

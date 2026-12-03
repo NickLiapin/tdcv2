@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "nothing-shifts-when-a-ranged-offset-is-added-above",
+      "description": "A date measured from another one with a RANGED plus=, a template whose address reads another column, a uniq=\"true\" column and a weighted row of a file, with a ranged offset (Shift) declared above them. Each draws from its own stream keyed by the row, so every value here equals the case below, which has no Shift at all. They used to share one stream in declaration order, and adding Shift moved all four.",
+      "config": "<tdc><env count=\"6\" seed=\"keyed\" local=\"en\" mode=\"memory\"><sequence name=\"Adm\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Shift\"><gen type=\"date\" of=\"Adm\" plus=\"1..9d\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"G\"><gen type=\"text\" value=\"male,female\"/></sequence><sequence name=\"N\"><gen type=\"template\" value=\"person.${{G}}.firstName\"/></sequence><sequence name=\"U\" uniq=\"true\"><gen type=\"number\" value=\"1..100\"/></sequence><sequence name=\"C\"><gen type=\"file\" src=\"weighted-cities.csv\" column=\"city\" weight=\"pop\" row=\"r\"/></sequence><sequence name=\"S\"><gen type=\"file\" src=\"weighted-cities.csv\" column=\"state\" row=\"r\"/></sequence><sequence name=\"Dis\"><gen type=\"date\" of=\"Adm\" plus=\"1..30d\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{N}} ${{U}} ${{C}}/${{S}} ${{Dis}}</data></line></block></tdc>",
+      "dataPath": "data",
+      "expected": [
+        "Willie 76 Avon/OH 2025-10-12",
+        "Mary 68 Carlow/MI 2025-03-28",
+        "David 88 Carlow/MI 2025-03-26",
+        "Karen 48 Brent/IN 2025-07-07",
+        "Jerry 46 Brent/IN 2025-10-11",
+        "Effie 56 Carlow/MI 2025-09-19"
+      ]
+    },
+    {
+      "name": "the-same-columns-with-nothing-above",
+      "description": "The config above without Shift. Its lines must be the same, byte for byte.",
+      "config": "<tdc><env count=\"6\" seed=\"keyed\" local=\"en\" mode=\"memory\"><sequence name=\"Adm\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"G\"><gen type=\"text\" value=\"male,female\"/></sequence><sequence name=\"N\"><gen type=\"template\" value=\"person.${{G}}.firstName\"/></sequence><sequence name=\"U\" uniq=\"true\"><gen type=\"number\" value=\"1..100\"/></sequence><sequence name=\"C\"><gen type=\"file\" src=\"weighted-cities.csv\" column=\"city\" weight=\"pop\" row=\"r\"/></sequence><sequence name=\"S\"><gen type=\"file\" src=\"weighted-cities.csv\" column=\"state\" row=\"r\"/></sequence><sequence name=\"Dis\"><gen type=\"date\" of=\"Adm\" plus=\"1..30d\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{N}} ${{U}} ${{C}}/${{S}} ${{Dis}}</data></line></block></tdc>",
+      "dataPath": "data",
+      "expected": [
+        "Willie 76 Avon/OH 2025-10-12",
+        "Mary 68 Carlow/MI 2025-03-28",
+        "David 88 Carlow/MI 2025-03-26",
+        "Karen 48 Brent/IN 2025-07-07",
+        "Jerry 46 Brent/IN 2025-10-11",
+        "Effie 56 Carlow/MI 2025-09-19"
+      ]
+    }
+  ]
+}

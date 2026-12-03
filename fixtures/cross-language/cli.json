@@ -1188,17 +1188,14 @@
       ]
     },
     {
-      "name": "a template address that interpolates a field is refused unprefixed",
-      "note": "Written at the refusal like the running total, and it quotes the address back — which is the part a shared prefix used to push out of the way. The four ports said only \"a template address that interpolates a field\" and never named which one.",
+      "name": "a template address that interpolates a field streams on engine 2",
+      "note": "Each row resolves its own address and draws from the stream keyed by the row, so engine 2 builds it a row at a time and prints what engine 1 prints. It used to be refused there, because engine 1 drew every row of it from the one stream the whole config shared.",
       "files": {
         "dyntemplate.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"male\"/></sequence><sequence name=\"N\"><gen type=\"template\" value=\"person.${{G}}.firstName\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>\n"
       },
       "argv": ["{dir}/dyntemplate.tdc", "--engine", "2"],
-      "exit": 1,
-      "stdout": "",
-      "stderrContains": [
-        "tdcv2: template value \"person.${{G}}.firstName\" interpolates a field; the in-memory engine resolves it per row"
-      ]
+      "exit": 0,
+      "stdout": "Randall\nStephen\n"
     },
     {
       "name": "weight= combined with row= is refused unprefixed",
@@ -1936,14 +1933,14 @@
     },
     {
       "name": "a date offset inside a <mix> case that lands past year 9999 is refused the same way",
-      "note": "The branch builder measures an offset separately from the column builder, so the edge is checked there too. The case visits its rows in the order the layout dealt them (3, 5, 2), so the row named is the first one it reached, not the first in the file — all five agree on it.",
+      "note": "The branch builder measures an offset separately from the column builder, so the edge is checked there too. Every engine meets the rows in file order and names the first that fails — row 2, the first row the case holds — and all five agree on it.",
       "files": {
         "bad.tdc": "@offsetPastYear9999InAMixCase"
       },
       "argv": ["{dir}/bad.tdc"],
       "exit": 1,
       "stdout": "",
-      "stderr": "tdcv2: date offset (\"C\"): on row 3 the date lands outside the years 1 to 9999, and a date prints with a four-digit year. Shorten plus=, or keep the column it is measured from further from the edge of the calendar.\n"
+      "stderr": "tdcv2: date offset (\"C\"): on row 2 the date lands outside the years 1 to 9999, and a date prints with a four-digit year. Shorten plus=, or keep the column it is measured from further from the edge of the calendar.\n"
     },
     {
       "name": "a walk with no end that runs past year 9999 is refused",

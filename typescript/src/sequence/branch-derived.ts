@@ -115,8 +115,15 @@ function branchDateOffset(
   const format = (gen.attrs['format'] ?? '').trim() || 'L';
   const printIn = gen.attrs['local'] ?? locale;
   const instantAt = ctx.instantsOf?.(of);
-  const column = (ctx.streamId ?? '').split('#')[0] ?? '';
-  for (let i = 0; i < count; i++) {
+  // The streaming engines carry the column's stream under its own name (see gen-resolve.ts).
+  const column = (ctx.streamId ?? ctx.columnStreamId ?? '').split('#')[0] ?? '';
+  // In the order of the file, not of the layout that dealt the rows to this branch: each row's
+  // draw is keyed by the row, so the order changes no value — only which failing row a refusal
+  // names first, and the streaming engines meet the rows in file order.
+  const positions = Array.from({ length: count }, (_, i) => i).sort(
+    (a, b) => absoluteRow(ctx, a) - absoluteRow(ctx, b),
+  );
+  for (const i of positions) {
     const row = absoluteRow(ctx, i);
     if (ctx.keptRows && !ctx.keptRows.has(row)) continue;
     const from = ctx.valueAt?.(of, row);

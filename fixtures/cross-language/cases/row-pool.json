@@ -46,11 +46,11 @@
       "config": "<tdc><env count=\"5\" seed=\"ward\" local=\"en\" mode=\"memory\"><sequence name=\"Admitted\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-03-31\" format=\"DD.MM.YYYY\"/></sequence><pool name=\"Visits\" per=\"row\" count=\"1..2\"><sequence name=\"at\"><gen type=\"date\" of=\"Admitted\" plus=\"1..3d\" format=\"YYYY-MM-DD\"/></sequence></pool></env><block><line><data>${{Admitted}} -> [${{Visits.at}}]</data></line></block></tdc>",
       "now": "2026-04-23T12:00:00Z",
       "expected": [
-        "19.02.2026 -> [2026-02-22,2026-02-21]",
-        "14.03.2026 -> [2026-03-15]",
-        "18.02.2026 -> [2026-02-21]",
+        "19.02.2026 -> [2026-02-22,2026-02-20]",
+        "14.03.2026 -> [2026-03-17]",
+        "18.02.2026 -> [2026-02-19]",
         "22.03.2026 -> [2026-03-24]",
-        "29.03.2026 -> [2026-04-01]"
+        "29.03.2026 -> [2026-03-31]"
       ]
     },
     {
@@ -59,15 +59,15 @@
       "config": "<tdc><env count=\"4\" seed=\"shop\" local=\"en\" mode=\"memory\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"1..3\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence></pool></env><block><line><data>INSERT INTO orders VALUES (${{Id}});</data></line><line each=\"Lines\"><data>INSERT INTO order_lines VALUES (${{_item_id}}, ${{Id}}, '${{Lines.product.sku}}', ${{Lines.qty}}, ${{Lines.total}});</data></line></block></tdc>",
       "expected": [
         "INSERT INTO orders VALUES (1);",
-        "INSERT INTO order_lines VALUES (1, 1, 'SKU-5054', 5, 100);",
-        "INSERT INTO order_lines VALUES (2, 1, 'SKU-0841', 1, 58);",
+        "INSERT INTO order_lines VALUES (1, 1, 'SKU-1613', 5, 100);",
+        "INSERT INTO order_lines VALUES (2, 1, 'SKU-1268', 1, 58);",
         "INSERT INTO orders VALUES (2);",
-        "INSERT INTO order_lines VALUES (4, 2, 'SKU-3561', 1, 18);",
-        "INSERT INTO order_lines VALUES (5, 2, 'SKU-5054', 5, 100);",
+        "INSERT INTO order_lines VALUES (4, 2, 'SKU-2253', 1, 18);",
+        "INSERT INTO order_lines VALUES (5, 2, 'SKU-1613', 5, 100);",
         "INSERT INTO orders VALUES (3);",
-        "INSERT INTO order_lines VALUES (7, 3, 'SKU-5054', 1, 20);",
+        "INSERT INTO order_lines VALUES (7, 3, 'SKU-1613', 1, 20);",
         "INSERT INTO orders VALUES (4);",
-        "INSERT INTO order_lines VALUES (10, 4, 'SKU-0841', 1, 58);"
+        "INSERT INTO order_lines VALUES (10, 4, 'SKU-1268', 1, 58);"
       ]
     },
     {
@@ -76,18 +76,18 @@
       "config": "<tdc><env count=\"4\" seed=\"shop\" local=\"en\" mode=\"memory\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"1..3\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence></pool></env><block><line><data>{\"id\": ${{Id}}, \"lines\": [</data></line><group each=\"Lines\"><line><data>  {\"sku\": ${{Lines.product.sku | json}}, \"qty\": ${{Lines.qty}}}</data><data if=\"!Lines._last\">,</data></line></group><line><data>]}</data></line></block></tdc>",
       "expected": [
         "{\"id\": 1, \"lines\": [",
-        "  {\"sku\": \"SKU-5054\", \"qty\": 5},",
-        "  {\"sku\": \"SKU-0841\", \"qty\": 1}",
+        "  {\"sku\": \"SKU-1613\", \"qty\": 5},",
+        "  {\"sku\": \"SKU-1268\", \"qty\": 1}",
         "]}",
         "{\"id\": 2, \"lines\": [",
-        "  {\"sku\": \"SKU-3561\", \"qty\": 1},",
-        "  {\"sku\": \"SKU-5054\", \"qty\": 5}",
+        "  {\"sku\": \"SKU-2253\", \"qty\": 1},",
+        "  {\"sku\": \"SKU-1613\", \"qty\": 5}",
         "]}",
         "{\"id\": 3, \"lines\": [",
-        "  {\"sku\": \"SKU-5054\", \"qty\": 1}",
+        "  {\"sku\": \"SKU-1613\", \"qty\": 1}",
         "]}",
         "{\"id\": 4, \"lines\": [",
-        "  {\"sku\": \"SKU-0841\", \"qty\": 1}",
+        "  {\"sku\": \"SKU-1268\", \"qty\": 1}",
         "]}"
       ]
     },
@@ -158,12 +158,12 @@
       "description": "uniq=\"true\" on the reference inside a per-row pool: the three lines of an order take three different products from a catalogue of five, drawn without replacement — while different orders may of course share products.",
       "config": "<tdc><env count=\"6\" seed=\"shop\" local=\"en\" mode=\"memory\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"3\"><sequence name=\"product\" uniq=\"true\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence></pool></env><block><line><data>${{Id}}: ${{Lines.product.sku}}</data></line></block></tdc>",
       "expected": [
-        "1: SKU-0841,SKU-3561,SKU-0625",
-        "2: SKU-0931,SKU-5054,SKU-0625",
-        "3: SKU-5054,SKU-0931,SKU-3561",
-        "4: SKU-0841,SKU-5054,SKU-0931",
-        "5: SKU-3561,SKU-0931,SKU-5054",
-        "6: SKU-0841,SKU-3561,SKU-0931"
+        "1: SKU-1268,SKU-2253,SKU-6562",
+        "2: SKU-0167,SKU-1613,SKU-6562",
+        "3: SKU-1613,SKU-0167,SKU-2253",
+        "4: SKU-1268,SKU-1613,SKU-0167",
+        "5: SKU-2253,SKU-0167,SKU-1613",
+        "6: SKU-1268,SKU-2253,SKU-0167"
       ]
     },
     {

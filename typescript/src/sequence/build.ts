@@ -85,7 +85,7 @@ import { buildUniqueValues } from './uniq-simple.js';
 import { buildFileValues } from './file-values.js';
 import { buildRepeatedValues, parseRepeat } from './repeat.js';
 import { buildKeyedRepeatDraws, buildKeyedRepeatLayout } from './repeat-keyed.js';
-import { elementModifier, spreadInstants } from './build-elements.js';
+import { elementModifier, ownStream, spreadInstants } from './build-elements.js';
 import { registerRowPool } from './row-pool.js';
 import { withListItems } from './list-items.js';
 import { enforceUniqRedrawing } from './enforce-uniq.js';
@@ -182,6 +182,9 @@ export interface SequenceBuildOptions {
    * registry; the in-memory engine passes the same shape on its context.
    */
   readonly valueAt?: ((name: string, row: number) => string | undefined) | undefined;
+  /** A sibling column's instants, read lazily — what an offset inside a `<case>` measures from. */
+  readonly instantsOf?:
+    ((name: string) => ((row: number) => number | undefined) | undefined) | undefined;
   /** The document's `${{…}}` marker, for a `<data>` written inside a `<case>`. */
   readonly inject?: string | undefined;
   /** Is this name a column? See `SequenceBuildContext.hasColumn`. */
@@ -474,7 +477,7 @@ export function buildSequences(
         spec,
         registry,
         count,
-        prng,
+        options.seed ?? '',
         locale,
         ctx.instantColumns,
         options.sequential,
@@ -504,7 +507,14 @@ export function buildSequences(
               ? `${spec.name}.${item.name}`
               : `${spec.name}#p${String(unnamed++)}`;
           return item === uniqPart
-            ? buildUniqueValues(spec.name, item.gen, n, prng, locale, ctx)
+            ? buildUniqueValues(
+                spec.name,
+                item.gen,
+                n,
+                ownStream(ctx, spec.name, prng),
+                locale,
+                ctx,
+              )
             : buildGenValues(item.gen, n, prng, locale, now, withRows(ctx, streamId, rows));
         },
       );
@@ -719,9 +729,19 @@ function materializeSimple(
 
   // A template whose `value` interpolates a sibling field (`common.vehicle.model.${{Brand}}`)
   // resolves its address per row from the registry — the child pack is the one the
-  // parent named on that row. Engine-1 only; streaming defers it (see render.ts).
+  // parent named on that row. Each row draws from its own keyed stream, so the streaming
+  // engines build the same row the same way.
   if (gen.type === 'template' && isDynamicTemplateValue(gen.attrs['value'] ?? '')) {
-    const produced = buildDynamicTemplateValues(gen, rows, registry, prng, locale, now, ctx);
+    const produced = buildDynamicTemplateValues(
+      gen,
+      spec.name,
+      rows,
+      registry,
+      prng,
+      locale,
+      now,
+      ctx,
+    );
     return assembleAt(spec.name, rows, produced, count);
   }
 
@@ -740,7 +760,14 @@ function materializeSimple(
     const produced =
       applicableCount === 0
         ? []
-        : buildUniqueValues(spec.name, gen, applicableCount, prng, locale, ctx);
+        : buildUniqueValues(
+            spec.name,
+            gen,
+            applicableCount,
+            ownStream(ctx, spec.name, prng),
+            locale,
+            ctx,
+          );
     return assembleAt(spec.name, rows, produced, count);
   }
 
@@ -928,6 +955,7 @@ export function streamCtx(options: SequenceBuildOptions): SequenceBuildContext {
     // same thing, so it is carried through rather than invented again.
     valueAt: options.valueAt,
     hasColumn: options.hasColumn,
+    instantsOf: options.instantsOf,
     inject: options.inject,
     // An http column is read a row at a time here, from batches the session
     // fetched for the whole run — so the session and the run's length travel too.

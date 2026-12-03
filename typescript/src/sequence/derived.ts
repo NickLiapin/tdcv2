@@ -38,7 +38,8 @@ export function registerDerivedColumn(
   spec: SequenceSpec,
   registry: Record<string, Sequence>,
   count: number,
-  prng: () => number,
+  /** The run's seed: a ranged `plus=` draws each row from its own stream, keyed by the row. */
+  seed: string,
   locale: string,
   instantColumns: ReadonlySet<string> | undefined,
   /** Rows are computed strictly in order, so `prev()` has a previous row. */
@@ -58,7 +59,7 @@ export function registerDerivedColumn(
       break;
   }
   if (isDateOffset(spec)) {
-    registerDateOffset(spec, registry, count, prng, locale, instantColumns);
+    registerDateOffset(spec, registry, count, seed, locale, instantColumns);
     return true;
   }
   return false;

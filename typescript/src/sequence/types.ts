@@ -251,6 +251,11 @@ export interface Sequence {
    * instant, and the offset falls back to reading ISO text.
    */
   readonly instants?: readonly (number | undefined)[];
+  /**
+   * The same instants for a STREAMING column, row by row: what a date measured from this one
+   * reads when there is no array to read. See `stream-instants.ts`.
+   */
+  readonly instantAt?: (i: number) => number | undefined;
   /** A per-row pool's own entry: the table each row built — see `row-pool.ts`. */
   readonly rowPool?: RowPoolAccess;
   /**
@@ -268,7 +273,7 @@ export function sequenceValueAt(seq: Sequence, i: number): string | undefined {
 
 /** The instant behind row `i`'s text, when this column kept one. */
 export function sequenceInstantAt(seq: Sequence, i: number): number | undefined {
-  return seq.instants?.[i];
+  return seq.instantAt ? seq.instantAt(i) : seq.instants?.[i];
 }
 
 /** Map of materialized sequences, keyed by sequence name. */

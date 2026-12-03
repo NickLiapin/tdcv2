@@ -6,11 +6,11 @@
       "description": "The interval that is in almost every real record — admitted and discharged, ordered and shipped, issued and expires — and that two independent date columns cannot express: they put the second date BEFORE the first on a third of the rows. Here every discharge is 3 to 10 days after its own admission, and the gaps differ from row to row, which is the whole point: the LENGTH of the stay is what the config is describing. A fixed plus= would collapse them all to one number and still pass a test that only checked ordering, so the expected lines pin the exact dates.",
       "config": "<tdc><env count=\"6\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"Admitted\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-03-01\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Discharged\"><gen type=\"date\" of=\"Admitted\" plus=\"3..10d\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{Admitted}} ${{Discharged}}</data></line></block></tdc>",
       "expected": [
-        "2026-01-31 2026-02-06",
-        "2026-01-19 2026-01-24",
-        "2026-01-28 2026-02-07",
-        "2026-02-26 2026-03-06",
-        "2026-02-25 2026-02-28",
+        "2026-01-31 2026-02-08",
+        "2026-01-19 2026-01-29",
+        "2026-01-28 2026-02-04",
+        "2026-02-26 2026-03-07",
+        "2026-02-25 2026-03-05",
         "2026-02-27 2026-03-08"
       ]
     },
@@ -19,11 +19,11 @@
       "description": "The pairing a real record asks for most: orders march down the calendar day by day, and delivery is a few days after ITS OWN order. A walked axis (order=\"sequential\") returns from a different branch of the builder than a drawn date, so the value it keeps beside its text has to be filled there too — without it the offset read every row as \"this row has no date\" and the column came out empty, in silence, from a config that was right. The source dates here are consecutive, which is what a second independent draw could not produce.",
       "config": "<tdc><env count=\"5\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"Ordered\"><gen type=\"date\" from=\"2026-01-01\" order=\"sequential\" step=\"1d\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Delivered\"><gen type=\"date\" of=\"Ordered\" plus=\"2..9d\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{Ordered}},${{Delivered}}</data></line></block></tdc>",
       "expected": [
-        "2026-01-01,2026-01-06",
-        "2026-01-02,2026-01-06",
-        "2026-01-03,2026-01-12",
-        "2026-01-04,2026-01-11",
-        "2026-01-05,2026-01-07"
+        "2026-01-01,2026-01-03",
+        "2026-01-02,2026-01-07",
+        "2026-01-03,2026-01-05",
+        "2026-01-04,2026-01-07",
+        "2026-01-05,2026-01-12"
       ]
     },
     {
@@ -62,10 +62,10 @@
       "description": "Both bounds negative means the second date comes BEFORE the first — a birth date measured back from a visit, a manufacture date back from a sale. The order rule is what makes this readable: -10..-3 is written smallest first like every other range, so it is the LOWER bound that is furthest back.",
       "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"Sold\"><gen type=\"date\" from=\"2026-06-01\" to=\"2026-06-30\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Made\"><gen type=\"date\" of=\"Sold\" plus=\"-10..-3d\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{Sold}} ${{Made}}</data></line></block></tdc>",
       "expected": [
-        "2026-06-26 2026-06-19",
-        "2026-06-27 2026-06-19",
-        "2026-06-21 2026-06-18",
-        "2026-06-23 2026-06-18"
+        "2026-06-26 2026-06-23",
+        "2026-06-27 2026-06-21",
+        "2026-06-21 2026-06-15",
+        "2026-06-23 2026-06-14"
       ]
     },
     {

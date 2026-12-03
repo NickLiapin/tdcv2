@@ -77,3 +77,23 @@ export function resolveGenAnomalyFlagTextAt(
   buildGenValues(gen, 1, seekableGen(seed, streamId, i), locale, now, streamCtx(options), flags);
   return flags[0] ?? 'false';
 }
+
+/**
+ * The date behind row `i` of a date column, from the very build `resolveGenValueAt` makes —
+ * same stream, same row — so the instant an offset measures from is the date whose text the row
+ * printed.
+ */
+export function resolveGenInstantAt(
+  gen: GenSpec,
+  i: number,
+  seed: string,
+  streamId: string,
+  locale: string,
+  now: number,
+  options: SequenceBuildOptions = {},
+): number | undefined {
+  const ctx = { ...streamCtx(options), rows: [i], columnSeed: seed, columnStreamId: streamId };
+  const instants: (number | undefined)[] = [];
+  buildGenValues(gen, 1, seekableGen(seed, streamId, i), locale, now, ctx, undefined, instants);
+  return instants[0];
+}

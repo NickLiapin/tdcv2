@@ -57,6 +57,10 @@ import { lazyFormula } from './formula.js';
 import { computeRow } from './compute-sequence.js';
 import { registerLazyRowPool } from './row-pool.js';
 import { withListItems } from './list-items.js';
+import { withLazyInstants } from './stream-instants.js';
+import { isDynamicTemplateGen, lazyDynamicTemplate } from './dynamic-template.js';
+import { instantReader, isDateOffset, lazyDateOffset } from './date-offset.js';
+import { offsetSources } from './branch-derived.js';
 import {
   DISTINCT_FUSE,
   distinctFuseError,
@@ -90,6 +94,9 @@ import {
 } from './repeat.js';
 import type { NumberLengthChoice } from '../generators/number.js';
 import { paramOverrides } from './build.js';
+import { domainOf, type Domain, type ParentCapable } from './stream-domain.js';
+
+export type { Domain } from './stream-domain.js';
 import {
   numberLengthChoicesOf,
   pinLength,
@@ -119,21 +126,6 @@ import type {
   SequenceSpec,
   SwitchSpec,
 } from './types.js';
-
-/** What a finite-value sequence exposes so its children can nest under it. */
-interface ParentCapable {
-  hasValue(value: string): boolean;
-  /** Subset size (Hamilton quota) for `value` — a child's domain. */
-  quotaOf(value: string): number;
-  /** Row `i`'s rank within `value`'s subset, or undefined if `i` isn't in it. */
-  childRankAt(i: number, value: string): number | undefined;
-}
-
-/** Where a sequence's population index for row `i` comes from. */
-export interface Domain {
-  readonly size: number;
-  readonly popIndexAt: (i: number) => number | undefined;
-}
 
 /** Env-level `<uniq>` / `<distinct>` groups (across separate sequences). */
 export interface EnvGroups {
@@ -172,7 +164,10 @@ export function buildLazyRegistry(
       return seq ? sequenceValueAt(seq, row) : undefined;
     },
     hasColumn: (name) => registry[name] !== undefined,
+    instantsOf: (name) => (registry[name] ? instantReader(registry[name]) : undefined),
   };
+  // Columns some date offset measures from, which answer their instants row by row.
+  const sources = offsetSources(specs);
 
   const specByName = new Map(specs.map((s) => [s.name, s]));
 
@@ -221,6 +216,11 @@ export function buildLazyRegistry(
     // "cannot read a sibling column yet", which was never true.
     if (spec.gen?.type === 'formula') {
       registry[spec.name] = lazyFormula(spec, registry);
+      continue;
+    }
+    // A date measured from another one streams for the same reason: see `lazyDateOffset`.
+    if (isDateOffset(spec)) {
+      registry[spec.name] = lazyDateOffset(spec, registry, seed, locale);
       continue;
     }
 
@@ -333,13 +333,25 @@ export function buildLazyRegistry(
         ? applyDistinct(spec, base, seed, locale, now, options)
         : base;
       for (const [name, seq] of fields) registry[`${spec.name}.${name}`] = seq;
+    } else if (spec.gen && isDynamicTemplateGen(spec.gen)) {
+      registry[spec.name] = lazyDynamicTemplate(spec, registry, domain, seed, locale, now, options);
     } else if (spec.gen) {
       const {
         sequence,
         parentCapable,
         flag: builtFlag,
       } = build(spec.name, spec.gen, domain, seed, locale, now, options);
-      registry[spec.name] = withListItems(spec, sequence);
+      const listed = withListItems(spec, sequence);
+      registry[spec.name] = withLazyInstants(
+        spec,
+        listed,
+        sources,
+        domain,
+        seed,
+        locale,
+        now,
+        options,
+      );
       if (parentCapable) parents.set(spec.name, parentCapable);
       // A repeating gen builds its own label alongside the values; everything
       // else derives one separately.
@@ -538,35 +550,6 @@ function buildSwitchSeq(
     }
     return fallback ? fallback(i) : undefined;
   });
-}
-
-/** Resolve a sequence's population domain: whole set, or a parent-value subset. */
-function domainOf(spec: SequenceSpec, count: number, parents: Map<string, ParentCapable>): Domain {
-  if (!spec.parent) return { size: count, popIndexAt: (i) => i };
-
-  const dot = spec.parent.indexOf('.');
-  const parentName = dot < 0 ? spec.parent : spec.parent.slice(0, dot);
-  const parentValue = dot < 0 ? undefined : spec.parent.slice(dot + 1);
-  if (parentValue === undefined || parentValue.length === 0) {
-    throw unsupported(`bare parent="${spec.parent}" (use parent="Name.Value")`, spec.name);
-  }
-  const parent = parents.get(parentName);
-  if (!parent) {
-    throw unsupported(
-      `parent "${parentName}" (the parent must be a finite-value <sequence> declared earlier)`,
-      spec.name,
-    );
-  }
-  if (!parent.hasValue(parentValue)) {
-    throw new Error(
-      `stream mode: sequence "${spec.name}" filters on parent value ` +
-        `"${parentName}.${parentValue}", which the parent never produces.`,
-    );
-  }
-  return {
-    size: parent.quotaOf(parentValue),
-    popIndexAt: (i) => parent.childRankAt(i, parentValue),
-  };
 }
 
 interface BuildResult {

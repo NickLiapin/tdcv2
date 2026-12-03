@@ -21,18 +21,18 @@
       "description": "A row-dependent address reaching a WEIGHTED pack draws per row, honouring the shares",
       "config": "<tdc><env count=\"12\" seed=\"rare\" local=\"en\" mode=\"memory\"><sequence name=\"Sex\"><gen type=\"text\" value=\"male,female\"/></sequence><sequence name=\"Name\"><gen type=\"template\" value=\"person.${{Sex}}.firstName\"/></sequence></env><block><line><data>${{Sex}} ${{Name}}</data></line></block></tdc>",
       "expected": [
-        "male William",
-        "male Aiden",
-        "male Johnny",
-        "male Eric",
-        "male Quintin",
-        "male Philip",
-        "female Marilyn",
-        "female Maryann",
-        "female Isabel",
-        "female Geraldine",
-        "female Lucia",
-        "female Tiffany"
+        "male Matthew",
+        "male Benjamin",
+        "male Michael",
+        "male Dean",
+        "male Donald",
+        "male Juan",
+        "female Elaine",
+        "female Alma",
+        "female Donna",
+        "female Paula",
+        "female Brenda",
+        "female Sheryl"
       ]
     },
     {

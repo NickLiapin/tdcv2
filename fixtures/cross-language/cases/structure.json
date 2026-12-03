@@ -132,12 +132,12 @@
       "description": "a template whose pack address interpolates a sibling — the model list follows the make",
       "config": "<tdc><env mode=\"memory\" count=\"6\" seed=\"showroom\" local=\"en\"><sequence name=\"Brand\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence name=\"Model\" parent=\"Brand\"><gen type=\"template\" value=\"common.vehicle.model.${{Brand}}\"/></sequence></env><block><line><data>${{Brand}} ${{Model}}</data></line></block></tdc>",
       "expected": [
-        "Honda CR-V",
-        "Toyota Corolla",
-        "Ford Maverick",
-        "Hyundai Santa Cruz",
-        "Nissan Kicks",
-        "Chevrolet Trax"
+        "Honda Ridgeline",
+        "Toyota Tundra",
+        "Ford Explorer",
+        "Hyundai Palisade",
+        "Nissan Maxima",
+        "Chevrolet Corvette"
       ]
     },
     {
