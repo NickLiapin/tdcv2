@@ -49,6 +49,17 @@ public static class Evaluate
         /// saying nothing. See <see cref="ConditionScope"/>.
         /// </remarks>
         bool InCondition => false;
+
+        /// <summary>
+        /// A column's elements, when it is a list — a <c>repeat=</c> column, a per-row pool's
+        /// field — or <c>null</c> for anything else.
+        /// </summary>
+        /// <remarks>
+        /// Only the list functions read this; everything else still reads the joined text. A per-row
+        /// pool's field keeps a member value holding a comma as ONE element here, where splitting
+        /// the printed text would make two.
+        /// </remarks>
+        IReadOnlyList<string>? List(string name) => null;
     }
 
     /// <summary>A scope seen through a condition.</summary>
@@ -69,6 +80,8 @@ public static class Evaluate
         public string Value(string name) => _inner.Value(name);
 
         public bool InCondition => true;
+
+        public IReadOnlyList<string>? List(string name) => _inner.List(name);
     }
 
     private static readonly ConcurrentDictionary<string, Expr> Cache = new();
@@ -119,13 +132,37 @@ public static class Evaluate
         Expr.Binary b => BinaryOp(b.Op, Eval(b.Left, scope), Eval(b.Right, scope)),
         Expr.Call c => c.Callee == "prev"
             ? EvalPrev(c, scope)
-            : CallFunction(c.Callee, c.Args.Select(a => Eval(a, scope)).ToArray()),
+            : CallFunction(
+                c.Callee,
+                c.Args.Select(a => (ListTaking.Contains(c.Callee) ? NamedList(a, scope) : null)
+                    ?? Eval(a, scope)).ToArray()),
         Expr.Arr a => a.Items.Select(i => Eval(i, scope)).ToList(),
         Expr.Conditional t => ToBoolean(Eval(t.Test, scope))
             ? Eval(t.Consequent, scope)
             : Eval(t.Alternate, scope),
         _ => throw new InvalidOperationException($"if expression: unhandled node {node}"),
     };
+
+    /// <summary>
+    /// The functions that take a list. Handed a list column by name, they get its elements: the
+    /// joined text would be one string to <c>sum</c> and one element to <c>count</c>.
+    /// </summary>
+    private static readonly HashSet<string> ListTaking = new(StringComparer.Ordinal)
+    {
+        "sum", "mean", "median", "stddev", "count", "at", "join", "min", "max",
+    };
+
+    /// <summary>The elements behind <paramref name="node"/> when it names a list column; <c>null</c> otherwise.</summary>
+    private static List<object?>? NamedList(Expr node, IScope scope)
+    {
+        IReadOnlyList<string>? items = node switch
+        {
+            Expr.Name n => scope.List(n.Value),
+            Expr.Member m => scope.List(m.Dotted),
+            _ => null,
+        };
+        return items?.Select(item => (object?)item).ToList();
+    }
 
     /// <summary>That column one row back — the one function whose arguments must NOT be evaluated.</summary>
     /// <remarks>
@@ -617,6 +654,12 @@ public static class Evaluate
     private static object Extremum(object?[] args, bool wantsMax)
     {
         var values = Spread(args).ToList();
+        // No elements has no extremum — a per-row pool's field on a row with no members. NaN, as
+        // the reference answers, so a formula refuses it by name rather than with a stack message.
+        if (values.Count == 0)
+        {
+            return double.NaN;
+        }
         var whole = new List<long>(values.Count);
         foreach (object? v in values)
         {

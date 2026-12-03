@@ -89,8 +89,31 @@ public static class ConfigBuilder
                         break;
 
                     case "pool":
+                    {
+                        // A pool that lives per row is not a table of the run: it stands among
+                        // the sequences, where it is built again for each row after the columns
+                        // above it. A nameless one is the validator's to report.
+                        IReadOnlyDictionary<string, string> poolAttrs = Attributes(open.attr());
+                        if (RowPoolCount.DeclaresLifetime(poolAttrs))
+                        {
+                            PoolSpec read = Pool(open);
+                            string rowPoolName = read.Name.Trim();
+                            if (rowPoolName.Length > 0)
+                            {
+                                var body = new PoolSpec(
+                                    rowPoolName, 0, read.Sequences, read.UniqGroups, read.DistinctGroups);
+                                sequences.Add(new SequenceSpec(
+                                    rowPoolName, null, null,
+                                    RowPool: new RowPoolSpec(
+                                        body, RowPoolCount.Parse(poolAttrs.GetValueOrDefault("count")))));
+                            }
+
+                            break;
+                        }
+
                         pools.Add(Pool(open));
                         break;
+                    }
 
                     // <uniq> and <distinct> around whole sequences, rather than around the fields
                     // of one. The wrapper says what must hold between them; its children are

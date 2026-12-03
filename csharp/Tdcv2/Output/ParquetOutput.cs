@@ -60,7 +60,11 @@ public static class ParquetOutput
         IReadOnlyList<Columns.Declared> Declared,
         IReadOnlyList<Writer.Column> Columns,
         IReadOnlyList<ColumnType> Types,
-        IReadOnlyList<string?> Separators);
+        IReadOnlyList<string?> Separators,
+        // The one name a column's template consists of, when it is one — so a list column whose
+        // source knows its elements (a per-row pool's field) is written from them rather than
+        // re-split out of the printed text.
+        IReadOnlyList<string?> Soles);
 
     private static Plan BuildPlan(Config config)
     {
@@ -124,7 +128,11 @@ public static class ParquetOutput
             columns.Add(new Writer.Column(column.Name, type));
         }
 
-        return new Plan(declared, columns, types, separators);
+        string inject = config.Inject ?? "${{%}}";
+        var soles = declared
+            .Select(column => Columns.SoleReference(column.Template, inject))
+            .ToList();
+        return new Plan(declared, columns, types, separators, soles);
     }
 
     private static Writer.Batches Batches(
@@ -165,10 +173,16 @@ public static class ParquetOutput
                         {
                             // An empty cell is an EMPTY LIST, not a list holding one blank —
                             // splitting "" on a comma would otherwise conjure a phantom element.
+                            // A source that keeps its elements hands them over whole: a member
+                            // value holding a comma stays one element.
+                            string? sole = plan.Soles[i];
+                            IReadOnlyList<string>? items = sole is null ? null : rows.Items(sole, row);
                             batch[i].Add(new Writer.Cell.Elements(
-                                text.Length == 0
-                                    ? Array.Empty<string>()
-                                    : Split(text, plan.Separators[i]!)));
+                                items is not null
+                                    ? items.ToList()
+                                    : text.Length == 0
+                                        ? Array.Empty<string>()
+                                        : Split(text, plan.Separators[i]!)));
                         }
                         else if (type.IsMap)
                         {

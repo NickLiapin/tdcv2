@@ -157,6 +157,37 @@ pub enum Source {
     /// tree, because the compute layer is its own little language and reading it
     /// is that layer's job, not the builder's.
     Compute(Box<Element>),
+    /// `<pool per="row">` standing at this place among the sequences: built again for every
+    /// row, after the columns above it and before the ones below. It publishes no value of
+    /// its own — the row reads it as `Name.field` and `Name._length`, or walks it with `each`.
+    RowPool(Box<RowPoolSpec>),
+}
+
+/// `count=` of a per-row pool, as one of its three spellings.
+///
+/// Zero is a size like any other — an order with no lines — so unlike a run-wide pool's
+/// count, every spelling here may come out empty for a row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RowPoolCount {
+    /// `count="3"` — every row the same number of members.
+    Fixed(usize),
+    /// `count="1..4"` — each row draws its own size, both ends included.
+    Range(usize, usize),
+    /// `count="Size"` — the whole number the row holds in that column.
+    Column(String),
+}
+
+/// A `<pool per="row">`: a pool body exactly as a run-wide pool's, and a count read per row.
+///
+/// The body is a [`PoolSpec`] on purpose — a member of a per-row pool is built by the very
+/// machinery a run-wide member is, so nothing a member may hold has to be learnt twice.
+#[derive(Clone, Debug)]
+pub struct RowPoolSpec {
+    /// The body; its `count` is unused, since the size is decided row by row.
+    pub pool: PoolSpec,
+    /// `None` when the validator refused the count (TDC318): every row then has none,
+    /// rather than a size somebody guessed.
+    pub count: Option<RowPoolCount>,
 }
 
 /// One declared column.
@@ -198,6 +229,14 @@ impl SequenceSpec {
 
     pub fn is_conditional(&self) -> bool {
         matches!(self.source, Source::Branches(_))
+    }
+
+    /// The per-row pool standing here, if this declaration is one.
+    pub fn row_pool(&self) -> Option<&RowPoolSpec> {
+        match &self.source {
+            Source::RowPool(spec) => Some(spec),
+            _ => None,
+        }
     }
 }
 

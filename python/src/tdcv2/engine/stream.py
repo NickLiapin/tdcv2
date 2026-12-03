@@ -48,6 +48,7 @@ from ..sequence import assertions
 from ..sequence import pool as pool_mod
 from ..stats import timeseries
 from . import each, http_uniq, memory
+from . import row_pool as row_pool_mod
 from .memory import composes_own_value
 
 # The types whose value is built here, and whose modifiers therefore apply here too.
@@ -190,14 +191,17 @@ class StreamEngine:
         "count",
         "exact_uniq",
         "http",
+        "lists",
         "now_millis",
         "on_progress",
         "on_uniq_plan",
         "packs",
         "parents",
         "pool_tables",
+        "row_pools",
         "seed",
         "uniq_plan",
+        "walked",
     )
 
     def __init__(
@@ -234,7 +238,12 @@ class StreamEngine:
         # Pools are computed before anything streams — small, and off a derived seed, so the
         # bounded-memory promise is untouched and no other column moves.
         self.pool_tables = memory.build_pool_tables(config, packs, now_millis, base_dir)
+        # The list columns' elements, and the per-row pools — each read lazily, row by row.
+        self.lists: dict[str, Callable[[int], list[str]]] = {}
+        self.row_pools: dict[str, row_pool_mod.RowPoolAccess] = {}
         self._build_columns()
+        # What an each= may walk besides a list: the run-wide pools and the per-row ones.
+        self.walked = {**self.pool_tables, **self.row_pools}
         # A row asks for the same column more than once: `if="Hash == ''"` and the line both read
         # Hash, and each read drew it again from scratch. Every column is a function of the row
         # alone, so the last answer is kept and a second read on the same row is free.
@@ -264,6 +273,11 @@ class StreamEngine:
     def value(self, column: str, row: int) -> str | None:
         found = self.columns.get(column)
         return None if found is None else found(row)
+
+    def items(self, column: str, row: int) -> list[str] | None:
+        """Row ``row`` of a list column, element by element; ``None`` for any other column."""
+        elements = self.lists.get(column)
+        return None if elements is None else elements(row)
 
     def text(self) -> str:
         out: list[str] = []
@@ -485,6 +499,9 @@ class StreamEngine:
         by_name = {spec.name: spec for spec in self.config.sequences}
 
         for spec in self.config.sequences:
+            if spec.row_pool is not None:
+                self._build_row_pool(spec)
+                continue
             # A reference to a <pool>. The table was computed before the run, so only the per-row
             # PICK happens here — and it is seekable, so it costs the streaming engines nothing.
             # A reference under a parent needs the parent's materialised column to know which rows
@@ -593,6 +610,7 @@ class StreamEngine:
                 spec.name or "",
                 self._build_gen(spec.name or "", spec.gen, self._domain_of(spec)),
             )
+            self._list_items(spec)
 
         for group in self.config.env_distinct_groups:
             self._apply_env_distinct(group, by_name)
@@ -601,6 +619,62 @@ class StreamEngine:
         # constraint is about a tuple, so every member has to exist before it can be looked at.
         for group in self.config.env_uniq_groups:
             self._apply_env_uniq(group, by_name)
+
+    def _build_row_pool(self, spec: SequenceSpec) -> None:
+        """A per-row pool, read lazily: each field resolves row ``i`` by building that row's
+        table — once, thanks to the last-row cache — and nothing is held for any other row."""
+        spec_pool = spec.row_pool
+        assert spec_pool is not None
+        reader = row_pool_mod.row_date_reader(spec_pool)
+        if reader is not None:
+            raise UnsupportedError(
+                f'a member of a per-row pool ("{reader}") measures a date from its row, and a '
+                "streaming column keeps no date to measure from; the in-memory engine handles it "
+                "(run without a forced streaming engine)"
+            )
+        # Read through the registry at call time, so a row's columns come from the same cached
+        # answers its line prints.
+        access = memory.row_pool_access(
+            spec_pool,
+            self.config,
+            self.packs,
+            self.now_millis,
+            self.base_dir,
+            self.pool_tables,
+            list(self.columns),
+            lambda name, row: self.columns[name](row),
+            None,
+        )
+        self.row_pools[spec_pool.name] = access
+        for field_name in access.fields:
+            path = f"{spec_pool.name}.{field_name}"
+
+            def elements(row: int, f: str = field_name) -> list[str]:
+                return access.table_at(row).columns.get(f, [])
+
+            self.columns[path] = lambda row, e=elements: ",".join(e(row))
+            self.lists[path] = elements
+        self.columns[f"{spec_pool.name}._length"] = lambda row: str(access.table_at(row).count)
+
+    def _list_items(self, spec: SequenceSpec) -> None:
+        """A ``repeat=`` column's elements beside its joined text — see the in-memory engine."""
+        parsed = None if spec.gen is None else repeat_gen.parse(spec.gen.attrs)
+        name = spec.name or ""
+        if parsed is None or name not in self.columns:
+            return
+        separator = parsed.separator
+        self.lists[name] = lambda row: repeat_gen.split(self.columns[name](row) or "", separator)
+
+    def _lists_at(self, row: int):
+        """Row ``row``'s view of the list columns, for the list functions."""
+        if not self.lists:
+            return None
+
+        def elements(name: str) -> list[str] | None:
+            found = self.lists.get(name)
+            return None if found is None else found(row)
+
+        return elements
 
     def _computed_column(self, spec: SequenceSpec) -> Column:
         name = spec.name or ""
@@ -933,6 +1007,8 @@ class StreamEngine:
                     # `_count` is the row the value lands on — inside a `<case>` too, where the
                     # row's place among the case's own rows is a different number.
                     row,
+                    None,
+                    self._lists_at(row),
                 )
                 return "" if answer is None else answer
 
@@ -2087,9 +2163,10 @@ class StreamEngine:
                 row,
                 self.config.inject,
                 each_info,
-                self.pool_tables,
+                self.walked,
                 self._lookup(row),
                 lambda name: name in self.columns,
+                self._lists_at(row),
             )
             return lines
         list_name = _trim_to_none(line.each) if line.each else None
@@ -2100,9 +2177,10 @@ class StreamEngine:
                 row,
                 self.config.inject,
                 each_info,
-                self.pool_tables,
+                self.walked,
                 self._lookup(row),
                 lambda name: name in self.columns,
+                self._lists_at(row),
             )
         template = "".join(
             part.text
@@ -2140,6 +2218,7 @@ class StreamEngine:
             expression,
             lambda name: name in self.columns,
             lambda name: _none_to_empty(self.value(name, row)),
+            self._lists_at(row),
         )
 
 

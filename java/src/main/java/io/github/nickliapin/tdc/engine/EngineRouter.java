@@ -3,6 +3,7 @@ package io.github.nickliapin.tdc.engine;
 import io.github.nickliapin.tdc.generators.AdvancedRegexGen;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
+import io.github.nickliapin.tdc.sequence.RowPool;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -201,6 +202,17 @@ public final class EngineRouter {
             gen -> "date".equals(gen.type()) && trimToNull(gen.attrs().get("of")) != null);
     if (offset != null) {
       return new Choice(1, "\"" + offset + "\" is a date offset from another column");
+    }
+    // The same measurement made by a member of a per-row pool from a column of its row: the
+    // streaming builder keeps no instant to measure from, and refuses it by name.
+    for (Config.SequenceSpec spec : config.sequences()) {
+      String reader =
+          spec.rowPool() == null
+              ? null
+              : RowPool.dateReader(spec.rowPool());
+      if (reader != null) {
+        return new Choice(1, "\"" + reader + "\" measures a date from its row");
+      }
     }
     // parent="Name" with no value narrows a column to the rows where the parent produced
     // anything, which needs the parent's whole column. Same reason as the three above.

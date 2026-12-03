@@ -38,6 +38,53 @@ public static class Pool
         Seekable.NextInt(seed, RefStream(refName), row, table.Count);
 
     /// <summary>
+    /// <c>uniq="true"</c> on a reference inside a pool: each member of THIS pool takes a different
+    /// member of the referenced one — an order whose lines never repeat a product.
+    /// </summary>
+    /// <remarks>
+    /// A partial Fisher–Yates shuffle of the referenced members, one draw per pick from the
+    /// reference's own <c>#uniq</c> stream: the k-th picking row swaps position k with one of the
+    /// positions still free and takes what lands there. Rows a parent filter leaves out take
+    /// nothing and draw nothing. The stream name and the swap are part of the cross-language
+    /// contract.
+    /// </remarks>
+    public static void DistinctMembers(
+        string refName, string poolName, int size, bool[] mask, string seed, int[] picks)
+    {
+        int wanted = mask.Count(on => on);
+        if (wanted > size)
+        {
+            throw new PoolUniqException(
+                $"uniq=\"true\" on \"{refName}\" asks for {wanted} different members of "
+                + $"\"{poolName}\", which has {size}.");
+        }
+
+        var order = new int[size];
+        for (int m = 0; m < size; m++)
+        {
+            order[m] = m;
+        }
+
+        string stream = RefStream(refName) + "#uniq";
+        int k = 0;
+        for (int i = 0; i < mask.Length && i < picks.Length; i++)
+        {
+            if (!mask[i])
+            {
+                picks[i] = -1;
+                continue;
+            }
+
+            int j = k + Seekable.NextInt(seed, stream, k, size - k);
+            int taken = order[j];
+            order[j] = order[k];
+            order[k] = taken;
+            picks[i] = taken;
+            k++;
+        }
+    }
+
+    /// <summary>
     /// <c>field == Column</c>, recognised only when BOTH sides are what they look like.
     ///
     /// Without the column test, <c>filter="clinic == North"</c> — where North is a bare word,
@@ -182,4 +229,17 @@ public sealed class PoolTable
 
     /// <summary>field → one value per member.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Columns { get; }
+}
+
+/// <summary>More different members asked for than the referenced pool holds.</summary>
+/// <remarks>
+/// Its own type so a per-row pool can name the row it happened on, which the reference that
+/// raises it does not know.
+/// </remarks>
+public sealed class PoolUniqException : InvalidOperationException
+{
+    public PoolUniqException(string message)
+        : base(message)
+    {
+    }
 }

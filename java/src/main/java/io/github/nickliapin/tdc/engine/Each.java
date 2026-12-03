@@ -9,7 +9,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 
 /**
  * {@code each="NAME"} on a {@code <line>} or a {@code <group>} — its output once per element of a
@@ -34,6 +33,24 @@ import java.util.function.Function;
 final class Each {
   private Each() {}
 
+  /**
+   * The pools an {@code each} may walk on the row being printed.
+   *
+   * <p>A run-wide pool is one table for every row; a per-row pool is THIS row's table, and its
+   * keys start a block of the pool's most members per row further on, so {@code _item_id} stays
+   * unique over the run however many members each row drew.
+   */
+  @FunctionalInterface
+  interface Pools {
+    /** The table {@code name} walks on this row, or {@code null} when it names no pool. */
+    Pool.Table table(String name);
+
+    /** What {@code _item_id} adds to a member's place: zero for a run-wide pool. */
+    default long keyBase(String name) {
+      return 0;
+    }
+  }
+
   /** The output lines of one {@code each} line on one row, each with its newline attached. */
   static List<String> render(
       Config.Line line,
@@ -41,7 +58,7 @@ final class Each {
       int row,
       String inject,
       Map<String, Repeat.Spec> eachInfo,
-      Function<String, Pool.Table> pools,
+      Pools pools,
       Interpolate.Lookup base) {
     List<String> out = new ArrayList<>();
     for (Map<String, String> overlay :
@@ -64,7 +81,7 @@ final class Each {
       int row,
       String inject,
       Map<String, Repeat.Spec> eachInfo,
-      Function<String, Pool.Table> pools,
+      Pools pools,
       Interpolate.Lookup base) {
     String name = group.each() == null ? "" : group.each().trim();
     List<Map<String, String>> scopes;
@@ -89,7 +106,7 @@ final class Each {
       int row,
       String inject,
       Map<String, Repeat.Spec> eachInfo,
-      Function<String, Pool.Table> pools,
+      Pools pools,
       Interpolate.Lookup view) {
     if (item.isGroup()) {
       return renderGroup(item, row, inject, eachInfo, pools, view);
@@ -121,16 +138,17 @@ final class Each {
       String keep,
       int row,
       Map<String, Repeat.Spec> eachInfo,
-      Function<String, Pool.Table> pools,
+      Pools pools,
       Interpolate.Lookup base) {
     List<Map<String, String>> candidates = new ArrayList<>();
     // A sequence of the same name wins over a pool, as it does everywhere a name is read.
-    Pool.Table table = base.has(name) ? null : pools.apply(name);
+    Pool.Table table = base.has(name) ? null : pools.table(name);
     if (table != null) {
+      long keyBase = pools.keyBase(name);
       for (int m = 0; m < table.count(); m++) {
         Map<String, String> overlay = new HashMap<>();
         overlay.put("_item", String.valueOf(m + 1));
-        overlay.put("_item_id", String.valueOf(m + 1));
+        overlay.put("_item_id", String.valueOf(keyBase + m + 1));
         for (String field : table.fields()) {
           List<String> column = table.columns().get(field);
           overlay.put(name + "." + field, column == null ? "" : column.get(m));
@@ -197,6 +215,11 @@ final class Each {
           public String value(String name) {
             return view.value(name);
           }
+
+          @Override
+          public List<String> list(String name) {
+            return view.items(name);
+          }
         });
   }
 
@@ -216,6 +239,12 @@ final class Each {
       @Override
       public String value(String name) {
         return overlay.containsKey(name) ? overlay.get(name) : base.value(name);
+      }
+
+      @Override
+      public List<String> items(String name) {
+        // An element is one value, not a list: only the names it does not cover read as lists.
+        return overlay.containsKey(name) ? null : base.items(name);
       }
     };
   }

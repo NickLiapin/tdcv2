@@ -30,6 +30,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 
 use super::memory::{self, Env};
+use super::row_pool;
 use super::{invalid, unsupported, EngineError, EngineResult, RowSource};
 use crate::compute;
 use crate::date;
@@ -41,7 +42,7 @@ use crate::format::interpolate::{self, Lookup};
 use crate::format::{mask, transforms};
 use crate::generators::{date_offset, file, formula, imperfections, number, quantile, repeat};
 use crate::model::{
-    Case, CasePart, Config, Field, Gen, Item, Line, Mix, SequenceSpec, Source, Switch,
+    Case, CasePart, Config, Field, Gen, Item, Line, Mix, RowPoolSpec, SequenceSpec, Source, Switch,
 };
 use crate::numbers;
 use crate::packs::DataPacks;
@@ -456,6 +457,18 @@ enum Column {
         entries: Vec<(Vec<String>, Vec<Column>)>,
         fallback: Option<Vec<Column>>,
     },
+    /// One field of a per-row pool: the members of the row's table, joined with a comma.
+    ///
+    /// The table is built when a row first asks and kept until another row does, so the fields
+    /// a row reads come from one build of it and nothing is held for any other row.
+    RowPoolField {
+        pool: std::rc::Rc<row_pool::Access>,
+        field: String,
+    },
+    /// `Name._length` — how many members the row's table holds.
+    RowPoolLength {
+        pool: std::rc::Rc<row_pool::Access>,
+    },
 }
 
 /// One piece of a composed value: a literal, or a column drawn per row.
@@ -522,6 +535,11 @@ pub struct StreamEngine<'a> {
     exact_uniq: bool,
     /// Every pool, computed before anything streams.
     pool_tables: BTreeMap<String, std::rc::Rc<PoolTable>>,
+    /// The per-row pools, by name — what an `each` over one walks, and what a list function
+    /// reads a field's members from.
+    row_pools: BTreeMap<String, std::rc::Rc<row_pool::Access>>,
+    /// The `repeat=` columns, whose cell a list function reads as its elements.
+    lists: row_pool::Lists,
     /// For a reference inside a config-level `<distinct>`, the whole group in
     /// declaration order — including itself.
     ///
@@ -667,12 +685,15 @@ pub struct StreamRows {
     count: usize,
     sequence_names: Vec<String>,
     values: BTreeMap<String, Vec<Option<String>>>,
+    /// A per-row pool field's members on every row, kept beside its joined text.
+    items: BTreeMap<String, Vec<Vec<String>>>,
     text: String,
 }
 
 impl StreamRows {
     fn of(engine: &StreamEngine) -> EngineResult<Self> {
         let mut values = BTreeMap::new();
+        let mut items = BTreeMap::new();
         for name in &engine.order {
             let column = &engine.columns[name];
             let mut cells = Vec::with_capacity(engine.count.max(0) as usize);
@@ -680,11 +701,20 @@ impl StreamRows {
                 cells.push(engine.value_of(column, row)?);
             }
             values.insert(name.clone(), cells);
+            if let Column::RowPoolField { pool, field } = column {
+                let mut members = Vec::with_capacity(engine.count.max(0) as usize);
+                for row in 0..engine.count {
+                    let table = engine.row_pool_table(pool, row)?;
+                    members.push(table.columns.get(field).cloned().unwrap_or_default());
+                }
+                items.insert(name.clone(), members);
+            }
         }
         Ok(Self {
             count: engine.count.max(0) as usize,
             sequence_names: engine.sequence_names.clone(),
             values,
+            items,
             text: engine.text_result()?,
         })
     }
@@ -705,6 +735,10 @@ impl RowSource for StreamRows {
 
     fn text(&self) -> String {
         self.text.clone()
+    }
+
+    fn items(&self, column: &str, row: usize) -> Option<Vec<String>> {
+        self.items.get(column)?.get(row).cloned()
     }
 }
 
@@ -748,6 +782,8 @@ impl<'a> StreamEngine<'a> {
             // derived seed, so bounded memory is untouched and no other column
             // moves.
             pool_groups: BTreeMap::new(),
+            row_pools: BTreeMap::new(),
+            lists: row_pool::Lists::of(config),
             pool_tables: super::memory::build_pool_tables(&Env::new(
                 config, packs, now_millis, base_dir,
             ))?
@@ -806,6 +842,12 @@ impl<'a> StreamEngine<'a> {
             .collect();
 
         for spec in &config.sequences {
+            // A per-row pool: its fields and its length, each built from the row's own table
+            // when a row asks.
+            if let Source::RowPool(row_pool_spec) = &spec.source {
+                self.build_row_pool(row_pool_spec, config)?;
+                continue;
+            }
             // An http column's uniq is a check of its answers, not an arrangement.
             let http = matches!(&spec.source, crate::model::config::Source::Gen(g) if g.gen_type == "http");
             if spec.uniq && !http {
@@ -1042,6 +1084,8 @@ impl<'a> StreamEngine<'a> {
                         self.put(&name, flag);
                     }
                 }
+                // Registered at the top of the loop: it never reaches here.
+                Source::RowPool(_) => {}
             }
         }
 
@@ -1056,6 +1100,98 @@ impl<'a> StreamEngine<'a> {
             self.apply_env_uniq(group, &by_name)?;
         }
         Ok(())
+    }
+
+    /// `<pool per="row">`: `Name.<field>` and `Name._length`, read from the row's own table.
+    ///
+    /// A member that measures a date from a column of its row needs the instant that column
+    /// kept, and a streaming column keeps none — refused by name, and the router sends such a
+    /// config to the in-memory engine.
+    fn build_row_pool(&mut self, spec: &RowPoolSpec, config: &Config) -> EngineResult<()> {
+        if let Some(reader) = crate::sequence::row_pool::row_date_reader(spec) {
+            return unsupported(&crate::sequence::row_pool::row_date_refusal(&reader));
+        }
+        let tables: BTreeMap<String, PoolTable> = self
+            .pool_tables
+            .iter()
+            .map(|(name, table)| (name.clone(), table.as_ref().clone()))
+            .collect();
+        let access = std::rc::Rc::new(row_pool::Access::new(
+            spec,
+            config,
+            tables,
+            self.order.clone(),
+        ));
+        let name = access.name().to_string();
+        for field in &access.fields {
+            self.put(
+                &format!("{name}.{field}"),
+                Column::RowPoolField {
+                    pool: access.clone(),
+                    field: field.clone(),
+                },
+            );
+        }
+        self.put(
+            &format!("{name}._length"),
+            Column::RowPoolLength {
+                pool: access.clone(),
+            },
+        );
+        self.row_pools.insert(name, access);
+        Ok(())
+    }
+
+    /// Row `row`'s table of a per-row pool, its members reading the row's columns lazily.
+    fn row_pool_table(
+        &self,
+        pool: &row_pool::Access,
+        row: i32,
+    ) -> EngineResult<std::rc::Rc<PoolTable>> {
+        let reach = row_pool::Reach {
+            packs: self.env.packs,
+            now_millis: self.env.now_millis,
+            base_dir: self.env.base_dir,
+            seed: &self.seed,
+        };
+        pool.table_at(
+            row.max(0) as usize,
+            &reach,
+            &|name| self.value_at(name, row),
+            &|_| None,
+        )
+    }
+
+    /// Row `row`'s elements of a list column — a per-row pool's field, or a `repeat=` column's
+    /// cell split on its separator. `None` for anything that is not a list.
+    ///
+    /// A failure is recorded and raised by the caller that can report it, as a lookup's is.
+    fn list_at(&self, name: &str, row: i32) -> Option<Vec<String>> {
+        if let Some((pool, field)) = name.split_once('.') {
+            if let Some(access) = self.row_pools.get(pool) {
+                if access.fields.iter().any(|f| f == field) {
+                    return Some(match self.row_pool_table(access, row) {
+                        Ok(table) => table.columns.get(field).cloned().unwrap_or_default(),
+                        Err(e) => {
+                            self.remember(e);
+                            Vec::new()
+                        }
+                    });
+                }
+            }
+        }
+        let separator = self.lists.separator(name)?;
+        if !self.columns.contains_key(name) {
+            return None;
+        }
+        let cell = match self.value_at(name, row) {
+            Ok(value) => value.unwrap_or_default(),
+            Err(e) => {
+                self.remember(e);
+                String::new()
+            }
+        };
+        Some(row_pool::split_cell(&cell, separator))
     }
 
     fn domain_of(&self, spec: &SequenceSpec) -> EngineResult<Domain> {
@@ -2429,6 +2565,16 @@ impl StreamEngine<'_> {
         self.value_at(name, row as i32)
     }
 
+    /// A per-row pool field's members on one row — the elements its cell joins with a comma.
+    /// `None` for any other column.
+    pub fn members(&self, name: &str, row: usize) -> EngineResult<Option<Vec<String>>> {
+        let Some(Column::RowPoolField { pool, field }) = self.columns.get(name) else {
+            return Ok(None);
+        };
+        let table = self.row_pool_table(pool, row as i32)?;
+        Ok(Some(table.columns.get(field).cloned().unwrap_or_default()))
+    }
+
     /// A share-declaring pack body, built here over the column rather than refused.
     ///
     /// A nested engine over the body's own sequences, at this column's count and
@@ -2804,6 +2950,19 @@ impl StreamEngine<'_> {
                         .and_then(|c| c.get(m).cloned())
                         .unwrap_or_default(),
                 ))
+            }
+            Column::RowPoolField { pool, field } => {
+                let table = self.row_pool_table(pool, row)?;
+                Ok(Some(
+                    table
+                        .columns
+                        .get(field)
+                        .map(|members| members.join(","))
+                        .unwrap_or_default(),
+                ))
+            }
+            Column::RowPoolLength { pool } => {
+                Ok(Some(self.row_pool_table(pool, row)?.count.to_string()))
             }
             Column::Count => Ok(Some((row + 1).to_string())),
             Column::First => Ok(Some(bool_text(row == 0))),
@@ -3271,6 +3430,7 @@ impl StreamEngine<'_> {
                 // touching the one before it — that is its whole design — so `prev()`
                 // is refused rather than answered from a row it never computed.
                 None,
+                Some(&|name| self.list_at(name, row)),
             ),
         }
     }
@@ -3701,7 +3861,22 @@ impl StreamEngine<'_> {
     ) -> EngineResult<Vec<String>> {
         let inject = self.env.config.inject.as_deref();
         let lookup = StreamLookup { engine: self, row };
-        let pools = |name: &str| self.pool_tables.get(name).map(|t| t.as_ref());
+        // A per-row pool walks THIS row's table, its `_item_id`s in a block of their own per
+        // row — see the in-memory engine.
+        let pools = |name: &str, at: usize| -> Option<super::each::Walked<'_>> {
+            if let Some(access) = self.row_pools.get(name) {
+                return match self.row_pool_table(access, at as i32) {
+                    Ok(table) => Some(super::each::Walked::Row(table, at * access.max_members)),
+                    Err(e) => {
+                        self.remember(e);
+                        None
+                    }
+                };
+            }
+            self.pool_tables
+                .get(name)
+                .map(|t| super::each::Walked::Run(t.as_ref()))
+        };
         if line.items.is_some() {
             let lines = super::each::render_group(
                 line,
@@ -3781,6 +3956,10 @@ impl Lookup for StreamLookup<'_, '_> {
         self.engine.columns.contains_key(name)
     }
 
+    fn list(&self, name: &str) -> Option<Vec<String>> {
+        self.engine.list_at(name, self.row)
+    }
+
     fn value(&self, name: &str) -> String {
         match self.engine.value_at(name, self.row) {
             Ok(value) => value.unwrap_or_default(),
@@ -3821,6 +4000,10 @@ impl evaluate::Scope for StreamLookup<'_, '_> {
 
     fn value(&self, name: &str) -> String {
         Lookup::value(self, name)
+    }
+
+    fn list(&self, name: &str) -> Option<Vec<String>> {
+        Lookup::list(self, name)
     }
 }
 

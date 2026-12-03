@@ -120,6 +120,9 @@ pub struct RowScope<'a> {
     /// A column's value on the PREVIOUS row, for `prev()`. `None` unless the run is
     /// sequential, in which case `prev()` is refused rather than answered wrongly.
     pub previous_at: Option<&'a dyn Fn(&str) -> Option<String>>,
+    /// A list column's elements on this row — what `sum(Lines.total)` adds up. `None` where
+    /// the caller knows no lists.
+    pub list_at: Option<&'a dyn Fn(&str) -> Option<Vec<String>>>,
 }
 
 impl Scope for RowScope<'_> {
@@ -133,6 +136,10 @@ impl Scope for RowScope<'_> {
 
     fn has(&self, name: &str) -> bool {
         name == "_count" || (self.has_column)(name)
+    }
+
+    fn list(&self, name: &str) -> Option<Vec<String>> {
+        (self.list_at?)(name)
     }
 
     fn value(&self, name: &str) -> String {
@@ -160,6 +167,7 @@ pub fn value_at_row(
     has_column: &dyn Fn(&str) -> bool,
     value_at: &dyn Fn(&str) -> Option<String>,
     previous_at: Option<&dyn Fn(&str) -> Option<String>>,
+    list_at: Option<&dyn Fn(&str) -> Option<Vec<String>>>,
 ) -> EngineResult<Option<String>> {
     let scope = RowScope {
         row,
@@ -167,6 +175,7 @@ pub fn value_at_row(
         value_at,
         read: std::cell::RefCell::new(ColumnsRead::default()),
         previous_at,
+        list_at,
     };
     let answer = as_value(source, &scope)?;
     let read = scope.read.into_inner();

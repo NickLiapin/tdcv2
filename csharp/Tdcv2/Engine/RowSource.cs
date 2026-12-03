@@ -33,6 +33,17 @@ public interface IRowSource
     /// </remarks>
     bool Has(string column) => SequenceNames.Contains(column);
 
+    /// <summary>
+    /// Row <paramref name="row"/>'s elements of a list column — a <c>repeat=</c> column, a per-row
+    /// pool's field — or <c>null</c> when <paramref name="column"/> is not one.
+    /// </summary>
+    /// <remarks>
+    /// The text of a list column is its elements joined, which loses them when an element holds
+    /// the separator. A columnar writer reads this instead. A default, so a source written outside
+    /// this library keeps compiling: it has no lists, and the writer falls back to the text.
+    /// </remarks>
+    IReadOnlyList<string>? Items(string column, int row) => null;
+
     /// <summary>The whole run as text — what the config's <c>&lt;data&gt;</c> block produces.</summary>
     string Text();
 

@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from ..generators import advanced_regex
 from ..model.config import Config, Gen
 from ..packs import DataPacks
+from . import row_pool
 
 #: How each engine is named next to its number.
 ENGINE_LABELS = {1: "in memory", 2: "streaming", 3: "exact, on disk"}
@@ -173,6 +174,12 @@ def _disk_route(config: Config) -> EngineChoice:
     )
     if offset is not None:
         return EngineChoice(1, f'"{offset}" is a date offset from another column')
+    # A member of a per-row pool measuring a date from its row needs the instant the row's date
+    # column kept, which a streaming column does not keep.
+    for spec in config.sequences:
+        reader = None if spec.row_pool is None else row_pool.row_date_reader(spec.row_pool)
+        if reader is not None:
+            return EngineChoice(1, f'"{reader}" measures a date from its row')
     # `parent="Name"` with no value narrows a column to the rows where the parent produced
     # anything, which needs the parent's whole column. Same reason as the three above.
     for spec in config.sequences:

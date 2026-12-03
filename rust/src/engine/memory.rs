@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::branch_derived;
 use super::per_row;
+use super::row_pool;
 use super::{invalid, not_ported, EngineError, EngineResult, RowSource};
 use crate::compute;
 use crate::date;
@@ -36,7 +37,8 @@ use crate::generators::{
     advanced_regex, counter, file, imperfections, number, quantile, rand, regex, repeat, symbol,
 };
 use crate::model::{
-    Branch, Case, CasePart, Config, Field, Gen, Item, Line, Mix, SequenceSpec, Source, Switch,
+    Branch, Case, CasePart, Config, Field, Gen, Item, Line, Mix, PoolSpec, SequenceSpec, Source,
+    Switch,
 };
 use crate::packs::DataPacks;
 use crate::parser::ast::Element;
@@ -59,6 +61,9 @@ pub struct MaterializedRows {
     /// where a `Result` can still be returned, rather than inside
     /// [`RowSource::text`], which has no way to report one.
     rendered: String,
+    /// The list columns and the per-row pools, for a reader that wants a list's elements
+    /// rather than its joined text.
+    lists: row_pool::Lists,
 }
 
 impl RowSource for MaterializedRows {
@@ -76,6 +81,11 @@ impl RowSource for MaterializedRows {
 
     fn text(&self) -> String {
         self.rendered.clone()
+    }
+
+    fn items(&self, column: &str, row: usize) -> Option<Vec<String>> {
+        self.lists
+            .at(column, row, &|n| cell_text(&self.columns, n, row))
     }
 }
 
@@ -119,6 +129,9 @@ pub struct Env<'a> {
     /// and waits for the batches it needs, right where the column is built — so a
     /// column declared below reads the real answer.
     pub http: crate::generators::http_column::HttpSession,
+    /// The columns that are lists, and the per-row pools built so far — what the list
+    /// functions of an expression read, and what an `each` over a per-row pool walks.
+    lists: RefCell<row_pool::Lists>,
 }
 
 impl<'a> Env<'a> {
@@ -141,7 +154,17 @@ impl<'a> Env<'a> {
             http: crate::generators::http_column::HttpSession::keeping(
                 !super::http_uniq::sequences(config).is_empty(),
             ),
+            lists: RefCell::new(row_pool::Lists::of(config)),
         }
+    }
+
+    /// Row `row`'s elements of a list column, read through the kept siblings — for the
+    /// expressions that stand in a branch, far from the registry.
+    pub(super) fn list_at(&self, name: &str, row: usize) -> Option<Vec<String>> {
+        self.lists.borrow().at(name, row, &|n| {
+            self.has_sibling(n)
+                .then(|| self.sibling_at(n, row).unwrap_or_default())
+        })
     }
 
     /// Keep the instants of a column some offset measures from.
@@ -277,7 +300,7 @@ pub fn run_in_watched(
 ) -> EngineResult<MaterializedRows> {
     let env = Env::new(config, packs, now_millis, base_dir);
     let tables = build_pool_tables(&env)?;
-    let columns = build_columns_with(&env, Some(&tables))?;
+    let columns = build_columns_with(&env, Some(&tables), None)?;
     // A service's answers marked uniq="true" are checked first, for the same reason.
     for name in super::http_uniq::sequences(config) {
         if let Some(column) = columns.get(&name) {
@@ -308,12 +331,14 @@ pub fn run_in_watched(
         .filter(|name| !name.starts_with('_'))
         .cloned()
         .collect();
-    let rendered = emit(config, &columns, &tables, on_progress)?;
+    let lists = env.lists.borrow().clone();
+    let rendered = emit(config, &columns, &tables, &lists, on_progress)?;
     Ok(MaterializedRows {
         config: config.clone(),
         columns,
         sequence_names,
         rendered,
+        lists,
     })
 }
 
@@ -390,6 +415,7 @@ fn formula_column(
     count: usize,
     sequential: bool,
     mask: &[bool],
+    lists: &row_pool::Lists,
 ) -> EngineResult<()> {
     let source = formula::expression_of(&gen.attrs)?;
     let decimals = formula::decimals_of(&gen.attrs)?;
@@ -431,6 +457,7 @@ fn formula_column(
                     .flatten()
             },
             previous_ref,
+            Some(&|name| lists.at(name, row, &|n| cell_text(columns, n, row))),
         )?);
     }
     columns.insert(spec.name.clone(), values);
@@ -527,50 +554,97 @@ pub fn build_pool_tables(env: &Env) -> EngineResult<BTreeMap<String, PoolTable>>
         if spec.name.is_empty() || spec.count < 1 {
             continue; // the validator already said so
         }
-        let mut inner = env.config.clone();
+        let mut inner = pool_config(env.config, spec);
         inner.count = spec.count;
         inner.seed = pool::pool_seed(&env.config.seed, &spec.name);
-        inner.sequences = spec.sequences.clone();
-        inner.env_uniq_groups = spec.uniq_groups.clone();
-        inner.env_distinct_groups = spec.distinct_groups.clone();
-        inner.pools = Vec::new();
-        let inner_env = Env::new(&inner, env.packs, env.now_millis, env.base_dir);
         // The pools already built — so a MEMBER can reference one, exactly as a
         // row does. Declaration order is the whole cycle check: a pool sees only
         // the pools above it.
-        let built = build_columns_with(&inner_env, Some(&tables))?;
-
-        let mut fields: Vec<String> = Vec::new();
-        let mut columns: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for member in &spec.sequences {
-            // A member that references another pool publishes ONLY `name.field`
-            // — a record has no value of its own — which is why the dotted keys
-            // are matched here too.
-            for (key, values) in &built {
-                if key != &member.name && !key.starts_with(&format!("{}.", member.name)) {
-                    continue;
-                }
-                fields.push(key.clone());
-                columns.insert(
-                    key.clone(),
-                    values
-                        .iter()
-                        .map(|v| v.clone().unwrap_or_default())
-                        .collect(),
-                );
-            }
-        }
-        tables.insert(
-            spec.name.clone(),
-            PoolTable {
-                name: spec.name.clone(),
-                count: spec.count as usize,
-                fields,
-                columns,
-            },
-        );
+        let table = build_pool_table(
+            &inner,
+            env.packs,
+            env.now_millis,
+            env.base_dir,
+            spec,
+            &tables,
+            None,
+        )?;
+        tables.insert(spec.name.clone(), table);
     }
     Ok(tables)
+}
+
+/// A pool's body as a config of its own: the run's settings, the pool's members as its
+/// sequences. Its count and seed are the caller's to set — the member count and a seed derived
+/// for the pool, or for one row of a per-row pool.
+pub(super) fn pool_config(run: &Config, spec: &PoolSpec) -> Config {
+    let mut inner = run.clone();
+    inner.sequences = spec.sequences.clone();
+    inner.env_uniq_groups = spec.uniq_groups.clone();
+    inner.env_distinct_groups = spec.distinct_groups.clone();
+    inner.pools = Vec::new();
+    // Nothing of the run's output belongs to a pool, and a per-row pool clones this per row.
+    inner.block = Vec::new();
+    inner.fixtures = Default::default();
+    inner.asserts = Vec::new();
+    inner
+}
+
+/// One pool's table: `inner.count` members built from `inner.seed`.
+///
+/// Shared by the run-wide pools above and by a per-row pool, which calls it once per row with
+/// that row's size, a seed keyed by the row and the row's own columns as `outer` — so the two
+/// kinds of pool cannot drift apart in what a member may hold.
+pub(super) fn build_pool_table(
+    inner: &Config,
+    packs: &DataPacks,
+    now_millis: i64,
+    base_dir: Option<&str>,
+    spec: &PoolSpec,
+    tables: &BTreeMap<String, PoolTable>,
+    outer: Option<&row_pool::Outer>,
+) -> EngineResult<PoolTable> {
+    if inner.count < 1 {
+        return Ok(PoolTable {
+            name: spec.name.clone(),
+            count: 0,
+            fields: Vec::new(),
+            columns: BTreeMap::new(),
+        });
+    }
+    let inner_env = Env::new(inner, packs, now_millis, base_dir);
+    let built = build_columns_with(&inner_env, Some(tables), outer)?;
+
+    let mut fields: Vec<String> = Vec::new();
+    let mut columns: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for member in &spec.sequences {
+        // A member that references another pool publishes ONLY `name.field`
+        // — a record has no value of its own — which is why the dotted keys
+        // are matched here too. The row's own columns laid over a per-row pool
+        // are not members, whatever they are called.
+        for (key, values) in &built {
+            if key != &member.name && !key.starts_with(&format!("{}.", member.name)) {
+                continue;
+            }
+            if outer.is_some_and(|o| o.columns.contains_key(key)) {
+                continue;
+            }
+            fields.push(key.clone());
+            columns.insert(
+                key.clone(),
+                values
+                    .iter()
+                    .map(|v| v.clone().unwrap_or_default())
+                    .collect(),
+            );
+        }
+    }
+    Ok(PoolTable {
+        name: spec.name.clone(),
+        count: inner.count as usize,
+        fields,
+        columns,
+    })
 }
 
 /// The members row `row` may draw from: all of them, or the ones a `filter=`
@@ -885,6 +959,16 @@ fn pool_reference(
         _ => return Ok(()), // unknown pool — the validator reports it
     };
 
+    // `uniq="true"` — only ever inside a pool, where the validator allows it: the members of
+    // THIS pool take different members of the referenced one, drawn without replacement. No
+    // filter beside it (TDC218) and no group around it, so this decides every pick.
+    if spec.uniq {
+        let members = pool::distinct_members(&spec.name, &pool_name, table.count, mask, seed)
+            .map_err(EngineError::Invalid)?;
+        publish_members(spec, table, &members, columns);
+        return Ok(());
+    }
+
     let expression = gen.attr_or("filter", "").trim().to_string();
     let equality = if expression.is_empty() {
         None
@@ -947,6 +1031,17 @@ fn pool_reference(
         members.push(draw_member(seed, &spec.name, &eligible, row, 0) as isize);
     }
 
+    publish_members(spec, table, &members, columns);
+    Ok(())
+}
+
+/// Every field of the member each row took, under `Ref.field`; `-1` is a row that took none.
+fn publish_members(
+    spec: &SequenceSpec,
+    table: &PoolTable,
+    members: &[isize],
+    columns: &mut BTreeMap<String, Vec<Option<String>>>,
+) {
     for field in &table.fields {
         let empty = Vec::new();
         let column = table.columns.get(field).unwrap_or(&empty);
@@ -962,7 +1057,6 @@ fn pool_reference(
             .collect();
         columns.insert(format!("{}.{}", spec.name, field), values);
     }
-    Ok(())
 }
 
 /// The row's own columns, for the general filter path.
@@ -1029,6 +1123,10 @@ impl expr::Scope for MemberScope<'_> {
 fn build_columns_with(
     env: &Env,
     prebuilt: Option<&BTreeMap<String, PoolTable>>,
+    // The row's columns, when this is one row's table of a per-row pool: a member reads a name
+    // that is not one of its fields from here. The validator has made sure none of them is also
+    // a field (TDC320).
+    outer: Option<&row_pool::Outer>,
 ) -> EngineResult<BTreeMap<String, Vec<Option<String>>>> {
     let count = env.config.count.max(0) as usize;
     let mut columns: BTreeMap<String, Vec<Option<String>>> = BTreeMap::new();
@@ -1071,6 +1169,14 @@ fn build_columns_with(
     columns.insert("_first".to_string(), first);
     columns.insert("_last".to_string(), last);
     columns.insert("_total".to_string(), total);
+    if let Some(outer) = outer {
+        for (name, values) in &outer.columns {
+            columns.insert(name.clone(), values.clone());
+        }
+        for (name, kept) in &outer.instants {
+            instants.insert(name.clone(), kept.clone());
+        }
+    }
 
     let mut prng = prng::create(&env.config.seed);
     // What each finished column's exact layout gave each row, by column name. A child that
@@ -1105,6 +1211,15 @@ fn build_columns_with(
         }
         for (name, kept) in instants.iter() {
             env.remember_instants(name, kept);
+        }
+
+        // A per-row pool: every row's table, built at this place among the columns, so it
+        // reads the columns above it and the ones below read it.
+        if let Source::RowPool(row_pool_spec) = &spec.source {
+            let built =
+                row_pool::register(row_pool_spec, env, &mut columns, &instants, &tables, count)?;
+            env.lists.borrow_mut().add(built);
+            continue;
         }
 
         // Named one by one rather than as "that shape": each is a separate piece
@@ -1155,6 +1270,7 @@ fn build_columns_with(
                     count,
                     env.config.mode.as_deref() == Some("sequential"),
                     &mask,
+                    &env.lists.borrow(),
                 )?;
                 continue;
             }
@@ -1604,6 +1720,9 @@ fn build_columns_with(
                     columns.insert(flag_name, flag_values);
                 }
             }
+
+            // Registered at the top of the loop, before the mask: it never reaches here.
+            Source::RowPool(_) => {}
         }
     }
 
@@ -2781,19 +2900,29 @@ fn expression_reads(config: &Config, name: &str) -> bool {
                 .as_ref()
                 .is_some_and(|c| case_reads(c, name))
     }
-    config.sequences.iter().any(|spec| match &spec.source {
-        Source::Gen(gen) => gen_reads(gen, name),
-        Source::Fields(fields) => fields.iter().any(|field| gen_reads(&field.gen, name)),
-        Source::Items(items) => items.iter().any(|item| match item {
-            Item::Gen(gen) => gen_reads(gen, name),
-            Item::Field(field) => gen_reads(&field.gen, name),
-            Item::Text(_) | Item::Constant { .. } => false,
-        }),
-        Source::Branches(branches) => branches.iter().any(|b| gen_reads(&b.gen, name)),
-        Source::Mix(mix) => mix.cases.iter().any(|c| case_reads(c, name)),
-        Source::Switch(switch) => switch_reads(switch, name),
-        Source::Compute(_) => false,
-    })
+    fn spec_reads(spec: &SequenceSpec, name: &str) -> bool {
+        match &spec.source {
+            Source::Gen(gen) => gen_reads(gen, name),
+            Source::Fields(fields) => fields.iter().any(|field| gen_reads(&field.gen, name)),
+            Source::Items(items) => items.iter().any(|item| match item {
+                Item::Gen(gen) => gen_reads(gen, name),
+                Item::Field(field) => gen_reads(&field.gen, name),
+                Item::Text(_) | Item::Constant { .. } => false,
+            }),
+            Source::Branches(branches) => branches.iter().any(|b| gen_reads(&b.gen, name)),
+            Source::Mix(mix) => mix.cases.iter().any(|c| case_reads(c, name)),
+            Source::Switch(switch) => switch_reads(switch, name),
+            Source::Compute(_) => false,
+            // A member reads the row's columns through the values laid over its build, but
+            // what it names is still a name some expression reads.
+            Source::RowPool(row_pool) => row_pool
+                .pool
+                .sequences
+                .iter()
+                .any(|member| spec_reads(member, name)),
+        }
+    }
+    config.sequences.iter().any(|spec| spec_reads(spec, name))
 }
 
 /// `column_values`, also keeping the instants behind a date column some offset reads.
@@ -3642,7 +3771,11 @@ fn case_values(
                     built.push(interpolate::apply(
                         text,
                         env.config.inject.as_deref(),
-                        &RowLookup { columns, row },
+                        &RowLookup {
+                            columns,
+                            row,
+                            lists: None,
+                        },
                     )?);
                 }
                 built
@@ -4152,7 +4285,11 @@ fn dynamic_template(
         if !on {
             continue;
         }
-        let lookup = RowLookup { columns, row };
+        let lookup = RowLookup {
+            columns,
+            row,
+            lists: None,
+        };
         let address = interpolate::apply(&template, env.config.inject.as_deref(), &lookup)?;
 
         if let Some((values, percents)) = dynamic_weighted_values(&address, &locale, env) {
@@ -4312,7 +4449,7 @@ fn conditional(
         for (b, branch) in branches.iter().enumerate() {
             let holds = match &branch.if_expr {
                 None => true,
-                Some(condition) => condition_at(condition, columns, i)?,
+                Some(condition) => condition_at(condition, columns, i, &env.lists.borrow())?,
             };
             if holds {
                 winner = Some(b);
@@ -4480,9 +4617,26 @@ fn condition_at(
     source: &str,
     columns: &BTreeMap<String, Vec<Option<String>>>,
     row: usize,
+    lists: &row_pool::Lists,
 ) -> EngineResult<bool> {
-    let scope = RowLookup { columns, row };
+    let scope = RowLookup {
+        columns,
+        row,
+        lists: Some(lists),
+    };
     evaluate::as_condition(source, &scope)
+}
+
+/// A column's text on one row — `""` for a row it left empty, `None` when there is no such
+/// column at all. What a list column is split from.
+fn cell_text(
+    columns: &BTreeMap<String, Vec<Option<String>>>,
+    name: &str,
+    row: usize,
+) -> Option<String> {
+    columns
+        .get(name)
+        .map(|c| c.get(row).cloned().flatten().unwrap_or_default())
 }
 
 /// One row of the `<compute>` sequence `column`, against the columns already built.
@@ -4592,6 +4746,7 @@ fn pack_generator(
         let lookup = RowLookup {
             columns: &local,
             row,
+            lists: None,
         };
         rendered.push(interpolate::apply(
             &pack.output,
@@ -5022,12 +5177,14 @@ fn emit(
     config: &Config,
     columns: &BTreeMap<String, Vec<Option<String>>>,
     pools: &BTreeMap<String, PoolTable>,
+    lists: &row_pool::Lists,
     on_progress: crate::engine::Watch<'_>,
 ) -> EngineResult<String> {
     let fx = &config.fixtures;
     let each = Each {
         info: each_info(config)?,
         pools,
+        lists,
     };
     let count = config.count.max(0) as usize;
     let mut out = String::new();
@@ -5062,7 +5219,7 @@ fn emit(
             let keep = match &line.if_expr {
                 None => true,
                 Some(_) if line.each.is_some() || line.items.is_some() => true,
-                Some(expr) => condition_at(expr, columns, row)?,
+                Some(expr) => condition_at(expr, columns, row, each.lists)?,
             };
             if keep {
                 active.push(line);
@@ -5125,7 +5282,7 @@ fn emit_lines(
         // five, so a header the config said to leave out was printed anyway.
         if line.items.is_none() && line.each.is_none() {
             if let Some(expr) = &line.if_expr {
-                if !condition_at(expr, columns, row)? {
+                if !condition_at(expr, columns, row, each.lists)? {
                     continue;
                 }
             }
@@ -5160,10 +5317,11 @@ pub(super) fn each_info(config: &Config) -> EngineResult<Vec<(String, repeat::Sp
     Ok(result)
 }
 
-/// What an `each=` line can walk: the repeating sequences, and the pools.
+/// What an `each=` line can walk: the repeating sequences, the pools, and the per-row pools.
 struct Each<'a> {
     info: Vec<(String, repeat::Spec)>,
     pools: &'a BTreeMap<String, PoolTable>,
+    lists: &'a row_pool::Lists,
 }
 
 /// One line — or, with `each="NAME"`, one line per element of that list or pool record.
@@ -5178,8 +5336,21 @@ fn render_line(
     config: &Config,
     each: &Each<'_>,
 ) -> EngineResult<Vec<String>> {
-    let lookup = RowLookup { columns, row };
-    let pools = |name: &str| each.pools.get(name);
+    let lookup = RowLookup {
+        columns,
+        row,
+        lists: Some(each.lists),
+    };
+    // A per-row pool walks THIS row's table. Its keys get a block of `max_members` per row, so
+    // they stay unique over the run however many members each row drew — gaps where a row drew
+    // fewer, exactly as a list's lane does.
+    let pools = |name: &str, at: usize| -> Option<super::each::Walked<'_>> {
+        if let Some(built) = each.lists.pool(name) {
+            let table = built.tables.get(at)?.clone();
+            return Some(super::each::Walked::Row(table, at * built.max_members));
+        }
+        each.pools.get(name).map(super::each::Walked::Run)
+    };
     if line.items.is_some() {
         return super::each::render_group(
             line,
@@ -5210,7 +5381,7 @@ fn render_line(
     for part in &line.parts {
         let keep = match &part.if_expr {
             None => true,
-            Some(expr) => condition_at(expr, columns, row)?,
+            Some(expr) => condition_at(expr, columns, row, each.lists)?,
         };
         if keep {
             template.push_str(&part.text);
@@ -5225,6 +5396,9 @@ fn render_line(
 struct RowLookup<'a> {
     columns: &'a BTreeMap<String, Vec<Option<String>>>,
     row: usize,
+    /// `None` where only interpolation reads the view — a case body, a pack's output — which
+    /// never asks for a list.
+    lists: Option<&'a row_pool::Lists>,
 }
 
 /// The same view serves the expression layer, so `${{X}}` and `if="X"` can never
@@ -5236,6 +5410,10 @@ impl evaluate::Scope for RowLookup<'_> {
 
     fn value(&self, name: &str) -> String {
         Lookup::value(self, name)
+    }
+
+    fn list(&self, name: &str) -> Option<Vec<String>> {
+        Lookup::list(self, name)
     }
 }
 
@@ -5258,6 +5436,11 @@ impl Lookup for RowLookup<'_> {
             .and_then(|c| c.get(self.row))
             .and_then(|v| v.clone())
             .unwrap_or_default()
+    }
+
+    fn list(&self, name: &str) -> Option<Vec<String>> {
+        self.lists?
+            .at(name, self.row, &|n| cell_text(self.columns, n, self.row))
     }
 }
 

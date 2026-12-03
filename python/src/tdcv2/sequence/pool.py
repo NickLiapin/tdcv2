@@ -172,3 +172,39 @@ def no_candidate_message(pool_name: str, expression: str, row: int, detail: str)
         f"{detail}. A filter narrows the members a row may draw from; when it narrows them to "
         "none there is nothing to substitute. Add a member that matches, or widen the filter."
     )
+
+
+class PoolUniqError(RuntimeError):
+    """More different members asked for than the referenced pool holds."""
+
+
+def distinct_members(
+    ref_name: str, pool_name: str, size: int, mask: list[bool], seed: str
+) -> list[int]:
+    """``uniq="true"`` on a reference inside a pool: each member of THIS pool takes a different
+    member of the referenced one — an order whose lines never repeat a product.
+
+    A partial Fisher–Yates shuffle of the referenced members, one draw per pick from the
+    reference's own ``#uniq`` stream: the k-th picking row swaps position k with one of the
+    positions still free and takes what lands there. Rows a parent filter leaves out take
+    nothing and draw nothing. Part of the cross-language contract.
+    """
+    wanted = sum(1 for keep in mask if keep)
+    if wanted > size:
+        raise PoolUniqError(
+            f'uniq="true" on "{ref_name}" asks for {wanted} different members of '
+            f'"{pool_name}", which has {size}.'
+        )
+    order = list(range(size))
+    stream = f"{ref_stream(ref_name)}#uniq"
+    out: list[int] = []
+    k = 0
+    for keep in mask:
+        if not keep:
+            out.append(-1)
+            continue
+        j = k + seekable.next_int(seed, stream, k, size - k)
+        order[j], order[k] = order[k], order[j]
+        out.append(order[k])
+        k += 1
+    return out

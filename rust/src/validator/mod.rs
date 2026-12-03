@@ -18,7 +18,9 @@ mod compute_check;
 mod tables;
 
 use crate::expr::match_key::match_key;
+use crate::model::RowPoolCount;
 use crate::sequence::pool;
+use crate::sequence::row_pool;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -217,6 +219,38 @@ struct Validator {
     /// once the whole `<env>` has been walked because its members are free to
     /// live in different sequences — the case a per-sequence check misses.
     row_link_gens: Vec<(String, String, Pos)>,
+    /// The pools built again for every row (`per="row"`), by name, gathered before the walk so
+    /// every check sees them — see [`RowPoolInfo`].
+    row_pools: BTreeMap<String, RowPoolInfo>,
+    /// While a per-row pool is walked: the row's columns declared above it, which its members
+    /// may read besides their own fields.
+    row_columns: Option<Vec<String>>,
+    /// The `<pool>` whose member is being walked, if any.
+    current_pool: Option<String>,
+    /// Names that are lists — a repeating sequence, a per-row pool's field — which the list
+    /// functions read as elements, so `at()` may take them without `split()` (TDC260).
+    list_columns: BTreeSet<String>,
+}
+
+/// The row's view of one per-row pool, for the checks that run after it is declared.
+#[derive(Default, Clone)]
+struct RowPoolInfo {
+    /// Every field, dotted ones included: `qty`, `product.sku`.
+    fields: Vec<String>,
+    /// Fields that are lists on every member (`repeat=`) — a list of lists outside `each`.
+    list_fields: BTreeSet<String>,
+}
+
+/// True for a `<pool>` element that declares how long it lives.
+fn is_row_pool_node(node: &Element) -> bool {
+    node.kind == Kind::OpenClose && node.name == "pool" && node.attr("per").is_some()
+}
+
+/// A member whose generator makes a list — `repeat=` on any of its `<gen>`s.
+fn repeats(member: &Element) -> bool {
+    member.children.iter().any(|child| {
+        child.name == "gen" && !child.attr_value("repeat").unwrap_or("").trim().is_empty()
+    })
 }
 
 /// Attributes the closed-tag pass must stay quiet about, because a check of their own already
@@ -1074,6 +1108,7 @@ impl Validator {
         // pool it names, and complaining about an unknown field in that case
         // would report a problem the author does not have.
         self.collect_pool_fields(env);
+        self.collect_row_pools(env);
         self.collect_pool_field_values(env);
         self.collect_pool_references(env);
         self.pools_read.extend(self.each_pools.iter().cloned());
@@ -1111,7 +1146,11 @@ impl Validator {
                         pools_above.push(name.to_string());
                     }
                 }
-                self.check_pool_is_read(child);
+                // A per-row pool is read through its fields and `each`, and only its own row's
+                // members are ever in memory: there is no unread table to warn about.
+                if !is_row_pool_node(child) {
+                    self.check_pool_is_read(child);
+                }
             }
         }
 
@@ -1120,8 +1159,25 @@ impl Validator {
         let mut names: BTreeSet<String> = BTreeSet::new();
         let mut declared: Vec<String> = Vec::new();
         self.declared_order.clear();
+        // The row's own columns declared so far — what a per-row pool's `count=` may name and
+        // its members may read. A pool's members are not among them: they are the pool's.
+        let mut row_columns: Vec<String> = Vec::new();
 
         for declaration in declarations(env) {
+            match declaration.row_pool {
+                Some(RowPoolEdge::Opens) => {
+                    self.open_row_pool(declaration.element, &row_columns);
+                    continue;
+                }
+                Some(RowPoolEdge::Closes) => {
+                    let published = self.close_row_pool(declaration.element);
+                    row_columns.extend(published);
+                    continue;
+                }
+                None => {}
+            }
+            self.current_pool = declaration.pool.clone();
+            let declared_mark = self.declared_order.len();
             let tag = declaration.name.clone();
             if tag == "sequence" && declaration.wrapped_in_group.is_some() {
                 let group = declaration.wrapped_in_group.unwrap();
@@ -1133,12 +1189,17 @@ impl Validator {
             }
             let in_pool = declaration.pool.is_some();
             // Every expression deferred while this declaration is walked is a
-            // pool member's or the run's, and the two see different names.
+            // pool member's or the run's, and the two see different names. A member of a
+            // per-row pool is built inside a row, so it also sees the row's columns above it.
             self.expr_scope = declaration
                 .pool
                 .as_ref()
                 .map(|p| self.pool_fields.get(p).cloned().unwrap_or_default())
-                .map(|fields| fields.into_iter().collect());
+                .map(|fields| {
+                    let mut scope: BTreeSet<String> = fields.into_iter().collect();
+                    scope.extend(self.row_columns.iter().flatten().cloned());
+                    scope
+                });
             let open = declaration.element;
             self.check_closed_tag_attrs(&tag, open);
             let name = open.attr_value("name").map(str::to_string);
@@ -1312,12 +1373,16 @@ impl Validator {
                         self.declared_names.insert(extra);
                     }
                 }
+                if !in_pool {
+                    row_columns.extend(self.declared_order[declared_mark..].iter().cloned());
+                }
             }
         }
         // Once, at the end: a `row=` link is free to span sequences, so its
         // members are only all in view now.
         self.row_link_source();
         self.expr_scope = None;
+        self.current_pool = None;
     }
 
     /// A group of fewer than two sequences constrains nothing.
@@ -1449,6 +1514,185 @@ impl Validator {
             ),
             pool.pos,
         );
+    }
+
+    /// The per-row pools of an `<env>` and every name that is a list, gathered before the walk
+    /// so every check sees them.
+    ///
+    /// A list is a `<sequence>` whose generator repeats and every field of every per-row pool:
+    /// an expression's list functions read these as elements, so `at(Prices, 0)` is a question
+    /// with an answer rather than TDC260.
+    fn collect_row_pools(&mut self, env: &Element) {
+        for child in &env.children {
+            if !is_row_pool_node(child) {
+                continue;
+            }
+            let name = child.attr_value("name").unwrap_or("").trim().to_string();
+            if name.is_empty() {
+                continue;
+            }
+            let list_fields: BTreeSet<String> = pool_member_nodes(child)
+                .into_iter()
+                .filter(|member| repeats(member))
+                .filter_map(|member| member.attr_value("name").map(|n| n.trim().to_string()))
+                .filter(|field| !field.is_empty())
+                .collect();
+            let fields = self.pool_fields.get(&name).cloned().unwrap_or_default();
+            self.row_pools.insert(
+                name,
+                RowPoolInfo {
+                    fields,
+                    list_fields,
+                },
+            );
+        }
+        for (pool, info) in &self.row_pools {
+            for field in &info.fields {
+                self.list_columns.insert(format!("{pool}.{field}"));
+            }
+        }
+        let mut sequences: Vec<&Element> = Vec::new();
+        for child in &env.children {
+            if child.kind != Kind::OpenClose {
+                continue;
+            }
+            match child.name.as_str() {
+                "sequence" => sequences.push(child),
+                "uniq" | "distinct" => sequences.extend(
+                    child
+                        .children
+                        .iter()
+                        .filter(|c| c.kind == Kind::OpenClose && c.name == "sequence"),
+                ),
+                _ => {}
+            }
+        }
+        for sequence in sequences {
+            let name = sequence.attr_value("name").unwrap_or("").trim();
+            if !name.is_empty() && repeats(sequence) {
+                self.list_columns.insert(name.to_string());
+            }
+        }
+    }
+
+    /// Where a per-row pool opens in the walk: its `per=` and `count=`, and its members' names
+    /// against the row's columns declared above it.
+    ///
+    /// A run-wide pool's count is "how big is the table"; a per-row pool's is "how many members
+    /// does THIS row get", so it reads differently: zero is allowed, a range draws per row, and a
+    /// column declared above can say it row by row. Anything else is TDC318 — a count that cannot
+    /// be read is a pool that cannot be built.
+    fn open_row_pool(&mut self, pool: &Element, row_columns: &[String]) {
+        let pool_name = pool.attr_value("name").unwrap_or("").to_string();
+        // TDC320. Inside the pool both are readable, so `Id` would be the member's field in one
+        // expression and the row's column in the reader's head. Refused rather than resolved by
+        // a precedence rule nobody reads.
+        for member in pool_member_nodes(pool) {
+            let field = member.attr_value("name").unwrap_or("").trim().to_string();
+            if field.is_empty() || !row_columns.contains(&field) {
+                continue;
+            }
+            self.error(
+                "TDC320",
+                format!("\"{field}\" in per-row pool \"{pool_name}\" is also a column of the row"),
+                &format!(
+                    "Inside the pool a name that is not one of its fields reads the row's \
+                     column, so \"{field}\" would mean two things. Rename the field."
+                ),
+                member.at("name"),
+            );
+        }
+        let per = pool.attr_value("per").unwrap_or("").trim().to_string();
+        if per != "row" {
+            self.error(
+                "TDC317",
+                format!("per=\"{per}\" is not how long a pool can live"),
+                "Without per= a pool is built once for the whole run; per=\"row\" builds it again \
+                 for every row, with that row's own number of members.",
+                pool.at("per"),
+            );
+        } else {
+            let raw = pool.attr_value("count").unwrap_or("").to_string();
+            let count = row_pool::parse_count(Some(&raw));
+            let readable = match &count {
+                Some(RowPoolCount::Column(column)) => row_columns.contains(column),
+                Some(_) => true,
+                None => false,
+            };
+            if !readable {
+                let message = if matches!(count, Some(RowPoolCount::Column(_))) {
+                    format!("count=\"{raw}\" names no column declared above the pool")
+                } else {
+                    format!("count=\"{raw}\" is not a number of members for one row")
+                };
+                self.error(
+                    "TDC318",
+                    message,
+                    &format!(
+                        "A per-row pool takes count=\"3\", count=\"1..4\" (the smaller bound \
+                         first) or the name of a column declared above it, whose whole number \
+                         sizes each row \u{2014} from 0 to {}.",
+                        Self::grouped(row_pool::ROW_POOL_MAX_MEMBERS as i64)
+                    ),
+                    pool.at("count"),
+                );
+            }
+        }
+        self.row_columns = Some(row_columns.to_vec());
+    }
+
+    /// Where a per-row pool closes: from here on the row reads it by its fields and its length.
+    /// Returns those names, which are the row's columns from now on.
+    fn close_row_pool(&mut self, pool: &Element) -> Vec<String> {
+        self.row_columns = None;
+        let name = pool.attr_value("name").unwrap_or("").trim().to_string();
+        let Some(info) = self.row_pools.get(&name) else {
+            return Vec::new();
+        };
+        let mut published: Vec<String> = info
+            .fields
+            .iter()
+            .map(|field| format!("{name}.{field}"))
+            .collect();
+        published.push(format!("{name}._length"));
+        for column in &published {
+            self.declared_names.insert(column.clone());
+            self.declared_order.push(column.clone());
+        }
+        published
+    }
+
+    /// TDC321: a list field of a per-row pool read outside an `each` over that pool.
+    ///
+    /// `Lines.qty` outside `each` is the list of every member's qty. When `tags` is itself a
+    /// list on each member, `Lines.tags` would be a list of lists, and a line has no way to print
+    /// one. Inside `each="Lines"` it is one member's list, which prints like any other.
+    fn check_row_pool_list_refs(&mut self, text: &str, walked: &[String], at: Pos) {
+        if self.row_pools.is_empty() {
+            return;
+        }
+        for body in interpolations(text) {
+            let reference = body.split('|').next().unwrap_or("").trim().to_string();
+            let Some((pool, field)) = reference.split_once('.') else {
+                continue;
+            };
+            let listed = self
+                .row_pools
+                .get(pool)
+                .is_some_and(|info| info.list_fields.contains(field));
+            if !listed || walked.iter().any(|w| w == pool) {
+                continue;
+            }
+            self.error(
+                "TDC321",
+                format!(
+                    "${{{{{reference}}}}} is a list on every member of \"{pool}\", so outside an \
+                     each over the pool it is a list of lists"
+                ),
+                &format!("Print it inside <line each=\"{pool}\">, where it is one member's list."),
+                at,
+            );
+        }
     }
 
     /// The put-aside filters, decided now that every column is known.
@@ -1611,7 +1855,10 @@ impl Validator {
             );
         }
         let raw = node.attr_value("count").map(|s| s.trim()).unwrap_or("");
-        if raw.is_empty() {
+        if is_row_pool_node(node) {
+            // A per-row pool's count is how many members ONE row gets, and it may name a column
+            // declared above — read where the walk reaches the pool (`open_row_pool`).
+        } else if raw.is_empty() {
             let shown = if name.is_empty() {
                 String::new()
             } else {
@@ -1713,6 +1960,27 @@ impl Validator {
         }
     }
 
+    /// TDC319: a `<gen type="pool">` drawing from a per-row pool. True when it was refused.
+    ///
+    /// Not "unknown pool": it is declared, and saying otherwise would send the reader looking for
+    /// a typo. It is the row's own list, with no single member for a reference to take.
+    fn drawn_from_a_row_pool(&mut self, gen: &Element, pool_name: &str) -> bool {
+        if !self.row_pools.contains_key(pool_name) {
+            return false;
+        }
+        self.error(
+            "TDC319",
+            format!("<gen type=\"pool\"> draws from \"{pool_name}\", which is built per row"),
+            &format!(
+                "A per-row pool belongs to its row whole. Read its fields as \
+                 ${{{{{pool_name}.field}}}}, count its members with ${{{{{pool_name}._length}}}}, \
+                 or print them one per line with <line each=\"{pool_name}\">."
+            ),
+            gen.pos,
+        );
+        true
+    }
+
     /// Publish `Ref.field` for a `<gen type="pool">`, and check what it names.
     fn register_pool_reference(&mut self, sequence: &Element, name: &str) {
         for child in &sequence.children {
@@ -1720,6 +1988,9 @@ impl Validator {
                 continue;
             }
             let pool_name = child.attr_value("value").map(|s| s.trim()).unwrap_or("");
+            if self.drawn_from_a_row_pool(child, pool_name) {
+                continue;
+            }
             let Some(fields) = self.pool_fields.get(pool_name).cloned() else {
                 let declared: Vec<String> = self.pool_fields.keys().cloned().collect();
                 self.error(
@@ -1767,6 +2038,9 @@ impl Validator {
                 continue;
             }
             let pool_name = child.attr_value("value").map(|s| s.trim()).unwrap_or("");
+            if self.drawn_from_a_row_pool(child, pool_name) {
+                continue;
+            }
             let Some(fields) = self.pool_fields.get(pool_name).cloned() else {
                 let declared: Vec<String> = self.pool_fields.keys().cloned().collect();
                 self.error(
@@ -2960,6 +3234,21 @@ impl Validator {
             return;
         };
         let attrs = gen.attr_map();
+        // Inside a pool a reference takes a member for each MEMBER of this pool, and uniq= makes
+        // those different from one another: an order whose lines never repeat a product. The
+        // draw is without replacement over the referenced pool's members, so there is something
+        // to draw. A filter would narrow that per member, and is not combined with it.
+        if attrs.get("type").map(String::as_str) == Some("pool") && self.current_pool.is_some() {
+            if !attrs.get("filter").map_or("", |f| f.trim()).is_empty() {
+                self.uniq_unsupported(
+                    open,
+                    name,
+                    "it draws without replacement from the whole pool, and filter= would narrow \
+                     each draw to different members",
+                );
+            }
+            return;
+        }
         let spec = crate::model::config::Gen::new(
             attrs.get("type").cloned().unwrap_or_default(),
             attrs.clone(),
@@ -4621,6 +4910,12 @@ impl Validator {
         collect_prev_targets(&parsed, &mut own_prev);
         for name in names {
             if is_row_builtin(&name) || self.declared_order.contains(&name) {
+                continue;
+            }
+            // A per-row pool is read by its fields only — `Lines.total` — so the pool's own name
+            // is declared through them rather than on its own.
+            let prefix = format!("{name}.");
+            if self.declared_order.iter().any(|d| d.starts_with(&prefix)) {
                 continue;
             }
             if Some(&name) == self.current_sequence.as_ref() && own_prev.contains(&name) {
@@ -6690,6 +6985,7 @@ impl Validator {
                 for (message, hint) in json_lists(&text, &self.list_separators, &walked) {
                     self.warn("TDC312", message, &hint, child.pos);
                 }
+                self.check_row_pool_list_refs(&text, &walked, child.pos);
                 self.line_names = line_names.clone();
                 self.check_interpolation(&text, child.pos);
                 self.line_names = BTreeSet::new();
@@ -7747,7 +8043,10 @@ impl Validator {
     /// better-placed half of the same rule, because `check` points at the
     /// character.
     fn check_at_call(&mut self, args: &[expr::Expr], at: Pos) {
-        if args.first().is_some_and(provably_not_a_list) {
+        if args
+            .first()
+            .is_some_and(|subject| provably_not_a_list(subject, &self.list_columns))
+        {
             self.error(
                 "TDC260",
                 "at() needs a list, and this argument is a single value".to_string(),
@@ -7791,11 +8090,13 @@ impl Validator {
 const LIST_RETURNING_FUNCTIONS: [&str; 1] = ["split"];
 
 /// Whether a subexpression can be shown, from the text alone, never to be a list.
-fn provably_not_a_list(node: &expr::Expr) -> bool {
+///
+/// A name is one unless it names a list column — a `repeat=` sequence or a per-row pool's field
+/// — which hands the list functions its elements.
+fn provably_not_a_list(node: &expr::Expr, lists: &BTreeSet<String>) -> bool {
     match node {
-        expr::Expr::Name(_)
-        | expr::Expr::Member(_)
-        | expr::Expr::Num(_)
+        expr::Expr::Name(name) | expr::Expr::Member(name) => !lists.contains(name),
+        expr::Expr::Num(_)
         | expr::Expr::Int(_)
         | expr::Expr::Str(_)
         | expr::Expr::Bool(_)
@@ -8486,6 +8787,16 @@ struct Declaration<'a> {
     /// pool holding an `id` must not collide with the run's own `id`, nor look
     /// like an ambiguity — and its `if=` reads the pool's fields, not the run's.
     pool: Option<String>,
+    /// `Some` for the two marks around a per-row pool's members: where it opens — the row's
+    /// columns above it are known — and where it closes, after which the row reads it.
+    row_pool: Option<RowPoolEdge>,
+}
+
+/// Where a per-row pool stands in the walk.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RowPoolEdge {
+    Opens,
+    Closes,
 }
 
 /// Every sequence-like declaration in `<env>`, in the order they appear.
@@ -8507,12 +8818,23 @@ fn declarations(env: &Element) -> Vec<Declaration<'_>> {
                 name: child.name.clone(),
                 wrapped_in_group: None,
                 pool: None,
+                row_pool: None,
             }),
             // A pool's members are declarations too — checked exactly as at the
             // top level — but its names are ITS columns, not the run's, so they
             // are marked and kept out of the shared namespace.
             "pool" => {
                 let pool_name = child.attr_value("name").map(str::to_string);
+                let per_row = is_row_pool_node(child);
+                if per_row {
+                    result.push(Declaration {
+                        element: child,
+                        name: child.name.clone(),
+                        wrapped_in_group: None,
+                        pool: None,
+                        row_pool: Some(RowPoolEdge::Opens),
+                    });
+                }
                 for inner in &child.children {
                     if inner.kind != Kind::OpenClose {
                         continue;
@@ -8523,6 +8845,7 @@ fn declarations(env: &Element) -> Vec<Declaration<'_>> {
                             name: inner.name.clone(),
                             wrapped_in_group: None,
                             pool: pool_name.clone(),
+                            row_pool: None,
                         }),
                         "uniq" | "distinct" => {
                             for wrapped in &inner.children {
@@ -8536,12 +8859,22 @@ fn declarations(env: &Element) -> Vec<Declaration<'_>> {
                                         name: wrapped.name.clone(),
                                         wrapped_in_group: None,
                                         pool: pool_name.clone(),
+                                        row_pool: None,
                                     });
                                 }
                             }
                         }
                         _ => {}
                     }
+                }
+                if per_row {
+                    result.push(Declaration {
+                        element: child,
+                        name: child.name.clone(),
+                        wrapped_in_group: None,
+                        pool: None,
+                        row_pool: Some(RowPoolEdge::Closes),
+                    });
                 }
             }
             group @ ("uniq" | "distinct") => {
@@ -8559,6 +8892,7 @@ fn declarations(env: &Element) -> Vec<Declaration<'_>> {
                             name: inner.name.clone(),
                             wrapped_in_group: Some(group),
                             pool: None,
+                            row_pool: None,
                         });
                     }
                 }

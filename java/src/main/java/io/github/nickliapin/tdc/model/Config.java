@@ -135,7 +135,41 @@ public final class Config {
       Mix mix,
       Switch switchSpec,
       List<List<String>> distinctGroups,
-      boolean uniq) {
+      boolean uniq,
+      /**
+       * {@code <pool per="row">} standing at this place among the sequences: built again for every
+       * row, after the columns above it and before the ones below. Set alone — a per-row pool has
+       * no value of its own; the row reads it by its fields.
+       */
+      RowPoolSpec rowPool) {
+
+    /** Every shape but a per-row pool. */
+    public SequenceSpec(
+        String name,
+        String parent,
+        Gen gen,
+        List<Field> fields,
+        List<Item> items,
+        List<Branch> branches,
+        Object compute,
+        Mix mix,
+        Switch switchSpec,
+        List<List<String>> distinctGroups,
+        boolean uniq) {
+      this(
+          name, parent, gen, fields, items, branches, compute, mix, switchSpec, distinctGroups, uniq,
+          null);
+    }
+
+    /** A per-row pool, named after the pool. */
+    public static SequenceSpec rowPool(RowPoolSpec pool) {
+      return new SequenceSpec(
+          pool.name(), null, null, null, null, null, null, null, null, null, false, pool);
+    }
+
+    public boolean isRowPool() {
+      return rowPool != null;
+    }
 
     public SequenceSpec(String name, String parent, Gen gen) {
       this(name, parent, gen, null, null, null, null, null, null, null, false);
@@ -295,6 +329,27 @@ public final class Config {
       List<SequenceSpec> sequences,
       List<List<String>> uniqGroups,
       List<List<String>> distinctGroups) {}
+
+  /**
+   * {@code <pool per="row">}: a pool body built again for every row, with that row's own number of
+   * members.
+   *
+   * <p>The body is a run-wide pool's, read by the same walk, so nothing a member may hold has to
+   * be learned twice. {@code count} stays as written — {@code 3}, {@code 1..4} or the name of a
+   * column above the pool — because only a row can turn the last of those into a size.
+   */
+  public record RowPoolSpec(
+      String name,
+      String count,
+      List<SequenceSpec> sequences,
+      List<List<String>> uniqGroups,
+      List<List<String>> distinctGroups) {
+
+    /** The body as an ordinary pool of {@code members} members: what one row builds. */
+    public PoolSpec withMembers(int members) {
+      return new PoolSpec(name, members, sequences, uniqGroups, distinctGroups);
+    }
+  }
 
   public Config(
       int count,

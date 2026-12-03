@@ -90,7 +90,8 @@ pub const CLOSED_TAG_ATTRIBUTES: [(&str, &[&str]); 15] = [
     ("case", &["is", "if", "anomaly", "default", "comment"]),
     ("map", &["comment"]),
     ("default", &["comment"]),
-    ("pool", &["name", "count", "comment"]),
+    // `per="row"` makes a pool live for one row instead of the run.
+    ("pool", &["name", "count", "per", "comment"]),
     // A group wrapper says what must hold BETWEEN the sequences inside it; it has
     // no settings of its own. `uniq="true"` is an attribute of <sequence>, not of
     // <uniq> — writing it on the wrapper is a common slip and now says so.

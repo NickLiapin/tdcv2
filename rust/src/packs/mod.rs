@@ -88,6 +88,12 @@ fn gens_of(spec: &SequenceSpec) -> Vec<&Gen> {
         // A `<compute>` derives its value from columns already drawn; it reaches
         // no pack of its own.
         Source::Compute(_) => {}
+        // A per-row pool's members draw like any other sequence's.
+        Source::RowPool(row_pool) => {
+            for member in &row_pool.pool.sequences {
+                found.extend(gens_of(member));
+            }
+        }
     }
     found
 }

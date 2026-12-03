@@ -36,6 +36,9 @@ class _Plan:
     columns: list[writer.Column]
     types: list[ColumnType]
     separators: list[str | None]
+    #: The one name a column's template consists of, when it is one — so a list column whose
+    #: source knows its elements (a per-row pool's field) is written from them, not re-split.
+    soles: list[str | None]
 
 
 def write(config: Config, rows, out: Callable[[bytes], None], on_progress=None) -> None:
@@ -96,13 +99,15 @@ def _plan(config: Config) -> _Plan:
         else:
             separators.append(None)
         built.append(writer.Column(column.name, type_))
-    return _Plan(declared, built, types, separators)
+    soles = [columns_lib.sole_reference(column.template, config.inject) for column in declared]
+    return _Plan(declared, built, types, separators, soles)
 
 
 def _batches(
     plan: _Plan, config: Config, rows, on_progress=None
 ) -> Iterator[list[list[writer.Cell]]]:
     count = rows.count if isinstance(rows.count, int) else rows.count()
+    items = getattr(rows, "items", None) or (lambda _name, _row: None)
     start = 0
     while start < count:
         # Once per row group, which is fifty thousand rows: coarser than the text path's
@@ -121,8 +126,14 @@ def _batches(
                 try:
                     if type_.is_list:
                         # An empty cell is an EMPTY LIST, not a list holding one blank — splitting
-                        # "" on a comma would otherwise conjure a phantom element.
-                        elements = [] if text == "" else text.split(plan.separators[i])
+                        # "" on a comma would otherwise conjure a phantom element. A column that
+                        # knows its elements hands them over whole, a comma inside one included.
+                        sole = plan.soles[i]
+                        known = None if sole is None else items(sole, row)
+                        if known is not None:
+                            elements = list(known)
+                        else:
+                            elements = [] if text == "" else text.split(plan.separators[i])
                         batch[i].append(writer.Cell(texts=elements))
                     elif type_.is_map:
                         value_type = type_.element

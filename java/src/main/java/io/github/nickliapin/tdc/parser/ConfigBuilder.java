@@ -3,6 +3,7 @@ package io.github.nickliapin.tdc.parser;
 import io.github.nickliapin.tdc.generators.RegexGen;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.parser.generated.TDCParser;
+import io.github.nickliapin.tdc.sequence.RowPool;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -86,7 +87,18 @@ public final class ConfigBuilder {
         }
         switch (open.name.getText()) {
           case "sequence" -> sequences.add(sequence(open));
-          case "pool" -> pools.add(pool(open));
+          case "pool" -> {
+            // A pool that says how long it lives is part of the row, not a table of the run: it
+            // stands among the sequences, where it is built for each row.
+            if (RowPool.declaresLifetime(attributes(open.attr()))) {
+              Config.RowPoolSpec rowPool = rowPool(open);
+              if (!rowPool.name().isEmpty()) {
+                sequences.add(Config.SequenceSpec.rowPool(rowPool));
+              }
+            } else {
+              pools.add(pool(open));
+            }
+          }
           // <uniq> and <distinct> around whole sequences, rather than around the fields of one.
           // The wrapper says what must hold between them; its children are ordinary sequences.
           case "uniq" -> {
@@ -201,6 +213,21 @@ public final class ConfigBuilder {
 
     return new Config.PoolSpec(
         attrs.getOrDefault("name", ""), count, sequences, uniq, distinct);
+  }
+
+  /**
+   * A {@code <pool per="row">}: the body exactly as a run-wide pool's, and its count as written —
+   * a row turns that into a size, not the parser.
+   */
+  private static Config.RowPoolSpec rowPool(TDCParser.OpenCloseElementContext node) {
+    Config.PoolSpec body = pool(node);
+    Map<String, String> attrs = attributes(node.attr());
+    return new Config.RowPoolSpec(
+        attrs.getOrDefault("name", "").trim(),
+        attrs.getOrDefault("count", ""),
+        body.sequences(),
+        body.uniqGroups(),
+        body.distinctGroups());
   }
 
   /**

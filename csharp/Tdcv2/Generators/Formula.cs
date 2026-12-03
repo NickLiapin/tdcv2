@@ -133,7 +133,8 @@ internal static class Formula
         int row,
         Func<string, bool> hasColumn,
         Func<string, string?> valueAt,
-        Func<string, string?>? previousAt)
+        Func<string, string?>? previousAt,
+        Func<string, IReadOnlyList<string>?>? listAt = null)
     {
         var read = new ColumnsRead();
         bool Has(string name) => name == "_count" || hasColumn(name);
@@ -160,7 +161,9 @@ internal static class Formula
             return cell;
         }
 
-        object? answer = Evaluate.AsValue(source, new RowScope(Has, Value, previousAt));
+        // A list column handed to a list function is read element by element and never through
+        // Value, so a row with no elements sums to 0 rather than being taken for an empty cell.
+        object? answer = Evaluate.AsValue(source, new RowScope(Has, Value, previousAt, listAt));
         return read.Empty ? null : Render(answer, decimals, read);
     }
 
@@ -170,15 +173,18 @@ internal static class Formula
         private readonly Func<string, bool> _has;
         private readonly Func<string, string> _value;
         private readonly Func<string, string?>? _previousAt;
+        private readonly Func<string, IReadOnlyList<string>?>? _listAt;
 
         internal RowScope(
             Func<string, bool> has,
             Func<string, string> value,
-            Func<string, string?>? previousAt)
+            Func<string, string?>? previousAt,
+            Func<string, IReadOnlyList<string>?>? listAt)
         {
             _has = has;
             _value = value;
             _previousAt = previousAt;
+            _listAt = listAt;
         }
 
         public bool Has(string name) => _has(name);
@@ -188,5 +194,7 @@ internal static class Formula
         public bool HasPrevious => _previousAt is not null;
 
         public string? Previous(string name) => _previousAt?.Invoke(name);
+
+        public IReadOnlyList<string>? List(string name) => _listAt?.Invoke(name);
     }
 }

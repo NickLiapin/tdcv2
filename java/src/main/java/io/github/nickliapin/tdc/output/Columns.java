@@ -27,9 +27,15 @@ public final class Columns {
   /**
    * What a {@code ${{…}}} reference reads: the name to type, the config whose sequences it lives
    * among, and whether the config can leave its cell empty ({@code parent=}, or an {@code if=}
-   * with no fallback somewhere on the way).
+   * with no fallback somewhere on the way), and whether it is a per-row pool's field — a LIST of
+   * what {@code name} would be, one element per member of the row.
    */
-  public record Source(String name, Config config, boolean blank) {}
+  public record Source(String name, Config config, boolean blank, boolean list) {
+
+    public Source(String name, Config config, boolean blank) {
+      this(name, config, blank, false);
+    }
+  }
 
   private Columns() {}
 
@@ -50,6 +56,13 @@ public final class Columns {
       return null;
     }
     ColumnType type = deriveOutput(source.name(), source.config());
+    if (source.list()) {
+      // One element per member of the row, so a list of whatever one member's value is — and
+      // text when that cannot be told, or when a member's value is itself several. A list has no
+      // NULL of its own: a row with no members is an empty list.
+      return ColumnType.parseOutput(
+          "[]" + (type != null && !type.isRepeated() ? type : ColumnType.parse("string")));
+    }
     if (!source.blank()) {
       return type;
     }
@@ -85,6 +98,11 @@ public final class Columns {
     String rest = name.substring(dot + 1);
     if (head == null) {
       return null;
+    }
+    // `Lines.qty` reads one value per member of the row's own pool: a list of whatever `qty` is.
+    if (head.rowPool() != null) {
+      Source inner = follow(rest, config.withSequences(head.rowPool().sequences()));
+      return inner == null ? null : new Source(inner.name(), inner.config(), inner.blank(), true);
     }
     boolean blank = canBeBlank(head);
     if (head.gen() != null && "pool".equals(head.gen().type())) {

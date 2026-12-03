@@ -469,7 +469,9 @@ fn http_gens(config: &crate::model::config::Config) -> Vec<&crate::model::config
             Source::Branches(branches) => branches.iter().for_each(|b| gen(&b.gen, &mut out)),
             Source::Mix(m) => mix(m, &mut out),
             Source::Switch(s) => switch(s, &mut out),
-            Source::Compute(_) => {}
+            // A member of a per-row pool is built inside the row's own table, with a session of
+            // its own; the run's session has no column of it to fetch.
+            Source::Compute(_) | Source::RowPool(_) => {}
         }
     }
     out

@@ -20,6 +20,13 @@
 pub trait Lookup {
     fn has(&self, name: &str) -> bool;
     fn value(&self, name: &str) -> String;
+
+    /// A column's elements, when it is a list — a `repeat=` column, a per-row pool's field.
+    /// Interpolation prints the joined text and never asks; the list functions of an `if=`
+    /// read through the same view, and they want the elements.
+    fn list(&self, _name: &str) -> Option<Vec<String>> {
+        None
+    }
 }
 
 use crate::engine::EngineResult;

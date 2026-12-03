@@ -31,10 +31,22 @@ namespace Tdcv2.Engine;
 /// </remarks>
 internal static class Each
 {
+    /// <summary>A pool as an <c>each</c> walks it: the table, and where its <c>_item_id</c> keys start.</summary>
+    /// <remarks>
+    /// A run-wide pool's keys are its members' places. A per-row pool's get a block of
+    /// <c>MaxMembers</c> per row, so they stay unique over the run however many members each row
+    /// drew — gaps where a row drew fewer, exactly as a list's lane does.
+    /// </remarks>
+    internal readonly record struct Walked(PoolTable Table, long KeyBase)
+    {
+        internal static Walked OfRow(RowPoolAccess pool, int row) =>
+            new(pool.TableAt(row), (long)row * pool.MaxMembers);
+    }
+
     /// <summary>The output lines of one <c>each</c> line on one row, each with its newline attached.</summary>
     internal static IReadOnlyList<string> Render(
         Line line, string name, int row, string? inject,
-        IReadOnlyDictionary<string, Repeat.Spec> eachInfo, Func<string, PoolTable?> pools,
+        IReadOnlyDictionary<string, Repeat.Spec> eachInfo, Func<string, Walked?> pools,
         Interpolate.ILookup baseLookup)
     {
         var result = new List<string>();
@@ -57,7 +69,7 @@ internal static class Each
     /// </remarks>
     internal static IReadOnlyList<string> RenderGroup(
         Line group, int row, string? inject,
-        IReadOnlyDictionary<string, Repeat.Spec> eachInfo, Func<string, PoolTable?> pools,
+        IReadOnlyDictionary<string, Repeat.Spec> eachInfo, Func<string, Walked?> pools,
         Interpolate.ILookup baseLookup)
     {
         string name = group.Each?.Trim() ?? string.Empty;
@@ -84,7 +96,7 @@ internal static class Each
     /// <summary>One line or group inside a group, in the scope the groups around it put in place.</summary>
     private static IReadOnlyList<string> RenderItem(
         Line item, int row, string? inject,
-        IReadOnlyDictionary<string, Repeat.Spec> eachInfo, Func<string, PoolTable?> pools,
+        IReadOnlyDictionary<string, Repeat.Spec> eachInfo, Func<string, Walked?> pools,
         Interpolate.ILookup view)
     {
         if (item.IsGroup)
@@ -125,22 +137,21 @@ internal static class Each
     /// <summary>One overlay per element printed, positions included, after <c>keep</c> dropped some.</summary>
     private static List<Dictionary<string, string>> Overlays(
         string name, string? keep, int row,
-        IReadOnlyDictionary<string, Repeat.Spec> eachInfo, Func<string, PoolTable?> pools,
+        IReadOnlyDictionary<string, Repeat.Spec> eachInfo, Func<string, Walked?> pools,
         Interpolate.ILookup baseLookup)
     {
         var candidates = new List<Dictionary<string, string>>();
 
         // A sequence of the same name wins over a pool, as it does everywhere a name is read.
-        PoolTable? table = baseLookup.Has(name) ? null : pools(name);
-        if (table is not null)
+        Walked? walked = baseLookup.Has(name) ? null : pools(name);
+        if (walked is { Table: var table, KeyBase: var keyBase })
         {
             for (int m = 0; m < table.Count; m++)
             {
-                string position = (m + 1).ToString(CultureInfo.InvariantCulture);
                 var overlay = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
-                    ["_item"] = position,
-                    ["_item_id"] = position,
+                    ["_item"] = (m + 1).ToString(CultureInfo.InvariantCulture),
+                    ["_item_id"] = (keyBase + m + 1).ToString(CultureInfo.InvariantCulture),
                 };
                 foreach (string field in table.Fields)
                 {
@@ -230,5 +241,12 @@ internal static class Each
             _values.TryGetValue(name, out string? value)
                 ? value
                 : _base.Has(name) ? _base.Value(name) ?? "" : "";
+
+        /// <summary>
+        /// A list around the element is still a list; a name the element overlays is one value —
+        /// inside <c>each="Lines"</c>, <c>Lines.qty</c> is this member's, not the row's list.
+        /// </summary>
+        public IReadOnlyList<string>? List(string name) =>
+            _values.ContainsKey(name) ? null : (_base as Evaluate.IScope)?.List(name);
     }
 }

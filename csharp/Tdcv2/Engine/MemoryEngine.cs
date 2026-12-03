@@ -87,7 +87,13 @@ public static class MemoryEngine
         // The run's http columns. A `type="http"` generator asks it for its column and waits for
         // the batches it needs, right where the column is built — so a column declared below
         // reads the real answer.
-        HttpColumn.Session? Http = null)
+        HttpColumn.Session? Http = null,
+        // Columns of the ROW a per-row pool is built inside — the row's one value on every
+        // member, and the instant behind it where the row kept one. A member reads a name that is
+        // not one of its fields from here: the visit after the patient's own admission. The
+        // validator has made sure none of them is also a field (TDC320).
+        IReadOnlyDictionary<string, string[]>? Outer = null,
+        IReadOnlyDictionary<string, long?[]>? OuterInstants = null)
     {
         internal int RegexMax => Config.RegexMaxLength;
 
@@ -184,6 +190,9 @@ public static class MemoryEngine
                 : null;
 
         public bool Has(string column) => _columns.ContainsKey(column);
+
+        public IReadOnlyList<string>? Items(string column, int row) =>
+            (_columns as RunColumns)?.ListAt(column, row);
 
         public string Text() => Emit(_config, _columns, _pools, _onProgress);
 
@@ -371,7 +380,8 @@ public static class MemoryEngine
                 name => columns.TryGetValue(name, out string?[]? column) && here < column.Length
                     ? column[here]
                     : null,
-                previousAt);
+                previousAt,
+                name => (columns as RunColumns)?.ListAt(name, here));
         }
 
         columns[spec.Name] = values;
@@ -416,53 +426,84 @@ public static class MemoryEngine
                 continue; // the validator already said so
             }
 
-            var inner = new Config(
-                spec.Count,
-                Pool.PoolSeed(ctx.Config.Seed, spec.Name),
-                ctx.Config.Locale,
-                ctx.Config.Inject,
-                ctx.Config.RegexMaxLength,
-                spec.Sequences,
-                ctx.Config.Block,
-                ctx.Config.Fixtures,
-                ctx.Config.Mode,
-                ctx.Config.Engine,
-                spec.UniqGroups,
-                spec.DistinctGroups);
             // The pools already built — so a MEMBER can reference one, exactly as a row does.
             // Declaration order is the whole cycle check: a pool sees only the pools above it.
-            IReadOnlyDictionary<string, string[]> built = BuildColumns(
-                new Ctx(
-                    inner,
-                    ctx.Packs,
-                    ctx.NowMillis,
-                    ctx.BaseDir,
-                    new Dictionary<string, RowLinkPlan>(StringComparer.Ordinal)),
-                tables);
-
-            var fields = new List<string>();
-            var columns = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-            foreach (SequenceSpec member in spec.Sequences)
-            {
-                // A member that references another pool publishes ONLY `name.field` — a record
-                // has no value of its own — which is why the dotted keys are matched here too.
-                foreach (KeyValuePair<string, string[]> pair in built)
-                {
-                    if (pair.Key != member.Name
-                        && !pair.Key.StartsWith(member.Name + ".", StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
-
-                    fields.Add(pair.Key);
-                    columns[pair.Key] = pair.Value.Select(v => v ?? "").ToArray();
-                }
-            }
-
-            tables[spec.Name] = new PoolTable(spec.Name, spec.Count, fields, columns);
+            tables[spec.Name] = BuildPoolTable(
+                spec, spec.Count, Pool.PoolSeed(ctx.Config.Seed, spec.Name), ctx, tables, null, null);
         }
 
         return tables;
+    }
+
+    /// <summary>
+    /// One pool's table: <paramref name="count"/> members built from <paramref name="seed"/>.
+    /// </summary>
+    /// <remarks>
+    /// Shared by the run-wide pools above and by a per-row pool, which calls it once per row with
+    /// that row's size, a seed keyed by the row and the row's own columns as
+    /// <paramref name="outer"/> — so the two kinds of pool cannot drift apart in what a member
+    /// may hold.
+    /// </remarks>
+    internal static PoolTable BuildPoolTable(
+        PoolSpec spec,
+        int count,
+        string seed,
+        Ctx ctx,
+        IReadOnlyDictionary<string, PoolTable> pools,
+        IReadOnlyDictionary<string, string[]>? outer,
+        IReadOnlyDictionary<string, long?[]>? outerInstants)
+    {
+        if (count < 1)
+        {
+            return new PoolTable(
+                spec.Name, 0, Array.Empty<string>(),
+                new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal));
+        }
+
+        var inner = new Config(
+            count,
+            seed,
+            ctx.Config.Locale,
+            ctx.Config.Inject,
+            ctx.Config.RegexMaxLength,
+            spec.Sequences,
+            ctx.Config.Block,
+            ctx.Config.Fixtures,
+            ctx.Config.Mode,
+            ctx.Config.Engine,
+            spec.UniqGroups,
+            spec.DistinctGroups);
+        IReadOnlyDictionary<string, string[]> built = BuildColumns(
+            new Ctx(
+                inner,
+                ctx.Packs,
+                ctx.NowMillis,
+                ctx.BaseDir,
+                new Dictionary<string, RowLinkPlan>(StringComparer.Ordinal),
+                Outer: outer,
+                OuterInstants: outerInstants),
+            pools);
+
+        var fields = new List<string>();
+        var columns = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        foreach (SequenceSpec member in spec.Sequences)
+        {
+            // A member that references another pool publishes ONLY `name.field` — a record
+            // has no value of its own — which is why the dotted keys are matched here too.
+            foreach (KeyValuePair<string, string[]> pair in built)
+            {
+                if (pair.Key != member.Name
+                    && !pair.Key.StartsWith(member.Name + ".", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                fields.Add(pair.Key);
+                columns[pair.Key] = pair.Value.Select(v => v ?? "").ToArray();
+            }
+        }
+
+        return new PoolTable(spec.Name, count, fields, columns);
     }
 
     /// <summary>
@@ -816,9 +857,17 @@ public static class MemoryEngine
             }
         }
 
-        // A group settled this reference's picks; take them and draw nothing.
+        // A group settled this reference's picks; take them and draw nothing. `uniq="true"` —
+        // valid only inside a pool — settles them too: the members of THIS pool take different
+        // members of the referenced one, drawn without replacement.
         int[]? settledPicks = groupPicks is null ? null
             : groupPicks.TryGetValue(spec.Name, out int[]? found) ? found : null;
+        if (spec.Uniq)
+        {
+            settledPicks = new int[count];
+            Pool.DistinctMembers(spec.Name, poolName, table.Count, mask, seed, settledPicks);
+        }
+
         var members = settledPicks ?? new int[count];
         for (int row = 0; settledPicks is null && row < count; row++)
         {
@@ -927,7 +976,9 @@ public static class MemoryEngine
         // the allocation this refusal is meant to save.
         CheckEnvUniqCapacity(config, count);
 
-        var columns = new Dictionary<string, string[]>();
+        // The columns, and beside them what only some columns know: a list's elements, and the
+        // table each row built for a per-row pool.
+        var columns = new RunColumns();
         // A config-level group over pool references settles every one of its members at once,
         // the first time any of them is reached: a later member needs the picks of the ones
         // before it, and a pick is not a column to read back.
@@ -980,6 +1031,20 @@ public static class MemoryEngine
         columns["_last"] = last;
         columns["_total"] = total;
 
+        // A per-row pool's members are built inside a row: the row's columns are theirs to read,
+        // after the builtins, which stay the pool's own — `_count` here is the member's place.
+        foreach (KeyValuePair<string, string[]> outer in ctx.Outer
+                     ?? new Dictionary<string, string[]>(StringComparer.Ordinal))
+        {
+            columns[outer.Key] = outer.Value;
+        }
+
+        foreach (KeyValuePair<string, long?[]> outer in ctx.OuterInstants
+                     ?? new Dictionary<string, long?[]>(StringComparer.Ordinal))
+        {
+            instants[outer.Key] = outer.Value;
+        }
+
         Sfc32 prng = Prng.Prng.Create(config.Seed);
 
         // Pools first, and off a DERIVED seed. A pool must be invisible to every column it does
@@ -1010,6 +1075,14 @@ public static class MemoryEngine
             List<int> rows = PerRow.OrderedRows(spec.Parent, mask, layouts);
             int applicable = rows.Count;
             PerRow.Stream Named(string id) => new(config.Seed, id, rows);
+
+            // A pool built again for every row, at its place among the columns: it reads the
+            // ones above it, and the ones below read it back by its fields.
+            if (spec.RowPool is not null)
+            {
+                RowPoolColumns.Build(spec.RowPool, columns, count, ctx, tables, instants);
+                continue;
+            }
 
             // A reference to a <pool>: this row gets one member, and every field of that member
             // is published under `Ref.field`. Resolved HERE, in declaration order, so a later
@@ -1430,6 +1503,11 @@ public static class MemoryEngine
             }
 
             columns[spec.Name] = Spread(rows, values, count);
+            if (repeat is { } repeating)
+            {
+                // The list functions read a repeating column's elements rather than its text.
+                columns.ListOf(spec.Name, repeating.Separator);
+            }
 
             if (flagNamed)
             {
@@ -3395,6 +3473,9 @@ public static class MemoryEngine
             _columns.TryGetValue(name, out string[]? column) && _row < column.Length
                 ? column[_row] ?? ""
                 : "";
+
+        public IReadOnlyList<string>? List(string name) =>
+            (_columns as RunColumns)?.ListAt(name, _row);
     }
 
     /// <summary>
@@ -4756,7 +4837,11 @@ public static class MemoryEngine
         Line line, IReadOnlyDictionary<string, string[]> columns, int row, string? inject,
         EachSources each)
     {
-        PoolTable? Pool(string name) => each.Pools.TryGetValue(name, out PoolTable? table) ? table : null;
+        // A per-row pool walks THIS row's table; a run-wide one the table every row shares.
+        Each.Walked? Pool(string name) =>
+            (columns as RunColumns)?.RowPools.TryGetValue(name, out RowPoolAccess? own) == true
+                ? Each.Walked.OfRow(own!, row)
+                : each.Pools.TryGetValue(name, out PoolTable? table) ? new Each.Walked(table, 0) : null;
         if (line.IsGroup)
         {
             return Each.RenderGroup(line, row, inject, each.Info, Pool, new RowLookup(columns, row));
@@ -4832,7 +4917,7 @@ public static class MemoryEngine
         }
     }
 
-    private sealed class RowLookup : Interpolate.ILookup
+    private sealed class RowLookup : Interpolate.ILookup, Evaluate.IScope
     {
         private readonly IReadOnlyDictionary<string, string[]> _columns;
         private readonly int _row;
@@ -4850,5 +4935,8 @@ public static class MemoryEngine
             string[] column = _columns[name];
             return _row < column.Length ? column[_row] : "";
         }
+
+        public IReadOnlyList<string>? List(string name) =>
+            (_columns as RunColumns)?.ListAt(name, _row);
     }
 }

@@ -25,10 +25,12 @@ from ..model.config import (
     Line,
     Mix,
     PoolSpec,
+    RowPoolSpec,
     SequenceSpec,
     Switch,
     SwitchEntry,
 )
+from ..sequence.row_pool_count import declares_lifetime, parse_row_pool_count
 from . import paired_data
 from .generated.TDCParser import TDCParser
 
@@ -134,7 +136,14 @@ def build(document: TDCParser.DocumentContext, default_locale: str | None = None
                 if len(group) >= 2:
                     (env_uniq if tag == "uniq" else env_distinct).append(group)
             elif tag == "pool":
-                pools.append(_pool(open_el))
+                # A per-row pool is not a table of the run: it stands among the sequences, where
+                # it is built for each row after the columns above it.
+                if declares_lifetime(attributes(open_el.attr())):
+                    row_pool = _row_pool(open_el)
+                    if row_pool.name:
+                        sequences.append(SequenceSpec(row_pool.name, row_pool=row_pool))
+                else:
+                    pools.append(_pool(open_el))
             elif tag in _FIXTURE_TAGS:
                 fixtures[tag] = _lines(open_el.content())
 
@@ -174,6 +183,35 @@ def _pool(node) -> PoolSpec:
     except ValueError:
         count = 0
 
+    sequences, uniq, distinct = _pool_body(node)
+    return PoolSpec(
+        name=attrs.get("name", ""),
+        count=count,
+        sequences=sequences,
+        uniq_groups=uniq,
+        distinct_groups=distinct,
+    )
+
+
+def _row_pool(node) -> RowPoolSpec:
+    """A ``<pool per="row">``: its body read exactly as a run-wide pool's, its count per row.
+
+    A count the validator refused (TDC318) reads as no count at all, so the pool is empty rather
+    than guessed at.
+    """
+    attrs = attributes(node.attr())
+    sequences, uniq, distinct = _pool_body(node)
+    return RowPoolSpec(
+        name=(attrs.get("name") or "").strip(),
+        count=parse_row_pool_count(attrs.get("count")),
+        sequences=sequences,
+        uniq_groups=uniq,
+        distinct_groups=distinct,
+    )
+
+
+def _pool_body(node) -> tuple[list[SequenceSpec], list[list[str]], list[list[str]]]:
+    """A pool's members and its ``<uniq>``/``<distinct>`` groups, in declaration order."""
     sequences: list[SequenceSpec] = []
     uniq: list[list[str]] = []
     distinct: list[list[str]] = []
@@ -192,14 +230,7 @@ def _pool(node) -> PoolSpec:
             group = _wrapped_sequences(open_el, sequences)
             if len(group) >= 2:
                 (uniq if tag == "uniq" else distinct).append(group)
-
-    return PoolSpec(
-        name=attrs.get("name", ""),
-        count=count,
-        sequences=sequences,
-        uniq_groups=uniq,
-        distinct_groups=distinct,
-    )
+    return sequences, uniq, distinct
 
 
 def _wrapped_sequences(wrapper, sequences: list[SequenceSpec]) -> list[str]:

@@ -1,6 +1,7 @@
 using Tdcv2.Generators;
 using Tdcv2.Model;
 using Tdcv2.Packs;
+using Tdcv2.Sequence;
 
 namespace Tdcv2.Engine;
 
@@ -242,6 +243,15 @@ public static class EngineRouter
         if (offset is not null)
         {
             return new Choice(1, $"\"{offset}\" is a date offset from another column");
+        }
+
+        foreach (SequenceSpec spec in config.Sequences)
+        {
+            string? reader = spec.RowPool is null ? null : RowPool.DateReader(spec.RowPool);
+            if (reader is not null)
+            {
+                return new Choice(1, $"\"{reader}\" measures a date from its row");
+            }
         }
 
         // parent="Name" with no value narrows a column to the rows where the parent produced

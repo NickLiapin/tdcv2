@@ -68,7 +68,9 @@ final class BranchDerived {
                 decimals,
                 row,
                 name -> siblings != null && siblings.has().test(name),
-                name -> siblings == null ? null : siblings.at().apply(name, row));
+                name -> siblings == null ? null : siblings.at().apply(name, row),
+                null,
+                name -> siblings == null ? null : siblings.items().apply(name, row));
         out.set(i, answer == null ? "" : answer);
       }
       return out;
@@ -142,7 +144,17 @@ final class BranchDerived {
    */
   static Set<String> offsetSources(Config config) {
     Set<String> out = new LinkedHashSet<>();
-    for (Config.SequenceSpec spec : config.sequences()) {
+    offsetSources(config.sequences(), out);
+    return out;
+  }
+
+  private static void offsetSources(List<Config.SequenceSpec> specs, Set<String> out) {
+    for (Config.SequenceSpec spec : specs) {
+      // A member of a per-row pool may measure from a column of its row — the visit after the
+      // patient's own admission — so that column has to keep its instants too.
+      if (spec.rowPool() != null) {
+        offsetSources(spec.rowPool().sequences(), out);
+      }
       visit(spec.gen(), out);
       if (spec.branches() != null) {
         for (Config.Branch branch : spec.branches()) {
@@ -158,7 +170,6 @@ final class BranchDerived {
         visitSwitch(spec.switchSpec(), out);
       }
     }
-    return out;
   }
 
   private static void visit(Config.Gen gen, Set<String> out) {

@@ -44,6 +44,13 @@ pub trait Cells {
 
     /// The value, or `None` when the column does not apply to that row.
     fn value(&self, name: &str, row: usize) -> Option<String>;
+
+    /// A list column's elements, when the run keeps them beside the joined text — a per-row
+    /// pool's field, whose member value holding a comma is one element. `None` otherwise, and
+    /// the text is split instead.
+    fn items(&self, _name: &str, _row: usize) -> Option<Vec<String>> {
+        None
+    }
 }
 
 /// A run already in memory, seen through that window.
@@ -60,6 +67,10 @@ impl Cells for SourceCells<'_> {
 
     fn value(&self, name: &str, row: usize) -> Option<String> {
         self.0.value(name, row).map(str::to_string)
+    }
+
+    fn items(&self, name: &str, row: usize) -> Option<Vec<String>> {
+        self.0.items(name, row)
     }
 }
 
@@ -114,6 +125,16 @@ impl Cells for EngineCells<'_> {
             }
         }
     }
+
+    fn items(&self, name: &str, row: usize) -> Option<Vec<String>> {
+        match self.engine.members(name, row) {
+            Ok(found) => found,
+            Err(e) => {
+                self.note(e);
+                None
+            }
+        }
+    }
 }
 
 /// Everything decided before a single row is rendered.
@@ -122,6 +143,10 @@ struct Plan {
     columns: Vec<Column>,
     types: Vec<ColumnType>,
     separators: Vec<Option<String>>,
+    /// The one name a column's template consists of, when it is one — so a list column whose
+    /// source knows its elements (a per-row pool's field) is written from them rather than
+    /// re-split.
+    soles: Vec<Option<String>>,
 }
 
 /// The whole file in memory, from a run that is already there.
@@ -280,6 +305,11 @@ fn build_plan(config: &Config) -> EngineResult<Plan> {
     let mut types = Vec::with_capacity(declared.len());
     let mut separators = Vec::with_capacity(declared.len());
     let mut built = Vec::with_capacity(declared.len());
+    let inject = config.inject.as_deref().unwrap_or("${{%}}");
+    let soles: Vec<Option<String>> = declared
+        .iter()
+        .map(|column| columns::sole_reference(&column.template, inject))
+        .collect();
     for column in &declared {
         let ty = columns::resolve(column, config).unwrap_or_else(default_type);
         // A declared []T needs a separator too; a comma when the column was
@@ -305,6 +335,7 @@ fn build_plan(config: &Config) -> EngineResult<Plan> {
         columns: built,
         types,
         separators,
+        soles,
     })
 }
 
@@ -347,10 +378,13 @@ fn cell_of(
     if ty.is_list() {
         // An empty cell is an EMPTY LIST, not a list holding one blank —
         // splitting "" on a comma would otherwise conjure a phantom element.
-        let elements = if text.is_empty() {
-            Vec::new()
-        } else {
-            split(&text, plan.separators[i].as_deref().unwrap_or(","))
+        let kept = plan.soles[i]
+            .as_deref()
+            .and_then(|sole| rows.items(sole, row));
+        let elements = match kept {
+            Some(members) => members,
+            None if text.is_empty() => Vec::new(),
+            None => split(&text, plan.separators[i].as_deref().unwrap_or(",")),
         };
         return Ok(Cell::Elements(elements));
     }

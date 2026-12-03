@@ -230,6 +230,15 @@ fn disk_route(config: &Config) -> EngineChoice {
             format!("\"{name}\" is a date offset from another column"),
         );
     }
+    // The same measurement made by a member of a per-row pool, from a column of its row.
+    for spec in &config.sequences {
+        if let Some(reader) = spec
+            .row_pool()
+            .and_then(crate::sequence::row_pool::row_date_reader)
+        {
+            return EngineChoice::new(1, format!("\"{reader}\" measures a date from its row"));
+        }
+    }
     // `parent="Name"` with no value narrows a column to the rows where the parent produced
     // anything, which needs the parent's whole column. Same reason as the three above.
     for spec in &config.sequences {

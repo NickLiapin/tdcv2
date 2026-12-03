@@ -67,6 +67,7 @@ from ..parser import attr_quote, paired_data
 from ..parser.generated.TDCParser import TDCParser
 from ..pattern import curve
 from ..sequence import uniq_simple
+from ..sequence.row_pool_count import ROW_POOL_MAX_MEMBERS, declares_lifetime, parse_row_pool_count
 from ..stats import dist_params
 from ..stats import distribution as dist
 from . import checks, json_lists
@@ -102,7 +103,7 @@ CLOSED_TAG_ATTRIBUTES = {
     "map": {"comment"},
     "default": {"comment"},
     "data": {"if", "pair", "name", "type", "comment"},
-    "pool": {"name", "count", "comment"},
+    "pool": {"name", "count", "per", "comment"},
     # A group wrapper says what must hold BETWEEN the sequences inside it; it has no
     # settings of its own. uniq="true" is an attribute of <sequence>, not of <uniq> —
     # writing it on the wrapper is a common slip and now says so.
@@ -808,9 +809,17 @@ def _megabytes(byte_count: int) -> str:
 LIST_RETURNING_FUNCTIONS = ("split",)
 
 
-def _provably_not_a_list(node) -> bool:
-    """Whether a subexpression can be shown, from the text alone, never to be a list."""
-    if isinstance(node, (Name, Member, Num, Str, Bool, Null)):
+def _provably_not_a_list(node, lists: frozenset[str] = frozenset()) -> bool:
+    """Whether a subexpression can be shown, from the text alone, never to be a list.
+
+    A name is one unless it names a list column — a ``repeat=`` sequence or a per-row pool's
+    field — which hands the list functions its elements.
+    """
+    if isinstance(node, Name):
+        return node.value not in lists
+    if isinstance(node, Member):
+        return node.dotted not in lists
+    if isinstance(node, (Num, Str, Bool, Null)):
         return True
     if isinstance(node, Call):
         return node.name not in LIST_RETURNING_FUNCTIONS
@@ -1059,6 +1068,7 @@ class _Validator:
         "expression_extra",
         "finite_values",
         "line_names",
+        "list_columns",
         "list_separators",
         "locale",
         "packs",
@@ -1075,6 +1085,8 @@ class _Validator:
         "pools_read",
         "repeating_names",
         "row_link_gens",
+        "row_pool_columns",
+        "row_pools",
         "valueless_names",
     )
 
@@ -1190,6 +1202,12 @@ class _Validator:
         # be declared BELOW the reference, and the run resolves that happily.
         # (at, expression, pool, field, other, line, column)
         self.pending_pool_filters: list[tuple[int, str, str, str, str, int, int, str | None]] = []
+        # The pools built again for every row (`per="row"`), and — once the walk reaches each —
+        # the row's columns declared above it, which its members may read besides its fields.
+        self.row_pools: dict[str, _RowPoolInfo] = {}
+        self.row_pool_columns: dict[str, list[str]] = {}
+        # Names that are lists — a repeating sequence, a per-row pool's field (TDC260).
+        self.list_columns: frozenset[str] = frozenset()
 
     def _roots(self) -> list[Path]:
         """The folders a file source may name. Absent packs mean none were configured."""
@@ -1736,7 +1754,18 @@ class _Validator:
         # takes the declaration-order rule, and the gen check is too deep to be handed it.
         self.declared_order = declared
 
+        # The places in `declared` a pool's MEMBERS took. A per-row pool reads the row's columns
+        # declared above it, and a member of a pool above is a column of that pool, not the row's.
+        member_entries: set[int] = set()
         for open_el in self._declarations(env):
+            if isinstance(open_el, _RowPoolMark):
+                if open_el.start:
+                    row_columns = [n for i, n in enumerate(declared) if i not in member_entries]
+                    self._enter_row_pool(open_el.node, row_columns)
+                else:
+                    self._leave_row_pool(open_el.node, declared)
+                continue
+            entries_from = len(declared)
             tag = open_el.name.text
             # Every expression deferred while this declaration is walked is a pool member's or
             # the run's, and the two see different names.
@@ -1855,8 +1884,9 @@ class _Validator:
                 self._register_pool_reference(open_el, name)
                 # A pool reference draws no column of its own — it hands the row a whole member
                 # from a table built before the run — so there is nothing to take without
-                # replacement. `uniq="true"` sat on it doing nothing.
-                if any(
+                # replacement. `uniq="true"` sat on it doing nothing. INSIDE a pool it is the
+                # working spelling: the members take different records (see `_uniq_draw`).
+                if id(open_el) not in self.pool_member_nodes and any(
                     (_attrs(g.attr()).get("type") or "") == "pool"
                     for g in _child_elements(open_el)
                     if _element_name(g) == "gen"
@@ -1880,6 +1910,8 @@ class _Validator:
                         # if= alone, so parent="Bad.true" was TDC035 here and fine there.
                         if key == "flag" and tag == "mix" and value not in declared:
                             declared.append(value)
+            if id(open_el) in self.pool_member_nodes:
+                member_entries.update(range(entries_from, len(declared)))
         # Once, at the end: a row= link is free to span sequences, so its members are only all in
         # view now.
         self._row_link_source()
@@ -1895,6 +1927,21 @@ class _Validator:
             if attrs.get("type") != "pool":
                 continue
             pool_name = (attrs.get("value") or "").strip()
+            if pool_name in self.row_pools:
+                # Not "unknown pool": it is declared, and saying otherwise would send the reader
+                # looking for a typo. It is the row's own list, with no single member for a
+                # reference to take.
+                self._error(
+                    "TDC319",
+                    f'<gen type="pool"> draws from "{pool_name}", which is built per row',
+                    "A per-row pool belongs to its row whole. Read its fields as "
+                    f"${{{{{pool_name}.field}}}}, count its members with "
+                    f"${{{{{pool_name}._length}}}}, or print them one per line with "
+                    f'<line each="{pool_name}">.',
+                    _line(gen),
+                    _column(gen),
+                )
+                continue
             if pool_name not in self.pool_fields:
                 declared = ", ".join(sorted(self.pool_fields))
                 self._error(
@@ -1967,8 +2014,14 @@ class _Validator:
                 _column(gen),
             )
         # The columns a filter can also mean: the run's, or — written inside a pool — that pool's
-        # own fields, the only names its members read.
-        visible = self.env_names if enclosing is None else set(self.pool_fields.get(enclosing, []))
+        # own fields, the only names its members read, and inside a per-row pool the row's
+        # columns declared above it as well.
+        visible = (
+            self.env_names
+            if enclosing is None
+            else set(self.pool_fields.get(enclosing, []))
+            | set(self.row_pool_columns.get(enclosing, []))
+        )
         seen: set[str] = set()
         for match in re.finditer(r"[A-Za-z_][A-Za-z0-9_]*", expression):
             word = match.group(0)
@@ -2042,7 +2095,11 @@ class _Validator:
             # Inside a pool the names are the pool's own; at the top level they are the run's,
             # which a pool's fields are not. Read among every name, a field of a pool beside the
             # reference was a column wherever the filter stood.
-            if enclosing is not None:
+            if enclosing is not None and other in self.row_pool_columns.get(enclosing, []):
+                # A per-row pool's member reads a column of its row like any filter at the top.
+                is_column = True
+                column_values = self.finite_values.get(other)
+            elif enclosing is not None:
                 is_column = other in self.pool_fields.get(enclosing, [])
                 column_values = self.pool_field_values.get(enclosing, {}).get(other)
             else:
@@ -2248,11 +2305,12 @@ class _Validator:
                 _column(member),
             )
 
-    def _check_pool(self, node) -> None:
+    def _check_pool(self, node, row_columns: list[str] | None = None) -> None:
         """A ``<pool>``'s own attributes and the tags it may hold.
 
         What is inside a legal child is NOT checked here — the caller walks the body with the same
-        checks it uses on ``<env>``, which is the whole point of the construct.
+        checks it uses on ``<env>``, which is the whole point of the construct. ``row_columns`` is,
+        for a per-row pool, the row's columns declared above it — what its ``count=`` may name.
         """
         attrs = _attrs(node.attr())
         line, column = _line(node), _column(node)
@@ -2267,7 +2325,9 @@ class _Validator:
                 column,
             )
         raw = attrs.get("count")
-        if raw is None or not raw.strip():
+        if declares_lifetime(attrs):
+            self._check_row_pool_lifetime(node, attrs, row_columns or [])
+        elif raw is None or not raw.strip():
             shown = f' name="{name}"' if name else ""
             self._error(
                 "TDC222",
@@ -2338,6 +2398,130 @@ class _Validator:
                 _column(inner),
             )
 
+    def _check_row_pool_lifetime(self, pool, attrs: dict[str, str], row_columns: list[str]) -> None:
+        """``per=`` and ``count=`` of a pool that lives per row.
+
+        A run-wide pool's count is "how big is the table"; a per-row pool's is "how many members
+        does THIS row get", so it reads differently: zero is allowed, a range draws per row, and a
+        column declared above can say it row by row. Anything else is TDC318 — a count that cannot
+        be read is a pool that cannot be built.
+        """
+        per = (attrs.get("per") or "").strip()
+        if per != "row":
+            line, column = _at(pool, "per")
+            self._error(
+                "TDC317",
+                f'per="{per}" is not how long a pool can live',
+                'Without per= a pool is built once for the whole run; per="row" builds it again '
+                "for every row, with that row's own number of members.",
+                line,
+                column,
+            )
+            return
+        raw = attrs.get("count") or ""
+        count = parse_row_pool_count(raw)
+        if count is not None and (count.kind != "column" or count.column in row_columns):
+            return
+        line, column = _at(pool, "count")
+        self._error(
+            "TDC318",
+            f'count="{raw}" names no column declared above the pool'
+            if count is not None and count.kind == "column"
+            else f'count="{raw}" is not a number of members for one row',
+            'A per-row pool takes count="3", count="1..4" (the smaller bound first) or the name of '
+            "a column declared above it, whose whole number sizes each row — from 0 to "
+            f"{ROW_POOL_MAX_MEMBERS:,}.",
+            line,
+            column,
+        )
+
+    def _collect_row_pools(self, env) -> dict[str, _RowPoolInfo]:
+        """The per-row pools of an ``<env>``, by name, collected before the walk so every check
+        sees them."""
+        found: dict[str, _RowPoolInfo] = {}
+        for child in _elements(env):
+            open_el = child.openCloseElement()
+            if open_el is None or open_el.name.text != "pool" or not _is_row_pool(open_el):
+                continue
+            name = (_attrs(open_el.attr()).get("name") or "").strip()
+            if not name:
+                continue
+            list_fields = set()
+            for member in _pool_member_nodes(open_el):
+                field = (_attrs(member.attr()).get("name") or "").strip()
+                if field and _repeats(member):
+                    list_fields.add(field)
+            fields = tuple(self.pool_fields.get(name, []))
+            found[name] = _RowPoolInfo(fields, frozenset(list_fields))
+        return found
+
+    def _enter_row_pool(self, pool, row_columns: list[str]) -> None:
+        """A per-row pool, reached by the walk: built inside a row rather than before the run.
+
+        Its members may read the row's columns declared above it — so a name that is both a
+        field and such a column is refused (TDC320) — and every ``if=`` inside it is checked
+        against those columns and the pool's own fields.
+        """
+        pool_name = (_attrs(pool.attr()).get("name") or "").strip()
+        for member in _pool_member_nodes(pool):
+            field = (_attrs(member.attr()).get("name") or "").strip()
+            if not field or field not in row_columns:
+                continue
+            line, column = _at(member, "name")
+            # Inside the pool both are readable, so `Id` would be the member's field in one
+            # expression and the row's column in the reader's head. Refused rather than resolved
+            # by a precedence rule nobody reads.
+            self._error(
+                "TDC320",
+                f'"{field}" in per-row pool "{pool_name}" is also a column of the row',
+                "Inside the pool a name that is not one of its fields reads the row's column, so "
+                f'"{field}" would mean two things. Rename the field.',
+                line,
+                column,
+            )
+        self._check_pool(pool, row_columns)
+        self.row_pool_columns[pool_name] = row_columns
+        scope = frozenset(row_columns) | frozenset(self.pool_fields.get(pool_name, []))
+        for member in _pool_member_nodes(pool):
+            self.pool_member_scope[id(member)] = scope
+
+    def _leave_row_pool(self, pool, declared: list[str]) -> None:
+        """The row reads a per-row pool back by its fields, ``Lines.qty``, and its size,
+        ``Lines._length`` — from every column and line declared below it."""
+        pool_name = (_attrs(pool.attr()).get("name") or "").strip()
+        info = self.row_pools.get(pool_name)
+        if info is None:
+            return
+        names = [f"{pool_name}.{f}" for f in info.fields] + [f"{pool_name}._length"]
+        declared.extend(names)
+        self.declared_names.update(names)
+
+    def _check_row_pool_list_refs(self, text: str, walked: tuple[str, ...], data) -> None:
+        """TDC321: a list field of a per-row pool read outside an ``each`` over that pool.
+
+        ``Lines.qty`` outside ``each`` is the list of every member's qty. When ``tags`` is itself
+        a list on each member, ``Lines.tags`` would be a list of lists, and a line has no way to
+        print one. Inside ``each="Lines"`` it is one member's list, which prints like any other.
+        """
+        if not self.row_pools:
+            return
+        for match in _INTERPOLATED.finditer(text):
+            ref = match.group(1).split("|")[0].strip()
+            pool, dot, field = ref.partition(".")
+            if not dot:
+                continue
+            info = self.row_pools.get(pool)
+            if info is None or field not in info.list_fields or pool in walked:
+                continue
+            self._error(
+                "TDC321",
+                f'${{{{{ref}}}}} is a list on every member of "{pool}", so outside an each over '
+                "the pool it is a list of lists",
+                f'Print it inside <line each="{pool}">, where it is one member\'s list.',
+                data.start.line,
+                data.start.column,
+            )
+
     def _declarations(self, env) -> list:
         """Every sequence-like declaration in ``<env>``, in the order they appear.
 
@@ -2350,6 +2534,8 @@ class _Validator:
         self._collect_pool_fields(env)
         self._collect_pool_field_values(env)
         self._collect_pool_references(env)
+        self.row_pools = self._collect_row_pools(env)
+        self.list_columns = _collect_list_columns(env, self.row_pools)
         pools_above: list[str] = []
         for child in _elements(env):
             open_el = child.openCloseElement()
@@ -2364,7 +2550,11 @@ class _Validator:
                 self._check_closed_tag_attrs(
                     "pool", open_el.attr(), _line(open_el), _column(open_el)
                 )
-                self._check_pool(open_el)
+                # A per-row pool stands among the sequences and reads the row's columns above it,
+                # so its count is checked where the walk reaches it (`_enter_row_pool`).
+                row_pool = _is_row_pool(open_el)
+                if not row_pool:
+                    self._check_pool(open_el)
                 # Only the pools ALREADY seen: a member may draw from one of those and from
                 # nothing else, which is what makes a cycle unwritable.
                 self._check_pool_member_refs(open_el, pools_above)
@@ -2383,7 +2573,11 @@ class _Validator:
                     )
                 elif declared_pool:
                     pools_above.append(declared_pool)
-                self._check_pool_is_read(open_el)
+                if row_pool:
+                    # Never "never drawn from": the row reads it by its fields and its each.
+                    out.append(_RowPoolMark(open_el, True))
+                else:
+                    self._check_pool_is_read(open_el)
                 # A pool's members are ITS columns, not the run's: they must see each other while
                 # the pool is walked and be gone afterwards, or a pool holding an `id` collides
                 # with the run's own `id` over a clash that does not exist.
@@ -2395,7 +2589,7 @@ class _Validator:
                 scope = frozenset(self.pool_fields.get(pool_name, []))
                 try:
                     size = int((_attrs(open_el.attr()).get("count") or "").strip())
-                    if size > 0:
+                    if size > 0 and not row_pool:
                         self.pool_sizes[pool_name] = size
                 except ValueError:
                     pass  # A malformed count is TDC223's business.
@@ -2421,6 +2615,8 @@ class _Validator:
                                 self.pool_member_pool[id(wrapped)] = pool_name
                                 out.append(wrapped)
                         self._check_group_size(member, member.name.text, wrapped_count)
+                if row_pool:
+                    out.append(_RowPoolMark(open_el, False))
             elif tag in ("uniq", "distinct"):
                 self._check_closed_tag_attrs(tag, open_el.attr(), _line(open_el), _column(open_el))
                 # ENV_GROUP_CHILDREN was declared when the unknown-child holes were closed and
@@ -3271,6 +3467,19 @@ class _Validator:
         if len(drawn) != 1:
             return
         gen = drawn[0]
+        # Inside a pool a reference takes a member for each MEMBER of this pool, and uniq= makes
+        # those different from one another: an order whose lines never repeat a product. The draw
+        # is without replacement over the referenced pool's members, so there is something to
+        # draw. A filter would narrow that per member, and is not combined with it.
+        if gen.get("type") == "pool" and id(open_el) in self.pool_member_nodes:
+            if (gen.get("filter") or "").strip():
+                self._uniq_unsupported(
+                    open_el,
+                    label,
+                    "it draws without replacement from the whole pool, and filter= would narrow "
+                    "each draw to different members",
+                )
+            return
         spec = SimpleNamespace(type=gen.get("type", ""), attrs=gen)
         reason = uniq_simple.unsupported(spec)
         if reason is None and spec.type == "template":
@@ -5614,6 +5823,10 @@ class _Validator:
         for name in sorted(_identifiers_of(parsed)):
             if checks.is_row_builtin(name) or name in self.declared_order or name in own_prev:
                 continue
+            # A per-row pool is read by its fields only — `Lines.total` — so the pool's own name
+            # is declared through them rather than on its own.
+            if any(d.startswith(f"{name}.") for d in self.declared_order):
+                continue
             line, column = _at(gen, attribute)
             # The sentence follows what this attribute IS. `expr=` is the formula itself, and
             # calling it "a parameter" described something else entirely — the note is the half
@@ -6568,6 +6781,7 @@ class _Validator:
                     self._check_interpolation(text, data.start.line, data.start.column)
                 finally:
                     self.line_names = frozenset()
+                self._check_row_pool_list_refs(text, walked, data)
                 condition = _attrs(data.attr()).get("if")
                 if condition is not None:
                     where = _at_attrs(data.attr(), "if", _line(line_el), _column(line_el))
@@ -7331,7 +7545,7 @@ class _Validator:
         same rule, because ``check`` can point at the character.
         """
         subject = node.args[0] if node.args else None
-        if subject is not None and _provably_not_a_list(subject):
+        if subject is not None and _provably_not_a_list(subject, self.list_columns):
             self._error(
                 "TDC260",
                 "at() needs a list, and this argument is a single value",
@@ -7587,6 +7801,77 @@ def _pool_member_nodes(pool) -> list:
                 if wrapped is not None:
                     out.append(wrapped)
     return out
+
+
+@dataclasses.dataclass(frozen=True)
+class _RowPoolInfo:
+    """The row's view of one per-row pool, for the checks that run after it is declared."""
+
+    #: Every field, dotted ones included: ``qty``, ``product.sku``.
+    fields: tuple[str, ...]
+    #: Fields that are lists on every member (``repeat=``) — a list of lists outside ``each``.
+    list_fields: frozenset[str]
+
+
+@dataclasses.dataclass(frozen=True)
+class _RowPoolMark:
+    """Where a per-row pool stands among the declarations: before its members, and after them.
+
+    A per-row pool is built inside a row, so what it may read depends on what the row has
+    declared by then — known only while the walk is passing it, not in the pre-pass that lists
+    the declarations.
+    """
+
+    node: object
+    start: bool
+
+
+def _is_row_pool(node) -> bool:
+    """A ``<pool>`` element that declares how long it lives — ``per=`` at all."""
+    return declares_lifetime(_attrs(node.attr()))
+
+
+def _repeats(member) -> bool:
+    """A member whose generator makes a list — ``repeat=`` on any of its ``<gen>``s."""
+    for child in _elements(member):
+        gen = child.selfClosingElement() or child.openCloseElement()
+        if (
+            gen is not None
+            and gen.name.text == "gen"
+            and (_attrs(gen.attr()).get("repeat") or "").strip()
+        ):
+            return True
+    return False
+
+
+def _collect_list_columns(env, row_pools: dict[str, _RowPoolInfo]) -> frozenset[str]:
+    """Every name that is a list: a ``<sequence>`` whose generator repeats, and every field of
+    every per-row pool. An expression's list functions read these as elements, so
+    ``at(Prices, 0)`` is a question with an answer rather than TDC260."""
+    lists = {f"{pool}.{f}" for pool, info in row_pools.items() for f in info.fields}
+
+    def visit(node) -> None:
+        name = (_attrs(node.attr()).get("name") or "").strip()
+        if name and node.name.text == "sequence" and _repeats(node):
+            lists.add(name)
+
+    for child in _elements(env):
+        open_el = child.openCloseElement()
+        if open_el is None:
+            continue
+        tag = open_el.name.text
+        if tag == "sequence":
+            visit(open_el)
+        if tag not in ("uniq", "distinct"):
+            continue
+        for inner in _elements(open_el):
+            wrapped = inner.openCloseElement()
+            if wrapped is not None:
+                visit(wrapped)
+    return frozenset(lists)
+
+
+_INTERPOLATED = re.compile(r"\$\{\{([^}]*)\}\}")
 
 
 def _member_pool_ref(node) -> str | None:

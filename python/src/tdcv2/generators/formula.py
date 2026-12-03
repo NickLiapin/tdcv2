@@ -133,6 +133,7 @@ def value_at_row(
     has_column: Callable[[str], bool],
     iteration: int,
     prev: Callable[[str], str | None] | None = None,
+    lists: Callable[[str], list[str] | None] | None = None,
 ) -> str | None:
     """One row's answer, or ``None`` when a column it read was empty.
 
@@ -140,10 +141,13 @@ def value_at_row(
     ``mode="sequential"``. Absent, ``prev()`` in the expression is refused rather than
     answered from the current row — a silent off-by-one-row is exactly the plausible
     wrong file this engine exists not to produce.
+
+    ``lists`` hands the list functions a list column's elements — ``sum(Lines.total)`` adds
+    the row's lines rather than reading their joined text as one number.
     """
     read = ColumnsRead()
     has, value = row_scope(value_at, has_column, iteration, read)
-    answer = as_value(source, has, value, prev)
+    answer = as_value(source, has, value, prev, lists)
     if read.empty:
         return None
     return render(answer, decimals, read)

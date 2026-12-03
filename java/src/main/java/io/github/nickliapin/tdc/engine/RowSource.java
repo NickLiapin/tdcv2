@@ -35,6 +35,15 @@ public interface RowSource {
     return sequenceNames().contains(column);
   }
 
+  /**
+   * The elements of a list column on one record — a per-row pool's field, a {@code repeat=}
+   * sequence — or {@code null} when the column is not one. A columnar writer reads these rather
+   * than splitting the printed text, which a member value holding the separator would break.
+   */
+  default List<String> items(String column, int row) {
+    return null;
+  }
+
   /** The whole run as text — what the config's {@code <data>} block produces. */
   String text();
 

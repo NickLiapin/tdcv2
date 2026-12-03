@@ -53,6 +53,34 @@ pub trait Scope {
     fn in_condition(&self) -> bool {
         false
     }
+
+    /// A column's elements, when it is a list — a `repeat=` column, a per-row pool's field.
+    ///
+    /// The list functions read these instead of the joined text, and nothing else does: the
+    /// joined text would be one string to `sum` and one element to `count`, and a member value
+    /// holding the separator would split in two. `None` for anything that is not a list, and by
+    /// default, so a scope that knows no lists reads every name as text, as it always did.
+    fn list(&self, _name: &str) -> Option<Vec<String>> {
+        None
+    }
+}
+
+/// The functions that take a list. Handed a list column by name, they get its elements.
+const LIST_TAKING: [&str; 9] = [
+    "sum", "mean", "median", "stddev", "count", "at", "join", "min", "max",
+];
+
+/// The elements behind `node` when it names a list column; `None` for anything else.
+///
+/// Asked before the name is read as a value, so a list function never marks its row as
+/// reading an empty cell: an order with no lines sums to 0, it does not lose its total.
+fn named_list(node: &Expr, scope: &dyn Scope) -> Option<V> {
+    let name = match node {
+        Expr::Name(name) | Expr::Member(name) => name,
+        _ => return None,
+    };
+    let items = scope.list(name)?;
+    Some(V::Lst(items.into_iter().map(V::Str).collect()))
 }
 
 /// A scope seen through a condition.
@@ -74,6 +102,10 @@ impl Scope for ConditionScope<'_> {
 
     fn in_condition(&self) -> bool {
         true
+    }
+
+    fn list(&self, name: &str) -> Option<Vec<String>> {
+        self.0.list(name)
     }
 }
 
@@ -153,9 +185,13 @@ fn eval(node: &Expr, scope: &dyn Scope) -> EngineResult<V> {
             if name == "prev" {
                 return eval_prev(args, scope);
             }
+            let lists = LIST_TAKING.contains(&name.as_str());
             let mut values = Vec::with_capacity(args.len());
             for arg in args {
-                values.push(eval(arg, scope)?);
+                match lists.then(|| named_list(arg, scope)).flatten() {
+                    Some(items) => values.push(items),
+                    None => values.push(eval(arg, scope)?),
+                }
             }
             call_function(name, &values)?
         }
@@ -261,8 +297,11 @@ fn call_function(name: &str, args: &[V]) -> EngineResult<V> {
                 [V::Lst(items)] => items,
                 other => other,
             };
+            // Nothing to compare has no extreme: NaN, as the reference answers. A per-row pool
+            // makes this an ordinary row — an order with no lines — so it is not an error, and a
+            // formula still refuses to print it.
             if spread.is_empty() {
-                return invalid("if expression: a function needs at least one argument");
+                return Ok(V::Num(f64::NAN));
             }
             let wants_max = name == "max";
             // Exact while EVERY argument is whole. One float among them and the whole

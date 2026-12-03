@@ -18,6 +18,8 @@
 //! overlay of an overlay would be a new type at every depth, and a group can be nested as deep as
 //! the config likes.
 
+use std::rc::Rc;
+
 use super::EngineResult;
 use crate::expr::evaluate;
 use crate::format::interpolate::{self, Lookup};
@@ -25,8 +27,32 @@ use crate::generators::repeat;
 use crate::model::Line;
 use crate::sequence::pool::PoolTable;
 
-/// The pool of a name, if the config declares one.
-pub(super) type PoolOf<'p> = &'p dyn Fn(&str) -> Option<&'p PoolTable>;
+/// The table a name walks on one row: a run-wide pool, or THIS row's table of a per-row pool.
+pub(super) enum Walked<'p> {
+    Run(&'p PoolTable),
+    /// A per-row pool's table, and the key the row's first member's `_item_id` counts on from
+    /// — a block per row, so the keys stay unique over the run.
+    Row(Rc<PoolTable>, usize),
+}
+
+impl Walked<'_> {
+    fn table(&self) -> &PoolTable {
+        match self {
+            Walked::Run(table) => table,
+            Walked::Row(table, _) => table,
+        }
+    }
+
+    fn key_base(&self) -> usize {
+        match self {
+            Walked::Run(_) => 0,
+            Walked::Row(_, base) => *base,
+        }
+    }
+}
+
+/// The pool a name walks on a row, if the config declares one by that name.
+pub(super) type PoolOf<'p> = &'p dyn Fn(&str, usize) -> Option<Walked<'p>>;
 
 /// The output lines of one `each` line on one row, each with its newline attached.
 pub(super) fn render(
@@ -147,12 +173,16 @@ fn overlays(
 ) -> EngineResult<Vec<Vec<(String, String)>>> {
     let mut candidates: Vec<Vec<(String, String)>> = Vec::new();
     // A sequence of the same name wins over a pool, as it does everywhere a name is read.
-    match pools(name).filter(|_| !base.has(name)) {
-        Some(table) => {
+    match pools(name, row).filter(|_| !base.has(name)) {
+        Some(walked) => {
+            let table = walked.table();
             for m in 0..table.count {
                 let mut overlay = vec![
                     ("_item".to_string(), (m + 1).to_string()),
-                    ("_item_id".to_string(), (m + 1).to_string()),
+                    (
+                        "_item_id".to_string(),
+                        (walked.key_base() + m + 1).to_string(),
+                    ),
                 ];
                 for field in &table.fields {
                     let value = table
@@ -242,6 +272,15 @@ impl Lookup for Overlay<'_> {
             None => self.base.value(name),
         }
     }
+
+    /// A name the element lays over is one value of it, not a list; anything else is the
+    /// scope around's.
+    fn list(&self, name: &str) -> Option<Vec<String>> {
+        if self.values.iter().any(|(n, _)| n == name) {
+            return None;
+        }
+        self.base.list(name)
+    }
 }
 
 /// The same view serves the expression layer, so `${{X}}` and `if="X"` can never disagree
@@ -253,5 +292,9 @@ impl evaluate::Scope for Overlay<'_> {
 
     fn value(&self, name: &str) -> String {
         Lookup::value(self, name)
+    }
+
+    fn list(&self, name: &str) -> Option<Vec<String>> {
+        Lookup::list(self, name)
     }
 }

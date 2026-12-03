@@ -85,6 +85,11 @@ public final class MemoryEngine {
       return columns.containsKey(column);
     }
 
+    @Override
+    public List<String> items(String column, int row) {
+      return itemsAt(columns, column, row);
+    }
+
     /** Only the declared sequences, in declaration order — not the built-in {@code _count} row. */
     @Override
     public List<String> sequenceNames() {
@@ -342,7 +347,8 @@ public final class MemoryEngine {
                 String[] column = columns.get(name);
                 return column != null && here < column.length ? column[here] : null;
               },
-              previousAt);
+              previousAt,
+              name -> itemsAt(columns, name, here));
     }
     columns.put(spec.name(), values);
   }
@@ -370,6 +376,122 @@ public final class MemoryEngine {
     columns.put(spec.name(), column);
   }
 
+  /**
+   * The columns of one run, and what some of them know beyond their text.
+   *
+   * <p>A map of cells to everything that reads a cell, which is nearly everything. Two things ride
+   * along because they are read in the same places the cells are: a list column's ELEMENTS — a
+   * per-row pool's field keeps a member value holding a comma as one element, where splitting the
+   * joined text would make two — and the per-row pools themselves, which an {@code each} walks.
+   */
+  static final class RunColumns extends LinkedHashMap<String, String[]> {
+    private static final long serialVersionUID = 1L;
+
+    /** Row {@code i}'s list, element by element, for a column that is a list. */
+    final transient Map<String, java.util.function.IntFunction<List<String>>> items =
+        new LinkedHashMap<>();
+
+    /** Every per-row pool by name: the table each row built. */
+    final transient Map<String, RowPools.Walk> rowPools = new LinkedHashMap<>();
+  }
+
+  /**
+   * {@code name}'s elements on {@code row} when it is a list column — a {@code repeat=} sequence,
+   * a per-row pool's field — and {@code null} for anything else. The list functions of an
+   * expression read these; everything else reads the text.
+   */
+  static List<String> itemsAt(Map<String, String[]> columns, String name, int row) {
+    if (!(columns instanceof RunColumns run)) {
+      return null;
+    }
+    java.util.function.IntFunction<List<String>> items = run.items.get(name);
+    return items == null ? null : items.apply(row);
+  }
+
+  /**
+   * The pools an {@code each} may walk on {@code row}: this row's table of a per-row pool, with
+   * its keys a block of the pool's most members per row, or a run-wide pool's one table.
+   */
+  private static Each.Pools poolsAt(
+      Map<String, String[]> columns, Map<String, Pool.Table> tables, int row) {
+    Map<String, RowPools.Walk> own =
+        columns instanceof RunColumns run ? run.rowPools : Map.of();
+    return new Each.Pools() {
+      @Override
+      public Pool.Table table(String name) {
+        RowPools.Walk walk = own.get(name);
+        return walk != null ? walk.tableAt().apply(row) : tables.get(name);
+      }
+
+      @Override
+      public long keyBase(String name) {
+        RowPools.Walk walk = own.get(name);
+        return walk == null ? 0 : (long) row * walk.maxMembers();
+      }
+    };
+  }
+
+  /**
+   * {@code <pool per="row">} on the in-memory engine: every row's table built in row order, and the
+   * columns the row reads it by — {@code Lines.<field>} joined with a comma and holding its exact
+   * elements beside the text, and {@code Lines._length}.
+   */
+  private static void registerRowPool(
+      Config.RowPoolSpec pool,
+      RunColumns columns,
+      Map<String, Long[]> instants,
+      int count,
+      Config config,
+      DataPacks packs,
+      long nowMillis,
+      Path baseDir,
+      Map<String, Pool.Table> tables) {
+    List<String> above = new ArrayList<>();
+    for (String name : columns.keySet()) {
+      if (!name.startsWith("_")) {
+        above.add(name);
+      }
+    }
+    RowPools.Access access =
+        new RowPools.Access(
+            pool,
+            config.sequences(),
+            above,
+            (name, row) -> {
+              String[] column = columns.get(name);
+              return column == null || row >= column.length ? null : column[row];
+            },
+            (name, row) -> {
+              Long[] kept = instants.get(name);
+              return kept == null || row >= kept.length ? null : kept[row];
+            },
+            instants::containsKey,
+            config,
+            packs,
+            nowMillis,
+            baseDir,
+            tables);
+    Pool.Table[] built = new Pool.Table[count];
+    for (int row = 0; row < count; row++) {
+      built[row] = access.tableAt(row);
+    }
+    columns.rowPools.put(pool.name(), new RowPools.Walk(row -> built[row], access.maxMembers()));
+    for (String field : access.fields()) {
+      String path = pool.name() + "." + field;
+      String[] joined = new String[count];
+      for (int row = 0; row < count; row++) {
+        joined[row] = String.join(",", built[row].columns().getOrDefault(field, List.of()));
+      }
+      columns.put(path, joined);
+      columns.items.put(path, row -> built[row].columns().getOrDefault(field, List.of()));
+    }
+    String[] lengths = new String[count];
+    for (int row = 0; row < count; row++) {
+      lengths[row] = String.valueOf(built[row].count());
+    }
+    columns.put(pool.name() + "._length", lengths);
+  }
+
   static Map<String, Pool.Table> buildPoolTables(
       Config config, DataPacks packs, long nowMillis, Path baseDir) {
     Map<String, Pool.Table> tables = new LinkedHashMap<>();
@@ -377,46 +499,88 @@ public final class MemoryEngine {
       if (spec.name().isEmpty() || spec.count() < 1) {
         continue; // the validator already said so
       }
-      Config inner =
-          new Config(
-              spec.count(),
-              Pool.poolSeed(config.seed(), spec.name()),
-              config.locale(),
-              config.inject(),
-              config.regexMaxLength(),
-              spec.sequences(),
-              config.block(),
-              config.fixtures(),
-              config.mode(),
-              config.engine(),
-              spec.uniqGroups(),
-              spec.distinctGroups());
       // The pools already built — so a MEMBER can reference one, exactly as a row does.
       // Declaration order is the whole cycle check: a pool sees only the pools above it.
-      Map<String, String[]> built =
-          buildColumns(inner, spec.count(), packs, nowMillis, baseDir, tables);
-
-      List<String> fields = new ArrayList<>();
-      Map<String, List<String>> columns = new LinkedHashMap<>();
-      for (Config.SequenceSpec member : spec.sequences()) {
-        // A member that references another pool publishes ONLY `name.field` — a record has no
-        // value of its own — which is why the dotted keys are matched here too.
-        for (Map.Entry<String, String[]> entry : built.entrySet()) {
-          if (!entry.getKey().equals(member.name())
-              && !entry.getKey().startsWith(member.name() + ".")) {
-            continue;
-          }
-          fields.add(entry.getKey());
-          List<String> values = new ArrayList<>(entry.getValue().length);
-          for (String v : entry.getValue()) {
-            values.add(v == null ? "" : v);
-          }
-          columns.put(entry.getKey(), values);
-        }
-      }
-      tables.put(spec.name(), new Pool.Table(spec.name(), spec.count(), fields, columns));
+      tables.put(
+          spec.name(),
+          buildPoolTable(
+              spec,
+              spec.count(),
+              Pool.poolSeed(config.seed(), spec.name()),
+              config,
+              packs,
+              nowMillis,
+              baseDir,
+              tables,
+              null));
     }
     return tables;
+  }
+
+  /**
+   * The columns of the ROW a per-row pool is built inside: one value each, the row's own, and the
+   * instant behind a date for the columns that keep one.
+   *
+   * <p>A member reads a name that is not one of its fields from here — the visit after the
+   * patient's own admission. The validator has made sure none of them is also a field (TDC320).
+   */
+  record Outer(Map<String, String> values, Map<String, Long> instants) {}
+
+  /**
+   * One pool's table: {@code count} members built from {@code seed}.
+   *
+   * <p>Shared by the run-wide pools above and by a per-row pool, which calls it once per row with
+   * that row's size, a seed keyed by the row and the row's own columns as {@code outer} — so the
+   * two kinds of pool cannot drift apart in what a member may hold.
+   */
+  static Pool.Table buildPoolTable(
+      Config.PoolSpec spec,
+      int count,
+      String seed,
+      Config config,
+      DataPacks packs,
+      long nowMillis,
+      Path baseDir,
+      Map<String, Pool.Table> pools,
+      Outer outer) {
+    if (count < 1) {
+      return new Pool.Table(spec.name(), 0, List.of(), Map.of());
+    }
+    Config inner =
+        new Config(
+            count,
+            seed,
+            config.locale(),
+            config.inject(),
+            config.regexMaxLength(),
+            spec.sequences(),
+            config.block(),
+            config.fixtures(),
+            config.mode(),
+            config.engine(),
+            spec.uniqGroups(),
+            spec.distinctGroups());
+    Map<String, String[]> built = buildColumns(inner, count, packs, nowMillis, baseDir, pools, outer);
+
+    List<String> fields = new ArrayList<>();
+    Map<String, List<String>> columns = new LinkedHashMap<>();
+    for (Config.SequenceSpec member : spec.sequences()) {
+      // A member that references another pool publishes ONLY `name.field` — a record has no
+      // value of its own — which is why the dotted keys are matched here too.
+      for (Map.Entry<String, String[]> entry : built.entrySet()) {
+        if (!entry.getKey().equals(member.name())
+            && !entry.getKey().startsWith(member.name() + ".")) {
+          continue;
+        }
+        fields.add(entry.getKey());
+        List<String> values = new ArrayList<>(entry.getValue().length);
+        for (String v : entry.getValue()) {
+          values.add(v == null ? "" : v);
+        }
+        columns.put(entry.getKey(), values);
+      }
+    }
+    return new Pool.Table(spec.name(), count, fields, columns);
   }
 
   /**
@@ -720,8 +884,12 @@ public final class MemoryEngine {
       }
     }
 
-    // A group settled this reference's picks; take them and draw nothing.
-    int[] settled = groupPicks == null ? null : groupPicks.get(spec.name());
+    // A group settled this reference's picks; take them and draw nothing. `uniq="true"` — legal
+    // only inside a pool — draws without replacement instead: no two members share a record.
+    int[] settled =
+        spec.uniq()
+            ? Pool.distinctMembers(seed, spec.name(), poolName, table.count(), mask)
+            : groupPicks == null ? null : groupPicks.get(spec.name());
     int[] members = settled != null ? settled : new int[count];
     for (int row = 0; settled == null && row < count; row++) {
       if (!mask[row]) {
@@ -794,14 +962,26 @@ public final class MemoryEngine {
    * lines print as well, or the outer run's, which is how a POOL body is materialised so that one
    * of its members can draw from a pool declared above it.
    */
-  private static Map<String, String[]> buildColumns(
+  private static RunColumns buildColumns(
       Config config,
       int count,
       DataPacks packs,
       long nowMillis,
       Path baseDir,
       Map<String, Pool.Table> prebuilt) {
-    Map<String, String[]> columns = new LinkedHashMap<>();
+    return buildColumns(config, count, packs, nowMillis, baseDir, prebuilt, null);
+  }
+
+  /** The same, for a per-row pool's members: {@code outer} is the row they are built inside. */
+  private static RunColumns buildColumns(
+      Config config,
+      int count,
+      DataPacks packs,
+      long nowMillis,
+      Path baseDir,
+      Map<String, Pool.Table> prebuilt,
+      Outer outer) {
+    RunColumns columns = new RunColumns();
     // The run's http columns. A `type="http"` generator asks the session for its column and waits
     // for the batches it needs, right where the column is built — so a column declared below
     // reads the real answer, and its `in=` column is read back from these finished ones.
@@ -815,20 +995,21 @@ public final class MemoryEngine {
               return column != null && row < column.length ? column[row] : null;
             });
     try {
-      return buildColumnsInto(columns, config, count, packs, nowMillis, baseDir, prebuilt);
+      return buildColumnsInto(columns, config, count, packs, nowMillis, baseDir, prebuilt, outer);
     } finally {
       session.close();
     }
   }
 
-  private static Map<String, String[]> buildColumnsInto(
-      Map<String, String[]> columns,
+  private static RunColumns buildColumnsInto(
+      RunColumns columns,
       Config config,
       int count,
       DataPacks packs,
       long nowMillis,
       Path baseDir,
-      Map<String, Pool.Table> prebuilt) {
+      Map<String, Pool.Table> prebuilt,
+      Outer outer) {
     // Before a single row exists: can the uniq groups cover `count` at all? The post-build check
     // asks the same question over the finished columns, which means reaching it costs the
     // allocation this refusal is meant to save.
@@ -870,6 +1051,40 @@ public final class MemoryEngine {
     columns.put("_last", last);
     columns.put("_total", total);
 
+    // A per-row pool's members are built inside a row: that row's columns stand beside the
+    // builtins as constant columns over the members, dates with the instant they were drawn at.
+    if (outer != null) {
+      for (Map.Entry<String, String> entry : outer.values().entrySet()) {
+        String[] spread = new String[count];
+        Arrays.fill(spread, entry.getValue());
+        columns.put(entry.getKey(), spread);
+      }
+      for (Map.Entry<String, Long> entry : outer.instants().entrySet()) {
+        Long[] spread = new Long[count];
+        Arrays.fill(spread, entry.getValue());
+        instants.put(entry.getKey(), spread);
+      }
+    }
+    // A `repeat=` column is a list to the list functions: its elements are its cell split on its
+    // own separator, read when asked — every reader is declared below it, so the cell exists by
+    // then, and a <uniq> that rearranges the column is read as it left it.
+    for (Config.SequenceSpec spec : config.sequences()) {
+      Repeat.Spec repeat =
+          spec.gen() == null || "pool".equals(spec.gen().type())
+              ? null
+              : Repeat.parse(spec.gen().attrs());
+      if (repeat != null) {
+        String name = spec.name();
+        columns.items.put(
+            name,
+            row -> {
+              String[] column = columns.get(name);
+              return Repeat.split(
+                  column == null || row >= column.length ? null : column[row], repeat.separator());
+            });
+      }
+    }
+
     Prng.Sfc32 prng = Prng.create(config.seed());
 
     // Pools first, and off a DERIVED seed. A pool must be invisible to every column it does not
@@ -899,6 +1114,13 @@ public final class MemoryEngine {
       // exact layout rather than plain row order.
       List<Integer> rows = PerRow.orderedRows(spec.parent(), mask, layouts);
       int applicable = rows.size();
+      // A pool built again for every row, standing among the sequences: it reads the columns
+      // above it and the ones below read it, by its fields.
+      if (spec.isRowPool()) {
+        registerRowPool(spec.rowPool(), columns, instants, count, config, packs, nowMillis, baseDir,
+            tables);
+        continue;
+      }
       // A reference to a <pool>: this row gets one member, and every field of that member is
       // published under `Ref.field`. Resolved HERE, in declaration order, so a later
       // `<switch on="Doc.city">` finds the field already registered.
@@ -3676,7 +3898,15 @@ public final class MemoryEngine {
    */
   record Siblings(
       java.util.function.Predicate<String> has,
-      java.util.function.BiFunction<String, Integer, String> at) {
+      java.util.function.BiFunction<String, Integer, String> at,
+      /** A list column's elements on a row, for the list functions; null where there are none. */
+      java.util.function.BiFunction<String, Integer, List<String>> items) {
+
+    Siblings(
+        java.util.function.Predicate<String> has,
+        java.util.function.BiFunction<String, Integer, String> at) {
+      this(has, at, (name, row) -> null);
+    }
 
     /**
      * The finished columns, as the seam.
@@ -3690,7 +3920,8 @@ public final class MemoryEngine {
           (name, row) -> {
             String[] column = columns.get(name);
             return column != null && row < column.length ? column[row] : null;
-          });
+          },
+          (name, row) -> itemsAt(columns, name, row));
     }
   }
 
@@ -4650,6 +4881,11 @@ public final class MemoryEngine {
             String[] column = columns.get(name);
             return column == null || column[row] == null ? "" : column[row];
           }
+
+          @Override
+          public List<String> list(String name) {
+            return itemsAt(columns, name, row);
+          }
         });
   }
 
@@ -4668,11 +4904,14 @@ public final class MemoryEngine {
       Map<String, Repeat.Spec> eachInfo,
       Map<String, Pool.Table> pools) {
     if (line.isGroup()) {
-      return Each.renderGroup(line, row, inject, eachInfo, pools::get, lookup(columns, row));
+      return Each.renderGroup(
+          line, row, inject, eachInfo, poolsAt(columns, pools, row), lookup(columns, row));
     }
     String listName = line.each() == null ? null : line.each().trim();
     if (listName != null && !listName.isEmpty()) {
-      return Each.render(line, listName, row, inject, eachInfo, pools::get, lookup(columns, row));
+      return Each.render(
+          line, listName, row, inject, eachInfo, poolsAt(columns, pools, row),
+          lookup(columns, row));
     }
     StringBuilder text = new StringBuilder();
     for (Config.DataPart part : line.parts()) {
@@ -4695,6 +4934,11 @@ public final class MemoryEngine {
       public String value(String name) {
         String[] column = columns.get(name);
         return column == null || column[row] == null ? "" : column[row];
+      }
+
+      @Override
+      public List<String> items(String name) {
+        return itemsAt(columns, name, row);
       }
     };
   }

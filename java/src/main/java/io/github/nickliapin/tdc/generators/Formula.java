@@ -77,7 +77,23 @@ public final class Formula {
       Predicate<String> hasColumn,
       Function<String, String> valueAt,
       Function<String, String> previousAt) {
-    RowScope scope = new RowScope(row, hasColumn, valueAt, previousAt);
+    return valueAtRow(source, decimals, row, hasColumn, valueAt, previousAt, null);
+  }
+
+  /**
+   * The same, with {@code listAt} handing the list functions a list column's elements — a
+   * {@code repeat=} column, a per-row pool's field — so {@code sum(Lines.total)} adds the members
+   * rather than one joined string. {@code null} answers for a name that is not a list.
+   */
+  public static String valueAtRow(
+      String source,
+      Integer decimals,
+      int row,
+      Predicate<String> hasColumn,
+      Function<String, String> valueAt,
+      Function<String, String> previousAt,
+      Function<String, java.util.List<String>> listAt) {
+    RowScope scope = new RowScope(row, hasColumn, valueAt, previousAt, listAt);
     Object answer = Evaluate.asValue(source, scope);
     return scope.empty ? null : render(answer, decimals, scope);
   }
@@ -140,6 +156,7 @@ public final class Formula {
     private final Predicate<String> hasColumn;
     private final Function<String, String> valueAt;
     private final Function<String, String> previousAt;
+    private final Function<String, java.util.List<String>> listAt;
     private boolean empty;
     private String textColumn;
     private String textValue;
@@ -158,8 +175,10 @@ public final class Formula {
         int row,
         Predicate<String> hasColumn,
         Function<String, String> valueAt,
-        Function<String, String> previousAt) {
+        Function<String, String> previousAt,
+        Function<String, java.util.List<String>> listAt) {
       this.previousAt = previousAt;
+      this.listAt = listAt;
       this.row = row;
       this.hasColumn = hasColumn;
       this.valueAt = valueAt;
@@ -168,6 +187,15 @@ public final class Formula {
     @Override
     public boolean has(String name) {
       return "_count".equals(name) || hasColumn.test(name);
+    }
+
+    /**
+     * A list column's elements. Read instead of {@link #value}, so a row with no members is an
+     * empty list to {@code sum} — zero — rather than an empty cell that blanks the answer.
+     */
+    @Override
+    public java.util.List<String> list(String name) {
+      return listAt == null ? null : listAt.apply(name);
     }
 
     @Override

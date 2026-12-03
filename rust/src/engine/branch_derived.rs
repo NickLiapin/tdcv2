@@ -18,7 +18,7 @@ use super::EngineResult;
 use crate::date::calendar::{add_step, apply_offset, parse_column_offset, parse_offset};
 use crate::date::{format, in_printable_years, to_epoch_millis};
 use crate::generators::{date_offset, formula};
-use crate::model::{Case, CasePart, Config, Gen, Source, Switch};
+use crate::model::{Case, CasePart, Config, Gen, SequenceSpec, Source, Switch};
 use crate::prng::Sfc32;
 
 /// A formula, or a date measured from another column: the two that read only their row.
@@ -60,6 +60,7 @@ pub fn values(
                 &|name| env.has_sibling(name),
                 &|name| env.sibling_at(name, row),
                 None,
+                Some(&|name| env.list_at(name, row)),
             )?
             .unwrap_or_default();
         }
@@ -171,15 +172,21 @@ pub fn offset_sources(config: &Config) -> BTreeSet<String> {
             visit_case(fallback, out);
         }
     }
-    let mut out = BTreeSet::new();
-    for spec in &config.sequences {
-        match &spec.source {
-            Source::Gen(gen) => visit(gen, &mut out),
-            Source::Branches(branches) => branches.iter().for_each(|b| visit(&b.gen, &mut out)),
-            Source::Mix(mix) => mix.cases.iter().for_each(|c| visit_case(c, &mut out)),
-            Source::Switch(sw) => visit_switch(sw, &mut out),
-            _ => {}
+    fn visit_specs(specs: &[SequenceSpec], out: &mut BTreeSet<String>) {
+        for spec in specs {
+            match &spec.source {
+                Source::Gen(gen) => visit(gen, out),
+                Source::Branches(branches) => branches.iter().for_each(|b| visit(&b.gen, out)),
+                Source::Mix(mix) => mix.cases.iter().for_each(|c| visit_case(c, out)),
+                Source::Switch(sw) => visit_switch(sw, out),
+                // A member of a per-row pool may measure from a column of its row — the visit
+                // after the patient's own admission — so that column has to keep its instants.
+                Source::RowPool(row_pool) => visit_specs(&row_pool.pool.sequences, out),
+                _ => {}
+            }
         }
     }
+    let mut out = BTreeSet::new();
+    visit_specs(&config.sequences, &mut out);
     out
 }

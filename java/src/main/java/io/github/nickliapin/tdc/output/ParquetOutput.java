@@ -66,7 +66,13 @@ public final class ParquetOutput {
       List<Columns.Declared> declared,
       List<Writer.Column> columns,
       List<ColumnType> types,
-      List<String> separators) {}
+      List<String> separators,
+      /**
+       * The one name a column's template consists of, when it is one — so a list column whose
+       * source knows its elements (a per-row pool's field) is written from them rather than by
+       * splitting the printed text, which a member value holding the separator would break.
+       */
+      List<String> soles) {}
 
   private static Plan plan(Config config) {
     List<Columns.Declared> declared = new ArrayList<>();
@@ -95,8 +101,10 @@ public final class ParquetOutput {
 
     List<ColumnType> types = new ArrayList<>(declared.size());
     List<String> separators = new ArrayList<>(declared.size());
+    List<String> soles = new ArrayList<>(declared.size());
     List<Writer.Column> columns = new ArrayList<>(declared.size());
     for (Columns.Declared column : declared) {
+      soles.add(Columns.soleReference(column.template(), config.inject()));
       ColumnType type = Columns.resolve(column, config);
       if (type == null) {
         type = DEFAULT_TYPE;
@@ -114,7 +122,7 @@ public final class ParquetOutput {
       }
       columns.add(new Writer.Column(column.name(), type));
     }
-    return new Plan(declared, columns, types, separators);
+    return new Plan(declared, columns, types, separators, soles);
   }
 
   private static Writer.Batches batches(
@@ -153,11 +161,15 @@ public final class ParquetOutput {
               if (type.isList()) {
                 // An empty cell is an EMPTY LIST, not a list holding one blank — splitting ""
                 // on a comma would otherwise conjure a phantom element.
+                String sole = plan.soles.get(i);
+                List<String> items = sole == null ? null : rows.items(sole, row);
                 batch
                     .get(i)
                     .add(
                         new Writer.Elements(
-                            text.isEmpty() ? List.of() : split(text, plan.separators.get(i))));
+                            items != null
+                                ? List.copyOf(items)
+                                : text.isEmpty() ? List.of() : split(text, plan.separators.get(i))));
               } else if (type.isMap()) {
                 batch
                     .get(i)

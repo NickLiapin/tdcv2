@@ -36,6 +36,8 @@ class Source:
     name: str
     config: Config
     blank: bool
+    #: A per-row pool's field: the column is a LIST of what ``name`` would be.
+    list: bool = False
 
 
 def resolve(column: Declared, config: Config) -> ColumnType | None:
@@ -54,6 +56,11 @@ def resolve(column: Declared, config: Config) -> ColumnType | None:
     if source is None:
         return None
     type_ = derive_output(source.name, source.config)
+    if source.list:
+        # One value per member of the row's own pool: a list of whatever one value is. A list
+        # has no NULL of its own — an empty cell is an empty list.
+        element = type_ if type_ is not None and not type_.is_repeated else None
+        return ColumnType(Kind.LIST, False, 0, 0, element or column_type.parse("string"))
     if not source.blank:
         return type_
     if type_ is None:
@@ -83,6 +90,10 @@ def _follow(name: str, config: Config) -> Source | None:
     head = _spec_named(head_name, config)
     if head is None:
         return None
+    # `Lines.qty` reads one value per member of the row's own pool: a list of whatever `qty` is.
+    if head.row_pool is not None:
+        inner = _follow(rest, replace(config, sequences=head.row_pool.sequences))
+        return None if inner is None else replace(inner, list=True)
     blank = _can_be_blank(head)
     if head.gen is not None and head.gen.type == "pool":
         target = head.gen.attrs.get("value", "").strip()

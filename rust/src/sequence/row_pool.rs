@@ -1,0 +1,218 @@
+//! `<pool per="row">` — a pool built again for every row, with that row's own number of members.
+//!
+//! An order and its lines, a patient and their visits, a customer and their addresses: a record
+//! that owns a list of records, each with several fields. A run-wide pool already builds such a
+//! record — a member reads another pool, computes a formula, walks a date — but builds ONE table
+//! for the whole run. This builds one per row, from the same body, by the same machinery, so
+//! nothing a member may hold has to be learnt twice.
+//!
+//! What lives here is what the validator and the engines both read: the three spellings of
+//! `count=`, the seed a row draws its table from, the size a row gets, and the names the row
+//! reads the pool back by. Building a table needs the in-memory builder and lives beside it
+//! (`engine::row_pool`).
+//!
+//! ── Why rows stay independent ────────────────────────────────────────────────
+//!
+//! Row r's table is drawn from `<seed>#pool:<Name>#<r+1>` and nothing else: no state carried
+//! from the row before. That is what keeps a row seekable — row 900,000,000 builds its lines
+//! without the rows before it — and so what lets the streaming engines produce the bytes the
+//! in-memory engine does.
+
+use std::collections::BTreeMap;
+
+use crate::model::{RowPoolCount, RowPoolSpec, SequenceSpec, Source};
+use crate::prng::seekable;
+use crate::sequence::pool::{self, PoolTable};
+
+/// The most members one row's pool may hold. Only that row's table is in memory at a time.
+pub const ROW_POOL_MAX_MEMBERS: usize = 10_000;
+
+/// True when a `<pool>` carries `per=` at all — the attribute that makes it live per row.
+///
+/// Any value counts here, the wrong ones included: a `per="day"` pool is refused by the
+/// validator (TDC317), and reading it as a run-wide pool meanwhile would build a table nobody
+/// asked for.
+pub fn declares_lifetime(attrs: &BTreeMap<String, String>) -> bool {
+    attrs.contains_key("per")
+}
+
+/// Read `count=` as one of the three spellings, or `None` when it is none of them — a
+/// fraction, a range that counts down, a size past [`ROW_POOL_MAX_MEMBERS`], or anything that is
+/// not a number and not a name. Whether a name is a column declared above is the validator's
+/// question, not this one's.
+pub fn parse_count(raw: Option<&str>) -> Option<RowPoolCount> {
+    let text = raw.unwrap_or("").trim();
+    if whole(text) {
+        let n = text.parse::<usize>().ok()?;
+        return (n <= ROW_POOL_MAX_MEMBERS).then_some(RowPoolCount::Fixed(n));
+    }
+    if let Some((lo, hi)) = text.split_once("..") {
+        if !whole(lo) || !whole(hi) {
+            return None;
+        }
+        let (lo, hi) = (lo.parse::<usize>().ok()?, hi.parse::<usize>().ok()?);
+        return (lo <= hi && hi <= ROW_POOL_MAX_MEMBERS).then_some(RowPoolCount::Range(lo, hi));
+    }
+    plain_name(text).then(|| RowPoolCount::Column(text.to_string()))
+}
+
+/// `[0-9]+` — digits and nothing else, so `+3`, `3.0` and ` 3` are not counts.
+fn whole(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// `[A-Za-z_][A-Za-z0-9_]*` — a column name, with no dot: a field of a record is not a size.
+fn plain_name(text: &str) -> bool {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphabetic() || c == '_' => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// The seed row `row` (counted from 0) draws its table from. Part of the cross-language contract.
+pub fn row_seed(seed: &str, name: &str, row: usize) -> String {
+    format!("{seed}#pool:{name}#{}", row + 1)
+}
+
+/// How many members row `row` gets.
+///
+/// A range draws from the pool's own stream, keyed by the row, so the size of row 7 does not
+/// depend on how many rows were sized before it. A column is read as it stands on that row: a
+/// blank cell — `missing=`, a parent that skipped the row — is no members, and anything that is
+/// not a whole number from 0 to the limit is refused with the row named, because guessing a size
+/// would print a list nobody asked for.
+pub fn size_of_row(
+    spec: &RowPoolSpec,
+    seed: &str,
+    row: usize,
+    cell: &dyn Fn(&str) -> Option<String>,
+) -> Result<usize, String> {
+    let name = &spec.pool.name;
+    match &spec.count {
+        None => Ok(0),
+        Some(RowPoolCount::Fixed(n)) => Ok(*n),
+        Some(RowPoolCount::Range(lo, hi)) => {
+            let span = (hi - lo + 1) as i32;
+            let drawn =
+                seekable::next_int(&pool::pool_seed(seed, name), "pool-size", row as i32, span);
+            Ok(lo + drawn as usize)
+        }
+        Some(RowPoolCount::Column(column)) => {
+            let held = cell(column).unwrap_or_default();
+            let text = held.trim();
+            if text.is_empty() {
+                return Ok(0);
+            }
+            match text.parse::<usize>() {
+                Ok(n) if whole(text) && n <= ROW_POOL_MAX_MEMBERS => Ok(n),
+                _ => Err(format!(
+                    "pool \"{name}\" on row {}: \"{text}\" in column \"{column}\" is not a whole \
+                     number from 0 to {ROW_POOL_MAX_MEMBERS}.",
+                    row + 1
+                )),
+            }
+        }
+    }
+}
+
+/// The fields a per-row pool publishes, in declaration order, worked out from its body rather
+/// than from a built table — a row with no members has no table to ask.
+///
+/// The same rule the validator declares them by: a member's own name, a compound member's
+/// `name.field`s, and for a member drawn from a run-wide pool that pool's fields under its name.
+pub fn fields_of(spec: &RowPoolSpec, pools: &BTreeMap<String, PoolTable>) -> Vec<String> {
+    let mut fields = Vec::new();
+    for member in &spec.pool.sequences {
+        if let Source::Gen(gen) = &member.source {
+            if gen.gen_type == "pool" {
+                let target = gen.attr_or("value", "").trim();
+                for field in pools
+                    .get(target)
+                    .map(|t| t.fields.as_slice())
+                    .unwrap_or_default()
+                {
+                    fields.push(format!("{}.{field}", member.name));
+                }
+                continue;
+            }
+        }
+        fields.push(member.name.clone());
+        if let Source::Fields(compound) = &member.source {
+            for field in compound {
+                fields.push(format!("{}.{}", member.name, field.name));
+            }
+        }
+    }
+    fields
+}
+
+/// The most members a row can get: the fixed count, the top of the range, or — sized by a
+/// column — the top of that column's number range when its generator says one, and the limit
+/// otherwise. It only spaces out `_item_id`, so an overestimate costs gaps in the keys and
+/// nothing else.
+pub fn max_members(spec: &RowPoolSpec, sequences: &[SequenceSpec]) -> usize {
+    match &spec.count {
+        None => 0,
+        Some(RowPoolCount::Fixed(n)) => *n,
+        Some(RowPoolCount::Range(_, hi)) => *hi,
+        Some(RowPoolCount::Column(column)) => sequences
+            .iter()
+            .find(|s| &s.name == column)
+            .and_then(SequenceSpec::gen)
+            .filter(|gen| gen.gen_type == "number")
+            .and_then(|gen| top_of_range(gen.attr_or("value", "")))
+            .map_or(ROW_POOL_MAX_MEMBERS, |top| top.min(ROW_POOL_MAX_MEMBERS)),
+    }
+}
+
+/// `lo..hi` with whole bounds, spaces allowed around both: the `hi`.
+fn top_of_range(value: &str) -> Option<usize> {
+    let (lo, hi) = value.trim().split_once("..")?;
+    let (lo, hi) = (lo.trim(), hi.trim());
+    (whole(lo) && whole(hi)).then(|| hi.parse::<usize>().ok())?
+}
+
+/// The member of a per-row pool that measures a date from a column of its ROW, if any, as
+/// `Pool.member`.
+///
+/// Such a member needs the instant the row's date column kept, and a streaming column keeps
+/// none — the same reason a plain date offset goes to the in-memory engine. A member measuring
+/// from another member is fine anywhere: both are built inside the pool's own table.
+pub fn row_date_reader(spec: &RowPoolSpec) -> Option<String> {
+    let own: Vec<&str> = spec
+        .pool
+        .sequences
+        .iter()
+        .map(|s| s.name.as_str())
+        .collect();
+    for member in &spec.pool.sequences {
+        let Some(gen) = member.gen() else { continue };
+        if gen.gen_type != "date" {
+            continue;
+        }
+        let of = gen.attr_or("of", "").trim();
+        if !of.is_empty() && !own.contains(&of) {
+            return Some(format!("{}.{}", spec.pool.name, member.name));
+        }
+    }
+    None
+}
+
+/// The streaming engines' refusal of a member that measures a date from its row. Worded as the
+/// reference words it.
+pub fn row_date_refusal(reader: &str) -> String {
+    format!(
+        "a member of a per-row pool (\"{reader}\") measures a date from its row, and a streaming \
+         column keeps no date to measure from; the in-memory engine handles it (run without a \
+         forced streaming engine)"
+    )
+}
+
+/// The refusal a row gets when its pool cannot be built because a `uniq="true"` reference asked
+/// for more different members than the referenced pool holds — the run-wide message, with the
+/// pool and the row in front.
+pub fn on_row(pool_name: &str, row: usize, message: &str) -> String {
+    format!("pool \"{pool_name}\" on row {}: {message}", row + 1)
+}

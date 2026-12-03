@@ -65,7 +65,13 @@ internal static class BranchDerived
                 // that is a whole column: a zero nobody generated is not an answer. No previous
                 // row: prev() makes a formula a whole column, which TDC295 keeps out of a branch.
                 output[i] = Formula.ValueAtRow(
-                    source, decimals, row, Has, name => ctx.SiblingAt?.Invoke(name, row)) ?? "";
+                    source,
+                    decimals,
+                    row,
+                    Has,
+                    name => ctx.SiblingAt?.Invoke(name, row),
+                    null,
+                    name => (ctx.Columns as RunColumns)?.ListAt(name, row)) ?? "";
             }
 
             return output;
@@ -218,6 +224,13 @@ internal static class BranchDerived
             if (spec.SwitchSpec is not null)
             {
                 VisitSwitch(spec.SwitchSpec);
+            }
+
+            // A member of a per-row pool may measure from a column of its row — the visit after
+            // the patient's own admission — so that column has to keep its instants too.
+            if (spec.RowPool is not null)
+            {
+                sources.UnionWith(OffsetSources(config.WithSequences(spec.RowPool.Body.Sequences)));
             }
         }
 

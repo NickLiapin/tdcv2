@@ -14,6 +14,7 @@ import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.parser.PairedData;
 import io.github.nickliapin.tdc.parser.generated.TDCParser;
 import io.github.nickliapin.tdc.sequence.Pool;
+import io.github.nickliapin.tdc.sequence.RowPool;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -101,7 +102,7 @@ public final class Validator {
           Map.entry("map", Set.of("comment")),
           Map.entry("default", Set.of("comment")),
           Map.entry("data", Set.of("if", "pair", "name", "type", "comment")),
-          Map.entry("pool", Set.of("name", "count", "comment")),
+          Map.entry("pool", Set.of("name", "count", "per", "comment")),
           // A group wrapper says what must hold BETWEEN the sequences inside it; it has no
           // settings of its own. uniq="true" is an attribute of <sequence>, not of <uniq> —
           // writing it on the wrapper is a common slip and now says so.
@@ -680,6 +681,34 @@ public final class Validator {
   private Set<String> lineNames = Set.of();
 
   private Set<String> expressionExtra = Set.of();
+
+  /**
+   * The pools built again for every row ({@code per="row"}), by name: every field, and the ones
+   * that are a list on every member — gathered before the walk so every check sees them.
+   */
+  private final Map<String, RowPoolInfo> rowPools = new LinkedHashMap<>();
+
+  /** A per-row pool as the row sees it: its fields, and those of them that repeat. */
+  private record RowPoolInfo(List<String> fields, Set<String> listFields) {}
+
+  /**
+   * Names that are lists — a {@code repeat=} sequence, a per-row pool's field. The list functions
+   * read their elements, so {@code at(Prices, 0)} is a question with an answer rather than TDC260.
+   */
+  private final Set<String> listColumns = new LinkedHashSet<>();
+
+  /**
+   * The names a row can read so far in the walk: the run's own declarations, not a pool's members.
+   * What a per-row pool's {@code count=} may name and what its members may read besides their own
+   * fields.
+   */
+  private final List<String> rowNames = new ArrayList<>();
+
+  /** For each per-row pool, the row's names declared above it — snapshotted where it stands. */
+  private final Map<String, List<String>> rowPoolColumns = new LinkedHashMap<>();
+
+  /** The per-row pool whose members the walk is in, between its two places in the walk. */
+  private TDCParser.OpenCloseElementContext openRowPool;
 
   /** Sequences that draw a whole member: {@code Ref.field} is readable, {@code Ref} is not. */
   private final Set<String> poolReferences = new LinkedHashSet<>();
@@ -1519,6 +1548,8 @@ public final class Validator {
     collectPoolFields(env);
     collectPoolFieldValues(env);
     collectPoolReferences(env);
+    collectRowPools(env);
+    collectListColumns(env);
     poolsRead.addAll(eachPools);
     checkChildren(env.content(), "env", ENV_CHILDREN);
     for (TDCParser.ElementContext child : env.content().element()) {
@@ -1562,6 +1593,18 @@ public final class Validator {
 
     for (TDCParser.OpenCloseElementContext open : declarations(env)) {
       String tag = open.name.getText();
+      // A per-row pool stands twice in the walk, around its members — see declarations().
+      if ("pool".equals(tag)) {
+        if (openRowPool != open) {
+          openRowPool = open;
+          enterRowPool(open);
+        } else {
+          openRowPool = null;
+          leaveRowPool(open);
+        }
+        continue;
+      }
+      int namesBefore = declaredNames.size();
       // Every expression deferred while this declaration is walked is a pool member's or the
       // run's, and the two see different names.
       exprScope = poolMemberScope.get(open);
@@ -1686,6 +1729,16 @@ public final class Validator {
           declaredNames.add(anomalyFlag);
         }
       }
+      // What this declaration added is a name the row can read — unless it is a pool's member,
+      // whose names are its pool's.
+      if (!poolMemberNodes.contains(open)) {
+        int at = 0;
+        for (String declaredName : declaredNames) {
+          if (at++ >= namesBefore) {
+            rowNames.add(declaredName);
+          }
+        }
+      }
     }
     // Once, at the end: a row= link is free to span sequences, so its members are only all in view
     // now.
@@ -1724,6 +1777,16 @@ public final class Validator {
         // Only the pools ALREADY seen: a member may draw from one of those and from nothing
         // else, which is what makes a cycle unwritable.
         checkPoolMemberRefs(open, poolsAbove);
+        if (RowPool.declaresLifetime(attributes(open.attr()))) {
+          // A per-row pool is built inside a row, so its place among the sequences matters: its
+          // members read the columns above it, and the columns below read it. It stands in the
+          // walk before its members and again after them — see enterRowPool and leaveRowPool.
+          // It is not a table a reference may draw from, so it joins no list of pools above.
+          out.add(open);
+          out.addAll(poolMembers(open));
+          out.add(open);
+          continue;
+        }
         String declaredPool = attributes(open.attr()).get("name");
         if (declaredPool != null && !declaredPool.isBlank()) {
           if (poolsAbove.contains(declaredPool)) {
@@ -2215,7 +2278,10 @@ public final class Validator {
     }
 
     String raw = attrs.get("count");
-    if (raw == null || raw.isBlank()) {
+    if (RowPool.declaresLifetime(attrs)) {
+      // per= and count= are read where the pool stands among the sequences: a per-row pool's
+      // count may name a column, and only the walk knows which are declared above it.
+    } else if (raw == null || raw.isBlank()) {
       String shown = name == null || name.isBlank() ? "" : " name=\"" + name + "\"";
       error("TDC222", "<pool" + shown + "> has no count",
           "count is how many members the table holds — thirty doctors for two thousand "
@@ -2233,6 +2299,241 @@ public final class Validator {
       }
       error("TDC230", "<" + inner.name.getText() + "> cannot live inside a <pool>", reason + ".",
           line(inner), column(inner));
+    }
+  }
+
+  /**
+   * The per-row pools of an {@code <env>}, by name, with the fields each publishes and the ones
+   * that are lists on every member.
+   *
+   * <p>Built again for every row and owned by it, a per-row pool is read three ways that differ
+   * from a run-wide pool: its members may read the row's columns declared above it, the row
+   * reads it back by its fields from everything below, and nothing draws from it (TDC319).
+   */
+  private void collectRowPools(TDCParser.OpenCloseElementContext env) {
+    for (TDCParser.ElementContext child : env.content().element()) {
+      TDCParser.OpenCloseElementContext open = child.openCloseElement();
+      if (open == null
+          || !"pool".equals(open.name.getText())
+          || !RowPool.declaresLifetime(attributes(open.attr()))) {
+        continue;
+      }
+      String raw = attributes(open.attr()).get("name");
+      String name = raw == null ? "" : raw.trim();
+      if (name.isEmpty()) {
+        continue;
+      }
+      Set<String> listFields = new LinkedHashSet<>();
+      for (TDCParser.OpenCloseElementContext member : rowPoolMemberNodes(open)) {
+        String field = attributes(member.attr()).getOrDefault("name", "").trim();
+        if (!field.isEmpty() && repeats(member)) {
+          listFields.add(field);
+        }
+      }
+      List<String> fields = poolFields.get(raw);
+      rowPools.put(name, new RowPoolInfo(fields == null ? List.of() : fields, listFields));
+    }
+  }
+
+  /**
+   * Every name that is a list: a {@code <sequence>} whose generator repeats, and every field of
+   * every per-row pool. An expression's list functions read these as elements.
+   */
+  private void collectListColumns(TDCParser.OpenCloseElementContext env) {
+    for (Map.Entry<String, RowPoolInfo> pool : rowPools.entrySet()) {
+      for (String field : pool.getValue().fields()) {
+        listColumns.add(pool.getKey() + "." + field);
+      }
+    }
+    for (TDCParser.ElementContext child : env.content().element()) {
+      TDCParser.OpenCloseElementContext open = child.openCloseElement();
+      if (open == null) {
+        continue;
+      }
+      String tag = open.name.getText();
+      if ("sequence".equals(tag)) {
+        addListColumn(open);
+      } else if ("uniq".equals(tag) || "distinct".equals(tag)) {
+        for (TDCParser.ElementContext inner : open.content().element()) {
+          TDCParser.OpenCloseElementContext wrapped = inner.openCloseElement();
+          if (wrapped != null && "sequence".equals(wrapped.name.getText())) {
+            addListColumn(wrapped);
+          }
+        }
+      }
+    }
+  }
+
+  private void addListColumn(TDCParser.OpenCloseElementContext sequence) {
+    String name = attributes(sequence.attr()).getOrDefault("name", "").trim();
+    if (!name.isEmpty() && repeats(sequence)) {
+      listColumns.add(name);
+    }
+  }
+
+  /** A declaration whose generator makes a list — {@code repeat=} on any of its {@code <gen>}s. */
+  private boolean repeats(TDCParser.OpenCloseElementContext declaration) {
+    for (TDCParser.ElementContext child : declaration.content().element()) {
+      GenNode gen = genNodeOf(child);
+      if (gen != null && !attributes(gen.attrs()).getOrDefault("repeat", "").trim().isEmpty()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** A per-row pool's members, a level of {@code <uniq>}/{@code <distinct>} looked through. */
+  private static List<TDCParser.OpenCloseElementContext> rowPoolMemberNodes(
+      TDCParser.OpenCloseElementContext pool) {
+    List<TDCParser.OpenCloseElementContext> out = new ArrayList<>();
+    for (TDCParser.ElementContext child : pool.content().element()) {
+      TDCParser.OpenCloseElementContext open = child.openCloseElement();
+      if (open == null) {
+        continue;
+      }
+      String tag = open.name.getText();
+      if (isDeclarationTag(tag)) {
+        out.add(open);
+      } else if ("uniq".equals(tag) || "distinct".equals(tag)) {
+        for (TDCParser.ElementContext inner : open.content().element()) {
+          TDCParser.OpenCloseElementContext wrapped = inner.openCloseElement();
+          if (wrapped != null) {
+            out.add(wrapped);
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The walk reaches a per-row pool, before its members: what needs the row's columns declared
+   * above it is checked here, and its members are told they may read them.
+   */
+  private void enterRowPool(TDCParser.OpenCloseElementContext pool) {
+    List<String> rowColumns = new ArrayList<>(rowNames);
+    String poolName = attributes(pool.attr()).getOrDefault("name", "");
+    checkRowPoolFieldNames(pool, poolName, rowColumns);
+    checkRowPoolLifetime(pool, rowColumns);
+    rowPoolColumns.put(poolName.trim(), rowColumns);
+    // A member's if= reads the pool's own fields and, here, the row's columns as well.
+    for (TDCParser.OpenCloseElementContext member : poolMemberNodesOf(pool)) {
+      Set<String> scope = poolMemberScope.get(member);
+      if (scope != null) {
+        scope.addAll(rowColumns);
+      }
+    }
+  }
+
+  /** The walk is past a per-row pool's members: the row reads it, by its fields, from here on. */
+  private void leaveRowPool(TDCParser.OpenCloseElementContext pool) {
+    String poolName = attributes(pool.attr()).getOrDefault("name", "").trim();
+    RowPoolInfo info = rowPools.get(poolName);
+    if (info == null) {
+      return;
+    }
+    List<String> names = new ArrayList<>();
+    for (String field : info.fields()) {
+      names.add(poolName + "." + field);
+    }
+    names.add(poolName + "._length");
+    for (String name : names) {
+      declaredNames.add(name);
+      declaredOrder.add(name);
+      rowNames.add(name);
+    }
+  }
+
+  /**
+   * TDC320: a member named like a row column declared above the pool.
+   *
+   * <p>Inside the pool both are readable, so {@code Id} would be the member's field in one
+   * expression and the row's column in the reader's head. Refused rather than resolved by a
+   * precedence rule nobody reads.
+   */
+  private void checkRowPoolFieldNames(
+      TDCParser.OpenCloseElementContext pool, String poolName, List<String> rowColumns) {
+    for (TDCParser.OpenCloseElementContext member : rowPoolMemberNodes(pool)) {
+      String field = attributes(member.attr()).getOrDefault("name", "").trim();
+      if (field.isEmpty() || !rowColumns.contains(field)) {
+        continue;
+      }
+      int[] at = at(member, "name");
+      error("TDC320",
+          "\"" + field + "\" in per-row pool \"" + poolName + "\" is also a column of the row",
+          "Inside the pool a name that is not one of its fields reads the row's column, so \""
+              + field + "\" would mean two things. Rename the field.",
+          at[0], at[1]);
+    }
+  }
+
+  /**
+   * {@code per=} and {@code count=} of a pool that lives per row.
+   *
+   * <p>A run-wide pool's count is "how big is the table"; a per-row pool's is "how many members
+   * does THIS row get", so it reads differently: zero is allowed, a range draws per row, and a
+   * column declared above can say it row by row. Anything else is TDC318 — a count that cannot be
+   * read is a pool that cannot be built.
+   */
+  private void checkRowPoolLifetime(
+      TDCParser.OpenCloseElementContext pool, List<String> rowColumns) {
+    Map<String, String> attrs = attributes(pool.attr());
+    String per = attrs.getOrDefault("per", "").trim();
+    if (!"row".equals(per)) {
+      int[] at = at(pool, "per");
+      error("TDC317", "per=\"" + per + "\" is not how long a pool can live",
+          "Without per= a pool is built once for the whole run; per=\"row\" builds it again for"
+              + " every row, with that row's own number of members.",
+          at[0], at[1]);
+      return;
+    }
+    String raw = attrs.getOrDefault("count", "");
+    RowPool.Count count = RowPool.parseCount(raw);
+    if (count != null
+        && (!(count instanceof RowPool.Column column) || rowColumns.contains(column.column()))) {
+      return;
+    }
+    int[] at = at(pool, "count");
+    error("TDC318",
+        count instanceof RowPool.Column
+            ? "count=\"" + raw + "\" names no column declared above the pool"
+            : "count=\"" + raw + "\" is not a number of members for one row",
+        "A per-row pool takes count=\"3\", count=\"1..4\" (the smaller bound first) or the name of"
+            + " a column declared above it, whose whole number sizes each row — from 0 to "
+            + grouped(RowPool.MAX_MEMBERS) + ".",
+        at[0], at[1]);
+  }
+
+  /**
+   * TDC321: a list field of a per-row pool read outside an {@code each} over that pool.
+   *
+   * <p>{@code Lines.qty} outside {@code each} is the list of every member's qty. When {@code tags}
+   * is itself a list on each member, {@code Lines.tags} would be a list of lists, and a line has no
+   * way to print one. Inside {@code each="Lines"} it is one member's list, which prints like any
+   * other.
+   */
+  private void checkRowPoolListRefs(String text, List<String> walked, int line, int column) {
+    if (rowPools.isEmpty()) {
+      return;
+    }
+    java.util.regex.Matcher m = INTERPOLATION.matcher(text);
+    while (m.find()) {
+      String ref = m.group(1).split("\\|", -1)[0].trim();
+      int dot = ref.indexOf('.');
+      if (dot < 0) {
+        continue;
+      }
+      String pool = ref.substring(0, dot);
+      String field = ref.substring(dot + 1);
+      RowPoolInfo info = rowPools.get(pool);
+      if (info == null || !info.listFields().contains(field) || walked.contains(pool)) {
+        continue;
+      }
+      error("TDC321",
+          "${{" + ref + "}} is a list on every member of \"" + pool
+              + "\", so outside an each over the pool it is a list of lists",
+          "Print it inside <line each=\"" + pool + "\">, where it is one member's list.",
+          line, column);
     }
   }
 
@@ -2331,6 +2632,17 @@ public final class Validator {
       int line = self != null ? line(self) : line(open);
       int column = self != null ? column(self) : column(open);
       String poolName = attrs.getOrDefault("value", "").trim();
+      if (rowPools.containsKey(poolName)) {
+        // Not "unknown pool": it is declared, and saying otherwise would send the reader looking
+        // for a typo. It is the row's own list, with no single member for a reference to take.
+        error("TDC319",
+            "<gen type=\"pool\"> draws from \"" + poolName + "\", which is built per row",
+            "A per-row pool belongs to its row whole. Read its fields as ${{" + poolName
+                + ".field}}, count its members with ${{" + poolName + "._length}}, or print them"
+                + " one per line with <line each=\"" + poolName + "\">.",
+            line, column);
+        continue;
+      }
       List<String> fields = poolFields.get(poolName);
       if (fields == null) {
         error("TDC224",
@@ -2395,6 +2707,10 @@ public final class Validator {
         enclosing == null
             ? envNames
             : new HashSet<>(poolFields.getOrDefault(enclosing, List.of()));
+    if (enclosing != null) {
+      // A per-row pool's members read the row's columns too.
+      visible.addAll(rowPoolColumns.getOrDefault(enclosing, List.of()));
+    }
     Set<String> seen = new LinkedHashSet<>();
     java.util.regex.Matcher plain = PLAIN_NAME.matcher(expression);
     while (plain.find()) {
@@ -2466,7 +2782,9 @@ public final class Validator {
       boolean isColumn;
       List<String> columnValues;
       if (item.enclosing() != null) {
-        isColumn = poolFields.getOrDefault(item.enclosing(), List.of()).contains(item.other());
+        isColumn =
+            poolFields.getOrDefault(item.enclosing(), List.of()).contains(item.other())
+                || rowPoolColumns.getOrDefault(item.enclosing(), List.of()).contains(item.other());
         Map<String, List<String>> own = poolFieldValues.get(item.enclosing());
         columnValues = own == null ? null : own.get(item.other());
       } else {
@@ -2794,6 +3112,11 @@ public final class Validator {
         currentSequence != null && prevTargets.contains(currentSequence) ? currentSequence : null;
     for (String name : names) {
       if (Checks.isRowBuiltin(name) || declaredOrder.contains(name) || name.equals(own)) {
+        continue;
+      }
+      // A per-row pool is read by its fields only — `Lines.total` — so the pool's own name is
+      // declared through them rather than on its own.
+      if ("expr".equals(param) && declaredOrder.stream().anyMatch(d -> d.startsWith(name + "."))) {
         continue;
       }
       int[] at = at(gen, param);
@@ -4767,6 +5090,21 @@ public final class Validator {
       return;
     }
     Map<String, String> gen = drawn.get(0);
+    // Inside a pool a reference takes a member for each MEMBER of this pool, and uniq= makes those
+    // different from one another: an order whose lines never repeat a product. The draw is without
+    // replacement over the referenced pool's members, so there is something to draw. A filter
+    // would narrow that per member, and is not combined with it.
+    if ("pool".equals(gen.get("type")) && poolMemberNodes.contains(open)) {
+      if (gen.getOrDefault("filter", "").trim().isEmpty()) {
+        return;
+      }
+      uniqUnsupported(
+          open,
+          name,
+          "it draws without replacement from the whole pool, and filter= would narrow each draw"
+              + " to different members");
+      return;
+    }
     io.github.nickliapin.tdc.model.Config.Gen spec =
         new io.github.nickliapin.tdc.model.Config.Gen(gen.getOrDefault("type", ""), gen);
     String reason = io.github.nickliapin.tdc.engine.UniqSimple.unsupported(spec);
@@ -6940,6 +7278,7 @@ public final class Validator {
         } finally {
           lineNames = Set.of();
         }
+        checkRowPoolListRefs(text, walked, dataLine, dataColumn);
         String condition = attributes(body.attr()).get("if");
         if (condition != null) {
           int[] where = at(body.attr(), "if", line(line), column(line));
@@ -7631,14 +7970,22 @@ public final class Validator {
     }
   }
 
-  /** Whether a subexpression can be shown, from the text alone, never to be a list. */
-  private static boolean provablyNotAList(io.github.nickliapin.tdc.expr.Expr node) {
+  /**
+   * Whether a subexpression can be shown, from the text alone, never to be a list. A name is one
+   * unless it names a list column — a {@code repeat=} sequence or a per-row pool's field — which
+   * hands the list functions its elements.
+   */
+  private boolean provablyNotAList(io.github.nickliapin.tdc.expr.Expr node) {
     if (node instanceof io.github.nickliapin.tdc.expr.Expr.Call call) {
       return !LIST_RETURNING_FUNCTIONS.contains(call.callee());
     }
-    return node instanceof io.github.nickliapin.tdc.expr.Expr.Name
-        || node instanceof io.github.nickliapin.tdc.expr.Expr.Member
-        || node instanceof io.github.nickliapin.tdc.expr.Expr.Num
+    if (node instanceof io.github.nickliapin.tdc.expr.Expr.Name n) {
+      return !listColumns.contains(n.value());
+    }
+    if (node instanceof io.github.nickliapin.tdc.expr.Expr.Member m) {
+      return !listColumns.contains(m.dotted());
+    }
+    return node instanceof io.github.nickliapin.tdc.expr.Expr.Num
         || node instanceof io.github.nickliapin.tdc.expr.Expr.Int
         || node instanceof io.github.nickliapin.tdc.expr.Expr.Str
         || node instanceof io.github.nickliapin.tdc.expr.Expr.Bool

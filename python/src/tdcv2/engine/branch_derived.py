@@ -164,4 +164,8 @@ def offset_sources(sequences) -> set[str]:
                 visit_case(case)
         if spec.switch_spec is not None:
             visit_switch(spec.switch_spec)
+        # A member of a per-row pool may measure from a column of its row — the visit after the
+        # patient's own admission — so that column has to keep its instants too.
+        if spec.row_pool is not None:
+            sources |= offset_sources(spec.row_pool.sequences)
     return sources

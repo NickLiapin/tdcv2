@@ -33,6 +33,8 @@ pub struct ColumnSource<'a> {
     pub config: Cow<'a, Config>,
     /// `parent=` or an `if=` with no fallback somewhere on the way.
     pub blank: bool,
+    /// A per-row pool's field: the column is a LIST of what `name` would be.
+    pub list: bool,
 }
 
 /// A column's type, resolved.
@@ -49,6 +51,15 @@ pub fn resolve(column: &Declared, config: &Config) -> Option<ColumnType> {
     }
     let source = column_source(&column.template, config)?;
     let ty = derive_output(&source.name, &source.config);
+    // `Lines.qty` reads one value per member of the row's own pool: a list of whatever `qty`
+    // is — of text when that is itself a list, since a list of lists has no column. A list has
+    // no NULL of its own: a row with no members is an empty list.
+    if source.list {
+        let element = ty
+            .filter(|t| !t.is_repeated())
+            .map_or_else(|| "string".to_string(), |t| spell(&t));
+        return ColumnType::parse_output(&format!("[]{element}")).ok();
+    }
     if !source.blank {
         return ty;
     }
@@ -82,6 +93,7 @@ fn follow<'a>(name: &str, config: Cow<'a, Config>) -> Option<ColumnSource<'a>> {
             name: name.to_string(),
             config,
             blank,
+            list: false,
         });
     }
     let Some((head_name, rest)) = name.split_once('.') else {
@@ -89,9 +101,19 @@ fn follow<'a>(name: &str, config: Cow<'a, Config>) -> Option<ColumnSource<'a>> {
             name: name.to_string(),
             config,
             blank: false,
+            list: false,
         });
     };
     let head = spec_named(head_name, &config)?;
+    if let Source::RowPool(row_pool) = &head.source {
+        let mut scope = config.as_ref().clone();
+        scope.sequences = row_pool.pool.sequences.clone();
+        let inner = follow(rest, Cow::Owned(scope))?;
+        return Some(ColumnSource {
+            list: true,
+            ..inner
+        });
+    }
     let blank = can_be_blank(head);
     if let Source::Gen(gen) = &head.source {
         if gen.gen_type == "pool" {
@@ -128,6 +150,7 @@ fn follow<'a>(name: &str, config: Cow<'a, Config>) -> Option<ColumnSource<'a>> {
         name: rest.to_string(),
         config: Cow::Owned(scope),
         blank,
+        list: false,
     })
 }
 

@@ -33,6 +33,14 @@ public final class Interpolate {
     boolean has(String name);
 
     String value(String name);
+
+    /**
+     * {@code name}'s elements when it is a list column, for a condition's list functions;
+     * {@code null} for anything else. Interpolation itself prints the text.
+     */
+    default java.util.List<String> items(String name) {
+      return null;
+    }
   }
 
   private Interpolate() {}

@@ -47,7 +47,22 @@ def _prev_in_condition(_name: str) -> str | None:
     )
 
 
-def as_condition(source: str, has: Callable[[str], bool], value: Callable[[str], str]) -> bool:
+#: A column's elements, when it is a list — a ``repeat=`` column, a per-row pool's field — and
+#: ``None`` for any other name. The list functions read these instead of the joined text;
+#: nothing else does.
+Lists = Callable[[str], "list[str] | None"]
+
+# The functions that take a list. Handed a list column by name, they get its elements: the joined
+# text would be one string to `sum` and one element to `count`.
+_LIST_TAKING = frozenset({"sum", "mean", "median", "stddev", "count", "at", "join", "min", "max"})
+
+
+def as_condition(
+    source: str,
+    has: Callable[[str], bool],
+    value: Callable[[str], str],
+    lists: Lists | None = None,
+) -> bool:
     """Whether ``source`` holds on this row.
 
     ``has`` and ``value`` are separate because an absent name is not an empty one: an unknown name
@@ -61,7 +76,7 @@ def as_condition(source: str, has: Callable[[str], bool], value: Callable[[str],
     # answers it may compute rows in any order. `_prev_in_condition` rather than ``None``
     # because "absent" already means something else — the run is not sequential, so add
     # `mode="sequential"` — and a condition refuses `prev()` even WITH that mode.
-    return to_boolean(_eval(ast, has, value, _prev_in_condition))
+    return to_boolean(_eval(ast, has, value, _prev_in_condition, lists))
 
 
 def as_value(
@@ -69,6 +84,7 @@ def as_value(
     has: Callable[[str], bool],
     value: Callable[[str], str],
     prev: Callable[[str], str | None] | None = None,
+    lists: Lists | None = None,
 ):
     """What ``source`` evaluates TO on this row, rather than whether it holds.
 
@@ -79,7 +95,18 @@ def as_value(
     if ast is None:
         ast = parse(source)
         _CACHE[source] = ast
-    return _eval(ast, has, value, prev)
+    return _eval(ast, has, value, prev, lists)
+
+
+def _named_list(node: Node, lists: Lists) -> list | None:
+    """The elements behind ``node`` when it names a list column; ``None`` for anything else."""
+    if isinstance(node, Name):
+        items = lists(node.value)
+    elif isinstance(node, Member):
+        items = lists(node.dotted)
+    else:
+        return None
+    return None if items is None else list(items)
 
 
 def _eval(
@@ -87,6 +114,7 @@ def _eval(
     has: Callable[[str], bool],
     value: Callable[[str], str],
     prev: Callable[[str], str | None] | None = None,
+    lists: Lists | None = None,
 ):
     if isinstance(node, Num):
         return node.value
@@ -101,10 +129,12 @@ def _eval(
     if isinstance(node, Member):
         return _member(node.dotted, has, value)
     if isinstance(node, Unary):
-        return _unary(node.op, _eval(node.operand, has, value, prev))
+        return _unary(node.op, _eval(node.operand, has, value, prev, lists))
     if isinstance(node, Binary):
         return _binary(
-            node.op, _eval(node.left, has, value, prev), _eval(node.right, has, value, prev)
+            node.op,
+            _eval(node.left, has, value, prev, lists),
+            _eval(node.right, has, value, prev, lists),
         )
     if isinstance(node, Call):
         # `prev` is not an ordinary function and cannot be one: every other one here
@@ -128,20 +158,26 @@ def _eval(
             earlier = prev(target.value)
             # No earlier row, or a cell that row did not have: the caller's initial stands in.
             if earlier is None or earlier == "":
-                return _eval(node.args[1], has, value, prev)
+                return _eval(node.args[1], has, value, prev, lists)
             # The raw text, exactly as a bare column reference gives it: `prev(X)` has
             # to BE X one row back.
             return earlier
         fn = _FUNCTIONS.get(node.name)
         if fn is None:
             raise ValueError(f'if expression: unknown function "{node.name}"')
-        return fn([_eval(a, has, value, prev) for a in node.args])
+        if lists is not None and node.name in _LIST_TAKING:
+            args = []
+            for a in node.args:
+                items = _named_list(a, lists)
+                args.append(_eval(a, has, value, prev, lists) if items is None else items)
+            return fn(args)
+        return fn([_eval(a, has, value, prev, lists) for a in node.args])
     if isinstance(node, Array):
-        return [_eval(item, has, value, prev) for item in node.items]
+        return [_eval(item, has, value, prev, lists) for item in node.items]
     if isinstance(node, Conditional):
-        held = to_boolean(_eval(node.test, has, value, prev))
+        held = to_boolean(_eval(node.test, has, value, prev, lists))
         branch = node.consequent if held else node.alternate
-        return _eval(branch, has, value, prev)
+        return _eval(branch, has, value, prev, lists)
     if isinstance(node, Computed):
         raise ValueError("computed member access is not supported in if expressions")
     raise ValueError(f"if expression: unhandled node {node}")
@@ -155,12 +191,6 @@ def _round_half_away_from_zero(x: float) -> float:
     every implementation writes it out rather than calling the host.
     """
     return -math.floor(-x + 0.5) if x < 0 else math.floor(x + 0.5)
-
-
-def _nonempty(args: list) -> list:
-    if not args:
-        raise ValueError("if expression: a function needs at least one argument")
-    return args
 
 
 def _at(args: list, index: int):
@@ -207,9 +237,10 @@ def _list_value(args: list, index: int) -> list:
     """``at``'s subject, which has to be a real list.
 
     ``_list_of`` above reads a bare value as a list of one, which is right for ``sum(Price)``
-    and wrong here: a ``repeat`` list arrives as the JOINED text, so ``at(Items, 1)`` — the shape
-    everybody writes first — used to ask for the second element of a one-element list and get the
-    same empty string a legitimately short row gives. Naming the mistake is the point.
+    and wrong here: ``at(Code, 1)`` on a column holding one value asked for the second element of
+    a one-element list and got the same empty string a legitimately short row gives. Naming the
+    mistake is the point. A list column named outright — ``at(Items, 1)`` over a ``repeat=``
+    column — arrives here as its elements, not as its joined text.
     """
     value = _at(args, index)
     if isinstance(value, list):
@@ -341,9 +372,10 @@ _FUNCTIONS: dict[str, Callable[[list], object]] = {
     "starts_with": lambda a: _arg_text(a, 0).startswith(_arg_text(a, 1)),
     "upper": lambda a: _arg_text(a, 0).upper(),
     # Lists inside one row. A sequence with repeat= puts several values in one field, and an
-    # expression sees the JOINED text because that is what the field holds — so `split` is the
-    # bridge and everything else works on lists. No grammar changed for this: the list value
-    # already existed, produced by an array literal and consumed by `in`.
+    # expression sees the JOINED text because that is what the field holds — except that the list
+    # functions below, handed a list column by name, get its elements (see `_LIST_TAKING`). For
+    # any other text `split` is the bridge. No grammar changed for this: the list value already
+    # existed, produced by an array literal and consumed by `in`.
     "split": _split,
     "join": lambda a: _arg_text(a, 1).join(_text(v) for v in _list_of(a, 0)),
     # How many. `len` is the STRING length and would answer about the separators.
@@ -474,7 +506,11 @@ def _extremum(args: list, want_max: bool):
     them and the whole comparison falls to floating point, which is honest: there is no
     exact ordering between a big integer and a float that is not one.
     """
-    values = _nonempty(_spread(args))
+    values = _spread(args)
+    # No values has no extremum — NaN, as an empty mean is. A per-row pool's field is an empty
+    # list on a row with no members, and `max(Lines.qty)` there is a question with no number.
+    if not values:
+        return math.nan
     whole = [_as_exact_int(v) for v in values]
     if whole and all(w is not None for w in whole):
         return max(whole) if want_max else min(whole)

@@ -9,9 +9,10 @@ use std::collections::BTreeMap;
 
 use crate::model::{
     AssertSpec, Branch, Case, CasePart, Config, DataPart, Field, Fixtures, Gen, Item, Line, Mix,
-    PoolSpec, SequenceSpec, Source, Switch, SwitchEntry,
+    PoolSpec, RowPoolSpec, SequenceSpec, Source, Switch, SwitchEntry,
 };
 use crate::parser::ast::{is_gen, Document, Element, Kind};
+use crate::sequence::row_pool;
 
 const DEFAULT_COUNT: i32 = 10;
 const DEFAULT_LOCALE: &str = "en";
@@ -113,6 +114,20 @@ pub fn build(document: &Document, default_locale: Option<&str>) -> Result<Config
         for child in env.children.iter().filter(|c| c.kind == Kind::OpenClose) {
             match child.name.as_str() {
                 "sequence" => sequences.push(sequence(child)?),
+                // A per-row pool is not a table of the run: it stands among the sequences,
+                // where it is built for each row and sees the columns above it.
+                "pool" if row_pool::declares_lifetime(&child.attr_map()) => {
+                    let spec = row_pool_spec(child)?;
+                    if !spec.pool.name.is_empty() {
+                        sequences.push(SequenceSpec {
+                            name: spec.pool.name.clone(),
+                            parent: None,
+                            source: Source::RowPool(Box::new(spec)),
+                            distinct_groups: Vec::new(),
+                            uniq: false,
+                        });
+                    }
+                }
                 "pool" => pools.push(pool(child)?),
 
                 // <uniq> and <distinct> around whole sequences, rather than
@@ -227,6 +242,19 @@ fn pool(node: &Element) -> Result<PoolSpec, BuildError> {
         sequences,
         uniq_groups: uniq,
         distinct_groups: distinct,
+    })
+}
+
+/// A `<pool per="row">` as the engine reads it: its body exactly as a run-wide pool's, and a
+/// count that is read per row. A count the validator refused (TDC318) reads as no count at all,
+/// so the pool is empty rather than guessed at.
+fn row_pool_spec(node: &Element) -> Result<RowPoolSpec, BuildError> {
+    let mut body = pool(node)?;
+    body.name = body.name.trim().to_string();
+    body.count = 0;
+    Ok(RowPoolSpec {
+        count: row_pool::parse_count(node.attr_value("count")),
+        pool: body,
     })
 }
 

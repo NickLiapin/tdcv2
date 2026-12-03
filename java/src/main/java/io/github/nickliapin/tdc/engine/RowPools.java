@@ -1,0 +1,141 @@
+package io.github.nickliapin.tdc.engine;
+
+import io.github.nickliapin.tdc.model.Config;
+import io.github.nickliapin.tdc.packs.DataPacks;
+import io.github.nickliapin.tdc.sequence.Pool;
+import io.github.nickliapin.tdc.sequence.RowPool;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BiFunction;
+import java.util.function.IntFunction;
+import java.util.function.Predicate;
+
+/**
+ * A {@code <pool per="row">} as a row reads it — shared by the in-memory engine, which builds every
+ * row's table up front, and the streaming one, which builds a row's table when that row is read.
+ *
+ * <p>Both go through {@link Access}, so the two cannot disagree about what a row's members are:
+ * the same seed, the same size, the same columns of the row handed to the members.
+ */
+final class RowPools {
+
+  private RowPools() {}
+
+  /**
+   * What an {@code each} over a per-row pool walks: this row's table, and the stride of its keys.
+   *
+   * <p>A row's keys get a block of {@code maxMembers}, so {@code _item_id} stays unique over the
+   * run however many members each row drew — gaps where a row drew fewer, exactly as a list's lane
+   * does.
+   */
+  record Walk(IntFunction<Pool.Table> tableAt, int maxMembers) {}
+
+  /** One row's table, kept whole so a reader never sees one row's number beside another's table. */
+  private record Built(int row, Pool.Table table) {}
+
+  /**
+   * Row by row access to a per-row pool.
+   *
+   * <p>The row's own columns are read through {@code valueAt} — only those already declared when
+   * the pool was reached, so a column below can read the pool and the pool can never read it back.
+   * The last row's table is kept: a row reads its pool's fields several times, and building it
+   * once is the difference between one build per row and one per read.
+   */
+  static final class Access {
+    private final Config.RowPoolSpec spec;
+    private final RowPool.Count count;
+    private final List<String> above;
+    private final BiFunction<String, Integer, String> valueAt;
+    private final BiFunction<String, Integer, Long> instantAt;
+    private final Predicate<String> keepsInstants;
+    private final Config config;
+    private final DataPacks packs;
+    private final long nowMillis;
+    private final Path baseDir;
+    private final Map<String, Pool.Table> pools;
+    private final int maxMembers;
+    private final List<String> fields;
+    private volatile Built last;
+
+    /**
+     * @param above the row's columns declared above the pool, builtins left out: a member has its
+     *     own, and {@code _count} inside the pool is the member's place
+     * @param keepsInstants which of them carry the instant a date was generated at, so a member
+     *     measuring from the row's date measures from the value and not from how it was printed
+     */
+    Access(
+        Config.RowPoolSpec spec,
+        List<Config.SequenceSpec> specs,
+        List<String> above,
+        BiFunction<String, Integer, String> valueAt,
+        BiFunction<String, Integer, Long> instantAt,
+        Predicate<String> keepsInstants,
+        Config config,
+        DataPacks packs,
+        long nowMillis,
+        Path baseDir,
+        Map<String, Pool.Table> pools) {
+      this.spec = spec;
+      this.count = RowPool.parseCount(spec.count());
+      this.above = List.copyOf(above);
+      this.valueAt = valueAt;
+      this.instantAt = instantAt;
+      this.keepsInstants = keepsInstants;
+      this.config = config;
+      this.packs = packs;
+      this.nowMillis = nowMillis;
+      this.baseDir = baseDir;
+      this.pools = pools;
+      this.maxMembers = RowPool.maxMembers(spec, specs);
+      this.fields = RowPool.fields(spec, pools);
+    }
+
+    /** The most members any row can have — the stride of {@code _item_id} over the pool. */
+    int maxMembers() {
+      return maxMembers;
+    }
+
+    /** The fields the row reads, {@code Lines.<field>}, known before any row is built. */
+    List<String> fields() {
+      return fields;
+    }
+
+    Pool.Table tableAt(int row) {
+      Built seen = last;
+      if (seen != null && seen.row() == row) {
+        return seen.table();
+      }
+      Map<String, String> values = new LinkedHashMap<>();
+      Map<String, Long> instants = new HashMap<>();
+      for (String name : above) {
+        values.put(name, valueAt.apply(name, row));
+        if (keepsInstants.test(name)) {
+          instants.put(name, instantAt.apply(name, row));
+        }
+      }
+      int size = RowPool.size(spec.name(), count, config.seed(), row, name -> valueAt.apply(name, row));
+      Pool.Table table;
+      try {
+        table =
+            MemoryEngine.buildPoolTable(
+                spec.withMembers(size),
+                size,
+                RowPool.seed(config.seed(), spec.name(), row),
+                config,
+                packs,
+                nowMillis,
+                baseDir,
+                pools,
+                new MemoryEngine.Outer(values, instants));
+      } catch (Pool.UniqError e) {
+        throw new RowPool.Error(
+            "pool \"" + spec.name() + "\" on row " + (row + 1) + ": " + e.getMessage());
+      }
+      last = new Built(row, table);
+      return table;
+    }
+  }
+}

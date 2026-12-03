@@ -3,4 +3,5 @@
 
 pub mod assertions;
 pub mod pool;
+pub mod row_pool;
 pub mod uniq;

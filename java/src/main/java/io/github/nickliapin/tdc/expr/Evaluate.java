@@ -59,6 +59,33 @@ public final class Evaluate {
     default boolean inCondition() {
       return false;
     }
+
+    /**
+     * {@code name}'s elements when it is a list column — a {@code repeat=} column, a per-row
+     * pool's field — and {@code null} for anything else. The list functions read these instead
+     * of the joined text; nothing else does.
+     */
+    default List<String> list(String name) {
+      return null;
+    }
+  }
+
+  /**
+   * The functions that take a list. Handed a list column by name, they get its elements: the
+   * joined text would be one string to {@code sum} and one element to {@code count}.
+   */
+  private static final java.util.Set<String> LIST_TAKING =
+      java.util.Set.of("sum", "mean", "median", "stddev", "count", "at", "join", "min", "max");
+
+  /** The elements behind {@code node} when it names a list column; {@code null} for anything else. */
+  private static List<Object> namedList(Expr node, Scope scope) {
+    String name =
+        node instanceof Expr.Name n ? n.value() : node instanceof Expr.Member m ? m.dotted() : null;
+    if (name == null) {
+      return null;
+    }
+    List<String> items = scope.list(name);
+    return items == null ? null : new java.util.ArrayList<>(items);
   }
 
   /**
@@ -83,6 +110,11 @@ public final class Evaluate {
     @Override
     public boolean inCondition() {
       return true;
+    }
+
+    @Override
+    public List<String> list(String name) {
+      return inner.list(name);
     }
   }
 
@@ -136,9 +168,11 @@ public final class Evaluate {
       if ("prev".equals(c.callee())) {
         return evalPrev(c, scope);
       }
+      boolean lists = LIST_TAKING.contains(c.callee());
       Object[] args = new Object[c.args().size()];
       for (int i = 0; i < args.length; i++) {
-        args[i] = eval(c.args().get(i), scope);
+        List<Object> items = lists ? namedList(c.args().get(i), scope) : null;
+        args[i] = items != null ? items : eval(c.args().get(i), scope);
       }
       return callFunction(c.callee(), args);
     }
@@ -560,6 +594,11 @@ public final class Evaluate {
    */
   private static Object extremum(Object[] args, boolean wantsMax) {
     java.util.List<Object> items = spread(args);
+    // A per-row pool's field on a row with no members is an empty list, not an absent argument:
+    // no extreme, as mean() of nothing has none.
+    if (items.isEmpty()) {
+      return Double.NaN;
+    }
     java.util.List<Long> whole = new java.util.ArrayList<>(items.size());
     for (Object v : items) {
       Long n = asExactInt(v);

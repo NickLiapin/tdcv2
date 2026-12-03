@@ -30,7 +30,11 @@ public static class Columns
     /// among, and whether the config can leave its cell empty (<c>parent=</c>, or an <c>if=</c> with
     /// no fallback somewhere on the way).
     /// </summary>
-    public sealed record Source(string Name, Config Config, bool Blank);
+    /// <param name="List">
+    /// A per-row pool's field: the column is a LIST of what <c>Name</c> would be, one element per
+    /// member of the row.
+    /// </param>
+    public sealed record Source(string Name, Config Config, bool Blank, bool List = false);
 
     /// <summary>
     /// A column's type, resolved.
@@ -58,6 +62,15 @@ public static class Columns
         }
 
         ColumnType? type = DeriveOutput(source.Name, source.Config);
+        if (source.List)
+        {
+            // One element per member, of whatever one member's value is. A field that is itself a
+            // list on each member is refused by the validator (TDC321), so an element is never one.
+            // A list has no NULL of its own — a row with no members is an empty list.
+            string element = type is not null && !type.IsRepeated ? Spell(type) : "string";
+            return ColumnType.ParseOutput("[]" + element);
+        }
+
         if (!source.Blank)
         {
             return type;
@@ -103,6 +116,13 @@ public static class Columns
         if (head is null)
         {
             return null;
+        }
+
+        // `Lines.qty` reads one value per member of the row's own pool: a list of whatever `qty` is.
+        if (head.RowPool is not null)
+        {
+            Source? member = Follow(rest, config.WithSequences(head.RowPool.Body.Sequences));
+            return member is null ? null : member with { List = true };
         }
 
         bool blank = CanBeBlank(head);

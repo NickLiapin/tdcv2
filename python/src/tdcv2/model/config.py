@@ -140,6 +140,9 @@ class SequenceSpec:
     switch_spec: Switch | None = None
     distinct_groups: list[list[str]] | None = None
     uniq: bool = False
+    #: ``<pool per="row">`` standing at this place among the sequences: built again for every
+    #: row, after the columns above it and before the ones below — see ``engine/row_pool.py``.
+    row_pool: RowPoolSpec | None = None
 
     @property
     def is_mix(self) -> bool:
@@ -242,6 +245,22 @@ class PoolSpec:
 
     name: str
     count: int
+    sequences: list[SequenceSpec] = field(default_factory=list)
+    uniq_groups: list[list[str]] = field(default_factory=list)
+    distinct_groups: list[list[str]] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class RowPoolSpec:
+    """A ``<pool per="row">``: a pool body exactly as a run-wide pool's, and a per-row count.
+
+    ``count`` is what ``sequence.row_pool_count.parse_row_pool_count`` made of ``count=``, and
+    ``None`` when the validator refused it (TDC318): every row then has no members rather than
+    a guessed number of them.
+    """
+
+    name: str
+    count: Any
     sequences: list[SequenceSpec] = field(default_factory=list)
     uniq_groups: list[list[str]] = field(default_factory=list)
     distinct_groups: list[list[str]] = field(default_factory=list)

@@ -101,7 +101,7 @@ public sealed class Validator
             ["map"] = Set("comment"),
             ["default"] = Set("comment"),
             ["data"] = Set("if", "pair", "name", "type", "comment"),
-            ["pool"] = Set("name", "count", "comment"),
+            ["pool"] = Set("name", "count", "per", "comment"),
             // A group wrapper says what must hold BETWEEN the sequences inside it; it has
             // no settings of its own. uniq="true" is an attribute of <sequence>, not of
             // <uniq> — writing it on the wrapper is a common slip and now says so.
@@ -679,6 +679,43 @@ public sealed class Validator
     private readonly HashSet<string> _poolReferences = new(StringComparer.Ordinal);
 
     private readonly HashSet<TDCParser.OpenCloseElementContext> poolMemberNodes = new();
+
+    /// <summary>
+    /// The pools built again for every row (<c>per=</c>), by name: every field, and the fields that
+    /// are a list on each member. Collected before the walk so every check sees them.
+    /// </summary>
+    private readonly Dictionary<string, RowPoolInfo> _rowPools = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The run's own names in declaration order — <c>declared</c> without the pool members, whose
+    /// names are their pool's and not the row's. What a per-row pool's members may read and what its
+    /// <c>count=</c> may name.
+    /// </summary>
+    private readonly List<string> _runDeclared = new();
+
+    /// <summary>
+    /// Each per-row pool node, with the scope its members' expressions are checked against — the
+    /// row's columns are added to it once the walk reaches the pool and knows what is above.
+    /// </summary>
+    private readonly Dictionary<TDCParser.OpenCloseElementContext, HashSet<string>> _rowPoolScopes =
+        new();
+
+    /// <summary>The per-row pool nodes the walk has entered and not yet left.</summary>
+    private readonly HashSet<TDCParser.OpenCloseElementContext> _rowPoolsOpen = new();
+
+    /// <summary>For each per-row pool by name, the row's columns declared above it.</summary>
+    private readonly Dictionary<string, List<string>> _rowPoolColumns = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Every name that is a list — a <c>repeat=</c> sequence, a per-row pool's field — which the
+    /// list functions read as elements, so <c>at()</c> on one is not TDC260.
+    /// </summary>
+    private readonly HashSet<string> _listColumns = new(StringComparer.Ordinal);
+
+    /// <summary>The row's view of one per-row pool.</summary>
+    /// <param name="Fields">Every field, dotted ones included: <c>qty</c>, <c>product.sku</c>.</param>
+    /// <param name="ListFields">Fields that are lists on every member (<c>repeat=</c>) — a list of lists outside <c>each</c>.</param>
+    private sealed record RowPoolInfo(IReadOnlyList<string> Fields, IReadOnlySet<string> ListFields);
 
     /// <summary>Those of them that produce a list, which is what <c>each=</c> may walk.</summary>
     private readonly HashSet<string> _repeatingNames = new(StringComparer.Ordinal);
@@ -1681,6 +1718,8 @@ public sealed class Validator
         this.CollectPoolFields(env);
         this.CollectPoolFieldValues(env);
         this.CollectPoolReferences(env);
+        this.CollectRowPools(env);
+        this.CollectListColumns(env);
         _poolsRead.UnionWith(_eachPools);
         CheckChildren(env.content(), "env", EnvChildren);
         foreach (TDCParser.ElementContext child in env.content().element())
@@ -1730,10 +1769,21 @@ public sealed class Validator
         var names = new HashSet<string>(StringComparer.Ordinal);
         var declared = new List<string>();
         _declaredOrder = declared;
+        _runDeclared.Clear();
 
         foreach (TDCParser.OpenCloseElementContext open in Declarations(env))
         {
             string tag = open.name.Text;
+
+            // A per-row pool stands in the list twice, before its members and after them: it is
+            // built inside the row, so what is declared above it is known only here.
+            if (tag == "pool")
+            {
+                this.RowPoolBoundary(open, declared);
+                continue;
+            }
+
+            int declaredBefore = declared.Count;
 
             // Every expression deferred while this declaration is walked is a pool member's or the
             // run's, and the two see different names.
@@ -1908,6 +1958,11 @@ public sealed class Validator
                         }
                     }
                 }
+            }
+
+            if (!this.poolMemberNodes.Contains(open))
+            {
+                _runDeclared.AddRange(declared.Skip(declaredBefore));
             }
         }
 
@@ -2115,6 +2170,282 @@ public sealed class Validator
         }
     }
 
+    /// <summary>The per-row pools of the <c>&lt;env&gt;</c>, by name, gathered before the walk.</summary>
+    private void CollectRowPools(TDCParser.OpenCloseElementContext env)
+    {
+        _rowPools.Clear();
+        foreach (TDCParser.ElementContext child in env.content().element())
+        {
+            TDCParser.OpenCloseElementContext open = child.openCloseElement();
+            if (open is null
+                || open.name.Text != "pool"
+                || !Model.RowPoolCount.DeclaresLifetime(Attributes(open.attr())))
+            {
+                continue;
+            }
+
+            string? raw = Attributes(open.attr()).GetValueOrDefault("name");
+            string name = (raw ?? "").Trim();
+            if (name.Length == 0)
+            {
+                continue;
+            }
+
+            var listFields = new HashSet<string>(StringComparer.Ordinal);
+            foreach (TDCParser.OpenCloseElementContext member in PoolMemberNodes(open))
+            {
+                string field = (Attributes(member.attr()).GetValueOrDefault("name") ?? "").Trim();
+                if (field.Length > 0 && Repeats(member))
+                {
+                    listFields.Add(field);
+                }
+            }
+
+            _rowPools[name] = new RowPoolInfo(
+                _poolFields.GetValueOrDefault(raw!) ?? _poolFields.GetValueOrDefault(name) ?? new List<string>(),
+                listFields);
+        }
+    }
+
+    /// <summary>
+    /// Every name that is a list: a <c>&lt;sequence&gt;</c> whose generator repeats, and every field
+    /// of every per-row pool. An expression's list functions read these as elements, so
+    /// <c>at(Prices, 0)</c> is a question with an answer rather than TDC260.
+    /// </summary>
+    private void CollectListColumns(TDCParser.OpenCloseElementContext env)
+    {
+        _listColumns.Clear();
+        foreach ((string pool, RowPoolInfo info) in _rowPools)
+        {
+            foreach (string field in info.Fields)
+            {
+                _listColumns.Add($"{pool}.{field}");
+            }
+        }
+
+        void Visit(TDCParser.OpenCloseElementContext node)
+        {
+            string name = (Attributes(node.attr()).GetValueOrDefault("name") ?? "").Trim();
+            if (name.Length > 0 && node.name.Text == "sequence" && Repeats(node))
+            {
+                _listColumns.Add(name);
+            }
+        }
+
+        foreach (TDCParser.ElementContext child in env.content().element())
+        {
+            TDCParser.OpenCloseElementContext open = child.openCloseElement();
+            if (open is null)
+            {
+                continue;
+            }
+
+            if (open.name.Text == "sequence")
+            {
+                Visit(open);
+            }
+
+            if (open.name.Text is not ("uniq" or "distinct"))
+            {
+                continue;
+            }
+
+            foreach (TDCParser.ElementContext inner in open.content().element())
+            {
+                if (inner.openCloseElement() is { } wrapped)
+                {
+                    Visit(wrapped);
+                }
+            }
+        }
+    }
+
+    /// <summary>A member whose generator makes a list — <c>repeat=</c> on any of its <c>&lt;gen&gt;</c>s.</summary>
+    private bool Repeats(TDCParser.OpenCloseElementContext member)
+    {
+        foreach (TDCParser.ElementContext child in member.content().element())
+        {
+            GenNode? gen = GenNodeOf(child);
+            if (gen is not null
+                && (Attributes(gen.Attrs).GetValueOrDefault("repeat") ?? "").Trim().Length > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The walk reaching a per-row pool, or leaving it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Built inside a row rather than before the run, a per-row pool's members may read the row's
+    /// columns declared above it, and its <c>count=</c> may name one — so both are checked here,
+    /// where "above" is known. Its body is otherwise checked exactly as a run-wide pool's is: the
+    /// same member checks, the same codes.
+    /// </para>
+    /// <para>
+    /// On the way out the row reads it back, by its fields, from everything declared below:
+    /// <c>Lines.qty</c> and <c>Lines._length</c>. The pool's own name is never a name of its own.
+    /// </para>
+    /// </remarks>
+    private void RowPoolBoundary(TDCParser.OpenCloseElementContext pool, List<string> declared)
+    {
+        string poolName = (Attributes(pool.attr()).GetValueOrDefault("name") ?? "").Trim();
+        if (_rowPoolsOpen.Add(pool))
+        {
+            var rowColumns = new List<string>(_runDeclared);
+            this.CheckRowPoolLifetime(pool, rowColumns);
+            this.CheckRowPoolFieldNames(pool, poolName, rowColumns);
+            if (_rowPoolScopes.TryGetValue(pool, out HashSet<string>? scope))
+            {
+                scope.UnionWith(rowColumns);
+            }
+
+            if (poolName.Length > 0)
+            {
+                _rowPoolColumns[poolName] = rowColumns;
+            }
+
+            return;
+        }
+
+        _rowPoolsOpen.Remove(pool);
+        if (!_rowPools.TryGetValue(poolName, out RowPoolInfo? info))
+        {
+            return;
+        }
+
+        foreach (string path in info.Fields.Select(f => $"{poolName}.{f}").Append($"{poolName}._length"))
+        {
+            declared.Add(path);
+            _runDeclared.Add(path);
+            _declaredNames.Add(path);
+            _declaredFields.Add(path);
+        }
+    }
+
+    /// <summary>
+    /// <c>per=</c> and <c>count=</c> of a pool that lives per row.
+    /// </summary>
+    /// <remarks>
+    /// A run-wide pool's count is "how big is the table"; a per-row pool's is "how many members
+    /// does THIS row get", so it reads differently: zero is allowed, a range draws per row, and a
+    /// column declared above can say it row by row. Anything else is TDC318 — a count that cannot
+    /// be read is a pool that cannot be built.
+    /// </remarks>
+    private void CheckRowPoolLifetime(
+        TDCParser.OpenCloseElementContext pool, IReadOnlyList<string> rowColumns)
+    {
+        IReadOnlyDictionary<string, string> attrs = Attributes(pool.attr());
+        string per = (attrs.GetValueOrDefault("per") ?? "").Trim();
+        if (per != "row")
+        {
+            (int pl, int pc) = At(pool, "per");
+            Error(
+                "TDC317",
+                $"per=\"{per}\" is not how long a pool can live",
+                "Without per= a pool is built once for the whole run; per=\"row\" builds it again "
+                + "for every row, with that row's own number of members.",
+                pl, pc);
+            return;
+        }
+
+        string raw = attrs.GetValueOrDefault("count") ?? "";
+        Model.RowPoolCount? count = Model.RowPoolCount.Parse(raw);
+        if (count is not null
+            && (count is not Model.RowPoolCount.Column column || rowColumns.Contains(column.Name)))
+        {
+            return;
+        }
+
+        (int line, int col) = At(pool, "count");
+        Error(
+            "TDC318",
+            count is Model.RowPoolCount.Column
+                ? $"count=\"{raw}\" names no column declared above the pool"
+                : $"count=\"{raw}\" is not a number of members for one row",
+            "A per-row pool takes count=\"3\", count=\"1..4\" (the smaller bound first) or the "
+            + "name of a column declared above it, whose whole number sizes each row — from 0 to "
+            + Model.RowPoolCount.MaxMembers.ToString("N0", CultureInfo.InvariantCulture) + ".",
+            line, col);
+    }
+
+    /// <summary>
+    /// TDC320: a member named like a row column declared above the pool.
+    /// </summary>
+    /// <remarks>
+    /// Inside the pool both are readable, so <c>Id</c> would be the member's field in one
+    /// expression and the row's column in the reader's head. Refused rather than resolved by a
+    /// precedence rule nobody reads.
+    /// </remarks>
+    private void CheckRowPoolFieldNames(
+        TDCParser.OpenCloseElementContext pool, string poolName, IReadOnlyList<string> rowColumns)
+    {
+        foreach (TDCParser.OpenCloseElementContext member in PoolMemberNodes(pool))
+        {
+            string field = (Attributes(member.attr()).GetValueOrDefault("name") ?? "").Trim();
+            if (field.Length == 0 || !rowColumns.Contains(field))
+            {
+                continue;
+            }
+
+            (int line, int column) = At(member, "name");
+            Error(
+                "TDC320",
+                $"\"{field}\" in per-row pool \"{poolName}\" is also a column of the row",
+                $"Inside the pool a name that is not one of its fields reads the row's column, so "
+                + $"\"{field}\" would mean two things. Rename the field.",
+                line, column);
+        }
+    }
+
+    /// <summary>
+    /// TDC321: a list field of a per-row pool read outside an <c>each</c> over that pool.
+    /// </summary>
+    /// <remarks>
+    /// <c>Lines.qty</c> outside <c>each</c> is the list of every member's qty. When <c>tags</c> is
+    /// itself a list on each member, <c>Lines.tags</c> would be a list of lists, and a line has no
+    /// way to print one. Inside <c>each="Lines"</c> it is one member's list, which prints like any
+    /// other.
+    /// </remarks>
+    private void CheckRowPoolListRefs(
+        string text, IReadOnlyList<string> walked, int line, int column)
+    {
+        if (_rowPools.Count == 0)
+        {
+            return;
+        }
+
+        foreach (Match m in Regex.Matches(text, @"\$\{\{([^}]*)\}\}"))
+        {
+            string reference = m.Groups[1].Value.Split('|')[0].Trim();
+            int dot = reference.IndexOf('.', StringComparison.Ordinal);
+            if (dot < 0)
+            {
+                continue;
+            }
+
+            string pool = reference[..dot];
+            string field = reference[(dot + 1)..];
+            if (!_rowPools.TryGetValue(pool, out RowPoolInfo? info)
+                || !info.ListFields.Contains(field)
+                || walked.Contains(pool))
+            {
+                continue;
+            }
+
+            Error(
+                "TDC321",
+                $"${{{{{reference}}}}} is a list on every member of \"{pool}\", so outside an each "
+                + "over the pool it is a list of lists",
+                $"Print it inside <line each=\"{pool}\">, where it is one member's list.",
+                line, column);
+        }
+    }
+
     /// <summary>A pool nobody draws from.</summary>
     /// <remarks>
     /// A warning rather than an error, on the same reasoning as TDC234: the config runs, and every
@@ -2164,7 +2495,12 @@ public sealed class Validator
         }
 
         string? raw = attrs.GetValueOrDefault("count");
-        if (string.IsNullOrWhiteSpace(raw))
+        if (Model.RowPoolCount.DeclaresLifetime(attrs))
+        {
+            // A per-row pool's count is "how many members does THIS row get", and may name a
+            // column declared above — which is known only when the walk reaches the pool.
+        }
+        else if (string.IsNullOrWhiteSpace(raw))
         {
             string shown = string.IsNullOrWhiteSpace(name) ? "" : $" name=\"{name}\"";
             Error(
@@ -2437,6 +2773,21 @@ public sealed class Validator
             int line = self is not null ? Line(self) : Line(open!);
             int column = self is not null ? Column(self) : Column(open!);
             string poolName = (attrs.GetValueOrDefault("value") ?? "").Trim();
+            if (_rowPools.ContainsKey(poolName))
+            {
+                // Not "unknown pool": it is declared, and saying otherwise would send the reader
+                // looking for a typo. It is the row's own list, with no single member to take.
+                Error(
+                    "TDC319",
+                    $"<gen type=\"pool\"> draws from \"{poolName}\", which is built per row",
+                    $"A per-row pool belongs to its row whole. Read its fields as "
+                    + $"${{{{{poolName}.field}}}}, count its members with "
+                    + $"${{{{{poolName}._length}}}}, or print them one per line with "
+                    + $"<line each=\"{poolName}\">.",
+                    line, column);
+                continue;
+            }
+
             if (!_poolFields.TryGetValue(poolName, out List<string>? fields))
             {
                 Error(
@@ -2509,6 +2860,11 @@ public sealed class Validator
             : new HashSet<string>(
                 _poolFields.GetValueOrDefault(enclosing) ?? new List<string>(),
                 StringComparer.Ordinal);
+        // A per-row pool's members read the row's columns above it as well.
+        if (enclosing is not null && _rowPoolColumns.TryGetValue(enclosing, out List<string>? row))
+        {
+            visible.UnionWith(row);
+        }
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (Match m in Regex.Matches(expression, @"[A-Za-z_][A-Za-z0-9_]*"))
         {
@@ -2672,6 +3028,13 @@ public sealed class Validator
             }
             else if (tag == "pool")
             {
+                // A per-row pool is entered and left in the walk itself — see RowPoolBoundary.
+                bool perRow = Model.RowPoolCount.DeclaresLifetime(Attributes(open.attr()));
+                if (perRow)
+                {
+                    result.Add(open);
+                }
+
                 // A pool node is not a declaration, so the env walk never reached its own
                 // attributes — every one of them, including a typo, used to pass in silence.
                 CheckClosedTagAttrs("pool", open.attr(), Line(open), Column(open));
@@ -2699,17 +3062,27 @@ public sealed class Validator
                     poolsAbove.Add(declaredPool);
                 }
 
-                this.CheckPoolIsRead(open);
+                // A per-row pool is read whole by its row, never drawn from, so "never drawn
+                // from" says nothing about it.
+                if (!perRow)
+                {
+                    this.CheckPoolIsRead(open);
+                }
 
                 // What a member of THIS pool may name in an `if=`: the pool's own fields, gathered
                 // by the pre-pass. A condition naming an env column is not merely out of scope —
                 // the pool is built before any row exists, so it is constant-false on every member,
-                // and the column it guards came out empty on every row.
+                // and the column it guards came out empty on every row. A per-row pool is built
+                // inside a row, so the row's columns above it join these when the walk gets there.
                 var scope = new HashSet<string>(
                     declaredPool is not null && _poolFields.TryGetValue(declaredPool, out List<string>? poolOwn)
                         ? poolOwn
                         : Array.Empty<string>(),
                     StringComparer.Ordinal);
+                if (perRow)
+                {
+                    _rowPoolScopes[open] = scope;
+                }
                 // A malformed count is TDC223's business; here it only means nothing to size.
                 long? poolSize = long.TryParse(
                     Attributes(open.attr()).GetValueOrDefault("count", "").Trim(),
@@ -2762,6 +3135,11 @@ public sealed class Validator
 
                         this.CheckGroupSize(inner, inner.name.Text, wrappedCount);
                     }
+                }
+
+                if (perRow)
+                {
+                    result.Add(open);
                 }
             }
             else if (tag is "uniq" or "distinct")
@@ -6691,6 +7069,14 @@ public sealed class Validator
                 continue;
             }
 
+            // A per-row pool is read by its fields only — `Lines.total` — so the pool's own name
+            // is declared through them rather than on its own.
+            if (param == "expr"
+                && _declaredOrder.Any(d => d.StartsWith(name + ".", StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
             (int line, int column) = At(gen, param);
             // The sentence follows what this attribute IS. `expr=` is the formula itself, and
             // calling it "a parameter" described something else entirely — the note is the half a
@@ -8011,6 +8397,8 @@ public sealed class Validator
                     Warn("TDC312", message, hint, body.Start.Line, body.Start.Column);
                 }
 
+                this.CheckRowPoolListRefs(text, walked, body.Start.Line, body.Start.Column);
+
                 _lineNames = names;
                 try
                 {
@@ -8515,6 +8903,16 @@ public sealed class Validator
             return;
         }
 
+        // A per-row pool's field or `_length`, declared below the pool under its whole path: the
+        // pool itself is never a name of its own.
+        if (tail is not null
+            && _rowPools.ContainsKey(root)
+            && _declaredNames.Contains(path)
+            && (_declaredAbove is null || _declaredAbove.Contains(path)))
+        {
+            return;
+        }
+
         bool known = _declaredNames.Contains(root)
             || Checks.RowBuiltins.Contains(root)
             || (each && (root == "_item" || root == "_item_id"));
@@ -8898,7 +9296,10 @@ public sealed class Validator
 
                 if (call.Callee == "at")
                 {
-                    CheckAtCall(call, line, column);
+                    // A list column hands at() its elements — except where the reference does not
+                    // read lists at all: a pool's filter= and a distribution parameter.
+                    bool listsRead = label != "filter= expression" && !label.EndsWith(" parameter", StringComparison.Ordinal);
+                    CheckAtCall(call, line, column, listsRead ? _listColumns : null);
                 }
 
                 foreach (Expr.Expr arg in call.Args)
@@ -8946,9 +9347,10 @@ public sealed class Validator
     /// one level down. The engine refuses both at run time as well; this is the earlier,
     /// better-placed half of the same rule, because <c>check</c> points at the character.
     /// </remarks>
-    private void CheckAtCall(Expr.Expr.Call call, int line, int column)
+    private void CheckAtCall(
+        Expr.Expr.Call call, int line, int column, IReadOnlySet<string>? lists)
     {
-        if (call.Args.Count > 0 && ProvablyNotAList(call.Args[0]))
+        if (call.Args.Count > 0 && ProvablyNotAList(call.Args[0], lists))
         {
             Error(
                 "TDC260", "at() needs a list, and this argument is a single value",
@@ -8967,10 +9369,16 @@ public sealed class Validator
         }
     }
 
-    /// <summary>Whether a subexpression can be shown, from the text alone, never to be a list.</summary>
-    private static bool ProvablyNotAList(Expr.Expr node) => node switch
+    /// <summary>
+    /// Whether a subexpression can be shown, from the text alone, never to be a list. A name is one
+    /// unless it names a list column — a <c>repeat=</c> sequence or a per-row pool's field — which
+    /// hands the list functions its elements.
+    /// </summary>
+    private static bool ProvablyNotAList(Expr.Expr node, IReadOnlySet<string>? lists) => node switch
     {
-        Expr.Expr.Name or Expr.Expr.Member or Expr.Expr.Num or Expr.Expr.Int
+        Expr.Expr.Name name => lists is null || !lists.Contains(name.Value),
+        Expr.Expr.Member member => lists is null || !lists.Contains(member.Dotted),
+        Expr.Expr.Num or Expr.Expr.Int
             or Expr.Expr.Str or Expr.Expr.Bool or Expr.Expr.Null => true,
         Expr.Expr.Call call => !ListReturningFunctions.Contains(call.Callee),
         _ => false,
@@ -9485,6 +9893,25 @@ public sealed class Validator
         }
 
         IReadOnlyDictionary<string, string> gen = drawn[0];
+
+        // Inside a pool a reference takes a member for each MEMBER of this pool, and uniq= makes
+        // those different from one another: an order whose lines never repeat a product. The draw
+        // is without replacement over the referenced pool's members, so there is something to
+        // draw. A filter would narrow that per member, and is not combined with it.
+        if (gen.GetValueOrDefault("type") == "pool" && this.poolMemberNodes.Contains(open))
+        {
+            if ((gen.GetValueOrDefault("filter") ?? "").Trim().Length > 0)
+            {
+                UniqUnsupported(
+                    open,
+                    name,
+                    "it draws without replacement from the whole pool, and filter= would narrow "
+                    + "each draw to different members");
+            }
+
+            return;
+        }
+
         var spec = new Model.Gen(gen.GetValueOrDefault("type", ""), gen);
         string? reason = Engine.UniqSimple.Unsupported(spec);
         if (reason is null && spec.Type == "template")

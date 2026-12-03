@@ -116,6 +116,16 @@ public sealed class StreamEngine
         new Dictionary<string, PoolTable>(StringComparer.Ordinal);
     private readonly List<string> _order = new();
     private readonly Dictionary<string, IParentCapable> _parents = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// A list column's elements by row — a <c>repeat=</c> column, a per-row pool's field. Only the
+    /// list functions of an expression read these; everything else reads the column's text.
+    /// </summary>
+    private readonly Dictionary<string, Func<int, IReadOnlyList<string>>> _lists =
+        new(StringComparer.Ordinal);
+
+    /// <summary>Every per-row pool, by name, for an <c>each</c> over it.</summary>
+    private readonly Dictionary<string, RowPoolAccess> _rowPools = new(StringComparer.Ordinal);
     private readonly bool _exactUniq;
     private readonly Progress? _onProgress;
 
@@ -267,6 +277,8 @@ public sealed class StreamEngine
         public string? Value(string column, int row) => _engine.ValueAt(column, row);
 
         public bool Has(string column) => _engine._columns.ContainsKey(column);
+
+        public IReadOnlyList<string>? Items(string column, int row) => _engine.ListAt(column, row);
 
         public string Text()
         {
@@ -580,6 +592,73 @@ public sealed class StreamEngine
         }
     }
 
+    /// <summary>
+    /// The per-row pool, read lazily: each field resolves row <c>i</c> by building that row's
+    /// table — once, thanks to the last-row cache — and nothing is held for any other row.
+    /// </summary>
+    /// <remarks>
+    /// The table is the in-memory engine's own, built from the same seed with the same machinery,
+    /// so the two cannot disagree about a member. Only a member measuring a date from a column of
+    /// its ROW is refused: it needs the instant that column generated, and a streaming column
+    /// keeps none — the router sends such a config to the in-memory engine.
+    /// </remarks>
+    private void BuildRowPool(RowPoolSpec spec)
+    {
+        string? reader = RowPool.DateReader(spec);
+        if (reader is not null)
+        {
+            throw new UnsupportedHere(
+                $"a member of a per-row pool (\"{reader}\") measures a date from its row, and a "
+                + "streaming column keeps no date to measure from; the in-memory engine handles it "
+                + "(run without a forced streaming engine)");
+        }
+
+        // Only the columns already declared: a column below can read the pool and the pool can
+        // never read it back. Builtins stay out — a member has its own.
+        List<string> above = _columns.Keys.Where(name => !name.StartsWith('_')).ToList();
+        IReadOnlyDictionary<string, PoolTable> pools = _poolTables;
+        var ctx = new MemoryEngine.Ctx(
+            _config,
+            _packs,
+            _nowMillis,
+            _baseDir,
+            new Dictionary<string, MemoryEngine.RowLinkPlan>(StringComparer.Ordinal));
+        // A row reads its pool's fields several times; building the table once per row rather
+        // than once per read is the whole cost of the construct. One record, swapped whole, so a
+        // reader on another thread sees a row's number beside that row's table or misses.
+        CachedTable? cached = null;
+        PoolTable TableAt(int row)
+        {
+            CachedTable? seen = Volatile.Read(ref cached);
+            if (seen is not null && seen.Row == row)
+            {
+                return seen.Table;
+            }
+
+            PoolTable table = RowPoolColumns.Table(
+                spec, row, _seed, above, name => ValueAt(name, row), _ => null, ctx, pools);
+            Volatile.Write(ref cached, new CachedTable(row, table));
+            return table;
+        }
+
+        List<string> fields = RowPool.Fields(spec, pools);
+        _rowPools[spec.Name] = new RowPoolAccess(
+            TableAt, RowPool.MaxMembers(spec, _config.Sequences), fields);
+        foreach (string field in fields)
+        {
+            string path = $"{spec.Name}.{field}";
+            Put(path, row => string.Join(",", RowPoolColumns.Elements(TableAt(row), field)));
+            _lists[path] = row => RowPoolColumns.Elements(TableAt(row), field);
+        }
+
+        Put(
+            $"{spec.Name}._length",
+            row => TableAt(row).Count.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>The last row a per-row pool built, kept whole.</summary>
+    private sealed record CachedTable(int Row, PoolTable Table);
+
     private void BuildColumns()
     {
         // Pools are computed before anything streams — small, and off a derived seed, so the
@@ -601,6 +680,13 @@ public sealed class StreamEngine
 
         foreach (SequenceSpec spec in _config.Sequences)
         {
+            // A pool built again for every row: read lazily, one row's table at a time.
+            if (spec.RowPool is not null)
+            {
+                BuildRowPool(spec.RowPool);
+                continue;
+            }
+
             // An http column's uniq is a check of its answers, not an arrangement — see HttpUniq.
             if (spec.Uniq && spec.Gen is not { Type: "http" })
             {
@@ -659,7 +745,9 @@ public sealed class StreamEngine
                             formulaDecimals,
                             row,
                             _columns.ContainsKey,
-                            name => ValueAt(name, row));
+                            name => ValueAt(name, row),
+                            null,
+                            name => ListAt(name, row));
                     });
                 continue;
             }
@@ -758,6 +846,18 @@ public sealed class StreamEngine
             }
 
             Register(spec.Name, BuildGen(spec.Name, spec.Gen!, DomainOf(spec)));
+            if (Repeat.Parse(spec.Gen!.Attrs) is { } repeat)
+            {
+                // The list functions read a repeating column's elements rather than its text. An
+                // element holding its separator is two here, as it always was in a printed list.
+                string name = spec.Name;
+                string separator = repeat.Separator;
+                _lists[name] = row =>
+                {
+                    string? cell = ValueAt(name, row);
+                    return string.IsNullOrEmpty(cell) ? Array.Empty<string>() : cell.Split(separator);
+                };
+            }
         }
 
         foreach (IReadOnlyList<string> group in _config.EnvDistinctGroups)
@@ -1183,7 +1283,9 @@ public sealed class StreamEngine
                     formulaDecimals,
                     row,
                     _columns.ContainsKey,
-                    name => ValueAt(name, row)) ?? "");
+                    name => ValueAt(name, row),
+                    null,
+                    name => ListAt(name, row)) ?? "");
         }
 
         // A pack generator whose value is a share of the RUN — one its body declares with
@@ -2805,7 +2907,11 @@ public sealed class StreamEngine
     private IReadOnlyList<string> RenderLine(
         Line line, int row, IReadOnlyDictionary<string, Repeat.Spec> eachInfo)
     {
-        PoolTable? Pool(string name) => _poolTables.TryGetValue(name, out PoolTable? table) ? table : null;
+        // A per-row pool walks THIS row's table; a run-wide one the table every row shares.
+        Each.Walked? Pool(string name) =>
+            _rowPools.TryGetValue(name, out RowPoolAccess? own)
+                ? Each.Walked.OfRow(own, row)
+                : _poolTables.TryGetValue(name, out PoolTable? table) ? new Each.Walked(table, 0) : null;
         if (line.IsGroup)
         {
             return Each.RenderGroup(line, row, _config.Inject, eachInfo, Pool, new StreamLookup(this, row));
@@ -2884,6 +2990,9 @@ public sealed class StreamEngine
     private string? ValueAt(string name, int row) =>
         _columns.TryGetValue(name, out Column? column) ? column(row) : null;
 
+    private IReadOnlyList<string>? ListAt(string name, int row) =>
+        _lists.TryGetValue(name, out Func<int, IReadOnlyList<string>>? items) ? items(row) : null;
+
     /// <summary>
     /// Is this row eligible to go missing? True when there is no <c>missing_when=</c>.
     /// </summary>
@@ -2895,7 +3004,7 @@ public sealed class StreamEngine
         MemoryEngine.MissingRowEligible(
             missing.When, _columns.ContainsKey, ValueAt, row, value);
 
-    private sealed class StreamLookup : Interpolate.ILookup
+    private sealed class StreamLookup : Interpolate.ILookup, Evaluate.IScope
     {
         private readonly StreamEngine _engine;
         private readonly int _row;
@@ -2909,6 +3018,8 @@ public sealed class StreamEngine
         public bool Has(string name) => _engine._columns.ContainsKey(name);
 
         public string Value(string name) => NullToEmpty(_engine.ValueAt(name, _row));
+
+        public IReadOnlyList<string>? List(string name) => _engine.ListAt(name, _row);
     }
 
     private bool Condition(string expression, int row) =>
@@ -2928,6 +3039,8 @@ public sealed class StreamEngine
         public bool Has(string name) => _engine._columns.ContainsKey(name);
 
         public string Value(string name) => NullToEmpty(_engine.ValueAt(name, _row));
+
+        public IReadOnlyList<string>? List(string name) => _engine.ListAt(name, _row);
     }
 
     // ── modifiers ────────────────────────────────────────────────────────────────────────────

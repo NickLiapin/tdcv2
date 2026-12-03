@@ -152,3 +152,54 @@ pub fn no_candidate_message(pool_name: &str, expression: &str, row: usize, detai
         row + 1
     )
 }
+
+/// More different members asked for than the referenced pool holds.
+///
+/// One sentence in one place, because a per-row pool recognises it by its opening and puts the
+/// pool and the row in front of it — see [`is_uniq_shortfall`].
+pub fn uniq_shortfall(reference: &str, pool_name: &str, wanted: usize, size: usize) -> String {
+    format!(
+        "uniq=\"true\" on \"{reference}\" asks for {wanted} different members of \"{pool_name}\", \
+         which has {size}."
+    )
+}
+
+/// Whether a refusal is [`uniq_shortfall`]'s.
+pub fn is_uniq_shortfall(message: &str) -> bool {
+    message.starts_with("uniq=\"true\" on \"") && message.contains("different members of")
+}
+
+/// `uniq="true"` on a reference inside a pool: each member of THIS pool takes a different member
+/// of the referenced one — an order whose lines never repeat a product.
+///
+/// A partial Fisher–Yates shuffle of the referenced members, one draw per pick from the
+/// reference's own `#uniq` stream: the k-th picking row swaps position k with one of the
+/// positions still free and takes what lands there. Rows a parent filter leaves out take nothing
+/// and draw nothing. The stream name and the swap are part of the cross-language contract.
+pub fn distinct_members(
+    reference: &str,
+    pool_name: &str,
+    size: usize,
+    mask: &[bool],
+    seed: &str,
+) -> Result<Vec<isize>, String> {
+    let wanted = mask.iter().filter(|m| **m).count();
+    if wanted > size {
+        return Err(uniq_shortfall(reference, pool_name, wanted, size));
+    }
+    let stream = format!("{}#uniq", ref_stream(reference));
+    let mut order: Vec<usize> = (0..size).collect();
+    let mut out = Vec::with_capacity(mask.len());
+    let mut k = 0usize;
+    for picks in mask {
+        if !picks {
+            out.push(-1);
+            continue;
+        }
+        let j = k + seekable::next_int(seed, &stream, k as i32, (size - k) as i32) as usize;
+        order.swap(j, k);
+        out.push(order[k] as isize);
+        k += 1;
+    }
+    Ok(out)
+}

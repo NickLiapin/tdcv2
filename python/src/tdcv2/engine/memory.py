@@ -55,6 +55,7 @@ from ..sequence import uniq as uniq_lib
 from ..stats import dist_params, timeseries
 from ..stats import distribution as dist
 from . import branch_derived, each, http_uniq, per_row, repeat_keyed
+from . import row_pool as row_pool_mod
 
 # How many redraws a <distinct> field gets before its source is called too small.
 DISTINCT_FUSE = 100
@@ -85,6 +86,8 @@ class Rendered:
     output: str
     columns: dict[str, list[str | None]]
     count: int
+    #: The list columns' elements, by name — a ``repeat=`` column, a per-row pool's field.
+    lists: dict[str, Callable[[int], list[str]]] = field(default_factory=dict)
 
     def text(self) -> str:
         """The whole run as text — the same call the streaming engines answer."""
@@ -96,6 +99,11 @@ class Rendered:
     def value(self, column: str, row: int) -> str | None:
         values = self.columns.get(column)
         return None if values is None else values[row]
+
+    def items(self, column: str, row: int) -> list[str] | None:
+        """Row ``row`` of a list column, element by element; ``None`` for any other column."""
+        elements = self.lists.get(column)
+        return None if elements is None else elements(row)
 
     def sequence_names(self) -> list[str]:
         """The declared sequences, in declaration order — not the built-in rows."""
@@ -158,6 +166,8 @@ class _Run:
     #: the batches it needs, right where the column is built — so a column declared below reads
     #: the real answer. Absent, an http generator refuses rather than emit silent placeholders.
     http: http_column.HttpSession | None = None
+    #: The list columns' elements by name, for the list functions of an ``if=`` branch.
+    lists: dict[str, Callable[[int], list[str]]] | None = None
 
 
 def render(config: Config, packs: DataPacks, now_millis: int, base_dir: Path | None = None) -> str:
@@ -173,7 +183,18 @@ def build(
 ) -> Rendered:
     count = config.count
     tables = build_pool_tables(config, packs, now_millis, base_dir)
-    columns = _build_columns(config, count, packs, now_millis, base_dir, pool_tables=tables)
+    lists: dict[str, Callable[[int], list[str]]] = {}
+    row_pools: dict[str, row_pool_mod.RowPoolAccess] = {}
+    columns = _build_columns(
+        config,
+        count,
+        packs,
+        now_millis,
+        base_dir,
+        pool_tables=tables,
+        lists=lists,
+        row_pools=row_pools,
+    )
 
     # A service's answers marked uniq="true" are checked first, for the same reason.
     for name in http_uniq.sequences(config):
@@ -191,9 +212,12 @@ def build(
     )
 
     each_info = _each_info(config)
+    # What an each= may walk besides a list: the run-wide pools, and the per-row pools whose
+    # tables were built with the rows.
+    walked = {**tables, **row_pools} if row_pools else tables
     fx = config.fixtures
     out: list[str] = []
-    _emit(out, fx.before, columns, 0, config.inject, each_info, tables)
+    _emit(out, fx.before, columns, 0, config.inject, each_info, walked, lists)
 
     # About one report per half-percent: cheap enough to leave on always.
     report_every = max(1, count // 200)
@@ -208,7 +232,7 @@ def build(
             lambda name: name in columns,
             row,
         )
-        _emit(out, fx.before_block, columns, row, config.inject, each_info, tables)
+        _emit(out, fx.before_block, columns, row, config.inject, each_info, walked, lists)
 
         # The suppressed lines are dropped first. A delimiter belongs between the lines that
         # SURVIVE, so deciding that up front is what keeps a separator off the last one standing.
@@ -220,7 +244,7 @@ def build(
             if line.if_expr is None
             or line.each
             or isinstance(line, Group)
-            or _condition(line.if_expr, columns, row)
+            or _condition(line.if_expr, columns, row, lists)
         ]
         # The OUTPUT lines, not the <line> ELEMENTS. One `<line each="Items">` produces as many
         # output lines as the list has elements, and the three per-line fixtures are documented
@@ -229,38 +253,47 @@ def build(
         # therefore did nothing at all: no comma between the members of an array, in silence.
         emitted: list[str] = []
         for line in active:
-            emitted.extend(_render_line(line, columns, row, config.inject, each_info, tables))
+            emitted.extend(
+                _render_line(line, columns, row, config.inject, each_info, walked, lists)
+            )
         for i, text in enumerate(emitted):
-            _emit(out, fx.before_line, columns, row, config.inject, each_info, tables)
+            _emit(out, fx.before_line, columns, row, config.inject, each_info, walked, lists)
             out.append(text)
-            _emit(out, fx.after_line, columns, row, config.inject, each_info, tables)
+            _emit(out, fx.after_line, columns, row, config.inject, each_info, walked, lists)
             if i < len(emitted) - 1:
-                _emit(out, fx.delimiter_line, columns, row, config.inject, each_info, tables)
+                _emit(out, fx.delimiter_line, columns, row, config.inject, each_info, walked, lists)
 
-        _emit(out, fx.after_block, columns, row, config.inject, each_info, tables)
+        _emit(out, fx.after_block, columns, row, config.inject, each_info, walked, lists)
         if row < count - 1:
-            _emit(out, fx.delimiter_block, columns, row, config.inject, each_info, tables)
+            _emit(out, fx.delimiter_block, columns, row, config.inject, each_info, walked, lists)
 
-    _emit(out, fx.after, columns, count - 1, config.inject, each_info, tables)
+    _emit(out, fx.after, columns, count - 1, config.inject, each_info, walked, lists)
     # Said at the end as well as along the way: a phase a watcher sees CLOSE is a phase it
     # can tell from a stall. The sweep above reports every half-percent and so stops short.
     if on_progress is not None:
         on_progress("render", count, count)
-    return Rendered("".join(out), columns, count)
+    return Rendered("".join(out), columns, count, lists)
 
 
 def _emit(
-    out: list[str], lines: list[Line], columns, row: int, inject: str, each_info, pools
+    out: list[str],
+    lines: list[Line],
+    columns,
+    row: int,
+    inject: str,
+    each_info,
+    pools,
+    lists=None,
 ) -> None:
     for line in lines:
         # Its if= is read on the row the fixture stands beside: it used to be ignored in all five,
         # so a header the config said to leave out was printed anyway.
         plain = not isinstance(line, Group) and not line.each
-        if plain and line.if_expr is not None and not _condition(line.if_expr, columns, row):
+        if plain and line.if_expr is not None and not _condition(line.if_expr, columns, row, lists):
             continue
         # A fixture line is one output line; extend rather than append, because _render_line
         # hands back the LINES now and a two-line fixture must not come out joined.
-        out.extend(_render_line(line, columns, row, inject, each_info, pools))
+        out.extend(_render_line(line, columns, row, inject, each_info, pools, lists))
 
 
 def _each_info(config: Config) -> dict[str, repeat_gen.Spec]:
@@ -292,30 +325,139 @@ def build_pool_tables(
     for spec in config.pools:
         if not spec.name or spec.count < 1:
             continue  # the validator already said so
-        inner = replace(
-            config,
-            count=spec.count,
-            seed=pool_mod.pool_seed(config.seed, spec.name),
-            sequences=spec.sequences,
-            env_uniq_groups=spec.uniq_groups,
-            env_distinct_groups=spec.distinct_groups,
-            pools=[],
-        )
         # The pools already built — so a MEMBER can reference one, exactly as a row does.
         # Declaration order is the whole cycle check: a pool sees only the pools above it.
-        built = _build_columns(inner, spec.count, packs, now_millis, base_dir, tables)
-        fields: list[str] = []
-        columns: dict[str, list[str]] = {}
-        for member in spec.sequences:
-            # A member that references another pool publishes ONLY `name.field` — a record has
-            # no value of its own — which is why this matches the dotted keys too.
-            for key, values in built.items():
-                if key != member.name and not key.startswith(f"{member.name}."):
-                    continue
-                fields.append(key)
-                columns[key] = [v or "" for v in values]
-        tables[spec.name] = pool_mod.PoolTable(spec.name, spec.count, fields, columns)
+        tables[spec.name] = build_pool_table(
+            spec,
+            spec.count,
+            pool_mod.pool_seed(config.seed, spec.name),
+            config,
+            packs,
+            now_millis,
+            base_dir,
+            tables,
+        )
     return tables
+
+
+def build_pool_table(
+    pool,
+    count: int,
+    seed: str,
+    config: Config,
+    packs: DataPacks,
+    now_millis: int,
+    base_dir: Path | None,
+    tables: dict[str, pool_mod.PoolTable],
+    outer: tuple[dict[str, str | None], dict[str, int | None]] | None = None,
+) -> pool_mod.PoolTable:
+    """One pool's table: ``count`` members of ``pool`` built from ``seed``.
+
+    Shared by the run-wide pools above and by a per-row pool, which calls it once per row with
+    that row's size, a seed keyed by the row, and the row's own columns as ``outer`` — so the two
+    kinds of pool cannot drift apart in what a member may hold.
+    """
+    if count < 1:
+        return pool_mod.PoolTable(pool.name, 0, [], {})
+    inner = replace(
+        config,
+        count=count,
+        # Its own derived seed, so the member a doctor works at is fixed by the pool rather than
+        # by wherever the run happens to have got to.
+        seed=seed,
+        sequences=pool.sequences,
+        env_uniq_groups=pool.uniq_groups,
+        env_distinct_groups=pool.distinct_groups,
+        pools=[],
+    )
+    built = _build_columns(inner, count, packs, now_millis, base_dir, tables, outer=outer)
+    fields: list[str] = []
+    columns: dict[str, list[str]] = {}
+    for member in pool.sequences:
+        # A member that references another pool publishes ONLY `name.field` — a record has
+        # no value of its own — which is why this matches the dotted keys too.
+        for key, values in built.items():
+            if key != member.name and not key.startswith(f"{member.name}."):
+                continue
+            fields.append(key)
+            columns[key] = [v or "" for v in values]
+    return pool_mod.PoolTable(pool.name, count, fields, columns)
+
+
+def _register_row_pool(
+    spec: SequenceSpec,
+    columns: dict[str, list[str | None]],
+    instants: dict[str, list[int | None]],
+    count: int,
+    config: Config,
+    packs: DataPacks,
+    now_millis: int,
+    base_dir: Path | None,
+    tables: dict[str, pool_mod.PoolTable],
+    lists: dict[str, Callable[[int], list[str]]],
+    row_pools: dict[str, row_pool_mod.RowPoolAccess],
+) -> None:
+    """A per-row pool: every row's table built in row order, and the columns the row reads it by.
+
+    ``Lines`` itself is walked by an ``each`` (``row_pools``); ``Lines.<field>`` is the members'
+    values joined with a comma, holding its exact elements beside the text (``lists``), so a
+    member value with a comma in it stays one element; ``Lines._length`` is the member count.
+    """
+    spec_pool = spec.row_pool
+    assert spec_pool is not None
+    access = row_pool_access(
+        spec_pool,
+        config,
+        packs,
+        now_millis,
+        base_dir,
+        tables,
+        list(columns),
+        lambda name, row: columns[name][row],
+        instants.get,
+    )
+    built = access.materialize(count)
+    row_pools[spec_pool.name] = access
+    for field_name in access.fields:
+        path = f"{spec_pool.name}.{field_name}"
+        columns[path] = [",".join(t.columns.get(field_name, [])) for t in built]
+        lists[path] = lambda row, f=field_name: access.table_at(row).columns.get(f, [])
+    columns[f"{spec_pool.name}._length"] = [str(t.count) for t in built]
+
+
+def row_pool_access(
+    spec,
+    config: Config,
+    packs: DataPacks,
+    now_millis: int,
+    base_dir: Path | None,
+    tables: dict[str, pool_mod.PoolTable],
+    declared: list[str],
+    read: Callable[[str, int], str | None],
+    instants_of: Callable[[str], list[int | None] | None] | None,
+) -> row_pool_mod.RowPoolAccess:
+    """Row by row access to the per-row pool ``spec``, for either kind of engine.
+
+    ``declared`` is every column the row holds when the pool is reached. Builtins stay out of
+    what a member reads: a member has its own, and ``_count`` inside the pool is the member's
+    place.
+    """
+
+    def build_one(pool, size: int, seed: str, values, kept) -> pool_mod.PoolTable:
+        return build_pool_table(
+            pool, size, seed, config, packs, now_millis, base_dir, tables, (values, kept)
+        )
+
+    return row_pool_mod.RowPoolAccess(
+        spec,
+        config.seed,
+        [name for name in declared if not name.startswith("_")],
+        read,
+        instants_of,
+        build_one,
+        row_pool_mod.row_pool_max_members(spec, config.sequences),
+        row_pool_mod.row_pool_fields(spec, tables),
+    )
 
 
 def _running(spec: SequenceSpec, columns: dict[str, list[str | None]], count: int) -> None:
@@ -585,6 +727,17 @@ def _pool_reference(
                 )
                 group_picks.update(settled)
 
+    if spec.uniq:
+        # Inside a pool, uniq="true" makes the members of THIS pool take different members of
+        # the referenced one: drawn without replacement, one draw per pick.
+        members = pool_mod.distinct_members(name, pool_name, table.count, mask, seed)
+        for field_name in table.fields:
+            column = table.columns.get(field_name, [])
+            columns[f"{name}.{field_name}"] = [
+                None if m < 0 else (column[m] if m < len(column) else "") for m in members
+            ]
+        return
+
     if group_picks is not None and name in group_picks:
         members = list(group_picks[name])
         for field_name in table.fields:
@@ -621,12 +774,23 @@ def _build_columns(
     now_millis: int,
     base_dir: Path | None,
     pool_tables: dict[str, pool_mod.PoolTable] | None = None,
+    outer: tuple[dict[str, str | None], dict[str, int | None]] | None = None,
+    lists: dict[str, Callable[[int], list[str]]] | None = None,
+    row_pools: dict[str, row_pool_mod.RowPoolAccess] | None = None,
 ) -> dict[str, list[str | None]]:
     """Every column materialized.
 
     A value of ``None`` means "this row is outside the column's parent filter", which renders as
     empty rather than as a neighbour's value shifted up.
+
+    ``outer`` is the ROW a per-row pool is built inside — one value each, the row's own, and the
+    instant a date column kept. A member reads a name that is not one of its fields from there:
+    the visit after the patient's own admission. The validator has made sure none of them is also
+    a field (TDC320). ``lists`` and ``row_pools`` are filled for the caller: the list columns'
+    elements, and the per-row pools an ``each`` walks.
     """
+    lists = {} if lists is None else lists
+    row_pools = {} if row_pools is None else row_pools
     # Before a single row exists: can the uniq groups cover `count` at all? The post-build check
     # asks the same question over the finished columns, which means reaching it costs the
     # allocation this refusal is meant to save.
@@ -654,6 +818,11 @@ def _build_columns(
     columns["_first"] = ["true" if i == 0 else "false" for i in range(count)]
     columns["_last"] = ["true" if i == count - 1 else "false" for i in range(count)]
     columns["_total"] = [str(count)] * count
+    if outer is not None:
+        for name, value in outer[0].items():
+            columns[name] = [value] * count
+        for name, instant in outer[1].items():
+            instants[name] = [instant] * count
 
     def _column_value_at(name: str, row: int) -> str | None:
         # Read lazily, so a nested <switch> sees the subject column whatever order the
@@ -672,6 +841,7 @@ def _build_columns(
         has_column=lambda name: name in columns,
         instants_of=instants.get,
         http=http_column.HttpSession(config.seed, str(base_dir) if base_dir else "."),
+        lists=lists,
     )
 
     # Pools first, and off a DERIVED seed. A pool must be invisible to every column it does not
@@ -693,6 +863,22 @@ def _build_columns(
     settle = _group_settler(config, columns, count, run)
     for index, spec in enumerate(config.sequences):
         settle(index)
+        # A per-row pool, built again for every row from the columns above it.
+        if spec.row_pool is not None:
+            _register_row_pool(
+                spec,
+                columns,
+                instants,
+                count,
+                config,
+                packs,
+                now_millis,
+                base_dir,
+                tables,
+                lists,
+                row_pools,
+            )
+            continue
         mask = _parent_mask(spec, columns, count)
         # In the order the column BUILDS them, which for a child is its rank inside the
         # parent's exact layout rather than plain row order.
@@ -720,7 +906,7 @@ def _build_columns(
         if spec.gen is not None and spec.gen.type == "formula":
             # `prev()` may look back one row only when the rows are computed in order,
             # which is what `mode="sequential"` promises and the streaming engines cannot.
-            _formula(spec, columns, count, config.mode == "sequential", mask)
+            _formula(spec, columns, count, config.mode == "sequential", mask, lists)
             continue
 
         # A statistic over the whole run. Resolved here for the same reason and by the same
@@ -808,6 +994,7 @@ def _build_columns(
                 else uniq_simple.build_unique_values(spec.name or "", spec.gen, applicable, run)
             )
             columns[spec.name or ""] = _spread(rows, produced, count)
+            _list_items(spec, columns, lists)
             continue
 
         _plain_column(
@@ -820,9 +1007,38 @@ def _build_columns(
             instants,
             (spec.name or "") in wants_instant,
         )
+        _list_items(spec, columns, lists)
 
     settle(len(config.sequences))
     return columns
+
+
+def _list_items(
+    spec: SequenceSpec,
+    columns: dict[str, list[str | None]],
+    lists: dict[str, Callable[[int], list[str]]],
+) -> None:
+    """A ``repeat=`` column's elements, beside its joined text.
+
+    A list cell is stored as text joined with its separator, because that is what a line prints.
+    The list functions of an expression — ``sum``, ``count``, ``at`` — want the elements, and used
+    to get the text: ``sum(Prices)`` added up one string, ``count(Prices)`` was 1 whatever the row
+    held, and ``at(Prices, 0)`` was refused outright. A column that knows it is a list now says
+    so, and those functions read the elements; everything else still reads the text, as before.
+
+    A per-row pool's fields carry their exact elements from the table itself. A ``repeat=`` column
+    can only split its own text — an element holding its separator is two elements here, as it
+    always was in a printed list.
+    """
+    spec_repeat = None if spec.gen is None else repeat_gen.parse(spec.gen.attrs)
+    name = spec.name or ""
+    if spec_repeat is None or name in lists:
+        return
+    if name not in columns:
+        return
+    separator = spec_repeat.separator
+    # Read at call time: a `<uniq>` group settled later may put a new list in its place.
+    lists[name] = lambda row: repeat_gen.split(columns[name][row] or "", separator)
 
 
 def composes_own_value(items: list[Item]) -> bool:
@@ -1702,7 +1918,7 @@ def _conditional(spec: SequenceSpec, count: int, run: _Run, columns) -> list[str
     for i in range(count):
         winner = None
         for b, branch in enumerate(spec.branches):
-            if branch.if_expr is None or _condition(branch.if_expr, columns, i):
+            if branch.if_expr is None or _condition(branch.if_expr, columns, i, run.lists):
                 winner = b
                 break
         winners.append(winner)
@@ -2704,11 +2920,13 @@ def _formula(
     count: int,
     sequential: bool = False,
     mask: list[bool] | None = None,
+    lists: dict[str, Callable[[int], list[str]]] | None = None,
 ) -> None:
     """One `<gen type="formula">` column, from the columns already in the registry.
 
     ``mask`` is the parent filter: a row the parent did not pick stays empty, as it does in any
-    other column. It used to be skipped here, so the formula came out on every row.
+    other column. It used to be skipped here, so the formula came out on every row. ``lists``
+    hands the list functions a list column's elements.
     """
     gen = spec.gen
     source = formula_gen.expression_of(gen.attrs)
@@ -2741,6 +2959,7 @@ def _formula(
             lambda name: name in columns,
             i,
             previous_row if sequential else None,
+            _lists_at(lists, i),
         )
         values.append("" if answer is None else answer)
     columns[own] = values
@@ -3102,7 +3321,19 @@ def _row_lookup(columns, row: int):
     return lookup
 
 
-def _condition(expr: str, columns, row: int) -> bool:
+def _lists_at(lists, row: int):
+    """Row ``row``'s view of the list columns, for the list functions — or nothing to read."""
+    if not lists:
+        return None
+
+    def elements(name: str) -> list[str] | None:
+        found = lists.get(name)
+        return None if found is None else found(row)
+
+    return elements
+
+
+def _condition(expr: str, columns, row: int, lists=None) -> bool:
     """An ``if`` evaluated against one row.
 
     A column that has no value on this row reads as EMPTY rather than as missing, so a condition
@@ -3113,10 +3344,13 @@ def _condition(expr: str, columns, row: int) -> bool:
         expr,
         lambda name: name in columns,
         lambda name: columns[name][row] if columns[name][row] is not None else "",
+        _lists_at(lists, row),
     )
 
 
-def _render_line(line: Line, columns, row: int, inject: str, each_info, pools=None) -> list[str]:
+def _render_line(
+    line: Line, columns, row: int, inject: str, each_info, pools=None, lists=None
+) -> list[str]:
     """One line — or, with ``each="NAME"``, one line per element of that list or pool record.
 
     The OUTPUT LINES, each with its newline already attached. A list with nothing in it produces
@@ -3133,6 +3367,7 @@ def _render_line(line: Line, columns, row: int, inject: str, each_info, pools=No
             pools,
             _row_lookup(columns, row),
             lambda name: name in columns,
+            _lists_at(lists, row),
         )
     list_name = None if line.each is None else line.each.strip()
     if list_name:
@@ -3145,10 +3380,11 @@ def _render_line(line: Line, columns, row: int, inject: str, each_info, pools=No
             pools,
             _row_lookup(columns, row),
             lambda name: name in columns,
+            _lists_at(lists, row),
         )
     template = "".join(
         part.text
         for part in line.parts
-        if part.if_expr is None or _condition(part.if_expr, columns, row)
+        if part.if_expr is None or _condition(part.if_expr, columns, row, lists)
     )
     return [interpolate.apply(template, inject, _row_lookup(columns, row)) + "\n"]

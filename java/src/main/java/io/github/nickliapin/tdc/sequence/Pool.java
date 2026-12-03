@@ -55,6 +55,69 @@ public final class Pool {
     return Seekable.nextInt(seed, refStream(refName), row, table.count());
   }
 
+  /** More different members asked for than the referenced pool holds. */
+  public static final class UniqError extends IllegalStateException {
+
+    private static final long serialVersionUID = 1L;
+
+    public UniqError(String message) {
+      super(message);
+    }
+  }
+
+  /**
+   * {@code uniq="true"} on a reference inside a pool: each member of THIS pool takes a different
+   * member of the referenced one — an order whose lines never repeat a product.
+   *
+   * <p>A partial Fisher–Yates shuffle of the referenced members, one draw per pick from the
+   * reference's own {@code #uniq} stream: the k-th picking row swaps position k with one of the
+   * positions still free and takes what lands there. Rows a parent filter leaves out take nothing
+   * and draw nothing. The stream name and the swap are part of the cross-language contract.
+   *
+   * @return the member each row takes, {@code -1} where the mask leaves the row out
+   */
+  public static int[] distinctMembers(
+      String seed, String refName, String poolName, int size, boolean[] mask) {
+    int wanted = 0;
+    for (boolean on : mask) {
+      if (on) {
+        wanted++;
+      }
+    }
+    if (wanted > size) {
+      throw new UniqError(
+          "uniq=\"true\" on \""
+              + refName
+              + "\" asks for "
+              + wanted
+              + " different members of \""
+              + poolName
+              + "\", which has "
+              + size
+              + ".");
+    }
+    int[] order = new int[size];
+    for (int m = 0; m < size; m++) {
+      order[m] = m;
+    }
+    int[] out = new int[mask.length];
+    String stream = refStream(refName) + "#uniq";
+    int k = 0;
+    for (int i = 0; i < mask.length; i++) {
+      if (!mask[i]) {
+        out[i] = -1;
+        continue;
+      }
+      int j = k + Seekable.nextInt(seed, stream, k, size - k);
+      int taken = order[j];
+      order[j] = order[k];
+      order[k] = taken;
+      out[i] = taken;
+      k++;
+    }
+    return out;
+  }
+
   /**
    * {@code field == Column}, recognised only when BOTH sides are what they look like.
    *

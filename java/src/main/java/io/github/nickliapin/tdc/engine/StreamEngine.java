@@ -26,6 +26,7 @@ import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Seekable;
 import io.github.nickliapin.tdc.sequence.Assertions;
 import io.github.nickliapin.tdc.sequence.Pool;
+import io.github.nickliapin.tdc.sequence.RowPool;
 import io.github.nickliapin.tdc.stats.Timeseries;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -144,6 +145,10 @@ public final class StreamEngine {
   /** Where an arrangement worked out HERE goes, so the others need not repeat it. */
   private final java.util.function.BiConsumer<String, Map<Integer, List<String>>> onUniqPlan;
   private Map<String, Pool.Table> poolTables = Map.of();
+  /** A list column's elements by row — a per-row pool's field, a {@code repeat=} sequence. */
+  private final Map<String, IntFunction<List<String>>> items = new LinkedHashMap<>();
+  /** Every per-row pool by name: the table a row builds when it is read. */
+  private final Map<String, RowPools.Walk> rowPools = new LinkedHashMap<>();
 
   private StreamEngine(
       Config config,
@@ -335,6 +340,11 @@ public final class StreamEngine {
       }
 
       @Override
+      public List<String> items(String column, int row) {
+        return engine.itemsAt(column, row);
+      }
+
+      @Override
       public String text() {
         StringBuilder out = new StringBuilder();
         engine.write(out, 0, engine.count);
@@ -364,7 +374,24 @@ public final class StreamEngine {
     for (Config.SequenceSpec spec : config.sequences()) {
       byName.put(spec.name(), spec);
     }
+    // A `repeat=` column is a list to the list functions: its cell split on its own separator,
+    // read when asked, so the in-memory engine and this one hand `sum(Prices)` the same elements.
     for (Config.SequenceSpec spec : config.sequences()) {
+      Repeat.Spec repeat =
+          spec.gen() == null || "pool".equals(spec.gen().type())
+              ? null
+              : Repeat.parse(spec.gen().attrs());
+      if (repeat != null) {
+        String name = spec.name();
+        items.put(name, row -> Repeat.split(valueAt(name, row), repeat.separator()));
+      }
+    }
+    for (Config.SequenceSpec spec : config.sequences()) {
+      // A pool built again for every row: read lazily, one row's table at a time.
+      if (spec.isRowPool()) {
+        registerRowPool(spec.rowPool());
+        continue;
+      }
       // An http column's uniq is a check of its answers, not an arrangement — see HttpUniq.
       if (spec.uniq() && !(spec.gen() != null && "http".equals(spec.gen().type()))) {
         buildUniq(spec);
@@ -413,7 +440,9 @@ public final class StreamEngine {
                   formulaDecimals,
                   row,
                   columns::containsKey,
-                  name -> valueAt(name, row));
+                  name -> valueAt(name, row),
+                  null,
+                  name -> itemsAt(name, row));
             });
         continue;
       }
@@ -922,6 +951,72 @@ public final class StreamEngine {
     }
   }
 
+  /**
+   * {@code <pool per="row">} read lazily: each field resolves row {@code i} by building that row's
+   * table — once, thanks to the last-row cache — and nothing is held for any other row.
+   */
+  private void registerRowPool(Config.RowPoolSpec pool) {
+    String reader = RowPool.dateReader(pool);
+    if (reader != null) {
+      throw new Unsupported(
+          "a member of a per-row pool (\""
+              + reader
+              + "\") measures a date from its row, and a streaming column keeps no date to measure"
+              + " from; the in-memory engine handles it (run without a forced streaming engine)");
+    }
+    List<String> above = new ArrayList<>();
+    for (String name : columns.keySet()) {
+      if (!name.startsWith("_")) {
+        above.add(name);
+      }
+    }
+    RowPools.Access access =
+        new RowPools.Access(
+            pool,
+            config.sequences(),
+            above,
+            this::valueAt,
+            (name, row) -> null,
+            name -> false,
+            config,
+            packs,
+            nowMillis,
+            baseDir,
+            poolTables);
+    rowPools.put(pool.name(), new RowPools.Walk(access::tableAt, access.maxMembers()));
+    for (String field : access.fields()) {
+      String path = pool.name() + "." + field;
+      columns.put(
+          path,
+          row -> String.join(",", access.tableAt(row).columns().getOrDefault(field, List.of())));
+      items.put(path, row -> access.tableAt(row).columns().getOrDefault(field, List.of()));
+    }
+    columns.put(pool.name() + "._length", row -> String.valueOf(access.tableAt(row).count()));
+  }
+
+  /** {@code name}'s elements on {@code row} when it is a list column; {@code null} otherwise. */
+  private List<String> itemsAt(String name, int row) {
+    IntFunction<List<String>> list = items.get(name);
+    return list == null ? null : list.apply(row);
+  }
+
+  /** The pools an {@code each} may walk on {@code row} — see {@link Each.Pools}. */
+  private Each.Pools poolsAt(int row) {
+    return new Each.Pools() {
+      @Override
+      public Pool.Table table(String name) {
+        RowPools.Walk walk = rowPools.get(name);
+        return walk != null ? walk.tableAt().apply(row) : poolTables.get(name);
+      }
+
+      @Override
+      public long keyBase(String name) {
+        RowPools.Walk walk = rowPools.get(name);
+        return walk == null ? 0 : (long) row * walk.maxMembers();
+      }
+    };
+  }
+
   private void register(String name, Built built) {
     columns.put(name, built.column());
     if (built.parent() != null) {
@@ -1105,7 +1200,9 @@ public final class StreamEngine {
                     formulaDecimals,
                     row,
                     columns::containsKey,
-                    name -> valueAt(name, row));
+                    name -> valueAt(name, row),
+                    null,
+                    name -> itemsAt(name, row));
             return answer == null ? "" : answer;
           });
     }
@@ -1639,7 +1736,8 @@ public final class StreamEngine {
   private List<String> genValues(
       Config.Gen gen, Prng.Sfc32 prng, boolean[] flagsOut, int row, String streamId) {
     MemoryEngine.Siblings siblings =
-        new MemoryEngine.Siblings(columns::containsKey, (name, at) -> valueAt(name, at));
+        new MemoryEngine.Siblings(
+            columns::containsKey, (name, at) -> valueAt(name, at), this::itemsAt);
     // An http generator reads the run's session, which only this engine holds; it is made
     // current for the one call. Nothing else reads it, so nothing else pays for it.
     if ("http".equals(gen.type())) {
@@ -2549,11 +2647,11 @@ public final class StreamEngine {
   private List<String> renderLine(
       Config.Line line, int row, Map<String, Repeat.Spec> eachInfo) {
     if (line.isGroup()) {
-      return Each.renderGroup(line, row, config.inject(), eachInfo, poolTables::get, lookup(row));
+      return Each.renderGroup(line, row, config.inject(), eachInfo, poolsAt(row), lookup(row));
     }
     String listName = trimToNull(line.each());
     if (listName != null) {
-      return Each.render(line, listName, row, config.inject(), eachInfo, poolTables::get, lookup(row));
+      return Each.render(line, listName, row, config.inject(), eachInfo, poolsAt(row), lookup(row));
     }
     StringBuilder text = new StringBuilder();
     for (Config.DataPart part : line.parts()) {
@@ -2624,6 +2722,11 @@ public final class StreamEngine {
       public String value(String name) {
         return nullToEmpty(valueAt(name, row));
       }
+
+      @Override
+      public List<String> items(String name) {
+        return itemsAt(name, row);
+      }
     };
   }
 
@@ -2639,6 +2742,11 @@ public final class StreamEngine {
           @Override
           public String value(String name) {
             return nullToEmpty(valueAt(name, row));
+          }
+
+          @Override
+          public List<String> list(String name) {
+            return itemsAt(name, row);
           }
         });
   }
@@ -2702,7 +2810,8 @@ public final class StreamEngine {
   private boolean missingEligible(Imperfections.Missing missing, int row, String value) {
     return MemoryEngine.missingRowEligible(
         missing.when(),
-        new MemoryEngine.Siblings(columns::containsKey, (name, at) -> valueAt(name, at)),
+        new MemoryEngine.Siblings(
+            columns::containsKey, (name, at) -> valueAt(name, at), this::itemsAt),
         row,
         value);
   }

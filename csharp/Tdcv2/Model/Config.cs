@@ -107,6 +107,11 @@ public sealed record Branch(string? IfExpr, Gen Gen);
 /// A <c>&lt;compute&gt;</c> tree instead of a <c>&lt;gen&gt;</c>. Held as <c>object</c> so the
 /// model does not depend on the parser's generated classes.
 /// </param>
+/// <param name="RowPool">
+/// A <c>&lt;pool per="row"&gt;</c> standing at this place among the sequences: built again for
+/// every row, after the columns above it and before the ones below. It has no value of its own;
+/// the rows below read it by its fields.
+/// </param>
 public sealed record SequenceSpec(
     string Name,
     string? Parent,
@@ -118,7 +123,8 @@ public sealed record SequenceSpec(
     Mix? Mix = null,
     Switch? SwitchSpec = null,
     IReadOnlyList<IReadOnlyList<string>>? DistinctGroups = null,
-    bool Uniq = false)
+    bool Uniq = false,
+    RowPoolSpec? RowPool = null)
 {
     public bool IsMix => Mix is not null;
 
@@ -246,6 +252,107 @@ public sealed class PoolSpec
     public IReadOnlyList<IReadOnlyList<string>> UniqGroups { get; }
 
     public IReadOnlyList<IReadOnlyList<string>> DistinctGroups { get; }
+}
+
+/// <summary>
+/// <c>count=</c> of a per-row pool — how many members ONE row's table holds.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Kept beside the model so the validator and the engines read the attribute with the same
+/// function: three spellings, and anything else is not a count.
+/// </para>
+/// <code>
+/// count="3"      every row three members
+/// count="1..4"   each row draws its own size, both ends included
+/// count="Size"   the whole number the row holds in its column Size
+/// </code>
+/// <para>
+/// Zero is a size like any other — an order with no lines, a customer with no address — so a
+/// per-row pool, unlike a run-wide one, may be empty.
+/// </para>
+/// </remarks>
+public abstract record RowPoolCount
+{
+    /// <summary>The most members one row's pool may hold. Only that row's table is in memory at a time.</summary>
+    public const int MaxMembers = 10_000;
+
+    private RowPoolCount()
+    {
+    }
+
+    /// <summary>Every row the same number of members.</summary>
+    public sealed record Fixed(int N) : RowPoolCount;
+
+    /// <summary>Each row draws its own size from <c>Lo..Hi</c>.</summary>
+    public sealed record Range(int Lo, int Hi) : RowPoolCount;
+
+    /// <summary>The whole number the row holds in a column declared above the pool.</summary>
+    public sealed record Column(string Name) : RowPoolCount;
+
+    /// <summary>
+    /// Read <c>count=</c> as one of the three spellings, or <c>null</c> when it is none of them —
+    /// a fraction, a range that counts down, a size past <see cref="MaxMembers"/>, or anything
+    /// that is not a number and not a name. Whether a name is a column declared above is the
+    /// validator's question, not this one's.
+    /// </summary>
+    public static RowPoolCount? Parse(string? raw)
+    {
+        string text = (raw ?? "").Trim();
+        if (Whole(text, out int n))
+        {
+            return n <= MaxMembers ? new Fixed(n) : null;
+        }
+
+        int dots = text.IndexOf("..", StringComparison.Ordinal);
+        if (dots > 0 && Whole(text[..dots], out int lo) && Whole(text[(dots + 2)..], out int hi))
+        {
+            return lo <= hi && hi <= MaxMembers ? new Range(lo, hi) : null;
+        }
+
+        return IsName(text) ? new Column(text) : null;
+    }
+
+    /// <summary>True when a <c>&lt;pool&gt;</c> carries <c>per=</c> at all — the attribute that makes it live per row.</summary>
+    public static bool DeclaresLifetime(IReadOnlyDictionary<string, string> attrs) =>
+        attrs.ContainsKey("per");
+
+    /// <summary>Digits only — no sign, no point, no spaces — and small enough to compare with the limit.</summary>
+    private static bool Whole(string text, out int value)
+    {
+        value = 0;
+        if (text.Length == 0 || !text.All(c => c >= '0' && c <= '9'))
+        {
+            return false;
+        }
+
+        // Past the limit by any number of digits is still past it; saturate rather than overflow.
+        value = text.TrimStart('0').Length > 9
+            ? int.MaxValue
+            : int.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+        return true;
+    }
+
+    private static bool IsName(string text) =>
+        text.Length > 0
+        && (Letter(text[0]) || text[0] == '_')
+        && text.All(c => Letter(c) || (c >= '0' && c <= '9') || c == '_');
+
+    private static bool Letter(char c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+/// <summary>
+/// A <c>&lt;pool per="row"&gt;</c>: a pool body exactly as a run-wide pool's, and a count read
+/// per row.
+/// </summary>
+/// <param name="Body">The members, built by the same machinery a run-wide pool's are.</param>
+/// <param name="Count">
+/// <c>null</c> when the validator refused the count (TDC318): every row then has none, rather
+/// than a guessed size.
+/// </param>
+public sealed record RowPoolSpec(PoolSpec Body, RowPoolCount? Count)
+{
+    public string Name => Body.Name;
 }
 
 /// <summary>
