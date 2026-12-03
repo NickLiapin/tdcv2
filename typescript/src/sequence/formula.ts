@@ -36,6 +36,7 @@
  */
 
 import { evaluateValueInScope } from '../expr/index.js';
+import type { ExprScope } from '../expr/evaluate.js';
 import { parentRowFilter } from './assemble.js';
 import { sequenceValueAt } from './types.js';
 import type { Sequence, SequenceSpec } from './types.js';
@@ -218,15 +219,18 @@ export function rowScope(
   registry: Record<string, Sequence>,
   iteration: number,
   read?: ColumnsRead,
-): (name: string) => string | undefined {
-  return columnScope(
-    iteration,
-    (name) => registry[name] !== undefined,
-    (name) => {
-      const seq = registry[name];
-      return seq ? sequenceValueAt(seq, iteration) : undefined;
-    },
-    read,
+): ExprScope {
+  return Object.assign(
+    columnScope(
+      iteration,
+      (name) => registry[name] !== undefined,
+      (name) => {
+        const seq = registry[name];
+        return seq ? sequenceValueAt(seq, iteration) : undefined;
+      },
+      read,
+    ),
+    { list: (name: string) => registry[name]?.items?.(iteration) },
   );
 }
 

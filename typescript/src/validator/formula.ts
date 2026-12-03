@@ -38,6 +38,8 @@ export function checkGenFormula(
   diagnostics: Diagnostic[],
   /** The sequence this formula belongs to — the one name `prev()` may add. */
   ownName?: string,
+  /** Names that are lists, which `at()` may read without `split()` (TDC260). */
+  listColumns?: ReadonlySet<string>,
 ): void {
   const attrs = extractAttrs(gen.attr());
   if (attrs['type'] !== 'formula') return;
@@ -112,7 +114,9 @@ export function checkGenFormula(
   // misspelled function sailed through a green `check` and killed the run with a
   // bare `unknown function "…"` — no code, no line, on a page that promises the
   // four homes read the same way.
-  if (exprAttr) checkIfExpression(exprAttr, expr, { diagnostics }, exprSite('expr'));
+  if (exprAttr) {
+    checkIfExpression(exprAttr, expr, { diagnostics, listColumns }, exprSite('expr'));
+  }
 
   /*
    * `prev(RR, 700)` may name THIS column, and only there.
@@ -128,6 +132,9 @@ export function checkGenFormula(
   for (const name of identifiersOf(ast)) {
     if (BUILTIN_SEQUENCES.includes(name)) continue;
     if (declaredAbove.includes(name)) continue;
+    // A per-row pool is read by its fields only — `Lines.total` — so the pool's own name is
+    // declared through them rather than on its own.
+    if (declaredAbove.some((d) => d.startsWith(`${name}.`))) continue;
     if (ownPrev.includes(name)) continue;
     const suggestion = closestMatch(name, [...declaredAbove]);
     diagnostics.push({

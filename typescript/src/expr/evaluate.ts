@@ -56,10 +56,14 @@ function compile(expr: string): JsepNode {
  *   `${{_last}}`                      — interpolates as "true" / "false"
  */
 export function evaluateIf(expr: string, registry: SequenceRegistry, iteration: number): boolean {
-  return evaluateInScope(expr, (name) => {
+  const scope = (name: string): string | undefined => {
     const seq = registry[name];
     return seq ? (sequenceValueAt(seq, iteration) ?? '') : undefined;
-  });
+  };
+  return evaluateInScope(
+    expr,
+    Object.assign(scope, { list: (name: string) => registry[name]?.items?.(iteration) }),
+  );
 }
 
 /**
@@ -75,7 +79,43 @@ export function evaluateIf(expr: string, registry: SequenceRegistry, iteration: 
  * evaluator that would drift from this one, the caller decides what a name
  * means and the operators, the precedence and the truthiness stay shared.
  */
-export type ExprScope = (name: string) => string | undefined;
+export type ExprScope = ((name: string) => string | undefined) & {
+  /**
+   * A column's elements, when it is a list — a `repeat=` column, a per-row pool's field. The
+   * list functions read these instead of the joined text; nothing else does.
+   */
+  readonly list?: (name: string) => readonly string[] | undefined;
+};
+
+/**
+ * The functions that take a list. Handed a list column by name, they get its elements: the
+ * joined text would be one string to `sum` and one element to `count`.
+ */
+const LIST_TAKING = new Set([
+  'sum',
+  'mean',
+  'median',
+  'stddev',
+  'count',
+  'at',
+  'join',
+  'min',
+  'max',
+]);
+
+/** The elements behind `node` when it names a list column; `undefined` for anything else. */
+function namedList(node: jsep.Expression, scope: ExprScope): unknown[] | undefined {
+  if (!scope.list) return undefined;
+  if (node.type === 'Identifier') {
+    const items = scope.list((node as jsep.Identifier).name);
+    return items ? [...items] : undefined;
+  }
+  if (node.type === 'MemberExpression') {
+    const items = scope.list(memberExpressionToName(node as jsep.MemberExpression));
+    return items ? [...items] : undefined;
+  }
+  return undefined;
+}
 
 /**
  * The value of a column on the PREVIOUS row, for `prev()`.
@@ -312,7 +352,12 @@ function walk(node: JsepNode, scope: ExprScope, prev?: PrevScope): unknown {
       }
       const fn = FUNCTIONS[name];
       if (!fn) throw new Error(`unknown function "${name}"`);
-      return fn(call.arguments.map((a) => walk(a, scope, prev)));
+      const lists = LIST_TAKING.has(name);
+      return fn(
+        call.arguments.map(
+          (a) => (lists ? namedList(a, scope) : undefined) ?? walk(a, scope, prev),
+        ),
+      );
     }
     case 'ArrayExpression': {
       // Only ever the right side of `in`, where it is a set of values to test
@@ -337,7 +382,7 @@ function walk(node: JsepNode, scope: ExprScope, prev?: PrevScope): unknown {
  * `Person.Address.City` → "Person.Address.City". Only plain-identifier
  * chains are supported; computed access like `x[0]` throws.
  */
-function memberExpressionToName(node: jsep.MemberExpression): string {
+export function memberExpressionToName(node: jsep.MemberExpression): string {
   if (node.computed) {
     throw new Error('computed member access is not supported in if expressions');
   }

@@ -119,6 +119,39 @@
         "  [Main St, 7]",
         "  [Oak St, 6]"
       ]
+    },
+    {
+      "name": "an-order-total-sums-its-own-lines",
+      "description": "A column below the pool reads it as a list: sum(Lines.total) is the order's total and count(Lines.qty) how many lines it has — the same number as Lines._length. A row with no lines sums to 0.",
+      "config": "<tdc><env count=\"5\" seed=\"shop\" local=\"en\" mode=\"memory\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"0..3\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence></pool><sequence name=\"Total\"><gen type=\"formula\" expr=\"sum(Lines.total)\"/></sequence><sequence name=\"N\"><gen type=\"formula\" expr=\"count(Lines.qty)\"/></sequence></env><block><line><data>${{Id}} [${{Lines.total}}] total=${{Total}} n=${{N}} length=${{Lines._length}}</data></line></block></tdc>",
+      "expected": [
+        "1 [100] total=100 n=1 length=1",
+        "2 [18,100] total=118 n=2 length=2",
+        "3 [20] total=20 n=1 length=1",
+        "4 [] total=0 n=0 length=0",
+        "5 [116,72] total=188 n=2 length=2"
+      ]
+    },
+    {
+      "name": "a-member-value-holding-a-comma-counts-as-one",
+      "description": "count() reads the row's members, not its printed text: two streets holding a comma each print with three commas between them and still count as 2.",
+      "config": "<tdc><env count=\"3\" seed=\"addr\" local=\"en\" mode=\"memory\"><pool name=\"Addresses\" per=\"row\" count=\"2\"><sequence name=\"street\"><gen type=\"regex\" value=\"(Main|Oak) St, [1-9]\"/></sequence></pool><sequence name=\"C\"><gen type=\"formula\" expr=\"count(Addresses.street)\"/></sequence></env><block><line><data>${{Addresses.street}} -> ${{C}}</data></line></block></tdc>",
+      "expected": [
+        "Oak St, 2,Main St, 5 -> 2",
+        "Oak St, 7,Oak St, 8 -> 2",
+        "Main St, 7,Oak St, 6 -> 2"
+      ]
+    },
+    {
+      "name": "a-repeat-column-is-a-list-to-the-list-functions",
+      "description": "The same rule for a repeat= column: sum(Prices) adds its elements, at(Prices, 0) is its first one and count(Prices) is 3 — without split(). A text function still reads the text: len(Prices) counts its characters, separators included.",
+      "config": "<tdc><env count=\"4\" seed=\"lst\" local=\"en\" mode=\"memory\"><sequence name=\"Prices\"><gen type=\"number\" value=\"10..99\" repeat=\"3\" separator=\";\"/></sequence><sequence name=\"S\"><gen type=\"formula\" expr=\"sum(Prices)\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"at(Prices, 0)\"/></sequence><sequence name=\"C\"><gen type=\"formula\" expr=\"count(Prices)\"/></sequence><sequence name=\"Len\"><gen type=\"formula\" expr=\"len(Prices)\"/></sequence></env><block><line><data>${{Prices}} sum=${{S}} first=${{F}} count=${{C}} len=${{Len}}</data></line></block></tdc>",
+      "expected": [
+        "54;12;56 sum=122 first=54 count=3 len=8",
+        "14;31;48 sum=93 first=14 count=3 len=8",
+        "17;83;89 sum=189 first=17 count=3 len=8",
+        "63;81;18 sum=162 first=63 count=3 len=8"
+      ]
     }
   ]
 }

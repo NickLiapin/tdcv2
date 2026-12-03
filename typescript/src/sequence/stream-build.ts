@@ -56,6 +56,7 @@ import { httpInputWindows, lazy, rememberLastRow, rememberRows } from './stream-
 import { lazyFormula } from './formula.js';
 import { computeRow } from './compute-sequence.js';
 import { registerLazyRowPool } from './row-pool.js';
+import { withListItems } from './list-items.js';
 import {
   DISTINCT_FUSE,
   distinctFuseError,
@@ -338,7 +339,7 @@ export function buildLazyRegistry(
         parentCapable,
         flag: builtFlag,
       } = build(spec.name, spec.gen, domain, seed, locale, now, options);
-      registry[spec.name] = sequence;
+      registry[spec.name] = withListItems(spec, sequence);
       if (parentCapable) parents.set(spec.name, parentCapable);
       // A repeating gen builds its own label alongside the values; everything
       // else derives one separately.

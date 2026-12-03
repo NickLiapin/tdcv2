@@ -6828,6 +6828,60 @@
         ]
       }
     },
+    "row-pool/an-order-total-sums-its-own-lines": {
+      "engine2": {
+        "lines": [
+          "1 [100] total=100 n=1 length=1",
+          "2 [18,100] total=118 n=2 length=2",
+          "3 [20] total=20 n=1 length=1",
+          "4 [] total=0 n=0 length=0",
+          "5 [116,72] total=188 n=2 length=2"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "1 [100] total=100 n=1 length=1",
+          "2 [18,100] total=118 n=2 length=2",
+          "3 [20] total=20 n=1 length=1",
+          "4 [] total=0 n=0 length=0",
+          "5 [116,72] total=188 n=2 length=2"
+        ]
+      }
+    },
+    "row-pool/a-member-value-holding-a-comma-counts-as-one": {
+      "engine2": {
+        "lines": [
+          "Oak St, 2,Main St, 5 -> 2",
+          "Oak St, 7,Oak St, 8 -> 2",
+          "Main St, 7,Oak St, 6 -> 2"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "Oak St, 2,Main St, 5 -> 2",
+          "Oak St, 7,Oak St, 8 -> 2",
+          "Main St, 7,Oak St, 6 -> 2"
+        ]
+      }
+    },
+    "row-pool/a-repeat-column-is-a-list-to-the-list-functions": {
+      "engine2": {
+        "lines": [
+          "54;12;56 sum=122 first=54 count=3 len=8",
+          "14;31;48 sum=93 first=14 count=3 len=8",
+          "17;83;89 sum=189 first=17 count=3 len=8",
+          "63;81;18 sum=162 first=63 count=3 len=8"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "54;12;56 sum=122 first=54 count=3 len=8",
+          "14;31;48 sum=93 first=14 count=3 len=8",
+          "17;83;89 sum=189 first=17 count=3 len=8",
+          "63;81;18 sum=162 first=63 count=3 len=8"
+        ]
+      }
+    },
     "running/a-running-total-down-a-column": {
       "engine2": {
         "refused": "a running total (\"Balance\") is the accumulation of every row before it, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"

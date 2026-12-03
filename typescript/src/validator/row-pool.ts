@@ -158,3 +158,33 @@ function repeats(member: OpenCloseElementContext): boolean {
   }
   return false;
 }
+
+/**
+ * Every name that is a list: a `<sequence>` whose generator repeats, and every field of every
+ * per-row pool. An expression's list functions read these as elements, so `at(Prices, 0)` is
+ * a question with an answer rather than TDC260.
+ */
+export function collectListColumns(
+  env: OpenCloseElementContext | undefined,
+  rowPools: ReadonlyMap<string, RowPoolInfo>,
+): Set<string> {
+  const lists = new Set<string>();
+  for (const [pool, info] of rowPools) for (const f of info.fields) lists.add(`${pool}.${f}`);
+  if (!env) return lists;
+  const visit = (node: OpenCloseElementContext): void => {
+    const name = (extractAttrs(node.attr())['name'] ?? '').trim();
+    if (name !== '' && elementName(node) === 'sequence' && repeats(node)) lists.add(name);
+  };
+  for (const child of contentElements(env.content())) {
+    const k = elementKind(child);
+    if (k?.kind !== 'open') continue;
+    const tag = elementName(k.node);
+    if (tag === 'sequence') visit(k.node);
+    if (tag !== 'uniq' && tag !== 'distinct') continue;
+    for (const inner of contentElements(k.node.content())) {
+      const ik = elementKind(inner);
+      if (ik?.kind === 'open') visit(ik.node);
+    }
+  }
+  return lists;
+}

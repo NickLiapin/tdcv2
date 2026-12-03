@@ -87,6 +87,7 @@ import { buildRepeatedValues, parseRepeat } from './repeat.js';
 import { buildKeyedRepeatDraws, buildKeyedRepeatLayout } from './repeat-keyed.js';
 import { elementModifier, spreadInstants } from './build-elements.js';
 import { registerRowPool } from './row-pool.js';
+import { withListItems } from './list-items.js';
 import { enforceUniqRedrawing } from './enforce-uniq.js';
 import { enforceEnvDistinct, enforceEnvUniq } from './env-groups.js';
 import { checkEnvUniqCapacity } from './uniq-capacity.js';
@@ -625,18 +626,12 @@ export function buildSequences(
                 withRows(ctx, spec.name, rows),
                 flags,
               );
-        registry[spec.name] = assembleAt(spec.name, rows, produced, count);
+        registry[spec.name] = withListItems(spec, assembleAt(spec.name, rows, produced, count));
         registry[flagName] = assembleAt(flagName, rows, flags, count);
       } else {
-        registry[spec.name] = materializeSimple(
+        registry[spec.name] = withListItems(
           spec,
-          spec.gen,
-          registry,
-          count,
-          prng,
-          locale,
-          now,
-          ctx,
+          materializeSimple(spec, spec.gen, registry, count, prng, locale, now, ctx),
         );
       }
       continue;

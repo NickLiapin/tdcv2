@@ -48,6 +48,8 @@ export type GenTypeCtx = FileValidationContext &
     readonly currentSequence?: string | undefined;
     /** Of those, the ones whose `<gen>` repeats — a LIST in one cell. */
     readonly repeatingSequences: readonly string[];
+    /** Names that are lists — a repeating sequence, a per-row pool's field. */
+    readonly listColumns?: ReadonlySet<string> | undefined;
     readonly locale: string;
   };
 
@@ -214,7 +216,13 @@ export function checkGenByType(
       checkGenStat(gen, ctx.declaredSequences, ctx.diagnostics);
       break;
     case 'formula':
-      checkGenFormula(gen, ctx.declaredSequences, ctx.diagnostics, ctx.currentSequence);
+      checkGenFormula(
+        gen,
+        ctx.declaredSequences,
+        ctx.diagnostics,
+        ctx.currentSequence,
+        ctx.listColumns,
+      );
       break;
   }
 }

@@ -18,6 +18,7 @@ import {
   type Range,
 } from '../errors/index.js';
 import type { AttrContext } from '../generated/TDCParser.js';
+import { memberExpressionToName } from '../expr/evaluate.js';
 
 import {
   BUILTIN_SEQUENCES,
@@ -135,7 +136,7 @@ export function exprSite(attribute: string, kind = 'expression'): ExprSite {
 export function checkIfExpression(
   attr: AttrContext,
   expr: string,
-  sink: { diagnostics: Diagnostic[] },
+  sink: ExprSink,
   site: ExprSite = IF_SITE,
 ): void {
   const valRange: Range = attrValueRange(attr);
@@ -379,6 +380,12 @@ export function checkIfExpression(
   walk(ast);
 }
 
+/** Where expression diagnostics go, and the names that are lists (TDC260 lets them through). */
+export interface ExprSink {
+  readonly diagnostics: Diagnostic[];
+  readonly listColumns?: ReadonlySet<string> | undefined;
+}
+
 /**
  * The functions that hand back a list. `at` reads one, and nothing else does
  * today; when a second joins, it goes here and the check below stays put.
@@ -397,13 +404,9 @@ const LIST_RETURNING_FUNCTIONS: readonly string[] = ['split'];
  * The engine refuses both at run time as well; this is the earlier, better-placed
  * half of the same rule, because `check` can point at the character.
  */
-function checkAtCall(
-  call: jsep.CallExpression,
-  valRange: Range,
-  sink: { diagnostics: Diagnostic[] },
-): void {
+function checkAtCall(call: jsep.CallExpression, valRange: Range, sink: ExprSink): void {
   const subject = call.arguments[0];
-  if (subject && provablyNotAList(subject)) {
+  if (subject && provablyNotAList(subject, sink.listColumns)) {
     sink.diagnostics.push({
       severity: 'error',
       source: 'validator',
@@ -427,9 +430,16 @@ function checkAtCall(
   }
 }
 
-/** Whether a subexpression can be shown, from the text alone, never to be a list. */
-function provablyNotAList(node: jsep.Expression): boolean {
-  if (node.type === 'Identifier' || node.type === 'MemberExpression') return true;
+/**
+ * Whether a subexpression can be shown, from the text alone, never to be a list. A name is one
+ * unless it names a list column — a `repeat=` sequence or a per-row pool's field — which hands
+ * the list functions its elements.
+ */
+function provablyNotAList(node: jsep.Expression, lists?: ReadonlySet<string>): boolean {
+  if (node.type === 'Identifier') return !(lists?.has((node as jsep.Identifier).name) ?? false);
+  if (node.type === 'MemberExpression') {
+    return !(lists?.has(memberExpressionToName(node as jsep.MemberExpression)) ?? false);
+  }
   if (node.type === 'Literal') return true;
   if (node.type === 'CallExpression') {
     const callee = (node as jsep.CallExpression).callee;

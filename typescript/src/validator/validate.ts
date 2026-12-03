@@ -130,6 +130,7 @@ import { runPendingCaseData } from './data-refs.js';
 import { checkBlock, checkFixtures } from './block.js';
 import {
   checkRowPoolFieldNames,
+  collectListColumns,
   collectRowPools,
   isRowPoolNode,
   rowPoolNames,
@@ -366,6 +367,9 @@ class Ctx {
   /** How many members each pool declares — see `collectPoolCounts`. */
   public poolCounts: ReadonlyMap<string, number> = new Map();
 
+  /** Names that are lists — a repeating sequence, a per-row pool's field (TDC260). */
+  public listColumns: ReadonlySet<string> = new Set();
+
   /** The pools built again for every row (`per="row"`) — see `row-pool.ts`. */
   public rowPools: ReadonlyMap<string, RowPoolInfo> = new Map();
 
@@ -579,6 +583,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
   ctx.poolCounts = collectPoolCounts(envEl);
   ctx.poolFieldValues = collectPoolFieldValues(envEl);
   ctx.rowPools = collectRowPools(envEl, ctx.poolFields);
+  ctx.listColumns = collectListColumns(envEl, ctx.rowPools);
   const poolsRead = collectPoolReferences(envEl);
   for (const printed of ctx.eachPools) poolsRead.add(printed);
 

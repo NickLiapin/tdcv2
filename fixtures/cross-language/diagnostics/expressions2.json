@@ -100,11 +100,18 @@
       "expected": ["error TDC259 1:126"]
     },
     {
-      "name": "at-on-a-value-that-was-never-split",
+      "name": "at-on-a-value-that-is-not-a-list",
       "demonstrates": "TDC260",
-      "description": "A repeat list reaches an expression as its JOINED text, so at(Items, 1) asks for the second element of a one-element list. It answered with the same empty string a legitimately short row gives, so the run reported success and the column came out blank. A name can never hold a list, which makes this provable from the text alone.",
+      "description": "Code is one value per row, not a list, so at(Code, 1) asks for the second element of something that has no elements. It used to answer with the same empty string a legitimately short row gives, so the run reported success and the column came out blank. A name that is neither a repeat= column nor a per-row pool field can never hold a list, which makes this provable from the text alone.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"Code\"><gen type=\"text\" value=\"5\"/></sequence><sequence name=\"R\"><gen if=\"at(Code, 1) == 5\" type=\"text\" value=\"Y\"/><gen type=\"text\" value=\"N\"/></sequence></env><block><line><data>${{R}}</data></line></block></tdc>",
+      "expected": ["error TDC260 1:129"]
+    },
+    {
+      "name": "at-on-a-repeat-column-reads-its-elements",
+      "demonstrates": "",
+      "description": "A repeat= column is a list to the list functions, so at(Items, 1) is its second element — no split() needed, and nothing to refuse.",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"Items\"><gen type=\"text\" value=\"5\" repeat=\"3\" separator=\",\"/></sequence><sequence name=\"R\"><gen if=\"at(Items, 1) == 5\" type=\"text\" value=\"Y\"/><gen type=\"text\" value=\"N\"/></sequence></env><block><line><data>${{R}}</data></line></block></tdc>",
-      "expected": ["error TDC260 1:155"]
+      "expected": []
     },
     {
       "name": "an-index-that-is-not-an-index",
