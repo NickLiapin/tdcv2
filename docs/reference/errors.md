@@ -377,6 +377,7 @@ but the combination it asks for can't be carried out.
 | `TDC324` | A `<gen type="pool">` names a group pool declared below it | A group pool is built inside the run, row by row, so a column reads it only after it. Move the `<pool>` above the sequence |
 | `TDC325` | A `<uniq>` or `<distinct>` member draws from a group pool | Such a group compares which member each row took out of one table, and a group pool has one table per group. To keep a group's members apart, write `uniq="true"` on a member inside the pool |
 | `TDC326` | `${{Name}}` in a `<data>` inside a `<sequence>` (a warning) | Inside a `<sequence>`, `<data>` is fixed text that becomes part of the value, and all of it is text, the braces too; `${{…}}` is filled in in the `<data>` of a `<line>` or of a `<case>`. To build a value from another column, use a `<compute>` sequence, or write the parts side by side in the `<line>`. See [A composed sequence](../core-concepts/sequences.md#a-composed-sequence) |
+| `TDC327` | A `<data>` beside `<gen if="…">` branches in a `<sequence>` | Such a sequence picks one branch per row, and its value is what that branch draws, so text beside the branches belongs to none of them; it used to be dropped without a word. Put the text in the `<line>` that prints the value, build the value in a `<compute>` sequence, or give each branch its own text with a `<mix>` or a `<switch>`. See [A conditional sequence](../core-concepts/sequences.md#a-conditional-sequence) |
 
 ## See also
 

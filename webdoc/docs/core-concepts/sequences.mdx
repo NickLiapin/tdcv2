@@ -237,6 +237,11 @@ sequence name, `${{AgeGroup}}`:
 A conditional sequence is still a single column — you read it as `${{AgeGroup}}`, just
 like a simple one. The extra `<gen>` tags only decide _which_ value fills each row.
 
+So the branches are all a conditional sequence holds: a `<data>` beside them would belong to
+none of them, and `check` refuses it (`TDC327`). Text around the chosen value goes in the line
+that prints it, `<data>Group: ${{AgeGroup}}</data>`; text that differs per branch is a
+[`<mix>`](../constructs/mix.mdx) or a [`<switch>`](../constructs/switch.mdx) case.
+
 ## Dependent sequences (`parent`)
 
 A sequence can depend on another one with `parent="Parent.Value"`. The child is computed

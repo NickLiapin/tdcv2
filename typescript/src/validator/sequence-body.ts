@@ -102,6 +102,37 @@ export function checkSequenceDataInterpolation(
 }
 
 /**
+ * TDC327: a `<data>` beside `<gen if="…">` branches.
+ *
+ * A sequence with `if=` branches picks ONE branch per row, and its value is what that branch
+ * draws. Text written beside the branches belongs to none of them: the engine dropped it, bare or
+ * named, and `check` said nothing, so `<data>X-</data>` in front of the branches simply never
+ * appeared. No config, page or fixture writes it (none of 407 conditional sequences found on
+ * 2026-12-04), so it is refused rather than given a meaning nobody asked for.
+ */
+export function checkConditionalSequenceData(
+  seqEl: OpenCloseElementContext,
+  diagnostics: Diagnostic[],
+): void {
+  for (const el of contentElements(seqEl.content())) {
+    const k = elementKind(el);
+    if (k?.kind !== 'data') continue;
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...nodeRange(k.node),
+      message: '<data> cannot stand beside <gen if="…"> branches — it belongs to none of them',
+      hint:
+        'A sequence with if= branches picks one branch per row, and its value is what that ' +
+        'branch draws, so text beside the branches would never appear. Put the text in the ' +
+        '<line> that prints the value (<data>X-${{Name}}</data>), build the value in a <compute> ' +
+        'sequence, or give each branch its own text with a <mix> or a <switch>.',
+      code: 'TDC327',
+    });
+  }
+}
+
+/**
  * The values a sequence will actually produce, when the config says so outright.
  *
  * Only a body that is one unnamed `<gen type="text" value="a,b,c">` qualifies —

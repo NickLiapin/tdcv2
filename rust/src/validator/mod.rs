@@ -244,6 +244,24 @@ struct RowPoolInfo {
     group: bool,
 }
 
+/// The gens that draw a sequence's value: its own, and those inside a `<distinct>` wrapper.
+/// Whether any of them carries `if=` is what makes the sequence conditional, and two checks
+/// on its `<data>` children are scoped by that answer.
+fn sequence_gens(open: &Element) -> Vec<&Element> {
+    open.children
+        .iter()
+        .flat_map(|c| {
+            if c.kind == Kind::OpenClose && c.name == "distinct" {
+                c.children.iter().filter(|g| is_gen(g)).collect::<Vec<_>>()
+            } else if is_gen(c) {
+                vec![c]
+            } else {
+                Vec::new()
+            }
+        })
+        .collect()
+}
+
 /// True for a `<pool>` element that declares how long it lives: `per=` or `renew=`.
 fn is_row_pool_node(node: &Element) -> bool {
     node.kind == Kind::OpenClose
@@ -3022,6 +3040,8 @@ impl Validator {
         // Conditional first, exactly as the reference orders it: gens carrying
         // `if` are branches, and a branch has no need of a name.
         if gens.iter().any(|g| g.attr("if").is_some()) {
+            // Text beside the branches is reported before anything about the branches.
+            self.check_conditional_sequence_data(open);
             self.uniq_unsupported(
                 open,
                 name,
@@ -3483,7 +3503,15 @@ impl Validator {
         }
     }
 
+    /// TDC015: a `<data>` inside a `<sequence>` reads `name` and nothing else.
+    ///
+    /// Not in a conditional sequence, as the reference scopes it: there every `<data>` is
+    /// refused whole by TDC327, and its `type=` reported on top would send the reader to fix
+    /// an attribute on an element that has to go.
     fn check_sequence_data_attrs(&mut self, open: &Element) {
+        if sequence_gens(open).iter().any(|g| g.attr("if").is_some()) {
+            return;
+        }
         for child in &open.children {
             if child.kind != Kind::Data {
                 continue;
@@ -3506,6 +3534,32 @@ impl Validator {
         }
     }
 
+    /// TDC327: a `<data>` beside `<gen if="…">` branches.
+    ///
+    /// A sequence with `if=` branches picks ONE branch per row, and its value is what that
+    /// branch draws. Text written beside the branches belongs to none of them: the engine
+    /// dropped it, bare or named, and `check` said nothing, so `<data>X-</data>` in front of
+    /// the branches simply never appeared. No config writes it, so it is refused rather than
+    /// given a meaning nobody asked for.
+    fn check_conditional_sequence_data(&mut self, open: &Element) {
+        for child in &open.children {
+            if child.kind != Kind::Data {
+                continue;
+            }
+            self.error(
+                "TDC327",
+                "<data> cannot stand beside <gen if=\"…\"> branches — it belongs to none of them"
+                    .to_string(),
+                "A sequence with if= branches picks one branch per row, and its value is what \
+                 that branch draws, so text beside the branches would never appear. Put the \
+                 text in the <line> that prints the value (<data>X-${{Name}}</data>), build the \
+                 value in a <compute> sequence, or give each branch its own text with a <mix> \
+                 or a <switch>.",
+                child.pos,
+            );
+        }
+    }
+
     /// TDC326: `${{…}}` in a `<data>` inside a `<sequence>`.
     ///
     /// The same tag reads two ways. In a `<line>` its text is output, and `${{Name}}` is
@@ -3520,19 +3574,7 @@ impl Validator {
     /// (a `<distinct>` one counts) and no `<gen if=…>` branch. A compute-only or a
     /// conditional sequence never reaches this check there, so it must not here either.
     fn check_sequence_data_interpolation(&mut self, open: &Element) {
-        let gens: Vec<&Element> = open
-            .children
-            .iter()
-            .flat_map(|c| {
-                if c.kind == Kind::OpenClose && c.name == "distinct" {
-                    c.children.iter().filter(|g| is_gen(g)).collect::<Vec<_>>()
-                } else if is_gen(c) {
-                    vec![c]
-                } else {
-                    Vec::new()
-                }
-            })
-            .collect();
+        let gens = sequence_gens(open);
         if gens.is_empty() || gens.iter().any(|g| g.attr("if").is_some()) {
             return;
         }

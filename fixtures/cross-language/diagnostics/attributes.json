@@ -372,6 +372,34 @@
       "description": "The place ${{…}} is filled in: the <data> of a <line>, here building the same email the warned config could not.",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"First\"><gen type=\"text\" value=\"Anna,Ivan\"/></sequence><sequence name=\"N\"><gen type=\"number\" value=\"1..99\"/></sequence></env><block><line><data>${{First}}.${{N}}@mail.com</data></line></block></tdc>",
       "expected": []
+    },
+    {
+      "name": "data-beside-if-branches-is-refused",
+      "demonstrates": "TDC327",
+      "description": "A sequence with if= branches picks one branch per row; text beside them belongs to none and used to be dropped without a word.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\"><data>X-</data><gen if=\"G == 'M'\" type=\"text\" value=\"Mr\"/><gen type=\"text\" value=\"Ms\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>",
+      "expected": ["error TDC327 1:119"]
+    },
+    {
+      "name": "a-named-data-beside-if-branches-is-refused-too",
+      "demonstrates": "TDC327",
+      "description": "A constant field beside the branches is no field of the result either: a conditional sequence has none to read.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\"><gen if=\"G == 'M'\" type=\"text\" value=\"Mr\"/><data name=\"kind\">title</data><gen type=\"text\" value=\"Ms\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>",
+      "expected": ["error TDC327 1:162"]
+    },
+    {
+      "name": "branches-with-the-text-in-the-line-are-valid",
+      "demonstrates": "",
+      "description": "The way the refused config is written: the branches choose the word, the line adds the text.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\"><gen if=\"G == 'M'\" type=\"text\" value=\"Mr\"/><gen type=\"text\" value=\"Ms\"/></sequence></env><block><line><data>X-${{T}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "text-with-an-output-type-beside-if-branches-is-one-refusal",
+      "demonstrates": "TDC327",
+      "description": "A <data type=…> beside the branches is refused once, as text beside the branches; its type= is not reported on top, because the whole element is what goes.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\"><data type=\"int\">X-</data><gen if=\"G == 'M'\" type=\"text\" value=\"Mr\"/><gen type=\"text\" value=\"Ms\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>",
+      "expected": ["error TDC327 1:119"]
     }
   ]
 }

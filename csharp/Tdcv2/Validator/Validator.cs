@@ -1889,7 +1889,13 @@ public sealed class Validator
                     // Size, not shape: what this column will COST at this run length.
                     CheckUniqMemory(open, name);
                     CheckSequenceBody(open, name);
-                    CheckSequenceDataAttrs(open);
+                    // As in the reference: a conditional sequence's <data> is refused whole
+                    // (TDC327), so its attributes are not reported on top.
+                    if (SequenceDraws(open))
+                    {
+                        CheckSequenceDataAttrs(open);
+                    }
+
                     CheckSequenceDataInterpolation(open);
                     CheckComputeBody(open);
                     break;
@@ -4288,6 +4294,8 @@ public sealed class Validator
         // and a branch has no need of a name.
         if (gens.Any(g => g.ContainsKey("if")))
         {
+            // Before the branches' own checks, as the reference orders it.
+            CheckConditionalSequenceData(open);
             UniqUnsupported(
                 open, name,
                 "its value is picked per row from <gen if=\"…\"> branches rather than drawn as one pool, so it cannot promise uniqueness");
@@ -4387,6 +4395,35 @@ public sealed class Validator
         }
     }
 
+    /// <summary>TDC327: a <c>&lt;data&gt;</c> beside <c>&lt;gen if="…"&gt;</c> branches.</summary>
+    /// <remarks>
+    /// A sequence with <c>if=</c> branches picks ONE branch per row, and its value is what that
+    /// branch draws. Text written beside the branches belongs to none of them: the engine dropped
+    /// it, bare or named, and <c>check</c> said nothing, so <c>&lt;data&gt;X-&lt;/data&gt;</c> in
+    /// front of the branches simply never appeared. No config writes it, so it is refused rather
+    /// than given a meaning nobody asked for.
+    /// </remarks>
+    private void CheckConditionalSequenceData(TDCParser.OpenCloseElementContext open)
+    {
+        foreach (TDCParser.ElementContext child in open.content().element())
+        {
+            // Both forms: a self-closed <data name="…"/> is dropped just the same.
+            if (child.dataElement() is not { } data)
+            {
+                continue;
+            }
+
+            Error(
+                "TDC327",
+                "<data> cannot stand beside <gen if=\"…\"> branches — it belongs to none of them",
+                "A sequence with if= branches picks one branch per row, and its value is what that "
+                + "branch draws, so text beside the branches would never appear. Put the text in the "
+                + "<line> that prints the value (<data>X-${{Name}}</data>), build the value in a "
+                + "<compute> sequence, or give each branch its own text with a <mix> or a <switch>.",
+                data.Start.Line, data.Start.Column);
+        }
+    }
+
     /// <summary>A <c>&lt;data&gt;</c> inside a <c>&lt;sequence&gt;</c> reads <c>name</c> and nothing else.</summary>
     /// <remarks>
     /// It is a literal, or — with a name — a constant field. An output type belongs on the
@@ -4432,7 +4469,12 @@ public sealed class Validator
     /// that valid. A warning, not an error: the run does what the config says; it is the config
     /// that does not say what was meant.
     /// </remarks>
-    private void CheckSequenceDataInterpolation(TDCParser.OpenCloseElementContext open)
+    /// <summary>
+    /// A sequence that draws: at least one <c>&lt;gen&gt;</c> (bare or inside <c>&lt;distinct&gt;</c>), none
+    /// of them an <c>if=</c> branch — the sequences whose <c>&lt;data&gt;</c> the reference checks as
+    /// part of the value (TDC015, TDC326). A conditional one is checked as branches (TDC327).
+    /// </summary>
+    private bool SequenceDraws(TDCParser.OpenCloseElementContext open)
     {
         // The reference asks this only of a sequence that draws: at least one <gen> (bare or
         // inside <distinct>), none of them an if= branch. A sequence with no <gen> already
@@ -4461,14 +4503,19 @@ public sealed class Validator
             {
                 if (Attributes(g.Attrs).ContainsKey("if"))
                 {
-                    return;
+                    return false;
                 }
 
                 draws = true;
             }
         }
 
-        if (!draws)
+        return draws;
+    }
+
+    private void CheckSequenceDataInterpolation(TDCParser.OpenCloseElementContext open)
+    {
+        if (!SequenceDraws(open))
         {
             return;
         }

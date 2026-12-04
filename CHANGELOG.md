@@ -25,6 +25,13 @@ page — is tracked in that implementation's own changelog:
   unchanged. A column that draws over its parent's rows, such as a text column with
   `percent=`, still needs a listed `<sequence>` as its parent, as before.
 
+- **A `<data>` beside `<gen if="…">` branches is refused (`TDC327`).** A sequence with `if=`
+  branches picks one branch per row, and the text written beside the branches belonged to none
+  of them: the engine dropped it, named or not, and `check` called the config valid. No config,
+  example or page wrote such a thing, so it is refused rather than given a meaning; the error
+  says where the text goes instead — the line that prints the value, a `<compute>` sequence, or
+  a `<mix>` or `<switch>` case for text that differs per branch.
+
 ### Added
 
 - **A pool for a group of rows: `<pool per="Day">` and `<pool renew="…">`.** A run-wide pool has

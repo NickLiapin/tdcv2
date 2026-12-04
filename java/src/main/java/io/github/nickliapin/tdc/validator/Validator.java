@@ -1676,8 +1676,10 @@ public final class Validator {
         // Size, not shape: what this column will COST at this run length.
         checkUniqMemory(open, name);
         boolean drawnBody = checkSequenceBody(open, name);
-        checkSequenceDataAttrs(open);
+        // As in the reference: only a sequence that draws has its <data> checked as part of the
+        // value. A conditional one's <data> is refused whole (TDC327), not its attributes on top.
         if (drawnBody) {
+          checkSequenceDataAttrs(open);
           checkSequenceDataInterpolation(open);
         }
         checkComputeBody(open);
@@ -3830,6 +3832,8 @@ public final class Validator {
     // and a branch has no need of a name.
     boolean conditional = gens.stream().anyMatch(g -> g.containsKey("if"));
     if (conditional) {
+      // Before the branches' own gen checks, which run after this body check returns.
+      checkConditionalSequenceData(open);
       uniqUnsupported(open, name,
           "its value is picked per row from <gen if=\"…\"> branches rather than drawn as one pool, so it cannot promise uniqueness");
       return false;
@@ -3965,6 +3969,32 @@ public final class Validator {
               + "of a <case>, not here. To build a value from another column, use a <compute> "
               + "sequence, or write the parts side by side in the <line>: "
               + "<data>${{FirstName}}.${{N}}@mail.com</data>.",
+          data.getStart().getLine(), data.getStart().getCharPositionInLine());
+    }
+  }
+
+  /**
+   * TDC327: a {@code <data>} beside {@code <gen if="…">} branches.
+   *
+   * <p>A sequence with {@code if=} branches picks ONE branch per row, and its value is what that
+   * branch draws. Text written beside the branches belongs to none of them: the engines dropped
+   * it, bare or named, and {@code check} said nothing, so {@code <data>X-</data>} in front of the
+   * branches simply never appeared. No config writes it, so it is refused rather than given a
+   * meaning nobody asked for. Every {@code <data>} counts, self-closed included, as in the
+   * reference.
+   */
+  private void checkConditionalSequenceData(TDCParser.OpenCloseElementContext open) {
+    for (TDCParser.ElementContext child : open.content().element()) {
+      TDCParser.DataElementContext data = child.dataElement();
+      if (data == null) {
+        continue;
+      }
+      error("TDC327",
+          "<data> cannot stand beside <gen if=\"…\"> branches — it belongs to none of them",
+          "A sequence with if= branches picks one branch per row, and its value is what that "
+              + "branch draws, so text beside the branches would never appear. Put the text in the "
+              + "<line> that prints the value (<data>X-${{Name}}</data>), build the value in a "
+              + "<compute> sequence, or give each branch its own text with a <mix> or a <switch>.",
           data.getStart().getLine(), data.getStart().getCharPositionInLine());
     }
   }

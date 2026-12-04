@@ -254,6 +254,11 @@ Una secuencia condicional sigue siendo una sola columna: se lee como `${{AgeGrou
 igual que una simple. Las varias etiquetas `<gen>` solo deciden _qué_ valor llena cada
 fila.
 
+Así que una secuencia condicional solo contiene ramas: un `<data>` junto a ellas no pertenecería
+a ninguna, y `check` lo rechaza (`TDC327`). El texto alrededor del valor elegido va en la línea
+que lo imprime, `<data>Grupo: ${{AgeGroup}}</data>`; el texto que cambia según la rama es un
+`<case>` de [`<mix>`](../constructs/mix.md#top) o de [`<switch>`](../constructs/switch.md#top).
+
 ## Secuencias dependientes (`parent`)
 
 Una secuencia puede depender de otra con `parent="Parent.Value"`. La hija se calcula

@@ -1877,8 +1877,11 @@ class _Validator:
             elif tag == "sequence":
                 self._check_uniq_memory(open_el, name)
                 drawn = self._check_sequence_body(open_el, name)
-                self._check_sequence_data_attrs(open_el)
+                # As in the reference: only a sequence that draws has its <data> checked as part
+                # of the value. A conditional one's <data> is refused whole (TDC327), not its
+                # attributes on top.
                 if drawn:
+                    self._check_sequence_data_attrs(open_el)
                     self._check_sequence_data_interpolation(open_el)
                 self._check_compute_body(open_el)
             shape = _sequence_shape(open_el) if tag == "sequence" else None
@@ -3308,6 +3311,9 @@ class _Validator:
         # Conditional first, exactly as the reference orders it: gens carrying `if` are branches,
         # and a branch has no need of a name.
         if any("if" in g for g in gens):
+            # Before the branches' own gen checks (they run later, in _check_gens_in), as the
+            # reference orders it.
+            self._check_conditional_sequence_data(open_el)
             self._uniq_unsupported(
                 open_el,
                 label,
@@ -3388,6 +3394,31 @@ class _Validator:
         # A body with no gen falls through to here only beside a <compute> or a misplaced tag;
         # the reference stops before its drawn-body checks for both.
         return bool(gens)
+
+    def _check_conditional_sequence_data(self, open_el) -> None:
+        """TDC327: a ``<data>`` beside ``<gen if="…">`` branches.
+
+        A sequence with ``if=`` branches picks ONE branch per row, and its value is what that
+        branch draws. Text written beside the branches belongs to none of them: the engine dropped
+        it, bare or named, and ``check`` said nothing, so ``<data>X-</data>`` in front of the
+        branches simply never appeared. No config writes it, so it is refused rather than given a
+        meaning nobody asked for.
+        """
+        for child in _elements(open_el):
+            data = child.dataElement()
+            if data is None:
+                continue
+            self._error(
+                "TDC327",
+                '<data> cannot stand beside <gen if="…"> branches — it belongs to none of them',
+                "A sequence with if= branches picks one branch per row, and its value is what "
+                "that branch draws, so text beside the branches would never appear. Put the text "
+                "in the <line> that prints the value (<data>X-${{Name}}</data>), build the value "
+                "in a <compute> sequence, or give each branch its own text with a <mix> or a "
+                "<switch>.",
+                _line(data),
+                _column(data),
+            )
 
     def _check_sequence_data_attrs(self, open_el) -> None:
         """A ``<data>`` inside a ``<sequence>`` reads ``name`` and nothing else.

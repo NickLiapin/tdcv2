@@ -52,6 +52,7 @@ import {
 import {
   checkSequenceDataAttrs,
   checkSequenceDataInterpolation,
+  checkConditionalSequenceData,
   finiteTextValues,
   sequenceShape,
 } from './sequence-body.js';
@@ -874,6 +875,7 @@ function checkSequenceBody(seqEl: OpenCloseElementContext, ctx: Ctx): void {
     // Conditional sequence: `<gen if="…">` branches (+ an optional bare fallback
     // gen with no `if`). Each gen is just a generator — no `name` required — so
     // it must NOT be treated as a compound, which reads a name as a field.
+    checkConditionalSequenceData(seqEl, ctx.diagnostics);
     for (const g of gens) checkGen(g, ctx, 'branch');
     checkUniqUnsupported(
       seqEl,
