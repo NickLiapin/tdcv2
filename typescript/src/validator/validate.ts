@@ -49,7 +49,12 @@ import {
   findChildElement,
   hasDataLiteral,
 } from '../processor/walk.js';
-import { checkSequenceDataAttrs, finiteTextValues, sequenceShape } from './sequence-body.js';
+import {
+  checkSequenceDataAttrs,
+  checkSequenceDataInterpolation,
+  finiteTextValues,
+  sequenceShape,
+} from './sequence-body.js';
 
 import {
   BUILTIN_SEQUENCES,
@@ -878,6 +883,7 @@ function checkSequenceBody(seqEl: OpenCloseElementContext, ctx: Ctx): void {
     );
   } else {
     checkSequenceDataAttrs(seqEl, ctx.diagnostics);
+    checkSequenceDataInterpolation(seqEl, ctx.diagnostics);
     checkUniqOnComposed(seqEl, name, gens, ctx.diagnostics);
     checkUniqDraw(seqEl, name, gens, ctx, ctx.diagnostics);
     checkUniqDropsAttrs(seqEl, name, gens, hasDataLiteral(seqEl), ctx.diagnostics);

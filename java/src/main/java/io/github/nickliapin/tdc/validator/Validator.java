@@ -1675,8 +1675,11 @@ public final class Validator {
       } else if ("sequence".equals(tag)) {
         // Size, not shape: what this column will COST at this run length.
         checkUniqMemory(open, name);
-        checkSequenceBody(open, name);
+        boolean drawnBody = checkSequenceBody(open, name);
         checkSequenceDataAttrs(open);
+        if (drawnBody) {
+          checkSequenceDataInterpolation(open);
+        }
         checkComputeBody(open);
       }
       currentSequence = name;
@@ -3712,7 +3715,12 @@ public final class Validator {
         line(open), column(open));
   }
 
-  private void checkSequenceBody(TDCParser.OpenCloseElementContext open, String name) {
+  /**
+   * Returns whether the body was read as drawn parts — a simple, compound or composed sequence —
+   * which is where the reference checks the {@code <data>} beside those parts. An empty, a
+   * conditional or a compute-only body is not, and gets no TDC326 there either.
+   */
+  private boolean checkSequenceBody(TDCParser.OpenCloseElementContext open, String name) {
     // An invented tag here used to pass in SILENCE: the config validated, exit 0, and the
     // run went ahead as if the tag had done something.
     // MISPLACED_IN_SEQUENCE is handled by the dedicated loop below, which also counts
@@ -3815,7 +3823,7 @@ public final class Validator {
       error("TDC036", "<sequence name=\"" + (name == null ? "?" : name) + "\"> has no <gen> child",
           "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>.",
           line(open), column(open));
-      return;
+      return false;
     }
 
     // Conditional first, exactly as the reference orders it: gens carrying `if` are branches,
@@ -3824,7 +3832,7 @@ public final class Validator {
     if (conditional) {
       uniqUnsupported(open, name,
           "its value is picked per row from <gen if=\"…\"> branches rather than drawn as one pool, so it cannot promise uniqueness");
-      return;
+      return false;
     }
 
     uniqOnComposed(open, name, gens);
@@ -3900,6 +3908,8 @@ public final class Validator {
         finiteValues.put(name, values);
       }
     }
+    // A compute-only body falls through to here with no gens; the reference returned before.
+    return !gens.isEmpty();
   }
 
   /**
@@ -3926,6 +3936,36 @@ public final class Validator {
                 + "Output types belong on the <data> in the <line>.",
             where[0], where[1]);
       }
+    }
+  }
+
+  /**
+   * TDC326: {@code ${{…}}} in a {@code <data>} inside a {@code <sequence>}.
+   *
+   * <p>The same tag reads two ways. In a {@code <line>} its text is output, and
+   * {@code ${{Name}}} is filled in with the row's value. In a {@code <sequence>} it is part of the
+   * value — the space between a first name and a last name, or a constant field — and every
+   * character of it is text, the braces included. Moving {@code <data>${{FirstName}}.</data>}
+   * from a line into a sequence to build an email puts {@code ${{FirstName}}.42@mail.com} in the
+   * data, and {@code check} used to call that valid. A warning, not an error: the run does what
+   * the config says; it is the config that does not say what was meant.
+   */
+  private void checkSequenceDataInterpolation(TDCParser.OpenCloseElementContext open) {
+    for (TDCParser.ElementContext child : open.content().element()) {
+      TDCParser.DataElementContext data = child.dataElement();
+      // A self-closed <data/> has no text, so nothing in it can look like interpolation.
+      if (!(data instanceof TDCParser.DataWithBodyContext body)
+          || !PairedData.restore(body.dataContent().getText()).contains("${{")) {
+        continue;
+      }
+      warn("TDC326",
+          "${{…}} in a <data> inside a <sequence> is not filled in — it is printed as written",
+          "Inside a <sequence>, <data> is fixed text that becomes part of the value, and all of "
+              + "it is text: the braces too. ${{Name}} is filled in in the <data> of a <line> or "
+              + "of a <case>, not here. To build a value from another column, use a <compute> "
+              + "sequence, or write the parts side by side in the <line>: "
+              + "<data>${{FirstName}}.${{N}}@mail.com</data>.",
+          data.getStart().getLine(), data.getStart().getCharPositionInLine());
     }
   }
 
@@ -6707,10 +6747,10 @@ public final class Validator {
   /**
    * {@code ${{Name}}} written into an attribute that does not read it.
    *
-   * <p>Interpolation reaches exactly two places: the TEXT inside {@code <data>}, and
-   * {@code <gen type="template" value=>}. Everywhere else the braces are eight literal
-   * characters — and the generator that receives them complains about whatever it happens to be
-   * parsing: an invalid number range, an invalid date, a bad quantifier, an unknown alphabet —
+   * <p>Interpolation reaches exactly two places: the TEXT inside a {@code <line>}'s
+   * {@code <data>}, and {@code <gen type="template" value=>}. Everywhere else the braces are eight
+   * literal characters — and the generator that receives them complains about whatever it happens
+   * to be parsing: an invalid number range, an invalid date, a bad quantifier, an unknown alphabet —
    * while {@code type="text"} said nothing at all and emitted the braces. Five messages and one
    * silence for one mistake, none of them naming it.
    */
@@ -6728,9 +6768,9 @@ public final class Validator {
       }
       error("TDC263",
           "${{…}} in " + entry.getKey() + "= is not expanded — the braces are literal text here",
-          "Interpolation reaches the text inside <data> and <gen type=\"template\" value=>, and "
-              + "nowhere else. To make one column depend on another, read it in an if= condition, "
-              + "or build the value in a <compute> sequence.",
+          "Interpolation reaches the text inside the <data> of a <line> and <gen "
+              + "type=\"template\" value=>, and nowhere else. To make one column depend on "
+              + "another, read it in an if= condition, or build the value in a <compute> sequence.",
           at(gen, entry.getKey())[0], at(gen, entry.getKey())[1]);
       found = true;
     }

@@ -48,6 +48,13 @@ page — is tracked in that implementation's own changelog:
   line on stderr saying so. The data is unchanged, and a config that names engine 3 still
   refuses instead.
 
+- **`check` warns when `${{…}}` is written in a `<data>` inside a `<sequence>` (`TDC326`).**
+  There the text is part of the value and is all text, the braces too, so
+  `<data>${{FirstName}}.</data>` printed `${{FirstName}}.42@mail.com`, and `check` called the
+  config valid. `${{…}}` is filled in only in the `<data>` of a `<line>` or of a `<case>`. The
+  warning says so and names the ways to build such a value: a `<compute>` sequence, or the
+  parts side by side in the line.
+
 ### Fixed
 
 - **A condition may read a per-row pool's `Lines._length` and `Lines.qty`.** `check` refused

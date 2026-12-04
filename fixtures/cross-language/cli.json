@@ -78,7 +78,8 @@
     "rowLocalUnderSwitch": "<tdc><env count=\"6\" seed=\"m\" local=\"en\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Dx\"><gen type=\"text\" value=\"a,b,c\" percent=\"50,25,25\"/></sequence><switch name=\"HasB\" on=\"Dx\"><map>a:N, b:Y, c:Y</map></switch><sequence name=\"Adm\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"BAdm\" parent=\"HasB.Y\"><gen type=\"date\" of=\"Adm\" plus=\"1..9d\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Twice\" parent=\"HasB.Y\"><gen type=\"formula\" expr=\"Id * 2\"/></sequence></env><block><line><data>${{Id}}|${{Dx}}|${{HasB}}|${{Adm}}|${{BAdm}}|${{Twice}}</data></line></block></tdc>",
     "listedUnderSwitch": "<tdc><env count=\"6\" seed=\"m\" local=\"en\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Dx\"><gen type=\"text\" value=\"a,b,c\" percent=\"50,25,25\"/></sequence><switch name=\"HasB\" on=\"Dx\"><map>a:N, b:Y, c:Y</map></switch><sequence name=\"Adm\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Ward\" parent=\"HasB.Y\"><gen type=\"text\" value=\"x,y\" percent=\"50,50\"/></sequence></env><block><line><data>${{Id}}|${{HasB}}|${{Ward}}</data></line></block></tdc>",
     "tightUniqGroup": "<tdc><env count=\"25\" seed=\"blocks\" local=\"en\"><uniq><sequence name=\"G\"><gen type=\"text\" value=\"M,F\" percent=\"50,50\"/></sequence><switch name=\"F\" on=\"G\"><case is=\"M\"><gen type=\"text\" value=\"m1,m2,m3\"/></case><case is=\"F\"><gen type=\"text\" value=\"f1,f2,f3\"/></case></switch><sequence name=\"L\"><gen type=\"text\" value=\"a,b,c,d,e\"/></sequence></uniq></env><block><line><data>${{G}}|${{F}}|${{L}}</data></line></block></tdc>",
-    "renewAcrossJobs": "<tdc><env count=\"20\" seed=\"shop\" local=\"en\"><sequence name=\"Event\"><gen type=\"text\" value=\"restock,sale,sale,sale,sale,sale,sale,sale,restock,sale,sale,sale,sale,sale,sale,sale,sale,sale,restock,sale\" order=\"sequential\"/></sequence><sequence name=\"Batch\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Shelf\" renew=\"Event == 'restock'\" count=\"Batch\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{3}\"/></sequence></pool><sequence name=\"Sold\"><gen type=\"pool\" value=\"Shelf\"/></sequence></env><block><line><data>${{_count}} ${{Event}} [${{Shelf.sku}}] ${{Sold.sku}} ${{Shelf._renewed}}</data></line></block></tdc>"
+    "renewAcrossJobs": "<tdc><env count=\"20\" seed=\"shop\" local=\"en\"><sequence name=\"Event\"><gen type=\"text\" value=\"restock,sale,sale,sale,sale,sale,sale,sale,restock,sale,sale,sale,sale,sale,sale,sale,sale,sale,restock,sale\" order=\"sequential\"/></sequence><sequence name=\"Batch\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Shelf\" renew=\"Event == 'restock'\" count=\"Batch\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{3}\"/></sequence></pool><sequence name=\"Sold\"><gen type=\"pool\" value=\"Shelf\"/></sequence></env><block><line><data>${{_count}} ${{Event}} [${{Shelf.sku}}] ${{Sold.sku}} ${{Shelf._renewed}}</data></line></block></tdc>",
+    "interpolationInSequenceData": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"First\"><gen type=\"text\" value=\"Anna,Ivan\"/></sequence><sequence name=\"Email\"><data>${{First}}.</data><gen type=\"number\" value=\"1..99\"/><data>@mail.com</data></sequence></env><block><line><data>${{Email}}</data></line></block></tdc>"
   },
   "cases": [
     {
@@ -354,6 +355,17 @@
       "stderrContains": [
         "tdcv2: runs on engine 2 (streaming): every column can be built one row at a time\n"
       ]
+    },
+    {
+      "name": "check explains that ${{…}} in a sequence's <data> is printed as written",
+      "note": "The wording is the point of this warning: the same tag fills in ${{…}} in a <line> and keeps it as text in a <sequence>, and the reader needs both halves of that and the way out. Pinned word for word.",
+      "files": {
+        "e.tdc": "@interpolationInSequenceData"
+      },
+      "argv": ["check", "--brief", "{dir}/e.tdc"],
+      "exit": 0,
+      "stdout": "",
+      "stderr": "TDC326 1:134 ${{…}} in a <data> inside a <sequence> is not filled in — it is printed as written :: Inside a <sequence>, <data> is fixed text that becomes part of the value, and all of it is text: the braces too. ${{Name}} is filled in in the <data> of a <line> or of a <case>, not here. To build a value from another column, use a <compute> sequence, or write the parts side by side in the <line>: <data>${{FirstName}}.${{N}}@mail.com</data>.\n"
     },
     {
       "name": "check sends a date offset and a formula under a <switch> parent to the streaming engine",

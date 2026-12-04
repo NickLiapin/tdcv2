@@ -134,6 +134,12 @@ John Smith
 `${{FullName}}` es un solo valor, así que entra tal cual en una ficha, en una columna
 CSV o en una de Parquet: no hay nada que unir en la salida.
 
+El texto de un `<data>` así se toma tal como está escrito, llaves incluidas: `${{…}}` se
+rellena solo en el `<data>` de una `<line>` o de un `<case>`. `check` avisa cuando encuentra
+uno aquí (`TDC326`). Para construir un valor a partir de otra columna — un correo a partir de
+un nombre — use una secuencia con [`<compute>`](../compute/overview.md#top), o escriba las partes
+una junto a otra en la línea: `<data>${{FirstName}}.${{N}}@mail.com</data>`.
+
 Los `<gen>` con y sin nombre conviven en un mismo cuerpo. Los que no llevan nombre
 construyen el valor propio de la secuencia; el que sí lo lleva es un campo aparte, se
 lee como `${{Name.Field}}` y no entra en la concatenación.

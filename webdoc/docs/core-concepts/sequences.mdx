@@ -125,6 +125,12 @@ John Smith`}
 `${{FullName}}` is one value, so it goes into a card, a CSV column or a Parquet
 column as it stands — there is nothing to join at the output.
 
+The text in such a `<data>` is taken as written, braces included: `${{…}}` is filled in
+only in the `<data>` of a `<line>` or of a `<case>`. `check` warns when it finds one here
+(`TDC326`). To build a value from another column — an email from a first name — use a
+[`<compute>`](../compute/overview.mdx) sequence, or write the parts side by side in the line:
+`<data>${{FirstName}}.${{N}}@mail.com</data>`.
+
 Named and unnamed `<gen>`s can share one body. The unnamed ones build the
 sequence's own value; a named one is a field beside it, reached as
 `${{Name.Field}}` and contributing nothing to the concatenation.

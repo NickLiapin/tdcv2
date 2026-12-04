@@ -1,7 +1,7 @@
 /**
  * `${{Name}}` written into an attribute that does not read it.
  *
- * Interpolation reaches exactly two places: the TEXT inside `<data>`, and
+ * Interpolation reaches exactly two places: the TEXT inside a `<line>`'s `<data>`, and
  * `<gen type="template" value=>`, where a path may be finished by another
  * column. Everywhere else the braces are eight literal characters — and the
  * generator that receives them complains about whatever it happens to be
@@ -66,9 +66,9 @@ export function checkAttrInterpolation(
       ...attrValueRange(attr),
       message: `${MARKER}…}} in ${name}= is not expanded — the braces are literal text here`,
       hint:
-        'Interpolation reaches the text inside <data> and <gen type="template" value=>, and ' +
-        'nowhere else. To make one column depend on another, read it in an if= condition, or ' +
-        'build the value in a <compute> sequence.',
+        'Interpolation reaches the text inside the <data> of a <line> and <gen ' +
+        'type="template" value=>, and nowhere else. To make one column depend on another, read ' +
+        'it in an if= condition, or build the value in a <compute> sequence.',
       code: 'TDC263',
     });
     found = true;

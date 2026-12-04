@@ -1876,8 +1876,10 @@ class _Validator:
                 self._check_mix(open_el, True)
             elif tag == "sequence":
                 self._check_uniq_memory(open_el, name)
-                self._check_sequence_body(open_el, name)
+                drawn = self._check_sequence_body(open_el, name)
                 self._check_sequence_data_attrs(open_el)
+                if drawn:
+                    self._check_sequence_data_interpolation(open_el)
                 self._check_compute_body(open_el)
             shape = _sequence_shape(open_el) if tag == "sequence" else None
             for inner in _elements(open_el):
@@ -3195,7 +3197,10 @@ class _Validator:
             _column(open_el),
         )
 
-    def _check_sequence_body(self, open_el, name: str | None) -> None:
+    def _check_sequence_body(self, open_el, name: str | None) -> bool:
+        # Returns whether the body is a DRAWN one: it has gens and none is an if= branch. Only
+        # such a body reaches the reference's checks on its <data> glue, so TDC326 is asked of
+        # the same sequences in all five.
         # An invented tag here used to pass in SILENCE: the config validated, exit 0,
         # and the run went ahead as if the tag had done something. <env> has always
         # answered this; <sequence> was the last container with no list of its own.
@@ -3298,7 +3303,7 @@ class _Validator:
                 _line(open_el),
                 _column(open_el),
             )
-            return
+            return False
 
         # Conditional first, exactly as the reference orders it: gens carrying `if` are branches,
         # and a branch has no need of a name.
@@ -3309,7 +3314,7 @@ class _Validator:
                 'its value is picked per row from <gen if="…"> branches rather than drawn '
                 "as one pool, so it cannot promise uniqueness",
             )
-            return
+            return False
 
         self._uniq_on_composed(open_el, label, gens, gen_nodes)
         self._uniq_draw(open_el, label, gens)
@@ -3380,6 +3385,9 @@ class _Validator:
             values = _finite_text_values(gens[0])
             if values is not None:
                 self.finite_values[name] = values
+        # A body with no gen falls through to here only beside a <compute> or a misplaced tag;
+        # the reference stops before its drawn-body checks for both.
+        return bool(gens)
 
     def _check_sequence_data_attrs(self, open_el) -> None:
         """A ``<data>`` inside a ``<sequence>`` reads ``name`` and nothing else.
@@ -3405,6 +3413,34 @@ class _Validator:
                     line,
                     column,
                 )
+
+    def _check_sequence_data_interpolation(self, open_el) -> None:
+        """TDC326: ``${{…}}`` in a ``<data>`` inside a ``<sequence>``.
+
+        The same tag reads two ways. In a ``<line>`` its text is output, and ``${{Name}}`` is
+        filled in with the row's value. In a ``<sequence>`` it is part of the value — the space
+        between a first and a last name, or a constant field — and every character of it is text,
+        the braces included. ``<data>${{FirstName}}.</data>`` moved from a line into a sequence to
+        build an email gives ``${{FirstName}}.42@mail.com``, and ``check`` used to call that
+        valid. A warning, not an error: the run does what the config says; it is the config that
+        does not say what was meant.
+        """
+        for child in _elements(open_el):
+            data = child.dataElement()
+            if data is None or not _has_body(data) or "${{" not in _data_text(data):
+                continue
+            self._warn(
+                "TDC326",
+                "${{…}} in a <data> inside a <sequence> is not filled in — it is printed as "
+                "written",
+                "Inside a <sequence>, <data> is fixed text that becomes part of the value, and all "
+                "of it is text: the braces too. ${{Name}} is filled in in the <data> of a <line> "
+                "or of a <case>, not here. To build a value from another column, use a <compute> "
+                "sequence, or write the parts side by side in the <line>: "
+                "<data>${{FirstName}}.${{N}}@mail.com</data>.",
+                _line(data),
+                _column(data),
+            )
 
     #: Attributes that reach the value AFTER it is drawn, and so cannot survive a draw without
     #: replacement. Each can make two distinct draws print the same text — a mask hides the
@@ -4048,7 +4084,7 @@ class _Validator:
     def _check_attr_interpolation(self, gen, attrs: dict[str, str], type_: str | None) -> bool:
         """``${{Name}}`` written into an attribute that does not read it.
 
-        Interpolation reaches exactly two places: the TEXT inside ``<data>``, and
+        Interpolation reaches exactly two places: the TEXT inside a ``<line>``'s ``<data>``, and
         ``<gen type="template" value=>``, where a path may be finished by another column.
         Everywhere else the braces are eight literal characters — and the generator that
         receives them complains about whatever it happens to be parsing, which is true and tells
@@ -4072,9 +4108,9 @@ class _Validator:
             self._error(
                 "TDC263",
                 f"${{{{…}}}} in {name}= is not expanded — the braces are literal text here",
-                'Interpolation reaches the text inside <data> and <gen type="template" '
-                "value=>, and nowhere else. To make one column depend on another, read it in an "
-                "if= condition, or build the value in a <compute> sequence.",
+                "Interpolation reaches the text inside the <data> of a <line> and <gen "
+                'type="template" value=>, and nowhere else. To make one column depend on another, '
+                "read it in an if= condition, or build the value in a <compute> sequence.",
                 line,
                 column,
             )

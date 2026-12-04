@@ -1890,6 +1890,7 @@ public sealed class Validator
                     CheckUniqMemory(open, name);
                     CheckSequenceBody(open, name);
                     CheckSequenceDataAttrs(open);
+                    CheckSequenceDataInterpolation(open);
                     CheckComputeBody(open);
                     break;
             }
@@ -4417,6 +4418,80 @@ public sealed class Validator
                     + "field. Output types belong on the <data> in the <line>.",
                     line, column);
             }
+        }
+    }
+
+    /// <summary>TDC326: <c>${{…}}</c> in a <c>&lt;data&gt;</c> inside a <c>&lt;sequence&gt;</c>.</summary>
+    /// <remarks>
+    /// The same tag reads two ways. In a <c>&lt;line&gt;</c> its text is output, and
+    /// <c>${{Name}}</c> is filled in with the row's value. In a <c>&lt;sequence&gt;</c> it is part
+    /// of the value — the space between a first name and a last name, or a constant field — and
+    /// every character of it is text, the braces included. Moving
+    /// <c>&lt;data&gt;${{FirstName}}.&lt;/data&gt;</c> from a line into a sequence to build an
+    /// email puts <c>${{FirstName}}.42@mail.com</c> in the data, and <c>check</c> used to call
+    /// that valid. A warning, not an error: the run does what the config says; it is the config
+    /// that does not say what was meant.
+    /// </remarks>
+    private void CheckSequenceDataInterpolation(TDCParser.OpenCloseElementContext open)
+    {
+        // The reference asks this only of a sequence that draws: at least one <gen> (bare or
+        // inside <distinct>), none of them an if= branch. A sequence with no <gen> already
+        // stops at TDC036 or is a <compute>, and a conditional one is checked as branches —
+        // asking it here too would warn where the reference stays silent.
+        bool draws = false;
+        foreach (TDCParser.ElementContext child in open.content().element())
+        {
+            var found = new List<GenNode>();
+            if (GenNodeOf(child) is { } gen)
+            {
+                found.Add(gen);
+            }
+            else if (child.openCloseElement() is { } wrapper && wrapper.name.Text == "distinct")
+            {
+                foreach (TDCParser.ElementContext inner in wrapper.content().element())
+                {
+                    if (GenNodeOf(inner) is { } wrapped)
+                    {
+                        found.Add(wrapped);
+                    }
+                }
+            }
+
+            foreach (GenNode g in found)
+            {
+                if (Attributes(g.Attrs).ContainsKey("if"))
+                {
+                    return;
+                }
+
+                draws = true;
+            }
+        }
+
+        if (!draws)
+        {
+            return;
+        }
+
+        foreach (TDCParser.ElementContext child in open.content().element())
+        {
+            // A self-closed <data/> has no text, so nothing in it can look like interpolation.
+            if (child.dataElement() is not TDCParser.DataWithBodyContext body
+                || !PairedData.Restore(body.dataContent().GetText())
+                    .Contains("${{", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            Warn(
+                "TDC326",
+                "${{…}} in a <data> inside a <sequence> is not filled in — it is printed as written",
+                "Inside a <sequence>, <data> is fixed text that becomes part of the value, and all "
+                + "of it is text: the braces too. ${{Name}} is filled in in the <data> of a <line> "
+                + "or of a <case>, not here. To build a value from another column, use a "
+                + "<compute> sequence, or write the parts side by side in the <line>: "
+                + "<data>${{FirstName}}.${{N}}@mail.com</data>.",
+                body.Start.Line, body.Start.Column);
         }
     }
 
@@ -7489,7 +7564,8 @@ public sealed class Validator
     /// <c>${{Name}}</c> written into an attribute that does not read it.
     /// </summary>
     /// <remarks>
-    /// Interpolation reaches exactly two places: the TEXT inside <c>&lt;data&gt;</c>, and
+    /// Interpolation reaches exactly two places: the TEXT inside a <c>&lt;line&gt;</c>'s
+    /// <c>&lt;data&gt;</c>, and
     /// <c>&lt;gen type="template" value=&gt;</c>. Everywhere else the braces are eight literal
     /// characters — and the generator that receives them complains about whatever it happens to
     /// be parsing: an invalid number range, an invalid date, a bad quantifier, an unknown
@@ -7519,9 +7595,10 @@ public sealed class Validator
             Error(
                 "TDC263",
                 $"${{{{…}}}} in {entry.Key}= is not expanded — the braces are literal text here",
-                "Interpolation reaches the text inside <data> and <gen type=\"template\" value=>, "
-                + "and nowhere else. To make one column depend on another, read it in an if= "
-                + "condition, or build the value in a <compute> sequence.",
+                "Interpolation reaches the text inside the <data> of a <line> and <gen "
+                + "type=\"template\" value=>, and nowhere else. To make one column depend on "
+                + "another, read it in an if= condition, or build the value in a <compute> "
+                + "sequence.",
                 line, column);
             found = true;
         }

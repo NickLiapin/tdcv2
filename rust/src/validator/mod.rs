@@ -1334,6 +1334,7 @@ impl Validator {
                     }
                     self.check_sequence_body(open, named);
                     self.check_sequence_data_attrs(open);
+                    self.check_sequence_data_interpolation(open);
                     self.check_compute_body(open);
                 }
                 _ => {}
@@ -3505,6 +3506,55 @@ impl Validator {
         }
     }
 
+    /// TDC326: `${{…}}` in a `<data>` inside a `<sequence>`.
+    ///
+    /// The same tag reads two ways. In a `<line>` its text is output, and `${{Name}}` is
+    /// filled in with the row's value. In a `<sequence>` it is part of the value — the space
+    /// between a first name and a last name, or a constant field — and every character of it
+    /// is text, the braces included. Someone who moves `<data>${{FirstName}}.</data>` from a
+    /// line into a sequence to build an email gets `${{FirstName}}.42@mail.com` in the data,
+    /// and `check` used to call that valid. A warning, not an error: the run does what the
+    /// config says; it is the config that does not say what was meant.
+    ///
+    /// Scoped as the reference scopes it: only a sequence that DRAWS — at least one `<gen>`
+    /// (a `<distinct>` one counts) and no `<gen if=…>` branch. A compute-only or a
+    /// conditional sequence never reaches this check there, so it must not here either.
+    fn check_sequence_data_interpolation(&mut self, open: &Element) {
+        let gens: Vec<&Element> = open
+            .children
+            .iter()
+            .flat_map(|c| {
+                if c.kind == Kind::OpenClose && c.name == "distinct" {
+                    c.children.iter().filter(|g| is_gen(g)).collect::<Vec<_>>()
+                } else if is_gen(c) {
+                    vec![c]
+                } else {
+                    Vec::new()
+                }
+            })
+            .collect();
+        if gens.is_empty() || gens.iter().any(|g| g.attr("if").is_some()) {
+            return;
+        }
+        for child in &open.children {
+            if child.kind != Kind::Data || !child.text.contains("${{") {
+                continue;
+            }
+            self.warn(
+                "TDC326",
+                "${{…}} in a <data> inside a <sequence> is not filled in — it is printed as \
+                 written"
+                    .to_string(),
+                "Inside a <sequence>, <data> is fixed text that becomes part of the value, and \
+                 all of it is text: the braces too. ${{Name}} is filled in in the <data> of a \
+                 <line> or of a <case>, not here. To build a value from another column, use a \
+                 <compute> sequence, or write the parts side by side in the <line>: \
+                 <data>${{FirstName}}.${{N}}@mail.com</data>.",
+                child.pos,
+            );
+        }
+    }
+
     /// A stray tag at document level.
     ///
     /// Two different mistakes, two different fixes — the same split every other container
@@ -4075,7 +4125,7 @@ impl Validator {
 
     /// `${{Name}}` written into an attribute that does not read it.
     ///
-    /// Interpolation reaches exactly two places: the TEXT inside `<data>`, and
+    /// Interpolation reaches exactly two places: the TEXT inside a `<line>`'s `<data>`, and
     /// `<gen type="template" value=>`, where a path may be finished by another
     /// column. Everywhere else the braces are eight literal characters — and the
     /// generator that receives them complains about whatever it happens to be
@@ -4105,9 +4155,10 @@ impl Validator {
             self.error(
                 "TDC263",
                 format!("${{{{…}}}} in {name}= is not expanded — the braces are literal text here"),
-                "Interpolation reaches the text inside <data> and <gen type=\"template\" value=>, \
-                 and nowhere else. To make one column depend on another, read it in an if= \
-                 condition, or build the value in a <compute> sequence.",
+                "Interpolation reaches the text inside the <data> of a <line> and <gen \
+                 type=\"template\" value=>, and nowhere else. To make one column depend on \
+                 another, read it in an if= condition, or build the value in a <compute> \
+                 sequence.",
                 gen.at(&name),
             );
             found = true;

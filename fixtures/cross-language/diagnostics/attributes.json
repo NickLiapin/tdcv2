@@ -351,6 +351,27 @@
       "description": "A diagnostic about a value points at its first character inside the quotes — for a single-quoted value too, not at the quote itself.",
       "config": "<tdc><env count=\"1\" seed=\"s\"><sequence name=\"N\"><gen type=\"number\" value='abc'/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
       "expected": ["error TDC081 1:74"]
+    },
+    {
+      "name": "interpolation-in-a-sequences-data-is-printed-as-written",
+      "demonstrates": "TDC326",
+      "description": "<data>${{First}}.</data> inside a <sequence> is part of the value and is all text, the braces too, so the email comes out as ${{First}}.42@mail.com. A warning: the run does what the config says.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"First\"><gen type=\"text\" value=\"Anna,Ivan\"/></sequence><sequence name=\"Email\"><data>${{First}}.</data><gen type=\"number\" value=\"1..99\"/><data>@mail.com</data></sequence></env><block><line><data>${{Email}}</data></line></block></tdc>",
+      "expected": ["warning TDC326 1:133"]
+    },
+    {
+      "name": "plain-glue-in-a-sequences-data-is-valid",
+      "demonstrates": "",
+      "description": "The documented use: fixed text between the generators of a composed sequence, and a constant field. Nothing to warn about.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"Full\"><gen type=\"text\" value=\"Anna,Ivan\"/><data> </data><gen type=\"text\" value=\"Lee,Kim\"/></sequence><sequence name=\"Tagged\"><gen type=\"number\" value=\"1..9\" name=\"n\"/><data name=\"kind\">fixed</data></sequence></env><block><line><data>${{Full}} ${{Tagged.n}} ${{Tagged.kind}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "interpolation-in-a-lines-data-is-valid",
+      "demonstrates": "",
+      "description": "The place ${{…}} is filled in: the <data> of a <line>, here building the same email the warned config could not.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"First\"><gen type=\"text\" value=\"Anna,Ivan\"/></sequence><sequence name=\"N\"><gen type=\"number\" value=\"1..99\"/></sequence></env><block><line><data>${{First}}.${{N}}@mail.com</data></line></block></tdc>",
+      "expected": []
     }
   ]
 }
