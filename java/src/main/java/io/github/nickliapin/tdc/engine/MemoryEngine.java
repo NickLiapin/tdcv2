@@ -1502,14 +1502,14 @@ public final class MemoryEngine {
       }
 
       if (spec.isConditional()) {
-        // Over every row, and without the parent mask — matching the reference. A conditional
-        // already says which rows it applies to through its own conditions, so `parent=` on one
-        // has nothing left to decide.
+        // Every branch draws over every row, as in the reference. `parent=` is one more question
+        // about the row, asked before the branches: a row outside the parent's rows takes no
+        // branch (see #conditional).
         columns.put(
             spec.name(),
             conditional(
                     spec, count, prng, packs, config, nowMillis, baseDir, rowLinks, columns,
-                    instants)
+                    instants, mask)
                 .toArray(new String[0]));
         continue;
       }
@@ -3106,7 +3106,8 @@ public final class MemoryEngine {
       Path baseDir,
       Map<String, RowLinkPlan> rowLinks,
       Map<String, String[]> columns,
-      Map<String, Long[]> instants) {
+      Map<String, Long[]> instants,
+      boolean[] parentMask) {
     if (count == 0) {
       return List.of();
     }
@@ -3118,6 +3119,10 @@ public final class MemoryEngine {
     // Which branch takes each row is decided by the conditions alone, so it is settled BEFORE
     // any branch is built: a formula or a date offset in a branch then computes only the rows it
     // won (see PerRow.Stream#keeping), while every other branch is still built over the whole run.
+    // `parent=` is one more question about the row, asked before the branches: a row outside the
+    // parent's rows takes no branch, so its value, flags and constant fields stay empty, as every
+    // child's do. Each branch still draws over the whole run, so a row inside keeps the value it
+    // has without a parent.
     int[] winners = new int[count];
     List<List<Integer>> won = new ArrayList<>();
     for (int b = 0; b < spec.branches().size(); b++) {
@@ -3125,7 +3130,7 @@ public final class MemoryEngine {
     }
     for (int i = 0; i < count; i++) {
       int winner = -1;
-      for (int b = 0; b < spec.branches().size(); b++) {
+      for (int b = 0; parentMask[i] && b < spec.branches().size(); b++) {
         String condition = spec.branches().get(b).ifExpr();
         if (condition == null || condition(condition, columns, i)) {
           winner = b;
@@ -3196,11 +3201,13 @@ public final class MemoryEngine {
     }
     columns.putAll(flagColumns);
     // A constant field is the same text on every row, whichever branch fired or none, as a
-    // constant is in any body — and it costs no draw.
+    // constant is in any body — and it costs no draw. Outside the parent's rows it is empty.
     if (spec.constants() != null) {
       for (Config.Constant constant : spec.constants()) {
         String[] column = new String[count];
-        Arrays.fill(column, constant.text());
+        for (int i = 0; i < count; i++) {
+          column[i] = parentMask[i] ? constant.text() : null;
+        }
         columns.put(spec.name() + "." + constant.name(), column);
       }
     }

@@ -373,8 +373,9 @@ de 700), y dentro de las 300 mujeres, exactamente 180/120 (60/40 de 300). En las
 
 Un hijo que sortea sobre el subconjunto, como estos dos, necesita un padre que sea una
 `<sequence>` con lista de valores: su lugar entre las filas del padre sale de esa lista. Una
-[fórmula](../generators/formula.md#top) o un [desplazamiento de fecha](../generators/date.md#top)
-no sortean sobre el subconjunto. Calculan cada fila a partir de esa fila, y la conservan o la
+[fórmula](../generators/formula.md#top), un [desplazamiento de fecha](../generators/date.md#top) y
+una [secuencia con ramas `if=`](../core-concepts/sequences.md#una-secuencia-condicional) no
+sortean sobre el subconjunto. Calculan cada fila a partir de esa fila, y la conservan o la
 dejan en blanco según el valor del padre en ella, así que su padre también puede ser un
 `<switch>` o un `<mix>`, y siguen en streaming.
 

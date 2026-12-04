@@ -728,24 +728,50 @@ public final class ConfigBuilder {
   }
 
   /**
+   * The field name of a {@code <data>} inside a {@code <sequence>}, when it is a constant field;
+   * null when it is a literal.
+   *
+   * <p>The one rule every reader of a sequence body applies — the validator declaring {@code
+   * Seq.field}, the builder registering the column — so the two cannot disagree: a {@code <data>}
+   * whose {@code name=} is not blank is a constant field, under that name trimmed. {@code <data
+   * name="x"/>} is one too, with empty text. They used to differ: the validator trimmed and skipped
+   * the self-closing form while the builder did neither.
+   */
+  public static String constantFieldName(TDCParser.DataElementContext data) {
+    List<TDCParser.AttrContext> attrs;
+    if (data instanceof TDCParser.DataWithBodyContext body) {
+      attrs = body.attr();
+    } else if (data instanceof TDCParser.DataSelfClosedContext self) {
+      attrs = self.attr();
+    } else {
+      return null;
+    }
+    String name = attributes(attrs).get("name");
+    return name == null || name.isBlank() ? null : name.trim();
+  }
+
+  /** The text of a {@code <data>} inside a {@code <sequence>}: empty for the self-closing form. */
+  private static String dataText(TDCParser.DataElementContext data) {
+    return data instanceof TDCParser.DataWithBodyContext body
+        ? PairedData.restore(body.dataContent().getText())
+        : "";
+  }
+
+  /**
    * The constant fields written directly in a {@code <sequence>} body, with their text.
    *
-   * <p>Only the paired {@code <data>} with a non-blank {@code name=} is one. A sequence with
-   * {@code <gen if="…">} branches has no other fields, and these are the same thing they are in
-   * any body: {@code ${{Seq.source}}} is the text on every row, whichever branch fired, and it
-   * costs no draw.
+   * <p>A {@code <data>} is one by {@link #constantFieldName}. A sequence with {@code <gen
+   * if="…">} branches has no other fields, and these are the same thing they are in any body:
+   * {@code ${{Seq.source}}} is the text on every row, whichever branch fired, and it costs no
+   * draw.
    */
   private static List<Config.Constant> constantFields(TDCParser.OpenCloseElementContext element) {
     List<Config.Constant> out = new ArrayList<>();
     for (TDCParser.ElementContext child : element.content().element()) {
-      if (!(child.dataElement() instanceof TDCParser.DataWithBodyContext data)) {
-        continue;
-      }
-      String constant = attributes(data.attr()).get("name");
-      if (constant != null && !constant.isBlank()) {
-        out.add(
-            new Config.Constant(
-                constant.trim(), PairedData.restore(data.dataContent().getText())));
+      TDCParser.DataElementContext data = child.dataElement();
+      String constant = data == null ? null : constantFieldName(data);
+      if (constant != null) {
+        out.add(new Config.Constant(constant, dataText(data)));
       }
     }
     return out;
@@ -765,13 +791,19 @@ public final class ConfigBuilder {
     int unnamedGens = 0;
 
     for (TDCParser.ElementContext child : element.content().element()) {
-      if (child.dataElement() instanceof TDCParser.DataWithBodyContext data) {
+      TDCParser.DataElementContext data = child.dataElement();
+      // A named <data> is a constant field in either form; an unnamed self-closing one is an
+      // empty literal and changes nothing.
+      String constant = data == null ? null : constantFieldName(data);
+      if (constant != null) {
         sawData = true;
-        String text = PairedData.restore(data.dataContent().getText());
-        String constant = attributes(data.attr()).get("name");
-        if (constant != null && !constant.isEmpty()) {
-          items.add(Config.Item.ofConstant(constant, text));
-        } else if (!text.isEmpty()) {
+        items.add(Config.Item.ofConstant(constant, dataText(data)));
+        continue;
+      }
+      if (data instanceof TDCParser.DataWithBodyContext) {
+        sawData = true;
+        String text = dataText(data);
+        if (!text.isEmpty()) {
           items.add(Config.Item.ofText(text));
         }
         continue;

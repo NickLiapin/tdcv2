@@ -8,6 +8,7 @@
 
 import { evaluateIf } from '../expr/evaluate.js';
 
+import { parentRowFilter } from './assemble.js';
 import { keepingOnly, isRowLocalDerived } from './branch-derived.js';
 import { buildGenValues } from './build.js';
 import type { SequenceBuildContext } from './context.js';
@@ -41,10 +42,18 @@ export function materializeConditional(
   // settled BEFORE any branch is built: a formula or a date offset in a branch
   // then computes only the rows it won (see `keptRows`), while every other branch
   // is still built over the whole run, exactly where the streaming engine puts it.
+  // `parent=` is one more question about the row, asked before the branches: a row
+  // outside the parent's rows takes no branch, so its value, flags and constant
+  // fields stay empty, as every child's do. Each branch still draws over the whole
+  // run, so a row inside keeps the value it has without a parent.
+  const keep = parentRowFilter(spec, registry);
   const winners = new Array<number>(count);
   const won: number[][] = branches.map(() => []);
   for (let i = 0; i < count; i++) {
-    const k = branches.findIndex((b) => b.cond === undefined || evaluateIf(b.cond, registry, i));
+    const k =
+      keep && !keep(i)
+        ? -1
+        : branches.findIndex((b) => b.cond === undefined || evaluateIf(b.cond, registry, i));
     winners[i] = k;
     if (k >= 0) won[k]?.push(i);
   }
@@ -102,7 +111,9 @@ export function materializeConditional(
       ...[...flagCols].map(([name, vals]) => ({ name, sequence: { name, values: vals } })),
       ...(spec.constants ?? []).map((c) => {
         const name = `${spec.name}.${c.name}`;
-        return { name, sequence: { name, values: new Array<string>(count).fill(c.text) } };
+        const values = new Array<string | undefined>(count).fill(c.text);
+        if (keep) for (let i = 0; i < count; i++) if (!keep(i)) values[i] = undefined;
+        return { name, sequence: { name, values } };
       }),
     ],
   };

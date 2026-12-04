@@ -354,8 +354,9 @@ is blank — `Male` is empty on female rows, `Female` on male rows.
 
 A child that draws over the subset, as these two do, needs a parent that is a listed
 `<sequence>`: its place among the parent's rows comes from that list. A
-[formula](../generators/formula.md#top) or a [date offset](../generators/date.md#top) does not
-draw over the subset. It computes each row from that row, and keeps or blanks it by reading
+[formula](../generators/formula.md#top), a [date offset](../generators/date.md#top) and a
+[sequence with `if=` branches](../core-concepts/sequences.md#a-conditional-sequence) do not
+draw over the subset. Each computes a row from that row, and keeps or blanks it by reading
 the parent's value there, so its parent may also be a `<switch>` or a `<mix>`, and it still
 streams.
 

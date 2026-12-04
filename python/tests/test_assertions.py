@@ -44,7 +44,10 @@ def test_a_share_eaten_by_a_second_filter_is_caught() -> None:
     with pytest.raises(AssertionFailedError) as caught:
         run(f'{KIND}{tier}{amount}{ROWS}<assert that="Rows == 700" says="every a-row has one"/>')
     assert "every a-row has one" in str(caught.value)
-    assert "Rows = 600" in str(caught.value)  # the number, not only the word "false"
+    # Amount is drawn on the rows that are both Kind.a (its parent) and gold: 430 of 1000 with
+    # this seed. It used to read 600, every gold row of the run, because parent= on a sequence
+    # with if= branches was ignored.
+    assert "Rows = 430" in str(caught.value)  # the number, not only the word "false"
 
 
 def test_a_per_row_column_is_refused_rather_than_read_at_row_zero() -> None:

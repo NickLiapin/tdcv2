@@ -32,6 +32,16 @@ page — is tracked in that implementation's own changelog:
   the text goes instead — the line that prints the value, a `<compute>` sequence, or a `<mix>`
   or `<switch>` case for text that differs per branch.
 
+- **A name on a `<gen>` beside `if=` branches is refused (`TDC015`).** A sequence with `if=`
+  branches has one value, what the branch that fired drew, and no field per branch. A
+  `<gen name="x" if="…">` did nothing: `check` called the config valid, and `${{Seq.x}}` was then
+  refused as a field the sequence does not have. The error says to remove `name=`, and names the
+  ways to get several columns: one conditional sequence per column, or a `<data name="…">`
+  beside the branches for a constant.
+- **A `<data type="…"/>` in a `<sequence>` is reported like the paired form (`TDC015`).** Inside a
+  sequence a `<data>` reads `name=` and nothing else, and `check` said so for `<data …>…</data>`
+  but passed the self-closing `<data type="int"/>` in silence.
+
 ### Added
 
 - **A pool for a group of rows: `<pool per="Day">` and `<pool renew="…">`.** A run-wide pool has
@@ -70,6 +80,20 @@ page — is tracked in that implementation's own changelog:
 
 ### Fixed
 
+- **`parent=` on a sequence with `if=` branches is honoured.** It was ignored: every row took a
+  branch, so `<sequence name="Title" parent="Gender.Male">` with a fallback `<gen>` filled the
+  female rows too, while `check` called the config valid. Now a row outside the parent's rows
+  takes no branch, the fallback included, and the value is empty there, as every child's is.
+  A row inside keeps the value it had. Configs whose branch conditions already lie inside the
+  parent, as the documented ones do, print the same bytes. The parent is read row by row, so
+  it may be a `<switch>` or a `<mix>` and the config still streams.
+- **One rule for a constant field's name.** `<data name=" c ">` passed `check` as the field `K.c`
+  while the engine stored it under the name with its spaces, so `${{K.c}}` found nothing; and
+  `<data name="e"/>` was a column the engine built but `check` refused to read (`TDC193`). Now
+  the name is trimmed everywhere, and `<data name="e"/>` is a constant field with empty text.
+- **Python: `check` no longer crashes on a `<data/>` in a `<sequence>`.** It stopped with
+  `'DataSelfClosedContext' object has no attribute 'dataContent'`; the other four call the
+  config valid, and now so does Python.
 - **A condition may read a per-row pool's `Lines._length` and `Lines.qty`.** `check` refused
   `<line if="Lines._length > 0">` with `TDC215` ("not a declared sequence"), so the run never
   started, while a formula reading the same name passed. It looked for a sequence called

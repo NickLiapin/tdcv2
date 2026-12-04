@@ -26,12 +26,12 @@ import type { RowPoolSpec } from './row-pool.js';
 import { declaresLifetime, parseRowPoolCount } from './row-pool-count.js';
 import {
   collectSequenceGens,
+  constantFieldName,
   constantFields,
   contentElements,
   elementKind,
   elementName,
   extractAttrs,
-  extractDataAttrs,
   extractDataText,
   extractMapText,
   findChildElement,
@@ -324,8 +324,8 @@ function composedItems(node: OpenCloseElementContext): SequenceItem[] | undefine
       if (!k) continue;
       if (k.kind === 'data') {
         const text = extractDataText(k.node);
-        const dataName = extractDataAttrs(k.node)['name'];
-        if (dataName !== undefined && dataName !== '') {
+        const dataName = constantFieldName(k.node);
+        if (dataName !== undefined) {
           items.push({ kind: 'constant', name: dataName, text });
           named++;
           data++;

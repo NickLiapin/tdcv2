@@ -60,6 +60,7 @@ import { withListItems } from './list-items.js';
 import { withLazyInstants } from './stream-instants.js';
 import { isDynamicTemplateGen, lazyDynamicTemplate } from './dynamic-template.js';
 import { instantReader, isDateOffset, lazyDateOffset } from './date-offset.js';
+import { parentRowFilter } from './assemble.js';
 import { offsetSources } from './branch-derived.js';
 import {
   DISTINCT_FUSE,
@@ -418,9 +419,14 @@ function buildConditionalSeq(
     };
   });
 
+  // `parent=` is asked first, as `materializeConditional` asks it: outside the
+  // parent's rows no branch fires, and the constants are empty too.
+  const keep = parentRowFilter(spec, registry);
   /** The branch that produces row `i`, or undefined when none matched. */
   const winnerAt = (i: number): (typeof built)[number] | undefined =>
-    built.find((b) => b.cond === undefined || evaluateIf(b.cond, registry, i));
+    keep && !keep(i)
+      ? undefined
+      : built.find((b) => b.cond === undefined || evaluateIf(b.cond, registry, i));
 
   const sequence = lazy(name, (i) => {
     const w = winnerAt(i);
@@ -445,7 +451,7 @@ function buildConditionalSeq(
   // exactly as `materializeConditional` fills it.
   const constants = (spec.constants ?? []).map((c) => ({
     name: `${name}.${c.name}`,
-    sequence: lazy(`${name}.${c.name}`, () => c.text),
+    sequence: lazy(`${name}.${c.name}`, (i) => (keep && !keep(i) ? undefined : c.text)),
   }));
 
   return { sequence, columns: [...flags, ...constants] };

@@ -4038,13 +4038,12 @@ public sealed class Validator
         foreach (TDCParser.ElementContext child in element.content().element())
         {
             // A named <data> is a constant field and a real column, so a reference to it must not
-            // read as a typo for a sequence nobody declared.
-            if (child.dataElement() is TDCParser.DataWithBodyContext data)
+            // read as a typo for a sequence nobody declared. Both forms, under the trimmed name:
+            // the rule the builder registers the column by.
+            if (child.dataElement() is { } data)
             {
-                // Trimmed, as the reference names a constant field: a conditional sequence
-                // registers its constants under the trimmed name.
-                string? constantName = Attributes(data.attr()).GetValueOrDefault("name")?.Trim();
-                if (!string.IsNullOrEmpty(constantName))
+                string? constantName = ConfigBuilder.ConstantFieldName(data);
+                if (constantName is not null)
                 {
                     _declaredNames.Add(name + "." + constantName);
                     _declaredFields.Add(name + "." + constantName);
@@ -4299,6 +4298,7 @@ public sealed class Validator
         {
             // Before the branches' own checks, as the reference orders it.
             CheckConditionalSequenceData(open);
+            CheckBranchNames(genNodes);
             UniqUnsupported(
                 open, name,
                 "its value is picked per row from <gen if=\"…\"> branches rather than drawn as one pool, so it cannot promise uniqueness");
@@ -4413,7 +4413,8 @@ public sealed class Validator
     {
         foreach (TDCParser.ElementContext child in open.content().element())
         {
-            // Both forms: a self-closed <data name="…"/> carries no text and is no constant.
+            // Both forms: a self-closed <data name="…"/> is a constant field with empty text, and
+            // a self-closed <data/> is refused like any other literal here.
             if (child.dataElement() is not { } data)
             {
                 continue;
@@ -4422,11 +4423,14 @@ public sealed class Validator
             // A named <data> is a constant field, of this body as of any other: it is read as
             // ${{Name.field}} and never was part of the value. It answers to the rules every
             // constant field does.
-            if (data is TDCParser.DataWithBodyContext body
-                && !string.IsNullOrWhiteSpace(Attributes(body.attr()).GetValueOrDefault("name")))
+            if (ConfigBuilder.ConstantFieldName(data) is not null)
             {
-                CheckDataAttrs(body, open);
-                CheckDataInterpolation(body);
+                CheckDataAttrs(data, open);
+                if (data is TDCParser.DataWithBodyContext body)
+                {
+                    CheckDataInterpolation(body);
+                }
+
                 continue;
             }
 
@@ -4443,6 +4447,34 @@ public sealed class Validator
         }
     }
 
+    /// <summary>TDC015: a <c>name=</c> on a <c>&lt;gen&gt;</c> in a sequence with <c>&lt;gen if="…"&gt;</c> branches.</summary>
+    /// <remarks>
+    /// Such a sequence has one value — what the branch that fired drew — and no field per branch,
+    /// so the name did nothing: <c>check</c> called the config valid, and <c>${{Seq.name}}</c> was
+    /// then refused as a field the sequence does not have. Reported as the attribute it is, one the
+    /// generator does not read here.
+    /// </remarks>
+    private void CheckBranchNames(IReadOnlyList<GenNode> gens)
+    {
+        foreach (GenNode gen in gens)
+        {
+            if (!gen.Attrs.Any(a => a.attrName is not null && a.attrName.Text == "name"))
+            {
+                continue;
+            }
+
+            (int line, int column) = At(gen.Attrs, "name", gen.Line, gen.Column);
+            Error(
+                "TDC015",
+                "a <gen> beside if= branches takes no name — the sequence has one value, not fields",
+                "A sequence with if= branches picks one branch per row, and its value is what that "
+                + "branch draws: read it as ${{Name}}. Remove name=. For several columns per row, use "
+                + "one conditional sequence per column, or a <data name=\"…\"> beside the branches "
+                + "for a constant one.",
+                line, column);
+        }
+    }
+
     /// <summary>A <c>&lt;data&gt;</c> inside a <c>&lt;sequence&gt;</c> reads <c>name</c> and nothing else.</summary>
     /// <remarks>
     /// It is a literal, or — with a name — a constant field. An output type belongs on the
@@ -4453,18 +4485,28 @@ public sealed class Validator
     {
         foreach (TDCParser.ElementContext child in open.content().element())
         {
-            if (child.dataElement() is TDCParser.DataWithBodyContext body)
+            if (child.dataElement() is { } data)
             {
-                CheckDataAttrs(body, open);
+                CheckDataAttrs(data, open);
             }
         }
     }
 
     /// <summary>TDC015 for one <c>&lt;data&gt;</c> of a <c>&lt;sequence&gt;</c>.</summary>
+    /// <remarks>
+    /// Both forms: <c>&lt;data type="int"/&gt;</c> in a sequence reads its type no more than the
+    /// paired form does.
+    /// </remarks>
     private void CheckDataAttrs(
-        TDCParser.DataWithBodyContext body, TDCParser.OpenCloseElementContext open)
+        TDCParser.DataElementContext data, TDCParser.OpenCloseElementContext open)
     {
-        foreach (TDCParser.AttrContext attr in body.attr())
+        TDCParser.AttrContext[] attrs = data switch
+        {
+            TDCParser.DataWithBodyContext body => body.attr(),
+            TDCParser.DataSelfClosedContext self => self.attr(),
+            _ => Array.Empty<TDCParser.AttrContext>(),
+        };
+        foreach (TDCParser.AttrContext attr in attrs)
         {
             string attrName = attr.attrName.Text;
             if (attrName is "name" or "comment")
@@ -4472,7 +4514,7 @@ public sealed class Validator
                 continue;
             }
 
-            (int line, int column) = At(body.attr(), attrName, Line(open), Column(open));
+            (int line, int column) = At(attrs, attrName, Line(open), Column(open));
             Error(
                 "TDC015",
                 $"<data> inside <sequence> does not read \"{attrName}\" — it is ignored",

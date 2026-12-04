@@ -171,10 +171,15 @@ pub fn is_gen(el: &Element) -> bool {
 
 /// The field name of a `<data>` inside a `<sequence>`, when it is a constant field.
 ///
-/// Only the paired form `<data name="…">…</data>` with a non-blank `name=` is one; a
-/// self-closing `<data/>` carries no body and so no constant. Anything else is a literal.
+/// The one rule every reader of a sequence body applies — the validator declaring
+/// `Seq.field`, the builder registering the column — so the two cannot disagree: a
+/// `<data>` whose `name=` is not blank is a constant field, under that name trimmed.
+/// `<data name="x"/>` is one too, with empty text. Anything else is a literal. They
+/// used to differ: the validator and the composed builder kept the spaces, so
+/// `<data name=" c ">` declared a field no `${{Seq.c}}` could reach, and this skipped
+/// the self-closing form, so `<data name="k"/>` beside if= branches was refused as text.
 pub fn constant_field_name(el: &Element) -> Option<&str> {
-    if el.kind != Kind::Data || el.self_closed {
+    if el.kind != Kind::Data {
         return None;
     }
     el.attr_value("name")

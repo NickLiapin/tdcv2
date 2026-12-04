@@ -298,23 +298,29 @@ def _sequence(element) -> SequenceSpec:
     # The body in source order, kept beside `gens` so the ordinary shapes are read exactly as
     # they were and only a body that composes takes the new path.
     items: list[Item] = []
-    # The constant fields as a body with if= branches reads them: the reference names one only
-    # when its trimmed name is non-blank, and by that trimmed name.
+    # The constant fields as a body with if= branches reads them, by `constant_field_name`.
     constants: list[ConstantField] = []
     saw_data = False
     unnamed_gens = 0
 
     for child in element.content().element():
         data_el = child.dataElement()
+        constant = None if data_el is None else constant_field_name(data_el)
+        if constant is not None:
+            # A constant field, paired or self-closing: `<data name="e"/>` has the empty text.
+            saw_data = True
+            text = (
+                paired_data.restore(data_el.dataContent().getText())
+                if isinstance(data_el, TDCParser.DataWithBodyContext)
+                else ""
+            )
+            constants.append(ConstantField(constant, text))
+            items.append(Item(text=text, constant_name=constant))
+            continue
         if isinstance(data_el, TDCParser.DataWithBodyContext):
             saw_data = True
             text = paired_data.restore(data_el.dataContent().getText())
-            constant = attributes(data_el.attr()).get("name")
-            if constant is not None and constant.strip():
-                constants.append(ConstantField(constant.strip(), text))
-            if constant:
-                items.append(Item(text=text, constant_name=constant))
-            elif text:
+            if text:
                 items.append(Item(text=text))
             continue
 
@@ -793,6 +799,20 @@ def attributes(attrs) -> dict[str, str]:
         raw = attr.attrValue.text
         out[attr.attrName.text] = raw[1:-1]
     return out
+
+
+def constant_field_name(data) -> str | None:
+    """The field name of a ``<data>`` inside a ``<sequence>``, when it is a constant field.
+
+    The one rule every reader of a sequence body applies — the validator declaring
+    ``Seq.field``, the builder registering the column — so the two cannot disagree: a ``<data>``
+    whose ``name=`` is not blank is a constant field, under that name trimmed. ``<data name="x"/>``
+    is one too, with empty text. They used to differ: the validator trimmed and skipped the
+    self-closing form while the builder did neither, so ``${{Seq.x}}`` passed ``check`` and found
+    no column, or the other way round.
+    """
+    name = (attributes(data.attr()).get("name") or "").strip()
+    return name or None
 
 
 def _find(parent, name: str):

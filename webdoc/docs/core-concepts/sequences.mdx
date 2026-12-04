@@ -256,6 +256,13 @@ part of the value, and it holds its text on every row, whichever branch fired:
 
 `${{AgeGroup}}` is `Minor` or `Adult`; `${{AgeGroup.scheme}}` is `who-2024` on every row.
 
+[`parent=`](#dependent-sequences-parent) works here as on any sequence: on a row outside the
+parent's rows no branch fires, the fallback included, and the value and its constant fields
+are empty.
+
+A `<gen>` beside `if=` branches takes no `name=` (`TDC015`): the sequence has one value, the
+branch that fired, not a field per branch.
+
 ## Dependent sequences (`parent`)
 
 A sequence can depend on another one with `parent="Parent.Value"`. The child is computed

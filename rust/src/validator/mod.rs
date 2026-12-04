@@ -2908,9 +2908,10 @@ impl Validator {
             }
             // A named `<data>` is a field too — a constant one. It is not a
             // `<gen>`, so the arm above never sees it, and without this a
-            // reference to a constant reads as a typo.
+            // reference to a constant reads as a typo. Declared under the name the
+            // builder registers its column by, trimmed.
             if child.name == "data" {
-                if let Some(field) = child.attr_value("name").filter(|f| !f.trim().is_empty()) {
+                if let Some(field) = constant_field_name(child) {
                     self.declared_names.insert(format!("{name}.{field}"));
                     self.declared_fields.push(format!("{name}.{field}"));
                 }
@@ -3042,6 +3043,7 @@ impl Validator {
         if gens.iter().any(|g| g.attr("if").is_some()) {
             // Text beside the branches is reported before anything about the branches.
             self.check_conditional_sequence_data(open);
+            self.check_branch_names(&gens);
             self.uniq_unsupported(
                 open,
                 name,
@@ -3599,6 +3601,30 @@ impl Validator {
             if child.kind == Kind::Data {
                 self.check_data_interpolation(child);
             }
+        }
+    }
+
+    /// TDC015: a `name=` on a `<gen>` in a sequence with `<gen if="…">` branches.
+    ///
+    /// Such a sequence has one value — what the branch that fired drew — and no field per
+    /// branch, so the name did nothing while `check` called the config valid. Reported as
+    /// the attribute it is, one the generator does not read here.
+    fn check_branch_names(&mut self, gens: &[&Element]) {
+        for gen in gens {
+            let Some(attr) = gen.attr("name") else {
+                continue;
+            };
+            self.error(
+                "TDC015",
+                "a <gen> beside if= branches takes no name — the sequence has one value, not \
+                 fields"
+                    .to_string(),
+                "A sequence with if= branches picks one branch per row, and its value is what \
+                 that branch draws: read it as ${{Name}}. Remove name=. For several columns per \
+                 row, use one conditional sequence per column, or a <data name=\"…\"> beside the \
+                 branches for a constant one.",
+                attr.at(),
+            );
         }
     }
 

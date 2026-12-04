@@ -64,6 +64,7 @@ from ..lib import numbers
 from ..output import column_type
 from ..packs import DataPacks
 from ..parser import attr_quote, paired_data
+from ..parser.config_builder import constant_field_name
 from ..parser.generated.TDCParser import TDCParser
 from ..pattern import curve
 from ..sequence import uniq_simple
@@ -3143,11 +3144,10 @@ class _Validator:
             # read as a typo for a sequence nobody declared.
             data = child.dataElement()
             if data is not None:
-                if hasattr(data, "attr"):
-                    constant = _attrs(data.attr()).get("name")
-                    if constant and constant.strip():
-                        self.declared_names.add(f"{name}.{constant}")
-                        self.declared_fields.append(f"{name}.{constant}")
+                constant = constant_field_name(data)
+                if constant is not None:
+                    self.declared_names.add(f"{name}.{constant}")
+                    self.declared_fields.append(f"{name}.{constant}")
                 continue
             self_closing = child.selfClosingElement()
             if self_closing is not None and self_closing.name.text == "gen":
@@ -3314,19 +3314,9 @@ class _Validator:
             # Before the branches' own gen checks (they run later, in _check_gens_in), as the
             # reference orders it.
             self._check_conditional_sequence_data(open_el)
-            # A named <data> beside the branches is a constant field, as in any body. Its name as
-            # written is declared with every other field in _collect_field_names; the engines
-            # name this column by the TRIMMED name, as the reference does, so that one is
-            # declared here when the two differ.
-            if name is not None and name.strip():
-                for child in _elements(open_el):
-                    data = child.dataElement()
-                    field = None if data is None else _constant_field_name(data)
-                    if field is None or field == _attrs(data.attr()).get("name"):
-                        continue
-                    if f"{name}.{field}" not in self.declared_names:
-                        self.declared_names.add(f"{name}.{field}")
-                        self.declared_fields.append(f"{name}.{field}")
+            self._check_branch_names(gen_nodes)
+            # A named <data> beside the branches is a constant field, as in any body: it is
+            # declared, by its trimmed name, with every other field in _collect_field_names.
             self._uniq_unsupported(
                 open_el,
                 label,
@@ -3427,7 +3417,7 @@ class _Validator:
             # A named <data> is a constant field, of this body as of any other: it is read as
             # ${{Name.field}} and never was part of the value. It answers to the rules every
             # constant field does.
-            if _constant_field_name(data) is not None:
+            if constant_field_name(data) is not None:
                 self._check_data_attrs(data, open_el)
                 self._check_data_interpolation(data)
                 continue
@@ -3442,6 +3432,30 @@ class _Validator:
                 "${{Name.field}}.",
                 _line(data),
                 _column(data),
+            )
+
+    def _check_branch_names(self, gen_nodes) -> None:
+        """TDC015: a ``name=`` on a ``<gen>`` in a sequence with ``<gen if="…">`` branches.
+
+        Such a sequence has one value — what the branch that fired drew — and no field per
+        branch, so the name did nothing: ``check`` called the config valid, and ``${{Seq.name}}``
+        was then refused as a field the sequence does not have. Reported as the attribute it is,
+        one the generator does not read here.
+        """
+        for gen in gen_nodes:
+            if not any(attr.attrName.text == "name" for attr in gen.attr()):
+                continue
+            line, column = _at(gen, "name")
+            self._error(
+                "TDC015",
+                "a <gen> beside if= branches takes no name — the sequence has one value, not "
+                "fields",
+                "A sequence with if= branches picks one branch per row, and its value is what "
+                "that branch draws: read it as ${{Name}}. Remove name=. For several columns per "
+                'row, use one conditional sequence per column, or a <data name="…"> beside the '
+                "branches for a constant one.",
+                line,
+                column,
             )
 
     def _check_sequence_data_attrs(self, open_el) -> None:
@@ -8177,17 +8191,6 @@ def _has_body(data) -> bool:
     return callable(content) and content() is not None
 
 
-def _constant_field_name(data) -> str | None:
-    """The field name of a ``<data>`` inside a ``<sequence>``, when it is a constant field.
-
-    Only the paired form with a non-blank ``name=`` is one; anything else is a literal.
-    """
-    if not _has_body(data):
-        return None
-    name = (_attrs(data.attr()).get("name") or "").strip()
-    return name or None
-
-
 _ENTITY = re.compile(r"&(?:quot|lt|gt|amp|apos|#[0-9]+|#[xX][0-9a-fA-F]+);")
 
 # A name a column could have — what `per=` reads as a group key, and not a typo of `row`.
@@ -8199,7 +8202,12 @@ NO_SEED_CODE = "TDC309"
 
 
 def _data_text(data) -> str:
-    """A ``<data>`` body as the user wrote it — the paired-tag pre-pass left a sentinel in it."""
+    """A ``<data>`` body as the user wrote it — the paired-tag pre-pass left a sentinel in it.
+
+    A self-closing ``<data/>`` has no body, and so the empty text.
+    """
+    if not _has_body(data):
+        return ""
     return paired_data.restore(data.dataContent().getText())
 
 

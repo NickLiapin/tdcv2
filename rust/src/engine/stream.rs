@@ -442,7 +442,13 @@ enum Column {
         /// rather than the value.
         anomaly: Option<Vec<bool>>,
     },
-    Conditional(Vec<(Option<String>, Box<Column>)>),
+    /// `<gen if="…">` branches: the first arm whose condition holds produces the row.
+    Conditional {
+        arms: Vec<(Option<String>, Box<Column>)>,
+        /// `parent=` as a question about the row, asked before any arm: a row outside the
+        /// parent's rows takes none, the fallback included — as for `Formula`.
+        parent: Option<(String, Option<String>)>,
+    },
     /// A member of a `<distinct>` group, repaired against the others.
     Distinct {
         members: Vec<DistinctMember>,
@@ -1036,10 +1042,16 @@ impl<'a> StreamEngine<'a> {
                     self.put(&spec.name, column);
                 }
                 Source::Branches(branches, constants) => {
-                    // Over every row, and without the parent mask — matching the
-                    // reference. A conditional already says which rows it applies
-                    // to through its own conditions.
+                    // Every branch over every row, and without the parent's domain —
+                    // matching the reference: a row inside the parent keeps the value
+                    // it has without one. `parent=` is asked of the row instead, before
+                    // any branch, so a row outside takes none, as the in-memory engine's
+                    // mask leaves it.
                     let full = Domain::all(self.count);
+                    let parent = trim_to_none(spec.parent.as_deref()).map(|p| match p.find('.') {
+                        Some(dot) => (p[..dot].to_string(), Some(p[dot + 1..].to_string())),
+                        None => (p.to_string(), None),
+                    });
                     let mut built = Vec::with_capacity(branches.len());
                     let mut flags: Vec<(Option<String>, Option<Column>)> =
                         Vec::with_capacity(branches.len());
@@ -1049,7 +1061,13 @@ impl<'a> StreamEngine<'a> {
                         built.push((branch.if_expr.clone(), Box::new(made.column)));
                         flags.push((made.flag_name, made.flag));
                     }
-                    self.put(&spec.name, Column::Conditional(built.clone()));
+                    self.put(
+                        &spec.name,
+                        Column::Conditional {
+                            arms: built.clone(),
+                            parent: parent.clone(),
+                        },
+                    );
 
                     // A branch carrying `anomaly_flag="NAME"` mints the companion
                     // ground-truth column. It is a conditional in its own right, over
@@ -1082,19 +1100,31 @@ impl<'a> StreamEngine<'a> {
                                 (cond.clone(), Box::new(column))
                             })
                             .collect();
-                        self.put(&flag_name, Column::Conditional(arms));
+                        self.put(
+                            &flag_name,
+                            Column::Conditional {
+                                arms,
+                                parent: parent.clone(),
+                            },
+                        );
                     }
 
                     // A constant field is the same on every row, whichever branch
-                    // fired or none, exactly as the in-memory engine fills it.
+                    // fired or none, exactly as the in-memory engine fills it — and,
+                    // like the value, empty outside the parent's rows.
                     for constant in constants {
-                        self.put(
-                            &format!("{}.{}", spec.name, constant.name),
-                            Column::Constant {
-                                domain: full.clone(),
-                                text: constant.text.clone(),
+                        let text = Column::Constant {
+                            domain: full.clone(),
+                            text: constant.text.clone(),
+                        };
+                        let column = match &parent {
+                            None => text,
+                            Some(_) => Column::Conditional {
+                                arms: vec![(None, Box::new(text))],
+                                parent: parent.clone(),
                             },
-                        );
+                        };
+                        self.put(&format!("{}.{}", spec.name, constant.name), column);
                     }
                 }
                 Source::Items(items) => {
@@ -3498,8 +3528,12 @@ impl StreamEngine<'_> {
                 }
             }
 
-            Column::Conditional(branches) => {
-                for (condition, column) in branches {
+            Column::Conditional {
+                parent: Some((name, wanted)),
+                ..
+            } if !self.parent_keeps(name, wanted.as_deref(), row) => Ok(None),
+            Column::Conditional { arms, .. } => {
+                for (condition, column) in arms {
                     let take = match condition {
                         None => true,
                         Some(expr) => self.condition(expr, row)?,

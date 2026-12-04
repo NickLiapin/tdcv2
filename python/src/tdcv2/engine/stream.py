@@ -1896,8 +1896,9 @@ class StreamEngine:
         return column
 
     def _build_conditional(self, spec: SequenceSpec) -> None:
-        # Over every row, and without the parent mask — matching the reference. A conditional
-        # already says which rows it applies to through its own conditions.
+        # Each branch is built over every row, without the parent mask — matching the reference.
+        # `parent=` is asked first, row by row, as the in-memory engine asks it: outside the
+        # parent's rows no branch fires, and the flags and constants are empty too.
         assert spec.branches is not None
         full = Domain(self.count, lambda row: row)
         made = [
@@ -1905,8 +1906,11 @@ class StreamEngine:
             for b, branch in enumerate(spec.branches)
         ]
         branches = [m.column for m in made]
+        keep = self._parent_row_filter(spec) if spec.parent else None
 
         def column(row: int) -> str | None:
+            if keep is not None and not keep(row):
+                return None
             for b, branch in enumerate(spec.branches):
                 if branch.if_expr is None or self._condition(branch.if_expr, row):
                     return branches[b](row)
@@ -1927,6 +1931,8 @@ class StreamEngine:
         for flag_name in declared:
 
             def flag_column(row: int, flag_name: str = flag_name) -> str | None:
+                if keep is not None and not keep(row):
+                    return None
                 for b, branch in enumerate(spec.branches):
                     if branch.if_expr is not None and not self._condition(branch.if_expr, row):
                         continue
@@ -1938,10 +1944,15 @@ class StreamEngine:
 
             self.columns[flag_name] = flag_column
 
-        # A constant field is the same on every row, whichever branch fired or none, exactly as
-        # the in-memory engine fills it — and it takes no draw.
+        # A constant field is the same on every row, whichever branch fired or none, and empty
+        # outside the parent's rows, exactly as the in-memory engine fills it — and it takes no
+        # draw.
         for constant in spec.constants or []:
-            self.columns[f"{spec.name}.{constant.name}"] = _constant_column(full, constant.text)
+
+            def constant_column(row: int, text: str = constant.text) -> str | None:
+                return None if keep is not None and not keep(row) else text
+
+            self.columns[f"{spec.name}.{constant.name}"] = constant_column
 
     def _build_switch(self, spec: SequenceSpec) -> None:
         sw = spec.switch_spec

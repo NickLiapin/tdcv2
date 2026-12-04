@@ -388,7 +388,7 @@ function exactEngineReason(
   const parentIsFiniteText = (ref: string): boolean =>
     specByName.get(ref.split('.')[0] ?? ref)?.gen?.type === 'text';
   const readsParentPerRow = (spec: SequenceSpec): boolean =>
-    spec.gen?.type === 'formula' || isDateOffset(spec);
+    spec.gen?.type === 'formula' || isDateOffset(spec) || spec.conditional !== undefined;
   // A weighted-choice advanced_regex can't be materialized lazily (see the
   // streaming builder's matching refusal). Checked on a simple or compound
   // field; exotic nestings (mix/switch/conditional) still route correctly via
@@ -409,9 +409,9 @@ function exactEngineReason(
     // A child whose parent isn't a finite text sequence — Engine 2 can't nest there,
     // because a child draws over the parent's SUBSET and its rank inside it comes
     // from the parent's exact layout. Two children never ask for that rank: a
-    // formula and a date offset compute row i from row i and keep or blank the
-    // row by reading the parent's value there, which works under a <switch> or a
-    // <mix> as well as under a text column. They used to send the config to
+    // formula, a date offset and a sequence with if= branches compute row i from
+    // row i and keep or blank the row by reading the parent's value there, which
+    // works under a <switch> or a <mix> as well as under a text column. They used to send the config to
     // engine 3 anyway, which streamed them the same way at a higher price — and
     // the ports' engine-3 paths held the whole run doing it.
     if (spec.parent && !parentIsFiniteText(spec.parent) && !readsParentPerRow(spec)) {

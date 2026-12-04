@@ -23,6 +23,7 @@ import type {
   SelfClosingElementContext,
 } from '../generated/TDCParser.js';
 import {
+  asDataSelfClosed,
   asDataWithBody,
   constantFieldName,
   contentElements,
@@ -59,9 +60,10 @@ export function checkSequenceDataAttrs(
 }
 
 function checkDataAttrs(data: DataElementContext, diagnostics: Diagnostic[]): void {
-  const body = asDataWithBody(data);
-  if (!body) return;
-  for (const attr of body.attr()) {
+  // Both forms: `<data type="int"/>` in a sequence reads its type no more than
+  // the paired form does.
+  const attrs = asDataWithBody(data)?.attr() ?? asDataSelfClosed(data)?.attr() ?? [];
+  for (const attr of attrs) {
     const attrName = attr._attrName?.text ?? '';
     if (attrName === 'name' || attrName === 'comment') continue;
     diagnostics.push({
@@ -152,6 +154,36 @@ export function checkConditionalSequenceData(
         'sequence, or give each branch its own text with a <mix> or a <switch>. A <data name="…"> ' +
         'may stand here: it is a constant field, read as ${{Name.field}}.',
       code: 'TDC327',
+    });
+  }
+}
+
+/**
+ * TDC015: a `name=` on a `<gen>` in a sequence with `<gen if="…">` branches.
+ *
+ * Such a sequence has one value — what the branch that fired drew — and no field per branch,
+ * so the name did nothing: `check` called the config valid, and `${{Seq.name}}` was then
+ * refused as a field the sequence does not have. Reported as the attribute it is, one the
+ * generator does not read here.
+ */
+export function checkBranchNames(
+  gens: readonly (OpenCloseElementContext | SelfClosingElementContext)[],
+  diagnostics: Diagnostic[],
+): void {
+  for (const gen of gens) {
+    const attr = gen.attr().find((a) => a._attrName?.text === 'name');
+    if (!attr) continue;
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...attrValueRange(attr),
+      message: 'a <gen> beside if= branches takes no name — the sequence has one value, not fields',
+      hint:
+        'A sequence with if= branches picks one branch per row, and its value is what that ' +
+        'branch draws: read it as ${{Name}}. Remove name=. For several columns per row, use ' +
+        'one conditional sequence per column, or a <data name="…"> beside the branches for a ' +
+        'constant one.',
+      code: 'TDC015',
     });
   }
 }

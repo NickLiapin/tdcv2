@@ -218,11 +218,8 @@ export function dataFieldNames(seq: OpenCloseElementContext): string[] {
     const k = elementKind(el);
     if (!k) continue;
     if (k.kind === 'data') {
-      // A self-closing `<data/>` carries no body and so no constant; only the
-      // paired form can name one.
-      const body = asDataWithBody(k.node);
-      const name = body ? extractAttrs(body.attr())['name']?.trim() : undefined;
-      if (name) names.push(name);
+      const name = constantFieldName(k.node);
+      if (name !== undefined) names.push(name);
       continue;
     }
     // `<distinct>` groups gens without changing what the body means, so a
@@ -237,12 +234,16 @@ export function dataFieldNames(seq: OpenCloseElementContext): string[] {
 /**
  * The field name of a `<data>` inside a `<sequence>`, when it is a constant field.
  *
- * Only the paired form with a non-blank `name=` is one, the rule `dataFieldNames`
- * applies; anything else is a literal.
+ * The one rule every reader of a sequence body applies — the validator declaring
+ * `Seq.field`, the builder registering the column — so the two cannot disagree: a
+ * `<data>` whose `name=` is not blank is a constant field, under that name trimmed.
+ * `<data name="x"/>` is one too, with empty text. They used to differ: the
+ * validator trimmed and skipped the self-closing form while the builder did
+ * neither, so `${{Seq.x}}` passed `check` and found no column, or the other way
+ * round.
  */
 export function constantFieldName(data: DataElementContext): string | undefined {
-  const body = asDataWithBody(data);
-  const name = body ? extractAttrs(body.attr())['name']?.trim() : undefined;
+  const name = extractDataAttrs(data)['name']?.trim();
   return name === undefined || name === '' ? undefined : name;
 }
 

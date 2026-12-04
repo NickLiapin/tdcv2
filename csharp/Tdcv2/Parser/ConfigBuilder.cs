@@ -531,6 +531,31 @@ public static class ConfigBuilder
     private static IReadOnlyList<string> SplitKeys(string raw) =>
         raw.Split('|').Select(k => k.Trim()).Where(k => k.Length > 0).ToArray();
 
+    /// <summary>
+    /// The field name of a <c>&lt;data&gt;</c> inside a <c>&lt;sequence&gt;</c>, when it is a
+    /// constant field; null when it is a literal.
+    /// </summary>
+    /// <remarks>
+    /// The one rule every reader of a sequence body applies — the validator declaring
+    /// <c>Seq.field</c>, the builder registering the column — so the two cannot disagree: a
+    /// <c>&lt;data&gt;</c> whose <c>name=</c> is not blank is a constant field, under that name
+    /// trimmed, and <c>&lt;data name="x"/&gt;</c> is one too, with empty text. They used to
+    /// differ: the validator trimmed and skipped the self-closing form while the builder did
+    /// neither, so <c>${{Seq.x}}</c> passed <c>check</c> and found no column, or the other way
+    /// round.
+    /// </remarks>
+    public static string? ConstantFieldName(TDCParser.DataElementContext data)
+    {
+        TDCParser.AttrContext[] attrs = data switch
+        {
+            TDCParser.DataWithBodyContext body => body.attr(),
+            TDCParser.DataSelfClosedContext self => self.attr(),
+            _ => Array.Empty<TDCParser.AttrContext>(),
+        };
+        string? name = Attributes(attrs).GetValueOrDefault("name")?.Trim();
+        return string.IsNullOrEmpty(name) ? null : name;
+    }
+
     private static SequenceSpec Sequence(TDCParser.OpenCloseElementContext element)
     {
         IReadOnlyDictionary<string, string> attrs = Attributes(element.attr());
@@ -551,8 +576,8 @@ public static class ConfigBuilder
             {
                 sawData = true;
                 string text = PairedData.Restore(data.dataContent().GetText());
-                string? constantName = Attributes(data.attr()).GetValueOrDefault("name");
-                if (!string.IsNullOrEmpty(constantName))
+                string? constantName = ConstantFieldName(data);
+                if (constantName is not null)
                 {
                     items.Add(new Item(Text: text, ConstantName: constantName));
                 }
@@ -561,6 +586,16 @@ public static class ConfigBuilder
                     items.Add(new Item(Text: text));
                 }
 
+                continue;
+            }
+
+            // A self-closing <data name="x"/> is a constant field too, with empty text; without a
+            // name it is an empty literal and changes nothing.
+            if (child.dataElement() is TDCParser.DataSelfClosedContext selfData
+                && ConstantFieldName(selfData) is { } selfConstant)
+            {
+                sawData = true;
+                items.Add(new Item(Text: "", ConstantName: selfConstant));
                 continue;
             }
 
@@ -633,8 +668,8 @@ public static class ConfigBuilder
             // A named <data> beside the branches is a constant field, as in any other body:
             // `${{Name.field}}` is its text on every row, whichever branch fired.
             var constants = items
-                .Where(i => i.ConstantName is not null && i.ConstantName.Trim().Length > 0)
-                .Select(i => new ConstantField(i.ConstantName!.Trim(), i.Text ?? ""))
+                .Where(i => i.ConstantName is not null)
+                .Select(i => new ConstantField(i.ConstantName!, i.Text ?? ""))
                 .ToList();
             return new SequenceSpec(
                 name, parent, null, Branches: branches,

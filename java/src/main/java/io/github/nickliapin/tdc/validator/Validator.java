@@ -11,6 +11,7 @@ import io.github.nickliapin.tdc.generators.HttpTarget;
 import io.github.nickliapin.tdc.generators.RegexGen;
 import io.github.nickliapin.tdc.generators.Stat;
 import io.github.nickliapin.tdc.generators.Repeat;
+import io.github.nickliapin.tdc.parser.ConfigBuilder;
 import io.github.nickliapin.tdc.parser.PairedData;
 import io.github.nickliapin.tdc.parser.generated.TDCParser;
 import io.github.nickliapin.tdc.sequence.Pool;
@@ -3636,10 +3637,10 @@ public final class Validator {
   private void collectFieldNames(TDCParser.OpenCloseElementContext element, String name) {
     for (TDCParser.ElementContext child : element.content().element()) {
       // A named <data> is a constant field and a real column, so a reference to it must not read
-      // as a typo for a sequence nobody declared.
-      if (child.dataElement() instanceof TDCParser.DataWithBodyContext data) {
-        String constant = attributes(data.attr()).get("name");
-        if (constant != null && !constant.isBlank()) {
+      // as a typo for a sequence nobody declared. The builder's rule, so both name the same field.
+      if (child.dataElement() != null) {
+        String constant = ConfigBuilder.constantFieldName(child.dataElement());
+        if (constant != null) {
           declaredNames.add(name + "." + constant);
         }
         continue;
@@ -3834,15 +3835,17 @@ public final class Validator {
     if (conditional) {
       // Before the branches' own gen checks, which run after this body check returns.
       checkConditionalSequenceData(open);
+      checkBranchNames(genNodes);
       // A named <data> beside the branches is a constant field, as in any body, registered by
       // the engines under its trimmed name — so that is the name a reference or a condition reads.
       if (name != null) {
         for (TDCParser.ElementContext child : open.content().element()) {
-          if (child.dataElement() instanceof TDCParser.DataWithBodyContext data) {
-            String constant = attributes(data.attr()).get("name");
-            if (constant != null && !constant.isBlank()) {
-              declaredNames.add(name + "." + constant.trim());
-            }
+          String constant =
+              child.dataElement() == null
+                  ? null
+                  : ConfigBuilder.constantFieldName(child.dataElement());
+          if (constant != null) {
+            declaredNames.add(name + "." + constant);
           }
         }
       }
@@ -3944,15 +3947,22 @@ public final class Validator {
   /** TDC015 for one {@code <data>} of a sequence body; {@code open} is the fallback position. */
   private void checkDataAttrs(
       TDCParser.DataElementContext data, TDCParser.OpenCloseElementContext open) {
-    if (!(data instanceof TDCParser.DataWithBodyContext body)) {
+    // Both forms: `<data type="int"/>` in a sequence reads its type no more than the paired form
+    // does.
+    List<TDCParser.AttrContext> attrs;
+    if (data instanceof TDCParser.DataWithBodyContext body) {
+      attrs = body.attr();
+    } else if (data instanceof TDCParser.DataSelfClosedContext self) {
+      attrs = self.attr();
+    } else {
       return;
     }
-    for (TDCParser.AttrContext attr : body.attr()) {
+    for (TDCParser.AttrContext attr : attrs) {
       String attrName = attr.attrName.getText();
       if ("name".equals(attrName) || "comment".equals(attrName)) {
         continue;
       }
-      int[] where = at(body.attr(), attrName, line(open), column(open));
+      int[] where = at(attrs, attrName, line(open), column(open));
       error("TDC015",
           "<data> inside <sequence> does not read \"" + attrName + "\" — it is ignored",
           "Inside a <sequence> a <data> is a literal or, with name=\"…\", a constant field. "
@@ -4015,14 +4025,11 @@ public final class Validator {
       }
       // A named <data> is a constant field, of this body as of any other: it is read as
       // ${{Name.field}} and never was part of the value. It answers to the rules every constant
-      // field does.
-      if (data instanceof TDCParser.DataWithBodyContext body) {
-        String constant = attributes(body.attr()).get("name");
-        if (constant != null && !constant.isBlank()) {
-          checkDataAttrs(data, open);
-          checkDataInterpolation(data);
-          continue;
-        }
+      // field does. Self-closed or paired, as the builder reads it.
+      if (ConfigBuilder.constantFieldName(data) != null) {
+        checkDataAttrs(data, open);
+        checkDataInterpolation(data);
+        continue;
       }
       error("TDC327",
           "<data> cannot stand beside <gen if=\"…\"> branches — it belongs to none of them",
@@ -4033,6 +4040,30 @@ public final class Validator {
               + "A <data name=\"…\"> may stand here: it is a constant field, read as "
               + "${{Name.field}}.",
           data.getStart().getLine(), data.getStart().getCharPositionInLine());
+    }
+  }
+
+  /**
+   * TDC015: a {@code name=} on a {@code <gen>} in a sequence with {@code <gen if="…">} branches.
+   *
+   * <p>Such a sequence has one value — what the branch that fired drew — and no field per branch,
+   * so the name did nothing: {@code check} called the config valid, and {@code ${{Seq.name}}} was
+   * then refused as a field the sequence does not have. Reported as the attribute it is, one the
+   * generator does not read here.
+   */
+  private void checkBranchNames(List<GenNode> gens) {
+    for (GenNode gen : gens) {
+      if (!attributes(gen.attrs()).containsKey("name")) {
+        continue;
+      }
+      int[] where = at(gen.attrs(), "name", gen.line(), gen.column());
+      error("TDC015",
+          "a <gen> beside if= branches takes no name — the sequence has one value, not fields",
+          "A sequence with if= branches picks one branch per row, and its value is what that "
+              + "branch draws: read it as ${{Name}}. Remove name=. For several columns per row, "
+              + "use one conditional sequence per column, or a <data name=\"…\"> beside the "
+              + "branches for a constant one.",
+          where[0], where[1]);
     }
   }
 

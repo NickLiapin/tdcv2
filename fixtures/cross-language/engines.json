@@ -8697,6 +8697,38 @@
         ]
       }
     },
+    "structure/parent-on-if-branches-leaves-the-other-rows-empty": {
+      "engine2": {
+        "lines": ["M|Mr|imp", "F||", "N||", "M|Mr|imp"]
+      },
+      "engine3": {
+        "lines": ["M|Mr|imp", "F||", "N||", "M|Mr|imp"]
+      }
+    },
+    "structure/parent-on-if-branches-may-be-a-switch": {
+      "engine2": {
+        "lines": ["M|x|3", "F|y|", "N||", "M|x|7"]
+      },
+      "engine3": {
+        "lines": ["M|x|3", "F|y|", "N||", "M|x|7"]
+      }
+    },
+    "structure/parent-on-if-branches-leaves-the-anomaly-flag-empty-too": {
+      "engine2": {
+        "lines": ["M|16|false", "F||", "N||", "M|200|true", "F||", "N||"]
+      },
+      "engine3": {
+        "lines": ["M|16|false", "F||", "N||", "M|200|true", "F||", "N||"]
+      }
+    },
+    "structure/a-constant-field-name-is-trimmed-and-a-self-closing-one-is-empty": {
+      "engine2": {
+        "lines": ["[F][]", "[F][]"]
+      },
+      "engine3": {
+        "lines": ["[F][]", "[F][]"]
+      }
+    },
     "structure/composed-sequence-with-a-literal-at-each-end": {
       "engine2": {
         "lines": ["b-d!", "b-d!", "a-d!", "a-c!", "a-c!"]

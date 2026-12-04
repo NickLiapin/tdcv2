@@ -422,13 +422,15 @@ public static class EngineRouter
                 return $"\"{spec.Name}\" has a weighted choice in advanced_regex";
             }
 
-            // A formula and a date offset compute row i from row i and keep or blank it by reading
-            // the parent's value there, so a parent that is a <switch> or a <mix> asks nothing of
-            // them. Every other child draws over the parent's subset, and its rank inside it comes
-            // from a listed parent's layout.
+            // A formula, a date offset and a sequence with if= branches compute row i from row i
+            // and keep or blank it by reading the parent's value there, so a parent that is a
+            // <switch> or a <mix> asks nothing of them. Every other child draws over the parent's
+            // subset, and its rank inside it comes from a listed parent's layout.
             string? parent = TrimToNull(spec.Parent);
-            bool readsParentPerRow = spec.Gen is not null
-                && (spec.Gen.Type == "formula" || DateOffset.IsOffset(spec.Gen.Type, spec.Gen.Attrs));
+            bool readsParentPerRow = spec.IsConditional
+                || (spec.Gen is not null
+                    && (spec.Gen.Type == "formula"
+                        || DateOffset.IsOffset(spec.Gen.Type, spec.Gen.Attrs)));
             if (parent is not null && !ParentIsFiniteText(byName, parent) && !readsParentPerRow)
             {
                 return $"\"{spec.Name}\" has parent=\"{parent}\", which is not a list of values";

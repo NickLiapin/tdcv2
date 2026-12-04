@@ -409,6 +409,34 @@
       "expected": ["warning TDC326 1:119"]
     },
     {
+      "name": "a-name-on-an-if-branch-is-refused",
+      "demonstrates": "TDC015",
+      "description": "A sequence with if= branches has one value, not a field per branch: a name on a branch, the fallback included, did nothing while check called the config valid.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\"><gen name=\"x\" if=\"G == 'M'\" type=\"text\" value=\"Mr\"/><gen name=\"y\" type=\"text\" value=\"Ms\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:130", "error TDC015 1:182"]
+    },
+    {
+      "name": "a-self-closing-data-in-a-sequence-is-valid",
+      "demonstrates": "",
+      "description": "<data/> in a sequence is an empty literal and changes nothing. One implementation's check crashed on it instead of reading it.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"a\"/><data/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-self-closing-data-in-a-sequence-reads-name-only",
+      "demonstrates": "TDC015",
+      "description": "<data name=\"t\" type=\"int\"/> reads its type no more than the paired form does.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"a\"/><data/><data name=\"t\" type=\"int\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:115"]
+    },
+    {
+      "name": "a-self-closing-named-data-beside-if-branches-is-a-field",
+      "demonstrates": "",
+      "description": "<data name=\"k\"/> beside the branches is a constant field with empty text, as anywhere, and ${{T.k}} reads it.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\"><data name=\"k\"/><gen if=\"G == 'M'\" type=\"text\" value=\"Mr\"/><gen type=\"text\" value=\"Ms\"/></sequence></env><block><line><data>${{T}} ${{T.k}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
       "name": "branches-with-the-text-in-the-line-are-valid",
       "demonstrates": "",
       "description": "The way the refused config is written: the branches choose the word, the line adds the text.",

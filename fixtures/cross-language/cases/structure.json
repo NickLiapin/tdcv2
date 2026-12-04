@@ -209,6 +209,30 @@
       ]
     },
     {
+      "name": "parent-on-if-branches-leaves-the-other-rows-empty",
+      "description": "parent= on a sequence with if= branches: a row outside the parent's rows takes no branch, even the fallback, and its constant field is empty too — as every child's columns are. It used to be ignored: the fallback filled every row",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F,N\" order=\"sequential\"/></sequence><sequence name=\"C\" parent=\"G.M\"><data name=\"src\">imp</data><gen if=\"G == 'M'\" type=\"text\" value=\"Mr\"/><gen type=\"text\" value=\"Ms\"/></sequence></env><block><line><data>${{G}}|${{C}}|${{C.src}}</data></line></block></tdc>",
+      "expected": ["M|Mr|imp", "F||", "N||", "M|Mr|imp"]
+    },
+    {
+      "name": "parent-on-if-branches-may-be-a-switch",
+      "description": "the parent is read row by row, so it need not be a listed <sequence>: under a <switch> the branches fire only on the switch's x rows, and a row inside keeps the value it has without the parent",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F,N\" order=\"sequential\"/></sequence><switch name=\"S\" on=\"G\"><case is=\"M\"><gen type=\"text\" value=\"x\"/></case><case is=\"F\"><gen type=\"text\" value=\"y\"/></case></switch><sequence name=\"C\" parent=\"S.x\"><gen if=\"G == 'F'\" type=\"text\" value=\"never\"/><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{G}}|${{S}}|${{C}}</data></line></block></tdc>",
+      "expected": ["M|x|3", "F|y|", "N||", "M|x|7"]
+    },
+    {
+      "name": "parent-on-if-branches-leaves-the-anomaly-flag-empty-too",
+      "description": "outside the parent's rows no branch fires, so there is no claim about the row: the anomaly_flag column is empty there, not false — on a row inside it is true or false as always",
+      "config": "<tdc><env count=\"6\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F,N\" order=\"sequential\"/></sequence><sequence name=\"C\" parent=\"G.M\"><gen if=\"G == 'M'\" type=\"number\" value=\"10..20\" anomaly=\"0.5\" anomaly_flag=\"Odd\"/><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{G}}|${{C}}|${{Odd}}</data></line></block></tdc>",
+      "expected": ["M|16|false", "F||", "N||", "M|200|true", "F||", "N||"]
+    },
+    {
+      "name": "a-constant-field-name-is-trimmed-and-a-self-closing-one-is-empty",
+      "description": "<data name=\" c \"> is the field K.c, the name the validator declares; <data name=\"e\"/> is a constant field with empty text. The builder used to keep the spaces and the validator to skip the self-closing form, so one of the two always missed",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"K\"><gen name=\"g\" type=\"text\" value=\"x\"/><data name=\" c \">F</data><data name=\"e\"/></sequence></env><block><line><data>[${{K.c}}][${{K.e}}]</data></line></block></tdc>",
+      "expected": ["[F][]", "[F][]"]
+    },
+    {
       "name": "composed-sequence-with-a-literal-at-each-end",
       "description": "two literals and two gens: the count of literals must not be mistaken for the count of gens",
       "config": "<tdc><env count=\"5\" seed=\"composed\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"a,b\"/><data>-</data><gen type=\"text\" value=\"c,d\"/><data>!</data></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",

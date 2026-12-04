@@ -262,6 +262,13 @@ cual sea la rama que se cumplió:
 
 `${{AgeGroup}}` es `Menor` o `Adulto`; `${{AgeGroup.scheme}}` es `who-2024` en cada fila.
 
+[`parent=`](#secuencias-dependientes-parent) funciona aquí como en cualquier secuencia: en una
+fila fuera de las filas del padre no se cumple ninguna rama, tampoco la de respaldo, y el valor
+y sus campos constantes quedan vacíos.
+
+Un `<gen>` junto a ramas `if=` no lleva `name=` (`TDC015`): la secuencia tiene un solo valor, el
+de la rama que se cumplió, no un campo por rama.
+
 ## Secuencias dependientes (`parent`)
 
 Una secuencia puede depender de otra con `parent="Parent.Value"`. La hija se calcula

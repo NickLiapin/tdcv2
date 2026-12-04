@@ -1021,9 +1021,8 @@ def _build_columns(
             ]
             continue
         if spec.is_conditional:
-            # Over every row, and without the parent mask — matching the reference. A conditional
-            # already says which rows it applies to through its own conditions, so parent= on one
-            # has nothing left to decide.
+            # Each branch draws over every row; parent= only decides which rows take a branch at
+            # all (see `_conditional`).
             columns[spec.name or ""] = _conditional(spec, count, run, columns)
             continue
 
@@ -1992,14 +1991,21 @@ def _conditional(spec: SequenceSpec, count: int, run: _Run, columns) -> list[str
     # Which branch takes each row is decided by the conditions alone, so it is settled BEFORE any
     # branch is built: a formula or a date offset in a branch then computes only the rows it won
     # (see `kept_rows`), while every other branch is still built over the whole run.
+    #
+    # `parent=` is one more question about the row, asked before the branches: a row outside the
+    # parent's rows takes no branch, so its value, flags and constant fields stay empty, as every
+    # child's do. Each branch still draws over the whole run, so a row inside keeps the value it
+    # has without a parent.
+    keep = _parent_mask(spec, columns, count) if spec.parent else None
     winners: list[int | None] = []
     won: list[list[int]] = [[] for _ in spec.branches]
     for i in range(count):
         winner = None
-        for b, branch in enumerate(spec.branches):
-            if branch.if_expr is None or _condition(branch.if_expr, columns, i, run.lists):
-                winner = b
-                break
+        if keep is None or keep[i]:
+            for b, branch in enumerate(spec.branches):
+                if branch.if_expr is None or _condition(branch.if_expr, columns, i, run.lists):
+                    winner = b
+                    break
         winners.append(winner)
         if winner is not None:
             won[winner].append(i)
@@ -2040,9 +2046,12 @@ def _conditional(spec: SequenceSpec, count: int, run: _Run, columns) -> list[str
             column[i] = "true" if spiked else "false"
     columns.update(flag_columns)
     # Beside the value: the constant fields — the same text on every row whichever branch fired,
-    # or none, as a constant is in any body. No stream, so nothing around them shifts.
+    # or none, as a constant is in any body; empty outside the parent's rows. No stream, so
+    # nothing around them shifts.
     for constant in spec.constants or []:
-        columns[f"{spec.name}.{constant.name}"] = [constant.text] * count
+        columns[f"{spec.name}.{constant.name}"] = [
+            constant.text if keep is None or keep[i] else None for i in range(count)
+        ]
     return out
 
 

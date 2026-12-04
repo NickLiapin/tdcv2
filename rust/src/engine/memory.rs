@@ -1831,17 +1831,20 @@ fn build_columns_with(
 
             Source::Branches(branches, constants) => {
                 let (values, flag_columns) =
-                    conditional(&spec.name, branches, count, &mut prng, &columns, env)?;
+                    conditional(&spec.name, branches, count, &mut prng, &columns, &mask, env)?;
                 columns.insert(spec.name.clone(), values);
                 for (flag_name, flag_values) in flag_columns {
                     columns.insert(flag_name, flag_values);
                 }
                 // A constant field is the same text on every row, whichever branch
-                // fired or none, and it costs no draw.
+                // fired or none, and it costs no draw. Outside the parent's rows it is
+                // empty, as every child's columns are.
                 for constant in constants {
                     columns.insert(
                         format!("{}.{}", spec.name, constant.name),
-                        vec![Some(constant.text.clone()); count],
+                        mask.iter()
+                            .map(|&kept| kept.then(|| constant.text.clone()))
+                            .collect(),
                     );
                 }
             }
@@ -4559,12 +4562,18 @@ fn spread(rows: &[usize], produced: Vec<String>, count: usize) -> Vec<Option<Str
 /// branch takes are part of the stream, so generating only the winning branch
 /// would make the whole run depend on which branch happened to win, and two
 /// engines would stop agreeing.
+///
+/// `parent=` is one more question about the row, asked before the branches: a row
+/// outside the parent's rows (`mask`) takes no branch, so its value and flags stay
+/// empty, as every child's do. Each branch still draws over the whole run, so a row
+/// inside keeps the value it has without a parent.
 fn conditional(
     name: &str,
     branches: &[Branch],
     count: usize,
     prng: &mut Sfc32,
     columns: &BTreeMap<String, Vec<Option<String>>>,
+    mask: &[bool],
     env: &Env,
 ) -> EngineResult<(Vec<Option<String>>, Vec<(String, Vec<Option<String>>)>)> {
     if count == 0 {
@@ -4584,7 +4593,9 @@ fn conditional(
     let mut won: Vec<Vec<usize>> = vec![Vec::new(); branches.len()];
     for i in 0..count {
         let mut winner = None;
-        for (b, branch) in branches.iter().enumerate() {
+        // Outside the parent's rows no branch is asked, the fallback included.
+        let asked = if mask[i] { branches } else { &[] };
+        for (b, branch) in asked.iter().enumerate() {
             let holds = match &branch.if_expr {
                 None => true,
                 Some(condition) => condition_at(condition, columns, i, &env.lists.borrow())?,

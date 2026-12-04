@@ -1266,18 +1266,24 @@ public static class MemoryEngine
             if (spec.IsConditional)
             {
                 columns[spec.Name] = Conditional(
-                    spec, count, prng, columns, ctx, out Dictionary<string, string[]> flagCols);
+                    spec, count, prng, columns, ctx, mask, out Dictionary<string, string[]> flagCols);
                 foreach (KeyValuePair<string, string[]> flag in flagCols)
                 {
                     columns[flag.Key] = flag.Value;
                 }
 
                 // A constant field is the same text on every row, whichever branch fired or
-                // none, as a constant is in any body; it costs no draw.
+                // none, as a constant is in any body; it costs no draw. Outside the parent's
+                // rows it is empty, as every child's columns are.
                 foreach (ConstantField constant in spec.Constants ?? Array.Empty<ConstantField>())
                 {
-                    columns[spec.Name + "." + constant.Name] =
-                        Enumerable.Repeat(constant.Text, count).ToArray();
+                    var constantValues = new string[count];
+                    for (int i = 0; i < count; i++)
+                    {
+                        constantValues[i] = mask[i] ? constant.Text : null!;
+                    }
+
+                    columns[spec.Name + "." + constant.Name] = constantValues;
                 }
                 continue;
             }
@@ -3427,7 +3433,7 @@ public static class MemoryEngine
     /// </remarks>
     private static string[] Conditional(
         SequenceSpec spec, int count, Sfc32 prng, IReadOnlyDictionary<string, string[]> columns,
-        Ctx ctx, out Dictionary<string, string[]> extraColumns)
+        Ctx ctx, bool[] parentMask, out Dictionary<string, string[]> extraColumns)
     {
         extraColumns = new Dictionary<string, string[]>();
         if (count == 0)
@@ -3443,6 +3449,11 @@ public static class MemoryEngine
         // Which branch takes each row is decided by the conditions alone, so it is settled BEFORE
         // any branch is built: a formula or a date offset in a branch then computes only the rows
         // it won (see Ctx.Kept), while every other branch is still built over the whole run.
+        //
+        // `parent=` is one more question about the row, asked before the branches: a row outside
+        // the parent's rows takes no branch, so its value, flags and constant fields stay empty,
+        // as every child's do. Each branch still draws over the whole run, so a row inside keeps
+        // the value it has without a parent.
         var winners = new int[count];
         var won = new List<List<int>>();
         for (int b = 0; b < spec.Branches!.Count; b++)
@@ -3453,7 +3464,7 @@ public static class MemoryEngine
         for (int i = 0; i < count; i++)
         {
             int winner = -1;
-            for (int b = 0; b < spec.Branches.Count; b++)
+            for (int b = 0; parentMask[i] && b < spec.Branches.Count; b++)
             {
                 string? condition = spec.Branches[b].IfExpr;
                 if (condition is null || Condition(condition, columns, i))

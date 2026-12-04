@@ -2393,8 +2393,9 @@ public sealed partial class StreamEngine
 
     private void BuildConditional(SequenceSpec spec)
     {
-        // Over every row, and without the parent mask — matching the reference. A conditional
-        // already says which rows it applies to through its own conditions.
+        // Each branch draws over every row, without the parent mask — matching the reference, so
+        // a row inside the parent keeps the value it has without one. `parent=` only decides,
+        // row by row below, whether any branch fires at all.
         var full = new Domain(_count, row => row);
         var branches = new List<Column>();
         var flagNames = new List<string?>();
@@ -2407,8 +2408,17 @@ public sealed partial class StreamEngine
             flagColumns.Add(made.Flag);
         }
 
+        // `parent=` is asked first, as the in-memory engine asks it: outside the parent's rows no
+        // branch fires, so the value, the flags and the constant fields are all empty there.
+        Func<int, bool>? keep = ParentFilter(spec);
+
         Put(spec.Name, row =>
         {
+            if (keep is not null && !keep(row))
+            {
+                return null;
+            }
+
             for (int b = 0; b < spec.Branches.Count; b++)
             {
                 string? condition = spec.Branches[b].IfExpr;
@@ -2440,6 +2450,11 @@ public sealed partial class StreamEngine
         {
             Put(flagName, row =>
             {
+                if (keep is not null && !keep(row))
+                {
+                    return null;
+                }
+
                 for (int b = 0; b < spec.Branches.Count; b++)
                 {
                     string? condition = spec.Branches[b].IfExpr;
@@ -2461,12 +2476,12 @@ public sealed partial class StreamEngine
             });
         }
 
-        // A constant field is the same on every row, whichever branch fired or none, exactly as
-        // the in-memory engine fills it.
+        // A constant field is the same on every row of the parent's, whichever branch fired or
+        // none, exactly as the in-memory engine fills it.
         foreach (ConstantField constant in spec.Constants ?? Array.Empty<ConstantField>())
         {
             string text = constant.Text;
-            Put(spec.Name + "." + constant.Name, _ => text);
+            Put(spec.Name + "." + constant.Name, row => keep is not null && !keep(row) ? null : text);
         }
     }
 

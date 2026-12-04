@@ -53,6 +53,7 @@ import {
 import {
   checkSequenceDataAttrs,
   checkSequenceDataInterpolation,
+  checkBranchNames,
   checkConditionalSequenceData,
   finiteTextValues,
   sequenceShape,
@@ -877,6 +878,7 @@ function checkSequenceBody(seqEl: OpenCloseElementContext, ctx: Ctx): void {
     // gen with no `if`). Each gen is just a generator — no `name` required — so
     // it must NOT be treated as a compound, which reads a name as a field.
     checkConditionalSequenceData(seqEl, ctx.diagnostics);
+    checkBranchNames(gens, ctx.diagnostics);
     // A named <data> beside the branches is a constant field, as in any body.
     if (name) {
       for (const f of constantFields(seqEl)) ctx.declaredSequences.push(`${name}.${f.name}`);

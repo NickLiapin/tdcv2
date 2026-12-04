@@ -2427,9 +2427,22 @@ public final class StreamEngine {
   }
 
   private void buildConditional(Config.SequenceSpec spec) {
-    // Over every row, and without the parent mask — matching the reference. A conditional
-    // already says which rows it applies to through its own conditions.
+    // Every branch draws over every row, as in the reference — never over the parent's subset.
     Domain full = new Domain(count, row -> row);
+    // `parent=` is asked first, as MemoryEngine#conditional asks it: a question about the row, put
+    // to the lazy registry. Outside the parent's rows no branch fires, and the flags and the
+    // constant fields are empty too.
+    String parentRef = spec.parent() == null ? "" : spec.parent().trim();
+    int parentDot = parentRef.indexOf('.');
+    String parentName = parentDot < 0 ? parentRef : parentRef.substring(0, parentDot);
+    String parentWanted = parentDot < 0 ? null : parentRef.substring(parentDot + 1);
+    java.util.function.IntPredicate keeps =
+        parentRef.isEmpty()
+            ? row -> true
+            : row -> {
+              String parentValue = valueAt(parentName, row);
+              return parentWanted == null ? parentValue != null : parentWanted.equals(parentValue);
+            };
     List<Column> branches = new ArrayList<>();
     List<String> flagNames = new ArrayList<>();
     List<Column> flagColumns = new ArrayList<>();
@@ -2442,6 +2455,9 @@ public final class StreamEngine {
     columns.put(
         spec.name(),
         row -> {
+          if (!keeps.test(row)) {
+            return null;
+          }
           for (int b = 0; b < spec.branches().size(); b++) {
             String condition = spec.branches().get(b).ifExpr();
             if (condition == null || condition(condition, row)) {
@@ -2466,6 +2482,9 @@ public final class StreamEngine {
       columns.put(
           flagName,
           row -> {
+            if (!keeps.test(row)) {
+              return null;
+            }
             for (int b = 0; b < spec.branches().size(); b++) {
               String condition = spec.branches().get(b).ifExpr();
               if (condition != null && !condition(condition, row)) {
@@ -2483,11 +2502,11 @@ public final class StreamEngine {
     }
 
     // A constant field is the same on every row, whichever branch fired or none, exactly as
-    // MemoryEngine#conditional fills it.
+    // MemoryEngine#conditional fills it — and empty outside the parent's rows.
     if (spec.constants() != null) {
       for (Config.Constant constant : spec.constants()) {
         String text = constant.text();
-        columns.put(spec.name() + "." + constant.name(), row -> text);
+        columns.put(spec.name() + "." + constant.name(), row -> keeps.test(row) ? text : null);
       }
     }
   }

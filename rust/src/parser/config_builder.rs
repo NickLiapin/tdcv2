@@ -464,7 +464,8 @@ fn sequence(element: &Element) -> Result<SequenceSpec, BuildError> {
     for child in &element.children {
         if child.kind == Kind::Data {
             saw_data = true;
-            match child.attr_value("name").filter(|n| !n.is_empty()) {
+            // The rule the validator declares `Name.field` by — trimmed, either form.
+            match constant_field_name(child) {
                 Some(field) => items.push(Item::Constant {
                     name: field.to_string(),
                     text: child.text.clone(),

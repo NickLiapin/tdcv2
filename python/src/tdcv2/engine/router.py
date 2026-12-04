@@ -293,10 +293,10 @@ def _exact_reason(config: Config) -> str | None:
         for f in _fields_of(spec):
             if _is_weighted_advanced_regex(f.gen):
                 return weighted
-        # A formula and a date offset compute row i from row i and keep or blank it by reading
-        # the parent's value there, so a parent that is a <switch> or a <mix> asks nothing of
-        # them. Every other child draws over the parent's subset, and its rank inside it comes
-        # from a listed parent's layout.
+        # A formula, a date offset and a sequence with if= branches compute row i from row i
+        # and keep or blank it by reading the parent's value there, so a parent that is a
+        # <switch> or a <mix> asks nothing of them. Every other child draws over the parent's
+        # subset, and its rank inside it comes from a listed parent's layout.
         parent = _trim_to_none(spec.parent)
         if (
             parent is not None
@@ -311,7 +311,10 @@ def _exact_reason(config: Config) -> str | None:
 
 
 def _reads_parent_per_row(spec: object) -> bool:
-    """A formula or a date offset: row i from row i, kept or blanked by the parent on that row."""
+    """A formula, a date offset or a sequence with if= branches: row i from row i, kept or
+    blanked by the parent on that row."""
+    if getattr(spec, "branches", None) is not None:
+        return True
     gen = getattr(spec, "gen", None)
     return gen is not None and (gen.type == "formula" or date_offset_gen.is_offset(gen))
 
