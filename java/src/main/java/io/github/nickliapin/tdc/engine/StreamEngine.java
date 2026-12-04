@@ -429,7 +429,7 @@ public final class StreamEngine {
         Integer formulaDecimals = Formula.decimalsOf(spec.gen().attrs());
         // `parent=` as a question about the row, asked of the lazy registry as the reference
         // does — not a quota of a finite parent, which a bare parent="Name" does not have.
-        String parentRef = spec.parent() == null ? "" : spec.parent().trim();
+        String parentRef = parentOf(spec);
         int parentDot = parentRef.indexOf('.');
         String parentName = parentDot < 0 ? parentRef : parentRef.substring(0, parentDot);
         String parentWanted = parentDot < 0 ? null : parentRef.substring(parentDot + 1);
@@ -473,7 +473,7 @@ public final class StreamEngine {
       }
 
       if (spec.gen() != null && "pool".equals(spec.gen().type())) {
-        if (trimToNull(spec.parent()) != null) {
+        if (!parentOf(spec).isEmpty()) {
           throw unsupported("a pool reference with parent=", spec.name());
         }
         // A `<uniq>` over references keeps its promise by REARRANGING the picks, and an
@@ -1233,8 +1233,8 @@ public final class StreamEngine {
    * rows the parent happened to give it, which is not knowable one row at a time.
    */
   private Domain domainOf(Config.SequenceSpec spec) {
-    String reference = trimToNull(spec.parent());
-    if (reference == null) {
+    String reference = parentOf(spec);
+    if (reference.isEmpty()) {
       return new Domain(count, row -> row);
     }
     int dot = reference.indexOf('.');
@@ -1271,7 +1271,7 @@ public final class StreamEngine {
    * in-memory engine applies to the finished column.
    */
   private void registerOffset(Config.SequenceSpec spec) {
-    String parentRef = spec.parent() == null ? "" : spec.parent().trim();
+    String parentRef = parentOf(spec);
     int parentDot = parentRef.indexOf('.');
     String parentName = parentDot < 0 ? parentRef : parentRef.substring(0, parentDot);
     String parentWanted = parentDot < 0 ? null : parentRef.substring(parentDot + 1);
@@ -2432,7 +2432,7 @@ public final class StreamEngine {
     // `parent=` is asked first, as MemoryEngine#conditional asks it: a question about the row, put
     // to the lazy registry. Outside the parent's rows no branch fires, and the flags and the
     // constant fields are empty too.
-    String parentRef = spec.parent() == null ? "" : spec.parent().trim();
+    String parentRef = parentOf(spec);
     int parentDot = parentRef.indexOf('.');
     String parentName = parentDot < 0 ? parentRef : parentRef.substring(0, parentDot);
     String parentWanted = parentDot < 0 ? null : parentRef.substring(parentDot + 1);
@@ -2775,7 +2775,7 @@ public final class StreamEngine {
     if (!spec.isCompound() || spec.fields().isEmpty()) {
       throw unsupported("uniq on a simple sequence (a whole-column draw)", spec.name());
     }
-    if (trimToNull(spec.parent()) != null) {
+    if (!parentOf(spec).isEmpty()) {
       throw unsupported("uniq combined with a parent", spec.name());
     }
     buildExactUniq(spec);
@@ -3175,6 +3175,16 @@ public final class StreamEngine {
 
   private static String nullToEmpty(String value) {
     return value == null ? "" : value;
+  }
+
+  /**
+   * {@code parent=} as written, or empty when there is none. Read as the reference reads it: never
+   * trimmed, so {@code parent=" G.M "} names no sequence here any more than the validator lets it
+   * (TDC035) — the in-memory engine reads it the same way, and two engines guessing differently
+   * at a padded name is what this rules out.
+   */
+  private static String parentOf(Config.SequenceSpec spec) {
+    return spec.parent() == null ? "" : spec.parent();
   }
 
   private static String trimToNull(String value) {

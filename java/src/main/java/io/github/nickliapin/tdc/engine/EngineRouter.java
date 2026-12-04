@@ -372,7 +372,8 @@ public final class EngineRouter {
       // keep or blank it by reading the parent's value there, so a parent that is a <switch> or a
       // <mix> asks nothing of them. Every other child draws over the parent's subset, and its rank
       // inside it comes from a listed parent's layout.
-      String parent = trimToNull(spec.parent());
+      // As written, as the reference reads it here; only the bare-parent test above trims.
+      String parent = spec.parent() == null || spec.parent().isEmpty() ? null : spec.parent();
       boolean readsParentPerRow =
           spec.isConditional()
               || (spec.gen() != null

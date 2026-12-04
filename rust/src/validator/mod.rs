@@ -180,7 +180,7 @@ struct Validator {
         bool,
         Option<BTreeSet<String>>,
         Option<&'static str>,
-        Option<BTreeSet<String>>,
+        Option<DeclaredAbove>,
         BTreeSet<String>,
     )>,
     /// Every `<data>` written inside a `<case>`, held back for the same reason:
@@ -204,7 +204,11 @@ struct Validator {
     /// (TDC308) — the rule `<switch on=>` has always enforced. `None` is a
     /// condition read once the row is finished (`<data if=>`, `<line if=>`,
     /// `<assert that=>`), where any column may be named.
-    declared_above: Option<BTreeSet<String>>,
+    declared_above: Option<DeclaredAbove>,
+    /// Every name declared so far, in the order the reference declares them, with the `<pool>`
+    /// it belongs to (`None` for the run's own). What the TDC308 hint lists — see
+    /// [`DeclaredAbove::listing`].
+    declared_listing: Vec<(String, Option<String>)>,
     /// Every `filter=` seen, and where its complaint belongs in the report.
     ///
     /// Held back for the same reason an `if=` is: the column a filter compares
@@ -230,6 +234,18 @@ struct Validator {
     /// Names that are lists — a repeating sequence, a per-row pool's field — which the list
     /// functions read as elements, so `at()` may take them without `split()` (TDC260).
     list_columns: BTreeSet<String>,
+}
+
+/// What a condition that decides a column while it is BUILT may read: the names declared above it.
+#[derive(Default, Clone)]
+struct DeclaredAbove {
+    /// The names, for the check itself.
+    names: BTreeSet<String>,
+    /// The same names as the hint lists them: in declaration order, a body's fields before the
+    /// sequence that holds them, a per-row pool's columns where the pool closes, and nothing
+    /// from another pool. The set has no order to lend a message; sorted, the list stopped
+    /// reading down the config the way the reader does.
+    listing: Vec<String>,
 }
 
 /// The row's view of one per-row pool, for the checks that run after it is declared.
@@ -565,11 +581,11 @@ impl Validator {
         for (at_index, condition, pos, each, scope, extra, above, published) in pending {
             let before = self.diagnostics.len();
             // `extra` is provided by the language rather than declared, so it is never "below".
-            self.declared_above = above.map(|mut names| {
+            self.declared_above = above.map(|mut above| {
                 if let Some(name) = extra {
-                    names.insert(name.to_string());
+                    above.names.insert(name.to_string());
                 }
-                names
+                above
             });
             let outer = match scope {
                 None => None,
@@ -1201,6 +1217,7 @@ impl Validator {
         let mut names: BTreeSet<String> = BTreeSet::new();
         let mut declared: Vec<String> = Vec::new();
         self.declared_order.clear();
+        self.declared_listing.clear();
         // The row's own columns declared so far — what a per-row pool's `count=` may name and
         // its members may read. A pool's members are not among them: they are the pool's.
         let mut row_columns: Vec<String> = Vec::new();
@@ -1351,8 +1368,6 @@ impl Validator {
                         self.check_uniq_memory(open, named, size, in_pool);
                     }
                     self.check_sequence_body(open, named);
-                    self.check_sequence_data_attrs(open);
-                    self.check_sequence_data_interpolation(open);
                     self.check_compute_body(open);
                 }
                 _ => {}
@@ -1368,8 +1383,16 @@ impl Validator {
                 self.check_gens_in(inner, shape);
             }
             self.current_sequence = outer_sequence;
+            if shape == Some("conditional") {
+                self.uniq_on_branches(open, named);
+            }
 
             if let Some(n) = named {
+                // The reference declares a body's own names before the sequence holding them.
+                for own in body_listing(open, n) {
+                    self.list_declared(own);
+                }
+                self.list_declared(n.to_string());
                 declared.push(n.to_string());
                 self.declared_order.push(n.to_string());
                 self.declared_names.insert(n.to_string());
@@ -1399,7 +1422,8 @@ impl Validator {
                 // A compound's fields are referenced as Name.Field, and a flag
                 // column is a name too. Fields inside a <distinct> wrapper are
                 // ordinary fields, so they count as well.
-                self.collect_field_names(open, n);
+                let branches = sequence_shape(open) == "conditional";
+                self.collect_field_names(open, n, branches);
                 for key in ["flag", "anomaly_flag"] {
                     if let Some(extra) = open
                         .attr_value(key)
@@ -1413,6 +1437,7 @@ impl Validator {
                             declared.push(extra.clone());
                             self.declared_order.push(extra.clone());
                         }
+                        self.list_declared(extra.clone());
                         self.declared_names.insert(extra);
                     }
                 }
@@ -1634,6 +1659,7 @@ impl Validator {
             .filter(|c| !c.is_empty())
         {
             self.expr_scope = None;
+            self.current_pool = None;
             self.defer_build_condition(condition.to_string(), pool.at("renew"), None);
         }
         // TDC320. Inside the pool both are readable, so `Id` would be the member's field in one
@@ -1771,6 +1797,8 @@ impl Validator {
         for column in &published {
             self.declared_names.insert(column.clone());
             self.declared_order.push(column.clone());
+            // The run's names from here on, not the pool's.
+            self.declared_listing.push((column.clone(), None));
         }
         published
     }
@@ -2191,6 +2219,7 @@ impl Validator {
             for field in &fields {
                 self.declared_names.insert(format!("{name}.{field}"));
                 self.declared_fields.push(format!("{name}.{field}"));
+                self.list_declared(format!("{name}.{field}"));
                 // Declared above whatever follows, like the reference itself:
                 // `of="ADay.ddate"` measures from a field of a record drawn a few columns up.
                 self.declared_order.push(format!("{name}.{field}"));
@@ -2242,6 +2271,7 @@ impl Validator {
                 self.declared_names.insert(format!("{name}.{field}"));
                 self.declared_fields.push(format!("{name}.{field}"));
                 self.declared_order.push(format!("{name}.{field}"));
+                self.list_declared(format!("{name}.{field}"));
             }
         }
     }
@@ -2883,10 +2913,17 @@ impl Validator {
 
     /// Register `Name.Field` for every field, wherever in the sequence body it
     /// sits.
-    fn collect_field_names(&mut self, element: &Element, name: &str) {
+    ///
+    /// `branches` is a body with `if=` branches, which has one value and no gen fields: a name
+    /// on a branch is refused (TDC015) and declares nothing, so `${{T.x}}` is refused too, as a
+    /// field `T` does not have. Its named `<data>` constants are fields as in any body.
+    fn collect_field_names(&mut self, element: &Element, name: &str, branches: bool) {
         for child in &element.children {
             if is_gen(child) {
-                if let Some(field) = child.attr_value("name").filter(|f| !f.trim().is_empty()) {
+                if let Some(field) = child
+                    .attr_value("name")
+                    .filter(|f| !branches && !f.trim().is_empty())
+                {
                     self.declared_names.insert(format!("{name}.{field}"));
                     self.declared_fields.push(format!("{name}.{field}"));
                 }
@@ -2918,7 +2955,7 @@ impl Validator {
                 continue;
             }
             if child.kind == Kind::OpenClose && child.name == "distinct" {
-                self.collect_field_names(child, name);
+                self.collect_field_names(child, name, branches);
             }
         }
     }
@@ -3039,20 +3076,19 @@ impl Validator {
         }
 
         // Conditional first, exactly as the reference orders it: gens carrying
-        // `if` are branches, and a branch has no need of a name.
+        // `if` are branches, and a branch has no need of a name. Its uniq= refusal
+        // waits for the branches' own errors — see `uniq_on_branches`.
         if gens.iter().any(|g| g.attr("if").is_some()) {
             // Text beside the branches is reported before anything about the branches.
             self.check_conditional_sequence_data(open);
             self.check_branch_names(&gens);
-            self.uniq_unsupported(
-                open,
-                name,
-                "its value is picked per row from <gen if=\"…\"> branches rather than drawn as \
-                 one pool, so it cannot promise uniqueness",
-            );
             return;
         }
 
+        // What the body's `<data>`s say about themselves comes before the uniq= checks,
+        // as the reference reports it.
+        self.check_sequence_data_attrs(open);
+        self.check_sequence_data_interpolation(open);
         self.uniq_on_composed(open, name, &gens);
         self.uniq_draw(open, name, &gens);
         self.uniq_drops_gen_attrs(open, name, &gens);
@@ -3520,6 +3556,19 @@ impl Validator {
                 self.check_data_attrs(child);
             }
         }
+    }
+
+    /// TDC218: `uniq="true"` on a sequence with `<gen if="…">` branches.
+    ///
+    /// Reported after the branches themselves are checked, as the reference does: a branch's own
+    /// error — an unknown type, a condition naming nothing — comes first, then the refusal.
+    fn uniq_on_branches(&mut self, open: &Element, name: Option<&str>) {
+        self.uniq_unsupported(
+            open,
+            name,
+            "its value is picked per row from <gen if=\"…\"> branches rather than drawn as one \
+             pool, so it cannot promise uniqueness",
+        );
     }
 
     /// TDC015 for one `<data>` inside a `<sequence>`: every attribute but `name` and `comment`.
@@ -7877,15 +7926,15 @@ impl Validator {
         // root is not declared; the name is. Only the declared-above rule still applies.
         if tail.is_some() && !known(self, root) && self.declared_names.contains(path) {
             if let Some(above) = self.declared_above.clone() {
-                if !above.contains(path) {
-                    let listed: Vec<&str> = above.iter().map(String::as_str).collect();
+                if !above.names.contains(path) {
+                    let listed: Vec<&str> = above.listing.iter().map(String::as_str).collect();
                     self.error_near(
                         "TDC308",
                         format!(
                             "\"{path}\" is not declared above this one, and the condition is \
                              answered before it exists"
                         ),
-                        &format!("Declared above: {}.", listed.join(", ")),
+                        &format!("Declared above: {}.", candidates(&listed)),
                         at,
                         "",
                     );
@@ -7922,14 +7971,14 @@ impl Validator {
         if let Some(above) = self.declared_above.clone() {
             let provided =
                 is_row_builtin(root) || (each && (root == "_item" || root == "_item_id"));
-            if !provided && !above.contains(root) {
-                let hint = if above.is_empty() {
+            if !provided && !above.names.contains(root) {
+                let hint = if above.listing.is_empty() {
                     "A condition decides this column while it is being built, so it can only \
                      read columns already built. Move the <sequence> it names above this one."
                         .to_string()
                 } else {
-                    let listed: Vec<&str> = above.iter().map(String::as_str).collect();
-                    format!("Declared above: {}.", listed.join(", "))
+                    let listed: Vec<&str> = above.listing.iter().map(String::as_str).collect();
+                    format!("Declared above: {}.", candidates(&listed))
                 };
                 self.error_near(
                     "TDC308",
@@ -8117,6 +8166,12 @@ impl Validator {
         ));
     }
 
+    /// One name for the TDC308 listing, under the pool being walked — see `declared_listing`.
+    fn list_declared(&mut self, name: String) {
+        self.declared_listing
+            .push((name, self.current_pool.clone()));
+    }
+
     /// The same, for a condition that decides a column while that column is BUILT.
     ///
     /// It carries the names declared above it, because those are the only ones it can read —
@@ -8124,7 +8179,16 @@ impl Validator {
     /// Snapshotted rather than read at the end: `declared_names` keeps growing, and this
     /// sequence's own name is not on it yet, which is exactly the line the rule draws.
     fn defer_build_condition(&mut self, expression: String, at: Pos, extra: Option<&'static str>) {
-        let above = self.declared_names.clone();
+        let listing = self
+            .declared_listing
+            .iter()
+            .filter(|(_, pool)| pool.is_none() || *pool == self.current_pool)
+            .map(|(name, _)| name.clone())
+            .collect();
+        let above = DeclaredAbove {
+            names: self.declared_names.clone(),
+            listing,
+        };
         self.pending_expressions.push((
             self.diagnostics.len(),
             expression,
@@ -8929,6 +8993,51 @@ fn place_where(place: &str) -> &'static str {
         "part" => "be one part of a composed <sequence>",
         _ => "be a field of a compound <sequence>",
     }
+}
+
+/// A body's own names in the order the reference declares them, all ahead of the sequence's
+/// name: each `<gen>`'s `anomaly_flag=` and then its field, and after them the named `<data>`s.
+/// A body with `if=` branches has no gen fields — a name on a branch is refused and declares
+/// nothing — so it lists its constants first and then the branches' flags.
+fn body_listing(seq: &Element, name: &str) -> Vec<String> {
+    let mut gens: Vec<&Element> = Vec::new();
+    let mut constants: Vec<String> = Vec::new();
+    for child in &seq.children {
+        let wrapped: Vec<&Element> = if child.kind == Kind::OpenClose && child.name == "distinct" {
+            child.children.iter().collect()
+        } else {
+            vec![child]
+        };
+        for element in wrapped {
+            if is_gen(element) {
+                gens.push(element);
+            } else if let Some(field) = constant_field_name(element) {
+                constants.push(format!("{name}.{field}"));
+            }
+        }
+    }
+    let flag = |gen: &Element| {
+        gen.attr_value("anomaly_flag")
+            .map(str::trim)
+            .filter(|f| !f.is_empty())
+            .map(str::to_string)
+    };
+    if gens.iter().any(|g| g.attr_value("if").is_some()) {
+        constants.extend(gens.iter().filter_map(|g| flag(g)));
+        return constants;
+    }
+    let mut listing: Vec<String> = Vec::new();
+    for gen in &gens {
+        listing.extend(flag(gen));
+        if let Some(field) = gen.attr_value("name").filter(|f| !f.trim().is_empty()) {
+            let field = format!("{name}.{field}");
+            if !listing.contains(&field) {
+                listing.push(field);
+            }
+        }
+    }
+    listing.extend(constants);
+    listing
 }
 
 /// What a `<sequence>` is, for the placement rules: conditional, simple, or a record.

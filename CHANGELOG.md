@@ -91,6 +91,17 @@ page — is tracked in that implementation's own changelog:
   while the engine stored it under the name with its spaces, so `${{K.c}}` found nothing; and
   `<data name="e"/>` was a column the engine built but `check` refused to read (`TDC193`). Now
   the name is trimmed everywhere, and `<data name="e"/>` is a constant field with empty text.
+- **Python, Java, C# and Rust agree with TypeScript on a few more edge cases.**
+  - An empty `<data></data>` or `<data/>` in a `<sequence>` adds nothing; it does not make the
+    body a composed one. Rust and Python let it: in Rust a pool member's field beside one was
+    printed as `${{P.m.f}}`, and in Python an `anomaly_flag=` column beside one was printed as
+    `${{FL}}` and its values were drawn differently.
+  - `${{T.x}}` on a sequence whose `if=` branch is named is refused (`TDC193`) beside the name
+    itself (`TDC015`); the other four reported only the name.
+  - A `<data>` inside `<distinct>` is `TDC010` everywhere; Python, Java and C# reported `TDC013`.
+  - `check` lists its messages in the same order everywhere — a `<sequence>`'s own errors before
+    its `uniq=` refusal — and words `TDC308` ("Declared above: …", in declaration order, six at
+    most) and `TDC193` on a pool field the same way.
 - **Python: `check` no longer crashes on a `<data/>` in a `<sequence>`.** It stopped with
   `'DataSelfClosedContext' object has no attribute 'dataContent'`; the other four call the
   config valid, and now so does Python.

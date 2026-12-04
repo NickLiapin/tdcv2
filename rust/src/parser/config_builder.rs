@@ -458,20 +458,26 @@ fn sequence(element: &Element) -> Result<SequenceSpec, BuildError> {
     // read exactly as they were and only a body that composes takes the new
     // path.
     let mut items: Vec<Item> = Vec::new();
+    // A `<data>` that adds something to the body: a constant field, or text — a single space
+    // counts. An empty unnamed `<data/>` or `<data></data>` adds nothing, so it leaves a simple
+    // sequence simple and a compound a compound, as in the reference.
     let mut saw_data = false;
     let mut unnamed_gens = 0usize;
 
     for child in &element.children {
         if child.kind == Kind::Data {
-            saw_data = true;
             // The rule the validator declares `Name.field` by — trimmed, either form.
             match constant_field_name(child) {
-                Some(field) => items.push(Item::Constant {
-                    name: field.to_string(),
-                    text: child.text.clone(),
-                }),
+                Some(field) => {
+                    saw_data = true;
+                    items.push(Item::Constant {
+                        name: field.to_string(),
+                        text: child.text.clone(),
+                    });
+                }
                 None => {
                     if !child.text.is_empty() {
+                        saw_data = true;
                         items.push(Item::Text(child.text.clone()));
                     }
                 }

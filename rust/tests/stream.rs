@@ -246,8 +246,6 @@ fn pack_config(locale: &str, address: &str) -> Config {
 /// if someone rewrote the streaming writer: its bytes, against the ordinary path
 /// that was always right.
 mod streaming_write {
-    use super::*;
-
     fn source_for(count: i32) -> String {
         format!(
             "<tdc><env count=\"{count}\" seed=\"sw\" local=\"en\" engine=\"2\">\

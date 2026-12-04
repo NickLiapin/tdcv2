@@ -8729,6 +8729,46 @@
         "lines": ["[F][]", "[F][]"]
       }
     },
+    "structure/an-empty-data-beside-named-gens-leaves-a-compound": {
+      "engine2": {
+        "lines": ["[${{V}}]|a", "[${{V}}]|a"]
+      },
+      "engine3": {
+        "lines": ["[${{V}}]|a", "[${{V}}]|a"]
+      }
+    },
+    "structure/a-blank-data-is-a-literal-and-composes": {
+      "engine2": {
+        "lines": ["[ ]|a", "[ ]|a"]
+      },
+      "engine3": {
+        "lines": ["[ ]|a", "[ ]|a"]
+      }
+    },
+    "structure/an-empty-data-leaves-a-simple-sequence-simple": {
+      "engine2": {
+        "refused": "stream mode: uniq (a whole-column rearrangement) (\"V\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": ["c", "a", "b"]
+      }
+    },
+    "structure/an-empty-paired-data-leaves-a-simple-sequence-simple": {
+      "engine2": {
+        "refused": "stream mode: uniq (a whole-column rearrangement) (\"V\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": ["c", "a", "b"]
+      }
+    },
+    "structure/an-empty-data-in-a-pool-member-leaves-its-fields-readable": {
+      "engine2": {
+        "lines": ["q", "q"]
+      },
+      "engine3": {
+        "lines": ["q", "q"]
+      }
+    },
     "structure/composed-sequence-with-a-literal-at-each-end": {
       "engine2": {
         "lines": ["b-d!", "b-d!", "a-d!", "a-c!", "a-c!"]

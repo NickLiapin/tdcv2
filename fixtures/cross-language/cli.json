@@ -82,7 +82,9 @@
     "interpolationInSequenceData": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"First\"><gen type=\"text\" value=\"Anna,Ivan\"/></sequence><sequence name=\"Email\"><data>${{First}}.</data><gen type=\"number\" value=\"1..99\"/><data>@mail.com</data></sequence></env><block><line><data>${{Email}}</data></line></block></tdc>",
     "dataBesideIfBranches": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\"><data>X-</data><gen if=\"G == 'M'\" type=\"text\" value=\"Mr\"/><gen type=\"text\" value=\"Ms\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>",
     "nameOnIfBranch": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\"><gen name=\"x\" if=\"G == 'M'\" type=\"text\" value=\"Mr\"/><gen type=\"text\" value=\"Ms\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>",
-    "ifBranchesUnderSwitch": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F,N\" order=\"sequential\"/></sequence><switch name=\"S\" on=\"G\"><case is=\"M\"><gen type=\"text\" value=\"x\"/></case><case is=\"F\"><gen type=\"text\" value=\"y\"/></case></switch><sequence name=\"C\" parent=\"S.x\"><gen if=\"G == 'F'\" type=\"text\" value=\"never\"/><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{G}}|${{S}}|${{C}}</data></line></block></tdc>"
+    "ifBranchesUnderSwitch": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F,N\" order=\"sequential\"/></sequence><switch name=\"S\" on=\"G\"><case is=\"M\"><gen type=\"text\" value=\"x\"/></case><case is=\"F\"><gen type=\"text\" value=\"y\"/></case></switch><sequence name=\"C\" parent=\"S.x\"><gen if=\"G == 'F'\" type=\"text\" value=\"never\"/><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{G}}|${{S}}|${{C}}</data></line></block></tdc>",
+    "declaredAboveListing": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"m\"><gen type=\"text\" value=\"q\"/></sequence></pool><sequence name=\"A\"><gen type=\"text\" value=\"a\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"b\"/></sequence><sequence name=\"C\"><gen type=\"text\" value=\"c\"/></sequence><sequence name=\"D\"><gen type=\"text\" value=\"d\"/></sequence><sequence name=\"E\"><gen type=\"text\" value=\"e\"/></sequence><sequence name=\"F\"><gen type=\"text\" value=\"f\"/></sequence><sequence name=\"H\"><gen type=\"text\" value=\"h\"/></sequence><sequence name=\"T\"><gen if=\"Z == 'z'\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></sequence><sequence name=\"Z\"><gen type=\"text\" value=\"z\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>",
+    "unknownPoolField": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"qty\"><gen type=\"text\" value=\"q\"/></sequence></pool></env><block><line><data>${{P.qtx}}</data></line></block></tdc>"
   },
   "cases": [
     {
@@ -391,6 +393,28 @@
       "exit": 1,
       "stdout": "",
       "stderr": "TDC015 1:131 a <gen> beside if= branches takes no name — the sequence has one value, not fields :: A sequence with if= branches picks one branch per row, and its value is what that branch draws: read it as ${{Name}}. Remove name=. For several columns per row, use one conditional sequence per column, or a <data name=\"…\"> beside the branches for a constant one.\n"
+    },
+    {
+      "name": "check lists what is declared above in declaration order, six at most",
+      "note": "The TDC308 hint names the columns a condition may read: pool members included, in the order they are declared, cut at six with a count of the rest. Implementations used to sort, skip pool members or list everything.",
+      "files": {
+        "t.tdc": "@declaredAboveListing"
+      },
+      "argv": ["check", "--brief", "{dir}/t.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "TDC308 1:575 \"Z\" is not declared above this one, and the condition is answered before it exists :: Declared above: P.m, P._length, A, B, C, D, … (3 more).\n"
+    },
+    {
+      "name": "check words an unknown field of a per-row pool as the reference does",
+      "note": "Pinned word for word: implementations differed on whether this carries a suggestion.",
+      "files": {
+        "t.tdc": "@unknownPoolField"
+      },
+      "argv": ["check", "--brief", "{dir}/t.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "TDC193 1:162 \"P.qtx\" is not a declared sequence — it would be printed literally :: Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.\n"
     },
     {
       "name": "check sends a date offset and a formula under a <switch> parent to the streaming engine",

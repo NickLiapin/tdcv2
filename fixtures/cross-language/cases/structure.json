@@ -233,6 +233,36 @@
       "expected": ["[F][]", "[F][]"]
     },
     {
+      "name": "an-empty-data-beside-named-gens-leaves-a-compound",
+      "description": "<data></data> adds no text, so a body of named <gen>s beside it is still a compound: V has fields and no value of its own, and ${{V}} is printed as written. A port that counted the empty <data> as a literal gave V an empty value instead",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen name=\"f\" type=\"text\" value=\"a\"/><data></data></sequence></env><block><line><data>[${{V}}]|${{V.f}}</data></line></block></tdc>",
+      "expected": ["[${{V}}]|a", "[${{V}}]|a"]
+    },
+    {
+      "name": "a-blank-data-is-a-literal-and-composes",
+      "description": "<data> </data> is a space, and a space between parts is text: the body composes, and V's value is that space",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen name=\"f\" type=\"text\" value=\"a\"/><data> </data></sequence></env><block><line><data>[${{V}}]|${{V.f}}</data></line></block></tdc>",
+      "expected": ["[ ]|a", "[ ]|a"]
+    },
+    {
+      "name": "an-empty-data-leaves-a-simple-sequence-simple",
+      "description": "<data/> or <data></data> beside one unnamed <gen> adds nothing, so the sequence stays simple and uniq= draws without replacement as on any simple sequence",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"V\" uniq=\"true\"><gen type=\"text\" value=\"a,b,c\"/><data/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["c", "a", "b"]
+    },
+    {
+      "name": "an-empty-paired-data-leaves-a-simple-sequence-simple",
+      "description": "the paired form of the case above",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"V\" uniq=\"true\"><gen type=\"text\" value=\"a,b,c\"/><data></data></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["c", "a", "b"]
+    },
+    {
+      "name": "an-empty-data-in-a-pool-member-leaves-its-fields-readable",
+      "description": "a pool member whose body is a named <gen> beside an empty <data/> is a compound like any other: P.m.f reads the field. One implementation counted the empty <data/> as text, made the body composed, and printed ${{P.m.f}} as written",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\" mode=\"memory\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"m\"><gen name=\"f\" type=\"text\" value=\"q\"/><data/></sequence></pool></env><block><line each=\"P\"><data>${{P.m.f}}</data></line></block></tdc>",
+      "expected": ["q", "q"]
+    },
+    {
       "name": "composed-sequence-with-a-literal-at-each-end",
       "description": "two literals and two gens: the count of literals must not be mistaken for the count of gens",
       "config": "<tdc><env count=\"5\" seed=\"composed\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"a,b\"/><data>-</data><gen type=\"text\" value=\"c,d\"/><data>!</data></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",

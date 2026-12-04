@@ -764,7 +764,8 @@ public sealed class Validator
     /// configs that work.
     /// </remarks>
     private readonly List<(int At, string Expression, int Line, int Column, bool Each,
-        HashSet<string>? Scope, string? Extra, HashSet<string>? DeclaredAbove,
+        HashSet<string>? Scope, string? Extra,
+        (HashSet<string> Names, List<string> Listed)? DeclaredAbove,
         HashSet<string>? Published)>
         _pendingExpressions = new();
 
@@ -799,6 +800,23 @@ public sealed class Validator
     /// <c>&lt;assert that=&gt;</c>), where any column may be named.
     /// </remarks>
     private HashSet<string>? _declaredAbove;
+
+    /// <summary>
+    /// The same names as the hint lists them: in the order they are declared, as the reference
+    /// keeps them — see <see cref="_declaredAboveOrder"/>. Null where <see cref="_declaredAbove"/>
+    /// is.
+    /// </summary>
+    private List<string>? _declaredAboveListed;
+
+    /// <summary>
+    /// The run's names in the order the reference declares them: a sequence's fields, then the
+    /// sequence, then what it publishes; a per-row pool's names where the pool closes.
+    /// </summary>
+    /// <remarks>
+    /// What TDC308's hint lists. <see cref="_declaredNames"/> answers whether a name exists, and
+    /// it is a set that also holds the members of every pool — names the run itself cannot read.
+    /// </remarks>
+    private readonly List<string> _declaredAboveOrder = new();
 
     private readonly Dictionary<TDCParser.OpenCloseElementContext, HashSet<string>>
         _poolMemberScope = new();
@@ -845,7 +863,9 @@ public sealed class Validator
         string expression, int line, int column, string? extra = null) =>
         _pendingExpressions.Add(
             (_diagnostics.Count, expression, line, column, false, _exprScope, extra,
-                new HashSet<string>(_declaredNames, StringComparer.Ordinal), null));
+                (new HashSet<string>(_declaredNames, StringComparer.Ordinal),
+                    new List<string>(_declaredAboveOrder)),
+                null));
 
     /// <summary>
     /// Every <c>filter=</c> seen, and where its complaint belongs in the report.
@@ -970,13 +990,15 @@ public sealed class Validator
         // Now that every name is known, the expressions can be checked — and each complaint goes
         // back where its attribute was, so the report stays in source order.
         var pending = new List<(int At, string Expression, int Line, int Column, bool Each,
-            HashSet<string>? Scope, string? Extra, HashSet<string>? DeclaredAbove,
+            HashSet<string>? Scope, string? Extra,
+            (HashSet<string> Names, List<string> Listed)? DeclaredAbove,
             HashSet<string>? Published)>(
             _pendingExpressions);
         _pendingExpressions.Clear();
         int shift = 0;
         foreach ((int at, string expression, int line, int column, bool each,
-            HashSet<string>? scope, string? extra, HashSet<string>? above,
+            HashSet<string>? scope, string? extra,
+            (HashSet<string> Names, List<string> Listed)? above,
             HashSet<string>? published) in pending)
         {
             int before = _diagnostics.Count;
@@ -997,10 +1019,12 @@ public sealed class Validator
             if (above is null)
             {
                 _declaredAbove = null;
+                _declaredAboveListed = null;
             }
             else
             {
-                _declaredAbove = new HashSet<string>(above, StringComparer.Ordinal);
+                _declaredAbove = new HashSet<string>(above.Value.Names, StringComparer.Ordinal);
+                _declaredAboveListed = above.Value.Listed;
                 if (extra is not null)
                 {
                     _declaredAbove.Add(extra);
@@ -1026,6 +1050,7 @@ public sealed class Validator
             }
 
             _declaredAbove = null;
+            _declaredAboveListed = null;
             if (added)
             {
                 _declaredNames.Remove(extra!);
@@ -1732,7 +1757,9 @@ public sealed class Validator
             TDCParser.OpenCloseElementContext? group = child.openCloseElement();
             if (group is not null && (group.name.Text == "uniq" || group.name.Text == "distinct"))
             {
-                CheckChildren(group.content(), group.name.Text, EnvGroupChildren);
+                CheckChildren(
+                    group.content(), group.name.Text, EnvGroupChildren, "TDC010", EnvGroupChildren,
+                    placement: false);
             }
         }
         this.CheckAsserts(env);
@@ -1775,6 +1802,7 @@ public sealed class Validator
         var declared = new List<string>();
         _declaredOrder = declared;
         _runDeclared.Clear();
+        _declaredAboveOrder.Clear();
 
         foreach (TDCParser.OpenCloseElementContext open in Declarations(env))
         {
@@ -1789,6 +1817,7 @@ public sealed class Validator
             }
 
             int declaredBefore = declared.Count;
+            var fieldsListed = new List<string>();
 
             // Every expression deferred while this declaration is walked is a pool member's or the
             // run's, and the two see different names.
@@ -1889,15 +1918,6 @@ public sealed class Validator
                     // Size, not shape: what this column will COST at this run length.
                     CheckUniqMemory(open, name);
                     CheckSequenceBody(open, name);
-                    // As in the reference: a conditional sequence's <data> is refused whole
-                    // (TDC327), so its attributes are not reported on top; a named one there is
-                    // a constant field and is checked as one by CheckConditionalSequenceData.
-                    if (SequenceDraws(open))
-                    {
-                        CheckSequenceDataAttrs(open);
-                    }
-
-                    CheckSequenceDataInterpolation(open);
                     CheckComputeBody(open);
                     break;
             }
@@ -1910,6 +1930,16 @@ public sealed class Validator
             }
 
             _currentSequence = null;
+
+            // A conditional sequence's uniq= refusal follows its branches' own checks, as the
+            // reference reports them: what is wrong with a branch first, then the promise the
+            // sequence cannot keep.
+            if (shape == "conditional")
+            {
+                UniqUnsupported(
+                    open, name,
+                    "its value is picked per row from <gen if=\"…\"> branches rather than drawn as one pool, so it cannot promise uniqueness");
+            }
 
             if (!string.IsNullOrWhiteSpace(name))
             {
@@ -1954,8 +1984,8 @@ public sealed class Validator
                 }
                 // A compound's fields are referenced as Name.Field, and a flag column is a name
                 // too. Fields inside a <distinct> wrapper are ordinary fields, so they count as
-                // well.
-                CollectFieldNames(open, name);
+                // well. A branch of a conditional sequence is not one, named or not.
+                CollectFieldNames(open, name, shape == "conditional", fieldsListed);
                 foreach (string key in new[] { "flag", "anomaly_flag" })
                 {
                     string? extra = attrs.GetValueOrDefault(key);
@@ -1976,6 +2006,10 @@ public sealed class Validator
             if (!this.poolMemberNodes.Contains(open))
             {
                 _runDeclared.AddRange(declared.Skip(declaredBefore));
+                // The reference's order: a sequence's fields first, then the sequence itself and
+                // what it publishes. A pool member's names stay out — the run cannot read them.
+                _declaredAboveOrder.AddRange(fieldsListed);
+                _declaredAboveOrder.AddRange(declared.Skip(declaredBefore));
             }
         }
 
@@ -2351,6 +2385,7 @@ public sealed class Validator
         {
             declared.Add(path);
             _runDeclared.Add(path);
+            _declaredAboveOrder.Add(path);
             _declaredNames.Add(path);
             _declaredFields.Add(path);
         }
@@ -4033,7 +4068,17 @@ public sealed class Validator
     }
 
     /// <summary>Register <c>Name.Field</c> for every field, wherever in the sequence body it sits.</summary>
-    private void CollectFieldNames(TDCParser.OpenCloseElementContext element, string name)
+    /// <remarks>
+    /// <paramref name="branches"/> is a body of <c>&lt;gen if="…"&gt;</c> branches. It picks one
+    /// branch per row and has one value, so a <c>name=</c> on a branch makes no field: it is
+    /// refused (TDC015), and <c>${{Name.x}}</c> is refused too rather than read as declared. A
+    /// named <c>&lt;data&gt;</c> beside the branches is still a constant field.
+    ///
+    /// <paramref name="listed"/> receives each name declared here, in source order, for
+    /// <see cref="_declaredAboveOrder"/>.
+    /// </remarks>
+    private void CollectFieldNames(
+        TDCParser.OpenCloseElementContext element, string name, bool branches, List<string> listed)
     {
         foreach (TDCParser.ElementContext child in element.content().element())
         {
@@ -4047,6 +4092,7 @@ public sealed class Validator
                 {
                     _declaredNames.Add(name + "." + constantName);
                     _declaredFields.Add(name + "." + constantName);
+                    listed.Add(name + "." + constantName);
                 }
 
                 continue;
@@ -4057,10 +4103,11 @@ public sealed class Validator
             {
                 IReadOnlyDictionary<string, string> genAttrs = Attributes(self.attr());
                 string? field = genAttrs.GetValueOrDefault("name");
-                if (!string.IsNullOrWhiteSpace(field))
+                if (!branches && !string.IsNullOrWhiteSpace(field))
                 {
                     _declaredNames.Add(name + "." + field);
                     _declaredFields.Add(name + "." + field);
+                    listed.Add(name + "." + field);
                 }
 
                 // anomaly_flag= sits on the <gen>, not on the <sequence>, and names a real column —
@@ -4069,6 +4116,7 @@ public sealed class Validator
                 if (!string.IsNullOrWhiteSpace(genFlag))
                 {
                     _declaredNames.Add(genFlag);
+                    listed.Add(genFlag);
                 }
 
                 try
@@ -4089,7 +4137,7 @@ public sealed class Validator
             TDCParser.OpenCloseElementContext inner = child.openCloseElement();
             if (inner is not null && inner.name.Text == "distinct")
             {
-                CollectFieldNames(inner, name);
+                CollectFieldNames(inner, name, branches, listed);
             }
         }
     }
@@ -4172,7 +4220,9 @@ public sealed class Validator
             if (w is not null && (w.name.Text == "distinct" || w.name.Text == "uniq"))
             {
                 // The wrapper is allowed here, but its own body was never looked at.
-                CheckChildren(w.content(), w.name.Text, DistinctChildren);
+                CheckChildren(
+                    w.content(), w.name.Text, DistinctChildren, "TDC010", DistinctChildren,
+                    placement: false);
             }
         }
 
@@ -4296,13 +4346,21 @@ public sealed class Validator
         // and a branch has no need of a name.
         if (gens.Any(g => g.ContainsKey("if")))
         {
-            // Before the branches' own checks, as the reference orders it.
+            // Before the branches' own checks, as the reference orders it. The uniq= refusal
+            // comes after them, once the branches are walked.
             CheckConditionalSequenceData(open);
             CheckBranchNames(genNodes);
-            UniqUnsupported(
-                open, name,
-                "its value is picked per row from <gen if=\"…\"> branches rather than drawn as one pool, so it cannot promise uniqueness");
             return;
+        }
+
+        // The body's own <data> first, then the uniq= checks — the reference's order. A
+        // conditional sequence's <data> is refused whole (TDC327) above, so its attributes are
+        // not reported on top; a named one there is a constant field and is checked as one by
+        // CheckConditionalSequenceData.
+        if (SequenceDraws(open))
+        {
+            CheckSequenceDataAttrs(open);
+            CheckSequenceDataInterpolation(open);
         }
 
         UniqOnComposed(open, name, gens);
@@ -4338,21 +4396,23 @@ public sealed class Validator
             }
         }
 
-        // Compound: every gen named, and no literal to compose with. Recorded so a later parent=
-        // naming this sequence can be refused before the run rather than during it.
+        // A literal is any <data> with text — a single space included, since the space between a
+        // first and a last name is part of the value. <data></data> has none and changes nothing.
         bool composes = false;
         foreach (TDCParser.ElementContext child in open.content().element())
         {
             if (child.dataElement() is TDCParser.DataWithBodyContext literal
-                && !string.IsNullOrWhiteSpace(
-                    PairedData.Restore(literal.dataContent().GetText())))
+                && PairedData.Restore(literal.dataContent().GetText()).Length > 0)
             {
                 composes = true;
                 break;
             }
         }
 
-        if (gens.Count > 0 && fieldNames.Count == gens.Count && !composes && name is not null)
+        // Compound: every gen named, as the reference reads the shape — a literal beside named
+        // gens does not change it. Recorded so a later parent= naming this sequence can be refused
+        // before the run rather than during it.
+        if (gens.Count > 0 && fieldNames.Count == gens.Count && name is not null)
         {
             _valuelessNames.Add(name);
         }
@@ -4524,17 +4584,6 @@ public sealed class Validator
         }
     }
 
-    /// <summary>TDC326: <c>${{…}}</c> in a <c>&lt;data&gt;</c> inside a <c>&lt;sequence&gt;</c>.</summary>
-    /// <remarks>
-    /// The same tag reads two ways. In a <c>&lt;line&gt;</c> its text is output, and
-    /// <c>${{Name}}</c> is filled in with the row's value. In a <c>&lt;sequence&gt;</c> it is part
-    /// of the value — the space between a first name and a last name, or a constant field — and
-    /// every character of it is text, the braces included. Moving
-    /// <c>&lt;data&gt;${{FirstName}}.&lt;/data&gt;</c> from a line into a sequence to build an
-    /// email puts <c>${{FirstName}}.42@mail.com</c> in the data, and <c>check</c> used to call
-    /// that valid. A warning, not an error: the run does what the config says; it is the config
-    /// that does not say what was meant.
-    /// </remarks>
     /// <summary>
     /// A sequence that draws: at least one <c>&lt;gen&gt;</c> (bare or inside <c>&lt;distinct&gt;</c>), none
     /// of them an <c>if=</c> branch — the sequences whose <c>&lt;data&gt;</c> the reference checks as
@@ -4579,6 +4628,17 @@ public sealed class Validator
         return draws;
     }
 
+    /// <summary>TDC326: <c>${{…}}</c> in a <c>&lt;data&gt;</c> inside a <c>&lt;sequence&gt;</c>.</summary>
+    /// <remarks>
+    /// The same tag reads two ways. In a <c>&lt;line&gt;</c> its text is output, and
+    /// <c>${{Name}}</c> is filled in with the row's value. In a <c>&lt;sequence&gt;</c> it is part
+    /// of the value — the space between a first name and a last name, or a constant field — and
+    /// every character of it is text, the braces included. Moving
+    /// <c>&lt;data&gt;${{FirstName}}.&lt;/data&gt;</c> from a line into a sequence to build an
+    /// email puts <c>${{FirstName}}.42@mail.com</c> in the data, and <c>check</c> used to call
+    /// that valid. A warning, not an error: the run does what the config says; it is the config
+    /// that does not say what was meant.
+    /// </remarks>
     private void CheckSequenceDataInterpolation(TDCParser.OpenCloseElementContext open)
     {
         if (!SequenceDraws(open))
@@ -9314,7 +9374,7 @@ public sealed class Validator
                     "TDC308",
                     "\"" + path + "\" is not declared above this one, and the condition is "
                     + "answered before it exists",
-                    "Declared above: " + string.Join(", ", _declaredAbove) + ".",
+                    "Declared above: " + Candidates(_declaredAboveListed!, 6) + ".",
                     line,
                     column,
                     string.Empty);
@@ -9353,10 +9413,10 @@ public sealed class Validator
                 || (each && (root == "_item" || root == "_item_id"));
             if (!provided && !_declaredAbove.Contains(root))
             {
-                string orderHint = _declaredAbove.Count == 0
+                string orderHint = _declaredAboveListed!.Count == 0
                     ? "A condition decides this column while it is being built, so it can only "
                         + "read columns already built. Move the <sequence> it names above this one."
-                    : "Declared above: " + string.Join(", ", _declaredAbove) + ".";
+                    : "Declared above: " + Candidates(_declaredAboveListed!, 6) + ".";
                 ErrorNear(
                     "TDC308",
                     "\"" + root + "\" is not declared above this one, and the condition is "
@@ -9831,10 +9891,14 @@ public sealed class Validator
     /// lists. They differ for <c>&lt;pool&gt;</c>, where several tags are refused by a
     /// diagnostic of their own (TDC230) and so must not be reported here — but must not be
     /// offered as allowed either.
+    ///
+    /// <paramref name="placement"/> false is a container that names every stray child the same
+    /// way, as an unknown child (TDC010), even a construct that has a home elsewhere: the body of
+    /// a <c>&lt;distinct&gt;</c> or <c>&lt;uniq&gt;</c> wrapper, as in the reference.
     /// </remarks>
     private void CheckChildren(
         TDCParser.ContentContext? content, string parent, IReadOnlySet<string> allowed,
-        string code, IReadOnlySet<string> shown)
+        string code, IReadOnlySet<string> shown, bool placement = true)
     {
         string listed = Candidates(shown);
         if (content is null)
@@ -9887,7 +9951,7 @@ public sealed class Validator
             // Two different mistakes, and two different fixes. A construct this language knows is in
             // the wrong place and needs moving; a tag nobody has heard of is a typo and needs
             // correcting. One code for both would tell the author neither.
-            if (PlacementHints.TryGetValue(name, out string? hint))
+            if (placement && PlacementHints.TryGetValue(name, out string? hint))
             {
                 Error(
                     "TDC013", $"<{name}> is not allowed directly inside <{parent}>",

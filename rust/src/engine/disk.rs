@@ -54,7 +54,6 @@ fn refuse_if_it_must(error: &EngineError, count: i32, named: bool) -> Option<Eng
     // advice after it.
     let full = match error {
         EngineError::Unsupported(message) | EngineError::Invalid(message) => message.as_str(),
-        _ => return None,
     };
     let said = without_tail(full);
     if count > exact_uniq::IN_MEMORY_FALLBACK_MAX_ROWS {

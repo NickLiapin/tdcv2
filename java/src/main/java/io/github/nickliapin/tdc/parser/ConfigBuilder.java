@@ -792,8 +792,9 @@ public final class ConfigBuilder {
 
     for (TDCParser.ElementContext child : element.content().element()) {
       TDCParser.DataElementContext data = child.dataElement();
-      // A named <data> is a constant field in either form; an unnamed self-closing one is an
-      // empty literal and changes nothing.
+      // A named <data> is a constant field in either form. An unnamed one is a literal only when
+      // it holds text: <data/> and <data></data> add nothing and leave the shape as it was, while
+      // <data> </data> is a space and composes.
       String constant = data == null ? null : constantFieldName(data);
       if (constant != null) {
         sawData = true;
@@ -801,9 +802,9 @@ public final class ConfigBuilder {
         continue;
       }
       if (data instanceof TDCParser.DataWithBodyContext) {
-        sawData = true;
         String text = dataText(data);
         if (!text.isEmpty()) {
+          sawData = true;
           items.add(Config.Item.ofText(text));
         }
         continue;

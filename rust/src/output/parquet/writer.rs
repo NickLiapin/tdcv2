@@ -686,7 +686,7 @@ fn footer(columns: &[Column], groups: &[GroupMeta], num_rows: i64) -> EngineResu
     w.i32(1, 1); // version
     write_schema(&mut w, columns)?;
     w.i64(3, num_rows);
-    write_row_groups(&mut w, columns, groups)?;
+    write_row_groups(&mut w, groups)?;
     w.string(6, CREATED_BY);
     write_column_orders(&mut w, leaf_count(columns));
     w.struct_end();
@@ -927,7 +927,7 @@ fn write_statistics(w: &mut Thrift, stats: &Stats) {
     w.struct_end();
 }
 
-fn write_row_groups(w: &mut Thrift, columns: &[Column], groups: &[GroupMeta]) -> EngineResult<()> {
+fn write_row_groups(w: &mut Thrift, groups: &[GroupMeta]) -> EngineResult<()> {
     w.list_begin(4, thrift::STRUCT_TYPE, groups.len());
     for group in groups {
         w.struct_begin();

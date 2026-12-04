@@ -572,17 +572,21 @@ public static class ConfigBuilder
 
         foreach (TDCParser.ElementContext child in element.content().element())
         {
+            // A <data> composes the body only when it adds something: a constant field, or text.
+            // <data></data> adds neither — it is as empty as <data/> — so it leaves a simple body
+            // simple and a compound a compound. A single space is text, and does compose.
             if (child.dataElement() is TDCParser.DataWithBodyContext data)
             {
-                sawData = true;
                 string text = PairedData.Restore(data.dataContent().GetText());
                 string? constantName = ConstantFieldName(data);
                 if (constantName is not null)
                 {
+                    sawData = true;
                     items.Add(new Item(Text: text, ConstantName: constantName));
                 }
                 else if (text.Length > 0)
                 {
+                    sawData = true;
                     items.Add(new Item(Text: text));
                 }
 

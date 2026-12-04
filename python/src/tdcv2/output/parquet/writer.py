@@ -154,12 +154,9 @@ def _block(columns: list[Column], batch: list[list[Cell]]):
 
     # Leaves, not columns: a map is two of them under one declared name, and each gets its own
     # chunk.
-    leaves = [
-        page for i, column in enumerate(columns) for page in _column_leaves(column, batch[i])
-    ]
+    leaves = [page for i, column in enumerate(columns) for page in _column_leaves(column, batch[i])]
 
     for page in leaves:
-
         # The codec is declared per column chunk, so the choice is made once for the whole chunk —
         # and only taken when it actually saves bytes. Snappy adds framing, which on an already
         # tiny dictionary page makes the "compressed" form the larger one.
@@ -257,9 +254,7 @@ def _column_leaves(column: Column, cells: list[Cell]) -> list[_Page]:
     if column.type.is_map:
         return _map_leaves(column, cells)
     page = _page_body(column, cells)
-    page.path = (
-        (column.name, "list", "element") if column.type.is_list else (column.name,)
-    )
+    page.path = (column.name, "list", "element") if column.type.is_list else (column.name,)
     page.physical_type = column.type.element if column.type.is_list else column.type
     page.has_levels = column.type.is_list or column.type.nullable
     return [page]
@@ -292,9 +287,7 @@ def _map_leaves(column: Column, cells: list[Cell]) -> list[_Page]:
         # The same rule a list follows: a "null" is any level slot that did not reach the leaf.
         # For the key leaf that is exactly the rows whose map is empty — a key itself is never
         # absent.
-        stats=statistics.compute(
-            _KEY_TYPE, key_values, len(levels.rep_levels) - len(key_values)
-        ),
+        stats=statistics.compute(_KEY_TYPE, key_values, len(levels.rep_levels) - len(key_values)),
         dictionary_body=key_dict,
         dictionary_count=key_dict_count,
         encoding=key_encoding,
@@ -308,9 +301,7 @@ def _map_leaves(column: Column, cells: list[Cell]) -> list[_Page]:
         value = convert.value(text, value_type)
         if value is not None:
             present.append(value)
-    value_bytes, value_dict, value_dict_count, value_encoding = _value_section(
-        value_type, present
-    )
+    value_bytes, value_dict, value_dict_count, value_encoding = _value_section(value_type, present)
     value_page = _Page(
         body=(
             _level_block(levels.rep_levels, 1)
@@ -318,9 +309,7 @@ def _map_leaves(column: Column, cells: list[Cell]) -> list[_Page]:
             + value_bytes
         ),
         num_values=len(levels.rep_levels),
-        stats=statistics.compute(
-            value_type, present, len(levels.rep_levels) - len(present)
-        ),
+        stats=statistics.compute(value_type, present, len(levels.rep_levels) - len(present)),
         dictionary_body=value_dict,
         dictionary_count=value_dict_count,
         encoding=value_encoding,

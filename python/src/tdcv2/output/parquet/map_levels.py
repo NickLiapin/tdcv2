@@ -78,8 +78,7 @@ def parse_cell(text: str, separator: str, value_nullable: bool) -> list[Entry]:
         at = piece.find(":")
         if at < 0:
             raise ValueError(
-                f'map entry "{piece}" has no ":" — a map cell reads '
-                f"key:value{separator}key:value"
+                f'map entry "{piece}" has no ":" — a map cell reads key:value{separator}key:value'
             )
         key = piece[:at]
         if not key:

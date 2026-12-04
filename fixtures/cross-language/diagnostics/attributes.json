@@ -437,6 +437,41 @@
       "expected": []
     },
     {
+      "name": "a-named-if-branch-is-no-field-to-read",
+      "demonstrates": "TDC193",
+      "description": "A name on a branch makes no field: the name is refused, and ${{T.x}} is refused too, as a field the sequence does not have.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\"><gen name=\"x\" if=\"G == 'M'\" type=\"text\" value=\"Mr\"/><gen type=\"text\" value=\"Ms\"/></sequence></env><block><line><data>${{T}} ${{T.x}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:130", "error TDC193 1:230"]
+    },
+    {
+      "name": "data-inside-distinct-is-an-unknown-child",
+      "demonstrates": "TDC010",
+      "description": "<distinct> groups gens; a <data> inside it is a child it does not take.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><distinct><gen name=\"a\" type=\"text\" value=\"x,y\"/><data>-</data><gen name=\"b\" type=\"text\" value=\"x,y\"/></distinct></sequence></env><block><line><data>${{V.a}}${{V.b}}</data></line></block></tdc>",
+      "expected": ["error TDC010 1:108"]
+    },
+    {
+      "name": "a-parent-name-with-spaces-is-not-declared",
+      "demonstrates": "TDC035",
+      "description": "parent= is read as written, spaces included: \" G\" names no sequence. Every implementation reads it the same way, so no engine is left to guess.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F,N\" order=\"sequential\"/></sequence><sequence name=\"C\" parent=\" G.M \"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>${{G}}|${{C}}</data></line></block></tdc>",
+      "expected": ["error TDC035 1:148"]
+    },
+    {
+      "name": "an-ignored-attribute-on-a-sequence-data-comes-before-the-uniq-checks",
+      "demonstrates": "TDC015",
+      "description": "The order is part of the contract: the body's own TDC015 first, then the uniq= refusal.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\" uniq=\"true\"><gen type=\"text\" value=\"a,b\"/><data type=\"int\">-</data><gen type=\"text\" value=\"c,d\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:113", "error TDC220 1:65"]
+    },
+    {
+      "name": "a-branch-error-comes-before-the-uniq-refusal",
+      "demonstrates": "TDC218",
+      "description": "A conditional sequence with uniq= and a bad branch: the branch's own error first, then the uniq= refusal.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\" uniq=\"true\"><gen if=\"G == 'M'\" type=\"nope\" value=\"1\"/><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>",
+      "expected": ["error TDC041 1:156", "error TDC218 1:125"]
+    },
+    {
       "name": "branches-with-the-text-in-the-line-are-valid",
       "demonstrates": "",
       "description": "The way the refused config is written: the branches choose the word, the line adds the text.",

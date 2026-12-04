@@ -318,9 +318,11 @@ def _sequence(element) -> SequenceSpec:
             items.append(Item(text=text, constant_name=constant))
             continue
         if isinstance(data_el, TDCParser.DataWithBodyContext):
-            saw_data = True
             text = paired_data.restore(data_el.dataContent().getText())
+            # An empty <data></data> adds nothing, so it composes nothing: the body keeps the
+            # shape it has without it, as in the reference. A single space is text, and does.
             if text:
+                saw_data = True
                 items.append(Item(text=text))
             continue
 

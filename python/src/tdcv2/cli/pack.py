@@ -299,8 +299,7 @@ def _list(registry: Registry, store: Store) -> int:
     for bundle in index.bundles:
         mark = "\u2713 installed" if bundle.id in here else " "
         sys.stdout.write(
-            f"  {bundle.id:<{id_width}} {mark:<12} "
-            f"{bundle.name} ({human_bytes(bundle.bytes)})\n"
+            f"  {bundle.id:<{id_width}} {mark:<12} {bundle.name} ({human_bytes(bundle.bytes)})\n"
         )
         for line in _wrap(bundle.description, indent):
             sys.stdout.write(line + "\n")

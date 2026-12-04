@@ -712,6 +712,14 @@ public final class Validator {
    */
   private final List<String> rowNames = new ArrayList<>();
 
+  /**
+   * The names a pool's members declared, which the walk keeps in {@link #declaredNames} but the
+   * row cannot read: {@code m} in {@code <pool name="P"><sequence name="m">} is {@code P.m} to
+   * the run. Left out of what a top-level condition is told is "declared above" it, as the
+   * reference leaves them out.
+   */
+  private final Set<String> poolMemberNames = new LinkedHashSet<>();
+
   /** For each per-row pool, the row's names declared above it — snapshotted where it stands. */
   private final Map<String, List<String>> rowPoolColumns = new LinkedHashMap<>();
 
@@ -829,6 +837,11 @@ public final class Validator {
    * name is not on it yet, which is exactly the line the rule draws.
    */
   private void deferBuildCondition(String expression, int line, int column, String extra) {
+    Set<String> above = new LinkedHashSet<>(declaredNames);
+    if (exprScope == null) {
+      // A condition of the run's: a pool's members are no names of its own.
+      above.removeAll(poolMemberNames);
+    }
     pendingExpressions.add(
         new Pending(
             diagnostics.size(),
@@ -838,7 +851,7 @@ public final class Validator {
             false,
             exprScope,
             extra,
-            new LinkedHashSet<>(declaredNames),
+            above,
             Set.of()));
   }
 
@@ -1640,8 +1653,10 @@ public final class Validator {
 
       // Declaration order decides who can filter whom: a parent must already exist, because the
       // rows it selects are what the child is built over.
+      // Read as written, as the reference reads it: parent="" names nothing (TDC034) and a padded
+      // or blank name is not a declared one (TDC035), so no engine is left to guess at either.
       String parent = attrs.get("parent");
-      if (parent != null && !parent.isBlank()) {
+      if (parent != null) {
         String parentName = parent.contains(".") ? parent.substring(0, parent.indexOf('.')) : parent;
         if (parentName.isEmpty()) {
           error("TDC034", "invalid parent reference \"" + parent + "\"",
@@ -1676,13 +1691,7 @@ public final class Validator {
       } else if ("sequence".equals(tag)) {
         // Size, not shape: what this column will COST at this run length.
         checkUniqMemory(open, name);
-        boolean drawnBody = checkSequenceBody(open, name);
-        // As in the reference: only a sequence that draws has its <data> checked as part of the
-        // value. A conditional one's <data> is refused whole (TDC327), not its attributes on top.
-        if (drawnBody) {
-          checkSequenceDataAttrs(open);
-          checkSequenceDataInterpolation(open);
-        }
+        checkSequenceBody(open, name);
         checkComputeBody(open);
       }
       currentSequence = name;
@@ -1691,6 +1700,12 @@ public final class Validator {
         checkGensIn(inner, shape);
       }
       currentSequence = null;
+      if ("conditional".equals(shape)) {
+        // After the branches' own gen checks, as the reference orders it: a broken branch is
+        // reported before the uniq= refusal, which says nothing about how to fix the branch.
+        uniqUnsupported(open, name,
+            "its value is picked per row from <gen if=\"…\"> branches rather than drawn as one pool, so it cannot promise uniqueness");
+      }
 
       if (name != null && !name.isBlank()) {
         declared.add(name);
@@ -1727,7 +1742,7 @@ public final class Validator {
         }
         // A compound's fields are referenced as Name.Field, and a flag column is a name too.
         // Fields inside a <distinct> wrapper are ordinary fields, so they count as well.
-        collectFieldNames(open, name);
+        collectFieldNames(open, name, !"conditional".equals(shape));
         String flag = attrs.get("flag");
         if (flag != null && !flag.isBlank()) {
           declaredNames.add(flag);
@@ -1744,13 +1759,15 @@ public final class Validator {
       }
       // What this declaration added is a name the row can read — unless it is a pool's member,
       // whose names are its pool's.
-      if (!poolMemberNodes.contains(open)) {
-        int at = 0;
-        for (String declaredName : declaredNames) {
-          if (at++ >= namesBefore) {
-            rowNames.add(declaredName);
-          }
+      int at = 0;
+      for (String declaredName : declaredNames) {
+        if (at++ >= namesBefore) {
+          (poolMemberNodes.contains(open) ? poolMemberNames : rowNames).add(declaredName);
         }
+      }
+      if (!poolMemberNodes.contains(open) && name != null) {
+        // A run column that shares a member's name is the run's from here on.
+        poolMemberNames.remove(name);
       }
     }
     // Once, at the end: a row= link is free to span sequences, so its members are only all in view
@@ -3633,8 +3650,15 @@ public final class Validator {
     }
   }
 
-  /** Register {@code Name.Field} for every field, wherever in the sequence body it sits. */
-  private void collectFieldNames(TDCParser.OpenCloseElementContext element, String name) {
+  /**
+   * Register {@code Name.Field} for every field, wherever in the sequence body it sits.
+   *
+   * <p>{@code genFields} is false for a sequence with {@code if=} branches: a name on a branch is
+   * refused (TDC015) and makes no field, so {@code ${{Seq.x}}} must not read as declared. Its
+   * constant {@code <data name>} fields are fields all the same.
+   */
+  private void collectFieldNames(
+      TDCParser.OpenCloseElementContext element, String name, boolean genFields) {
     for (TDCParser.ElementContext child : element.content().element()) {
       // A named <data> is a constant field and a real column, so a reference to it must not read
       // as a typo for a sequence nobody declared. The builder's rule, so both name the same field.
@@ -3649,7 +3673,7 @@ public final class Validator {
       if (self != null && "gen".equals(self.name.getText())) {
         Map<String, String> genAttrs = attributes(self.attr());
         String field = genAttrs.get("name");
-        if (field != null && !field.isBlank()) {
+        if (genFields && field != null && !field.isBlank()) {
           declaredNames.add(name + "." + field);
         }
         // anomaly_flag= sits on the <gen>, not on the <sequence>, and names a real column —
@@ -3669,7 +3693,7 @@ public final class Validator {
       }
       TDCParser.OpenCloseElementContext inner = child.openCloseElement();
       if (inner != null && "distinct".equals(inner.name.getText())) {
-        collectFieldNames(inner, name);
+        collectFieldNames(inner, name, genFields);
       }
     }
   }
@@ -3719,11 +3743,11 @@ public final class Validator {
   }
 
   /**
-   * Returns whether the body was read as drawn parts — a simple, compound or composed sequence —
-   * which is where the reference checks the {@code <data>} beside those parts. An empty, a
-   * conditional or a compute-only body is not, and gets no TDC326 there either.
+   * The body of a {@code <sequence>}, in the reference's order. Only a body read as drawn parts —
+   * a simple, compound or composed sequence — has the {@code <data>} beside those parts checked;
+   * an empty, a conditional or a compute-only body does not, and gets no TDC326 there either.
    */
-  private boolean checkSequenceBody(TDCParser.OpenCloseElementContext open, String name) {
+  private void checkSequenceBody(TDCParser.OpenCloseElementContext open, String name) {
     // An invented tag here used to pass in SILENCE: the config validated, exit 0, and the
     // run went ahead as if the tag had done something.
     // MISPLACED_IN_SEQUENCE is handled by the dedicated loop below, which also counts
@@ -3736,8 +3760,11 @@ public final class Validator {
     for (TDCParser.ElementContext c : open.content().element()) {
       TDCParser.OpenCloseElementContext w = c.openCloseElement();
       if (w != null && ("distinct".equals(w.name.getText()) || "uniq".equals(w.name.getText()))) {
-        // The wrapper is allowed here, but its own body was never looked at.
-        checkChildren(w.content(), w.name.getText(), DISTINCT_CHILDREN);
+        // The wrapper is allowed here, but its own body was never looked at. It groups gens, so
+        // anything else in it is a child it does not take (TDC010) — a known tag included, as in
+        // the reference, which gives the wrapper no placement hints.
+        checkChildren(w.content(), w.name.getText(), DISTINCT_CHILDREN, "TDC010",
+            DISTINCT_CHILDREN, false);
       }
     }
     List<Map<String, String>> gens = new ArrayList<>();
@@ -3826,7 +3853,7 @@ public final class Validator {
       error("TDC036", "<sequence name=\"" + (name == null ? "?" : name) + "\"> has no <gen> child",
           "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>.",
           line(open), column(open));
-      return false;
+      return;
     }
 
     // Conditional first, exactly as the reference orders it: gens carrying `if` are branches,
@@ -3849,11 +3876,17 @@ public final class Validator {
           }
         }
       }
-      uniqUnsupported(open, name,
-          "its value is picked per row from <gen if=\"…\"> branches rather than drawn as one pool, so it cannot promise uniqueness");
-      return false;
+      // uniq= is refused by the caller, once the branches' own gens have been checked.
+      return;
     }
 
+    // As in the reference: only a sequence that draws has its <data> checked as part of the
+    // value — a conditional one's <data> is refused whole (TDC327), not its attributes on top —
+    // and before the uniq= checks, so the body's own mistakes are reported first.
+    if (!gens.isEmpty()) {
+      checkSequenceDataAttrs(open);
+      checkSequenceDataInterpolation(open);
+    }
     uniqOnComposed(open, name, gens);
     uniqDraw(open, name, gens);
     uniqDropsGenAttrs(open, name, gens);
@@ -3927,8 +3960,6 @@ public final class Validator {
         finiteValues.put(name, values);
       }
     }
-    // A compute-only body falls through to here with no gens; the reference returned before.
-    return !gens.isEmpty();
   }
 
   /**
@@ -8040,7 +8071,7 @@ public final class Validator {
         String hint = declaredAbove.isEmpty()
             ? "A condition decides this column while it is being built, so it can only read "
                 + "columns already built. Move the <sequence> it names above this one."
-            : "Declared above: " + String.join(", ", declaredAbove) + ".";
+            : "Declared above: " + candidates(declaredAbove, 6) + ".";
         errorNear("TDC308",
             "\"" + root + "\" is not declared above this one, and the condition is answered "
                 + "before it exists",
@@ -8369,6 +8400,16 @@ public final class Validator {
    */
   private void checkChildren(TDCParser.ContentContext content, String parent, Set<String> allowed,
       String code, Set<String> shown) {
+    checkChildren(content, parent, allowed, code, shown, true);
+  }
+
+  /**
+   * The same, saying whether a construct known elsewhere gets its placement hint (TDC013). A
+   * container that takes one kind of child only — a {@code <distinct>} wrapper — calls everything
+   * else unknown.
+   */
+  private void checkChildren(TDCParser.ContentContext content, String parent, Set<String> allowed,
+      String code, Set<String> shown, boolean placementHints) {
     if (content == null) {
       return;
     }
@@ -8406,7 +8447,7 @@ public final class Validator {
       // Two different mistakes, and two different fixes. A construct this language knows is in
       // the wrong place and needs moving; a tag nobody has heard of is a typo and needs
       // correcting. One code for both would tell the author neither.
-      String hint = PLACEMENT_HINTS.get(name);
+      String hint = placementHints ? PLACEMENT_HINTS.get(name) : null;
       if (hint != null) {
         error("TDC013", "<" + name + "> is not allowed directly inside <" + parent + ">",
             hint + " Allowed inside <" + parent + ">: "

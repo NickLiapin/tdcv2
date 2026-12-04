@@ -241,7 +241,7 @@ fn rect_points(tag: &str) -> Option<Vec<[f64; 2]>> {
         return Some(vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]);
     }
     let mut out: Vec<[f64; 2]> = vec![[x + rx, y]];
-    let mut arc_to = |out: &mut Vec<[f64; 2]>, to: [f64; 2]| {
+    let arc_to = |out: &mut Vec<[f64; 2]>, to: [f64; 2]| {
         let from = *out.last().unwrap_or(&to);
         out.extend(arc(from, rx, ry, 0.0, false, true, to));
     };

@@ -4241,11 +4241,11 @@ fn nested_switch_values(
     }
 
     let mut out = vec![String::new(); count];
-    let mut place_branch = |case: &Case,
-                            positions: &[usize],
-                            id: String,
-                            prng: &mut Sfc32,
-                            out: &mut Vec<String>|
+    let place_branch = |case: &Case,
+                        positions: &[usize],
+                        id: String,
+                        prng: &mut Sfc32,
+                        out: &mut Vec<String>|
      -> EngineResult<()> {
         if positions.is_empty() {
             return Ok(());

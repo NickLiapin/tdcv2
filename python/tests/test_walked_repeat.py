@@ -30,9 +30,10 @@ def walked(value: str, extra: str = "") -> str:
 
 
 def test_a_repeat_that_matches_the_list_gives_every_row_the_whole_list() -> None:
-    assert rows(walked("created,paid,shipped,delivered", ' repeat="4"'), 3) == [
-        "created,paid,shipped,delivered"
-    ] * 3
+    assert (
+        rows(walked("created,paid,shipped,delivered", ' repeat="4"'), 3)
+        == ["created,paid,shipped,delivered"] * 3
+    )
 
 
 def test_the_walk_carries_on_across_rows_rather_than_restarting() -> None:

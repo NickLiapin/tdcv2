@@ -1426,41 +1426,6 @@ public final class MemoryEngine {
 
         String flagName = spec.mix().flag();
         if (flagName != null && !flagName.isBlank()) {
-          List<String> labels = new ArrayList<>(applicable);
-          for (boolean on : flags) {
-            labels.add(String.valueOf(on));
-          }
-          columns.put(flagName, spread(rows, labels, count));
-        }
-        continue;
-      }
-
-      if (spec.isSwitch()) {
-        columns.put(
-            spec.name(),
-            switchValues(
-                spec.switchSpec(), count, prng, packs, config, nowMillis, baseDir, rowLinks,
-                columns, spec.name(), layouts, instants));
-        continue;
-      }
-
-      if (spec.isMix()) {
-        boolean[] flags = new boolean[applicable];
-        List<String> produced =
-            applicable == 0
-                ? List.of()
-                : mixValues(
-                    spec.mix(), applicable, prng, packs, config, nowMillis, baseDir, rowLinks,
-                    flags,
-                    // The '#switch' suffix is a stable historical key: the streaming engine
-                    // spells it that way so a <mix> keeps the values of the <switch> it replaced.
-                    new PerRow.Stream(config.seed(), spec.name() + "#switch", rows)
-                        .withInstants(instants),
-                    columns);
-        columns.put(spec.name(), spread(rows, produced, count));
-
-        String flagName = spec.mix().flag();
-        if (flagName != null && !flagName.isBlank()) {
           // The ground-truth companion: which rows took a case declared anomalous. It shares
           // the parent mask, so the label is absent exactly where the value is.
           List<String> labels = new ArrayList<>(applicable);
@@ -2044,7 +2009,7 @@ public final class MemoryEngine {
       // known until the parent is built.
       boolean filtered = false;
       for (Config.SequenceSpec spec : members) {
-        if (spec.parent() != null && !spec.parent().isBlank()) {
+        if (spec.parent() != null && !spec.parent().isEmpty()) {
           filtered = true;
           break;
         }
@@ -4505,7 +4470,9 @@ public final class MemoryEngine {
   private static boolean[] parentMask(
       Config.SequenceSpec spec, Map<String, String[]> columns, int count) {
     boolean[] mask = new boolean[count];
-    if (spec.parent() == null) {
+    // parent= as written, never trimmed — the streaming engine reads it the same way. Empty is no
+    // parent at all, as the reference's builder drops it.
+    if (spec.parent() == null || spec.parent().isEmpty()) {
       Arrays.fill(mask, true);
       return mask;
     }

@@ -3289,7 +3289,7 @@ impl StreamEngine<'_> {
                     // the in-memory engine's, term for term.
                     let seed = self.drawing_seed();
                     let purpose = format!("{stream}:ts");
-                    let mut draw = |r: usize| {
+                    let draw = |r: usize| {
                         let u = seekable::uniforms(&seed, &purpose, r as i32, 2);
                         timeseries::standard_normal(u[0], u[1])
                     };
@@ -4519,15 +4519,6 @@ fn evenly(n: usize) -> Vec<f64> {
 
 fn bool_text(value: bool) -> String {
     if value { "true" } else { "false" }.to_string()
-}
-
-fn long_attr(raw: Option<&String>, fallback: i64) -> EngineResult<i64> {
-    match trim_to_none(raw.map(String::as_str)) {
-        None => Ok(fallback),
-        Some(text) => text
-            .parse()
-            .map_err(|_| EngineError::Invalid(format!("expected a whole number, got \"{text}\""))),
-    }
 }
 
 fn trim_to_none(value: Option<&str>) -> Option<&str> {
