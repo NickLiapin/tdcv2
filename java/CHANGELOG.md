@@ -26,6 +26,10 @@ the next build, and nothing else is edited.
   streaming engines, so memory stays flat however long the run is. The engine is chosen,
   fallbacks included, before the first character is written. If a row fails partway, the
   rows before it have already been written and flushed, and never a part of the failing row.
+- `TDC.Options.onNote(Consumer<String>)` receives a sentence for the person running the
+  config. Today it says when engine 3 hands a `<uniq>` group too tight for its bounded
+  repair to the in-memory engine, whose memory grows with the row count. The library never
+  prints it; the command line prints it on stderr as `tdcv2: note: …`, once per run.
 
 ### Fixed
 

@@ -503,7 +503,8 @@ export async function main(argv: readonly string[]): Promise<number> {
         done: number;
         total: number;
       }) => void;
-    } = { configFile: inputFile };
+      onNote?: (message: string) => void;
+    } = { configFile: inputFile, onNote: noteOnStderr };
     let finishProgress: (() => void) | undefined;
     if (args.progress) {
       if (!args.output) {
@@ -855,6 +856,7 @@ async function renderParallel(
     jobs,
     align: tdc.httpBatchAlignment(),
     ...(onProgress !== undefined ? { onProgress } : {}),
+    onNote: noteOnStderr,
   };
   if (args.output) {
     // Beside the destination and renamed over it only when every worker has
@@ -863,6 +865,11 @@ async function renderParallel(
   } else {
     await runParallel({ ...params, destFd: 1 });
   }
+}
+
+/** A sentence from the engine for the person running the config, beside the data, not in it. */
+function noteOnStderr(message: string): void {
+  process.stderr.write(`tdcv2: note: ${message}\n`);
 }
 
 /** `tdcv2 big.tdc | head`: the reader closed the pipe after the lines they wanted. */

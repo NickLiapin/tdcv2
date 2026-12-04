@@ -25,6 +25,16 @@ page — is tracked in that implementation's own changelog:
   unchanged. A column that draws over its parent's rows, such as a text column with
   `percent=`, still needs a listed `<sequence>` as its parent, as before.
 
+### Added
+
+- **A run says when a `<uniq>` group is too tight for engine 3.** `check` names engine 3 for a
+  config with a `<uniq>` group. Whether the group fits engine 3's bounded repair is known only
+  once the run tries it, and when it does not, an automatic run hands the group to the
+  in-memory engine, whose memory grows with the row count: about 2 GB at two million rows of a
+  small three-column group. That used to happen without a word. Now the run prints one `note:`
+  line on stderr saying so. The data is unchanged, and a config that names engine 3 still
+  refuses instead.
+
 ## [0.5.1] — 2026-12-03
 
 ### Changed

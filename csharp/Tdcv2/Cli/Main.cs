@@ -208,6 +208,8 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
             {
                 ConfigFile = options.Input,
                 OnProgress = status is null ? null : status.Report,
+                // Beside the data, never in it: stdout may be the output itself.
+                OnNote = message => Note(stderr, "note: " + message),
                 Count = options.Count,
                 SeedValue = options.Seed,
                 Locale = options.Locale,

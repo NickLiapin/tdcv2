@@ -105,6 +105,12 @@ export interface TdcOptions {
     readonly done: number;
     readonly total: number;
   }) => void;
+  /**
+   * Called with a sentence for the person running the config: today, that engine 3
+   * handed a uniq group too tight for its repair to the in-memory engine. The CLI
+   * prints it on stderr.
+   */
+  readonly onNote?: (message: string) => void;
   /** Path to a DSL file on disk (preferred for larger configs). */
   readonly configFile?: string;
   /** Inline DSL source string (preferred for small / dynamic configs). */
@@ -687,6 +693,7 @@ export class TDC {
         done: number;
         total: number;
       }) => void;
+      onNote?: (message: string) => void;
     } = {
       baseDir: this.baseDir,
       source: this.source,
@@ -702,6 +709,7 @@ export class TDC {
     if (this.options.engine !== undefined) r.engine = this.options.engine;
     if (this.options.dataPaths !== undefined) r.dataPaths = this.options.dataPaths;
     if (this.options.onProgress !== undefined) r.onProgress = this.options.onProgress;
+    if (this.options.onNote !== undefined) r.onNote = this.options.onNote;
     return r;
   }
 }

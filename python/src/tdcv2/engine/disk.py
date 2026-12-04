@@ -39,16 +39,53 @@ def rows(
     on_progress=None,
     uniq_plan=None,
     named: bool = False,
+    on_note=None,
 ):
     """The run as addressable records, exact and bounded — or in memory when it cannot be both.
 
     ``named`` says the caller asked for this engine by name rather than describing a constraint.
+    ``on_note(sentence)`` hears it when a ``<uniq>`` too tight for the bounded repair sends the run
+    to the in-memory engine; see ``fall_back``.
     """
     try:
         return stream.rows(config, packs, now_millis, base_dir, True, on_progress, uniq_plan)
     except (stream.UnsupportedError, RepairNeededError) as e:
-        _refuse_if_it_must(e, config.count, named and isinstance(e, RepairNeededError))
-        return memory.build(config, packs, now_millis, base_dir, on_progress)
+        return fall_back(e, config, packs, now_millis, base_dir, on_progress, named, on_note)
+
+
+def fall_back(
+    error: Exception,
+    config: Config,
+    packs: DataPacks,
+    now_millis: int,
+    base_dir: Path | None,
+    on_progress,
+    named: bool,
+    on_note,
+):
+    """The in-memory engine's run, for a config the exact streaming build gave up on — or a refusal.
+
+    Its own function because two passes can be the one that finds out: the ordinary build above,
+    and the planning pass of a run split across processes, which must then take the fallback ONCE
+    itself rather than hand the ranges to workers that would each take it.
+    """
+    _refuse_if_it_must(error, config.count, named and isinstance(error, RepairNeededError))
+    # Said, not done in silence: `check` named engine 3 for this config, and the in-memory engine's
+    # memory grows with the row count — about 2 GB at two million rows of a small three-column
+    # group. Whether the repair can place every row is known only now, so this is the first moment
+    # it can be said. Only the repair cap: that is engine 3 running the config and giving up on a
+    # memory budget, where a shape the lazy path cannot express never started on engine 3 at all.
+    if isinstance(error, RepairNeededError) and on_note is not None:
+        on_note(
+            f"{_first_half(error)}, so engine 1 (in memory) runs it and its memory grows with "
+            "the row count"
+        )
+    return memory.build(config, packs, now_millis, base_dir, on_progress)
+
+
+def _first_half(error: Exception) -> str:
+    """The refusal up to its em dash: what went wrong, without the advice that follows it."""
+    return str(error).split(" — ")[0]
 
 
 def _refuse_if_it_must(error: Exception, count: int, named: bool) -> None:
@@ -61,7 +98,7 @@ def _refuse_if_it_must(error: Exception, count: int, named: bool) -> None:
     named this engine to get.
     """
     # The refusals share a first half — up to the em dash — and differ in the advice after it.
-    said = str(error).split(" — ")[0]
+    said = _first_half(error)
     if count > IN_MEMORY_FALLBACK_MAX_ROWS:
         raise RuntimeError(
             f"{said} — and at {count} rows the in-memory engine cannot take over. Widen the "

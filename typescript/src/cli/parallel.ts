@@ -94,6 +94,8 @@ export interface ParallelParams {
    * until the moment it ended — and above a hundred thousand rows the CLI
    * chooses parallel by itself, which made silence the ordinary case.
    */
+  /** A sentence for the person running the config; see `SequenceBuildOptions.onNote`. */
+  readonly onNote?: ((message: string) => void) | undefined;
   readonly onProgress?:
     | ((progress: {
         phase: 'uniq-scan' | 'uniq-sort' | 'uniq-repair' | 'render';
@@ -196,6 +198,9 @@ function renderWholeRunHere(params: ParallelParams): void {
     dataPaths: params.dataPaths,
     baseDir: params.baseDir,
     source: params.source,
+    // The planning render above learned the run is too tight and kept quiet; this
+    // render takes the fallback, so this is where the run says so — once.
+    ...(params.onNote !== undefined ? { onNote: params.onNote } : {}),
     onProgress: (progress) => {
       if (progress.phase !== 'render') return;
       done = progress.done;

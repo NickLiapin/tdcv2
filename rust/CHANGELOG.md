@@ -11,6 +11,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `Options::on_note` takes a `tdc::NoteHook`, which is told what the person running a config
+  should know beside the data. Today that is one sentence: an automatic run whose `<uniq>` is
+  too tight for engine 3's bounded repair is going to engine 1, whose memory grows with the row
+  count. The library never prints it; `tdcv2` writes it to stderr as `tdcv2: note: …`.
+
 ### Fixed
 
 - `tdcv2 config.tdc` without `-o` used to build the whole output before printing it, so a
@@ -19,6 +26,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   that fails partway has already printed every complete row before the failing one.
 - Engine 3 streams too. Before, a run routed to it held the whole output even with `-o`:
   97 MB at 300 000 rows, against 4 MB on engine 2.
+- `--engine 3` writing Parquet refused a `<uniq>` group too tight for it with the advice
+  meant for the streaming engine, to run without `mode="stream"`, a setting the config never
+  had. It now says what a text run says: engine 3 was asked for by name, so it refuses.
 
 ## [0.5.1] — 2026-12-03
 

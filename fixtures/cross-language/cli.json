@@ -76,7 +76,8 @@
     "offsetPastYear9999OnRow3": "<tdc><env count=\"5\" seed=\"dates\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"9999-12-27\" step=\"1d\" order=\"sequential\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Due\"><gen type=\"date\" of=\"D\" plus=\"3d\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{D}};${{Due}}</data></line></block></tdc>",
     "framedOffsetPastYear9999OnRow3": "<tdc><env count=\"5\" seed=\"dates\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"9999-12-27\" step=\"1d\" order=\"sequential\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Due\"><gen type=\"date\" of=\"D\" plus=\"3d\" format=\"YYYY-MM-DD\"/></sequence><before><line><data>[</data></line></before><after><line><data>]</data></line></after><before_block><line><data>  {</data></line></before_block><after_block><line><data>  }</data></line></after_block><delimiter_block><line><data>  ,</data></line></delimiter_block></env><block><line><data>    \"due\": \"${{Due}}\"</data></line></block></tdc>",
     "rowLocalUnderSwitch": "<tdc><env count=\"6\" seed=\"m\" local=\"en\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Dx\"><gen type=\"text\" value=\"a,b,c\" percent=\"50,25,25\"/></sequence><switch name=\"HasB\" on=\"Dx\"><map>a:N, b:Y, c:Y</map></switch><sequence name=\"Adm\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"BAdm\" parent=\"HasB.Y\"><gen type=\"date\" of=\"Adm\" plus=\"1..9d\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Twice\" parent=\"HasB.Y\"><gen type=\"formula\" expr=\"Id * 2\"/></sequence></env><block><line><data>${{Id}}|${{Dx}}|${{HasB}}|${{Adm}}|${{BAdm}}|${{Twice}}</data></line></block></tdc>",
-    "listedUnderSwitch": "<tdc><env count=\"6\" seed=\"m\" local=\"en\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Dx\"><gen type=\"text\" value=\"a,b,c\" percent=\"50,25,25\"/></sequence><switch name=\"HasB\" on=\"Dx\"><map>a:N, b:Y, c:Y</map></switch><sequence name=\"Adm\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Ward\" parent=\"HasB.Y\"><gen type=\"text\" value=\"x,y\" percent=\"50,50\"/></sequence></env><block><line><data>${{Id}}|${{HasB}}|${{Ward}}</data></line></block></tdc>"
+    "listedUnderSwitch": "<tdc><env count=\"6\" seed=\"m\" local=\"en\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Dx\"><gen type=\"text\" value=\"a,b,c\" percent=\"50,25,25\"/></sequence><switch name=\"HasB\" on=\"Dx\"><map>a:N, b:Y, c:Y</map></switch><sequence name=\"Adm\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Ward\" parent=\"HasB.Y\"><gen type=\"text\" value=\"x,y\" percent=\"50,50\"/></sequence></env><block><line><data>${{Id}}|${{HasB}}|${{Ward}}</data></line></block></tdc>",
+    "tightUniqGroup": "<tdc><env count=\"25\" seed=\"blocks\" local=\"en\"><uniq><sequence name=\"G\"><gen type=\"text\" value=\"M,F\" percent=\"50,50\"/></sequence><switch name=\"F\" on=\"G\"><case is=\"M\"><gen type=\"text\" value=\"m1,m2,m3\"/></case><case is=\"F\"><gen type=\"text\" value=\"f1,f2,f3\"/></case></switch><sequence name=\"L\"><gen type=\"text\" value=\"a,b,c,d,e\"/></sequence></uniq></env><block><line><data>${{G}}|${{F}}|${{L}}</data></line></block></tdc>"
   },
   "cases": [
     {
@@ -396,6 +397,29 @@
       "stderrContains": [
         "tdcv2: runs on engine 1 (in memory), not engine 3: \"R\" adds up the rows before it\n"
       ]
+    },
+    {
+      "name": "a uniq group too tight for engine 3 says on stderr that engine 1 runs it",
+      "note": "check names engine 3, because whether the bounded repair can place every row is known only once the run has tried. When it cannot, an automatic run hands the config to the in-memory engine, whose memory grows with the row count: about 2 GB at two million rows of this shape. That used to happen without a word, so a run that check had called \"on disk\" could fill the machine. A config that names engine 3 refuses instead, as before.",
+      "files": {
+        "tight.tdc": "@tightUniqGroup"
+      },
+      "argv": ["{dir}/tight.tdc"],
+      "exit": 0,
+      "stdout": "F|f1|b\nM|m3|a\nF|f1|d\nM|m1|a\nM|m2|a\nF|f1|c\nF|f1|a\nM|m3|b\nM|m1|b\nM|m3|c\nM|m1|c\nM|m2|c\nF|f2|e\nF|f2|b\nF|f2|d\nF|f2|c\nF|f3|a\nF|f3|e\nM|m3|d\nM|m2|d\nM|m3|e\nM|m1|e\nM|m2|e\nF|f3|b\nF|f3|d\n",
+      "stderr": "tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count\n"
+    },
+    {
+      "name": "a named engine 3 refuses a uniq group too tight for it in the same words when writing Parquet",
+      "note": "Parquet has its own write path, and one implementation answered this refusal there with the advice meant for the streaming engine, to run without mode=\"stream\", which this config never set. The words are the ones a text run prints, and no file is left behind.",
+      "files": {
+        "tight.tdc": "@tightUniqGroup"
+      },
+      "argv": ["{dir}/tight.tdc", "--engine", "3", "-o", "{dir}/t.parquet"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed) — and engine 3 was asked for by name, so it refuses rather than quietly running another engine. Remove the engine choice to let a uniq this tight go to the in-memory engine, which is what has been happening here all along.\n",
+      "absent": ["t.parquet"]
     },
     {
       "name": "a run asked to use engine 3 says when engine 1 runs it instead",

@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -12,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * What the exact engine exists for: declared shares and uniqueness, at the same time, at size.
@@ -117,5 +120,87 @@ class ExactDiskTest {
     assertTrue(
         e.getMessage().contains("infeasible") || e.getMessage().contains("distinct"),
         "unhelpful message: " + e.getMessage());
+  }
+
+  /** A group the bounded repair cannot finish: eight of its 25 rows find no place. */
+  private static final String TIGHT =
+      """
+      <tdc><env count="25" seed="blocks" local="en"><uniq>\
+      <sequence name="G"><gen type="text" value="M,F" percent="50,50"/></sequence>\
+      <switch name="F" on="G"><case is="M"><gen type="text" value="m1,m2,m3"/></case>\
+      <case is="F"><gen type="text" value="f1,f2,f3"/></case></switch>\
+      <sequence name="L"><gen type="text" value="a,b,c,d,e"/></sequence></uniq></env>\
+      <block><line><data>${{G}}|${{F}}|${{L}}</data></line></block></tdc>""";
+
+  private static final String TIGHT_NOTE =
+      "uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s)"
+          + " couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the"
+          + " row count";
+
+  @Test
+  @DisplayName("handing a tight uniq to the in-memory engine is said once, on every path")
+  void tightUniqFallbackIsSaidOnce(@TempDir Path dir) throws Exception {
+    // `check` calls this config engine 3, and the run then holds the whole table. Every door into
+    // a run has to say so, and say it once: the parallel write plans first and then renders, and
+    // a note from both passes would read as two fallbacks.
+    List<String> notes = new ArrayList<>();
+    TDC.options().configString(TIGHT).onNote(notes::add).build().toString();
+    assertEquals(List.of(TIGHT_NOTE), notes, "toString");
+
+    notes.clear();
+    TDC.options().configString(TIGHT).onNote(notes::add).build().toList();
+    assertEquals(List.of(TIGHT_NOTE), notes, "toList");
+
+    notes.clear();
+    TDC.options()
+        .configString(TIGHT)
+        .onNote(notes::add)
+        .build()
+        .writeTo(new java.io.StringWriter());
+    assertEquals(List.of(TIGHT_NOTE), notes, "writeTo");
+
+    notes.clear();
+    Path csv = dir.resolve("out.csv");
+    TDC.options().configString(TIGHT).onNote(notes::add).build().writeFile(csv, 4);
+    assertEquals(List.of(TIGHT_NOTE), notes, "writeFile across four workers");
+    assertEquals(
+        TDC.options().configString(TIGHT).build().toString(),
+        Files.readString(csv),
+        "the note must not touch the data");
+
+    // Parquet writes named columns only, so the same group with names on its data.
+    notes.clear();
+    String named =
+        TIGHT.replace(
+            "<data>${{G}}|${{F}}|${{L}}</data>",
+            "<data name=\"g\">${{G}}</data><data name=\"f\">${{F}}</data>"
+                + "<data name=\"l\">${{L}}</data>");
+    TDC.options()
+        .configString(named)
+        .onNote(notes::add)
+        .build()
+        .writeFile(dir.resolve("out.parquet"));
+    assertEquals(List.of(TIGHT_NOTE), notes, "Parquet");
+  }
+
+  @Test
+  @DisplayName("no note where engine 3 refuses, or where it never gave up on its memory budget")
+  void noNoteWithoutTheRepairFallback() {
+    // Named: the refusal is the answer, and it already says everything the note would.
+    List<String> notes = new ArrayList<>();
+    TDC named = TDC.options().configString(TIGHT).engine(3).onNote(notes::add).build();
+    RuntimeException refused = assertThrows(RuntimeException.class, named::toString);
+    assertTrue(refused.getMessage().contains("asked for by name"), refused.getMessage());
+    assertEquals(List.of(), notes, "named engine 3");
+
+    // A shape the lazy path cannot express goes to engine 1 too, but that is covering what
+    // engine 3 is for, not a run that tried and ran out of room — nothing to tell.
+    String weighted =
+        """
+        <tdc><env count="20" seed="fallback" local="en" engine="3">
+        <sequence name="V"><gen type="advanced_regex" value="(?%{70:A;30:B})-[0-9]{2}"/></sequence>
+        </env><block><line><data>${{V}}</data></line></block></tdc>""";
+    TDC.options().configString(weighted).onNote(notes::add).build().toString();
+    assertEquals(List.of(), notes, "unsupported shape");
   }
 }

@@ -74,6 +74,7 @@ public final class TDC {
   private final long nowMillis;
   private final Path baseDir;
   private final io.github.nickliapin.tdc.engine.Progress onProgress;
+  private final java.util.function.Consumer<String> onNote;
   private final List<Diagnostic> diagnostics;
 
   /** A materialized cell, roughly: a short string plus its object header and the slot holding it. */
@@ -183,6 +184,7 @@ public final class TDC {
     private Path baseDir;
     private Integer engine;
     private io.github.nickliapin.tdc.engine.Progress onProgress;
+    private java.util.function.Consumer<String> onNote;
 
     public Options configFile(Path value) {
       this.configFile = value;
@@ -283,6 +285,21 @@ public final class TDC {
      */
     public Options onProgress(io.github.nickliapin.tdc.engine.Progress value) {
       this.onProgress = value;
+      return this;
+    }
+
+    /**
+     * Called with a sentence for the person running the config — no data, no diagnostic.
+     *
+     * <p>Today it says when engine 3 hands a {@code <uniq>} group too tight for its bounded repair
+     * to the in-memory engine: a run {@code check} called "on disk" whose memory then grows with
+     * the row count. Whether the repair can place every row is known only once the run has tried,
+     * so this is the first moment it can be said. The library never prints it; the command line
+     * puts it on stderr as a {@code note:}. Called at most once per run, from the thread that
+     * builds it.
+     */
+    public Options onNote(java.util.function.Consumer<String> value) {
+      this.onNote = value;
       return this;
     }
 
@@ -406,6 +423,7 @@ public final class TDC {
             ? options.baseDir
             : options.configFile != null ? options.configFile.toAbsolutePath().getParent() : null;
     this.onProgress = options.onProgress;
+    this.onNote = options.onNote;
   }
 
   /** The whole output as one string. For a run too large to hold, see {@link #writeTo}. */
@@ -475,6 +493,8 @@ public final class TDC {
           // to the single-threaded write below — the same door writeFile(target, 1) uses —
           // instead of letting every worker take the fallback separately. A NAMED engine 3
           // never lands here: the coordinator words its refusal and throws it as its answer.
+          // The planning pass learned the run is too tight and kept quiet; run() below takes the
+          // fallback, so that is where onNote hears of it — once.
         }
       }
     }
@@ -845,7 +865,8 @@ public final class TDC {
       // Engine 3 falls back on its own, so a config it cannot do exactly still renders — unless
       // the engine was NAMED, in which case the refusal is the answer, exactly as it is for the
       // streaming engine below.
-      return DiskEngine.rows(config, packs, nowMillis, baseDir, onProgress, forcedEngine());
+      return DiskEngine.rows(
+          config, packs, nowMillis, baseDir, onProgress, forcedEngine(), onNote);
     }
     try {
       return StreamEngine.rows(config, packs, nowMillis, baseDir, onProgress);

@@ -105,6 +105,16 @@ export function buildExactDiskRegistry(
             `been happening here all along.`,
         );
       }
+      // Said, not done in silence: `check` named engine 3 for this config, and the
+      // in-memory engine's memory grows with the row count — about 2 GB at two
+      // million rows of a small three-column group. Whether the repair can place
+      // every row is known only now, so this is the first moment it can be said.
+      if (err instanceof ExactUniqRepairNeeded) {
+        options.onNote?.(
+          `${withoutTail(err.message)}, so engine 1 (in memory) runs it and its memory ` +
+            'grows with the row count',
+        );
+      }
       return buildSequences(specs, count, prng, locale, now, {
         ...options,
         envUniqGroups,

@@ -16,8 +16,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `TDC.write_to(stream)` writes the run to an open text stream (`sys.stdout`, an
   `io.StringIO`) as it is produced, in batches, so memory stays flat however long
   the run is.
+- `TDC(..., on_note=callable)` receives a sentence meant for the person running the
+  config. Today there is one: a `<uniq>` group too tight for engine 3's bounded
+  repair, on a run that named no engine, goes to engine 1, whose memory grows with
+  the row count. Called at most once per run; the library never prints it, and
+  `tdcv2` writes it to stderr as `tdcv2: note: …`.
 
 ### Fixed
+
+- A `<uniq>` group too tight for engine 3's repair, written with `-o` past the
+  size where the run splits across processes (100,000 rows), failed with advice
+  meant for engine 2 (`run without mode="stream"`). It now runs on engine 1 in one
+  process, as the same config does below that size, and says so once. Under
+  `--engine 3` it refuses in the same words as a run that does not split.
 
 - `tdcv2 config.tdc` without `-o` used to build the whole output as one string
   before printing any of it, so a large run piped on (`| gzip`) needed memory in

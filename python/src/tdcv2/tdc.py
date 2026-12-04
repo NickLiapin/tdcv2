@@ -179,6 +179,7 @@ class TDC:
         "_config_file",
         "_diagnostics",
         "_now_millis",
+        "_on_note",
         "_on_progress",
         "_options",
         "_packs",
@@ -203,6 +204,7 @@ class TDC:
         engine: int | None = None,
         on_progress=None,
         uniq_plan=None,
+        on_note=None,
     ) -> None:
         """Exactly one of ``config_file`` and ``config_string``; the rest override ``<env>``.
 
@@ -229,6 +231,13 @@ class TDC:
         drawn from them never jumps backwards and never stops short of full. ``uniq-repair`` is
         several steps of different kinds reported on one growing scale, so its total is what has
         been taken on so far rather than something known in advance.
+
+        ``on_note(sentence)`` is called with something the person running the config should know
+        that is neither data nor an error. Today there is one: a ``<uniq>`` group too tight for
+        engine 3's bounded repair, on a run that did not name an engine, goes to the in-memory
+        engine — whose memory grows with the row count, on a config ``check`` said runs on disk.
+        Called at most once per run, when the run is built. The library never prints it; the
+        command line writes it to standard error.
         """
         if (config_file is None) == (config_string is None):
             raise ValueError("TDC needs exactly one of config_file and config_string")
@@ -315,6 +324,7 @@ class TDC:
         self._now_millis = now if now is not None else int(time.time() * 1000)
         self._base_dir = config_dir
         self._on_progress = on_progress
+        self._on_note = on_note
         self._uniq_plan = uniq_plan
         self._rendered = None
         self._source = source
@@ -352,7 +362,8 @@ class TDC:
         own index, so the shards need no coordination and none of them can influence another.
         Anything that cannot be split safely quietly runs on one process instead: the in-memory and
         exact engines, a config given as a string rather than a file, Parquet output, and runs too
-        short for the process startup to earn its cost.
+        short for the process startup to earn its cost. So does a ``<uniq>`` too tight for engine
+        3's repair, which the in-memory engine has to build, once.
         """
         path = Path(target)
         # A .parquet name asks for the typed binary form. The extension is the whole switch —
@@ -370,16 +381,28 @@ class TDC:
             plan: dict = {}
             if self._config.env_uniq_groups:
                 from .engine import stream as stream_engine
+                from .engine.exact_uniq import RepairNeededError
 
-                stream_engine.plan_uniq(
-                    self._config,
-                    self._packs,
-                    self._now_millis,
-                    self._base_dir,
-                    self.engine() == 3,
-                    self._on_progress,
-                    lambda label, moved: plan.__setitem__(label, moved),
-                )
+                exact = self.engine() == 3
+                try:
+                    stream_engine.plan_uniq(
+                        self._config,
+                        self._packs,
+                        self._now_millis,
+                        self._base_dir,
+                        exact,
+                        self._on_progress,
+                        lambda label, moved: plan.__setitem__(label, moved),
+                    )
+                except RepairNeededError as e:
+                    # Engine 3 falls back here exactly as it does on one process. This used to
+                    # escape as the run's error instead, worded for engine 2 ("run without
+                    # mode=stream") on a run that never asked for it — only past the row count
+                    # where a run splits itself, so a bigger file failed where a smaller one ran.
+                    if not exact:
+                        raise  # engine 2 has no fallback: its refusal is the answer
+                    self._write_tight_uniq_here(path, e)
+                    return
             parallel.write_file(
                 self._config_file,
                 path,
@@ -397,6 +420,30 @@ class TDC:
         # that stops partway leaves the previous file exactly as it was.
         with open_atomically(path, "w", encoding="utf-8") as out:
             self._run().write_to(out.write)
+
+    def _write_tight_uniq_here(self, path: Path, error: Exception) -> None:
+        """A run the planning pass found too tight for engine 3's repair, written by this process.
+
+        The in-memory engine has to build the table, and it must build it ONCE. Handing the ranges
+        to workers would have each of them find the same tightness and build the whole table
+        again. The planning pass's refusal is reused rather than repeated: the analysis that found
+        it is the expensive half of a uniq run, so running the ordinary build from the top would
+        do it twice. The refusals and the note are the ordinary build's, from the one function
+        both go through.
+        """
+        if self._rendered is None:
+            self._rendered = engine.disk.fall_back(
+                error,
+                self._config,
+                self._packs,
+                self._now_millis,
+                self._base_dir,
+                self._on_progress,
+                engine.engine_was_named(self._config),
+                self._on_note,
+            )
+        with open_atomically(path, "w", encoding="utf-8") as out:
+            self._rendered.write_to(out.write)
 
     def write_to(self, out: TextIO) -> None:
         """The output written to an open text stream — ``sys.stdout``, an ``io.StringIO``.
@@ -742,6 +789,7 @@ class TDC:
             self._base_dir,
             self._on_progress,
             self._uniq_plan,
+            self._on_note,
         )
 
 

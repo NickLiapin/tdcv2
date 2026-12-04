@@ -168,6 +168,15 @@ export interface SequenceBuildOptions {
     | undefined;
 
   /**
+   * Called with a sentence the person running the config should see, and nothing
+   * else: no data, no diagnostic. The CLI prints it on stderr as a `note:`. Today
+   * it says when engine 3 hands a uniq group too tight for its repair to the
+   * in-memory engine — a run `check` had called "on disk" whose memory then grows
+   * with the row count.
+   */
+  readonly onNote?: ((message: string) => void) | undefined;
+
+  /**
    * Rows are computed strictly in order, so `prev()` has a previous row to read.
    *
    * Set from `<env mode="sequential">`. Not to be confused with

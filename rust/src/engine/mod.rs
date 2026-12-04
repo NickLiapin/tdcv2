@@ -236,6 +236,15 @@ pub fn render_in(config: &Config, now_millis: i64, base_dir: Option<&str>) -> En
 /// what the phases mean.
 pub type Watch<'a> = Option<&'a dyn Fn(&str, usize, usize)>;
 
+/// A run's channel for a sentence meant for the person running it, beside the
+/// data rather than in it.
+///
+/// The engines never print: a library has no business writing to a stream it
+/// does not own. They hand the sentence here, and whoever holds the stream —
+/// the command line, with its `tdcv2: note: ` prefix — decides what reaches it.
+/// See [`crate::tdc::NoteHook`] for when it is called.
+pub type Notes<'a> = Option<&'a dyn Fn(&str)>;
+
 pub fn run_in(
     config: &Config,
     packs: &DataPacks,
@@ -252,6 +261,19 @@ pub fn run_in_watched(
     now_millis: i64,
     base_dir: Option<&str>,
     on_progress: Watch<'_>,
+) -> EngineResult<Box<dyn RowSource>> {
+    run_in_noted(config, packs, now_millis, base_dir, on_progress, None)
+}
+
+/// The same, with somewhere to say what the person running it should know —
+/// see [`Notes`].
+pub fn run_in_noted(
+    config: &Config,
+    packs: &DataPacks,
+    now_millis: i64,
+    base_dir: Option<&str>,
+    on_progress: Watch<'_>,
+    on_note: Notes<'_>,
 ) -> EngineResult<Box<dyn RowSource>> {
     // Can the uniq groups cover `count` at all? Asked before an engine is chosen,
     // because the answer does not depend on which one runs. It used to be asked
@@ -278,13 +300,14 @@ pub fn run_in_watched(
             )?)),
             Err(e) => Err(e),
         },
-        3 => disk::rows_in_named(
+        3 => disk::rows_in_noted(
             config,
             packs,
             now_millis,
             base_dir,
             on_progress,
             engine_was_named(config),
+            on_note,
         ),
         other => invalid(&format!("engine {other} does not exist")),
     }

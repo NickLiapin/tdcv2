@@ -142,6 +142,8 @@ export interface RenderOptions {
   readonly onUniqPlan?: ((group: string, arrangement: UniqArrangement) => void) | undefined;
   /** Called as the run advances — see `RenderProgress`. */
   readonly onProgress?: ((progress: RenderProgress) => void) | undefined;
+  /** A sentence for the person running the config — see `SequenceBuildOptions.onNote`. */
+  readonly onNote?: ((message: string) => void) | undefined;
   /** Build the uniq members without making them unique — for the threads that compute the scan. */
   readonly skipEnvUniq?: true;
   /**
@@ -589,6 +591,7 @@ export function prepareRender(
       ? { uniqFingerprintFiles: options.uniqFingerprintFiles }
       : {}),
     ...(options.onProgress !== undefined ? { onProgress: options.onProgress } : {}),
+    ...(options.onNote !== undefined ? { onNote: options.onNote } : {}),
     seed: env.seed,
     // Every `type="http"` column of this run, fetched batch by batch where it is
     // read. Opening the session costs nothing; the helper thread starts with the

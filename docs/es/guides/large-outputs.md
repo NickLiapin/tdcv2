@@ -196,6 +196,21 @@ tdcv2: note: engine 3 cannot build this config, so engine 1 (in memory) runs it:
 
 [`tdcv2 check`](../reference/cli.md#tdcv2-check) muestra la misma elección antes de ejecutar nada.
 
+Una elección solo se puede hacer una vez empezada la corrida: si un grupo `<uniq>` cabe en la
+reparación acotada del motor 3. `check` nombra el motor 3 para él, porque depende de cuántas
+filas pueden llenar los valores del grupo, y eso solo lo averigua la corrida. Cuando el grupo
+es demasiado estrecho para las filas pedidas, una corrida automática lo pasa al motor en
+memoria, cuya memoria crece entonces con el número de filas, y lo dice en stderr:
+
+`./run tight.tdc`
+
+```
+tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count
+```
+
+Los datos son los mismos en ambos casos. Para mantener una corrida así en disco, dé a las
+columnas del grupo más valores que combinar.
+
 ### Lo que sí hace streaming aunque no lo parezca
 
 Dos construcciones leen las columnas de al lado y aun así hacen streaming, porque cada

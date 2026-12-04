@@ -183,6 +183,21 @@ tdcv2: note: engine 3 cannot build this config, so engine 1 (in memory) runs it:
 
 [`tdcv2 check`](../reference/cli.md#tdcv2-check) prints the same choice before anything runs.
 
+One choice can only be made once the run has started: whether a `<uniq>` group fits engine
+3's bounded repair. `check` names engine 3 for it, because that depends on how many rows the
+group's values can fill, which only the run finds out. When the group is too tight for the
+rows asked, an automatic run hands it to the in-memory engine, whose memory then grows with
+the row count, and says so on stderr:
+
+`./run tight.tdc`
+
+```
+tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count
+```
+
+The data is the same either way. To keep such a run on disk, give the group's columns more
+values to combine.
+
 ### What streams that you might expect not to
 
 Two constructs read the columns beside them and still stream, because each needs only

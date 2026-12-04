@@ -21,9 +21,13 @@ namespace Tdcv2.Engine;
 public static class Engines
 {
     /// <summary>The run, as something a caller can read rows and text out of.</summary>
+    /// <param name="onNote">
+    /// A sentence for the person running the config, beside the data and never in it — see
+    /// <see cref="DiskEngine.Rows"/> for when one is said.
+    /// </param>
     public static IRowSource Run(
         Config config, DataPacks? packs, long? nowMillis = null, string? baseDir = null,
-        Progress? onProgress = null)
+        Progress? onProgress = null, Action<string>? onNote = null)
     {
         DataPacks resolved = packs ?? DataPacks.Discover();
         long now = nowMillis ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -47,7 +51,7 @@ public static class Engines
             // unless the engine was NAMED, in which case the refusal is the answer, exactly as it
             // is for the streaming engine below.
             return DiskEngine.Rows(
-                config, resolved, now, baseDir, onProgress, EngineRouter.Forced(config));
+                config, resolved, now, baseDir, onProgress, EngineRouter.Forced(config), onNote);
         }
 
         try

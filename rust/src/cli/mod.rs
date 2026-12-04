@@ -302,6 +302,11 @@ fn generate(
         None
     };
 
+    // Gathered rather than written from the hook: the hook is kept by the plan
+    // and so must own what it holds, while `stderr` is only lent to this call.
+    // Written out the moment the build that said them returns — before the run's
+    // first byte, and before any error that followed them.
+    let notes: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
     let built = Options {
         config_file: Some(input.to_string()),
         count: options.count,
@@ -317,6 +322,10 @@ fn generate(
                 },
             ))
         }),
+        on_note: Some(crate::tdc::NoteHook(std::rc::Rc::new({
+            let notes = notes.clone();
+            move |message: &str| notes.borrow_mut().push(message.to_string())
+        }))),
         ..Options::default()
     };
 
@@ -431,7 +440,11 @@ fn generate(
         }
     }
 
-    let data = match plan.build() {
+    let built = plan.build();
+    for message in notes.borrow_mut().drain(..) {
+        note(stderr, &format!("note: {message}"))?;
+    }
+    let data = match built {
         Ok(data) => data,
         Err(e) => {
             report_run_error(stderr, &e, input)?;

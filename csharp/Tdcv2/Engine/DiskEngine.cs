@@ -35,9 +35,13 @@ public static class DiskEngine
     /// <param name="named">
     /// Whether the caller asked for this engine BY NAME rather than describing a constraint.
     /// </param>
+    /// <param name="onNote">
+    /// Told, once, when a uniq group too tight for the bounded repair sends the run to the
+    /// in-memory engine. The engine never prints; the caller decides where a sentence goes.
+    /// </param>
     public static IRowSource Rows(
         Config config, DataPacks packs, long nowMillis, string? baseDir,
-        Progress? onProgress = null, bool named = false)
+        Progress? onProgress = null, bool named = false, Action<string>? onNote = null)
     {
         try
         {
@@ -46,9 +50,24 @@ public static class DiskEngine
         catch (Exception e) when (e is StreamEngine.UnsupportedHere or ExactUniq.RepairNeeded)
         {
             RefuseIfItMust(e, config.Count, named && e is ExactUniq.RepairNeeded);
+            // Said, not done in silence: `check` named engine 3 for this config, and the in-memory
+            // engine's memory grows with the row count — about 2 GB at two million rows of a small
+            // three-column group. Whether the repair can place every row is known only now, so
+            // this is the first moment it can be said. Only the repair cap: a shape the lazy path
+            // cannot express at all is engine 3's ordinary fallback, not a broken expectation.
+            if (e is ExactUniq.RepairNeeded)
+            {
+                onNote?.Invoke(
+                    $"{FirstHalf(e)}, so engine 1 (in memory) runs it and its memory grows with "
+                        + "the row count");
+            }
+
             return MemoryEngine.Run(config, packs, nowMillis, baseDir, onProgress);
         }
     }
+
+    /// <summary>A refusal's statement of the problem, without the advice after the em dash.</summary>
+    private static string FirstHalf(Exception error) => error.Message.Split(" — ", 2)[0];
 
     /// <summary>
     /// Raise instead of falling back, in the two cases where falling back is the wrong answer.
@@ -63,7 +82,7 @@ public static class DiskEngine
     internal static void RefuseIfItMust(Exception error, int count, bool named)
     {
         // The refusals share a first half — up to the em dash — and differ in the advice after it.
-        string said = error.Message.Split(" — ", 2)[0];
+        string said = FirstHalf(error);
         if (count > ExactUniq.InMemoryFallbackMaxRows)
         {
             throw new InvalidOperationException(

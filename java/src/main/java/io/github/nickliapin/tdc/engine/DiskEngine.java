@@ -3,6 +3,7 @@ package io.github.nickliapin.tdc.engine;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
 import java.nio.file.Path;
+import java.util.function.Consumer;
 
 /**
  * Engine 3: everything the in-memory engine does, for runs that do not fit in memory.
@@ -53,10 +54,38 @@ public final class DiskEngine {
       Path baseDir,
       Progress onProgress,
       boolean named) {
+    return rows(config, packs, nowMillis, baseDir, onProgress, named, null);
+  }
+
+  /**
+   * The same, with somewhere to send a sentence for the person running the config.
+   *
+   * <p>{@code onNote} hears when a uniq group too tight for the bounded repair goes to the
+   * in-memory engine. The engine never prints it: a library has no business writing to a stream
+   * its caller did not hand it, so the command line is the one that puts it on stderr.
+   */
+  public static RowSource rows(
+      Config config,
+      DataPacks packs,
+      long nowMillis,
+      Path baseDir,
+      Progress onProgress,
+      boolean named,
+      Consumer<String> onNote) {
     try {
       return StreamEngine.rows(config, packs, nowMillis, baseDir, true, onProgress);
     } catch (StreamEngine.Unsupported | ExactUniq.RepairNeeded e) {
       refuseIfItMust(e, config.count(), named && e instanceof ExactUniq.RepairNeeded);
+      // Said, not done in silence: `check` named engine 3 for this config, and the in-memory
+      // engine's memory grows with the row count — gigabytes at a million rows of a small group.
+      // Whether the repair can place every row is known only now, so this is the first moment it
+      // can be said. Only for the repair cap: a shape the lazy path cannot express at all is not
+      // a run that gave up on its memory budget, and covering it is what engine 3 is for.
+      if (e instanceof ExactUniq.RepairNeeded && onNote != null) {
+        onNote.accept(
+            firstHalf(e)
+                + ", so engine 1 (in memory) runs it and its memory grows with the row count");
+      }
       return MemoryEngine.build(config, packs, nowMillis, baseDir, onProgress);
     }
   }
@@ -71,8 +100,7 @@ public final class DiskEngine {
    * caller named this engine to get.
    */
   static void refuseIfItMust(RuntimeException error, int count, boolean named) {
-    // The refusals share a first half — up to the em dash — and differ in the advice after it.
-    String said = error.getMessage().split(" — ", 2)[0];
+    String said = firstHalf(error);
     if (count > ExactUniq.IN_MEMORY_FALLBACK_MAX_ROWS) {
       throw new IllegalStateException(
           said
@@ -88,5 +116,15 @@ public final class DiskEngine {
               + " another engine. Remove the engine choice to let a uniq this tight go to the"
               + " in-memory engine, which is what has been happening here all along.");
     }
+  }
+
+  /**
+   * What went wrong, without the advice.
+   *
+   * <p>The refusals and the note share a first half — up to the em dash — and differ in what
+   * follows it.
+   */
+  private static String firstHalf(RuntimeException error) {
+    return error.getMessage().split(" — ", 2)[0];
   }
 }

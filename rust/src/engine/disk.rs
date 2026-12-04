@@ -56,7 +56,7 @@ fn refuse_if_it_must(error: &EngineError, count: i32, named: bool) -> Option<Eng
         EngineError::Unsupported(message) | EngineError::Invalid(message) => message.as_str(),
         _ => return None,
     };
-    let said = full.split(" — ").next().unwrap_or(full);
+    let said = without_tail(full);
     if count > exact_uniq::IN_MEMORY_FALLBACK_MAX_ROWS {
         return Some(EngineError::Unsupported(format!(
             "{said} — and at {count} rows the in-memory engine cannot take over. Widen the \
@@ -93,10 +93,52 @@ pub fn rows_in_named(
     on_progress: crate::engine::Watch<'_>,
     named: bool,
 ) -> EngineResult<Box<dyn RowSource>> {
+    rows_in_noted(
+        config,
+        packs,
+        now_millis,
+        base_dir,
+        on_progress,
+        named,
+        None,
+    )
+}
+
+/// The same, with somewhere to say that a uniq too tight for the bounded repair
+/// went to the in-memory engine.
+pub fn rows_in_noted(
+    config: &Config,
+    packs: &DataPacks,
+    now_millis: i64,
+    base_dir: Option<&str>,
+    on_progress: crate::engine::Watch<'_>,
+    named: bool,
+    on_note: crate::engine::Notes<'_>,
+) -> EngineResult<Box<dyn RowSource>> {
     match stream::rows_exact_watched(config, packs, now_millis, base_dir, on_progress) {
         Ok(rows) => Ok(Box::new(rows)),
         Err(e) => {
+            // Read before `fallback_after` takes the error: only the repair cap is
+            // worth a sentence. A shape the lazy path cannot express at all is
+            // engine 3 doing its job by another road, as it always has.
+            let repair_needed = exact_uniq::is_repair_needed(&e);
+            let said = without_tail(e.message()).to_string();
             fallback_after(config, e, named)?;
+            // Said, not done in silence: `check` named engine 3 for this config,
+            // and the in-memory engine's memory grows with the row count — about
+            // 2 GB at two million rows of a small three-column group. Whether the
+            // repair can place every row is known only now, so this is the first
+            // moment it can be said. Here, where the fallback is TAKEN, and not
+            // where a streaming write first discovers it: that write hands the run
+            // to this build, and saying it there as well would say it twice.
+            if repair_needed {
+                if let Some(note) = on_note {
+                    note(&format!(
+                        "{said}, so engine 1 (in memory) runs it and its memory grows with \
+                         the row count"
+                    ));
+                }
+            }
             Ok(Box::new(memory::run_in_watched(
                 config,
                 packs,
@@ -134,6 +176,16 @@ pub fn render_in(
     named: bool,
 ) -> EngineResult<String> {
     Ok(rows_in_named(config, packs, now_millis, base_dir, None, named)?.text())
+}
+
+/// A refusal's first half: what could not be done, without the em-dash tail
+/// that says what to do about it.
+///
+/// The messages here are written in two halves, and a caller with a better
+/// second half — it knows the row count, or that the engine was named — keeps
+/// the first and writes its own.
+fn without_tail(message: &str) -> &str {
+    message.split(" — ").next().unwrap_or(message)
 }
 
 /// Whether this is the streaming engine saying "not here", rather than the

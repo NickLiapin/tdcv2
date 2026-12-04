@@ -75,6 +75,7 @@ public sealed class Tdc
     private readonly long _nowMillis;
     private readonly string? _baseDir;
     private readonly Progress? _onProgress;
+    private readonly Action<string>? _onNote;
     private readonly Lazy<IRowSource> _run;
 
     /// <summary>
@@ -262,6 +263,18 @@ public sealed class Tdc
         public Progress? OnProgress { get; set; }
 
         /// <summary>
+        /// Called with a sentence for the person running the config: no data, no diagnostic.
+        /// </summary>
+        /// <remarks>
+        /// Today it says one thing: that engine 3 handed a <c>&lt;uniq&gt;</c> group too tight for
+        /// its bounded repair to the in-memory engine, whose memory grows with the row count — a
+        /// run <c>check</c> had called "on disk". It is said at most once per run, however the
+        /// output is taken. The library never prints it on its own; the command line puts it on
+        /// stderr as a <c>note:</c>.
+        /// </remarks>
+        public Action<string>? OnNote { get; set; }
+
+        /// <summary>
         /// <c>memory</c> or <c>disk</c> — how much of the run may be held at once.
         /// </summary>
         /// <remarks>
@@ -310,6 +323,7 @@ public sealed class Tdc
                 ? Path.GetDirectoryName(Path.GetFullPath(options.ConfigFile))
                 : null);
         _onProgress = options.OnProgress;
+        _onNote = options.OnNote;
 
         // A pack directory named outright wins; otherwise the project's own tdcv2.config.json is
         // consulted, so a pack downloaded by any implementation is found by this one. Searched from
@@ -367,7 +381,7 @@ public sealed class Tdc
         // Generated once and kept: asking for text and then for rows must not run the generator
         // twice, which would be both slow and — with a generated seed — a different answer.
         _run = new Lazy<IRowSource>(
-            () => Engines.Run(_config, _packs, _nowMillis, _baseDir, _onProgress),
+            () => Engines.Run(_config, _packs, _nowMillis, _baseDir, _onProgress, _onNote),
             LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
@@ -556,7 +570,9 @@ public sealed class Tdc
                 // through to the single-threaded write below — the same door
                 // WriteFile(target, 1) uses — instead of letting every worker take the
                 // fallback separately. A NAMED engine 3 never lands here: the coordinator
-                // words its refusal and throws it as its answer.
+                // words its refusal and throws it as its answer. The planning pass that found
+                // the tightness kept quiet; the run below takes the fallback, so it is the one
+                // that says so — once.
             }
         }
 

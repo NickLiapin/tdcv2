@@ -19,6 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the whole output, and `WriteFile`. The stream gets the same UTF-8 bytes `WriteFile`
   puts in a file. If a row fails partway, the rows before it have already been
   written and flushed, and never a part of the failing row.
+- `Tdc.Options.OnNote` (an `Action<string>`) receives a sentence meant for the person
+  running the config. Today it is said once, when engine 3 hands a `<uniq>` group too
+  tight for its bounded repair to the in-memory engine, whose memory grows with the row
+  count. The library never prints it itself; `tdcv2` puts it on stderr as
+  `tdcv2: note: …`. `Engines.Run` and `DiskEngine.Rows` take the same callback as an
+  optional `onNote` parameter.
 
 ### Fixed
 

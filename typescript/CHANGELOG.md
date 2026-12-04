@@ -11,6 +11,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `onNote` in the `TDC` options: called with a sentence for the person running the config.
+  Today it says when engine 3 hands a `<uniq>` group too tight for its repair to the
+  in-memory engine. The CLI prints it on stderr as `tdcv2: note: …`.
+
 ### Fixed
 
 - A run to stdout that failed partway dropped the last batch of rows it had already made:

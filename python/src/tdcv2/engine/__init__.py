@@ -76,8 +76,13 @@ def build(
     base_dir: Path | None = None,
     on_progress=None,
     uniq_plan=None,
+    on_note=None,
 ):
-    """The run as rows, on whichever engine the router picked."""
+    """The run as rows, on whichever engine the router picked.
+
+    ``on_note(sentence)`` is told when engine 3 hands a ``<uniq>`` too tight for its bounded repair
+    to the in-memory engine — a run ``check`` described as on disk that now holds the whole table.
+    """
     # Can the uniq groups cover `count` at all? Asked before an engine is chosen,
     # because the answer does not depend on which one runs. It used to be asked
     # inside the in-memory builder alone, so a config routed anywhere else got no
@@ -89,7 +94,14 @@ def build(
         return memory.build(config, packs, now_millis, base_dir, on_progress)
     if engine == 3:
         return disk.rows(
-            config, packs, now_millis, base_dir, on_progress, uniq_plan, engine_was_named(config)
+            config,
+            packs,
+            now_millis,
+            base_dir,
+            on_progress,
+            uniq_plan,
+            engine_was_named(config),
+            on_note,
         )
     try:
         return stream.rows(config, packs, now_millis, base_dir, False, on_progress, uniq_plan)

@@ -147,6 +147,28 @@ impl std::fmt::Debug for ProgressHook {
     }
 }
 
+/// Where a run says what the person running it should know, beside the data
+/// rather than in it.
+///
+/// Called at most once per sentence, and only for something the data cannot
+/// show: today, that an automatic run whose `<uniq>` turned out too tight for
+/// engine 3's bounded repair went to the in-memory engine instead, so its
+/// memory grows with the row count although `check` named engine 3. Whether the
+/// repair can place every row is known only once the run has tried, so this is
+/// the first moment it can be said.
+///
+/// The library never prints it itself. The command line writes it to stderr as
+/// `tdcv2: note: …`; a caller without a hook is told nothing, which is what the
+/// library did before.
+#[derive(Clone)]
+pub struct NoteHook(pub std::rc::Rc<dyn Fn(&str)>);
+
+impl std::fmt::Debug for NoteHook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("NoteHook")
+    }
+}
+
 /// Everything a run can be told, for the cases the constructors do not cover.
 #[derive(Clone, Debug, Default)]
 pub struct Options {
@@ -172,6 +194,8 @@ pub struct Options {
     pub engine: Option<u8>,
     /// Called as the run advances — see [`ProgressHook`].
     pub on_progress: Option<ProgressHook>,
+    /// Told what the person running the config should know — see [`NoteHook`].
+    pub on_note: Option<NoteHook>,
     /// The clock, for `value="today"` and for a birth date's age window.
     ///
     /// A parameter so a test can pin it; without that a test asserting on a
@@ -481,6 +505,7 @@ impl Tdc {
         // would otherwise put two different dates in one file from one "today".
         let now_millis = options.now_millis.unwrap_or_else(now);
         let on_progress = options.on_progress.clone();
+        let on_note = options.on_note.clone();
         let engine_choice = engine::router::explain(&config, Some(&packs))?;
         let engine = engine_choice.engine;
 
@@ -495,6 +520,7 @@ impl Tdc {
             now_millis,
             base_dir,
             on_progress,
+            on_note,
         })
     }
 
@@ -756,6 +782,10 @@ pub struct Plan {
     now_millis: i64,
     base_dir: Option<String>,
     on_progress: Option<ProgressHook>,
+    /// Handed to the build alone. The streaming writes only DISCOVER that a
+    /// uniq is too tight and hand the run back; the build is where engine 1
+    /// takes it, so the build is where it is said — once.
+    on_note: Option<NoteHook>,
 }
 
 impl Plan {
@@ -1030,13 +1060,15 @@ impl Plan {
     /// NAMED an engine, both mean "do it in memory instead" — which the caller
     /// does by taking the ordinary path. A named engine gets the refusal,
     /// because refusing is what naming one asks for.
+    ///
+    /// Decided by the same function the text paths use. This one used to keep a
+    /// rule of its own, which handed a named engine 3 the streaming engine's raw
+    /// refusal of a tight uniq group — advice to run without `mode="stream"`, a
+    /// setting the config never had — where every other path, and the other four
+    /// implementations, say the engine was asked for by name.
     fn parquet_fallback(&self, error: crate::engine::EngineError) -> Result<bool, TdcError> {
-        if matches!(error, crate::engine::EngineError::Unsupported(_))
-            && !crate::engine::engine_was_named(&self.config)
-        {
-            return Ok(false);
-        }
-        Err(error.into())
+        crate::engine::fallback_after(&self.config, self.engine, error)?;
+        Ok(false)
     }
 
     /// Produce the rows.
@@ -1047,12 +1079,13 @@ impl Plan {
         let hook = self.on_progress.clone();
         let report =
             hook.map(|h| move |phase: &str, done: usize, total: usize| (h.0)(phase, done, total));
-        let run = engine::run_in_watched(
+        let run = engine::run_in_noted(
             &self.config,
             &self.packs,
             self.now_millis,
             self.base_dir.as_deref(),
             report.as_ref().map(|f| f as &dyn Fn(&str, usize, usize)),
+            self.on_note.as_ref().map(|hook| &*hook.0 as &dyn Fn(&str)),
         )?;
 
         Ok(Tdc {

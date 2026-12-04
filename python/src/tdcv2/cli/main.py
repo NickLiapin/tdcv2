@@ -189,6 +189,7 @@ def _generate(options: Options) -> int:
             data_paths=[Path(p) for p in options.data_paths] or None,
             engine=options.engine if options.engine is not None else _engine_for(options.mode),
             on_progress=status.report if status is not None else None,
+            on_note=_note_on_stderr,
         )
     except TdcError as e:
         _report(_for_the_run(e.diagnostics), options.input, e.source)
@@ -587,6 +588,11 @@ def _silence_stdout() -> None:
 
 def _note(message: str) -> None:
     sys.stderr.write(f"tdcv2: {message}\n")
+
+
+def _note_on_stderr(message: str) -> None:
+    """A sentence from the engine for the person running the config, beside the data, not in it."""
+    sys.stderr.write(f"tdcv2: note: {message}\n")
 
 
 if __name__ == "__main__":
