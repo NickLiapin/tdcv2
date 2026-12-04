@@ -235,6 +235,13 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
             Report(stderr, ForTheRun(e.Diagnostics), options.Input, e.Source);
             return 1;
         }
+        // A reader that has gone away (`| head`) is the ordinary end of a piped run, not a failure
+        // worth a message nobody is left to read: the reader got the lines it asked for. The other
+        // four end this way too.
+        catch (IOException e) when (IsClosedPipe(e))
+        {
+            return 0;
+        }
         // Every other exception, as the reference does: its message on one line, exit 1. This used
         // to be a list of types, and each exception class declared outside it walked straight past
         // — a .NET stack trace and exit code 134 where the other four print one line. Measured
@@ -247,6 +254,17 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
             return 1;
         }
     }
+
+    /// <summary>A write refused because the pipe's reader has gone.</summary>
+    /// <remarks>
+    /// .NET reports EPIPE on Linux and macOS as an IOException whose HResult is the errno, 32;
+    /// Windows reports ERROR_BROKEN_PIPE or ERROR_NO_DATA. Anything else — a full disk — stays an
+    /// error.
+    /// </remarks>
+    internal static bool IsClosedPipe(IOException e) =>
+        OperatingSystem.IsWindows()
+            ? e.HResult is unchecked((int)0x8007006D) or unchecked((int)0x800700E8)
+            : e.HResult == 32;
 
     /// <summary>
     /// Push the rows a failed run already wrote out to their reader before the error is reported.

@@ -28,6 +28,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   streams like `-o` does (68 MB). A run that fails partway has already printed every
   complete row before the failing one. Unicode on stdout is now the same UTF-8 the file
   gets, whatever the console's locale.
+- `tdcv2 big.tdc | head` stops as soon as the reader has gone. It printed the lines asked
+  for and exited 0, but went on generating the rest of the run for nobody: .NET's console
+  stream drops writes to a closed pipe without a word. A pipe is now written through its
+  descriptor, which reports the closed pipe; a file still goes through the console's stream,
+  so `>>` and a shell group sharing stdout keep working.
 
 ## [0.5.1] — 2026-12-03
 
