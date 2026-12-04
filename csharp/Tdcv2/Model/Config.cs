@@ -313,9 +313,13 @@ public abstract record RowPoolCount
         return IsName(text) ? new Column(text) : null;
     }
 
-    /// <summary>True when a <c>&lt;pool&gt;</c> carries <c>per=</c> at all — the attribute that makes it live per row.</summary>
+    /// <summary>
+    /// True when a <c>&lt;pool&gt;</c> says how long its table lasts — <c>per=</c> (a row, or a
+    /// column's value) or <c>renew=</c> (until the next row where a condition holds). Without
+    /// either it is built once.
+    /// </summary>
     public static bool DeclaresLifetime(IReadOnlyDictionary<string, string> attrs) =>
-        attrs.ContainsKey("per");
+        attrs.ContainsKey("per") || attrs.ContainsKey("renew");
 
     /// <summary>Digits only — no sign, no point, no spaces — and small enough to compare with the limit.</summary>
     private static bool Whole(string text, out int value)
@@ -350,9 +354,45 @@ public abstract record RowPoolCount
 /// <c>null</c> when the validator refused the count (TDC318): every row then has none, rather
 /// than a guessed size.
 /// </param>
-public sealed record RowPoolSpec(PoolSpec Body, RowPoolCount? Count)
+/// <param name="Lifetime">
+/// How long one table lasts when it is shared by a group of rows (<c>per="Day"</c>,
+/// <c>renew=</c>); <c>null</c> for a table per row (<c>per="row"</c>). See <c>GroupPool</c>.
+/// </param>
+public sealed record RowPoolSpec(PoolSpec Body, RowPoolCount? Count, GroupLifetime? Lifetime = null)
 {
     public string Name => Body.Name;
+}
+
+/// <summary>How long a group pool's table lasts.</summary>
+public abstract record GroupLifetime
+{
+    private GroupLifetime()
+    {
+    }
+
+    /// <summary><c>per="Day"</c>: one table for every value of the column, shared by the rows that hold it.</summary>
+    public sealed record Per(string Column) : GroupLifetime;
+
+    /// <summary><c>renew="…"</c>: a new table on row 1 and on every row where the condition holds.</summary>
+    public sealed record Renew(string Expression) : GroupLifetime;
+
+    /// <summary>
+    /// The lifetime a pool's attributes declare, or <c>null</c> for a table per row.
+    /// </summary>
+    /// <remarks>
+    /// <c>renew=</c> first: with both written the validator refuses the pool (TDC322), and a
+    /// refused config never reaches an engine.
+    /// </remarks>
+    public static GroupLifetime? Of(IReadOnlyDictionary<string, string> attrs)
+    {
+        if (attrs.TryGetValue("renew", out string? renew))
+        {
+            return new Renew(renew.Trim());
+        }
+
+        string per = (attrs.GetValueOrDefault("per") ?? "").Trim();
+        return per.Length > 0 && per != "row" ? new Per(per) : null;
+    }
 }
 
 /// <summary>

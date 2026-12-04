@@ -49,6 +49,7 @@ from ..sequence import assertions
 from ..sequence import pool as pool_mod
 from ..stats import timeseries
 from . import branch_derived, each, http_uniq, memory
+from . import group_pool as group_pool_mod
 from . import row_pool as row_pool_mod
 from .memory import composes_own_value
 
@@ -486,6 +487,10 @@ class StreamEngine:
         without the 899,999 before it existing — the same member the in-memory engine hands it.
         """
         pool_name = (spec.gen.attrs.get("value") or "").strip()
+        lived = self.row_pools.get(pool_name)
+        if isinstance(lived, group_pool_mod.GroupPoolAccess):
+            self._build_group_pool_reference(spec, pool_name, lived)
+            return
         table = self.pool_tables.get(pool_name)
         if table is None or table.count < 1:
             return  # unknown pool — the validator reports it
@@ -519,6 +524,24 @@ class StreamEngine:
                 return col[m] if m < len(col) else ""
 
             self.columns[f"{name}.{field_name}"] = resolve
+
+    def _build_group_pool_reference(
+        self, spec, pool_name: str, access: group_pool_mod.GroupPoolAccess
+    ) -> None:
+        """A reference to a group pool: row ``i`` takes one member of its own group's table,
+        built on demand by the same access its ``each`` and fields read."""
+        name = spec.name or ""
+        member_at = group_pool_mod.group_member_at(
+            name,
+            pool_name,
+            (spec.gen.attrs.get("filter") or "").strip(),
+            access,
+            self.config.seed,
+            lambda n: n in self.columns,
+            lambda n, row: self.columns[n](row),
+        )
+        for field_name in access.fields:
+            self.columns[f"{name}.{field_name}"] = lambda row, f=field_name: member_at(row, f)
 
     # ── columns ─────────────────────────────────────────────────────────────────────────────
 
@@ -666,8 +689,9 @@ class StreamEngine:
             self.base_dir,
             self.pool_tables,
             list(self.columns),
-            lambda name, row: self.columns[name](row),
+            lambda name, row: self.columns[name](row) if name in self.columns else None,
             self._instants_of,
+            self._condition,
         )
         self.row_pools[spec_pool.name] = access
         for field_name in access.fields:
@@ -679,6 +703,10 @@ class StreamEngine:
             self.columns[path] = lambda row, e=elements: ",".join(e(row))
             self.lists[path] = elements
         self.columns[f"{spec_pool.name}._length"] = lambda row: str(access.table_at(row).count)
+        if isinstance(access, group_pool_mod.GroupPoolAccess):
+            self.columns[f"{spec_pool.name}._renewed"] = lambda row: (
+                "true" if access.renewed_at(row) else "false"
+            )
 
     def _instants_of(self, name: str) -> Callable[[int], int | None] | None:
         """A date column's instants, row by row — ``None`` for a column that keeps none."""

@@ -678,21 +678,63 @@ function checkRowPoolLifetime(
   rowColumns: readonly string[],
   diagnostics: Diagnostic[],
 ): void {
-  const per = (attrs['per'] ?? '').trim();
-  if (per !== 'row') {
+  const per = attrs['per'];
+  const renew = attrs['renew'];
+  if (per !== undefined && renew !== undefined) {
+    const at = findAttr(pool.attr(), 'renew');
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...(at ? attrValueRange(at) : nodeRange(pool)),
+      message: 'per= and renew= give one pool two lifetimes',
+      hint: 'per="Day" shares one table among the rows that hold the same Day; renew="…" starts a new table on every row where the condition holds. Keep the one you mean.',
+      code: 'TDC322',
+    });
+    return;
+  }
+  if (renew?.trim() === '') {
+    const at = findAttr(pool.attr(), 'renew');
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...(at ? attrValueRange(at) : nodeRange(pool)),
+      message: 'renew= has no condition',
+      hint: 'renew= takes a condition, as if= does: renew="Event == \'restock\'" starts a new table on every row where it holds, and the first row always starts one.',
+      code: 'TDC323',
+    });
+    return;
+  }
+  const key = (per ?? '').trim();
+  if (per !== undefined && key !== 'row' && !rowColumns.includes(key)) {
     const at = findAttr(pool.attr(), 'per');
     diagnostics.push({
       severity: 'error',
       source: 'validator',
       ...(at ? attrValueRange(at) : nodeRange(pool)),
-      message: `per="${per}" is not how long a pool can live`,
-      hint: 'Without per= a pool is built once for the whole run; per="row" builds it again for every row, with that row\'s own number of members.',
+      message:
+        key === '' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)
+          ? `per="${key}" is not how long a pool can live`
+          : `per="${key}" names no column declared above the pool`,
+      hint: 'Without per= a pool is built once for the whole run. per="row" builds it again for every row; per="Day", with Day a column declared above, builds one table for every value of Day and shares it among the rows that hold it.',
       code: 'TDC317',
     });
     return;
   }
   const raw = attrs['count'] ?? '';
   const count = parseRowPoolCount(raw);
+  // A table shared by every row with the same Day has no one row to read its size from.
+  if (per !== undefined && key !== 'row' && count?.kind === 'column') {
+    const at = findAttr(pool.attr(), 'count');
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...(at ? attrValueRange(at) : nodeRange(pool)),
+      message: `count="${raw}" reads a column, and a pool per value of ${key} has no one row to read it on`,
+      hint: `Every row holding the same ${key} shares the table, and they need not agree on ${count.column}. Give the size as a number, count="3", or a range drawn per value, count="1..4".`,
+      code: 'TDC318',
+    });
+    return;
+  }
   if (count && (count.kind !== 'column' || rowColumns.includes(count.column))) return;
   const at = findAttr(pool.attr(), 'count');
   diagnostics.push({
@@ -729,8 +771,11 @@ export interface PoolRefContext {
    * there is checked against that pool's own fields.
    */
   readonly currentPool?: string | undefined;
-  /** The pools built again for every row — never drawn from (TDC319). */
-  readonly rowPools?: ReadonlyMap<string, unknown>;
+  /**
+   * The pools with a lifetime. One built per row is never drawn from (TDC319); one shared by a
+   * group of rows is, from a row below it.
+   */
+  readonly rowPools?: ReadonlyMap<string, { readonly group: boolean }>;
   /** While a per-row pool is walked: the row's columns its members may also read. */
   readonly rowColumns?: readonly string[] | undefined;
 }
@@ -746,7 +791,32 @@ export function registerPoolReference(
     const attrs = extractAttrs(gen.attr());
     if (attrs['type'] !== 'pool') continue;
     const poolName = (attrs['value'] ?? '').trim();
-    if (ctx.rowPools?.has(poolName) === true) {
+    const lived = ctx.rowPools?.get(poolName);
+    if (lived?.group === true && ctx.currentPool !== undefined) {
+      // A pool's members are drawn before the rows they would read a group from exist, or —
+      // inside another pool with a lifetime — from tables of their own; there is no group here.
+      diagnostics.push({
+        severity: 'error',
+        source: 'validator',
+        ...nodeRange(gen),
+        message: `<gen type="pool"> inside a pool draws from "${poolName}", which is shared by a group of rows`,
+        hint: `A group pool's table belongs to the rows of a group, and a pool's members are not rows. Draw from "${poolName}" in a <sequence> of the row, declared below it.`,
+        code: 'TDC319',
+      });
+      continue;
+    }
+    if (lived?.group === true && !ctx.declaredSequences.includes(`${poolName}._length`)) {
+      diagnostics.push({
+        severity: 'error',
+        source: 'validator',
+        ...nodeRange(gen),
+        message: `<gen type="pool"> draws from "${poolName}", which is declared below it`,
+        hint: `A pool shared by a group of rows is built inside the run, row by row, so a column reads it only after it: move <pool name="${poolName}"> above this sequence.`,
+        code: 'TDC324',
+      });
+      continue;
+    }
+    if (lived !== undefined && !lived.group) {
       // Not "unknown pool": it is declared, and saying otherwise would send the reader looking
       // for a typo. It is the row's own list, with no single member for a reference to take.
       diagnostics.push({

@@ -14,6 +14,7 @@
 - [Narrowing with filter](./filter.md#top)
 - [Linking pools together](./linking.md#top)
 - [A pool for every row](./per-row.md#top)
+- [A pool for a group of rows](./per-group.md#top)
 
 ---
 

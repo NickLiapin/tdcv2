@@ -55,7 +55,7 @@ import { buildMixSeq } from './stream-mix.js';
 import { httpInputWindows, lazy, rememberLastRow, rememberRows } from './stream-lazy.js';
 import { lazyFormula } from './formula.js';
 import { computeRow } from './compute-sequence.js';
-import { registerLazyRowPool } from './row-pool.js';
+import { registerLazyLivedPool } from './group-pool.js';
 import { withListItems } from './list-items.js';
 import { withLazyInstants } from './stream-instants.js';
 import { isDynamicTemplateGen, lazyDynamicTemplate } from './dynamic-template.js';
@@ -265,7 +265,7 @@ export function buildLazyRegistry(
     }
 
     if (spec.rowPool) {
-      registerLazyRowPool(spec.rowPool, registry, specs, locale, now, { ...options, seed });
+      registerLazyLivedPool(spec.rowPool, registry, specs, locale, now, { ...options, seed });
       continue;
     }
 

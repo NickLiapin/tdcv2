@@ -801,6 +801,74 @@ public static class MemoryEngine
         return plain;
     }
 
+    /// <summary>
+    /// A reference to a group pool: row <c>i</c> takes one member of ITS GROUP's table.
+    /// </summary>
+    /// <remarks>
+    /// The pick is the ordinary one — <c>filter=</c> and all — over the table the row's group has,
+    /// so a patient seen on Monday gets one of Monday's doctors. A filter's buckets are the
+    /// table's, so they are worked out again when the table changes. A row with no group, or a
+    /// group with no members, reads blank. Never in a config-level group nor drawn without
+    /// replacement: the validator refuses both (TDC325, TDC218).
+    /// </remarks>
+    private static void GroupPoolReference(
+        SequenceSpec spec,
+        string poolName,
+        RowPoolAccess access,
+        Dictionary<string, string[]> columns,
+        bool[] mask,
+        int count,
+        string seed)
+    {
+        string expression = (spec.Gen!.Attr("filter") ?? "").Trim();
+        PoolTable? pickerTable = null;
+        (string Field, string Column)? equality = null;
+        Dictionary<string, List<int>>? buckets = null;
+        var values = new string[access.Fields.Count][];
+        for (int f = 0; f < values.Length; f++)
+        {
+            values[f] = new string[count];
+        }
+
+        for (int row = 0; row < count; row++)
+        {
+            if (!mask[row])
+            {
+                continue;
+            }
+
+            PoolTable table = access.TableAt(row);
+            if (table.Count < 1)
+            {
+                continue;
+            }
+
+            if (!ReferenceEquals(table, pickerTable))
+            {
+                equality = expression.Length == 0
+                    ? null
+                    : Pool.ParseEqualityFilter(expression, table, columns.ContainsKey);
+                buckets = equality is null ? null : Pool.BucketByField(table, equality.Value.Field);
+                pickerTable = table;
+            }
+
+            List<int> eligible =
+                RefCandidates(expression, equality, buckets, poolName, table, columns, row);
+            int m = DrawMember(seed, spec.Name, eligible, row, 0);
+            for (int f = 0; f < values.Length; f++)
+            {
+                values[f][row] = table.Columns.TryGetValue(access.Fields[f], out IReadOnlyList<string>? c)
+                    ? (m < c.Count ? c[m] : "")
+                    : "";
+            }
+        }
+
+        for (int f = 0; f < values.Length; f++)
+        {
+            columns[spec.Name + "." + access.Fields[f]] = values[f];
+        }
+    }
+
     private static void PoolReference(
         SequenceSpec spec,
         Dictionary<string, string[]> columns,
@@ -812,6 +880,13 @@ public static class MemoryEngine
         Dictionary<string, int[]>? groupPicks)
     {
         string poolName = (spec.Gen!.Attr("value") ?? "").Trim();
+        if ((columns as RunColumns)?.RowPools.TryGetValue(poolName, out RowPoolAccess? lived) == true
+            && lived!.IsGroup)
+        {
+            GroupPoolReference(spec, poolName, lived, columns, mask, count, seed);
+            return;
+        }
+
         if (!tables.TryGetValue(poolName, out PoolTable? table) || table.Count < 1)
         {
             return; // unknown pool — the validator reports it
@@ -1080,7 +1155,10 @@ public static class MemoryEngine
             // ones above it, and the ones below read it back by its fields.
             if (spec.RowPool is not null)
             {
-                RowPoolColumns.Build(spec.RowPool, columns, count, ctx, tables, instants);
+                string renew = spec.RowPool.Lifetime is GroupLifetime.Renew r ? r.Expression : "";
+                RowPoolColumns.Build(
+                    spec.RowPool, columns, count, ctx, tables, instants,
+                    row => Condition(renew, columns, row));
                 continue;
             }
 

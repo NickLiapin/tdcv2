@@ -239,11 +239,33 @@ struct RowPoolInfo {
     fields: Vec<String>,
     /// Fields that are lists on every member (`repeat=`) — a list of lists outside `each`.
     list_fields: BTreeSet<String>,
+    /// Shared by a group of rows (`per="Day"`, `renew=`) rather than built per row. Such a pool
+    /// may be drawn from by a `<gen type="pool">` below it, and has `_renewed`.
+    group: bool,
 }
 
-/// True for a `<pool>` element that declares how long it lives.
+/// True for a `<pool>` element that declares how long it lives: `per=` or `renew=`.
 fn is_row_pool_node(node: &Element) -> bool {
-    node.kind == Kind::OpenClose && node.name == "pool" && node.attr("per").is_some()
+    node.kind == Kind::OpenClose
+        && node.name == "pool"
+        && (node.attr("per").is_some() || node.attr("renew").is_some())
+}
+
+/// True for a `<pool>` shared by a group of rows rather than built per row.
+fn is_group_pool_node(node: &Element) -> bool {
+    let per = node.attr_value("per").unwrap_or("").trim();
+    node.attr("renew").is_some() || (!per.is_empty() && per != "row")
+}
+
+/// The row's columns a pool with a lifetime may read: every column declared above it, except
+/// under `per="Day"`, where a table is shared by rows that differ in everything but Day — so its
+/// members see Day alone. A Day that is not declared above leaves nothing; TDC317 says why.
+fn visible_row_columns(pool: &Element, declared: &[String]) -> Vec<String> {
+    let per = pool.attr_value("per").unwrap_or("").trim();
+    if pool.attr("renew").is_none() && !per.is_empty() && per != "row" {
+        return declared.iter().filter(|c| *c == per).cloned().collect();
+    }
+    declared.to_vec()
 }
 
 /// A member whose generator makes a list — `repeat=` on any of its `<gen>`s.
@@ -1146,6 +1168,7 @@ impl Validator {
                         pools_above.push(name.to_string());
                     }
                 }
+                self.check_group_pools_drawn_in_pool(child);
                 // A per-row pool is read through its fields and `each`, and only its own row's
                 // members are ever in memory: there is no unread table to warn about.
                 if !is_row_pool_node(child) {
@@ -1154,6 +1177,7 @@ impl Validator {
             }
         }
 
+        self.check_group_members_on_group_pools(env);
         self.check_group_pool_members(env);
 
         let mut names: BTreeSet<String> = BTreeSet::new();
@@ -1543,6 +1567,7 @@ impl Validator {
                 RowPoolInfo {
                     fields,
                     list_fields,
+                    group: is_group_pool_node(child),
                 },
             );
         }
@@ -1575,15 +1600,23 @@ impl Validator {
         }
     }
 
-    /// Where a per-row pool opens in the walk: its `per=` and `count=`, and its members' names
-    /// against the row's columns declared above it.
-    ///
-    /// A run-wide pool's count is "how big is the table"; a per-row pool's is "how many members
-    /// does THIS row get", so it reads differently: zero is allowed, a range draws per row, and a
-    /// column declared above can say it row by row. Anything else is TDC318 — a count that cannot
-    /// be read is a pool that cannot be built.
-    fn open_row_pool(&mut self, pool: &Element, row_columns: &[String]) {
+    /// Where a pool with a lifetime opens in the walk: its `per=`, `renew=` and `count=`, and its
+    /// members' names against the row's columns declared above it.
+    fn open_row_pool(&mut self, pool: &Element, declared: &[String]) {
         let pool_name = pool.attr_value("name").unwrap_or("").to_string();
+        let row_columns = visible_row_columns(pool, declared);
+        // A renew= condition decides which table a row gets, so it may read only what is built
+        // before the pool — the rule `<gen if=>` follows, with the same code for a name below.
+        // Read against the run's names: whatever scope the declaration before set is not this
+        // condition's.
+        if let Some(condition) = pool
+            .attr_value("renew")
+            .map(str::trim)
+            .filter(|c| !c.is_empty())
+        {
+            self.expr_scope = None;
+            self.defer_build_condition(condition.to_string(), pool.at("renew"), None);
+        }
         // TDC320. Inside the pool both are readable, so `Id` would be the member's field in one
         // expression and the row's column in the reader's head. Refused rather than resolved by
         // a precedence rule nobody reads.
@@ -1602,43 +1635,100 @@ impl Validator {
                 member.at("name"),
             );
         }
-        let per = pool.attr_value("per").unwrap_or("").trim().to_string();
-        if per != "row" {
+        self.check_row_pool_lifetime(pool, &row_columns);
+        self.row_columns = Some(row_columns);
+    }
+
+    /// `per=`, `renew=` and `count=` of a pool that lives per row or per group.
+    ///
+    /// A run-wide pool's count is "how big is the table"; a per-row pool's is "how many members
+    /// does THIS row get", so it reads differently: zero is allowed, a range draws per row, and a
+    /// column declared above can say it row by row. Anything else is TDC318 — a count that cannot
+    /// be read is a pool that cannot be built.
+    fn check_row_pool_lifetime(&mut self, pool: &Element, row_columns: &[String]) {
+        let per = pool.attr_value("per");
+        let renew = pool.attr_value("renew");
+        if per.is_some() && renew.is_some() {
+            self.error(
+                "TDC322",
+                "per= and renew= give one pool two lifetimes".to_string(),
+                "per=\"Day\" shares one table among the rows that hold the same Day; renew=\"…\" \
+                 starts a new table on every row where the condition holds. Keep the one you mean.",
+                pool.at("renew"),
+            );
+            return;
+        }
+        if renew.is_some_and(|r| r.trim().is_empty()) {
+            self.error(
+                "TDC323",
+                "renew= has no condition".to_string(),
+                "renew= takes a condition, as if= does: renew=\"Event == 'restock'\" starts a new \
+                 table on every row where it holds, and the first row always starts one.",
+                pool.at("renew"),
+            );
+            return;
+        }
+        let key = per.unwrap_or("").trim().to_string();
+        if per.is_some() && key != "row" && !row_columns.contains(&key) {
+            let message = if key.is_empty() || !row_pool::plain_name(&key) {
+                format!("per=\"{key}\" is not how long a pool can live")
+            } else {
+                format!("per=\"{key}\" names no column declared above the pool")
+            };
             self.error(
                 "TDC317",
-                format!("per=\"{per}\" is not how long a pool can live"),
-                "Without per= a pool is built once for the whole run; per=\"row\" builds it again \
-                 for every row, with that row's own number of members.",
+                message,
+                "Without per= a pool is built once for the whole run. per=\"row\" builds it again \
+                 for every row; per=\"Day\", with Day a column declared above, builds one table \
+                 for every value of Day and shares it among the rows that hold it.",
                 pool.at("per"),
             );
-        } else {
-            let raw = pool.attr_value("count").unwrap_or("").to_string();
-            let count = row_pool::parse_count(Some(&raw));
-            let readable = match &count {
-                Some(RowPoolCount::Column(column)) => row_columns.contains(column),
-                Some(_) => true,
-                None => false,
-            };
-            if !readable {
-                let message = if matches!(count, Some(RowPoolCount::Column(_))) {
-                    format!("count=\"{raw}\" names no column declared above the pool")
-                } else {
-                    format!("count=\"{raw}\" is not a number of members for one row")
-                };
-                self.error(
-                    "TDC318",
-                    message,
-                    &format!(
-                        "A per-row pool takes count=\"3\", count=\"1..4\" (the smaller bound \
-                         first) or the name of a column declared above it, whose whole number \
-                         sizes each row \u{2014} from 0 to {}.",
-                        Self::grouped(row_pool::ROW_POOL_MAX_MEMBERS as i64)
-                    ),
-                    pool.at("count"),
-                );
-            }
+            return;
         }
-        self.row_columns = Some(row_columns.to_vec());
+        let raw = pool.attr_value("count").unwrap_or("").to_string();
+        let count = row_pool::parse_count(Some(&raw));
+        // A table shared by every row with the same Day has no one row to read its size from.
+        if let (true, Some(RowPoolCount::Column(column))) = (per.is_some() && key != "row", &count)
+        {
+            self.error(
+                "TDC318",
+                format!(
+                    "count=\"{raw}\" reads a column, and a pool per value of {key} has no one row \
+                     to read it on"
+                ),
+                &format!(
+                    "Every row holding the same {key} shares the table, and they need not agree \
+                     on {column}. Give the size as a number, count=\"3\", or a range drawn per \
+                     value, count=\"1..4\"."
+                ),
+                pool.at("count"),
+            );
+            return;
+        }
+        let readable = match &count {
+            Some(RowPoolCount::Column(column)) => row_columns.contains(column),
+            Some(_) => true,
+            None => false,
+        };
+        if readable {
+            return;
+        }
+        let message = if matches!(count, Some(RowPoolCount::Column(_))) {
+            format!("count=\"{raw}\" names no column declared above the pool")
+        } else {
+            format!("count=\"{raw}\" is not a number of members for one row")
+        };
+        self.error(
+            "TDC318",
+            message,
+            &format!(
+                "A per-row pool takes count=\"3\", count=\"1..4\" (the smaller bound first) or the \
+                 name of a column declared above it, whose whole number sizes each row \u{2014} \
+                 from 0 to {}.",
+                Self::grouped(row_pool::ROW_POOL_MAX_MEMBERS as i64)
+            ),
+            pool.at("count"),
+        );
     }
 
     /// Where a per-row pool closes: from here on the row reads it by its fields and its length.
@@ -1655,6 +1745,10 @@ impl Validator {
             .map(|field| format!("{name}.{field}"))
             .collect();
         published.push(format!("{name}._length"));
+        // Whether this row starts a new group — a group pool's alone.
+        if info.group {
+            published.push(format!("{name}._renewed"));
+        }
         for column in &published {
             self.declared_names.insert(column.clone());
             self.declared_order.push(column.clone());
@@ -1960,13 +2054,77 @@ impl Validator {
         }
     }
 
+    /// TDC319: a `<gen type="pool">` inside a pool drawing from a pool shared by a group of rows.
+    ///
+    /// A pool's members are drawn before the rows they would read a group from exist, or — inside
+    /// another pool with a lifetime — from tables of their own; there is no group there. Said where
+    /// the pool itself is checked, before whether anything reads it.
+    fn check_group_pools_drawn_in_pool(&mut self, pool: &Element) {
+        for member in pool_member_nodes(pool) {
+            for gen in &member.children {
+                if gen.name != "gen" || gen.attr_value("type") != Some("pool") {
+                    continue;
+                }
+                let pool_name = gen.attr_value("value").unwrap_or("").trim().to_string();
+                if !self
+                    .row_pools
+                    .get(&pool_name)
+                    .is_some_and(|info| info.group)
+                {
+                    continue;
+                }
+                self.error(
+                    "TDC319",
+                    format!(
+                        "<gen type=\"pool\"> inside a pool draws from \"{pool_name}\", which is \
+                         shared by a group of rows"
+                    ),
+                    &format!(
+                        "A group pool's table belongs to the rows of a group, and a pool's members \
+                         are not rows. Draw from \"{pool_name}\" in a <sequence> of the row, \
+                         declared below it."
+                    ),
+                    gen.pos,
+                );
+            }
+        }
+    }
+
     /// TDC319: a `<gen type="pool">` drawing from a per-row pool. True when it was refused.
     ///
     /// Not "unknown pool": it is declared, and saying otherwise would send the reader looking for
     /// a typo. It is the row's own list, with no single member for a reference to take.
-    fn drawn_from_a_row_pool(&mut self, gen: &Element, pool_name: &str) -> bool {
-        if !self.row_pools.contains_key(pool_name) {
+    ///
+    /// A pool shared by a group of rows IS drawn from — by a row below it. Above it, TDC324: the
+    /// table is built inside the run, row by row. Inside a pool, the refusal was said where the
+    /// pool is checked (`check_group_pools_drawn_in_pool`).
+    fn drawn_from_a_row_pool(&mut self, gen: &Element, pool_name: &str, in_pool: bool) -> bool {
+        let Some(info) = self.row_pools.get(pool_name) else {
             return false;
+        };
+        if info.group {
+            if in_pool {
+                return true;
+            }
+            if self
+                .declared_names
+                .contains(&format!("{pool_name}._length"))
+            {
+                return false;
+            }
+            self.error(
+                "TDC324",
+                format!(
+                    "<gen type=\"pool\"> draws from \"{pool_name}\", which is declared below it"
+                ),
+                &format!(
+                    "A pool shared by a group of rows is built inside the run, row by row, so a \
+                     column reads it only after it: move <pool name=\"{pool_name}\"> above this \
+                     sequence."
+                ),
+                gen.pos,
+            );
+            return true;
         }
         self.error(
             "TDC319",
@@ -1988,7 +2146,7 @@ impl Validator {
                 continue;
             }
             let pool_name = child.attr_value("value").map(|s| s.trim()).unwrap_or("");
-            if self.drawn_from_a_row_pool(child, pool_name) {
+            if self.drawn_from_a_row_pool(child, pool_name, false) {
                 continue;
             }
             let Some(fields) = self.pool_fields.get(pool_name).cloned() else {
@@ -2038,7 +2196,7 @@ impl Validator {
                 continue;
             }
             let pool_name = child.attr_value("value").map(|s| s.trim()).unwrap_or("");
-            if self.drawn_from_a_row_pool(child, pool_name) {
+            if self.drawn_from_a_row_pool(child, pool_name, true) {
                 continue;
             }
             let Some(fields) = self.pool_fields.get(pool_name).cloned() else {
@@ -2263,6 +2421,51 @@ impl Validator {
     ///   * more references than the pool has members: no arrangement exists.
     ///
     /// All three used to be accepted and then do nothing at all.
+    /// TDC325: a `<uniq>` or `<distinct>` member that draws from a pool shared by a group of
+    /// rows.
+    ///
+    /// Such a group compares which member each row took out of ONE table, and a group pool has
+    /// one per group: there is no one set of members to draw from without replacement.
+    fn check_group_members_on_group_pools(&mut self, env: &Element) {
+        for wrapper in &env.children {
+            if wrapper.kind != Kind::OpenClose
+                || (wrapper.name != "distinct" && wrapper.name != "uniq")
+            {
+                continue;
+            }
+            for member in &wrapper.children {
+                if member.kind != Kind::OpenClose || member.name != "sequence" {
+                    continue;
+                }
+                let Some(pool) = member
+                    .children
+                    .iter()
+                    .find(|c| c.name == "gen" && c.attr_value("type") == Some("pool"))
+                    .map(|gen| gen.attr_value("value").unwrap_or("").trim().to_string())
+                else {
+                    continue;
+                };
+                if !self.row_pools.get(&pool).is_some_and(|info| info.group) {
+                    continue;
+                }
+                let name = member.attr_value("name").unwrap_or("?").to_string();
+                self.error(
+                    "TDC325",
+                    format!(
+                        "<{}> holds <sequence name=\"{name}\">, which draws from \"{pool}\", a \
+                         pool shared by a group of rows",
+                        wrapper.name
+                    ),
+                    "The rows of one group draw from the same table and the rows of another from \
+                     a different one, so there is no one set of members to draw from without \
+                     replacement. To keep a group's members apart, write uniq=\"true\" on a member \
+                     inside the pool.",
+                    member.pos,
+                );
+            }
+        }
+    }
+
     fn check_group_pool_members(&mut self, env: &Element) {
         let mut counts: BTreeMap<String, usize> = BTreeMap::new();
         for child in &env.children {
@@ -7526,6 +7729,28 @@ impl Validator {
                 || is_row_builtin(name)
                 || (each && (name == "_item" || name == "_item_id"))
         };
+
+        // A whole dotted name the run publishes under a pool's name — a per-row or group pool's
+        // `Lines._length`, `Lines.qty`, `OnDuty._renewed`. The pool itself is no sequence, so its
+        // root is not declared; the name is. Only the declared-above rule still applies.
+        if tail.is_some() && !known(self, root) && self.declared_names.contains(path) {
+            if let Some(above) = self.declared_above.clone() {
+                if !above.contains(path) {
+                    let listed: Vec<&str> = above.iter().map(String::as_str).collect();
+                    self.error_near(
+                        "TDC308",
+                        format!(
+                            "\"{path}\" is not declared above this one, and the condition is \
+                             answered before it exists"
+                        ),
+                        &format!("Declared above: {}.", listed.join(", ")),
+                        at,
+                        "",
+                    );
+                }
+            }
+            return;
+        }
 
         if !known(self, root) {
             let hint = if tail.is_none() {

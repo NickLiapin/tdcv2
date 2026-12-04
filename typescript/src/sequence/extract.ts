@@ -21,6 +21,7 @@
 
 import type { OpenCloseElementContext, SelfClosingElementContext } from '../generated/TDCParser.js';
 import type { AssertSpec } from './assert.js';
+import type { GroupLifetime } from './group-pool.js';
 import type { RowPoolSpec } from './row-pool.js';
 import { declaresLifetime, parseRowPoolCount } from './row-pool-count.js';
 import {
@@ -67,10 +68,21 @@ export function extractSequenceSpecs(env: OpenCloseElementContext | undefined): 
  */
 function rowPoolSpecFrom(node: OpenCloseElementContext): RowPoolSpec {
   const attrs = extractAttrs(node.attr());
+  const per = (attrs['per'] ?? '').trim();
+  const renew = attrs['renew'];
+  // `renew=` first: with both written the validator refuses the pool (TDC322), and a refused
+  // config never reaches here.
+  const lifetime: GroupLifetime | undefined =
+    renew !== undefined
+      ? { kind: 'renew', expr: renew.trim() }
+      : per !== '' && per !== 'row'
+        ? { kind: 'per', column: per }
+        : undefined;
   return {
     name: (attrs['name'] ?? '').trim(),
     count: 0,
     countSpec: parseRowPoolCount(attrs['count']),
+    ...(lifetime !== undefined ? { lifetime } : {}),
     specs: extractSequenceSpecs(node),
     uniqGroups: extractEnvUniqGroups(node),
     distinctGroups: extractEnvDistinctGroups(node),

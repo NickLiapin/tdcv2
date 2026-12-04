@@ -101,7 +101,7 @@ public sealed class Validator
             ["map"] = Set("comment"),
             ["default"] = Set("comment"),
             ["data"] = Set("if", "pair", "name", "type", "comment"),
-            ["pool"] = Set("name", "count", "per", "comment"),
+            ["pool"] = Set("name", "count", "per", "renew", "comment"),
             // A group wrapper says what must hold BETWEEN the sequences inside it; it has
             // no settings of its own. uniq="true" is an attribute of <sequence>, not of
             // <uniq> — writing it on the wrapper is a common slip and now says so.
@@ -715,7 +715,12 @@ public sealed class Validator
     /// <summary>The row's view of one per-row pool.</summary>
     /// <param name="Fields">Every field, dotted ones included: <c>qty</c>, <c>product.sku</c>.</param>
     /// <param name="ListFields">Fields that are lists on every member (<c>repeat=</c>) — a list of lists outside <c>each</c>.</param>
-    private sealed record RowPoolInfo(IReadOnlyList<string> Fields, IReadOnlySet<string> ListFields);
+    /// <param name="Group">
+    /// Shared by a group of rows (<c>per="Day"</c>, <c>renew=</c>) rather than built per row. Such
+    /// a pool may be drawn from by a <c>&lt;gen type="pool"&gt;</c> below it, and has <c>_renewed</c>.
+    /// </param>
+    private sealed record RowPoolInfo(
+        IReadOnlyList<string> Fields, IReadOnlySet<string> ListFields, bool Group);
 
     /// <summary>Those of them that produce a list, which is what <c>each=</c> may walk.</summary>
     private readonly HashSet<string> _repeatingNames = new(StringComparer.Ordinal);
@@ -2203,7 +2208,8 @@ public sealed class Validator
 
             _rowPools[name] = new RowPoolInfo(
                 _poolFields.GetValueOrDefault(raw!) ?? _poolFields.GetValueOrDefault(name) ?? new List<string>(),
-                listFields);
+                listFields,
+                Model.GroupLifetime.Of(Attributes(open.attr())) is not null);
         }
     }
 
@@ -2293,12 +2299,27 @@ public sealed class Validator
     /// </remarks>
     private void RowPoolBoundary(TDCParser.OpenCloseElementContext pool, List<string> declared)
     {
-        string poolName = (Attributes(pool.attr()).GetValueOrDefault("name") ?? "").Trim();
+        IReadOnlyDictionary<string, string> poolAttrs = Attributes(pool.attr());
+        string poolName = (poolAttrs.GetValueOrDefault("name") ?? "").Trim();
         if (_rowPoolsOpen.Add(pool))
         {
-            var rowColumns = new List<string>(_runDeclared);
-            this.CheckRowPoolLifetime(pool, rowColumns);
+            List<string> rowColumns = VisibleRowColumns(poolAttrs, _runDeclared);
+            // A renew= condition decides which table a row gets, so it may read only what is
+            // built before the pool — the rule `<gen if=>` follows, with the same code for a name
+            // below. Taken while the run's names are in scope, not the pool members'.
+            string renew = (poolAttrs.GetValueOrDefault("renew") ?? "").Trim();
+            if (renew.Length > 0)
+            {
+                (int rl, int rc) = At(pool, "renew");
+                HashSet<string>? memberScope = _exprScope;
+                _exprScope = null;
+                this.DeferBuildCondition(renew, rl, rc);
+                _exprScope = memberScope;
+            }
+
+            // In the reference's order: a member clashing with a row column, then the lifetime.
             this.CheckRowPoolFieldNames(pool, poolName, rowColumns);
+            this.CheckRowPoolLifetime(pool, rowColumns);
             if (_rowPoolScopes.TryGetValue(pool, out HashSet<string>? scope))
             {
                 scope.UnionWith(rowColumns);
@@ -2318,7 +2339,7 @@ public sealed class Validator
             return;
         }
 
-        foreach (string path in info.Fields.Select(f => $"{poolName}.{f}").Append($"{poolName}._length"))
+        foreach (string path in RowPoolNames(poolName, info))
         {
             declared.Add(path);
             _runDeclared.Add(path);
@@ -2340,21 +2361,65 @@ public sealed class Validator
         TDCParser.OpenCloseElementContext pool, IReadOnlyList<string> rowColumns)
     {
         IReadOnlyDictionary<string, string> attrs = Attributes(pool.attr());
-        string per = (attrs.GetValueOrDefault("per") ?? "").Trim();
-        if (per != "row")
+        string? per = attrs.GetValueOrDefault("per");
+        string? renew = attrs.GetValueOrDefault("renew");
+        if (per is not null && renew is not null)
+        {
+            (int bl, int bc) = At(pool, "renew");
+            Error(
+                "TDC322",
+                "per= and renew= give one pool two lifetimes",
+                "per=\"Day\" shares one table among the rows that hold the same Day; renew=\"…\" "
+                + "starts a new table on every row where the condition holds. Keep the one you mean.",
+                bl, bc);
+            return;
+        }
+
+        if (renew is not null && renew.Trim().Length == 0)
+        {
+            (int el, int ec) = At(pool, "renew");
+            Error(
+                "TDC323",
+                "renew= has no condition",
+                "renew= takes a condition, as if= does: renew=\"Event == 'restock'\" starts a new "
+                + "table on every row where it holds, and the first row always starts one.",
+                el, ec);
+            return;
+        }
+
+        string key = (per ?? "").Trim();
+        if (per is not null && key != "row" && !rowColumns.Contains(key))
         {
             (int pl, int pc) = At(pool, "per");
             Error(
                 "TDC317",
-                $"per=\"{per}\" is not how long a pool can live",
-                "Without per= a pool is built once for the whole run; per=\"row\" builds it again "
-                + "for every row, with that row's own number of members.",
+                key.Length == 0 || !Regex.IsMatch(key, "^[A-Za-z_][A-Za-z0-9_]*$")
+                    ? $"per=\"{key}\" is not how long a pool can live"
+                    : $"per=\"{key}\" names no column declared above the pool",
+                "Without per= a pool is built once for the whole run. per=\"row\" builds it again "
+                + "for every row; per=\"Day\", with Day a column declared above, builds one table "
+                + "for every value of Day and shares it among the rows that hold it.",
                 pl, pc);
             return;
         }
 
         string raw = attrs.GetValueOrDefault("count") ?? "";
         Model.RowPoolCount? count = Model.RowPoolCount.Parse(raw);
+        // A table shared by every row with the same Day has no one row to read its size from.
+        if (per is not null && key != "row" && count is Model.RowPoolCount.Column sizer)
+        {
+            (int cl, int cc) = At(pool, "count");
+            Error(
+                "TDC318",
+                $"count=\"{raw}\" reads a column, and a pool per value of {key} has no one row to "
+                + "read it on",
+                $"Every row holding the same {key} shares the table, and they need not agree on "
+                + $"{sizer.Name}. Give the size as a number, count=\"3\", or a range drawn per "
+                + "value, count=\"1..4\".",
+                cl, cc);
+            return;
+        }
+
         if (count is not null
             && (count is not Model.RowPoolCount.Column column || rowColumns.Contains(column.Name)))
         {
@@ -2371,6 +2436,84 @@ public sealed class Validator
             + "name of a column declared above it, whose whole number sizes each row — from 0 to "
             + Model.RowPoolCount.MaxMembers.ToString("N0", CultureInfo.InvariantCulture) + ".",
             line, col);
+    }
+
+    /// <summary>
+    /// The names the row reads a per-row pool by: every field, and how many members it has — and,
+    /// for a group pool, whether this row starts a new group.
+    /// </summary>
+    private static IEnumerable<string> RowPoolNames(string name, RowPoolInfo info)
+    {
+        IEnumerable<string> names =
+            info.Fields.Select(f => $"{name}.{f}").Append($"{name}._length");
+        return info.Group ? names.Append($"{name}._renewed") : names;
+    }
+
+    /// <summary>
+    /// The row's columns a pool with a lifetime may read: every column declared above it, except
+    /// under <c>per="Day"</c>, where a table is shared by rows that differ in everything but Day —
+    /// so its members see Day alone. A Day that is not declared above leaves nothing; TDC317 says
+    /// why.
+    /// </summary>
+    private static List<string> VisibleRowColumns(
+        IReadOnlyDictionary<string, string> attrs, IReadOnlyList<string> declared)
+    {
+        string per = (attrs.GetValueOrDefault("per") ?? "").Trim();
+        if (!attrs.ContainsKey("renew") && per.Length > 0 && per != "row")
+        {
+            return declared.Contains(per) ? new List<string> { per } : new List<string>();
+        }
+
+        return new List<string>(declared);
+    }
+
+    /// <summary>
+    /// TDC325: a <c>&lt;uniq&gt;</c> or <c>&lt;distinct&gt;</c> member that draws from a group pool.
+    /// </summary>
+    /// <remarks>
+    /// Such a group compares which member each row took out of ONE table, and a group pool has one
+    /// per group.
+    /// </remarks>
+    private void CheckGroupMembersOnGroupPools(TDCParser.OpenCloseElementContext wrapper, string tag)
+    {
+        foreach (TDCParser.ElementContext inner in wrapper.content().element())
+        {
+            TDCParser.OpenCloseElementContext? member = inner.openCloseElement();
+            if (member is null || member.name.Text != "sequence")
+            {
+                continue;
+            }
+
+            string? pool = null;
+            foreach (TDCParser.ElementContext child in member.content().element())
+            {
+                GenNode? gen = GenNodeOf(child);
+                IReadOnlyDictionary<string, string>? genAttrs =
+                    gen is null ? null : Attributes(gen.Attrs);
+                if (genAttrs is not null && genAttrs.GetValueOrDefault("type") == "pool")
+                {
+                    pool = (genAttrs.GetValueOrDefault("value") ?? "").Trim();
+                    break;
+                }
+            }
+
+            if (pool is null || !_rowPools.TryGetValue(pool, out RowPoolInfo? info) || !info.Group)
+            {
+                continue;
+            }
+
+            string name = Attributes(member.attr()).GetValueOrDefault("name") ?? "?";
+            Error(
+                "TDC325",
+                $"<{tag}> holds <sequence name=\"{name}\">, which draws from \"{pool}\", a pool "
+                + "shared by a group of rows",
+                "The rows of one group draw from the same table and the rows of another from a "
+                + "different one, so there is no one set of members to draw from without "
+                + "replacement. To keep a group's members apart, write uniq=\"true\" on a member "
+                + "inside the pool.",
+                Line(member),
+                Column(member));
+        }
     }
 
     /// <summary>
@@ -2638,6 +2781,45 @@ public sealed class Validator
         }
     }
 
+    /// <summary>
+    /// TDC319: a member of a pool drawing from a pool shared by a group of rows.
+    /// </summary>
+    /// <remarks>
+    /// A pool's members are drawn before the rows they would read a group from exist, or — inside
+    /// another pool with a lifetime — from tables of their own; there is no group here. Checked
+    /// with the pool, as TDC236 is, so it is reported before the pool's own TDC231.
+    /// </remarks>
+    private void CheckGroupPoolDraws(TDCParser.OpenCloseElementContext pool)
+    {
+        foreach (TDCParser.OpenCloseElementContext member in PoolMemberNodes(pool))
+        {
+            foreach (TDCParser.ElementContext child in member.content().element())
+            {
+                GenNode? gen = GenNodeOf(child);
+                IReadOnlyDictionary<string, string>? attrs = gen is null ? null : Attributes(gen.Attrs);
+                if (attrs is null || attrs.GetValueOrDefault("type") != "pool")
+                {
+                    continue;
+                }
+
+                string poolName = (attrs.GetValueOrDefault("value") ?? "").Trim();
+                if (!_rowPools.TryGetValue(poolName, out RowPoolInfo? lived) || !lived.Group)
+                {
+                    continue;
+                }
+
+                Error(
+                    "TDC319",
+                    $"<gen type=\"pool\"> inside a pool draws from \"{poolName}\", which is shared "
+                    + "by a group of rows",
+                    $"A group pool's table belongs to the rows of a group, and a pool's members are "
+                    + $"not rows. Draw from \"{poolName}\" in a <sequence> of the row, declared below it.",
+                    gen!.Line,
+                    gen.Column);
+            }
+        }
+    }
+
     /// <summary>Every declaration inside a pool, flattened out of any group wrapper.</summary>
     private static List<TDCParser.OpenCloseElementContext> PoolMemberNodes(
         TDCParser.OpenCloseElementContext pool)
@@ -2773,7 +2955,26 @@ public sealed class Validator
             int line = self is not null ? Line(self) : Line(open!);
             int column = self is not null ? Column(self) : Column(open!);
             string poolName = (attrs.GetValueOrDefault("value") ?? "").Trim();
-            if (_rowPools.ContainsKey(poolName))
+            _rowPools.TryGetValue(poolName, out RowPoolInfo? lived);
+            if (lived is { Group: true } && enclosing is not null)
+            {
+                // Reported with the pool's own checks — see CheckGroupPoolDraws.
+                continue;
+            }
+
+            if (lived is { Group: true } && !_runDeclared.Contains($"{poolName}._length"))
+            {
+                Error(
+                    "TDC324",
+                    $"<gen type=\"pool\"> draws from \"{poolName}\", which is declared below it",
+                    "A pool shared by a group of rows is built inside the run, row by row, so a "
+                    + $"column reads it only after it: move <pool name=\"{poolName}\"> above this "
+                    + "sequence.",
+                    line, column);
+                continue;
+            }
+
+            if (lived is { Group: false })
             {
                 // Not "unknown pool": it is declared, and saying otherwise would send the reader
                 // looking for a typo. It is the row's own list, with no single member to take.
@@ -3045,6 +3246,7 @@ public sealed class Validator
                 // Only the pools ALREADY seen: a member may draw from one of those and from
                 // nothing else, which is what makes a cycle unwritable.
                 this.CheckPoolMemberRefs(open, poolsAbove);
+                this.CheckGroupPoolDraws(open);
                 string? declaredPool = Attributes(open.attr()).GetValueOrDefault("name");
                 if (!string.IsNullOrWhiteSpace(declaredPool) && poolsAbove.Contains(declaredPool))
                 {
@@ -3175,6 +3377,7 @@ public sealed class Validator
                 }
 
                 CheckGroupSize(open, tag, members);
+                CheckGroupMembersOnGroupPools(open, tag);
                 CheckGroupPoolMembers(open, tag, env);
             }
         }
@@ -8903,13 +9106,23 @@ public sealed class Validator
             return;
         }
 
-        // A per-row pool's field or `_length`, declared below the pool under its whole path: the
-        // pool itself is never a name of its own.
-        if (tail is not null
-            && _rowPools.ContainsKey(root)
-            && _declaredNames.Contains(path)
-            && (_declaredAbove is null || _declaredAbove.Contains(path)))
+        // A whole dotted name the run publishes under a pool's name — a per-row or group pool's
+        // `Lines._length`, `Lines.qty`, `OnDuty._renewed`. The pool itself is no sequence, so its
+        // root is not declared; the name is. Only the declared-above rule still applies.
+        if (tail is not null && !_declaredNames.Contains(root) && _declaredNames.Contains(path))
         {
+            if (_declaredAbove is not null && !_declaredAbove.Contains(path))
+            {
+                ErrorNear(
+                    "TDC308",
+                    "\"" + path + "\" is not declared above this one, and the condition is "
+                    + "answered before it exists",
+                    "Declared above: " + string.Join(", ", _declaredAbove) + ".",
+                    line,
+                    column,
+                    string.Empty);
+            }
+
             return;
         }
 

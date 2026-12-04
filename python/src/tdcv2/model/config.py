@@ -251,12 +251,23 @@ class PoolSpec:
 
 
 @dataclass(frozen=True, slots=True)
+class GroupLifetime:
+    """How long a group pool's table lasts: ``per`` a value of ``column``, or until the next row
+    where ``expr`` holds (``renew``). See ``engine/group_pool.py``."""
+
+    kind: str
+    column: str = ""
+    expr: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class RowPoolSpec:
     """A ``<pool per="row">``: a pool body exactly as a run-wide pool's, and a per-row count.
 
     ``count`` is what ``sequence.row_pool_count.parse_row_pool_count`` made of ``count=``, and
     ``None`` when the validator refused it (TDC318): every row then has no members rather than
-    a guessed number of them.
+    a guessed number of them. ``lifetime`` is set when one table is shared by a group of rows
+    (``per="Day"``, ``renew=``), and ``None`` for a table per row.
     """
 
     name: str
@@ -264,6 +275,7 @@ class RowPoolSpec:
     sequences: list[SequenceSpec] = field(default_factory=list)
     uniq_groups: list[list[str]] = field(default_factory=list)
     distinct_groups: list[list[str]] = field(default_factory=list)
+    lifetime: GroupLifetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

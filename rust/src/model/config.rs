@@ -160,6 +160,7 @@ pub enum Source {
     /// `<pool per="row">` standing at this place among the sequences: built again for every
     /// row, after the columns above it and before the ones below. It publishes no value of
     /// its own — the row reads it as `Name.field` and `Name._length`, or walks it with `each`.
+    /// A pool shared by a group of rows (`per="Day"`, `renew=`) stands here too.
     RowPool(Box<RowPoolSpec>),
 }
 
@@ -177,6 +178,17 @@ pub enum RowPoolCount {
     Column(String),
 }
 
+/// How long one table of a pool shared by a GROUP of rows lasts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GroupLifetime {
+    /// `per="Day"` — one table for every value of the column, shared by the rows holding it
+    /// wherever they are in the run.
+    Per(String),
+    /// `renew="cond"` — a new table on row 1 and on every row where the condition holds, shared
+    /// by the rows after it until the next such row.
+    Renew(String),
+}
+
 /// A `<pool per="row">`: a pool body exactly as a run-wide pool's, and a count read per row.
 ///
 /// The body is a [`PoolSpec`] on purpose — a member of a per-row pool is built by the very
@@ -188,6 +200,9 @@ pub struct RowPoolSpec {
     /// `None` when the validator refused the count (TDC318): every row then has none,
     /// rather than a size somebody guessed.
     pub count: Option<RowPoolCount>,
+    /// How long one table lasts when it is shared by a group of rows (`per="Day"`, `renew=`);
+    /// `None` for a table per row (`per="row"`). See `engine::row_pool`.
+    pub lifetime: Option<GroupLifetime>,
 }
 
 /// One declared column.

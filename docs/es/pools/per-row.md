@@ -4,7 +4,7 @@
 
 📖 **[Abrir en el sitio de documentación →](https://nickliapin.github.io/tdcv2/es/docs/pools/per-row)**
 
-← Anterior: [Enlazar pools entre sí](./linking.md#top) · **[Contenido](../README.md#top)** · Siguiente: [Visión general](../constructs/overview.md#top) →
+← Anterior: [Enlazar pools entre sí](./linking.md#top) · **[Contenido](../README.md#top)** · Siguiente: [Un pool para un grupo de filas](./per-group.md#top) →
 
 ---
 
@@ -158,7 +158,7 @@ los propios miembros: `[5,7]`, y `[]` para una fila sin miembros.
 ## Reglas
 
 - `per=` admite `row` (`TDC317`). Sin él, un pool se construye una vez para la ejecución, como
-  antes.
+  antes. Una tabla compartida por un grupo de filas es [`per="Day"` o `renew=`](per-group.md#top).
 - `count=` es un número, un rango o una columna declarada encima, de 0 a 10 000 (`TDC318`).
 - De un pool por fila no se sortea: no hay un único miembro que un `<gen type="pool">` pueda
   tomar (`TDC319`). Lea sus campos, su `_length`, o imprímalo con `each`.
@@ -169,6 +169,6 @@ los propios miembros: `[5,7]`, y `[]` para una fila sin miembros.
 
 ---
 
-← Anterior: [Enlazar pools entre sí](./linking.md#top) · **[Contenido](../README.md#top)** · Siguiente: [Visión general](../constructs/overview.md#top) →
+← Anterior: [Enlazar pools entre sí](./linking.md#top) · **[Contenido](../README.md#top)** · Siguiente: [Un pool para un grupo de filas](./per-group.md#top) →
 
 📖 **[Abrir en el sitio de documentación →](https://nickliapin.github.io/tdcv2/es/docs/pools/per-row)**

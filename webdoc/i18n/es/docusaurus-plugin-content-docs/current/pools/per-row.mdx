@@ -150,7 +150,7 @@ los propios miembros: `[5,7]`, y `[]` para una fila sin miembros.
 ## Reglas
 
 - `per=` admite `row` (`TDC317`). Sin él, un pool se construye una vez para la ejecución, como
-  antes.
+  antes. Una tabla compartida por un grupo de filas es [`per="Day"` o `renew=`](per-group.mdx).
 - `count=` es un número, un rango o una columna declarada encima, de 0 a 10 000 (`TDC318`).
 - De un pool por fila no se sortea: no hay un único miembro que un `<gen type="pool">` pueda
   tomar (`TDC319`). Lea sus campos, su `_length`, o imprímalo con `each`.

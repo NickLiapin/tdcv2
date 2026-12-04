@@ -32,6 +32,11 @@ import { declaresLifetime } from '../sequence/row-pool-count.js';
 export interface RowPoolInfo {
   /** Every field, dotted ones included: `qty`, `product.sku`. */
   readonly fields: readonly string[];
+  /**
+   * Shared by a group of rows (`per="Day"`, `renew=`) rather than built per row. Such a pool
+   * may be drawn from by a `<gen type="pool">` below it, and has `_renewed`.
+   */
+  readonly group: boolean;
   /** Fields that are lists on every member (`repeat=`) — a list of lists outside `each`. */
   readonly listFields: ReadonlySet<string>;
 }
@@ -58,7 +63,10 @@ export function collectRowPools(
       const field = (extractAttrs(member.attr())['name'] ?? '').trim();
       if (field !== '' && repeats(member)) listFields.add(field);
     }
-    found.set(name, { fields: poolFields.get(name) ?? [], listFields });
+    const attrs = extractAttrs(k.node.attr());
+    const per = (attrs['per'] ?? '').trim();
+    const group = attrs['renew'] !== undefined || (per !== '' && per !== 'row');
+    found.set(name, { fields: poolFields.get(name) ?? [], listFields, group });
   }
   return found;
 }
@@ -91,9 +99,30 @@ export function checkRowPoolFieldNames(
   }
 }
 
-/** The names the row reads a per-row pool by: every field, and how many members it has. */
+/**
+ * The names the row reads a per-row pool by: every field, and how many members it has — and,
+ * for a group pool, whether this row starts a new group.
+ */
 export function rowPoolNames(name: string, info: RowPoolInfo): string[] {
-  return [...info.fields.map((f) => `${name}.${f}`), `${name}._length`];
+  const names = [...info.fields.map((f) => `${name}.${f}`), `${name}._length`];
+  if (info.group) names.push(`${name}._renewed`);
+  return names;
+}
+
+/**
+ * The row's columns a pool with a lifetime may read: every column declared above it, except
+ * under `per="Day"`, where a table is shared by rows that differ in everything but Day — so its
+ * members see Day alone. A Day that is not declared above leaves nothing; TDC317 says why.
+ */
+export function visibleRowColumns(
+  attrs: Readonly<Record<string, string>>,
+  declared: readonly string[],
+): string[] {
+  const per = (attrs['per'] ?? '').trim();
+  if (attrs['renew'] === undefined && per !== '' && per !== 'row') {
+    return declared.includes(per) ? [per] : [];
+  }
+  return [...declared];
 }
 
 /**
@@ -187,4 +216,44 @@ export function collectListColumns(
     }
   }
   return lists;
+}
+
+/** The pool a sequence's `<gen type="pool">` draws from, when it has exactly that. */
+function poolDrawnBy(seqEl: OpenCloseElementContext): string | undefined {
+  for (const child of contentElements(seqEl.content())) {
+    const k = elementKind(child);
+    if (!k || k.kind === 'data' || elementName(k.node) !== 'gen') continue;
+    const attrs = extractAttrs(k.node.attr());
+    if (attrs['type'] === 'pool') return (attrs['value'] ?? '').trim();
+  }
+  return undefined;
+}
+
+const GROUP_UNIQ_HINT =
+  'The rows of one group draw from the same table and the rows of another from a different one, ' +
+  "so there is no one set of members to draw from without replacement. To keep a group's " +
+  'members apart, write uniq="true" on a member inside the pool.';
+
+/** TDC325: a `<uniq>` or `<distinct>` member that draws from a group pool. */
+export function checkGroupMembersOnGroupPools(
+  wrapper: OpenCloseElementContext,
+  tag: string,
+  rowPools: ReadonlyMap<string, RowPoolInfo>,
+  diagnostics: Diagnostic[],
+): void {
+  for (const el of contentElements(wrapper.content())) {
+    const k = elementKind(el);
+    if (k?.kind !== 'open' || elementName(k.node) !== 'sequence') continue;
+    const pool = poolDrawnBy(k.node);
+    if (pool === undefined || rowPools.get(pool)?.group !== true) continue;
+    const name = extractAttrs(k.node.attr())['name'] ?? '?';
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...nodeRange(k.node),
+      message: `<${tag}> holds <sequence name="${name}">, which draws from "${pool}", a pool shared by a group of rows`,
+      hint: GROUP_UNIQ_HINT,
+      code: 'TDC325',
+    });
+  }
 }

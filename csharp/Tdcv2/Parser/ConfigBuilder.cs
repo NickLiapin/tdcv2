@@ -105,7 +105,9 @@ public static class ConfigBuilder
                                 sequences.Add(new SequenceSpec(
                                     rowPoolName, null, null,
                                     RowPool: new RowPoolSpec(
-                                        body, RowPoolCount.Parse(poolAttrs.GetValueOrDefault("count")))));
+                                        body,
+                                        RowPoolCount.Parse(poolAttrs.GetValueOrDefault("count")),
+                                        GroupLifetime.Of(poolAttrs))));
                             }
 
                             break;

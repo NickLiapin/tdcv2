@@ -4,7 +4,7 @@
 
 📖 **[Read this on the documentation site →](https://nickliapin.github.io/tdcv2/docs/pools/per-row)**
 
-← Previous: [Linking pools together](./linking.md#top) · **[Contents](../README.md#top)** · Next: [Overview](../constructs/overview.md#top) →
+← Previous: [Linking pools together](./linking.md#top) · **[Contents](../README.md#top)** · Next: [A pool for a group of rows](./per-group.md#top) →
 
 ---
 
@@ -155,7 +155,8 @@ themselves: `[5,7]`, and `[]` for a row with none.
 
 ## Rules
 
-- `per=` takes `row` (`TDC317`). Without it a pool is built once for the run, as before.
+- `per=` takes `row` (`TDC317`). Without it a pool is built once for the run, as before. A
+  table shared by a group of rows is [`per="Day"` or `renew=`](per-group.md#top).
 - `count=` is a number, a range or a column declared above, from 0 to 10,000 (`TDC318`).
 - A per-row pool is not drawn from: there is no single member for a `<gen type="pool">` to
   take (`TDC319`). Read its fields, its `_length`, or print it with `each`.
@@ -166,6 +167,6 @@ themselves: `[5,7]`, and `[]` for a row with none.
 
 ---
 
-← Previous: [Linking pools together](./linking.md#top) · **[Contents](../README.md#top)** · Next: [Overview](../constructs/overview.md#top) →
+← Previous: [Linking pools together](./linking.md#top) · **[Contents](../README.md#top)** · Next: [A pool for a group of rows](./per-group.md#top) →
 
 📖 **[Read this on the documentation site →](https://nickliapin.github.io/tdcv2/docs/pools/per-row)**

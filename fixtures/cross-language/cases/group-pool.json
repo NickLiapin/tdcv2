@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "a-pool-per-day-is-shared-by-every-row-of-that-day",
+      "description": "Three days repeat over seven rows. Every Monday row gets the same two doctors, built once from <seed>#pool:OnDuty#=Mon, wherever the Monday falls; _renewed is true wherever the day differs from the row before.",
+      "config": "<tdc><env count=\"7\" seed=\"clinic\" local=\"en\" mode=\"memory\"><pool name=\"Doctors\" count=\"6\"><sequence name=\"name\"><gen type=\"regex\" value=\"Dr [A-Z][a-z]{4}\"/></sequence><sequence name=\"ward\"><gen type=\"text\" value=\"A,B\" order=\"sequential\"/></sequence></pool><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue,Wed\" order=\"sequential\"/></sequence><pool name=\"OnDuty\" per=\"Day\" count=\"2\"><sequence name=\"doc\" uniq=\"true\"><gen type=\"pool\" value=\"Doctors\"/></sequence></pool></env><block><line><data>${{_count}} ${{Day}} [${{OnDuty.doc.name}}] ${{OnDuty._length}} ${{OnDuty._renewed}}</data></line></block></tdc>",
+      "expected": [
+        "1 Mon [Dr Hesaq,Dr Dfsfw] 2 true",
+        "2 Tue [Dr Yjrkx,Dr Dfsfw] 2 true",
+        "3 Wed [Dr Yjrkx,Dr Xpljn] 2 true",
+        "4 Mon [Dr Hesaq,Dr Dfsfw] 2 true",
+        "5 Tue [Dr Yjrkx,Dr Dfsfw] 2 true",
+        "6 Wed [Dr Yjrkx,Dr Xpljn] 2 true",
+        "7 Mon [Dr Hesaq,Dr Dfsfw] 2 true"
+      ]
+    },
+    {
+      "name": "a-row-draws-one-member-of-its-days-table",
+      "description": "A <gen type=\"pool\"> below a group pool takes one member of the row's own group, with filter= over that group only; a patient seen on Tuesday gets one of Tuesday's doctors in ward B.",
+      "config": "<tdc><env count=\"8\" seed=\"clinic\" local=\"en\" mode=\"memory\"><pool name=\"Doctors\" count=\"6\"><sequence name=\"name\"><gen type=\"regex\" value=\"Dr [A-Z][a-z]{4}\"/></sequence><sequence name=\"ward\"><gen type=\"text\" value=\"A,B\" order=\"sequential\"/></sequence></pool><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\" percent=\"50,50\"/></sequence><pool name=\"OnDuty\" per=\"Day\" count=\"4\"><sequence name=\"doc\" uniq=\"true\"><gen type=\"pool\" value=\"Doctors\"/></sequence><sequence name=\"ward\"><gen type=\"text\" value=\"A,B\" percent=\"50,50\"/></sequence></pool><sequence name=\"Seen\"><gen type=\"pool\" value=\"OnDuty\" filter=\"ward == 'B'\"/></sequence></env><block><line><data>${{Day}} ${{Seen.doc.name}} ${{Seen.ward}} of [${{OnDuty.doc.name}}] [${{OnDuty.ward}}]</data></line></block></tdc>",
+      "expected": [
+        "Tue Dr Hesaq B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
+        "Tue Dr Hesaq B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
+        "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]",
+        "Tue Dr Dfsfw B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
+        "Mon Dr Humsw B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]",
+        "Tue Dr Hesaq B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
+        "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]",
+        "Mon Dr Humsw B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]"
+      ]
+    },
+    {
+      "name": "a-blank-day-is-no-group",
+      "description": "missing= leaves Day blank on some rows. Such a row has no group: the list is empty, the size 0, the reference blank and _renewed false; the next row with a day starts one.",
+      "config": "<tdc><env count=\"8\" seed=\"gaps\" local=\"en\" mode=\"memory\"><pool name=\"Doctors\" count=\"6\"><sequence name=\"name\"><gen type=\"regex\" value=\"Dr [A-Z][a-z]{4}\"/></sequence><sequence name=\"ward\"><gen type=\"text\" value=\"A,B\" order=\"sequential\"/></sequence></pool><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\" order=\"sequential\" missing=\"0.4\"/></sequence><pool name=\"OnDuty\" per=\"Day\" count=\"1\"><sequence name=\"doc\"><gen type=\"pool\" value=\"Doctors\"/></sequence></pool><sequence name=\"Seen\"><gen type=\"pool\" value=\"OnDuty\"/></sequence></env><block><line><data>[${{Day}}] [${{OnDuty.doc.name}}] ${{OnDuty._length}} ${{OnDuty._renewed}} [${{Seen.doc.name}}]</data></line></block></tdc>",
+      "expected": [
+        "[] [] 0 false []",
+        "[] [] 0 false []",
+        "[] [] 0 false []",
+        "[Tue] [Dr Mhpdn] 1 true [Dr Mhpdn]",
+        "[] [] 0 false []",
+        "[] [] 0 false []",
+        "[Mon] [Dr Jxxvi] 1 true [Dr Jxxvi]",
+        "[] [] 0 false []"
+      ]
+    },
+    {
+      "name": "a-range-count-is-drawn-once-per-day-and-members-read-the-day",
+      "description": "count=\"1..3\" draws one size per value, from the value's own stream, so every Monday has the same number of slots. A member reads the key column, Week, and nothing else of the row.",
+      "config": "<tdc><env count=\"6\" seed=\"slots\" local=\"en\" mode=\"memory\"><sequence name=\"Day\"><gen type=\"date\" from=\"2026-03-02\" step=\"1d\" order=\"sequential\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Week\"><gen type=\"text\" value=\"w1,w1,w1,w2,w2,w2\" order=\"sequential\"/></sequence><pool name=\"Slots\" per=\"Week\" count=\"1..3\"><sequence name=\"n\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"of\"><gen type=\"formula\" expr=\"Week\"/></sequence></pool></env><block><line><data>${{Day}} ${{Week}} slots=${{Slots._length}} [${{Slots.n}}] [${{Slots.of}}] new=${{Slots._renewed}}</data></line></block></tdc>",
+      "expected": [
+        "2026-03-02 w1 slots=1 [1] [w1] new=true",
+        "2026-03-03 w1 slots=1 [1] [w1] new=false",
+        "2026-03-04 w1 slots=1 [1] [w1] new=false",
+        "2026-03-05 w2 slots=2 [1,2] [w2,w2] new=true",
+        "2026-03-06 w2 slots=2 [1,2] [w2,w2] new=false",
+        "2026-03-07 w2 slots=2 [1,2] [w2,w2] new=false"
+      ]
+    },
+    {
+      "name": "renew-starts-a-table-on-every-row-where-the-condition-holds",
+      "description": "Row 1 and every restock row start a new shelf. Its size is Batch on the group's first row, and a member reads that row's Supplier; the rows after it, until the next restock, share the shelf and sell from it.",
+      "config": "<tdc><env count=\"10\" seed=\"shop\" local=\"en\" mode=\"memory\"><sequence name=\"Event\"><gen type=\"text\" value=\"sale,restock\" percent=\"70,30\"/></sequence><sequence name=\"Batch\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Supplier\"><gen type=\"text\" value=\"Acme,Zeta\" percent=\"50,50\"/></sequence><pool name=\"Shelf\" renew=\"Event == 'restock'\" count=\"Batch\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{3}\"/></sequence><sequence name=\"from\"><gen type=\"formula\" expr=\"Supplier\"/></sequence></pool><sequence name=\"Sold\"><gen type=\"pool\" value=\"Shelf\"/></sequence></env><block><line><data>${{_count}} ${{Event}} ${{Batch}} ${{Supplier}} | [${{Shelf.sku}}] from ${{Shelf.from}} | sold ${{Sold.sku}} | new=${{Shelf._renewed}}</data></line></block></tdc>",
+      "expected": [
+        "1 sale 3 Acme | [SKU-049,SKU-842,SKU-740] from Acme,Acme,Acme | sold SKU-049 | new=true",
+        "2 restock 1 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=true",
+        "3 sale 3 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=false",
+        "4 sale 2 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=false",
+        "5 sale 2 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=false",
+        "6 restock 1 Acme | [SKU-829] from Acme | sold SKU-829 | new=true",
+        "7 sale 3 Acme | [SKU-829] from Acme | sold SKU-829 | new=false",
+        "8 sale 1 Zeta | [SKU-829] from Acme | sold SKU-829 | new=false",
+        "9 restock 3 Acme | [SKU-878,SKU-042,SKU-910] from Acme,Acme,Acme | sold SKU-878 | new=true",
+        "10 sale 1 Acme | [SKU-878,SKU-042,SKU-910] from Acme,Acme,Acme | sold SKU-910 | new=false"
+      ]
+    },
+    {
+      "name": "each-with-renewed-prints-a-groups-table-once",
+      "description": "An each over a group pool walks the row's group table; with if=\"Shelf._renewed\" it prints the table on the row that starts the group and not again on the rows that share it. _item_id stays unique over the run.",
+      "config": "<tdc><env count=\"6\" seed=\"shop\" local=\"en\" mode=\"memory\"><sequence name=\"Event\"><gen type=\"text\" value=\"sale,restock\" percent=\"50,50\"/></sequence><pool name=\"Shelf\" renew=\"Event == 'restock'\" count=\"2\"><sequence name=\"sku\"><gen type=\"regex\" value=\"SKU-[0-9]{3}\"/></sequence></pool></env><block><line each=\"Shelf\" if=\"Shelf._renewed\"><data>  stock ${{_item_id}} ${{Shelf.sku}}</data></line><line><data>${{_count}} ${{Event}}</data></line></block></tdc>",
+      "expected": [
+        "  stock 1 SKU-405",
+        "  stock 2 SKU-177",
+        "1 restock",
+        "  stock 3 SKU-099",
+        "  stock 4 SKU-371",
+        "2 restock",
+        "  stock 5 SKU-182",
+        "  stock 6 SKU-486",
+        "3 restock",
+        "4 sale",
+        "5 sale",
+        "6 sale"
+      ]
+    }
+  ]
+}

@@ -891,6 +891,11 @@ public final class StreamEngine {
 
   private void buildPoolReference(Config.SequenceSpec spec) {
     String poolName = spec.gen().attr("value", "").trim();
+    RowPools.Walk lived = rowPools.get(poolName);
+    if (lived != null && lived.group()) {
+      buildGroupPoolReference(spec, poolName, lived);
+      return;
+    }
     Pool.Table table = poolTables.get(poolName);
     if (table == null || table.count() < 1) {
       return; // unknown pool — the validator reports it
@@ -924,6 +929,45 @@ public final class StreamEngine {
           row -> {
             int m = memberAt.apply(row);
             return m < column.size() ? column.get(m) : "";
+          });
+    }
+  }
+
+  /**
+   * A reference to a pool shared by a group of rows: each row takes one member of its group's
+   * table, by the ordinary pick over that table — see GroupPools#members. A row with no group, or
+   * a group with no members, reads blank.
+   */
+  private void buildGroupPoolReference(
+      Config.SequenceSpec spec, String poolName, RowPools.Walk lived) {
+    String expression = spec.gen().attr("filter", "").trim();
+    IntFunction<GroupPools.Member> memberAt =
+        GroupPools.members(
+            lived.tableAt(),
+            spec.name(),
+            seed,
+            table -> {
+              // A filter's buckets are the table's, so they are worked out once per group table.
+              String[] equality =
+                  expression.isEmpty()
+                      ? null
+                      : Pool.parseEqualityFilter(expression, table, columns::containsKey);
+              RefParams params =
+                  new RefParams(
+                      spec.name(),
+                      poolName,
+                      table,
+                      expression,
+                      equality,
+                      equality == null ? null : Pool.bucketByField(table, equality[0]));
+              return row -> poolCandidates(params, row);
+            });
+    for (String field : lived.fields()) {
+      columns.put(
+          spec.name() + "." + field,
+          row -> {
+            GroupPools.Member member = memberAt.apply(row);
+            return member == null ? null : member.field(field);
           });
     }
   }
@@ -985,6 +1029,10 @@ public final class StreamEngine {
         above.add(name);
       }
     }
+    if (pool.lifetime() != null) {
+      registerGroupPool(pool, above);
+      return;
+    }
     RowPools.Access access =
         new RowPools.Access(
             pool,
@@ -1000,7 +1048,9 @@ public final class StreamEngine {
             nowMillis,
             baseDir,
             poolTables);
-    rowPools.put(pool.name(), new RowPools.Walk(access::tableAt, access.maxMembers()));
+    rowPools.put(
+        pool.name(),
+        new RowPools.Walk(access::tableAt, access.maxMembers(), access.fields(), false));
     for (String field : access.fields()) {
       String path = pool.name() + "." + field;
       columns.put(
@@ -1009,6 +1059,44 @@ public final class StreamEngine {
       items.put(path, row -> access.tableAt(row).columns().getOrDefault(field, List.of()));
     }
     columns.put(pool.name() + "._length", row -> String.valueOf(access.tableAt(row).count()));
+  }
+
+  /**
+   * A pool shared by a group of rows ({@code per="Day"}, {@code renew=}), read lazily: the same
+   * names as a per-row pool, each row reading its group's table, and {@code G._renewed}. A
+   * {@code --jobs} worker starting inside a group needs nothing from the others — its first row
+   * walks back to where the group began (see GroupPools).
+   */
+  private void registerGroupPool(Config.RowPoolSpec pool, List<String> above) {
+    Config.GroupLifetime lifetime = pool.lifetime();
+    GroupPools.Access access =
+        new GroupPools.Access(
+            pool,
+            config.sequences(),
+            above,
+            this::valueAt,
+            (name, row) -> instantAt(name, row),
+            instants::containsKey,
+            row ->
+                lifetime instanceof Config.GroupLifetime.Renew renew
+                    && condition(renew.expr(), row),
+            config,
+            packs,
+            nowMillis,
+            baseDir,
+            poolTables);
+    rowPools.put(
+        pool.name(),
+        new RowPools.Walk(access::tableAt, access.maxMembers(), access.fields(), true));
+    for (String field : access.fields()) {
+      String path = pool.name() + "." + field;
+      columns.put(
+          path,
+          row -> String.join(",", access.tableAt(row).columns().getOrDefault(field, List.of())));
+      items.put(path, row -> access.tableAt(row).columns().getOrDefault(field, List.of()));
+    }
+    columns.put(pool.name() + "._length", row -> String.valueOf(access.tableAt(row).count()));
+    columns.put(pool.name() + "._renewed", row -> String.valueOf(access.renewedAt(row)));
   }
 
   /** {@code name}'s elements on {@code row} when it is a list column; {@code null} otherwise. */

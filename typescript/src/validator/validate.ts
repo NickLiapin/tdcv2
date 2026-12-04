@@ -134,6 +134,8 @@ import {
   collectRowPools,
   isRowPoolNode,
   rowPoolNames,
+  visibleRowColumns,
+  checkGroupMembersOnGroupPools,
   type RowPoolInfo,
 } from './row-pool.js';
 
@@ -629,6 +631,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
       checkGroupSize(k.node, ctx.diagnostics, name);
       checkGroupDerivedMember(k.node, ctx.diagnostics, name);
       checkGroupHttpMember(k.node, ctx.diagnostics, name);
+      checkGroupMembersOnGroupPools(k.node, name, ctx.rowPools, ctx.diagnostics);
       checkGroupPoolMembers(k.node, ctx.diagnostics, name, ctx.poolCounts);
       checkEnvSequenceGroup(k.node, ctx.diagnostics, name, memberCheckers(ctx));
       continue;
@@ -639,8 +642,15 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
     if (name === 'pool' && k.kind === 'open' && isRowPoolNode(k.node)) {
       // Built inside a row rather than before the run, so its members may read the row's columns
       // declared above it — and the row reads it back, by its fields, from everything below.
-      const poolName = extractAttrs(k.node.attr())['name']?.trim() ?? '';
-      const rowColumns = [...ctx.declaredSequences];
+      const poolAttrs = extractAttrs(k.node.attr());
+      const poolName = poolAttrs['name']?.trim() ?? '';
+      const rowColumns = visibleRowColumns(poolAttrs, ctx.declaredSequences);
+      // A renew= condition decides which table a row gets, so it may read only what is built
+      // before the pool — the rule `<gen if=>` follows, with the same code for a name below.
+      const renewAttr = findAttr(k.node.attr(), 'renew');
+      if (renewAttr && (poolAttrs['renew'] ?? '').trim() !== '') {
+        ctx.rememberBuildCondition(renewAttr, (poolAttrs['renew'] ?? '').trim());
+      }
       checkRowPoolFieldNames(k.node, rowColumns, ctx.diagnostics);
       ctx.currentPool = poolName;
       ctx.poolNamesFrom = ctx.declaredSequences.length;

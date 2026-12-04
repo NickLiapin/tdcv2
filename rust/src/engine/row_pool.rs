@@ -14,15 +14,40 @@
 //!   the list functions and to a Parquet list;
 //! * `Lines._length` — how many members it has;
 //! * `each="Lines"` — one line per member of THIS row.
+//!
+//! ── Group pools ──────────────────────────────────────────────────────────────
+//!
+//! `<pool per="Day">` and `<pool renew="…">` build one table for a GROUP of rows and hand the
+//! same table to each row in it: the doctors on duty on a given day, the stock on the shelf until
+//! the next delivery. Everything above goes through [`Access::table_at`], so a group pool is that
+//! access with a different answer to "which table": the table of the row's group.
+//!
+//! ```text
+//!   per="Day"     the row's Day. Rows with the same Day share a table wherever they are in the
+//!                 run, so the table is keyed by the value itself: `<seed>#pool:<Name>#=<value>`.
+//!                 A blank Day is no group: the row reads nothing from the pool.
+//!   renew="cond"  the last row at or above this one where `cond` holds; row 1 always starts a
+//!                 group. Keyed by that row: `<seed>#pool:<Name>#<row>`, counted from 1 — the
+//!                 seed a per-row pool would use for the group's first row.
+//! ```
+//!
+//! The group of row r under `renew=` is found by walking back from r to the row that started
+//! it. Walking forward, which every engine does, that is one evaluation of the condition per
+//! row, because the previous row's answer is kept; a reader starting in the middle of a group
+//! walks back once. The groups are the ones a pass storing every boundary would find, without
+//! the pass and without the list.
+//!
+//! A row also reads `Name._renewed`: whether its group differs from the row before it's. And a
+//! `<gen type="pool">` below the pool takes one member of the row's group table.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use super::memory;
 use super::{EngineError, EngineResult};
 use crate::generators::repeat;
-use crate::model::{Config, RowPoolSpec, Source};
+use crate::model::{Config, GroupLifetime, RowPoolSpec, Source};
 use crate::packs::DataPacks;
 use crate::sequence::pool::{self, PoolTable};
 use crate::sequence::row_pool;
@@ -46,7 +71,42 @@ pub(super) struct Reach<'r> {
     pub seed: &'r str,
 }
 
-/// Row by row access to one per-row pool.
+/// The run's columns as a pool reads them: on any row, not only the one asking.
+///
+/// A per-row pool reads its own row alone. A group pool reads the row its group started on — the
+/// members of a `renew=` group read that row's columns, its size may be a column there — and walks
+/// back over earlier rows to find it, asking the condition of each.
+pub(super) trait Rows {
+    /// A column's value on `row`; `None` for a blank cell or no such column.
+    fn cell(&self, name: &str, row: usize) -> EngineResult<Option<String>>;
+    /// The instant a date column kept on `row` — `None` for a column that keeps none.
+    fn instant(&self, name: &str, row: usize) -> Option<Option<i64>>;
+    /// A `renew=` condition, asked of `row` as an `if=` is.
+    fn holds(&self, condition: &str, row: usize) -> EngineResult<bool>;
+}
+
+/// Which table a row reads.
+#[derive(Clone, PartialEq, Eq)]
+enum Key {
+    /// A per-row pool's: the row's own (from 0).
+    Row(usize),
+    /// A `per="Day"` pool's: the day.
+    Value(String),
+    /// A `renew=` pool's: the row its group started on (from 0).
+    Start(usize),
+}
+
+/// A row's table of no members — a row with no group, or a group whose size came out zero.
+fn empty(name: &str) -> PoolTable {
+    PoolTable {
+        name: name.to_string(),
+        count: 0,
+        fields: Vec::new(),
+        columns: BTreeMap::new(),
+    }
+}
+
+/// Row by row access to one pool with a lifetime: per row, or per group of rows.
 ///
 /// Owns everything it builds from — the body as a config of its own, the run-wide pools a member
 /// may draw from — so a streaming column can hold it without borrowing the run.
@@ -56,13 +116,19 @@ pub(super) struct Access {
     body: RefCell<Config>,
     tables: BTreeMap<String, PoolTable>,
     /// The row's columns a member may read: every one declared above the pool, builtins aside —
-    /// a member has its own, and `_count` inside the pool is the member's place.
+    /// a member has its own, and `_count` inside the pool is the member's place. Under
+    /// `per="Day"`, Day alone.
     above: Vec<String>,
     /// The most members any row can have — the stride of `_item_id` in an `each` over the pool.
     pub max_members: usize,
     /// The fields the row reads, `Lines.<field>`, known before any row is built.
     pub fields: Vec<String>,
-    last: RefCell<Option<(usize, Rc<PoolTable>)>>,
+    /// The last table built and whose it was. A row reads its pool's fields several times, and
+    /// the rows of one group follow each other — so one build serves them all.
+    last: RefCell<Option<(Key, Rc<PoolTable>)>>,
+    /// `renew=`: the last row asked and the row its group started on, so a forward walk asks
+    /// the condition once per row.
+    walked: Cell<Option<(usize, usize)>>,
 }
 
 impl std::fmt::Debug for Access {
@@ -83,14 +149,22 @@ impl Access {
         tables: BTreeMap<String, PoolTable>,
         above: Vec<String>,
     ) -> Self {
+        let above: Vec<String> = above.into_iter().filter(|n| !n.starts_with('_')).collect();
+        // A per-Day pool's members see the day and nothing else of the row: the rows of the group
+        // differ in every other column, and the table is the group's, not one row's.
+        let above = match &spec.lifetime {
+            Some(GroupLifetime::Per(column)) => above.into_iter().filter(|n| n == column).collect(),
+            _ => above,
+        };
         Self {
             body: RefCell::new(memory::pool_config(run, &spec.pool)),
             max_members: row_pool::max_members(spec, &run.sequences),
             fields: row_pool::fields_of(spec, &tables),
             spec: spec.clone(),
             tables,
-            above: above.into_iter().filter(|n| !n.starts_with('_')).collect(),
+            above,
             last: RefCell::new(None),
+            walked: Cell::new(None),
         }
     }
 
@@ -98,32 +172,107 @@ impl Access {
         &self.spec.pool.name
     }
 
-    /// Row `row`'s table.
+    /// Shared by a group of rows (`per="Day"`, `renew=`) rather than built per row. Such a pool
+    /// has one table for every row of the group, so a `<gen type="pool">` may draw one member
+    /// from it, and it publishes `Name._renewed`.
+    pub fn is_group(&self) -> bool {
+        self.spec.lifetime.is_some()
+    }
+
+    /// `renew=`: the row the group of `row` started on (from 0) — the last row at or above it
+    /// where the condition holds, row 0 always being one.
+    fn start_of(&self, row: usize, condition: &str, rows: &dyn Rows) -> EngineResult<usize> {
+        let holds = |r: usize| -> EngineResult<bool> { Ok(r == 0 || rows.holds(condition, r)?) };
+        let start = match self.walked.get() {
+            Some((seen, start)) if seen == row => return Ok(start),
+            // The row after the last one asked: its group is that one's, unless it starts one.
+            Some((seen, start)) if seen + 1 == row => {
+                if holds(row)? {
+                    row
+                } else {
+                    start
+                }
+            }
+            _ => {
+                let mut start = row;
+                while !holds(start)? {
+                    start -= 1;
+                }
+                start
+            }
+        };
+        self.walked.set(Some((row, start)));
+        Ok(start)
+    }
+
+    /// Which table `row` reads, or `None` for a row with no group (a blank key under `per=`).
+    fn key_at(&self, row: usize, rows: &dyn Rows) -> EngineResult<Option<Key>> {
+        Ok(match &self.spec.lifetime {
+            None => Some(Key::Row(row)),
+            Some(GroupLifetime::Per(column)) => rows
+                .cell(column, row)?
+                .filter(|value| !value.is_empty())
+                .map(Key::Value),
+            Some(GroupLifetime::Renew(condition)) => {
+                Some(Key::Start(self.start_of(row, condition, rows)?))
+            }
+        })
+    }
+
+    /// Whether `row` starts a new group: its group differs from the row before it's, or it is
+    /// row 0 with a group. False for a per-row pool, which has no groups.
     ///
-    /// `cell` reads the row's own columns; `instant` the instant a date column kept on that row
-    /// — `None` for a column that keeps none, which the streaming engines never do.
+    /// Asked of the row itself, not by comparing two keys: under `renew=` that would walk back
+    /// to the previous row's group start and spoil the forward walk [`Access::start_of`] keeps.
+    pub fn renewed_at(&self, row: usize, rows: &dyn Rows) -> EngineResult<bool> {
+        match &self.spec.lifetime {
+            None => Ok(false),
+            Some(GroupLifetime::Renew(condition)) => Ok(row == 0 || rows.holds(condition, row)?),
+            Some(GroupLifetime::Per(column)) => {
+                let Some(value) = rows.cell(column, row)?.filter(|v| !v.is_empty()) else {
+                    return Ok(false);
+                };
+                Ok(row == 0 || rows.cell(column, row - 1)?.as_deref() != Some(value.as_str()))
+            }
+        }
+    }
+
+    /// Row `row`'s table: its own for a per-row pool, its group's for a group pool.
     pub fn table_at(
         &self,
         row: usize,
         reach: &Reach<'_>,
-        cell: &dyn Fn(&str) -> EngineResult<Option<String>>,
-        instant: &dyn Fn(&str) -> Option<Option<i64>>,
+        rows: &dyn Rows,
     ) -> EngineResult<Rc<PoolTable>> {
+        let Some(key) = self.key_at(row, rows)? else {
+            return Ok(Rc::new(empty(self.name())));
+        };
         if let Some((seen, table)) = self.last.borrow().as_ref() {
-            if *seen == row {
+            if *seen == key {
                 return Ok(table.clone());
             }
         }
         let name = self.name();
+        // The row the members read: the row itself, the group's first row under renew=, any row
+        // of the day under per= (they all hold the same day).
+        let (read_row, seed) = match &key {
+            Key::Row(row) => (*row, row_pool::row_seed(reach.seed, name, *row)),
+            Key::Value(value) => (row, row_pool::value_seed(reach.seed, name, value)),
+            Key::Start(start) => (*start, row_pool::row_seed(reach.seed, name, *start)),
+        };
+
         // The size first: a count column's refusal names the row before anything is built.
         let failed: RefCell<Option<EngineError>> = RefCell::new(None);
         let read = |column: &str| -> Option<String> {
-            cell(column).unwrap_or_else(|e| {
+            rows.cell(column, read_row).unwrap_or_else(|e| {
                 failed.borrow_mut().get_or_insert(e);
                 None
             })
         };
-        let size = row_pool::size_of_row(&self.spec, reach.seed, row, &read);
+        let size = match key {
+            Key::Row(row) => row_pool::size_of_row(&self.spec, reach.seed, row, &read),
+            _ => row_pool::size_of_group(&self.spec, &seed, read_row, &read),
+        };
         if let Some(e) = failed.borrow_mut().take() {
             return Err(e);
         }
@@ -132,8 +281,8 @@ impl Access {
         let mut outer = Outer::default();
         if size > 0 {
             for column in &self.above {
-                let value = cell(column)?;
-                if let Some(kept) = instant(column) {
+                let value = rows.cell(column, read_row)?;
+                if let Some(kept) = rows.instant(column, read_row) {
                     outer.instants.insert(column.clone(), vec![kept; size]);
                 }
                 outer.columns.insert(column.clone(), vec![value; size]);
@@ -143,7 +292,7 @@ impl Access {
         let built = {
             let mut body = self.body.borrow_mut();
             body.count = size as i32;
-            body.seed = row_pool::row_seed(reach.seed, name, row);
+            body.seed = seed;
             memory::build_pool_table(
                 &body,
                 reach.packs,
@@ -161,13 +310,13 @@ impl Access {
             Err(e) if pool::is_uniq_shortfall(e.message()) => {
                 return Err(EngineError::Invalid(row_pool::on_row(
                     name,
-                    row,
+                    read_row,
                     e.message(),
                 )));
             }
             Err(e) => return Err(e),
         };
-        *self.last.borrow_mut() = Some((row, table.clone()));
+        *self.last.borrow_mut() = Some((key, table.clone()));
         Ok(table)
     }
 }
@@ -175,9 +324,12 @@ impl Access {
 /// One per-row pool, built for every row of an in-memory run.
 pub struct Built {
     pub name: String,
+    /// Row by row; the rows of one group share their table.
     pub tables: Vec<Rc<PoolTable>>,
     pub max_members: usize,
     pub fields: Vec<String>,
+    /// Shared by a group of rows — see [`Access::is_group`].
+    pub group: bool,
 }
 
 /// Which columns are lists, and where a row's elements come from.
@@ -284,19 +436,24 @@ pub(super) fn register(
         base_dir: env.base_dir,
         seed: &env.config.seed,
     };
-    let mut built: Vec<Rc<PoolTable>> = Vec::with_capacity(count);
-    for row in 0..count {
-        let read = |name: &str| -> EngineResult<Option<String>> {
-            Ok(columns
-                .get(name)
-                .and_then(|c| c.get(row).cloned())
-                .flatten())
+    let (built, renewed) = {
+        let rows = Materialized {
+            env,
+            columns,
+            instants,
         };
-        let kept = |name: &str| -> Option<Option<i64>> {
-            instants.get(name).map(|c| c.get(row).copied().flatten())
-        };
-        built.push(access.table_at(row, &reach, &read, &kept)?);
-    }
+        let mut built: Vec<Rc<PoolTable>> = Vec::with_capacity(count);
+        for row in 0..count {
+            built.push(access.table_at(row, &reach, &rows)?);
+        }
+        let mut renewed: Vec<Option<String>> = Vec::new();
+        if access.is_group() {
+            for row in 0..count {
+                renewed.push(Some(access.renewed_at(row, &rows)?.to_string()));
+            }
+        }
+        (built, renewed)
+    };
     let name = spec.pool.name.clone();
     for field in &access.fields {
         let joined: Vec<Option<String>> = built
@@ -316,10 +473,41 @@ pub(super) fn register(
         format!("{name}._length"),
         built.iter().map(|t| Some(t.count.to_string())).collect(),
     );
+    if access.is_group() {
+        columns.insert(format!("{name}._renewed"), renewed);
+    }
     Ok(Rc::new(Built {
         name,
         tables: built,
         max_members: access.max_members,
         fields: access.fields.clone(),
+        group: access.is_group(),
     }))
+}
+
+/// The in-memory engine's columns, as a pool reads them: every row already built.
+struct Materialized<'r, 'e> {
+    env: &'r memory::Env<'e>,
+    columns: &'r BTreeMap<String, Vec<Option<String>>>,
+    instants: &'r BTreeMap<String, Vec<Option<i64>>>,
+}
+
+impl Rows for Materialized<'_, '_> {
+    fn cell(&self, name: &str, row: usize) -> EngineResult<Option<String>> {
+        Ok(self
+            .columns
+            .get(name)
+            .and_then(|c| c.get(row).cloned())
+            .flatten())
+    }
+
+    fn instant(&self, name: &str, row: usize) -> Option<Option<i64>> {
+        self.instants
+            .get(name)
+            .map(|c| c.get(row).copied().flatten())
+    }
+
+    fn holds(&self, condition: &str, row: usize) -> EngineResult<bool> {
+        self.env.holds_at(condition, self.columns, row)
+    }
 }

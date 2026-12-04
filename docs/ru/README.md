@@ -57,6 +57,7 @@
 - [Отбор через filter](./pools/filter.md#top)
 - [Связывание пулов](./pools/linking.md#top)
 - [Пул для каждой строки](./pools/per-row.md#top)
+- [Пул для группы строк](./pools/per-group.md#top)
 
 ## Конструкции
 

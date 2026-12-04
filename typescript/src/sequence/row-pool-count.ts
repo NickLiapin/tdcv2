@@ -45,7 +45,10 @@ export function parseRowPoolCount(raw: string | undefined): RowPoolCount | undef
   return NAME.test(text) ? { kind: 'column', column: text } : undefined;
 }
 
-/** True when a `<pool>` carries `per=` at all — the attribute that makes it live per row. */
+/**
+ * True when a `<pool>` says how long its table lasts — `per=` (a row, or a column's value) or
+ * `renew=` (until the next row where a condition holds). Without either it is built once.
+ */
 export function declaresLifetime(attrs: Readonly<Record<string, string>>): boolean {
-  return attrs['per'] !== undefined;
+  return attrs['per'] !== undefined || attrs['renew'] !== undefined;
 }

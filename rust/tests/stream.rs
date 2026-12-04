@@ -62,6 +62,41 @@ fn a_row_is_a_function_of_its_own_index() {
 }
 
 #[test]
+fn a_row_asked_in_the_middle_of_a_renewed_group_reads_the_table_its_group_began_with() {
+    // A `renew=` group's table is the one drawn for the row the group started on. A row asked
+    // out of order — the first row a split run's worker reaches, or a seek — has no previous
+    // row to carry the group from, so it walks back to that row. Every engine reads forward and
+    // this build runs `--jobs` on one thread, so no shared case asks a row like that: here a
+    // fresh engine is asked each probe row FIRST and must give what the in-memory run gives.
+    // The groups run over rows 1–8, 9–18 and 19–20.
+    let events = "restock,sale,sale,sale,sale,sale,sale,sale,restock,sale,sale,sale,sale,sale,\
+                  sale,sale,sale,sale,restock,sale";
+    let text = format!(
+        "<tdc><env count=\"20\" seed=\"shop\" local=\"en\"><sequence name=\"Event\">\
+         <gen type=\"text\" value=\"{events}\" order=\"sequential\"/></sequence>\
+         <sequence name=\"Batch\"><gen type=\"number\" value=\"1..3\"/></sequence>\
+         <pool name=\"Shelf\" renew=\"Event == 'restock'\" count=\"Batch\"><sequence name=\"sku\" \
+         uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{{3}}\"/></sequence></pool>\
+         <sequence name=\"Sold\"><gen type=\"pool\" value=\"Shelf\"/></sequence></env>\
+         <block><line><data>x</data></line></block></tdc>"
+    );
+    let parsed = parser::parse(&text);
+    assert!(parsed.ok(), "did not parse: {text}");
+    let config = config_builder::build(&parsed.tree, None).expect("builds");
+    let packs = tdcv2::packs::DataPacks::discover().expect("the repository's packs");
+    let whole = engine::memory::run_in(&config, &packs, 0, None).expect("the in-memory run");
+    for row in [5usize, 10, 12, 15, 19] {
+        let seeking = engine::stream::StreamEngine::build(&config, &packs, 0, None)
+            .expect("the streaming engine");
+        for column in ["Shelf.sku", "Shelf._length", "Sold.sku", "Shelf._renewed"] {
+            let want = engine::RowSource::value(&whole, column, row).map(str::to_string);
+            let got = seeking.cell(column, row).expect("a cell");
+            assert_eq!(got, want, "{column} on row {}, asked first", row + 1);
+        }
+    }
+}
+
+#[test]
 fn an_exact_share_survives_being_answered_one_row_at_a_time() {
     // 1000 rows at 70/20/10, and the counts are exact — not "about". This is the
     // reason percent= goes through a permuted quota rather than a per-row draw,

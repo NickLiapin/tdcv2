@@ -23,11 +23,17 @@ import { buildPoolTable, poolSeed } from './pool-build.js';
 import { seekableInt } from '../prng/seekable.js';
 import { ROW_POOL_MAX_MEMBERS, type RowPoolCount } from './row-pool-count.js';
 import { PoolUniqError } from './pool-ref.js';
+import type { GroupLifetime } from './group-pool.js';
 
 /** A per-row pool: a pool body, and how many members each row's table holds. */
 export interface RowPoolSpec extends PoolSpec {
   /** `undefined` when the validator refused the count (TDC318): every row then has none. */
   readonly countSpec: RowPoolCount | undefined;
+  /**
+   * How long one table lasts when it is shared by a group of rows (`per="Day"`, `renew=`);
+   * `undefined` for a table per row (`per="row"`). See group-pool.ts.
+   */
+  readonly lifetime?: GroupLifetime | undefined;
 }
 
 /** A row whose pool cannot be sized — the one run-time refusal this construct has. */
@@ -129,6 +135,12 @@ export interface RowPoolAccess {
   readonly maxMembers: number;
   /** The fields the row reads, `Lines.<field>`, known before any row is built. */
   readonly fields: readonly string[];
+  /**
+   * Set for a pool shared by a group of rows (group-pool.ts). Such a pool has one table for
+   * every row of the group, so a `<gen type="pool">` may draw one member from it; a per-row
+   * pool's table is the row's own list, with no single member to take.
+   */
+  readonly group?: true;
 }
 
 /**

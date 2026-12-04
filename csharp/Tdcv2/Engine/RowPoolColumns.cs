@@ -101,6 +101,29 @@ internal static class RowPoolColumns
         IReadOnlyDictionary<string, PoolTable> pools)
     {
         int size = RowPool.Size(spec, seed, row, cell);
+        return Members(
+            spec, row, size, RowPool.Seed(seed, spec.Name, row), above, cell, instantsOf, ctx, pools);
+    }
+
+    /// <summary>
+    /// A table of <paramref name="size"/> members drawn from <paramref name="tableSeed"/>, its
+    /// members reading row <paramref name="row"/>'s columns <paramref name="above"/>.
+    /// </summary>
+    /// <remarks>
+    /// One row's table under <c>per="row"</c>, one group's under <c>per="Day"</c> or
+    /// <c>renew=</c> — the same build, with a different seed and a different row to read.
+    /// </remarks>
+    internal static PoolTable Members(
+        RowPoolSpec spec,
+        int row,
+        int size,
+        string tableSeed,
+        IReadOnlyList<string> above,
+        Func<string, string?> cell,
+        Func<string, Func<int, long?>?> instantsOf,
+        MemoryEngine.Ctx ctx,
+        IReadOnlyDictionary<string, PoolTable> pools)
+    {
         if (size < 1)
         {
             return Empty(spec.Name);
@@ -125,7 +148,7 @@ internal static class RowPoolColumns
         try
         {
             return MemoryEngine.BuildPoolTable(
-                spec.Body, size, RowPool.Seed(seed, spec.Name, row), ctx, pools, outer, outerInstants);
+                spec.Body, size, tableSeed, ctx, pools, outer, outerInstants);
         }
         catch (PoolUniqException e)
         {
@@ -133,20 +156,78 @@ internal static class RowPoolColumns
         }
     }
 
+    /// <summary>
+    /// A group pool's tables (<c>per="Day"</c>, <c>renew=</c>), for either engine.
+    /// </summary>
+    /// <remarks>
+    /// <paramref name="rowAbove"/> is every row column declared above the pool. A per-Day pool's
+    /// members see the day and nothing else of the row: the rows of the group differ in every
+    /// other column, and the table is the group's, not one row's. A renew= group's members see
+    /// every column above, as it stands on the group's first row.
+    /// </remarks>
+    internal static GroupTables Group(
+        RowPoolSpec spec,
+        GroupLifetime lifetime,
+        string seed,
+        IReadOnlyList<string> rowAbove,
+        Func<string, int, string?> cell,
+        Func<int, bool> holds,
+        Func<string, Func<int, long?>?> instantsOf,
+        MemoryEngine.Ctx ctx,
+        IReadOnlyDictionary<string, PoolTable> pools)
+    {
+        IReadOnlyList<string> above = lifetime is GroupLifetime.Per per
+            ? rowAbove.Where(name => name == per.Column).ToList()
+            : rowAbove;
+        return new GroupTables(
+            spec,
+            lifetime,
+            seed,
+            cell,
+            holds,
+            (readRow, size, tableSeed) => Members(
+                spec, readRow, size, tableSeed, above, name => cell(name, readRow), instantsOf, ctx,
+                pools),
+            Empty(spec.Name));
+    }
+
     /// <summary>Build every row's table and publish what the rows below read it by.</summary>
+    /// <param name="holds">A group pool's <c>renew=</c> condition on a row; unused otherwise.</param>
     internal static void Build(
         RowPoolSpec spec,
         RunColumns columns,
         int count,
         MemoryEngine.Ctx ctx,
         IReadOnlyDictionary<string, PoolTable> pools,
-        IReadOnlyDictionary<string, long?[]> instants)
+        IReadOnlyDictionary<string, long?[]> instants,
+        Func<int, bool> holds)
     {
         string seed = ctx.Config.Seed;
         // Only the columns already built: a column below can read the pool and the pool can never
         // read it back. Builtins stay out — a member has its own, and `_count` inside the pool is
         // the member's place.
         List<string> above = columns.Keys.Where(name => !name.StartsWith('_')).ToList();
+        string? Cell(string name, int row) =>
+            columns.TryGetValue(name, out string[]? column) && row < column.Length ? column[row] : null;
+        Func<int, long?>? InstantsOf(string name) => DateOffset.ReaderOf(instants.GetValueOrDefault(name));
+        if (spec.Lifetime is { } lifetime)
+        {
+            GroupTables group = Group(
+                spec, lifetime, seed, above, Cell, holds, InstantsOf, ctx, pools);
+            // Rows of one group share their table object, so this holds one table per group run.
+            var grouped = new PoolTable[count];
+            var renewed = new bool[count];
+            for (int row = 0; row < count; row++)
+            {
+                grouped[row] = group.TableAt(row);
+                renewed[row] = group.RenewedAt(row);
+            }
+
+            Publish(spec, columns, ctx, pools, grouped, row => row >= 0 && row < count && renewed[row]);
+            columns[$"{spec.Name}._renewed"] = renewed.Select(r => r ? "true" : "false").ToArray();
+            return;
+        }
+
         var tables = new PoolTable[count];
         for (int row = 0; row < count; row++)
         {
@@ -159,15 +240,27 @@ internal static class RowPoolColumns
                 name => columns.TryGetValue(name, out string[]? column) && at < column.Length
                     ? column[at]
                     : null,
-                name => DateOffset.ReaderOf(instants.GetValueOrDefault(name)),
+                InstantsOf,
                 ctx,
                 pools);
         }
 
+        Publish(spec, columns, ctx, pools, tables, null);
+    }
+
+    /// <summary>The pool's own entry, for an <c>each</c>, and the columns the row reads it by.</summary>
+    private static void Publish(
+        RowPoolSpec spec,
+        RunColumns columns,
+        MemoryEngine.Ctx ctx,
+        IReadOnlyDictionary<string, PoolTable> pools,
+        PoolTable[] tables,
+        Func<int, bool>? renewedAt)
+    {
         PoolTable TableAt(int row) => row >= 0 && row < tables.Length ? tables[row] : Empty(spec.Name);
         List<string> fields = RowPool.Fields(spec, pools);
         columns.RowPools[spec.Name] = new RowPoolAccess(
-            TableAt, RowPool.MaxMembers(spec, ctx.Config.Sequences), fields);
+            TableAt, RowPool.MaxMembers(spec, ctx.Config.Sequences), fields, renewedAt);
         foreach (string field in fields)
         {
             string path = $"{spec.Name}.{field}";

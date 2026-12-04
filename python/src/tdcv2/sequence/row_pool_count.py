@@ -56,5 +56,6 @@ def parse_row_pool_count(raw: str | None) -> RowPoolCount | None:
 
 
 def declares_lifetime(attrs: dict[str, str]) -> bool:
-    """True when a ``<pool>`` carries ``per=`` at all — the attribute that makes it live per row."""
-    return "per" in attrs
+    """True when a ``<pool>`` says how long its table lasts — ``per=`` (a row, or a column's value)
+    or ``renew=`` (until the next row where a condition holds). Without either it is built once."""
+    return "per" in attrs or "renew" in attrs

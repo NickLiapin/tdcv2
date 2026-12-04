@@ -14,6 +14,7 @@
 - [Отбор через filter](./filter.md#top)
 - [Связывание пулов](./linking.md#top)
 - [Пул для каждой строки](./per-row.md#top)
+- [Пул для группы строк](./per-group.md#top)
 
 ---
 

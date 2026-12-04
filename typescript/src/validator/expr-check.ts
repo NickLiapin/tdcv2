@@ -553,9 +553,25 @@ export function checkExpressionNames(
     // `each` line (`Doctors.dept.id`, `Doctors._last`) — whose root is a pool, not a sequence.
     if (tail.length > 0 && eachBuiltins.includes(parts.join('.'))) return;
 
+    // A whole dotted name the run publishes under a pool's name — a per-row or group pool's
+    // `Lines._length`, `Lines.qty`, `OnDuty._renewed`. The pool itself is no sequence, so its
+    // root is not declared; the name is. Only the declared-above rule still applies.
+    const whole = parts.join('.');
+    if (tail.length > 0 && !declared(root) && declared(whole)) {
+      if (declaredAbove !== undefined && !declaredAbove.includes(whole)) {
+        complain(
+          `"${whole}" is not declared above this one, and the condition is answered ` +
+            'before it exists',
+          `Declared above: ${formatCandidates([...declaredAbove])}.`,
+          undefined,
+          'TDC308',
+        );
+      }
+      return;
+    }
+
     if (!declared(root)) {
       const suggestion = closestMatch(root, everything);
-      const whole = parts.join('.');
       complain(
         `"${whole}" is not a declared sequence — the condition reads it as the literal text "${whole}"`,
         tail.length === 0

@@ -157,13 +157,33 @@ public static class RowPool
 public sealed class RowPoolAccess
 {
     private readonly Func<int, PoolTable> _tableAt;
+    private readonly Func<int, bool>? _renewedAt;
 
-    public RowPoolAccess(Func<int, PoolTable> tableAt, int maxMembers, IReadOnlyList<string> fields)
+    /// <param name="renewedAt">
+    /// Set for a pool shared by a group of rows (<see cref="GroupPool"/>): whether a row starts a
+    /// new group. <c>null</c> for a table per row.
+    /// </param>
+    public RowPoolAccess(
+        Func<int, PoolTable> tableAt,
+        int maxMembers,
+        IReadOnlyList<string> fields,
+        Func<int, bool>? renewedAt = null)
     {
         _tableAt = tableAt;
+        _renewedAt = renewedAt;
         MaxMembers = maxMembers;
         Fields = fields;
     }
+
+    /// <summary>
+    /// A pool shared by a group of rows. Such a pool has one table for every row of the group, so
+    /// a <c>&lt;gen type="pool"&gt;</c> may draw one member from it; a per-row pool's table is the
+    /// row's own list, with no single member to take.
+    /// </summary>
+    public bool IsGroup => _renewedAt is not null;
+
+    /// <summary>True on a row whose group differs from the row before it's, and on row 1 with a group.</summary>
+    public bool RenewedAt(int row) => _renewedAt is not null && _renewedAt(row);
 
     /// <summary>The most members any row can have — the stride of <c>_item_id</c> in an <c>each</c> over the pool.</summary>
     public int MaxMembers { get; }

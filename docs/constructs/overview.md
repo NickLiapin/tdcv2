@@ -4,7 +4,7 @@
 
 📖 **[Read this on the documentation site →](https://nickliapin.github.io/tdcv2/docs/constructs/overview)**
 
-← Previous: [A pool for every row](../pools/per-row.md#top) · **[Contents](../README.md#top)** · Next: [Choosing between values (mix)](./mix.md#top) →
+← Previous: [A pool for a group of rows](../pools/per-group.md#top) · **[Contents](../README.md#top)** · Next: [Choosing between values (mix)](./mix.md#top) →
 
 ---
 
@@ -102,6 +102,6 @@ outliers, gaps, and datasets too big for memory.
 
 ---
 
-← Previous: [A pool for every row](../pools/per-row.md#top) · **[Contents](../README.md#top)** · Next: [Choosing between values (mix)](./mix.md#top) →
+← Previous: [A pool for a group of rows](../pools/per-group.md#top) · **[Contents](../README.md#top)** · Next: [Choosing between values (mix)](./mix.md#top) →
 
 📖 **[Read this on the documentation site →](https://nickliapin.github.io/tdcv2/docs/constructs/overview)**

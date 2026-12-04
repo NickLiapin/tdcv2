@@ -27,6 +27,19 @@ page — is tracked in that implementation's own changelog:
 
 ### Added
 
+- **A pool for a group of rows: `<pool per="Day">` and `<pool renew="…">`.** A run-wide pool has
+  one table for the whole run and a per-row pool one for each row, so a list shared by SOME rows —
+  the doctors on duty on a given day, the stock on the shelf until the next delivery — had no
+  form. Now `per="Day"` builds one table for every value of a column declared above and gives
+  it to every row that holds that value, wherever it is in the run, and `renew="Event ==
+'restock'"` starts a new table on the first row and on every row where the condition holds,
+  shared by the rows after it until the next one. A row draws a member from its group's table
+  with `<gen type="pool">`, `filter=` included, reads or prints the table as a per-row pool's
+  (`each`, `G.field`, `G._length`), and `G._renewed` says whether the row starts a new group.
+  The streaming engine and `--jobs` give the same bytes. New diagnostics: `TDC322` (`per=` and
+  `renew=` together), `TDC323` (`renew=` with no condition), `TDC324` (a group pool drawn from
+  above its declaration) and `TDC325` (a group pool in a `<uniq>` or `<distinct>`); `TDC317`,
+  `TDC318`, `TDC319` and `TDC308` cover the new forms.
 - **A run says when a `<uniq>` group is too tight for engine 3.** `check` names engine 3 for a
   config with a `<uniq>` group. Whether the group fits engine 3's bounded repair is known only
   once the run tries it, and when it does not, an automatic run hands the group to the
@@ -34,6 +47,14 @@ page — is tracked in that implementation's own changelog:
   small three-column group. That used to happen without a word. Now the run prints one `note:`
   line on stderr saying so. The data is unchanged, and a config that names engine 3 still
   refuses instead.
+
+### Fixed
+
+- **A condition may read a per-row pool's `Lines._length` and `Lines.qty`.** `check` refused
+  `<line if="Lines._length > 0">` with `TDC215` ("not a declared sequence"), so the run never
+  started, while a formula reading the same name passed. It looked for a sequence called
+  `Lines`; the pool publishes `Lines._length` and its fields, not `Lines` itself. Now a whole
+  name the run publishes is accepted in a condition.
 
 ## [0.5.1] — 2026-12-03
 

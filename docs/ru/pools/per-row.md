@@ -4,7 +4,7 @@
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/pools/per-row)**
 
-← Назад: [Связывание пулов](./linking.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Обзор](../constructs/overview.md#top) →
+← Назад: [Связывание пулов](./linking.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Пул для группы строк](./per-group.md#top) →
 
 ---
 
@@ -155,6 +155,7 @@ INSERT INTO order_lines VALUES (12, 4, 'SKU-9432', 2, 36);
 ## Правила
 
 - `per=` принимает `row` (`TDC317`). Без него пул строится один раз на запуск, как и раньше.
+  Таблица, общая для группы строк, — это [`per="Day"` или `renew=`](per-group.md#top).
 - `count=` — число, диапазон или колонка, объявленная выше, от 0 до 10 000 (`TDC318`).
 - Из пула на строку не выбирают: у `<gen type="pool">` нет одного члена, который можно взять
   (`TDC319`). Читайте его поля, его `_length` или печатайте его через `each`.
@@ -165,6 +166,6 @@ INSERT INTO order_lines VALUES (12, 4, 'SKU-9432', 2, 36);
 
 ---
 
-← Назад: [Связывание пулов](./linking.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Обзор](../constructs/overview.md#top) →
+← Назад: [Связывание пулов](./linking.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Пул для группы строк](./per-group.md#top) →
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/pools/per-row)**

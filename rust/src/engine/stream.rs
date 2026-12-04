@@ -469,6 +469,21 @@ enum Column {
     RowPoolLength {
         pool: std::rc::Rc<row_pool::Access>,
     },
+    /// `Name._renewed` of a pool shared by a group of rows — whether this row starts a group.
+    RowPoolRenewed {
+        pool: std::rc::Rc<row_pool::Access>,
+    },
+    /// One field of the member a `<gen type="pool">` takes out of the row's GROUP table.
+    ///
+    /// The fields of one reference share `pick`, so a row's fields come from one draw and a
+    /// filter's buckets are worked out once per table.
+    GroupPoolField {
+        pool: std::rc::Rc<row_pool::Access>,
+        reference: String,
+        field: String,
+        filter: String,
+        pick: std::rc::Rc<GroupPick>,
+    },
     /// `<gen type="date" of="…">` — a date measured from row `i` of another column and nothing
     /// else, so it is answered a row at a time like a formula.
     DateOffset(Box<Offset>),
@@ -498,6 +513,21 @@ struct Offset {
     /// The last row measured and where it landed, so the text and the instant a later offset
     /// reads cost one measurement between them.
     last: RefCell<Option<(i32, Option<date::PlainDateTime>)>>,
+}
+
+/// What one reference to a group pool keeps between reads: the filter's equality and buckets
+/// for the last table it met, and the member the last row took.
+#[derive(Debug, Default)]
+struct GroupPick {
+    #[allow(clippy::type_complexity)]
+    picker: RefCell<
+        Option<(
+            std::rc::Rc<PoolTable>,
+            Option<(String, String)>,
+            Option<std::rc::Rc<BTreeMap<String, Vec<usize>>>>,
+        )>,
+    >,
+    last: RefCell<Option<(i32, Option<(std::rc::Rc<PoolTable>, usize)>)>>,
 }
 
 /// One piece of a composed value: a literal, or a column drawn per row.
@@ -1191,8 +1221,63 @@ impl<'a> StreamEngine<'a> {
                 pool: access.clone(),
             },
         );
+        if access.is_group() {
+            self.put(
+                &format!("{name}._renewed"),
+                Column::RowPoolRenewed {
+                    pool: access.clone(),
+                },
+            );
+        }
         self.row_pools.insert(name, access);
         Ok(())
+    }
+
+    /// The member a reference to a group pool takes on `row`, out of the row's group table —
+    /// the ordinary pick, `filter=` and all. `None` for a row with no group or an empty table.
+    fn group_member(
+        &self,
+        pool: &row_pool::Access,
+        reference: &str,
+        filter: &str,
+        pick: &GroupPick,
+        row: i32,
+    ) -> EngineResult<Option<(std::rc::Rc<PoolTable>, usize)>> {
+        if let Some((seen, member)) = pick.last.borrow().as_ref() {
+            if *seen == row {
+                return Ok(member.clone());
+            }
+        }
+        let table = self.row_pool_table(pool, row)?;
+        let member = if table.count < 1 {
+            None
+        } else {
+            let fresh = !pick
+                .picker
+                .borrow()
+                .as_ref()
+                .is_some_and(|(seen, _, _)| std::rc::Rc::ptr_eq(seen, &table));
+            if fresh {
+                let known = |name: &str| self.columns.contains_key(name);
+                let equality = if filter.is_empty() {
+                    None
+                } else {
+                    pool::parse_equality_filter(filter, &table, &known)
+                };
+                let buckets = equality
+                    .as_ref()
+                    .map(|(field, _)| std::rc::Rc::new(pool::bucket_by_field(&table, field)));
+                *pick.picker.borrow_mut() = Some((table.clone(), equality, buckets));
+            }
+            let (equality, buckets) = match pick.picker.borrow().as_ref() {
+                Some((_, equality, buckets)) => (equality.clone(), buckets.clone()),
+                None => (None, None),
+            };
+            let m = self.pool_member_alone(&table, reference, filter, &equality, &buckets, row)?;
+            Some((table, m))
+        };
+        *pick.last.borrow_mut() = Some((row, member.clone()));
+        Ok(member)
     }
 
     /// Row `row`'s table of a per-row pool, its members reading the row's columns lazily.
@@ -1207,18 +1292,7 @@ impl<'a> StreamEngine<'a> {
             base_dir: self.env.base_dir,
             seed: &self.seed,
         };
-        pool.table_at(
-            row.max(0) as usize,
-            &reach,
-            &|name| self.value_at(name, row),
-            &|name| match self.instant_at(name, row) {
-                Ok(kept) => kept,
-                Err(e) => {
-                    self.remember(e);
-                    None
-                }
-            },
-        )
+        pool.table_at(row.max(0) as usize, &reach, &LiveRows { engine: self })
     }
 
     /// Row `row`'s elements of a list column — a per-row pool's field, or a `repeat=` column's
@@ -2867,6 +2941,29 @@ impl StreamEngine<'_> {
         config: &Config,
     ) -> EngineResult<()> {
         let pool_name = gen.attr_or("value", "").trim().to_string();
+        // A pool shared by a group of rows: one member of the row's group table, read lazily.
+        if let Some(access) = self
+            .row_pools
+            .get(&pool_name)
+            .filter(|a| a.is_group())
+            .cloned()
+        {
+            let filter = gen.attr_or("filter", "").trim().to_string();
+            let pick = std::rc::Rc::new(GroupPick::default());
+            for field in access.fields.clone() {
+                self.put(
+                    &format!("{}.{}", spec.name, field),
+                    Column::GroupPoolField {
+                        pool: access.clone(),
+                        reference: spec.name.clone(),
+                        field,
+                        filter: filter.clone(),
+                        pick: pick.clone(),
+                    },
+                );
+            }
+            return Ok(());
+        }
         let Some(table) = self.pool_tables.get(&pool_name).cloned() else {
             return Ok(()); // unknown pool — the validator reports it
         };
@@ -3025,6 +3122,24 @@ impl StreamEngine<'_> {
             Column::RowPoolLength { pool } => {
                 Ok(Some(self.row_pool_table(pool, row)?.count.to_string()))
             }
+            Column::RowPoolRenewed { pool } => Ok(Some(bool_text(
+                pool.renewed_at(row.max(0) as usize, &LiveRows { engine: self })?,
+            ))),
+            Column::GroupPoolField {
+                pool,
+                reference,
+                field,
+                filter,
+                pick,
+            } => Ok(self
+                .group_member(pool, reference, filter, pick, row)?
+                .map(|(table, m)| {
+                    table
+                        .columns
+                        .get(field)
+                        .and_then(|c| c.get(m).cloned())
+                        .unwrap_or_default()
+                })),
             Column::Count => Ok(Some((row + 1).to_string())),
             Column::First => Ok(Some(bool_text(row == 0))),
             Column::Last => Ok(Some(bool_text(row == self.count - 1))),
@@ -4182,6 +4297,32 @@ impl StreamEngine<'_> {
 struct StreamLookup<'a, 'b> {
     engine: &'a StreamEngine<'b>,
     row: i32,
+}
+
+/// The lazy registry as a pool with a lifetime reads it: any row of any column above the pool,
+/// computed when asked.
+struct LiveRows<'a, 'b> {
+    engine: &'a StreamEngine<'b>,
+}
+
+impl row_pool::Rows for LiveRows<'_, '_> {
+    fn cell(&self, name: &str, row: usize) -> EngineResult<Option<String>> {
+        self.engine.value_at(name, row as i32)
+    }
+
+    fn instant(&self, name: &str, row: usize) -> Option<Option<i64>> {
+        match self.engine.instant_at(name, row as i32) {
+            Ok(kept) => kept,
+            Err(e) => {
+                self.engine.remember(e);
+                None
+            }
+        }
+    }
+
+    fn holds(&self, condition: &str, row: usize) -> EngineResult<bool> {
+        self.engine.condition(condition, row as i32)
+    }
 }
 
 impl Lookup for StreamLookup<'_, '_> {

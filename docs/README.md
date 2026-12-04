@@ -57,6 +57,7 @@
 - [Narrowing with filter](./pools/filter.md#top)
 - [Linking pools together](./pools/linking.md#top)
 - [A pool for every row](./pools/per-row.md#top)
+- [A pool for a group of rows](./pools/per-group.md#top)
 
 ## Constructs
 

@@ -4,7 +4,7 @@
 
 📖 **[Abrir en el sitio de documentación →](https://nickliapin.github.io/tdcv2/es/docs/constructs/overview)**
 
-← Anterior: [Un pool para cada fila](../pools/per-row.md#top) · **[Contenido](../README.md#top)** · Siguiente: [Elegir entre valores (mix)](./mix.md#top) →
+← Anterior: [Un pool para un grupo de filas](../pools/per-group.md#top) · **[Contenido](../README.md#top)** · Siguiente: [Elegir entre valores (mix)](./mix.md#top) →
 
 ---
 
@@ -104,6 +104,6 @@ huecos y conjuntos que no caben en memoria.
 
 ---
 
-← Anterior: [Un pool para cada fila](../pools/per-row.md#top) · **[Contenido](../README.md#top)** · Siguiente: [Elegir entre valores (mix)](./mix.md#top) →
+← Anterior: [Un pool para un grupo de filas](../pools/per-group.md#top) · **[Contenido](../README.md#top)** · Siguiente: [Elegir entre valores (mix)](./mix.md#top) →
 
 📖 **[Abrir en el sitio de documentación →](https://nickliapin.github.io/tdcv2/es/docs/constructs/overview)**

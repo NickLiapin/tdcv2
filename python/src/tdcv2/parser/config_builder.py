@@ -21,6 +21,7 @@ from ..model.config import (
     Fixtures,
     Gen,
     Group,
+    GroupLifetime,
     Item,
     Line,
     Mix,
@@ -201,12 +202,24 @@ def _row_pool(node) -> RowPoolSpec:
     """
     attrs = attributes(node.attr())
     sequences, uniq, distinct = _pool_body(node)
+    per = (attrs.get("per") or "").strip()
+    renew = attrs.get("renew")
+    # `renew=` first: with both written the validator refuses the pool (TDC322), and a refused
+    # config never reaches here.
+    lifetime = (
+        GroupLifetime("renew", expr=renew.strip())
+        if renew is not None
+        else GroupLifetime("per", column=per)
+        if per not in ("", "row")
+        else None
+    )
     return RowPoolSpec(
         name=(attrs.get("name") or "").strip(),
         count=parse_row_pool_count(attrs.get("count")),
         sequences=sequences,
         uniq_groups=uniq,
         distinct_groups=distinct,
+        lifetime=lifetime,
     )
 
 

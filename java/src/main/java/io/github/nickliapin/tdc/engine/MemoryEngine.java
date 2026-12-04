@@ -433,7 +433,9 @@ public final class MemoryEngine {
   /**
    * {@code <pool per="row">} on the in-memory engine: every row's table built in row order, and the
    * columns the row reads it by — {@code Lines.<field>} joined with a comma and holding its exact
-   * elements beside the text, and {@code Lines._length}.
+   * elements beside the text, and {@code Lines._length}. A pool shared by a group of rows ({@code
+   * per="Day"}, {@code renew=}) hands each row its group's table instead, and adds {@code
+   * G._renewed}.
    */
   private static void registerRowPool(
       Config.RowPoolSpec pool,
@@ -451,31 +453,66 @@ public final class MemoryEngine {
         above.add(name);
       }
     }
-    RowPools.Access access =
-        new RowPools.Access(
-            pool,
-            config.sequences(),
-            above,
-            (name, row) -> {
-              String[] column = columns.get(name);
-              return column == null || row >= column.length ? null : column[row];
-            },
-            (name, row) -> {
-              Long[] kept = instants.get(name);
-              return kept == null || row >= kept.length ? null : kept[row];
-            },
-            instants::containsKey,
-            config,
-            packs,
-            nowMillis,
-            baseDir,
-            tables);
+    java.util.function.BiFunction<String, Integer, String> valueAt =
+        (name, row) -> {
+          String[] column = columns.get(name);
+          return column == null || row >= column.length ? null : column[row];
+        };
+    java.util.function.BiFunction<String, Integer, Long> instantAt =
+        (name, row) -> {
+          Long[] kept = instants.get(name);
+          return kept == null || row >= kept.length ? null : kept[row];
+        };
     Pool.Table[] built = new Pool.Table[count];
-    for (int row = 0; row < count; row++) {
-      built[row] = access.tableAt(row);
+    String[] renewed = null;
+    RowPools.Walk walk;
+    if (pool.lifetime() != null) {
+      // Shared by a group of rows: the same walk, each row handed its group's table. Rows of one
+      // group share the table object, so this holds one table per run of a group.
+      Config.GroupLifetime lifetime = pool.lifetime();
+      GroupPools.Access access =
+          new GroupPools.Access(
+              pool,
+              config.sequences(),
+              above,
+              valueAt,
+              instantAt,
+              instants::containsKey,
+              row ->
+                  lifetime instanceof Config.GroupLifetime.Renew renew
+                      && condition(renew.expr(), columns, row),
+              config,
+              packs,
+              nowMillis,
+              baseDir,
+              tables);
+      renewed = new String[count];
+      for (int row = 0; row < count; row++) {
+        built[row] = access.tableAt(row);
+        renewed[row] = String.valueOf(access.renewedAt(row));
+      }
+      walk = new RowPools.Walk(row -> built[row], access.maxMembers(), access.fields(), true);
+    } else {
+      RowPools.Access access =
+          new RowPools.Access(
+              pool,
+              config.sequences(),
+              above,
+              valueAt,
+              instantAt,
+              instants::containsKey,
+              config,
+              packs,
+              nowMillis,
+              baseDir,
+              tables);
+      for (int row = 0; row < count; row++) {
+        built[row] = access.tableAt(row);
+      }
+      walk = new RowPools.Walk(row -> built[row], access.maxMembers(), access.fields(), false);
     }
-    columns.rowPools.put(pool.name(), new RowPools.Walk(row -> built[row], access.maxMembers()));
-    for (String field : access.fields()) {
+    columns.rowPools.put(pool.name(), walk);
+    for (String field : walk.fields()) {
       String path = pool.name() + "." + field;
       String[] joined = new String[count];
       for (int row = 0; row < count; row++) {
@@ -489,6 +526,9 @@ public final class MemoryEngine {
       lengths[row] = String.valueOf(built[row].count());
     }
     columns.put(pool.name() + "._length", lengths);
+    if (renewed != null) {
+      columns.put(pool.name() + "._renewed", renewed);
+    }
   }
 
   static Map<String, Pool.Table> buildPoolTables(
@@ -847,6 +887,11 @@ public final class MemoryEngine {
       Config config,
       Map<String, int[]> groupPicks) {
     String poolName = spec.gen().attr("value", "").trim();
+    RowPools.Walk lived = columns instanceof RunColumns run ? run.rowPools.get(poolName) : null;
+    if (lived != null && lived.group()) {
+      groupPoolReference(spec, columns, mask, count, lived, poolName, seed);
+      return;
+    }
     Pool.Table table = tables.get(poolName);
     if (table == null || table.count() < 1) {
       return; // unknown pool — the validator reports it
@@ -906,6 +951,51 @@ public final class MemoryEngine {
       for (int row = 0; row < count; row++) {
         int m = members[row];
         values[row] = m < 0 ? null : (m < column.size() ? column.get(m) : "");
+      }
+      columns.put(spec.name() + "." + field, values);
+    }
+  }
+
+  /**
+   * A reference to a pool shared by a group of rows: each row takes one member of ITS GROUP's
+   * table, by the ordinary pick — {@code filter=} and all — over that table, so a patient seen on
+   * Monday gets one of Monday's doctors. A row with no group, or a group with no members, reads
+   * blank. {@code uniq=} on such a reference is refused (TDC218), and so is a {@code <uniq>} or
+   * {@code <distinct>} around it (TDC325), so neither has a say here.
+   */
+  private static void groupPoolReference(
+      Config.SequenceSpec spec,
+      Map<String, String[]> columns,
+      boolean[] mask,
+      int count,
+      RowPools.Walk lived,
+      String poolName,
+      String seed) {
+    String expression = spec.gen().attr("filter", "").trim();
+    java.util.function.IntFunction<GroupPools.Member> memberAt =
+        GroupPools.members(
+            lived.tableAt(),
+            spec.name(),
+            seed,
+            table -> {
+              // A filter's buckets are the table's, so they are worked out once per group table.
+              String[] equality =
+                  expression.isEmpty()
+                      ? null
+                      : Pool.parseEqualityFilter(expression, table, columns::containsKey);
+              Map<String, List<Integer>> buckets =
+                  equality == null ? null : Pool.bucketByField(table, equality[0]);
+              return row ->
+                  refCandidates(expression, equality, buckets, poolName, table, columns, row);
+            });
+    GroupPools.Member[] members = new GroupPools.Member[count];
+    for (int row = 0; row < count; row++) {
+      members[row] = mask[row] ? memberAt.apply(row) : null;
+    }
+    for (String field : lived.fields()) {
+      String[] values = new String[count];
+      for (int row = 0; row < count; row++) {
+        values[row] = members[row] == null ? null : members[row].field(field);
       }
       columns.put(spec.name() + "." + field, values);
     }

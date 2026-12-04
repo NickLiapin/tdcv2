@@ -343,12 +343,27 @@ public final class Config {
       String count,
       List<SequenceSpec> sequences,
       List<List<String>> uniqGroups,
-      List<List<String>> distinctGroups) {
+      List<List<String>> distinctGroups,
+      /**
+       * How long one table lasts when a GROUP of rows shares it ({@code per="Day"}, {@code
+       * renew=}); {@code null} for a table per row ({@code per="row"}). See GroupPools.
+       */
+      GroupLifetime lifetime) {
 
     /** The body as an ordinary pool of {@code members} members: what one row builds. */
     public PoolSpec withMembers(int members) {
       return new PoolSpec(name, members, sequences, uniqGroups, distinctGroups);
     }
+  }
+
+  /** How long a group pool's table lasts. */
+  public sealed interface GroupLifetime {
+
+    /** {@code per="Day"}: one table for every value of Day, shared by the rows that hold it. */
+    record Per(String column) implements GroupLifetime {}
+
+    /** {@code renew="…"}: a new table on row 1 and on every row where the condition holds. */
+    record Renew(String expr) implements GroupLifetime {}
   }
 
   public Config(

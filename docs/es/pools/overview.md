@@ -261,6 +261,8 @@ millones de filas de pacientes al mismo coste que mil, y funciona en todos los
   arreglo en un documento JSON
 - [Un pool para cada fila](per-row.md#top) — `per="row"` construye el pool de nuevo para cada
   fila: un pedido tiene sus líneas y un paciente sus visitas
+- [Un pool para un grupo de filas](per-group.md#top) — `per="Day"` y `renew=` construyen una tabla
+  para un grupo de filas: los médicos de guardia de un día, el stock hasta la próxima entrega
 
 ---
 

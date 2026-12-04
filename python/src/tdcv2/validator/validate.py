@@ -103,7 +103,7 @@ CLOSED_TAG_ATTRIBUTES = {
     "map": {"comment"},
     "default": {"comment"},
     "data": {"if", "pair", "name", "type", "comment"},
-    "pool": {"name", "count", "per", "comment"},
+    "pool": {"name", "count", "per", "renew", "comment"},
     # A group wrapper says what must hold BETWEEN the sequences inside it; it has no
     # settings of its own. uniq="true" is an attribute of <sequence>, not of <uniq> —
     # writing it on the wrapper is a common slip and now says so.
@@ -1067,6 +1067,7 @@ class _Validator:
         "expr_scope",
         "expression_extra",
         "finite_values",
+        "group_wrappers",
         "line_names",
         "list_columns",
         "list_separators",
@@ -1206,6 +1207,9 @@ class _Validator:
         # the row's columns declared above it, which its members may read besides its fields.
         self.row_pools: dict[str, _RowPoolInfo] = {}
         self.row_pool_columns: dict[str, list[str]] = {}
+        # An env-level `<uniq>`/`<distinct>` by its first member, so the walk can say what is
+        # wrong with the group as a whole when it reaches it, as the reference's walk does.
+        self.group_wrappers: dict[int, tuple[object, str]] = {}
         # Names that are lists — a repeating sequence, a per-row pool's field (TDC260).
         self.list_columns: frozenset[str] = frozenset()
 
@@ -1760,11 +1764,18 @@ class _Validator:
         for open_el in self._declarations(env):
             if isinstance(open_el, _RowPoolMark):
                 if open_el.start:
-                    row_columns = [n for i, n in enumerate(declared) if i not in member_entries]
+                    row_columns = _visible_row_columns(
+                        _attrs(open_el.node.attr()),
+                        [n for i, n in enumerate(declared) if i not in member_entries],
+                    )
                     self._enter_row_pool(open_el.node, row_columns)
                 else:
                     self._leave_row_pool(open_el.node, declared)
                 continue
+            # The first member of an env-level group: the group's own checks come before it.
+            wrapper = self.group_wrappers.get(id(open_el))
+            if wrapper is not None:
+                self._check_group_members_on_group_pools(*wrapper)
             entries_from = len(declared)
             tag = open_el.name.text
             # Every expression deferred while this declaration is walked is a pool member's or
@@ -1927,7 +1938,32 @@ class _Validator:
             if attrs.get("type") != "pool":
                 continue
             pool_name = (attrs.get("value") or "").strip()
-            if pool_name in self.row_pools:
+            lived = self.row_pools.get(pool_name)
+            enclosing = self.pool_member_pool.get(id(sequence))
+            if lived is not None and lived.group and enclosing is not None:
+                # A pool's members are drawn before the rows they would read a group from exist,
+                # or — inside another pool with a lifetime — from tables of their own; there is
+                # no group here. Inside a pool built once for the run this was said already,
+                # beside the pool's other reference checks (`_check_pool_member_refs`).
+                if enclosing in self.row_pools:
+                    self._group_pool_in_a_pool(gen, pool_name)
+                continue
+            if (
+                lived is not None
+                and lived.group
+                and f"{pool_name}._length" not in (self.declared_order or [])
+            ):
+                self._error(
+                    "TDC324",
+                    f'<gen type="pool"> draws from "{pool_name}", which is declared below it',
+                    "A pool shared by a group of rows is built inside the run, row by row, so a "
+                    f'column reads it only after it: move <pool name="{pool_name}"> above this '
+                    "sequence.",
+                    _line(gen),
+                    _column(gen),
+                )
+                continue
+            if lived is not None and not lived.group:
                 # Not "unknown pool": it is declared, and saying otherwise would send the reader
                 # looking for a typo. It is the row's own list, with no single member for a
                 # reference to take.
@@ -2271,6 +2307,18 @@ class _Validator:
         for field in nested:
             fields.append(f"{name}.{field}")
 
+    def _group_pool_in_a_pool(self, gen, pool_name: str) -> None:
+        """TDC319 for a member of a pool drawing from a pool shared by a group of rows."""
+        self._error(
+            "TDC319",
+            f'<gen type="pool"> inside a pool draws from "{pool_name}", which is shared by a '
+            "group of rows",
+            "A group pool's table belongs to the rows of a group, and a pool's members are not "
+            f'rows. Draw from "{pool_name}" in a <sequence> of the row, declared below it.',
+            _line(gen),
+            _column(gen),
+        )
+
     def _check_pool_member_refs(self, pool, above: list[str]) -> None:
         """A member that draws from another pool may only name a pool declared ABOVE.
 
@@ -2304,6 +2352,21 @@ class _Validator:
                 _line(member),
                 _column(member),
             )
+        # A member of a pool built once for the run drawing from a group pool: said here, with
+        # the pool's other reference checks and before TDC231, which is where the reference
+        # says it. A pool with a lifetime is walked with the row, and says it there.
+        if _is_row_pool(pool):
+            return
+        for member in _pool_member_nodes(pool):
+            for child in _elements(member):
+                gen = child.selfClosingElement() or child.openCloseElement()
+                if gen is None or gen.name.text != "gen":
+                    continue
+                attrs = _attrs(gen.attr())
+                target = (attrs.get("value") or "").strip()
+                info = self.row_pools.get(target)
+                if attrs.get("type") == "pool" and info is not None and info.group:
+                    self._group_pool_in_a_pool(gen, target)
 
     def _check_pool(self, node, row_columns: list[str] | None = None) -> None:
         """A ``<pool>``'s own attributes and the tags it may hold.
@@ -2406,20 +2469,62 @@ class _Validator:
         column declared above can say it row by row. Anything else is TDC318 — a count that cannot
         be read is a pool that cannot be built.
         """
-        per = (attrs.get("per") or "").strip()
-        if per != "row":
+        per = attrs.get("per")
+        renew = attrs.get("renew")
+        if per is not None and renew is not None:
+            line, column = _at(pool, "renew")
+            self._error(
+                "TDC322",
+                "per= and renew= give one pool two lifetimes",
+                'per="Day" shares one table among the rows that hold the same Day; renew="…" '
+                "starts a new table on every row where the condition holds. Keep the one you "
+                "mean.",
+                line,
+                column,
+            )
+            return
+        if renew is not None and renew.strip() == "":
+            line, column = _at(pool, "renew")
+            self._error(
+                "TDC323",
+                "renew= has no condition",
+                "renew= takes a condition, as if= does: renew=\"Event == 'restock'\" starts a new "
+                "table on every row where it holds, and the first row always starts one.",
+                line,
+                column,
+            )
+            return
+        key = (per or "").strip()
+        if per is not None and key != "row" and key not in row_columns:
             line, column = _at(pool, "per")
             self._error(
                 "TDC317",
-                f'per="{per}" is not how long a pool can live',
-                'Without per= a pool is built once for the whole run; per="row" builds it again '
-                "for every row, with that row's own number of members.",
+                f'per="{key}" is not how long a pool can live'
+                if key == "" or not _IDENTIFIER.fullmatch(key)
+                else f'per="{key}" names no column declared above the pool',
+                'Without per= a pool is built once for the whole run. per="row" builds it '
+                'again for every row; per="Day", with Day a column declared above, builds one '
+                "table for every value of Day and shares it among the rows that hold it.",
                 line,
                 column,
             )
             return
         raw = attrs.get("count") or ""
         count = parse_row_pool_count(raw)
+        # A table shared by every row with the same Day has no one row to read its size from.
+        if per is not None and key != "row" and count is not None and count.kind == "column":
+            line, column = _at(pool, "count")
+            self._error(
+                "TDC318",
+                f'count="{raw}" reads a column, and a pool per value of {key} has no one row to '
+                "read it on",
+                f"Every row holding the same {key} shares the table, and they need not agree on "
+                f'{count.column}. Give the size as a number, count="3", or a range drawn per '
+                'value, count="1..4".',
+                line,
+                column,
+            )
+            return
         if count is not None and (count.kind != "column" or count.column in row_columns):
             return
         line, column = _at(pool, "count")
@@ -2452,7 +2557,10 @@ class _Validator:
                 if field and _repeats(member):
                     list_fields.add(field)
             fields = tuple(self.pool_fields.get(name, []))
-            found[name] = _RowPoolInfo(fields, frozenset(list_fields))
+            attrs = _attrs(open_el.attr())
+            per = (attrs.get("per") or "").strip()
+            group = "renew" in attrs or per not in ("", "row")
+            found[name] = _RowPoolInfo(fields, frozenset(list_fields), group)
         return found
 
     def _enter_row_pool(self, pool, row_columns: list[str]) -> None:
@@ -2462,7 +2570,15 @@ class _Validator:
         field and such a column is refused (TDC320) — and every ``if=`` inside it is checked
         against those columns and the pool's own fields.
         """
-        pool_name = (_attrs(pool.attr()).get("name") or "").strip()
+        attrs = _attrs(pool.attr())
+        pool_name = (attrs.get("name") or "").strip()
+        # A renew= condition decides which table a row gets, so it may read only what is built
+        # before the pool — the rule `<gen if=>` follows, with the same code for a name below.
+        renew = (attrs.get("renew") or "").strip()
+        if renew:
+            self.expr_scope = None
+            line, column = _at(pool, "renew")
+            self._defer_build_condition(renew, line, column)
         for member in _pool_member_nodes(pool):
             field = (_attrs(member.attr()).get("name") or "").strip()
             if not field or field not in row_columns:
@@ -2493,6 +2609,9 @@ class _Validator:
         if info is None:
             return
         names = [f"{pool_name}.{f}" for f in info.fields] + [f"{pool_name}._length"]
+        # A group pool also says whether this row starts a new group.
+        if info.group:
+            names.append(f"{pool_name}._renewed")
         declared.extend(names)
         self.declared_names.update(names)
 
@@ -2643,8 +2762,46 @@ class _Validator:
                         self._check_env_group_member(wrapped, tag)
                         out.append(wrapped)
                 self._check_group_size(open_el, tag, members)
+                first = next(
+                    (
+                        inner.openCloseElement()
+                        for inner in _elements(open_el)
+                        if inner.openCloseElement() is not None
+                        and inner.openCloseElement().name.text in ("sequence", "mix", "switch")
+                    ),
+                    None,
+                )
+                if first is not None:
+                    self.group_wrappers[id(first)] = (open_el, tag)
                 self._check_group_pool_members(open_el, tag, env)
         return out
+
+    def _check_group_members_on_group_pools(self, wrapper, tag: str) -> None:
+        """TDC325: a ``<uniq>`` or ``<distinct>`` member that draws from a group pool.
+
+        Such a group compares which member each row took out of ONE table, and the rows of one
+        group draw from one table while the rows of another draw from a different one.
+        """
+        for inner in _elements(wrapper):
+            member = inner.openCloseElement()
+            if member is None or member.name.text != "sequence":
+                continue
+            pool = _member_pool_ref(member)
+            info = None if pool is None else self.row_pools.get(pool)
+            if info is None or not info.group:
+                continue
+            name = _attrs(member.attr()).get("name") or "?"
+            self._error(
+                "TDC325",
+                f'<{tag}> holds <sequence name="{name}">, which draws from "{pool}", a pool '
+                "shared by a group of rows",
+                "The rows of one group draw from the same table and the rows of another from a "
+                "different one, so there is no one set of members to draw from without "
+                'replacement. To keep a group\'s members apart, write uniq="true" on a member '
+                "inside the pool.",
+                _line(member),
+                _column(member),
+            )
 
     def _check_group_size(self, wrapper, tag: str, members: int) -> None:
         """A group of fewer than two sequences constrains nothing.
@@ -7284,6 +7441,20 @@ class _Validator:
             or root in checks.ROW_BUILTINS
             or (each and root in ("_item", "_item_id"))
         )
+        # A whole dotted name the run publishes under a pool's name — a per-row or group pool's
+        # `Lines._length`, `Lines.qty`, `OnDuty._renewed`. The pool itself is no sequence, so its
+        # root is not declared; the name is. Only the declared-above rule still applies.
+        if tail and not known and path in self.declared_names:
+            if self.declared_above is not None and path not in self.declared_above:
+                self._error(
+                    "TDC308",
+                    f'"{path}" is not declared above this one, and the condition is answered '
+                    "before it exists",
+                    "Declared above: " + ", ".join(sorted(self.declared_above)) + ".",
+                    line,
+                    column,
+                )
+            return
         if not known:
             hint = (
                 "A condition that is a bare word is always true. Name a sequence declared in "
@@ -7811,6 +7982,9 @@ class _RowPoolInfo:
     fields: tuple[str, ...]
     #: Fields that are lists on every member (``repeat=``) — a list of lists outside ``each``.
     list_fields: frozenset[str]
+    #: Shared by a group of rows (``per="Day"``, ``renew=``) rather than built per row. Such a
+    #: pool may be drawn from by a ``<gen type="pool">`` below it, and has ``_renewed``.
+    group: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -7827,8 +8001,19 @@ class _RowPoolMark:
 
 
 def _is_row_pool(node) -> bool:
-    """A ``<pool>`` element that declares how long it lives — ``per=`` at all."""
+    """A ``<pool>`` element that declares how long it lives — ``per=`` or ``renew=``."""
     return declares_lifetime(_attrs(node.attr()))
+
+
+def _visible_row_columns(attrs: dict[str, str], declared: list[str]) -> list[str]:
+    """The row's columns a pool with a lifetime may read: every column declared above it, except
+    under ``per="Day"``, where a table is shared by rows that differ in everything but Day — so
+    its members see Day alone. A Day that is not declared above leaves nothing; TDC317 says why.
+    """
+    per = (attrs.get("per") or "").strip()
+    if "renew" not in attrs and per not in ("", "row"):
+        return [per] if per in declared else []
+    return list(declared)
 
 
 def _repeats(member) -> bool:
@@ -7893,6 +8078,9 @@ def _has_body(data) -> bool:
 
 
 _ENTITY = re.compile(r"&(?:quot|lt|gt|amp|apos|#[0-9]+|#[xX][0-9a-fA-F]+);")
+
+# A name a column could have — what `per=` reads as a group key, and not a typo of `row`.
+_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 # The code a run takes back: a seed given from outside fixes the file, and a run without one
 # prints the seed it drew. `check` and an editor are where it is shown.

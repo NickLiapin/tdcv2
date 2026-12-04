@@ -158,6 +158,17 @@ impl<'a> Env<'a> {
         }
     }
 
+    /// An `if=` condition on one row of `columns`, list functions and all — what a group
+    /// pool's `renew=` asks of each row while the pool is built.
+    pub(super) fn holds_at(
+        &self,
+        condition: &str,
+        columns: &BTreeMap<String, Vec<Option<String>>>,
+        row: usize,
+    ) -> EngineResult<bool> {
+        condition_at(condition, columns, row, &self.lists.borrow())
+    }
+
     /// Row `row`'s elements of a list column, read through the kept siblings — for the
     /// expressions that stand in a branch, far from the registry.
     pub(super) fn list_at(&self, name: &str, row: usize) -> Option<Vec<String>> {
@@ -1035,6 +1046,76 @@ fn pool_reference(
     Ok(())
 }
 
+/// A reference to a pool shared by a group of rows: row `i` takes one member of ITS GROUP's
+/// table.
+///
+/// The pick is the ordinary one — `filter=` and all — over the table the row's group has, so a
+/// patient seen on Monday gets one of Monday's doctors. A filter's buckets are worked out once per
+/// table, and the rows of a group follow each other. A row with no group, or a group with no
+/// members, reads blank; so does a row `parent=` leaves out.
+fn group_pool_reference(
+    spec: &SequenceSpec,
+    gen: &Gen,
+    columns: &mut BTreeMap<String, Vec<Option<String>>>,
+    mask: &[bool],
+    built: &row_pool::Built,
+    env: &Env,
+) -> EngineResult<()> {
+    let count = built.tables.len();
+    let expression = gen.attr_or("filter", "").trim().to_string();
+    type Picker = (
+        Option<(String, String)>,
+        Option<BTreeMap<String, Vec<usize>>>,
+    );
+    let mut picker: Option<(std::rc::Rc<PoolTable>, Picker)> = None;
+    let mut published: Vec<Vec<Option<String>>> = vec![vec![None; count]; built.fields.len()];
+    for (row, table) in built.tables.iter().enumerate() {
+        if !mask.get(row).copied().unwrap_or(false) || table.count < 1 {
+            continue;
+        }
+        if !picker
+            .as_ref()
+            .is_some_and(|(seen, _)| std::rc::Rc::ptr_eq(seen, table))
+        {
+            let equality = if expression.is_empty() {
+                None
+            } else {
+                pool::parse_equality_filter(&expression, table, &|name| columns.contains_key(name))
+            };
+            let buckets = equality
+                .as_ref()
+                .map(|(field, _)| pool::bucket_by_field(table, field));
+            picker = Some((table.clone(), (equality, buckets)));
+        }
+        let Some((_, (equality, buckets))) = picker.as_ref() else {
+            continue;
+        };
+        let eligible = ref_candidates(
+            &expression,
+            equality,
+            buckets,
+            &built.name,
+            table,
+            columns,
+            row,
+        )?;
+        let m = draw_member(&env.config.seed, &spec.name, &eligible, row, 0);
+        for (k, field) in built.fields.iter().enumerate() {
+            published[k][row] = Some(
+                table
+                    .columns
+                    .get(field)
+                    .and_then(|c| c.get(m).cloned())
+                    .unwrap_or_default(),
+            );
+        }
+    }
+    for (field, values) in built.fields.iter().zip(published) {
+        columns.insert(format!("{}.{}", spec.name, field), values);
+    }
+    Ok(())
+}
+
 /// Every field of the member each row took, under `Ref.field`; `-1` is a row that took none.
 fn publish_members(
     spec: &SequenceSpec,
@@ -1236,6 +1317,17 @@ fn build_columns_with(
         // declaration order, so a later `<switch on="Doc.city">` finds it.
         if let Source::Gen(gen) = &spec.source {
             if gen.gen_type == "pool" {
+                // A pool shared by a group of rows: one member of THIS row's group table.
+                let lived = env
+                    .lists
+                    .borrow()
+                    .pool(gen.attr_or("value", "").trim())
+                    .filter(|built| built.group)
+                    .cloned();
+                if let Some(built) = lived {
+                    group_pool_reference(spec, gen, &mut columns, &mask, &built, env)?;
+                    continue;
+                }
                 pool_reference(
                     spec,
                     gen,

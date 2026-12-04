@@ -3894,6 +3894,168 @@
         "lines": ["AАAB", "AАAB", "AАAB"]
       }
     },
+    "group-pool/a-pool-per-day-is-shared-by-every-row-of-that-day": {
+      "engine2": {
+        "lines": [
+          "1 Mon [Dr Hesaq,Dr Dfsfw] 2 true",
+          "2 Tue [Dr Yjrkx,Dr Dfsfw] 2 true",
+          "3 Wed [Dr Yjrkx,Dr Xpljn] 2 true",
+          "4 Mon [Dr Hesaq,Dr Dfsfw] 2 true",
+          "5 Tue [Dr Yjrkx,Dr Dfsfw] 2 true",
+          "6 Wed [Dr Yjrkx,Dr Xpljn] 2 true",
+          "7 Mon [Dr Hesaq,Dr Dfsfw] 2 true"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "1 Mon [Dr Hesaq,Dr Dfsfw] 2 true",
+          "2 Tue [Dr Yjrkx,Dr Dfsfw] 2 true",
+          "3 Wed [Dr Yjrkx,Dr Xpljn] 2 true",
+          "4 Mon [Dr Hesaq,Dr Dfsfw] 2 true",
+          "5 Tue [Dr Yjrkx,Dr Dfsfw] 2 true",
+          "6 Wed [Dr Yjrkx,Dr Xpljn] 2 true",
+          "7 Mon [Dr Hesaq,Dr Dfsfw] 2 true"
+        ]
+      }
+    },
+    "group-pool/a-row-draws-one-member-of-its-days-table": {
+      "engine2": {
+        "lines": [
+          "Tue Dr Hesaq B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
+          "Tue Dr Hesaq B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
+          "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]",
+          "Tue Dr Dfsfw B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
+          "Mon Dr Humsw B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]",
+          "Tue Dr Hesaq B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
+          "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]",
+          "Mon Dr Humsw B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "Tue Dr Hesaq B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
+          "Tue Dr Hesaq B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
+          "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]",
+          "Tue Dr Dfsfw B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
+          "Mon Dr Humsw B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]",
+          "Tue Dr Hesaq B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
+          "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]",
+          "Mon Dr Humsw B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]"
+        ]
+      }
+    },
+    "group-pool/a-blank-day-is-no-group": {
+      "engine2": {
+        "lines": [
+          "[] [] 0 false []",
+          "[] [] 0 false []",
+          "[] [] 0 false []",
+          "[Tue] [Dr Mhpdn] 1 true [Dr Mhpdn]",
+          "[] [] 0 false []",
+          "[] [] 0 false []",
+          "[Mon] [Dr Jxxvi] 1 true [Dr Jxxvi]",
+          "[] [] 0 false []"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "[] [] 0 false []",
+          "[] [] 0 false []",
+          "[] [] 0 false []",
+          "[Tue] [Dr Mhpdn] 1 true [Dr Mhpdn]",
+          "[] [] 0 false []",
+          "[] [] 0 false []",
+          "[Mon] [Dr Jxxvi] 1 true [Dr Jxxvi]",
+          "[] [] 0 false []"
+        ]
+      }
+    },
+    "group-pool/a-range-count-is-drawn-once-per-day-and-members-read-the-day": {
+      "engine2": {
+        "lines": [
+          "2026-03-02 w1 slots=1 [1] [w1] new=true",
+          "2026-03-03 w1 slots=1 [1] [w1] new=false",
+          "2026-03-04 w1 slots=1 [1] [w1] new=false",
+          "2026-03-05 w2 slots=2 [1,2] [w2,w2] new=true",
+          "2026-03-06 w2 slots=2 [1,2] [w2,w2] new=false",
+          "2026-03-07 w2 slots=2 [1,2] [w2,w2] new=false"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "2026-03-02 w1 slots=1 [1] [w1] new=true",
+          "2026-03-03 w1 slots=1 [1] [w1] new=false",
+          "2026-03-04 w1 slots=1 [1] [w1] new=false",
+          "2026-03-05 w2 slots=2 [1,2] [w2,w2] new=true",
+          "2026-03-06 w2 slots=2 [1,2] [w2,w2] new=false",
+          "2026-03-07 w2 slots=2 [1,2] [w2,w2] new=false"
+        ]
+      }
+    },
+    "group-pool/renew-starts-a-table-on-every-row-where-the-condition-holds": {
+      "engine2": {
+        "lines": [
+          "1 sale 3 Acme | [SKU-049,SKU-842,SKU-740] from Acme,Acme,Acme | sold SKU-049 | new=true",
+          "2 restock 1 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=true",
+          "3 sale 3 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=false",
+          "4 sale 2 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=false",
+          "5 sale 2 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=false",
+          "6 restock 1 Acme | [SKU-829] from Acme | sold SKU-829 | new=true",
+          "7 sale 3 Acme | [SKU-829] from Acme | sold SKU-829 | new=false",
+          "8 sale 1 Zeta | [SKU-829] from Acme | sold SKU-829 | new=false",
+          "9 restock 3 Acme | [SKU-878,SKU-042,SKU-910] from Acme,Acme,Acme | sold SKU-878 | new=true",
+          "10 sale 1 Acme | [SKU-878,SKU-042,SKU-910] from Acme,Acme,Acme | sold SKU-910 | new=false"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "1 sale 3 Acme | [SKU-049,SKU-842,SKU-740] from Acme,Acme,Acme | sold SKU-049 | new=true",
+          "2 restock 1 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=true",
+          "3 sale 3 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=false",
+          "4 sale 2 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=false",
+          "5 sale 2 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=false",
+          "6 restock 1 Acme | [SKU-829] from Acme | sold SKU-829 | new=true",
+          "7 sale 3 Acme | [SKU-829] from Acme | sold SKU-829 | new=false",
+          "8 sale 1 Zeta | [SKU-829] from Acme | sold SKU-829 | new=false",
+          "9 restock 3 Acme | [SKU-878,SKU-042,SKU-910] from Acme,Acme,Acme | sold SKU-878 | new=true",
+          "10 sale 1 Acme | [SKU-878,SKU-042,SKU-910] from Acme,Acme,Acme | sold SKU-910 | new=false"
+        ]
+      }
+    },
+    "group-pool/each-with-renewed-prints-a-groups-table-once": {
+      "engine2": {
+        "lines": [
+          "  stock 1 SKU-405",
+          "  stock 2 SKU-177",
+          "1 restock",
+          "  stock 3 SKU-099",
+          "  stock 4 SKU-371",
+          "2 restock",
+          "  stock 5 SKU-182",
+          "  stock 6 SKU-486",
+          "3 restock",
+          "4 sale",
+          "5 sale",
+          "6 sale"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "  stock 1 SKU-405",
+          "  stock 2 SKU-177",
+          "1 restock",
+          "  stock 3 SKU-099",
+          "  stock 4 SKU-371",
+          "2 restock",
+          "  stock 5 SKU-182",
+          "  stock 6 SKU-486",
+          "3 restock",
+          "4 sale",
+          "5 sale",
+          "6 sale"
+        ]
+      }
+    },
     "group-readers/a-pool-lookup-reads-the-rearranged-uniq-member": {
       "engine2": {
         "lines": [

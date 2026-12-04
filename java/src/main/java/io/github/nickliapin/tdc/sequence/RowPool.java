@@ -63,9 +63,13 @@ public final class RowPool {
     }
   }
 
-  /** True when a {@code <pool>} carries {@code per=} at all — the attribute that makes it live per row. */
+  /**
+   * True when a {@code <pool>} says how long its table lasts — {@code per=} (a row, or a column's
+   * value) or {@code renew=} (until the next row where a condition holds). Without either it is
+   * built once.
+   */
   public static boolean declaresLifetime(Map<String, String> attrs) {
-    return attrs.containsKey("per");
+    return attrs.containsKey("per") || attrs.containsKey("renew");
   }
 
   /**
@@ -101,6 +105,15 @@ public final class RowPool {
   /** The seed row {@code row} (counted from 0) draws its table from. Part of the cross-language contract. */
   public static String seed(String seed, String name, int row) {
     return seed + "#pool:" + name + "#" + (row + 1);
+  }
+
+  /**
+   * The seed the table of a {@code per="Day"} pool's group is drawn from: the key's value as the
+   * cell prints it. Part of the cross-language contract. A {@code renew=} group uses {@link #seed}
+   * of the row it started on.
+   */
+  public static String groupSeed(String seed, String name, String value) {
+    return seed + "#pool:" + name + "#=" + value;
   }
 
   /**

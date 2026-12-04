@@ -184,6 +184,35 @@ public class TdcTest
     }
 
     [Fact]
+    public void AWorkerStartingInsideARenewedGroupWalksBackToItsFirstRow()
+    {
+        // The shared case prints to stdout, where --jobs runs one thread here, so it never reaches
+        // a worker that starts mid-group. Four workers over twenty rows start at rows 6, 11 and
+        // 16, all inside a group: each must find the row its group began on and build that
+        // group's table, or its shelf comes out different from the one-thread run's.
+        using var fixture = System.Text.Json.JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(PrngVectorsTest.FixturesDir(), "cli.json")));
+        System.Text.Json.JsonElement root = fixture.RootElement;
+        string config = root.GetProperty("configs").GetProperty("renewAcrossJobs").GetString()!;
+        string expected = root.GetProperty("cases").EnumerateArray()
+            .First(c => c.GetProperty("name").GetString()
+                == "a pool renewed by a condition gives the same bytes split over four jobs")
+            .GetProperty("wrote").GetProperty("out.txt").GetString()!;
+        Tdc data = Build(config);
+        Assert.NotEqual(1, data.Engine);
+        string many = Path.Combine(Path.GetTempPath(), "tdcv2-renew-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            data.WriteFile(many, 4);
+            Assert.Equal(expected, File.ReadAllText(many));
+        }
+        finally
+        {
+            File.Delete(many);
+        }
+    }
+
+    [Fact]
     public void AnEngineNamedByTheCallerBeatsWhateverTheConfigDeclared()
     {
         Assert.Equal(2, Build(Streamable).Engine);

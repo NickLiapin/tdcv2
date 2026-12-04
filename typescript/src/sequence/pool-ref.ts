@@ -12,7 +12,10 @@ import { seekableInt } from '../prng/seekable.js';
 import { computeParentMask } from './assemble.js';
 import { memberPicker } from './pool-member.js';
 import { type PoolTables } from './pool.js';
+import type { RowPoolAccess } from './row-pool.js';
 import type { Sequence, SequenceSpec } from './types.js';
+import type { MemberPicker } from './pool-member.js';
+import type { PoolTable } from './pool.js';
 
 /**
  * Publish one member of a pool per row, under `Ref.field` for every field the
@@ -37,6 +40,17 @@ export function registerPoolRef(
    */
   groupPick?: (i: number) => number,
 ): void {
+  const lived = registry[poolName]?.rowPool;
+  if (lived?.group === true) {
+    const mask = computeParentMask(spec, registry, count);
+    const memberAt = groupMemberAt(spec, poolName, lived, registry, seed);
+    for (const field of lived.fields) {
+      const values = new Array<string | undefined>(count);
+      for (let i = 0; i < count; i++) values[i] = mask[i] ? memberAt(i, field) : undefined;
+      registry[`${spec.name}.${field}`] = { name: `${spec.name}.${field}`, values };
+    }
+    return;
+  }
   const table = pools?.[poolName];
   if (!table || table.count < 1) return; // unknown pool — the validator reports it
   const mask = computeParentMask(spec, registry, count);
@@ -86,6 +100,16 @@ export function lazyPoolRefColumns(
   /** See `registerPoolRef`: the group's say in this reference's pick, if any. */
   groupPick?: (i: number) => number,
 ): Record<string, Sequence> {
+  const lived = registry[poolName]?.rowPool;
+  if (lived?.group === true) {
+    const memberAt = groupMemberAt(spec, poolName, lived, registry, seed);
+    const columns: Record<string, Sequence> = {};
+    for (const field of lived.fields) {
+      const key = `${spec.name}.${field}`;
+      columns[key] = { name: key, values: [], resolve: (i: number) => memberAt(i, field) };
+    }
+    return columns;
+  }
   const table = pools?.[poolName];
   if (!table || table.count < 1) return {};
 
@@ -146,4 +170,41 @@ function distinctMembers(
     out[i] = taken;
     k += 1;
   }
+}
+
+/**
+ * A reference to a group pool: row `i` takes one member of ITS GROUP's table.
+ *
+ * The pick is the ordinary one — `filter=` and all — over the table the row's group has, so a
+ * patient seen on Monday gets one of Monday's doctors. The picker is built once per table (a
+ * filter's buckets are the table's), and the last row's member is kept, because a row reads
+ * every field of the same member. A row with no group, or a group with no members, reads blank.
+ */
+function groupMemberAt(
+  spec: SequenceSpec,
+  poolName: string,
+  access: RowPoolAccess,
+  registry: Record<string, Sequence>,
+  seed: string,
+): (i: number, field: string) => string | undefined {
+  let pickerTable: PoolTable | undefined;
+  let picker: MemberPicker | undefined;
+  let lastRow = -1;
+  let last: { readonly table: PoolTable; readonly m: number } | undefined;
+  return (i, field) => {
+    if (i !== lastRow) {
+      const table = access.tableAt(i);
+      if (table.count < 1) {
+        last = undefined;
+      } else {
+        if (table !== pickerTable || picker === undefined) {
+          picker = memberPicker(spec, poolName, table, registry, seed);
+          pickerTable = table;
+        }
+        last = { table, m: picker.pick(i) };
+      }
+      lastRow = i;
+    }
+    return last === undefined ? undefined : (last.table.columns[field]?.[last.m] ?? '');
+  };
 }

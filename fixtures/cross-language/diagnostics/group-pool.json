@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "a-pool-per-day-is-valid",
+      "demonstrates": "",
+      "description": "A pool per value of a column declared above, drawn from by a row below it and walked with each; its fields, _length and _renewed are all readable.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Doctors\" count=\"6\"><sequence name=\"name\"><gen type=\"regex\" value=\"Dr [A-Z][a-z]{4}\"/></sequence></pool><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\" order=\"sequential\"/></sequence><pool name=\"OnDuty\" per=\"Day\" count=\"2\"><sequence name=\"doc\" uniq=\"true\"><gen type=\"pool\" value=\"Doctors\"/></sequence></pool><sequence name=\"Seen\"><gen type=\"pool\" value=\"OnDuty\"/></sequence></env><block><line each=\"OnDuty\" if=\"OnDuty._renewed\"><data>${{OnDuty.doc.name}}</data></line><line if=\"OnDuty._length > 0\"><data>${{Seen.doc.name}} ${{OnDuty.doc.name}} ${{OnDuty._renewed}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "renew-is-valid",
+      "demonstrates": "",
+      "description": "A pool renewed where a condition holds, sized by a column of the group's first row, a member reading that row.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Event\"><gen type=\"text\" value=\"sale,restock\"/></sequence><sequence name=\"Batch\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Shelf\" renew=\"Event == 'restock'\" count=\"Batch\"><sequence name=\"from\"><gen type=\"formula\" expr=\"Batch\"/></sequence></pool><sequence name=\"Sold\"><gen type=\"pool\" value=\"Shelf\"/></sequence></env><block><line><data>${{Sold.from}} ${{Shelf._renewed}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "per-names-a-column-declared-above",
+      "demonstrates": "TDC317",
+      "description": "per= takes row or a column declared above the pool; Day here is declared below it.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"OnDuty\" per=\"Day\" count=\"2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..2\"/></sequence></pool><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\" order=\"sequential\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC317 1:65"]
+    },
+    {
+      "name": "a-pool-per-day-is-not-sized-by-a-column",
+      "demonstrates": "TDC318",
+      "description": "Every row of a day shares the table, so no one row's column can size it.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\" order=\"sequential\"/></sequence><sequence name=\"Size\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"OnDuty\" per=\"Day\" count=\"Size\"><sequence name=\"n\"><gen type=\"number\" value=\"1..2\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC318 1:228"]
+    },
+    {
+      "name": "per-and-renew-together",
+      "demonstrates": "TDC322",
+      "description": "One pool, two lifetimes.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\" order=\"sequential\"/></sequence><pool name=\"OnDuty\" per=\"Day\" renew=\"Day == 'Mon'\" count=\"2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..2\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC322 1:162"]
+    },
+    {
+      "name": "renew-needs-a-condition",
+      "demonstrates": "TDC323",
+      "description": "An empty renew= says nothing about where a new table starts.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\" order=\"sequential\"/></sequence><pool name=\"Shelf\" renew=\" \" count=\"2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..2\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC323 1:151"]
+    },
+    {
+      "name": "renew-reads-only-columns-above",
+      "demonstrates": "TDC308",
+      "description": "The condition decides which table a row gets while the pool is built, so a column declared below it has no value yet.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Shelf\" renew=\"Event == 'restock'\" count=\"2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..2\"/></sequence></pool><sequence name=\"Event\"><gen type=\"text\" value=\"sale,restock\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC308 1:66"]
+    },
+    {
+      "name": "a-group-pool-is-not-drawn-from-inside-a-pool",
+      "demonstrates": "TDC319",
+      "description": "A pool's members are not rows, so they have no group to take a table from.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\" order=\"sequential\"/></sequence><pool name=\"OnDuty\" per=\"Day\" count=\"2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..2\"/></sequence></pool><pool name=\"Other\" count=\"2\"><sequence name=\"d\"><gen type=\"pool\" value=\"OnDuty\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC319 1:283", "warning TDC231 1:235"]
+    },
+    {
+      "name": "a-group-pool-is-drawn-from-below-it",
+      "demonstrates": "TDC324",
+      "description": "The table is built inside the run, row by row, so a column reads it only after it is declared.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\" order=\"sequential\"/></sequence><sequence name=\"Seen\"><gen type=\"pool\" value=\"OnDuty\"/></sequence><pool name=\"OnDuty\" per=\"Day\" count=\"2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..2\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC324 1:147"]
+    },
+    {
+      "name": "a-group-pool-reference-in-a-uniq-group",
+      "demonstrates": "TDC325",
+      "description": "A <uniq> over references compares which member each row took, out of one table; a group pool has one per group.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\" order=\"sequential\"/></sequence><pool name=\"OnDuty\" per=\"Day\" count=\"2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..2\"/></sequence></pool><uniq><sequence name=\"A\"><gen type=\"pool\" value=\"OnDuty\"/></sequence><sequence name=\"B\"><gen type=\"pool\" value=\"OnDuty\"/></sequence></uniq></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC325 1:241", "error TDC325 1:304"]
+    }
+  ]
+}

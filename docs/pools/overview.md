@@ -259,6 +259,8 @@ patient rows at the same cost as a thousand, and works on every
   JSON document
 - [A pool for every row](per-row.md#top) — `per="row"` builds the pool again for every row, so an
   order owns its lines and a patient their visits
+- [A pool for a group of rows](per-group.md#top) — `per="Day"` and `renew=` build one table for a
+  group of rows: the doctors on duty on a day, the stock until the next delivery
 
 ---
 

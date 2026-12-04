@@ -14,6 +14,7 @@
 - [Acotar con filter](./filter.md#top)
 - [Enlazar pools entre sí](./linking.md#top)
 - [Un pool para cada fila](./per-row.md#top)
+- [Un pool para un grupo de filas](./per-group.md#top)
 
 ---
 

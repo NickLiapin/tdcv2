@@ -8,8 +8,8 @@
 use std::collections::BTreeMap;
 
 use crate::model::{
-    AssertSpec, Branch, Case, CasePart, Config, DataPart, Field, Fixtures, Gen, Item, Line, Mix,
-    PoolSpec, RowPoolSpec, SequenceSpec, Source, Switch, SwitchEntry,
+    AssertSpec, Branch, Case, CasePart, Config, DataPart, Field, Fixtures, Gen, GroupLifetime,
+    Item, Line, Mix, PoolSpec, RowPoolSpec, SequenceSpec, Source, Switch, SwitchEntry,
 };
 use crate::parser::ast::{is_gen, Document, Element, Kind};
 use crate::sequence::row_pool;
@@ -252,9 +252,18 @@ fn row_pool_spec(node: &Element) -> Result<RowPoolSpec, BuildError> {
     let mut body = pool(node)?;
     body.name = body.name.trim().to_string();
     body.count = 0;
+    let per = node.attr_value("per").unwrap_or("").trim();
+    // `renew=` first: with both written the validator refuses the pool (TDC322), and a refused
+    // config never reaches here.
+    let lifetime = match node.attr_value("renew") {
+        Some(renew) => Some(GroupLifetime::Renew(renew.trim().to_string())),
+        None if !per.is_empty() && per != "row" => Some(GroupLifetime::Per(per.to_string())),
+        None => None,
+    };
     Ok(RowPoolSpec {
         count: row_pool::parse_count(node.attr_value("count")),
         pool: body,
+        lifetime,
     })
 }
 

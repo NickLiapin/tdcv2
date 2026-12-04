@@ -216,18 +216,28 @@ public final class ConfigBuilder {
   }
 
   /**
-   * A {@code <pool per="row">}: the body exactly as a run-wide pool's, and its count as written —
-   * a row turns that into a size, not the parser.
+   * A {@code <pool per="row">}, {@code per="Day"} or {@code renew="…"}: the body exactly as a
+   * run-wide pool's, its count as written — a row turns that into a size, not the parser — and,
+   * for a pool shared by a group of rows, how long its table lasts.
    */
   private static Config.RowPoolSpec rowPool(TDCParser.OpenCloseElementContext node) {
     Config.PoolSpec body = pool(node);
     Map<String, String> attrs = attributes(node.attr());
+    String per = attrs.getOrDefault("per", "").trim();
+    String renew = attrs.get("renew");
+    // renew= first: with both written the validator refuses the pool (TDC322), and a refused
+    // config never reaches here.
+    Config.GroupLifetime lifetime =
+        renew != null
+            ? new Config.GroupLifetime.Renew(renew.trim())
+            : !per.isEmpty() && !"row".equals(per) ? new Config.GroupLifetime.Per(per) : null;
     return new Config.RowPoolSpec(
         attrs.getOrDefault("name", "").trim(),
         attrs.getOrDefault("count", ""),
         body.sequences(),
         body.uniqGroups(),
-        body.distinctGroups());
+        body.distinctGroups(),
+        lifetime);
   }
 
   /**

@@ -8,6 +8,7 @@ what one process writes, and a fallback to one process wherever splitting would 
 from __future__ import annotations
 
 import importlib
+import json
 from itertools import pairwise
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from tdcv2.engine import parallel
 from tdcv2.engine import stream as stream_engine
 
 NOW = 1776945600000
+CLI_FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "cross-language" / "cli.json"
 
 # Fixtures on every level, so a shard boundary has something to get wrong: an opening and closing
 # line that belong to the run, and a delimiter that belongs between rows.
@@ -168,6 +170,31 @@ class TestParallelWriteFile:
         assert wrong.read_bytes() != single.read_bytes(), (
             "the shards ignored the arrangement they were handed"
         )
+
+    def test_a_worker_starting_inside_a_renew_group_finds_where_it_began(
+        self, tmp_path: Path
+    ) -> None:
+        """A pool renewed by a condition is found by walking back to the row its group began on.
+
+        One process walks forward and never walks back, so the shared case run on standard output
+        cannot tell a missing walk-back from a working one. Here every shard is a process of its
+        own — four, as in the shared case, then one per row — and each must find its group's
+        first row to print the bytes the reference pinned.
+        """
+        cli = json.loads(CLI_FIXTURE.read_text(encoding="utf-8"))
+        case = next(c for c in cli["cases"] if c["name"].startswith("a pool renewed by a"))
+        config = tmp_path / "shelf.tdc"
+        config.write_text(cli["configs"]["renewAcrossJobs"], encoding="utf-8")
+        split = tmp_path / "split.txt"
+
+        parallel.write_file(config, split, {"now": NOW}, workers=4, count=20)
+        assert split.read_text(encoding="utf-8") == case["wrote"]["out.txt"]
+
+        # A fresh run per row, as a worker has: rows 2-8, 10-18 and 20 all start mid-group.
+        pieces: list[str] = []
+        for row in range(20):
+            TDC(config, now=NOW)._run().write_rows(pieces.append, row, row + 1)
+        assert "".join(pieces) == case["wrote"]["out.txt"]
 
     def test_a_worker_that_fails_is_reported(self, tmp_path: Path) -> None:
         config = write_config(tmp_path, 100)

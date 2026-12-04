@@ -61,7 +61,8 @@ un texto así va en el cuerpo de un `<data>`, que toma cada carácter tal como e
 | `that`      | En `<assert>`: la condición que la ejecución terminada debe cumplir, en el lenguaje de `if=`                                                                  | [Configuraciones que se comprueban solas](../constructs/self-checking.md#top) |
 | `says`      | En `<assert>`: la frase que recibe quien lee cuando no se cumple                                                                                              | [Configuraciones que se comprueban solas](../constructs/self-checking.md#top) |
 | `reset`     | En `<gen type="running">`: una columna cuyo cambio reinicia el total                                                                                                                 | [Total acumulado](../generators/running.md#top)                        |
-| `per`       | En `<pool>`: `per="row"` construye el pool de nuevo para cada fila, con el número de miembros de esa fila (`count="1..4"`, o una columna) | [Un pool para cada fila](../pools/per-row.md#top) |
+| `per`       | En `<pool>`: `per="row"` construye el pool de nuevo para cada fila, con el número de miembros de esa fila (`count="1..4"`, o una columna); `per="Day"` construye una tabla por cada valor de la columna `Day` y se la da a las filas que lo tienen | [Un pool para cada fila](../pools/per-row.md#top), [Un pool para un grupo de filas](../pools/per-group.md#top) |
+| `renew`     | En `<pool>`: una condición; la primera fila y cada fila donde se cumple empiezan una tabla nueva, que comparten las filas siguientes hasta la próxima | [Un pool para un grupo de filas](../pools/per-group.md#top) |
 
 ## Valores de los generadores
 

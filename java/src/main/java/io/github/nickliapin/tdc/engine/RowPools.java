@@ -30,8 +30,14 @@ final class RowPools {
    * <p>A row's keys get a block of {@code maxMembers}, so {@code _item_id} stays unique over the
    * run however many members each row drew — gaps where a row drew fewer, exactly as a list's lane
    * does.
+   *
+   * <p>{@code fields} are what the row reads it by, {@code Lines.<field>}, known before any table is
+   * built. {@code group} marks a pool shared by a group of rows (GroupPools): such a pool has one
+   * table for every row of the group, so a {@code <gen type="pool">} may draw one member from it;
+   * a per-row pool's table is the row's own list, with no single member to take.
    */
-  record Walk(IntFunction<Pool.Table> tableAt, int maxMembers) {}
+  record Walk(
+      IntFunction<Pool.Table> tableAt, int maxMembers, List<String> fields, boolean group) {}
 
   /** One row's table, kept whole so a reader never sees one row's number beside another's table. */
   private record Built(int row, Pool.Table table) {}

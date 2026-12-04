@@ -86,7 +86,7 @@ import { buildFileValues } from './file-values.js';
 import { buildRepeatedValues, parseRepeat } from './repeat.js';
 import { buildKeyedRepeatDraws, buildKeyedRepeatLayout } from './repeat-keyed.js';
 import { elementModifier, ownStream, spreadInstants } from './build-elements.js';
-import { registerRowPool } from './row-pool.js';
+import { registerLivedPool } from './group-pool.js';
 import { withListItems } from './list-items.js';
 import { enforceUniqRedrawing } from './enforce-uniq.js';
 import { enforceEnvDistinct, enforceEnvUniq } from './env-groups.js';
@@ -475,7 +475,7 @@ export function buildSequences(
       continue;
     }
     if (spec.rowPool) {
-      registerRowPool(spec.rowPool, registry, count, specs, locale, now, options);
+      registerLivedPool(spec.rowPool, registry, count, specs, locale, now, options);
       continue;
     }
     // A column derived from other columns — running, stat, formula, a date

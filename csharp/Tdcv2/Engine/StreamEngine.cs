@@ -494,6 +494,12 @@ public sealed partial class StreamEngine
     private void BuildPoolReference(SequenceSpec spec)
     {
         string poolName = (spec.Gen!.Attr("value") ?? "").Trim();
+        if (_rowPools.TryGetValue(poolName, out RowPoolAccess? lived) && lived.IsGroup)
+        {
+            BuildGroupPoolReference(spec, poolName, lived);
+            return;
+        }
+
         if (!_poolTables.TryGetValue(poolName, out PoolTable? table) || table.Count < 1)
         {
             return; // unknown pool — the validator reports it
@@ -533,6 +539,79 @@ public sealed partial class StreamEngine
                 });
         }
     }
+
+    /// <summary>
+    /// A reference to a group pool: row <c>i</c> takes one member of ITS GROUP's table.
+    /// </summary>
+    /// <remarks>
+    /// The pick is the ordinary one — <c>filter=</c> and all — over the table the row's group has,
+    /// so a patient seen on Monday gets one of Monday's doctors. The picker is built once per table
+    /// (a filter's buckets are the table's), and the last row's member is kept, because a row
+    /// reads every field of the same member. A row with no group, or a group with no members,
+    /// reads blank.
+    /// </remarks>
+    private void BuildGroupPoolReference(SequenceSpec spec, string poolName, RowPoolAccess access)
+    {
+        string expression = (spec.Gen!.Attr("filter") ?? "").Trim();
+        RefParams? picker = null;
+        PickedMember? last = null;
+        PickedMember MemberAt(int row)
+        {
+            PickedMember? seen = Volatile.Read(ref last);
+            if (seen is not null && seen.Row == row)
+            {
+                return seen;
+            }
+
+            PoolTable table = access.TableAt(row);
+            PickedMember picked;
+            if (table.Count < 1)
+            {
+                picked = new PickedMember(row, table, -1);
+            }
+            else
+            {
+                RefParams? current = Volatile.Read(ref picker);
+                if (current is null || !ReferenceEquals(current.Table, table))
+                {
+                    (string Field, string Column)? equality = expression.Length == 0
+                        ? null
+                        : Pool.ParseEqualityFilter(expression, table, _columns.ContainsKey);
+                    current = new RefParams(
+                        spec.Name, poolName, table, expression, equality,
+                        equality is null ? null : Pool.BucketByField(table, equality.Value.Field));
+                    Volatile.Write(ref picker, current);
+                }
+
+                picked = new PickedMember(
+                    row, table, DrawFrom(spec.Name, PoolCandidates(current, row), row, 0));
+            }
+
+            Volatile.Write(ref last, picked);
+            return picked;
+        }
+
+        foreach (string field in access.Fields)
+        {
+            Put(
+                spec.Name + "." + field,
+                row =>
+                {
+                    PickedMember picked = MemberAt(row);
+                    if (picked.Member < 0)
+                    {
+                        return null;
+                    }
+
+                    return picked.Table.Columns.TryGetValue(field, out IReadOnlyList<string>? column)
+                        ? (picked.Member < column.Count ? column[picked.Member] : "")
+                        : "";
+                });
+        }
+    }
+
+    /// <summary>The member one row took out of its group's table; -1 for none.</summary>
+    private sealed record PickedMember(int Row, PoolTable Table, int Member);
 
     /// <summary>
     /// A candidate member's fields first, then the row's columns.
@@ -633,19 +712,36 @@ public sealed partial class StreamEngine
             return table;
         }
 
+        Func<int, PoolTable> tableAt = TableAt;
+        Func<int, bool>? renewedAt = null;
+        if (spec.Lifetime is { } lifetime)
+        {
+            // One table for a group of rows: the same build, a different answer to "which table".
+            string renew = lifetime is GroupLifetime.Renew r ? r.Expression : "";
+            GroupTables group = RowPoolColumns.Group(
+                spec, lifetime, _seed, above, ValueAt, row => Condition(renew, row), InstantsOf, ctx,
+                pools);
+            tableAt = group.TableAt;
+            renewedAt = group.RenewedAt;
+        }
+
         List<string> fields = RowPool.Fields(spec, pools);
         _rowPools[spec.Name] = new RowPoolAccess(
-            TableAt, RowPool.MaxMembers(spec, _config.Sequences), fields);
+            tableAt, RowPool.MaxMembers(spec, _config.Sequences), fields, renewedAt);
         foreach (string field in fields)
         {
             string path = $"{spec.Name}.{field}";
-            Put(path, row => string.Join(",", RowPoolColumns.Elements(TableAt(row), field)));
-            _lists[path] = row => RowPoolColumns.Elements(TableAt(row), field);
+            Put(path, row => string.Join(",", RowPoolColumns.Elements(tableAt(row), field)));
+            _lists[path] = row => RowPoolColumns.Elements(tableAt(row), field);
         }
 
         Put(
             $"{spec.Name}._length",
-            row => TableAt(row).Count.ToString(CultureInfo.InvariantCulture));
+            row => tableAt(row).Count.ToString(CultureInfo.InvariantCulture));
+        if (renewedAt is not null)
+        {
+            Put($"{spec.Name}._renewed", row => renewedAt(row) ? "true" : "false");
+        }
     }
 
     /// <summary>The last row a per-row pool built, kept whole.</summary>

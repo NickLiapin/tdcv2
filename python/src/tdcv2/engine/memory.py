@@ -55,6 +55,7 @@ from ..sequence import uniq as uniq_lib
 from ..stats import dist_params, timeseries
 from ..stats import distribution as dist
 from . import branch_derived, each, http_uniq, per_row, repeat_keyed
+from . import group_pool as group_pool_mod
 from . import row_pool as row_pool_mod
 
 # How many redraws a <distinct> field gets before its source is called too small.
@@ -422,9 +423,14 @@ def _register_row_pool(
         base_dir,
         tables,
         list(columns),
-        lambda name, row: columns[name][row],
+        # A name no column holds reads blank, as the reference's registry answers it: a group key
+        # or a count column the validator refused must not stop the run here.
+        lambda name, row: columns[name][row] if name in columns else None,
         instants.get,
+        # A renew= condition reads the columns built so far, as an `if=` on this row would.
+        lambda expr, row: _condition(expr, columns, row, lists),
     )
+    # A group pool's rows share their table object, so this holds one table per group run.
     built = access.materialize(count)
     row_pools[spec_pool.name] = access
     for field_name in access.fields:
@@ -432,6 +438,10 @@ def _register_row_pool(
         columns[path] = [",".join(t.columns.get(field_name, [])) for t in built]
         lists[path] = lambda row, f=field_name: access.table_at(row).columns.get(f, [])
     columns[f"{spec_pool.name}._length"] = [str(t.count) for t in built]
+    if isinstance(access, group_pool_mod.GroupPoolAccess):
+        columns[f"{spec_pool.name}._renewed"] = [
+            "true" if access.renewed_at(row) else "false" for row in range(count)
+        ]
 
 
 def row_pool_access(
@@ -444,12 +454,13 @@ def row_pool_access(
     declared: list[str],
     read: Callable[[str, int], str | None],
     instants_of: Callable[[str], date_offset_gen.Instants | None] | None,
+    holds: Callable[[str, int], bool],
 ) -> row_pool_mod.RowPoolAccess:
-    """Row by row access to the per-row pool ``spec``, for either kind of engine.
+    """Row by row access to the per-row or group pool ``spec``, for either kind of engine.
 
     ``declared`` is every column the row holds when the pool is reached. Builtins stay out of
     what a member reads: a member has its own, and ``_count`` inside the pool is the member's
-    place.
+    place. ``holds`` answers a group pool's ``renew=`` condition on a row.
     """
 
     def build_one(pool, size: int, seed: str, values, kept) -> pool_mod.PoolTable:
@@ -457,15 +468,24 @@ def row_pool_access(
             pool, size, seed, config, packs, now_millis, base_dir, tables, (values, kept)
         )
 
+    above = [name for name in declared if not name.startswith("_")]
+    max_members = row_pool_mod.row_pool_max_members(spec, config.sequences)
+    fields = row_pool_mod.row_pool_fields(spec, tables)
+    if spec.lifetime is not None:
+        return group_pool_mod.GroupPoolAccess(
+            spec,
+            spec.lifetime,
+            config.seed,
+            above,
+            read,
+            holds,
+            instants_of,
+            build_one,
+            max_members,
+            fields,
+        )
     return row_pool_mod.RowPoolAccess(
-        spec,
-        config.seed,
-        [name for name in declared if not name.startswith("_")],
-        read,
-        instants_of,
-        build_one,
-        row_pool_mod.row_pool_max_members(spec, config.sequences),
-        row_pool_mod.row_pool_fields(spec, tables),
+        spec, config.seed, above, read, instants_of, build_one, max_members, fields
     )
 
 
@@ -694,6 +714,7 @@ def _pool_reference(
     seed: str,
     config: Config | None = None,
     group_picks: dict[str, list[int]] | None = None,
+    row_pools: dict[str, row_pool_mod.RowPoolAccess] | None = None,
 ) -> None:
     """Publish one member of a pool per row, under ``Ref.field`` for every field it has.
 
@@ -703,6 +724,23 @@ def _pool_reference(
     """
     name = spec.name or ""
     pool_name = (spec.gen.attrs.get("value") or "").strip()
+    # A pool shared by a group of rows: each row draws from its own group's table.
+    lived = (row_pools or {}).get(pool_name)
+    if isinstance(lived, group_pool_mod.GroupPoolAccess):
+        member_at = group_pool_mod.group_member_at(
+            name,
+            pool_name,
+            (spec.gen.attrs.get("filter") or "").strip(),
+            lived,
+            seed,
+            lambda n: n in columns,
+            lambda n, row: columns[n][row],
+        )
+        for field_name in lived.fields:
+            columns[f"{name}.{field_name}"] = [
+                member_at(row, field_name) if mask[row] else None for row in range(count)
+            ]
+        return
     table = tables.get(pool_name)
     if table is None or table.count < 1:
         return  # unknown pool — the validator reports it
@@ -899,7 +937,15 @@ def _build_columns(
         # `<switch on="Doc.city">` finds the field already registered.
         if spec.gen is not None and spec.gen.type == "pool":
             _pool_reference(
-                spec, columns, mask, count, tables, config.seed, config, pool_group_picks
+                spec,
+                columns,
+                mask,
+                count,
+                tables,
+                config.seed,
+                config,
+                pool_group_picks,
+                row_pools,
             )
             continue
 

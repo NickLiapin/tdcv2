@@ -27,13 +27,14 @@ use crate::sequence::pool::{self, PoolTable};
 /// The most members one row's pool may hold. Only that row's table is in memory at a time.
 pub const ROW_POOL_MAX_MEMBERS: usize = 10_000;
 
-/// True when a `<pool>` carries `per=` at all — the attribute that makes it live per row.
+/// True when a `<pool>` says how long its table lasts — `per=` (a row, or a column's value) or
+/// `renew=` (until the next row where a condition holds). Without either it is built once.
 ///
-/// Any value counts here, the wrong ones included: a `per="day"` pool is refused by the
-/// validator (TDC317), and reading it as a run-wide pool meanwhile would build a table nobody
-/// asked for.
+/// Any value counts here, the wrong ones included: a `per="day"` pool with no column `day` is
+/// refused by the validator (TDC317), and reading it as a run-wide pool meanwhile would build a
+/// table nobody asked for.
 pub fn declares_lifetime(attrs: &BTreeMap<String, String>) -> bool {
-    attrs.contains_key("per")
+    attrs.contains_key("per") || attrs.contains_key("renew")
 }
 
 /// Read `count=` as one of the three spellings, or `None` when it is none of them — a
@@ -62,7 +63,7 @@ fn whole(text: &str) -> bool {
 }
 
 /// `[A-Za-z_][A-Za-z0-9_]*` — a column name, with no dot: a field of a record is not a size.
-fn plain_name(text: &str) -> bool {
+pub fn plain_name(text: &str) -> bool {
     let mut chars = text.chars();
     match chars.next() {
         Some(c) if c.is_ascii_alphabetic() || c == '_' => {}
@@ -74,6 +75,34 @@ fn plain_name(text: &str) -> bool {
 /// The seed row `row` (counted from 0) draws its table from. Part of the cross-language contract.
 pub fn row_seed(seed: &str, name: &str, row: usize) -> String {
     format!("{seed}#pool:{name}#{}", row + 1)
+}
+
+/// The seed a `per="Day"` pool draws the table of one value from: `<seed>#pool:<Name>#=<value>`,
+/// the value as the cell prints it. Part of the cross-language contract. A `renew=` group's table
+/// takes [`row_seed`] of the group's first row — the seed a per-row pool would give that row.
+pub fn value_seed(seed: &str, name: &str, value: &str) -> String {
+    format!("{seed}#pool:{name}#={value}")
+}
+
+/// How many members a group's table gets.
+///
+/// A range draws from the table's own seed, so every row of a group — and under `per=` every row
+/// holding the value, wherever it is — gets the same size. A column is read on the group's first
+/// row (`first`); the validator refuses one under `per=` (TDC318), where no one row decides.
+pub fn size_of_group(
+    spec: &RowPoolSpec,
+    table_seed: &str,
+    first: usize,
+    cell: &dyn Fn(&str) -> Option<String>,
+) -> Result<usize, String> {
+    match &spec.count {
+        Some(RowPoolCount::Range(lo, hi)) => {
+            let span = (hi - lo + 1) as i32;
+            Ok(lo + seekable::next_int(table_seed, "pool-size", 0, span) as usize)
+        }
+        // A fixed size and a column read on one row are the per-row rule, on the first row.
+        _ => size_of_row(spec, "", first, cell),
+    }
 }
 
 /// How many members row `row` gets.
