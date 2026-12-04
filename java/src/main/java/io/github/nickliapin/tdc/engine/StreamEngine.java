@@ -2481,6 +2481,15 @@ public final class StreamEngine {
             return null;
           });
     }
+
+    // A constant field is the same on every row, whichever branch fired or none, exactly as
+    // MemoryEngine#conditional fills it.
+    if (spec.constants() != null) {
+      for (Config.Constant constant : spec.constants()) {
+        String text = constant.text();
+        columns.put(spec.name() + "." + constant.name(), row -> text);
+      }
+    }
   }
 
   /**

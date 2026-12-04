@@ -26,6 +26,7 @@ import type { RowPoolSpec } from './row-pool.js';
 import { declaresLifetime, parseRowPoolCount } from './row-pool-count.js';
 import {
   collectSequenceGens,
+  constantFields,
   contentElements,
   elementKind,
   elementName,
@@ -244,7 +245,13 @@ function specFromSequence(node: OpenCloseElementContext): SequenceSpec | undefin
       const { if: cond, ...genAttrs } = attrs;
       return cond !== undefined ? { cond, gen: toGenSpec(genAttrs) } : { gen: toGenSpec(genAttrs) };
     });
-    return parent ? { name, parent, conditional: branches } : { name, conditional: branches };
+    const constants = constantFields(node);
+    return {
+      name,
+      ...(parent ? { parent } : {}),
+      conditional: branches,
+      ...(constants.length > 0 ? { constants } : {}),
+    };
   }
 
   // Composed sequence: the body is not all named <gen>s, so it builds its own

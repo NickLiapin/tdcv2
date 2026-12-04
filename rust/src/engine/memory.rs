@@ -1829,12 +1829,20 @@ fn build_columns_with(
                 }
             }
 
-            Source::Branches(branches) => {
+            Source::Branches(branches, constants) => {
                 let (values, flag_columns) =
                     conditional(&spec.name, branches, count, &mut prng, &columns, env)?;
                 columns.insert(spec.name.clone(), values);
                 for (flag_name, flag_values) in flag_columns {
                     columns.insert(flag_name, flag_values);
+                }
+                // A constant field is the same text on every row, whichever branch
+                // fired or none, and it costs no draw.
+                for constant in constants {
+                    columns.insert(
+                        format!("{}.{}", spec.name, constant.name),
+                        vec![Some(constant.text.clone()); count],
+                    );
                 }
             }
 
@@ -3026,7 +3034,7 @@ fn expression_reads(config: &Config, name: &str) -> bool {
                 Item::Field(field) => gen_reads(&field.gen, name),
                 Item::Text(_) | Item::Constant { .. } => false,
             }),
-            Source::Branches(branches) => branches.iter().any(|b| gen_reads(&b.gen, name)),
+            Source::Branches(branches, _) => branches.iter().any(|b| gen_reads(&b.gen, name)),
             Source::Mix(mix) => mix.cases.iter().any(|c| case_reads(c, name)),
             Source::Switch(switch) => switch_reads(switch, name),
             Source::Compute(_) => false,

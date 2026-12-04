@@ -98,6 +98,9 @@ public final class Config {
   /** One branch of a conditional sequence; {@code ifExpr} is null on the fallback branch. */
   public record Branch(String ifExpr, Gen gen) {}
 
+  /** A named {@code <data>} beside {@code <gen if>} branches: a field whose text never changes. */
+  public record Constant(String name, String text) {}
+
   /**
    * One declared column.
    *
@@ -141,7 +144,32 @@ public final class Config {
        * row, after the columns above it and before the ones below. Set alone — a per-row pool has
        * no value of its own; the row reads it by its fields.
        */
-      RowPoolSpec rowPool) {
+      RowPoolSpec rowPool,
+      /**
+       * Named {@code <data>} beside the {@code <gen if>} branches: constant fields of a
+       * conditional sequence, read as {@code Name.field}. The same text on every row, whichever
+       * branch fired or none, and no draw. Only alongside {@code branches}; null otherwise.
+       */
+      List<Constant> constants) {
+
+    /** Every shape but a conditional's constant fields. */
+    public SequenceSpec(
+        String name,
+        String parent,
+        Gen gen,
+        List<Field> fields,
+        List<Item> items,
+        List<Branch> branches,
+        Object compute,
+        Mix mix,
+        Switch switchSpec,
+        List<List<String>> distinctGroups,
+        boolean uniq,
+        RowPoolSpec rowPool) {
+      this(
+          name, parent, gen, fields, items, branches, compute, mix, switchSpec, distinctGroups, uniq,
+          rowPool, null);
+    }
 
     /** Every shape but a per-row pool. */
     public SequenceSpec(
@@ -182,6 +210,14 @@ public final class Config {
     public SequenceSpec(
         String name, String parent, Gen gen, List<Field> fields, List<Branch> branches, Object compute) {
       this(name, parent, gen, fields, null, branches, compute, null, null, null, false);
+    }
+
+    /** A conditional body: the branches, and the constant fields written beside them. */
+    public static SequenceSpec conditional(
+        String name, String parent, List<Branch> branches, List<Constant> constants) {
+      return new SequenceSpec(
+          name, parent, null, null, null, branches, null, null, null, null, false, null,
+          constants.isEmpty() ? null : constants);
     }
 
     /** A composed body: the items in source order. */

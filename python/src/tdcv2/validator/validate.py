@@ -1878,8 +1878,8 @@ class _Validator:
                 self._check_uniq_memory(open_el, name)
                 drawn = self._check_sequence_body(open_el, name)
                 # As in the reference: only a sequence that draws has its <data> checked as part
-                # of the value. A conditional one's <data> is refused whole (TDC327), not its
-                # attributes on top.
+                # of the value. A conditional one's bare <data> is refused whole (TDC327), not its
+                # attributes on top; its named <data> is checked there, as a constant field.
                 if drawn:
                     self._check_sequence_data_attrs(open_el)
                     self._check_sequence_data_interpolation(open_el)
@@ -3314,6 +3314,19 @@ class _Validator:
             # Before the branches' own gen checks (they run later, in _check_gens_in), as the
             # reference orders it.
             self._check_conditional_sequence_data(open_el)
+            # A named <data> beside the branches is a constant field, as in any body. Its name as
+            # written is declared with every other field in _collect_field_names; the engines
+            # name this column by the TRIMMED name, as the reference does, so that one is
+            # declared here when the two differ.
+            if name is not None and name.strip():
+                for child in _elements(open_el):
+                    data = child.dataElement()
+                    field = None if data is None else _constant_field_name(data)
+                    if field is None or field == _attrs(data.attr()).get("name"):
+                        continue
+                    if f"{name}.{field}" not in self.declared_names:
+                        self.declared_names.add(f"{name}.{field}")
+                        self.declared_fields.append(f"{name}.{field}")
             self._uniq_unsupported(
                 open_el,
                 label,
@@ -3396,17 +3409,27 @@ class _Validator:
         return bool(gens)
 
     def _check_conditional_sequence_data(self, open_el) -> None:
-        """TDC327: a ``<data>`` beside ``<gen if="…">`` branches.
+        """TDC327: a ``<data>`` literal beside ``<gen if="…">`` branches.
 
         A sequence with ``if=`` branches picks ONE branch per row, and its value is what that
         branch draws. Text written beside the branches belongs to none of them: the engine dropped
-        it, bare or named, and ``check`` said nothing, so ``<data>X-</data>`` in front of the
-        branches simply never appeared. No config writes it, so it is refused rather than given a
-        meaning nobody asked for.
+        it and ``check`` said nothing, so ``<data>X-</data>`` in front of the branches simply
+        never appeared. No config writes it, so it is refused rather than given a meaning nobody
+        asked for.
+
+        A NAMED ``<data>`` is not text beside the branches: it is a constant field of the
+        sequence, as in any other body, and is checked as one.
         """
         for child in _elements(open_el):
             data = child.dataElement()
             if data is None:
+                continue
+            # A named <data> is a constant field, of this body as of any other: it is read as
+            # ${{Name.field}} and never was part of the value. It answers to the rules every
+            # constant field does.
+            if _constant_field_name(data) is not None:
+                self._check_data_attrs(data, open_el)
+                self._check_data_interpolation(data)
                 continue
             self._error(
                 "TDC327",
@@ -3415,7 +3438,8 @@ class _Validator:
                 "that branch draws, so text beside the branches would never appear. Put the text "
                 "in the <line> that prints the value (<data>X-${{Name}}</data>), build the value "
                 "in a <compute> sequence, or give each branch its own text with a <mix> or a "
-                "<switch>.",
+                '<switch>. A <data name="…"> may stand here: it is a constant field, read as '
+                "${{Name.field}}.",
                 _line(data),
                 _column(data),
             )
@@ -3429,21 +3453,26 @@ class _Validator:
         """
         for child in _elements(open_el):
             data = child.dataElement()
-            if data is None or not hasattr(data, "attr"):
+            if data is not None:
+                self._check_data_attrs(data, open_el)
+
+    def _check_data_attrs(self, data, open_el) -> None:
+        """TDC015 for one ``<data>`` inside a ``<sequence>``: every attribute but ``name``."""
+        if not hasattr(data, "attr"):
+            return
+        for attr in data.attr():
+            attr_name = attr.attrName.text
+            if attr_name in ("name", "comment"):
                 continue
-            for attr in data.attr():
-                attr_name = attr.attrName.text
-                if attr_name in ("name", "comment"):
-                    continue
-                line, column = _at_attrs(data.attr(), attr_name, _line(open_el), _column(open_el))
-                self._error(
-                    "TDC015",
-                    f'<data> inside <sequence> does not read "{attr_name}" — it is ignored',
-                    'Inside a <sequence> a <data> is a literal or, with name="…", a constant '
-                    "field. Output types belong on the <data> in the <line>.",
-                    line,
-                    column,
-                )
+            line, column = _at_attrs(data.attr(), attr_name, _line(open_el), _column(open_el))
+            self._error(
+                "TDC015",
+                f'<data> inside <sequence> does not read "{attr_name}" — it is ignored',
+                'Inside a <sequence> a <data> is a literal or, with name="…", a constant '
+                "field. Output types belong on the <data> in the <line>.",
+                line,
+                column,
+            )
 
     def _check_sequence_data_interpolation(self, open_el) -> None:
         """TDC326: ``${{…}}`` in a ``<data>`` inside a ``<sequence>``.
@@ -3458,20 +3487,24 @@ class _Validator:
         """
         for child in _elements(open_el):
             data = child.dataElement()
-            if data is None or not _has_body(data) or "${{" not in _data_text(data):
-                continue
-            self._warn(
-                "TDC326",
-                "${{…}} in a <data> inside a <sequence> is not filled in — it is printed as "
-                "written",
-                "Inside a <sequence>, <data> is fixed text that becomes part of the value, and all "
-                "of it is text: the braces too. ${{Name}} is filled in in the <data> of a <line> "
-                "or of a <case>, not here. To build a value from another column, use a <compute> "
-                "sequence, or write the parts side by side in the <line>: "
-                "<data>${{FirstName}}.${{N}}@mail.com</data>.",
-                _line(data),
-                _column(data),
-            )
+            if data is not None:
+                self._check_data_interpolation(data)
+
+    def _check_data_interpolation(self, data) -> None:
+        """TDC326 for one ``<data>`` inside a ``<sequence>``."""
+        if not _has_body(data) or "${{" not in _data_text(data):
+            return
+        self._warn(
+            "TDC326",
+            "${{…}} in a <data> inside a <sequence> is not filled in — it is printed as written",
+            "Inside a <sequence>, <data> is fixed text that becomes part of the value, and all "
+            "of it is text: the braces too. ${{Name}} is filled in in the <data> of a <line> "
+            "or of a <case>, not here. To build a value from another column, use a <compute> "
+            "sequence, or write the parts side by side in the <line>: "
+            "<data>${{FirstName}}.${{N}}@mail.com</data>.",
+            _line(data),
+            _column(data),
+        )
 
     #: Attributes that reach the value AFTER it is drawn, and so cannot survive a draw without
     #: replacement. Each can make two distinct draws print the same text — a mask hides the
@@ -8142,6 +8175,17 @@ def _member_pool_ref(node) -> str | None:
 def _has_body(data) -> bool:
     content = getattr(data, "dataContent", None)
     return callable(content) and content() is not None
+
+
+def _constant_field_name(data) -> str | None:
+    """The field name of a ``<data>`` inside a ``<sequence>``, when it is a constant field.
+
+    Only the paired form with a non-blank ``name=`` is one; anything else is a literal.
+    """
+    if not _has_body(data):
+        return None
+    name = (_attrs(data.attr()).get("name") or "").strip()
+    return name or None
 
 
 _ENTITY = re.compile(r"&(?:quot|lt|gt|amp|apos|#[0-9]+|#[xX][0-9a-fA-F]+);")

@@ -30,7 +30,7 @@ export function materializeConditional(
   locale: string,
   now: number,
   ctx: SequenceBuildContext,
-): { sequence: Sequence; flags: readonly { name: string; sequence: Sequence }[] } {
+): { sequence: Sequence; columns: readonly { name: string; sequence: Sequence }[] } {
   // Each branch draws under its OWN stream — `Name#if0`, `Name#if1` — the ids
   // the streaming engine gives them in `buildConditionalSeq`. They used to share
   // the run's PRNG, which made a branch's values depend on how many draws the
@@ -96,6 +96,14 @@ export function materializeConditional(
 
   return {
     sequence: { name: spec.name, values },
-    flags: [...flagCols].map(([name, vals]) => ({ name, sequence: { name, values: vals } })),
+    // Beside the value: the anomaly flags, and the constant fields — the same
+    // text on every row whichever branch fired, as a constant is in any body.
+    columns: [
+      ...[...flagCols].map(([name, vals]) => ({ name, sequence: { name, values: vals } })),
+      ...(spec.constants ?? []).map((c) => {
+        const name = `${spec.name}.${c.name}`;
+        return { name, sequence: { name, values: new Array<string>(count).fill(c.text) } };
+      }),
+    ],
   };
 }

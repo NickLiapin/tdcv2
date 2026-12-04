@@ -8659,6 +8659,44 @@
         "lines": ["21|22|F", "84|82|F", "76|57|F", "92|35|F", "74|58|F"]
       }
     },
+    "structure/a-named-data-beside-if-branches-is-a-constant-field": {
+      "engine2": {
+        "lines": [
+          "M|Mr|import-2026|yes",
+          "F|Ms|import-2026|yes",
+          "N||import-2026|yes",
+          "M|Mr|import-2026|yes"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "M|Mr|import-2026|yes",
+          "F|Ms|import-2026|yes",
+          "N||import-2026|yes",
+          "M|Mr|import-2026|yes"
+        ]
+      }
+    },
+    "structure/a-constant-beside-if-branches-costs-no-draw": {
+      "engine2": {
+        "lines": [
+          "21|684|22|F",
+          "84|2|82|F",
+          "76|8|57|F",
+          "92|9|35|F",
+          "74|3|58|F"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "21|684|22|F",
+          "84|2|82|F",
+          "76|8|57|F",
+          "92|9|35|F",
+          "74|3|58|F"
+        ]
+      }
+    },
     "structure/composed-sequence-with-a-literal-at-each-end": {
       "engine2": {
         "lines": ["b-d!", "b-d!", "a-d!", "a-c!", "a-c!"]

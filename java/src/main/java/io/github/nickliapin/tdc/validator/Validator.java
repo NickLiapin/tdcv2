@@ -3834,6 +3834,18 @@ public final class Validator {
     if (conditional) {
       // Before the branches' own gen checks, which run after this body check returns.
       checkConditionalSequenceData(open);
+      // A named <data> beside the branches is a constant field, as in any body, registered by
+      // the engines under its trimmed name — so that is the name a reference or a condition reads.
+      if (name != null) {
+        for (TDCParser.ElementContext child : open.content().element()) {
+          if (child.dataElement() instanceof TDCParser.DataWithBodyContext data) {
+            String constant = attributes(data.attr()).get("name");
+            if (constant != null && !constant.isBlank()) {
+              declaredNames.add(name + "." + constant.trim());
+            }
+          }
+        }
+      }
       uniqUnsupported(open, name,
           "its value is picked per row from <gen if=\"…\"> branches rather than drawn as one pool, so it cannot promise uniqueness");
       return false;
@@ -3925,21 +3937,27 @@ public final class Validator {
    */
   private void checkSequenceDataAttrs(TDCParser.OpenCloseElementContext open) {
     for (TDCParser.ElementContext child : open.content().element()) {
-      if (!(child.dataElement() instanceof TDCParser.DataWithBodyContext body)) {
+      checkDataAttrs(child.dataElement(), open);
+    }
+  }
+
+  /** TDC015 for one {@code <data>} of a sequence body; {@code open} is the fallback position. */
+  private void checkDataAttrs(
+      TDCParser.DataElementContext data, TDCParser.OpenCloseElementContext open) {
+    if (!(data instanceof TDCParser.DataWithBodyContext body)) {
+      return;
+    }
+    for (TDCParser.AttrContext attr : body.attr()) {
+      String attrName = attr.attrName.getText();
+      if ("name".equals(attrName) || "comment".equals(attrName)) {
         continue;
       }
-      for (TDCParser.AttrContext attr : body.attr()) {
-        String attrName = attr.attrName.getText();
-        if ("name".equals(attrName) || "comment".equals(attrName)) {
-          continue;
-        }
-        int[] where = at(body.attr(), attrName, line(open), column(open));
-        error("TDC015",
-            "<data> inside <sequence> does not read \"" + attrName + "\" — it is ignored",
-            "Inside a <sequence> a <data> is a literal or, with name=\"…\", a constant field. "
-                + "Output types belong on the <data> in the <line>.",
-            where[0], where[1]);
-      }
+      int[] where = at(body.attr(), attrName, line(open), column(open));
+      error("TDC015",
+          "<data> inside <sequence> does not read \"" + attrName + "\" — it is ignored",
+          "Inside a <sequence> a <data> is a literal or, with name=\"…\", a constant field. "
+              + "Output types belong on the <data> in the <line>.",
+          where[0], where[1]);
     }
   }
 
@@ -3956,32 +3974,38 @@ public final class Validator {
    */
   private void checkSequenceDataInterpolation(TDCParser.OpenCloseElementContext open) {
     for (TDCParser.ElementContext child : open.content().element()) {
-      TDCParser.DataElementContext data = child.dataElement();
-      // A self-closed <data/> has no text, so nothing in it can look like interpolation.
-      if (!(data instanceof TDCParser.DataWithBodyContext body)
-          || !PairedData.restore(body.dataContent().getText()).contains("${{")) {
-        continue;
-      }
-      warn("TDC326",
-          "${{…}} in a <data> inside a <sequence> is not filled in — it is printed as written",
-          "Inside a <sequence>, <data> is fixed text that becomes part of the value, and all of "
-              + "it is text: the braces too. ${{Name}} is filled in in the <data> of a <line> or "
-              + "of a <case>, not here. To build a value from another column, use a <compute> "
-              + "sequence, or write the parts side by side in the <line>: "
-              + "<data>${{FirstName}}.${{N}}@mail.com</data>.",
-          data.getStart().getLine(), data.getStart().getCharPositionInLine());
+      checkDataInterpolation(child.dataElement());
     }
   }
 
+  /** TDC326 for one {@code <data>} of a sequence body. */
+  private void checkDataInterpolation(TDCParser.DataElementContext data) {
+    // A self-closed <data/> has no text, so nothing in it can look like interpolation.
+    if (!(data instanceof TDCParser.DataWithBodyContext body)
+        || !PairedData.restore(body.dataContent().getText()).contains("${{")) {
+      return;
+    }
+    warn("TDC326",
+        "${{…}} in a <data> inside a <sequence> is not filled in — it is printed as written",
+        "Inside a <sequence>, <data> is fixed text that becomes part of the value, and all of "
+            + "it is text: the braces too. ${{Name}} is filled in in the <data> of a <line> or "
+            + "of a <case>, not here. To build a value from another column, use a <compute> "
+            + "sequence, or write the parts side by side in the <line>: "
+            + "<data>${{FirstName}}.${{N}}@mail.com</data>.",
+        data.getStart().getLine(), data.getStart().getCharPositionInLine());
+  }
+
   /**
-   * TDC327: a {@code <data>} beside {@code <gen if="…">} branches.
+   * TDC327: a {@code <data>} literal beside {@code <gen if="…">} branches.
    *
    * <p>A sequence with {@code if=} branches picks ONE branch per row, and its value is what that
    * branch draws. Text written beside the branches belongs to none of them: the engines dropped
-   * it, bare or named, and {@code check} said nothing, so {@code <data>X-</data>} in front of the
-   * branches simply never appeared. No config writes it, so it is refused rather than given a
-   * meaning nobody asked for. Every {@code <data>} counts, self-closed included, as in the
-   * reference.
+   * it and {@code check} said nothing, so {@code <data>X-</data>} in front of the branches simply
+   * never appeared. No config writes it, so it is refused rather than given a meaning nobody
+   * asked for. Every unnamed {@code <data>} counts, self-closed included, as in the reference.
+   *
+   * <p>A NAMED {@code <data>} is not text beside the branches: it is a constant field of the
+   * sequence, as in any other body, and is checked as one.
    */
   private void checkConditionalSequenceData(TDCParser.OpenCloseElementContext open) {
     for (TDCParser.ElementContext child : open.content().element()) {
@@ -3989,12 +4013,25 @@ public final class Validator {
       if (data == null) {
         continue;
       }
+      // A named <data> is a constant field, of this body as of any other: it is read as
+      // ${{Name.field}} and never was part of the value. It answers to the rules every constant
+      // field does.
+      if (data instanceof TDCParser.DataWithBodyContext body) {
+        String constant = attributes(body.attr()).get("name");
+        if (constant != null && !constant.isBlank()) {
+          checkDataAttrs(data, open);
+          checkDataInterpolation(data);
+          continue;
+        }
+      }
       error("TDC327",
           "<data> cannot stand beside <gen if=\"…\"> branches — it belongs to none of them",
           "A sequence with if= branches picks one branch per row, and its value is what that "
               + "branch draws, so text beside the branches would never appear. Put the text in the "
               + "<line> that prints the value (<data>X-${{Name}}</data>), build the value in a "
-              + "<compute> sequence, or give each branch its own text with a <mix> or a <switch>.",
+              + "<compute> sequence, or give each branch its own text with a <mix> or a <switch>. "
+              + "A <data name=\"…\"> may stand here: it is a constant field, read as "
+              + "${{Name.field}}.",
           data.getStart().getLine(), data.getStart().getCharPositionInLine());
     }
   }

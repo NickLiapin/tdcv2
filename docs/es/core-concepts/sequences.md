@@ -184,7 +184,8 @@ un solo valor, **no gasta una tirada**:
 </sequence>
 ```
 
-`${{Row.source}}` vale `import-2026` en todos los registros.
+`${{Row.source}}` vale `import-2026` en todos los registros. Un campo constante puede estar en
+cualquier secuencia, también en una con [ramas `if=`](#una-secuencia-condicional).
 
 > [!TIP]
 > **Por qué no `<gen type="text" value="import-2026"/>`**
@@ -254,10 +255,24 @@ Una secuencia condicional sigue siendo una sola columna: se lee como `${{AgeGrou
 igual que una simple. Las varias etiquetas `<gen>` solo deciden _qué_ valor llena cada
 fila.
 
-Así que una secuencia condicional solo contiene ramas: un `<data>` junto a ellas no pertenecería
-a ninguna, y `check` lo rechaza (`TDC327`). El texto alrededor del valor elegido va en la línea
-que lo imprime, `<data>Grupo: ${{AgeGroup}}</data>`; el texto que cambia según la rama es un
-`<case>` de [`<mix>`](../constructs/mix.md#top) o de [`<switch>`](../constructs/switch.md#top).
+Así que nada junto a las ramas entra en el valor: un `<data>` sin nombre no pertenecería a
+ninguna, y `check` lo rechaza (`TDC327`). El texto alrededor del valor elegido va en la línea que
+lo imprime, `<data>Grupo: ${{AgeGroup}}</data>`; el texto que cambia según la rama es un `<case>`
+de [`<mix>`](../constructs/mix.md#top) o de [`<switch>`](../constructs/switch.md#top).
+
+Un `<data>` con nombre es aquí, como en cualquier secuencia, un [campo
+constante](#un-campo-constante). No forma parte del valor y mantiene su texto en cada fila, sea
+cual sea la rama que se cumplió:
+
+```xml
+<sequence name="AgeGroup">
+    <data name="scheme">who-2024</data>
+    <gen if="Age < 18" type="text" value="Menor"/>
+    <gen               type="text" value="Adulto"/>
+</sequence>
+```
+
+`${{AgeGroup}}` es `Menor` o `Adulto`; `${{AgeGroup.scheme}}` es `who-2024` en cada fila.
 
 ## Secuencias dependientes (`parent`)
 

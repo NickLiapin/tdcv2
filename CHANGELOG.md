@@ -25,12 +25,12 @@ page — is tracked in that implementation's own changelog:
   unchanged. A column that draws over its parent's rows, such as a text column with
   `percent=`, still needs a listed `<sequence>` as its parent, as before.
 
-- **A `<data>` beside `<gen if="…">` branches is refused (`TDC327`).** A sequence with `if=`
-  branches picks one branch per row, and the text written beside the branches belonged to none
-  of them: the engine dropped it, named or not, and `check` called the config valid. No config,
-  example or page wrote such a thing, so it is refused rather than given a meaning; the error
-  says where the text goes instead — the line that prints the value, a `<compute>` sequence, or
-  a `<mix>` or `<switch>` case for text that differs per branch.
+- **A `<data>` without a name beside `<gen if="…">` branches is refused (`TDC327`).** A sequence
+  with `if=` branches picks one branch per row, and text written beside the branches belonged to
+  none of them: the engine dropped it, and `check` called the config valid. No config, example
+  or page wrote such a thing, so it is refused rather than given a meaning; the error says where
+  the text goes instead — the line that prints the value, a `<compute>` sequence, or a `<mix>`
+  or `<switch>` case for text that differs per branch.
 
 ### Added
 
@@ -55,6 +55,12 @@ page — is tracked in that implementation's own changelog:
   line on stderr saying so. The data is unchanged, and a config that names engine 3 still
   refuses instead.
 
+- **A constant field works beside `<gen if="…">` branches.** `<data name="scheme">who-2024</data>`
+  is a constant field in any sequence: `${{Seq.scheme}}` is its text on every row, and it costs
+  no draw. In a sequence with `if=` branches it was dropped instead: `check` called the config
+  valid, and `${{Seq.scheme}}` was refused with `TDC193` ("has no fields"). Now it is the same
+  field there as anywhere — its text on every row, whichever branch fired or none — and a
+  condition can read it.
 - **`check` warns when `${{…}}` is written in a `<data>` inside a `<sequence>` (`TDC326`).**
   There the text is part of the value and is all text, the braces too, so
   `<data>${{FirstName}}.</data>` printed `${{FirstName}}.42@mail.com`, and `check` called the

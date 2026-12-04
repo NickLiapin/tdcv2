@@ -181,7 +181,7 @@ pub fn offset_sources(config: &Config) -> BTreeSet<String> {
         for spec in specs {
             match &spec.source {
                 Source::Gen(gen) => visit(gen, out),
-                Source::Branches(branches) => branches.iter().for_each(|b| visit(&b.gen, out)),
+                Source::Branches(branches, _) => branches.iter().for_each(|b| visit(&b.gen, out)),
                 Source::Mix(mix) => mix.cases.iter().for_each(|c| visit_case(c, out)),
                 Source::Switch(sw) => visit_switch(sw, out),
                 // A member of a per-row pool may measure from a column of its row — the visit

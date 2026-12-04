@@ -1890,7 +1890,8 @@ public sealed class Validator
                     CheckUniqMemory(open, name);
                     CheckSequenceBody(open, name);
                     // As in the reference: a conditional sequence's <data> is refused whole
-                    // (TDC327), so its attributes are not reported on top.
+                    // (TDC327), so its attributes are not reported on top; a named one there is
+                    // a constant field and is checked as one by CheckConditionalSequenceData.
                     if (SequenceDraws(open))
                     {
                         CheckSequenceDataAttrs(open);
@@ -4040,8 +4041,10 @@ public sealed class Validator
             // read as a typo for a sequence nobody declared.
             if (child.dataElement() is TDCParser.DataWithBodyContext data)
             {
-                string? constantName = Attributes(data.attr()).GetValueOrDefault("name");
-                if (!string.IsNullOrWhiteSpace(constantName))
+                // Trimmed, as the reference names a constant field: a conditional sequence
+                // registers its constants under the trimmed name.
+                string? constantName = Attributes(data.attr()).GetValueOrDefault("name")?.Trim();
+                if (!string.IsNullOrEmpty(constantName))
                 {
                     _declaredNames.Add(name + "." + constantName);
                     _declaredFields.Add(name + "." + constantName);
@@ -4395,21 +4398,35 @@ public sealed class Validator
         }
     }
 
-    /// <summary>TDC327: a <c>&lt;data&gt;</c> beside <c>&lt;gen if="…"&gt;</c> branches.</summary>
+    /// <summary>TDC327: a <c>&lt;data&gt;</c> literal beside <c>&lt;gen if="…"&gt;</c> branches.</summary>
     /// <remarks>
     /// A sequence with <c>if=</c> branches picks ONE branch per row, and its value is what that
     /// branch draws. Text written beside the branches belongs to none of them: the engine dropped
-    /// it, bare or named, and <c>check</c> said nothing, so <c>&lt;data&gt;X-&lt;/data&gt;</c> in
-    /// front of the branches simply never appeared. No config writes it, so it is refused rather
-    /// than given a meaning nobody asked for.
+    /// it and <c>check</c> said nothing, so <c>&lt;data&gt;X-&lt;/data&gt;</c> in front of the
+    /// branches simply never appeared. No config writes it, so it is refused rather than given a
+    /// meaning nobody asked for.
+    ///
+    /// A NAMED <c>&lt;data&gt;</c> is not text beside the branches: it is a constant field of the
+    /// sequence, as in any other body, and is checked as one.
     /// </remarks>
     private void CheckConditionalSequenceData(TDCParser.OpenCloseElementContext open)
     {
         foreach (TDCParser.ElementContext child in open.content().element())
         {
-            // Both forms: a self-closed <data name="…"/> is dropped just the same.
+            // Both forms: a self-closed <data name="…"/> carries no text and is no constant.
             if (child.dataElement() is not { } data)
             {
+                continue;
+            }
+
+            // A named <data> is a constant field, of this body as of any other: it is read as
+            // ${{Name.field}} and never was part of the value. It answers to the rules every
+            // constant field does.
+            if (data is TDCParser.DataWithBodyContext body
+                && !string.IsNullOrWhiteSpace(Attributes(body.attr()).GetValueOrDefault("name")))
+            {
+                CheckDataAttrs(body, open);
+                CheckDataInterpolation(body);
                 continue;
             }
 
@@ -4419,7 +4436,9 @@ public sealed class Validator
                 "A sequence with if= branches picks one branch per row, and its value is what that "
                 + "branch draws, so text beside the branches would never appear. Put the text in the "
                 + "<line> that prints the value (<data>X-${{Name}}</data>), build the value in a "
-                + "<compute> sequence, or give each branch its own text with a <mix> or a <switch>.",
+                + "<compute> sequence, or give each branch its own text with a <mix> or a <switch>. "
+                + "A <data name=\"…\"> may stand here: it is a constant field, read as "
+                + "${{Name.field}}.",
                 data.Start.Line, data.Start.Column);
         }
     }
@@ -4434,27 +4453,32 @@ public sealed class Validator
     {
         foreach (TDCParser.ElementContext child in open.content().element())
         {
-            if (child.dataElement() is not TDCParser.DataWithBodyContext body)
+            if (child.dataElement() is TDCParser.DataWithBodyContext body)
+            {
+                CheckDataAttrs(body, open);
+            }
+        }
+    }
+
+    /// <summary>TDC015 for one <c>&lt;data&gt;</c> of a <c>&lt;sequence&gt;</c>.</summary>
+    private void CheckDataAttrs(
+        TDCParser.DataWithBodyContext body, TDCParser.OpenCloseElementContext open)
+    {
+        foreach (TDCParser.AttrContext attr in body.attr())
+        {
+            string attrName = attr.attrName.Text;
+            if (attrName is "name" or "comment")
             {
                 continue;
             }
 
-            foreach (TDCParser.AttrContext attr in body.attr())
-            {
-                string attrName = attr.attrName.Text;
-                if (attrName is "name" or "comment")
-                {
-                    continue;
-                }
-
-                (int line, int column) = At(body.attr(), attrName, Line(open), Column(open));
-                Error(
-                    "TDC015",
-                    $"<data> inside <sequence> does not read \"{attrName}\" — it is ignored",
-                    "Inside a <sequence> a <data> is a literal or, with name=\"…\", a constant "
-                    + "field. Output types belong on the <data> in the <line>.",
-                    line, column);
-            }
+            (int line, int column) = At(body.attr(), attrName, Line(open), Column(open));
+            Error(
+                "TDC015",
+                $"<data> inside <sequence> does not read \"{attrName}\" — it is ignored",
+                "Inside a <sequence> a <data> is a literal or, with name=\"…\", a constant "
+                + "field. Output types belong on the <data> in the <line>.",
+                line, column);
         }
     }
 
@@ -4523,23 +4547,30 @@ public sealed class Validator
         foreach (TDCParser.ElementContext child in open.content().element())
         {
             // A self-closed <data/> has no text, so nothing in it can look like interpolation.
-            if (child.dataElement() is not TDCParser.DataWithBodyContext body
-                || !PairedData.Restore(body.dataContent().GetText())
-                    .Contains("${{", StringComparison.Ordinal))
+            if (child.dataElement() is TDCParser.DataWithBodyContext body)
             {
-                continue;
+                CheckDataInterpolation(body);
             }
-
-            Warn(
-                "TDC326",
-                "${{…}} in a <data> inside a <sequence> is not filled in — it is printed as written",
-                "Inside a <sequence>, <data> is fixed text that becomes part of the value, and all "
-                + "of it is text: the braces too. ${{Name}} is filled in in the <data> of a <line> "
-                + "or of a <case>, not here. To build a value from another column, use a "
-                + "<compute> sequence, or write the parts side by side in the <line>: "
-                + "<data>${{FirstName}}.${{N}}@mail.com</data>.",
-                body.Start.Line, body.Start.Column);
         }
+    }
+
+    /// <summary>TDC326 for one <c>&lt;data&gt;</c> of a <c>&lt;sequence&gt;</c>.</summary>
+    private void CheckDataInterpolation(TDCParser.DataWithBodyContext body)
+    {
+        if (!PairedData.Restore(body.dataContent().GetText()).Contains("${{", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        Warn(
+            "TDC326",
+            "${{…}} in a <data> inside a <sequence> is not filled in — it is printed as written",
+            "Inside a <sequence>, <data> is fixed text that becomes part of the value, and all "
+            + "of it is text: the braces too. ${{Name}} is filled in in the <data> of a <line> "
+            + "or of a <case>, not here. To build a value from another column, use a "
+            + "<compute> sequence, or write the parts side by side in the <line>: "
+            + "<data>${{FirstName}}.${{N}}@mail.com</data>.",
+            body.Start.Line, body.Start.Column);
     }
 
     /// <summary>A mix needs branches, and only branches.</summary>

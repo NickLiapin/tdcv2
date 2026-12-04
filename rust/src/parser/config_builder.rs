@@ -8,10 +8,11 @@
 use std::collections::BTreeMap;
 
 use crate::model::{
-    AssertSpec, Branch, Case, CasePart, Config, DataPart, Field, Fixtures, Gen, GroupLifetime,
-    Item, Line, Mix, PoolSpec, RowPoolSpec, SequenceSpec, Source, Switch, SwitchEntry,
+    AssertSpec, Branch, Case, CasePart, Config, ConstantField, DataPart, Field, Fixtures, Gen,
+    GroupLifetime, Item, Line, Mix, PoolSpec, RowPoolSpec, SequenceSpec, Source, Switch,
+    SwitchEntry,
 };
-use crate::parser::ast::{is_gen, Document, Element, Kind};
+use crate::parser::ast::{constant_field_name, is_gen, Document, Element, Kind};
 use crate::sequence::row_pool;
 
 const DEFAULT_COUNT: i32 = 10;
@@ -542,10 +543,22 @@ fn sequence(element: &Element) -> Result<SequenceSpec, BuildError> {
                 }
             })
             .collect::<Vec<Branch>>();
+        // A named `<data>` beside the branches is a constant field, as in any body:
+        // the same text on every row, whichever branch fired, and no draw.
+        let constants = element
+            .children
+            .iter()
+            .filter_map(|child| {
+                constant_field_name(child).map(|field| ConstantField {
+                    name: field.to_string(),
+                    text: child.text.clone(),
+                })
+            })
+            .collect::<Vec<ConstantField>>();
         return Ok(SequenceSpec {
             name,
             parent,
-            source: Source::Branches(branches),
+            source: Source::Branches(branches, constants),
             distinct_groups: Vec::new(),
             uniq: false,
         });

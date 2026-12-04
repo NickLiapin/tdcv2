@@ -168,3 +168,16 @@ impl Document {
 pub fn is_gen(el: &Element) -> bool {
     el.name == "gen" && el.kind != Kind::Data
 }
+
+/// The field name of a `<data>` inside a `<sequence>`, when it is a constant field.
+///
+/// Only the paired form `<data name="…">…</data>` with a non-blank `name=` is one; a
+/// self-closing `<data/>` carries no body and so no constant. Anything else is a literal.
+pub fn constant_field_name(el: &Element) -> Option<&str> {
+    if el.kind != Kind::Data || el.self_closed {
+        return None;
+    }
+    el.attr_value("name")
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+}

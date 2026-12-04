@@ -82,7 +82,7 @@ fn gens_of(spec: &SequenceSpec) -> Vec<&Gen> {
                 }
             }
         }
-        Source::Branches(branches) => found.extend(branches.iter().map(|branch| &branch.gen)),
+        Source::Branches(branches, _) => found.extend(branches.iter().map(|branch| &branch.gen)),
         Source::Mix(mix) => gens_of_mix(mix, &mut found),
         Source::Switch(switch) => gens_of_switch(switch, &mut found),
         // A `<compute>` derives its value from columns already drawn; it reaches

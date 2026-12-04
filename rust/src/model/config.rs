@@ -112,6 +112,13 @@ pub struct Branch {
     pub gen: Gen,
 }
 
+/// A named `<data>` beside `<gen if>` branches: a field whose text never changes.
+#[derive(Clone, Debug)]
+pub struct ConstantField {
+    pub name: String,
+    pub text: String,
+}
+
 /// One item of a composed sequence's body, in source order.
 ///
 /// A named `<gen>` or `<data>` is a field; an unnamed one is part of the
@@ -150,7 +157,11 @@ pub enum Source {
     Items(Vec<Item>),
     /// A conditional: the first branch whose condition holds produces the
     /// value, so a column can depend on another column's value.
-    Branches(Vec<Branch>),
+    ///
+    /// Beside the branches, the named `<data>` written in the body: constant
+    /// fields, read as `Name.field` — the same text on every row, whichever
+    /// branch fired or none, and no draw.
+    Branches(Vec<Branch>, Vec<ConstantField>),
     Mix(Mix),
     Switch(Switch),
     /// A `<compute>` tree — a value derived rather than drawn. Kept as the parse
@@ -243,7 +254,7 @@ impl SequenceSpec {
     }
 
     pub fn is_conditional(&self) -> bool {
-        matches!(self.source, Source::Branches(_))
+        matches!(self.source, Source::Branches(..))
     }
 
     /// The per-row pool standing here, if this declaration is one.

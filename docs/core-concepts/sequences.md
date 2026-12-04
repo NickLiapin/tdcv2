@@ -182,7 +182,8 @@ generator, it costs **no draw**:
 </sequence>
 ```
 
-`${{Row.source}}` is `import-2026` on every record.
+`${{Row.source}}` is `import-2026` on every record. A constant field can stand in any
+sequence, one with [`if=` branches](#a-conditional-sequence) included.
 
 > [!TIP]
 > **Why not `<gen type="text" value="import-2026"/>`**
@@ -249,10 +250,23 @@ sequence name, `${{AgeGroup}}`:
 A conditional sequence is still a single column — you read it as `${{AgeGroup}}`, just
 like a simple one. The extra `<gen>` tags only decide _which_ value fills each row.
 
-So the branches are all a conditional sequence holds: a `<data>` beside them would belong to
-none of them, and `check` refuses it (`TDC327`). Text around the chosen value goes in the line
-that prints it, `<data>Group: ${{AgeGroup}}</data>`; text that differs per branch is a
+So nothing beside the branches joins the value: a bare `<data>` there would belong to none of
+them, and `check` refuses it (`TDC327`). Text around the chosen value goes in the line that
+prints it, `<data>Group: ${{AgeGroup}}</data>`; text that differs per branch is a
 [`<mix>`](../constructs/mix.md#top) or a [`<switch>`](../constructs/switch.md#top) case.
+
+A named `<data>` is a [constant field](#a-constant-field) here as in any sequence. It is not
+part of the value, and it holds its text on every row, whichever branch fired:
+
+```xml
+<sequence name="AgeGroup">
+    <data name="scheme">who-2024</data>
+    <gen if="Age < 18" type="text" value="Minor"/>
+    <gen               type="text" value="Adult"/>
+</sequence>
+```
+
+`${{AgeGroup}}` is `Minor` or `Adult`; `${{AgeGroup.scheme}}` is `who-2024` on every row.
 
 ## Dependent sequences (`parent`)
 

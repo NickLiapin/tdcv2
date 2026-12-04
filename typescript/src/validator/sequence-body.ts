@@ -17,9 +17,14 @@
 
 import type { Diagnostic } from '../errors/index.js';
 import { attrValueRange, nodeRange } from '../errors/index.js';
-import type { OpenCloseElementContext, SelfClosingElementContext } from '../generated/TDCParser.js';
+import type {
+  DataElementContext,
+  OpenCloseElementContext,
+  SelfClosingElementContext,
+} from '../generated/TDCParser.js';
 import {
   asDataWithBody,
+  constantFieldName,
   contentElements,
   elementKind,
   extractAttrs,
@@ -49,21 +54,24 @@ export function checkSequenceDataAttrs(
 ): void {
   for (const el of contentElements(seqEl.content())) {
     const k = elementKind(el);
-    if (k?.kind !== 'data') continue;
-    const body = asDataWithBody(k.node);
-    if (!body) continue;
-    for (const attr of body.attr()) {
-      const attrName = attr._attrName?.text ?? '';
-      if (attrName === 'name' || attrName === 'comment') continue;
-      diagnostics.push({
-        severity: 'error',
-        source: 'validator',
-        ...attrValueRange(attr),
-        message: `<data> inside <sequence> does not read "${attrName}" — it is ignored`,
-        hint: 'Inside a <sequence> a <data> is a literal or, with name="…", a constant field. Output types belong on the <data> in the <line>.',
-        code: 'TDC015',
-      });
-    }
+    if (k?.kind === 'data') checkDataAttrs(k.node, diagnostics);
+  }
+}
+
+function checkDataAttrs(data: DataElementContext, diagnostics: Diagnostic[]): void {
+  const body = asDataWithBody(data);
+  if (!body) return;
+  for (const attr of body.attr()) {
+    const attrName = attr._attrName?.text ?? '';
+    if (attrName === 'name' || attrName === 'comment') continue;
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...attrValueRange(attr),
+      message: `<data> inside <sequence> does not read "${attrName}" — it is ignored`,
+      hint: 'Inside a <sequence> a <data> is a literal or, with name="…", a constant field. Output types belong on the <data> in the <line>.',
+      code: 'TDC015',
+    });
   }
 }
 
@@ -84,31 +92,38 @@ export function checkSequenceDataInterpolation(
 ): void {
   for (const el of contentElements(seqEl.content())) {
     const k = elementKind(el);
-    if (k?.kind !== 'data' || !extractDataText(k.node).includes('${{')) continue;
-    diagnostics.push({
-      severity: 'warning',
-      source: 'validator',
-      ...nodeRange(k.node),
-      message: '${{…}} in a <data> inside a <sequence> is not filled in — it is printed as written',
-      hint:
-        'Inside a <sequence>, <data> is fixed text that becomes part of the value, and all of it ' +
-        'is text: the braces too. ${{Name}} is filled in in the <data> of a <line> or of a ' +
-        '<case>, not here. To ' +
-        'build a value from another column, use a <compute> sequence, or write the parts side by ' +
-        'side in the <line>: <data>${{FirstName}}.${{N}}@mail.com</data>.',
-      code: 'TDC326',
-    });
+    if (k?.kind === 'data') checkDataInterpolation(k.node, diagnostics);
   }
 }
 
+function checkDataInterpolation(data: DataElementContext, diagnostics: Diagnostic[]): void {
+  if (!extractDataText(data).includes('${{')) return;
+  diagnostics.push({
+    severity: 'warning',
+    source: 'validator',
+    ...nodeRange(data),
+    message: '${{…}} in a <data> inside a <sequence> is not filled in — it is printed as written',
+    hint:
+      'Inside a <sequence>, <data> is fixed text that becomes part of the value, and all of it ' +
+      'is text: the braces too. ${{Name}} is filled in in the <data> of a <line> or of a ' +
+      '<case>, not here. To ' +
+      'build a value from another column, use a <compute> sequence, or write the parts side by ' +
+      'side in the <line>: <data>${{FirstName}}.${{N}}@mail.com</data>.',
+    code: 'TDC326',
+  });
+}
+
 /**
- * TDC327: a `<data>` beside `<gen if="…">` branches.
+ * TDC327: a `<data>` literal beside `<gen if="…">` branches.
  *
  * A sequence with `if=` branches picks ONE branch per row, and its value is what that branch
- * draws. Text written beside the branches belongs to none of them: the engine dropped it, bare or
- * named, and `check` said nothing, so `<data>X-</data>` in front of the branches simply never
- * appeared. No config, page or fixture writes it (none of 407 conditional sequences found on
- * 2026-12-04), so it is refused rather than given a meaning nobody asked for.
+ * draws. Text written beside the branches belongs to none of them: the engine dropped it and
+ * `check` said nothing, so `<data>X-</data>` in front of the branches simply never appeared. No
+ * config, page or fixture writes it (none of 407 conditional sequences found on 2026-12-04), so
+ * it is refused rather than given a meaning nobody asked for.
+ *
+ * A NAMED `<data>` is not text beside the branches: it is a constant field of the sequence, as
+ * in any other body, and is checked as one.
  */
 export function checkConditionalSequenceData(
   seqEl: OpenCloseElementContext,
@@ -117,6 +132,14 @@ export function checkConditionalSequenceData(
   for (const el of contentElements(seqEl.content())) {
     const k = elementKind(el);
     if (k?.kind !== 'data') continue;
+    // A named `<data>` is a constant field, of this body as of any other: it is
+    // read as `${{Name.field}}` and never was part of the value. It answers to
+    // the rules every constant field does.
+    if (constantFieldName(k.node) !== undefined) {
+      checkDataAttrs(k.node, diagnostics);
+      checkDataInterpolation(k.node, diagnostics);
+      continue;
+    }
     diagnostics.push({
       severity: 'error',
       source: 'validator',
@@ -126,7 +149,8 @@ export function checkConditionalSequenceData(
         'A sequence with if= branches picks one branch per row, and its value is what that ' +
         'branch draws, so text beside the branches would never appear. Put the text in the ' +
         '<line> that prints the value (<data>X-${{Name}}</data>), build the value in a <compute> ' +
-        'sequence, or give each branch its own text with a <mix> or a <switch>.',
+        'sequence, or give each branch its own text with a <mix> or a <switch>. A <data name="…"> ' +
+        'may stand here: it is a constant field, read as ${{Name.field}}.',
       code: 'TDC327',
     });
   }

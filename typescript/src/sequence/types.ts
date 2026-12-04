@@ -108,6 +108,12 @@ export interface SequenceSpec {
    */
   readonly conditional?: readonly CondBranch[];
   /**
+   * Named `<data>` beside the `<gen if>` branches: constant fields of a
+   * conditional sequence, read as `Name.field`. The same text on every row,
+   * whichever branch fired or none, and no draw. Only alongside `conditional`.
+   */
+  readonly constants?: readonly ConstantField[];
+  /**
    * Compute-sequence variant: a `<compute>` element that derives this
    * sequence's scalar value from other values (spec §3). The compute tree is
    * pure — it consumes no PRNG state — and reads other sequences via
@@ -159,6 +165,12 @@ export type SequenceItem =
 export interface CompoundField {
   readonly name: string;
   readonly gen: GenSpec;
+}
+
+/** A named `<data>` beside `<gen if>` branches: a field whose text never changes. */
+export interface ConstantField {
+  readonly name: string;
+  readonly text: string;
 }
 
 /** One branch of a conditional sequence: a gen, optionally gated by an `if`. */

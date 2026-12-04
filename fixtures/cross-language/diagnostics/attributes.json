@@ -381,11 +381,32 @@
       "expected": ["error TDC327 1:119"]
     },
     {
-      "name": "a-named-data-beside-if-branches-is-refused-too",
+      "name": "a-named-data-beside-if-branches-is-a-field",
+      "demonstrates": "",
+      "description": "A <data name=…> beside the branches is a constant field of the sequence, as in any body, and ${{T.kind}} reads it: nothing to report.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\"><gen if=\"G == 'M'\" type=\"text\" value=\"Mr\"/><data name=\"kind\">title</data><gen type=\"text\" value=\"Ms\"/></sequence></env><block><line><data>${{T}} ${{T.kind}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "only-the-bare-data-beside-if-branches-is-refused",
       "demonstrates": "TDC327",
-      "description": "A constant field beside the branches is no field of the result either: a conditional sequence has none to read.",
-      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\"><gen if=\"G == 'M'\" type=\"text\" value=\"Mr\"/><data name=\"kind\">title</data><gen type=\"text\" value=\"Ms\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>",
-      "expected": ["error TDC327 1:162"]
+      "description": "Text beside the branches is refused; the named <data> next to it is a field and is not.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\"><data>X-</data><data name=\"kind\">title</data><gen if=\"G == 'M'\" type=\"text\" value=\"Mr\"/><gen type=\"text\" value=\"Ms\"/></sequence></env><block><line><data>${{T}} ${{T.kind}}</data></line></block></tdc>",
+      "expected": ["error TDC327 1:119"]
+    },
+    {
+      "name": "a-named-data-beside-if-branches-reads-name-only",
+      "demonstrates": "TDC015",
+      "description": "A constant field beside the branches reads name= and nothing else, as it does in any sequence: an output type belongs on the <data> in the <line>.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\"><data name=\"kind\" type=\"int\">title</data><gen if=\"G == 'M'\" type=\"text\" value=\"Mr\"/><gen type=\"text\" value=\"Ms\"/></sequence></env><block><line><data>${{T}} ${{T.kind}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:143"]
+    },
+    {
+      "name": "interpolation-in-a-named-data-beside-if-branches-is-printed-as-written",
+      "demonstrates": "TDC326",
+      "description": "A constant field beside the branches is fixed text, as in any sequence: ${{G}} in it is printed as written.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\"><data name=\"kind\">${{G}}</data><gen if=\"G == 'M'\" type=\"text\" value=\"Mr\"/><gen type=\"text\" value=\"Ms\"/></sequence></env><block><line><data>${{T}} ${{T.kind}}</data></line></block></tdc>",
+      "expected": ["warning TDC326 1:119"]
     },
     {
       "name": "branches-with-the-text-in-the-line-are-valid",

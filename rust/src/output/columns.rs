@@ -159,7 +159,7 @@ fn can_be_blank(spec: &SequenceSpec) -> bool {
     if spec.parent.is_some() {
         return true;
     }
-    matches!(&spec.source, Source::Branches(branches) if branches.iter().all(|b| b.if_expr.is_some()))
+    matches!(&spec.source, Source::Branches(branches, _) if branches.iter().all(|b| b.if_expr.is_some()))
 }
 
 /// The single sequence a template refers to, when it is exactly one substitution
@@ -231,7 +231,7 @@ pub fn derive(name: &str, config: &Config) -> Option<ColumnType> {
     match &named.source {
         Source::Mix(mix) => derive_mix(mix, config),
         Source::Gen(gen) => derive_gen(gen, config),
-        Source::Branches(branches) => agreed(branches.iter().map(|b| &b.gen), config),
+        Source::Branches(branches, _) => agreed(branches.iter().map(|b| &b.gen), config),
         _ => None,
     }
 }

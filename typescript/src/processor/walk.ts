@@ -235,6 +235,36 @@ export function dataFieldNames(seq: OpenCloseElementContext): string[] {
 }
 
 /**
+ * The field name of a `<data>` inside a `<sequence>`, when it is a constant field.
+ *
+ * Only the paired form with a non-blank `name=` is one, the rule `dataFieldNames`
+ * applies; anything else is a literal.
+ */
+export function constantFieldName(data: DataElementContext): string | undefined {
+  const body = asDataWithBody(data);
+  const name = body ? extractAttrs(body.attr())['name']?.trim() : undefined;
+  return name === undefined || name === '' ? undefined : name;
+}
+
+/**
+ * The constant fields written directly in a `<sequence>` body, with their text.
+ *
+ * A sequence with `<gen if="…">` branches has no other fields, and these are the
+ * same thing they are in any body: `${{Seq.source}}` is the text on every row,
+ * whichever branch fired, and it costs no draw.
+ */
+export function constantFields(seq: OpenCloseElementContext): { name: string; text: string }[] {
+  const out: { name: string; text: string }[] = [];
+  for (const el of contentElements(seq.content())) {
+    const k = elementKind(el);
+    if (k?.kind !== 'data') continue;
+    const name = constantFieldName(k.node);
+    if (name !== undefined) out.push({ name, text: extractDataText(k.node) });
+  }
+  return out;
+}
+
+/**
  * Whether a `<sequence>` body holds a `<data>` literal.
  *
  * A literal is what makes an otherwise-simple body compose:

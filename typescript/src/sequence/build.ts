@@ -592,7 +592,7 @@ export function buildSequences(
       continue;
     }
     if (spec.conditional) {
-      const { sequence, flags } = materializeConditional(
+      const { sequence, columns } = materializeConditional(
         spec,
         spec.conditional,
         registry,
@@ -603,7 +603,7 @@ export function buildSequences(
         ctx,
       );
       registry[spec.name] = sequence;
-      for (const f of flags) registry[f.name] = f.sequence;
+      for (const c of columns) registry[c.name] = c.sequence;
       continue;
     }
     if (spec.compute) {

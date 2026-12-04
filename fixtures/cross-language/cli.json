@@ -377,7 +377,7 @@
       "argv": ["check", "--brief", "{dir}/t.tdc"],
       "exit": 1,
       "stdout": "",
-      "stderr": "TDC327 1:120 <data> cannot stand beside <gen if=\"…\"> branches — it belongs to none of them :: A sequence with if= branches picks one branch per row, and its value is what that branch draws, so text beside the branches would never appear. Put the text in the <line> that prints the value (<data>X-${{Name}}</data>), build the value in a <compute> sequence, or give each branch its own text with a <mix> or a <switch>.\n"
+      "stderr": "TDC327 1:120 <data> cannot stand beside <gen if=\"…\"> branches — it belongs to none of them :: A sequence with if= branches picks one branch per row, and its value is what that branch draws, so text beside the branches would never appear. Put the text in the <line> that prints the value (<data>X-${{Name}}</data>), build the value in a <compute> sequence, or give each branch its own text with a <mix> or a <switch>. A <data name=\"…\"> may stand here: it is a constant field, read as ${{Name.field}}.\n"
     },
     {
       "name": "check sends a date offset and a formula under a <switch> parent to the streaming engine",

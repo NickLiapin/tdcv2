@@ -119,6 +119,14 @@ class Branch:
 
 
 @dataclass(frozen=True, slots=True)
+class ConstantField:
+    """A named ``<data>`` beside ``<gen if>`` branches: a field whose text never changes."""
+
+    name: str
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
 class SequenceSpec:
     """One declared column, in whichever of its several shapes."""
 
@@ -135,6 +143,10 @@ class SequenceSpec:
     #: remember instead of something the shape guarantees.
     items: list[Item] | None = None
     branches: list[Branch] | None = None
+    #: Named ``<data>`` beside the ``<gen if>`` branches: constant fields of a conditional
+    #: sequence, read as ``Name.field``. The same text on every row, whichever branch fired or
+    #: none, and no draw. Only alongside ``branches``.
+    constants: list[ConstantField] | None = None
     compute: Any = None
     mix: Mix | None = None
     switch_spec: Switch | None = None

@@ -2460,6 +2460,14 @@ public sealed partial class StreamEngine
                 return null;
             });
         }
+
+        // A constant field is the same on every row, whichever branch fired or none, exactly as
+        // the in-memory engine fills it.
+        foreach (ConstantField constant in spec.Constants ?? Array.Empty<ConstantField>())
+        {
+            string text = constant.Text;
+            Put(spec.Name + "." + constant.Name, _ => text);
+        }
     }
 
     /// <summary>A <c>&lt;switch&gt;</c> written inside a <c>&lt;case&gt;</c> — the nested form.</summary>

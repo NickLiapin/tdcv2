@@ -234,8 +234,8 @@ export function buildLazyRegistry(
     }
 
     if (spec.conditional) {
-      const { sequence, flags } = buildConditionalSeq(
-        spec.name,
+      const { sequence, columns } = buildConditionalSeq(
+        spec,
         spec.conditional,
         count,
         seed,
@@ -245,7 +245,7 @@ export function buildLazyRegistry(
         registry,
       );
       registry[spec.name] = sequence;
-      for (const f of flags) registry[f.name] = f.sequence;
+      for (const c of columns) registry[c.name] = c.sequence;
       continue;
     }
 
@@ -389,7 +389,7 @@ export function buildLazyRegistry(
  * registry is captured by reference — fully populated by render time.
  */
 function buildConditionalSeq(
-  name: string,
+  spec: SequenceSpec,
   branches: readonly CondBranch[],
   count: number,
   seed: string,
@@ -397,7 +397,8 @@ function buildConditionalSeq(
   now: number,
   options: SequenceBuildOptions,
   registry: SequenceRegistry,
-): { sequence: Sequence; flags: readonly { name: string; sequence: Sequence }[] } {
+): { sequence: Sequence; columns: readonly { name: string; sequence: Sequence }[] } {
+  const name = spec.name;
   const fullDomain: Domain = { size: count, popIndexAt: (i) => i };
   const built = branches.map((b, k) => {
     const streamId = `${name}#if${String(k)}`;
@@ -440,7 +441,14 @@ function buildConditionalSeq(
     }),
   }));
 
-  return { sequence, flags };
+  // A constant field is the same on every row, whichever branch fired or none,
+  // exactly as `materializeConditional` fills it.
+  const constants = (spec.constants ?? []).map((c) => ({
+    name: `${name}.${c.name}`,
+    sequence: lazy(`${name}.${c.name}`, () => c.text),
+  }));
+
+  return { sequence, columns: [...flags, ...constants] };
 }
 
 /**

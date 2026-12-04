@@ -124,7 +124,7 @@ fn a_conditional_beats_a_compound_when_a_branch_is_also_named() {
         r#"<gen name="two" type="text" value="b"/>"#,
         r#"</sequence></env><block><line><data>x</data></line></block></tdc>"#
     ));
-    let Source::Branches(branches) = &built.sequences[0].source else {
+    let Source::Branches(branches, _) = &built.sequences[0].source else {
         panic!(
             "expected a conditional, got {:?}",
             built.sequences[0].source

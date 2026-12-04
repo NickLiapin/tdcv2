@@ -727,6 +727,30 @@ public final class ConfigBuilder {
     return out;
   }
 
+  /**
+   * The constant fields written directly in a {@code <sequence>} body, with their text.
+   *
+   * <p>Only the paired {@code <data>} with a non-blank {@code name=} is one. A sequence with
+   * {@code <gen if="…">} branches has no other fields, and these are the same thing they are in
+   * any body: {@code ${{Seq.source}}} is the text on every row, whichever branch fired, and it
+   * costs no draw.
+   */
+  private static List<Config.Constant> constantFields(TDCParser.OpenCloseElementContext element) {
+    List<Config.Constant> out = new ArrayList<>();
+    for (TDCParser.ElementContext child : element.content().element()) {
+      if (!(child.dataElement() instanceof TDCParser.DataWithBodyContext data)) {
+        continue;
+      }
+      String constant = attributes(data.attr()).get("name");
+      if (constant != null && !constant.isBlank()) {
+        out.add(
+            new Config.Constant(
+                constant.trim(), PairedData.restore(data.dataContent().getText())));
+      }
+    }
+    return out;
+  }
+
   private static Config.SequenceSpec sequence(TDCParser.OpenCloseElementContext element) {
     Map<String, String> attrs = attributes(element.attr());
     String name = attrs.get("name");
@@ -816,7 +840,7 @@ public final class ConfigBuilder {
             new Config.Branch(
                 condition, new Config.Gen(genAttrs.getOrDefault("type", ""), genAttrs)));
       }
-      return new Config.SequenceSpec(name, parent, null, null, branches);
+      return Config.SequenceSpec.conditional(name, parent, branches, constantFields(element));
     }
 
     // Composed when the body is not simply one unnamed gen or a set of named ones: the unnamed

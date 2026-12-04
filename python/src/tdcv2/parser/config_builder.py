@@ -16,6 +16,7 @@ from ..model.config import (
     Case,
     CasePart,
     Config,
+    ConstantField,
     DataPart,
     Field,
     Fixtures,
@@ -297,6 +298,9 @@ def _sequence(element) -> SequenceSpec:
     # The body in source order, kept beside `gens` so the ordinary shapes are read exactly as
     # they were and only a body that composes takes the new path.
     items: list[Item] = []
+    # The constant fields as a body with if= branches reads them: the reference names one only
+    # when its trimmed name is non-blank, and by that trimmed name.
+    constants: list[ConstantField] = []
     saw_data = False
     unnamed_gens = 0
 
@@ -306,6 +310,8 @@ def _sequence(element) -> SequenceSpec:
             saw_data = True
             text = paired_data.restore(data_el.dataContent().getText())
             constant = attributes(data_el.attr()).get("name")
+            if constant is not None and constant.strip():
+                constants.append(ConstantField(constant.strip(), text))
             if constant:
                 items.append(Item(text=text, constant_name=constant))
             elif text:
@@ -356,7 +362,10 @@ def _sequence(element) -> SequenceSpec:
             # `if` is the branch's condition, not a setting the generator should see.
             condition = gen_attrs.pop("if", None)
             branches.append(Branch(condition, Gen(gen_attrs.get("type", ""), gen_attrs)))
-        return SequenceSpec(name=name, parent=parent, branches=branches)
+        # A named <data> beside the branches is a constant field, as in any other body.
+        return SequenceSpec(
+            name=name, parent=parent, branches=branches, constants=constants or None
+        )
 
     # Composed when the body is not simply one unnamed gen or a set of named ones: the unnamed
     # gens and the literals build the sequence's own value and the named ones stay fields beside

@@ -1271,6 +1271,14 @@ public static class MemoryEngine
                 {
                     columns[flag.Key] = flag.Value;
                 }
+
+                // A constant field is the same text on every row, whichever branch fired or
+                // none, as a constant is in any body; it costs no draw.
+                foreach (ConstantField constant in spec.Constants ?? Array.Empty<ConstantField>())
+                {
+                    columns[spec.Name + "." + constant.Name] =
+                        Enumerable.Repeat(constant.Text, count).ToArray();
+                }
                 continue;
             }
 

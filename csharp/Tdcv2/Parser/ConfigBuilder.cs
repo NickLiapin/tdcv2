@@ -630,7 +630,15 @@ public static class ConfigBuilder
                     condition, new Gen(genAttrs.GetValueOrDefault("type") ?? "", genAttrs)));
             }
 
-            return new SequenceSpec(name, parent, null, Branches: branches);
+            // A named <data> beside the branches is a constant field, as in any other body:
+            // `${{Name.field}}` is its text on every row, whichever branch fired.
+            var constants = items
+                .Where(i => i.ConstantName is not null && i.ConstantName.Trim().Length > 0)
+                .Select(i => new ConstantField(i.ConstantName!.Trim(), i.Text ?? ""))
+                .ToList();
+            return new SequenceSpec(
+                name, parent, null, Branches: branches,
+                Constants: constants.Count == 0 ? null : constants);
         }
 
         // Composed when the body is not simply one unnamed gen or a set of named ones: the unnamed

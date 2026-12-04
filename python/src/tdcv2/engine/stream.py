@@ -1938,6 +1938,11 @@ class StreamEngine:
 
             self.columns[flag_name] = flag_column
 
+        # A constant field is the same on every row, whichever branch fired or none, exactly as
+        # the in-memory engine fills it — and it takes no draw.
+        for constant in spec.constants or []:
+            self.columns[f"{spec.name}.{constant.name}"] = _constant_column(full, constant.text)
+
     def _build_switch(self, spec: SequenceSpec) -> None:
         sw = spec.switch_spec
         full = Domain(self.count, lambda row: row)

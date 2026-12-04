@@ -3195,6 +3195,15 @@ public final class MemoryEngine {
       }
     }
     columns.putAll(flagColumns);
+    // A constant field is the same text on every row, whichever branch fired or none, as a
+    // constant is in any body — and it costs no draw.
+    if (spec.constants() != null) {
+      for (Config.Constant constant : spec.constants()) {
+        String[] column = new String[count];
+        Arrays.fill(column, constant.text());
+        columns.put(spec.name() + "." + constant.name(), column);
+      }
+    }
     return out;
   }
 

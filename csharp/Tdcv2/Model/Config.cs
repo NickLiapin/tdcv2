@@ -81,6 +81,9 @@ public sealed record Item(
 /// <summary>One branch of a conditional sequence; <c>IfExpr</c> is null on the fallback branch.</summary>
 public sealed record Branch(string? IfExpr, Gen Gen);
 
+/// <summary>A named <c>&lt;data&gt;</c> beside <c>&lt;gen if&gt;</c> branches: a field whose text never changes.</summary>
+public sealed record ConstantField(string Name, string Text);
+
 /// <summary>
 /// One declared column.
 /// </summary>
@@ -112,6 +115,11 @@ public sealed record Branch(string? IfExpr, Gen Gen);
 /// every row, after the columns above it and before the ones below. It has no value of its own;
 /// the rows below read it by its fields.
 /// </param>
+/// <param name="Constants">
+/// Named <c>&lt;data&gt;</c> beside the <c>&lt;gen if&gt;</c> branches: constant fields of a
+/// conditional sequence, read as <c>Name.field</c>. The same text on every row, whichever branch
+/// fired or none, and no draw. Only alongside <c>Branches</c>.
+/// </param>
 public sealed record SequenceSpec(
     string Name,
     string? Parent,
@@ -124,7 +132,8 @@ public sealed record SequenceSpec(
     Switch? SwitchSpec = null,
     IReadOnlyList<IReadOnlyList<string>>? DistinctGroups = null,
     bool Uniq = false,
-    RowPoolSpec? RowPool = null)
+    RowPoolSpec? RowPool = null,
+    IReadOnlyList<ConstantField>? Constants = null)
 {
     public bool IsMix => Mix is not null;
 

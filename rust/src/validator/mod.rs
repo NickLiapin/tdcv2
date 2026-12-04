@@ -39,7 +39,7 @@ use crate::unicode;
 
 /// A tag's attributes, unquoted and by name.
 type Attrs = std::collections::BTreeMap<String, String>;
-use crate::parser::ast::{is_gen, Document, Element, Kind};
+use crate::parser::ast::{constant_field_name, is_gen, Document, Element, Kind};
 use crate::parser::lexer::Pos;
 
 /// The document versions this runtime understands.
@@ -3505,45 +3505,61 @@ impl Validator {
 
     /// TDC015: a `<data>` inside a `<sequence>` reads `name` and nothing else.
     ///
-    /// Not in a conditional sequence, as the reference scopes it: there every `<data>` is
+    /// Not in a conditional sequence, as the reference scopes it: there a literal `<data>` is
     /// refused whole by TDC327, and its `type=` reported on top would send the reader to fix
-    /// an attribute on an element that has to go.
+    /// an attribute on an element that has to go. A named one there is a constant field and
+    /// gets this check from `check_conditional_sequence_data`.
     fn check_sequence_data_attrs(&mut self, open: &Element) {
         if sequence_gens(open).iter().any(|g| g.attr("if").is_some()) {
             return;
         }
         for child in &open.children {
-            if child.kind != Kind::Data {
-                continue;
-            }
-            for attr in &child.attrs {
-                if attr.name == "name" || attr.name == "comment" {
-                    continue;
-                }
-                self.error(
-                    "TDC015",
-                    format!(
-                        "<data> inside <sequence> does not read \"{}\" — it is ignored",
-                        attr.name
-                    ),
-                    "Inside a <sequence> a <data> is a literal or, with name=\"…\", a constant \
-                     field. Output types belong on the <data> in the <line>.",
-                    attr.at(),
-                );
+            if child.kind == Kind::Data {
+                self.check_data_attrs(child);
             }
         }
     }
 
-    /// TDC327: a `<data>` beside `<gen if="…">` branches.
+    /// TDC015 for one `<data>` inside a `<sequence>`: every attribute but `name` and `comment`.
+    fn check_data_attrs(&mut self, data: &Element) {
+        for attr in &data.attrs {
+            if attr.name == "name" || attr.name == "comment" {
+                continue;
+            }
+            self.error(
+                "TDC015",
+                format!(
+                    "<data> inside <sequence> does not read \"{}\" — it is ignored",
+                    attr.name
+                ),
+                "Inside a <sequence> a <data> is a literal or, with name=\"…\", a constant \
+                 field. Output types belong on the <data> in the <line>.",
+                attr.at(),
+            );
+        }
+    }
+
+    /// TDC327: a `<data>` literal beside `<gen if="…">` branches.
     ///
     /// A sequence with `if=` branches picks ONE branch per row, and its value is what that
     /// branch draws. Text written beside the branches belongs to none of them: the engine
-    /// dropped it, bare or named, and `check` said nothing, so `<data>X-</data>` in front of
-    /// the branches simply never appeared. No config writes it, so it is refused rather than
-    /// given a meaning nobody asked for.
+    /// dropped it and `check` said nothing, so `<data>X-</data>` in front of the branches
+    /// simply never appeared. No config writes it, so it is refused rather than given a
+    /// meaning nobody asked for.
+    ///
+    /// A NAMED `<data>` is not text beside the branches: it is a constant field of the
+    /// sequence, as in any other body, and is checked as one.
     fn check_conditional_sequence_data(&mut self, open: &Element) {
         for child in &open.children {
             if child.kind != Kind::Data {
+                continue;
+            }
+            // A named `<data>` is a constant field, of this body as of any other: it is read
+            // as `${{Name.field}}` and never was part of the value. It answers to the rules
+            // every constant field does.
+            if constant_field_name(child).is_some() {
+                self.check_data_attrs(child);
+                self.check_data_interpolation(child);
                 continue;
             }
             self.error(
@@ -3554,7 +3570,8 @@ impl Validator {
                  that branch draws, so text beside the branches would never appear. Put the \
                  text in the <line> that prints the value (<data>X-${{Name}}</data>), build the \
                  value in a <compute> sequence, or give each branch its own text with a <mix> \
-                 or a <switch>.",
+                 or a <switch>. A <data name=\"…\"> may stand here: it is a constant field, \
+                 read as ${{Name.field}}.",
                 child.pos,
             );
         }
@@ -3579,22 +3596,28 @@ impl Validator {
             return;
         }
         for child in &open.children {
-            if child.kind != Kind::Data || !child.text.contains("${{") {
-                continue;
+            if child.kind == Kind::Data {
+                self.check_data_interpolation(child);
             }
-            self.warn(
-                "TDC326",
-                "${{…}} in a <data> inside a <sequence> is not filled in — it is printed as \
-                 written"
-                    .to_string(),
-                "Inside a <sequence>, <data> is fixed text that becomes part of the value, and \
-                 all of it is text: the braces too. ${{Name}} is filled in in the <data> of a \
-                 <line> or of a <case>, not here. To build a value from another column, use a \
-                 <compute> sequence, or write the parts side by side in the <line>: \
-                 <data>${{FirstName}}.${{N}}@mail.com</data>.",
-                child.pos,
-            );
         }
+    }
+
+    /// TDC326 for one `<data>` inside a `<sequence>`: its text holds `${{`.
+    fn check_data_interpolation(&mut self, data: &Element) {
+        if !data.text.contains("${{") {
+            return;
+        }
+        self.warn(
+            "TDC326",
+            "${{…}} in a <data> inside a <sequence> is not filled in — it is printed as written"
+                .to_string(),
+            "Inside a <sequence>, <data> is fixed text that becomes part of the value, and all \
+             of it is text: the braces too. ${{Name}} is filled in in the <data> of a <line> or \
+             of a <case>, not here. To build a value from another column, use a <compute> \
+             sequence, or write the parts side by side in the <line>: \
+             <data>${{FirstName}}.${{N}}@mail.com</data>.",
+            data.pos,
+        );
     }
 
     /// A stray tag at document level.

@@ -1035,7 +1035,7 @@ impl<'a> StreamEngine<'a> {
                     let column = self.build_switch(&spec.name, sw)?;
                     self.put(&spec.name, column);
                 }
-                Source::Branches(branches) => {
+                Source::Branches(branches, constants) => {
                     // Over every row, and without the parent mask — matching the
                     // reference. A conditional already says which rows it applies
                     // to through its own conditions.
@@ -1083,6 +1083,18 @@ impl<'a> StreamEngine<'a> {
                             })
                             .collect();
                         self.put(&flag_name, Column::Conditional(arms));
+                    }
+
+                    // A constant field is the same on every row, whichever branch
+                    // fired or none, exactly as the in-memory engine fills it.
+                    for constant in constants {
+                        self.put(
+                            &format!("{}.{}", spec.name, constant.name),
+                            Column::Constant {
+                                domain: full.clone(),
+                                text: constant.text.clone(),
+                            },
+                        );
                     }
                 }
                 Source::Items(items) => {

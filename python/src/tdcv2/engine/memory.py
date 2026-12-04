@@ -2039,6 +2039,10 @@ def _conditional(spec: SequenceSpec, count: int, run: _Run, columns) -> list[str
             spiked = flag_names[winner] == name and flags[winner][i]
             column[i] = "true" if spiked else "false"
     columns.update(flag_columns)
+    # Beside the value: the constant fields — the same text on every row whichever branch fired,
+    # or none, as a constant is in any body. No stream, so nothing around them shifts.
+    for constant in spec.constants or []:
+        columns[f"{spec.name}.{constant.name}"] = [constant.text] * count
     return out
 
 

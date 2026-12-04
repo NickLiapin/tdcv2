@@ -186,6 +186,29 @@
       "expected": ["21|22|F", "84|82|F", "76|57|F", "92|35|F", "74|58|F"]
     },
     {
+      "name": "a-named-data-beside-if-branches-is-a-constant-field",
+      "description": "<data name=\"src\"> beside <gen if=…> branches is a field of the sequence, as in any other body: T is the branch that fired, T.src the constant on every row, whichever branch fired or none, and a condition can read it",
+      "config": "<tdc><env count=\"4\" seed=\"constant\" local=\"en\" mode=\"memory\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F,N\" order=\"sequential\"/></sequence><sequence name=\"T\"><data name=\"src\">import-2026</data><gen if=\"G == 'M'\" type=\"text\" value=\"Mr\"/><gen if=\"G == 'F'\" type=\"text\" value=\"Ms\"/></sequence><sequence name=\"U\"><gen if=\"T.src == 'import-2026'\" type=\"text\" value=\"yes\"/><gen type=\"text\" value=\"no\"/></sequence></env><block><line><data>${{G}}|${{T}}|${{T.src}}|${{U}}</data></line></block></tdc>",
+      "expected": [
+        "M|Mr|import-2026|yes",
+        "F|Ms|import-2026|yes",
+        "N||import-2026|yes",
+        "M|Mr|import-2026|yes"
+      ]
+    },
+    {
+      "name": "a-constant-beside-if-branches-costs-no-draw",
+      "description": "a named <data> beside if= branches takes no draw: the columns around it render exactly as they do without it",
+      "config": "<tdc><env count=\"5\" seed=\"constant\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><gen type=\"number\" value=\"10..99\"/></sequence><sequence name=\"T\"><gen if=\"A > 50\" type=\"number\" value=\"1..9\"/><data name=\"c\">F</data><gen type=\"number\" value=\"100..999\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"10..99\"/></sequence></env><block><line><data>${{A}}|${{T}}|${{B}}|${{T.c}}</data></line></block></tdc>",
+      "expected": [
+        "21|684|22|F",
+        "84|2|82|F",
+        "76|8|57|F",
+        "92|9|35|F",
+        "74|3|58|F"
+      ]
+    },
+    {
       "name": "composed-sequence-with-a-literal-at-each-end",
       "description": "two literals and two gens: the count of literals must not be mistaken for the count of gens",
       "config": "<tdc><env count=\"5\" seed=\"composed\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"a,b\"/><data>-</data><gen type=\"text\" value=\"c,d\"/><data>!</data></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
