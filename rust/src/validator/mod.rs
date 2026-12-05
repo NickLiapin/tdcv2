@@ -1536,10 +1536,25 @@ impl Validator {
             let outer_sequence = self.current_sequence.take();
             self.current_sequence = named.map(str::to_string);
             let shape = (tag == "sequence").then(|| sequence_shape(open));
+            // A body with if= branches declares its constant fields BEFORE its branches are
+            // checked, as the reference does: a branch's condition may read them, and they are
+            // what "Declared above" lists for it.
+            if let (Some(n), Some("conditional")) = (named, shape) {
+                for field in open.children.iter().filter_map(constant_field_name) {
+                    let field = format!("{n}.{field}");
+                    self.declared_names.insert(field.clone());
+                    self.declared_fields.push(field.clone());
+                    self.list_declared(field);
+                }
+            }
             self.sequence_fields = (tag == "sequence" && shape != Some("conditional"))
                 .then(|| (named.unwrap_or("?").to_string(), BTreeSet::new()));
-            for inner in &open.children {
-                self.check_gens_in(inner, shape);
+            // A <mix> or a <switch> checks the generators of its branches where each stands,
+            // as the reference walks them (`check_case_body`).
+            if tag != "mix" && tag != "switch" {
+                for inner in &open.children {
+                    self.check_gens_in(inner, shape);
+                }
             }
             self.sequence_fields = None;
             self.current_sequence = outer_sequence;
@@ -1549,6 +1564,8 @@ impl Validator {
 
             if let Some(n) = named {
                 // The reference declares a body's own names before the sequence holding them.
+                // (A body with no name has no listing of its own: its gens' flags were listed
+                // where each gen was checked — see `check_anomaly_flag`.)
                 for own in body_listing(open, n) {
                     self.list_declared(own);
                 }
@@ -1581,9 +1598,12 @@ impl Validator {
                 }
                 // A compound's fields are referenced as Name.Field, and a flag
                 // column is a name too. Fields inside a <distinct> wrapper are
-                // ordinary fields, so they count as well.
+                // ordinary fields, so they count as well. A named <data> is a constant
+                // field only beside a <gen> — a body with none has no fields at all — and
+                // a body with if= branches declared its constants before its branches.
                 let branches = sequence_shape(open) == "conditional";
-                self.collect_field_names(open, n, branches);
+                let constants = !branches && !sequence_gens(open).is_empty();
+                self.collect_field_names(open, n, branches, constants);
                 for key in ["flag", "anomaly_flag"] {
                     if let Some(extra) = open
                         .attr_value(key)
@@ -2137,7 +2157,6 @@ impl Validator {
                 above.push(name.to_string());
             }
         }
-        self.check_group_pools_drawn_in_pool(pool);
         // A per-row pool is read through its fields and `each`, and only its own row's members
         // are ever in memory: there is no unread table to warn about.
         if !is_row_pool_node(pool) {
@@ -2287,25 +2306,22 @@ impl Validator {
         }
     }
 
-    /// TDC319: a `<gen type="pool">` inside a pool drawing from a pool shared by a group of rows.
+    /// TDC319: a `<gen type="pool">` drawing from a per-row pool. True when it was refused.
     ///
-    /// A pool's members are drawn before the rows they would read a group from exist, or — inside
-    /// another pool with a lifetime — from tables of their own; there is no group there. Said where
-    /// the pool itself is checked, before whether anything reads it.
-    fn check_group_pools_drawn_in_pool(&mut self, pool: &Element) {
-        for member in pool_member_nodes(pool) {
-            for gen in &member.children {
-                if gen.name != "gen" || gen.attr_value("type") != Some("pool") {
-                    continue;
-                }
-                let pool_name = gen.attr_value("value").unwrap_or("").trim().to_string();
-                if !self
-                    .row_pools
-                    .get(&pool_name)
-                    .is_some_and(|info| info.group)
-                {
-                    continue;
-                }
+    /// Not "unknown pool": it is declared, and saying otherwise would send the reader looking for
+    /// a typo. It is the row's own list, with no single member for a reference to take.
+    ///
+    /// A pool shared by a group of rows IS drawn from — by a row below it. Above it, TDC324: the
+    /// table is built inside the run, row by row. Inside a pool, TDC319 again: a pool's members
+    /// are drawn before the rows they would read a group from exist, or — inside another pool
+    /// with a lifetime — from tables of their own; there is no group there. Said where the
+    /// member stands, as the reference walks them.
+    fn drawn_from_a_row_pool(&mut self, gen: &Element, pool_name: &str, in_pool: bool) -> bool {
+        let Some(info) = self.row_pools.get(pool_name) else {
+            return false;
+        };
+        if info.group {
+            if in_pool {
                 self.error(
                     "TDC319",
                     format!(
@@ -2319,24 +2335,6 @@ impl Validator {
                     ),
                     gen.pos,
                 );
-            }
-        }
-    }
-
-    /// TDC319: a `<gen type="pool">` drawing from a per-row pool. True when it was refused.
-    ///
-    /// Not "unknown pool": it is declared, and saying otherwise would send the reader looking for
-    /// a typo. It is the row's own list, with no single member for a reference to take.
-    ///
-    /// A pool shared by a group of rows IS drawn from — by a row below it. Above it, TDC324: the
-    /// table is built inside the run, row by row. Inside a pool, the refusal was said where the
-    /// pool is checked (`check_group_pools_drawn_in_pool`).
-    fn drawn_from_a_row_pool(&mut self, gen: &Element, pool_name: &str, in_pool: bool) -> bool {
-        let Some(info) = self.row_pools.get(pool_name) else {
-            return false;
-        };
-        if info.group {
-            if in_pool {
                 return true;
             }
             if self
@@ -2806,15 +2804,15 @@ impl Validator {
                 continue;
             }
 
-            let mut pools: Vec<String> = pooled.iter().map(|(_, p)| p.clone()).collect();
-            pools.dedup();
-            let unique: BTreeSet<&String> = pools.iter().collect();
+            // In the order the references first name them, as the reference lists them.
+            let mut unique: Vec<&str> = Vec::new();
+            for (_, pool) in &pooled {
+                if !unique.contains(&pool.as_str()) {
+                    unique.push(pool.as_str());
+                }
+            }
             if unique.len() > 1 {
-                let names = unique
-                    .iter()
-                    .map(|p| p.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                let names = unique.join(", ");
                 self.error(
                     "TDC302",
                     format!(
@@ -3178,7 +3176,13 @@ impl Validator {
     /// `branches` is a body with `if=` branches, which has one value and no gen fields: a name
     /// on a branch is refused (TDC015) and declares nothing, so `${{T.x}}` is refused too, as a
     /// field `T` does not have. Its named `<data>` constants are fields as in any body.
-    fn collect_field_names(&mut self, element: &Element, name: &str, branches: bool) {
+    fn collect_field_names(
+        &mut self,
+        element: &Element,
+        name: &str,
+        branches: bool,
+        constants: bool,
+    ) {
         for child in &element.children {
             if is_gen(child) {
                 if let Some(field) = child
@@ -3209,14 +3213,14 @@ impl Validator {
             // reference to a constant reads as a typo. Declared under the name the
             // builder registers its column by, trimmed.
             if child.name == "data" {
-                if let Some(field) = constant_field_name(child) {
+                if let Some(field) = constant_field_name(child).filter(|_| constants) {
                     self.declared_names.insert(format!("{name}.{field}"));
                     self.declared_fields.push(format!("{name}.{field}"));
                 }
                 continue;
             }
             if child.kind == Kind::OpenClose && child.name == "distinct" {
-                self.collect_field_names(child, name, branches);
+                self.collect_field_names(child, name, branches, constants);
             }
         }
     }
@@ -4039,9 +4043,9 @@ impl Validator {
 
     /// Into a sequence body, so a `<gen>` inside a `<distinct>` is checked too.
     ///
-    /// `shape` is what the enclosing `<sequence>` is — see `sequence_shape` — or `case` once
-    /// the walk is inside a `<case>` or `<default>`. It decides the gen's PLACE, which is what
-    /// the placement rules (TDC295, TDC268) read.
+    /// `shape` is what the enclosing `<sequence>` is — see `sequence_shape`. It decides the gen's
+    /// PLACE, which is what the placement rules (TDC295, TDC268) read; a `<gen>` inside a `<case>`
+    /// or a `<default>` is checked by `check_case_body`, in the place `case`.
     fn check_gens_in(&mut self, element: &Element, shape: Option<&'static str>) {
         if is_gen(element) {
             // Two fields under one name: refused where the second stands, and the second is
@@ -4067,14 +4071,11 @@ impl Validator {
             self.check_gen(element, gen_place(shape, element));
             return;
         }
-        if element.kind == Kind::OpenClose {
-            let inner_shape = if element.name == "case" || element.name == "default" {
-                Some("case")
-            } else {
-                shape
-            };
+        // A branch of a <mix> or a <switch> checks its generators where it stands
+        // (`check_case_body`); anywhere else it is misplaced, and its body is not read.
+        if element.kind == Kind::OpenClose && element.name != "case" && element.name != "default" {
             for inner in &element.children {
-                self.check_gens_in(inner, inner_shape);
+                self.check_gens_in(inner, shape);
             }
         }
     }
@@ -4128,6 +4129,23 @@ impl Validator {
 
         self.check_case_and_order(gen, &attrs);
         self.check_anomaly_flag(gen, place);
+        // `if=` on a `<gen>` inside a `<case>` — accepted by the grammar, read by nothing. A case
+        // body is several parts JOINED into one value, so a condition on one part has no answer
+        // to give: if it were false, the part would have to become something, and there is no
+        // honest candidate. The branch already carries its own condition. It used to be
+        // accepted and ignored, so the value appeared on EVERY row.
+        if place == "case" && gen.attr_value("if").is_some() {
+            self.error(
+                "TDC269",
+                "if= is not read on a <gen> inside a <case>: a case body is several parts \
+                 joined, so a condition on one part has no value to fall back to"
+                    .to_string(),
+                "Put the condition on the branch \u{2014} <case if=\"\u{2026}\"> \u{2014} or \
+                 move the <gen> into a <sequence> of its own, where a false condition falls \
+                 through to the next <gen>.",
+                gen.at("if"),
+            );
+        }
         self.check_sequential_repeat(gen, &attrs);
 
         // Before the per-type checks, and INSTEAD of them when it fires: a value
@@ -4872,10 +4890,34 @@ impl Validator {
         let Some(raw) = gen.attr_value("anomaly_flag") else {
             return;
         };
+        let flag = raw.trim();
+        // Declared even when refused below, so `${{NAME}}` does not raise TDC193 on top of the
+        // real error and send the reader after the wrong thing — and declared where the gen is
+        // checked, whether or not its sequence has a name. A named sequence lists its body's
+        // names with its fields (`body_listing`); anything else lists the flag here.
+        if !flag.is_empty() {
+            self.declared_names.insert(flag.to_string());
+            if self.current_sequence.is_none() {
+                self.list_declared(flag.to_string());
+            }
+        }
+        // `anomaly_flag="NAME"` mints a ground-truth column beside a sequence's value. A case
+        // body is a CONCATENATION of parts, so a flag written on one part describes that part
+        // rather than the row, and there is no honest column to mint. `<mix flag="NAME">` asks
+        // the same question where it has an answer. Until this check the attribute was
+        // accepted here and did nothing, and the only sign was `${{NAME}}` reaching the data as
+        // literal characters.
         if place == "case" {
+            self.error(
+                "TDC246",
+                format!("anomaly_flag=\"{flag}\" is not read on a <gen> inside a <case>"),
+                "A case body is several parts joined, so a flag on one part does not describe the \
+                 row. Put flag=\"NAME\" on the <mix> instead, or move the <gen> into a <sequence> \
+                 of its own.",
+                gen.at("anomaly_flag"),
+            );
             return;
         }
-        let flag = raw.trim();
         if place == "part" || place == "field" {
             self.error(
                 "TDC283",
@@ -5766,8 +5808,8 @@ impl Validator {
                      reads have to come first."
                         .to_string()
                 } else {
-                    "A parameter reads a column that already exists, so the column it reads has \
-                     to come first."
+                    "A parameter reads columns that already exist, so the columns it reads \
+                     have to come first."
                         .to_string()
                 }
             } else {
@@ -7417,7 +7459,7 @@ impl Validator {
                 Kind::Map => {
                     self.misplaced_child("map", "case", &tables::CASE_CHILDREN, child.pos);
                 }
-                _ if child.name == "gen" => self.check_case_gen(child),
+                _ if child.name == "gen" => self.check_gen(child, "case"),
                 Kind::OpenClose if child.name == "mix" => self.check_mix(child, false),
                 Kind::OpenClose if child.name == "switch" => {
                     // A `<switch>` inside a `<case>` looks its subject up over the rows of that
@@ -7508,51 +7550,6 @@ impl Validator {
                 }
             }
         }
-    }
-
-    /// A `<gen>` written inside a `<case>`.
-    ///
-    /// `anomaly_flag="NAME"` mints a ground-truth column beside a sequence's value.
-    /// A case body is a CONCATENATION of parts, so a flag written on one part
-    /// describes that part rather than the row, and there is no honest column to
-    /// mint. `<mix flag="NAME">` asks the same question where it has an answer.
-    /// Until this check the attribute was accepted here and did nothing, and the
-    /// only sign was `${{NAME}}` reaching the data as literal characters.
-    fn check_case_gen(&mut self, gen: &Element) {
-        // `if=` on a `<gen>` inside a `<case>` — accepted by the grammar, read by
-        // nothing. A case body is several parts JOINED into one value, so a
-        // condition on one part has no answer to give: if it were false, the part
-        // would have to become something, and there is no honest candidate. The
-        // branch already carries its own condition. It used to be accepted and
-        // ignored, so the value appeared on EVERY row.
-        if gen.attr_value("if").is_some() {
-            self.error(
-                "TDC269",
-                "if= is not read on a <gen> inside a <case>: a case body is several parts \
-                 joined, so a condition on one part has no value to fall back to"
-                    .to_string(),
-                "Put the condition on the branch \u{2014} <case if=\"\u{2026}\"> \u{2014} or \
-                 move the <gen> into a <sequence> of its own, where a false condition falls \
-                 through to the next <gen>.",
-                gen.at("if"),
-            );
-        }
-        let Some(flag) = gen.attr_value("anomaly_flag").map(str::trim) else {
-            return;
-        };
-        // Declared even though it is refused, so `${{NAME}}` does not raise TDC193 on top of
-        // the real error and send the reader after the wrong thing.
-        if !flag.is_empty() {
-            self.declared_names.insert(flag.to_string());
-        }
-        self.error(
-            "TDC246",
-            format!("anomaly_flag=\"{flag}\" is not read on a <gen> inside a <case>"),
-            "A case body is several parts joined, so a flag on one part does not describe the \
-             row. Put flag=\"NAME\" on the <mix> instead, or move the <gen> into a <sequence> \
-             of its own.",
-            gen.at("anomaly_flag"),
-        );
     }
 
     fn check_switch(&mut self, open: &Element, declared: &[String]) {
@@ -7839,21 +7836,25 @@ impl Validator {
 
     /// The `<line>`s and `<group>`s of a block or a group; anything else is misplaced.
     fn check_items(&mut self, container: &Element, parent: &str, scope: &OutputScope) {
-        // These two were missed when the other containers were closed: an invented
-        // tag in either passed in silence while the same tag one level up did not.
-        // The brief report put the implementations side by side and the gap showed.
-        if !scope.fixture {
-            let c = container.clone();
-            self.check_contained(&c, parent, "TDC013", &tables::BLOCK_CHILDREN);
-        }
+        // One pass, in source order: a stray tag is reported where it stands among the lines,
+        // as the reference walks them. These two containers were missed when the others were
+        // closed: an invented tag in either passed in silence while the same tag one level up
+        // did not.
         for child in &container.children {
-            if child.kind == Kind::OpenClose && child.name == "line" {
+            let item =
+                child.kind == Kind::OpenClose && matches!(child.name.as_str(), "line" | "group");
+            if !item {
                 if !scope.fixture {
-                    let l = child.clone();
-                    self.check_contained(&l, "line", "TDC013", &tables::LINE_CHILDREN);
+                    self.misplaced_child(&child.name, parent, &tables::BLOCK_CHILDREN, child.pos);
                 }
+                continue;
+            }
+            if let Some(each) = child.attr_value("each").map(str::to_string) {
+                self.check_each_attr(child, each.trim());
+            }
+            if child.name == "line" {
                 self.check_line(child, scope);
-            } else if child.kind == Kind::OpenClose && child.name == "group" {
+            } else {
                 self.check_group(child, scope);
             }
         }
@@ -7866,11 +7867,9 @@ impl Validator {
     /// `if=` keeps. And no typed column may sit anywhere inside: a group repeats its lines or
     /// drops them as a whole, and a column has one cell per record either way (TDC209).
     fn check_group(&mut self, group: &Element, scope: &OutputScope) {
+        // Its each= was checked by `check_items`, before anything else about it.
         let each = group.attr_value("each").map(str::to_string);
         let each_name = each.as_deref().map(str::trim).unwrap_or("").to_string();
-        if each.is_some() {
-            self.check_each_attr(group, &each_name);
-        }
         if let Some(condition) = group.attr_value("if").map(str::to_string) {
             self.check_if_expression(&condition, group.at("if"));
             let mut published = scope.names.clone();
@@ -7932,27 +7931,49 @@ impl Validator {
         if !each_name.is_empty() {
             walked.push(each_name.clone());
         }
-        let mut line_condition = line.attr_value("if").map(str::to_string);
-
         // `if=` sits on the <line> as well as on each <data> inside it, and an
         // unparsable one has to be caught in both places or a whole line silently
-        // never renders.
+        // never renders. Its each= was checked by `check_items`, before anything else.
         if let Some(condition) = line.attr_value("if").map(str::to_string) {
             self.check_if_expression(&condition, line.at("if"));
             let mut published = scope.names.clone();
             published.extend(self.each_names(&each_name, true));
             self.defer_line_expression(condition.clone(), line.at("if"), walks_a_list, published);
+            // The same rule one level up: a conditional <line> holding a typed column. The
+            // column is collected once per card either way, so the condition is dropped. Said
+            // once, for the first such column, before anything inside the line.
+            let column = line.children.iter().find_map(|child| {
+                (child.kind == Kind::Data)
+                    .then(|| child.attr_value("name").map(str::trim))
+                    .flatten()
+                    .filter(|column| !column.is_empty())
+                    .map(str::to_string)
+            });
+            if let Some(column) = column {
+                self.error(
+                    "TDC209",
+                    format!(
+                        "<line if=\"\u{2026}\"> holds the typed column <data \
+                         name=\"{column}\">, so the condition cannot be honoured"
+                    ),
+                    "A column has one cell per card, collected whether or not the \
+                     line was rendered \u{2014} the condition would be dropped and \
+                     the typed file would disagree with the text one. Put the \
+                     condition on the sequence instead (<gen if=\u{2026}>) and \
+                     declare the column nullable: an empty cell in a nullable column \
+                     is a NULL.",
+                    line.at("if"),
+                );
+            }
         }
 
-        if each.is_some() {
-            self.check_each_attr(line, &each_name);
-        }
-
+        // Every child in source order, as the reference walks them: a stray tag is reported
+        // where it stands among the pieces.
         for child in &line.children {
             if scope.fixture && child.kind != Kind::Data {
                 continue; // a fixture's structure is checked during the <env> walk
             }
-            if is_gen(child) {
+            if child.kind != Kind::Data && child.name == "gen" {
                 self.error(
                     "TDC131",
                     "a <gen> is not allowed inside <line> — the output block is for formatting only"
@@ -7964,78 +7985,7 @@ impl Validator {
                 );
                 continue;
             }
-
-            if child.kind == Kind::Data {
-                // The same rule one level up: a conditional <line> holding a typed column. The
-                // column is collected once per card either way, so the condition is dropped.
-                if line_condition.is_some() {
-                    if let Some(column) = child.attr_value("name").map(str::trim) {
-                        if !column.is_empty() {
-                            self.error(
-                                "TDC209",
-                                format!(
-                                    "<line if=\"\u{2026}\"> holds the typed column <data \
-                                     name=\"{column}\">, so the condition cannot be honoured"
-                                ),
-                                "A column has one cell per card, collected whether or not the \
-                                 line was rendered \u{2014} the condition would be dropped and \
-                                 the typed file would disagree with the text one. Put the \
-                                 condition on the sequence instead (<gen if=\u{2026}>) and \
-                                 declare the column nullable: an empty cell in a nullable column \
-                                 is a NULL.",
-                                line.at("if"),
-                            );
-                            line_condition = None;
-                        }
-                    }
-                }
-                // The <data> element, not the <line> around it: several <data>
-                // pieces can share a line, and pointing at the line would name
-                // the wrong one whenever they do.
-                let text = child.text.clone();
-                // In the reference's order: the body's filters, its column, its condition — and
-                // then what its markers read.
-                self.check_interpolation_filters(&text, child.pos);
-                self.check_data_type(child, line.pos);
-                // A named <data> declares a typed output COLUMN, and a column has one
-                // cell per card — the columnar writer collects it whether or not the
-                // line was rendered, so the condition was dropped and the typed file
-                // disagreed with the text rendering of the same config.
-                if child.attr_value("if").is_some() {
-                    if let Some(column) = child.attr_value("name").map(str::trim) {
-                        if !column.is_empty() {
-                            self.error(
-                                "TDC209",
-                                format!(
-                                    "<data name=\"{column}\"> declares a typed column, so its \
-                                     if= cannot be honoured"
-                                ),
-                                "A column has one cell per card, collected whether or not the line was rendered \u{2014} the condition would be dropped and the typed file would disagree with the text one. Put the condition on the sequence instead (<gen if=\u{2026}>) and declare the column nullable: an empty cell in a nullable column is a NULL.",
-                                child.at("if"),
-                            );
-                        }
-                    }
-                }
-                if let Some(condition) = child.attr_value("if").map(str::to_string) {
-                    self.check_if_expression(&condition, child.at("if"));
-                    self.defer_line_expression(
-                        condition.clone(),
-                        child.at("if"),
-                        walks_a_list,
-                        line_names.clone(),
-                    );
-                }
-                for (message, hint) in json_lists(&text, &self.list_separators, &walked) {
-                    self.warn("TDC312", message, &hint, child.pos);
-                }
-                self.line_names = line_names.clone();
-                self.check_interpolation_refs(&text, child.pos);
-                self.line_names = BTreeSet::new();
-                self.check_row_pool_list_refs(&text, &walked, child.pos);
-                continue;
-            }
-
-            if child.kind == Kind::OpenClose && child.name != "data" {
+            if child.kind != Kind::Data && matches!(child.name.as_str(), "mix" | "switch") {
                 self.error(
                     "TDC132",
                     format!(
@@ -8046,7 +7996,57 @@ impl Validator {
                     "Declare it in <env> and reference it here with ${{Name}}. See https://nickliapin.github.io/tdcv2/docs/constructs/mix",
                     child.pos,
                 );
+                continue;
             }
+            if child.kind != Kind::Data {
+                // Anything else in a <line> — a <case>, a <map>, a <default>, an invented tag —
+                // is misplaced.
+                self.misplaced_child(&child.name, "line", &tables::LINE_CHILDREN, child.pos);
+                continue;
+            }
+            // The <data> element, not the <line> around it: several <data>
+            // pieces can share a line, and pointing at the line would name
+            // the wrong one whenever they do.
+            let text = child.text.clone();
+            // In the reference's order: the body's filters, its column, its condition — and
+            // then what its markers read.
+            self.check_interpolation_filters(&text, child.pos);
+            self.check_data_type(child, line.pos);
+            // A named <data> declares a typed output COLUMN, and a column has one
+            // cell per card — the columnar writer collects it whether or not the
+            // line was rendered, so the condition was dropped and the typed file
+            // disagreed with the text rendering of the same config.
+            if child.attr_value("if").is_some() {
+                if let Some(column) = child.attr_value("name").map(str::trim) {
+                    if !column.is_empty() {
+                        self.error(
+                            "TDC209",
+                            format!(
+                                "<data name=\"{column}\"> declares a typed column, so its \
+                                 if= cannot be honoured"
+                            ),
+                            "A column has one cell per card, collected whether or not the line was rendered \u{2014} the condition would be dropped and the typed file would disagree with the text one. Put the condition on the sequence instead (<gen if=\u{2026}>) and declare the column nullable: an empty cell in a nullable column is a NULL.",
+                            child.at("if"),
+                        );
+                    }
+                }
+            }
+            if let Some(condition) = child.attr_value("if").map(str::to_string) {
+                self.check_if_expression(&condition, child.at("if"));
+                self.defer_line_expression(
+                    condition.clone(),
+                    child.at("if"),
+                    walks_a_list,
+                    line_names.clone(),
+                );
+            }
+            for (message, hint) in json_lists(&text, &self.list_separators, &walked) {
+                self.warn("TDC312", message, &hint, child.pos);
+            }
+            self.line_names = line_names.clone();
+            self.check_interpolation_refs(&text, child.pos);
+            self.line_names = BTreeSet::new();
+            self.check_row_pool_list_refs(&text, &walked, child.pos);
         }
     }
 
@@ -9710,7 +9710,9 @@ fn place_where(place: &str) -> &'static str {
 /// A body's own names in the order the reference declares them, all ahead of the sequence's
 /// name: each `<gen>`'s `anomaly_flag=` and then its field, and after them the named `<data>`s.
 /// A body with `if=` branches has no gen fields — a name on a branch is refused and declares
-/// nothing — so it lists its constants first and then the branches' flags.
+/// nothing — and its constants were declared before its branches were checked, so it lists
+/// only the branches' flags. A body with no `<gen>` at all declares no field: there is no
+/// value for a constant to stand beside.
 fn body_listing(seq: &Element, name: &str) -> Vec<String> {
     let mut gens: Vec<&Element> = Vec::new();
     let mut constants: Vec<String> = Vec::new();
@@ -9735,8 +9737,10 @@ fn body_listing(seq: &Element, name: &str) -> Vec<String> {
             .map(str::to_string)
     };
     if gens.iter().any(|g| g.attr_value("if").is_some()) {
-        constants.extend(gens.iter().filter_map(|g| flag(g)));
-        return constants;
+        return gens.iter().filter_map(|g| flag(g)).collect();
+    }
+    if gens.is_empty() {
+        return Vec::new();
     }
     let mut listing: Vec<String> = Vec::new();
     for gen in &gens {

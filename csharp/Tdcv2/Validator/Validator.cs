@@ -1153,7 +1153,9 @@ public sealed class Validator
             }
 
             _expressionExtra = published ?? new HashSet<string>(StringComparer.Ordinal);
+            _scopedExpression = scope is not null;
             CheckExpressionNames(expression, line, column, each);
+            _scopedExpression = false;
             _expressionExtra = new HashSet<string>(StringComparer.Ordinal);
             foreach (string name in publishedAdded)
             {
@@ -1968,7 +1970,6 @@ public sealed class Validator
             }
 
             int declaredBefore = declared.Count;
-            var fieldsListed = new List<string>();
 
             // Every expression deferred while this declaration is walked is a pool member's or the
             // run's, and the two see different names.
@@ -2104,15 +2105,34 @@ public sealed class Validator
             {
                 _currentSequence = name;
 
+                // A sequence's fields are declared as the reference declares them, so a condition
+                // put aside on the way sees what it would see there. A body with no <gen> to check
+                // has none at all: a constant beside nothing but unknown tags is not a field of a
+                // name that holds no value. A conditional body declares its constants before its
+                // branches are walked; any other body declares each named gen once it is checked,
+                // then its constants.
+                string? owner = !string.IsNullOrWhiteSpace(name) && HasSequenceGen(open) ? name : null;
+                if (owner is not null && shape == "conditional")
+                {
+                    DeclareConstantFields(open, owner, intoDistinct: false);
+                }
+
                 // The field names seen so far, for a body whose named gens are fields: a duplicate
                 // is reported where it stands, after the errors of the fields before it.
                 _fieldsSeen = shape != "conditional"
                     ? new HashSet<string>(StringComparer.Ordinal)
                     : null;
                 _fieldsOf = name;
+                _fieldOwner = shape != "conditional" ? owner : null;
                 foreach (TDCParser.ElementContext inner in open.content().element())
                 {
                     CheckGensIn(inner, shape);
+                }
+
+                _fieldOwner = null;
+                if (owner is not null && shape != "conditional")
+                {
+                    DeclareConstantFields(open, owner, intoDistinct: true);
                 }
 
                 _fieldsSeen = null;
@@ -2170,10 +2190,9 @@ public sealed class Validator
                             "it draws a whole member from a <pool> rather than a column of its own, so there is nothing to draw without replacement \u2014 put uniq= on a <sequence> inside the <pool> to make the members distinct");
                     }
                 }
-                // A compound's fields are referenced as Name.Field, and a flag column is a name
-                // too. Fields inside a <distinct> wrapper are ordinary fields, so they count as
-                // well. A branch of a conditional sequence is not one, named or not.
-                CollectFieldNames(open, name, shape == "conditional", fieldsListed);
+                // Whether a gen of the body draws a list. Its fields and flags were declared while
+                // the body was walked, as the reference declares them.
+                CollectRepeating(open, name);
                 foreach (string key in new[] { "flag", "anomaly_flag" })
                 {
                     string? extra = attrs.GetValueOrDefault(key);
@@ -2191,9 +2210,9 @@ public sealed class Validator
                 }
             }
 
-            // The reference's order: a sequence's fields first, then the sequence itself and what
-            // it publishes. A pool member's names leave again with its pool.
-            _declaredAboveOrder.AddRange(fieldsListed);
+            // The reference's order: a sequence's fields and flags first (declared as its body was
+            // walked), then the sequence itself and what it publishes. A pool member's names leave
+            // again with its pool.
             _declaredAboveOrder.AddRange(declared.Skip(declaredBefore));
         }
 
@@ -2543,8 +2562,10 @@ public sealed class Validator
                 _exprScope = memberScope;
             }
 
-            // In the reference's order: a member clashing with a row column, then the lifetime.
+            // In the reference's order: a member clashing with a row column, the missing name,
+            // then the lifetime.
             this.CheckRowPoolFieldNames(pool, poolName, rowColumns);
+            this.CheckPoolName(pool);
             this.CheckRowPoolLifetime(pool, rowColumns);
             if (_rowPoolScopes.TryGetValue(pool, out HashSet<string>? scope))
             {
@@ -2842,6 +2863,19 @@ public sealed class Validator
             Column(pool));
     }
 
+    /// <summary>TDC222: a <c>&lt;pool&gt;</c> with no name, which nothing can read.</summary>
+    private void CheckPoolName(TDCParser.OpenCloseElementContext node)
+    {
+        if (string.IsNullOrWhiteSpace(Attributes(node.attr()).GetValueOrDefault("name")))
+        {
+            Error(
+                "TDC222", "<pool> has no name",
+                "A pool is read by name: <pool name=\"Doctors\" count=\"30\">, then "
+                + "<gen type=\"pool\" value=\"Doctors\"/>.",
+                Line(node), Column(node));
+        }
+    }
+
     /// <summary>
     /// A <c>&lt;pool&gt;</c>'s own attributes and the tags it may hold.
     ///
@@ -2854,20 +2888,18 @@ public sealed class Validator
         int line = Line(node);
         int column = Column(node);
         string? name = attrs.GetValueOrDefault("name");
-        if (string.IsNullOrWhiteSpace(name))
+        if (!Model.RowPoolCount.DeclaresLifetime(attrs))
         {
-            Error(
-                "TDC222", "<pool> has no name",
-                "A pool is read by name: <pool name=\"Doctors\" count=\"30\">, then "
-                + "<gen type=\"pool\" value=\"Doctors\"/>.",
-                line, column);
+            CheckPoolName(node);
         }
 
         string? raw = attrs.GetValueOrDefault("count");
         if (Model.RowPoolCount.DeclaresLifetime(attrs))
         {
             // A per-row pool's count is "how many members does THIS row get", and may name a
-            // column declared above — which is known only when the walk reaches the pool.
+            // column declared above — which is known only when the walk reaches the pool. Its
+            // missing name is said there too, just before the count, as the reference orders the
+            // two: see RowPoolBoundary.
         }
         else if (string.IsNullOrWhiteSpace(raw))
         {
@@ -2906,18 +2938,23 @@ public sealed class Validator
                 line, column);
         }
 
+        // Either punctuation: a <block/> or a <pool …/> inside a pool is refused for the same reason
+        // as its paired form.
         foreach (TDCParser.ElementContext child in node.content().element())
         {
             TDCParser.OpenCloseElementContext inner = child.openCloseElement();
-            string? reason = inner is null ? null : ForbiddenInPool(inner.name.Text);
+            TDCParser.SelfClosingElementContext self = child.selfClosingElement();
+            string? tag = inner?.name.Text ?? self?.name.Text;
+            string? reason = tag is null ? null : ForbiddenInPool(tag);
             if (reason is null)
             {
                 continue;
             }
 
             Error(
-                "TDC230", $"<{inner!.name.Text}> cannot live inside a <pool>", reason + ".",
-                Line(inner), Column(inner));
+                "TDC230", $"<{tag}> cannot live inside a <pool>", reason + ".",
+                inner is not null ? Line(inner) : Line(self!),
+                inner is not null ? Column(inner) : Column(self!));
         }
     }
 
@@ -3004,45 +3041,6 @@ public sealed class Validator
                 hint + "That order is also why a cycle between pools cannot be written down.",
                 Line(member),
                 Column(member));
-        }
-    }
-
-    /// <summary>
-    /// TDC319: a member of a pool drawing from a pool shared by a group of rows.
-    /// </summary>
-    /// <remarks>
-    /// A pool's members are drawn before the rows they would read a group from exist, or — inside
-    /// another pool with a lifetime — from tables of their own; there is no group here. Checked
-    /// with the pool, as TDC236 is, so it is reported before the pool's own TDC231.
-    /// </remarks>
-    private void CheckGroupPoolDraws(TDCParser.OpenCloseElementContext pool)
-    {
-        foreach (TDCParser.OpenCloseElementContext member in PoolMemberNodes(pool))
-        {
-            foreach (TDCParser.ElementContext child in member.content().element())
-            {
-                GenNode? gen = GenNodeOf(child);
-                IReadOnlyDictionary<string, string>? attrs = gen is null ? null : Attributes(gen.Attrs);
-                if (attrs is null || attrs.GetValueOrDefault("type") != "pool")
-                {
-                    continue;
-                }
-
-                string poolName = (attrs.GetValueOrDefault("value") ?? "").Trim();
-                if (!_rowPools.TryGetValue(poolName, out RowPoolInfo? lived) || !lived.Group)
-                {
-                    continue;
-                }
-
-                Error(
-                    "TDC319",
-                    $"<gen type=\"pool\"> inside a pool draws from \"{poolName}\", which is shared "
-                    + "by a group of rows",
-                    $"A group pool's table belongs to the rows of a group, and a pool's members are "
-                    + $"not rows. Draw from \"{poolName}\" in a <sequence> of the row, declared below it.",
-                    gen!.Line,
-                    gen.Column);
-            }
         }
     }
 
@@ -3184,7 +3182,17 @@ public sealed class Validator
             _rowPools.TryGetValue(poolName, out RowPoolInfo? lived);
             if (lived is { Group: true } && enclosing is not null)
             {
-                // Reported with the pool's own checks — see CheckGroupPoolDraws.
+                // A pool's members are drawn before the rows they would read a group from exist,
+                // or — inside another pool with a lifetime — from tables of their own; there is
+                // no group here. Said where the member is walked, after what the member itself
+                // got wrong, as in the reference.
+                Error(
+                    "TDC319",
+                    $"<gen type=\"pool\"> inside a pool draws from \"{poolName}\", which is shared "
+                    + "by a group of rows",
+                    $"A group pool's table belongs to the rows of a group, and a pool's members are "
+                    + $"not rows. Draw from \"{poolName}\" in a <sequence> of the row, declared below it.",
+                    line, column);
                 continue;
             }
 
@@ -3571,7 +3579,6 @@ public sealed class Validator
             // Only the pools ALREADY seen: a member may draw from one of those and from
             // nothing else, which is what makes a cycle unwritable.
             this.CheckPoolMemberRefs(open, poolsAbove);
-            this.CheckGroupPoolDraws(open);
             _poolHead[open] = TakeFrom(headFrom);
             int tailFrom = _diagnostics.Count;
             string? declaredPool = Attributes(open.attr()).GetValueOrDefault("name");
@@ -4495,32 +4502,62 @@ public sealed class Validator
         }
     }
 
-    /// <summary>Register <c>Name.Field</c> for every field, wherever in the sequence body it sits.</summary>
+    /// <summary>
+    /// The sequence whose named gens are fields while its body is walked; null in a conditional
+    /// body, whose branches make none, and in an unnamed one.
+    /// </summary>
+    private string? _fieldOwner;
+
+    /// <summary>A name the body being walked declares, in the reference's order.</summary>
     /// <remarks>
-    /// <paramref name="branches"/> is a body of <c>&lt;gen if="…"&gt;</c> branches. It picks one
-    /// branch per row and has one value, so a <c>name=</c> on a branch makes no field: it is
-    /// refused (TDC015), and <c>${{Name.x}}</c> is refused too rather than read as declared. A
-    /// named <c>&lt;data&gt;</c> beside the branches is still a constant field.
-    ///
-    /// <paramref name="listed"/> receives each name declared here, in the reference's order, for
-    /// <see cref="_declaredAboveOrder"/>.
+    /// Straight onto <see cref="_declaredAboveOrder"/>: a condition later in the same body reads
+    /// it as declared above, and so does every "Declared above" hint after it.
     /// </remarks>
-    private void CollectFieldNames(
-        TDCParser.OpenCloseElementContext element, string name, bool branches, List<string> listed)
+    private void DeclareBodyName(string path, bool field)
     {
-        // The reference's order, which the "Declared above" hints repeat: a conditional body
-        // registers its constant fields before its branches are walked, any other body after its
-        // gens — and each gen publishes its anomaly flag before its own field.
-        if (branches)
+        _declaredNames.Add(path);
+        if (field)
         {
-            CollectConstantFields(element, name, listed);
+            _declaredFields.Add(path);
         }
 
-        CollectGenFields(element, name, branches, listed);
-        if (!branches)
+        _declaredAboveOrder.Add(path);
+    }
+
+    /// <summary>A named <c>&lt;gen&gt;</c> of a body that is not conditional, once it is checked.</summary>
+    /// <remarks>
+    /// Declared whatever its checks said — even of a type nobody knows — so a reference to it is
+    /// not a second error. A duplicate is reported instead and declares nothing more.
+    /// </remarks>
+    private void DeclareField(TDCParser.SelfClosingElementContext gen)
+    {
+        if (_fieldOwner is not null
+            && Attributes(gen.attr()).TryGetValue("name", out string? field)
+            && !string.IsNullOrWhiteSpace(field))
         {
-            CollectConstantFields(element, name, listed);
+            DeclareBodyName(_fieldOwner + "." + field, field: true);
         }
+    }
+
+    /// <summary>Whether a sequence body holds a <c>&lt;gen&gt;</c>, directly or in a <c>&lt;distinct&gt;</c>.</summary>
+    private bool HasSequenceGen(TDCParser.OpenCloseElementContext sequence)
+    {
+        foreach (TDCParser.ElementContext child in sequence.content().element())
+        {
+            if (GenNodeOf(child) is not null)
+            {
+                return true;
+            }
+
+            TDCParser.OpenCloseElementContext inner = child.openCloseElement();
+            if (inner is not null && inner.name.Text == "distinct"
+                && inner.content().element().Any(e => GenNodeOf(e) is not null))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -4528,12 +4565,13 @@ public sealed class Validator
     /// not read as a typo for a sequence nobody declared.
     /// </summary>
     /// <remarks>
-    /// Both forms, under the trimmed name: the rule the builder registers the column by. A
+    /// Under the trimmed name: the rule the builder registers the column by. A
     /// <c>&lt;distinct&gt;</c> groups gens without changing what the body means, so a constant
-    /// inside one is still a field of the sequence.
+    /// inside one is still a field of a composed or compound body; beside <c>if=</c> branches the
+    /// reference reads only the constants written directly in the sequence.
     /// </remarks>
-    private void CollectConstantFields(
-        TDCParser.OpenCloseElementContext element, string name, List<string> listed)
+    private void DeclareConstantFields(
+        TDCParser.OpenCloseElementContext element, string name, bool intoDistinct)
     {
         foreach (TDCParser.ElementContext child in element.content().element())
         {
@@ -4542,56 +4580,33 @@ public sealed class Validator
                 string? constantName = ConfigBuilder.ConstantFieldName(data);
                 if (constantName is not null)
                 {
-                    _declaredNames.Add(name + "." + constantName);
-                    _declaredFields.Add(name + "." + constantName);
-                    listed.Add(name + "." + constantName);
+                    DeclareBodyName(name + "." + constantName, field: true);
                 }
 
                 continue;
             }
 
             TDCParser.OpenCloseElementContext inner = child.openCloseElement();
-            if (inner is not null && inner.name.Text == "distinct")
+            if (intoDistinct && inner is not null && inner.name.Text == "distinct")
             {
-                CollectConstantFields(inner, name, listed);
+                DeclareConstantFields(inner, name, intoDistinct);
             }
         }
     }
 
-    /// <summary>
-    /// Every <c>&lt;gen name="…"&gt;</c> is a field, in either punctuation, and every
-    /// <c>anomaly_flag=</c> a column of its own.
-    /// </summary>
-    private void CollectGenFields(
-        TDCParser.OpenCloseElementContext element, string name, bool branches, List<string> listed)
+    /// <summary>A sequence one of whose gens draws a list: <c>repeat=</c> written, wherever it sits.</summary>
+    /// <remarks>
+    /// A malformed count is TDC195's business, and an each= over the column is not also told it
+    /// has none.
+    /// </remarks>
+    private void CollectRepeating(TDCParser.OpenCloseElementContext element, string name)
     {
         foreach (TDCParser.ElementContext child in element.content().element())
         {
             GenNode? gen = GenNodeOf(child);
             if (gen is not null)
             {
-                IReadOnlyDictionary<string, string> genAttrs = Attributes(gen.Attrs);
-
-                // anomaly_flag= sits on the <gen>, not on the <sequence>, and names a real column —
-                // referencing it must not read as a typo for a sequence nobody declared.
-                string? genFlag = genAttrs.GetValueOrDefault("anomaly_flag")?.Trim();
-                if (!string.IsNullOrEmpty(genFlag))
-                {
-                    _declaredNames.Add(genFlag);
-                    listed.Add(genFlag);
-                }
-
-                string? field = genAttrs.GetValueOrDefault("name");
-                if (!branches && !string.IsNullOrWhiteSpace(field))
-                {
-                    _declaredNames.Add(name + "." + field);
-                    _declaredFields.Add(name + "." + field);
-                    listed.Add(name + "." + field);
-                }
-
-                // A repeat= written is a list, as in the reference — a malformed count is
-                // TDC195's business, and an each= over the column is not also told it has none.
-                if (!string.IsNullOrWhiteSpace(genAttrs.GetValueOrDefault("repeat")))
+                if (!string.IsNullOrWhiteSpace(Attributes(gen.Attrs).GetValueOrDefault("repeat")))
                 {
                     _repeatingNames.Add(name);
                 }
@@ -4602,7 +4617,7 @@ public sealed class Validator
             TDCParser.OpenCloseElementContext inner = child.openCloseElement();
             if (inner is not null && inner.name.Text == "distinct")
             {
-                CollectGenFields(inner, name, branches, listed);
+                CollectRepeating(inner, name);
             }
         }
     }
@@ -5504,6 +5519,7 @@ public sealed class Validator
             if (!DuplicateField(self))
             {
                 CheckGen(self, GenPlace(shape, Attributes(self.attr())));
+                DeclareField(self);
             }
 
             return;
@@ -5521,6 +5537,7 @@ public sealed class Validator
             if (!DuplicateField(gen))
             {
                 CheckGen(gen, GenPlace(shape, Attributes(gen.attr())));
+                DeclareField(gen);
             }
 
             return;
@@ -5791,13 +5808,21 @@ public sealed class Validator
             return;
         }
 
+        // Declared wherever the gen stands, and even when refused below, so `${{NAME}}` does not
+        // raise TDC193 on top of the real error and send the reader after the wrong thing — an
+        // unnamed sequence's flag included.
+        string flag = raw.Trim();
+        if (flag.Length > 0)
+        {
+            DeclareBodyName(flag, field: false);
+        }
+
         if (place == "case")
         {
             CheckCaseGenFlag(raw, At(gen, "anomaly_flag"));
             return;
         }
 
-        string flag = raw.Trim();
         (int line, int column) = At(gen, "anomaly_flag");
         if (place is "part" or "field")
         {
@@ -9106,13 +9131,7 @@ public sealed class Validator
             return;
         }
 
-        // Declared even though it is refused, so `${{NAME}}` does not raise TDC193 on top of the
-        // real error and send the reader after the wrong thing.
-        if (flag.Trim().Length > 0)
-        {
-            _declaredNames.Add(flag.Trim());
-        }
-
+        // Declared by CheckAnomalyFlag, which is what calls this.
         Error(
             "TDC246", $"anomaly_flag=\"{flag.Trim()}\" is not read on a <gen> inside a <case>",
             "A case body is several parts joined, so a flag on one part does not describe the "
@@ -9613,28 +9632,24 @@ public sealed class Validator
     /// <summary>The <c>&lt;line&gt;</c>s and <c>&lt;group&gt;</c>s of a block or a group; anything else is misplaced.</summary>
     private void CheckItems(TDCParser.OpenCloseElementContext container, string parent, OutputScope scope)
     {
-        // These two were missed when the other containers were closed: an invented tag in
-        // either passed in silence while the same tag one level up did not.
-        if (!scope.Fixture)
-        {
-            CheckChildren(container.content(), parent, BlockChildren, "TDC013", BlockChildren);
-        }
-
         foreach (TDCParser.ElementContext child in container.content()?.element() ?? Array.Empty<TDCParser.ElementContext>())
         {
             TDCParser.OpenCloseElementContext open = child.openCloseElement();
             if (open is not null && open.name.Text == "line")
             {
-                if (!scope.Fixture)
-                {
-                    CheckChildren(open.content(), "line", LineChildren, "TDC013", LineChildren);
-                }
-
                 CheckLine(open, scope);
             }
             else if (open is not null && open.name.Text == "group")
             {
                 CheckGroup(open, scope);
+            }
+            else if (!scope.Fixture)
+            {
+                // These two were missed when the other containers were closed: an invented tag in
+                // either passed in silence while the same tag one level up did not. Said where it
+                // stands, after the lines above it, as the reference walks them — and a <line/> or
+                // <group/> with no body is no line or group to walk, so it is misplaced too.
+                CheckChild(child, parent, NothingAllowed, "TDC013", BlockChildren);
             }
         }
     }
@@ -9874,18 +9889,6 @@ public sealed class Validator
                 continue; // a fixture's structure is checked during the <env> walk
             }
 
-            TDCParser.SelfClosingElementContext self = child.selfClosingElement();
-            if (self is not null && self.name.Text == "gen")
-            {
-                Error(
-                    "TDC131",
-                    "a <gen> is not allowed inside <line> — the output block is for formatting only",
-                    "Declare a named <sequence> in <env> and reference it here with ${{Name}}. "
-                    + "See https://nickliapin.github.io/tdcv2/docs/core-concepts/sequences",
-                    Line(self), Column(self));
-                continue;
-            }
-
             if (child.dataElement() is TDCParser.DataWithBodyContext body)
             {
                 // The <data> element, not the <line> around it: several <data> pieces can share a
@@ -9917,15 +9920,45 @@ public sealed class Validator
                 continue;
             }
 
-            TDCParser.OpenCloseElementContext open = child.openCloseElement();
-            if (open is not null && open.name.Text != "data")
+            if (child.dataElement() is not null)
             {
+                continue;
+            }
+
+            // Every other child where it stands, after the line's own if=, as the reference walks
+            // them — and by its tag, whichever way it is punctuated: a paired <gen></gen> is as much
+            // a generator as <gen/>, and a <mix/> as much a mix as <mix></mix>.
+            TDCParser.SelfClosingElementContext self = child.selfClosingElement();
+            TDCParser.OpenCloseElementContext open = child.openCloseElement();
+            string? tag = self?.name.Text ?? open?.name.Text;
+            int at = self is not null ? Line(self) : open is not null ? Line(open) : 0;
+            int atColumn = self is not null ? Column(self) : open is not null ? Column(open) : 0;
+            if (tag == "gen")
+            {
+                // Generators are not allowed in the output block — it is for formatting only.
+                Error(
+                    "TDC131",
+                    "a <gen> is not allowed inside <line> — the output block is for formatting only",
+                    "Declare a named <sequence> in <env> and reference it here with ${{Name}}. "
+                    + "See https://nickliapin.github.io/tdcv2/docs/core-concepts/sequences",
+                    at, atColumn);
+                continue;
+            }
+
+            if (tag is "mix" or "switch")
+            {
+                // A distribution or a lookup produces data: it belongs in <env>.
                 Error(
                     "TDC132",
-                    $"a <{open.name.Text}> is not allowed inside <line> — the output block is for "
+                    $"a <{tag}> is not allowed inside <line> — the output block is for "
                     + "formatting only",
-                    "Declare it in <env> and reference it here with ${{Name}}. See https://nickliapin.github.io/tdcv2/docs/constructs/mix", Line(open), Column(open));
+                    "Declare it in <env> and reference it here with ${{Name}}. See https://nickliapin.github.io/tdcv2/docs/constructs/mix",
+                    at, atColumn);
+                continue;
             }
+
+            // Anything else in a <line> — a <case>, a <map>, an invented tag — is misplaced.
+            CheckChild(child, "line", NothingAllowed, "TDC013", LineChildren);
         }
     }
 
@@ -10294,6 +10327,16 @@ public sealed class Validator
     /// always exist, and the tail is checked only where the root is a compound.
     /// </para>
     /// </remarks>
+    /// <summary>
+    /// Whether the expression being checked reads a pool's own names rather than the run's.
+    /// </summary>
+    /// <remarks>
+    /// There the run's compounds and the values its columns are known to produce say nothing: a
+    /// member sees the names in its scope, and only whether they exist is checked — as in the
+    /// reference, where a tail on any of them is a value nobody can know from the config.
+    /// </remarks>
+    private bool _scopedExpression;
+
     private void CheckExpressionNames(string expression, int line, int column, bool each)
     {
         Expr.Expr? parsed;
@@ -10381,6 +10424,7 @@ public sealed class Validator
             || _expressionExtra.Contains(word)
             || (each && word is "_item" or "_item_id");
         if (declared
+            || _scopedExpression
             || !_finiteValues.TryGetValue(left.Value, out List<string>? values)
             || values.Contains(word, StringComparer.Ordinal))
         {
@@ -10557,9 +10601,9 @@ public sealed class Validator
         // On a plain sequence the tail is a VALUE — Gender.Male asks whether Gender came out Male
         // — and where the config says outright what it produces, a value that is not among them
         // makes a branch nothing can take.
-        if (!_valuelessNames.Contains(root))
+        if (_scopedExpression || !_valuelessNames.Contains(root))
         {
-            if (!_finiteValues.TryGetValue(root, out List<string>? values)
+            if (_scopedExpression || !_finiteValues.TryGetValue(root, out List<string>? values)
                 || values.Contains(tail, StringComparer.Ordinal))
             {
                 return;
@@ -11805,6 +11849,9 @@ public sealed class Validator
 
     private static readonly IReadOnlySet<string> LineChildren =
         new HashSet<string> { "data", "gen", "mix", "switch" };
+
+    /// <summary>For a walk that has already taken every child its parent accepts.</summary>
+    private static readonly IReadOnlySet<string> NothingAllowed = new HashSet<string>();
 
     private static readonly IReadOnlySet<string> FixtureTagNames = new HashSet<string>
     {

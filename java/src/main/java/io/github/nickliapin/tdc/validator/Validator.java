@@ -1766,7 +1766,6 @@ public final class Validator {
     }
     checkPool(pool);
     checkPoolMemberRefs(pool, poolsAbove);
-    livedPoolsInPool(pool);
 
     walkedPool = pool;
     poolOrderFrom = declaredOrder.size();
@@ -2001,8 +2000,11 @@ public final class Validator {
     currentSequence = name;
     walkedFields.clear();
     String shape = "sequence".equals(tag) ? sequenceShape(open) : null;
-    for (TDCParser.ElementContext inner : open.content().element()) {
-      checkGensIn(inner, shape);
+    if ("sequence".equals(tag)) {
+      // A <mix> or a <switch> judged the generators of its branches as it walked them.
+      for (TDCParser.ElementContext inner : open.content().element()) {
+        checkGensIn(inner, shape);
+      }
     }
     currentSequence = null;
     if ("conditional".equals(shape)) {
@@ -2646,8 +2648,9 @@ public final class Validator {
 
     String raw = attrs.get("count");
     if (RowPool.declaresLifetime(attrs)) {
-      // per= and count= are read where the pool stands among the sequences: a per-row pool's
-      // count may name a column, and only the walk knows which are declared above it.
+      // per= and count= after the name, as the reference reads them: a per-row pool's count may
+      // name a column, and the walk has just told the pool which are declared above it.
+      checkRowPoolLifetime(node, visibleRowColumns(attrs, rowNames));
     } else if (raw == null || raw.isBlank()) {
       String shown = name == null || name.isBlank() ? "" : " name=\"" + name + "\"";
       error("TDC222", "<pool" + shown + "> has no count",
@@ -2799,7 +2802,6 @@ public final class Validator {
       exprScope = scope;
     }
     checkRowPoolFieldNames(pool, poolName, rowColumns);
-    checkRowPoolLifetime(pool, rowColumns);
     rowPoolColumns.put(poolName.trim(), rowColumns);
     // A member's if= reads the pool's own fields and, here, the row's columns as well.
     for (TDCParser.OpenCloseElementContext member : poolMemberNodesOf(pool)) {
@@ -3033,54 +3035,6 @@ public final class Validator {
         line, column);
   }
 
-  /**
-   * TDC319 for a member of {@code pool} that draws from a pool with a lifetime.
-   *
-   * <p>A per-row pool is the row's own list; a group pool's table belongs to the rows of a group,
-   * and a pool's members are drawn before those rows exist, or — inside another pool with a
-   * lifetime — from tables of their own. Reported with the pool's own checks, before whether it
-   * is read at all (TDC231), the order the reference's walk gives them.
-   */
-  private void livedPoolsInPool(TDCParser.OpenCloseElementContext pool) {
-    if (rowPools.isEmpty()) {
-      return;
-    }
-    for (TDCParser.OpenCloseElementContext member : poolMembers(pool)) {
-      for (TDCParser.ElementContext child : member.content().element()) {
-        TDCParser.SelfClosingElementContext self = child.selfClosingElement();
-        TDCParser.OpenCloseElementContext open = child.openCloseElement();
-        String tag =
-            self != null ? self.name.getText() : open == null ? null : open.name.getText();
-        if (!"gen".equals(tag)) {
-          continue;
-        }
-        Map<String, String> attrs =
-            self != null ? attributes(self.attr()) : attributes(open.attr());
-        if (!"pool".equals(attrs.get("type"))) {
-          continue;
-        }
-        String poolName = attrs.getOrDefault("value", "").trim();
-        RowPoolInfo lived = rowPools.get(poolName);
-        if (lived == null) {
-          continue;
-        }
-        int line = self != null ? line(self) : line(open);
-        int column = self != null ? column(self) : column(open);
-        if (!lived.group()) {
-          perRowPoolDrawn(poolName, line, column);
-          continue;
-        }
-        error("TDC319",
-            "<gen type=\"pool\"> inside a pool draws from \"" + poolName
-                + "\", which is shared by a group of rows",
-            "A group pool's table belongs to the rows of a group, and a pool's members are not"
-                + " rows. Draw from \"" + poolName + "\" in a <sequence> of the row, declared"
-                + " below it.",
-            line, column);
-      }
-    }
-  }
-
   /** Publish {@code Ref.field} for a {@code <gen type="pool">}. */
   private void registerPoolReference(TDCParser.OpenCloseElementContext sequence, String name) {
     for (String poolName : checkPoolReferences(sequence, null)) {
@@ -3131,8 +3085,18 @@ public final class Validator {
       int column = self != null ? column(self) : column(open);
       String poolName = attrs.getOrDefault("value", "").trim();
       RowPoolInfo lived = rowPools.get(poolName);
-      if (lived != null && enclosing != null) {
-        continue; // inside a pool: TDC319, reported with the pool's own checks (livedPoolsInPool)
+      if (lived != null && lived.group() && enclosing != null) {
+        // A pool's members are drawn before the rows they would read a group from exist, or —
+        // inside another pool with a lifetime — from tables of their own; there is no group here.
+        // Said member by member, where each one is walked, as the reference says it.
+        error("TDC319",
+            "<gen type=\"pool\"> inside a pool draws from \"" + poolName
+                + "\", which is shared by a group of rows",
+            "A group pool's table belongs to the rows of a group, and a pool's members are not"
+                + " rows. Draw from \"" + poolName + "\" in a <sequence> of the row, declared"
+                + " below it.",
+            line, column);
+        continue;
       }
       if (lived != null && lived.group() && !declaredOrder.contains(poolName + "._length")) {
         error("TDC324",
@@ -4442,64 +4406,47 @@ public final class Validator {
    *     nested one contributes a value to somebody else's column and has nowhere to put a flag.
    */
   private void checkMix(TDCParser.OpenCloseElementContext open, boolean named) {
-    int cases = 0;
-    boolean anomalous = false;
-    TDCParser.OpenCloseElementContext firstAnomalous = null;
+    // The reference's order: what the mix holds, its percent mask and its flag wiring, then each
+    // branch in turn — its own attributes and its body, generators included.
+    List<TDCParser.OpenCloseElementContext> cases = new ArrayList<>();
     for (TDCParser.ElementContext child : open.content().element()) {
+      if (child.mapElement() != null) {
+        // A known construct in the wrong place: it belongs to a <switch>.
+        TDCParser.MapElementContext map = child.mapElement();
+        error("TDC013", "<map> is not allowed directly inside <mix>",
+            PLACEMENT_HINTS.get("map") + " Allowed inside <mix>: case.",
+            map.getStart().getLine(), map.getStart().getCharPositionInLine());
+        continue;
+      }
       TDCParser.OpenCloseElementContext inner = child.openCloseElement();
       TDCParser.SelfClosingElementContext self = child.selfClosingElement();
-      String tag = inner != null ? inner.name.getText() : self != null ? self.name.getText() : null;
-      if (tag == null) {
+      TDCParser.DataElementContext data = child.dataElement();
+      org.antlr.v4.runtime.ParserRuleContext node =
+          inner != null ? inner : self != null ? self : data;
+      if (node == null) {
         continue;
       }
-      if ("case".equals(tag)) {
-        cases++;
-        if (inner != null && "true".equals(attributes(inner.attr()).get("anomaly"))) {
-          anomalous = true;
-          if (firstAnomalous == null) {
-            firstAnomalous = inner;
-          }
-        }
-        if (inner != null) {
-          checkCaseCondition(inner, false);
-          checkCaseBody(inner);
-        }
+      String tag =
+          inner != null ? inner.name.getText() : self != null ? self.name.getText() : "data";
+      if ("case".equals(tag) && inner != null) {
+        cases.add(inner);
         continue;
       }
-      int l = inner != null ? line(inner) : line(self);
-      int c = inner != null ? column(inner) : column(self);
+      // A self-closing <case/> holds no value, and a <data> has no branch to join.
       errorNear("TDC124", "unknown child of <mix>: \"<" + tag + ">\"", "Allowed inside <mix>: case.",
-          l, c, nearTag(tag, List.of("case")));
+          node.getStart().getLine(), node.getStart().getCharPositionInLine(),
+          nearTag(tag, List.of("case")));
     }
-    if (cases > 0) {
-      checkPercentMask(attributes(open.attr()).get("percent"), cases,
+    if (cases.isEmpty()) {
+      error("TDC120", "<mix> has no <case> children",
+          "Add at least one <case>...</case> inside <mix>.", line(open), column(open));
+    } else {
+      checkPercentMask(attributes(open.attr()).get("percent"), cases.size(),
           new String[] {"TDC121", "TDC122", "TDC123"},
           at(open, "percent")[0], at(open, "percent")[1]);
     }
-    if (cases == 0) {
-      error("TDC120", "<mix> has no <case> children",
-          "Add at least one <case>...</case> inside <mix>.", line(open), column(open));
-    }
 
-    String flag = attributes(open.attr()).get("flag");
-    if (flag != null && !named) {
-      error("TDC203",
-          "\"flag\" on a nested <mix> is not supported — only a named env-level <mix> can declare one",
-          "A flag becomes its own sequence, so it needs a <mix name=\"…\"> at env level.",
-          at(open, "flag")[0], at(open, "flag")[1]);
-      // One complaint per mix: whether its branches are marked is beside the point once the
-      // flag itself cannot exist.
-      return;
-    }
-    if (flag == null && firstAnomalous != null) {
-      // A branch marked as the outlier, and nothing recording which rows took it. The label is
-      // the only reason to mark it, so the complaint points at the branch.
-      int[] where = at(firstAnomalous, "anomaly");
-      error("TDC203",
-          "anomaly=\"true\" on <case> does nothing — the enclosing <mix> declares no flag=\"…\"",
-          "Name the ground-truth column: <mix name=\"…\" flag=\"IsAnomaly\">.",
-          where[0], where[1]);
-    }
+    checkMixFlag(open, cases, named);
     for (String listy : new String[] {"repeat", "separator"}) {
       if (attributes(open.attr()).get(listy) != null) {
         error("TDC196",
@@ -4508,12 +4455,58 @@ public final class Validator {
             at(open, listy)[0], at(open, listy)[1]);
       }
     }
-    if (flag != null && !flag.isBlank() && cases > 0 && !anomalous) {
+
+    for (TDCParser.OpenCloseElementContext branch : cases) {
+      checkCaseCondition(branch, false);
+      checkCaseBody(branch);
+    }
+  }
+
+  /**
+   * The {@code <mix flag="NAME">} / {@code <case anomaly="true">} pair: either half alone is
+   * silently useless — the config reads as if it labels outliers while the run does nothing.
+   *
+   * @param named whether this mix sits at env level and can therefore own a flag column. A
+   *     nested one contributes a value to somebody else's column and has nowhere to put a flag.
+   */
+  private void checkMixFlag(
+      TDCParser.OpenCloseElementContext open,
+      List<TDCParser.OpenCloseElementContext> cases,
+      boolean named) {
+    String flag = attributes(open.attr()).get("flag");
+    TDCParser.OpenCloseElementContext firstMarked = null;
+    for (TDCParser.OpenCloseElementContext branch : cases) {
+      String mark = attributes(branch.attr()).getOrDefault("anomaly", "");
+      if ("true".equals(mark.trim().toLowerCase(java.util.Locale.ROOT))) {
+        firstMarked = branch;
+        break;
+      }
+    }
+    if (flag != null && !named) {
+      // One complaint per mix: whether its branches are marked is beside the point once the
+      // flag itself cannot exist.
+      error("TDC203",
+          "\"flag\" on a nested <mix> is not supported — only a named env-level <mix> can declare one",
+          "A flag becomes its own sequence, so it needs a <mix name=\"…\"> at env level.",
+          at(open, "flag")[0], at(open, "flag")[1]);
+      return;
+    }
+    if (flag != null && firstMarked == null) {
       // A label that is false on every row is not a label. It reads as ground truth and
       // teaches whatever consumes it that nothing is ever anomalous.
       error("TDC202",
           "flag=\"…\" but no <case> is marked anomaly=\"true\" — the column would be all \"false\"",
-          "Mark the outlier branch: <case anomaly=\"true\">…</case>.", at(open, "flag")[0], at(open, "flag")[1]);
+          "Mark the outlier branch: <case anomaly=\"true\">…</case>.",
+          at(open, "flag")[0], at(open, "flag")[1]);
+    }
+    if (flag == null && firstMarked != null) {
+      // A branch marked as the outlier, and nothing recording which rows took it. The label is
+      // the only reason to mark it, so the complaint points at the branch.
+      int[] where = at(firstMarked, "anomaly");
+      error("TDC203",
+          "anomaly=\"true\" on <case> does nothing — the enclosing <mix> declares no flag=\"…\"",
+          "Name the ground-truth column: <mix name=\"…\" flag=\"IsAnomaly\">.",
+          where[0], where[1]);
     }
   }
 
@@ -4828,6 +4821,9 @@ public final class Validator {
 
     checkCaseAndOrder(gen, attrs);
     checkAnomalyFlag(gen, attrs, place);
+    if ("case".equals(place)) {
+      checkCaseGenIf(condition, at(gen, "if"));
+    }
     checkSequentialRepeat(gen, attrs);
 
     // Before the per-type checks, and INSTEAD of them when it fires: a value holding
@@ -4910,7 +4906,7 @@ public final class Validator {
   /**
    * {@code anomaly_flag="NAME"} where it cannot be read.
    *
-   * <p>Inside a {@code <case>} it is TDC246, said by the case's own check. One level out, a
+   * <p>Inside a {@code <case>} it is TDC246. One level out, a
    * sequence mints the ground-truth column only where the flagged gen IS its value: a name= turns
    * the gen into a FIELD and a second part makes it one piece of a joined string, and in both the
    * engine minted nothing while {@code check} called the config valid. Anywhere else the flag
@@ -4919,11 +4915,15 @@ public final class Validator {
   private void checkAnomalyFlag(
       TDCParser.SelfClosingElementContext gen, Map<String, String> attrs, String place) {
     String raw = attrs.get("anomaly_flag");
-    if (raw == null || "case".equals(place)) {
+    if (raw == null) {
       return;
     }
     String flag = raw.trim();
     int[] where = at(gen, "anomaly_flag");
+    if ("case".equals(place)) {
+      checkCaseGenFlag(raw, where);
+      return;
+    }
     if ("part".equals(place) || "field".equals(place)) {
       error("TDC283",
           "anomaly_flag=\"" + flag + "\" is not read on a <gen> that is one part of its <sequence>",
@@ -7744,8 +7744,9 @@ public final class Validator {
       }
       TDCParser.SelfClosingElementContext self = child.selfClosingElement();
       if (self != null && "gen".equals(self.name.getText())) {
-        checkCaseGenFlag(attributes(self.attr()).get("anomaly_flag"), at(self, "anomaly_flag"));
-        checkCaseGenIf(attributes(self.attr()).get("if"), at(self, "if"));
+        // Judged where it stands, as the reference judges it: a broken generator is reported
+        // before anything said about the branches after it.
+        checkGen(self, "case");
         continue;
       }
       if (self != null) {
@@ -7771,8 +7772,9 @@ public final class Validator {
         continue;
       }
       if ("gen".equals(open.name.getText())) {
-        checkCaseGenFlag(attributes(open.attr()).get("anomaly_flag"), at(open, "anomaly_flag"));
-        checkCaseGenIf(attributes(open.attr()).get("if"), at(open, "if"));
+        // The same generator in the other punctuation; its body takes a <data> and nothing else.
+        checkChildren(open.content(), "gen", GEN_CHILDREN, "TDC010", GEN_CHILDREN, false);
+        checkGen(selfClosingView(open), "case");
         continue;
       }
       errorNear("TDC125", "unknown child of <case>: \"<" + open.name.getText() + ">\"",
@@ -8051,9 +8053,8 @@ public final class Validator {
     for (TDCParser.ElementContext child : container.content().element()) {
       TDCParser.OpenCloseElementContext open = child.openCloseElement();
       if (open != null && "line".equals(open.name.getText())) {
-        if (!scope.fixture()) {
-          checkChildren(open.content(), "line", LINE_CHILDREN, "TDC013", LINE_CHILDREN);
-        }
+        // A line's children are judged one by one inside checkLine, after its own each= and if=,
+        // in the order they are written — as the reference walks them.
         checkLine(open, scope);
       } else if (open != null && "group".equals(open.name.getText())) {
         checkGroup(open, scope);
@@ -8203,6 +8204,10 @@ public final class Validator {
     if (!eachName.isEmpty()) {
       walked.add(eachName);
     }
+    // The reference's order: the line's each=, its if=, then its children as they are written.
+    if (each != null) {
+      checkEachAttr(line, eachName);
+    }
     String lineCondition = attributes(line.attr()).get("if");
     if (lineCondition != null) {
       int[] where = at(line.attr(), "if", line(line), column(line));
@@ -8210,41 +8215,33 @@ public final class Validator {
       Set<String> published = new LinkedHashSet<>(scope.names());
       published.addAll(eachNames(eachName, true));
       deferLineExpression(lineCondition, where[0], where[1], walksAList, published);
-    }
-    if (each != null) {
-      checkEachAttr(line, eachName);
+      // The same rule one level up: a conditional <line> holding a typed column. The column is
+      // collected once per card either way, so the condition is dropped. Said once, for the
+      // first such column.
+      String lineColumn = firstLineColumn(line);
+      if (lineColumn != null) {
+        error("TDC209",
+            "<line if=\"\u2026\"> holds the typed column <data name=\"" + lineColumn
+                + "\">, so the condition cannot be honoured",
+            "A column has one cell per card, collected whether or not the line was rendered "
+                + "\u2014 the condition would be dropped and the typed file would "
+                + "disagree with the text one. Put the condition on the sequence "
+                + "instead (<gen if=\u2026>) and declare the column nullable: an empty "
+                + "cell in a nullable column is a NULL.",
+            where[0], where[1]);
+      }
     }
 
     for (TDCParser.ElementContext child : line.content().element()) {
       if (scope.fixture() && child.dataElement() == null) {
         continue; // a fixture's structure is checked during the <env> walk
       }
-      TDCParser.SelfClosingElementContext self = child.selfClosingElement();
-      if (self != null && "gen".equals(self.name.getText())) {
-        error("TDC131", "a <gen> is not allowed inside <line> — the output block is for formatting only",
-            "Declare a named <sequence> in <env> and reference it here with ${{Name}}. See"
-                + " https://nickliapin.github.io/tdcv2/docs/core-concepts/sequences",
-            line(self), column(self));
+      if (child.dataElement() == null) {
+        lineChild(child);
         continue;
       }
       TDCParser.DataElementContext data = child.dataElement();
       if (data instanceof TDCParser.DataWithBodyContext body) {
-        // The same rule one level up: a conditional <line> holding a typed column. The column is
-        // collected once per card either way, so the condition is dropped.
-        String lineColumn = attributes(body.attr()).getOrDefault("name", "").trim();
-        if (lineCondition != null && !lineColumn.isEmpty()) {
-          int[] lw = at(line.attr(), "if", line(line), column(line));
-          error("TDC209",
-              "<line if=\"\u2026\"> holds the typed column <data name=\"" + lineColumn
-                  + "\">, so the condition cannot be honoured",
-              "A column has one cell per card, collected whether or not the line was rendered "
-                  + "\u2014 the condition would be dropped and the typed file would "
-                  + "disagree with the text one. Put the condition on the sequence "
-                  + "instead (<gen if=\u2026>) and declare the column nullable: an empty "
-                  + "cell in a nullable column is a NULL.",
-              lw[0], lw[1]);
-          lineCondition = null;
-        }
         // In the reference's order: what the text's filters say, then the data's own
         // attributes, then the names it prints.
         // The <data> element, not the <line> around it: several <data> pieces can share a
@@ -8285,15 +8282,53 @@ public final class Validator {
           lineNames = Set.of();
         }
         checkRowPoolListRefs(text, walked, dataLine, dataColumn);
-        continue;
-      }
-      TDCParser.OpenCloseElementContext open = child.openCloseElement();
-      if (open != null && !"data".equals(open.name.getText())) {
-        error("TDC132",
-            "a <" + open.name.getText() + "> is not allowed inside <line> — the output block is for formatting only",
-            "Declare it in <env> and reference it here with ${{Name}}. See https://nickliapin.github.io/tdcv2/docs/constructs/mix", line(open), column(open));
       }
     }
+  }
+
+  /**
+   * One child of a {@code <line>} that is not a {@code <data>}: a generator or a data-producing
+   * construct belongs in {@code <env>}, and anything else is misplaced — however it is punctuated.
+   */
+  private void lineChild(TDCParser.ElementContext child) {
+    TDCParser.SelfClosingElementContext self = child.selfClosingElement();
+    TDCParser.OpenCloseElementContext open = child.openCloseElement();
+    org.antlr.v4.runtime.ParserRuleContext node = self != null ? self : open;
+    String tag = self != null ? self.name.getText() : open != null ? open.name.getText() : null;
+    if ("gen".equals(tag)) {
+      error("TDC131", "a <gen> is not allowed inside <line> — the output block is for formatting only",
+          "Declare a named <sequence> in <env> and reference it here with ${{Name}}. See"
+              + " https://nickliapin.github.io/tdcv2/docs/core-concepts/sequences",
+          node.getStart().getLine(), node.getStart().getCharPositionInLine());
+    } else if ("mix".equals(tag) || "switch".equals(tag)) {
+      // Distribution (<mix>) and lookup (<switch>) produce data: they belong in <env>.
+      error("TDC132",
+          "a <" + tag + "> is not allowed inside <line> — the output block is for formatting only",
+          "Declare it in <env> and reference it here with ${{Name}}. See https://nickliapin.github.io/tdcv2/docs/constructs/mix",
+          node.getStart().getLine(), node.getStart().getCharPositionInLine());
+    } else {
+      // <case>, <map>, <default> or an invented tag: misplaced.
+      checkChild(child, "line", Set.of(), "TDC013", LINE_CHILDREN, null);
+    }
+  }
+
+  /** The name of the first {@code <data name="…">} directly inside a line, or null. */
+  private static String firstLineColumn(TDCParser.OpenCloseElementContext line) {
+    for (TDCParser.ElementContext child : line.content().element()) {
+      TDCParser.DataElementContext data = child.dataElement();
+      List<TDCParser.AttrContext> attrs =
+          data instanceof TDCParser.DataWithBodyContext body
+              ? body.attr()
+              : data instanceof TDCParser.DataSelfClosedContext closed ? closed.attr() : null;
+      if (attrs == null) {
+        continue;
+      }
+      String name = attributes(attrs).getOrDefault("name", "").trim();
+      if (!name.isEmpty()) {
+        return name;
+      }
+    }
+    return null;
   }
 
   /**

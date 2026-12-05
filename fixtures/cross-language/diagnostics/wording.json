@@ -348,6 +348,62 @@
       "description": "A <gen> with no type is reported once, for the type; its percent= is not judged on top.",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen value=\"a,b\" percent=\"50,50\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
       "expected": ["error TDC040 1:59"]
+    },
+    {
+      "name": "declared-above-lists-a-compounds-constant-fields",
+      "demonstrates": "TDC308",
+      "description": "A compound's constant fields (V.k) are declared like its drawn ones, in order, before the compound's own name.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen name=\"f\" type=\"text\" value=\"a\"/><data name=\"k\">K</data></sequence><sequence name=\"T\"><gen if=\"Z == 'z'\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></sequence><sequence name=\"Z\"><gen type=\"text\" value=\"z\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC308 1:158"]
+    },
+    {
+      "name": "declared-above-lists-a-sequences-own-earlier-constant",
+      "demonstrates": "TDC308",
+      "description": "Inside a sequence with if= branches, its own constant field declared before the branches is already above them.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><data name=\"k\">K</data><gen if=\"Z == 'z'\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></sequence><sequence name=\"Z\"><gen type=\"text\" value=\"z\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC308 1:91"]
+    },
+    {
+      "name": "an-unnamed-group-pool-reports-its-name-before-its-count",
+      "demonstrates": "TDC222",
+      "description": "The order is part of the contract: the missing name first, then the count the lifetime cannot read.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><pool per=\"Day\"><sequence name=\"m\"><gen type=\"text\" value=\"a\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC222 1:106", "error TDC318 1:106"]
+    },
+    {
+      "name": "an-unnamed-pool-with-an-unknown-per-column",
+      "demonstrates": "TDC317",
+      "description": "The missing name first, then per= naming no column.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool per=\"Nope\" count=\"x\"><sequence name=\"m\"><gen type=\"text\" value=\"a\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC222 1:40", "error TDC317 1:51"]
+    },
+    {
+      "name": "a-per-row-pool-member-may-read-a-later-sibling",
+      "demonstrates": "",
+      "description": "The members of a per-row pool are built together for the row, so a condition may read one declared after it.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"a\"><gen if=\"b == 'x'\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></sequence><sequence name=\"b\"><gen type=\"text\" value=\"x\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "an-anomaly-flag-on-an-unnamed-sequence",
+      "demonstrates": "TDC030",
+      "description": "The sequence has no name; its flag column is still declared, so ${{Fl}} is no second error.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence><gen type=\"number\" value=\"1..9\" anomaly=\"0.1\" anomaly_flag=\"Fl\"/></sequence></env><block><line><data>${{Fl}}</data></line></block></tdc>",
+      "expected": ["error TDC030 1:40"]
+    },
+    {
+      "name": "an-empty-line-condition-and-an-unknown-line-child",
+      "demonstrates": "TDC100",
+      "description": "The order is part of the contract: the line's if= first, then its children.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"a\"/></sequence></env><block><line if=\"\"><bogus/><data>x</data></line></block></tdc>",
+      "expected": ["error TDC100 1:121", "error TDC013 1:123"]
+    },
+    {
+      "name": "a-sequences-constant-field-is-a-field-to-read",
+      "demonstrates": "TDC193",
+      "description": "C.k is a field like C.f; the hint lists both, in order.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"C\"><gen name=\"f\" type=\"text\" value=\"a\"/><data name=\"k\">K</data></sequence></env><block><line><data>${{C.k}} ${{C.f}} ${{C.z}}</data></line></block></tdc>",
+      "expected": ["error TDC193 1:149"]
     }
   ]
 }

@@ -291,19 +291,6 @@ FIXTURE_CHILDREN = frozenset({"line", "group"})
 # What may sit directly inside <switch>.
 SWITCH_CHILDREN = frozenset({"map", "case", "default"})
 
-# The containers a generator is walked into, by the tag around them: a <distinct> in a sequence,
-# a case of a mix or switch, and a mix or switch nested in a case.
-_GEN_CONTAINERS = {
-    "sequence": ("distinct",),
-    "mix": ("case",),
-    "switch": ("case", "default"),
-    "case": ("mix", "switch"),
-    "default": ("mix", "switch"),
-}
-
-# Where a <gen> is a generator rather than a stray tag.
-_GEN_HOLDERS = frozenset({"sequence", "distinct", "case", "default"})
-
 # What may sit directly inside <case>, in the reference's order (the did-you-mean tie-break).
 CASE_CHILDREN = ("data", "gen", "mix", "switch")
 
@@ -962,9 +949,7 @@ def _sequence_shape(seq) -> str:
 
 
 def _gen_place(shape: str | None, attrs: dict[str, str]) -> str:
-    """Where one ``<gen>`` stands, given what its enclosing element is."""
-    if shape == "case":
-        return "case"
+    """Where one ``<gen>`` of a sequence body stands, given what the sequence is."""
     if shape == "conditional":
         return "branch"
     if shape in ("composed", "compound"):
@@ -1357,6 +1342,7 @@ class _Validator:
         for at_index, condition, line, column, each, scope, extra, above in pending:
             before = len(self.diagnostics)
             outer = self.declared_names
+            outer_valueless, outer_finite = self.valueless_names, self.finite_values
             # `extra` is provided by the language rather than declared, so it is never "below".
             # A pool has its own name space AND its own order: its members are built together, so
             # the scope already refuses what a member cannot see, and the run's declaration order
@@ -1371,12 +1357,16 @@ class _Validator:
             # still read the columns beside it.
             if scope is not None:
                 self.declared_names = dict.fromkeys([*scope, *sorted(extra)])
+                # A pool member's names are its own: which of them is a compound, and what a
+                # column of the run produces, are questions about the run, as in the reference.
+                self.valueless_names, self.finite_values = set(), {}
             elif extra:
                 self.declared_names = {**outer, **dict.fromkeys(sorted(extra))}
             try:
                 self._check_expression_names(condition, line, column, each)
             finally:
                 self.declared_names = outer
+                self.valueless_names, self.finite_values = outer_valueless, outer_finite
                 self.declared_above = None
                 self.declared_above_listed = []
                 self.expression_extra = frozenset()
@@ -2014,8 +2004,16 @@ class _Validator:
                 self._check_sequence_body(open_el, name)
                 self._check_compute_body(open_el)
             shape = _sequence_shape(open_el) if tag == "sequence" else None
-            for inner in _elements(open_el):
-                self._check_gens_in(inner, shape, tag)
+            if tag == "sequence":
+                # Declared as the reference declares them, so a condition put aside during the
+                # walk sees the names above it: the constants beside if= branches before the
+                # branches, each flag as its gen is judged, each field right after its gen.
+                owner = name if name is not None and name.strip() else None
+                if owner is not None and shape == "conditional":
+                    for entry in self._constant_fields(open_el, owner, branches=True):
+                        self._declare(entry, field=True)
+                for inner in _elements(open_el):
+                    self._check_gens_in(inner, shape, owner=owner)
             if shape == "conditional":
                 # After the branches' own checks, as the reference orders it: a bad branch is
                 # reported before the uniq= refusal.
@@ -2027,16 +2025,15 @@ class _Validator:
                 )
 
             if name is not None and name.strip():
-                # A compound's fields are referenced as Name.Field, and a flag column is a name
-                # too. Fields inside a <distinct> wrapper are ordinary fields, so they count. A
-                # name on an if= branch is no field (TDC015 says so), so it declares nothing.
-                # Declared before the sequence's own name, in the reference's order, which is the
-                # order every "Declared above" note lists them in.
-                for entry in self._collect_field_names(
-                    open_el, name, branches=shape == "conditional"
-                ):
-                    declared.append(entry)
-                    self.declared_names[entry] = None
+                # A named <data> is a field too — a constant one — declared after the gens' own
+                # fields and before the sequence's name, in the reference's order, which is the
+                # order every "Declared above" note lists them in. A body with no <gen> at all
+                # is not read as one, so it declares no fields.
+                if tag == "sequence" and shape != "conditional" and _sequence_gens(open_el):
+                    for entry in self._constant_fields(open_el, name):
+                        self._declare(entry, field=True)
+                if tag == "sequence":
+                    self._note_repeating(open_el, name)
                 declared.append(name)
                 self.declared_names[name] = None
                 if id(open_el) not in self.pool_member_nodes:
@@ -2062,15 +2059,14 @@ class _Validator:
                         "so there is nothing to draw without replacement \u2014 put uniq= on a "
                         "<sequence> inside the <pool> to make the members distinct",
                     )
-                for key in ("flag", "anomaly_flag"):
-                    value = attrs.get(key)
-                    if value is not None and value.strip():
-                        self.declared_names[value] = None
-                        # A <mix>'s flag is a sequence in its own right, as in the reference:
-                        # parent=, of= and a formula may name it. It used to be visible to an
-                        # if= alone, so parent="Bad.true" was TDC035 here and fine there.
-                        if key == "flag" and tag == "mix" and value not in declared:
-                            declared.append(value)
+            # A <mix>'s flag is a sequence in its own right, as in the reference: parent=, of= and
+            # a formula may name it. It used to be visible to an if= alone, so parent="Bad.true"
+            # was TDC035 here and fine there. Declared with or without a name on the mix, and on
+            # nothing else: `flag=` on a <sequence> or a <switch> is an attribute it does not
+            # have (TDC015), and a flag a gen mints is declared where the gen is judged.
+            flag = attrs.get("flag") if tag == "mix" else None
+            if flag:
+                self._declare(flag)
         # Once, at the end: a row= link is free to span sequences, so its members are only all in
         # view now.
         self._row_link_source()
@@ -2091,10 +2087,9 @@ class _Validator:
             if lived is not None and lived.group and enclosing is not None:
                 # A pool's members are drawn before the rows they would read a group from exist,
                 # or — inside another pool with a lifetime — from tables of their own; there is
-                # no group here. Inside a pool built once for the run this was said already,
-                # beside the pool's other reference checks (`_check_pool_member_refs`).
-                if enclosing in self.row_pools:
-                    self._group_pool_in_a_pool(gen, pool_name)
+                # no group here. Said once the member's own name has been judged, as the
+                # reference says it, whichever kind of pool holds it.
+                self._group_pool_in_a_pool(gen, pool_name)
                 continue
             if (
                 lived is not None
@@ -2524,21 +2519,6 @@ class _Validator:
                 _line(member),
                 _column(member),
             )
-        # A member of a pool built once for the run drawing from a group pool: said here, with
-        # the pool's other reference checks and before TDC231, which is where the reference
-        # says it. A pool with a lifetime is walked with the row, and says it there.
-        if _is_row_pool(pool):
-            return
-        for member in _pool_member_nodes(pool):
-            for child in _elements(member):
-                gen = child.selfClosingElement() or child.openCloseElement()
-                if gen is None or gen.name.text != "gen":
-                    continue
-                attrs = _attrs(gen.attr())
-                target = (attrs.get("value") or "").strip()
-                info = self.row_pools.get(target)
-                if attrs.get("type") == "pool" and info is not None and info.group:
-                    self._group_pool_in_a_pool(gen, target)
 
     def _check_pool_name_unique(self, pool, above: list[str]) -> None:
         """Two pools under one name: the second quietly replaced the first.
@@ -3425,19 +3405,15 @@ class _Validator:
             "own, so it cannot promise uniqueness",
         )
 
-    def _collect_field_names(self, element, name: str, branches: bool = False) -> list[str]:
-        """``Name.Field`` for every field, wherever in the sequence body it sits — and every flag.
+    def _constant_fields(self, element, name: str, branches: bool = False) -> list[str]:
+        """``Name.Field`` for every constant ``<data name="…">`` of a sequence body.
 
-        Returned in the order the reference declares them, which is the order every "Declared
-        above" note lists them in: gen by gen, each one's anomaly flag before its field, and the
-        constant ``<data>`` fields after the gens. A body of ``<gen if="…">`` branches
-        (``branches``) is one value with no field per gen; its constants come first there,
-        because the reference declares them before it walks the branches.
+        A named <data> is a constant field and a real column, so a reference to it must not read
+        as a typo for a sequence nobody declared. Beside ``<gen if="…">`` branches (``branches``)
+        only the ones written directly in the body count, as the reference reads them.
         """
         constants: list[str] = []
         for child in _elements(element):
-            # A named <data> is a constant field and a real column, so a reference to it must not
-            # read as a typo for a sequence nobody declared.
             data = child.dataElement()
             if data is not None:
                 constant = constant_field_name(data)
@@ -3451,31 +3427,26 @@ class _Validator:
                     constant = None if wrapped_data is None else constant_field_name(wrapped_data)
                     if constant is not None:
                         constants.append(f"{name}.{constant}")
-        entries: list[str] = list(constants) if branches else []
-        seen: set[str] = set()
-        # Either form: `<gen name="f" …></gen>` is the same field as `<gen name="f" …/>`.
-        for gen in _sequence_gens(element):
-            gen_attrs = _attrs(gen.attr())
-            field = gen_attrs.get("name")
-            named = field is not None and field.strip() != "" and not branches
-            if named and field in seen:
-                continue  # TDC111's; the duplicate declares nothing.
-            # anomaly_flag= sits on the <gen>, not on the <sequence>, and names a real column
-            # — referencing it must not read as a typo for a sequence nobody declared.
-            gen_flag = (gen_attrs.get("anomaly_flag") or "").strip()
-            if gen_flag:
-                entries.append(gen_flag)
-            if named:
-                seen.add(field)
-                entries.append(f"{name}.{field}")
-            # Written at all, as the reference reads it: a malformed repeat= is TDC195's, and an
-            # `each=` over the sequence is not refused on top of it as walking "one value".
-            if (gen_attrs.get("repeat") or "").strip():
-                self.repeating_names.add(name)
-        if not branches:
-            entries.extend(constants)
-        self.declared_fields.extend(e for e in entries if e.startswith(f"{name}."))
-        return entries
+        return constants
+
+    def _note_repeating(self, element, name: str) -> None:
+        """A sequence whose gen repeats is the only kind ``each=`` can walk.
+
+        Written at all, as the reference reads it: a malformed repeat= is TDC195's, and an
+        `each=` over the sequence is not refused on top of it as walking "one value".
+        """
+        if any((_attrs(g.attr()).get("repeat") or "").strip() for g in _sequence_gens(element)):
+            self.repeating_names.add(name)
+
+    def _declare(self, entry: str, field: bool = False) -> None:
+        """One name the config declares, in declaration order — a field, a constant, a flag.
+
+        Every declaration is listed, a repeated one included, as the reference lists them.
+        """
+        self.declared_names[entry] = None
+        self.declared_order.append(entry)
+        if field:
+            self.declared_fields.append(entry)
 
     def _check_uniq_memory(self, open_el, name: str | None) -> None:
         """Size, not shape: what a uniq column will COST at this run length."""
@@ -3627,7 +3598,7 @@ class _Validator:
             self._check_conditional_sequence_data(open_el)
             self._check_branch_names(gen_nodes)
             # A named <data> beside the branches is a constant field, as in any body: it is
-            # declared, by its trimmed name, with every other field in _collect_field_names.
+            # declared, by its trimmed name, before the branches are walked (`_constant_fields`).
             # The uniq= refusal waits for the branches' own checks (see the declaration walk).
             return
 
@@ -4083,31 +4054,34 @@ class _Validator:
 
         ``named`` is whether this mix sits at env level and can therefore own a flag column. A
         nested one contributes a value to somebody else's column and has nowhere to put a flag.
+
+        In the reference's order: what the mix holds, its share mask, its flag and its list
+        attributes — all questions about the mix itself — and only then each branch, the
+        generators inside it included, where it stands.
         """
-        cases = 0
-        anomalous = False
-        first_anomalous = None
+        cases = []
         for child in _elements(open_el):
+            map_el = child.mapElement()
+            if map_el is not None:
+                # A <map> is a switch's, and inside a <mix> it is misplaced — not unknown.
+                self._error(
+                    "TDC013",
+                    "<map> is not allowed directly inside <mix>",
+                    f"{PLACEMENT_HINTS['map']} Allowed inside <mix>: case.",
+                    _line(map_el),
+                    _column(map_el),
+                )
+                continue
+            data = child.dataElement()
             inner = child.openCloseElement()
-            self_closing = child.selfClosingElement()
-            tag = (
-                inner.name.text
-                if inner is not None
-                else (self_closing.name.text if self_closing is not None else None)
-            )
-            if tag is None:
+            node = data if data is not None else inner or child.selfClosingElement()
+            if node is None:
                 continue
-            if tag == "case":
-                cases += 1
-                if inner is not None:
-                    if _attrs(inner.attr()).get("anomaly") == "true":
-                        anomalous = True
-                        if first_anomalous is None:
-                            first_anomalous = inner
-                    self._check_case_condition(inner, in_switch=False)
-                    self._check_case_body(inner)
+            tag = "data" if data is not None else node.name.text
+            # Only the paired form is a branch: `<case/>` holds nothing to pick.
+            if tag == "case" and inner is not None:
+                cases.append(inner)
                 continue
-            node = inner if inner is not None else self_closing
             self._error(
                 "TDC124",
                 f'unknown child of <mix>: "<{tag}>"',
@@ -4118,10 +4092,10 @@ class _Validator:
             )
 
         attrs = _attrs(open_el.attr())
-        if cases > 0:
+        if cases:
             line, column = _at(open_el, "percent")
             self._check_percent_mask(
-                attrs.get("percent"), cases, ("TDC121", "TDC122", "TDC123"), line, column
+                attrs.get("percent"), len(cases), ("TDC121", "TDC122", "TDC123"), line, column
             )
         else:
             self._error(
@@ -4132,7 +4106,29 @@ class _Validator:
                 _column(open_el),
             )
 
+        self._check_mix_flag(open_el, attrs, cases, named)
+        for listy in ("repeat", "separator"):
+            if attrs.get(listy) is not None:
+                line, column = _at(open_el, listy)
+                self._error(
+                    "TDC196",
+                    f'"{listy}" is not supported on <mix> — it picks one branch, it does not '
+                    "produce a list",
+                    "Put repeat= on the <gen> inside a <case>, or on a plain <sequence>.",
+                    line,
+                    column,
+                )
+
+        for case_el in cases:
+            self._check_case_condition(case_el, in_switch=False)
+            self._check_case_body(case_el)
+
+    def _check_mix_flag(self, open_el, attrs: dict[str, str], cases: list, named: bool) -> None:
+        """``<mix flag="NAME">`` and ``<case anomaly="true">``: either half alone does nothing."""
         flag = attrs.get("flag")
+        marked = [
+            c for c in cases if (_attrs(c.attr()).get("anomaly") or "").strip().lower() == "true"
+        ]
         if flag is not None and not named:
             line, column = _at(open_el, "flag")
             self._error(
@@ -4146,29 +4142,7 @@ class _Validator:
             # One complaint per mix: whether its branches are marked is beside the point once the
             # flag itself cannot exist.
             return
-        if flag is None and first_anomalous is not None:
-            # A branch marked as the outlier, and nothing recording which rows took it. The label
-            # is the only reason to mark it, so the complaint points at the branch.
-            line, column = _at(first_anomalous, "anomaly")
-            self._error(
-                "TDC203",
-                'anomaly="true" on <case> does nothing — the enclosing <mix> declares no flag="…"',
-                'Name the ground-truth column: <mix name="…" flag="IsAnomaly">.',
-                line,
-                column,
-            )
-        for listy in ("repeat", "separator"):
-            if attrs.get(listy) is not None:
-                line, column = _at(open_el, listy)
-                self._error(
-                    "TDC196",
-                    f'"{listy}" is not supported on <mix> — it picks one branch, it does not '
-                    "produce a list",
-                    "Put repeat= on the <gen> inside a <case>, or on a plain <sequence>.",
-                    line,
-                    column,
-                )
-        if flag is not None and flag.strip() and cases > 0 and not anomalous:
+        if flag is not None and not marked:
             # A label that is false on every row is not a label. It reads as ground truth and
             # teaches whatever consumes it that nothing is ever anomalous.
             line, column = _at(open_el, "flag")
@@ -4176,6 +4150,17 @@ class _Validator:
                 "TDC202",
                 'flag="…" but no <case> is marked anomaly="true" — the column would be all "false"',
                 'Mark the outlier branch: <case anomaly="true">…</case>.',
+                line,
+                column,
+            )
+        if flag is None and marked:
+            # A branch marked as the outlier, and nothing recording which rows took it. The label
+            # is the only reason to mark it, so the complaint points at the branch.
+            line, column = _at(marked[0], "anomaly")
+            self._error(
+                "TDC203",
+                'anomaly="true" on <case> does nothing — the enclosing <mix> declares no flag="…"',
+                'Name the ground-truth column: <mix name="…" flag="IsAnomaly">.',
                 line,
                 column,
             )
@@ -4305,18 +4290,25 @@ class _Validator:
                 _column(open_el),
             )
 
-    def _check_gens_in(self, element, shape: str | None = None, parent: str = "sequence") -> None:
+    def _check_gens_in(
+        self,
+        element,
+        shape: str | None = None,
+        parent: str = "sequence",
+        owner: str | None = None,
+    ) -> None:
         """Into a sequence body, so a ``<gen>`` inside a ``<distinct>`` is checked too.
 
-        ``shape`` is what the enclosing ``<sequence>`` is — see ``_sequence_shape`` — or ``case``
-        once the walk is inside a ``<case>`` or ``<default>``. It decides the gen's PLACE, which
-        is what the placement rules (TDC295, TDC268) read.
+        ``shape`` is what the enclosing ``<sequence>`` is — see ``_sequence_shape``. It decides
+        the gen's PLACE, which is what the placement rules (TDC295, TDC268) read. A ``<gen>`` in a
+        ``<case>`` is not reached from here: the case body judges it where it stands.
+
+        ``owner`` is the sequence's name, when it has one: a field is declared as ``Owner.field``
+        right after its gen is judged, so the next gen already sees it.
         """
         # `<gen …></gen>` is the same generator as `<gen …/>`: walked into as if it were a
         # container, it was never checked as a generator at all.
         gen = _gen_element(element)
-        if gen is not None and parent not in _GEN_HOLDERS:
-            return  # a <gen> straight inside a <mix> or <switch>: an unknown child, not judged
         if gen is not None:
             duplicate = self.duplicate_fields.get(id(gen))
             if duplicate is not None:
@@ -4330,17 +4322,20 @@ class _Validator:
                     column,
                 )
                 return
-            self._check_gen(gen, _gen_place(shape, _attrs(gen.attr())))
+            attrs = _attrs(gen.attr())
+            place = _gen_place(shape, attrs)
+            self._check_gen(gen, place)
+            field = attrs.get("name")
+            if place == "field" and owner is not None and field is not None and field.strip():
+                self._declare(f"{owner}.{field}", field=True)
             return
         open_el = element.openCloseElement()
-        # Only into the containers that hold generators where they stand — a tag that does not
+        # Only into a <distinct>, which holds generators where they stand — a tag that does not
         # belong there is reported as such, and the generators inside it are not judged on top,
         # as the reference walks them.
-        if open_el is not None and open_el.name.text in _GEN_CONTAINERS.get(parent, ()):
-            tag = open_el.name.text
-            inner_shape = "case" if tag in ("case", "default") else shape
+        if parent == "sequence" and open_el is not None and open_el.name.text == "distinct":
             for inner in _elements(open_el):
-                self._check_gens_in(inner, inner_shape, tag)
+                self._check_gens_in(inner, shape, "distinct", owner)
 
     # ── gen ─────────────────────────────────────────────────────────────────────────────────
 
@@ -4351,42 +4346,6 @@ class _Validator:
         attrs = _attrs(gen.attr())
         type_ = attrs.get("type")
 
-        # The `if=` condition itself is judged LAST (`_check_gen_conditions`), after the gen's own
-        # attributes, as the reference judges it.
-        condition = attrs.get("if")
-        if condition is not None:
-            where = _at_attrs(gen.attr(), "if", *_at(gen, "if"))
-            # A pool reference publishes a whole MEMBER, and a `<gen>` carrying `if` becomes a
-            # conditional branch the pool resolver does not recognise — so no `Ref.field` column
-            # was registered and `${{Ref.name}}` reached the output as its own literal text, on
-            # every row including the ones the condition selected.
-            if type_ == "pool":
-                self._error(
-                    "TDC268",
-                    'if= is not supported on <gen type="pool">: the reference publishes a whole '
-                    "MEMBER, and a conditional one would register no fields at all",
-                    'To leave some rows without a member, use parent="\u2026" \u2014 it masks the '
-                    "reference the same way it masks any other sequence, and the fields come out "
-                    "empty on the rows it excludes.",
-                    where[0],
-                    where[1],
-                )
-        elif type_ == "pool" and place != "sequence":
-            # Every other place a `<gen>` can stand has the same hole: the fallback after the if=
-            # branches and a part of a composed sequence printed the marker too, and inside a
-            # `<case>` or as a field the run stopped after a clean `check`.
-            line, column = _at(gen, "type")
-            self._error(
-                "TDC268",
-                '<gen type="pool"> publishes a whole MEMBER as Ref.field columns, so it cannot '
-                + _PLACE_WHERE[place],
-                'Draw the member in a <sequence> of its own \u2014 <sequence name="Doc"><gen '
-                'type="pool" value="Doctors"/></sequence> \u2014 and read its fields where they '
-                "are needed: ${{Doc.name}}.",
-                line,
-                column,
-            )
-
         # First, as in the reference: `repeat` and its companions apply to every type, and a
         # repeat= that cannot be read is said even where the value is refused for another reason.
         self._check_repeat(gen, attrs, type_)
@@ -4396,6 +4355,7 @@ class _Validator:
         # Where the reference checks them: before the type, so an anomaly with nothing to perturb
         # is reported before the flag that records it.
         self._check_imperfections(gen, attrs, type_)
+        self._check_pool_ref_place(gen, attrs, type_, place)
         if type_ is None or not type_.strip():
             # On the tag, as the reference points it: there is no type= to point at.
             line, column = _line(gen), _column(gen)
@@ -4423,6 +4383,8 @@ class _Validator:
         # asks of them — all before the per-type checks, in the reference's order.
         self._check_case_and_order(gen, attrs)
         self._check_anomaly_flag(gen, attrs, place)
+        if place == "case":
+            self._check_case_gen_if(gen)
         self._check_sequential_repeat(gen, attrs)
 
         # Before the per-type checks, and INSTEAD of them when it fires: a value holding ${{…}}
@@ -4459,6 +4421,48 @@ class _Validator:
 
         self._check_gen_conditions(gen, attrs)
 
+    def _check_pool_ref_place(
+        self, gen, attrs: dict[str, str], type_: str | None, place: str
+    ) -> None:
+        """``<gen type="pool">`` anywhere but as the whole value of a ``<sequence>``.
+
+        After the attributes every type takes and before the type itself, where the reference
+        asks it. The `if=` condition itself is judged LAST (`_check_gen_conditions`).
+        """
+        if type_ != "pool" or place == "sequence":
+            return
+        if attrs.get("if") is not None:
+            where = _at_attrs(gen.attr(), "if", *_at(gen, "if"))
+            # A pool reference publishes a whole MEMBER, and a `<gen>` carrying `if` becomes a
+            # conditional branch the pool resolver does not recognise — so no `Ref.field` column
+            # was registered and `${{Ref.name}}` reached the output as its own literal text, on
+            # every row including the ones the condition selected.
+            self._error(
+                "TDC268",
+                'if= is not supported on <gen type="pool">: the reference publishes a whole '
+                "MEMBER, and a conditional one would register no fields at all",
+                'To leave some rows without a member, use parent="\u2026" \u2014 it masks the '
+                "reference the same way it masks any other sequence, and the fields come out "
+                "empty on the rows it excludes.",
+                where[0],
+                where[1],
+            )
+            return
+        # Every other place a `<gen>` can stand has the same hole: the fallback after the if=
+        # branches and a part of a composed sequence printed the marker too, and inside a
+        # `<case>` or as a field the run stopped after a clean `check`.
+        line, column = _at(gen, "type")
+        self._error(
+            "TDC268",
+            '<gen type="pool"> publishes a whole MEMBER as Ref.field columns, so it cannot '
+            + _PLACE_WHERE[place],
+            'Draw the member in a <sequence> of its own \u2014 <sequence name="Doc"><gen '
+            'type="pool" value="Doctors"/></sequence> \u2014 and read its fields where they '
+            "are needed: ${{Doc.name}}.",
+            line,
+            column,
+        )
+
     def _check_gen_conditions(self, gen, attrs: dict[str, str]) -> None:
         """``if=`` and ``missing_when=``: judged after the gen's own attributes, as the reference
         judges them — syntax now, names in the deferred pass.
@@ -4492,8 +4496,15 @@ class _Validator:
         output as its own literal text. Anywhere else it needs a name, and an anomaly to record.
         """
         flag = attrs.get("anomaly_flag")
-        if flag is None or place == "case":
+        if flag is None:
             return
+        if place == "case":
+            self._check_case_gen_flag(gen)
+            return
+        # Declared even when refused below, and whether or not the sequence has a name of its
+        # own, so `${{NAME}}` does not raise TDC193 on top of the real error.
+        if flag.strip():
+            self._declare(flag.strip())
         line, column = _at(gen, "anomaly_flag")
         if place in ("part", "field"):
             self._error(
@@ -5278,14 +5289,16 @@ class _Validator:
             # trimmed — so `value="a,,b"` is three options and takes three shares.
             if attrs.get("percent") is not None:
                 line, column = _at(gen, "percent")
-                self._check_percent_mask(
+                # Zeros are only counted in a mask that parsed — a share that is not a number
+                # has already been reported, and there is no total to subtract it from.
+                if self._check_percent_mask(
                     attrs["percent"],
                     _split_count(value),
                     ("TDC051", "TDC052", "TDC053"),
                     line,
                     column,
-                )
-                self._warn_inferred_zeros(attrs["percent"], value, line, column)
+                ):
+                    self._warn_inferred_zeros(attrs["percent"], value, line, column)
         elif type_ == "file":
             # How the list is walked and how the file is READ are questions about the config,
             # asked before the source itself, in the reference's order.
@@ -6643,9 +6656,11 @@ class _Validator:
         article = "an" if attribute[0].lower() in "aeiou" else "a"
         self._check_if_expression(source, line, column, f"{attribute}= {kind}", article)
 
+        # Past the nesting ceiling too: that is reported as TDC100, and the names inside are
+        # still the columns it reads, as the reference walks them.
         try:
-            parsed = expr_parse(source)
-        except ValueError:
+            parsed = expr_parse(source, ceiling=False)
+        except (ValueError, RecursionError):
             return  # Already reported; there is no tree to walk.
         # `prev(RR, 700)` may name THIS column, and only there. Referring to your own
         # column in an ordinary formula is meaningless — the value being computed is the
@@ -6668,8 +6683,8 @@ class _Validator:
                 "A formula is computed from columns that already exist, so the columns it "
                 "reads have to come first."
                 if attribute == "expr"
-                else "A parameter reads a column that already exists, so the column it reads "
-                "has to come first."
+                else "A parameter reads columns that already exist, so the columns it reads "
+                "have to come first."
             )
             self._error(
                 "TDC240",
@@ -7301,9 +7316,7 @@ class _Validator:
         # Declared even though it is refused, so `${{NAME}}` does not raise TDC193 on top of the
         # real error and send the reader after the wrong thing.
         if flag.strip():
-            self.declared_names[flag.strip()] = None
-            if self.declared_order is not None and flag.strip() not in self.declared_order:
-                self.declared_order.append(flag.strip())
+            self._declare(flag.strip())
         line, column = _at(gen_el, "anomaly_flag")
         self._error(
             "TDC246",
@@ -7378,10 +7391,11 @@ class _Validator:
                     (len(self.diagnostics), _data_text(data), _line(data), _column(data))
                 )
                 continue
+            # A generator is judged where it stands, as a whole: a later sibling's complaint comes
+            # after this one's, as the reference walks the body.
             self_closing = child.selfClosingElement()
             if self_closing is not None and self_closing.name.text == "gen":
-                self._check_case_gen_flag(self_closing)
-                self._check_case_gen_if(self_closing)
+                self._check_gen(self_closing, "case")
                 continue
             open_el = child.openCloseElement()
             if open_el is not None and open_el.name.text == "mix":
@@ -7393,8 +7407,7 @@ class _Validator:
                 self._check_switch(open_el, self.declared_order, named=False)
                 continue
             if open_el is not None and open_el.name.text == "gen":
-                self._check_case_gen_flag(open_el)
-                self._check_case_gen_if(open_el)
+                self._check_gen(open_el, "case")
                 continue
             node = open_el if open_el is not None else self_closing
             if node is None:
@@ -7442,8 +7455,8 @@ class _Validator:
         codes: tuple[str, str, str],
         line: int,
         column: int,
-    ) -> None:
-        """A percent mask, checked against how many things it is dividing.
+    ) -> bool:
+        """A percent mask, checked against how many things it is dividing. True when it holds.
 
         Three different mistakes get three different codes, because they call for three different
         fixes: the wrong number of entries, an entry that is not a share, and shares that do not
@@ -7451,7 +7464,7 @@ class _Validator:
         ``<mix>`` and ``<switch>`` each have their own.
         """
         if mask is None:
-            return
+            return True
         try:
             percent_mask.expand(mask, value_count)
         except percent_mask.MaskError as e:
@@ -7476,8 +7489,11 @@ class _Validator:
                 "remaining percent equally.",
             )
             self._error(code, str(e), hint, line, column)
+            return False
         except ValueError as e:
             self._error(codes[2], str(e), "", line, column)
+            return False
+        return True
 
     def _check_map_rows(self, element, subject: list[str] | None = None) -> int:
         """A ``<map>`` body: one ``KEY:VALUE`` per row. Returns how many rows are entries.
@@ -8196,11 +8212,13 @@ class _Validator:
 
         It carries the names declared above it, because those are the only ones it can read — see
         ``declared_above`` for the two answers the engines gave before this existed. Snapshotted
-        rather than read at the end: ``declared_names`` keeps growing, and this sequence's own
-        name is not on it yet, which is exactly the line the rule draws.
+        rather than read at the end: the declarations keep growing, and this sequence's own
+        name is not among them yet, which is exactly the line the rule draws. Taken from the
+        declaration ORDER, as the reference lists them in a "Declared above" note — a flag two
+        gens mint under one name is listed twice there.
         """
         self._defer_expression(
-            expression, line, column, False, extra=extra, above=tuple(self.declared_names)
+            expression, line, column, False, extra=extra, above=tuple(self.declared_order)
         )
 
     def _defer_expression(
@@ -8249,9 +8267,11 @@ class _Validator:
         compound, ``Gender.Male`` asks whether Gender came out ``Male``. So the root must always
         exist, and the tail is checked only where the root is a compound.
         """
+        # Past the nesting ceiling too: the ceiling is TDC100's, and the names inside are still
+        # the names the condition reads, as the reference walks them.
         try:
-            parsed = expr_parse(expression)
-        except ValueError:
+            parsed = expr_parse(expression, ceiling=False)
+        except (ValueError, RecursionError):
             return  # Already reported as TDC100; there is no tree to walk.
         self._walk_expression_names(parsed, line, column, each, as_name=True)
 

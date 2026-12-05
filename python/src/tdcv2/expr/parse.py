@@ -222,8 +222,15 @@ def _paren_depth(source: str) -> int:
     return deepest
 
 
-def parse(source: str) -> Node:
-    if _paren_depth(source) > _MAX_EXPR_NESTING:
+def parse(source: str, *, ceiling: bool = True) -> Node:
+    """One expression, as a tree.
+
+    ``ceiling=False`` reads past the nesting ceiling. Only the validator asks for that, to name the
+    columns an expression reads once the ceiling itself has been reported (TDC100), as the
+    reference's name pass does; a parse that recurses too deep for the interpreter raises
+    ``RecursionError``.
+    """
+    if ceiling and _paren_depth(source) > _MAX_EXPR_NESTING:
         raise ValueError(f"nests deeper than {_MAX_EXPR_NESTING} levels")
     if not source.strip():
         # Nothing at all is not one expression either. The reference's parser reads an empty
