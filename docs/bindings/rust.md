@@ -19,7 +19,7 @@ One crate, library and command line together.
 ## Getting it
 
 > [!TIP]
-> **On crates.io — version 0.5.1**
+> **On crates.io — version 0.5.2**
 >
 >
 > ```bash

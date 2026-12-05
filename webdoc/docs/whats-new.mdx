@@ -12,6 +12,41 @@ now works differently — newest first, each with a link to where the docs expla
 Changes inside the engine that alter nothing you write or read are left out; every change is
 in the [changelog](https://github.com/NickLiapin/tdcv2/blob/main/CHANGELOG.md).
 
+## 5 December 2026 — version 0.5.2
+
+New: a pool shared by a group of rows. `check` now catches several mistakes it used to let
+through in silence, and all five packages report errors in the same words. Configs work
+unchanged, except one case in the third bullet.
+
+- **A pool for a group of rows: `per="Day"` and `renew=`.** Before, a pool belonged to the
+  whole run or to one row, so the doctors on duty on a given day had no form. Now `per="Day"`
+  gives every row of one day the same table, and `renew="Event == 'restock'"` starts a new one
+  when something happens. → [A pool for a group of rows](./pools/per-group.mdx)
+- **Every package streams to stdout.** Before, the Rust, Java, C# and Python packages built the
+  whole output in memory when there was no `-o`, so `tdcv2 big.tdc | gzip` could run out of
+  memory. Now they write row by row, like into a file. → [Practical rules](./guides/large-outputs.mdx#practical-rules)
+- **`parent=` works on a sequence with `if=` branches.** Before, it was ignored, and a branch
+  without a condition filled rows outside the parent too. Now those rows stay empty. **What to
+  do:** nothing, unless a branch could fire outside the parent's rows; then those rows are now
+  empty. → [A sequence with `if=` branches under a parent](./guides/hierarchical-dependencies.mdx#a-sequence-with-if-branches-under-a-parent)
+- **A `<data name="…">` beside `if=` branches is a constant field.** Before, it was dropped.
+  Now `${{T.source}}` reads it on every row. A `<data>` without a name there is refused
+  (`TDC327`), and so is a `name=` on a branch (`TDC015`). → [A conditional sequence](./core-concepts/sequences.mdx#a-conditional-sequence)
+- **`check` warns about `${{…}}` in a sequence's `<data>` (`TDC326`).** There it is printed as
+  written, braces included. → [A composed sequence](./core-concepts/sequences.mdx#a-composed-sequence)
+- **Named fields beside text: the text is the value.** Before, `check` refused such a sequence
+  as a parent while the engine gave it a value. Now it may be a parent. An empty `<data/>` adds
+  nothing. → [A composed sequence](./core-concepts/sequences.mdx#a-composed-sequence)
+- **A run says when a `<uniq>` group is too tight for engine 3.** Before, it moved to the
+  in-memory engine without a word. Now it prints one `note:` line. → [Which engine runs your config](./guides/large-outputs.mdx#which-engine-runs-your-config)
+- **A formula or a date offset under a `<switch>` or `<mix>` parent streams.** Before, it sent
+  the config to engine 3. → [Parent dependencies in the stream](./guides/large-outputs.mdx#parent-dependencies-in-the-stream)
+- **All five packages report the same errors, in the same words and order.** Before, a
+  suggestion could be missing in one package or a list sorted another way. →
+  [Errors](./reference/errors.mdx)
+- **`if="Lines._length > 0"` on a line is accepted.** Before, it was refused with `TDC215`. →
+  [Reading the pool from the row](./pools/per-row.mdx#reading-the-pool-from-the-row)
+
 ## 3 December 2026 — version 0.5.1
 
 New: a pool built again for every row, and date offsets that stream. One change needs a look

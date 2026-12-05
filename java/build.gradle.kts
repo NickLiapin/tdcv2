@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "io.github.nickliapin"
-version = "0.5.1"
+version = "0.5.2"
 
 repositories {
     mavenCentral()

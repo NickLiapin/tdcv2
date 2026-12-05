@@ -15,6 +15,8 @@ page — is tracked in that implementation's own changelog:
 
 ## [Unreleased]
 
+## [0.5.2] — 2026-12-05
+
 ### Changed
 
 - **A date offset or a formula under `parent=` on a `<switch>` or a `<mix>` runs on the
@@ -80,6 +82,16 @@ page — is tracked in that implementation's own changelog:
 
 ### Fixed
 
+- **Writing to stdout takes flat memory in every package.** Without `-o`, the Rust, Java, C# and
+  Python packages built the whole output before printing it, so `tdcv2 big.tdc | gzip` needed
+  memory in proportion to the run: Rust 612 MB at two million short rows, Java out of memory at
+  six million under `-Xmx256m`. Each now writes the rows as they are made, as it already did into
+  a file: Rust about 4 MB, Java ten million rows in `-Xmx32m`, Python flat. Rust's engine 3 now
+  streams too; it held the whole run even with `-o`. A run that fails part way has printed every
+  complete row before the failing one, in all five, and never part of the failing row.
+- **C#: `tdcv2 big.tdc | head` stops when `head` has its lines.** It printed them and then
+  generated the rest of the run for nobody, because .NET drops writes to a closed pipe. Now the
+  run ends there, with exit 0 and nothing on stderr.
 - **`parent=` on a sequence with `if=` branches is honoured.** It was ignored: every row took a
   branch, so `<sequence name="Title" parent="Gender.Male">` with a fallback `<gen>` filled the
   female rows too, while `check` called the config valid. Now a row outside the parent's rows

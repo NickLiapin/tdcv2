@@ -13,6 +13,40 @@ donde la documentación lo explica ahora. Los cambios dentro del motor que no al
 que usted escribe o lee quedan fuera; todos los cambios están en el
 [registro de cambios](https://github.com/NickLiapin/tdcv2/blob/main/CHANGELOG.md).
 
+## 5 de diciembre de 2026 — versión 0.5.2
+
+Nuevo: un pool compartido por un grupo de filas. `check` detecta ahora varios errores que antes
+dejaba pasar en silencio, y los cinco paquetes informan de los errores con las mismas palabras.
+Las configuraciones funcionan igual, salvo un caso del tercer punto.
+
+- **Un pool para un grupo de filas: `per="Day"` y `renew=`.** Antes un pool era de toda la
+  ejecución o de una fila, así que los médicos de guardia de un día no tenían forma. Ahora
+  `per="Day"` da a todas las filas de un día la misma tabla, y `renew="Event == 'restock'"`
+  empieza una nueva cuando pasa algo. → [Un pool para un grupo de filas](./pools/per-group.mdx)
+- **Todos los paquetes escriben en stdout en flujo.** Antes los paquetes de Rust, Java, C# y
+  Python construían toda la salida en memoria sin `-o`, y `tdcv2 big.tdc | gzip` podía quedarse
+  sin memoria. Ahora escriben fila a fila, como en un archivo. → [Reglas prácticas](./guides/large-outputs.mdx#reglas-prácticas)
+- **`parent=` funciona en una secuencia con ramas `if=`.** Antes se ignoraba, y una rama sin
+  condición llenaba también las filas fuera del padre. Ahora esas filas quedan vacías. **Qué
+  hacer:** nada, salvo que una rama pudiera cumplirse fuera de las filas del padre; entonces
+  esas filas quedan ahora vacías. → [Una secuencia con ramas `if=` bajo un padre](./guides/hierarchical-dependencies.mdx#una-secuencia-con-ramas-if-bajo-un-padre)
+- **Un `<data name="…">` junto a ramas `if=` es un campo constante.** Antes se perdía. Ahora
+  `${{T.source}}` lo lee en cada fila. Un `<data>` sin nombre ahí se rechaza (`TDC327`), igual
+  que un `name=` en una rama (`TDC015`). → [Una secuencia condicional](./core-concepts/sequences.mdx#una-secuencia-condicional)
+- **`check` avisa de `${{…}}` en el `<data>` de una secuencia (`TDC326`).** Ahí se imprime tal
+  cual, con las llaves. → [Una secuencia compuesta por valor](./core-concepts/sequences.mdx#una-secuencia-compuesta-por-valor)
+- **Campos con nombre junto a texto: el texto es el valor.** Antes `check` rechazaba esa
+  secuencia como padre aunque el motor le daba un valor. Ahora puede serlo. Un `<data/>` vacío no
+  añade nada. → [Una secuencia compuesta por valor](./core-concepts/sequences.mdx#una-secuencia-compuesta-por-valor)
+- **Una ejecución avisa cuando un grupo `<uniq>` es demasiado estrecho para el motor 3.** Antes
+  pasaba al motor en memoria sin decir nada. Ahora imprime una línea `note:`. → [Qué motor corre su configuración](./guides/large-outputs.mdx#qué-motor-corre-su-configuración)
+- **Una fórmula o un desplazamiento de fecha bajo un padre `<switch>` o `<mix>` va en flujo.**
+  Antes mandaba la configuración al motor 3. → [Dependencias parent en el stream](./guides/large-outputs.mdx#dependencias-parent-en-el-stream)
+- **Los cinco paquetes informan de los errores igual: mismas palabras y mismo orden.** Antes a un
+  paquete le podía faltar una sugerencia o tener una lista ordenada de otra forma. → [Códigos de error](./reference/errors.mdx)
+- **`if="Lines._length > 0"` en una línea se acepta.** Antes era `TDC215`. →
+  [Cómo lee la fila su pool](./pools/per-row.mdx#cómo-lee-la-fila-su-pool)
+
 ## 3 de diciembre de 2026 — versión 0.5.1
 
 Novedades: un pool que se construye de nuevo para cada fila, y fechas medidas desde otras que

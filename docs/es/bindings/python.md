@@ -17,7 +17,7 @@ garantía entre lenguajes es una promesa central de TDC.
 ## Cómo obtenerlo
 
 > [!TIP]
-> **En PyPI — versión 0.5.1**
+> **En PyPI — versión 0.5.2**
 >
 >
 > ```bash

@@ -20,6 +20,13 @@ the next build, and nothing else is edited.
 
 ## [Unreleased]
 
+## [0.5.2] — not published
+
+### Changed
+
+- The engine changes shared by all five implementations — see the
+  [engine changelog](../CHANGELOG.md#052--2026-12-05).
+
 ### Added
 
 - `TDC.writeTo(Writer)` writes the run to a writer you own, record by record on the

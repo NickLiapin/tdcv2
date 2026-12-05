@@ -11,6 +11,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.2] — 2026-12-05
+
+### Changed
+
+- The engine changes shared by all five implementations — see the
+  [engine changelog](../CHANGELOG.md#052--2026-12-05).
+
 ### Added
 
 - `Options::on_note` takes a `tdc::NoteHook`, which is told what the person running a config
