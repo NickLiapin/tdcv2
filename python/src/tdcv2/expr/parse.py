@@ -225,10 +225,30 @@ def _paren_depth(source: str) -> int:
 def parse(source: str) -> Node:
     if _paren_depth(source) > _MAX_EXPR_NESTING:
         raise ValueError(f"nests deeper than {_MAX_EXPR_NESTING} levels")
+    if not source.strip():
+        # Nothing at all is not one expression either. The reference's parser reads an empty
+        # condition as a list of none, and says of it what it says of `A B`.
+        raise ValueError(NOT_ONE_EXPRESSION)
     parser = _Parser(source)
     result = parser.ternary(0)
     parser.skip_space()
     if not parser.done():
+        # More text after a complete expression. The reference's parser reads on, expression
+        # after expression, skipping `;` and `,` between them, and fails on whatever it cannot
+        # read — a stray character is named as one. Only when the rest reads too is it "not one
+        # expression".
+        while not parser.done():
+            if parser.src[parser.pos] in ";,":
+                parser.pos += 1
+            else:
+                at = parser.pos
+                try:
+                    parser.ternary(0)
+                except _UnreadableError as e:
+                    if e.at != at:
+                        raise
+                    raise ValueError(f'Unexpected "{parser.src[at]}" at character {at}') from None
+            parser.skip_space()
         raise ValueError(NOT_ONE_EXPRESSION)
     return result
 
@@ -291,13 +311,32 @@ class _Parser:
         if self.done() or self.src[self.pos] != "?":
             return test
         self.pos += 1
-        consequent = self.ternary(0)
+        consequent = self._operand("Expected expression")
         self.skip_space()
         if self.done() or self.src[self.pos] != ":":
             # Named by what is missing and where, like every other parse failure.
             raise ValueError(f"Expected : at character {self.pos}")
         self.pos += 1
-        return Conditional(test, consequent, self.ternary(0))
+        return Conditional(test, consequent, self._operand("Expected expression"))
+
+    def _operand(self, missing: str, read=None, ran_out: str | None = None) -> Node:
+        """A part the construct around it cannot do without — named by that construct.
+
+        When nothing readable starts where the part should, the reference's parser says what is
+        missing in the construct's own words — a branch of ``? :``, an argument, a unary operand —
+        and where. ``ran_out`` is the words for the text ending there instead, where they differ:
+        an argument list that stops is missing its closing bracket. Anything wrong deeper inside
+        the part is the part's own failure.
+        """
+        self.skip_space()
+        at = self.pos
+        try:
+            return (read or (lambda: self.ternary(0)))()
+        except (_RanOutError, _UnreadableError) as e:
+            if e.at != at:
+                raise
+            words = ran_out if ran_out is not None and isinstance(e, _RanOutError) else missing
+            raise ValueError(f"{words} at character {at}") from None
 
     def expression(self, min_precedence: int) -> Node:
         left = self._unary()
@@ -333,16 +372,16 @@ class _Parser:
             c = self.src[self.pos]
             if c == "!" and not self.src.startswith("!=", self.pos):
                 self.pos += 1
-                return Unary("!", self._unary())
+                return Unary("!", self._operand("missing unaryOp argument", self._unary))
             if c in ("-", "+") and not self._number_starts():
                 self.pos += 1
-                return Unary(c, self._unary())
+                return Unary(c, self._operand("missing unaryOp argument", self._unary))
             if c == "~":
                 # Parsed, then refused by the evaluator. The reference's expression library
                 # accepts it too, and both have to refuse the same configs for the same stated
                 # reason — "unsupported operator" says more than "syntax error" does.
                 self.pos += 1
-                return Unary("~", self._unary())
+                return Unary("~", self._operand("missing unaryOp argument", self._unary))
         return self._primary()
 
     def _number_starts(self) -> bool:
@@ -379,7 +418,7 @@ class _Parser:
                 self.pos += 1
                 return Array(())
             while True:
-                items.append(self.ternary(0))
+                items.append(self._operand("Expected comma", ran_out="Expected ]"))
                 self.skip_space()
                 if self.done():
                     raise ValueError(f'if expression: unbalanced brackets in "{self.src}"')
@@ -411,7 +450,7 @@ class _Parser:
                     self.pos += 1
                 else:
                     while True:
-                        args.append(self.ternary(0))
+                        args.append(self._operand("Expected comma", ran_out="Expected )"))
                         self.skip_space()
                         if self.done():
                             raise ValueError(
@@ -437,9 +476,9 @@ class _Parser:
                 value = Computed(value)
             return value
 
-        raise _UnreadableError(
-            f'if expression: cannot read "{self.rest()}" in "{self.src}"', self.pos
-        )
+        # Named by the one character nothing can start with, and where it stands — the
+        # reference's parser words it this way, and the validator quotes the sentence.
+        raise _UnreadableError(f'Unexpected "{c}" at character {self.pos}', self.pos)
 
     def _string(self, quote: str) -> Node:
         self.pos += 1

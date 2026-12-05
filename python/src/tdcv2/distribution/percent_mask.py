@@ -37,7 +37,7 @@ class MaskError(ValueError):
 def expand(mask: str, value_count: int) -> list[float]:
     """The mask as one share per value, blanks resolved."""
     if value_count <= 0:
-        raise ValueError("percent mask requires at least one value")
+        raise MaskError("percent mask requires at least one value", Kind.LENGTH)
 
     parts = _normalize(mask, value_count)
     fixed = [0.0] * len(parts)

@@ -121,7 +121,8 @@
     "packs:ranges": "node scripts/check-pack-ranges.mjs",
     "quick:types": "npm run build && node scripts/generate-quick-types.mjs",
     "quick:check": "node scripts/generate-quick-types.mjs --check",
-    "examples:check": "node ../scripts/generate-examples.mjs --check"
+    "examples:check": "node ../scripts/generate-examples.mjs --check",
+    "diagnostics:mutations": "node scripts/diagnostics-mutations.mjs"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

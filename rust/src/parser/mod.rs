@@ -50,25 +50,60 @@ pub fn parse(source: &str) -> ParseResult {
     let rewritten = paired_data::preprocess(source);
     let lexed = lexer::tokenize(&rewritten.source);
 
-    // Ahead of the lexer's own, because they were found ahead of it: a config
-    // whose paired tags do not line up is misread from that point on, and the
-    // first thing said about it should say why.
-    let mut problems: Vec<SyntaxProblem> = rewritten.problems;
-    problems.extend(lexed.errors.into_iter().map(|e| SyntaxProblem {
-        line: e.pos.line,
-        column: e.pos.column,
-        message: e.message,
-    }));
+    // The lexer's complaints wait for the parser to reach the token that found them, as they
+    // do where the parser pulls its lexer: the two kinds come out in one order, the order the
+    // reading met them in.
+    let pending: std::collections::VecDeque<(usize, SyntaxProblem)> = lexed
+        .errors
+        .into_iter()
+        .zip(lexed.error_tokens)
+        .map(|(e, token)| {
+            (
+                token,
+                SyntaxProblem {
+                    line: e.pos.line,
+                    column: e.pos.column,
+                    message: e.message,
+                },
+            )
+        })
+        .collect();
 
+    let mut said: Vec<SyntaxProblem> = Vec::new();
     let mut p = Parser {
         tokens: lexed.tokens,
         at: 0,
         depth: 0,
         gave_up: false,
-        problems: &mut problems,
+        depth_abort: false,
+        recovering: false,
+        fetched: std::cell::Cell::new(0),
+        pending,
+        mismatch: None,
+        problems: &mut said,
     };
     let mut tree = p.document();
+    let mismatch = p.mismatch.take();
+    // Past the nesting ceiling the reading stops, and so does the lexer behind it.
+    if !p.depth_exceeded() && mismatch.is_none() {
+        p.flush(usize::MAX);
+    }
     tree.comments = lexed.comments;
+
+    // Ahead of the lexer's own, because they were found ahead of it: a config
+    // whose paired tags do not line up is misread from that point on, and the
+    // first thing said about it should say why.
+    let mut problems: Vec<SyntaxProblem> = rewritten.problems;
+    match mismatch {
+        // Everything said past a misplaced closing tag reads a tree that has already gone
+        // wrong; what was said before it is about a part the mismatch had not reached.
+        Some(mismatch) => {
+            let at = (mismatch.line, mismatch.column);
+            problems.extend(said.into_iter().filter(|p| (p.line, p.column) < at));
+            problems.push(mismatch);
+        }
+        None => problems.extend(said),
+    }
     ParseResult { tree, problems }
 }
 
@@ -86,16 +121,91 @@ struct Parser<'a> {
     /// ceiling, or input that simply ran out. One refusal is the whole story;
     /// everything after it would be noise.
     gave_up: bool,
+    /// Set when the nesting ceiling stopped the reading.
+    depth_abort: bool,
+    /// After a token the reading could not place, until one it can: what is said in between
+    /// is the same mistake seen again.
+    recovering: bool,
+    /// The furthest token the reading has looked at — how far the lexer has been pulled.
+    fetched: std::cell::Cell<usize>,
+    /// The lexer's complaints not yet said, each with the token whose lexing found it.
+    pending: std::collections::VecDeque<(usize, SyntaxProblem)>,
+    /// The first closing tag that names another element than the one it closes.
+    mismatch: Option<SyntaxProblem>,
     problems: &'a mut Vec<SyntaxProblem>,
 }
 
 impl Parser<'_> {
+    /// The token `ahead` places past the current one has been looked at.
+    fn see(&self, ahead: usize) {
+        let index = (self.at + ahead).min(self.tokens.len() - 1);
+        self.fetched.set(self.fetched.get().max(index));
+    }
+
     fn peek(&self) -> &Tok {
+        self.see(0);
         &self.tokens[self.at.min(self.tokens.len() - 1)].tok
     }
 
+    /// The token after the current one.
+    fn peek_second(&self) -> &Tok {
+        self.see(1);
+        &self.tokens[(self.at + 1).min(self.tokens.len() - 1)].tok
+    }
+
     fn pos(&self) -> Pos {
+        self.see(0);
         self.tokens[self.at.min(self.tokens.len() - 1)].pos
+    }
+
+    /// Say the lexer's complaints found while lexing up to token `upto`.
+    fn flush(&mut self, upto: usize) {
+        while self
+            .pending
+            .front()
+            .is_some_and(|(token, _)| *token <= upto)
+        {
+            if let Some((_, problem)) = self.pending.pop_front() {
+                self.problems.push(problem);
+            }
+        }
+    }
+
+    fn depth_exceeded(&self) -> bool {
+        self.depth_abort
+    }
+
+    /// How far choosing between `<x …>` and `<x …/>` reads: through the start tag to its `>`
+    /// or `/>`, or to the first token that cannot belong to one.
+    fn predict_tag(&self) {
+        let mut i = self.at + 1;
+        let tok = |i: usize| &self.tokens[i.min(self.tokens.len() - 1)].tok;
+        if matches!(self.tokens[self.at.min(self.tokens.len() - 1)].tok, Tok::Lt) {
+            if !matches!(tok(i), Tok::Name(_)) {
+                self.see(i - self.at);
+                return;
+            }
+            i += 1;
+        }
+        loop {
+            match tok(i) {
+                Tok::Name(_) => {
+                    if !matches!(tok(i + 1), Tok::Eq) {
+                        self.see(i + 1 - self.at);
+                        return;
+                    }
+                    if !matches!(tok(i + 2), Tok::Str(_)) {
+                        self.see(i + 2 - self.at);
+                        return;
+                    }
+                    i += 3;
+                }
+                _ => {
+                    self.see(i - self.at);
+                    return;
+                }
+            }
+        }
     }
 
     /// Where the token just consumed began.
@@ -108,18 +218,22 @@ impl Parser<'_> {
     }
 
     fn bump(&mut self) -> Tok {
+        self.see(0);
         let tok = self.tokens[self.at.min(self.tokens.len() - 1)].tok.clone();
         if self.at < self.tokens.len() - 1 {
             self.at += 1;
         }
+        // Consuming a token is what makes the next one the current one.
+        self.see(0);
         tok
     }
 
     fn error(&mut self, message: impl Into<String>) {
-        if self.gave_up {
+        if self.gave_up || self.recovering {
             return;
         }
         let pos = self.pos();
+        self.flush(self.fetched.get());
         self.problems.push(SyntaxProblem {
             line: pos.line,
             column: pos.column,
@@ -128,24 +242,60 @@ impl Parser<'_> {
     }
 
     /// `document : element* EOF ;`
+    ///
+    /// What does not start an element is recovered from as the reference's parser recovers:
+    /// before the first element, one stray token in front of something that can follow is
+    /// stepped over, and anything more abandons the document; after an element, a run of
+    /// stray tokens is one complaint, skipped up to the next element.
     fn document(&mut self) -> Document {
         let mut elements = Vec::new();
-        while !matches!(self.peek(), Tok::Eof) {
-            match self.element() {
-                Some(el) => elements.push(el),
-                None => {
-                    // Nothing here starts an element. Report once and step over
-                    // it, so one stray character does not hide the rest of the
-                    // file's problems behind a single message.
-                    let stray = self.describe(self.peek());
+        let mut first = true;
+        loop {
+            let starts =
+                |tok: &Tok| matches!(tok, Tok::Lt | Tok::DataTagOpen | Tok::MapTagOpen | Tok::Eof);
+            if !starts(self.peek()) {
+                let stray = self.describe(self.peek());
+                if self.recovering {
+                    // Still recovering from a mistake inside the element before: nothing more
+                    // is said, and nothing more is read.
+                    self.skip_to_end();
+                    break;
+                }
+                if first {
+                    if starts(self.peek_second()) {
+                        self.error(format!("extraneous input {stray} expecting an element"));
+                        self.bump();
+                    } else {
+                        self.error(format!("mismatched input {stray} expecting an element"));
+                        self.skip_to_end();
+                        break;
+                    }
+                } else {
                     self.error(format!("extraneous input {stray} expecting an element"));
-                    self.bump();
+                    while !starts(self.peek()) {
+                        self.bump();
+                    }
                 }
             }
+            if matches!(self.peek(), Tok::Eof) {
+                break;
+            }
+            match self.element() {
+                Some(el) => elements.push(el),
+                None => break,
+            }
+            first = false;
         }
         Document {
             elements,
             comments: Vec::new(),
+        }
+    }
+
+    /// Step over everything that is left.
+    fn skip_to_end(&mut self) {
+        while !matches!(self.peek(), Tok::Eof) {
+            self.bump();
         }
     }
 
@@ -186,14 +336,19 @@ impl Parser<'_> {
             // Refuse the 65th level while the stack is still shallow, then jump
             // to EOF so the one refusal is the whole story — not the first of
             // fifty thousand complaints about the tokens behind it.
+            self.predict_tag();
             self.error(format!(
                 "elements nested deeper than {MAX_ELEMENT_DEPTH} levels — refusing a runaway document"
             ));
             self.gave_up = true;
+            self.depth_abort = true;
             self.at = self.tokens.len().saturating_sub(1);
             return None;
         }
         self.depth += 1;
+        // A token placed: whatever was being recovered from is behind the reading.
+        self.recovering = false;
+        self.predict_tag();
         let element = match self.peek() {
             Tok::DataTagOpen => Some(self.raw_element(Kind::Data, "data")),
             Tok::MapTagOpen => Some(self.raw_element(Kind::Map, "map")),
@@ -297,12 +452,19 @@ impl Parser<'_> {
                     // shifts every closing tag below it, and all of those describe
                     // the same typo.
                     let text = text.clone();
+                    self.recovering = false;
                     let closes = Self::closing_name(&text);
-                    if closes != name {
+                    if closes != name && !self.gave_up {
                         let opened = pos.line;
-                        self.error(format!(
-                            "</{closes}> closes <{name}>, which was opened on line {opened}"
-                        ));
+                        let at = self.pos();
+                        self.flush(self.fetched.get());
+                        self.mismatch = Some(SyntaxProblem {
+                            line: at.line,
+                            column: at.column,
+                            message: format!(
+                                "</{closes}> closes <{name}>, which was opened on line {opened}"
+                            ),
+                        });
                         self.gave_up = true;
                     }
                     self.bump();
@@ -310,10 +472,32 @@ impl Parser<'_> {
                 }
                 _ => match self.element() {
                     Some(child) => children.push(child),
+                    None if self.gave_up => break,
                     None => {
+                        // Nothing here starts an element, so the content ends and its closing
+                        // tag is due. One stray token in front of that tag is stepped over; any
+                        // more and the element ends here, unclosed, and the reading skips to
+                        // what can start an element or close one — the closing tag it meets
+                        // then belongs to the element around this one.
                         let stray = self.describe(self.peek());
-                        self.error(format!("extraneous input {stray} inside <{name}>"));
-                        self.bump();
+                        if matches!(self.peek_second(), Tok::EndTag(_)) {
+                            self.error(format!("extraneous input {stray} inside <{name}>"));
+                            self.bump();
+                            continue;
+                        }
+                        self.error(format!("mismatched input {stray} inside <{name}>"));
+                        self.recovering = true;
+                        while !matches!(
+                            self.peek(),
+                            Tok::Lt
+                                | Tok::DataTagOpen
+                                | Tok::MapTagOpen
+                                | Tok::EndTag(_)
+                                | Tok::Eof
+                        ) {
+                            self.bump();
+                        }
+                        break;
                     }
                 },
             }

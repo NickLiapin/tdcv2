@@ -315,6 +315,19 @@ public final class NumberGen {
    * <p>Interval arithmetic rather than enumeration: {@code value="1..1000000000" exclude="7"}
    * has to stay instant, and listing a billion values to remove one of them would not be.
    */
+  /**
+   * Parses an {@code include=} or {@code exclude=} list and throws what the run would throw, so a
+   * validator can say it before the run does.
+   */
+  public static void checkIntervalList(String source, String label) {
+    parseIntervalList(source, label);
+  }
+
+  /** Throws what the run would throw when include/exclude leave {@code value=} with nothing. */
+  public static void checkAllowed(String value, String include, String exclude) {
+    computeAllowed(parseRanges(value), include, exclude);
+  }
+
   static List<Interval> computeAllowed(List<Range> base, String include, String exclude) {
     List<Interval> combined = new ArrayList<>();
     for (Range r : base) {

@@ -47,7 +47,9 @@ public static class PercentMask
     {
         if (valueCount <= 0)
         {
-            throw new ArgumentException("percent mask requires at least one value");
+            // A mask with nothing to share out has the wrong number of entries, whatever it holds:
+            // the reference's kind, so a caller files it under the same code.
+            throw new MaskException("percent mask requires at least one value", MaskKind.Length);
         }
 
         IReadOnlyList<string> parts = Normalize(mask, valueCount);

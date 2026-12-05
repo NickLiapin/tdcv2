@@ -164,16 +164,69 @@ public abstract record Expr
                 $"nests deeper than {MaxExprNesting} levels");
         }
 
-        var parser = new Parser(source);
-        Expr result = parser.Ternary(0);
-        parser.SkipSpace();
-        if (!parser.Done)
+        // Exactly one, with no separator left hanging after it, is a condition; none (`if=""`)
+        // or two (`A B`, `A , B`) is not.
+        List<Expr> found = ReadAll(source);
+        string trimmed = source.TrimEnd();
+        if (found.Count != 1 || trimmed.EndsWith(';') || trimmed.EndsWith(','))
         {
-            throw new ArgumentException(
-                NotOneExpression);
+            throw new ArgumentException(NotOneExpression);
         }
 
-        return result;
+        return found[0];
+    }
+
+    /// <summary>
+    /// The tree the reference's parser hands its NAME checks, or null when it hands back none.
+    /// </summary>
+    /// <remarks>
+    /// jsep returns the one expression of <c>A ;</c> and parses any depth of parentheses, so the
+    /// reference still names an undeclared <c>A</c> beside the TDC100 that refuses the shape.
+    /// <see cref="Parse"/> refuses both outright, which is right for running a condition and wrong
+    /// for asking what it reads. Two expressions side by side read nothing, as in the reference.
+    /// Throws, like <see cref="Parse"/>, on text that is not an expression at all.
+    /// </remarks>
+    public static Expr? ParseForNames(string source)
+    {
+        // A ceiling still, so a generated condition cannot exhaust the stack; far above any
+        // nesting a person writes, and far above MaxExprNesting.
+        if (ParenDepth(source) > 1000)
+        {
+            return null;
+        }
+
+        List<Expr> found = ReadAll(source);
+        return found.Count == 1 ? found[0] : null;
+    }
+
+    /// <summary>
+    /// Every top-level expression, read the way jsep's top level reads them: one after another,
+    /// a <c>;</c> or <c>,</c> between them skipped.
+    /// </summary>
+    /// <remarks>
+    /// Reading on past the first is what lets <c>A #</c> be refused for the character it cannot
+    /// read, as the reference refuses it, rather than for the shape.
+    /// </remarks>
+    private static List<Expr> ReadAll(string source)
+    {
+        var parser = new Parser(source);
+        var found = new List<Expr>();
+        while (true)
+        {
+            parser.SkipSpace();
+            if (parser.Done)
+            {
+                return found;
+            }
+
+            if (parser.AtSeparator)
+            {
+                parser.Skip();
+                continue;
+            }
+
+            found.Add(parser.Ternary(0));
+        }
     }
 
     /// <summary>Precedence climbing over a hand-written tokenizer.</summary>
@@ -198,6 +251,11 @@ public abstract record Expr
         internal bool Done => _pos >= _src.Length;
 
         internal string Rest => _src[_pos..];
+
+        /// <summary>A <c>;</c> or <c>,</c> between two top-level expressions.</summary>
+        internal bool AtSeparator => !Done && _src[_pos] is ';' or ',';
+
+        internal void Skip() => _pos++;
 
         internal void SkipSpace()
         {
@@ -509,8 +567,9 @@ public abstract record Expr
                 return value;
             }
 
-            throw new NoTokenException(
-                $"if expression: cannot read \"{_src[_pos..]}\" in \"{_src}\"", _pos);
+            // jsep's words for a character that begins no value, so a port answers a garbled
+            // condition with the sentence the reference gives.
+            throw new NoTokenException($"Unexpected \"{c}\" at character {_pos}", _pos);
         }
 
         private Expr StringLiteral(char quote)

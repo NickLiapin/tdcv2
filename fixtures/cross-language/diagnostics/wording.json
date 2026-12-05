@@ -183,6 +183,171 @@
       "description": "A built-in row column such as _count is a declared name and may be a parent.",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"C\" parent=\"_count\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
       "expected": []
+    },
+    {
+      "name": "a-self-closing-sequence-has-no-gen",
+      "demonstrates": "TDC036",
+      "description": "<sequence name=\"A\"/> holds no <gen>: refused like an empty one.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"/></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC036 1:40"]
+    },
+    {
+      "name": "a-self-closing-pool-member-has-no-gen",
+      "demonstrates": "TDC036",
+      "description": "The same inside a <pool>.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" count=\"2\"><sequence name=\"m\"/></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC036 1:65"]
+    },
+    {
+      "name": "a-self-closing-sequence-in-a-group-has-no-gen",
+      "demonstrates": "TDC036",
+      "description": "The same inside an env-level <uniq>.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"a,b\"/></sequence><uniq><sequence name=\"B\"/><sequence name=\"C\"><gen type=\"text\" value=\"x,y\"/></sequence></uniq></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC036 1:106"]
+    },
+    {
+      "name": "a-condition-comparing-with-a-value-never-produced",
+      "demonstrates": "TDC216",
+      "description": "G produces M and F; == Male is never true, and the warning names what G produces.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\"><gen if=\"G == Male\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC216 1:128"]
+    },
+    {
+      "name": "a-map-key-the-subject-never-produces",
+      "demonstrates": "TDC216",
+      "description": "A <map> entry for a value the subject never produces is never used.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><switch name=\"S\" on=\"G\"><map>M:x, Z:y</map></switch></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC216 1:124"]
+    },
+    {
+      "name": "a-case-is-with-a-comma-instead-of-a-bar",
+      "demonstrates": "TDC216",
+      "description": "<case is=\"M,F\"> is one key \"M,F\"; the warning suggests is=\"M|F\".",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><switch name=\"S\" on=\"G\"><case is=\"M,F\"><gen type=\"text\" value=\"x\"/></case><default><gen type=\"text\" value=\"y\"/></default></switch></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC216 1:134"]
+    },
+    {
+      "name": "a-parent-value-never-produced",
+      "demonstrates": "TDC216",
+      "description": "parent=\"G.Male\" when G produces M and F: the sequence is drawn on no row.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"C\" parent=\"G.Male\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC216 1:127"]
+    },
+    {
+      "name": "an-unknown-template-path-lists-its-neighbours",
+      "demonstrates": "TDC071",
+      "description": "The hint lists the paths beside the unknown one.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"template\" value=\"person.firstName\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC071 1:87"]
+    },
+    {
+      "name": "a-template-path-without-data-for-the-locale",
+      "demonstrates": "TDC217",
+      "description": "The path exists, but not in the env locale: the hint lists where it does.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"template\" value=\"geo.city\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC217 1:87"]
+    },
+    {
+      "name": "a-separator-without-repeat",
+      "demonstrates": "TDC198",
+      "description": "separator= does nothing without repeat=.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"a\" separator=\";\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC198 1:97"]
+    },
+    {
+      "name": "lengths-without-repeat",
+      "demonstrates": "TDC198",
+      "description": "lengths= does nothing without repeat=.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"a\" lengths=\"2\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC198 1:95"]
+    },
+    {
+      "name": "a-malformed-repeat-is-still-a-list-for-each",
+      "demonstrates": "TDC195",
+      "description": "repeat=\"x\" is refused for its value; each= over it is not refused on top.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"a,b\" repeat=\"x\"/></sequence></env><block><line each=\"A\"><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC195 1:96"]
+    },
+    {
+      "name": "a-switch-with-only-a-default-has-no-entries",
+      "demonstrates": "TDC135",
+      "description": "A <switch> needs a <map> or a <case>; a <default> alone is no entry.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><switch name=\"S\" on=\"G\"><default><gen type=\"text\" value=\"y\"/></default></switch></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC135 1:100"]
+    },
+    {
+      "name": "a-second-env-is-reported-before-the-missing-block",
+      "demonstrates": "TDC270",
+      "description": "The order is part of the contract: the discarded <env> first, then the missing <block>.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"a\"/></sequence></env><env count=\"3\"/></tdc>",
+      "expected": [
+        "error TDC270 1:104",
+        "error TDC002 1:0",
+        "error TDC014 1:104"
+      ]
+    },
+    {
+      "name": "a-mod-with-one-child",
+      "demonstrates": "TDC183",
+      "description": "<mod> takes exactly two children.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"C\"><compute><mod><field name=\"A\"/></mod></compute></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC183 1:131"]
+    },
+    {
+      "name": "a-subtract-with-three-children-is-valid",
+      "demonstrates": "",
+      "description": "<subtract> takes two or more children.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"C\"><compute><subtract><field name=\"A\"/><field name=\"A\"/><field name=\"A\"/></subtract></compute></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-gen-without-type-is-reported-on-the-gen",
+      "demonstrates": "TDC040",
+      "description": "The missing type is reported where the <gen> stands.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen value=\"a\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC040 1:59"]
+    },
+    {
+      "name": "a-sequence-and-a-mix-without-name-each-say-which-tag",
+      "demonstrates": "TDC030",
+      "description": "The message names the tag that lacks the name.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence><gen type=\"text\" value=\"a\"/></sequence><mix percent=\"50,50\"><case><gen type=\"text\" value=\"a\"/></case><case><gen type=\"text\" value=\"b\"/></case></mix></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC030 1:40", "error TDC030 1:89"]
+    },
+    {
+      "name": "two-pools-with-one-name",
+      "demonstrates": "TDC241",
+      "description": "Pools are reached by name, so two cannot share one.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" count=\"2\"><sequence name=\"m\"><gen type=\"text\" value=\"a\"/></sequence></pool><pool name=\"P\" count=\"2\"><sequence name=\"n\"><gen type=\"text\" value=\"b\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC241 1:130"]
+    },
+    {
+      "name": "a-gen-error-comes-before-a-line-reference-error",
+      "demonstrates": "TDC150",
+      "description": "The order is part of the contract: the env's errors, then the block's.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"2020-01-01\"/></sequence></env><block><line><data>${{Nope}} ${{D}}</data></line></block></tdc>",
+      "expected": ["error TDC150 1:59", "error TDC193 1:125"]
+    },
+    {
+      "name": "a-step-without-sequential-order",
+      "demonstrates": "TDC015",
+      "description": "step= on a type=\"number\" generator is reported, then the line's own reference.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\" step=\"2\"/></sequence></env><block><line><data>${{Nope}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:97", "error TDC193 1:131"]
+    },
+    {
+      "name": "a-compound-inside-a-config-level-uniq",
+      "demonstrates": "TDC129",
+      "description": "A <uniq> around sequences uses one value per sequence.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><uniq><sequence name=\"A\"><gen type=\"text\" value=\"a,b\"/><gen type=\"text\" value=\"c\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"x\"/></sequence></uniq></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC129 1:46"]
+    },
+    {
+      "name": "a-percent-on-a-gen-without-type",
+      "demonstrates": "TDC040",
+      "description": "A <gen> with no type is reported once, for the type; its percent= is not judged on top.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen value=\"a,b\" percent=\"50,50\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC040 1:59"]
     }
   ]
 }

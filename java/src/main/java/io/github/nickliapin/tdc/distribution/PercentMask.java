@@ -52,7 +52,8 @@ public final class PercentMask {
 
   public static double[] expand(String mask, int valueCount) {
     if (valueCount <= 0) {
-      throw new IllegalArgumentException("percent mask requires at least one value");
+      // A mask with nothing to divide is the wrong number of entries, as the reference has it.
+      throw new MaskException("percent mask requires at least one value", Kind.LENGTH);
     }
     List<String> parts = normalize(mask, valueCount);
 

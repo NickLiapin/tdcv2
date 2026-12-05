@@ -129,6 +129,20 @@ page — is tracked in that implementation's own changelog:
   directly in a `<pool>` (`TDC010`), a `<map>` inside a `<case>` (`TDC013`), a paired
   `<gen>…</gen>` (checked like `<gen …/>`), and a row built-in such as `_count` as a parent
   (accepted).
+- **The shared diagnostics now include 713 broken configs, and all five agree on every one.**
+  Each hand-written case is broken once more in a small way — a typo in an attribute or a tag, a
+  dropped or stray attribute, a nonsense value, an element doubled, dropped or moved — and the
+  result is a fixed, generated part of the shared fixtures (`npm run diagnostics:mutations`).
+  Matching them closed what the hand-written cases had missed: a self-closing
+  `<sequence name="A"/>` is refused (`TDC036`) everywhere; the `TDC216` warnings for a value a
+  column never produces (`if="G == Male"`, a `<map>` key, `<case is="M,F">` written with a comma,
+  `parent="G.Male"`) are given by all five; `include=`/`exclude=` on a number (`TDC087`), a
+  formula's `expr=` and `decimals=` (`TDC294`) and `lengths=` without `repeat=` (`TDC198`) are
+  checked everywhere; and the checks inside one `<env>`, one `<gen>` and one `<data>` run in the
+  same order, so several mistakes in one config are listed the same way by all five.
+- **Python: `check` is much faster on an unknown template path.** Its did-you-mean compared the
+  path with every pack address in full, about 30 seconds for one typo; it now stops measuring a
+  candidate that can no longer win, with the same answer.
 - **Python: `check` no longer crashes on a `<data/>` in a `<sequence>`.** It stopped with
   `'DataSelfClosedContext' object has no attribute 'dataContent'`; the other four call the
   config valid, and now so does Python.

@@ -123,6 +123,11 @@ pub fn parse(source: &str) -> EngineResult<Expr> {
     if paren_depth(source) > MAX_EXPR_NESTING {
         return invalid(&format!("nests deeper than {MAX_EXPR_NESTING} levels"));
     }
+    // Nothing at all is no single expression either — the same sentence as two side by side,
+    // as the reference's parser library reads an empty input: a list of no expressions.
+    if source.trim().is_empty() {
+        return invalid(NOT_ONE_EXPRESSION);
+    }
     let mut parser = Parser {
         src: source.chars().collect(),
         raw: source,
@@ -162,10 +167,6 @@ struct Parser<'a> {
 impl Parser<'_> {
     fn done(&self) -> bool {
         self.pos >= self.src.len()
-    }
-
-    fn rest(&self) -> String {
-        self.src[self.pos.min(self.src.len())..].iter().collect()
     }
 
     fn peek(&self) -> Option<char> {
@@ -406,11 +407,8 @@ impl Parser<'_> {
             return Ok(value);
         }
 
-        invalid(&format!(
-            "if expression: cannot read \"{}\" in \"{}\"",
-            self.rest(),
-            self.raw
-        ))
+        // A character nothing can begin with, named as the reference's parser names it.
+        invalid(&format!("Unexpected \"{c}\" at character {}", self.pos))
     }
 
     fn string_literal(&mut self, quote: char) -> EngineResult<Expr> {

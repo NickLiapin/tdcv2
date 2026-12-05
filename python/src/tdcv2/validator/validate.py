@@ -307,6 +307,14 @@ _GEN_HOLDERS = frozenset({"sequence", "distinct", "case", "default"})
 # What may sit directly inside <case>, in the reference's order (the did-you-mean tie-break).
 CASE_CHILDREN = ("data", "gen", "mix", "switch")
 
+# Why a condition on a typed column cannot be honoured — said for a <data if=> and a <line if=>.
+_CONDITIONAL_COLUMN_HINT = (
+    "A column has one cell per card, collected whether or not the line was rendered \u2014 the "
+    "condition would be dropped and the typed file would disagree with the text one. Put the "
+    'condition on the sequence instead (<gen if="\u2026">) and declare the column nullable: an '
+    "empty cell in a nullable column is a NULL."
+)
+
 # What may sit directly inside <block> and <line>.
 BLOCK_CHILDREN = frozenset({"line", "group"})
 LINE_CHILDREN = frozenset({"data", "gen", "mix", "switch"})
@@ -1121,7 +1129,7 @@ class _Validator:
         "expr_scope",
         "expression_extra",
         "finite_values",
-        "group_wrappers",
+        "group_members",
         "line_names",
         "list_columns",
         "list_separators",
@@ -1272,9 +1280,9 @@ class _Validator:
         # the row's columns declared above it, which its members may read besides its fields.
         self.row_pools: dict[str, _RowPoolInfo] = {}
         self.row_pool_columns: dict[str, list[str]] = {}
-        # An env-level `<uniq>`/`<distinct>` by its first member, so the walk can say what is
-        # wrong with the group as a whole when it reaches it, as the reference's walk does.
-        self.group_wrappers: dict[int, tuple[object, str]] = {}
+        # The <sequence> members of a `<uniq>`/`<distinct>`, by node, with the group's tag: one
+        # has to produce a single value (TDC129), said when the walk reaches the member.
+        self.group_members: dict[int, str] = {}
         # Names that are lists — a repeating sequence, a per-row pool's field (TDC260).
         self.list_columns: frozenset[str] = frozenset()
 
@@ -1303,6 +1311,7 @@ class _Validator:
         except ValueError:
             self.document_regex_max_length = regex.DEFAULT_MAX_LENGTH
 
+        self._check_one_env_one_block(tdc)
         env = _find(tdc.content(), "env")
         block = _find(tdc.content(), "block")
         if block is None:
@@ -1341,20 +1350,6 @@ class _Validator:
         # that pass's shifts as well.
         self._run_pending_pool_filters()
 
-        # Now every declaration is known, so a `<data>` inside a `<case>` can have its names
-        # answered — spliced back where the tag stood, so the report still reads top to bottom.
-        pending_data, self.pending_case_data = self.pending_case_data, []
-        data_shift = 0
-        for at_index, text, line, column in pending_data:
-            before = len(self.diagnostics)
-            self._check_interpolation(text, line, column)
-            found = self.diagnostics[before:]
-            if found:
-                del self.diagnostics[before:]
-                for offset, diag in enumerate(found):
-                    self.diagnostics.insert(at_index + data_shift + offset, diag)
-                data_shift += len(found)
-
         # Now that every name is known, the expressions can be checked — and each complaint goes
         # back where its attribute was, so the report stays in source order.
         pending, self.pending_expressions = self.pending_expressions, []
@@ -1390,6 +1385,22 @@ class _Validator:
             for offset, diagnostic in enumerate(found):
                 self.diagnostics.insert(at_index + shift + offset, diagnostic)
             shift += len(found)
+
+        # Now every declaration is known, so a `<data>` inside a `<case>` can have its names
+        # answered — spliced back where the tag stood, so the report still reads top to bottom.
+        # After the expressions, and shifted only by its own insertions, as the reference's pass
+        # is: a case's names and a condition recorded at the same place come out in that order.
+        pending_data, self.pending_case_data = self.pending_case_data, []
+        data_shift = 0
+        for at_index, text, line, column in pending_data:
+            before = len(self.diagnostics)
+            self._check_interpolation_refs(text, line, column)
+            found = self.diagnostics[before:]
+            if found:
+                del self.diagnostics[before:]
+                for offset, diag in enumerate(found):
+                    self.diagnostics.insert(at_index + data_shift + offset, diag)
+                data_shift += len(found)
 
         # Last, over the whole document in order: an entity prints the same wherever a <data>
         # stands, so the pass does not care where that is.
@@ -1428,6 +1439,38 @@ class _Validator:
 
     # ── document ────────────────────────────────────────────────────────────────────────────
 
+    def _check_one_env_one_block(self, tdc) -> None:
+        """TDC270: a second ``<env>`` or ``<block>``, before anything else about the document.
+
+        Both containers are read by taking the FIRST of their kind, so a second one is dropped
+        whole — every sequence it declares, every line it lays out — and the run finishes looking
+        healthy while half the config produced nothing. The same silent discard TDC014 refuses
+        for the self-closing spelling, one level up. Reported on the SECOND one: the first is what
+        runs, so the second is the surprise. A self-closing one counts too — it is still a second
+        container, whatever else is wrong with it.
+        """
+        seen: dict[str, int] = {}
+        for child in _elements(tdc):
+            node = child.openCloseElement() or child.selfClosingElement()
+            name = node.name.text if node is not None else None
+            if name not in ("env", "block"):
+                continue
+            seen[name] = seen.get(name, 0) + 1
+            if seen[name] < 2:
+                continue
+            self._error(
+                "TDC270",
+                f"<tdc> holds more than one <{name}> — only the first is read, and this one is "
+                "discarded whole",
+                "Every sequence declared here would be missing at render time. Move them into "
+                "the first <env>."
+                if name == "env"
+                else "Every line laid out here would be missing from the output. Move them into "
+                'the first <block>, or use <line if="\u2026"> to switch layouts per row.',
+                _line(node),
+                _column(node),
+            )
+
     def _check_tdc_children(self, tdc) -> None:
         """``<tdc>`` holds ``<env>`` and ``<block>``, and a self-closing spelling of either is
         refused rather than honoured in part.
@@ -1436,32 +1479,7 @@ class _Validator:
         run silently falls back to a default count on a random seed. Half-honouring it is worse
         than refusing it.
         """
-        # Both containers are read by taking the FIRST of their kind, so a second one is
-        # dropped whole — every sequence it declares, every line it lays out — and the run
-        # finishes looking healthy while half the config produced nothing. The same silent
-        # discard TDC014 refuses for the self-closing spelling, one level up. Reported on the
-        # SECOND one: the first is what runs, so the second is the surprise.
-        seen: dict[str, int] = {}
         for child in _elements(tdc):
-            open_here = child.openCloseElement()
-            name_here = open_here.name.text if open_here is not None else None
-            if name_here in ("env", "block"):
-                seen[name_here] = seen.get(name_here, 0) + 1
-                if seen[name_here] > 1:
-                    self._error(
-                        "TDC270",
-                        f"<tdc> holds more than one <{name_here}> — only the first is read, and "
-                        "this one is discarded whole",
-                        "Every sequence declared here would be missing at render time. Move "
-                        "them into the first <env>."
-                        if name_here == "env"
-                        else "Every line laid out here would be missing from the output. Move "
-                        'them into the first <block>, or use <line if="\u2026"> to switch '
-                        "layouts per row.",
-                        _line(open_here),
-                        _column(open_here),
-                    )
-
             self_closing = child.selfClosingElement()
             if self_closing is not None:
                 name = self_closing.name.text
@@ -1839,6 +1857,9 @@ class _Validator:
         # else, which is what makes a cycle unwritable.
         pools_above: list[str] = []
         for open_el in self._declarations(env):
+            if isinstance(open_el, _GroupMark):
+                self._check_env_group(open_el, env)
+                continue
             if isinstance(open_el, _Stray):
                 if open_el.parent == "env":
                     self.expr_scope = None
@@ -1867,10 +1888,10 @@ class _Validator:
                     else:
                         self._check_pool_is_read(pool)
                 continue
-            # The first member of an env-level group: the group's own checks come before it.
-            wrapper = self.group_wrappers.get(id(open_el))
-            if wrapper is not None:
-                self._check_group_members_on_group_pools(*wrapper)
+            # A member of a group has one value to compare, said before its own checks.
+            group_tag = self.group_members.get(id(open_el))
+            if group_tag is not None:
+                self._check_env_group_member(open_el, group_tag)
             tag = open_el.name.text
             # Every expression deferred while this declaration is walked is a pool member's or
             # the run's, and the two see different names.
@@ -1953,6 +1974,21 @@ class _Validator:
                         _did_you_mean(closest_match(parent_name, [*declared, *_ROW_BUILTIN_ORDER])),
                     )
                 else:
+                    # `parent="Gender.Male"` where Gender produces M and F: the child is drawn on
+                    # no row, and the two engines disagreed about what to do with that. Warned
+                    # with the words `if="Gender.Male"` gets, because it is the same question.
+                    wanted = parent.split(".", 1)[1] if "." in parent else ""
+                    values = self.finite_values.get(parent_name)
+                    if wanted and values is not None and wanted not in values:
+                        self._warn(
+                            "TDC216",
+                            f'"{parent_name}" never produces "{wanted}", so this sequence is '
+                            "drawn on no row",
+                            f'"{parent_name}" produces: {", ".join(values)}.',
+                            line,
+                            column,
+                            _did_you_mean(closest_match(wanted, values)),
+                        )
                     _check_parent_on_whole_column(self, open_el, parent, line, column)
                 if parent_name and parent_name in declared and parent_name in self.valueless_names:
                     # A parent selects rows by the VALUE it produced. A compound is a group of
@@ -2117,6 +2153,28 @@ class _Validator:
             # The reference itself is a record, not a value: it has nothing to print.
             self.valueless_names.add(name)
             self.pool_references.add(name)
+
+    def _fields_of(self, root: str) -> list[str]:
+        """The fields of ``root`` in scope, as the reference lists them in a note.
+
+        Declaration order, and a field declared twice is listed twice — the reference keeps its
+        declarations in a list, so a sequence written twice publishes its fields twice, and the
+        note says so where a set would have hidden the second declaration. Names in scope that
+        are no declared field (a per-row pool's ``Lines.qty``) follow, in the order they came.
+        """
+        prefix = f"{root}."
+        listed = [
+            n[len(prefix) :]
+            for n in self.declared_fields
+            if n.startswith(prefix) and n in self.declared_names
+        ]
+        seen = set(listed)
+        listed.extend(
+            n[len(prefix) :]
+            for n in self.declared_names
+            if n.startswith(prefix) and n[len(prefix) :] not in seen
+        )
+        return listed
 
     def _names_a_field(self, path: str, declared) -> bool:
         """``Ref.field`` — a field of a pool record or a compound declared in this scope.
@@ -2930,7 +2988,7 @@ class _Validator:
                         self.pool_member_pool[id(member)] = pool_name
                         out.append(member)
                     elif member is not None and member.name.text in ("uniq", "distinct"):
-                        wrapped_count = 0
+                        out.append(_GroupMark(member, member.name.text, True))
                         for wrapped_el in _elements(member):
                             wrapped = wrapped_el.openCloseElement()
                             if wrapped is None:
@@ -2938,57 +2996,72 @@ class _Validator:
                                     out.append(_Stray(wrapped_el, member.name.text))
                                 continue
                             if wrapped.name.text in ("sequence", "mix", "switch"):
-                                wrapped_count += 1
+                                if wrapped.name.text == "sequence":
+                                    self.group_members[id(wrapped)] = member.name.text
                                 self.pool_member_nodes.add(id(wrapped))
                                 self.pool_member_scope[id(wrapped)] = scope
                                 self.pool_member_pool[id(wrapped)] = pool_name
                                 out.append(wrapped)
-                        self._check_group_size(member, member.name.text, wrapped_count)
                     else:
                         # Anything else is judged where it stands, among the members: a tag the
                         # pool does not take, a <data> with no name, a self-closing <sequence>.
                         out.append(_Stray(member_el, "pool"))
                 out.append(_PoolMark(open_el, False, row_pool))
             elif tag in ("uniq", "distinct"):
-                # ENV_GROUP_CHILDREN was declared when the unknown-child holes were closed and
-                # then never read here, so an invented tag inside an env-level group was accepted
-                # in silence — the reference refused it and the four ports did not.
-                self._check_children(open_el.content(), tag, ENV_GROUP_CHILDREN, placement=False)
-                members = 0
+                # The group is judged where the walk reaches it — see `_check_env_group` — and
+                # its members after it, each checked and named exactly as at the top level: a
+                # <mix> or <switch> inside is a member and a declaration both, or its name never
+                # exists and every reference to it reads as undeclared.
+                out.append(_GroupMark(open_el, tag, False))
                 for inner in _elements(open_el):
                     wrapped = inner.openCloseElement()
                     if wrapped is None:
                         if _is_self_closing_sequence(inner):
                             out.append(_Stray(inner, tag))
                         continue
-                    inner_tag = wrapped.name.text
-                    # A <mix> or <switch> inside the group is a member and a declaration both:
-                    # checked and named exactly as at the top level, or the name never exists and
-                    # every reference to it reads as undeclared.
-                    if inner_tag in ("mix", "switch"):
-                        members += 1
-                        self._check_group_http_member(wrapped, tag)
+                    if wrapped.name.text in ("sequence", "mix", "switch"):
+                        if wrapped.name.text == "sequence":
+                            self.group_members[id(wrapped)] = tag
                         out.append(wrapped)
-                    elif inner_tag == "sequence":
-                        members += 1
-                        self._check_group_derived_member(wrapped, tag)
-                        self._check_group_http_member(wrapped, tag)
-                        self._check_env_group_member(wrapped, tag)
-                        out.append(wrapped)
-                self._check_group_size(open_el, tag, members)
-                first = next(
-                    (
-                        inner.openCloseElement()
-                        for inner in _elements(open_el)
-                        if inner.openCloseElement() is not None
-                        and inner.openCloseElement().name.text in ("sequence", "mix", "switch")
-                    ),
-                    None,
-                )
-                if first is not None:
-                    self.group_wrappers[id(first)] = (open_el, tag)
-                self._check_group_pool_members(open_el, tag, env)
         return out
+
+    def _check_env_group(self, mark: _GroupMark, env) -> None:
+        """A ``<uniq>``/``<distinct>`` group as a whole, in the reference's order.
+
+        What it holds (an invented tag is an unknown child of it), how many members it has, then
+        what its members are: a derived column, a web service, a draw from a group pool, a draw
+        from a pool beside a plain value. Each member's own checks follow when the walk reaches
+        it. Inside a pool only the size is the group's to answer.
+        """
+        group, tag = mark.node, mark.tag
+        if not mark.in_pool:
+            # ENV_GROUP_CHILDREN was declared when the unknown-child holes were closed and then
+            # never read, so an invented tag inside an env-level group was accepted in silence.
+            self._check_children(group.content(), tag, ENV_GROUP_CHILDREN, placement=False)
+        # A self-closing member is counted too. It is an error in its own right (TDC036 — it can
+        # hold no <gen>), and counting it keeps THIS message honest: "wraps no sequences" in front
+        # of two <sequence> tags reads as a lie and sends the author looking in the wrong place.
+        members = 0
+        for inner in _elements(group):
+            node = inner.openCloseElement() or inner.selfClosingElement()
+            if node is not None and node.name.text in ("sequence", "mix", "switch"):
+                members += 1
+        self._check_group_size(group, tag, members)
+        if mark.in_pool:
+            return
+        wrapped = [
+            node
+            for inner in _elements(group)
+            if (node := inner.openCloseElement()) is not None
+            and node.name.text in ("sequence", "mix", "switch")
+        ]
+        for member in wrapped:
+            if member.name.text == "sequence":
+                self._check_group_derived_member(member, tag)
+        for member in wrapped:
+            self._check_group_http_member(member, tag)
+        self._check_group_members_on_group_pools(group, tag)
+        self._check_group_pool_members(group, tag, env)
 
     def _check_group_members_on_group_pools(self, wrapper, tag: str) -> None:
         """TDC325: a ``<uniq>`` or ``<distinct>`` member that draws from a group pool.
@@ -4127,10 +4200,6 @@ class _Validator:
                 line,
                 column,
             )
-        # The entries walk below only ever looked at open/close children, so an invented
-        # tag written self-closing passed while <bogus></bogus> was caught — the same
-        # invention accepted or refused depending on how it was punctuated.
-        self._check_children(open_el.content(), "switch", SWITCH_CHILDREN, "TDC124")
         on = attrs.get("on")
         if on is None or not on.strip():
             self._error(
@@ -4179,19 +4248,28 @@ class _Validator:
                     _did_you_mean(closest_match(on, sorted(declared))),
                 )
 
+        # The values the subject produces, where the config says outright — a key outside them
+        # is a branch no row takes.
+        subject = self.finite_values.get(on) if on else None
+
+        # Every child where it stands, as the reference walks them. An entry is a <map> row or a
+        # <case>; a <default> is the fallback, not an entry, so a switch holding nothing else
+        # looks nothing up. The walk used to look at open/close children only, so an invented tag
+        # written self-closing passed while <bogus></bogus> was caught.
         entries = 0
         for child in _elements(open_el):
-            if child.mapElement() is not None:
-                entries += 1
-                self._check_map_rows(child.mapElement())
+            map_el = child.mapElement()
+            if map_el is not None:
+                entries += self._check_map_rows(map_el, subject)
+                continue
+            if child.dataElement() is not None:
                 continue
             inner = child.openCloseElement()
-            if inner is None:
-                continue
-            if inner.name.text == "case":
-                entries += 1
-                is_value = _attrs(inner.attr()).get("is")
-                if is_value is None or not is_value.strip():
+            if inner is not None and inner.name.text == "case":
+                case_attrs = _attrs(inner.attr())
+                if "is" in case_attrs:
+                    self._check_case_keys_reachable(inner, case_attrs["is"], subject)
+                else:
                     self._error(
                         "TDC137",
                         '<case> inside <switch> is missing a required "is" attribute',
@@ -4201,9 +4279,23 @@ class _Validator:
                     )
                 self._check_case_condition(inner, in_switch=True)
                 self._check_case_body(inner)
-            elif inner.name.text == "default":
                 entries += 1
+            elif inner is not None and inner.name.text == "default":
                 self._check_case_body(inner)
+            else:
+                node = inner if inner is not None else child.selfClosingElement()
+                if node is None:
+                    continue
+                name = node.name.text
+                offered = sorted(SWITCH_CHILDREN)
+                self._error(
+                    "TDC124",
+                    f'unknown child of <switch>: "<{name}>"',
+                    f"Allowed inside <switch>: {_candidates(offered)}.",
+                    _line(node),
+                    _column(node),
+                    _did_you_mean(f"<{near}>" if (near := closest_match(name, offered)) else ""),
+                )
         if entries == 0:
             self._error(
                 "TDC135",
@@ -4355,10 +4447,8 @@ class _Validator:
         if type_ == "template" and path not in BUILTIN_TEMPLATE_PARAMS:
             self._check_pack_params(gen, attrs, path)
 
-        # Before the source is read: how the file is READ is a question about the config, and a
-        # reader whose `read=` is misspelled should be told that first, not sent to look at the
-        # path. The reference reports them in this order and the fixtures pin it.
-        self._check_quantile_read(gen, attrs, type_)
+        # How the file is READ was judged with its required attributes, before this: a reader
+        # whose `read=` is misspelled should be told that first, not sent to look at the path.
         self._check_source(gen, attrs, type_)
         self._check_http(gen, attrs, type_)
         self._check_running(gen, attrs, type_)
@@ -4367,47 +4457,6 @@ class _Validator:
         self._check_counter(gen, attrs, type_)
         self._check_date_templates(gen, attrs, type_)
 
-        # `order="sequential"` gives row r element `r mod N` — a rule about POSITION, which
-        # leaves no room for a rule about SHARE. The engine ignores the percent outright, and
-        # nothing told the user: percent="98,1,1" over a hundred rows came out 34/33/33 from a
-        # config `check` had called valid.
-        if (
-            type_ in ("text", "file")
-            and (attrs.get("order") or "").strip() == "sequential"
-            and attrs.get("percent") is not None
-        ):
-            line, column = _at(gen, "percent")
-            self._error(
-                "TDC271",
-                f'percent="{attrs["percent"]}" is not read beside order="sequential": walking '
-                "the list in order fixes which value each row gets, so there is no share left "
-                "to apportion",
-                'Drop order="sequential" to have the shares apportioned exactly, or drop '
-                "percent= and take the values in the order they are written \u2014 each one as "
-                "often as the others.",
-                line,
-                column,
-            )
-
-        if type_ == "text" and attrs.get("percent") is not None:
-            line, column = _at(gen, "percent")
-            self._check_percent_mask(
-                attrs["percent"],
-                _split_count(attrs.get("value", "")),
-                ("TDC051", "TDC052", "TDC053"),
-                line,
-                column,
-            )
-            self._warn_inferred_zeros(attrs["percent"], attrs.get("value", ""), line, column)
-        if type_ == "number" and attrs.get("percent") is not None and attrs.get("length"):
-            line, column = _at(gen, "percent")
-            self._check_percent_mask(
-                attrs["percent"],
-                _split_count(attrs["length"]),
-                ("TDC084", "TDC085", "TDC086"),
-                line,
-                column,
-            )
         self._check_gen_conditions(gen, attrs)
 
     def _check_gen_conditions(self, gen, attrs: dict[str, str]) -> None:
@@ -5186,12 +5235,36 @@ class _Validator:
                 _column(data_el),
             )
 
+    def _check_sequential_drops_percent(self, gen, attrs: dict[str, str]) -> None:
+        """TDC271: ``percent=`` beside ``order="sequential"`` on a list — read by nothing.
+
+        ``order="sequential"`` gives row r element ``r mod N`` — a rule about POSITION, which
+        leaves no room for a rule about SHARE. The engine ignores the percent outright, and
+        nothing told the user: percent="98,1,1" over a hundred rows came out 34/33/33 from a
+        config ``check`` had called valid.
+        """
+        if (attrs.get("order") or "").strip() != "sequential" or attrs.get("percent") is None:
+            return
+        line, column = _at(gen, "percent")
+        self._error(
+            "TDC271",
+            f'percent="{attrs["percent"]}" is not read beside order="sequential": walking '
+            "the list in order fixes which value each row gets, so there is no share left "
+            "to apportion",
+            'Drop order="sequential" to have the shares apportioned exactly, or drop '
+            "percent= and take the values in the order they are written \u2014 each one as "
+            "often as the others.",
+            line,
+            column,
+        )
+
     def _check_required_value(self, gen, attrs: dict[str, str], type_: str | None) -> None:
         """Every generator that cannot work without one particular attribute."""
         value = attrs.get("value")
         missing = value is None or not value.strip()
 
         if type_ == "text":
+            self._check_sequential_drops_percent(gen, attrs)
             if missing:
                 self._error(
                     "TDC050",
@@ -5200,7 +5273,24 @@ class _Validator:
                     _line(gen),
                     _column(gen),
                 )
+                return
+            # The shares divide the list exactly as the generator splits it — on the comma,
+            # trimmed — so `value="a,,b"` is three options and takes three shares.
+            if attrs.get("percent") is not None:
+                line, column = _at(gen, "percent")
+                self._check_percent_mask(
+                    attrs["percent"],
+                    _split_count(value),
+                    ("TDC051", "TDC052", "TDC053"),
+                    line,
+                    column,
+                )
+                self._warn_inferred_zeros(attrs["percent"], value, line, column)
         elif type_ == "file":
+            # How the list is walked and how the file is READ are questions about the config,
+            # asked before the source itself, in the reference's order.
+            self._check_sequential_drops_percent(gen, attrs)
+            self._check_quantile_read(gen, attrs, type_)
             src = attrs.get("src")
             if src is None or not src.strip():
                 self._error(
@@ -5321,23 +5411,94 @@ class _Validator:
                 )
             return
 
-        if attrs.get("value") is not None:
-            self._check_decimals_attr(gen, attrs)
-
-        # A blank value= is a written attribute, not an absent one. Skipping it here let the
-        # generator fall back to its default range and invent numbers for a config that had
-        # named none: value="" produced 4 2 8 while the reference refused the same file.
+        # In the reference's order, and with its two stops: a value= that is no range, and a
+        # length= that is no length, each end the walk — every check after them reads the range
+        # or the widths, and a second complaint about the same broken attribute says nothing new.
         value = attrs.get("value")
-        if value is not None and checks.number_range_problem(value) is not None:
-            line, column = _at(gen, "value")
-            self._error(
-                "TDC081",
-                f'invalid number range "{value}"',
-                'Expected "bit", a single number like "50", a list like "10,20,35", '
-                'a range "MIN..MAX", or a mix of those: "0,10..20,99".',
-                line,
-                column,
-            )
+        if value is not None:
+            self._check_decimals_attr(gen, attrs)
+            # A blank value= is a written attribute, not an absent one. Skipping it here let the
+            # generator fall back to its default range and invent numbers for a config that had
+            # named none: value="" produced 4 2 8 while the reference refused the same file.
+            if checks.number_range_problem(value) is not None:
+                line, column = _at(gen, "value")
+                self._error(
+                    "TDC081",
+                    f'invalid number range "{value}"',
+                    'Expected "bit", a single number like "50", a list like "10,20,35", '
+                    'a range "MIN..MAX", or a mix of those: "0,10..20,99".',
+                    line,
+                    column,
+                )
+                return
+
+        has_include = bool((attrs.get("include") or "").strip())
+        has_exclude = bool((attrs.get("exclude") or "").strip())
+        if has_include or has_exclude:
+            # `include`/`exclude` turn the draw into a pick from an explicit set of WHOLE
+            # numbers, so a fractional value can never be in it: `decimals` described a draw that
+            # is no longer happening. The engine dropped it and emitted integers, and the config
+            # that asked for 7.71 got 8 without a word.
+            decimals = (attrs.get("decimals") or "").strip()
+            if attrs.get("decimals") is not None and decimals not in ("", "0"):
+                which = (
+                    "include/exclude"
+                    if has_include and has_exclude
+                    else "include"
+                    if has_include
+                    else "exclude"
+                )
+                line, column = _at(gen, "decimals")
+                self._error(
+                    "TDC255",
+                    f'decimals="{decimals}" cannot be combined with {which}',
+                    "include= and exclude= build a set of whole numbers and pick one uniformly, "
+                    "so there are no fractional values to round. Drop decimals=, or bound the "
+                    "range with value= instead of a set.",
+                    line,
+                    column,
+                )
+            raw_value = (value or "").strip()
+            if not raw_value:
+                self._error(
+                    "TDC087",
+                    '<gen type="number"> include/exclude require a numeric range in "value"',
+                    'Add a range first, e.g. value="0..9" exclude="3".',
+                    _line(gen),
+                    _column(gen),
+                )
+            else:
+                lists_ok = True
+                for label, present in (("include", has_include), ("exclude", has_exclude)):
+                    if not present:
+                        continue
+                    try:
+                        number_gen._parse_interval_list(attrs[label], label)
+                    except ValueError as e:
+                        lists_ok = False
+                        line, column = _at(gen, label)
+                        self._error(
+                            "TDC087",
+                            str(e),
+                            'Use integers or ranges, e.g. exclude="3" or exclude="3,7,40..60".',
+                            line,
+                            column,
+                        )
+                if lists_ok:
+                    try:
+                        number_gen.compute_allowed(
+                            number_gen.parse_ranges(raw_value),
+                            attrs.get("include"),
+                            attrs.get("exclude"),
+                        )
+                    except ValueError as e:
+                        self._error(
+                            "TDC087",
+                            str(e),
+                            "Make sure include/exclude do not remove every value from the range.",
+                            _line(gen),
+                            _column(gen),
+                        )
 
         first_zero = attrs.get("first_zero")
         if first_zero is not None and not checks.is_boolean_text(first_zero):
@@ -5361,44 +5522,37 @@ class _Validator:
                 line,
                 column,
             )
-
-        has_include = bool((attrs.get("include") or "").strip())
-        has_exclude = bool((attrs.get("exclude") or "").strip())
-        has_modifier = has_include or has_exclude
-        # `include`/`exclude` turn the draw into a pick from an explicit set of WHOLE numbers, so
-        # a fractional value can never be in it: `decimals` described a draw that is no longer
-        # happening. The engine dropped it and emitted integers, and the config that asked for
-        # 7.71 got 8 without a word.
-        decimals = (attrs.get("decimals") or "").strip()
-        if has_modifier and decimals not in ("", "0"):
-            which = (
-                "include/exclude"
-                if has_include and has_exclude
-                else "include"
-                if has_include
-                else "exclude"
-            )
-            line, column = _at(gen, "decimals")
-            self._error(
-                "TDC255",
-                f'decimals="{decimals}" cannot be combined with {which}',
-                "include= and exclude= build a set of whole numbers and pick one uniformly, so "
-                "there are no fractional values to round. Drop decimals=, or bound the range "
-                "with value= instead of a set.",
-                line,
-                column,
-            )
-        if has_modifier and (value is None or not value.strip()):
-            self._error(
-                "TDC087",
-                '<gen type="number"> include/exclude require a numeric range in "value"',
-                'Add a range first, e.g. value="0..9" exclude="3".',
-                _line(gen),
-                _column(gen),
-            )
+            return
 
         self._check_decimals_reach_something(gen, attrs)
         self._check_first_zero_is_reachable(gen, attrs)
+
+        # The shares are over the length GROUPS, so with no length= there is nothing for them to
+        # divide — the reference says so in the hint rather than describing positions.
+        mask = attrs.get("percent")
+        if mask is None:
+            return
+        groups = _split_count(length) if length is not None else 0
+        try:
+            percent_mask.expand(mask, groups)
+        except percent_mask.MaskError as e:
+            code = {
+                percent_mask.Kind.LENGTH: "TDC084",
+                percent_mask.Kind.NUMBER: "TDC085",
+                percent_mask.Kind.SUM: "TDC086",
+            }[e.kind]
+            line, column = _at(gen, "percent")
+            self._error(
+                code,
+                str(e),
+                'Number percent currently applies to length groups, so provide length="A,B-C" '
+                "first."
+                if groups == 0
+                else "Filled positions must be non-negative numbers. Empty positions split the "
+                "remaining percent equally.",
+                line,
+                column,
+            )
 
     def _check_decimals_reach_something(self, gen, attrs: dict[str, str]) -> None:
         """``decimals=`` only describes a draw that HAS a fractional part.
@@ -5794,8 +5948,16 @@ class _Validator:
             )
 
     def _check_date(self, gen, attrs: dict[str, str], type_: str | None) -> None:
+        """A drawn date, in the reference's order.
+
+        What the run's locale does to the printed date first, for a draw and an offset alike;
+        then the attributes every date shares, then the ones about walking a range, then the
+        range itself. A range with one end is refused alone — every check after it reads the
+        range — and a range that does not parse is not then judged for its direction.
+        """
         if type_ != "date":
             return
+        self._check_env_locale_has_dates(gen, attrs)
         # `of=` makes this an OFFSET rather than a draw: a different set of attributes configures
         # it, and a different set of mistakes is possible. Its own checks REPLACE the ones below
         # rather than joining them — everything here is about how a draw is bounded, so it would
@@ -5803,6 +5965,10 @@ class _Validator:
         if (attrs.get("of") or "").strip():
             self._check_date_offset(gen, attrs)
             return
+        self._check_date_common(gen, attrs)
+        self._check_date_plus_without_of(gen, attrs)
+        self._check_date_step(gen, attrs)
+        self._check_date_weekdays(gen, attrs)
         # `from=` alone is an OPEN axis when the range is WALKED: the end of such an axis is
         # start + count x step, a consequence rather than an input. On a DRAWN date one end
         # genuinely means nothing, and that is what this refuses.
@@ -5816,27 +5982,10 @@ class _Validator:
                 _line(gen),
                 _column(gen),
             )
-        local = attrs.get("local")
-        if local is not None and local.strip() and not checks.is_known_date_locale(local):
-            line, column = _at(gen, "local")
-            self._error(
-                "TDC153",
-                f'unknown date locale "{local}"',
-                f"Built-in date locales: {_candidates(list(date_locales.NAMES))} \u2014 and any "
-                "locale whose data pack ships a DATE_LOCALE.json is known once its packs are "
-                "installed.",
-                line,
-                column,
-                _did_you_mean(closest_match(local, list(date_locales.NAMES))),
-            )
-        self._check_env_locale_has_dates(gen, attrs)
-        self._check_date_plus_without_of(gen, attrs)
-        self._check_date_step(gen, attrs)
-        self._check_date_weekdays(gen, attrs)
-        self._check_date_common(gen, attrs)
-        self._check_date_values(gen, attrs)
+            return
         self._check_one_date_spelling(gen, attrs)
-        self._check_date_range_not_reversed(gen, attrs)
+        if self._check_date_values(gen, attrs):
+            self._check_date_range_not_reversed(gen, attrs)
 
     def _check_one_date_spelling(self, gen, attrs: dict[str, str]) -> None:
         """One spelling of the range, not two.
@@ -6085,7 +6234,7 @@ class _Validator:
                 column,
             )
 
-    def _check_date_values(self, gen, attrs: dict[str, str]) -> None:
+    def _check_date_values(self, gen, attrs: dict[str, str]) -> bool:
         """The dates themselves parse.
 
         Without this a ``from="notadate"`` reached the generator and failed there, which is a
@@ -6107,8 +6256,9 @@ class _Validator:
             value = (attrs.get("value") or "").strip()
             if value:
                 self._check_date_value(value)
-            if value == "birth":
-                date_gen.build_plan({**attrs, "value": "birth"}, self.locale, 0)
+            # The ages are read whatever value= says, as the reference reads them: a misspelt
+            # value="birth" leaves youngest/oldest written, and an inverted pair is still wrong.
+            date_gen.birth_ages(attrs)
         except (ValueError, OSError) as e:
             # Whichever attribute the reader would look at first — the complaint is about the
             # span, and pointing at one of its two ends names only half of it.
@@ -6121,6 +6271,8 @@ class _Validator:
                 line,
                 column,
             )
+            return False
+        return True
 
     @staticmethod
     def _check_date_value(value: str) -> None:
@@ -6169,12 +6321,25 @@ class _Validator:
         )
 
     def _check_date_common(self, gen, attrs: dict[str, str]) -> None:
-        """The attributes every date-shaped generator shares: its format and its precision.
+        """The attributes every date-shaped generator shares: its format, locale and precision.
 
         Also reached from the pack templates ``date.range`` and ``person.b_day``, which are dates
         wearing a different address and would otherwise skip these checks entirely.
         """
         self._check_date_format(gen, attrs)
+        local = attrs.get("local")
+        if local is not None and local.strip() and not checks.is_known_date_locale(local):
+            line, column = _at(gen, "local")
+            self._error(
+                "TDC153",
+                f'unknown date locale "{local}"',
+                f"Built-in date locales: {_candidates(list(date_locales.NAMES))} \u2014 and any "
+                "locale whose data pack ships a DATE_LOCALE.json is known once its packs are "
+                "installed.",
+                line,
+                column,
+                _did_you_mean(closest_match(local, list(date_locales.NAMES))),
+            )
         if attrs.get("precision") is not None:
             try:
                 date_gen.parse_precision(attrs["precision"], Precision.DAY)
@@ -6277,8 +6442,44 @@ class _Validator:
             )
 
     def _check_repeat(self, gen, attrs: dict[str, str], type_: str | None) -> None:
+        """``repeat=`` and the attributes that only mean something beside it.
+
+        In the reference's order: the accumulate op, then ``distinct=`` — both judged whether or
+        not the repeat itself parses, since a misspelling is worth naming even on a config with a
+        second problem — then the repeat. Whether there IS a repeat is whether the attribute is
+        written: a malformed one is TDC195's, not an absent one.
+        """
+        written = "repeat" in attrs
+        self._check_accumulate(gen, attrs, written)
+        self._check_distinct(gen, attrs, written, type_)
+
+        if not written:
+            # A separator with nothing to separate is a request that silently does nothing, and
+            # `lengths=` shapes how many values a row gets — without a repeat every row gets one.
+            if attrs.get("separator") is not None:
+                line, column = _at(gen, "separator")
+                self._error(
+                    "TDC198",
+                    '"separator" has no effect without "repeat"',
+                    'separator joins the values a repeating gen produces. Add repeat="N" or '
+                    'repeat="A..B".',
+                    line,
+                    column,
+                )
+            if attrs.get("lengths") is not None:
+                line, column = _at(gen, "lengths")
+                self._error(
+                    "TDC198",
+                    '"lengths" has no effect without "repeat"',
+                    "lengths gives the share of rows that get each possible length, so it needs "
+                    'a range to shape: repeat="0..5" lengths="40,25,15,10,7,3".',
+                    line,
+                    column,
+                )
+            return
+
         try:
-            repeats = checks.has_repeat(attrs)
+            checks.has_repeat(attrs)
         except ValueError as e:
             line, column = _at(gen, "repeat")
             self._error(
@@ -6288,34 +6489,18 @@ class _Validator:
                 line,
                 column,
             )
-            self._check_accumulate(gen, attrs, True)
             return
 
-        self._check_accumulate(gen, attrs, repeats)
-        self._check_distinct(gen, attrs, repeats, type_)
-
-        if repeats:
-            reason = checks.repeat_unsupported_reason(type_)
-            if reason is not None:
-                line, column = _at(gen, "repeat")
-                self._error(
-                    "TDC204",
-                    f'"repeat" is not supported on <gen type="{type_}"> — {reason}',
-                    "Only increment, decrement, timeseries and pattern refuse it, and all four "
-                    "for the same reason: their value is decided by the row index, which a list "
-                    "of unknown length leaves undecided. Every other generator repeats, text "
-                    "included.",
-                    line,
-                    column,
-                )
-        elif attrs.get("separator") is not None:
-            # A separator with nothing to separate is a request that silently does nothing.
-            line, column = _at(gen, "separator")
+        reason = checks.repeat_unsupported_reason(type_)
+        if reason is not None:
+            line, column = _at(gen, "repeat")
             self._error(
-                "TDC198",
-                '"separator" has no effect without "repeat"',
-                'separator joins the values a repeating gen produces. Add repeat="N" or '
-                'repeat="A..B".',
+                "TDC204",
+                f'"repeat" is not supported on <gen type="{type_}"> — {reason}',
+                "Only increment, decrement, timeseries and pattern refuse it, and all four "
+                "for the same reason: their value is decided by the row index, which a list "
+                "of unknown length leaves undecided. Every other generator repeats, text "
+                "included.",
                 line,
                 column,
             )
@@ -6517,6 +6702,49 @@ class _Validator:
                 column,
             )
             return
+        line, column = _at(gen, "expr")
+        # Before the parser gets a chance to blame the "&": a config is XML-SHAPED and not XML,
+        # so `&amp;&amp;` is five literal characters, not the operator it stands for.
+        entity = _xml_entity(source)
+        if entity is not None:
+            found, means = entity
+            self._error(
+                "TDC294",
+                f'expr="{source}": nothing is expanded here, so "{found}" is {len(found)} literal '
+                f'characters, not "{means}"',
+                f"Write {means} directly — TDC reads the characters as typed, and the raw "
+                "character is what the expression parser reads.",
+                line,
+                column,
+            )
+            return
+        # Text that is no expression at all is the formula's own refusal. Two shapes the
+        # reference's parser accepts and its condition check refuses — two expressions side by
+        # side, and nesting past the ceiling — are left to that check, as TDC100.
+        try:
+            expr_parse(source)
+        except ValueError as e:
+            if str(e) != NOT_ONE_EXPRESSION and "nests deeper than" not in str(e):
+                self._error(
+                    "TDC294",
+                    f'expr="{source}" is not an expression: {e}',
+                    "The same little language as if= — see the expressions reference.",
+                    line,
+                    column,
+                )
+                return
+        decimals = (attrs.get("decimals") or "").strip()
+        if decimals:
+            value = numbers.parse(decimals)
+            if not (value.is_integer() and 0 <= value <= 10):
+                d_line, d_column = _at(gen, "decimals")
+                self._error(
+                    "TDC294",
+                    f'decimals="{decimals}" is not a whole number from 0 to 10',
+                    "decimals= rounds the answer. Without it the value prints in full.",
+                    d_line,
+                    d_column,
+                )
         self._expression_names(gen, "expr", source)
 
     def _check_derived_place(
@@ -7142,6 +7370,7 @@ class _Validator:
                 continue
             data = child.dataElement()
             if data is not None:
+                self._check_data(data, False, frozenset(), _line(data), _column(data))
                 # A `${{Name}}` here reads the row the case is on. Put aside rather than
                 # answered now: a case may name a column declared BELOW it, and mid-walk that
                 # column does not exist yet.
@@ -7250,19 +7479,24 @@ class _Validator:
         except ValueError as e:
             self._error(codes[2], str(e), "", line, column)
 
-    def _check_map_rows(self, element) -> None:
-        """A ``<map>`` body: one ``KEY:VALUE`` per row.
+    def _check_map_rows(self, element, subject: list[str] | None = None) -> int:
+        """A ``<map>`` body: one ``KEY:VALUE`` per row. Returns how many rows are entries.
 
         Entries are separated by commas, and a row with no colon is not a mapping — it would
         otherwise become a key with no value, silently absent from the table the switch reads. A
         warning rather than an error: the rest of the table still works, and the run is worth
         finishing.
+
+        A key the subject never produces is the ``<map>`` half of the question ``<case is=>``
+        answers: within an entry keys are split on ``|``, so ``a:1, zzz:2`` is two entries and
+        ``zzz`` is the one no row reaches.
         """
         content = getattr(element, "mapContent", None)
         if content is None or not callable(content) or content() is None:
-            return
+            return 0
         line = element.start.line
         column = element.start.column
+        entries = 0
         for row in content().getText().split(","):
             trimmed = row.strip()
             if not trimmed:
@@ -7276,6 +7510,53 @@ class _Validator:
                     line,
                     column,
                 )
+                continue
+            entries += 1
+            if not subject:
+                continue
+            known = set(subject)
+            for key in (k.strip() for k in trimmed[: trimmed.index(":")].split("|")):
+                if not key or key in known:
+                    continue
+                self._warn(
+                    "TDC216",
+                    f'<map> key "{key}" is not a value the subject produces — this entry is '
+                    "never used",
+                    f"The subject produces: {', '.join(sorted(known))}.",
+                    line,
+                    column,
+                )
+        return entries
+
+    def _check_case_keys_reachable(self, case_el, raw: str, subject: list[str] | None) -> None:
+        """A ``<case is="…">`` key the subject can never produce — a warning, as TDC216 is.
+
+        Two shapes arrive here and they deserve different words. ``is="99"`` is a key outside the
+        list, usually a typo. ``is="7,8"`` is a COMMA where the separator is ``|`` — not a typo
+        at all, since every other list in the language is comma-separated, and every row falls
+        through to ``<default>`` in a file that looks plausible. The comma is not quietly accepted
+        as a second separator (a key may contain one), so it is named instead.
+        """
+        if not subject:
+            return
+        known = set(subject)
+        line, column = _at(case_el, "is")
+        for key in (k.strip() for k in raw.split("|")):
+            if not key or key in known:
+                continue
+            parts = [p.strip() for p in key.split(",") if p.strip()]
+            comma = len(parts) > 1 and all(p in known for p in parts)
+            self._warn(
+                "TDC216",
+                f'is="{key}" separates its keys with a comma, and <case> separates them with '
+                '"|" — this branch matches no row'
+                if comma
+                else f'is="{key}" is not a value the subject produces — this branch matches no row',
+                f"The subject produces: {', '.join(sorted(known))}.",
+                line,
+                column,
+                f'did you mean is="{"|".join(parts)}"?' if comma else "",
+            )
 
     def _check_data_type(self, body, line: int, column: int) -> None:
         """``type=`` on a ``<data>``: parsable, and on a piece that is actually a column.
@@ -7288,16 +7569,8 @@ class _Validator:
         if raw_type is None:
             return
         where = _at_attrs(body.attr(), "type", line, column)
-        name = attrs.get("name")
-        if name is None or not name.strip():
-            self._error(
-                "TDC194",
-                f'type="{raw_type}" has no name — only a named <data> becomes a column',
-                'Add name="…" to export this as a typed column, or drop type=.',
-                where[0],
-                where[1],
-            )
-            return
+        # The type itself first, as the reference reads it: a type no column can have is the
+        # mistake whether or not the piece is named.
         try:
             column_type.parse_output(raw_type)
         except ValueError as e:
@@ -7306,6 +7579,16 @@ class _Validator:
                 str(e),
                 "Supported: bool, int32, int64, double, string, date, timestamp, decimal(p,s), "
                 "uuid, json — plus |null, and []T for a list (e.g. []int64, []string|null).",
+                where[0],
+                where[1],
+            )
+            return
+        name = attrs.get("name")
+        if name is None or not name.strip():
+            self._error(
+                "TDC194",
+                f'type="{raw_type}" has no name — only a named <data> becomes a column',
+                'Add name="…" to export this as a typed column, or drop type=.',
                 where[0],
                 where[1],
             )
@@ -7334,19 +7617,28 @@ class _Validator:
         self._check_items(block, "block", _OutputScope())
 
     def _check_items(self, container, parent: str, scope: _OutputScope) -> None:
-        """The ``<line>``s and ``<group>``s of a block or a group; anything else is misplaced."""
-        # These two were missed when the other containers were closed: an invented
-        # tag in either passed in silence while the same tag one level up did not.
-        if not scope.fixture:
-            self._check_children(container.content(), parent, BLOCK_CHILDREN, "TDC013")
+        """The ``<line>``s and ``<group>``s of a block or a group; anything else is misplaced.
+
+        Each child where it stands, as the reference walks them: a misplaced tag between two lines
+        is reported between their complaints. A fixture's structure is the ``<env>`` walk's to
+        judge, so inside one only its lines and groups are looked at.
+        """
         for child in _elements(container):
             open_el = child.openCloseElement()
-            if open_el is not None and open_el.name.text == "line":
-                if not scope.fixture:
-                    self._check_children(open_el.content(), "line", LINE_CHILDREN, "TDC013")
-                self._check_line(open_el, scope)
-            elif open_el is not None and open_el.name.text == "group":
-                self._check_group(open_el, scope)
+            tag = None if open_el is None else open_el.name.text
+            if tag in ("line", "group"):
+                # each= first, for a line and a group alike, then what the element itself says.
+                each = _attrs(open_el.attr()).get("each")
+                if each is not None:
+                    self._check_each_attr(open_el, each.strip())
+                if tag == "line":
+                    self._check_line(open_el, scope)
+                else:
+                    self._check_group(open_el, scope)
+                continue
+            if not scope.fixture:
+                # Everything else is misplaced, a self-closing <line/> and a <data> included.
+                self._check_child(child, parent, frozenset(), "TDC013", shown=BLOCK_CHILDREN)
 
     def _check_group(self, group, scope: _OutputScope) -> None:
         """``<group each="…" if="…">`` — several lines as one unit.
@@ -7358,8 +7650,6 @@ class _Validator:
         """
         each = _attrs(group.attr()).get("each")
         each_name = None if each is None else each.strip()
-        if each is not None:
-            self._check_each_attr(group, each_name)
         condition = _attrs(group.attr()).get("if")
         if condition is not None:
             where = _at_attrs(group.attr(), "if", _line(group), _column(group))
@@ -7424,44 +7714,34 @@ class _Validator:
                 walks_a_list,
                 extra=scope.names | self._each_names(each_name, for_if=True),
             )
-        if each is not None:
-            self._check_each_attr(line_el, each_name)
+            # The same rule as a <data if=>, one level up: a conditional <line> that holds a typed
+            # column. The column is collected once per card either way, so the condition would
+            # be dropped. Once per line, at the condition, not once per column.
+            named = next(
+                (
+                    n
+                    for c in _elements(line_el)
+                    if (d := c.dataElement()) is not None
+                    and (n := (_attrs(d.attr()).get("name") or "").strip())
+                ),
+                None,
+            )
+            if named is not None:
+                self._error(
+                    "TDC209",
+                    f'<line if="\u2026"> holds the typed column <data name="{named}">, so '
+                    "the condition cannot be honoured",
+                    _CONDITIONAL_COLUMN_HINT,
+                    where[0],
+                    where[1],
+                )
 
         for child in _elements(line_el):
-            self_closing = child.selfClosingElement()
-            if scope.fixture and child.dataElement() is None:
-                continue  # a fixture's structure is checked during the <env> walk
-            if self_closing is not None and self_closing.name.text == "gen":
-                self._error(
-                    "TDC131",
-                    "a <gen> is not allowed inside <line> — the output block is for formatting "
-                    "only",
-                    "Declare a named <sequence> in <env> and reference it here with ${{Name}}. "
-                    "See https://nickliapin.github.io/tdcv2/docs/core-concepts/sequences",
-                    _line(self_closing),
-                    _column(self_closing),
-                )
-                continue
             data = child.dataElement()
-            if data is not None and _has_body(data):
-                # The same rule one level up: a conditional <line> that holds a typed column.
-                # The column is collected once per card either way, so the condition is dropped.
-                if line_condition is not None and (_attrs(data.attr()).get("name") or "").strip():
-                    named = (_attrs(data.attr()).get("name") or "").strip()
-                    self._error(
-                        "TDC209",
-                        f'<line if="\u2026"> holds the typed column <data name="{named}">, so '
-                        "the condition cannot be honoured",
-                        "A column has one cell per card, collected whether or not the line was "
-                        "rendered \u2014 the condition would be dropped and the typed file would "
-                        "disagree with the text one. Put the condition on the sequence instead "
-                        "(<gen if=\u2026>) and declare the column nullable: an empty cell in a "
-                        "nullable column is a NULL.",
-                        _line(line_el),
-                        _column(line_el),
-                    )
-                    line_condition = None  # one message per line, not one per column
-                self._check_data_type(data, _line(line_el), _column(line_el))
+            if data is not None:
+                if not _has_body(data):
+                    continue
+                self._check_data(data, walks_a_list, line_names, _line(line_el), _column(line_el))
                 # The <data> element, not the <line> around it: several <data> pieces can share a
                 # line, and pointing at the line would name the wrong one whenever they do.
                 text = _data_text(data)
@@ -7469,46 +7749,67 @@ class _Validator:
                     self._warn("TDC312", message, hint, data.start.line, data.start.column)
                 self.line_names = line_names
                 try:
-                    self._check_interpolation(text, data.start.line, data.start.column)
+                    self._check_interpolation_refs(text, data.start.line, data.start.column)
                 finally:
                     self.line_names = frozenset()
                 self._check_row_pool_list_refs(text, walked, data)
-                condition = _attrs(data.attr()).get("if")
-                if condition is not None:
-                    where = _at_attrs(data.attr(), "if", _line(line_el), _column(line_el))
-                    # A named <data> declares a typed output COLUMN, and a column has one cell
-                    # per card — the columnar writer collects it whether or not the line was
-                    # rendered, so the condition was dropped and the typed file disagreed with
-                    # the text rendering of the same config.
-                    column_name = (_attrs(data.attr()).get("name") or "").strip()
-                    if column_name:
-                        self._error(
-                            "TDC209",
-                            f'<data name="{column_name}"> declares a typed column, so its if= '
-                            "cannot be honoured",
-                            "A column has one cell per card, collected whether or not the "
-                            "line was rendered \u2014 the condition would be dropped and the "
-                            "typed file would disagree with the text one. Put the condition on "
-                            "the sequence instead (<gen if=\u2026>) and declare the column "
-                            "nullable: an empty cell in a nullable column is a NULL.",
-                            where[0],
-                            where[1],
-                        )
-                    self._check_if_expression(condition, where[0], where[1])
-                    self._defer_expression(
-                        condition, where[0], where[1], walks_a_list, extra=line_names
-                    )
                 continue
-            open_el = child.openCloseElement()
-            if open_el is not None and open_el.name.text != "data":
+            if scope.fixture:
+                continue  # a fixture's structure is checked during the <env> walk
+            node = child.openCloseElement() or child.selfClosingElement()
+            tag = None if node is None else node.name.text
+            if tag == "gen":
+                self._error(
+                    "TDC131",
+                    "a <gen> is not allowed inside <line> — the output block is for formatting "
+                    "only",
+                    "Declare a named <sequence> in <env> and reference it here with ${{Name}}. "
+                    "See https://nickliapin.github.io/tdcv2/docs/core-concepts/sequences",
+                    _line(node),
+                    _column(node),
+                )
+            elif tag in ("mix", "switch"):
                 self._error(
                     "TDC132",
-                    f"a <{open_el.name.text}> is not allowed inside <line> — the output block is "
-                    "for formatting only",
+                    f"a <{tag}> is not allowed inside <line> — the output block is for formatting "
+                    "only",
                     "Declare it in <env> and reference it here with ${{Name}}. See https://nickliapin.github.io/tdcv2/docs/constructs/mix",
-                    _line(open_el),
-                    _column(open_el),
+                    _line(node),
+                    _column(node),
                 )
+            else:
+                # A <case>, a <map>, a <default>, or an invented tag: misplaced.
+                self._check_child(child, "line", frozenset(), "TDC013", shown=LINE_CHILDREN)
+
+    def _check_data(
+        self, data, walks_a_list: bool, names: frozenset[str], line: int, column: int
+    ) -> None:
+        """What one ``<data>`` says about itself, wherever it stands — a line's, or a case's.
+
+        Its filters, its declared column type, and its condition, in the reference's order. The
+        names it reads are answered separately: inside ``<env>`` they may be declared below it.
+        """
+        self._check_interpolation_filters(_data_text(data), data.start.line, data.start.column)
+        self._check_data_type(data, line, column)
+        condition = _attrs(data.attr()).get("if")
+        if condition is None:
+            return
+        where = _at_attrs(data.attr(), "if", line, column)
+        # A named <data> declares a typed output COLUMN, and a column has one cell per card —
+        # the columnar writer collects it whether or not the line was rendered, so the condition
+        # was dropped and the typed file disagreed with the text rendering of the same config.
+        column_name = (_attrs(data.attr()).get("name") or "").strip()
+        if column_name:
+            self._error(
+                "TDC209",
+                f'<data name="{column_name}"> declares a typed column, so its if= cannot be '
+                "honoured",
+                _CONDITIONAL_COLUMN_HINT,
+                where[0],
+                where[1],
+            )
+        self._check_if_expression(condition, where[0], where[1])
+        self._defer_expression(condition, where[0], where[1], walks_a_list, extra=names)
 
     def _check_each_attr(self, element, each_name: str | None) -> None:
         """``each=`` on a line or a group: it has to name a list or a pool."""
@@ -7580,12 +7881,12 @@ class _Validator:
             names.update(f"{each_name}.{f}" for f in self.pool_fields.get(each_name, []))
         return frozenset(names)
 
-    def _check_interpolation(self, text: str, line: int, column: int) -> None:
-        """Every ``${{…}}`` in a line: the name has to exist, and each filter has to be one.
+    def _check_interpolation_refs(self, text: str, line: int, column: int) -> None:
+        """Every ``${{…}}`` in a ``<data>``: the name has to exist.
 
         A name nobody declared is printed literally, so a typo reaches the output looking like
-        data. An unknown filter is simply ignored, so the value comes out unformatted and correct
-        enough to pass a glance.
+        data. Checked after the filters of the same ``<data>``, as the reference checks them — the
+        filters while the walk passes, the names once every name is known.
         """
         for m in _INTERPOLATION.finditer(text):
             parts = m.group(1).split("|")
@@ -7595,9 +7896,7 @@ class _Validator:
                 # this it reached the output as literal text: a name that exists, resolves to
                 # nothing, and says nothing.
                 # Declaration order, as the reference lists a member's fields.
-                fields = [
-                    n[len(name) + 1 :] for n in self.declared_names if n.startswith(f"{name}.")
-                ]
+                fields = self._fields_of(name)
                 shown = ", ".join(f"${{{{{name}.{f}}}}}" for f in fields)
                 self._error(
                     "TDC229",
@@ -7667,6 +7966,15 @@ class _Validator:
                             )
                         ),
                     )
+
+    def _check_interpolation_filters(self, text: str, line: int, column: int) -> None:
+        """Every ``${{…|filter}}`` in a ``<data>``: a filter that exists, and its argument.
+
+        An unknown filter is simply ignored, so the value comes out unformatted and correct enough
+        to pass a glance.
+        """
+        for m in _INTERPOLATION.finditer(text):
+            parts = m.group(1).split("|")
             for filter_text in parts[1:]:
                 colon = filter_text.find(":")
                 kind = (filter_text if colon < 0 else filter_text[:colon]).strip()
@@ -8112,7 +8420,7 @@ class _Validator:
         if f"{root}.{tail}" in self.declared_names:
             return
         # Declaration order, not sorted: the reader matches the note against the <sequence> above.
-        fields = [n[len(root) + 1 :] for n in self.declared_names if n.startswith(f"{root}.")]
+        fields = self._fields_of(root)
         near = closest_match(tail, fields)
         self._error(
             "TDC215",
@@ -8351,72 +8659,89 @@ class _Validator:
         ``near_from`` is the list a did-you-mean is drawn from when it is not the sorted one —
         ``<env>``'s, which the reference offers in its own order.
         """
-        offered = sorted(shown if shown is not None else allowed)
-        listed = _candidates(offered)
         if content is None:
             return
         for child in content.element() or []:
-            open_el = child.openCloseElement()
-            self_closing = child.selfClosingElement()
-            if open_el is not None:
-                name, line, column = open_el.name.text, _line(open_el), _column(open_el)
-            elif self_closing is not None:
-                name, line, column = (
-                    self_closing.name.text,
-                    _line(self_closing),
-                    _column(self_closing),
-                )
-            elif child.mapElement() is not None:
-                map_el = child.mapElement()
-                name, line, column = "map", _line(map_el), _column(map_el)
-            elif child.dataElement() is not None:
-                # `<data>` is its own node in the grammar, so this walk used to step over it in
-                # silence — which is how `<before><data>x</data></before>` came to validate and
-                # render nothing at all. Parents that take a `<data>` have it on `allowed` and
-                # pass the check below; the fixtures do not, and now say so.
-                data_el = child.dataElement()
-                name, line, column = "data", _line(data_el), _column(data_el)
-            else:
-                continue
-            if name in allowed:
-                continue
-            # Two different mistakes, and two different fixes. A construct this language knows is
-            # in the wrong place and needs moving; a tag nobody has heard of is a typo and needs
-            # correcting. One code for both would tell the author neither.
-            hint = PLACEMENT_HINTS.get(name) if placement else None
-            if hint is not None:
-                self._error(
-                    "TDC013",
-                    f"<{name}> is not allowed directly inside <{parent}>",
-                    f"{hint} Allowed inside <{parent}>: {listed}.",
-                    line,
-                    column,
-                )
-            elif code == "TDC013":
-                # TDC013 means "a tag this language knows, in the wrong place" and
-                # TDC010 "a tag nobody has heard of", so the sentence follows the
-                # code rather than the call site.
-                self._error(
-                    "TDC013",
-                    f"<{name}> is not allowed directly inside <{parent}>",
-                    f"Allowed inside <{parent}>: {listed}.",
-                    line,
-                    column,
-                )
-            else:
-                self._error(
-                    code,
-                    f'unknown child of <{parent}>: "<{name}>"',
-                    # The note is what a reader acts on, so every container says it the
-                    # same way. Containers used to differ twice over: some stayed silent,
-                    # and the ones that spoke used three wordings for one mistake.
-                    f"Allowed inside <{parent}>: {listed}.",
-                    line,
-                    column,
-                    _did_you_mean(
-                        f"<{near}>" if (near := closest_match(name, near_from or offered)) else ""
-                    ),
-                )
+            self._check_child(child, parent, allowed, code, shown, placement, near_from)
+
+    def _check_child(
+        self,
+        child,
+        parent: str,
+        allowed: frozenset[str],
+        code: str = "TDC010",
+        shown: frozenset[str] | None = None,
+        placement: bool = True,
+        near_from: tuple[str, ...] | None = None,
+    ) -> None:
+        """One child of a container, judged as ``_check_children`` judges each of them.
+
+        On its own so a walk that reports its children where they stand — a ``<line>``'s, a
+        ``<block>``'s — says it in the same words as one that reports them all up front.
+        """
+        offered = sorted(shown if shown is not None else allowed)
+        listed = _candidates(offered)
+        open_el = child.openCloseElement()
+        self_closing = child.selfClosingElement()
+        if open_el is not None:
+            name, line, column = open_el.name.text, _line(open_el), _column(open_el)
+        elif self_closing is not None:
+            name, line, column = (
+                self_closing.name.text,
+                _line(self_closing),
+                _column(self_closing),
+            )
+        elif child.mapElement() is not None:
+            map_el = child.mapElement()
+            name, line, column = "map", _line(map_el), _column(map_el)
+        elif child.dataElement() is not None:
+            # `<data>` is its own node in the grammar, so this walk used to step over it in
+            # silence — which is how `<before><data>x</data></before>` came to validate and
+            # render nothing at all. Parents that take a `<data>` have it on `allowed` and
+            # pass the check below; the fixtures do not, and now say so.
+            data_el = child.dataElement()
+            name, line, column = "data", _line(data_el), _column(data_el)
+        else:
+            return
+        if name in allowed:
+            return
+        # Two different mistakes, and two different fixes. A construct this language knows is
+        # in the wrong place and needs moving; a tag nobody has heard of is a typo and needs
+        # correcting. One code for both would tell the author neither.
+        hint = PLACEMENT_HINTS.get(name) if placement else None
+        if hint is not None:
+            self._error(
+                "TDC013",
+                f"<{name}> is not allowed directly inside <{parent}>",
+                f"{hint} Allowed inside <{parent}>: {listed}.",
+                line,
+                column,
+            )
+        elif code == "TDC013":
+            # TDC013 means "a tag this language knows, in the wrong place" and
+            # TDC010 "a tag nobody has heard of", so the sentence follows the
+            # code rather than the call site.
+            self._error(
+                "TDC013",
+                f"<{name}> is not allowed directly inside <{parent}>",
+                f"Allowed inside <{parent}>: {listed}.",
+                line,
+                column,
+            )
+        else:
+            self._error(
+                code,
+                f'unknown child of <{parent}>: "<{name}>"',
+                # The note is what a reader acts on, so every container says it the
+                # same way. Containers used to differ twice over: some stayed silent,
+                # and the ones that spoke used three wordings for one mistake.
+                f"Allowed inside <{parent}>: {listed}.",
+                line,
+                column,
+                _did_you_mean(
+                    f"<{near}>" if (near := closest_match(name, near_from or offered)) else ""
+                ),
+            )
 
     # ── reporting ───────────────────────────────────────────────────────────────────────────
 
@@ -8601,6 +8926,21 @@ class _PoolMark:
     node: object
     start: bool
     row: bool
+
+
+@dataclasses.dataclass(frozen=True)
+class _GroupMark:
+    """Where a ``<uniq>``/``<distinct>`` group stands among the declarations, before its members.
+
+    The group as a whole — what it holds, how many members, what they draw — is judged when the
+    walk reaches it, as the reference judges it: after everything declared above it, and before
+    its own members. ``in_pool`` is a group inside a ``<pool>``, which is judged for its size
+    alone, as the reference's pool walk judges it.
+    """
+
+    node: object
+    tag: str
+    in_pool: bool
 
 
 @dataclasses.dataclass(frozen=True)

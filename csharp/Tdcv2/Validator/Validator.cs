@@ -1186,7 +1186,7 @@ public sealed class Validator
         foreach ((int at, string text, int line, int column) in pendingData)
         {
             int before = _diagnostics.Count;
-            CheckInterpolation(text, line, column);
+            CheckInterpolationRefs(text, line, column);
             var found = _diagnostics.GetRange(before, _diagnostics.Count - before);
             _diagnostics.RemoveRange(before, _diagnostics.Count - before);
             _diagnostics.InsertRange(at + dataShift, found);
@@ -1295,10 +1295,12 @@ public sealed class Validator
         var seen = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (TDCParser.ElementContext child in tdc.content().element())
         {
-            TDCParser.OpenCloseElementContext here = child.openCloseElement();
-            if (here is not null && here.name.Text is "env" or "block")
+            // The self-closing spelling counts too: `<env count="3"/>` after a full <env> is
+            // still a second one, refused here on top of TDC014.
+            IToken? start = child.openCloseElement()?.Start ?? child.selfClosingElement()?.Start;
+            string? tag = child.openCloseElement()?.name.Text ?? child.selfClosingElement()?.name.Text;
+            if (start is not null && tag is "env" or "block")
             {
-                string tag = here.name.Text;
                 seen[tag] = seen.GetValueOrDefault(tag) + 1;
                 if (seen[tag] > 1)
                 {
@@ -1312,7 +1314,7 @@ public sealed class Validator
                             : "Every line laid out here would be missing from the output. Move "
                               + "them into the first <block>, or use <line if=\"\u2026\"> to "
                               + "switch layouts per row.",
-                        Line(here), Column(here));
+                        start.Line, start.Column);
                 }
             }
         }
@@ -1977,7 +1979,20 @@ public sealed class Validator
             {
                 Error(
                     "TDC030", $"<{tag}> is missing a required \"name\" attribute",
-                    "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">.", Line(open), Column(open));
+                    $"Every {tag} needs a unique name for interpolation, e.g. <{tag} name=\"Gender\">.",
+                    Line(open), Column(open));
+            }
+            else if (this.poolMemberNodes.Contains(open)
+                ? poolNames is not null && !poolNames.Add(name)
+                : !names.Add(name))
+            {
+                // A second declaration first, whatever the name is: `_mine` written twice is a
+                // duplicate before it is a reserved prefix, as in the reference.
+                (int line, int column) = At(open, "name");
+                Error(
+                    "TDC032", $"duplicate sequence name \"{name}\"",
+                    "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate.",
+                    line, column);
             }
             else if (Checks.IsBuiltin(name))
             {
@@ -1996,16 +2011,6 @@ public sealed class Validator
                 Error(
                     "TDC031", $"sequence name \"{name}\" starts with \"_\" — reserved for builtins",
                     "Builtin names: _count, _first, _item, _item_id, _last, _total. User sequences should avoid the leading underscore.", line, column);
-            }
-            else if (this.poolMemberNodes.Contains(open)
-                ? poolNames is not null && !poolNames.Add(name)
-                : !names.Add(name))
-            {
-                (int line, int column) = At(open, "name");
-                Error(
-                    "TDC032", $"duplicate sequence name \"{name}\"",
-                    "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate.",
-                    line, column);
             }
 
             // Declaration order decides who can filter whom: a parent must already exist, because
@@ -4230,6 +4235,57 @@ public sealed class Validator
             return;
         }
 
+        (int el, int ec) = At(gen, "expr");
+
+        // Before the parser gets a chance to blame the "&": a config is XML-SHAPED and not XML, so
+        // `&amp;&amp;` is five literal characters, and a parse error pointing at a character the
+        // author never typed explains nothing.
+        var entity = XmlEntity(source);
+        if (entity is not null)
+        {
+            Error(
+                "TDC294",
+                $"expr=\"{source}\": nothing is expanded here, so \"{entity.Value.Found}\" is "
+                    + $"{entity.Value.Found.Length} literal characters, not \"{entity.Value.Means}\"",
+                $"Write {entity.Value.Means} directly \u2014 TDC reads the characters as typed, and the "
+                    + "raw character is what the expression parser reads.",
+                el, ec);
+            return;
+        }
+
+        // Text the expression parser cannot read at all is the formula's own refusal. Two
+        // expressions side by side, and one nested past the ceiling, DO parse in the reference;
+        // the little language's own check below says what is wrong with them.
+        try
+        {
+            Expr.Expr.Parse(source);
+        }
+        catch (ArgumentException e)
+        {
+            if (e.Message != Expr.Expr.NotOneExpression
+                && !e.Message.StartsWith("nests deeper than", StringComparison.Ordinal))
+            {
+                Error(
+                    "TDC294", $"expr=\"{source}\" is not an expression: {e.Message}",
+                    "The same little language as if= \u2014 see the expressions reference.",
+                    el, ec);
+                return;
+            }
+        }
+
+        try
+        {
+            Generators.Formula.DecimalsOf(attrs);
+        }
+        catch (ArgumentException e)
+        {
+            (int dl, int dc) = At(gen, "decimals");
+            Error(
+                "TDC294", e.Message,
+                "decimals= rounds the answer. Without it the value prints in full.",
+                dl, dc);
+        }
+
         CheckParamNames(gen, "expr", source);
     }
 
@@ -5593,7 +5649,8 @@ public sealed class Validator
         CheckPoolRefPlace(gen, attrs, type, place);
         if (string.IsNullOrWhiteSpace(type))
         {
-            (int line, int column) = At(gen, "name");
+            // An absent attribute has no value to underline, so the tag is the target.
+            (int line, int column) = (Line(gen), Column(gen));
             Error(
                 "TDC040", "<gen> is missing a required \"type\" attribute",
                 "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more).", line, column);
@@ -5630,7 +5687,15 @@ public sealed class Validator
 
         // Where the generator stands comes before what it lacks or reads, as in the reference.
         CheckDerivedPlace(gen, attrs, type, place);
+
+        // A text or a file generator opens with these, as the reference's checks for them do: a
+        // share nothing reads, then — for a file — the way it is read, before whether there is a
+        // file to read. A file read the wrong way is a mistake about the READING, and hearing "no
+        // such file" first would send the reader looking in the wrong place.
+        CheckSequentialDropsPercent(gen, attrs, type);
+        CheckQuantileRead(gen, attrs, type);
         CheckRequiredValue(gen, attrs, type);
+        CheckTextPercent(gen, attrs, type);
         CheckNumber(gen, attrs, type);
         CheckRegexes(gen, attrs, type);
         CheckSymbol(gen, attrs, type);
@@ -5638,10 +5703,6 @@ public sealed class Validator
         this.CheckTimeseries(gen, attrs, type);
         CheckTemplatePackParams(gen, attrs, type);
 
-        // Before the source path is resolved: a file read the wrong way is a mistake about the
-        // READING, and hearing "no such file" first would send the reader looking in the wrong
-        // place.
-        CheckQuantileRead(gen, attrs, type);
         CheckSource(gen, attrs, type);
         CheckHttp(gen, attrs, type);
         CheckRunning(gen, attrs, type);
@@ -5649,44 +5710,6 @@ public sealed class Validator
         CheckFormula(gen, attrs, type);
         CheckCounter(gen, attrs, type);
         CheckDateTemplates(gen, attrs, type);
-
-        // order="sequential" gives row r element `r mod N` — a rule about POSITION, which leaves
-        // no room for a rule about SHARE. The engine ignores the percent outright, and nothing
-        // told the user: percent="98,1,1" over a hundred rows came out 34/33/33 from a config
-        // check had called valid.
-        if (type is "text" or "file"
-            && attrs.GetValueOrDefault("order")?.Trim() == "sequential"
-            && attrs.ContainsKey("percent"))
-        {
-            (int line, int column) = At(gen, "percent");
-            Error(
-                "TDC271",
-                $"percent=\"{attrs["percent"]}\" is not read beside order=\"sequential\": "
-                + "walking the list in order fixes which value each row gets, so there is no "
-                + "share left to apportion",
-                "Drop order=\"sequential\" to have the shares apportioned exactly, or drop "
-                + "percent= and take the values in the order they are written \u2014 each one "
-                + "as often as the others.",
-                line, column);
-        }
-
-        if (type == "text" && attrs.ContainsKey("percent"))
-        {
-            (int line, int column) = At(gen, "percent");
-            CheckPercentMask(
-                attrs["percent"], SplitCount(attrs.GetValueOrDefault("value", "")),
-                new[] { "TDC051", "TDC052", "TDC053" }, line, column);
-            WarnInferredZeros(
-                attrs["percent"], attrs.GetValueOrDefault("value", ""), line, column);
-        }
-
-        if (type == "number" && attrs.ContainsKey("percent") && attrs.ContainsKey("length"))
-        {
-            (int line, int column) = At(gen, "percent");
-            CheckPercentMask(
-                attrs["percent"], SplitCount(attrs["length"]),
-                new[] { "TDC084", "TDC085", "TDC086" }, line, column);
-        }
 
         // A conditional gen carries `if` as its branch condition, and a plain one may have one
         // too. An expression here is an expression like any other: left unchecked, a branch that
@@ -6731,6 +6754,59 @@ public sealed class Validator
             line, column, near == name ? "" : near);
     }
 
+    /// <summary>TDC271: <c>percent=</c> beside <c>order="sequential"</c> on a text or a file.</summary>
+    /// <remarks>
+    /// order="sequential" gives row r element <c>r mod N</c> — a rule about POSITION, which leaves
+    /// no room for a rule about SHARE. The engine ignores the percent outright, and nothing told
+    /// the user: percent="98,1,1" over a hundred rows came out 34/33/33 from a config check had
+    /// called valid.
+    /// </remarks>
+    private void CheckSequentialDropsPercent(
+        TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs,
+        string? type)
+    {
+        if (type is not ("text" or "file")
+            || attrs.GetValueOrDefault("order")?.Trim() != "sequential"
+            || !attrs.ContainsKey("percent"))
+        {
+            return;
+        }
+
+        (int line, int column) = At(gen, "percent");
+        Error(
+            "TDC271",
+            $"percent=\"{attrs["percent"]}\" is not read beside order=\"sequential\": "
+            + "walking the list in order fixes which value each row gets, so there is no "
+            + "share left to apportion",
+            "Drop order=\"sequential\" to have the shares apportioned exactly, or drop "
+            + "percent= and take the values in the order they are written \u2014 each one "
+            + "as often as the others.",
+            line, column);
+    }
+
+    /// <summary>A text generator's <c>percent=</c>, against the values it shares out.</summary>
+    /// <remarks>
+    /// Only when there ARE values: without them TDC050 is the whole story, and a mask measured
+    /// against nothing would be a second complaint about the same missing attribute.
+    /// </remarks>
+    private void CheckTextPercent(
+        TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs,
+        string? type)
+    {
+        if (type != "text"
+            || !attrs.ContainsKey("percent")
+            || string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("value")))
+        {
+            return;
+        }
+
+        (int line, int column) = At(gen, "percent");
+        CheckPercentMask(
+            attrs["percent"], SplitCount(attrs["value"]),
+            new[] { "TDC051", "TDC052", "TDC053" }, line, column);
+        WarnInferredZeros(attrs["percent"], attrs["value"], line, column);
+    }
+
     private void CheckRequiredValue(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs,
         string? type)
@@ -6949,6 +7025,10 @@ public sealed class Validator
             Error(
                 "TDC081", $"invalid number range \"{value}\"",
                 "Expected \"bit\", a single number like \"50\", a list like \"10,20,35\", a range \"MIN..MAX\", or a mix of those: \"0,10..20,99\".", line, column);
+
+            // Everything after reads the range — its modifiers, its widths, its shares — so a
+            // range that does not parse is the one thing to say, as in the reference.
+            return;
         }
 
         string? firstZero = attrs.GetValueOrDefault("first_zero");
@@ -6969,6 +7049,7 @@ public sealed class Validator
                 $"invalid length \"{length}\" — expected a positive integer, range, or "
                 + "comma-separated length groups",
                 "Examples: length=\"10\", length=\"2-10\", length=\"2,10-12\".", line, column);
+            return;
         }
 
         bool hasInclude = !string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("include"));
@@ -7004,6 +7085,21 @@ public sealed class Validator
 
         this.CheckDecimalsReachSomething(gen, attrs);
         this.CheckFirstZeroIsReachable(gen, attrs);
+
+        // A number's shares are over its LENGTH groups. Without length= there is nothing to share
+        // out, and the percent would be dropped in silence — so it is measured against none.
+        if (attrs.ContainsKey("percent"))
+        {
+            (int line, int column) = At(gen, "percent");
+            int groups = attrs.ContainsKey("length") ? SplitCount(attrs["length"]) : 0;
+            CheckPercentMask(
+                attrs["percent"], groups,
+                new[] { "TDC084", "TDC085", "TDC086" }, line, column,
+                groups == 0
+                    ? "Number percent currently applies to length groups, so provide "
+                      + "length=\"A,B-C\" first."
+                    : null);
+        }
     }
 
     /// <summary>
@@ -7644,6 +7740,9 @@ public sealed class Validator
             return;
         }
 
+        // Every date answers to the run's locale, an offset as much as a draw.
+        CheckEnvLocaleHasDates(gen, attrs);
+
         // `of=` makes this an OFFSET rather than a draw: a different set of attributes configures
         // it, and a different set of mistakes is possible. Its own checks REPLACE the ones below
         // rather than joining them — everything here is about how a draw is bounded, so it would
@@ -7654,9 +7753,16 @@ public sealed class Validator
             return;
         }
 
+        // The reference's order: how the date is written, then how it walks, then its bounds.
+        CheckDateCommonAttrs(gen, attrs);
+        CheckDatePlusWithoutOf(gen, attrs);
+        CheckDateStep(gen, attrs);
+        CheckDateWeekdays(gen, attrs);
+
         // `from=` alone is an OPEN axis when the range is WALKED: the end of such an axis is
         // start + count × step, a consequence rather than an input. On a DRAWN date one end
-        // genuinely means nothing, and that is what this refuses.
+        // genuinely means nothing, and that is what this refuses — and all it says: every check
+        // after it reads the span this one has just called incomplete.
         bool walked = (attrs.GetValueOrDefault("order") ?? "").Trim() == "sequential";
         bool openAxis = walked && attrs.ContainsKey("from") && !attrs.ContainsKey("to");
         if (!openAxis && attrs.ContainsKey("from") != attrs.ContainsKey("to"))
@@ -7666,27 +7772,11 @@ public sealed class Validator
                 "<gen type=\"date\"> requires both \"from\" and \"to\" when either is used",
                 "Use from=\"2020-01-01\" to=\"2025-12-31\" or value=\"2020-01-01..2025-12-31\".",
                 Line(gen), Column(gen));
+            return;
         }
 
-        CheckDatePlusWithoutOf(gen, attrs);
-        CheckDateStep(gen, attrs);
-        CheckDateWeekdays(gen, attrs);
-
-        string? local = attrs.GetValueOrDefault("local");
-        if (!string.IsNullOrWhiteSpace(local) && !Checks.IsKnownDateLocale(local))
-        {
-            (int line, int column) = At(gen, "local");
-            ErrorNear(
-                "TDC153", $"unknown date locale \"{local}\"",
-                $"Built-in date locales: {Candidates(DateLocales.Names, 6)} \u2014 and any locale "
-                + "whose data pack ships a DATE_LOCALE.json is known once its packs are installed.",
-                line, column, Diagnostic.ClosestMatch(local, DateLocales.Names));
-        }
-
-        CheckEnvLocaleHasDates(gen, attrs);
-        CheckDateCommonAttrs(gen, attrs);
-        CheckDateValues(gen, attrs);
         this.CheckOneDateSpelling(gen, attrs);
+        CheckDateValues(gen, attrs);
         this.CheckDateRangeNotReversed(gen, attrs);
     }
 
@@ -7887,10 +7977,9 @@ public sealed class Validator
                 CheckDateValue(value);
             }
 
-            if (value == "birth")
-            {
-                DateGen.CheckBirthAges(attrs);
-            }
+            // On every drawn date, not only value="birth", as the reference checks them: beside
+            // a misspelt value= the ages are the one sign of what was meant.
+            DateGen.CheckBirthAges(attrs);
         }
         catch (ArgumentException e)
         {
@@ -7983,6 +8072,17 @@ public sealed class Validator
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
         CheckDateFormat(gen, attrs);
+
+        string? local = attrs.GetValueOrDefault("local");
+        if (!string.IsNullOrWhiteSpace(local) && !Checks.IsKnownDateLocale(local))
+        {
+            (int line, int column) = At(gen, "local");
+            ErrorNear(
+                "TDC153", $"unknown date locale \"{local}\"",
+                $"Built-in date locales: {Candidates(DateLocales.Names, 6)} \u2014 and any locale "
+                + "whose data pack ships a DATE_LOCALE.json is known once its packs are installed.",
+                line, column, Diagnostic.ClosestMatch(local, DateLocales.Names));
+        }
 
         if (attrs.TryGetValue("precision", out string? precision))
         {
@@ -9048,11 +9148,11 @@ public sealed class Validator
                 // now: mid-walk a column declared below this case does not exist yet.
                 if (child.dataElement() is TDCParser.DataWithBodyContext data)
                 {
-                    _pendingCaseData.Add((
-                        _diagnostics.Count,
-                        PairedData.Restore(data.dataContent().GetText()),
-                        data.Start.Line,
-                        data.Start.Column));
+                    string text = PairedData.Restore(data.dataContent().GetText());
+                    this.CheckDataPiece(
+                        data, text, data.Start.Line, data.Start.Column,
+                        (condition, l, c) => this.DeferExpression(condition, l, c, false));
+                    _pendingCaseData.Add((_diagnostics.Count, text, data.Start.Line, data.Start.Column));
                 }
 
                 continue;
@@ -9136,7 +9236,7 @@ public sealed class Validator
     /// <c>&lt;mix&gt;</c> and <c>&lt;switch&gt;</c> each have their own trio.
     /// </param>
     private void CheckPercentMask(
-        string? mask, int valueCount, string[] codes, int line, int column)
+        string? mask, int valueCount, string[] codes, int line, int column, string? hintFor = null)
     {
         if (mask is null)
         {
@@ -9156,7 +9256,7 @@ public sealed class Validator
                 _ => codes[2],
             };
             // The sentence follows the CODE, not the kind of mask error: a `<mix>` percent mask is checked against its <case> children and a number's against its value list, so "filled positions split the remaining percent" answers the second question only.
-            string hint = code switch
+            string hint = hintFor ?? code switch
             {
                 "TDC121" => "The mix percent mask must have no more entries than there are <case> children.",
                 "TDC051" => "Percent masks may be shorter than value only when missing positions "
@@ -9322,6 +9422,55 @@ public sealed class Validator
     private static string Produced(IEnumerable<string> values) =>
         string.Join(", ", values.Distinct(StringComparer.Ordinal).OrderBy(v => v, StringComparer.Ordinal));
 
+    /// <summary>TDC209's note wherever a condition meets a typed column: on the data or on its line.</summary>
+    private const string ConditionalColumnHint =
+        "A column has one cell per card, collected whether or not the line was rendered \u2014 the "
+        + "condition would be dropped and the typed file would disagree with the text one. Put the "
+        + "condition on the sequence instead (<gen if=\"\u2026\">) and declare the column nullable: an "
+        + "empty cell in a nullable column is a NULL.";
+
+    /// <summary>
+    /// What one <c>&lt;data&gt;</c> can get wrong on its own: the filters in its <c>${{…}}</c>, its
+    /// <c>type=</c>, and its <c>if=</c>.
+    /// </summary>
+    /// <remarks>
+    /// The same three checks wherever the tag stands — in a <c>&lt;line&gt;</c>, or in a
+    /// <c>&lt;case&gt;</c> where only the names it reads have to wait for the whole walk. A case's
+    /// <c>&lt;data type="int65"&gt;</c> or <c>if="X =="</c> used to pass unread. Where the condition is
+    /// answered later differs by place, so the caller says.
+    /// </remarks>
+    private void CheckDataPiece(
+        TDCParser.DataWithBodyContext body, string text, int line, int column,
+        Action<string, int, int> deferCondition)
+    {
+        CheckInterpolationFilters(text, body.Start.Line, body.Start.Column);
+        CheckDataType(body, line, column);
+
+        IReadOnlyDictionary<string, string> attrs = Attributes(body.attr());
+        if (!attrs.TryGetValue("if", out string? condition))
+        {
+            return;
+        }
+
+        (int l, int c) = At(body.attr(), "if", line, column);
+
+        // A named <data> declares a typed output COLUMN, and a column has one cell per card — the
+        // columnar writer collects it whether or not the line was rendered, so the condition was
+        // dropped and the typed file disagreed with the text one.
+        string conditionalColumn = (attrs.GetValueOrDefault("name") ?? string.Empty).Trim();
+        if (conditionalColumn.Length > 0)
+        {
+            Error(
+                "TDC209",
+                $"<data name=\"{conditionalColumn}\"> declares a typed column, so its "
+                    + "if= cannot be honoured",
+                ConditionalColumnHint, l, c);
+        }
+
+        CheckIfExpression(condition, l, c);
+        deferCondition(condition, l, c);
+    }
+
     /// <summary>
     /// <c>type=</c> on a <c>&lt;data&gt;</c>: parsable, and on a piece that is actually a column.
     /// </summary>
@@ -9338,16 +9487,9 @@ public sealed class Validator
         }
 
         (int l, int c) = At(body.attr(), "type", line, column);
-        string? name = attrs.GetValueOrDefault("name");
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            Error(
-                "TDC194",
-                $"type=\"{rawType}\" has no name — only a named <data> becomes a column",
-                "Add name=\"…\" to export this as a typed column, or drop type=.", l, c);
-            return;
-        }
 
+        // A type that does not parse is the first thing wrong with it, named or not: the missing
+        // name is reported only for a type that would otherwise have been a column.
         try
         {
             ColumnType.ParseOutput(rawType);
@@ -9358,6 +9500,16 @@ public sealed class Validator
                 "TDC194", e.Message,
                 "Supported: bool, int32, int64, double, string, date, timestamp, decimal(p,s), uuid, json — plus |null, and []T for a list (e.g. []int64, []string|null).",
                 l, c);
+            return;
+        }
+
+        string? name = attrs.GetValueOrDefault("name");
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            Error(
+                "TDC194",
+                $"type=\"{rawType}\" has no name — only a named <data> becomes a column",
+                "Add name=\"…\" to export this as a typed column, or drop type=.", l, c);
         }
     }
 
@@ -9565,6 +9717,27 @@ public sealed class Validator
         return null;
     }
 
+    /// <summary>The first <c>&lt;data name="…"&gt;</c> directly inside a line, or null.</summary>
+    private static string? FirstDirectNamedData(TDCParser.OpenCloseElementContext line)
+    {
+        foreach (TDCParser.ElementContext child in line.content().element())
+        {
+            TDCParser.AttrContext[] dataAttrs = child.dataElement() switch
+            {
+                TDCParser.DataWithBodyContext body => body.attr(),
+                TDCParser.DataSelfClosedContext self => self.attr(),
+                _ => Array.Empty<TDCParser.AttrContext>(),
+            };
+            string name = (Attributes(dataAttrs).GetValueOrDefault("name") ?? string.Empty).Trim();
+            if (name.Length > 0)
+            {
+                return name;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary><c>each=</c> on a line or a group: it has to name a list or a pool.</summary>
     private void CheckEachAttr(TDCParser.OpenCloseElementContext element, string eachName)
     {
@@ -9602,12 +9775,18 @@ public sealed class Validator
             // column would silently take whichever came last.
             foreach (TDCParser.ElementContext child in element.content().element())
             {
-                if (child.dataElement() is not TDCParser.DataWithBodyContext body)
+                TDCParser.AttrContext[]? dataAttrs = child.dataElement() switch
+                {
+                    TDCParser.DataWithBodyContext body => body.attr(),
+                    TDCParser.DataSelfClosedContext self => self.attr(),
+                    _ => null,
+                };
+                if (dataAttrs is null)
                 {
                     continue;
                 }
 
-                string? columnName = Attributes(body.attr()).GetValueOrDefault("name");
+                string? columnName = Attributes(dataAttrs).GetValueOrDefault("name");
                 if (!string.IsNullOrWhiteSpace(columnName))
                 {
                     Error(
@@ -9660,6 +9839,12 @@ public sealed class Validator
             walked.Add(eachName);
         }
 
+        // What the line walks before when it prints, as in the reference.
+        if (hasEach)
+        {
+            CheckEachAttr(line, eachName);
+        }
+
         string? lineCondition = lineAttrs.GetValueOrDefault("if");
         if (lineCondition is not null)
         {
@@ -9668,11 +9853,18 @@ public sealed class Validator
             var published = new HashSet<string>(scope.Names, StringComparer.Ordinal);
             published.UnionWith(EachNames(eachName, forIf: true));
             this.DeferLineExpression(lineCondition, l, c, walksAList, published);
-        }
 
-        if (hasEach)
-        {
-            CheckEachAttr(line, eachName);
+            // The same rule as a <data if=>, one level up: a conditional <line> holding a typed
+            // column. The column is collected once per card either way, so the condition is
+            // dropped. Said once, for the first such column, before anything inside is judged.
+            if (FirstDirectNamedData(line) is { } lineColumn)
+            {
+                Error(
+                    "TDC209",
+                    $"<line if=\"\u2026\"> holds the typed column <data name=\"{lineColumn}\">, "
+                        + "so the condition cannot be honoured",
+                    ConditionalColumnHint, l, c);
+            }
         }
 
         foreach (TDCParser.ElementContext child in line.content().element())
@@ -9696,74 +9888,32 @@ public sealed class Validator
 
             if (child.dataElement() is TDCParser.DataWithBodyContext body)
             {
-                // The same rule one level up: a conditional <line> holding a typed column. The
-                // column is collected once per card either way, so the condition is dropped.
-                string lineColumn =
-                    (Attributes(body.attr()).GetValueOrDefault("name") ?? string.Empty).Trim();
-                if (lineCondition is not null && lineColumn.Length > 0)
-                {
-                    (int lw, int cw) = At(line, "if");
-                    Error(
-                        "TDC209",
-                        $"<line if=\"\u2026\"> holds the typed column <data name=\"{lineColumn}\">, "
-                            + "so the condition cannot be honoured",
-                        "A column has one cell per card, collected whether or not the line was "
-                            + "rendered \u2014 the condition would be dropped and the typed file "
-                            + "would disagree with the text one. Put the condition on the sequence "
-                            + "instead (<gen if=\u2026>) and declare the column nullable: an empty "
-                            + "cell in a nullable column is a NULL.",
-                        lw, cw);
-                    lineCondition = null;
-                }
-
-                CheckDataType(body, Line(line), Column(line));
                 // The <data> element, not the <line> around it: several <data> pieces can share a
                 // line, and pointing at the line would name the wrong one whenever they do.
                 string text = PairedData.Restore(body.dataContent().GetText());
+
+                // The tag itself first — its filters, its type, its condition — and then the names
+                // it reads: the reference's order.
+                this.CheckDataPiece(
+                    body, text, Line(line), Column(line),
+                    (condition, l, c) => this.DeferLineExpression(condition, l, c, walksAList, names));
+
                 foreach ((string message, string hint) in JsonLists.Check(text, _listSeparators, walked))
                 {
                     Warn("TDC312", message, hint, body.Start.Line, body.Start.Column);
                 }
 
-                this.CheckRowPoolListRefs(text, walked, body.Start.Line, body.Start.Column);
-
                 _lineNames = names;
                 try
                 {
-                    CheckInterpolation(text, body.Start.Line, body.Start.Column);
+                    CheckInterpolationRefs(text, body.Start.Line, body.Start.Column);
                 }
                 finally
                 {
                     _lineNames = new HashSet<string>(StringComparer.Ordinal);
                 }
 
-                if (Attributes(body.attr()).TryGetValue("if", out string? condition))
-                {
-                    (int l, int c) = At(body.attr(), "if", Line(line), Column(line));
-
-                    // A named <data> declares a typed output COLUMN, and a column has one cell per
-                    // card — the columnar writer collects it whether or not the line was rendered,
-                    // so the condition was dropped and the typed file disagreed with the text one.
-                    string conditionalColumn =
-                        (Attributes(body.attr()).GetValueOrDefault("name") ?? string.Empty).Trim();
-                    if (conditionalColumn.Length > 0)
-                    {
-                        Error(
-                            "TDC209",
-                            $"<data name=\"{conditionalColumn}\"> declares a typed column, so its "
-                                + "if= cannot be honoured",
-                            "A column has one cell per card, collected whether or not the line was "
-                                + "rendered \u2014 the condition would be dropped and the typed "
-                                + "file would disagree with the text one. Put the condition on the "
-                                + "sequence instead (<gen if=\u2026>) and declare the column "
-                                + "nullable: an empty cell in a nullable column is a NULL.",
-                            l, c);
-                    }
-
-                    CheckIfExpression(condition, l, c);
-                    this.DeferLineExpression(condition, l, c, walksAList, names);
-                }
-
+                this.CheckRowPoolListRefs(text, walked, body.Start.Line, body.Start.Column);
                 continue;
             }
 
@@ -9814,14 +9964,13 @@ public sealed class Validator
     }
 
     /// <summary>
-    /// Every <c>${{…}}</c> in a line: the name has to exist, and each filter has to be one.
+    /// Every <c>${{…}}</c> in a <c>&lt;data&gt;</c>: the name has to exist.
     /// </summary>
     /// <remarks>
     /// A name nobody declared is printed literally, so a typo reaches the output looking like data.
-    /// An unknown filter is simply ignored, so the value comes out unformatted and correct enough to
-    /// pass a glance.
+    /// The filters are <see cref="CheckInterpolationFilters"/>'s.
     /// </remarks>
-    private void CheckInterpolation(string text, int line, int column)
+    private void CheckInterpolationRefs(string text, int line, int column)
     {
         foreach (Match m in Interpolation.Matches(text))
         {
@@ -9832,11 +9981,12 @@ public sealed class Validator
                 // A reference draws a whole MEMBER, so it has no single value to print. Without
                 // this it reached the output as literal text: a name that exists, resolves to
                 // nothing, and says nothing.
-                // In declaration order: the order the pool's members are written in.
+                // In declaration order: the order the pool's members are written in. Every
+                // declaration counts, as the reference lists them — a member written twice is
+                // listed twice, beside the TDC032 that refuses the second.
                 List<string> fields = _declaredOrder
                     .Where(n => n.StartsWith(name + ".", StringComparison.Ordinal))
                     .Select(n => n.Substring(name.Length + 1))
-                    .Distinct(StringComparer.Ordinal)
                     .ToList();
                 Error(
                     "TDC229",
@@ -9893,7 +10043,24 @@ public sealed class Validator
                         line, column, Diagnostic.ClosestMatch(root, NearCandidates(_lineNames)));
                 }
             }
+        }
+    }
 
+    /// <summary>
+    /// Every filter in every <c>${{…}}</c> of a <c>&lt;data&gt;</c>: a known name, and an argument it
+    /// can use.
+    /// </summary>
+    /// <remarks>
+    /// Checked where the <c>&lt;data&gt;</c> is met, before its type and its condition, and the names
+    /// it reads after them — the reference's order, which a reader meets as one pass over the tag.
+    /// An unknown filter is simply ignored by the renderer, so the value comes out unformatted and
+    /// correct enough to pass a glance.
+    /// </remarks>
+    private void CheckInterpolationFilters(string text, int line, int column)
+    {
+        foreach (Match m in Interpolation.Matches(text))
+        {
+            string[] parts = m.Groups[1].Value.Split('|');
             for (int i = 1; i < parts.Length; i++)
             {
                 string filter = parts[i];
@@ -10129,14 +10296,19 @@ public sealed class Validator
     /// </remarks>
     private void CheckExpressionNames(string expression, int line, int column, bool each)
     {
-        Expr.Expr parsed;
+        Expr.Expr? parsed;
         try
         {
-            parsed = Expr.Expr.Parse(expression);
+            parsed = Expr.Expr.ParseForNames(expression);
         }
         catch (ArgumentException)
         {
             return; // Already reported as TDC100; there is no tree to walk.
+        }
+
+        if (parsed is null)
+        {
+            return; // Several expressions, or none: TDC100 says so, and they name nothing.
         }
 
         WalkExpressionNames(parsed, line, column, each, asName: true);
@@ -10413,8 +10585,10 @@ public sealed class Validator
             return;
         }
 
-        List<string> fields = _declaredNames
-            .Where(n => n.StartsWith(root + ".", StringComparison.Ordinal))
+        // In declaration order, and every declaration: a pool member written twice is listed
+        // twice, as the reference lists it.
+        List<string> fields = _declaredFields
+            .Where(n => n.StartsWith(root + ".", StringComparison.Ordinal) && _declaredNames.Contains(n))
             .Select(n => n[(root.Length + 1)..])
             .ToList();
         string nearField = Diagnostic.ClosestMatch(tail, fields);

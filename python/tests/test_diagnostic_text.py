@@ -13,47 +13,24 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 
 import pytest
+from diagnostic_runs import DIAGNOSTICS, REPO, cases, diagnose
 
-from tdcv2.packs import DataPacks
-from tdcv2.parser import facade
-from tdcv2.validator import validate
-
-REPO = Path(__file__).resolve().parents[2]
-DIAGNOSTICS = REPO / "fixtures" / "cross-language" / "diagnostics"
 TEXT = json.loads(
     (REPO / "fixtures" / "cross-language" / "diagnostic-text.json").read_text(encoding="utf-8")
 )["cases"]
 
-# The bundled packs and no data folder, as the reference's harness supplies them: the
-# repository's own tdcv2.config.json would add data/packs as a place a relative src= is
-# looked for, and every "Tried:" hint would name one path the reference never tried.
-_PACKS = DataPacks.bundled()
-
-
-def _load() -> list[tuple[str, dict]]:
-    out = []
-    for path in sorted(DIAGNOSTICS.glob("*.json")):
-        document = json.loads(path.read_text(encoding="utf-8"))
-        for case in document["cases"]:
-            out.append((f"{path.name}/{case['name']}", case))
-    return out
-
-
-ALL = _load()
+ALL = [(f"{path.name}/{case['name']}", case) for path, case in cases()]
 
 
 def _words(case: dict) -> list[dict]:
     """What this implementation says about the case, shaped as the fixture records it."""
-    parsed = facade.parse(case["config"])
-    if not parsed.ok:
+    problems, diagnostics = diagnose(case["config"], case.get("dataPath"))
+    if problems:
         return []
-    data_path = case.get("dataPath")
-    base_dir = DIAGNOSTICS / data_path if data_path else None
     out = []
-    for d in validate(parsed.tree, base_dir, _PACKS):
+    for d in diagnostics:
         entry = {"code": d.code, "message": d.message}
         if d.hint:
             entry["hint"] = d.hint

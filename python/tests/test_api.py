@@ -120,7 +120,9 @@ def test_a_warning_is_reported_rather_than_raised() -> None:
     tdc = TDC(
         config_string='<tdc><env count="1" seed="1"><sequence name="A"><gen type="text" value="x"/>'
         "</sequence>"
-        '<switch name="S" on="A"><map>nocolon</map></switch>'
+        # One good row beside the malformed one: a map whose every row is malformed has no
+        # entries at all, which the reference refuses (TDC135) — an error, not this warning.
+        '<switch name="S" on="A"><map>x:1, nocolon</map></switch>'
         "</env><block><line><data>${{S}}</data></line></block></tdc>",
         packs_dir=PACKS,
     )

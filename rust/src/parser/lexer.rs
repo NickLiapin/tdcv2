@@ -94,6 +94,10 @@ pub struct Lexed {
     pub tokens: Vec<Token>,
     pub comments: Vec<Comment>,
     pub errors: Vec<LexError>,
+    /// For each error, the index of the token whose lexing found it — the first token after
+    /// it. A lexer pulled by its parser reports an error only when the parser asks for that
+    /// token, which is what puts lexer and parser complaints in one order.
+    pub error_tokens: Vec<usize>,
 }
 
 pub fn tokenize(source: &str) -> Lexed {
@@ -130,8 +134,11 @@ impl Lexer {
 
     fn run(mut self) -> Lexed {
         let mut tokens = Vec::new();
+        let mut error_tokens = Vec::new();
         loop {
-            match self.next_token() {
+            let next = self.next_token();
+            error_tokens.resize(self.errors.len(), tokens.len());
+            match next {
                 Some((tok, pos)) => tokens.push(Token { tok, pos }),
                 None => {
                     tokens.push(Token {
@@ -142,6 +149,7 @@ impl Lexer {
                         tokens,
                         comments: self.comments,
                         errors: self.errors,
+                        error_tokens,
                     };
                 }
             }

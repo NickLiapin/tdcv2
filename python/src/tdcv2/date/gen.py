@@ -77,6 +77,15 @@ def generate(
     return out
 
 
+def birth_ages(attrs: dict[str, str]) -> tuple[int, int]:
+    """``oldest`` and ``youngest`` as whole ages, in that order — or the reason they are not."""
+    oldest = _age(attrs.get("oldest"), _DEFAULT_OLDEST, "oldest")
+    youngest = _age(attrs.get("youngest"), _DEFAULT_YOUNGEST, "youngest")
+    if youngest > oldest:
+        raise DateError("date generator: youngest must be less than or equal to oldest")
+    return oldest, youngest
+
+
 def build_plan(attrs: dict[str, str], locale: str, now: int) -> Plan:
     fmt = attrs.get("format", DEFAULT_FORMAT)
     loc = attrs.get("local", locale)
@@ -105,10 +114,7 @@ def build_plan(attrs: dict[str, str], locale: str, now: int) -> Plan:
     if value == "birth":
         # Ages, not dates: "between 10 and 80 years old" stays true as the clock moves, where a
         # pair of fixed dates would quietly age the whole population by a year every January.
-        oldest = _age(attrs.get("oldest"), _DEFAULT_OLDEST, "oldest")
-        youngest = _age(attrs.get("youngest"), _DEFAULT_YOUNGEST, "youngest")
-        if youngest > oldest:
-            raise DateError("date generator: youngest must be less than or equal to oldest")
+        oldest, youngest = birth_ages(attrs)
         start = from_epoch_millis(subtract_years(now, oldest))
         end = from_epoch_millis(subtract_years(now, youngest))
         return _range_plan(

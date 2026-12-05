@@ -145,8 +145,20 @@ public sealed interface Expr {
       throw new IllegalArgumentException(
           "nests deeper than " + MAX_EXPR_NESTING + " levels");
     }
+    // Nothing at all is not one expression either: the reference's parser reads it as an empty
+    // list of expressions, and says so in the words it uses for two side by side.
+    if (source.isBlank()) {
+      throw new IllegalArgumentException(NOT_ONE_EXPRESSION);
+    }
     Parser parser = new Parser(source);
-    Expr result = parser.ternary(0);
+    Expr result;
+    try {
+      result = parser.ternary(0);
+    } catch (Parser.Unreadable e) {
+      // A character no value can start with, said as the reference's parser says it.
+      throw new IllegalArgumentException(
+          "Unexpected \"" + source.charAt(e.at) + "\" at character " + e.at);
+    }
     parser.skipSpace();
     if (!parser.done()) {
       throw new IllegalArgumentException(

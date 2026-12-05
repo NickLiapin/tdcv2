@@ -162,6 +162,16 @@ struct Validator {
     /// it. Both are whole paths whose root need not be a sequence: `Doctors.dept.id`.
     line_names: BTreeSet<String>,
     expression_extra: BTreeSet<String>,
+    /// While a deferred condition written inside a `<pool>` is checked: it reads the pool's
+    /// own fields, whose values the run's list of produced values says nothing about.
+    expression_scoped: bool,
+    /// Set while a `<gen type="template">` is walked whose address was not looked up — none
+    /// written, one built per row, or one that does not resolve: what it takes is then
+    /// unknowable, so its parameters and dates are not judged.
+    template_unresolved: bool,
+    /// `<env inject="…">` names a marker other than `${{%}}`: a `${{…}}` in a `<data>` is then
+    /// literal text, and its names and filters are nobody's to judge.
+    custom_inject: bool,
     pool_references: BTreeSet<String>,
     /// Of those, the compounds: every `<gen>` named, so the sequence is a group
     /// of fields and produces no value of its own. Which is what `parent=`
@@ -607,8 +617,15 @@ impl Validator {
         self.document_max_length = regex::parse_max_length(tdc.attr_value("regex_max_length"))
             .unwrap_or(regex::DEFAULT_MAX_LENGTH);
 
-        let env = tdc.child("env").filter(|e| e.kind == Kind::OpenClose);
-        let block = tdc.child("block").filter(|e| e.kind == Kind::OpenClose);
+        self.check_one_env_one_block(tdc);
+        // The first of each written with a body: a self-closing one in front of it is TDC014.
+        let first_open = |name: &str| {
+            tdc.children
+                .iter()
+                .find(|c| c.kind == Kind::OpenClose && c.name == name)
+        };
+        let env = first_open("env");
+        let block = first_open("block");
         if block.is_none() {
             self.error(
                 "TDC002",
@@ -695,7 +712,9 @@ impl Validator {
                 .cloned()
                 .collect();
             self.expression_extra = published;
+            self.expression_scoped = outer.is_some();
             self.check_expression_names(&condition, pos, each);
+            self.expression_scoped = false;
             self.expression_extra = BTreeSet::new();
             self.expression_candidates = Vec::new();
             for name in published_added {
@@ -726,7 +745,7 @@ impl Validator {
         let mut data_shift = 0usize;
         for (at_index, text, pos) in pending_data {
             let before = self.diagnostics.len();
-            self.check_interpolation(&text, pos);
+            self.check_interpolation_refs(&text, pos);
             let found: Vec<Diagnostic> = self.diagnostics.split_off(before);
             let count = found.len();
             for (offset, diagnostic) in found.into_iter().enumerate() {
@@ -777,38 +796,47 @@ impl Validator {
     /// `<env count="3" seed="demo"/>` parses, and then every attribute on it is
     /// discarded: the run silently falls back to a default count on a random
     /// seed. Half-honouring it is worse than refusing it.
-    fn check_tdc_children(&mut self, tdc: &Element) {
-        // Both containers are read by taking the FIRST of their kind, so a second
-        // one is dropped whole — every sequence it declares, every line it lays
-        // out — and the run finishes looking healthy while half the config
-        // produced nothing. The same silent discard TDC014 refuses for the
-        // self-closing spelling, one level up. Reported on the SECOND one: the
-        // first is what runs, so the second is the surprise.
+    /// Both containers are read by taking the FIRST of their kind, so a second one is dropped
+    /// whole — every sequence it declares, every line it lays out — and the run finishes looking
+    /// healthy while half the config produced nothing. The same silent discard TDC014 refuses for
+    /// the self-closing spelling, one level up. Reported on the SECOND one, whichever way it is
+    /// written: the first is what runs, so the second is the surprise. Asked before anything
+    /// else about the root's children, as the reference asks it.
+    fn check_one_env_one_block(&mut self, tdc: &Element) {
         let mut seen: BTreeMap<String, usize> = BTreeMap::new();
         for child in &tdc.children {
             let name = child.name.clone();
-            if child.kind == Kind::OpenClose && (name == "env" || name == "block") {
-                let count = seen.entry(name.clone()).or_insert(0);
-                *count += 1;
-                if *count > 1 {
-                    self.error(
-                        "TDC270",
-                        format!(
-                            "<tdc> holds more than one <{name}> — only the first is read, and \
-                             this one is discarded whole"
-                        ),
-                        if name == "env" {
-                            "Every sequence declared here would be missing at render time. Move \
-                             them into the first <env>."
-                        } else {
-                            "Every line laid out here would be missing from the output. Move \
-                             them into the first <block>, or use <line if=\"\u{2026}\"> to \
-                             switch layouts per row."
-                        },
-                        child.pos,
-                    );
-                }
+            if !matches!(child.kind, Kind::OpenClose | Kind::SelfClosing)
+                || (name != "env" && name != "block")
+            {
+                continue;
             }
+            let count = seen.entry(name.clone()).or_insert(0);
+            *count += 1;
+            if *count > 1 {
+                self.error(
+                    "TDC270",
+                    format!(
+                        "<tdc> holds more than one <{name}> — only the first is read, and this \
+                         one is discarded whole"
+                    ),
+                    if name == "env" {
+                        "Every sequence declared here would be missing at render time. Move them \
+                         into the first <env>."
+                    } else {
+                        "Every line laid out here would be missing from the output. Move them \
+                         into the first <block>, or use <line if=\"\u{2026}\"> to switch \
+                         layouts per row."
+                    },
+                    child.pos,
+                );
+            }
+        }
+    }
+
+    fn check_tdc_children(&mut self, tdc: &Element) {
+        for child in &tdc.children {
+            let name = child.name.clone();
             if child.kind == Kind::SelfClosing {
                 if name == "env" || name == "block" {
                     self.error(
@@ -1161,6 +1189,7 @@ impl Validator {
         }
 
         if let Some(inject) = env.attr_value("inject").map(str::to_string) {
+            self.custom_inject = inject != "${{%}}";
             // The renderer splits on `(.+)%(.+)`, so the pattern needs a `%` with
             // something on BOTH sides. Counting the `%` alone let "%%" and "%x"
             // through: they have one, they cannot be split, and the renderer
@@ -1241,23 +1270,6 @@ impl Validator {
         // <mix> in a switch branch belongs to the switch and not to the walk below.
         self.check_small_shares(env);
 
-        self.check_children(env, "env", &tables::ENV_CHILDREN);
-        // ENV_GROUP_CHILDREN was written down when the unknown-child holes were
-        // closed and then never read, so an invented tag inside an env-level
-        // <uniq> or <distinct> was accepted in silence here while the reference
-        // refused it. Measured before this line existed: `<banana/>` inside a
-        // group was TDC010 in TypeScript and nothing at all in the four ports.
-        // Every stranger there is TDC010, a `<gen>` included: a group's members are
-        // whole columns, and the placement note for a `<gen>` belongs to a container
-        // that could hold one.
-        for child in &env.children {
-            if child.kind == Kind::OpenClose && (child.name == "uniq" || child.name == "distinct") {
-                let group = child.name.clone();
-                self.check_contained(child, &group, "TDC010", &tables::ENV_GROUP_CHILDREN);
-            }
-        }
-        self.check_asserts(env);
-        self.check_group_sizes(env);
         // Pools first, and only their shape: a reference may stand above the
         // pool it names, and complaining about an unknown field in that case
         // would report a problem the author does not have.
@@ -1267,18 +1279,6 @@ impl Validator {
         self.collect_pool_references(env);
         self.pools_read.extend(self.each_pools.iter().cloned());
         let mut pools_above: Vec<String> = Vec::new();
-        // A fixture holds text and <line>s. Anything else was ignored in silence.
-        let fixtures: Vec<Element> = env
-            .children
-            .iter()
-            .filter(|c| c.kind == Kind::OpenClose && is_fixture_tag(&c.name))
-            .cloned()
-            .collect();
-        for f in &fixtures {
-            self.check_fixture_children(f);
-        }
-        self.check_group_members_on_group_pools(env);
-        self.check_group_pool_members(env);
 
         let mut names: BTreeSet<String> = BTreeSet::new();
         let mut declared: Vec<String> = Vec::new();
@@ -1320,6 +1320,26 @@ impl Validator {
                 self.stray_in_pool(declaration.element, pool);
                 continue;
             }
+            // What declares nothing is checked where it stands, so the report reads top to
+            // bottom as the reference's does.
+            match declaration.in_place {
+                Some(InPlace::EnvChild) => {
+                    // The run's own scope: whatever the walk passed before is behind it.
+                    self.expr_scope = None;
+                    self.current_pool = None;
+                    self.check_env_child(declaration.element);
+                    continue;
+                }
+                Some(InPlace::GroupOpens { in_pool }) => {
+                    self.open_group(env, declaration.element, in_pool);
+                    continue;
+                }
+                Some(InPlace::SelfClosingSequence) => {
+                    self.self_closing_sequence(declaration.element);
+                    continue;
+                }
+                None => {}
+            }
             match declaration.row_pool {
                 Some(RowPoolEdge::Opens) => {
                     // The row's own names declared so far — what a per-row pool's `count=` may
@@ -1351,13 +1371,8 @@ impl Validator {
             }
             self.current_pool = declaration.pool.clone();
             let tag = declaration.name.clone();
-            if tag == "sequence" && declaration.wrapped_in_group.is_some() {
-                let group = declaration.wrapped_in_group.unwrap();
+            if let Some(group) = declaration.wrapped_in_group.filter(|_| tag == "sequence") {
                 self.check_env_group_member(declaration.element, group);
-                self.check_group_derived_member(declaration.element, group);
-            }
-            if let Some(group) = declaration.wrapped_in_group {
-                self.check_group_http_member(declaration.element, group);
             }
             let in_pool = declaration.pool.is_some();
             // Every expression deferred while this declaration is walked is a
@@ -1387,7 +1402,10 @@ impl Validator {
                 None => self.error(
                     "TDC030",
                     format!("<{tag}> is missing a required \"name\" attribute"),
-                    "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">.",
+                    &format!(
+                        "Every {tag} needs a unique name for interpolation, e.g. <{tag} \
+                         name=\"Gender\">."
+                    ),
                     open.pos,
                 ),
                 Some(n) if duplicate => self.error(
@@ -1447,6 +1465,24 @@ impl Validator {
                         &crate::errors::closest_match(parent_name, &known),
                     );
                 } else {
+                    // `parent="Gender.Male"` where Gender produces M and F: the child is drawn
+                    // on no row. The same question `if="Gender.Male"` warns about, in the same
+                    // words.
+                    let wanted = parent.find('.').map_or("", |dot| &parent[dot + 1..]);
+                    if let Some(values) = self.finite_values.get(parent_name).cloned() {
+                        if !wanted.is_empty() && !values.iter().any(|v| v == wanted) {
+                            self.warn_near(
+                                "TDC216",
+                                format!(
+                                    "\"{parent_name}\" never produces \"{wanted}\", so this \
+                                     sequence is drawn on no row"
+                                ),
+                                &format!("\"{parent_name}\" produces: {}.", values.join(", ")),
+                                open.at("parent"),
+                                &crate::errors::closest_match(wanted, &values),
+                            );
+                        }
+                    }
                     self.check_parent_on_whole_column(open, &parent);
                 }
                 if !parent_name.is_empty()
@@ -1810,7 +1846,7 @@ impl Validator {
                 member.at("name"),
             );
         }
-        self.check_row_pool_lifetime(pool, &row_columns);
+        // Its lifetime is read with the pool's own attributes, in `check_pool`.
         self.row_columns = Some(row_columns);
     }
 
@@ -2178,7 +2214,9 @@ impl Validator {
         let raw = node.attr_value("count").map(|s| s.trim()).unwrap_or("");
         if is_row_pool_node(node) {
             // A per-row pool's count is how many members ONE row gets, and it may name a column
-            // declared above — read where the walk reaches the pool (`open_row_pool`).
+            // declared above — the row's columns `open_row_pool` gathered.
+            let row_columns = self.row_columns.clone().unwrap_or_default();
+            self.check_row_pool_lifetime(node, &row_columns);
         } else if raw.is_empty() {
             let shown = if name.is_empty() {
                 String::new()
@@ -2524,48 +2562,108 @@ impl Validator {
     /// It used to be dropped in silence: `check` called the config valid and
     /// the run drew repeats anyway. A warning rather than an error — the config
     /// still runs, it just does not do what it was written for.
-    fn check_group_sizes(&mut self, env: &Element) {
-        for child in &env.children {
-            if child.kind != Kind::OpenClose {
-                continue;
-            }
-            let tag = child.name.clone();
-            if tag != "uniq" && tag != "distinct" {
-                continue;
-            }
-            let members = child
-                .children
-                .iter()
-                .filter(|c| {
-                    c.kind == Kind::OpenClose
-                        && (c.name == "sequence" || c.name == "mix" || c.name == "switch")
-                })
-                .count();
-            if members >= 2 {
-                continue;
-            }
-            let counted = if members == 0 {
-                "no sequences"
-            } else {
-                "one sequence"
-            };
-            let hint = if tag == "uniq" {
-                "Put at least two <sequence> members in it, or drop the wrapper and write \
-                 uniq=\"true\" on the one sequence — that draws without replacement."
-            } else {
-                "Put at least two <sequence> members in it, or drop the wrapper: there is \
-                 nothing for a single value to differ from."
-            };
-            self.warn(
-                "TDC221",
-                format!(
-                    "<{tag}> wraps {counted} — a group constrains its members against each \
-                     other, so it does nothing here"
-                ),
-                hint,
-                child.pos,
-            );
+    /// TDC221: a group with fewer than two members constrains nothing.
+    ///
+    /// A self-closing member is counted too. It is an error in its own right (TDC036 — it can
+    /// hold no `<gen>`), and counting it keeps THIS message honest: "wraps no sequences" in
+    /// front of two `<sequence>` tags reads as a lie and sends the author looking in the wrong
+    /// place.
+    fn check_group_size(&mut self, group: &Element) {
+        let tag = group.name.clone();
+        let members = group
+            .children
+            .iter()
+            .filter(|c| {
+                matches!(c.kind, Kind::OpenClose | Kind::SelfClosing)
+                    && (c.name == "sequence" || c.name == "mix" || c.name == "switch")
+            })
+            .count();
+        if members >= 2 {
+            return;
         }
+        let counted = if members == 0 {
+            "no sequences"
+        } else {
+            "one sequence"
+        };
+        let hint = if tag == "uniq" {
+            "Put at least two <sequence> members in it, or drop the wrapper and write \
+             uniq=\"true\" on the one sequence — that draws without replacement."
+        } else {
+            "Put at least two <sequence> members in it, or drop the wrapper: there is \
+             nothing for a single value to differ from."
+        };
+        self.warn(
+            "TDC221",
+            format!(
+                "<{tag}> wraps {counted} — a group constrains its members against each \
+                 other, so it does nothing here"
+            ),
+            hint,
+            group.pos,
+        );
+    }
+
+    /// A `<uniq>`/`<distinct>` about to have its members walked: what is said of the group as
+    /// a whole comes first, in the reference's order. Inside a pool only its size is judged.
+    fn open_group(&mut self, env: &Element, group: &Element, in_pool: bool) {
+        let tag = group.name.clone();
+        if in_pool {
+            self.check_group_size(group);
+            return;
+        }
+        // Every stranger here is TDC010, a `<gen>` included: a group's members are whole
+        // columns, and the placement note for a `<gen>` belongs to a container that could
+        // hold one.
+        self.check_contained(group, &tag, "TDC010", &tables::ENV_GROUP_CHILDREN);
+        self.check_group_size(group);
+        for member in &group.children {
+            if member.kind == Kind::OpenClose && member.name == "sequence" {
+                self.check_group_derived_member(member, &tag);
+            }
+        }
+        for member in &group.children {
+            if member.kind == Kind::OpenClose
+                && matches!(member.name.as_str(), "sequence" | "mix" | "switch")
+            {
+                self.check_group_http_member(member, &tag);
+            }
+        }
+        self.check_group_members_on_group_pools(group);
+        self.check_group_pool_members(env, group);
+    }
+
+    /// TDC036: a `<sequence name="X"/>` written with no body at all. It looks like it declares
+    /// a column and declares nothing: a self-closing tag cannot hold the `<gen>` that says how
+    /// values are produced.
+    fn self_closing_sequence(&mut self, sequence: &Element) {
+        let name = sequence.attr_value("name").unwrap_or("?").to_string();
+        self.error(
+            "TDC036",
+            format!("<sequence name=\"{name}\"> has no <gen> child"),
+            "A sequence needs at least one <gen type=\"…\"/> describing how values are \
+             produced. For a percentage distribution use a standalone <mix name=\"…\"> in \
+             <env>.",
+            sequence.pos,
+        );
+    }
+
+    /// An `<env>` child that declares nothing, checked where it stands.
+    fn check_env_child(&mut self, child: &Element) {
+        if child.kind == Kind::SelfClosing && child.name == "sequence" {
+            self.self_closing_sequence(child);
+            return;
+        }
+        if child.kind == Kind::SelfClosing && child.name == "assert" {
+            self.check_assert(child);
+            return;
+        }
+        if child.kind == Kind::OpenClose && is_fixture_tag(&child.name) {
+            // A fixture holds text and <line>s. Anything else was ignored in silence.
+            self.check_fixture_children(child);
+            return;
+        }
+        self.check_child(child, "env", &tables::ENV_CHILDREN);
     }
 
     /// A member of an env-level group has to produce one value per row.
@@ -2600,13 +2698,8 @@ impl Validator {
     ///
     /// Such a group compares which member each row took out of ONE table, and a group pool has
     /// one per group: there is no one set of members to draw from without replacement.
-    fn check_group_members_on_group_pools(&mut self, env: &Element) {
-        for wrapper in &env.children {
-            if wrapper.kind != Kind::OpenClose
-                || (wrapper.name != "distinct" && wrapper.name != "uniq")
-            {
-                continue;
-            }
+    fn check_group_members_on_group_pools(&mut self, wrapper: &Element) {
+        {
             for member in &wrapper.children {
                 if member.kind != Kind::OpenClose || member.name != "sequence" {
                     continue;
@@ -2653,7 +2746,7 @@ impl Validator {
     ///   * more references than the pool has members: no arrangement exists.
     ///
     /// All three used to be accepted and then do nothing at all.
-    fn check_group_pool_members(&mut self, env: &Element) {
+    fn check_group_pool_members(&mut self, env: &Element, group: &Element) {
         let mut counts: BTreeMap<String, usize> = BTreeMap::new();
         for child in &env.children {
             if child.kind != Kind::OpenClose || child.name != "pool" {
@@ -2668,12 +2761,7 @@ impl Validator {
             }
         }
 
-        for wrapper in &env.children {
-            if wrapper.kind != Kind::OpenClose
-                || (wrapper.name != "distinct" && wrapper.name != "uniq")
-            {
-                continue;
-            }
+        for wrapper in [group] {
             let tag = wrapper.name.clone();
             let mut pooled: Vec<(String, String)> = Vec::new();
             let mut plain: Vec<(String, Pos)> = Vec::new();
@@ -2876,6 +2964,47 @@ impl Validator {
             );
             return;
         }
+        // Before the parser gets a chance to blame the "&": a config is XML-SHAPED and not XML,
+        // so `&amp;&amp;` is five literal characters, and a parse error pointing at a character
+        // the author never typed explains nothing.
+        if let Some((found, means)) = xml_entity(source) {
+            self.error(
+                "TDC294",
+                format!(
+                    "expr=\"{source}\": nothing is expanded here, so \"{found}\" is {} literal \
+                     characters, not \"{means}\"",
+                    found.len()
+                ),
+                &format!(
+                    "Write {means} directly — TDC reads the characters as typed, and the raw \
+                     character is what the expression parser reads."
+                ),
+                gen.at("expr"),
+            );
+            return;
+        }
+        // What does not parse at all is no expression. Two side by side, or one nested past
+        // the ceiling, ARE read — and refused below in the words every expression gets.
+        if let Err(e) = expr::parse(source) {
+            let message = e.message();
+            if message != expr::NOT_ONE_EXPRESSION && !message.contains("nests deeper than") {
+                self.error(
+                    "TDC294",
+                    format!("expr=\"{source}\" is not an expression: {message}"),
+                    "The same little language as if= — see the expressions reference.",
+                    gen.at("expr"),
+                );
+                return;
+            }
+        }
+        if let Err(e) = crate::generators::formula::decimals_of(attrs) {
+            self.error(
+                "TDC294",
+                e.message().to_string(),
+                "decimals= rounds the answer. Without it the value prints in full.",
+                gen.at("decimals"),
+            );
+        }
         self.check_param_names(gen, "expr", source);
     }
 
@@ -3068,9 +3197,9 @@ impl Validator {
                 {
                     self.declared_names.insert(flag.to_string());
                 }
-                // A malformed repeat is reported by the repeat check; not this
-                // pass's business.
-                if matches!(repeat::parse(&child.attr_map()), Ok(Some(_))) {
+                // A malformed repeat is reported by the repeat check, and the list it was
+                // meant to be is still a list: `each=` over it is no second mistake.
+                if !child.attr_value("repeat").unwrap_or("").trim().is_empty() {
                     self.repeating_names.insert(name.to_string());
                 }
                 continue;
@@ -3801,10 +3930,10 @@ impl Validator {
         }
     }
 
-    fn check_children(&mut self, parent: &Element, parent_name: &str, allowed: &[&str]) {
-        for child in &parent.children {
+    fn check_child(&mut self, child: &Element, parent_name: &str, allowed: &[&str]) {
+        {
             if allowed.contains(&child.name.as_str()) {
-                continue;
+                return;
             }
             // Two different mistakes, and two different fixes. A construct this
             // language knows is in the wrong place and needs moving; a tag nobody
@@ -3976,7 +4105,7 @@ impl Validator {
                 "TDC040",
                 "<gen> is missing a required \"type\" attribute".to_string(),
                 "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more).",
-                gen.at("name"),
+                gen.pos,
             ),
             Some(t) if !tables::GEN_TYPES.contains(&t) => {
                 let types: Vec<String> = tables::GEN_TYPE_ORDER
@@ -4012,19 +4141,22 @@ impl Validator {
         // Where a derived column stands comes before what it says, as the reference reports it:
         // a running total that cannot be a field is moved before its of= is worth fixing.
         self.check_derived_place(gen, &attrs, gen_type, place);
+        self.template_unresolved = false;
+        // What a list read in order cannot honour comes first, as the reference asks it — and a
+        // file read the wrong way is a mistake about the READING, so it is said before the
+        // source path is resolved: "no such file" first would send the reader the wrong way.
+        self.check_sequential_drops_percent(gen, &attrs, gen_type);
+        self.check_quantile_read(gen, &attrs, gen_type);
         self.check_required_value(gen, &attrs, gen_type);
         self.check_number(gen, &attrs, gen_type);
         self.check_regexes(gen, &attrs, gen_type);
         self.check_symbol(gen, &attrs, gen_type);
         self.check_date(gen, &attrs, gen_type);
         self.check_timeseries(gen, &attrs, gen_type);
-        if gen_type == Some("template") {
+        // An address that was not looked up says nothing about what it takes.
+        if gen_type == Some("template") && !self.template_unresolved {
             self.check_template_params(gen, &attrs);
         }
-        // Before the source path is resolved: a file read the wrong way is a mistake about
-        // the READING, and hearing "no such file" first would send the reader looking in the
-        // wrong place.
-        self.check_quantile_read(gen, &attrs, gen_type);
         self.check_source(gen, &attrs, gen_type);
         self.check_http(gen, &attrs, gen_type);
         self.check_running(gen, &attrs, gen_type);
@@ -4032,54 +4164,6 @@ impl Validator {
         self.check_formula(gen, &attrs, gen_type);
         self.check_counter(gen, &attrs, gen_type);
         self.check_date_templates(gen, &attrs, gen_type);
-
-        // `order="sequential"` gives row r element `r mod N` — a rule about POSITION,
-        // which leaves no room for a rule about SHARE. The engine ignores the percent
-        // outright, and nothing told the user: percent="98,1,1" over a hundred rows came
-        // out 34/33/33 from a config `check` had called valid.
-        if matches!(gen_type, Some("text") | Some("file"))
-            && attrs.get("order").map(|o| o.trim()) == Some("sequential")
-        {
-            if let Some(percent) = attrs.get("percent") {
-                self.error(
-                    "TDC271",
-                    format!(
-                        "percent=\"{percent}\" is not read beside order=\"sequential\": \
-                         walking the list in order fixes which value each row gets, so there \
-                         is no share left to apportion"
-                    ),
-                    "Drop order=\"sequential\" to have the shares apportioned exactly, or drop \
-                     percent= and take the values in the order they are written \u{2014} each \
-                     one as often as the others.",
-                    gen.at("percent"),
-                );
-            }
-        }
-
-        if gen_type == Some("text") {
-            if let Some(percent) = attrs.get("percent") {
-                let raw = attrs.get("value").map(String::as_str).unwrap_or("");
-                let count = split_count(raw);
-                self.check_percent_mask(
-                    percent,
-                    count,
-                    ["TDC051", "TDC052", "TDC053"],
-                    gen.at("percent"),
-                );
-                self.warn_inferred_zeros(percent, raw, gen.at("percent"));
-            }
-        }
-
-        if gen_type == Some("number") {
-            if let (Some(percent), Some(length)) = (attrs.get("percent"), attrs.get("length")) {
-                self.check_percent_mask(
-                    percent,
-                    split_count(length),
-                    ["TDC084", "TDC085", "TDC086"],
-                    gen.at("percent"),
-                );
-            }
-        }
 
         // A conditional gen carries `if` as its branch condition, and a plain one
         // may have one too. An expression here is an expression like any other:
@@ -4103,6 +4187,37 @@ impl Validator {
                 when,
                 at,
                 Some(crate::generators::imperfections::MISSING_VALUE_NAME),
+            );
+        }
+    }
+
+    /// TDC271: `order="sequential"` gives row r element `r mod N` — a rule about POSITION,
+    /// which leaves no room for a rule about SHARE. The engine ignores the percent outright, and
+    /// nothing told the user: percent="98,1,1" over a hundred rows came out 34/33/33 from a
+    /// config `check` had called valid.
+    fn check_sequential_drops_percent(
+        &mut self,
+        gen: &Element,
+        attrs: &Attrs,
+        gen_type: Option<&str>,
+    ) {
+        if !matches!(gen_type, Some("text") | Some("file"))
+            || attrs.get("order").map(|o| o.trim()) != Some("sequential")
+        {
+            return;
+        }
+        if let Some(percent) = attrs.get("percent") {
+            self.error(
+                "TDC271",
+                format!(
+                    "percent=\"{percent}\" is not read beside order=\"sequential\": walking the \
+                     list in order fixes which value each row gets, so there is no share left to \
+                     apportion"
+                ),
+                "Drop order=\"sequential\" to have the shares apportioned exactly, or drop \
+                 percent= and take the values in the order they are written \u{2014} each one as \
+                 often as the others.",
+                gen.at("percent"),
             );
         }
     }
@@ -5202,6 +5317,72 @@ impl Validator {
     ///
     /// A pack declares its own parameters and is judged with the registry in
     /// hand; these two are backed by no pack, so nothing else checks them.
+    /// TDC071, answered with what the loaded packs hold beside the path — a country pack names
+    /// its own subdivisions, so the leaf a reader guesses (`province`) is often `state` there.
+    /// The namespace is searched first: across every pack the nearest string to
+    /// `usa.geo.province` is `cuba.geo.province`, a real path in the wrong country.
+    fn unknown_template_path(
+        &mut self,
+        gen: &Element,
+        value: &str,
+        path: &str,
+        addresses: &[String],
+    ) {
+        // Every path a config may write: the canonical shapes, the addresses themselves, and
+        // their locale-free shapes — each once, in the order first met.
+        let mut paths: Vec<String> = Vec::new();
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut add = |candidate: String| {
+            if seen.insert(candidate.clone()) {
+                paths.push(candidate);
+            }
+        };
+        for known in tables::KNOWN_TEMPLATE_PATHS {
+            add(known.to_string());
+        }
+        for address in addresses {
+            add(address.clone());
+            if let Some(dot) = address.find('.').filter(|&dot| dot > 0) {
+                add(address[dot + 1..].to_string());
+            }
+        }
+        let siblings: Vec<String> = match path.rfind('.').filter(|&dot| dot > 0) {
+            Some(dot) => {
+                let namespace = &path[..=dot];
+                let mut found: Vec<String> = paths
+                    .iter()
+                    .filter(|c| c.as_str() != path && c.starts_with(namespace))
+                    .cloned()
+                    .collect();
+                found.sort();
+                found
+            }
+            None => Vec::new(),
+        };
+        let (near, hint) = if siblings.is_empty() {
+            (
+                crate::errors::closest_match(path, &paths),
+                format!(
+                    "Known paths: {}.",
+                    candidates(&tables::KNOWN_TEMPLATE_PATHS)
+                ),
+            )
+        } else {
+            let listed: Vec<&str> = siblings.iter().map(String::as_str).collect();
+            (
+                crate::errors::closest_match(path, &siblings),
+                format!("Beside it: {}.", candidates(&listed)),
+            )
+        };
+        self.error_near(
+            "TDC071",
+            format!("unknown template path \"{value}\""),
+            &hint,
+            gen.at("value"),
+            &near,
+        );
+    }
+
     fn check_builtin_template_attrs(&mut self, gen: &Element) {
         // No value= at all is TDC070's to report.
         let Some(path) = gen.attr_value("value") else {
@@ -5374,6 +5555,20 @@ impl Validator {
                         "Provide comma-separated values, e.g. value=\"Male,Female\".",
                         gen.pos,
                     );
+                    return;
+                }
+                // Split exactly as the generator does: `value="a,,b"` really is three options.
+                if let Some(percent) = attrs.get("percent") {
+                    let raw = value.unwrap_or("");
+                    self.check_percent_mask(
+                        percent,
+                        split_count(raw),
+                        ["TDC051", "TDC052", "TDC053"],
+                        gen.at("percent"),
+                    );
+                    if percent_mask::expand(percent, split_count(raw)).is_ok() {
+                        self.warn_inferred_zeros(percent, raw, gen.at("percent"));
+                    }
                 }
             }
             Some("file") => {
@@ -5406,6 +5601,7 @@ impl Validator {
                         ),
                         gen.pos,
                     );
+                    self.template_unresolved = true;
                     return;
                 }
                 // An address that names a field is not known until the row is, so
@@ -5413,6 +5609,7 @@ impl Validator {
                 // and reports what it cannot find.
                 let value = value.expect("checked above");
                 if value.contains("${{") {
+                    self.template_unresolved = true;
                     return;
                 }
                 let path = value.trim();
@@ -5432,47 +5629,56 @@ impl Validator {
                     Some(ref l) if !l.is_empty() => l.clone(),
                     _ => self.locale.clone(),
                 };
-                if !packs.exists(path, &locale) {
-                    // The path may be real and only missing DATA for this locale.
-                    // Said as its own code because "unknown template path" reads
-                    // as a typo and sends the reader hunting for one that is not
-                    // there.
-                    if locale != "en" && packs.exists(path, "en") {
+                // The address resolves; whether the file behind it is usable is a separate
+                // question, and one worth answering now. A pack a user wrote themselves is
+                // exactly the kind that is malformed, and finding out on the first row wastes
+                // the run.
+                if packs.exists(path, &locale) {
+                    if let Err(e) = packs.load(path, &locale) {
                         self.error(
-                            "TDC217",
-                            format!(
-                                "template path \"{value}\" has no data for locale \"{}\"",
-                                locale
-                            ),
-                            &format!(
-                                "It exists in: {}. Set local=\"…\" on this <gen> or on <env>, \
-                                 or choose a path your locale ships.",
-                                candidates(
-                                    &locales_having(packs, path)
-                                        .iter()
-                                        .map(String::as_str)
-                                        .collect::<Vec<_>>()
-                                )
-                            ),
+                            "TDC170",
+                            e.message().to_string(),
+                            &format!("Data pack file for \"{path}\"."),
                             gen.at("value"),
                         );
-                        return;
+                        self.template_unresolved = true;
                     }
+                    return;
+                }
+                let addresses = packs.address_list();
+                // Known when the canonical shapes hold it, a pack holds it exactly, or some
+                // locale or country ships it under its own name.
+                let shipped = |address: &String| {
+                    address
+                        .find('.')
+                        .is_some_and(|dot| dot > 0 && &address[dot + 1..] == path)
+                };
+                let known = tables::KNOWN_TEMPLATE_PATHS.contains(&path)
+                    || addresses.iter().any(|a| a == path)
+                    || addresses.iter().any(shipped);
+                if !known {
+                    self.unknown_template_path(gen, value, path, &addresses);
+                    self.template_unresolved = true;
+                    return;
+                }
+                // The path is real and only missing DATA for this locale. Said as its own code
+                // because "unknown template path" reads as a typo and sends the reader hunting
+                // for one that is not there. A variant inherits from its base language at
+                // render time, so what the run will serve is accepted.
+                let havers = locales_having(packs, path);
+                let served = havers.contains(&locale)
+                    || crate::packs::base_locale(&locale)
+                        .is_some_and(|base| havers.iter().any(|h| h == base));
+                if !havers.is_empty() && !addresses.iter().any(|a| a == path) && !served {
+                    let listed: Vec<&str> = havers.iter().map(String::as_str).collect();
                     self.error(
-                        "TDC071",
-                        format!("unknown template path \"{value}\""),
-                        "Known paths: person.male.firstName, person.female.firstName, person.lastName, person.male.diagnosis, person.female.diagnosis, person.gender, … (3 more).",
-                        gen.at("value"),
-                    );
-                } else if let Err(e) = packs.load(path, &locale) {
-                    // The address resolves; whether the file behind it is usable
-                    // is a separate question, and one worth answering now. A pack
-                    // a user wrote themselves is exactly the kind that is
-                    // malformed, and finding out on the first row wastes the run.
-                    self.error(
-                        "TDC170",
-                        e.message().to_string(),
-                        &format!("Data pack file for \"{path}\"."),
+                        "TDC217",
+                        format!("template path \"{value}\" has no data for locale \"{locale}\""),
+                        &format!(
+                            "It exists in: {}. Set local=\"…\" on this <gen> or on <env>, or \
+                             choose a path your locale ships.",
+                            candidates(&listed)
+                        ),
                         gen.at("value"),
                     );
                 }
@@ -5646,6 +5852,7 @@ impl Validator {
         // A blank value= is a written attribute, not an absent one. Skipping it here let the
         // generator fall back to its default range and invent numbers for a config that had
         // named none: value="" produced 4 2 8 while the reference refused the same file.
+        // Nothing else about a range that does not read can be judged.
         let value = attrs.get("value").map(String::as_str);
         if let Some(value) = value {
             if number::parse_ranges(value).is_err() {
@@ -5655,7 +5862,14 @@ impl Validator {
                     "Expected \"bit\", a single number like \"50\", a list like \"10,20,35\", a range \"MIN..MAX\", or a mix of those: \"0,10..20,99\".",
                     gen.at("value"),
                 );
+                return;
             }
+        }
+
+        let has_include = attrs.get("include").is_some_and(|v| !v.trim().is_empty());
+        let has_exclude = attrs.get("exclude").is_some_and(|v| !v.trim().is_empty());
+        if has_include || has_exclude {
+            self.check_number_modifiers(gen, attrs, has_include, has_exclude);
         }
 
         if let Some(first_zero) = attrs.get("first_zero") {
@@ -5680,18 +5894,50 @@ impl Validator {
                     "Examples: length=\"10\", length=\"2-10\", length=\"2,10-12\".",
                     gen.at("length"),
                 );
+                return;
             }
         }
+        self.check_decimals_reach_something(gen, attrs);
+        self.check_first_zero_is_reachable(gen, attrs);
 
-        let has_include = attrs.get("include").is_some_and(|v| !v.trim().is_empty());
-        let has_exclude = attrs.get("exclude").is_some_and(|v| !v.trim().is_empty());
-        let has_modifier = has_include || has_exclude;
-        // `include`/`exclude` turn the draw into a pick from an explicit set of
-        // WHOLE numbers, so a fractional value can never be in it: `decimals`
-        // described a draw that is no longer happening. The engine dropped it
-        // and emitted integers, and a config asking for 7.71 got 8 in silence.
+        // A number's percent mask shares its rows between length groups, so it is read
+        // against them — and with none written, against nothing.
+        if let Some(percent) = attrs.get("percent") {
+            let groups = attrs
+                .get("length")
+                .and_then(|length| number::parse_length_choices(length).ok())
+                .map_or(0, |choices| choices.len());
+            if let Err(e) = percent_mask::expand(percent, groups) {
+                let code = match e.kind {
+                    percent_mask::MaskKind::Length => "TDC084",
+                    percent_mask::MaskKind::Number => "TDC085",
+                    _ => "TDC086",
+                };
+                let hint = if groups == 0 {
+                    "Number percent currently applies to length groups, so provide \
+                     length=\"A,B-C\" first."
+                } else {
+                    "Filled positions must be non-negative numbers. Empty positions split the \
+                     remaining percent equally."
+                };
+                self.error(code, e.message, hint, gen.at("percent"));
+            }
+        }
+    }
+
+    /// `include=` / `exclude=` on a number: a pick from an explicit set of whole numbers.
+    fn check_number_modifiers(
+        &mut self,
+        gen: &Element,
+        attrs: &Attrs,
+        has_include: bool,
+        has_exclude: bool,
+    ) {
+        // A fractional value can never be in a set of whole numbers, so `decimals`
+        // described a draw that is no longer happening. The engine dropped it and
+        // emitted integers, and a config asking for 7.71 got 8 in silence.
         let decimals = attrs.get("decimals").map(|v| v.trim()).unwrap_or("");
-        if has_modifier && !decimals.is_empty() && decimals != "0" {
+        if !decimals.is_empty() && decimals != "0" {
             let which = if has_include && has_exclude {
                 "include/exclude"
             } else if has_include {
@@ -5708,7 +5954,8 @@ impl Validator {
                 gen.at("decimals"),
             );
         }
-        if has_modifier && blank(value) {
+        let value = attrs.get("value").map(|v| v.trim()).unwrap_or("");
+        if value.is_empty() {
             self.error(
                 "TDC087",
                 "<gen type=\"number\"> include/exclude require a numeric range in \"value\""
@@ -5716,9 +5963,36 @@ impl Validator {
                 "Add a range first, e.g. value=\"0..9\" exclude=\"3\".",
                 gen.pos,
             );
+            return;
         }
-        self.check_decimals_reach_something(gen, attrs);
-        self.check_first_zero_is_reachable(gen, attrs);
+        let mut readable = true;
+        for (key, written) in [("include", has_include), ("exclude", has_exclude)] {
+            if !written {
+                continue;
+            }
+            if let Err(e) = number::check_interval_list(&attrs[key], key) {
+                self.error(
+                    "TDC087",
+                    e.message().to_string(),
+                    "Use integers or ranges, e.g. exclude=\"3\" or exclude=\"3,7,40..60\".",
+                    gen.at(key),
+                );
+                readable = false;
+            }
+        }
+        if !readable {
+            return;
+        }
+        let include = attrs.get("include").map_or("", String::as_str);
+        let exclude = attrs.get("exclude").map_or("", String::as_str);
+        if let Err(e) = number::check_allowed(value, include, exclude) {
+            self.error(
+                "TDC087",
+                e.message().to_string(),
+                "Make sure include/exclude do not remove every value from the range.",
+                gen.pos,
+            );
+        }
     }
 
     /// `decimals=` only describes a draw that HAS a fractional part.
@@ -6317,6 +6591,7 @@ impl Validator {
         if gen_type != Some("date") {
             return;
         }
+        self.check_env_locale_has_dates(gen, attrs);
         // `of=` makes this an OFFSET rather than a draw: a different set of
         // attributes configures it, and a different set of mistakes is possible.
         // Its own checks REPLACE the ones below rather than joining them —
@@ -6327,11 +6602,15 @@ impl Validator {
             self.check_date_offset(gen, attrs);
             return;
         }
+        self.check_date_common_attrs(gen, attrs);
+        self.check_date_plus_without_of(gen, attrs);
+        self.check_date_step(gen, attrs);
+        self.check_date_weekdays(gen, attrs);
 
         // `from=` alone is an OPEN axis when the range is WALKED: the end of such
         // an axis is start + count x step, a consequence rather than an input. On
         // a DRAWN date one end genuinely means nothing, and that is what this
-        // refuses.
+        // refuses — and nothing about bounds that do not pair up can be judged.
         let walked = attrs.get("order").map(|o| o.trim()) == Some("sequential");
         let open_axis = walked && attrs.contains_key("from") && !attrs.contains_key("to");
         if !open_axis && attrs.contains_key("from") != attrs.contains_key("to") {
@@ -6342,37 +6621,15 @@ impl Validator {
                 "Use from=\"2020-01-01\" to=\"2025-12-31\" or value=\"2020-01-01..2025-12-31\".",
                 gen.pos,
             );
+            return;
         }
 
-        self.check_date_plus_without_of(gen, attrs);
-        self.check_date_step(gen, attrs);
-        self.check_date_weekdays(gen, attrs);
-
-        if let Some(local) = attrs.get("local").filter(|l| !l.trim().is_empty()) {
-            if !date::locales::is_known(local) {
-                let names: Vec<String> = date::locales::NAMES
-                    .iter()
-                    .map(|n| (*n).to_string())
-                    .collect();
-                self.error_near(
-                    "TDC153",
-                    format!("unknown date locale \"{local}\""),
-                    &format!(
-                        "Built-in date locales: {} — and any locale whose data pack ships a \
-                         DATE_LOCALE.json is known once its packs are installed.",
-                        candidates(&date::locales::NAMES)
-                    ),
-                    gen.at("local"),
-                    &crate::errors::closest_match(local, &names),
-                );
-            }
-        }
-
-        self.check_env_locale_has_dates(gen, attrs);
-        self.check_date_common_attrs(gen, attrs);
-        self.check_date_values(gen, attrs);
         self.check_one_date_spelling(gen, attrs);
-        self.check_date_range_not_reversed(gen, attrs);
+        // A reversed range is judged only over dates that read: an unreadable one is the
+        // complaint, and the order of two ends that do not parse is no second one.
+        if !self.check_date_values(gen, attrs) {
+            self.check_date_range_not_reversed(gen, attrs);
+        }
     }
 
     /// `<env local="af">` with a date the run will render in ENGLISH.
@@ -6540,8 +6797,9 @@ impl Validator {
     /// Without this a `from="notadate"` reached the generator and failed there,
     /// which is a crash at render time instead of a diagnostic at validation
     /// time — and the reference reports it here.
-    fn check_date_values(&mut self, gen: &Element, attrs: &Attrs) {
+    fn check_date_values(&mut self, gen: &Element, attrs: &Attrs) -> bool {
         let problem = date_values_problem(attrs);
+        let found = problem.is_some();
         if let Some(message) = problem {
             // Whichever attribute the reader would look at first — the complaint
             // is about the span, and pointing at one of its two ends names only
@@ -6554,6 +6812,7 @@ impl Validator {
                 gen.at(primary_date_attr(attrs)),
             );
         }
+        found
     }
 
     /// The `format=` of a date column, checked the same way wherever a date is printed.
@@ -6605,6 +6864,25 @@ impl Validator {
     /// checks entirely.
     fn check_date_common_attrs(&mut self, gen: &Element, attrs: &Attrs) {
         self.check_date_format(gen, attrs);
+        if let Some(local) = attrs.get("local") {
+            if !date::locales::is_known(local) {
+                let names: Vec<String> = date::locales::NAMES
+                    .iter()
+                    .map(|n| (*n).to_string())
+                    .collect();
+                self.error_near(
+                    "TDC153",
+                    format!("unknown date locale \"{local}\""),
+                    &format!(
+                        "Built-in date locales: {} — and any locale whose data pack ships a \
+                         DATE_LOCALE.json is known once its packs are installed.",
+                        candidates(&date::locales::NAMES)
+                    ),
+                    gen.at("local"),
+                    &crate::errors::closest_match(local, &names),
+                );
+            }
+        }
         if let Some(precision) = attrs.get("precision") {
             if let Err(e) = date::gen::parse_precision(Some(precision), date::gen::Precision::Day) {
                 self.error("TDC154", e.message().to_string(), "", gen.at("precision"));
@@ -6618,7 +6896,7 @@ impl Validator {
     /// are checked the same way rather than passing through as ordinary template
     /// lookups.
     fn check_date_templates(&mut self, gen: &Element, attrs: &Attrs, gen_type: Option<&str>) {
-        if gen_type != Some("template") {
+        if gen_type != Some("template") || self.template_unresolved {
             return;
         }
         let path = attrs
@@ -6711,44 +6989,60 @@ impl Validator {
         }
     }
 
+    /// `repeat=` and the attributes that only mean something beside it, in the reference's
+    /// order. What decides "beside a repeat" is that the attribute is WRITTEN: a malformed
+    /// `repeat=` is TDC195, and the list it was meant to be still makes `accumulate=`,
+    /// `distinct=` and `separator=` sensible.
     fn check_repeat(&mut self, gen: &Element, attrs: &Attrs, gen_type: Option<&str>) {
-        let repeats = match repeat::parse(attrs) {
-            Ok(spec) => spec.is_some(),
-            Err(e) => {
-                self.error(
-                    "TDC195",
-                    e.message().to_string(),
-                    "Use repeat=\"3\" for a fixed count or repeat=\"1..5\" for a range (0 to 64).",
-                    gen.at("repeat"),
-                );
-                self.check_accumulate(gen, attrs, true);
-                return;
-            }
-        };
+        let written = attrs.contains_key("repeat");
+        // The op is checked whether or not `repeat` is there: a misspelling is worth naming
+        // even on a config that has a second problem.
+        self.check_accumulate(gen, attrs, written);
+        self.check_distinct(gen, attrs, written, gen_type);
 
-        self.check_accumulate(gen, attrs, repeats);
-        self.check_distinct(gen, attrs, repeats, gen_type);
-
-        if repeats {
-            if let Some(reason) = repeat_unsupported_reason(gen_type) {
+        if !written {
+            // A separator with nothing to separate is a request that silently does nothing.
+            if attrs.contains_key("separator") {
                 self.error(
-                    "TDC204",
-                    format!(
-                        "\"repeat\" is not supported on <gen type=\"{}\"> — {reason}",
-                        gen_type.unwrap_or("")
-                    ),
-                    "Only increment, decrement, timeseries and pattern refuse it, and all four for the same reason: their value is decided by the row index, which a list of unknown length leaves undecided. Every other generator repeats, text included.",
-                    gen.at("repeat"),
+                    "TDC198",
+                    "\"separator\" has no effect without \"repeat\"".to_string(),
+                    "separator joins the values a repeating gen produces. Add repeat=\"N\" or \
+                     repeat=\"A..B\".",
+                    gen.at("separator"),
                 );
             }
-        } else if attrs.contains_key("separator") {
-            // A separator with nothing to separate is a request that silently
-            // does nothing.
+            // The same about `lengths=`: it shapes how many values a row gets, and without a
+            // repeat every row gets one.
+            if attrs.contains_key("lengths") {
+                self.error(
+                    "TDC198",
+                    "\"lengths\" has no effect without \"repeat\"".to_string(),
+                    "lengths gives the share of rows that get each possible length, so it needs \
+                     a range to shape: repeat=\"0..5\" lengths=\"40,25,15,10,7,3\".",
+                    gen.at("lengths"),
+                );
+            }
+            return;
+        }
+
+        if let Err(e) = repeat::parse(attrs) {
             self.error(
-                "TDC198",
-                "\"separator\" has no effect without \"repeat\"".to_string(),
-                "separator joins the values a repeating gen produces. Add repeat=\"N\" or repeat=\"A..B\".",
-                gen.at("separator"),
+                "TDC195",
+                e.message().to_string(),
+                "Use repeat=\"3\" for a fixed count or repeat=\"1..5\" for a range (0 to 64).",
+                gen.at("repeat"),
+            );
+            return;
+        }
+        if let Some(reason) = repeat_unsupported_reason(gen_type) {
+            self.error(
+                "TDC204",
+                format!(
+                    "\"repeat\" is not supported on <gen type=\"{}\"> — {reason}",
+                    gen_type.unwrap_or("")
+                ),
+                "Only increment, decrement, timeseries and pattern refuse it, and all four for the same reason: their value is decided by the row index, which a list of unknown length leaves undecided. Every other generator repeats, text included.",
+                gen.at("repeat"),
             );
         }
     }
@@ -7113,6 +7407,7 @@ impl Validator {
                 // rather than answered now: a case may name a column declared
                 // BELOW it, and mid-walk that column does not exist yet.
                 Kind::Data => {
+                    self.check_interpolation_filters(&child.text, child.pos);
                     self.pending_case_data.push((
                         self.diagnostics.len(),
                         child.text.clone(),
@@ -7357,17 +7652,26 @@ impl Validator {
             Some(_) => {}
         }
 
+        // What the subject produces, where the config says outright: a key outside it is a
+        // branch no row takes.
+        let subject_values: Option<Vec<String>> = open
+            .attr_value("on")
+            .and_then(|on| self.finite_values.get(on))
+            .cloned()
+            .filter(|values| !values.is_empty());
+        // A `<default>` is no entry: a switch holding only one looks nothing up.
         let mut entries = 0;
-        let mut unknown: Vec<(String, Pos)> = Vec::new();
         for child in &open.children {
             match (child.kind, child.name.as_str()) {
                 (Kind::Map, _) => {
-                    entries += 1;
-                    self.check_map_rows(child);
+                    entries += self.check_map_rows(child, subject_values.as_deref());
                 }
                 (Kind::OpenClose, "case") => {
                     entries += 1;
-                    if blank(child.attr_value("is")) {
+                    if let Some(values) = subject_values.as_deref() {
+                        self.check_case_keys_reachable(child, values);
+                    }
+                    if child.attr("is").is_none() {
                         self.error(
                             "TDC137",
                             "<case> inside <switch> is missing a required \"is\" attribute"
@@ -7380,19 +7684,21 @@ impl Validator {
                     self.check_case_body(child);
                 }
                 (Kind::OpenClose, "default") => {
-                    entries += 1;
                     self.check_case_body(child);
                 }
                 (_, "comment") | (Kind::Data, _) => {}
                 _ => {
                     // The catch-all used to be empty, so an invented tag here
                     // passed without a word — self-closing or not.
-                    unknown.push((child.name.clone(), child.pos));
+                    self.unknown_child(
+                        "switch",
+                        &child.name,
+                        "TDC124",
+                        &tables::SWITCH_CHILDREN,
+                        child.pos,
+                    );
                 }
             }
-        }
-        for (name, pos) in unknown {
-            self.unknown_child("switch", &name, "TDC124", &tables::SWITCH_CHILDREN, pos);
         }
 
         if entries == 0 {
@@ -7411,22 +7717,98 @@ impl Validator {
     /// it would otherwise become a key with no value, silently absent from the
     /// table the switch reads. A warning rather than an error: the rest of the
     /// table still works, and the run is worth finishing.
-    fn check_map_rows(&mut self, element: &Element) {
-        let rows: Vec<String> = element
-            .text
-            .split(',')
-            .map(|r| r.trim().to_string())
-            .collect();
-        for row in rows {
-            if row.is_empty() || row.contains(':') {
+    fn check_map_rows(&mut self, element: &Element, subject_values: Option<&[String]>) -> usize {
+        let mut entries = 0;
+        for raw in element.text.split(',') {
+            let row = raw.trim();
+            if row.is_empty() {
                 continue;
             }
-            self.warn(
-                "TDC136",
-                format!("malformed <map> row \"{row}\" — expected KEY:VALUE"),
-                "Each entry is KEY:VALUE, entries separated by commas, multi-key via \"|\" \
-                 (US|CA:USD).",
-                element.pos,
+            let Some(colon) = row.find(':') else {
+                self.warn(
+                    "TDC136",
+                    format!("malformed <map> row \"{row}\" — expected KEY:VALUE"),
+                    "Each entry is KEY:VALUE, entries separated by commas, multi-key via \"|\" \
+                     (US|CA:USD).",
+                    element.pos,
+                );
+                continue;
+            };
+            entries += 1;
+            // A key the subject never produces — the `<map>` half of the question `<case is>`
+            // answers. Entries split on commas and keys within one on `|`, so `a:1, zzz:2` is
+            // two entries and `zzz` is the unreachable one.
+            let Some(values) = subject_values else {
+                continue;
+            };
+            for key in row[..colon].split('|').map(str::trim) {
+                if key.is_empty() || values.iter().any(|v| v == key) {
+                    continue;
+                }
+                self.warn(
+                    "TDC216",
+                    format!(
+                        "<map> key \"{key}\" is not a value the subject produces — this entry \
+                         is never used"
+                    ),
+                    &format!(
+                        "The subject produces: {}.",
+                        sorted_unique(values).join(", ")
+                    ),
+                    element.pos,
+                );
+            }
+        }
+        entries
+    }
+
+    /// A `<case is="…">` key the subject can never produce — TDC216, a warning.
+    ///
+    /// Two shapes arrive here and they deserve different words: `is="99"`, a key outside the
+    /// list, and `is="7,8"`, a COMMA where the separator is `|` — every other list in the
+    /// language is comma-separated, so the guess is a reasonable one, and every row falls
+    /// through to `<default>`. The comma is not quietly accepted as a second separator: a case
+    /// value may legitimately hold one, so it is reported, and when splitting on it WOULD have
+    /// matched, the message says so outright.
+    fn check_case_keys_reachable(&mut self, case: &Element, values: &[String]) {
+        let raw = case.attr_value("is").unwrap_or("").to_string();
+        for key in raw.split('|').map(str::trim) {
+            if key.is_empty() || values.iter().any(|v| v == key) {
+                continue;
+            }
+            let parts: Vec<&str> = key
+                .split(',')
+                .map(str::trim)
+                .filter(|k| !k.is_empty())
+                .collect();
+            let comma_would_match =
+                parts.len() > 1 && parts.iter().all(|k| values.iter().any(|v| v == k));
+            let message = if comma_would_match {
+                format!(
+                    "is=\"{key}\" separates its keys with a comma, and <case> separates them with \
+                     \"|\" — this branch matches no row"
+                )
+            } else {
+                format!(
+                    "is=\"{key}\" is not a value the subject produces — this branch matches no row"
+                )
+            };
+            let suggestion = if comma_would_match {
+                format!("did you mean is=\"{}\"?", parts.join("|"))
+            } else {
+                String::new()
+            };
+            self.diagnostics.push(
+                Diagnostic::warning(
+                    "TDC216",
+                    message,
+                    &format!(
+                        "The subject produces: {}.",
+                        sorted_unique(values).join(", ")
+                    ),
+                    case.at("is"),
+                )
+                .suggesting(suggestion),
             );
         }
     }
@@ -7607,18 +7989,14 @@ impl Validator {
                         }
                     }
                 }
-                self.check_data_type(child, line.pos);
                 // The <data> element, not the <line> around it: several <data>
                 // pieces can share a line, and pointing at the line would name
                 // the wrong one whenever they do.
                 let text = child.text.clone();
-                for (message, hint) in json_lists(&text, &self.list_separators, &walked) {
-                    self.warn("TDC312", message, &hint, child.pos);
-                }
-                self.check_row_pool_list_refs(&text, &walked, child.pos);
-                self.line_names = line_names.clone();
-                self.check_interpolation(&text, child.pos);
-                self.line_names = BTreeSet::new();
+                // In the reference's order: the body's filters, its column, its condition — and
+                // then what its markers read.
+                self.check_interpolation_filters(&text, child.pos);
+                self.check_data_type(child, line.pos);
                 // A named <data> declares a typed output COLUMN, and a column has one
                 // cell per card — the columnar writer collects it whether or not the
                 // line was rendered, so the condition was dropped and the typed file
@@ -7647,6 +8025,13 @@ impl Validator {
                         line_names.clone(),
                     );
                 }
+                for (message, hint) in json_lists(&text, &self.list_separators, &walked) {
+                    self.warn("TDC312", message, &hint, child.pos);
+                }
+                self.line_names = line_names.clone();
+                self.check_interpolation_refs(&text, child.pos);
+                self.line_names = BTreeSet::new();
+                self.check_row_pool_list_refs(&text, &walked, child.pos);
                 continue;
             }
 
@@ -7674,24 +8059,23 @@ impl Validator {
             return;
         };
         let at = body.attr("type").map_or(fallback, |a| a.at());
-        if blank(body.attr_value("name")) {
-            self.error(
-                "TDC194",
-                format!("type=\"{raw}\" has no name — only a named <data> becomes a column"),
-                "Add name=\"…\" to export this as a typed column, or drop type=.",
-                at,
-            );
-            return;
-        }
-
-        // And the type itself has to be one. A declaration nobody can read would
-        // otherwise surface only when someone exported to Parquet, which is
-        // long after the moment it was written.
+        // The type itself has to be one first. A declaration nobody can read would otherwise
+        // surface only when someone exported to Parquet, long after it was written — and
+        // "add a name" is no advice for a type that would still be refused.
         if let Err(e) = ColumnType::parse_output(&raw) {
             self.error(
                 "TDC194",
                 e.0,
                 "Supported: bool, int32, int64, double, string, date, timestamp, decimal(p,s), uuid, json — plus |null, and []T for a list (e.g. []int64, []string|null).",
+                at,
+            );
+            return;
+        }
+        if blank(body.attr_value("name")) {
+            self.error(
+                "TDC194",
+                format!("type=\"{raw}\" has no name — only a named <data> becomes a column"),
+                "Add name=\"…\" to export this as a typed column, or drop type=.",
                 at,
             );
         }
@@ -7784,25 +8168,26 @@ impl Validator {
     /// A name nobody declared is printed literally, so a typo reaches the output
     /// looking like data. An unknown filter is simply ignored, so the value comes
     /// out unformatted and correct enough to pass a glance.
-    fn check_interpolation(&mut self, text: &str, at: Pos) {
+    /// The names the `${{…}}` in a `<data>` body read: a pool record has no value of its own
+    /// (TDC229), and a name nothing declares is printed literally (TDC193). Under a custom
+    /// `inject=` the text is not this marker at all, so it says nothing.
+    fn check_interpolation_refs(&mut self, text: &str, at: Pos) {
+        if self.custom_inject {
+            return;
+        }
         for body in interpolations(text) {
-            let mut parts = body.split('|');
-            let name = parts.next().unwrap_or("").trim().to_string();
+            let name = body.split('|').next().unwrap_or("").trim().to_string();
             if self.pool_references.contains(&name) {
                 // A reference draws a whole MEMBER, so it has no single value to
                 // print. Without this it reached the output as literal text: a
                 // name that exists, resolves to nothing, and says nothing.
                 // In the order they were declared, as the pool's members are written.
-                let mut fields: Vec<String> = Vec::new();
-                for field in self
+                let fields: Vec<String> = self
                     .declared_order
                     .iter()
                     .filter_map(|n| n.strip_prefix(&format!("{name}.")))
-                {
-                    if !fields.iter().any(|f| f == field) {
-                        fields.push(field.to_string());
-                    }
-                }
+                    .map(str::to_string)
+                    .collect();
                 let shown: Vec<String> = fields
                     .iter()
                     .map(|field| format!("${{{{{name}.{field}}}}}"))
@@ -7897,6 +8282,16 @@ impl Validator {
                     );
                 }
             }
+        }
+    }
+
+    /// The filters of every `${{…}}` in a `<data>` body, by name and argument.
+    fn check_interpolation_filters(&mut self, text: &str, at: Pos) {
+        if self.custom_inject {
+            return;
+        }
+        for body in interpolations(text) {
+            let parts = body.split('|').skip(1);
             for filter in parts {
                 let colon = filter.find(':');
                 let kind = match colon {
@@ -8153,10 +8548,62 @@ impl Validator {
                 let logical = op == "&&" || op == "||";
                 let comparison = tables::COMPARISON_OPERATORS.contains(&op.as_str());
                 self.walk_expression_names(left, at, each, true);
+                if !logical {
+                    self.check_equality_value(op, left, right, at, each);
+                }
                 self.walk_expression_names(right, at, each, logical || !comparison);
             }
             _ => {}
         }
+    }
+
+    /// `Gender == Male` where Gender never produces `Male` — TDC216, the `==` twin of
+    /// `if="Gender.Male"`.
+    ///
+    /// Only equality, and only against a BARE WORD: `A == B` where B is a declared column
+    /// compares two columns and nothing is knowable, and `A > Male` is a different mistake. Only
+    /// where the left column says outright what it produces — no list, no opinion.
+    fn check_equality_value(
+        &mut self,
+        op: &str,
+        left: &expr::Expr,
+        right: &expr::Expr,
+        at: Pos,
+        each: bool,
+    ) {
+        if !matches!(op, "==" | "!=" | "===" | "!==") || self.expression_scoped {
+            return;
+        }
+        let (expr::Expr::Name(column), expr::Expr::Name(word)) = (left, right) else {
+            return;
+        };
+        let declared = self.declared_names.contains(word)
+            || is_row_builtin(word)
+            || (each && (word == "_item" || word == "_item_id"));
+        if declared {
+            return; // a column, not a word — nothing to say
+        }
+        let Some(values) = self.finite_values.get(column) else {
+            return;
+        };
+        if values.iter().any(|v| v == word) {
+            return;
+        }
+        let near = crate::errors::closest_match(word, values);
+        let never = if op == "==" || op == "===" {
+            "no"
+        } else {
+            "every"
+        };
+        self.warn_near(
+            "TDC216",
+            format!(
+                "\"{column}\" never produces \"{word}\", so this branch is taken on {never} row"
+            ),
+            &format!("\"{column}\" produces: {}.", values.join(", ")),
+            at,
+            &near,
+        );
     }
 
     fn check_expression_name(&mut self, path: &str, at: Pos, each: bool) {
@@ -8253,6 +8700,10 @@ impl Validator {
         // Gender came out Male — and where the config says outright what it
         // produces, a value that is not among them makes a branch nothing can
         // take.
+        // A pool's fields: what the run's columns produce or hold says nothing about them.
+        if self.expression_scoped {
+            return;
+        }
         if !self.valueless_names.contains(root) {
             let Some(values) = self.finite_values.get(root) else {
                 return;
@@ -8328,11 +8779,7 @@ impl Validator {
     /// The two cannot be written together: `that=` is read ONCE over whole-run
     /// values, `each=` is answered on every row, and a tag carrying both would
     /// leave a reader to guess which the sentence in `says=` describes.
-    fn check_asserts(&mut self, env: &Element) {
-        for child in env
-            .children
-            .iter()
-            .filter(|c| c.kind == Kind::SelfClosing && c.name == "assert")
+    fn check_assert(&mut self, child: &Element) {
         {
             let that = child.attr_value("that").unwrap_or("").trim().to_string();
             let each = child.attr_value("each").unwrap_or("").trim().to_string();
@@ -8347,7 +8794,7 @@ impl Validator {
                      which one broke.",
                     child.at("each"),
                 );
-                continue;
+                return;
             }
             if that.is_empty() && each.is_empty() {
                 // Point at whichever of the two was actually written. A blank each= is the
@@ -8366,7 +8813,7 @@ impl Validator {
                      every row must have: <assert each=\"Amount > 0\" says=\"…\"/>.",
                     at,
                 );
-                continue;
+                return;
             }
             let attr_name = if that.is_empty() { "each" } else { "that" };
             let written = if that.is_empty() { each } else { that };
@@ -9207,10 +9654,10 @@ fn date_values_problem(attrs: &Attrs) -> Option<String> {
             return fail(e);
         }
     }
-    if value == "birth" {
-        if let Err(e) = date::gen::check_birth_ages(attrs) {
-            return fail(e);
-        }
+    // Ages are read whatever value= says: two inverted ones are a mistake on the page even
+    // when the value beside them is misspelt.
+    if let Err(e) = date::gen::check_birth_ages(attrs) {
+        return fail(e);
     }
     None
 }
@@ -9537,6 +9984,21 @@ struct Declaration<'a> {
     /// `Some(pool)` for a child of a pool that is not a member — reported where it stands among
     /// the members, as the reference walks them.
     stray: Option<&'a str>,
+    /// `Some` for what is checked where it stands but declares nothing.
+    in_place: Option<InPlace>,
+}
+
+/// A child the walk checks where it stands rather than declares.
+#[derive(Clone, Copy)]
+enum InPlace {
+    /// An `<env>` child that is no declaration: an assertion, a fixture, a self-closing tag, a
+    /// misplaced or unknown one.
+    EnvChild,
+    /// A `<uniq>`/`<distinct>` whose members follow: the group's own checks come first. Inside a
+    /// pool only its size is judged.
+    GroupOpens { in_pool: bool },
+    /// A self-closing `<sequence/>` among a pool's or a group's members (TDC036).
+    SelfClosingSequence,
 }
 
 /// Where a per-row pool stands in the walk.
@@ -9554,22 +10016,70 @@ enum RowPoolEdge {
 /// had been written directly under `<env>`. Anything else would make wrapping a
 /// sequence change what the sequence is.
 fn declarations(env: &Element) -> Vec<Declaration<'_>> {
-    let mut result = Vec::new();
-    let plain = |element, wrapped_in_group, pool: Option<String>| Declaration {
-        element,
-        name: String::new(),
-        wrapped_in_group,
-        pool,
-        row_pool: None,
-        run_pool: None,
-        stray: None,
-    };
-    let member = |element: &Element| {
+    fn plain<'a>(
+        element: &'a Element,
+        wrapped_in_group: Option<&'a str>,
+        pool: Option<String>,
+    ) -> Declaration<'a> {
+        Declaration {
+            element,
+            name: String::new(),
+            wrapped_in_group,
+            pool,
+            row_pool: None,
+            run_pool: None,
+            stray: None,
+            in_place: None,
+        }
+    }
+    fn member(element: &Element) -> bool {
         element.kind == Kind::OpenClose
             && matches!(element.name.as_str(), "sequence" | "mix" | "switch")
-    };
+    }
+    fn self_closing_sequence(element: &Element) -> bool {
+        element.kind == Kind::SelfClosing && element.name == "sequence"
+    }
+    // A group's members, in order: each checked as at the top level, a self-closing
+    // `<sequence/>` where it stands.
+    fn group_members<'a>(
+        result: &mut Vec<Declaration<'a>>,
+        group: &'a Element,
+        tag: &'static str,
+        pool: Option<String>,
+    ) {
+        let in_pool = pool.is_some();
+        result.push(Declaration {
+            name: group.name.clone(),
+            in_place: Some(InPlace::GroupOpens { in_pool }),
+            ..plain(group, None, pool.clone())
+        });
+        for inner in &group.children {
+            if self_closing_sequence(inner) {
+                result.push(Declaration {
+                    in_place: Some(InPlace::SelfClosingSequence),
+                    ..plain(inner, None, pool.clone())
+                });
+            } else if member(inner) {
+                result.push(Declaration {
+                    name: inner.name.clone(),
+                    ..plain(inner, Some(tag), pool.clone())
+                });
+            }
+        }
+    }
+    let mut result = Vec::new();
     for child in &env.children {
+        let group_tag = match child.name.as_str() {
+            "uniq" => Some("uniq"),
+            "distinct" => Some("distinct"),
+            _ => None,
+        };
         if child.kind != Kind::OpenClose {
+            // Not a declaration: an assertion, a stray `<data>` or `<map>`, a self-closing tag.
+            result.push(Declaration {
+                in_place: Some(InPlace::EnvChild),
+                ..plain(child, None, None)
+            });
             continue;
         }
         match child.name.as_str() {
@@ -9606,6 +10116,13 @@ fn declarations(env: &Element) -> Vec<Declaration<'_>> {
                         });
                         continue;
                     }
+                    if self_closing_sequence(inner) {
+                        result.push(Declaration {
+                            in_place: Some(InPlace::SelfClosingSequence),
+                            ..plain(inner, None, pool_name.clone())
+                        });
+                        continue;
+                    }
                     if inner.kind != Kind::OpenClose {
                         continue;
                     }
@@ -9614,34 +10131,32 @@ fn declarations(env: &Element) -> Vec<Declaration<'_>> {
                             name: inner.name.clone(),
                             ..plain(inner, None, pool_name.clone())
                         }),
-                        "uniq" | "distinct" => {
-                            for wrapped in inner.children.iter().filter(|w| member(w)) {
-                                result.push(Declaration {
-                                    name: wrapped.name.clone(),
-                                    ..plain(wrapped, None, pool_name.clone())
-                                });
-                            }
+                        "uniq" => group_members(&mut result, inner, "uniq", pool_name.clone()),
+                        "distinct" => {
+                            group_members(&mut result, inner, "distinct", pool_name.clone());
                         }
                         _ => {}
                     }
                 }
                 result.push(edge(RowPoolEdge::Closes));
             }
-            group @ ("uniq" | "distinct") => {
-                // A <mix> or <switch> inside the group is a member and a declaration both —
-                // without this the name never exists and every reference to it reads as
-                // undeclared.
-                for inner in child.children.iter().filter(|w| member(w)) {
-                    result.push(Declaration {
-                        name: inner.name.clone(),
-                        ..plain(inner, Some(group), None)
-                    });
-                }
-            }
-            _ => {}
+            _ => match group_tag {
+                Some(tag) => group_members(&mut result, child, tag, None),
+                // A fixture, or a tag that is no declaration at all.
+                None => result.push(Declaration {
+                    in_place: Some(InPlace::EnvChild),
+                    ..plain(child, None, None)
+                }),
+            },
         }
     }
     result
+}
+
+/// A value list as a set, sorted: what a subject produces, each once.
+fn sorted_unique(values: &[String]) -> Vec<String> {
+    let set: BTreeSet<&String> = values.iter().collect();
+    set.into_iter().cloned().collect()
 }
 
 /// Sorted, for a hint that lists what IS allowed. The order a table is written

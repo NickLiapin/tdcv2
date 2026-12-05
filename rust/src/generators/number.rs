@@ -345,6 +345,17 @@ fn compute_allowed(
     Ok(merged)
 }
 
+/// Whether an `include=`/`exclude=` list reads — the validator's question, answered by the
+/// parser the draw uses.
+pub fn check_interval_list(source: &str, label: &str) -> EngineResult<()> {
+    parse_interval_list(source, label).map(|_| ())
+}
+
+/// Whether `(value ∪ include) − exclude` leaves anything to draw.
+pub fn check_allowed(value: &str, include: &str, exclude: &str) -> EngineResult<()> {
+    compute_allowed(&parse_ranges(value)?, include, exclude).map(|_| ())
+}
+
 fn parse_interval_list(source: &str, label: &str) -> EngineResult<Vec<Interval>> {
     let spec = source.trim();
     if spec.is_empty() {
