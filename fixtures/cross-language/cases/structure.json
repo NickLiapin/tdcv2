@@ -275,6 +275,12 @@
       "expected": ["-LIT-|b", "-LIT-|a", "-LIT-|a", "-LIT-|a", "-LIT-|b"]
     },
     {
+      "name": "fields-beside-a-literal-are-a-parent-by-that-literal",
+      "description": "every <gen> named and a literal beside them: the literal is V's value, so parent=\"V.-\" selects every row",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen name=\"f\" type=\"text\" value=\"a\"/><data>-</data></sequence><sequence name=\"C\" parent=\"V.-\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>${{V}}|${{V.f}}|${{C}}</data></line></block></tdc>",
+      "expected": ["-|a|x", "-|a|x"]
+    },
+    {
       "name": "a-literals-only-composed-value-still-obeys-its-parent",
       "description": "the literals are constant but not unconditional — a row outside the filter has no value at all",
       "config": "<tdc><env count=\"6\" seed=\"composed\" local=\"en\" mode=\"memory\"><sequence name=\"G\"><gen type=\"text\" value=\"Male,Female\" percent=\"50,50\"/></sequence><sequence name=\"V\" parent=\"G.Male\"><gen name=\"f\" type=\"text\" value=\"a,b\"/><data>-LIT-</data></sequence></env><block><line><data>${{G}}|[${{V}}]</data></line></block></tdc>",

@@ -37,7 +37,6 @@ namespace Tdcv2.Validation;
 /// </remarks>
 public sealed class Validator
 {
-    /// <summary>What may sit directly inside <c>&lt;tdc&gt;</c>.</summary>
     /// <summary>The generator types in the order the reference lists them.</summary>
     private static readonly IReadOnlyList<string> GenTypeOrder = new[]
     {
@@ -74,6 +73,7 @@ public sealed class Validator
         "date.range",
     };
 
+    /// <summary>What may sit directly inside <c>&lt;tdc&gt;</c>.</summary>
     private static readonly IReadOnlySet<string> TdcChildren = Set("env", "block");
 
     /// <summary>
@@ -117,14 +117,6 @@ public sealed class Validator
         Set("mix", "switch", "case", "default", "map");
 
     /// <summary>
-    /// Which generator types actually read a given attribute.
-    /// </summary>
-    /// <remarks>
-    /// An attribute in <see cref="GenAttrs"/> is spelled correctly for SOME generator; this says
-    /// whether it means anything for THIS one. Without it a <c>min=</c>/<c>max=</c> on a number and
-    /// a <c>range=</c> on anything but a date pass silently and are dropped.
-    /// </remarks>
-    /// <summary>
     /// What the ENGINE reads off a <c>&lt;gen type="template"&gt;</c> before the pack runs.
     /// </summary>
     /// <remarks>
@@ -147,14 +139,6 @@ public sealed class Validator
         "anomaly", "anomaly_factor", "anomaly_flag", "case", "comment", "count", "cycle", "flag", "if", "local",
         "mask", "missing", "missing_as", "missing_when", "name", "order", "parent", "repeat", "separator", "type", "value", "distinct");
 
-    /// <summary>The output wrappers a generator type does NOT put its value through.</summary>
-    /// <remarks>
-    /// <c>running</c> and <c>stat</c> are resolved before the formatting layer runs — they read
-    /// a column that already exists and publish the number as it stands — so these sat on them
-    /// doing nothing while <c>check</c> called the config valid. Refused rather than
-    /// implemented: the interpolation filter runs where the value is PRINTED, so
-    /// <c>${{Total|mask:x}}</c> works today.
-    /// </remarks>
     /// <summary>
     /// The same, for a date measured from another column — keyed on <c>of=</c>, not on a type.
     /// </summary>
@@ -171,6 +155,14 @@ public sealed class Validator
             "percent",
         };
 
+    /// <summary>The output wrappers a generator type does NOT put its value through.</summary>
+    /// <remarks>
+    /// <c>running</c> and <c>stat</c> are resolved before the formatting layer runs — they read
+    /// a column that already exists and publish the number as it stands — so these sat on them
+    /// doing nothing while <c>check</c> called the config valid. Refused rather than
+    /// implemented: the interpolation filter runs where the value is PRINTED, so
+    /// <c>${{Total|mask:x}}</c> works today.
+    /// </remarks>
     private static readonly IReadOnlyDictionary<string, IReadOnlySet<string>> WrappersNotRead =
         new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal)
         {
@@ -186,6 +178,14 @@ public sealed class Validator
             ["pool"] = Set("mask", "case", "missing", "missing_as", "missing_when", "repeat", "anomaly", "anomaly_factor", "percent"),
         };
 
+    /// <summary>
+    /// Which generator types actually read a given attribute.
+    /// </summary>
+    /// <remarks>
+    /// An attribute in <see cref="GenAttrs"/> is spelled correctly for SOME generator; this says
+    /// whether it means anything for THIS one. Without it a <c>min=</c>/<c>max=</c> on a number and
+    /// a <c>range=</c> on anything but a date pass silently and are dropped.
+    /// </remarks>
     private static readonly IReadOnlyDictionary<string, IReadOnlySet<string>> AttributeOwners =
         new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal)
         {
@@ -452,22 +452,6 @@ public sealed class Validator
         Set("sequence", "mix", "switch");
 
     /// <summary>
-    /// Everything a <c>&lt;gen&gt;</c> may carry, whatever its type.
-    ///
-    /// Eight names are deliberately ABSENT: <c>seed</c>, <c>engine</c>, <c>version</c> and
-    /// <c>inject</c> belong to <c>&lt;env&gt;</c> or <c>&lt;tdc&gt;</c>, <c>uniq</c> to
-    /// <c>&lt;sequence&gt;</c>, <c>is</c> to <c>&lt;case&gt;</c>, <c>on</c> to
-    /// <c>&lt;switch&gt;</c>, <c>v</c> to <c>&lt;tdc&gt;</c>. This was one flat union of every
-    /// attribute name in the language, so writing any of them on a <c>&lt;gen&gt;</c> passed in
-    /// silence here while the reference refused it.
-    /// </summary>
-    /// <summary>
-    /// A list of allowed names, truncated the way the reference truncates every long one.
-    ///
-    /// Six then "… (N more)". Printed in full, a fifteen-name list buries the one the reader is
-    /// scanning for, and each implementation cut it at a different place — or not at all.
-    /// </summary>
-    /// <summary>
     /// The locales that ship this path, sorted — what the refusal offers instead of guessing.
     /// "The `en` pack ships it" was true and narrow: a path may live in eighty-six locales, and
     /// naming one told a reader to write local="en" when the locale they wanted was there all along.
@@ -492,6 +476,12 @@ public sealed class Validator
         return found.ToList();
     }
 
+    /// <summary>
+    /// A list of allowed names, truncated the way the reference truncates every long one.
+    ///
+    /// Six then "… (N more)". Printed in full, a fifteen-name list buries the one the reader is
+    /// scanning for, and each implementation cut it at a different place — or not at all.
+    /// </summary>
     private static string Candidates(IEnumerable<string> names) =>
         Candidates(names.OrderBy(a => a, StringComparer.Ordinal), 6);
 
@@ -559,6 +549,16 @@ public sealed class Validator
     private static readonly IReadOnlySet<string> NotAPackParam =
         new HashSet<string> { "parent", "count", "flag" };
 
+    /// <summary>
+    /// Everything a <c>&lt;gen&gt;</c> may carry, whatever its type.
+    ///
+    /// Eight names are deliberately ABSENT: <c>seed</c>, <c>engine</c>, <c>version</c> and
+    /// <c>inject</c> belong to <c>&lt;env&gt;</c> or <c>&lt;tdc&gt;</c>, <c>uniq</c> to
+    /// <c>&lt;sequence&gt;</c>, <c>is</c> to <c>&lt;case&gt;</c>, <c>on</c> to
+    /// <c>&lt;switch&gt;</c>, <c>v</c> to <c>&lt;tdc&gt;</c>. This was one flat union of every
+    /// attribute name in the language, so writing any of them on a <c>&lt;gen&gt;</c> passed in
+    /// silence here while the reference refused it.
+    /// </summary>
     private static readonly IReadOnlySet<string> GenAttrs = Set(
         "type", "value", "name", "if", "comment", "case", "mask", "order", "cycle", "repeat",
         "separator", "accumulate", "distinct", "of", "plus", "reset", "op", "missing",
@@ -687,13 +687,6 @@ public sealed class Validator
     private readonly Dictionary<string, RowPoolInfo> _rowPools = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The run's own names in declaration order — <c>declared</c> without the pool members, whose
-    /// names are their pool's and not the row's. What a per-row pool's members may read and what its
-    /// <c>count=</c> may name.
-    /// </summary>
-    private readonly List<string> _runDeclared = new();
-
-    /// <summary>
     /// Each per-row pool node, with the scope its members' expressions are checked against — the
     /// row's columns are added to it once the walk reaches the pool and knows what is above.
     /// </summary>
@@ -809,14 +802,23 @@ public sealed class Validator
     private List<string>? _declaredAboveListed;
 
     /// <summary>
-    /// The run's names in the order the reference declares them: a sequence's fields, then the
-    /// sequence, then what it publishes; a per-row pool's names where the pool closes.
+    /// The names declared so far, in the order the reference declares them: a sequence's fields
+    /// and anomaly flags, then the sequence, then what it publishes; a per-row pool's names where
+    /// the pool closes.
     /// </summary>
     /// <remarks>
-    /// What TDC308's hint lists. <see cref="_declaredNames"/> answers whether a name exists, and
-    /// it is a set that also holds the members of every pool — names the run itself cannot read.
+    /// The one list every "Declared above" hint reads — TDC308, and TDC240 for a formula, a
+    /// running total, a stat and a date offset — what TDC240 checks a name against, and the row a
+    /// per-row pool's members see where the pool opens. While a pool is walked its members are on
+    /// it too, as they see each other; they leave it with the pool, since the run cannot read
+    /// them by their bare names. Once the walk is done it holds every name the run declares, in
+    /// order, which is what a "did you mean" picks from.
     /// </remarks>
     private readonly List<string> _declaredAboveOrder = new();
+
+    /// <summary>The <c>&lt;pool&gt;</c> each pool member is declared in.</summary>
+    private readonly Dictionary<TDCParser.OpenCloseElementContext, TDCParser.OpenCloseElementContext>
+        _poolOfMember = new();
 
     private readonly Dictionary<TDCParser.OpenCloseElementContext, HashSet<string>>
         _poolMemberScope = new();
@@ -858,13 +860,19 @@ public sealed class Validator
     /// <see cref="_declaredAbove"/> for the two answers the engines gave before this existed.
     /// Snapshotted rather than read at the end: <c>_declaredNames</c> keeps growing, and this
     /// sequence's own name is not on it yet, which is exactly the line the rule draws.
+    ///
+    /// Not inside a pool: a pool has its own names AND its own order — its members are built
+    /// together — and the scope already refuses what a member cannot see, so the run's
+    /// declaration order says nothing there.
     /// </remarks>
     private void DeferBuildCondition(
         string expression, int line, int column, string? extra = null) =>
         _pendingExpressions.Add(
             (_diagnostics.Count, expression, line, column, false, _exprScope, extra,
-                (new HashSet<string>(_declaredNames, StringComparer.Ordinal),
-                    new List<string>(_declaredAboveOrder)),
+                _exprScope is not null
+                    ? null
+                    : (new HashSet<string>(_declaredNames, StringComparer.Ordinal),
+                        new List<string>(_declaredAboveOrder)),
                 null));
 
     /// <summary>
@@ -873,8 +881,7 @@ public sealed class Validator
     /// <remarks>
     /// Held back for the same reason an <c>if=</c> is: the column a filter compares against may be
     /// declared BELOW the reference, and the run resolves that happily.
-    /// </remarks>
-    /// <remarks>
+    ///
     /// <c>Enclosing</c> is the pool the filter is written inside, whose fields are the only names
     /// it reads there; null at the top level.
     /// </remarks>
@@ -1140,15 +1147,6 @@ public sealed class Validator
         }
     }
 
-    /// <summary>
-    /// <c>&lt;tdc&gt;</c> holds <c>&lt;env&gt;</c> and <c>&lt;block&gt;</c>, and a self-closing
-    /// spelling of either is refused rather than honoured in part.
-    /// </summary>
-    /// <remarks>
-    /// <c>&lt;env count="3" seed="demo"/&gt;</c> parses, and then every attribute on it is
-    /// discarded: the run silently falls back to a default count on a random seed. Half-honouring it
-    /// is worse than refusing it.
-    /// </remarks>
     /// <summary>A stray tag at document level.</summary>
     /// <remarks>
     /// Two different mistakes, two different fixes — the same split every other container makes.
@@ -1168,10 +1166,21 @@ public sealed class Validator
         }
         else
         {
-            Error("TDC010", $"unknown child of <tdc>: \"<{name}>\"", takes, line, column);
+            ErrorNear(
+                "TDC010", $"unknown child of <tdc>: \"<{name}>\"", takes, line, column,
+                NearTag(name, TdcChildren));
         }
     }
 
+    /// <summary>
+    /// <c>&lt;tdc&gt;</c> holds <c>&lt;env&gt;</c> and <c>&lt;block&gt;</c>, and a self-closing
+    /// spelling of either is refused rather than honoured in part.
+    /// </summary>
+    /// <remarks>
+    /// <c>&lt;env count="3" seed="demo"/&gt;</c> parses, and then every attribute on it is
+    /// discarded: the run silently falls back to a default count on a random seed. Half-honouring it
+    /// is worse than refusing it.
+    /// </remarks>
     private void CheckTdcChildren(TDCParser.OpenCloseElementContext tdc)
     {
         // Both containers are read by taking the FIRST of their kind, so a second one is dropped
@@ -1801,12 +1810,43 @@ public sealed class Validator
         var names = new HashSet<string>(StringComparer.Ordinal);
         var declared = new List<string>();
         _declaredOrder = declared;
-        _runDeclared.Clear();
         _declaredAboveOrder.Clear();
+
+        // A pool's members are ITS columns, not the run's. They see each other while the pool is
+        // walked, and are gone afterwards: the run reads one by its pool — P.m, or a reference's
+        // Ref.field — and a bare member name outside the pool names nothing.
+        TDCParser.OpenCloseElementContext? walkedPool = null;
+        int declaredFrom = 0;
+        int listedFrom = 0;
+        int fieldsFrom = 0;
+        HashSet<string>? namesBefore = null;
+        void LeavePool()
+        {
+            declared.RemoveRange(declaredFrom, declared.Count - declaredFrom);
+            _declaredAboveOrder.RemoveRange(listedFrom, _declaredAboveOrder.Count - listedFrom);
+            _declaredFields.RemoveRange(fieldsFrom, _declaredFields.Count - fieldsFrom);
+            _declaredNames.Clear();
+            _declaredNames.UnionWith(namesBefore!);
+            walkedPool = null;
+        }
 
         foreach (TDCParser.OpenCloseElementContext open in Declarations(env))
         {
             string tag = open.name.Text;
+            TDCParser.OpenCloseElementContext? memberOf = _poolOfMember.GetValueOrDefault(open);
+            if (walkedPool is not null && memberOf != walkedPool)
+            {
+                LeavePool();
+            }
+
+            if (memberOf is not null && walkedPool is null)
+            {
+                walkedPool = memberOf;
+                declaredFrom = declared.Count;
+                listedFrom = _declaredAboveOrder.Count;
+                fieldsFrom = _declaredFields.Count;
+                namesBefore = new HashSet<string>(_declaredNames, StringComparer.Ordinal);
+            }
 
             // A per-row pool stands in the list twice, before its members and after them: it is
             // built inside the row, so what is declared above it is known only here.
@@ -1860,11 +1900,15 @@ public sealed class Validator
 
             // Declaration order decides who can filter whom: a parent must already exist, because
             // the rows it selects are what the child is built over.
+            // Read as written, as the reference does: parent="" names nothing (TDC034), and
+            // parent=" " names a sequence called " ", which no config declares (TDC035).
             string? parent = attrs.GetValueOrDefault("parent");
-            if (!string.IsNullOrWhiteSpace(parent))
+            if (parent is not null)
             {
                 int dot = parent.IndexOf('.');
                 string parentName = dot < 0 ? parent : parent[..dot];
+                // The row builtins are values every row has, so a parent may name them too.
+                bool known = declared.Contains(parentName) || Checks.IsRowBuiltin(parentName);
                 if (parentName.Length == 0)
                 {
                     (int line, int column) = At(open, "parent");
@@ -1873,23 +1917,40 @@ public sealed class Validator
                         "Syntax: parent=\"ParentName\" or parent=\"ParentName.Value\".",
                         line, column);
                 }
-                else if (!declared.Contains(parentName))
+                else if (!known)
                 {
                     (int line, int column) = At(open, "parent");
-                    Error(
+                    ErrorNear(
                         "TDC035",
                         $"parent sequence \"{parentName}\" is not declared before this sequence",
                         "Parent sequences must be declared earlier in the same <env>. Forward references and cycles are not supported.",
-                        line, column);
+                        line, column,
+                        Diagnostic.ClosestMatch(
+                            parentName,
+                            declared.Concat(new[] { "_count", "_first", "_last", "_total" })));
                 }
                 else
                 {
+                    // parent="Gender.Male" where Gender produces M and F: active on no row. The
+                    // same warning, in the same words, as if="Gender.Male" gets.
+                    string wanted = dot < 0 ? "" : parent[(dot + 1)..];
+                    if (wanted.Length > 0
+                        && _finiteValues.TryGetValue(parentName, out List<string>? parentValues)
+                        && !parentValues.Contains(wanted, StringComparer.Ordinal))
+                    {
+                        (int line, int column) = At(open, "parent");
+                        WarnNear(
+                            "TDC216",
+                            $"\"{parentName}\" never produces \"{wanted}\", so this sequence is "
+                            + "drawn on no row",
+                            $"\"{parentName}\" produces: {string.Join(", ", parentValues)}.",
+                            line, column, Diagnostic.ClosestMatch(wanted, parentValues));
+                    }
+
                     CheckParentOnWholeColumn(open, parent);
                 }
 
-                if (parentName.Length > 0
-                    && declared.Contains(parentName)
-                    && _valuelessNames.Contains(parentName))
+                if (parentName.Length > 0 && known && _valuelessNames.Contains(parentName))
                 {
                     // A parent selects rows by the VALUE it produced. A compound is a group of
                     // fields and produces none, so no row can ever match — the run used to
@@ -1918,7 +1979,6 @@ public sealed class Validator
                     // Size, not shape: what this column will COST at this run length.
                     CheckUniqMemory(open, name);
                     CheckSequenceBody(open, name);
-                    CheckComputeBody(open);
                     break;
             }
 
@@ -2003,14 +2063,15 @@ public sealed class Validator
                 }
             }
 
-            if (!this.poolMemberNodes.Contains(open))
-            {
-                _runDeclared.AddRange(declared.Skip(declaredBefore));
-                // The reference's order: a sequence's fields first, then the sequence itself and
-                // what it publishes. A pool member's names stay out — the run cannot read them.
-                _declaredAboveOrder.AddRange(fieldsListed);
-                _declaredAboveOrder.AddRange(declared.Skip(declaredBefore));
-            }
+            // The reference's order: a sequence's fields first, then the sequence itself and what
+            // it publishes. A pool member's names leave again with its pool.
+            _declaredAboveOrder.AddRange(fieldsListed);
+            _declaredAboveOrder.AddRange(declared.Skip(declaredBefore));
+        }
+
+        if (walkedPool is not null)
+        {
+            LeavePool();
         }
 
         // Once, at the end: a row= link is free to span sequences, so its members are only all in
@@ -2019,16 +2080,6 @@ public sealed class Validator
         _exprScope = null;
     }
 
-    /// <summary>
-    /// Every sequence-like declaration in <c>&lt;env&gt;</c>, in the order they appear.
-    /// </summary>
-    /// <remarks>
-    /// A <c>&lt;uniq&gt;</c> or <c>&lt;distinct&gt;</c> wrapper is not a declaration of its own — it
-    /// says what must hold between the sequences inside it. So its children are flattened into the
-    /// same list, and each is checked, named and ordered exactly as if it had been written directly
-    /// under <c>&lt;env&gt;</c>. Anything else would make wrapping a sequence change what the
-    /// sequence is.
-    /// </remarks>
     /// <summary>Field names per pool, gathered before the members are walked.</summary>
     private void CollectPoolFields(TDCParser.OpenCloseElementContext env)
     {
@@ -2345,7 +2396,10 @@ public sealed class Validator
         string poolName = (poolAttrs.GetValueOrDefault("name") ?? "").Trim();
         if (_rowPoolsOpen.Add(pool))
         {
-            List<string> rowColumns = VisibleRowColumns(poolAttrs, _runDeclared);
+            // The row as it stands, compound fields (X.f) and anomaly flags included: what a
+            // per-row pool's members may read and what its count= may name. The walk has left any
+            // pool above, so no other pool's members are on the list.
+            List<string> rowColumns = VisibleRowColumns(poolAttrs, _declaredAboveOrder);
             // A renew= condition decides which table a row gets, so it may read only what is
             // built before the pool — the rule `<gen if=>` follows, with the same code for a name
             // below. Taken while the run's names are in scope, not the pool members'.
@@ -2384,7 +2438,6 @@ public sealed class Validator
         foreach (string path in RowPoolNames(poolName, info))
         {
             declared.Add(path);
-            _runDeclared.Add(path);
             _declaredAboveOrder.Add(path);
             _declaredNames.Add(path);
             _declaredFields.Add(path);
@@ -3005,7 +3058,7 @@ public sealed class Validator
                 continue;
             }
 
-            if (lived is { Group: true } && !_runDeclared.Contains($"{poolName}._length"))
+            if (lived is { Group: true } && !_declaredAboveOrder.Contains($"{poolName}._length"))
             {
                 Error(
                     "TDC324",
@@ -3252,6 +3305,16 @@ public sealed class Validator
         }
     }
 
+    /// <summary>
+    /// Every sequence-like declaration in <c>&lt;env&gt;</c>, in the order they appear.
+    /// </summary>
+    /// <remarks>
+    /// A <c>&lt;uniq&gt;</c> or <c>&lt;distinct&gt;</c> wrapper is not a declaration of its own — it
+    /// says what must hold between the sequences inside it. So its children are flattened into the
+    /// same list, and each is checked, named and ordered exactly as if it had been written directly
+    /// under <c>&lt;env&gt;</c>. Anything else would make wrapping a sequence change what the
+    /// sequence is.
+    /// </remarks>
     private List<TDCParser.OpenCloseElementContext> Declarations(
         TDCParser.OpenCloseElementContext env)
     {
@@ -3352,6 +3415,7 @@ public sealed class Validator
                         }
 
                         this.poolMemberNodes.Add(inner);
+                        this._poolOfMember[inner] = open;
                         this._poolMemberScope[inner] = scope;
                         this._poolMemberPool[inner] = declaredPool?.Trim() ?? "";
                         result.Add(inner);
@@ -3367,6 +3431,7 @@ public sealed class Validator
                             {
                                 wrappedCount++;
                                 this.poolMemberNodes.Add(wrapped);
+                                this._poolOfMember[wrapped] = open;
                                 this._poolMemberScope[wrapped] = scope;
                                 this._poolMemberPool[wrapped] = declaredPool?.Trim() ?? "";
                                 if (poolSize is long wrappedSize)
@@ -3428,14 +3493,6 @@ public sealed class Validator
         return result;
     }
 
-    /// <summary>
-    /// A group of fewer than two sequences constrains nothing.
-    /// </summary>
-    /// <remarks>
-    /// It used to be dropped in silence: check called the config valid and the
-    /// run drew repeats anyway. A warning rather than an error — the config
-    /// still runs, it just does not do what it was written for.
-    /// </remarks>
     /// <summary>A group whose members draw from a <c>&lt;pool&gt;</c>.</summary>
     /// <remarks>
     /// The group's promise is kept by member IDENTITY here — no two of them hand one row the same
@@ -3570,6 +3627,14 @@ public sealed class Validator
         }
     }
 
+    /// <summary>
+    /// A group of fewer than two sequences constrains nothing.
+    /// </summary>
+    /// <remarks>
+    /// It used to be dropped in silence: check called the config valid and the
+    /// run drew repeats anyway. A warning rather than an error — the config
+    /// still runs, it just does not do what it was written for.
+    /// </remarks>
     private void CheckGroupSize(TDCParser.OpenCloseElementContext wrapper, string tag, int members)
     {
         if (members >= 2)
@@ -3631,18 +3696,6 @@ public sealed class Validator
         }
     }
 
-    /// <summary>A DERIVED column inside a <c>&lt;uniq&gt;</c> or <c>&lt;distinct&gt;</c> group.</summary>
-    /// <remarks>
-    /// <para>A group is a rearrangement: it keeps every member's multiset of values and permutes
-    /// the columns until each record is unique. Sound for drawn columns — a draw means the same
-    /// wherever it lands — and destructive for a derived one, whose value is a statement ABOUT the
-    /// row it was computed for. Measured on the reference, <c>&lt;uniq&gt;</c> over <c>A</c> (1..5)
-    /// and <c>F = A * 10</c> gave <c>2|20  3|20  3|30  2|30  5|50</c>: two rows of five saying that
-    /// ten times three is twenty, with <c>check</c> calling the config valid.</para>
-    ///
-    /// <para>A <c>&lt;compute&gt;</c> is the same case from the other side — <c>f(x)</c> is
-    /// <c>f(x)</c>, so it has no pool to draw from and no column of its own to rearrange.</para>
-    /// </remarks>
     /// <summary>A <c>&lt;uniq&gt;</c> or <c>&lt;distinct&gt;</c> member that calls a web service — TDC314.</summary>
     /// <remarks>
     /// <c>&lt;uniq&gt;</c> MOVES values between rows, and a service's answer belongs to the row it
@@ -3674,7 +3727,6 @@ public sealed class Validator
             gen.Start.Column);
     }
 
-    /// <summary>The first <c>&lt;gen type="http"&gt;</c> anywhere under <paramref name="node"/>.</summary>
     /// <summary>
     /// <c>parent=</c> on a column built for the whole run — <c>running</c>, <c>stat</c>, or a
     /// formula that reads <c>prev()</c> (TDC315).
@@ -3740,6 +3792,7 @@ public sealed class Validator
             column);
     }
 
+    /// <summary>The first <c>&lt;gen type="http"&gt;</c> anywhere under <paramref name="node"/>.</summary>
     private static Antlr4.Runtime.ParserRuleContext? FirstHttpGen(TDCParser.OpenCloseElementContext node)
     {
         foreach (TDCParser.ElementContext child in node.content().element())
@@ -3772,6 +3825,18 @@ public sealed class Validator
         return null;
     }
 
+    /// <summary>A DERIVED column inside a <c>&lt;uniq&gt;</c> or <c>&lt;distinct&gt;</c> group.</summary>
+    /// <remarks>
+    /// <para>A group is a rearrangement: it keeps every member's multiset of values and permutes
+    /// the columns until each record is unique. Sound for drawn columns — a draw means the same
+    /// wherever it lands — and destructive for a derived one, whose value is a statement ABOUT the
+    /// row it was computed for. Measured on the reference, <c>&lt;uniq&gt;</c> over <c>A</c> (1..5)
+    /// and <c>F = A * 10</c> gave <c>2|20  3|20  3|30  2|30  5|50</c>: two rows of five saying that
+    /// ten times three is twenty, with <c>check</c> calling the config valid.</para>
+    ///
+    /// <para>A <c>&lt;compute&gt;</c> is the same case from the other side — <c>f(x)</c> is
+    /// <c>f(x)</c>, so it has no pool to draw from and no column of its own to rearrange.</para>
+    /// </remarks>
     private void CheckGroupDerivedMember(TDCParser.OpenCloseElementContext sequence, string tag)
     {
         string name = Attributes(sequence.attr()).GetValueOrDefault("name") ?? "?";
@@ -4074,17 +4139,41 @@ public sealed class Validator
     /// refused (TDC015), and <c>${{Name.x}}</c> is refused too rather than read as declared. A
     /// named <c>&lt;data&gt;</c> beside the branches is still a constant field.
     ///
-    /// <paramref name="listed"/> receives each name declared here, in source order, for
+    /// <paramref name="listed"/> receives each name declared here, in the reference's order, for
     /// <see cref="_declaredAboveOrder"/>.
     /// </remarks>
     private void CollectFieldNames(
         TDCParser.OpenCloseElementContext element, string name, bool branches, List<string> listed)
     {
+        // The reference's order, which the "Declared above" hints repeat: a conditional body
+        // registers its constant fields before its branches are walked, any other body after its
+        // gens — and each gen publishes its anomaly flag before its own field.
+        if (branches)
+        {
+            CollectConstantFields(element, name, listed);
+        }
+
+        CollectGenFields(element, name, branches, listed);
+        if (!branches)
+        {
+            CollectConstantFields(element, name, listed);
+        }
+    }
+
+    /// <summary>
+    /// A named <c>&lt;data&gt;</c> is a constant field and a real column, so a reference to it must
+    /// not read as a typo for a sequence nobody declared.
+    /// </summary>
+    /// <remarks>
+    /// Both forms, under the trimmed name: the rule the builder registers the column by. A
+    /// <c>&lt;distinct&gt;</c> groups gens without changing what the body means, so a constant
+    /// inside one is still a field of the sequence.
+    /// </remarks>
+    private void CollectConstantFields(
+        TDCParser.OpenCloseElementContext element, string name, List<string> listed)
+    {
         foreach (TDCParser.ElementContext child in element.content().element())
         {
-            // A named <data> is a constant field and a real column, so a reference to it must not
-            // read as a typo for a sequence nobody declared. Both forms, under the trimmed name:
-            // the rule the builder registers the column by.
             if (child.dataElement() is { } data)
             {
                 string? constantName = ConfigBuilder.ConstantFieldName(data);
@@ -4098,25 +4187,43 @@ public sealed class Validator
                 continue;
             }
 
-            TDCParser.SelfClosingElementContext self = child.selfClosingElement();
-            if (self is not null && self.name.Text == "gen")
+            TDCParser.OpenCloseElementContext inner = child.openCloseElement();
+            if (inner is not null && inner.name.Text == "distinct")
             {
-                IReadOnlyDictionary<string, string> genAttrs = Attributes(self.attr());
+                CollectConstantFields(inner, name, listed);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every <c>&lt;gen name="…"&gt;</c> is a field, in either punctuation, and every
+    /// <c>anomaly_flag=</c> a column of its own.
+    /// </summary>
+    private void CollectGenFields(
+        TDCParser.OpenCloseElementContext element, string name, bool branches, List<string> listed)
+    {
+        foreach (TDCParser.ElementContext child in element.content().element())
+        {
+            GenNode? gen = GenNodeOf(child);
+            if (gen is not null)
+            {
+                IReadOnlyDictionary<string, string> genAttrs = Attributes(gen.Attrs);
+
+                // anomaly_flag= sits on the <gen>, not on the <sequence>, and names a real column —
+                // referencing it must not read as a typo for a sequence nobody declared.
+                string? genFlag = genAttrs.GetValueOrDefault("anomaly_flag")?.Trim();
+                if (!string.IsNullOrEmpty(genFlag))
+                {
+                    _declaredNames.Add(genFlag);
+                    listed.Add(genFlag);
+                }
+
                 string? field = genAttrs.GetValueOrDefault("name");
                 if (!branches && !string.IsNullOrWhiteSpace(field))
                 {
                     _declaredNames.Add(name + "." + field);
                     _declaredFields.Add(name + "." + field);
                     listed.Add(name + "." + field);
-                }
-
-                // anomaly_flag= sits on the <gen>, not on the <sequence>, and names a real column —
-                // referencing it must not read as a typo for a sequence nobody declared.
-                string? genFlag = genAttrs.GetValueOrDefault("anomaly_flag");
-                if (!string.IsNullOrWhiteSpace(genFlag))
-                {
-                    _declaredNames.Add(genFlag);
-                    listed.Add(genFlag);
                 }
 
                 try
@@ -4137,12 +4244,11 @@ public sealed class Validator
             TDCParser.OpenCloseElementContext inner = child.openCloseElement();
             if (inner is not null && inner.name.Text == "distinct")
             {
-                CollectFieldNames(inner, name, branches, listed);
+                CollectGenFields(inner, name, branches, listed);
             }
         }
     }
 
-    /// <summary>A sequence must actually produce something, and a compound must name its fields.</summary>
     /// <summary>Bytes a value costs while <c>uniq</c> holds the column — MEASURED.</summary>
     private const long UniqBytesPerValue = 250;
 
@@ -4203,6 +4309,7 @@ public sealed class Validator
             Line(open), Column(open));
     }
 
+    /// <summary>A sequence must actually produce something, and a compound must name its fields.</summary>
     private void CheckSequenceBody(TDCParser.OpenCloseElementContext open, string? name)
     {
         // An invented tag here used to pass in SILENCE: the config validated, exit 0, and
@@ -4328,8 +4435,12 @@ public sealed class Validator
                 Line(computeEl!), Column(computeEl!));
         }
 
+        // The <compute> tree is judged only where it is the producer: beside a <gen> the TDC219
+        // above is the one refusal. Its own errors come before the uniq= one, as the reference
+        // reports them.
         if (hasCompute && gens.Count == 0)
         {
+            CheckComputeBody(open);
             UniqUnsupported(open, name, "<compute> processes the values it reads rather than drawing any of its own, so it cannot promise uniqueness");
         }
 
@@ -4365,7 +4476,7 @@ public sealed class Validator
 
         UniqOnComposed(open, name, gens);
         UniqDraw(open, name, gens);
-        UniqDropsGenAttrs(open, name, gens);
+        UniqDropsGenAttrs(open, name, gens, HasDataLiteral(open));
         UniqWithDistinct(open, name);
         RowLinkOrder(gens, genNodes);
 
@@ -4396,55 +4507,15 @@ public sealed class Validator
             }
         }
 
-        // A literal is any <data> with text — a single space included, since the space between a
-        // first and a last name is part of the value. <data></data> has none and changes nothing.
-        bool composes = false;
-        foreach (TDCParser.ElementContext child in open.content().element())
-        {
-            if (child.dataElement() is TDCParser.DataWithBodyContext literal
-                && PairedData.Restore(literal.dataContent().GetText()).Length > 0)
-            {
-                composes = true;
-                break;
-            }
-        }
+        bool composes = HasDataLiteral(open);
 
-        // Compound: every gen named, as the reference reads the shape — a literal beside named
-        // gens does not change it. Recorded so a later parent= naming this sequence can be refused
-        // before the run rather than during it.
-        if (gens.Count > 0 && fieldNames.Count == gens.Count && name is not null)
+        // Compound: every gen named, and no literal beside them. With a literal the body is
+        // composed and the literal is its value — the builder builds it so — so it may be a
+        // parent. Recorded so a later parent= naming a compound can be refused before the run
+        // rather than during it.
+        if (gens.Count > 0 && fieldNames.Count == gens.Count && !composes && name is not null)
         {
             _valuelessNames.Add(name);
-        }
-
-        // The shape TDC246 refuses inside a <case>, one level out. A sequence mints the
-        // ground-truth column only where the flagged gen IS its value: a name= turns the gen into
-        // a FIELD and a second part makes it one piece of a joined string, and in both the engine
-        // minted nothing while `check` called the config valid. The anomaly still fired — the
-        // values came out perturbed — so the only thing missing was the record of WHICH rows, and
-        // ${{NAME}} reached the output as its own literal text.
-        if (gens.Count != 1 || fieldNames.Count > 0 || composes)
-        {
-            for (int g = 0; g < gens.Count; g++)
-            {
-                string? flag = gens[g].GetValueOrDefault("anomaly_flag");
-                if (flag is null)
-                {
-                    continue;
-                }
-
-                (int line, int column) =
-                    At(genNodes[g].Attrs, "anomaly_flag", genNodes[g].Line, genNodes[g].Column);
-                Error(
-                    "TDC283",
-                    $"anomaly_flag=\"{flag.Trim()}\" is not read on a <gen> that is one part of "
-                    + "its <sequence>",
-                    "The flag records which ROWS were made outliers, and a sequence built from "
-                    + "several parts has no row-level column to put it in. Move this <gen> into a "
-                    + "<sequence> of its own \u2014 that also gives you the value as its own "
-                    + "column.",
-                    line, column);
-            }
         }
 
         // A simple body — one unnamed gen and nothing else — may say outright what it produces.
@@ -4456,6 +4527,33 @@ public sealed class Validator
                 _finiteValues[name] = values;
             }
         }
+    }
+
+    /// <summary>Whether a sequence body writes a <c>&lt;data&gt;</c> literal beside its gens.</summary>
+    /// <remarks>
+    /// A literal is any <c>&lt;data&gt;</c> with text — a single space included, since the space
+    /// between a first and a last name is part of the value. <c>&lt;data&gt;&lt;/data&gt;</c> has
+    /// none and changes nothing. A <c>&lt;distinct&gt;</c> wrapper is looked into, as the
+    /// reference does.
+    /// </remarks>
+    private static bool HasDataLiteral(TDCParser.OpenCloseElementContext open)
+    {
+        foreach (TDCParser.ElementContext child in open.content().element())
+        {
+            if (child.dataElement() is TDCParser.DataWithBodyContext literal
+                && PairedData.Restore(literal.dataContent().GetText()).Length > 0)
+            {
+                return true;
+            }
+
+            if (child.openCloseElement() is { } inner && inner.name.Text == "distinct"
+                && HasDataLiteral(inner))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>TDC327: a <c>&lt;data&gt;</c> literal beside <c>&lt;gen if="…"&gt;</c> branches.</summary>
@@ -4675,7 +4773,6 @@ public sealed class Validator
             body.Start.Line, body.Start.Column);
     }
 
-    /// <summary>A mix needs branches, and only branches.</summary>
     /// <summary>
     /// <c>if=</c> or <c>default=</c> on a <c>&lt;case&gt;</c> reads as a condition, and nothing
     /// reads it. <c>&lt;case if="Age &lt; 18"&gt;</c> looks like if/elif/else and silently hands
@@ -4720,6 +4817,7 @@ public sealed class Validator
 
     private void CheckMix(TDCParser.OpenCloseElementContext open) => CheckMix(open, true);
 
+    /// <summary>A mix needs branches, and only branches.</summary>
     /// <param name="named">
     /// Whether this mix sits at env level and can therefore own a flag column. A nested one
     /// contributes a value to somebody else's column and has nowhere to put a flag.
@@ -4760,7 +4858,9 @@ public sealed class Validator
 
             int l = inner is not null ? Line(inner) : Line(self);
             int c = inner is not null ? Column(inner) : Column(self);
-            Error("TDC124", $"unknown child of <mix>: \"<{tag}>\"", "Allowed inside <mix>: case.", l, c);
+            ErrorNear(
+                "TDC124", $"unknown child of <mix>: \"<{tag}>\"", "Allowed inside <mix>: case.", l, c,
+                NearTag(tag, new[] { "case" }));
         }
 
         IReadOnlyDictionary<string, string> mixAttrs = Attributes(open.attr());
@@ -4973,6 +5073,15 @@ public sealed class Validator
         if (open is not null)
         {
             string tag = open.name.Text;
+            if (tag == "gen")
+            {
+                // The open/close form of <gen> has a body, and everything but <data> in it was
+                // ignored: a <case> written there was neither read nor reported.
+                CheckChildren(
+                    open.content(), "gen", GenChildren, "TDC010", GenChildren, placement: false);
+                return;
+            }
+
             string? innerShape = tag == "case" || tag == "default" ? "case" : shape;
             foreach (TDCParser.ElementContext inner in open.content().element())
             {
@@ -4983,9 +5092,9 @@ public sealed class Validator
 
     /// <summary>What a <c>&lt;sequence&gt;</c> is, for the placement rules: conditional, simple, or a record.</summary>
     /// <remarks>
-    /// The reference's reading: any <c>if=</c> makes it conditional; every gen named makes it
-    /// compound; more than one gen, or a <c>&lt;data&gt;</c> with text beside them, composed; one
-    /// unnamed gen alone, simple.
+    /// The reference's reading: any <c>if=</c> makes it conditional; every gen named and no literal
+    /// beside them makes it compound; more than one gen, or a <c>&lt;data&gt;</c> with text beside
+    /// them, composed; one unnamed gen alone, simple.
     /// </remarks>
     private static string SequenceShape(TDCParser.OpenCloseElementContext seq)
     {
@@ -5009,7 +5118,7 @@ public sealed class Validator
             return "conditional";
         }
 
-        if (gens.Count(g => g.ContainsKey("name")) == gens.Count)
+        if (gens.Count(g => g.ContainsKey("name")) == gens.Count && !literal)
         {
             return "compound";
         }
@@ -5107,6 +5216,9 @@ public sealed class Validator
         IReadOnlyDictionary<string, string> attrs = Attributes(gen.attr());
         string? type = attrs.GetValueOrDefault("type");
 
+        // The reference's order: the imperfections first, then the type, then the anomaly flag.
+        this.CheckImperfections(gen, attrs, type);
+        bool knownType = true;
         if (string.IsNullOrWhiteSpace(type))
         {
             (int line, int column) = At(gen, "name");
@@ -5117,10 +5229,16 @@ public sealed class Validator
         else if (!GenTypes.Contains(type))
         {
             (int line, int column) = At(gen, "type");
-            Error(
+            ErrorNear(
                 "TDC041", $"unknown gen type \"{type}\"",
                 "Allowed types: " + Candidates(GenTypeOrder, 6) + ".",
-                line, column);
+                line, column, Diagnostic.ClosestMatch(type, GenTypeOrder));
+            knownType = false;
+        }
+
+        if (knownType)
+        {
+            CheckAnomalyFlag(gen, attrs, place);
         }
 
         // Before the per-type checks, and INSTEAD of them when it fires: a value holding
@@ -5138,6 +5256,8 @@ public sealed class Validator
         }
 
 
+        // Where the generator stands comes before what it lacks or reads, as in the reference.
+        CheckDerivedPlace(gen, attrs, type, place);
         CheckRequiredValue(gen, attrs, type);
         CheckNumber(gen, attrs, type);
         CheckRegexes(gen, attrs, type);
@@ -5159,12 +5279,10 @@ public sealed class Validator
         CheckRunning(gen, attrs, type);
         CheckStat(gen, attrs, type);
         CheckFormula(gen, attrs, type);
-        CheckDerivedPlace(gen, attrs, type, place);
         CheckMask(gen, attrs);
         CheckCounter(gen, attrs, type);
         CheckDateTemplates(gen, attrs, type);
         CheckCaseAndOrder(gen, attrs);
-        this.CheckImperfections(gen, attrs, type);
 
         // order="sequential" gives row r element `r mod N` — a rule about POSITION, which leaves
         // no room for a rule about SHARE. The engine ignores the percent outright, and nothing
@@ -5202,6 +5320,65 @@ public sealed class Validator
             CheckPercentMask(
                 attrs["percent"], SplitCount(attrs["length"]),
                 new[] { "TDC084", "TDC085", "TDC086" }, line, column);
+        }
+
+        this.CheckMissingWhenExpression(gen, attrs);
+    }
+
+    /// <summary>
+    /// <c>anomaly_flag="NAME"</c> — the ground-truth column naming which rows were made outliers.
+    /// </summary>
+    /// <remarks>
+    /// <para>Inside a <c>&lt;case&gt;</c> it is TDC246, reported with the case's body. One level
+    /// out the same shape: a sequence mints the flag column only where the flagged gen IS its value.
+    /// A <c>name=</c> turns the gen into a FIELD and a second part makes it one piece of a joined
+    /// string, and in both the engine minted nothing while <c>check</c> called the config valid. The
+    /// anomaly still fired — the values came out perturbed — so the only thing missing was the
+    /// record of WHICH rows, and <c>${{NAME}}</c> reached the output as its own literal text.</para>
+    /// <para>Anywhere else, as in the reference: the flag needs a name, and an
+    /// <c>anomaly=</c> beside it to have anything to flag — a branch of a conditional sequence
+    /// included.</para>
+    /// </remarks>
+    private void CheckAnomalyFlag(
+        TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs,
+        string place)
+    {
+        if (!attrs.TryGetValue("anomaly_flag", out string? raw) || place == "case")
+        {
+            return;
+        }
+
+        string flag = raw.Trim();
+        (int line, int column) = At(gen, "anomaly_flag");
+        if (place is "part" or "field")
+        {
+            Error(
+                "TDC283",
+                $"anomaly_flag=\"{flag}\" is not read on a <gen> that is one part of its <sequence>",
+                "The flag records which ROWS were made outliers, and a sequence built from "
+                + "several parts has no row-level column to put it in. Move this <gen> into a "
+                + "<sequence> of its own \u2014 that also gives you the value as its own column.",
+                line, column);
+            return;
+        }
+
+        if (flag.Length == 0)
+        {
+            Error(
+                "TDC193",
+                "anomaly_flag must name the ground-truth column, e.g. anomaly_flag=\"IsOutlier\"",
+                "",
+                line, column);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("anomaly")))
+        {
+            Error(
+                "TDC193",
+                $"anomaly_flag=\"{flag}\" has no \"anomaly\" on the same <gen> \u2014 nothing to flag",
+                "Add anomaly=\"p\" (a probability 0..1) to inject outliers, or remove anomaly_flag.",
+                line, column);
         }
     }
 
@@ -5413,27 +5590,6 @@ public sealed class Validator
     }
 
     /// <summary>
-    /// A <c>src=</c> that names a file nobody can read.
-    /// </summary>
-    /// <remarks>
-    /// Checked before the run rather than during it: a missing file discovered on row one of a
-    /// million-row job has already cost whatever the job cost.
-    /// </remarks>
-    /// <summary>
-    /// <c>missing="p"</c> and <c>anomaly="p"</c>: a probability, and something to spend it on.
-    /// </summary>
-    /// <remarks>
-    /// <para>Both were parsed only where they are used, deep in the sequence builder, so
-    /// <c>check</c> called a config valid and the run then stopped on <c>anomaly="10x"</c>. A check
-    /// that passes what the very next command refuses is worse than no check. The generator keeps
-    /// its own parse as a backstop, for callers who build a gen through the library.</para>
-    /// <para>The second half is a request that would be honoured and still do nothing. An anomaly
-    /// multiplies the selected value by <c>anomaly_factor</c>, so a <c>value=</c> list with no
-    /// number anywhere in it has nothing to perturb and ten rows come back ordinary with no sign
-    /// that 30% of them were meant to be outliers. Only a <c>type="text"</c> list is judged: it is
-    /// the only source whose whole candidate set is written in the config.</para>
-    /// </remarks>
-    /// <summary>
     /// <c>missing_when="…"</c> — the condition that turns MCAR into MAR or MNAR.
     /// </summary>
     /// <remarks>
@@ -5463,6 +5619,9 @@ public sealed class Validator
             return;
         }
 
+        // Either refusal below leaves the condition itself to be checked as any other is — see
+        // CheckMissingWhenExpression: a misspelt name or a broken expression is still a mistake
+        // worth naming.
         if (string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("missing")))
         {
             Error(
@@ -5471,14 +5630,12 @@ public sealed class Validator
                     + "decides nothing",
                 "Add the rate the eligible rows go missing at: missing=\"0.4\".",
                 line, column);
-            return;
         }
-
-        // A repeated cell holds SEVERAL values on one row, and the condition asks about one. Both
-        // readings are defensible — test each element, or test the row — so the combination is
-        // refused rather than guessed at. It used to be accepted and ignored.
-        if (!string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("repeat")))
+        else if (!string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("repeat")))
         {
+            // A repeated cell holds SEVERAL values on one row, and the condition asks about one.
+            // Both readings are defensible — test each element, or test the row — so the
+            // combination is refused rather than guessed at. It used to be accepted and ignored.
             Error(
                 "TDC303",
                 "missing_when= is not read on a <gen> with repeat= — a repeated cell holds "
@@ -5486,14 +5643,46 @@ public sealed class Validator
                 "Drop repeat=, or drop missing_when= and use plain missing=\"p\", which does "
                     + "apply to every element of the cell.",
                 line, column);
+        }
+    }
+
+    /// <summary>
+    /// <c>missing_when=</c>'s condition, read as every other condition is: its syntax now, its
+    /// names once every declaration is known.
+    /// </summary>
+    /// <remarks>
+    /// After the generator's own checks, as the reference orders it. <c>_value</c> rides along as a
+    /// name for this one expression — the value being hidden, which is what makes the difference
+    /// between MAR and MNAR, and a name no config declares.
+    /// </remarks>
+    private void CheckMissingWhenExpression(
+        TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
+    {
+        string when = (attrs.GetValueOrDefault("missing_when") ?? "").Trim();
+        if (when.Length == 0)
+        {
             return;
         }
 
-        CheckIfExpression(when.Trim(), line, column);
-        this.DeferBuildCondition(
-            when.Trim(), line, column, Generators.Imperfections.MissingValueName);
+        (int line, int column) = At(gen.attr(), "missing_when", Line(gen), Column(gen));
+        CheckIfExpression(when, line, column);
+        this.DeferBuildCondition(when, line, column, Generators.Imperfections.MissingValueName);
     }
 
+    /// <summary>
+    /// <c>missing="p"</c> and <c>anomaly="p"</c>: a probability, and something to spend it on.
+    /// </summary>
+    /// <remarks>
+    /// <para>Both were parsed only where they are used, deep in the sequence builder, so
+    /// <c>check</c> called a config valid and the run then stopped on <c>anomaly="10x"</c>. A check
+    /// that passes what the very next command refuses is worse than no check. The generator keeps
+    /// its own parse as a backstop, for callers who build a gen through the library.</para>
+    /// <para>The second half is a request that would be honoured and still do nothing. An anomaly
+    /// multiplies the selected value by <c>anomaly_factor</c>, so a <c>value=</c> list with no
+    /// number anywhere in it has nothing to perturb and ten rows come back ordinary with no sign
+    /// that 30% of them were meant to be outliers. Only a <c>type="text"</c> list is judged: it is
+    /// the only source whose whole candidate set is written in the config.</para>
+    /// </remarks>
     private void CheckImperfections(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs,
         string? type)
@@ -5630,6 +5819,13 @@ public sealed class Validator
         }
     }
 
+    /// <summary>
+    /// A <c>src=</c> that names a file nobody can read.
+    /// </summary>
+    /// <remarks>
+    /// Checked before the run rather than during it: a missing file discovered on row one of a
+    /// million-row job has already cost whatever the job cost.
+    /// </remarks>
     private void CheckSource(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs,
         string? type)
@@ -6586,7 +6782,6 @@ public sealed class Validator
         }
     }
 
-    /// <summary><c>step=</c> on a walked date axis: what it may say, and that anything reads it.</summary>
     /// <summary>`plus=` on a date that is not measured from anything.</summary>
     /// <remarks>
     /// <c>plus=</c> belongs to the offset and nothing else reads it, so a lone
@@ -6612,6 +6807,7 @@ public sealed class Validator
             line, column);
     }
 
+    /// <summary><c>step=</c> on a walked date axis: what it may say, and that anything reads it.</summary>
     private void CheckDateStep(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
@@ -6801,21 +6997,6 @@ public sealed class Validator
         }
     }
 
-    /// <summary><c>peak_at=</c> — which row the seasonal wave is highest on.</summary>
-    /// <remarks>
-    /// Without it the peak sits a quarter period in, which is where a plain sine already peaked —
-    /// and for a year of daily rows that is early April, the one season nobody means by "warmer in
-    /// summer". It is a ROW, not a shift: 182 of 365 is the first of July, and <c>period</c> is
-    /// already counted in rows.
-    /// </remarks>
-    /// <summary>The seasonal attributes on a <c>&lt;gen type="timeseries"&gt;</c>.</summary>
-    /// <remarks>
-    /// A wave is <c>amplitude·cos(2π·(i − peak)/period)</c>, and <c>period</c>, <c>amplitude</c>
-    /// and <c>peak_at</c> describe the SAME waves position by position: <c>period="7,365"</c>
-    /// with <c>amplitude="120,400"</c> is a weekly wave 120 tall and a yearly one 400 tall.
-    /// Lengths that disagree describe no wave anybody can draw, so they are refused rather than
-    /// half-honoured.
-    /// </remarks>
     /// <summary>
     /// <c>decimals=</c> on a <c>number</c> range or a <c>timeseries</c>: a whole number from 0 to 10
     /// (TDC316).
@@ -6850,6 +7031,22 @@ public sealed class Validator
             column);
     }
 
+    /// <summary>The seasonal attributes on a <c>&lt;gen type="timeseries"&gt;</c>.</summary>
+    /// <remarks>
+    /// <para>
+    /// A wave is <c>amplitude·cos(2π·(i − peak)/period)</c>, and <c>period</c>, <c>amplitude</c>
+    /// and <c>peak_at</c> describe the SAME waves position by position: <c>period="7,365"</c>
+    /// with <c>amplitude="120,400"</c> is a weekly wave 120 tall and a yearly one 400 tall.
+    /// Lengths that disagree describe no wave anybody can draw, so they are refused rather than
+    /// half-honoured.
+    /// </para>
+    /// <para>
+    /// <c>peak_at=</c> is the row the wave is highest on. Without it the peak sits a quarter
+    /// period in, which is where a plain sine already peaked — and for a year of daily rows that
+    /// is early April, the one season nobody means by "warmer in summer". It is a ROW, not a
+    /// shift: 182 of 365 is the first of July, and <c>period</c> is already counted in rows.
+    /// </para>
+    /// </remarks>
     private void CheckTimeseries(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs,
         string? type)
@@ -7119,14 +7316,6 @@ public sealed class Validator
             Line(gen), Column(gen));
     }
 
-    /// <summary>
-    /// The dates themselves parse.
-    /// </summary>
-    /// <remarks>
-    /// Without this a <c>from="notadate"</c> reached the generator and failed there, which is a
-    /// crash at render time instead of a diagnostic at validation time — and the reference reports
-    /// it here.
-    /// </remarks>
     /// <summary>One spelling of the range, not two.</summary>
     /// <remarks>
     /// <c>value=</c>, the <c>from</c>/<c>to</c> pair and <c>range=</c> are three ways to say the
@@ -7228,6 +7417,14 @@ public sealed class Validator
         }
     }
 
+    /// <summary>
+    /// The dates themselves parse.
+    /// </summary>
+    /// <remarks>
+    /// Without this a <c>from="notadate"</c> reached the generator and failed there, which is a
+    /// crash at render time instead of a diagnostic at validation time — and the reference reports
+    /// it here.
+    /// </remarks>
     private void CheckDateValues(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
@@ -7295,13 +7492,6 @@ public sealed class Validator
     }
 
     /// <summary>
-    /// The attributes every date-shaped generator shares: how it is formatted, and how precise it is.
-    /// </summary>
-    /// <remarks>
-    /// Also reached from the pack templates <c>date.range</c> and <c>person.b_day</c>, which are
-    /// dates wearing a different address and would otherwise skip these checks entirely.
-    /// </remarks>
-    /// <summary>
     /// The <c>format=</c> of a date column, checked the same way wherever a date is printed.
     /// </summary>
     /// <remarks>
@@ -7351,6 +7541,13 @@ public sealed class Validator
             });
     }
 
+    /// <summary>
+    /// The attributes every date-shaped generator shares: how it is formatted, and how precise it is.
+    /// </summary>
+    /// <remarks>
+    /// Also reached from the pack templates <c>date.range</c> and <c>person.b_day</c>, which are
+    /// dates wearing a different address and would otherwise skip these checks entirely.
+    /// </remarks>
     private void CheckDateCommonAttrs(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
@@ -7478,7 +7675,6 @@ public sealed class Validator
         }
     }
 
-    /// <summary><c>accumulate=</c> needs a list, and its op is one of a short closed set.</summary>
     /// <summary>
     /// Every column an expression-valued parameter names must be declared ABOVE it.
     /// </summary>
@@ -7521,7 +7717,7 @@ public sealed class Validator
         foreach (string name in names)
         {
             if (Checks.IsRowBuiltin(name)
-                || _declaredOrder.Contains(name, StringComparer.Ordinal)
+                || _declaredAboveOrder.Contains(name, StringComparer.Ordinal)
                 || name == own)
             {
                 continue;
@@ -7530,7 +7726,7 @@ public sealed class Validator
             // A per-row pool is read by its fields only — `Lines.total` — so the pool's own name
             // is declared through them rather than on its own.
             if (param == "expr"
-                && _declaredOrder.Any(d => d.StartsWith(name + ".", StringComparison.Ordinal)))
+                && _declaredAboveOrder.Any(d => d.StartsWith(name + ".", StringComparison.Ordinal)))
             {
                 continue;
             }
@@ -7541,23 +7737,17 @@ public sealed class Validator
             // reader acts on, so it has to be about the thing in front of them.
             ErrorNear(
                 "TDC240", $"\"{name}\" in {param}= is not a sequence declared above this one",
-                _declaredOrder.Count == 0
+                _declaredAboveOrder.Count == 0
                     ? param == "expr"
                         ? "A formula is computed from columns that already exist, so the columns "
                           + "it reads have to come first."
                         : "A parameter reads a column that already exists, so the column it reads "
                           + "has to come first."
-                    : "Declared above: " + string.Join(", ", _declaredOrder) + ".",
-                line, column, Diagnostic.ClosestMatch(name, _declaredOrder));
+                    : "Declared above: " + Candidates(_declaredAboveOrder, 6) + ".",
+                line, column, Diagnostic.ClosestMatch(name, _declaredAboveOrder));
         }
     }
 
-    /// <summary>Every bare name an expression mentions, the root of a dotted path included.</summary>
-    /// <remarks>
-    /// A distribution parameter is a NUMBER, so every identifier in one has to be a column —
-    /// unlike <c>if=</c>, where an unknown name is a legitimate bare word. That is what makes
-    /// checking them all correct here and wrong there.
-    /// </remarks>
     /// <summary>Every column named as the FIRST argument of a <c>prev(...)</c> call.</summary>
     /// <remarks>
     /// Read off the tree rather than the text, so <c>prevention</c> and a quoted "prev(" inside a
@@ -7715,7 +7905,7 @@ public sealed class Validator
         foreach (string name in new[] { "of", "reset" })
         {
             string value = (attrs.GetValueOrDefault(name) ?? "").Trim();
-            if (value.Length == 0 || _declaredOrder.Contains(value, StringComparer.Ordinal))
+            if (value.Length == 0 || _declaredAboveOrder.Contains(value, StringComparer.Ordinal))
             {
                 continue;
             }
@@ -7723,23 +7913,14 @@ public sealed class Validator
             (int line, int column) = At(gen, name);
             ErrorNear(
                 "TDC240", $"{name}=\"{value}\" is not a sequence declared above this one",
-                _declaredOrder.Count == 0
+                _declaredAboveOrder.Count == 0
                     ? "A running total is built from a column that already exists, so the "
                       + "column it reads has to come first."
-                    : "Declared above: " + string.Join(", ", _declaredOrder) + ".",
-                line, column, Diagnostic.ClosestMatch(value, _declaredOrder));
+                    : "Declared above: " + Candidates(_declaredAboveOrder, 6) + ".",
+                line, column, Diagnostic.ClosestMatch(value, _declaredAboveOrder));
         }
     }
 
-    /// <summary>
-    /// Everything a statistic cannot do without.
-    /// </summary>
-    /// <remarks>
-    /// The same two things a running total needs, for the same two reasons: it has to say WHAT to
-    /// summarise and WHICH statistic, and the column it reads has to be declared ABOVE it. The
-    /// declaration-order complaint is TDC240, shared with <c>running</c> on purpose — the same
-    /// rule with the same fix.
-    /// </remarks>
     /// <summary>
     /// <c>${{Name}}</c> written into an attribute that does not read it.
     /// </summary>
@@ -7786,6 +7967,15 @@ public sealed class Validator
         return found;
     }
 
+    /// <summary>
+    /// Everything a statistic cannot do without.
+    /// </summary>
+    /// <remarks>
+    /// The same two things a running total needs, for the same two reasons: it has to say WHAT to
+    /// summarise and WHICH statistic, and the column it reads has to be declared ABOVE it. The
+    /// declaration-order complaint is TDC240, shared with <c>running</c> on purpose — the same
+    /// rule with the same fix.
+    /// </remarks>
     private void CheckStat(
         TDCParser.SelfClosingElementContext gen,
         IReadOnlyDictionary<string, string> attrs,
@@ -7845,16 +8035,16 @@ public sealed class Validator
                 line, column);
         }
 
-        if (of.Length != 0 && !_declaredOrder.Contains(of, StringComparer.Ordinal))
+        if (of.Length != 0 && !_declaredAboveOrder.Contains(of, StringComparer.Ordinal))
         {
             (int line, int column) = At(gen, "of");
             ErrorNear(
                 "TDC240", $"of=\"{of}\" is not a sequence declared above this one",
-                _declaredOrder.Count == 0
+                _declaredAboveOrder.Count == 0
                     ? "A statistic is built from a column that already exists, so the column it "
                       + "reads has to come first."
-                    : "Declared above: " + string.Join(", ", _declaredOrder) + ".",
-                line, column, Diagnostic.ClosestMatch(of, _declaredOrder));
+                    : "Declared above: " + Candidates(_declaredAboveOrder, 6) + ".",
+                line, column, Diagnostic.ClosestMatch(of, _declaredAboveOrder));
         }
     }
 
@@ -7878,19 +8068,19 @@ public sealed class Validator
             return;
         }
 
-        if (_declaredOrder.Contains(column, StringComparer.Ordinal))
+        if (_declaredAboveOrder.Contains(column, StringComparer.Ordinal))
         {
             return;
         }
 
         string hint = "plus= with a name reads how far from that column, row by row, so the column "
             + "has to come first. A number is read as itself: plus=\"20m\"."
-            + (_declaredOrder.Count == 0 ? "" : " Declared above: " + string.Join(", ", _declaredOrder) + ".");
+            + (_declaredAboveOrder.Count == 0 ? "" : " Declared above: " + Candidates(_declaredAboveOrder, 6) + ".");
         ErrorNear(
             "TDC240",
             $"plus=\"{plus}\" reads \"{column}\", which is not a sequence declared above this one",
             hint,
-            line, at, Diagnostic.ClosestMatch(column, _declaredOrder));
+            line, at, Diagnostic.ClosestMatch(column, _declaredAboveOrder));
     }
 
     /// <summary>Everything a date offset needs said, and nothing that contradicts it.</summary>
@@ -7980,16 +8170,16 @@ public sealed class Validator
                 line, column);
         }
 
-        if (of.Length != 0 && !_declaredOrder.Contains(of, StringComparer.Ordinal))
+        if (of.Length != 0 && !_declaredAboveOrder.Contains(of, StringComparer.Ordinal))
         {
             (int line, int column) = At(gen, "of");
             ErrorNear(
                 "TDC240", $"of=\"{of}\" is not a sequence declared above this one",
-                _declaredOrder.Count == 0
+                _declaredAboveOrder.Count == 0
                     ? "A date is measured from a column that already exists, so the column it "
                       + "reads has to come first."
-                    : "Declared above: " + string.Join(", ", _declaredOrder) + ".",
-                line, column, Diagnostic.ClosestMatch(of, _declaredOrder));
+                    : "Declared above: " + Candidates(_declaredAboveOrder, 6) + ".",
+                line, column, Diagnostic.ClosestMatch(of, _declaredAboveOrder));
         }
 
         // An offset prints through format= exactly as a drawn date does, and went unchecked:
@@ -7997,6 +8187,7 @@ public sealed class Validator
         CheckDateFormat(gen, attrs);
     }
 
+    /// <summary><c>accumulate=</c> needs a list, and its op is one of a short closed set.</summary>
     private void CheckAccumulate(
         TDCParser.SelfClosingElementContext gen,
         IReadOnlyDictionary<string, string> attrs,
@@ -8172,7 +8363,6 @@ public sealed class Validator
         }
     }
 
-    /// <summary>Every attribute on a closed tag, checked against what that tag actually reads.</summary>
     /// <summary>
     /// Attributes the closed-tag pass must stay quiet about, because a check of their own
     /// already refuses them with a code that says more. Listed here rather than added to the
@@ -8182,6 +8372,7 @@ public sealed class Validator
     private static readonly HashSet<string> HasItsOwnRefusal =
         new(StringComparer.Ordinal) { "mix:repeat", "mix:separator" };
 
+    /// <summary>Every attribute on a closed tag, checked against what that tag actually reads.</summary>
     private void CheckClosedTagAttrs(
         string tag, TDCParser.AttrContext[] attrs, int line, int column)
     {
@@ -8219,13 +8410,6 @@ public sealed class Validator
         }
     }
 
-    /// <summary>
-    /// What may sit inside a <c>&lt;case&gt;</c>: literal text, one generator, or a nested mix.
-    /// </summary>
-    /// <remarks>
-    /// A nested mix is checked as a nested one — it contributes a value to the column around it and
-    /// has nowhere of its own to put a flag.
-    /// </remarks>
     /// <summary>
     /// <c>if=</c> on a <c>&lt;gen&gt;</c> inside a <c>&lt;case&gt;</c> — accepted by the grammar,
     /// read by nothing.
@@ -8279,6 +8463,13 @@ public sealed class Validator
             at.Line, at.Column);
     }
 
+    /// <summary>
+    /// What may sit inside a <c>&lt;case&gt;</c>: literal text, one generator, or a nested mix.
+    /// </summary>
+    /// <remarks>
+    /// A nested mix is checked as a nested one — it contributes a value to the column around it and
+    /// has nowhere of its own to put a flag.
+    /// </remarks>
     private void CheckCaseBody(TDCParser.OpenCloseElementContext caseEl)
     {
         foreach (TDCParser.ElementContext child in caseEl.content().element())
@@ -8313,6 +8504,13 @@ public sealed class Validator
             TDCParser.OpenCloseElementContext open = child.openCloseElement();
             if (open is null)
             {
+                // A self-closing tag other than <gen> is as unknown here as a paired one: the
+                // same invention used to pass or fail depending on how it was punctuated.
+                if (self is not null)
+                {
+                    UnknownCaseChild(self.name.Text, Line(self), Column(self));
+                }
+
                 continue;
             }
 
@@ -8340,10 +8538,27 @@ public sealed class Validator
                 continue;
             }
 
-            Error(
-                "TDC125", $"unknown child of <case>: \"<{open.name.Text}>\"",
-                "Allowed inside <case>: data, gen, mix, switch.", Line(open), Column(open));
+            UnknownCaseChild(open.name.Text, Line(open), Column(open));
         }
+    }
+
+    /// <summary>TDC125: a child of <c>&lt;case&gt;</c> that is not one of the four it takes.</summary>
+    private void UnknownCaseChild(string name, int line, int column)
+    {
+        string[] allowed = { "data", "gen", "mix", "switch" };
+        ErrorNear(
+            "TDC125", $"unknown child of <case>: \"<{name}>\"",
+            "Allowed inside <case>: data, gen, mix, switch.", line, column, NearTag(name, allowed));
+    }
+
+    /// <summary>
+    /// The allowed tag one typo from <paramref name="name"/>, as the reference words it, or ""
+    /// when none is near enough.
+    /// </summary>
+    private static string NearTag(string name, IEnumerable<string> allowed)
+    {
+        string near = Diagnostic.ClosestMatch(name, allowed);
+        return near.Length == 0 ? "" : "<" + near + ">";
     }
 
     /// <summary>
@@ -8695,14 +8910,6 @@ public sealed class Validator
         return null;
     }
 
-    /// <summary>
-    /// A <c>&lt;line&gt;</c> holds text, and only text.
-    /// </summary>
-    /// <remarks>
-    /// The block describes the shape of the output, not where values come from. A generator placed
-    /// here would produce a value nothing else could reference, and a construct like a switch would
-    /// be building a column in the middle of a layout.
-    /// </remarks>
     /// <summary><c>each=</c> on a line or a group: it has to name a list or a pool.</summary>
     private void CheckEachAttr(TDCParser.OpenCloseElementContext element, string eachName)
     {
@@ -8760,6 +8967,14 @@ public sealed class Validator
         }
     }
 
+    /// <summary>
+    /// A <c>&lt;line&gt;</c> holds text, and only text.
+    /// </summary>
+    /// <remarks>
+    /// The block describes the shape of the output, not where values come from. A generator placed
+    /// here would produce a value nothing else could reference, and a construct like a switch would
+    /// be building a column in the middle of a layout.
+    /// </remarks>
     private void CheckLine(TDCParser.OpenCloseElementContext line, OutputScope scope)
     {
         CheckClosedTagAttrs("line", line.attr(), Line(line), Column(line));
@@ -9001,7 +9216,8 @@ public sealed class Validator
                                     && _declaredNames.Contains(n))
                         .Select(n => n[prefix.Length..])
                         .ToList();
-                    Error(
+                    string nearField = Diagnostic.ClosestMatch(name[(dot + 1)..], fields);
+                    ErrorNear(
                         "TDC193",
                         fields.Count == 0
                             ? $"\"{name}\" — \"{root}\" has no fields, so this would be printed literally"
@@ -9011,16 +9227,16 @@ public sealed class Validator
                               + "has fields to address after a dot — a <mix>, a <switch> and a "
                               + "built-in have none."
                             : $"Fields of \"{root}\": {string.Join(", ", fields)}.",
-                        line, column);
+                        line, column, nearField.Length == 0 ? "" : root + "." + nearField);
                 }
                 else
                 {
-                    Error(
+                    ErrorNear(
                         "TDC193",
                         $"\"{name}\" is not a declared sequence — it would be printed literally",
                         "Declare it in <env>, or set a different inject= pattern if you really "
                         + "want the text ${{…}} in the output.",
-                        line, column);
+                        line, column, Diagnostic.ClosestMatch(root, NearCandidates(_lineNames)));
                 }
             }
 
@@ -9350,6 +9566,38 @@ public sealed class Validator
         return raw.Split(',').Select(v => v.Trim()).ToList();
     }
 
+    /// <summary>
+    /// What a "did you mean" picks from: every name in scope, in the order the reference declares
+    /// them, then the row builtins and <paramref name="extra"/>.
+    /// </summary>
+    /// <remarks>
+    /// The order is the answer when two names are equally near — the first one declared wins, as
+    /// in the reference. <see cref="_declaredNames"/> is a set and keeps none worth relying on.
+    /// </remarks>
+    private List<string> NearCandidates(IEnumerable<string> extra)
+    {
+        var ordered = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string name in _declaredAboveOrder)
+        {
+            if (_declaredNames.Contains(name) && seen.Add(name))
+            {
+                ordered.Add(name);
+            }
+        }
+
+        foreach (string name in _declaredNames.Concat(Checks.RowBuiltins.OrderBy(
+                     b => b, StringComparer.Ordinal)).Concat(extra))
+        {
+            if (seen.Add(name))
+            {
+                ordered.Add(name);
+            }
+        }
+
+        return ordered;
+    }
+
     private void CheckExpressionName(string path, int line, int column, bool each)
     {
         int dot = path.IndexOf('.', StringComparison.Ordinal);
@@ -9400,7 +9648,10 @@ public sealed class Validator
                 hint,
                 line,
                 column,
-                Diagnostic.ClosestMatch(path, _declaredNames));
+                Diagnostic.ClosestMatch(
+                    root,
+                    NearCandidates(
+                        each ? _expressionExtra.Append("_item").Append("_item_id") : _expressionExtra)));
             return;
         }
 
@@ -9967,10 +10218,12 @@ public sealed class Validator
             }
             else
             {
-                Error(
-                    // The note is what a reader acts on, so every container says it alike.
+                ErrorNear(
+                    // The note is what a reader acts on, so every container says it alike — and
+                    // a tag one typo from an allowed one names it.
                     code, $"unknown child of <{parent}>: \"<{name}>\"",
-                    $"Allowed inside <{parent}>: {listed}.", line, column);
+                    $"Allowed inside <{parent}>: {listed}.", line, column,
+                    NearTag(name, shown.OrderBy(a => a, StringComparer.Ordinal)));
             }
         }
     }
@@ -9989,7 +10242,6 @@ public sealed class Validator
                 Suggestion = Diagnostic.DidYouMean(near),
             });
 
-    /// <summary>Worth saying, not worth stopping for: the run still produces usable data.</summary>
     /// <summary>A value that is declared and can never be drawn.</summary>
     /// <remarks>
     /// A warning rather than a refusal: the run is well defined and somebody may want exactly
@@ -10016,6 +10268,7 @@ public sealed class Validator
             line, column);
     }
 
+    /// <summary>Worth saying, not worth stopping for: the run still produces usable data.</summary>
     private void Warn(string code, string message, string hint, int line, int column) =>
         _diagnostics.Add(Diagnostic.Warning(code, message, hint, line, column));
 
@@ -10028,27 +10281,6 @@ public sealed class Validator
                 Suggestion = Diagnostic.DidYouMean(near),
             });
 
-    /// <summary>
-    /// Where an attribute's value sits, for a complaint that is about that value.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// An editor underlines what a diagnostic points at, and a whole tag is not what is wrong when
-    /// one attribute is. The position is the first character INSIDE the quotes, which is where the
-    /// value the message is quoting actually begins.
-    /// </para>
-    /// <para>
-    /// Falls back to the element when the attribute is absent — a complaint about a missing
-    /// attribute has nowhere better to point.
-    /// </para>
-    /// </remarks>
-    /// <summary><c>uniq="true"</c> where the value is not DRAWN, so there is no pool to take from.</summary>
-    /// <remarks>
-    /// Uniqueness is a property of a draw — without replacement on a simple sequence, a
-    /// rearrangement of the columns on a compound one. A computed result and a conditional pick
-    /// are neither, so the attribute could only be ignored, and it used to be in silence: the
-    /// config claimed the column was unique and the data disagreed without a word.
-    /// </remarks>
     /// <summary><c>uniq="true"</c> on a composed value that joins two or more DRAWN parts.</summary>
     /// <remarks>
     /// One drawn part plus constants is fine and honoured: appending a constant cannot make two
@@ -10106,7 +10338,7 @@ public sealed class Validator
     /// </remarks>
     private void UniqDropsGenAttrs(
         TDCParser.OpenCloseElementContext open, string? name,
-        List<IReadOnlyDictionary<string, string>> gens)
+        List<IReadOnlyDictionary<string, string>> gens, bool hasLiteral)
     {
         string? uniq = Attributes(open.attr()).GetValueOrDefault("uniq");
         if (uniq is null || !string.Equals(uniq.Trim(), "true", StringComparison.OrdinalIgnoreCase))
@@ -10117,7 +10349,8 @@ public sealed class Validator
         // Every <gen> the uniq construction replaces: the ONE unnamed gen of a simple sequence,
         // or ALL the fields of a compound one. Looking only at the simple shape missed the case
         // that mattered — a compound carrying missing="0.4" produced ZERO blanks over twelve rows.
-        bool simple = gens.Count == 1 && !gens[0].ContainsKey("name");
+        // With a literal beside it the one gen is a part of a composed value, not the value.
+        bool simple = gens.Count == 1 && !hasLiteral && !gens[0].ContainsKey("name");
         List<IReadOnlyDictionary<string, string>> members = simple
             ? new List<IReadOnlyDictionary<string, string>> { gens[0] }
             : gens.Where(g => g.ContainsKey("name")).ToList();
@@ -10345,7 +10578,13 @@ public sealed class Validator
         // — and a service's answer can be neither drawn nor moved.
         if (gens.Any(g => g.GetValueOrDefault("type") == "http"))
         {
-            bool literal = open.content().element().Any(e => e.dataElement() is not null);
+            // Only a <data> that adds something counts: a constant field, or text. An empty
+            // <data/> adds nothing, as everywhere else, and leaves the http column alone.
+            bool literal = open.content().element().Any(
+                e => e.dataElement() is { } data
+                    && (ConfigBuilder.ConstantFieldName(data) is not null
+                        || (data is TDCParser.DataWithBodyContext body
+                            && PairedData.Restore(body.dataContent().GetText()).Length > 0)));
             if (gens.Count != 1 || literal)
             {
                 UniqUnsupported(
@@ -10411,6 +10650,13 @@ public sealed class Validator
         }
     }
 
+    /// <summary><c>uniq="true"</c> where the value is not DRAWN, so there is no pool to take from.</summary>
+    /// <remarks>
+    /// Uniqueness is a property of a draw — without replacement on a simple sequence, a
+    /// rearrangement of the columns on a compound one. A computed result and a conditional pick
+    /// are neither, so the attribute could only be ignored, and it used to be in silence: the
+    /// config claimed the column was unique and the data disagreed without a word.
+    /// </remarks>
     private void UniqUnsupported(TDCParser.OpenCloseElementContext open, string? name, string why) =>
         UniqUnsupported(
             open,
@@ -10437,6 +10683,20 @@ public sealed class Validator
             line, column);
     }
 
+    /// <summary>
+    /// Where an attribute's value sits, for a complaint that is about that value.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// An editor underlines what a diagnostic points at, and a whole tag is not what is wrong when
+    /// one attribute is. The position is the first character INSIDE the quotes, which is where the
+    /// value the message is quoting actually begins.
+    /// </para>
+    /// <para>
+    /// Falls back to the element when the attribute is absent — a complaint about a missing
+    /// attribute has nowhere better to point.
+    /// </para>
+    /// </remarks>
     private static (int Line, int Column) At(
         TDCParser.AttrContext[] attrs, string name, int line, int column)
     {
@@ -10567,6 +10827,9 @@ public sealed class Validator
     /// </summary>
     private static readonly IReadOnlySet<string> DistinctChildren = new HashSet<string> { "gen" };
 
+    /// <summary>What the open/close form of <c>&lt;gen&gt;</c> may hold.</summary>
+    private static readonly IReadOnlySet<string> GenChildren = new HashSet<string> { "data" };
+
     /// <summary>Deliberately generous: too short a list refuses configs that work today.</summary>
     // No "data". A pool publishes NAMED fields — ${{Ref.a}} — and a bare <data> has no name, so
     // nothing can address it. The composed form works one level in, inside the member's
@@ -10576,17 +10839,6 @@ public sealed class Validator
         "sequence", "mix", "switch", "uniq", "distinct",
     };
 
-    /// <summary>A fixture holds literal text and <c>&lt;line&gt;</c>s.</summary>
-    /// <summary>
-    /// A fixture body is made of <c>&lt;line&gt;</c>s and nothing else.
-    /// </summary>
-    /// <remarks>
-    /// <c>data</c> used to be on this list, and every renderer only ever walks <c>&lt;line&gt;</c>
-    /// — so <c>&lt;before&gt;&lt;data&gt;x&lt;/data&gt;&lt;/before&gt;</c> validated and emitted
-    /// nothing at all. The list is what the "Allowed inside" note prints, so it has to say what
-    /// the renderer actually does.
-    /// </remarks>
-    /// <summary>A <c>&lt;data&gt;</c> with no <c>&lt;line&gt;</c> around it, in a fixture.</summary>
     /// <summary>The lines of a fixture, or of a <c>&lt;group&gt;</c> inside one — the same rules at every depth.</summary>
     private void CheckFixtureItems(TDCParser.OpenCloseElementContext container, string tag)
     {
@@ -10638,6 +10890,7 @@ public sealed class Validator
         }
     }
 
+    /// <summary>A <c>&lt;data&gt;</c> with no <c>&lt;line&gt;</c> around it, in a fixture.</summary>
     private void CheckFixtureData(TDCParser.OpenCloseElementContext fixture, string tag)
     {
         if (fixture.content() is null)
@@ -10660,6 +10913,15 @@ public sealed class Validator
         }
     }
 
+    /// <summary>
+    /// A fixture body is made of <c>&lt;line&gt;</c>s and nothing else.
+    /// </summary>
+    /// <remarks>
+    /// <c>data</c> used to be on this list, and every renderer only ever walks <c>&lt;line&gt;</c>
+    /// — so <c>&lt;before&gt;&lt;data&gt;x&lt;/data&gt;&lt;/before&gt;</c> validated and emitted
+    /// nothing at all. The list is what the "Allowed inside" note prints, so it has to say what
+    /// the renderer actually does.
+    /// </remarks>
     private static readonly IReadOnlySet<string> FixtureChildren =
         new HashSet<string> { "line", "group" };
 

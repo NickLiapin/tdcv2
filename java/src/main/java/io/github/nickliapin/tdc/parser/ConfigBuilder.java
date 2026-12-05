@@ -663,9 +663,11 @@ public final class ConfigBuilder {
 
   private static Config.SequenceSpec switchSequence(TDCParser.OpenCloseElementContext element) {
     Map<String, String> attrs = attributes(element.attr());
+    // No parent: a <switch> takes none (the validator refuses it with TDC015), so the builder
+    // does not read one either, as the reference does not.
     return new Config.SequenceSpec(
         attrs.get("name"),
-        attrs.get("parent"),
+        null,
         null,
         null,
         null,

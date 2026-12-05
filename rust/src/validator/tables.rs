@@ -45,6 +45,9 @@ pub const DISTINCT_CHILDREN: [&str; 1] = ["gen"];
 /// Members of an `<env>`-level `<distinct>`/`<uniq>` group.
 pub const ENV_GROUP_CHILDREN: [&str; 3] = ["sequence", "mix", "switch"];
 
+/// What the paired form of `<gen>` may hold. The self-closing form holds nothing.
+pub const GEN_CHILDREN: [&str; 1] = ["data"];
+
 /// What may sit inside `<pool>`. Deliberately generous: too SHORT a list refuses
 /// configs that work, while too long a one merely leaves a little silence.
 // A `<data>` inside a `<pool>` is accepted, so the refusal for a WRONG child has to name

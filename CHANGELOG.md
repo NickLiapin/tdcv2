@@ -102,6 +102,24 @@ page — is tracked in that implementation's own changelog:
   - `check` lists its messages in the same order everywhere — a `<sequence>`'s own errors before
     its `uniq=` refusal — and words `TDC308` ("Declared above: …", in declaration order, six at
     most) and `TDC193` on a pool field the same way.
+- **Named fields beside a literal make a sequence with a value.** In
+  `<sequence name="V"><gen name="f" …/><data>-</data></sequence>` the literal is V's value — the
+  engine always built it so — but `check` called V a compound with no value of its own and
+  refused it as a parent (`TDC214`). Now `parent="V.-"` is accepted.
+- **`uniq="true"` on an http column beside an empty `<data/>` checks the answers**, as on an
+  http column alone. An empty `<data/>` adds nothing; it was counted as text, and the sequence
+  was refused (`TDC218`).
+- **`check` gives the same answers in all five on a further set of configs.**
+  - A pool member's bare name (`m` instead of `P.m`) outside its pool is refused everywhere
+    (`TDC215`, `TDC193`); the other four accepted it in a line, in a condition, or both.
+  - `missing_when=` is checked like any condition even without `missing=`: its names, its
+    syntax, and that it reads only columns declared above.
+  - Every "Declared above: …" hint — a formula, a running total, a stat, a date offset, a
+    condition — lists the same names in declaration order, six at most.
+  - `<gen>` with a `<case>` inside, a `<gen>` directly in a `<mix>`, a `<gen>` in an env-level
+    `<distinct>`, `parent=` on a `<switch>`, `anomaly_flag=` without `anomaly=` on an `if=`
+    branch: each is reported, and with the same code, in all five.
+  - The order of the messages, and their "did you mean" suggestions, are the same in all five.
 - **Python: `check` no longer crashes on a `<data/>` in a `<sequence>`.** It stopped with
   `'DataSelfClosedContext' object has no attribute 'dataContent'`; the other four call the
   config valid, and now so does Python.

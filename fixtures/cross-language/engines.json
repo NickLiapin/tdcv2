@@ -8785,6 +8785,14 @@
         "lines": ["-LIT-|b", "-LIT-|a", "-LIT-|a", "-LIT-|a", "-LIT-|b"]
       }
     },
+    "structure/fields-beside-a-literal-are-a-parent-by-that-literal": {
+      "engine2": {
+        "refused": "stream mode: parent \"V\" (the parent must be a finite-value <sequence> declared earlier) (\"C\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": ["-|a|x", "-|a|x"]
+      }
+    },
     "structure/a-literals-only-composed-value-still-obeys-its-parent": {
       "engine2": {
         "lines": [

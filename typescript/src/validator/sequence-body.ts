@@ -36,7 +36,10 @@ export type SequenceShape = 'simple' | 'compound' | 'composed';
 
 export function sequenceShape(named: readonly boolean[], hasLiteral: boolean): SequenceShape {
   const namedCount = named.filter(Boolean).length;
-  if (namedCount === named.length) return 'compound';
+  // Every <gen> named and a literal beside them is composed: the literal is the
+  // value (`composesOwnValue` builds it so), and calling it a compound refused it
+  // as a parent for having none.
+  if (namedCount === named.length && !hasLiteral) return 'compound';
   if (named.length > 1 || hasLiteral) return 'composed';
   return 'simple';
 }

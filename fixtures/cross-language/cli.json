@@ -84,7 +84,15 @@
     "nameOnIfBranch": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\"><gen name=\"x\" if=\"G == 'M'\" type=\"text\" value=\"Mr\"/><gen type=\"text\" value=\"Ms\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>",
     "ifBranchesUnderSwitch": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F,N\" order=\"sequential\"/></sequence><switch name=\"S\" on=\"G\"><case is=\"M\"><gen type=\"text\" value=\"x\"/></case><case is=\"F\"><gen type=\"text\" value=\"y\"/></case></switch><sequence name=\"C\" parent=\"S.x\"><gen if=\"G == 'F'\" type=\"text\" value=\"never\"/><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{G}}|${{S}}|${{C}}</data></line></block></tdc>",
     "declaredAboveListing": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"m\"><gen type=\"text\" value=\"q\"/></sequence></pool><sequence name=\"A\"><gen type=\"text\" value=\"a\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"b\"/></sequence><sequence name=\"C\"><gen type=\"text\" value=\"c\"/></sequence><sequence name=\"D\"><gen type=\"text\" value=\"d\"/></sequence><sequence name=\"E\"><gen type=\"text\" value=\"e\"/></sequence><sequence name=\"F\"><gen type=\"text\" value=\"f\"/></sequence><sequence name=\"H\"><gen type=\"text\" value=\"h\"/></sequence><sequence name=\"T\"><gen if=\"Z == 'z'\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></sequence><sequence name=\"Z\"><gen type=\"text\" value=\"z\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>",
-    "unknownPoolField": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"qty\"><gen type=\"text\" value=\"q\"/></sequence></pool></env><block><line><data>${{P.qtx}}</data></line></block></tdc>"
+    "unknownPoolField": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"qty\"><gen type=\"text\" value=\"q\"/></sequence></pool></env><block><line><data>${{P.qtx}}</data></line></block></tdc>",
+    "poolMemberOutsideThePool": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"m\"><gen type=\"text\" value=\"q\"/></sequence></pool><sequence name=\"S\"><gen if=\"m == 'q'\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></sequence></env><block><line><data>${{S}}${{m}}</data></line></block></tdc>",
+    "declaredAboveInDerivedColumns": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"m\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><sequence name=\"X\"><gen name=\"f\" type=\"number\" value=\"1..9\"/><gen name=\"g\" type=\"number\" value=\"1..9\"/></sequence><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"C\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"Zq + 1\"/></sequence><sequence name=\"R\"><gen type=\"running\" of=\"Zq\" accumulate=\"sum\"/></sequence><sequence name=\"St\"><gen type=\"stat\" of=\"Zq\" op=\"sum\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" of=\"Zd\" plus=\"1d\"/></sequence><sequence name=\"Zq\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Zd\"><gen type=\"date\" value=\"2020-01-01..2020-12-31\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+    "unknownGenType": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"txt\" value=\"a\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+    "mistypedCompoundField": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"Person\"><gen name=\"FirstName\" type=\"text\" value=\"a\"/><gen name=\"Age\" type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{Person.FirstNme}}</data></line></block></tdc>",
+    "mistypedDistinctChild": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><distinct><gne name=\"a\" type=\"text\" value=\"x\"/><gen name=\"b\" type=\"text\" value=\"y\"/></distinct></sequence></env><block><line><data>x</data></line></block></tdc>",
+    "mistypedNameInPoolCondition": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"Qty\"><gen type=\"number\" value=\"1..9\"/></sequence><pool name=\"L\" per=\"row\" count=\"2\"><sequence name=\"sku\"><gen if=\"Qtyy > 1\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
+    "declaredAboveWithCompoundFields": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen name=\"f\" type=\"text\" value=\"a\"/><gen name=\"g\" type=\"number\" value=\"1..9\" anomaly=\"0.1\" anomaly_flag=\"Fl\"/><gen name=\"k\" type=\"text\" value=\"b\"/></sequence><sequence name=\"T\"><gen if=\"Z == 'z'\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></sequence><sequence name=\"Z\"><gen type=\"text\" value=\"z\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+    "tieInPoolCondition": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"Qtb\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Qta\"><gen type=\"number\" value=\"1..9\"/></sequence><pool name=\"L\" per=\"row\" count=\"2\"><sequence name=\"s\"><gen if=\"Qtz > 1\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>"
   },
   "cases": [
     {
@@ -415,6 +423,94 @@
       "exit": 1,
       "stdout": "",
       "stderr": "TDC193 1:162 \"P.qtx\" is not a declared sequence — it would be printed literally :: Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.\n"
+    },
+    {
+      "name": "check suggests a declared name for a pool member read outside its pool",
+      "note": "A bare pool member name outside the pool is no sequence; both refusals carry the same suggestion as the reference.",
+      "files": {
+        "t.tdc": "@poolMemberOutsideThePool"
+      },
+      "argv": ["check", "--brief", "{dir}/t.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "TDC215 1:169 \"m\" is not a declared sequence — the condition reads it as the literal text \"m\" :: A condition that is a bare word is always true. Name a sequence declared in <env>, or compare against the word: Gender == Male. :: help: did you mean \"S\"?\nTDC193 1:260 \"m\" is not a declared sequence — it would be printed literally :: Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output. :: help: did you mean \"S\"?\n"
+    },
+    {
+      "name": "check lists what is declared above for a formula, a running total, a stat and a date offset",
+      "note": "Every \"Declared above\" hint lists in declaration order, pool members and compound fields included, six at most; implementations listed everything, or other names.",
+      "files": {
+        "t.tdc": "@declaredAboveInDerivedColumns"
+      },
+      "argv": ["check", "--brief", "{dir}/t.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "TDC240 1:494 \"Zq\" in expr= is not a sequence declared above this one :: Declared above: P.m, P._length, X.f, X.g, X, A, … (2 more). :: help: did you mean \"X\"?\nTDC240 1:557 of=\"Zq\" is not a sequence declared above this one :: Declared above: P.m, P._length, X.f, X.g, X, A, … (3 more). :: help: did you mean \"X\"?\nTDC240 1:631 of=\"Zq\" is not a sequence declared above this one :: Declared above: P.m, P._length, X.f, X.g, X, A, … (4 more). :: help: did you mean \"X\"?\nTDC240 1:697 of=\"Zd\" is not a sequence declared above this one :: Declared above: P.m, P._length, X.f, X.g, X, A, … (5 more). :: help: did you mean \"X\"?\n"
+    },
+    {
+      "name": "check suggests the gen type it was probably meant to be",
+      "note": "The did-you-mean on TDC041 is part of the message.",
+      "files": {
+        "t.tdc": "@unknownGenType"
+      },
+      "argv": ["check", "--brief", "{dir}/t.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "TDC041 1:71 unknown gen type \"txt\" :: Allowed types: text, file, template, number, regex, advanced_regex, … (11 more). :: help: did you mean \"text\"?\n"
+    },
+    {
+      "name": "check suggests the field a mistyped reference meant",
+      "note": "The did-you-mean on TDC193 for a compound field is part of the message.",
+      "files": {
+        "t.tdc": "@mistypedCompoundField"
+      },
+      "argv": ["check", "--brief", "{dir}/t.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "TDC193 1:184 \"Person.FirstNme\" is not a field of \"Person\" — it would be printed literally :: Fields of \"Person\": FirstName, Age. :: help: did you mean \"Person.FirstName\"?\n"
+    },
+    {
+      "name": "check suggests the tag a mistyped child of distinct meant",
+      "note": "The did-you-mean on TDC010 is part of the message.",
+      "files": {
+        "t.tdc": "@mistypedDistinctChild"
+      },
+      "argv": ["check", "--brief", "{dir}/t.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "TDC010 1:70 unknown child of <distinct>: \"<gne>\" :: Allowed inside <distinct>: gen. :: help: did you mean \"<gen>\"?\n"
+    },
+    {
+      "name": "check suggests a declared name for a mistyped condition inside a per-row pool",
+      "note": "The did-you-mean on TDC215 inside a pool names the same column as the reference.",
+      "files": {
+        "t.tdc": "@mistypedNameInPoolCondition"
+      },
+      "argv": ["check", "--brief", "{dir}/t.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "TDC215 1:171 \"Qtyy\" is not a declared sequence — the condition reads it as the literal text \"Qtyy\" :: A condition that is a bare word is always true. Name a sequence declared in <env>, or compare against the word: Gender == Male. :: help: did you mean \"Qty\"?\n"
+    },
+    {
+      "name": "check breaks a tie between suggestions by declaration order inside a per-row pool",
+      "note": "Qtb and Qta are equally close to Qtz; the one declared first is suggested, as everywhere else. One implementation picked from an alphabetical list.",
+      "files": {
+        "t.tdc": "@tieInPoolCondition"
+      },
+      "argv": ["check", "--brief", "{dir}/t.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "TDC215 1:234 \"Qtz\" is not a declared sequence — the condition reads it as the literal text \"Qtz\" :: A condition that is a bare word is always true. Name a sequence declared in <env>, or compare against the word: Gender == Male. :: help: did you mean \"Qtb\"?\n"
+    },
+    {
+      "name": "check lists a compound and its fields in the reference order",
+      "note": "A compound publishes its fields and its anomaly flag before its own name; the TDC308 hint lists them in that order.",
+      "files": {
+        "t.tdc": "@declaredAboveWithCompoundFields"
+      },
+      "argv": ["check", "--brief", "{dir}/t.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "TDC283 1:166 anomaly_flag=\"Fl\" is not read on a <gen> that is one part of its <sequence> :: The flag records which ROWS were made outliers, and a sequence built from several parts has no row-level column to put it in. Move this <gen> into a <sequence> of its own — that also gives you the value as its own column.\nTDC308 1:247 \"Z\" is not declared above this one, and the condition is answered before it exists :: Declared above: V.f, Fl, V.g, V.k, V.\n"
     },
     {
       "name": "check sends a date offset and a formula under a <switch> parent to the streaming engine",

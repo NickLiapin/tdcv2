@@ -103,13 +103,13 @@ pub fn validate_counted(
 #[derive(Default)]
 struct Validator {
     diagnostics: Vec<Diagnostic>,
-    /// The sequences declared BEFORE the one being walked. `of=` on a running
-    /// total takes the declaration-order rule, and the gen check is too deep to
-    /// be handed the walk's own list.
+    /// The sequences declared BEFORE the one being walked, without their fields — what the
+    /// subject of a `<switch>` inside a `<case>` may name. The declaration-order rules of the
+    /// derived columns read [`Validator::declared_above_listing`] instead.
     declared_order: Vec<String>,
     /// The sequence being walked right now, if it has a name.
     ///
-    /// `declared_order` deliberately excludes it — that is what makes "declared above"
+    /// The declared lists deliberately exclude it — that is what makes "declared above"
     /// mean what it says — so a check needing to know whose column this is cannot read
     /// it there. `prev()` needs exactly that.
     current_sequence: Option<String>,
@@ -178,7 +178,7 @@ struct Validator {
         String,
         Pos,
         bool,
-        Option<BTreeSet<String>>,
+        Option<PoolScope>,
         Option<&'static str>,
         Option<DeclaredAbove>,
         BTreeSet<String>,
@@ -191,7 +191,12 @@ struct Validator {
     /// table is built before any row exists, so a condition naming an env column
     /// is constant-false on every member. `None` is every expression outside a
     /// pool.
-    expr_scope: Option<BTreeSet<String>>,
+    expr_scope: Option<PoolScope>,
+    /// Every name the expression being checked may read, in the order the reference lists them:
+    /// declaration order, then the builtins, then what the language provides for this expression
+    /// alone. What a "did you mean" picks from — a sorted set broke ties by the alphabet, and named
+    /// a different column than the reference whenever two were equally near.
+    expression_candidates: Vec<String>,
     /// The names declared ABOVE the expression being walked, when it is a
     /// condition that decides a column while that column is BUILT — `<gen if=>`
     /// and `missing_when=`.
@@ -246,6 +251,26 @@ struct DeclaredAbove {
     /// from another pool. The set has no order to lend a message; sorted, the list stopped
     /// reading down the config the way the reader does.
     listing: Vec<String>,
+}
+
+/// Where the run's names stood when a pool's members began, so they can be put back when it
+/// ends: everything the members declare — their names, their fields, a reference's `Ref.field` —
+/// is the pool's, and the run reads a pool through `Ref.field` and its own published columns.
+struct PoolWalk {
+    pool: String,
+    names: BTreeSet<String>,
+    fields: usize,
+    order: usize,
+    declared: usize,
+}
+
+/// What an expression written inside a `<pool>` may read: the pool's own names, and for a per-row
+/// pool the row's columns declared above it. The pool's names are read once the walk is done, so a
+/// condition may name a later sibling, as the run allows.
+#[derive(Clone)]
+struct PoolScope {
+    pool: String,
+    row_columns: Vec<String>,
 }
 
 /// The row's view of one per-row pool, for the checks that run after it is declared.
@@ -309,21 +334,15 @@ fn repeats(member: &Element) -> bool {
     })
 }
 
-/// Attributes the closed-tag pass must stay quiet about, because a check of their own already
-/// refuses them with a code that says more. Listed here rather than added to the tag's attribute
-/// A list of allowed names, truncated the way the reference truncates every long one.
-///
-/// Six then "… (N more)". Printed in full, a fifteen-name list buries the one the reader is
-/// scanning for, and each implementation cut it at a different place — or not at all.
-/// The locales that ship this path, sorted — what the refusal offers instead of guessing.
-/// "The `en` pack ships it" was true and narrow: a path may live in eighty-six locales, and
-/// naming one told a reader to write local="en" when the locale they wanted was there all along.
 /// The way out for a `uniq="true"` value that has no list to draw from.
 const COUNTER_HINT: &str = "A counter never repeats, so build the value around one instead of \
      asking for uniq=: <sequence name=\"Email\"><data>user</data><gen type=\"increment\"/><data>\
      @example.test</data></sequence>. Or draw from something that lists its values \u{2014} a \
      text list, a value-list pack, a file column, a plain integer range, a regex.";
 
+/// The locales that ship this path, sorted — what the refusal offers instead of guessing.
+/// "The `en` pack ships it" was true and narrow: a path may live in eighty-six locales, and
+/// naming one told a reader to write local="en" when the locale they wanted was there all along.
 fn locales_having(packs: &crate::packs::DataPacks, path: &str) -> Vec<String> {
     let mut found: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     for address in packs.address_list() {
@@ -336,6 +355,10 @@ fn locales_having(packs: &crate::packs::DataPacks, path: &str) -> Vec<String> {
     found.into_iter().collect()
 }
 
+/// A list of allowed names, truncated the way the reference truncates every long one.
+///
+/// Six then "… (N more)". Printed in full, a fifteen-name list buries the one the reader is
+/// scanning for, and each implementation cut it at a different place — or not at all.
 fn candidates(names: &[&str]) -> String {
     candidates_max(names, 6)
 }
@@ -426,6 +449,8 @@ fn misplaced(tag: &str, name: &str) -> Option<&'static str> {
 const UNKNOWN_GEN_ATTR: &str =
     "Check the spelling, or see the attributes reference for what a generator takes.";
 
+/// Attributes the closed-tag pass must stay quiet about, because a check of their own already
+/// refuses them with a code that says more. Listed here rather than added to the tag's attribute
 /// set: they are NOT attributes of the tag, they are attributes with a better complaint.
 const HAS_ITS_OWN_REFUSAL: &[&str] = &["mix:repeat", "mix:separator"];
 
@@ -442,11 +467,21 @@ impl Validator {
         let mut names: Vec<&str> = allowed.to_vec();
         names.sort_unstable();
         let hint = format!("Allowed inside <{parent}>: {}.", candidates(&names));
-        self.error(
-            code,
-            format!("unknown child of <{parent}>: \"<{name}>\""),
-            &hint,
-            at,
+        let sorted: Vec<String> = names.iter().map(|n| (*n).to_string()).collect();
+        let near = crate::errors::closest_match(name, &sorted);
+        let suggestion = if near.is_empty() {
+            String::new()
+        } else {
+            format!("did you mean \"<{near}>\"?")
+        };
+        self.diagnostics.push(
+            Diagnostic::error(
+                code,
+                format!("unknown child of <{parent}>: \"<{name}>\""),
+                &hint,
+                at,
+            )
+            .suggesting(suggestion),
         );
     }
 
@@ -581,16 +616,36 @@ impl Validator {
         for (at_index, condition, pos, each, scope, extra, above, published) in pending {
             let before = self.diagnostics.len();
             // `extra` is provided by the language rather than declared, so it is never "below".
+            // A pool has its own name space AND its own order: the scope already refuses what a
+            // member cannot see, so the run's declaration order says nothing there.
+            let above = if scope.is_some() { None } else { above };
             self.declared_above = above.map(|mut above| {
                 if let Some(name) = extra {
                     above.names.insert(name.to_string());
                 }
                 above
             });
-            let outer = match scope {
-                None => None,
-                Some(names) => Some(std::mem::replace(&mut self.declared_names, names)),
-            };
+            // The row's columns first, then the pool's own names in the order they were declared.
+            let scoped: Option<Vec<String>> = scope.map(|scope| {
+                let mut names = scope.row_columns;
+                names.extend(
+                    self.declared_listing
+                        .iter()
+                        .filter(|(_, pool)| pool.as_deref() == Some(scope.pool.as_str()))
+                        .map(|(name, _)| name.clone()),
+                );
+                names
+            });
+            let mut candidates = scoped
+                .clone()
+                .unwrap_or_else(|| self.declared_above_listing());
+            candidates.extend(ROW_BUILTINS.iter().map(|b| (*b).to_string()));
+            candidates.extend(extra.map(str::to_string));
+            candidates.extend(published.iter().cloned());
+            self.expression_candidates = candidates;
+            let outer = scoped.map(|names| {
+                std::mem::replace(&mut self.declared_names, names.into_iter().collect())
+            });
             let added = extra.is_some_and(|name| self.declared_names.insert(name.to_string()));
             // What the line publishes joins the run's names for this one expression.
             let published_added: Vec<String> = published
@@ -601,6 +656,7 @@ impl Validator {
             self.expression_extra = published;
             self.check_expression_names(&condition, pos, each);
             self.expression_extra = BTreeSet::new();
+            self.expression_candidates = Vec::new();
             for name in published_added {
                 self.declared_names.remove(&name);
             }
@@ -1151,10 +1207,13 @@ impl Validator {
         // <uniq> or <distinct> was accepted in silence here while the reference
         // refused it. Measured before this line existed: `<banana/>` inside a
         // group was TDC010 in TypeScript and nothing at all in the four ports.
+        // Every stranger there is TDC010, a `<gen>` included: a group's members are
+        // whole columns, and the placement note for a `<gen>` belongs to a container
+        // that could hold one.
         for child in &env.children {
-            if child.name == "uniq" || child.name == "distinct" {
+            if child.kind == Kind::OpenClose && (child.name == "uniq" || child.name == "distinct") {
                 let group = child.name.clone();
-                self.check_children(child, &group, &tables::ENV_GROUP_CHILDREN);
+                self.check_contained(child, &group, "TDC010", &tables::ENV_GROUP_CHILDREN);
             }
         }
         self.check_asserts(env);
@@ -1218,25 +1277,46 @@ impl Validator {
         let mut declared: Vec<String> = Vec::new();
         self.declared_order.clear();
         self.declared_listing.clear();
-        // The row's own columns declared so far — what a per-row pool's `count=` may name and
-        // its members may read. A pool's members are not among them: they are the pool's.
-        let mut row_columns: Vec<String> = Vec::new();
+        // A pool's members are ITS columns, not the run's. They see each other while the pool is
+        // walked, and are taken back when it ends: left in, `${{m}}` and `if="m == 'q'"` outside
+        // the pool passed as if the run had a column `m`, and TDC240 offered `m` as declared above.
+        let mut pool_walk: Option<PoolWalk> = None;
 
         for declaration in declarations(env) {
+            let leaves_pool = pool_walk.as_ref().is_some_and(|walk| {
+                declaration.row_pool.is_some() || declaration.pool.as_ref() != Some(&walk.pool)
+            });
+            if leaves_pool {
+                if let Some(walk) = pool_walk.take() {
+                    self.end_pool_walk(walk, &mut declared);
+                }
+            }
+            if let (Some(pool), None, None) = (&declaration.pool, &declaration.row_pool, &pool_walk)
+            {
+                pool_walk = Some(PoolWalk {
+                    pool: pool.clone(),
+                    names: self.declared_names.clone(),
+                    fields: self.declared_fields.len(),
+                    order: self.declared_order.len(),
+                    declared: declared.len(),
+                });
+            }
             match declaration.row_pool {
                 Some(RowPoolEdge::Opens) => {
+                    // The row's own names declared so far — what a per-row pool's `count=` may
+                    // name and its members may read. Another pool's members are not among them.
+                    self.current_pool = None;
+                    let row_columns = self.declared_above_listing();
                     self.open_row_pool(declaration.element, &row_columns);
                     continue;
                 }
                 Some(RowPoolEdge::Closes) => {
-                    let published = self.close_row_pool(declaration.element);
-                    row_columns.extend(published);
+                    self.close_row_pool(declaration.element);
                     continue;
                 }
                 None => {}
             }
             self.current_pool = declaration.pool.clone();
-            let declared_mark = self.declared_order.len();
             let tag = declaration.name.clone();
             if tag == "sequence" && declaration.wrapped_in_group.is_some() {
                 let group = declaration.wrapped_in_group.unwrap();
@@ -1250,15 +1330,10 @@ impl Validator {
             // Every expression deferred while this declaration is walked is a
             // pool member's or the run's, and the two see different names. A member of a
             // per-row pool is built inside a row, so it also sees the row's columns above it.
-            self.expr_scope = declaration
-                .pool
-                .as_ref()
-                .map(|p| self.pool_fields.get(p).cloned().unwrap_or_default())
-                .map(|fields| {
-                    let mut scope: BTreeSet<String> = fields.into_iter().collect();
-                    scope.extend(self.row_columns.iter().flatten().cloned());
-                    scope
-                });
+            self.expr_scope = declaration.pool.as_ref().map(|pool| PoolScope {
+                pool: pool.clone(),
+                row_columns: self.row_columns.clone().unwrap_or_default(),
+            });
             let open = declaration.element;
             self.check_closed_tag_attrs(&tag, open);
             let name = open.attr_value("name").map(str::to_string);
@@ -1297,12 +1372,10 @@ impl Validator {
 
             // Declaration order decides who can filter whom: a parent must
             // already exist, because the rows it selects are what the child is
-            // built over.
-            if let Some(parent) = open
-                .attr_value("parent")
-                .map(str::to_string)
-                .filter(|p| !p.trim().is_empty())
-            {
+            // built over. An empty parent= names nothing (TDC034), and a blank one
+            // names a sequence called " " that nobody declared (TDC035) — both
+            // used to pass as if the attribute were absent.
+            if let Some(parent) = open.attr_value("parent").map(str::to_string) {
                 let parent_name = match parent.find('.') {
                     Some(dot) => &parent[..dot],
                     None => parent.as_str(),
@@ -1368,7 +1441,6 @@ impl Validator {
                         self.check_uniq_memory(open, named, size, in_pool);
                     }
                     self.check_sequence_body(open, named);
-                    self.check_compute_body(open);
                 }
                 _ => {}
             }
@@ -1441,16 +1513,24 @@ impl Validator {
                         self.declared_names.insert(extra);
                     }
                 }
-                if !in_pool {
-                    row_columns.extend(self.declared_order[declared_mark..].iter().cloned());
-                }
             }
+        }
+        if let Some(walk) = pool_walk.take() {
+            self.end_pool_walk(walk, &mut declared);
         }
         // Once, at the end: a `row=` link is free to span sequences, so its
         // members are only all in view now.
         self.row_link_source();
         self.expr_scope = None;
         self.current_pool = None;
+    }
+
+    /// The run's names as they were before a pool's members were walked — see `PoolWalk`.
+    fn end_pool_walk(&mut self, walk: PoolWalk, declared: &mut Vec<String>) {
+        self.declared_names = walk.names;
+        self.declared_fields.truncate(walk.fields);
+        self.declared_order.truncate(walk.order);
+        declared.truncate(walk.declared);
     }
 
     /// A group of fewer than two sequences constrains nothing.
@@ -1777,12 +1857,12 @@ impl Validator {
     }
 
     /// Where a per-row pool closes: from here on the row reads it by its fields and its length.
-    /// Returns those names, which are the row's columns from now on.
-    fn close_row_pool(&mut self, pool: &Element) -> Vec<String> {
+    /// Those names are declared as the run's own, which is how a later per-row pool sees them.
+    fn close_row_pool(&mut self, pool: &Element) {
         self.row_columns = None;
         let name = pool.attr_value("name").unwrap_or("").trim().to_string();
         let Some(info) = self.row_pools.get(&name) else {
-            return Vec::new();
+            return;
         };
         let mut published: Vec<String> = info
             .fields
@@ -1800,7 +1880,6 @@ impl Validator {
             // The run's names from here on, not the pool's.
             self.declared_listing.push((column.clone(), None));
         }
-        published
     }
 
     /// TDC321: a list field of a per-row pool read outside an `each` over that pool.
@@ -3054,6 +3133,10 @@ impl Validator {
         }
 
         if has_compute && gens.is_empty() {
+            // The tree's own errors first, as the reference reports them. Beside a <gen> it is
+            // not checked at all: TDC219 refuses the pair, and a complaint about the inside of
+            // a <compute> that has to move anyway is a second refusal for one mistake.
+            self.check_compute_body(open);
             self.uniq_unsupported(
                 open,
                 name,
@@ -3132,44 +3215,14 @@ impl Validator {
         // Compound: every gen named, and no literal to compose with. Recorded so
         // a later `parent=` naming this sequence can be refused before the run
         // rather than during it.
-        let composes = open
-            .children
-            .iter()
-            .any(|c| c.kind == Kind::Data && !c.text.trim().is_empty());
+        let composes = has_data_literal(open);
         if !gens.is_empty() && field_names.len() == gens.len() && !composes {
             if let Some(n) = name {
                 self.valueless_names.insert(n.to_string());
             }
         }
 
-        // The shape TDC246 refuses inside a `<case>`, one level out. A sequence
-        // mints the ground-truth column only where the flagged gen IS its value:
-        // a `name=` turns the gen into a FIELD and a second part makes it one
-        // piece of a joined string, and in both the engine minted nothing while
-        // `check` called the config valid. The anomaly still fired — the values
-        // came out perturbed — so the only thing missing was the record of WHICH
-        // rows, and `${{NAME}}` reached the output as its own literal text.
         let simple = gens.len() == 1 && field_names.is_empty() && !composes;
-        if !simple {
-            for gen in &gens {
-                let Some(flag) = gen.attr_value("anomaly_flag") else {
-                    continue;
-                };
-                self.error(
-                    "TDC283",
-                    format!(
-                        "anomaly_flag=\"{}\" is not read on a <gen> that is one part of its \
-                         <sequence>",
-                        flag.trim()
-                    ),
-                    "The flag records which ROWS were made outliers, and a sequence built from \
-                     several parts has no row-level column to put it in. Move this <gen> into a \
-                     <sequence> of its own \u{2014} that also gives you the value as its own \
-                     column.",
-                    gen.at("anomaly_flag"),
-                );
-            }
-        }
         if simple {
             if let (Some(n), Some(values)) = (name, finite_text_values(gens[0])) {
                 self.finite_values.insert(n.to_string(), values);
@@ -3386,7 +3439,9 @@ impl Validator {
         // simple sequence, or ALL the fields of a compound one. Looking only at
         // the simple shape missed the case that mattered — a compound carrying
         // missing="0.4" produced ZERO blanks over twelve rows.
-        let simple = gens.len() == 1 && gens[0].attr("name").is_none();
+        // A literal beside the one gen makes the body composed, and then that gen is a part:
+        // the draw without replacement takes the part and the formatting runs on it as usual.
+        let simple = gens.len() == 1 && !has_data_literal(open) && gens[0].attr("name").is_none();
         let members: Vec<&&Element> = if simple {
             gens.iter().collect()
         } else {
@@ -3477,7 +3532,11 @@ impl Validator {
         // literal it would be a draw again, and in a compound it rearranges the fields between
         // rows \u{2014} and a service's answer can be neither drawn nor moved.
         if gens.iter().any(|g| g.attr_value("type") == Some("http")) {
-            let literal = open.children.iter().any(|c| c.kind == Kind::Data);
+            // Only a `<data>` that adds something counts: a constant field, or text. An empty
+            // `<data/>` adds nothing, as everywhere else.
+            let literal = open.children.iter().any(|c| {
+                c.kind == Kind::Data && (constant_field_name(c).is_some() || !c.text.is_empty())
+            });
             if gens.len() != 1 || literal {
                 self.uniq_unsupported_with(
                     open,
@@ -3820,6 +3879,10 @@ impl Validator {
     }
 
     fn check_gen(&mut self, gen: &Element, place: &'static str) {
+        // The paired form has a body, and everything but `<data>` in it was ignored.
+        if gen.kind == Kind::OpenClose {
+            self.check_contained(gen, "gen", "TDC010", &tables::GEN_CHILDREN);
+        }
         let attrs = gen.attr_map();
 
         // A conditional gen carries `if` as its branch condition, and a plain one
@@ -3876,12 +3939,19 @@ impl Validator {
                 "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more).",
                 gen.at("name"),
             ),
-            Some(t) if !tables::GEN_TYPES.contains(&t) => self.error(
-                "TDC041",
-                format!("unknown gen type \"{t}\""),
-                &format!("Allowed types: {}.", candidates(&tables::GEN_TYPE_ORDER)),
-                gen.at("type"),
-            ),
+            Some(t) if !tables::GEN_TYPES.contains(&t) => {
+                let types: Vec<String> = tables::GEN_TYPE_ORDER
+                    .iter()
+                    .map(|t| (*t).to_string())
+                    .collect();
+                self.error_near(
+                    "TDC041",
+                    format!("unknown gen type \"{t}\""),
+                    &format!("Allowed types: {}.", candidates(&tables::GEN_TYPE_ORDER)),
+                    gen.at("type"),
+                    &crate::errors::closest_match(t, &types),
+                );
+            }
             Some(_) => {}
         }
 
@@ -3893,6 +3963,9 @@ impl Validator {
             return;
         }
 
+        // Where a derived column stands comes before what it says, as the reference reports it:
+        // a running total that cannot be a field is moved before its of= is worth fixing.
+        self.check_derived_place(gen, &attrs, gen_type, place);
         self.check_required_value(gen, &attrs, gen_type);
         self.check_number(gen, &attrs, gen_type);
         self.check_regexes(gen, &attrs, gen_type);
@@ -3914,12 +3987,12 @@ impl Validator {
         self.check_running(gen, &attrs, gen_type);
         self.check_stat(gen, &attrs, gen_type);
         self.check_formula(gen, &attrs, gen_type);
-        self.check_derived_place(gen, &attrs, gen_type, place);
         self.check_mask(gen, &attrs);
         self.check_counter(gen, &attrs, gen_type);
         self.check_date_templates(gen, &attrs, gen_type);
         self.check_case_and_order(gen, &attrs);
         self.check_imperfections(gen, &attrs, gen_type);
+        self.check_anomaly_flag(gen, place);
 
         // `order="sequential"` gives row r element `r mod N` — a rule about POSITION,
         // which leaves no room for a rule about SHARE. The engine ignores the percent
@@ -4014,24 +4087,25 @@ impl Validator {
         // `of=` and `reset=` both read a column, so both take the rule. Reported
         // separately: naming the wrong one would send the reader to the wrong
         // attribute.
+        let declared = self.declared_above_listing();
         for name in ["of", "reset"] {
             let value = attrs.get(name).map(|s| s.trim()).unwrap_or("");
-            if value.is_empty() || self.declared_order.iter().any(|d| d == value) {
+            if value.is_empty() || declared.iter().any(|d| d == value) {
                 continue;
             }
-            let hint = if self.declared_order.is_empty() {
+            let hint = if declared.is_empty() {
                 "A running total is built from a column that already exists, so the column it \
                  reads has to come first."
                     .to_string()
             } else {
-                format!("Declared above: {}.", self.declared_order.join(", "))
+                Self::declared_above_note(&declared)
             };
             self.error_near(
                 "TDC240",
                 format!("{name}=\"{value}\" is not a sequence declared above this one"),
                 &hint,
                 gen.at(name),
-                &crate::errors::closest_match(value, &self.declared_order),
+                &crate::errors::closest_match(value, &declared),
             );
         }
     }
@@ -4085,20 +4159,21 @@ impl Validator {
                 gen.at("decimals"),
             );
         }
-        if !of.is_empty() && !self.declared_order.iter().any(|d| d == of) {
-            let hint = if self.declared_order.is_empty() {
+        let declared = self.declared_above_listing();
+        if !of.is_empty() && !declared.iter().any(|d| d == of) {
+            let hint = if declared.is_empty() {
                 "A statistic is built from a column that already exists, so the column it reads \
                  has to come first."
                     .to_string()
             } else {
-                format!("Declared above: {}.", self.declared_order.join(", "))
+                Self::declared_above_note(&declared)
             };
             self.error_near(
                 "TDC240",
                 format!("of=\"{of}\" is not a sequence declared above this one"),
                 &hint,
                 gen.at("of"),
-                &crate::errors::closest_match(of, &self.declared_order),
+                &crate::errors::closest_match(of, &declared),
             );
         }
     }
@@ -4201,20 +4276,21 @@ impl Validator {
             );
         }
 
-        if !of.is_empty() && !self.declared_order.contains(&of) {
-            let hint = if self.declared_order.is_empty() {
+        let declared = self.declared_above_listing();
+        if !of.is_empty() && !declared.contains(&of) {
+            let hint = if declared.is_empty() {
                 "A date is measured from a column that already exists, so the column it reads \
                  has to come first."
                     .to_string()
             } else {
-                format!("Declared above: {}.", self.declared_order.join(", "))
+                Self::declared_above_note(&declared)
             };
             self.error_near(
                 "TDC240",
                 format!("of=\"{of}\" is not a sequence declared above this one"),
                 &hint,
                 gen.at("of"),
-                &crate::errors::closest_match(&of, &self.declared_order),
+                &crate::errors::closest_match(&of, &declared),
             );
         }
 
@@ -4240,17 +4316,16 @@ impl Validator {
             );
             return;
         }
-        if self.declared_order.iter().any(|n| n == column) {
+        let declared = self.declared_above_listing();
+        if declared.iter().any(|n| n == column) {
             return;
         }
         let mut hint = "plus= with a name reads how far from that column, row by row, so the \
                         column has to come first. A number is read as itself: plus=\"20m\"."
             .to_string();
-        if !self.declared_order.is_empty() {
-            hint.push_str(&format!(
-                " Declared above: {}.",
-                self.declared_order.join(", ")
-            ));
+        if !declared.is_empty() {
+            hint.push(' ');
+            hint.push_str(&Self::declared_above_note(&declared));
         }
         self.error_near(
             "TDC240",
@@ -4259,7 +4334,7 @@ impl Validator {
             ),
             &hint,
             gen.at("plus"),
-            &crate::errors::closest_match(column, &self.declared_order),
+            &crate::errors::closest_match(column, &declared),
         );
     }
 
@@ -4502,13 +4577,10 @@ impl Validator {
                 "Add the rate the eligible rows go missing at: missing=\"0.4\".",
                 at,
             );
-            return;
-        }
-
-        // A repeated cell holds SEVERAL values on one row, and the condition asks about one.
-        // Both readings are defensible — test each element, or test the row — so the
-        // combination is refused rather than guessed at. It used to be accepted and ignored.
-        if trim_to_none(attrs.get("repeat")).is_some() {
+        } else if trim_to_none(attrs.get("repeat")).is_some() {
+            // A repeated cell holds SEVERAL values on one row, and the condition asks about
+            // one. Both readings are defensible — test each element, or test the row — so the
+            // combination is refused rather than guessed at. It used to be accepted and ignored.
             self.error(
                 "TDC303",
                 "missing_when= is not read on a <gen> with repeat= — a repeated cell holds \
@@ -4518,9 +4590,10 @@ impl Validator {
                  apply to every element of the cell.",
                 at,
             );
-            return;
         }
 
+        // Refused or not, the condition is still one: its syntax and its names are checked
+        // as any other's, so a second mistake in it is not left for the next `check`.
         self.check_if_expression(expression, at);
         self.defer_build_condition(
             expression.to_string(),
@@ -4576,6 +4649,62 @@ impl Validator {
              back unchanged. Put the anomaly on a numeric generator, or drop it.",
             gen.at("anomaly"),
         );
+    }
+
+    /// `anomaly_flag="NAME"` — the ground-truth column naming which rows were made outliers.
+    ///
+    /// Inside a `<case>` it is TDC246, refused where the case body is walked. The same shape one
+    /// level out: a sequence mints the column only where this gen IS the sequence's value. A
+    /// `name=` makes it a FIELD and a second part makes it one piece of a joined string, and in
+    /// both the engine minted nothing while `check` called the config valid — the values came
+    /// out perturbed, and `${{NAME}}` reached the output as its own literal text. Anywhere else
+    /// the flag needs a name, and an `anomaly=` on the same `<gen>` to have anything to record.
+    /// Reported per gen, after the anomaly's own value, as the reference reports it.
+    fn check_anomaly_flag(&mut self, gen: &Element, place: &str) {
+        let Some(raw) = gen.attr_value("anomaly_flag") else {
+            return;
+        };
+        if place == "case" {
+            return;
+        }
+        let flag = raw.trim();
+        if place == "part" || place == "field" {
+            self.error(
+                "TDC283",
+                format!(
+                    "anomaly_flag=\"{flag}\" is not read on a <gen> that is one part of its \
+                     <sequence>"
+                ),
+                "The flag records which ROWS were made outliers, and a sequence built from \
+                 several parts has no row-level column to put it in. Move this <gen> into a \
+                 <sequence> of its own \u{2014} that also gives you the value as its own \
+                 column.",
+                gen.at("anomaly_flag"),
+            );
+            return;
+        }
+        if flag.is_empty() {
+            self.error(
+                "TDC193",
+                "anomaly_flag must name the ground-truth column, e.g. anomaly_flag=\"IsOutlier\""
+                    .to_string(),
+                "",
+                gen.at("anomaly_flag"),
+            );
+            return;
+        }
+        if gen.attr_value("anomaly").unwrap_or("").trim().is_empty() {
+            self.error(
+                "TDC193",
+                format!(
+                    "anomaly_flag=\"{flag}\" has no \"anomaly\" on the same <gen> \u{2014} \
+                     nothing to flag"
+                ),
+                "Add anomaly=\"p\" (a probability 0..1) to inject outliers, or remove \
+                 anomaly_flag.",
+                gen.at("anomaly_flag"),
+            );
+        }
     }
 
     /// `fit="low..high"` — where a drawing read from a FILE lands on the value
@@ -5302,20 +5431,21 @@ impl Validator {
         // and the whole reason `mode="sequential"` exists.
         let mut own_prev = std::collections::BTreeSet::new();
         collect_prev_targets(&parsed, &mut own_prev);
+        let declared = self.declared_above_listing();
         for name in names {
-            if is_row_builtin(&name) || self.declared_order.contains(&name) {
+            if is_row_builtin(&name) || declared.contains(&name) {
                 continue;
             }
             // A per-row pool is read by its fields only — `Lines.total` — so the pool's own name
             // is declared through them rather than on its own.
             let prefix = format!("{name}.");
-            if self.declared_order.iter().any(|d| d.starts_with(&prefix)) {
+            if declared.iter().any(|d| d.starts_with(&prefix)) {
                 continue;
             }
             if Some(&name) == self.current_sequence.as_ref() && own_prev.contains(&name) {
                 continue;
             }
-            let hint = if self.declared_order.is_empty() {
+            let hint = if declared.is_empty() {
                 // The sentence follows what this attribute IS. `expr=` is the formula itself,
                 // and calling it "a parameter" described something else entirely — the note is
                 // the half a reader acts on, so it has to be about the thing in front of them.
@@ -5329,14 +5459,14 @@ impl Validator {
                         .to_string()
                 }
             } else {
-                format!("Declared above: {}.", self.declared_order.join(", "))
+                Self::declared_above_note(&declared)
             };
             self.error_near(
                 "TDC240",
                 format!("\"{name}\" in {param}= is not a sequence declared above this one"),
                 &hint,
                 gen.at(param),
-                &crate::errors::closest_match(&name, &self.declared_order),
+                &crate::errors::closest_match(&name, &declared),
             );
         }
     }
@@ -7620,7 +7750,9 @@ impl Validator {
                             at,
                         );
                     } else {
-                        self.error(
+                        let owned: Vec<String> = fields.iter().map(|f| (*f).to_string()).collect();
+                        let near = crate::errors::closest_match(&name[prefix.len()..], &owned);
+                        self.error_near(
                             "TDC193",
                             format!(
                                 "\"{name}\" is not a field of \"{root}\" — it would be printed \
@@ -7628,10 +7760,21 @@ impl Validator {
                             ),
                             &format!("Fields of \"{root}\": {}.", fields.join(", ")),
                             at,
+                            &if near.is_empty() {
+                                String::new()
+                            } else {
+                                format!("{root}.{near}")
+                            },
                         );
                     }
                 } else {
-                    self.error(
+                    // The near name among everything a reference here may read, in the order
+                    // it was declared — ties go to the name written first, as in the reference.
+                    let mut known = self.declared_above_listing();
+                    known.extend(ROW_BUILTINS.iter().map(|b| (*b).to_string()));
+                    known.extend(self.line_names.iter().cloned());
+                    let near = crate::errors::closest_match(&root, &known);
+                    self.error_near(
                         "TDC193",
                         format!(
                             "\"{name}\" is not a declared sequence — it would be printed literally"
@@ -7639,6 +7782,7 @@ impl Validator {
                         "Declare it in <env>, or set a different inject= pattern if you really \
                          want the text ${{…}} in the output.",
                         at,
+                        &near,
                     );
                 }
             }
@@ -7927,14 +8071,13 @@ impl Validator {
         if tail.is_some() && !known(self, root) && self.declared_names.contains(path) {
             if let Some(above) = self.declared_above.clone() {
                 if !above.names.contains(path) {
-                    let listed: Vec<&str> = above.listing.iter().map(String::as_str).collect();
                     self.error_near(
                         "TDC308",
                         format!(
                             "\"{path}\" is not declared above this one, and the condition is \
                              answered before it exists"
                         ),
-                        &format!("Declared above: {}.", candidates(&listed)),
+                        &Self::declared_above_note(&above.listing),
                         at,
                         "",
                     );
@@ -7951,7 +8094,7 @@ impl Validator {
                 "Name a sequence declared in <env>. A word on the RIGHT of a comparison is a \
                  literal and needs no declaration."
             };
-            let names: Vec<String> = self.declared_names.iter().cloned().collect();
+            let near = crate::errors::closest_match(root, &self.expression_candidates);
             self.error_near(
                 "TDC215",
                 format!(
@@ -7960,7 +8103,7 @@ impl Validator {
                 ),
                 hint,
                 at,
-                &crate::errors::closest_match(path, &names),
+                &near,
             );
             return;
         }
@@ -7977,8 +8120,7 @@ impl Validator {
                      read columns already built. Move the <sequence> it names above this one."
                         .to_string()
                 } else {
-                    let listed: Vec<&str> = above.listing.iter().map(String::as_str).collect();
-                    format!("Declared above: {}.", candidates(&listed))
+                    Self::declared_above_note(&above.listing)
                 };
                 self.error_near(
                     "TDC308",
@@ -8034,10 +8176,12 @@ impl Validator {
         if self.declared_names.contains(&full) {
             return;
         }
+        let prefix = format!("{root}.");
         let fields: Vec<String> = self
-            .declared_names
+            .expression_candidates
             .iter()
-            .filter_map(|n| n.strip_prefix(&format!("{root}.")))
+            .filter(|n| self.declared_names.contains(*n))
+            .filter_map(|n| n.strip_prefix(&prefix))
             .map(str::to_string)
             .collect();
         let hint = if fields.is_empty() {
@@ -8166,6 +8310,24 @@ impl Validator {
         ));
     }
 
+    /// Every name declared above the one being walked, in declaration order: the run's own, and
+    /// the members of the pool being walked, if any. The ONE list every "Declared above" hint
+    /// prints and every declaration-order rule reads — TDC240 for `expr=`, `of=`, `reset=` and
+    /// `plus=`, TDC308 for a condition — so the note never offers a name the rule refuses.
+    fn declared_above_listing(&self) -> Vec<String> {
+        self.declared_listing
+            .iter()
+            .filter(|(_, pool)| pool.is_none() || *pool == self.current_pool)
+            .map(|(name, _)| name.clone())
+            .collect()
+    }
+
+    /// `Declared above: …` over that list, cut at six like every list a note prints.
+    fn declared_above_note(declared: &[String]) -> String {
+        let names: Vec<&str> = declared.iter().map(String::as_str).collect();
+        format!("Declared above: {}.", candidates(&names))
+    }
+
     /// One name for the TDC308 listing, under the pool being walked — see `declared_listing`.
     fn list_declared(&mut self, name: String) {
         self.declared_listing
@@ -8179,12 +8341,7 @@ impl Validator {
     /// Snapshotted rather than read at the end: `declared_names` keeps growing, and this
     /// sequence's own name is not on it yet, which is exactly the line the rule draws.
     fn defer_build_condition(&mut self, expression: String, at: Pos, extra: Option<&'static str>) {
-        let listing = self
-            .declared_listing
-            .iter()
-            .filter(|(_, pool)| pool.is_none() || *pool == self.current_pool)
-            .map(|(name, _)| name.clone())
-            .collect();
+        let listing = self.declared_above_listing();
         let above = DeclaredAbove {
             names: self.declared_names.clone(),
             listing,
@@ -9040,32 +9197,25 @@ fn body_listing(seq: &Element, name: &str) -> Vec<String> {
     listing
 }
 
+/// Whether a sequence body writes a `<data>` with text beside its generators, directly or
+/// inside a `<distinct>` — the literal that makes a body compose a value of its own.
+fn has_data_literal(seq: &Element) -> bool {
+    seq.children.iter().any(|child| {
+        (child.kind == Kind::Data && child.name == "data" && !child.text.is_empty())
+            || (child.kind == Kind::OpenClose
+                && child.name == "distinct"
+                && has_data_literal(child))
+    })
+}
+
 /// What a `<sequence>` is, for the placement rules: conditional, simple, or a record.
 ///
 /// The reference's reading: any `if=` makes it conditional; every gen named makes it
 /// compound; more than one gen, or a `<data>` with text beside them, composed; one unnamed gen
 /// alone, simple.
 fn sequence_shape(seq: &Element) -> &'static str {
-    let mut gens: Vec<&Element> = Vec::new();
-    let mut literal = false;
-    for child in &seq.children {
-        if is_gen(child) {
-            gens.push(child);
-        } else if child.kind == Kind::Data && child.name == "data" && !child.text.is_empty() {
-            literal = true;
-        } else if child.kind == Kind::OpenClose && child.name == "distinct" {
-            for wrapped in &child.children {
-                if is_gen(wrapped) {
-                    gens.push(wrapped);
-                } else if wrapped.kind == Kind::Data
-                    && wrapped.name == "data"
-                    && !wrapped.text.is_empty()
-                {
-                    literal = true;
-                }
-            }
-        }
-    }
+    let gens = sequence_gens(seq);
+    let literal = has_data_literal(seq);
     if gens.iter().any(|g| g.attr_value("if").is_some()) {
         return "conditional";
     }
@@ -9073,7 +9223,10 @@ fn sequence_shape(seq: &Element) -> &'static str {
         .iter()
         .filter(|g| g.attr_value("name").is_some())
         .count();
-    if named == gens.len() {
+    // Every <gen> named and a literal beside them is composed: the literal is the value
+    // (`composes_own_value` builds it so), and calling it a compound refused it as a parent for
+    // having none.
+    if named == gens.len() && !literal {
         "compound"
     } else if gens.len() > 1 || literal {
         "composed"

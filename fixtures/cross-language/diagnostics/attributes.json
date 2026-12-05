@@ -484,6 +484,185 @@
       "description": "A <data type=…> beside the branches is refused once, as text beside the branches; its type= is not reported on top, because the whole element is what goes.",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\"><data type=\"int\">X-</data><gen if=\"G == 'M'\" type=\"text\" value=\"Mr\"/><gen type=\"text\" value=\"Ms\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>",
       "expected": ["error TDC327 1:119"]
+    },
+    {
+      "name": "pool-member-names-are-not-declared-outside-the-pool",
+      "demonstrates": "TDC215",
+      "description": "A pool member is read through its pool (P.m); its bare name means nothing outside the pool, in a condition or in a line.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"m\"><gen type=\"text\" value=\"q\"/></sequence></pool><sequence name=\"S\"><gen if=\"m == 'q'\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></sequence></env><block><line><data>${{S}}${{m}}</data></line></block></tdc>",
+      "expected": ["error TDC215 1:168", "error TDC193 1:259"]
+    },
+    {
+      "name": "missing-when-without-missing-still-checks-its-names",
+      "demonstrates": "TDC215",
+      "description": "missing_when= without missing= decides nothing, and its condition is still checked: an undeclared name is reported.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\" missing_when=\"Zz > 1\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC303 1:105", "error TDC215 1:105"]
+    },
+    {
+      "name": "missing-when-without-missing-still-checks-its-syntax",
+      "demonstrates": "TDC100",
+      "description": "missing_when= without missing= is still parsed: a broken condition is reported.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\" missing_when=\"((\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC303 1:105", "error TDC100 1:105"]
+    },
+    {
+      "name": "missing-when-reads-only-columns-above",
+      "demonstrates": "TDC308",
+      "description": "missing_when= is answered while the column is built, so it reads only columns declared above it.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\" missing=\"0.5\" missing_when=\"B > 1\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC308 1:119"]
+    },
+    {
+      "name": "a-running-field-reports-its-place-first",
+      "demonstrates": "TDC295",
+      "description": "The order is part of the contract: where the generator stands, then what it lacks, then what it reads.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"R\"><gen name=\"r\" type=\"running\" of=\"N\"/><gen name=\"s\" type=\"text\" value=\"a\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": [
+        "error TDC295 1:79",
+        "error TDC239 1:59",
+        "error TDC240 1:92"
+      ]
+    },
+    {
+      "name": "anomaly-on-a-part-reports-the-value-before-the-flag",
+      "demonstrates": "TDC283",
+      "description": "The order is part of the contract: the anomaly with nothing to perturb, then the flag that is not read.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"a,b\" anomaly=\"0.1\" anomaly_flag=\"FL\"/><data> </data></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC243 1:97", "error TDC283 1:116"]
+    },
+    {
+      "name": "a-mix-parent-is-reported-before-its-cases",
+      "demonstrates": "TDC035",
+      "description": "The order is part of the contract: the <mix>'s own parent= first, then its cases.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><mix name=\"M\" percent=\"50,50\" parent=\"Nope.x\"><case><gen type=\"nope\" value=\"1\"/></case><case><gen type=\"text\" value=\"b\"/></case></mix></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC035 1:78", "error TDC041 1:103"]
+    },
+    {
+      "name": "compute-errors-come-before-the-uniq-refusal",
+      "demonstrates": "TDC218",
+      "description": "The order is part of the contract: the <compute> body's own errors, then the uniq= refusal.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"C\" uniq=\"true\"><compute><nope/></compute></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC180 1:80", "error TDC218 1:65"]
+    },
+    {
+      "name": "a-sequence-reports-its-own-children-before-distinct-ones",
+      "demonstrates": "TDC010",
+      "description": "The order is part of the contract: the sequence's own unknown child, then the one inside <distinct>.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><bogus/><distinct><gen name=\"a\" type=\"text\" value=\"x\"/><bogus2/><gen name=\"b\" type=\"text\" value=\"y\"/></distinct></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC010 1:59", "error TDC010 1:114"]
+    },
+    {
+      "name": "anomaly-flag-without-anomaly-on-a-branch",
+      "demonstrates": "TDC193",
+      "description": "anomaly_flag= on an if= branch with no anomaly= has nothing to flag, as on any <gen>.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"T\"><gen if=\"G == 'M'\" type=\"number\" value=\"1..9\" anomaly_flag=\"F\"/><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC193 1:179"]
+    },
+    {
+      "name": "a-gen-in-an-env-level-distinct-is-an-unknown-child",
+      "demonstrates": "TDC010",
+      "description": "An env-level <distinct> groups sequences; a <gen> in it is a child it does not take (TDC010, not a misplacement).",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><distinct><gen type=\"text\" value=\"a\"/></distinct><sequence name=\"A\"><gen type=\"text\" value=\"a\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC010 1:50", "warning TDC221 1:40"]
+    },
+    {
+      "name": "a-case-inside-a-gen-is-an-unknown-child",
+      "demonstrates": "TDC010",
+      "description": "A <gen> takes only <data> inside; a <case> there is reported, not ignored.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"a\"><case/></gen></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC010 1:86"]
+    },
+    {
+      "name": "a-paired-gen-is-a-field-like-a-self-closing-one",
+      "demonstrates": "",
+      "description": "<gen name=\"f\" …></gen> is the same field as <gen name=\"f\" …/>, and ${{V.f}} reads it.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen name=\"f\" type=\"text\" value=\"a\"></gen><gen name=\"g\" type=\"text\" value=\"b\"/></sequence></env><block><line><data>${{V.f}}${{V.g}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-switch-takes-no-parent",
+      "demonstrates": "TDC015",
+      "description": "<switch> has no parent= attribute.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><switch name=\"S\" on=\"G\" parent=\"G.M\"><case is=\"M\"><gen type=\"text\" value=\"x\"/></case></switch></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC015 1:132"]
+    },
+    {
+      "name": "uniq-and-mask-beside-a-literal-follow-the-composed-rules",
+      "demonstrates": "",
+      "description": "With a literal beside it the sequence is composed, and the composed rules decide; mask= with uniq= is refused only on a sequence drawn as one value.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\" uniq=\"true\"><gen type=\"text\" value=\"ab,cd,ef\" mask=\"x\"/><data> </data></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "uniq-and-mask-on-a-simple-sequence-are-refused",
+      "demonstrates": "TDC267",
+      "description": "The same body without the literal is a simple sequence, where uniq= and mask= cannot meet.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\" uniq=\"true\"><gen type=\"text\" value=\"ab,cd,ef\" mask=\"x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC267 1:65"]
+    },
+    {
+      "name": "a-pool-member-condition-may-read-a-later-sibling",
+      "demonstrates": "",
+      "description": "Inside a pool the members are built together, so a condition may read a member declared after it.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"a\"><gen if=\"b == 'x'\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></sequence><sequence name=\"b\"><gen type=\"text\" value=\"x\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "compute-beside-a-gen-is-one-refusal",
+      "demonstrates": "TDC219",
+      "description": "<compute> beside a <gen> is refused once; the <compute>'s body is not judged on top.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen type=\"text\" value=\"a\"/><compute><nope/></compute></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC219 1:87"]
+    },
+    {
+      "name": "a-gen-directly-in-a-mix-is-an-unknown-child",
+      "demonstrates": "TDC124",
+      "description": "A <mix> holds <case>s; a bare <gen> in it is an unknown child.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><mix name=\"M\" percent=\"50,50\"><gen type=\"text\" value=\"a\"/><case><gen type=\"text\" value=\"b\"/></case></mix></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC124 1:70", "error TDC121 1:63"]
+    },
+    {
+      "name": "an-empty-parent-is-invalid",
+      "demonstrates": "TDC034",
+      "description": "parent=\"\" names nothing.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"C\" parent=\"\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC034 1:67"]
+    },
+    {
+      "name": "a-blank-parent-is-not-declared",
+      "demonstrates": "TDC035",
+      "description": "parent=\" \" is read as written, and no sequence is called \" \".",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"C\" parent=\" \"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC035 1:67"]
+    },
+    {
+      "name": "fields-beside-a-literal-have-a-value-to-filter-on",
+      "demonstrates": "",
+      "description": "Every <gen> named and a literal beside them: the literal is the sequence's value, so it may be a parent. The validator used to call it a compound with no value while the engine gave it one.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen name=\"f\" type=\"text\" value=\"a\"/><data>-</data></sequence><sequence name=\"C\" parent=\"V.-\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>${{V}}|${{V.f}}|${{C}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "uniq-on-http-beside-an-empty-data-is-a-check",
+      "demonstrates": "",
+      "description": "An empty <data/> adds nothing: an http column beside one is still an http column alone, and uniq= checks its answers.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\" uniq=\"true\"><gen type=\"http\" src=\"http://127.0.0.1:9/\"/><data/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "uniq-on-http-beside-text-is-refused",
+      "demonstrates": "TDC218",
+      "description": "Text beside an http answer makes a composed value, which can be neither drawn again nor moved.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\" uniq=\"true\"><gen type=\"http\" src=\"http://127.0.0.1:9/\"/><data>-</data></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC218 1:65"]
+    },
+    {
+      "name": "a-per-row-pool-condition-may-read-a-compound-field",
+      "demonstrates": "",
+      "description": "A per-row pool's members see the row as it stands, compound fields (X.f) included: a condition reading one is valid.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen name=\"f\" type=\"number\" value=\"1..9\"/><gen name=\"g\" type=\"number\" value=\"1..9\"/></sequence><pool name=\"L\" per=\"row\" count=\"2\"><sequence name=\"s\"><gen if=\"X.f > 3\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
+      "expected": []
     }
   ]
 }

@@ -19,7 +19,13 @@ import type {
   OpenCloseElementContext,
   SelfClosingElementContext,
 } from '../generated/TDCParser.js';
-import { contentElements, elementKind, extractAttrs } from '../processor/walk.js';
+import {
+  constantFieldName,
+  contentElements,
+  elementKind,
+  extractAttrs,
+  extractDataText,
+} from '../processor/walk.js';
 import { uniqUnsupportedReason } from '../sequence/uniq-simple.js';
 
 import { BUILTIN_TEMPLATE_PARAMS } from './unknown-attrs.js';
@@ -317,7 +323,16 @@ export function checkUniqWithDistinct(
   });
 }
 
-/** Whether a sequence writes a `<data>` literal beside its generators. */
+/**
+ * Whether a sequence writes a `<data>` beside its generators that adds something:
+ * a constant field, or text. An empty `<data/>` adds nothing, as everywhere else.
+ */
 function hasLiteral(seqEl: OpenCloseElementContext): boolean {
-  return contentElements(seqEl.content()).some((el) => elementKind(el)?.kind === 'data');
+  return contentElements(seqEl.content()).some((el) => {
+    const k = elementKind(el);
+    return (
+      k?.kind === 'data' &&
+      (constantFieldName(k.node) !== undefined || extractDataText(k.node).length > 0)
+    );
+  });
 }
