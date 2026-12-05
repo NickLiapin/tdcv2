@@ -134,15 +134,17 @@ page — is tracked in that implementation's own changelog:
   - The order of the messages, and their "did you mean" suggestions, are the same in all five.
 - **Every implementation words its diagnostics like the reference, word for word.** The shared
   fixtures now hold, beside each diagnostic's code and position, what it says — the message,
-  the hint and the did-you-mean — for every one of 710 configs, and all five are checked against
-  them. The ports differed on 24 to 46 of them: a missing suggestion, a list sorted where the
+  the hint and the did-you-mean — for every one of the 2,163 shared configs, the broken ones below
+  included, and all five are checked against them. The ports differed on 24 to 46 of the
+  hand-written ones: a missing suggestion, a list sorted where the
   reference keeps declaration order, a sentence worded another way. Along the way they now also
   report what the reference reports for: two pool members with one name (`TDC032`), a `<gen>`
   directly in a `<pool>` (`TDC010`), a `<map>` inside a `<case>` (`TDC013`), a paired
   `<gen>…</gen>` (checked like `<gen …/>`), and a row built-in such as `_count` as a parent
   (accepted).
-- **The shared diagnostics now include 713 broken configs, and all five agree on every one.**
-  Each hand-written case is broken once more in a small way — a typo in an attribute or a tag, a
+- **The shared diagnostics now include 1,422 broken configs, and all five agree on every one.**
+  Each hand-written case is broken twice more, with two different seeds, each time in one small
+  way — a typo in an attribute or a tag, a
   dropped or stray attribute, a nonsense value, an element doubled, dropped or moved — and the
   result is a fixed, generated part of the shared fixtures (`npm run diagnostics:mutations`).
   Matching them closed what the hand-written cases had missed: a self-closing
