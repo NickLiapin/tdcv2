@@ -89,13 +89,17 @@ class Client {
     this.child.stdin.write(`Content-Length: ${String(Buffer.byteLength(body))}\r\n\r\n${body}`);
   }
 
-  public async next(matches: (m: Message) => boolean, what: string): Promise<Message> {
+  public async next(
+    matches: (m: Message) => boolean,
+    what: string,
+    seconds = 30,
+  ): Promise<Message> {
     const already = this.seen.find(matches);
     if (already) return already;
     return new Promise<Message>((resolveWith, reject) => {
       const timer = setTimeout(() => {
-        reject(new Error(`no ${what} in 30s`));
-      }, 30_000);
+        reject(new Error(`no ${what} in ${String(seconds)}s`));
+      }, seconds * 1000);
       this.waiting.push((m) => {
         if (!matches(m)) return false;
         clearTimeout(timer);
@@ -120,9 +124,14 @@ beforeAll(async () => {
     method: 'initialize',
     params: { processId: null, rootUri: null, capabilities: {}, workspaceFolders: [] },
   });
-  await client.next((m) => m.id === 1, 'initialize response');
+  // The first answer waits for the server to START, not just to answer: `npx` alone spends
+  // about three seconds of CPU resolving this monorepo's dependency tree, then tsx compiles the
+  // server. Alone that is ~5 s; inside the full suite, with every core busy, it went past 30 s
+  // twice on 2026-12-05 and failed the release check. Startup speed is not what this file
+  // tests, so the first answer gets two minutes.
+  await client.next((m) => m.id === 1, 'initialize response', 120);
   client.send({ jsonrpc: '2.0', method: 'initialized', params: {} });
-}, 60_000);
+}, 150_000);
 
 afterAll(() => {
   client.stop();
