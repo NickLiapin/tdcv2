@@ -28,17 +28,17 @@
  *   node scripts/check-doc-diagnostics.mjs --quiet   # only failures
  */
 
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { DOC_ROOTS, docFiles } from '../../scripts/doc-examples.mjs';
+import { formatDiagnostics } from '../dist/errors/index.js';
+import { TDC } from '../dist/index.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '../..');
-const CLI = resolve(REPO, 'typescript/dist/cli/main.js');
 
 /** Source files that build diagnostics. Everything under these is scanned. */
 const ENGINE_ROOTS = ['typescript/src'];
@@ -49,9 +49,17 @@ const ENGINE_ROOTS = ['typescript/src'];
  *
  * Reading the source finds most templates and misses the ones assembled a
  * little differently — a message built in a helper, or thrown and caught at the
- * reporting site. Running the cases has no such blind spot: 286 configs go
+ * reporting site. Running the cases has no such blind spot: every config goes
  * through the real validator and what comes back is what a reader would see.
  * The source templates stay as the fallback for codes no case covers.
+ *
+ * In this process, through what `tdcv2 check --brief` itself calls: `new TDC`
+ * and the brief formatter. It used to start the CLI once per case, and when
+ * the cases grew to two thousand that alone outlasted CI's fifty minutes on
+ * 2026-12-05 and held up a release. The rows are the same, with one
+ * difference: the CLI writes diagnostics to stderr, and a config that passed
+ * (warnings only) exited 0, when only its stdout was read, so no warning from
+ * such a config was ever harvested. Here every case's diagnostics are read.
  */
 function harvestByRunning() {
   const dir = resolve(REPO, 'fixtures/cross-language/diagnostics');
@@ -62,26 +70,29 @@ function harvestByRunning() {
     for (const c of doc.cases ?? []) configs.push(c.config);
   }
   const byCode = new Map();
-  const tmp = mkdtempSync(join(tmpdir(), 'tdc-doc-diag-'));
-  configs.forEach((config, i) => {
-    const file = join(tmp, `case-${String(i)}.tdc`);
-    writeFileSync(file, config);
-    let out = '';
-    try {
-      out = execFileSync(process.execPath, [CLI, 'check', '--brief', file], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-    } catch (err) {
-      out = String(err.stdout ?? '') + String(err.stderr ?? '');
+  // An empty folder as the config's home, as the CLI had one: a case must not
+  // pick up the repository's own project settings or data.
+  const home = mkdtempSync(join(tmpdir(), 'tdc-doc-diag-'));
+  try {
+    for (const config of configs) {
+      let diagnostics = [];
+      try {
+        diagnostics = new TDC({ configString: config, baseDir: home }).diagnostics;
+      } catch (err) {
+        // A refused config throws its diagnostics; anything else printed no row.
+        diagnostics = Array.isArray(err?.diagnostics) ? err.diagnostics : [];
+      }
+      const out = formatDiagnostics(diagnostics, config, { brief: true });
+      for (const line of out.split('\n')) {
+        const m = /^(TDC\d+) \d+:\d+ (.+?)(?: :: |$)/.exec(line.trim());
+        if (!m) continue;
+        if (!byCode.has(m[1])) byCode.set(m[1], []);
+        byCode.get(m[1]).push(m[2]);
+      }
     }
-    for (const line of out.split('\n')) {
-      const m = /^(TDC\d+) \d+:\d+ (.+?)(?: :: |$)/.exec(line.trim());
-      if (!m) continue;
-      if (!byCode.has(m[1])) byCode.set(m[1], []);
-      byCode.get(m[1]).push(m[2]);
-    }
-  });
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
   return byCode;
 }
 
