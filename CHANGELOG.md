@@ -120,6 +120,15 @@ page — is tracked in that implementation's own changelog:
     `<distinct>`, `parent=` on a `<switch>`, `anomaly_flag=` without `anomaly=` on an `if=`
     branch: each is reported, and with the same code, in all five.
   - The order of the messages, and their "did you mean" suggestions, are the same in all five.
+- **Every implementation words its diagnostics like the reference, word for word.** The shared
+  fixtures now hold, beside each diagnostic's code and position, what it says — the message,
+  the hint and the did-you-mean — for every one of 710 configs, and all five are checked against
+  them. The ports differed on 24 to 46 of them: a missing suggestion, a list sorted where the
+  reference keeps declaration order, a sentence worded another way. Along the way they now also
+  report what the reference reports for: two pool members with one name (`TDC032`), a `<gen>`
+  directly in a `<pool>` (`TDC010`), a `<map>` inside a `<case>` (`TDC013`), a paired
+  `<gen>…</gen>` (checked like `<gen …/>`), and a row built-in such as `_count` as a parent
+  (accepted).
 - **Python: `check` no longer crashes on a `<data/>` in a `<sequence>`.** It stopped with
   `'DataSelfClosedContext' object has no attribute 'dataContent'`; the other four call the
   config valid, and now so does Python.

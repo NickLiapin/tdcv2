@@ -140,7 +140,9 @@ only in the `<data>` of a `<line>` or of a `<case>`. `check` warns when it finds
 
 Named and unnamed `<gen>`s can share one body. The unnamed ones build the
 sequence's own value; a named one is a field beside it, reached as
-`${{Name.Field}}` and contributing nothing to the concatenation.
+`${{Name.Field}}` and contributing nothing to the concatenation. Text works the same way:
+with every `<gen>` named and `<data>-</data>` beside them, the text is the sequence's value,
+and an empty `<data></data>` adds nothing.
 
 ## A compound sequence
 
@@ -183,7 +185,8 @@ generator, it costs **no draw**:
 ```
 
 `${{Row.source}}` is `import-2026` on every record. A constant field can stand in any
-sequence, one with [`if=` branches](#a-conditional-sequence) included.
+sequence, one with [`if=` branches](#a-conditional-sequence) included. Its name is read
+without the spaces around it, and `<data name="note"/>` is a constant field with empty text.
 
 > [!TIP]
 > **Why not `<gen type="text" value="import-2026"/>`**
@@ -197,7 +200,7 @@ sequence, one with [`if=` branches](#a-conditional-sequence) included.
 
 - A `<gen>` with a `name` is a **field**; one without is part of the sequence's own
   value (see [a composed sequence](#a-composed-sequence) above). A body where every
-  `<gen>` is named is a compound and has no value of its own.
+  `<gen>` is named, with no text beside them, is a compound and has no value of its own.
 - Field names must be **unique** within the sequence (error `TDC111` on a duplicate).
 - All the fields share the **same
   [`parent`](../guides/hierarchical-dependencies.md#top) filter**. If a parent is set,

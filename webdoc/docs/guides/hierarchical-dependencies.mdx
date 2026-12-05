@@ -325,6 +325,32 @@ The ` BUY` tag is printed only where `FootballFan == Yes`. US rows have an empty
 `FootballFan`, which the comparison reads as false, so they come out without it — and you
 never had to write `Country == RU` in the condition.
 
+### A sequence with `if=` branches under a parent
+
+`parent=` and [`if=` branches](../core-concepts/sequences.mdx#a-conditional-sequence) work
+together: the parent decides which rows get a value, the branches decide which value. A row
+outside the parent's rows takes no branch, not even the one without a condition:
+
+```xml
+<env count="6" seed="demo">
+    <sequence name="Country"><gen type="text" value="RU,US" percent="50,50"/></sequence>
+    <sequence name="Region" parent="Country.RU">
+        <gen if="_count % 2 == 0" type="text" value="North"/>
+        <gen type="text" value="South"/>
+    </sequence>
+</env>
+<block><line><data>${{Country}} ${{Region}}</data></line></block>
+```
+
+<Terminal title="./run demo.tdc">
+{`RU South
+RU North
+US
+US
+RU South
+US`}
+</Terminal>
+
 ## A tree in the data, not in the config
 
 `parent` relates one **sequence** to another. A different job comes up almost as often:

@@ -11,10 +11,22 @@ moves a config between two systems that were supposed to be interchangeable.
 
 ## What is compared
 
-The **severity**, the **stable code**, and **where the diagnostic points** —
-never the message text. Wording is edited for clarity over time, and holding
-three implementations to a sentence would make every improvement a breaking
-change. The code is the contract; that is what it was introduced for.
+The **severity**, the **stable code**, **where the diagnostic points**, and —
+in `../diagnostic-text.json` — **what it says**: the message, the hint and the
+did-you-mean, word for word, in report order.
+
+The words were once left out, so that wording could improve without touching
+every implementation. In practice the five drifted apart one sentence at a time —
+a hint listing other names, a suggestion missing, the same list sorted two ways —
+and no test noticed. Now a wording change is `npm run diagnostics:update` in the
+reference and the same sentence in each port.
+
+`diagnostic-text.json` is keyed `file/case` (`attributes.json/some-case`) and
+generated with the `expected` codes. Two placeholders keep it independent of
+where the repository sits: a case's data folder is written `{data}`, the working
+directory `{cwd}`; each implementation substitutes its own before comparing. A
+parser diagnostic has no entry: the parser runtime each language links words a
+syntax error its own way, so only its position is shared.
 
 The position is compared because it is what an editor underlines and what a CLI
 prints a caret under. An implementation that reports the right code at the wrong

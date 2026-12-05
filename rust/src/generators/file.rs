@@ -347,8 +347,10 @@ pub fn attempts(src: &str, base_dir: Option<&str>, roots: &[String]) -> Vec<Stri
     if Path::new(text).is_absolute() {
         return vec![text.to_string()];
     }
+    // Absolute even without a config folder: the refusal names the file that was looked
+    // for, and a bare relative path does not say where it was looked for.
     let beside = match base_dir {
-        None => text.to_string(),
+        None => normalize(Path::new(text)),
         Some(dir) => normalize(&Path::new(dir).join(text)),
     };
     if Path::new(&beside).is_file() || roots.is_empty() {

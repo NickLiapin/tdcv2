@@ -267,6 +267,13 @@ public abstract record Expr
                     throw new ArgumentException(
                         $"Expected expression after {op} at character {e.At}");
                 }
+                catch (NoTokenException e)
+                {
+                    // `A ==== a`: the fourth `=` begins no value, so what is missing is the
+                    // operand of the `===` before it — the reference's wording, and its position.
+                    throw new ArgumentException(
+                        $"Expected expression after {op} at character {e.At}");
+                }
                 left = new Binary(op, left, right);
             }
         }
@@ -319,6 +326,24 @@ public abstract record Expr
         {
             internal RanOutException(int at)
                 : base($"Expected expression at character {at}")
+            {
+                At = at;
+            }
+
+            internal int At { get; }
+        }
+
+        /// <summary>
+        /// A value was expected and the next character begins none — <c>=</c>, <c>)</c>, <c>#</c>.
+        /// </summary>
+        /// <remarks>
+        /// Its own message stands wherever it escapes; after a binary operator it is the operand
+        /// of that operator that is missing, and the operator's loop says so.
+        /// </remarks>
+        private sealed class NoTokenException : ArgumentException
+        {
+            internal NoTokenException(string message, int at)
+                : base(message)
             {
                 At = at;
             }
@@ -484,8 +509,8 @@ public abstract record Expr
                 return value;
             }
 
-            throw new ArgumentException(
-                $"if expression: cannot read \"{_src[_pos..]}\" in \"{_src}\"");
+            throw new NoTokenException(
+                $"if expression: cannot read \"{_src[_pos..]}\" in \"{_src}\"", _pos);
         }
 
         private Expr StringLiteral(char quote)

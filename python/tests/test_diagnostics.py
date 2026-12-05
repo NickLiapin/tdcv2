@@ -1,8 +1,8 @@
 """Every shared diagnostic case: the same config earns the same codes at the same positions.
 
-The code and the position are the contract; the wording is not. Two implementations that disagree
-about which configs are acceptable are a portability bug even when neither ever produced a wrong
-value, which is exactly what these fixtures are for.
+Two implementations that disagree about which configs are acceptable are a portability bug even
+when neither ever produced a wrong value, which is exactly what these fixtures are for. What each
+diagnostic SAYS is held by ``test_diagnostic_text``, over the same cases.
 """
 
 from __future__ import annotations
@@ -19,7 +19,10 @@ from tdcv2.validator import validate
 REPO = Path(__file__).resolve().parents[2]
 DIAGNOSTICS = REPO / "fixtures" / "cross-language" / "diagnostics"
 
-_PACKS = DataPacks.for_project(REPO)
+# The bundled packs and no data folder, as the reference's harness supplies them: the
+# repository's own tdcv2.config.json would add data/packs as a place a relative src= is
+# looked for, and every "Tried:" hint would name one path the reference never tried.
+_PACKS = DataPacks.bundled()
 
 
 def _load() -> list[tuple[str, dict]]:

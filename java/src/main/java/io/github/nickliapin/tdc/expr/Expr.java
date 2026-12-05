@@ -217,11 +217,22 @@ public sealed interface Expr {
         // Left-associative: the right operand stops at anything this loop can handle itself.
         //
         // A missing right operand is named by the OPERATOR it is missing after: a reader with
-        // `if="A >= "` needs to know which half is gone, not merely that something ended.
+        // `if="A >= "` needs to know which half is gone, not merely that something ended. A
+        // character that cannot start a value where the operand should begin is the same
+        // absence — `A ==== a` reads `===` and then finds no operand at `=` — and the reference
+        // words it the same way.
+        skipSpace();
+        int operand = pos;
         Expr right;
         try {
           right = expression(precedence + 1);
         } catch (RanOut e) {
+          throw new IllegalArgumentException(
+              "Expected expression after " + op + " at character " + e.at);
+        } catch (Unreadable e) {
+          if (e.at != operand) {
+            throw e;
+          }
           throw new IllegalArgumentException(
               "Expected expression after " + op + " at character " + e.at);
         }
@@ -275,6 +286,17 @@ public sealed interface Expr {
 
       RanOut(int at) {
         super("Expected expression at character " + at);
+        this.at = at;
+      }
+    }
+
+    /** A character no value can start with, and where it stands. */
+    private static final class Unreadable extends IllegalArgumentException {
+      private static final long serialVersionUID = 1L;
+      final int at;
+
+      Unreadable(String message, int at) {
+        super(message);
         this.at = at;
       }
     }
@@ -393,8 +415,8 @@ public sealed interface Expr {
         return value;
       }
 
-      throw new IllegalArgumentException(
-          "if expression: cannot read \"" + src.substring(pos) + "\" in \"" + src + "\"");
+      throw new Unreadable(
+          "if expression: cannot read \"" + src.substring(pos) + "\" in \"" + src + "\"", pos);
     }
 
     private Expr string(char quote) {

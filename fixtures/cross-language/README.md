@@ -18,6 +18,11 @@ same files and reproduce the same values byte-for-byte.
   repository — a service written by a user checks one signature and cannot tell
   which runtime sent the request, so a port that drifts here is not a portability
   bug but a 401 in somebody else's deployment.
+- `diagnostics/*.json` holds configs and the diagnostics the reference reports for
+  each: severity, code and position, in report order (see `diagnostics/README.md`).
+- `diagnostic-text.json` holds what each of those diagnostics SAYS — message, hint
+  and did-you-mean, word for word — keyed `file/case`. Generated with the codes by
+  `npm run diagnostics:update`.
 - `runtime/*.tdc` contains focused DSL fixtures for newer runtime features.
 - `expected/*.out` contains byte-exact output for `runtime/*.tdc`.
 
@@ -41,7 +46,11 @@ same files and reproduce the same values byte-for-byte.
    still carry every fragment in `contains` and none of those in `absent`. These
    sentences were written five times independently and converged by hand, which
    is exactly the kind of agreement that does not survive on its own.
-7. Treat expected output files as binary text fixtures. Do not trim trailing
+7. Word every diagnostic as `diagnostic-text.json` does, for every case in
+   `diagnostics/`, substituting the case's data folder for `{data}` and the working
+   directory for `{cwd}`. A case that does not parse has no entry to match: the
+   parser runtime each language links words a syntax error its own way.
+8. Treat expected output files as binary text fixtures. Do not trim trailing
    whitespace or normalize newlines.
 
 If a language cannot pass these fixtures, it is not compatible with the

@@ -142,7 +142,9 @@ una junto a otra en la línea: `<data>${{FirstName}}.${{N}}@mail.com</data>`.
 
 Los `<gen>` con y sin nombre conviven en un mismo cuerpo. Los que no llevan nombre
 construyen el valor propio de la secuencia; el que sí lo lleva es un campo aparte, se
-lee como `${{Name.Field}}` y no entra en la concatenación.
+lee como `${{Name.Field}}` y no entra en la concatenación. Con el texto pasa igual: si todos
+los `<gen>` tienen nombre y al lado hay un `<data>-</data>`, ese texto es el valor de la
+secuencia; un `<data></data>` vacío no añade nada.
 
 ## Una secuencia compuesta
 
@@ -185,7 +187,8 @@ un solo valor, **no gasta una tirada**:
 ```
 
 `${{Row.source}}` vale `import-2026` en todos los registros. Un campo constante puede estar en
-cualquier secuencia, también en una con [ramas `if=`](#una-secuencia-condicional).
+cualquier secuencia, también en una con [ramas `if=`](#una-secuencia-condicional). Su nombre se
+lee sin los espacios de alrededor, y `<data name="note"/>` es un campo constante con texto vacío.
 
 > [!TIP]
 > **Por qué no `<gen type="text" value="import-2026"/>`**
@@ -199,8 +202,8 @@ cualquier secuencia, también en una con [ramas `if=`](#una-secuencia-condiciona
 
 - Un `<gen>` con `name` es un **campo**; sin nombre forma parte del valor propio de la
   secuencia (ver [secuencia compuesta por valor](#una-secuencia-compuesta-por-valor)
-  arriba). Un cuerpo con todos los `<gen>` nombrados es una compuesta por campos y no
-  tiene valor propio.
+  arriba). Un cuerpo con todos los `<gen>` nombrados y sin texto al lado es una compuesta
+  por campos y no tiene valor propio.
 - Los nombres de campo deben ser **únicos** dentro de la secuencia (error `TDC111` si hay
   un duplicado).
 - Todos los campos comparten el **mismo filtro

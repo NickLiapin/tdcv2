@@ -143,6 +143,15 @@ pub fn parse(source: &str) -> EngineResult<Expr> {
 /// same sentence the other four implementations give without matching prose.
 pub const NOT_ONE_EXPRESSION: &str = "this is not a single expression";
 
+/// Whether `c` can start an operand: a prefix operator, a bracket, a string, a number or a name.
+fn can_begin_operand(c: char) -> bool {
+    matches!(c, '!' | '-' | '+' | '~' | '(' | '[' | '\'' | '"')
+        || c.is_ascii_digit()
+        || c.is_alphabetic()
+        || c == '_'
+        || c == '$'
+}
+
 /// Precedence climbing over a hand-written tokenizer.
 struct Parser<'a> {
     src: Vec<char>,
@@ -213,6 +222,15 @@ impl Parser<'_> {
                 return Ok(left);
             }
             self.pos += op.len();
+            // Nothing that can begin an operand: named by the operator it is missing after, as
+            // the reference names it — `A ==== a` is `===` followed by a stray `=`.
+            self.skip_space();
+            if self.peek().is_some_and(|c| !can_begin_operand(c)) {
+                return invalid(&format!(
+                    "Expected expression after {op} at character {}",
+                    self.pos
+                ));
+            }
             // Left-associative: the right operand stops at anything this loop
             // can handle.
             //

@@ -247,6 +247,20 @@ class _RanOutError(ValueError):
         self.at = at
 
 
+class _UnreadableError(ValueError):
+    """A character no token can start with, and WHERE it stands.
+
+    Its own type for the same reason as ``_RanOutError``: straight after a binary operator the
+    reference names the operator the value is missing after — ``A ==== a`` is "Expected
+    expression after === at character 5" — and only the operator's caller can say so.
+    Anywhere else it reads as the plain sentence it carries.
+    """
+
+    def __init__(self, message: str, at: int) -> None:
+        super().__init__(message)
+        self.at = at
+
+
 class _Parser:
     """Precedence climbing over a hand-written tokenizer."""
 
@@ -299,9 +313,17 @@ class _Parser:
             # the expression ran out: "Expected expression after >= at character 4" rather than
             # one sentence for every way a parse can end early. The reference says it that way
             # and a reader with `if="A >= "` needs to know which half is missing.
+            self.skip_space()
+            operand_at = self.pos
             try:
                 right = self.expression(PRECEDENCE[op] + 1)
             except _RanOutError as e:
+                raise ValueError(f"Expected expression after {op} at character {e.at}") from None
+            except _UnreadableError as e:
+                # Only when the operand's FIRST character is the one nothing can read: deeper
+                # in, the failure belongs to whatever was being read there.
+                if e.at != operand_at:
+                    raise
                 raise ValueError(f"Expected expression after {op} at character {e.at}") from None
             left = Binary(op, left, right)
 
@@ -415,7 +437,9 @@ class _Parser:
                 value = Computed(value)
             return value
 
-        raise ValueError(f'if expression: cannot read "{self.rest()}" in "{self.src}"')
+        raise _UnreadableError(
+            f'if expression: cannot read "{self.rest()}" in "{self.src}"', self.pos
+        )
 
     def _string(self, quote: str) -> Node:
         self.pos += 1

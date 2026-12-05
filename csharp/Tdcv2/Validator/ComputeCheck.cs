@@ -568,7 +568,9 @@ internal sealed class ComputeCheck
             case "mod":
             case "divide":
             {
-                int count = CountNodes(node);
+                // Every child element counts, as in the reference: a <data> here is TDC180 on its
+                // own, and not also a missing operand.
+                int count = node.Children.Count();
                 if (count != 2)
                 {
                     Report(
@@ -585,7 +587,7 @@ internal sealed class ComputeCheck
             }
 
             case "subtract":
-                if (CountNodes(node) < 1)
+                if (!node.Children.Any())
                 {
                     Report(node, "TDC183", "<subtract> requires at least one child", null);
                 }
@@ -907,7 +909,7 @@ internal sealed class ComputeCheck
             case "equals":
             case "greater_than":
             case "less_than":
-                if (CountNodes(node) != 2)
+                if (node.Children.Count() != 2)
                 {
                     Report(node, "TDC183", $"<{node.Name}> requires exactly 2 children", null);
                 }

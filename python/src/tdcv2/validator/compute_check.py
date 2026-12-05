@@ -447,7 +447,9 @@ class ComputeCheck:
                 )
             self._slot(node.children, scope, node)
         elif name in ("mod", "divide"):
-            count = _count_nodes(node)
+            # Every child counts toward the arity, raw text included, as in the reference: a
+            # <data> here is TDC180's, and "found 1" beside it would only be its echo.
+            count = len(node.children)
             if count != 2:
                 self._report(
                     node, "TDC183", f"<{name}> requires exactly 2 children, found {count}", None
@@ -455,7 +457,7 @@ class ComputeCheck:
             for child in node.children:
                 self._expr(child, scope)
         elif name == "subtract":
-            if _count_nodes(node) < 1:
+            if len(node.children) < 1:
                 self._report(node, "TDC183", "<subtract> requires at least one child", None)
             for child in node.children:
                 self._expr(child, scope)
@@ -688,7 +690,7 @@ class ComputeCheck:
 
     def _predicate(self, node: _Node, scope: _Scope) -> None:
         if node.name in ("equals", "greater_than", "less_than"):
-            if _count_nodes(node) != 2:
+            if len(node.children) != 2:
                 self._report(node, "TDC183", f"<{node.name}> requires exactly 2 children", None)
             self._comparison_literals(node)
             for child in node.children:

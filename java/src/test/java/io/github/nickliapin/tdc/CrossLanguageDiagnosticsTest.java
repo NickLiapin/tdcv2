@@ -22,9 +22,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 /**
  * The shared diagnostic cases: the same config must be refused, or accepted, the same way.
  *
- * <p>Compared: the severity, the stable code, and where the diagnostic points. Not the wording —
- * a message is edited for clarity over time, and holding two implementations to a sentence would
- * make every improvement a breaking change.
+ * <p>Compared: the severity, the stable code, and where the diagnostic points. The wording — the
+ * message, the hint and the did-you-mean — is held by {@link CrossLanguageDiagnosticTextTest}.
  *
  * <p>The position is part of the contract because it is what an editor underlines. A port that
  * reports the right code at the wrong place has not told the user what is wrong with their

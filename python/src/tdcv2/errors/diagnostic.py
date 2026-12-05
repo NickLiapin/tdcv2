@@ -1,10 +1,10 @@
 """What the validator has to say about a config, and where.
 
-Every complaint carries a stable ``TDC###`` code. The code is the contract between the
-implementations — the wording is edited for clarity over time, and holding three languages to a
-sentence would make every improvement a breaking change. The position is part of it too: it is
-what an editor underlines, and a diagnostic pointing at the wrong place has named the file rather
-than the mistake.
+Every complaint carries a stable ``TDC###`` code, and the code is the contract between the
+implementations. The position is part of it too: it is what an editor underlines, and a diagnostic
+pointing at the wrong place has named the file rather than the mistake. So are the words — the
+message, the hint and the did-you-mean, held word for word by the shared
+``diagnostic-text.json``: left out, the implementations drifted apart one sentence at a time.
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ class Diagnostic:
         return Diagnostic(Severity.WARNING, code, message, hint, line, column, suggestion)
 
     def signature(self) -> str:
-        """The shape the shared fixtures record: severity, code and position — never wording."""
+        """The shape the shared cases record in ``expected``: severity, code and position."""
         return f"{self.severity} {self.code} {self.line}:{self.column}"
 
     def __str__(self) -> str:

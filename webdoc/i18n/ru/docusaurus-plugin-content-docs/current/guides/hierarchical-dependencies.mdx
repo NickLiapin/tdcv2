@@ -326,6 +326,32 @@ US`}
 пуст, и сравнение читает его как ложь, поэтому они проходят мимо без `Ticket` — и вам
 ни разу не пришлось писать `Country == RU` в условии.
 
+### Последовательность с ветками `if=` под родителем
+
+`parent=` и [ветки `if=`](../core-concepts/sequences.mdx#условная-последовательность) работают
+вместе: родитель решает, на каких строках будет значение, ветки — какое. Строка вне строк
+родителя не получает ни одной ветки, даже ветку без условия:
+
+```xml
+<env count="6" seed="demo">
+    <sequence name="Country"><gen type="text" value="RU,US" percent="50,50"/></sequence>
+    <sequence name="Region" parent="Country.RU">
+        <gen if="_count % 2 == 0" type="text" value="North"/>
+        <gen type="text" value="South"/>
+    </sequence>
+</env>
+<block><line><data>${{Country}} ${{Region}}</data></line></block>
+```
+
+<Terminal title="./run demo.tdc">
+{`RU South
+RU North
+US
+US
+RU South
+US`}
+</Terminal>
+
 ## Дерево в данных, а не в конфиге
 
 `parent` связывает одну **последовательность** с другой. Почти так же часто возникает

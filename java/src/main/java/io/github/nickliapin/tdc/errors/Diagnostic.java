@@ -6,9 +6,10 @@ import java.util.List;
 /**
  * One complaint about a config.
  *
- * <p>The {@code code} is the contract across implementations, not the message. Wording gets
- * edited for clarity over time, and holding three languages to a sentence would make every
- * improvement a breaking change — which is what a stable code is for.
+ * <p>The {@code code} is the stable contract across implementations. The words are shared too:
+ * the message, the hint and the did-you-mean are the reference's, word for word, and the shared
+ * fixtures hold every implementation to them — left out of the contract, the five drifted apart
+ * one sentence at a time.
  *
  * @param line 1-based, as an editor counts
  * @param column 0-based, as an editor counts
@@ -122,7 +123,7 @@ public record Diagnostic(
     return diagnostics.stream().anyMatch(d -> d.severity() == Severity.ERROR);
   }
 
-  /** The shape the shared diagnostic fixtures record: severity and code, never the wording. */
+  /** The shape the shared diagnostic fixtures record beside the wording: severity, code, place. */
   public String signature() {
     return severity + " " + code + " " + line + ":" + column;
   }

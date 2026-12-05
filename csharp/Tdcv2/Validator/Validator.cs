@@ -84,32 +84,35 @@ public sealed class Validator
     /// is indistinguishable from a typo — and the data comes out looking fine either way.
     /// <c>comment</c> is accepted everywhere: it is documented as a note that never renders, and
     /// refusing it on a tag that happens not to list it would be a pointless trap.
+    /// <para>
+    /// Each list is in the reference's order, which is the order a near name is searched in.
+    /// </para>
     /// </remarks>
-    private static readonly IReadOnlyDictionary<string, IReadOnlySet<string>> ClosedTagAttributes =
-        new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal)
+    private static readonly IReadOnlyDictionary<string, string[]> ClosedTagAttributes =
+        new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            ["env"] = Set("count", "seed", "local", "inject", "mode", "engine", "comment"),
-            ["sequence"] = Set("name", "parent", "uniq", "comment"),
-            ["line"] = Set("if", "each", "comment"),
-            ["group"] = Set("if", "each", "comment"),
-            ["tdc"] = Set("version", "v", "regex_max_length", "comment"),
-            ["mix"] = Set("name", "percent", "parent", "flag", "comment"),
+            ["env"] = Of("count", "seed", "local", "inject", "mode", "engine", "comment"),
+            ["sequence"] = Of("name", "parent", "uniq", "comment"),
+            ["line"] = Of("if", "each", "comment"),
+            ["group"] = Of("if", "each", "comment"),
+            ["tdc"] = Of("version", "v", "regex_max_length", "comment"),
+            ["mix"] = Of("name", "percent", "parent", "flag", "comment"),
             // `percent` is NOT here: a <switch> picks its case from `on=`, and <case>
             // requires `is=` (TDC137). The percentage short-form belongs to <mix>.
-            ["switch"] = Set("name", "on", "comment"),
-            ["case"] = Set("is", "if", "anomaly", "default", "comment"),
-            ["map"] = Set("comment"),
-            ["default"] = Set("comment"),
-            ["data"] = Set("if", "pair", "name", "type", "comment"),
-            ["pool"] = Set("name", "count", "per", "renew", "comment"),
+            ["switch"] = Of("name", "on", "comment"),
+            ["case"] = Of("is", "if", "anomaly", "default", "comment"),
+            ["map"] = Of("comment"),
+            ["default"] = Of("comment"),
+            ["data"] = Of("if", "pair", "name", "type", "comment"),
+            ["pool"] = Of("name", "count", "per", "renew", "comment"),
             // A group wrapper says what must hold BETWEEN the sequences inside it; it has
             // no settings of its own. uniq="true" is an attribute of <sequence>, not of
             // <uniq> — writing it on the wrapper is a common slip and now says so.
-            ["uniq"] = Set("comment"),
+            ["uniq"] = Of("comment"),
 
             // An assertion is its two attributes and nothing else.
-            ["assert"] = Set("that", "each", "says", "comment"),
-            ["distinct"] = Set("comment"),
+            ["assert"] = Of("that", "each", "says", "comment"),
+            ["distinct"] = Of("comment"),
         };
 
     /// <summary>Constructs that live at env level; inside a &lt;sequence&gt; they are simply misplaced.</summary>
@@ -326,16 +329,21 @@ public sealed class Validator
     /// otherwise be checked by nobody, and <c>oldst="30"</c> for <c>oldest</c> is the same silent
     /// failure <c>persent</c> used to be.
     /// </remarks>
-    private static readonly IReadOnlyDictionary<string, IReadOnlySet<string>> BuiltinTemplateParams =
-        new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal)
+    private static readonly IReadOnlyDictionary<string, string[]> BuiltinTemplateParams =
+        new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            ["person.b_day"] = Set("oldest", "youngest", "format", "precision"),
-            ["date.range"] = Set("range", "format", "precision"),
+            ["person.b_day"] = Of("oldest", "youngest", "format", "precision"),
+            ["date.range"] = Of("range", "format", "precision"),
         };
 
-    /// <summary>What any template takes regardless of which path it names.</summary>
-    private static readonly IReadOnlySet<string> TemplateCommonAttrs =
-        Set("type", "value", "name", "local", "count", "percent", "weight", "if");
+    /// <summary>
+    /// What any <c>&lt;gen&gt;</c> takes regardless of what it generates — the wrappers the
+    /// engine applies around the produced value.
+    /// </summary>
+    private static readonly string[] TemplateWrappers = Of(
+        "name", "type", "value", "if", "comment", "case", "mask", "repeat", "separator",
+        "accumulate", "distinct", "missing", "missing_as", "anomaly", "anomaly_factor",
+        "anomaly_flag", "flag", "local", "count");
 
     private static readonly IReadOnlyDictionary<string, string> PlacementHints =
         new Dictionary<string, string>(StringComparer.Ordinal)
@@ -452,6 +460,92 @@ public sealed class Validator
         Set("sequence", "mix", "switch");
 
     /// <summary>
+    /// A template address this locale cannot resolve: real elsewhere (TDC217), or unknown
+    /// (TDC071).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The path may be real and only missing DATA for this locale — some locale or country ships
+    /// it. Said as its own code because "unknown template path" reads as a typo and sends the
+    /// reader hunting for one that is not there. Judged as the reference judges it, over the
+    /// addresses the packs answer to: a locale variant inherits from its base language at render
+    /// time, so a path its base ships is no complaint.
+    /// </para>
+    /// <para>
+    /// An unknown path is offered its neighbours: across the whole pack list the nearest string
+    /// to <c>usa.geo.province</c> is <c>cuba.geo.province</c> — a real path, in the wrong
+    /// country, and worse than no suggestion at all — so the namespace is searched first.
+    /// </para>
+    /// </remarks>
+    private void UnresolvedTemplatePath(
+        TDCParser.SelfClosingElementContext gen, string value, string path, string locale)
+    {
+        (int line, int column) = At(gen, "value");
+        IReadOnlyCollection<string> addresses = _packs!.AddressList();
+        IReadOnlyList<string> havers = LocalesHaving(_packs, path);
+        bool known = KnownTemplatePaths.Contains(path) || addresses.Contains(path)
+            || havers.Count > 0;
+        if (known)
+        {
+            string? baseLocale = DataPacks.BaseLocale(locale);
+            if (addresses.Contains(path) || havers.Count == 0 || havers.Contains(locale)
+                || (baseLocale is not null && havers.Contains(baseLocale)))
+            {
+                return;
+            }
+
+            Error(
+                "TDC217",
+                $"template path \"{value}\" has no data for locale \"{locale}\"",
+                $"It exists in: {Candidates(havers, 6)}. "
+                + "Set local=\"…\" on this <gen> or on <env>, or choose a path "
+                + "your locale ships.", line, column);
+            return;
+        }
+
+        List<string> candidates = CandidateTemplatePaths(addresses);
+        int dot = path.LastIndexOf('.');
+        List<string> siblings = dot <= 0
+            ? new List<string>()
+            : candidates
+                .Where(c => c != path && c.StartsWith(path[..(dot + 1)], StringComparison.Ordinal))
+                .OrderBy(c => c, StringComparer.Ordinal)
+                .ToList();
+        ErrorNear(
+            "TDC071", $"unknown template path \"{value}\"",
+            siblings.Count > 0
+                ? $"Beside it: {Candidates(siblings, 6)}."
+                : $"Known paths: {Candidates(KnownTemplatePaths, 6)}.",
+            line, column,
+            Diagnostic.ClosestMatch(path, siblings.Count > 0 ? siblings : candidates));
+    }
+
+    /// <summary>
+    /// Every address a template may be written as: the canonical shapes, then each pack address
+    /// both hard (<c>en.person.lastName</c>) and soft (<c>person.lastName</c>).
+    /// </summary>
+    private static List<string> CandidateTemplatePaths(IEnumerable<string> addresses)
+    {
+        var seen = new HashSet<string>(KnownTemplatePaths, StringComparer.Ordinal);
+        var all = new List<string>(KnownTemplatePaths);
+        foreach (string address in addresses)
+        {
+            if (seen.Add(address))
+            {
+                all.Add(address);
+            }
+
+            int dot = address.IndexOf('.', StringComparison.Ordinal);
+            if (dot > 0 && seen.Add(address[(dot + 1)..]))
+            {
+                all.Add(address[(dot + 1)..]);
+            }
+        }
+
+        return all;
+    }
+
+    /// <summary>
     /// The locales that ship this path, sorted — what the refusal offers instead of guessing.
     /// "The `en` pack ships it" was true and narrow: a path may live in eighty-six locales, and
     /// naming one told a reader to write local="en" when the locale they wanted was there all along.
@@ -558,24 +652,27 @@ public sealed class Validator
     /// <c>&lt;switch&gt;</c>, <c>v</c> to <c>&lt;tdc&gt;</c>. This was one flat union of every
     /// attribute name in the language, so writing any of them on a <c>&lt;gen&gt;</c> passed in
     /// silence here while the reference refused it.
+    ///
+    /// In the reference's order, which is the order a near name is searched in: two candidates
+    /// can tie on edit distance, and the FIRST one wins.
     /// </summary>
-    private static readonly IReadOnlySet<string> GenAttrs = Set(
-        "type", "value", "name", "if", "comment", "case", "mask", "order", "cycle", "repeat",
-        "separator", "accumulate", "distinct", "of", "plus", "reset", "op", "missing",
-        "missing_as", "missing_when", "anomaly",
-        "anomaly_factor",
-        "anomaly_flag",
-        "local", "weight", "percent", "first_zero", "include", "exclude",
-        "length", "decimals", "distribution", "regex_max_length", "alphabet", "format", "from",
-        "to", "oldest", "youngest", "precision", "range", "step", "weekdays", "peak_at",
-        "src", "column",
-        "header",
-        "delimiter", "row", "base", "trend", "period", "amplitude", "noise", "noise_correlation", "points", "upper",
-        "lower", "y_range", "fit", "interp", "spread", "ink_threshold", "mode", "in", "on_error",
+    private static readonly string[] GenAttrOrder =
+    {
+        "name", "type", "value", "if", "comment", "case", "mask", "order", "cycle", "repeat",
+        "separator", "accumulate", "distinct", "of", "reset", "op", "plus", "missing",
+        "missing_as", "missing_when", "anomaly", "anomaly_factor", "anomaly_flag", "local",
+        "weight", "read", "sample", "expr", "lengths", "filter", "percent", "first_zero",
+        "include", "exclude", "length", "decimals", "distribution", "regex_max_length",
+        "alphabet", "format", "from", "to", "oldest", "youngest", "precision", "range", "step",
+        "weekdays", "src", "column", "header", "delimiter", "row", "base", "trend", "period",
+        "amplitude", "peak_at", "noise", "noise_correlation", "points", "upper", "lower",
+        "y_range", "fit", "interp", "spread", "ink_threshold", "mode", "in", "on_error",
         "timeout", "secret", "batch", "parallel", "mean", "sd", "meanlog", "sdlog", "rate",
-        "alpha", "xmin",
-        "shape", "scale",
-        "lambda", "n", "s", "beta", "min", "max", "filter", "read", "sample", "expr", "lengths");
+        "alpha", "xmin", "shape", "scale", "min", "max", "lambda", "beta", "s", "n",
+    };
+
+    /// <summary>The same names as a set, for asking whether one is among them.</summary>
+    private static readonly IReadOnlySet<string> GenAttrs = Set(GenAttrOrder);
 
     private static readonly IReadOnlySet<string> GenTypes = Set(
         "text", "file", "template", "number", "regex", "advanced_regex", "symbol", "date",
@@ -954,6 +1051,7 @@ public sealed class Validator
             _documentRegexMaxLength = RegexGen.DefaultMaxLength;
         }
 
+        CheckOneEnvOneBlock(tdc);
         TDCParser.OpenCloseElementContext? env = FindElement(tdc.content(), "env");
         TDCParser.OpenCloseElementContext? block = FindElement(tdc.content(), "block");
         if (block is null)
@@ -966,6 +1064,12 @@ public sealed class Validator
         }
 
         CheckTdcChildren(tdc);
+
+        // One pass over the whole document: an attribute the engine never reads is a silent
+        // no-op, and a near-miss spelling produces plausible, wrong data.
+        CheckAllUnknownAttrs(tdc.content().element(), insideCompute: false);
+        CheckClosedTagAttrs("tdc", tdc.attr(), Line(tdc), Column(tdc));
+
         // Printed anywhere in the output: a lookup table printed once in <before> is read too.
         _eachPools = JsonLists.EachPools(block);
         foreach (TDCParser.ElementContext child in env?.content()?.element() ?? Array.Empty<TDCParser.ElementContext>())
@@ -1181,7 +1285,7 @@ public sealed class Validator
     /// discarded: the run silently falls back to a default count on a random seed. Half-honouring it
     /// is worse than refusing it.
     /// </remarks>
-    private void CheckTdcChildren(TDCParser.OpenCloseElementContext tdc)
+    private void CheckOneEnvOneBlock(TDCParser.OpenCloseElementContext tdc)
     {
         // Both containers are read by taking the FIRST of their kind, so a second one is dropped
         // whole — every sequence it declares, every line it lays out — and the run finishes
@@ -1210,6 +1314,20 @@ public sealed class Validator
                               + "switch layouts per row.",
                         Line(here), Column(here));
                 }
+            }
+        }
+    }
+
+    /// <summary>What may stand directly inside <c>&lt;tdc&gt;</c>, checked child by child.</summary>
+    private void CheckTdcChildren(TDCParser.OpenCloseElementContext tdc)
+    {
+        foreach (TDCParser.ElementContext child in tdc.content().element())
+        {
+            if (child.mapElement() is { } map)
+            {
+                // A lookup table belongs to a <switch>; at the top it was passed over in silence.
+                MisplacedAtTdc("map", map.Start.Line, map.Start.Column);
+                continue;
             }
 
             TDCParser.SelfClosingElementContext self = child.selfClosingElement();
@@ -1256,7 +1374,6 @@ public sealed class Validator
 
     private void CheckVersion(TDCParser.OpenCloseElementContext tdc)
     {
-        CheckClosedTagAttrs("tdc", tdc.attr(), Line(tdc), Column(tdc));
         IReadOnlyDictionary<string, string> attrs = Attributes(tdc.attr());
         string? versionAttr = attrs.GetValueOrDefault("version");
         string? shortAttr = attrs.GetValueOrDefault("v");
@@ -1760,52 +1877,6 @@ public sealed class Validator
         this.CollectRowPools(env);
         this.CollectListColumns(env);
         _poolsRead.UnionWith(_eachPools);
-        CheckChildren(env.content(), "env", EnvChildren);
-        foreach (TDCParser.ElementContext child in env.content().element())
-        {
-            TDCParser.OpenCloseElementContext? group = child.openCloseElement();
-            if (group is not null && (group.name.Text == "uniq" || group.name.Text == "distinct"))
-            {
-                CheckChildren(
-                    group.content(), group.name.Text, EnvGroupChildren, "TDC010", EnvGroupChildren,
-                    placement: false);
-            }
-        }
-        this.CheckAsserts(env);
-        foreach (TDCParser.ElementContext c in env.content().element())
-        {
-            TDCParser.OpenCloseElementContext el = c.openCloseElement();
-            if (el is null)
-            {
-                continue;
-            }
-
-            string tag = el.name.Text;
-            if (FixtureTagNames.Contains(tag))
-            {
-                // A fixture holds text and <line>s; anything else was ignored in silence.
-                // A `<data>` written straight into a fixture is not an unknown child -- the tag is known and the placement is what is wrong. The renderer only ever walks <line> children, so the text was dropped without a word. Named rather than rendered: a bare <data> would have to invent whether it ends the line, and <line><data> already says.
-                CheckFixtureItems(el, tag);
-            }
-            else if (tag == "pool")
-            {
-                // Tags with a reason of their own keep TDC230, which says far more; they
-                // pass this check but are never offered as allowed.
-                var passes = new HashSet<string>(PoolChildren);
-                foreach (TDCParser.ElementContext inner in el.content().element())
-                {
-                    string? poolChildName = inner.openCloseElement()?.name.Text
-                        ?? inner.selfClosingElement()?.name.Text;
-                    if (poolChildName is not null && ForbiddenInPool(poolChildName) is not null)
-                    {
-                        passes.Add(poolChildName);
-                    }
-                }
-
-                CheckChildren(el.content(), "pool", passes, "TDC010", PoolChildren);
-            }
-        }
-        CheckClosedTagAttrs("env", env.attr(), Line(env), Column(env));
 
         var names = new HashSet<string>(StringComparer.Ordinal);
         var declared = new List<string>();
@@ -1820,6 +1891,9 @@ public sealed class Validator
         int listedFrom = 0;
         int fieldsFrom = 0;
         HashSet<string>? namesBefore = null;
+
+        // A pool's member names are unique within the pool, as the run's are within the run.
+        HashSet<string>? poolNames = null;
         void LeavePool()
         {
             declared.RemoveRange(declaredFrom, declared.Count - declaredFrom);
@@ -1828,6 +1902,22 @@ public sealed class Validator
             _declaredNames.Clear();
             _declaredNames.UnionWith(namesBefore!);
             walkedPool = null;
+        }
+
+        // The children of <env> that declare nothing are judged as the walk passes them, so the
+        // report reads in the order the file does.
+        TDCParser.ElementContext[] envChildren = env.content().element();
+        int reached = 0;
+        void Reach(int upTo)
+        {
+            HashSet<string>? scope = _exprScope;
+            _exprScope = null;
+            for (; reached <= upTo && reached < envChildren.Length; reached++)
+            {
+                this.CheckEnvChild(envChildren[reached]);
+            }
+
+            _exprScope = scope;
         }
 
         foreach (TDCParser.OpenCloseElementContext open in Declarations(env))
@@ -1839,8 +1929,21 @@ public sealed class Validator
                 LeavePool();
             }
 
+            Reach(_envChildOf[open]);
+            if (tag is "uniq" or "distinct")
+            {
+                _diagnostics.AddRange(_groupHead[open]);
+                continue;
+            }
+
+            if (_memberHead.TryGetValue(open, out List<Diagnostic>? memberHead))
+            {
+                _diagnostics.AddRange(memberHead);
+            }
+
             if (memberOf is not null && walkedPool is null)
             {
+                poolNames = new HashSet<string>(StringComparer.Ordinal);
                 walkedPool = memberOf;
                 declaredFrom = declared.Count;
                 listedFrom = _declaredAboveOrder.Count;
@@ -1848,11 +1951,17 @@ public sealed class Validator
                 namesBefore = new HashSet<string>(_declaredNames, StringComparer.Ordinal);
             }
 
-            // A per-row pool stands in the list twice, before its members and after them: it is
+            // A pool stands in the list twice, before its members and after them. A per-row one is
             // built inside the row, so what is declared above it is known only here.
             if (tag == "pool")
             {
-                this.RowPoolBoundary(open, declared);
+                if (Model.RowPoolCount.DeclaresLifetime(Attributes(open.attr())))
+                {
+                    this.RowPoolBoundary(open, declared);
+                }
+
+                _diagnostics.AddRange(
+                    _poolsEntered.Add(open) ? _poolHead[open] : _poolTail[open]);
                 continue;
             }
 
@@ -1862,7 +1971,6 @@ public sealed class Validator
             // Every expression deferred while this declaration is walked is a pool member's or the
             // run's, and the two see different names.
             _exprScope = this._poolMemberScope.GetValueOrDefault(open);
-            CheckClosedTagAttrs(tag, open.attr(), Line(open), Column(open));
             IReadOnlyDictionary<string, string> attrs = Attributes(open.attr());
             string? name = attrs.GetValueOrDefault("name");
             if (string.IsNullOrWhiteSpace(name))
@@ -1889,7 +1997,9 @@ public sealed class Validator
                     "TDC031", $"sequence name \"{name}\" starts with \"_\" — reserved for builtins",
                     "Builtin names: _count, _first, _item, _item_id, _last, _total. User sequences should avoid the leading underscore.", line, column);
             }
-            else if (!this.poolMemberNodes.Contains(open) && !names.Add(name))
+            else if (this.poolMemberNodes.Contains(open)
+                ? poolNames is not null && !poolNames.Add(name)
+                : !names.Add(name))
             {
                 (int line, int column) = At(open, "name");
                 Error(
@@ -1982,14 +2092,27 @@ public sealed class Validator
                     break;
             }
 
-            _currentSequence = name;
+            // A sequence's gens. A <mix> or <switch> judges its own as its branches are walked
+            // (CheckCaseBody), in the order the reference reports them.
             string? shape = tag == "sequence" ? SequenceShape(open) : null;
-            foreach (TDCParser.ElementContext inner in open.content().element())
+            if (shape is not null)
             {
-                CheckGensIn(inner, shape);
-            }
+                _currentSequence = name;
 
-            _currentSequence = null;
+                // The field names seen so far, for a body whose named gens are fields: a duplicate
+                // is reported where it stands, after the errors of the fields before it.
+                _fieldsSeen = shape != "conditional"
+                    ? new HashSet<string>(StringComparer.Ordinal)
+                    : null;
+                _fieldsOf = name;
+                foreach (TDCParser.ElementContext inner in open.content().element())
+                {
+                    CheckGensIn(inner, shape);
+                }
+
+                _fieldsSeen = null;
+                _currentSequence = null;
+            }
 
             // A conditional sequence's uniq= refusal follows its branches' own checks, as the
             // reference reports them: what is wrong with a branch first, then the promise the
@@ -2073,6 +2196,8 @@ public sealed class Validator
         {
             LeavePool();
         }
+
+        Reach(int.MaxValue - 1);
 
         // Once, at the end: a row= link is free to span sequences, so its members are only all in
         // view now.
@@ -3087,13 +3212,14 @@ public sealed class Validator
 
             if (!_poolFields.TryGetValue(poolName, out List<string>? fields))
             {
-                Error(
+                // Listed in declaration order, the order a reader wrote them in.
+                ErrorNear(
                     "TDC224",
                     $"<gen type=\"pool\"> draws from \"{poolName}\", which is not a declared pool",
                     _poolFields.Count == 0
                         ? "Declare it first: <pool name=\"…\" count=\"…\"> inside the same <env>."
-                        : "Declared pools: " + string.Join(", ", _poolFields.Keys.OrderBy(k => k, StringComparer.Ordinal)) + ".",
-                    line, column);
+                        : "Declared pools: " + string.Join(", ", _poolFields.Keys) + ".",
+                    line, column, Diagnostic.ClosestMatch(poolName, _poolFields.Keys));
                 continue;
             }
 
@@ -3305,6 +3431,65 @@ public sealed class Validator
         }
     }
 
+    /// <summary>What a pool says about itself before its members are walked.</summary>
+    private readonly Dictionary<TDCParser.OpenCloseElementContext, List<Diagnostic>> _poolHead = new();
+
+    /// <summary>What a pool says about itself after its members are walked.</summary>
+    private readonly Dictionary<TDCParser.OpenCloseElementContext, List<Diagnostic>> _poolTail = new();
+
+    /// <summary>The pools the walk has entered, so the second time one is met it is left.</summary>
+    private readonly HashSet<TDCParser.OpenCloseElementContext> _poolsEntered = new();
+
+    /// <summary>Remove and return every diagnostic reported since <paramref name="from"/>.</summary>
+    private List<Diagnostic> TakeFrom(int from)
+    {
+        List<Diagnostic> taken = _diagnostics.GetRange(from, _diagnostics.Count - from);
+        _diagnostics.RemoveRange(from, _diagnostics.Count - from);
+        return taken;
+    }
+
+    /// <summary>One child of a <c>&lt;pool&gt;</c>, as the reference judges it.</summary>
+    /// <remarks>
+    /// A pool holds members, so anything that is not one is an unknown child of it (TDC010) — a
+    /// <c>&lt;gen&gt;</c> included, which belongs one level in. A <c>&lt;data&gt;</c> is the
+    /// exception: it is a known tag that joins nothing here (TDC013). <c>&lt;block&gt;</c> has a
+    /// reason of its own (TDC230), which says far more. A self-closing
+    /// <c>&lt;sequence/&gt;</c> is a member with nothing to draw (TDC036).
+    /// </remarks>
+    private void CheckPoolChild(TDCParser.ElementContext child)
+    {
+        string listed = Candidates(PoolChildren);
+        if (child.dataElement() is { } data)
+        {
+            Error(
+                "TDC013", "<data> is not allowed directly inside <pool>",
+                $"{PlacementHints["data"]} Allowed inside <pool>: {listed}.",
+                data.Start.Line, data.Start.Column);
+            return;
+        }
+
+        TDCParser.OpenCloseElementContext open = child.openCloseElement();
+        TDCParser.SelfClosingElementContext self = child.selfClosingElement();
+        ParserRuleContext? node = (ParserRuleContext?)open ?? self;
+        string? name = open?.name.Text ?? self?.name.Text;
+        if (node is null || name is null)
+        {
+            return;
+        }
+
+        if (name != "block" && !PoolChildren.Contains(name))
+        {
+            ErrorNear(
+                "TDC010", $"unknown child of <pool>: \"<{name}>\"",
+                $"Allowed inside <pool>: {listed}.", node.Start.Line, node.Start.Column,
+                NearTag(name, PoolChildren.OrderBy(a => a, StringComparer.Ordinal)));
+        }
+        else if (self is not null)
+        {
+            this.SelfClosingSequence(self);
+        }
+    }
+
     /// <summary>
     /// Every sequence-like declaration in <c>&lt;env&gt;</c>, in the order they appear.
     /// </summary>
@@ -3320,177 +3505,299 @@ public sealed class Validator
     {
         var result = new List<TDCParser.OpenCloseElementContext>();
         var poolsAbove = new List<string>();
-        foreach (TDCParser.ElementContext child in env.content().element())
+        TDCParser.ElementContext[] envChildren = env.content().element();
+        for (int index = 0; index < envChildren.Length; index++)
         {
-            TDCParser.OpenCloseElementContext open = child.openCloseElement();
-            if (open is null)
+            // Every declaration remembers which child of <env> it came from, so the walk can say
+            // what is wrong with the children that declare nothing at their own place.
+            int listedBefore = result.Count;
+            this.DeclarationsOf(envChildren[index], env, result, poolsAbove);
+            for (int i = listedBefore; i < result.Count; i++)
             {
-                continue;
-            }
-
-            string tag = open.name.Text;
-            if (tag is "sequence" or "mix" or "switch")
-            {
-                result.Add(open);
-            }
-            else if (tag == "pool")
-            {
-                // A per-row pool is entered and left in the walk itself — see RowPoolBoundary.
-                bool perRow = Model.RowPoolCount.DeclaresLifetime(Attributes(open.attr()));
-                if (perRow)
-                {
-                    result.Add(open);
-                }
-
-                // A pool node is not a declaration, so the env walk never reached its own
-                // attributes — every one of them, including a typo, used to pass in silence.
-                CheckClosedTagAttrs("pool", open.attr(), Line(open), Column(open));
-                // A pool's members are declarations too — checked exactly as at the top level —
-                // but its names are ITS columns, not the run's, so they are recorded separately
-                // and kept out of the shared namespace.
-                this.CheckPool(open);
-                // Only the pools ALREADY seen: a member may draw from one of those and from
-                // nothing else, which is what makes a cycle unwritable.
-                this.CheckPoolMemberRefs(open, poolsAbove);
-                this.CheckGroupPoolDraws(open);
-                string? declaredPool = Attributes(open.attr()).GetValueOrDefault("name");
-                if (!string.IsNullOrWhiteSpace(declaredPool) && poolsAbove.Contains(declaredPool))
-                {
-                    // The second pool quietly replaced the first, and the only sign was a
-                    // TDC193 in the block about a field that "does not exist".
-                    Error(
-                        "TDC241",
-                        $"duplicate pool name \"{declaredPool}\"",
-                        "A pool is reached by name, so two of them cannot share one. Rename or remove the second.",
-                        Line(open),
-                        Column(open));
-                }
-                else if (!string.IsNullOrWhiteSpace(declaredPool))
-                {
-                    poolsAbove.Add(declaredPool);
-                }
-
-                // A per-row pool is read whole by its row, never drawn from, so "never drawn
-                // from" says nothing about it.
-                if (!perRow)
-                {
-                    this.CheckPoolIsRead(open);
-                }
-
-                // What a member of THIS pool may name in an `if=`: the pool's own fields, gathered
-                // by the pre-pass. A condition naming an env column is not merely out of scope —
-                // the pool is built before any row exists, so it is constant-false on every member,
-                // and the column it guards came out empty on every row. A per-row pool is built
-                // inside a row, so the row's columns above it join these when the walk gets there.
-                var scope = new HashSet<string>(
-                    declaredPool is not null && _poolFields.TryGetValue(declaredPool, out List<string>? poolOwn)
-                        ? poolOwn
-                        : Array.Empty<string>(),
-                    StringComparer.Ordinal);
-                if (perRow)
-                {
-                    _rowPoolScopes[open] = scope;
-                }
-                // A malformed count is TDC223's business; here it only means nothing to size.
-                long? poolSize = long.TryParse(
-                    Attributes(open.attr()).GetValueOrDefault("count", "").Trim(),
-                    NumberStyles.None,
-                    CultureInfo.InvariantCulture,
-                    out long parsedSize) && parsedSize > 0
-                    ? parsedSize
-                    : null;
-                foreach (TDCParser.ElementContext member in open.content().element())
-                {
-                    TDCParser.OpenCloseElementContext inner = member.openCloseElement();
-                    if (inner is null)
-                    {
-                        continue;
-                    }
-
-                    if (inner.name.Text is "sequence" or "mix" or "switch")
-                    {
-                        if (poolSize is long innerSize)
-                        {
-                            this._poolMemberSize[inner] = innerSize;
-                        }
-
-                        this.poolMemberNodes.Add(inner);
-                        this._poolOfMember[inner] = open;
-                        this._poolMemberScope[inner] = scope;
-                        this._poolMemberPool[inner] = declaredPool?.Trim() ?? "";
-                        result.Add(inner);
-                    }
-                    else if (inner.name.Text is "uniq" or "distinct")
-                    {
-                        int wrappedCount = 0;
-                        foreach (TDCParser.ElementContext w in inner.content().element())
-                        {
-                            TDCParser.OpenCloseElementContext wrapped = w.openCloseElement();
-                            if (wrapped is not null
-                                && wrapped.name.Text is "sequence" or "mix" or "switch")
-                            {
-                                wrappedCount++;
-                                this.poolMemberNodes.Add(wrapped);
-                                this._poolOfMember[wrapped] = open;
-                                this._poolMemberScope[wrapped] = scope;
-                                this._poolMemberPool[wrapped] = declaredPool?.Trim() ?? "";
-                                if (poolSize is long wrappedSize)
-                                {
-                                    this._poolMemberSize[wrapped] = wrappedSize;
-                                }
-
-                                result.Add(wrapped);
-                            }
-                        }
-
-                        this.CheckGroupSize(inner, inner.name.Text, wrappedCount);
-                    }
-                }
-
-                if (perRow)
-                {
-                    result.Add(open);
-                }
-            }
-            else if (tag is "uniq" or "distinct")
-            {
-                // A group wrapper is not a declaration either — same gap, same fix.
-                CheckClosedTagAttrs(tag, open.attr(), Line(open), Column(open));
-                int members = 0;
-                foreach (TDCParser.ElementContext inner in open.content().element())
-                {
-                    TDCParser.OpenCloseElementContext wrapped = inner.openCloseElement();
-                    if (wrapped is null)
-                    {
-                        continue;
-                    }
-
-                    // A <mix> or <switch> inside the group is a member and a declaration both
-                    // — without this the name never exists and every reference reads as
-                    // undeclared.
-                    if (wrapped.name.Text == "mix" || wrapped.name.Text == "switch")
-                    {
-                        members++;
-                        CheckGroupHttpMember(wrapped, tag);
-                        result.Add(wrapped);
-                    }
-                    else if (wrapped.name.Text == "sequence")
-                    {
-                        members++;
-                        CheckEnvGroupMember(wrapped, tag);
-                        CheckGroupDerivedMember(wrapped, tag);
-                        CheckGroupHttpMember(wrapped, tag);
-                        result.Add(wrapped);
-                    }
-                }
-
-                CheckGroupSize(open, tag, members);
-                CheckGroupMembersOnGroupPools(open, tag);
-                CheckGroupPoolMembers(open, tag, env);
+                _envChildOf[result[i]] = index;
             }
         }
 
         return result;
+    }
+
+    /// <summary>Which child of <c>&lt;env&gt;</c> each declaration came from, by position.</summary>
+    private readonly Dictionary<TDCParser.OpenCloseElementContext, int> _envChildOf = new();
+
+    /// <summary>What an env-level group says about itself, before its members are walked.</summary>
+    private readonly Dictionary<TDCParser.OpenCloseElementContext, List<Diagnostic>> _groupHead = new();
+
+    /// <summary>What is said about one group member just before it is walked (TDC129).</summary>
+    private readonly Dictionary<TDCParser.OpenCloseElementContext, List<Diagnostic>> _memberHead = new();
+
+    /// <summary>The declarations one child of <c>&lt;env&gt;</c> contributes, in walk order.</summary>
+    private void DeclarationsOf(
+        TDCParser.ElementContext child,
+        TDCParser.OpenCloseElementContext env,
+        List<TDCParser.OpenCloseElementContext> result,
+        List<string> poolsAbove)
+    {
+        TDCParser.OpenCloseElementContext open = child.openCloseElement();
+        if (open is null)
+        {
+            return;
+        }
+
+        string tag = open.name.Text;
+        if (tag is "sequence" or "mix" or "switch")
+        {
+            result.Add(open);
+        }
+        else if (tag == "pool")
+        {
+            // A pool stands in the list twice, before its members and after them: the walk
+            // enters and leaves it there, and says what is wrong with the pool itself at the
+            // two points the reference does — its shape before its members, whether it is
+            // unique and read after them. A per-row pool is also built there — see
+            // RowPoolBoundary.
+            bool perRow = Model.RowPoolCount.DeclaresLifetime(Attributes(open.attr()));
+            result.Add(open);
+
+            // A pool's members are declarations too — checked exactly as at the top level —
+            // but its names are ITS columns, not the run's, so they are recorded separately
+            // and kept out of the shared namespace.
+            int headFrom = _diagnostics.Count;
+            this.CheckPool(open);
+            // Only the pools ALREADY seen: a member may draw from one of those and from
+            // nothing else, which is what makes a cycle unwritable.
+            this.CheckPoolMemberRefs(open, poolsAbove);
+            this.CheckGroupPoolDraws(open);
+            _poolHead[open] = TakeFrom(headFrom);
+            int tailFrom = _diagnostics.Count;
+            string? declaredPool = Attributes(open.attr()).GetValueOrDefault("name");
+            if (!string.IsNullOrWhiteSpace(declaredPool) && poolsAbove.Contains(declaredPool))
+            {
+                // The second pool quietly replaced the first, and the only sign was a
+                // TDC193 in the block about a field that "does not exist".
+                Error(
+                    "TDC241",
+                    $"duplicate pool name \"{declaredPool}\"",
+                    "A pool is reached by name, so two of them cannot share one. Rename or remove the second.",
+                    Line(open),
+                    Column(open));
+            }
+            else if (!string.IsNullOrWhiteSpace(declaredPool))
+            {
+                poolsAbove.Add(declaredPool);
+            }
+
+            // A per-row pool is read whole by its row, never drawn from, so "never drawn
+            // from" says nothing about it.
+            if (!perRow)
+            {
+                this.CheckPoolIsRead(open);
+            }
+
+            _poolTail[open] = TakeFrom(tailFrom);
+
+            // What a member of THIS pool may name in an `if=`: the pool's own fields, gathered
+            // by the pre-pass. A condition naming an env column is not merely out of scope —
+            // the pool is built before any row exists, so it is constant-false on every member,
+            // and the column it guards came out empty on every row. A per-row pool is built
+            // inside a row, so the row's columns above it join these when the walk gets there.
+            var scope = new HashSet<string>(
+                declaredPool is not null && _poolFields.TryGetValue(declaredPool, out List<string>? poolOwn)
+                    ? poolOwn
+                    : Array.Empty<string>(),
+                StringComparer.Ordinal);
+            if (perRow)
+            {
+                _rowPoolScopes[open] = scope;
+            }
+            // A malformed count is TDC223's business; here it only means nothing to size.
+            long? poolSize = long.TryParse(
+                Attributes(open.attr()).GetValueOrDefault("count", "").Trim(),
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out long parsedSize) && parsedSize > 0
+                ? parsedSize
+                : null;
+            // The pool's children in order, as the reference walks them: what is wrong with a
+            // child that is not a member is said just before the next member is walked —
+            // or, after the last one, before what is wrong with the pool as a whole.
+            var pending = new List<Diagnostic>();
+            void Member(TDCParser.OpenCloseElementContext node)
+            {
+                if (poolSize is long size)
+                {
+                    this._poolMemberSize[node] = size;
+                }
+
+                this.poolMemberNodes.Add(node);
+                this._poolOfMember[node] = open;
+                this._poolMemberScope[node] = scope;
+                this._poolMemberPool[node] = declaredPool?.Trim() ?? "";
+                _memberHead[node] = new List<Diagnostic>(pending);
+                pending.Clear();
+                result.Add(node);
+            }
+
+            foreach (TDCParser.ElementContext member in open.content().element())
+            {
+                int noteFrom = _diagnostics.Count;
+                this.CheckPoolChild(member);
+                pending.AddRange(TakeFrom(noteFrom));
+                TDCParser.OpenCloseElementContext inner = member.openCloseElement();
+                if (inner is null)
+                {
+                    continue;
+                }
+
+                if (inner.name.Text is "sequence" or "mix" or "switch")
+                {
+                    Member(inner);
+                }
+                else if (inner.name.Text is "uniq" or "distinct")
+                {
+                    noteFrom = _diagnostics.Count;
+                    this.CheckGroupSize(inner, inner.name.Text, CountGroupMembers(inner));
+                    pending.AddRange(TakeFrom(noteFrom));
+                    foreach (TDCParser.ElementContext w in inner.content().element())
+                    {
+                        noteFrom = _diagnostics.Count;
+                        if (w.selfClosingElement() is { } stray)
+                        {
+                            this.SelfClosingSequence(stray);
+                        }
+
+                        TDCParser.OpenCloseElementContext wrapped = w.openCloseElement();
+                        if (wrapped is not null && wrapped.name.Text == "sequence")
+                        {
+                            this.CheckEnvGroupMember(wrapped, inner.name.Text);
+                        }
+
+                        pending.AddRange(TakeFrom(noteFrom));
+                        if (wrapped is not null
+                            && wrapped.name.Text is "sequence" or "mix" or "switch")
+                        {
+                            Member(wrapped);
+                        }
+                    }
+                }
+            }
+
+            _poolTail[open].InsertRange(0, pending);
+            result.Add(open);
+        }
+        else if (tag is "uniq" or "distinct")
+        {
+            // The group stands in the list before its members, and the walk says what is
+            // wrong with it there, as the reference does: its body, its size, what its
+            // members may not be — then each member, the one-value rule (TDC129) first.
+            result.Add(open);
+            int headFrom = _diagnostics.Count;
+            CheckChildren(
+                open.content(), tag, EnvGroupChildren, "TDC010", EnvGroupChildren,
+                placement: false);
+            CheckGroupSize(open, tag, CountGroupMembers(open));
+            var members = new List<TDCParser.OpenCloseElementContext>();
+            foreach (TDCParser.ElementContext inner in open.content().element())
+            {
+                if (inner.openCloseElement() is { } wrapped
+                    && wrapped.name.Text is "sequence" or "mix" or "switch")
+                {
+                    members.Add(wrapped);
+                }
+            }
+
+            foreach (TDCParser.OpenCloseElementContext member in members)
+            {
+                if (member.name.Text == "sequence")
+                {
+                    CheckGroupDerivedMember(member, tag);
+                }
+            }
+
+            foreach (TDCParser.OpenCloseElementContext member in members)
+            {
+                CheckGroupHttpMember(member, tag);
+            }
+
+            CheckGroupMembersOnGroupPools(open, tag);
+            CheckGroupPoolMembers(open, tag, env);
+            foreach (TDCParser.ElementContext inner in open.content().element())
+            {
+                if (inner.selfClosingElement() is { } stray)
+                {
+                    this.SelfClosingSequence(stray);
+                }
+            }
+
+            _groupHead[open] = TakeFrom(headFrom);
+
+            // A <mix> or <switch> inside the group is a member and a declaration both —
+            // without this the name never exists and every reference reads as undeclared.
+            foreach (TDCParser.OpenCloseElementContext member in members)
+            {
+                if (member.name.Text == "sequence")
+                {
+                    int memberFrom = _diagnostics.Count;
+                    CheckEnvGroupMember(member, tag);
+                    _memberHead[member] = TakeFrom(memberFrom);
+                }
+
+                result.Add(member);
+            }
+        }
+    }
+
+    /// <summary>How many members a group wraps: every sequence, mix and switch, in either punctuation.</summary>
+    private static int CountGroupMembers(TDCParser.OpenCloseElementContext wrapper) =>
+        wrapper.content().element().Count(e =>
+            (e.openCloseElement()?.name.Text ?? e.selfClosingElement()?.name.Text)
+                is "sequence" or "mix" or "switch");
+
+    /// <summary>TDC036 for <c>&lt;sequence name="…"/&gt;</c>: a sequence with nothing to draw.</summary>
+    /// <remarks>
+    /// The self-closing spelling parses, and then has no <c>&lt;gen&gt;</c> to say how its values
+    /// are made — the same complaint as the paired tag with an empty body, which it is.
+    /// </remarks>
+    private void SelfClosingSequence(TDCParser.SelfClosingElementContext node)
+    {
+        if (node.name.Text != "sequence")
+        {
+            return;
+        }
+
+        string name = Attributes(node.attr()).GetValueOrDefault("name") ?? "?";
+        Error(
+            "TDC036", $"<sequence name=\"{name}\"> has no <gen> child",
+            "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>.",
+            Line(node), Column(node));
+    }
+
+    /// <summary>
+    /// What is wrong with one child of <c>&lt;env&gt;</c> that the declaration walk does not
+    /// cover, said at its place in the walk: a tag that does not belong, a self-closing sequence,
+    /// an assertion, a fixture.
+    /// </summary>
+    private void CheckEnvChild(TDCParser.ElementContext child)
+    {
+        CheckChild(child, "env", EnvChildren, "TDC010", EnvChildren);
+        if (child.selfClosingElement() is { } self)
+        {
+            if (self.name.Text == "sequence")
+            {
+                this.SelfClosingSequence(self);
+            }
+            else if (self.name.Text == "assert")
+            {
+                this.CheckAssert(self);
+            }
+        }
+        else if (child.openCloseElement() is { } fixture
+            && FixtureTagNames.Contains(fixture.name.Text))
+        {
+            // A fixture holds text and <line>s; anything else was ignored in silence. A <data>
+            // written straight into one is not an unknown child — the tag is known and the
+            // placement is what is wrong; the renderer only ever walks <line> children.
+            CheckFixtureItems(fixture, fixture.name.Text);
+        }
     }
 
     /// <summary>A group whose members draw from a <c>&lt;pool&gt;</c>.</summary>
@@ -4226,16 +4533,11 @@ public sealed class Validator
                     listed.Add(name + "." + field);
                 }
 
-                try
+                // A repeat= written is a list, as in the reference — a malformed count is
+                // TDC195's business, and an each= over the column is not also told it has none.
+                if (!string.IsNullOrWhiteSpace(genAttrs.GetValueOrDefault("repeat")))
                 {
-                    if (Checks.HasRepeat(genAttrs))
-                    {
-                        _repeatingNames.Add(name);
-                    }
-                }
-                catch (ArgumentException)
-                {
-                    // A malformed repeat is reported by CheckRepeat; not this pass's business.
+                    _repeatingNames.Add(name);
                 }
 
                 continue;
@@ -4312,27 +4614,6 @@ public sealed class Validator
     /// <summary>A sequence must actually produce something, and a compound must name its fields.</summary>
     private void CheckSequenceBody(TDCParser.OpenCloseElementContext open, string? name)
     {
-        // An invented tag here used to pass in SILENCE: the config validated, exit 0, and
-        // the run went ahead as if the tag had done something.
-        // MisplacedInSequence is handled by the dedicated loop below, which also counts
-        // them so TDC036 stays quiet. Reporting them here as well printed the same TDC013
-        // twice — invisible in the full report, obvious once the brief output put the two
-        // lines together.
-        var seqPasses = new HashSet<string>(SequenceChildren);
-        seqPasses.UnionWith(MisplacedInSequence);
-        CheckChildren(open.content(), "sequence", seqPasses, "TDC010", SequenceChildren);
-        foreach (TDCParser.ElementContext c in open.content().element())
-        {
-            TDCParser.OpenCloseElementContext w = c.openCloseElement();
-            if (w is not null && (w.name.Text == "distinct" || w.name.Text == "uniq"))
-            {
-                // The wrapper is allowed here, but its own body was never looked at.
-                CheckChildren(
-                    w.content(), w.name.Text, DistinctChildren, "TDC010", DistinctChildren,
-                    placement: false);
-            }
-        }
-
         var gens = new List<IReadOnlyDictionary<string, string>>();
         // Attributes and a position, rather than the typed node: a <gen> reaches here in
         // either punctuation, and pointing at it is all this list is ever used for.
@@ -4385,10 +4666,69 @@ public sealed class Validator
             }
         }
 
+        if (hasCompute && gens.Count > 0)
+        {
+            // One <sequence>, two producers. The engine cannot honour both, and the five
+            // implementations did not even agree on which one to drop — same config,
+            // different data. Refuse instead.
+            Error(
+                "TDC219",
+                $"<compute> cannot sit beside a <gen> in <sequence name=\"{name ?? "?"}\"> \u2014 "
+                    + "one of the two would be dropped",
+                "A sequence either DERIVES its value with <compute> or DRAWS it with <gen>. "
+                    + "Move the <compute> into its own <sequence> and read the drawn one from "
+                    + "it with <field name=\"\u2026\"/>.",
+                Line(computeEl!), Column(computeEl!));
+        }
+
+        // The <compute> tree is judged only where it is the producer: beside a <gen> the TDC219
+        // above is the one refusal. Its own errors come before the uniq= one, as the reference
+        // reports them.
+        if (hasCompute && gens.Count == 0)
+        {
+            CheckComputeBody(open);
+            UniqUnsupported(open, name, "<compute> processes the values it reads rather than drawing any of its own, so it cannot promise uniqueness");
+
+            // A <compute> sequence is judged by its compute tree, and nothing else in it is
+            // reported — the reference stops here.
+            return;
+        }
+
+        // An invented tag here used to pass in SILENCE: the config validated, exit 0, and
+        // the run went ahead as if the tag had done something.
+        // MisplacedInSequence is handled by the dedicated loop below, which also counts
+        // them so TDC036 stays quiet. Reporting them here as well printed the same TDC013
+        // twice — invisible in the full report, obvious once the brief output put the two
+        // lines together.
+        var seqPasses = new HashSet<string>(SequenceChildren);
+        seqPasses.UnionWith(MisplacedInSequence);
+
+        // A <uniq> wrapper here is let through as the reference lets it through: its body is
+        // checked below, and with no <gen> beside it the sequence is TDC036 — never offered as
+        // allowed, since uniq="true" on the <sequence> is the spelling that works.
+        seqPasses.Add("uniq");
+        int unknownFrom = _diagnostics.Count;
+        CheckChildren(open.content(), "sequence", seqPasses, "TDC010", SequenceChildren);
+
+        // An unknown child already says what is wrong with this body, so "has no <gen>" on top
+        // of it would name a symptom of the same mistake — as for a misplaced one below.
+        int unknown = _diagnostics.Count - unknownFrom;
+        foreach (TDCParser.ElementContext c in open.content().element())
+        {
+            TDCParser.OpenCloseElementContext w = c.openCloseElement();
+            if (w is not null && (w.name.Text == "distinct" || w.name.Text == "uniq"))
+            {
+                // The wrapper is allowed here, but its own body was never looked at.
+                CheckChildren(
+                    w.content(), w.name.Text, DistinctChildren, "TDC010", DistinctChildren,
+                    placement: false);
+            }
+        }
+
         // A <sequence> holds only <gen> (optionally wrapped in <distinct>). A construct that belongs
         // at env level is a placement mistake — saying so beats letting it fall through to a
         // confusing "no <gen>", which names a symptom rather than the cause.
-        int misplaced = 0;
+        int misplaced = unknown;
         foreach (TDCParser.ElementContext child in open.content().element())
         {
             string? tag = null;
@@ -4418,30 +4758,6 @@ public sealed class Validator
                     node!.Start.Line, node.Start.Column);
                 misplaced++;
             }
-        }
-
-        if (hasCompute && gens.Count > 0)
-        {
-            // One <sequence>, two producers. The engine cannot honour both, and the five
-            // implementations did not even agree on which one to drop — same config,
-            // different data. Refuse instead.
-            Error(
-                "TDC219",
-                $"<compute> cannot sit beside a <gen> in <sequence name=\"{name ?? "?"}\"> \u2014 "
-                    + "one of the two would be dropped",
-                "A sequence either DERIVES its value with <compute> or DRAWS it with <gen>. "
-                    + "Move the <compute> into its own <sequence> and read the drawn one from "
-                    + "it with <field name=\"\u2026\"/>.",
-                Line(computeEl!), Column(computeEl!));
-        }
-
-        // The <compute> tree is judged only where it is the producer: beside a <gen> the TDC219
-        // above is the one refusal. Its own errors come before the uniq= one, as the reference
-        // reports them.
-        if (hasCompute && gens.Count == 0)
-        {
-            CheckComputeBody(open);
-            UniqUnsupported(open, name, "<compute> processes the values it reads rather than drawing any of its own, so it cannot promise uniqueness");
         }
 
         if (gens.Count == 0 && !hasCompute && misplaced == 0)
@@ -4483,27 +4799,16 @@ public sealed class Validator
         // Three readings, and the body says which: every gen named is a compound (several columns,
         // no value of its own), one unnamed gen alone is a simple sequence, and anything else
         // COMPOSES — the unnamed gens and the literals concatenate into the sequence's own value
-        // while the named ones stay fields beside it. None of the three is an error, so the only
-        // thing left to check is that two fields do not share a name.
+        // while the named ones stay fields beside it. None of the three is an error; two fields
+        // sharing a name is, and is reported where the second one stands, as the gens are walked
+        // (TDC111, in CheckGensIn).
         var fieldNames = new HashSet<string>(StringComparer.Ordinal);
         for (int g = 0; g < gens.Count; g++)
         {
             string? fieldName = gens[g].GetValueOrDefault("name");
-            if (string.IsNullOrWhiteSpace(fieldName))
+            if (!string.IsNullOrWhiteSpace(fieldName))
             {
-                continue;
-            }
-
-            if (!fieldNames.Add(fieldName))
-            {
-                (int line, int column) =
-                    At(genNodes[g].Attrs, "name", genNodes[g].Line, genNodes[g].Column);
-                Error(
-                    "TDC111",
-                    $"duplicate field name \"{fieldName}\" inside compound <sequence "
-                    + $"name=\"{name ?? "?"}\">",
-                    "Each <gen name=\"…\"> within a compound sequence must have a unique name.",
-                    line, column);
+                fieldNames.Add(fieldName);
             }
         }
 
@@ -4824,87 +5129,59 @@ public sealed class Validator
     /// </param>
     private void CheckMix(TDCParser.OpenCloseElementContext open, bool named)
     {
-        int cases = 0;
-        bool anomalous = false;
-        TDCParser.OpenCloseElementContext? firstAnomalous = null;
+        // The reference's order: what the mix holds, then its own attributes, then each branch.
+        var cases = new List<TDCParser.OpenCloseElementContext>();
         foreach (TDCParser.ElementContext child in open.content().element())
         {
+            if (child.mapElement() is { } map)
+            {
+                Error(
+                    "TDC013", "<map> is not allowed directly inside <mix>",
+                    $"{PlacementHints["map"]} Allowed inside <mix>: case.",
+                    map.Start.Line, map.Start.Column);
+                continue;
+            }
+
             TDCParser.OpenCloseElementContext inner = child.openCloseElement();
-            TDCParser.SelfClosingElementContext self = child.selfClosingElement();
-            string? tag = inner?.name.Text ?? self?.name.Text;
-            if (tag is null)
+            ParserRuleContext? node = (ParserRuleContext?)child.dataElement()
+                ?? (ParserRuleContext?)inner ?? child.selfClosingElement();
+            string? tag = child.dataElement() is not null
+                ? "data"
+                : inner?.name.Text ?? child.selfClosingElement()?.name.Text;
+            if (node is null || tag is null)
             {
                 continue;
             }
 
-            if (tag == "case")
+            if (inner is not null && tag == "case")
             {
-                cases++;
-                if (inner is not null)
-                {
-                    if (Attributes(inner.attr()).GetValueOrDefault("anomaly") == "true")
-                    {
-                        anomalous = true;
-                        firstAnomalous ??= inner;
-                    }
-
-                    CheckClosedTagAttrs("case", inner.attr(), Line(inner), Column(inner));
-                    CheckCaseCondition(inner, inSwitch: false);
-                    CheckCaseBody(inner);
-                }
-
+                cases.Add(inner);
                 continue;
             }
 
-            int l = inner is not null ? Line(inner) : Line(self);
-            int c = inner is not null ? Column(inner) : Column(self);
+            // A self-closing <case/> has no body to be a branch with, so it is one more child the
+            // mix does not take — as is a <data>, which joins nothing here.
             ErrorNear(
-                "TDC124", $"unknown child of <mix>: \"<{tag}>\"", "Allowed inside <mix>: case.", l, c,
-                NearTag(tag, new[] { "case" }));
+                "TDC124", $"unknown child of <mix>: \"<{tag}>\"", "Allowed inside <mix>: case.",
+                node.Start.Line, node.Start.Column, NearTag(tag, new[] { "case" }));
         }
 
         IReadOnlyDictionary<string, string> mixAttrs = Attributes(open.attr());
-
-        if (cases > 0)
-        {
-            (int line, int column) = At(open, "percent");
-            CheckPercentMask(
-                mixAttrs.GetValueOrDefault("percent"), cases,
-                new[] { "TDC121", "TDC122", "TDC123" }, line, column);
-        }
-        else
+        if (cases.Count == 0)
         {
             Error(
                 "TDC120", "<mix> has no <case> children",
                 "Add at least one <case>...</case> inside <mix>.", Line(open), Column(open));
         }
-
-        string? flag = mixAttrs.GetValueOrDefault("flag");
-        if (flag is not null && !named)
+        else
         {
-            (int line, int column) = At(open, "flag");
-            Error(
-                "TDC203",
-                "\"flag\" on a nested <mix> is not supported — only a named env-level <mix> can "
-                + "declare one",
-                "A flag becomes its own sequence, so it needs a <mix name=\"…\"> at env level.",
-                line, column);
-            // One complaint per mix: whether its branches are marked is beside the point once the
-            // flag itself cannot exist.
-            return;
+            (int line, int column) = At(open, "percent");
+            CheckPercentMask(
+                mixAttrs.GetValueOrDefault("percent"), cases.Count,
+                new[] { "TDC121", "TDC122", "TDC123" }, line, column);
         }
 
-        if (flag is null && firstAnomalous is not null)
-        {
-            // A branch marked as the outlier, and nothing recording which rows took it. The label is
-            // the only reason to mark it, so the complaint points at the branch.
-            (int line, int column) = At(firstAnomalous, "anomaly");
-            Error(
-                "TDC203",
-                "anomaly=\"true\" on <case> does nothing — the enclosing <mix> declares no "
-                + "flag=\"…\"",
-                "Name the ground-truth column: <mix name=\"…\" flag=\"IsAnomaly\">.", line, column);
-        }
+        this.CheckMixFlag(open, mixAttrs, cases, named);
 
         foreach (string listy in new[] { "repeat", "separator" })
         {
@@ -4920,7 +5197,39 @@ public sealed class Validator
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(flag) && cases > 0 && !anomalous)
+        foreach (TDCParser.OpenCloseElementContext caseEl in cases)
+        {
+            CheckCaseCondition(caseEl, inSwitch: false);
+            CheckCaseBody(caseEl);
+        }
+    }
+
+    /// <summary><c>flag=</c> on a <c>&lt;mix&gt;</c> and the <c>anomaly="true"</c> marks it records.</summary>
+    private void CheckMixFlag(
+        TDCParser.OpenCloseElementContext open, IReadOnlyDictionary<string, string> mixAttrs,
+        IReadOnlyList<TDCParser.OpenCloseElementContext> cases, bool named)
+    {
+        bool hasFlag = mixAttrs.ContainsKey("flag");
+        List<TDCParser.OpenCloseElementContext> marked = cases
+            .Where(c => (Attributes(c.attr()).GetValueOrDefault("anomaly") ?? "")
+                .Trim().ToLowerInvariant() == "true")
+            .ToList();
+
+        if (hasFlag && !named)
+        {
+            // One complaint per mix: whether its branches are marked is beside the point once the
+            // flag itself cannot exist.
+            (int line, int column) = At(open, "flag");
+            Error(
+                "TDC203",
+                "\"flag\" on a nested <mix> is not supported — only a named env-level <mix> can "
+                + "declare one",
+                "A flag becomes its own sequence, so it needs a <mix name=\"…\"> at env level.",
+                line, column);
+            return;
+        }
+
+        if (hasFlag && marked.Count == 0)
         {
             // A label that is false on every row is not a label. It reads as ground truth and
             // teaches whatever consumes it that nothing is ever anomalous.
@@ -4931,25 +5240,46 @@ public sealed class Validator
                 + "\"false\"",
                 "Mark the outlier branch: <case anomaly=\"true\">…</case>.", line, column);
         }
+
+        if (!hasFlag && marked.Count > 0)
+        {
+            // A branch marked as the outlier, and nothing recording which rows took it. The label is
+            // the only reason to mark it, so the complaint points at the branch.
+            (int line, int column) = At(marked[0], "anomaly");
+            Error(
+                "TDC203",
+                "anomaly=\"true\" on <case> does nothing — the enclosing <mix> declares no "
+                + "flag=\"…\"",
+                "Name the ground-truth column: <mix name=\"…\" flag=\"IsAnomaly\">.", line, column);
+        }
     }
 
     private void CheckSwitch(TDCParser.OpenCloseElementContext open, List<string> declared) =>
         CheckSwitchForm(open, declared, true);
+
+    /// <summary>TDC124: a child of <c>&lt;switch&gt;</c> that is not an entry of it.</summary>
+    /// <remarks>
+    /// Any tag but an open <c>&lt;case&gt;</c> or <c>&lt;default&gt;</c> — a self-closing
+    /// invention included, which the entries walk once stepped over. A <c>&lt;gen&gt;</c> is no
+    /// exception: it is a child the switch does not take, and the reference names it so.
+    /// </remarks>
+    private void UnknownSwitchChild(ParserRuleContext node, string name)
+    {
+        IEnumerable<string> allowed = SwitchChildren.OrderBy(a => a, StringComparer.Ordinal);
+        ErrorNear(
+            "TDC124", $"unknown child of <switch>: \"<{name}>\"",
+            $"Allowed inside <switch>: {Candidates(allowed)}.",
+            node.Start.Line, node.Start.Column, NearTag(name, allowed));
+    }
 
     /// <summary>
     /// <c>named</c> is false for the form written inside a <c>&lt;case&gt;</c>: it contributes a
     /// value to that branch rather than a column of its own, so it has no name to declare and
     /// nothing can interpolate it. Every other rule is the same, from this one method.
     /// </summary>
-    private void CheckSwitchEntries(TDCParser.OpenCloseElementContext open) =>
-        // The entries walk only ever looked at open/close children, so a self-closing
-        // invention passed while <bogus></bogus> was caught.
-        CheckChildren(open.content(), "switch", SwitchChildren, "TDC124", SwitchChildren);
-
     private void CheckSwitchForm(
         TDCParser.OpenCloseElementContext open, IReadOnlyList<string> declared, bool named)
     {
-        CheckSwitchEntries(open);
         IReadOnlyDictionary<string, string> attrs = Attributes(open.attr());
         if (!named && attrs.GetValueOrDefault("name") is not null)
         {
@@ -5008,25 +5338,40 @@ public sealed class Validator
             }
         }
 
+        // What the subject produces, where the config says so outright: a key outside it is an
+        // entry nothing can reach. A <default> is not an entry — it is what is left over.
+        IReadOnlyList<string>? subjectValues =
+            on is not null && _finiteValues.TryGetValue(on, out List<string>? produced)
+                ? produced
+                : null;
         int entries = 0;
         foreach (TDCParser.ElementContext child in open.content().element())
         {
             if (child.mapElement() is { } map)
             {
-                entries++;
-                CheckMapRows(map);
+                entries += CheckMapRows(map, subjectValues);
                 continue;
             }
 
             TDCParser.OpenCloseElementContext inner = child.openCloseElement();
             if (inner is null)
             {
+                if (child.selfClosingElement() is { } stray)
+                {
+                    UnknownSwitchChild(stray, stray.name.Text);
+                }
+
                 continue;
             }
 
             if (inner.name.Text == "case")
             {
                 entries++;
+                if (Attributes(inner.attr()).TryGetValue("is", out string? keys))
+                {
+                    CheckCaseKeysReachable(inner, keys, subjectValues);
+                }
+
                 if (string.IsNullOrWhiteSpace(Attributes(inner.attr()).GetValueOrDefault("is")))
                 {
                     Error(
@@ -5040,8 +5385,11 @@ public sealed class Validator
             }
             else if (inner.name.Text == "default")
             {
-                entries++;
                 CheckCaseBody(inner);
+            }
+            else
+            {
+                UnknownSwitchChild(inner, inner.name.Text);
             }
         }
 
@@ -5053,41 +5401,101 @@ public sealed class Validator
         }
     }
 
+    /// <summary>The field names of the sequence body being walked, or null where gens are not fields.</summary>
+    private HashSet<string>? _fieldsSeen;
+
+    /// <summary>The name of that sequence, for the message.</summary>
+    private string? _fieldsOf;
+
+    /// <summary>
+    /// TDC111: a named <c>&lt;gen&gt;</c> whose field name an earlier one in the same body took.
+    /// </summary>
+    /// <remarks>
+    /// True when it is one — the gen is then not judged any further, as in the reference: it is
+    /// the duplicate, not a field.
+    /// </remarks>
+    private bool DuplicateField(TDCParser.SelfClosingElementContext gen)
+    {
+        if (_fieldsSeen is null
+            || !Attributes(gen.attr()).TryGetValue("name", out string? field)
+            || string.IsNullOrWhiteSpace(field)
+            || _fieldsSeen.Add(field))
+        {
+            return false;
+        }
+
+        (int line, int column) = At(gen, "name");
+        Error(
+            "TDC111",
+            $"duplicate field name \"{field}\" inside compound <sequence name=\"{_fieldsOf ?? "?"}\">",
+            "Each <gen name=\"…\"> within a compound sequence must have a unique name.",
+            line, column);
+        return true;
+    }
+
     /// <summary>Walk into a sequence body so a <c>&lt;gen&gt;</c> inside a <c>&lt;distinct&gt;</c> is checked too.</summary>
     /// <remarks>
     /// <paramref name="shape"/> is what the enclosing <c>&lt;sequence&gt;</c> is — see
-    /// <see cref="SequenceShape"/> — or <c>case</c> once the walk is inside a <c>&lt;case&gt;</c> or
-    /// <c>&lt;default&gt;</c>. It decides the gen's PLACE, which is what the placement rules
-    /// (TDC295, TDC268) read.
+    /// <see cref="SequenceShape"/>. It decides the gen's PLACE, which is what the placement rules
+    /// (TDC295, TDC268) read. A gen inside a <c>&lt;case&gt;</c> is judged by the case walk
+    /// (<see cref="CheckCaseBody"/>) instead.
     /// </remarks>
-    private void CheckGensIn(TDCParser.ElementContext element, string? shape)
+    private void CheckGensIn(TDCParser.ElementContext element, string shape)
     {
         TDCParser.SelfClosingElementContext self = element.selfClosingElement();
         if (self is not null && self.name.Text == "gen")
         {
-            CheckGen(self, GenPlace(shape, Attributes(self.attr())));
+            if (!DuplicateField(self))
+            {
+                CheckGen(self, GenPlace(shape, Attributes(self.attr())));
+            }
+
             return;
         }
 
         TDCParser.OpenCloseElementContext open = element.openCloseElement();
-        if (open is not null)
+        if (open is null)
         {
-            string tag = open.name.Text;
-            if (tag == "gen")
+            return;
+        }
+
+        if (open.name.Text == "gen")
+        {
+            TDCParser.SelfClosingElementContext gen = CheckPairedGenBody(open);
+            if (!DuplicateField(gen))
             {
-                // The open/close form of <gen> has a body, and everything but <data> in it was
-                // ignored: a <case> written there was neither read nor reported.
-                CheckChildren(
-                    open.content(), "gen", GenChildren, "TDC010", GenChildren, placement: false);
-                return;
+                CheckGen(gen, GenPlace(shape, Attributes(gen.attr())));
             }
 
-            string? innerShape = tag == "case" || tag == "default" ? "case" : shape;
+            return;
+        }
+
+        // Into a <distinct> and nowhere else, as the reference walks: any other tag in a sequence
+        // is reported where it stands — misplaced or unknown — and what is inside it is not
+        // judged as if it had been written somewhere it is read.
+        if (open.name.Text == "distinct")
+        {
             foreach (TDCParser.ElementContext inner in open.content().element())
             {
-                CheckGensIn(inner, innerShape);
+                CheckGensIn(inner, shape);
             }
         }
+    }
+
+    /// <summary>
+    /// The body of a paired <c>&lt;gen …&gt;&lt;/gen&gt;</c>, then the generator itself, seen as the
+    /// self-closing tag it is judged like.
+    /// </summary>
+    /// <remarks>
+    /// The body used to be ignored but for <c>&lt;data&gt;</c>: a <c>&lt;case&gt;</c> written there
+    /// was neither read nor reported.
+    /// </remarks>
+    private TDCParser.SelfClosingElementContext CheckPairedGenBody(
+        TDCParser.OpenCloseElementContext open)
+    {
+        CheckChildren(
+            open.content(), "gen", GenChildren, "TDC010", GenChildren, placement: false);
+        return AsSelfClosing(open);
     }
 
     /// <summary>What a <c>&lt;sequence&gt;</c> is, for the placement rules: conditional, simple, or a record.</summary>
@@ -5172,53 +5580,17 @@ public sealed class Validator
 
     private void CheckGen(TDCParser.SelfClosingElementContext gen, string place)
     {
-        // A conditional gen carries `if` as its branch condition, and a plain one may have one
-        // too. An expression here is an expression like any other: left unchecked, a branch that
-        // can never be taken looks exactly like a branch nobody happened to hit.
-        if (Attributes(gen.attr()).TryGetValue("if", out string? genCondition))
-        {
-            (int gl, int gc) = At(gen.attr(), "if", Line(gen), Column(gen));
-            CheckIfExpression(genCondition, gl, gc);
-            this.DeferBuildCondition(genCondition, gl, gc);
-
-            // A pool reference publishes a whole MEMBER, and a <gen> carrying `if` becomes a
-            // conditional branch the pool resolver does not recognise — so no Ref.field column
-            // was registered and ${{Ref.name}} reached the output as its own literal text, on
-            // every row including the ones the condition selected.
-            if (Attributes(gen.attr()).GetValueOrDefault("type") == "pool")
-            {
-                Error(
-                    "TDC268",
-                    "if= is not supported on <gen type=\"pool\">: the reference publishes a "
-                        + "whole MEMBER, and a conditional one would register no fields at all",
-                    "To leave some rows without a member, use parent=\"\u2026\" \u2014 it masks "
-                        + "the reference the same way it masks any other sequence, and the fields "
-                        + "come out empty on the rows it excludes.",
-                    gl, gc);
-            }
-        }
-        else if (Attributes(gen.attr()).GetValueOrDefault("type") == "pool" && place != "sequence")
-        {
-            // Every other place a <gen> can stand has the same hole: the fallback after the if=
-            // branches and a part of a composed sequence printed the marker too, and inside a
-            // <case> or as a field the run stopped after a clean `check`.
-            (int pl, int pc) = At(gen, "type");
-            Error(
-                "TDC268",
-                "<gen type=\"pool\"> publishes a whole MEMBER as Ref.field columns, so it cannot "
-                    + PlaceWhere(place),
-                "Draw the member in a <sequence> of its own \u2014 <sequence name=\"Doc\"><gen "
-                    + "type=\"pool\" value=\"Doctors\"/></sequence> \u2014 and read its fields "
-                    + "where they are needed: ${{Doc.name}}.",
-                pl, pc);
-        }
-
         IReadOnlyDictionary<string, string> attrs = Attributes(gen.attr());
         string? type = attrs.GetValueOrDefault("type");
 
-        // The reference's order: the imperfections first, then the type, then the anomaly flag.
+        // The reference's order. First what applies to a generator of any type — the list it
+        // may draw, its weights, its mask, its imperfections — and where it stands; then the
+        // type; then what the type reads; last, when it fires.
+        CheckRepeat(gen, attrs, type);
+        CheckWeight(gen, attrs, type);
+        CheckMask(gen, attrs);
         this.CheckImperfections(gen, attrs, type);
-        bool knownType = true;
+        CheckPoolRefPlace(gen, attrs, type, place);
         if (string.IsNullOrWhiteSpace(type))
         {
             (int line, int column) = At(gen, "name");
@@ -5233,28 +5605,28 @@ public sealed class Validator
                 "TDC041", $"unknown gen type \"{type}\"",
                 "Allowed types: " + Candidates(GenTypeOrder, 6) + ".",
                 line, column, Diagnostic.ClosestMatch(type, GenTypeOrder));
-            knownType = false;
+
+            // Nothing more is said about a generator of no known type: every other check asks
+            // what the type reads, and its if= is a branch of something that cannot run.
+            return;
         }
 
-        if (knownType)
+        CheckCaseAndOrder(gen, attrs);
+        CheckAnomalyFlag(gen, attrs, place);
+        if (place == "case")
         {
-            CheckAnomalyFlag(gen, attrs, place);
+            CheckCaseGenIf(attrs.GetValueOrDefault("if"), At(gen, "if"));
         }
+
+        this.CheckSequentialRepeat(gen, attrs);
 
         // Before the per-type checks, and INSTEAD of them when it fires: a value holding
-
         // ${{…}} is not the value its generator will try to parse, so letting the generator
-
         // also complain would put a wrong explanation beside the right one.
-
         if (CheckAttrInterpolation(gen, attrs, type))
-
         {
-
             return;
-
         }
-
 
         // Where the generator stands comes before what it lacks or reads, as in the reference.
         CheckDerivedPlace(gen, attrs, type, place);
@@ -5264,12 +5636,8 @@ public sealed class Validator
         CheckSymbol(gen, attrs, type);
         CheckDate(gen, attrs, type);
         this.CheckTimeseries(gen, attrs, type);
-        this.CheckSequentialRepeat(gen, attrs);
-        CheckRepeat(gen, attrs, type);
+        CheckTemplatePackParams(gen, attrs, type);
 
-        CheckGenAttributes(gen, attrs, type);
-
-        CheckWeight(gen, attrs, type);
         // Before the source path is resolved: a file read the wrong way is a mistake about the
         // READING, and hearing "no such file" first would send the reader looking in the wrong
         // place.
@@ -5279,10 +5647,8 @@ public sealed class Validator
         CheckRunning(gen, attrs, type);
         CheckStat(gen, attrs, type);
         CheckFormula(gen, attrs, type);
-        CheckMask(gen, attrs);
         CheckCounter(gen, attrs, type);
         CheckDateTemplates(gen, attrs, type);
-        CheckCaseAndOrder(gen, attrs);
 
         // order="sequential" gives row r element `r mod N` — a rule about POSITION, which leaves
         // no room for a rule about SHARE. The engine ignores the percent outright, and nothing
@@ -5322,7 +5688,61 @@ public sealed class Validator
                 new[] { "TDC084", "TDC085", "TDC086" }, line, column);
         }
 
+        // A conditional gen carries `if` as its branch condition, and a plain one may have one
+        // too. An expression here is an expression like any other: left unchecked, a branch that
+        // can never be taken looks exactly like a branch nobody happened to hit. After the
+        // generator's own checks, as in the reference: what it draws, then when.
+        if (attrs.TryGetValue("if", out string? genCondition))
+        {
+            (int gl, int gc) = At(gen, "if");
+            CheckIfExpression(genCondition, gl, gc);
+            this.DeferBuildCondition(genCondition, gl, gc);
+        }
+
         this.CheckMissingWhenExpression(gen, attrs);
+    }
+
+    /// <summary>TDC268: a <c>&lt;gen type="pool"&gt;</c> anywhere but alone in its own sequence.</summary>
+    /// <remarks>
+    /// A pool reference publishes a whole MEMBER as <c>Ref.field</c> columns. Carrying <c>if=</c>
+    /// it becomes a conditional branch the pool resolver does not recognise, so no field was
+    /// registered and <c>${{Ref.name}}</c> reached the output as its own literal text. Every other
+    /// place a <c>&lt;gen&gt;</c> can stand has the same hole: the fallback after the if=
+    /// branches and a part of a composed sequence printed the marker too, and inside a
+    /// <c>&lt;case&gt;</c> or as a field the run stopped after a clean <c>check</c>.
+    /// </remarks>
+    private void CheckPoolRefPlace(
+        TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs,
+        string? type, string place)
+    {
+        if (type != "pool" || place == "sequence")
+        {
+            return;
+        }
+
+        if (attrs.ContainsKey("if"))
+        {
+            (int gl, int gc) = At(gen, "if");
+            Error(
+                "TDC268",
+                "if= is not supported on <gen type=\"pool\">: the reference publishes a "
+                    + "whole MEMBER, and a conditional one would register no fields at all",
+                "To leave some rows without a member, use parent=\"\u2026\" \u2014 it masks "
+                    + "the reference the same way it masks any other sequence, and the fields "
+                    + "come out empty on the rows it excludes.",
+                gl, gc);
+            return;
+        }
+
+        (int pl, int pc) = At(gen, "type");
+        Error(
+            "TDC268",
+            "<gen type=\"pool\"> publishes a whole MEMBER as Ref.field columns, so it cannot "
+                + PlaceWhere(place),
+            "Draw the member in a <sequence> of its own \u2014 <sequence name=\"Doc\"><gen "
+                + "type=\"pool\" value=\"Doctors\"/></sequence> \u2014 and read its fields "
+                + "where they are needed: ${{Doc.name}}.",
+            pl, pc);
     }
 
     /// <summary>
@@ -5343,8 +5763,14 @@ public sealed class Validator
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs,
         string place)
     {
-        if (!attrs.TryGetValue("anomaly_flag", out string? raw) || place == "case")
+        if (!attrs.TryGetValue("anomaly_flag", out string? raw))
         {
+            return;
+        }
+
+        if (place == "case")
+        {
+            CheckCaseGenFlag(raw, At(gen, "anomaly_flag"));
             return;
         }
 
@@ -5928,11 +6354,15 @@ public sealed class Validator
         {
             path = FileGen.Resolve(src, _baseDir, DataRoots);
         }
-        catch (ArgumentException e)
+        catch (ArgumentException)
         {
+            // Worded as any other unreadable source, as the reference words it: what was asked
+            // for, then what was searched — which for an @data/ path with no data folder is
+            // nothing at all, and the note says so.
             (int line, int column) = At(gen, "src");
             Error(
-                "TDC061", e.Message, "Paths are relative to the config file's own folder.",
+                "TDC061", $"cannot read file \"{src}\"",
+                FileGen.FormatAttempts(FileGen.Attempts(src, _baseDir, DataRoots)),
                 line, column);
             return;
         }
@@ -5988,9 +6418,9 @@ public sealed class Validator
             // why order= and parent= sat on a template generator doing nothing.
             foreach (string name in attrs.Keys)
             {
-                if (Misplaced.TryGetValue("gen:" + name, out string? why))
+                if (Misplaced.ContainsKey("gen:" + name))
                 {
-                    Ignored(gen, name, why);
+                    Ignored(gen, name, "");
                 }
                 else if (ReservedTemplateAttrs.Contains(name)
                     && AttributeOwners.TryGetValue(name, out IReadOnlySet<string>? owns)
@@ -5999,14 +6429,13 @@ public sealed class Validator
                     // A name the pack may claim is the pack's business, and the pack-parameter
                     // check judges it with the registry in hand. The line is drawn by what the
                     // ENGINE reads before the pack runs; everything else is handed to the pack.
-                    string owned = string.Join(
-                        ", ",
-                        owns.OrderBy(o => o, StringComparer.Ordinal).Select(o => $"type=\"{o}\""));
                     Ignored(
                         gen, name,
-                        $"\"{name}\" belongs to {owned} — a type=\"template\" generator ignores it.");
+                        $"\"{name}\" belongs to {OwnedBy(owns)} — a type=\"template\" generator "
+                        + "ignores it.");
                 }
             }
+
             return;
         }
 
@@ -6094,11 +6523,10 @@ public sealed class Validator
             if (AttributeOwners.TryGetValue(name, out IReadOnlySet<string>? owners)
                 && type is not null && !owners.Contains(type))
             {
-                string belongs = string.Join(
-                    ", ", owners.OrderBy(o => o, StringComparer.Ordinal).Select(o => $"type=\"{o}\""));
                 Ignored(
                     gen, name,
-                    $"\"{name}\" belongs to {belongs} — a type=\"{type}\" generator ignores it.");
+                    $"\"{name}\" belongs to {OwnedBy(owners)} — a type=\"{type}\" generator "
+                    + "ignores it.");
             }
         }
     }
@@ -6136,47 +6564,63 @@ public sealed class Validator
             + "that already exist, so there is no list for repeat= to build.";
     }
 
+    /// <summary>The generator types that read an attribute, as a reader is told them.</summary>
+    private static string OwnedBy(IEnumerable<string> owners) =>
+        Candidates(owners.OrderBy(o => o, StringComparer.Ordinal).Select(o => $"type=\"{o}\""), 6);
+
     /// <summary>
     /// The two pack-less template paths, against their own closed parameter sets.
     /// </summary>
     /// <remarks>
-    /// A pack declares its own parameters and is judged with the registry in hand; these two are
-    /// backed by no pack, so nothing else checks them.
+    /// A pack declares its own parameters and is judged with the registry in hand, where the
+    /// template is checked — see <see cref="CheckTemplatePackParams"/>. These two are backed by no
+    /// pack, so nothing else checks them.
     /// </remarks>
     private void CheckBuiltinTemplateAttrs(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
-        string path = attrs.GetValueOrDefault("value", "").Trim();
-        if (!BuiltinTemplateParams.TryGetValue(path, out IReadOnlySet<string>? allowed))
+        if (!attrs.TryGetValue("value", out string? path)
+            || !BuiltinTemplateParams.TryGetValue(path, out string[]? parameters))
         {
-            if (CheckPackParams(gen, attrs, path))
-            {
-                return;
-            }
-
-            foreach (string name in attrs.Keys)
-            {
-                if (!GenAttrs.Contains(name))
-                {
-                    Ignored(
-                        gen, name, Misplaced.GetValueOrDefault("gen:" + name, UnknownGenAttr));
-                }
-            }
-
             return;
         }
 
+        List<string> allowed = parameters.Concat(TemplateWrappers).Distinct().ToList();
         foreach (string name in attrs.Keys)
         {
-            if (TemplateCommonAttrs.Contains(name) || allowed.Contains(name))
+            if (allowed.Contains(name))
             {
                 continue;
             }
 
             Ignored(
                 gen, name,
-                $"\"{path}\" reads only "
-                + string.Join(", ", allowed.OrderBy(a => a, StringComparer.Ordinal)) + ".");
+                $"Parameters of \"{path}\": {Candidates(parameters)}.",
+                allowed);
+        }
+    }
+
+    /// <summary>
+    /// A <c>type="template"</c> generator's parameters, judged against the pack it names.
+    /// </summary>
+    /// <remarks>
+    /// Only for an address a pack answers: the two built-in paths have closed sets of their own,
+    /// and an address that names a field is not known until the row is.
+    /// </remarks>
+    private void CheckTemplatePackParams(
+        TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs,
+        string? type)
+    {
+        string? value = attrs.GetValueOrDefault("value");
+        if (type != "template" || string.IsNullOrWhiteSpace(value) || value.Contains("${{"))
+        {
+            return;
+        }
+
+        string path = value.Trim();
+        if (!BuiltinTemplateParams.ContainsKey(path))
+        {
+            CheckPackParams(gen, attrs, path);
         }
     }
 
@@ -6256,32 +6700,35 @@ public sealed class Validator
                 : "This generator takes no parameters — it produces a fixed shape. "
                     + $"Value passed: \"{attr.Value}\".";
             (int line, int column) = At(gen, attr.Key);
-            Error(
+            ErrorNear(
                 "TDC072",
                 $"\"{attr.Key}\" is not a parameter of \"{path}\" — it would be ignored",
                 hint,
                 line,
-                column);
+                column,
+                Diagnostic.ClosestMatch(attr.Key, declared));
         }
 
         return true;
     }
 
-    private void Ignored(TDCParser.SelfClosingElementContext gen, string name, string why)
+    private void Ignored(
+        TDCParser.SelfClosingElementContext gen, string name, string why,
+        IEnumerable<string>? candidates = null)
     {
         (int line, int column) = At(gen, name);
 
         // No near name when the attribute has a sentence of its OWN: `count=` is not a
         // misspelling of anything, and offering `case` beside an explanation of where count=
-        // belongs is two answers to one question. Sorted, because two candidates can tie on
-        // edit distance and the FIRST one wins.
-        string near = Misplaced.ContainsKey("gen:" + name)
+        // belongs is two answers to one question. In the reference's order, because two
+        // candidates can tie on edit distance and the FIRST one wins.
+        bool misplaced = Misplaced.TryGetValue("gen:" + name, out string? sentence);
+        string near = misplaced
             ? ""
-            : Diagnostic.ClosestMatch(
-                name, GenAttrs.OrderBy(a => a, StringComparer.Ordinal));
+            : Diagnostic.ClosestMatch(name, candidates ?? GenAttrOrder);
         ErrorNear(
-            "TDC015", $"<gen> has no \"{name}\" attribute", why, line, column,
-            near == name ? "" : near);
+            "TDC015", $"<gen> has no \"{name}\" attribute", misplaced ? sentence! : why,
+            line, column, near == name ? "" : near);
     }
 
     private void CheckRequiredValue(
@@ -6378,25 +6825,7 @@ public sealed class Validator
                 }
                 else
                 {
-                    (int line, int column) = At(gen, "value");
-                    // The path may be real and only missing DATA for this locale. Said as its
-                    // own code because "unknown template path" reads as a typo and sends the
-                    // reader hunting for one that is not there.
-                    if (tLocale != "en" && _packs.Exists(path, "en"))
-                    {
-                        Error(
-                            "TDC217",
-                            $"template path \"{value}\" has no data for locale \"{tLocale}\"",
-                            $"It exists in: {Candidates(LocalesHaving(_packs, path), 6)}. "
-                            + "Set local=\"…\" on this <gen> or on <env>, or choose a path "
-                            + "your locale ships.", line, column);
-                    }
-                    else
-                    {
-                        Error(
-                            "TDC071", $"unknown template path \"{value}\"",
-                            "Known paths: person.male.firstName, person.female.firstName, person.lastName, person.male.diagnosis, person.female.diagnosis, person.gender, … (3 more).", line, column);
-                    }
+                    this.UnresolvedTemplatePath(gen, value, path, tLocale);
                 }
 
                 return;
@@ -7247,10 +7676,11 @@ public sealed class Validator
         if (!string.IsNullOrWhiteSpace(local) && !Checks.IsKnownDateLocale(local))
         {
             (int line, int column) = At(gen, "local");
-            Error(
+            ErrorNear(
                 "TDC153", $"unknown date locale \"{local}\"",
-                $"Known date locales: {Candidates(DateLocales.Names, 6)}.",
-                line, column);
+                $"Built-in date locales: {Candidates(DateLocales.Names, 6)} \u2014 and any locale "
+                + "whose data pack ships a DATE_LOCALE.json is known once its packs are installed.",
+                line, column, Diagnostic.ClosestMatch(local, DateLocales.Names));
         }
 
         CheckEnvLocaleHasDates(gen, attrs);
@@ -7310,8 +7740,9 @@ public sealed class Validator
             "TDC272",
             $"<env local=\"{_locale}\"> ships no date translations, so this date renders in "
             + "English",
-            $"Date locales: {Candidates(DateLocales.Names, 6)}. Use format=\"YYYY-MM-DD\" "
-            + "\u2014 or any format without month or weekday names \u2014 to get the same text "
+            $"Built-in date locales: {Candidates(DateLocales.Names, 6)} \u2014 and any locale "
+            + "whose data pack ships a DATE_LOCALE.json translates its dates too. Use "
+            + "format=\"YYYY-MM-DD\" \u2014 or any format without month or weekday names \u2014 to get the same text "
             + "in every language, or accept the English month names.",
             Line(gen), Column(gen));
     }
@@ -7705,16 +8136,18 @@ public sealed class Validator
             return; // Not an expression at all — TDC089 reports it.
         }
 
-        var names = new SortedSet<string>(StringComparer.Ordinal);
+        // In the order they are written: two names are reported as a reader meets them.
+        var names = new List<string>();
         CollectIdentifiers(parsed, names);
         // A column may read its OWN previous row — that is what prev() is for — so its own name
         // is exempt HERE and nowhere else. Everything else still answers to declared-above.
         var prevTargets = new HashSet<string>(StringComparer.Ordinal);
         CollectPrevTargets(parsed, prevTargets);
-        string? own = _currentSequence is not null && prevTargets.Contains(_currentSequence)
+        string? own = param == "expr"
+            && _currentSequence is not null && prevTargets.Contains(_currentSequence)
             ? _currentSequence
             : null;
-        foreach (string name in names)
+        foreach (string name in names.Distinct(StringComparer.Ordinal))
         {
             if (Checks.IsRowBuiltin(name)
                 || _declaredAboveOrder.Contains(name, StringComparer.Ordinal)
@@ -7741,8 +8174,8 @@ public sealed class Validator
                     ? param == "expr"
                         ? "A formula is computed from columns that already exist, so the columns "
                           + "it reads have to come first."
-                        : "A parameter reads a column that already exists, so the column it reads "
-                          + "has to come first."
+                        : "A parameter reads columns that already exist, so the columns it reads "
+                          + "have to come first."
                     : "Declared above: " + Candidates(_declaredAboveOrder, 6) + ".",
                 line, column, Diagnostic.ClosestMatch(name, _declaredAboveOrder));
         }
@@ -7807,7 +8240,7 @@ public sealed class Validator
     /// formula page's own headline example with TDC240, on a config the reference runs.
     /// </summary>
     private static void CollectIdentifiers(
-        Expr.Expr node, ISet<string> found, bool bareWordsAllowed = false)
+        Expr.Expr node, ICollection<string> found, bool bareWordsAllowed = false)
     {
         switch (node)
         {
@@ -8224,14 +8657,50 @@ public sealed class Validator
         }
     }
 
+    /// <summary>
+    /// <c>repeat=</c> and the attributes that shape the list it makes, as the reference checks
+    /// them: <c>accumulate=</c> and <c>distinct=</c> first, then the words that need a list when
+    /// there is none, then the count itself, then whether the type can make a list at all.
+    /// </summary>
+    /// <remarks>
+    /// "Has a repeat" means the attribute is WRITTEN, as in the reference: a malformed count is
+    /// TDC195, and the attributes beside it are not also told they have no list.
+    /// </remarks>
     private void CheckRepeat(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs,
         string? type)
     {
-        bool repeats;
+        bool written = attrs.ContainsKey("repeat");
+        CheckAccumulate(gen, attrs, written);
+        CheckDistinct(gen, attrs, written, type);
+
+        if (!written)
+        {
+            // A separator or a length table with nothing to shape is a request that silently
+            // does nothing.
+            foreach ((string name, string message, string hint) in new[]
+            {
+                ("separator", "\"separator\" has no effect without \"repeat\"",
+                    "separator joins the values a repeating gen produces. Add repeat=\"N\" or "
+                    + "repeat=\"A..B\"."),
+                ("lengths", "\"lengths\" has no effect without \"repeat\"",
+                    "lengths gives the share of rows that get each possible length, so it needs a "
+                    + "range to shape: repeat=\"0..5\" lengths=\"40,25,15,10,7,3\"."),
+            })
+            {
+                if (attrs.ContainsKey(name))
+                {
+                    (int line, int column) = At(gen, name);
+                    Error("TDC198", message, hint, line, column);
+                }
+            }
+
+            return;
+        }
+
         try
         {
-            repeats = Checks.HasRepeat(attrs);
+            Checks.HasRepeat(attrs);
         }
         catch (ArgumentException e)
         {
@@ -8240,32 +8709,16 @@ public sealed class Validator
                 "TDC195", e.Message,
                 "Use repeat=\"3\" for a fixed count or repeat=\"1..5\" for a range (0 to 64).",
                 line, column);
-            CheckAccumulate(gen, attrs, true);
             return;
         }
 
-        CheckAccumulate(gen, attrs, repeats);
-        CheckDistinct(gen, attrs, repeats, type);
-
-        if (repeats)
+        string? reason = Checks.RepeatUnsupportedReason(type);
+        if (reason is not null)
         {
-            string? reason = Checks.RepeatUnsupportedReason(type);
-            if (reason is not null)
-            {
-                (int line, int column) = At(gen, "repeat");
-                Error(
-                    "TDC204", $"\"repeat\" is not supported on <gen type=\"{type}\"> — {reason}",
-                    "Only increment, decrement, timeseries and pattern refuse it, and all four for the same reason: their value is decided by the row index, which a list of unknown length leaves undecided. Every other generator repeats, text included.",
-                    line, column);
-            }
-        }
-        else if (attrs.ContainsKey("separator"))
-        {
-            // A separator with nothing to separate is a request that silently does nothing.
-            (int line, int column) = At(gen, "separator");
+            (int line, int column) = At(gen, "repeat");
             Error(
-                "TDC198", "\"separator\" has no effect without \"repeat\"",
-                "separator joins the values a repeating gen produces. Add repeat=\"N\" or repeat=\"A..B\".",
+                "TDC204", $"\"repeat\" is not supported on <gen type=\"{type}\"> — {reason}",
+                "Only increment, decrement, timeseries and pattern refuse it, and all four for the same reason: their value is decided by the row index, which a list of unknown length leaves undecided. Every other generator repeats, text included.",
                 line, column);
         }
     }
@@ -8343,7 +8796,12 @@ public sealed class Validator
         int longest;
         try
         {
-            longest = Repeat.Parse(attrs)!.Value.Max;
+            if (Repeat.Parse(attrs) is not { } spec)
+            {
+                return; // repeat="" makes no list to be short of values.
+            }
+
+            longest = spec.Max;
         }
         catch (ArgumentException)
         {
@@ -8372,11 +8830,103 @@ public sealed class Validator
     private static readonly HashSet<string> HasItsOwnRefusal =
         new(StringComparer.Ordinal) { "mix:repeat", "mix:separator" };
 
+    /// <summary>
+    /// Every attribute in the document the engine will not read, found in one pass before the
+    /// other checks.
+    /// </summary>
+    /// <remarks>
+    /// A single pass rather than a call at each site the walk already visits: the walk has a dozen
+    /// entry points, and a tag reached by a path nobody thought to hook keeps its silence. It also
+    /// puts these where the reference reports them — first, in document order. <c>&lt;group&gt;</c>
+    /// is two tags: lines repeated together in the output, and digits grouped inside a
+    /// <c>&lt;compute&gt;</c>, whose <c>size=</c>/<c>sep=</c> the compute check reads. Only the
+    /// first is judged here.
+    /// </remarks>
+    private void CheckAllUnknownAttrs(
+        IEnumerable<TDCParser.ElementContext> elements, bool insideCompute)
+    {
+        foreach (TDCParser.ElementContext element in elements)
+        {
+            if (element.dataElement() is { } data)
+            {
+                TDCParser.AttrContext[] attrs = data switch
+                {
+                    TDCParser.DataWithBodyContext body => body.attr(),
+                    TDCParser.DataSelfClosedContext self => self.attr(),
+                    _ => Array.Empty<TDCParser.AttrContext>(),
+                };
+                CheckClosedTagAttrs("data", attrs, data.Start.Line, data.Start.Column);
+                continue;
+            }
+
+            if (element.openCloseElement() is { } open)
+            {
+                string tag = open.name.Text;
+                bool compute = insideCompute || tag == "compute";
+                if (tag == "gen")
+                {
+                    TDCParser.SelfClosingElementContext gen = AsSelfClosing(open);
+                    IReadOnlyDictionary<string, string> attrs = Attributes(gen.attr());
+                    CheckGenAttributes(gen, attrs, attrs.GetValueOrDefault("type"));
+                }
+                else if (!(compute && tag == "group"))
+                {
+                    CheckClosedTagAttrs(tag, open.attr(), Line(open), Column(open));
+                }
+
+                CheckAllUnknownAttrs(open.content().element(), compute);
+                continue;
+            }
+
+            if (element.selfClosingElement() is { } closed)
+            {
+                string tag = closed.name.Text;
+                bool compute = insideCompute || tag == "compute";
+                if (tag == "gen")
+                {
+                    IReadOnlyDictionary<string, string> attrs = Attributes(closed.attr());
+                    CheckGenAttributes(closed, attrs, attrs.GetValueOrDefault("type"));
+                }
+                else if (!(compute && tag == "group"))
+                {
+                    CheckClosedTagAttrs(tag, closed.attr(), Line(closed), Column(closed));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A paired <c>&lt;gen …&gt;&lt;/gen&gt;</c> seen as the self-closing <c>&lt;gen …/&gt;</c> it
+    /// generates exactly like.
+    /// </summary>
+    /// <remarks>
+    /// Every per-generator check is written against the self-closing form, and the paired one
+    /// skipped them all: <c>value="abc"</c> on a number passed <c>check</c> when written with a
+    /// closing tag. The view shares the original's tokens and attributes, so every position it
+    /// reports is the original's. Its body is not part of it — that is checked on its own.
+    /// </remarks>
+    private static TDCParser.SelfClosingElementContext AsSelfClosing(
+        TDCParser.OpenCloseElementContext open)
+    {
+        var self = new TDCParser.SelfClosingElementContext(open, open.invokingState)
+        {
+            name = open.name,
+            Start = open.Start,
+            Stop = open.Stop,
+        };
+        foreach (TDCParser.AttrContext attr in open.attr())
+        {
+            self.AddChild(attr);
+        }
+
+        return self;
+    }
+
     /// <summary>Every attribute on a closed tag, checked against what that tag actually reads.</summary>
     private void CheckClosedTagAttrs(
         string tag, TDCParser.AttrContext[] attrs, int line, int column)
     {
-        if (!ClosedTagAttributes.TryGetValue(tag, out IReadOnlySet<string>? known))
+        if (!ClosedTagAttributes.TryGetValue(tag, out string[]? known))
         {
             return;
         }
@@ -8399,13 +8949,14 @@ public sealed class Validator
                 }
 
                 // An attribute written on the wrong TAG has a sentence of its own too, not only one written on a <gen>: `percent=` on a <switch> is not a misspelling, and "Attributes of <switch>: comment, name, on" leaves the reader to work out that shares belong to a <mix>.
-                Error(
+                // A sentence of its own also means no near name: offering a spelling beside an
+                // explanation of where the attribute belongs is two answers to one question.
+                bool misplaced = Misplaced.TryGetValue(tag + ":" + attr.Key, out string? why);
+                ErrorNear(
                     "TDC015", $"<{tag}> has no \"{attr.Key}\" attribute",
-                    Misplaced.GetValueOrDefault(
-                        tag + ":" + attr.Key,
-                        $"Attributes of <{tag}>: "
-                        + string.Join(", ", known.OrderBy(k => k, StringComparer.Ordinal)) + "."),
-                    l, c);
+                    misplaced ? why! : $"Attributes of <{tag}>: {Candidates(known)}.",
+                    l, c,
+                    misplaced ? "" : Diagnostic.ClosestMatch(attr.Key, known));
             }
         }
     }
@@ -8455,6 +9006,13 @@ public sealed class Validator
             return;
         }
 
+        // Declared even though it is refused, so `${{NAME}}` does not raise TDC193 on top of the
+        // real error and send the reader after the wrong thing.
+        if (flag.Trim().Length > 0)
+        {
+            _declaredNames.Add(flag.Trim());
+        }
+
         Error(
             "TDC246", $"anomaly_flag=\"{flag.Trim()}\" is not read on a <gen> inside a <case>",
             "A case body is several parts joined, so a flag on one part does not describe the "
@@ -8474,6 +9032,16 @@ public sealed class Validator
     {
         foreach (TDCParser.ElementContext child in caseEl.content().element())
         {
+            if (child.mapElement() is { } map)
+            {
+                // A lookup table is a <switch>'s, and inside a <case> it was skipped in silence.
+                Error(
+                    "TDC013", "<map> is not allowed directly inside <case>",
+                    $"{PlacementHints["map"]} Allowed inside <case>: data, gen, mix, switch.",
+                    map.Start.Line, map.Start.Column);
+                continue;
+            }
+
             if (child.dataElement() is not null)
             {
                 // A `${{Name}}` here reads the row the case is on. Put aside rather than answered
@@ -8490,14 +9058,12 @@ public sealed class Validator
                 continue;
             }
 
+            // A <gen> here is judged as it is met, like any other — its anomaly_flag= (TDC246)
+            // and if= (TDC269) among its own attributes, in the reference's order.
             TDCParser.SelfClosingElementContext self = child.selfClosingElement();
             if (self is not null && self.name.Text == "gen")
             {
-                CheckCaseGenFlag(
-                    Attributes(self.attr()).GetValueOrDefault("anomaly_flag"),
-                    At(self, "anomaly_flag"));
-                CheckCaseGenIf(
-                    Attributes(self.attr()).GetValueOrDefault("if"), At(self, "if"));
+                CheckGen(self, "case");
                 continue;
             }
 
@@ -8530,11 +9096,7 @@ public sealed class Validator
 
             if (open.name.Text == "gen")
             {
-                CheckCaseGenFlag(
-                    Attributes(open.attr()).GetValueOrDefault("anomaly_flag"),
-                    At(open, "anomaly_flag"));
-                CheckCaseGenIf(
-                    Attributes(open.attr()).GetValueOrDefault("if"), At(open, "if"));
+                CheckGen(CheckPairedGenBody(open), "case");
                 continue;
             }
 
@@ -8642,30 +9204,123 @@ public sealed class Validator
     /// warning rather than an error: the rest of the table still works, and the run is worth
     /// finishing.
     /// </remarks>
-    private void CheckMapRows(TDCParser.MapElementContext element)
+    /// <returns>How many entries the table holds — rows with their colon.</returns>
+    private int CheckMapRows(
+        TDCParser.MapElementContext element, IReadOnlyList<string>? subjectValues)
     {
         if (element is not TDCParser.MapWithBodyContext body)
         {
-            return;
+            return 0;
         }
 
         int line = body.Start.Line;
         int column = body.Start.Column;
+        int entries = 0;
         foreach (string row in body.mapContent().GetText().Split(','))
         {
             string trimmed = row.Trim();
-            if (trimmed.Length == 0 || trimmed.Contains(':'))
+            if (trimmed.Length == 0)
             {
                 continue;
             }
 
-            Warn(
-                "TDC136", $"malformed <map> row \"{trimmed}\" — expected KEY:VALUE",
-                "Each entry is KEY:VALUE, entries separated by commas, multi-key via \"|\" "
-                + "(US|CA:USD).",
-                line, column);
+            if (!trimmed.Contains(':'))
+            {
+                Warn(
+                    "TDC136", $"malformed <map> row \"{trimmed}\" — expected KEY:VALUE",
+                    "Each entry is KEY:VALUE, entries separated by commas, multi-key via \"|\" "
+                    + "(US|CA:USD).",
+                    line, column);
+                continue;
+            }
+
+            entries++;
+
+            // A key the subject never produces — the <map> half of the question <case is="…">
+            // answers. Entries split on commas and keys within one on `|`, so `a:1, zzz:2` is
+            // two entries and `zzz` the unreachable one.
+            if (subjectValues is not { Count: > 0 })
+            {
+                continue;
+            }
+
+            foreach (string key in trimmed[..trimmed.IndexOf(':')].Split('|').Select(k => k.Trim()))
+            {
+                if (key.Length == 0 || subjectValues.Contains(key, StringComparer.Ordinal))
+                {
+                    continue;
+                }
+
+                Warn(
+                    "TDC216",
+                    $"<map> key \"{key}\" is not a value the subject produces — this entry is never "
+                    + "used",
+                    $"The subject produces: {Produced(subjectValues)}.",
+                    line, column);
+            }
+        }
+
+        return entries;
+    }
+
+    /// <summary>
+    /// A <c>&lt;case is="…"&gt;</c> key that the subject can never produce.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Only where the subject's values are known from the config — unknown values mean no
+    /// opinion, never a guess. A warning, for TDC216's reason: a config may narrow a list on
+    /// purpose and keep the branches it will need when the list opens back up.
+    /// </para>
+    /// <para>
+    /// <c>is="7,8"</c> gets words of its own. It is not a typo: every other list in the language
+    /// is comma-separated, and the <c>&lt;map&gt;</c> beside it splits its entries on commas too.
+    /// The comma is not quietly accepted as a second separator — a case value may contain one —
+    /// so it is reported, and when splitting on it WOULD have matched, the message says so.
+    /// </para>
+    /// </remarks>
+    private void CheckCaseKeysReachable(
+        TDCParser.OpenCloseElementContext caseEl, string keys,
+        IReadOnlyList<string>? subjectValues)
+    {
+        if (subjectValues is not { Count: > 0 })
+        {
+            return;
+        }
+
+        (int line, int column) = At(caseEl, "is");
+        foreach (string key in keys.Split('|').Select(k => k.Trim()))
+        {
+            if (key.Length == 0 || subjectValues.Contains(key, StringComparer.Ordinal))
+            {
+                continue;
+            }
+
+            string[] commaParts = key.Split(',').Select(k => k.Trim()).Where(k => k.Length > 0)
+                .ToArray();
+            bool commaWouldMatch = commaParts.Length > 1
+                && commaParts.All(k => subjectValues.Contains(k, StringComparer.Ordinal));
+            _diagnostics.Add(
+                Diagnostic.Warning(
+                    "TDC216",
+                    commaWouldMatch
+                        ? $"is=\"{key}\" separates its keys with a comma, and <case> separates "
+                          + "them with \"|\" — this branch matches no row"
+                        : $"is=\"{key}\" is not a value the subject produces — this branch matches "
+                          + "no row",
+                    $"The subject produces: {Produced(subjectValues)}.",
+                    line, column) with
+                {
+                    Suggestion = commaWouldMatch
+                        ? $"did you mean is=\"{string.Join("|", commaParts)}\"?"
+                        : "",
+                });
         }
     }
+
+    /// <summary>A subject's values as a note lists them: each once, in order.</summary>
+    private static string Produced(IEnumerable<string> values) =>
+        string.Join(", ", values.Distinct(StringComparer.Ordinal).OrderBy(v => v, StringComparer.Ordinal));
 
     /// <summary>
     /// <c>type=</c> on a <c>&lt;data&gt;</c>: parsable, and on a piece that is actually a column.
@@ -8746,9 +9401,10 @@ public sealed class Validator
             Error(
                 "TDC212", "\"weight\" needs \"column\" — the weights live in a second CSV column",
                 "Name both: column=\"name\" weight=\"count\".", line, column);
+            return;
         }
 
-        if (attrs.ContainsKey("order"))
+        if (!string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("order")))
         {
             (int line, int column) = At(gen, "weight");
             Error(
@@ -8840,7 +9496,6 @@ public sealed class Validator
     /// </remarks>
     private void CheckGroup(TDCParser.OpenCloseElementContext group, OutputScope scope)
     {
-        CheckClosedTagAttrs("group", group.attr(), Line(group), Column(group));
         IReadOnlyDictionary<string, string> attrs = Attributes(group.attr());
         bool walks = attrs.TryGetValue("each", out string? each);
         string eachName = each?.Trim() ?? string.Empty;
@@ -8977,7 +9632,6 @@ public sealed class Validator
     /// </remarks>
     private void CheckLine(TDCParser.OpenCloseElementContext line, OutputScope scope)
     {
-        CheckClosedTagAttrs("line", line.attr(), Line(line), Column(line));
 
         // `if=` sits on the <line> as well as on each <data> inside it, and an unparsable one has to
         // be caught in both places or a whole line silently never renders.
@@ -9062,7 +9716,6 @@ public sealed class Validator
                     lineCondition = null;
                 }
 
-                CheckClosedTagAttrs("data", body.attr(), Line(line), Column(line));
                 CheckDataType(body, Line(line), Column(line));
                 // The <data> element, not the <line> around it: several <data> pieces can share a
                 // line, and pointing at the line would name the wrong one whenever they do.
@@ -9179,10 +9832,11 @@ public sealed class Validator
                 // A reference draws a whole MEMBER, so it has no single value to print. Without
                 // this it reached the output as literal text: a name that exists, resolves to
                 // nothing, and says nothing.
-                List<string> fields = _declaredNames
+                // In declaration order: the order the pool's members are written in.
+                List<string> fields = _declaredOrder
                     .Where(n => n.StartsWith(name + ".", StringComparison.Ordinal))
                     .Select(n => n.Substring(name.Length + 1))
-                    .OrderBy(f => f, StringComparer.Ordinal)
+                    .Distinct(StringComparer.Ordinal)
                     .ToList();
                 Error(
                     "TDC229",
@@ -9518,6 +10172,11 @@ public sealed class Validator
                 bool logical = binary.Op is "&&" or "||";
                 bool comparison = ComparisonOperators.Contains(binary.Op);
                 WalkExpressionNames(binary.Left, line, column, each, true);
+                if (!logical)
+                {
+                    CheckEqualityValue(binary, line, column, each);
+                }
+
                 WalkExpressionNames(binary.Right, line, column, each, logical || !comparison);
                 return;
             }
@@ -9525,6 +10184,44 @@ public sealed class Validator
             default:
                 return;
         }
+    }
+
+    /// <summary>TDC216: <c>Gender == Male</c> where Gender never produces <c>Male</c>.</summary>
+    /// <remarks>
+    /// The dotted spelling of the same question — <c>if="Gender.Male"</c> — has warned for a
+    /// while; this one did not, and the two are documented as the same reading. Only equality,
+    /// and only against a BARE WORD: <c>A == B</c> where B is a declared column compares two
+    /// columns and nothing is knowable. And only where the left column says outright what it
+    /// produces.
+    /// </remarks>
+    private void CheckEqualityValue(Expr.Expr.Binary binary, int line, int column, bool each)
+    {
+        if (binary.Op is not ("==" or "!=" or "===" or "!==")
+            || binary.Left is not Expr.Expr.Name left
+            || binary.Right is not Expr.Expr.Name right)
+        {
+            return;
+        }
+
+        string word = right.Value;
+        bool declared = _declaredNames.Contains(word)
+            || Checks.IsBuiltin(word)
+            || _expressionExtra.Contains(word)
+            || (each && word is "_item" or "_item_id");
+        if (declared
+            || !_finiteValues.TryGetValue(left.Value, out List<string>? values)
+            || values.Contains(word, StringComparer.Ordinal))
+        {
+            return;
+        }
+
+        bool never = binary.Op is "==" or "===";
+        WarnNear(
+            "TDC216",
+            $"\"{left.Value}\" never produces \"{word}\", so this branch is taken on "
+            + (never ? "no" : "every") + " row",
+            $"\"{left.Value}\" produces: {string.Join(", ", values)}.",
+            line, column, Diagnostic.ClosestMatch(word, values));
     }
 
     /// <summary>
@@ -9772,73 +10469,61 @@ public sealed class Validator
     /// which the sentence in <c>says=</c> describes.
     /// </para>
     /// </remarks>
-    private void CheckAsserts(TDCParser.OpenCloseElementContext env)
+    private void CheckAssert(TDCParser.SelfClosingElementContext self)
     {
-        foreach (TDCParser.ElementContext child in env.content().element())
+        IReadOnlyDictionary<string, string> attrs = Attributes(self.attr());
+        string that = (attrs.GetValueOrDefault("that") ?? "").Trim();
+        string each = (attrs.GetValueOrDefault("each") ?? "").Trim();
+        string says = (attrs.GetValueOrDefault("says") ?? "").Trim();
+        if (that.Length != 0 && each.Length != 0)
         {
-            TDCParser.SelfClosingElementContext self = child.selfClosingElement();
-            if (self is null || self.name.Text != "assert")
-            {
-                continue;
-            }
-
-            // A self-closing tag is not reached by the walk that checks closed-tag attributes,
-            // so an unknown one on <assert> would pass in silence.
-            this.CheckClosedTagAttrs("assert", self.attr(), Line(self), Column(self));
-            IReadOnlyDictionary<string, string> attrs = Attributes(self.attr());
-            string that = (attrs.GetValueOrDefault("that") ?? "").Trim();
-            string each = (attrs.GetValueOrDefault("each") ?? "").Trim();
-            string says = (attrs.GetValueOrDefault("says") ?? "").Trim();
-            if (that.Length != 0 && each.Length != 0)
-            {
-                (int l, int c) = At(self.attr(), "each", Line(self), Column(self));
-                this.Error(
-                    "TDC306",
-                    "<assert> has both that= and each= — they answer different questions",
-                    "that= is read ONCE, over whole-run values; each= is answered on every row. "
-                    + "Write two assertions, each with its own says=, so a failure says which one "
-                    + "broke.",
-                    l,
-                    c);
-                continue;
-            }
-
-            if (that.Length == 0 && each.Length == 0)
-            {
-                // Point at whichever of the two was actually written. A blank each= is the
-                // commonest way to reach here, and a caret on the tag would leave a reader
-                // looking for an attribute that is right there.
-                (int fl, int fc) = At(self.attr(), "each", Line(self), Column(self));
-                (int l, int c) = At(self.attr(), "that", fl, fc);
-                this.Error(
-                    "TDC265",
-                    "<assert> has no condition — that= or each= is required",
-                    "that= states a property of the whole run, over <gen type=\"stat\"> columns: "
-                    + "<assert that=\"Rows == 700\" says=\"…\"/>. each= states one every row "
-                    + "must have: <assert each=\"Amount > 0\" says=\"…\"/>.",
-                    l,
-                    c);
-                continue;
-            }
-
-            string attrName = that.Length == 0 ? "each" : "that";
-            string written = that.Length == 0 ? each : that;
-            if (says.Length == 0)
-            {
-                (int l, int c) = At(self.attr(), "says", Line(self), Column(self));
-                this.Error(
-                    "TDC266",
-                    $"<assert {attrName}=\"{written}\"> has no message — says= is required",
-                    "When this fails, says= is what the reader is told. An expression alone leaves "
-                    + "them to work out what it was for, months later, in a CI log.",
-                    l,
-                    c);
-            }
-
-            (int tl, int tc) = At(self.attr(), attrName, Line(self), Column(self));
-            this.CheckIfExpression(written, tl, tc);
-            this.DeferExpression(written, tl, tc, false);
+            (int l, int c) = At(self.attr(), "each", Line(self), Column(self));
+            this.Error(
+                "TDC306",
+                "<assert> has both that= and each= — they answer different questions",
+                "that= is read ONCE, over whole-run values; each= is answered on every row. "
+                + "Write two assertions, each with its own says=, so a failure says which one "
+                + "broke.",
+                l,
+                c);
+            return;
         }
+
+        if (that.Length == 0 && each.Length == 0)
+        {
+            // Point at whichever of the two was actually written. A blank each= is the
+            // commonest way to reach here, and a caret on the tag would leave a reader
+            // looking for an attribute that is right there.
+            (int fl, int fc) = At(self.attr(), "each", Line(self), Column(self));
+            (int l, int c) = At(self.attr(), "that", fl, fc);
+            this.Error(
+                "TDC265",
+                "<assert> has no condition — that= or each= is required",
+                "that= states a property of the whole run, over <gen type=\"stat\"> columns: "
+                + "<assert that=\"Rows == 700\" says=\"…\"/>. each= states one every row "
+                + "must have: <assert each=\"Amount > 0\" says=\"…\"/>.",
+                l,
+                c);
+            return;
+        }
+
+        string attrName = that.Length == 0 ? "each" : "that";
+        string written = that.Length == 0 ? each : that;
+        if (says.Length == 0)
+        {
+            (int l, int c) = At(self.attr(), "says", Line(self), Column(self));
+            this.Error(
+                "TDC266",
+                $"<assert {attrName}=\"{written}\"> has no message — says= is required",
+                "When this fails, says= is what the reader is told. An expression alone leaves "
+                + "them to work out what it was for, months later, in a CI log.",
+                l,
+                c);
+        }
+
+        (int tl, int tc) = At(self.attr(), attrName, Line(self), Column(self));
+        this.CheckIfExpression(written, tl, tc);
+        this.DeferExpression(written, tl, tc, false);
     }
 
     /// <summary>The little language, wherever it is written.</summary>
@@ -10151,7 +10836,6 @@ public sealed class Validator
         TDCParser.ContentContext? content, string parent, IReadOnlySet<string> allowed,
         string code, IReadOnlySet<string> shown, bool placement = true)
     {
-        string listed = Candidates(shown);
         if (content is null)
         {
             return;
@@ -10159,72 +10843,81 @@ public sealed class Validator
 
         foreach (TDCParser.ElementContext child in content.element())
         {
-            string? name = null;
-            int line = 0;
-            int column = 0;
-            TDCParser.OpenCloseElementContext open = child.openCloseElement();
-            TDCParser.SelfClosingElementContext self = child.selfClosingElement();
-            if (open is not null)
-            {
-                name = open.name.Text;
-                line = Line(open);
-                column = Column(open);
-            }
-            else if (self is not null)
-            {
-                name = self.name.Text;
-                line = Line(self);
-                column = Column(self);
-            }
-            else if (child.mapElement() is not null)
-            {
-                name = "map";
-                line = 1;
-                column = 0;
-            }
-            else if (child.dataElement() is not null)
-            {
-                // `<data>` is its own node in the grammar, so this walk used to step over it in
-                // silence — which is how `<before><data>x</data></before>` came to validate and
-                // render nothing at all. Parents that take a `<data>` have it on `allowed` and
-                // pass the check below; the fixtures do not, and now say so.
-                TDCParser.DataElementContext data = child.dataElement();
-                name = "data";
-                line = data.Start.Line;
-                column = data.Start.Column;
-            }
+            CheckChild(child, parent, allowed, code, shown, placement);
+        }
+    }
 
-            if (name is null || allowed.Contains(name))
-            {
-                continue;
-            }
+    /// <summary>One child of <see cref="CheckChildren"/>, for a walk that meets them one by one.</summary>
+    private void CheckChild(
+        TDCParser.ElementContext child, string parent, IReadOnlySet<string> allowed,
+        string code, IReadOnlySet<string> shown, bool placement = true)
+    {
+        string listed = Candidates(shown);
+        string? name = null;
+        int line = 0;
+        int column = 0;
+        TDCParser.OpenCloseElementContext open = child.openCloseElement();
+        TDCParser.SelfClosingElementContext self = child.selfClosingElement();
+        if (open is not null)
+        {
+            name = open.name.Text;
+            line = Line(open);
+            column = Column(open);
+        }
+        else if (self is not null)
+        {
+            name = self.name.Text;
+            line = Line(self);
+            column = Column(self);
+        }
+        else if (child.mapElement() is { } map)
+        {
+            name = "map";
+            line = map.Start.Line;
+            column = map.Start.Column;
+        }
+        else if (child.dataElement() is not null)
+        {
+            // `<data>` is its own node in the grammar, so this walk used to step over it in
+            // silence — which is how `<before><data>x</data></before>` came to validate and
+            // render nothing at all. Parents that take a `<data>` have it on `allowed` and
+            // pass the check below; the fixtures do not, and now say so.
+            TDCParser.DataElementContext data = child.dataElement();
+            name = "data";
+            line = data.Start.Line;
+            column = data.Start.Column;
+        }
 
-            // Two different mistakes, and two different fixes. A construct this language knows is in
-            // the wrong place and needs moving; a tag nobody has heard of is a typo and needs
-            // correcting. One code for both would tell the author neither.
-            if (placement && PlacementHints.TryGetValue(name, out string? hint))
-            {
-                Error(
-                    "TDC013", $"<{name}> is not allowed directly inside <{parent}>",
-                    $"{hint} Allowed inside <{parent}>: {listed}.", line, column);
-            }
-            else if (code == "TDC013")
-            {
-                // TDC013 means "a tag this language knows, in the wrong place" and TDC010
-                // "a tag nobody has heard of", so the sentence follows the code.
-                Error(
-                    "TDC013", $"<{name}> is not allowed directly inside <{parent}>",
-                    $"Allowed inside <{parent}>: {listed}.", line, column);
-            }
-            else
-            {
-                ErrorNear(
-                    // The note is what a reader acts on, so every container says it alike — and
-                    // a tag one typo from an allowed one names it.
-                    code, $"unknown child of <{parent}>: \"<{name}>\"",
-                    $"Allowed inside <{parent}>: {listed}.", line, column,
-                    NearTag(name, shown.OrderBy(a => a, StringComparer.Ordinal)));
-            }
+        if (name is null || allowed.Contains(name))
+        {
+            return;
+        }
+
+        // Two different mistakes, and two different fixes. A construct this language knows is in
+        // the wrong place and needs moving; a tag nobody has heard of is a typo and needs
+        // correcting. One code for both would tell the author neither.
+        if (placement && PlacementHints.TryGetValue(name, out string? hint))
+        {
+            Error(
+                "TDC013", $"<{name}> is not allowed directly inside <{parent}>",
+                $"{hint} Allowed inside <{parent}>: {listed}.", line, column);
+        }
+        else if (code == "TDC013")
+        {
+            // TDC013 means "a tag this language knows, in the wrong place" and TDC010
+            // "a tag nobody has heard of", so the sentence follows the code.
+            Error(
+                "TDC013", $"<{name}> is not allowed directly inside <{parent}>",
+                $"Allowed inside <{parent}>: {listed}.", line, column);
+        }
+        else
+        {
+            ErrorNear(
+                // The note is what a reader acts on, so every container says it alike — and
+                // a tag one typo from an allowed one names it.
+                code, $"unknown child of <{parent}>: \"<{name}>\"",
+                $"Allowed inside <{parent}>: {listed}.", line, column,
+                NearTag(name, shown.OrderBy(a => a, StringComparer.Ordinal)));
         }
     }
 
@@ -10768,6 +11461,9 @@ public sealed class Validator
 
     private static IReadOnlySet<string> Set(params string[] values) =>
         new HashSet<string>(values, StringComparer.Ordinal);
+
+    /// <summary>A list whose order matters — where a near name is searched first.</summary>
+    private static string[] Of(params string[] values) => values;
 
     /// <summary>
     /// The most of an attribute value a message will quote. The full text is in the config the

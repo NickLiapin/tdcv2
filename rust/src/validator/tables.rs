@@ -69,6 +69,12 @@ pub const FIXTURE_CHILDREN: [&str; 2] = ["line", "group"];
 pub const BLOCK_CHILDREN: [&str; 2] = ["line", "group"];
 pub const LINE_CHILDREN: [&str; 4] = ["data", "gen", "mix", "switch"];
 
+/// What may sit directly inside `<mix>`.
+pub const MIX_CHILDREN: [&str; 1] = ["case"];
+
+/// What may sit directly inside `<case>`, in the reference's order.
+pub const CASE_CHILDREN: [&str; 4] = ["data", "gen", "mix", "switch"];
+
 /// What may sit directly inside `<switch>`.
 pub const SWITCH_CHILDREN: [&str; 3] = ["map", "case", "default"];
 
@@ -104,37 +110,34 @@ pub const CLOSED_TAG_ATTRIBUTES: [(&str, &[&str]); 15] = [
     ("data", &["if", "pair", "name", "type", "comment"]),
 ];
 
-/// Constructs that live at env level; inside a `<sequence>` they are simply
-/// misplaced.
-pub const MISPLACED_IN_SEQUENCE: [&str; 5] = ["mix", "switch", "case", "default", "map"];
-
 /// Everything a `<gen>` may carry, whatever its type.
 /// These eight are NOT here, and their absence is deliberate: `seed`, `engine`,
 /// `version`, `inject` belong to `<env>` or `<tdc>`; `uniq` to `<sequence>`; `is`
 /// to `<case>`; `on` to `<switch>`; `v` to `<tdc>`. The list was one flat union of
 /// every attribute name in the language, so writing any of them on a `<gen>`
 /// passed in silence while the reference refused it.
+///
+/// In the reference's order: a near name is the FIRST candidate at the smallest
+/// distance, so two lists holding the same names in a different order can offer
+/// two different corrections.
 pub const GEN_ATTRS: [&str; 90] = [
+    "name",
     "type",
     "value",
-    "name",
-    "filter",
     "if",
     "comment",
     "case",
     "mask",
     "order",
     "cycle",
-    "weekdays",
-    "peak_at",
     "repeat",
     "separator",
     "accumulate",
     "distinct",
     "of",
-    "plus",
     "reset",
     "op",
+    "plus",
     "missing",
     "missing_as",
     "missing_when",
@@ -147,6 +150,7 @@ pub const GEN_ATTRS: [&str; 90] = [
     "sample",
     "expr",
     "lengths",
+    "filter",
     "percent",
     "first_zero",
     "include",
@@ -164,6 +168,7 @@ pub const GEN_ATTRS: [&str; 90] = [
     "precision",
     "range",
     "step",
+    "weekdays",
     "src",
     "column",
     "header",
@@ -173,6 +178,7 @@ pub const GEN_ATTRS: [&str; 90] = [
     "trend",
     "period",
     "amplitude",
+    "peak_at",
     "noise",
     "noise_correlation",
     "points",
@@ -199,12 +205,12 @@ pub const GEN_ATTRS: [&str; 90] = [
     "xmin",
     "shape",
     "scale",
-    "lambda",
-    "n",
-    "s",
-    "beta",
     "min",
     "max",
+    "lambda",
+    "beta",
+    "s",
+    "n",
 ];
 
 pub const GEN_TYPES: [&str; 17] = [
@@ -359,9 +365,29 @@ pub const BUILTIN_TEMPLATE_PARAMS: [(&str, &[&str]); 2] = [
     ("date.range", &["range", "format", "precision"]),
 ];
 
-/// What any template takes regardless of which path it names.
-pub const TEMPLATE_COMMON_ATTRS: [&str; 8] = [
-    "type", "value", "name", "local", "count", "percent", "weight", "if",
+/// What any template takes regardless of which path it names: the wrappers the engine applies
+/// around the produced value. In the reference's order, which is the order a near name is
+/// looked for in.
+pub const TEMPLATE_WRAPPERS: [&str; 19] = [
+    "name",
+    "type",
+    "value",
+    "if",
+    "comment",
+    "case",
+    "mask",
+    "repeat",
+    "separator",
+    "accumulate",
+    "distinct",
+    "missing",
+    "missing_as",
+    "anomaly",
+    "anomaly_factor",
+    "anomaly_flag",
+    "flag",
+    "local",
+    "count",
 ];
 
 /// Template paths that are generators rather than pack files.

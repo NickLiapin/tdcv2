@@ -118,6 +118,44 @@ const PACK_GENERATORS = generatorPacks(PACKS);
  * A parse error stops the run: there is no tree to validate, and the parser's own complaint is
  * the only honest thing to report.
  */
+/** What a diagnostic SAYS, beside where it points: the text every implementation prints. */
+export interface DiagnosticText {
+  readonly code: string;
+  readonly message: string;
+  readonly hint?: string;
+  readonly suggestion?: string;
+}
+
+/**
+ * The words of each diagnostic a config produces, in order — the second half of the contract.
+ *
+ * A parser diagnostic is left out: its words come from the parser runtime each language links,
+ * and no two runtimes word a syntax error alike. A case's data folder is written `{data}` and
+ * the working directory `{cwd}`, so the text does not depend on where the repository sits.
+ */
+export function diagnoseCaseText(source: string, dataPath?: string): DiagnosticText[] {
+  const parsed = parse(source);
+  if (parsed.diagnostics.length > 0) return [];
+  const baseDir = dataPath ? join(DIAGNOSTICS_DIR, dataPath) : undefined;
+  // Paths are written as placeholders: the data folder `{data}`, the working directory `{cwd}`.
+  const plain = (text: string): string => {
+    const t = baseDir ? text.split(baseDir).join('{data}') : text;
+    return t.split(process.cwd()).join('{cwd}');
+  };
+  return validate(parsed.tree, {
+    packAddresses: PACK_ADDRESSES,
+    packParams: PACK_PARAMS,
+    packParamWidths: PACK_PARAM_WIDTHS,
+    packGenerators: PACK_GENERATORS,
+    ...(baseDir ? { dataSources: { baseDir } } : {}),
+  }).diagnostics.map((d) => ({
+    code: d.code ?? '?',
+    message: plain(d.message),
+    ...(d.hint !== undefined ? { hint: plain(d.hint) } : {}),
+    ...(d.suggestion !== undefined ? { suggestion: plain(d.suggestion) } : {}),
+  }));
+}
+
 export function diagnoseCase(source: string, dataPath?: string): string[] {
   const parsed = parse(source);
   if (parsed.diagnostics.length > 0) {

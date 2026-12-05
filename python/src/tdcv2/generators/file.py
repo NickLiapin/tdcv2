@@ -281,7 +281,9 @@ def attempts(src: str, base_dir: Path | None, roots: list[Path] | None = None) -
     path = Path(text)
     if path.is_absolute():
         return [path]
-    beside = Path(os.path.normpath(base_dir / path)) if base_dir is not None else path
+    # Without a config folder a relative path is read from the working directory, and the
+    # refusal names it as the absolute path it is — "Tried: x.csv" does not say where.
+    beside = Path(os.path.abspath(base_dir / path if base_dir is not None else path))
     if beside.is_file() or not candidates:
         return [beside]
     return [beside, *(root / path for root in candidates)]

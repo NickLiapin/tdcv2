@@ -1,0 +1,188 @@
+{
+  "schemaVersion": 1,
+  "$comment": "Cases that pin how a diagnostic is WORDED and ORDERED as much as which code it has: suggestions, hint lists, the order of several reports, and the refusals one implementation or another left out. Their words are in ../diagnostic-text.json with every other case's.",
+  "cases": [
+    {
+      "name": "an-undeclared-parent-suggests-a-declared-name",
+      "demonstrates": "TDC035",
+      "description": "The parent refusal carries a did-you-mean, as the other name refusals do.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"Vv\"><gen type=\"text\" value=\"a\"/></sequence><sequence name=\"C\" parent=\"Vx.a\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC035 1:126"]
+    },
+    {
+      "name": "an-unknown-field-in-a-condition-lists-fields-in-declaration-order",
+      "demonstrates": "TDC215",
+      "description": "The hint lists the compound's fields in the order they are declared, not sorted.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen name=\"zeta\" type=\"number\" value=\"1..9\"/><gen name=\"alpha\" type=\"number\" value=\"1..9\"/></sequence><sequence name=\"S\"><gen if=\"V.beta == 1\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC215 1:189"]
+    },
+    {
+      "name": "uniq-names-the-attributes-it-cannot-combine-with",
+      "demonstrates": "TDC267",
+      "description": "The refusal names the attributes on the <gen> that a draw without replacement cannot apply, in a fixed order.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\" uniq=\"true\"><gen type=\"text\" value=\"a,b,c\" missing=\"0.1\" missing_when=\"_count > 1\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC267 1:65"]
+    },
+    {
+      "name": "a-flag-on-a-gen-inside-a-mix-case-is-refused-and-its-name-declared",
+      "demonstrates": "TDC246",
+      "description": "A flag on one part of a case does not describe the row; the name is still declared, so ${{Fm}} is not a second error.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><mix name=\"M\" percent=\"50,50\"><case><gen type=\"number\" value=\"1..9\" anomaly=\"0.5\" anomaly_flag=\"Fm\"/></case><case><gen type=\"number\" value=\"1..9\"/></case></mix></env><block><line><data>${{M}} ${{Fm}}</data></line></block></tdc>",
+      "expected": ["error TDC246 1:136"]
+    },
+    {
+      "name": "undeclared-names-in-a-formula-are-reported-in-the-order-written",
+      "demonstrates": "TDC240",
+      "description": "Two undeclared names in expr= are reported as they appear, not sorted.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"F\"><gen type=\"formula\" expr=\"Zb + Za\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC240 1:85", "error TDC240 1:85"]
+    },
+    {
+      "name": "a-pool-reference-printed-whole-lists-its-fields-in-declaration-order",
+      "demonstrates": "TDC229",
+      "description": "The \"Read a field\" hint lists the pool member's fields in declaration order.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" count=\"2\"><sequence name=\"zeta\"><gen type=\"text\" value=\"a\"/></sequence><sequence name=\"alpha\"><gen type=\"text\" value=\"b\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line><data>${{R}}</data></line></block></tdc>",
+      "expected": ["error TDC229 1:272"]
+    },
+    {
+      "name": "an-unknown-gen-type-stops-the-checks-on-that-gen",
+      "demonstrates": "TDC041",
+      "description": "After an unknown type the gen is not judged further: no TDC215 from its if=, and the probability check comes first.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"T\"><gen if=\"Nope == 1\" type=\"nopetype\" anomaly=\"2\"/><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC242 1:104", "error TDC041 1:85"]
+    },
+    {
+      "name": "a-gens-own-errors-come-before-its-if-condition",
+      "demonstrates": "TDC100",
+      "description": "A gen is judged first by its own attributes, then by its if= condition.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"T\"><gen if=\"((\" type=\"number\" value=\"abc\"/><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC081 1:93", "error TDC100 1:68"]
+    },
+    {
+      "name": "a-compute-only-sequence-is-not-judged-for-unknown-children",
+      "demonstrates": "",
+      "description": "A <compute> sequence is judged by its compute tree; nothing else in it is reported.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"C\"><compute><field name=\"A\"/></compute><bogus/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-duplicate-field-is-reported-where-it-stands",
+      "demonstrates": "TDC111",
+      "description": "The duplicate field is reported at its own place, after the errors of the fields before it.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen name=\"a\" type=\"number\" value=\"abc\"/><gen name=\"b\" type=\"text\" value=\"x\"/><gen name=\"a\" type=\"text\" value=\"y\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC081 1:94", "error TDC111 1:148"]
+    },
+    {
+      "name": "an-unknown-pool-attribute-suggests-the-known-one",
+      "demonstrates": "TDC015",
+      "description": "The unknown-attribute refusal on a <pool> carries a did-you-mean.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" coutn=\"2\"><sequence name=\"m\"><gen type=\"text\" value=\"a\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC015 1:62", "error TDC222 1:40"]
+    },
+    {
+      "name": "an-undeclared-pool-suggests-a-declared-one",
+      "demonstrates": "TDC224",
+      "description": "A reference to an undeclared pool carries a did-you-mean.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"Pool\" count=\"2\"><sequence name=\"m\"><gen type=\"text\" value=\"a\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"Pools\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC231 1:40", "error TDC224 1:152"]
+    },
+    {
+      "name": "a-locale-without-date-translations-is-worded-as-the-reference",
+      "demonstrates": "TDC272",
+      "description": "The hint names the built-in date locales and the DATE_LOCALE.json route the same way everywhere.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"xx\"><sequence name=\"D\"><gen type=\"date\" value=\"2020-01-01..2020-12-31\" format=\"LL\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC272 1:59"]
+    },
+    {
+      "name": "an-unknown-date-locale-is-worded-as-the-reference",
+      "demonstrates": "TDC153",
+      "description": "Same hint sentence as TDC272, and a did-you-mean.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" value=\"2020-01-01..2020-12-31\" format=\"LL\" local=\"zz\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC153 1:126"]
+    },
+    {
+      "name": "unknown-attributes-are-reported-before-everything-else",
+      "demonstrates": "TDC015",
+      "description": "Unknown attributes are found in one pass over the file, before the other checks.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\"abc\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"a\" colour=\"red\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC015 1:156", "error TDC081 1:85"]
+    },
+    {
+      "name": "a-paired-gen-is-judged-like-a-self-closing-one",
+      "demonstrates": "TDC081",
+      "description": "<gen …></gen> gets every check <gen …/> gets.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\"abc\"></gen></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC081 1:85"]
+    },
+    {
+      "name": "a-map-inside-a-case-is-a-misplacement",
+      "demonstrates": "TDC013",
+      "description": "A <map> belongs inside a <switch>; inside a <case> it is reported as misplaced.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><switch name=\"S\" on=\"G\"><case is=\"M\"><map>a:b</map></case></switch></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC013 1:137"]
+    },
+    {
+      "name": "a-data-path-with-no-data-folder-is-worded-as-the-reference",
+      "demonstrates": "TDC061",
+      "description": "With no data folder there is no candidate path to try, and the hint says so.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"@data/nope.txt\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC061 1:81"]
+    },
+    {
+      "name": "two-pool-members-with-one-name-are-refused",
+      "demonstrates": "TDC032",
+      "description": "Member names inside a pool are unique, as sequence names are.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" count=\"2\"><sequence name=\"m\"><gen type=\"text\" value=\"a\"/></sequence><sequence name=\"m\"><gen type=\"text\" value=\"b\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC032 1:139"]
+    },
+    {
+      "name": "a-gen-directly-in-a-pool-is-an-unknown-child",
+      "demonstrates": "TDC010",
+      "description": "A <pool> holds sequences; a bare <gen> in it is an unknown child, not a misplacement.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" count=\"2\"><gen type=\"text\" value=\"a\"/><sequence name=\"m\"><gen type=\"text\" value=\"b\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC010 1:65"]
+    },
+    {
+      "name": "inside-a-pool-a-members-errors-come-before-the-unread-pool",
+      "demonstrates": "TDC231",
+      "description": "The member's own errors first, then the note that the pool is never drawn from.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" count=\"2\"><sequence name=\"m\"><gen if=\"Nope == 1\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC215 1:93", "warning TDC231 1:40"]
+    },
+    {
+      "name": "an-unknown-env-child-suggests-the-known-one",
+      "demonstrates": "TDC010",
+      "description": "Unknown children of <env> carry a did-you-mean.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequense name=\"A\"><gen type=\"text\" value=\"a\"/></sequense></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC010 1:40"]
+    },
+    {
+      "name": "an-unknown-tdc-child-suggests-the-known-one",
+      "demonstrates": "TDC010",
+      "description": "Unknown children of <tdc> carry a did-you-mean.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"a\"/></sequence></env><blok><line><data>x</data></line></blok></tdc>",
+      "expected": ["error TDC002 1:0", "error TDC010 1:104"]
+    },
+    {
+      "name": "an-unknown-mix-child-suggests-case",
+      "demonstrates": "TDC124",
+      "description": "Unknown children of <mix> carry a did-you-mean.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><mix name=\"M\" percent=\"50,50\"><caes><gen type=\"text\" value=\"a\"/></caes><case><gen type=\"text\" value=\"b\"/></case></mix></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC124 1:70", "error TDC121 1:63"]
+    },
+    {
+      "name": "an-unknown-case-child-suggests-the-known-one",
+      "demonstrates": "TDC125",
+      "description": "Unknown children of <case> carry a did-you-mean.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><mix name=\"M\" percent=\"50,50\"><case><gne type=\"text\" value=\"a\"/></case><case><gen type=\"text\" value=\"b\"/></case></mix></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC125 1:76"]
+    },
+    {
+      "name": "a-row-builtin-may-be-a-parent",
+      "demonstrates": "",
+      "description": "A built-in row column such as _count is a declared name and may be a parent.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"C\" parent=\"_count\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": []
+    }
+  ]
+}

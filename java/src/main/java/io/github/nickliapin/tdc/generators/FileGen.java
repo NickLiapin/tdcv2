@@ -427,7 +427,10 @@ public final class FileGen {
     if (path.isAbsolute()) {
       return List.of(path);
     }
-    Path beside = baseDir == null ? path : baseDir.resolve(path).normalize();
+    // Absolute, as the reference names it: with no config folder the path is read from the
+    // working directory, and "Tried: x.csv" does not say which one that was.
+    Path beside =
+        baseDir == null ? path.toAbsolutePath().normalize() : baseDir.resolve(path).normalize();
     if (Files.isRegularFile(beside) || candidates.isEmpty()) {
       return List.of(beside);
     }

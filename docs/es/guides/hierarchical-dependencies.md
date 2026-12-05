@@ -349,6 +349,34 @@ US
 `FootballFan` vacío, que la comparación lee como falso, así que pasan de largo sin
 `Ticket` — y nunca hizo falta escribir `Country == RU` en la condición.
 
+### Una secuencia con ramas `if=` bajo un padre
+
+`parent=` y las [ramas `if=`](../core-concepts/sequences.md#una-secuencia-condicional) trabajan
+juntos: el padre decide qué filas tienen valor y las ramas, cuál. Una fila fuera de las filas del
+padre no toma ninguna rama, ni siquiera la que no tiene condición:
+
+```xml
+<env count="6" seed="demo">
+    <sequence name="Country"><gen type="text" value="RU,US" percent="50,50"/></sequence>
+    <sequence name="Region" parent="Country.RU">
+        <gen if="_count % 2 == 0" type="text" value="North"/>
+        <gen type="text" value="South"/>
+    </sequence>
+</env>
+<block><line><data>${{Country}} ${{Region}}</data></line></block>
+```
+
+`./run demo.tdc`
+
+```
+RU South
+RU North
+US
+US
+RU South
+US
+```
+
 ## Un árbol en los datos, no en la configuración
 
 `parent` relaciona una **secuencia** con otra. Casi con la misma frecuencia aparece otra
