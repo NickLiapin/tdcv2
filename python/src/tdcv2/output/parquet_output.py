@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from ..format import interpolate
 from ..model.config import Config
+from ..sequence import assertions
 from . import column_type
 from . import columns as columns_lib
 from .column_type import ColumnType
@@ -108,6 +109,15 @@ def _batches(
 ) -> Iterator[list[list[writer.Cell]]]:
     count = rows.count if isinstance(rows.count, int) else rows.count()
     items = getattr(rows, "items", None) or (lambda _name, _row: None)
+    # The text path checks each row before writing it, and this path used to skip the check
+    # altogether: `-o out.parquet` wrote every row that broke the config's own claim and exited
+    # 0. Same check, same place, same first row named.
+    per_row = any(spec.each for spec in config.asserts)
+    columns = getattr(rows, "columns", None) or {}
+
+    def known(name: str) -> bool:
+        return name in columns
+
     start = 0
     while start < count:
         # Once per row group, which is fifty thousand rows: coarser than the text path's
@@ -119,6 +129,8 @@ def _batches(
         batch: list[list[writer.Cell]] = [[] for _ in plan.columns]
 
         for row in range(start, end):
+            if per_row:
+                assertions.check_row(config.asserts, rows.value, known, row)
             lookup = _lookup(rows, row)
             for i, column in enumerate(plan.declared):
                 text = interpolate.apply(column.template, config.inject, lookup)

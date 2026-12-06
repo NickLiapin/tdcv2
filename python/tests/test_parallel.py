@@ -17,6 +17,7 @@ import pytest
 from tdcv2 import TDC
 from tdcv2.engine import parallel
 from tdcv2.engine import stream as stream_engine
+from tdcv2.sequence.assertions import AssertionFailedError
 
 NOW = 1776945600000
 CLI_FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "cross-language" / "cli.json"
@@ -231,6 +232,124 @@ class TestWorkerCount:
     def test_rejects_a_workers_value_that_is_neither(self, tmp_path: Path) -> None:
         with pytest.raises(ValueError, match="int"):
             TDC(write_config(tmp_path, 100), now=NOW)._worker_count("many")
+
+    def test_a_per_row_assertion_no_longer_keeps_a_run_on_one_process(self, tmp_path: Path) -> None:
+        # Until 0.5.3 any `each=` returned one here: the row a failure names is a statement about
+        # the whole run, and workers raced to report theirs. The split run now reports the
+        # earliest range's failure (below), so the claim no longer costs the cores.
+        path = tmp_path / "each.tdc"
+        path.write_text(
+            ASSERT_CONFIG.format(count=10_000_000, claim="Id > 0", says="ids are positive"),
+            encoding="utf-8",
+        )
+        assert TDC(path, now=NOW)._worker_count(4) > 1
+
+
+# ── a split run that fails reports what one process reports ─────────────────────────────────
+
+ASSERT_CONFIG = """<tdc>
+  <env count="{count}" seed="cli" engine="2">
+    <sequence name="Id"><gen type="increment" value="1"/></sequence>
+    <assert each="{claim}" says="{says}"/>
+  </env>
+  <block><line><data>${{{{Id}}}}</data></line></block>
+</tdc>
+"""
+
+
+class TestEarliestRangeFails:
+    def test_names_the_earliest_ranges_row_every_time(self, tmp_path: Path) -> None:
+        """Four ranges of 10,000 rows; the claim fails on row 20,000 — the LAST row of the second
+        range — and on the FIRST rows of the third and fourth. Those two fail as soon as they
+        start, while the second still has ten thousand rows to go, so reporting whichever failure
+        arrives first names 20,001 or 30,001. Ranking by range names 20,000, the row one process
+        names, on every run."""
+        config = tmp_path / "ids.tdc"
+        config.write_text(
+            ASSERT_CONFIG.format(
+                count=40_000,
+                claim="Id != 20000 && Id != 20001 && Id != 30001",
+                says="three rows are refused",
+            ),
+            encoding="utf-8",
+        )
+        with pytest.raises(AssertionFailedError) as single:
+            TDC(config, now=NOW).write_file(tmp_path / "one.txt")
+        assert "assert failed on row 20000: three rows are refused" in str(single.value)
+
+        target = tmp_path / "out.txt"
+        target.write_text("previous\n", encoding="utf-8")
+        for _ in range(5):
+            with pytest.raises(AssertionFailedError) as split:
+                parallel.write_file(config, target, {"now": NOW}, workers=4, count=40_000)
+            assert str(split.value) == str(single.value)
+            # The file a failed run was going to replace keeps what it held.
+            assert target.read_text(encoding="utf-8") == "previous\n"
+
+    def test_a_later_range_stops_once_an_earlier_one_has_failed(self, tmp_path: Path) -> None:
+        """A shard after the failing one cannot change the answer, so it stops between two rows
+        rather than render the rest of its range for nobody — and it is not reported."""
+        from tdcv2.engine import _shard
+
+        config = tmp_path / "ids.tdc"
+        config.write_text(
+            ASSERT_CONFIG.format(count=1000, claim="Id > 0", says="ids are positive"),
+            encoding="utf-8",
+        )
+        flags = tmp_path / "failed"
+        parallel.FailureFlags.create(flags, 3)
+        job = tmp_path / "job.json"
+        job.write_text(
+            json.dumps(
+                {
+                    "config_file": str(config),
+                    "options": {"now": NOW},
+                    "failure_flags": str(flags),
+                }
+            ),
+            encoding="utf-8",
+        )
+        part = tmp_path / "part"
+
+        # Nobody has failed: the whole range is written.
+        assert _shard.main([str(job), "1", "100", "600", str(part)]) == 0
+        assert part.read_text(encoding="utf-8").count("\n") == 500
+
+        # A LATER shard failing changes nothing for this one.
+        marks = parallel.FailureFlags(flags)
+        marks.claim(2)
+        assert _shard.main([str(job), "1", "100", "600", str(part)]) == 0
+        assert part.read_text(encoding="utf-8").count("\n") == 500
+
+        # An EARLIER shard failing stops it after the row it was on.
+        marks.claim(0)
+        marks.close()
+        assert _shard.main([str(job), "1", "100", "600", str(part)]) == parallel.SUPERSEDED_EXIT
+        assert part.read_text(encoding="utf-8") == "101\n"
+
+    def test_the_flags_name_the_earliest_failure(self, tmp_path: Path) -> None:
+        path = tmp_path / "failed"
+        parallel.FailureFlags.create(path, 4)
+        flags = parallel.FailureFlags(path)
+        try:
+            assert flags.earliest() is None
+            assert not any(flags.superseded_at(i) for i in range(4))
+            flags.claim(2)
+            assert flags.earliest() == 2
+            assert [flags.superseded_at(i) for i in range(4)] == [False, False, False, True]
+            flags.claim(1)
+            assert flags.earliest() == 1
+            assert [flags.superseded_at(i) for i in range(4)] == [False, False, True, True]
+        finally:
+            flags.close()
+
+    def test_the_reported_shard_is_the_first_that_failed_on_its_own(self) -> None:
+        superseded = parallel.SUPERSEDED_EXIT
+        assert parallel.earliest_failure([0, 0, 0]) is None
+        assert parallel.earliest_failure([0, 1, 1, 1]) == 1
+        assert parallel.earliest_failure([0, 1, superseded, 1]) == 1
+        # Arrival order is not on the list at all: only the shard order is.
+        assert parallel.earliest_failure([0, 0, 1, superseded]) == 2
 
 
 # ── what the command line asks for when --jobs is not given ─────────────────────────────────
