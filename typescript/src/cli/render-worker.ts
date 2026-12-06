@@ -19,6 +19,8 @@ import type { UniqPlan } from '../sequence/build.js';
 
 import { WRITE_BATCH_BYTES } from '../lib/tdc.js';
 
+import { SupersededByEarlierRange, claimFailure, supersededAt } from './first-failure.js';
+
 export interface RenderWorkerInput {
   readonly source: string;
   readonly seed: string;
@@ -35,6 +37,10 @@ export interface RenderWorkerInput {
   readonly start: number;
   readonly end: number;
   readonly tmpPath: string;
+  /** This worker's place among the ranges, which decides whose failure the run reports. */
+  readonly index: number;
+  /** The earliest range known to have failed, shared by every worker. See `first-failure.ts`. */
+  readonly failures: Int32Array;
   /**
    * The uniq arrangement the coordinator worked out for the WHOLE file.
    *
@@ -48,8 +54,8 @@ export interface RenderWorkerInput {
 function run(input: RenderWorkerInput): void {
   const document = parseStrict(input.source);
   const fd = openSync(input.tmpPath, 'w');
+  let buf = '';
   try {
-    let buf = '';
     // A PackRegistry cannot cross the worker boundary, so the worker rebuilds
     // it from the SAME roots the main thread scanned. Leaving this out let
     // `renderStream` fall back to the bundled packs alone, and every pack the
@@ -95,7 +101,11 @@ function run(input: RenderWorkerInput): void {
        * `rows` is progress, one carrying `ok` is the result.
        */
       onProgress: (report) => {
-        if (report.phase === 'render') parentPort?.postMessage({ rows: report.done });
+        if (report.phase !== 'render') return;
+        parentPort?.postMessage({ rows: report.done });
+        // An earlier range has already failed, and the run will report that one: nothing this
+        // worker renders from here can reach the output.
+        if (supersededAt(input.failures, input.index)) throw new SupersededByEarlierRange();
       },
     })) {
       buf += chunk;
@@ -105,14 +115,25 @@ function run(input: RenderWorkerInput): void {
       }
     }
     if (buf.length > 0) writeSync(fd, buf);
+  } catch (err) {
+    // A row failed — its own assertion, or anything else. Every chunk is one whole row and the
+    // failing row was never yielded, so what is buffered is the complete rows before it: the
+    // coordinator prints them to stdout when this range is the one reported, as a single thread
+    // would have. A superseded worker's rows reach nobody.
+    if (!(err instanceof SupersededByEarlierRange)) {
+      claimFailure(input.failures, input.index);
+      if (buf.length > 0) writeSync(fd, buf);
+    }
+    throw err;
   } finally {
     closeSync(fd);
   }
 }
 
 // Entry: run the assigned range, then report success/failure to the coordinator.
+const input = workerData as RenderWorkerInput;
 try {
-  run(workerData as RenderWorkerInput);
+  run(input);
   parentPort?.postMessage({ ok: true });
 } catch (err) {
   parentPort?.postMessage({ ok: false, error: err instanceof Error ? err.message : String(err) });

@@ -476,22 +476,6 @@ export function hasUnsplittableUniqueness(document: DocumentContext): boolean {
   return extractSequenceSpecs(env).some((spec) => spec.uniq === true);
 }
 
-/**
- * Whether the config carries an `<assert each="…"/>`.
- *
- * A per-row assertion names the FIRST failing row, and "first" is a statement
- * about the whole run. Workers each own a range and each stop at their own first
- * failure, so the row a reader is shown would be whichever thread got there —
- * a different number on the same config and the same seed. So a config with one
- * runs single-threaded, and the failure it reports is the true first row.
- */
-export function hasPerRowAssertion(document: DocumentContext): boolean {
-  const tdc = findTdc(document);
-  const env = tdc ? findChildElement(tdc.content(), 'env') : undefined;
-  if (!env) return false;
-  return perRowAsserts(extractAsserts(env)).length > 0;
-}
-
 export function hasInlineRenderGenerators(document: DocumentContext): boolean {
   const tdc = findTdc(document);
   if (!tdc) return false;

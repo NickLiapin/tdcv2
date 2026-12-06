@@ -36,6 +36,7 @@ import type { PileWorkerInput } from './pile-worker.js';
 // Dividing the work is a DECISION and lives where a unit test can reach it; this file only
 // carries it out, which is why it is excluded from coverage. See `parallel-plan.ts`.
 import { partitionRows, total } from './parallel-plan.js';
+import { earliestFailure, newFailureFlag } from './first-failure.js';
 
 export {
   AUTO_JOBS_MIN_ROWS,
@@ -264,7 +265,10 @@ export async function runParallel(params: ParallelParams): Promise<void> {
     }
     uniqPlan = planned;
     const rendered = new Array<number>(ranges.length).fill(0);
-    await Promise.all(
+    const failures = newFailureFlag(ranges.length);
+    // Settled, not raced: the failure reported is the earliest RANGE's, which is the row a single
+    // thread stops on, not whichever worker happened to report first. See `first-failure.ts`.
+    const outcomes = await Promise.allSettled(
       ranges.map(([start, end], k) => {
         const input: RenderWorkerInput = {
           source: params.source,
@@ -279,6 +283,8 @@ export async function runParallel(params: ParallelParams): Promise<void> {
           start,
           end,
           tmpPath: tmpPaths[k] ?? join(dir, `range-${String(k)}.txt`),
+          index: k,
+          failures,
           ...(uniqPlan !== undefined ? { uniqPlan } : {}),
         };
         return runWorker(input, (rows) => {
@@ -290,6 +296,19 @@ export async function runParallel(params: ParallelParams): Promise<void> {
 
     // Concatenate the ranges IN ORDER — this is what makes the output identical.
     const buffer = Buffer.allocUnsafe(CONCAT_BUFFER_BYTES);
+    const failed = earliestFailure(outcomes);
+    if (failed !== undefined) {
+      // On stdout a single thread has already printed every whole row before the failing one, and
+      // a reader piping the output on has them: the ranges before the failing one, and the rows
+      // the failing worker finished. A file is written beside its destination and dropped on
+      // failure, so nothing is copied there.
+      if (params.destFd === 1) {
+        for (const tmpPath of tmpPaths.slice(0, failed.index + 1)) {
+          concatFileToFd(tmpPath, params.destFd, buffer);
+        }
+      }
+      throw failed.reason;
+    }
     for (const tmpPath of tmpPaths) concatFileToFd(tmpPath, params.destFd, buffer);
   } finally {
     // retries: workers have exited, but the OS may briefly hold a handle.

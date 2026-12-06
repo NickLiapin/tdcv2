@@ -172,6 +172,15 @@ describe('parallelBlockReason', () => {
     );
     expect(parallelBlockReason(group)).toBeUndefined();
   });
+
+  it('does NOT block a per-row assertion — the run reports the earliest range, not the fastest', () => {
+    const src = wrap(
+      '<sequence name="Id"><gen type="increment" value="1"/></sequence>' +
+        '<assert each="Id > 0" says="ids are positive"/>',
+      '<data>${{Id}}</data>',
+    );
+    expect(parallelBlockReason(src)).toBeUndefined();
+  });
 });
 
 describe('--jobs end-to-end (real worker threads)', () => {

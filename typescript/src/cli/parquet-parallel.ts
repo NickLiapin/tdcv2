@@ -70,6 +70,7 @@ export interface ParquetParallelParams {
 // Dividing the work is a DECISION and lives where a unit test can reach it; this file only
 // carries it out, which is why it is excluded from coverage. See `parallel-plan.ts`.
 import { partitionGroups } from './parallel-plan.js';
+import { earliestFailure, newFailureFlag } from './first-failure.js';
 
 export { parquetJobLimit } from './parallel-plan.js';
 
@@ -99,7 +100,10 @@ export async function runParquetParallel(params: ParquetParallelParams): Promise
   const rendered = new Array<number>(ranges.length).fill(0);
 
   try {
-    const results = await Promise.all(
+    const failures = newFailureFlag(ranges.length);
+    // Settled, not raced: the failure reported is the earliest range's — the row a single thread
+    // stops on. See `first-failure.ts`.
+    const outcomes = await Promise.allSettled(
       ranges.map(([startGroup, endGroup], k) =>
         runWorker(
           {
@@ -114,6 +118,8 @@ export async function runParquetParallel(params: ParquetParallelParams): Promise
             startGroup,
             endGroup,
             tmpPath: tmpPaths[k] ?? join(dir, `group-${String(k)}.bin`),
+            index: k,
+            failures,
           },
           (rows) => {
             rendered[k] = rows;
@@ -123,6 +129,12 @@ export async function runParquetParallel(params: ParquetParallelParams): Promise
           },
         ),
       ),
+    );
+
+    const failed = earliestFailure(outcomes);
+    if (failed !== undefined) throw failed.reason;
+    const results = outcomes.map((outcome) =>
+      outcome.status === 'fulfilled' ? outcome.value : { groups: [] },
     );
 
     writeAllSync(params.destFd, PARQUET_MAGIC);

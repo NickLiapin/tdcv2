@@ -168,11 +168,17 @@ objects gets the same refusal: `toArray()` and `toColumns()` check every row, `i
 checks each row just before handing it over, and `getAt(i)` checks the row it returns.
 Every library does the same under its own spelling (`to_array`, `ToArray`…). In Rust the
 whole run is made when the object is created, so there the refusal arrives at creation.
+A Parquet file is checked the same way, row by row, before each row is written.
 
-That last point is why a config with an `each=` assertion **runs on one thread**. Workers
-each own a range of rows and would each stop at their own first failure, so the row a
-reader is shown would be whichever thread got there — a different number from the same
-config and the same seed. An explicit `--jobs` says so and carries on single-threaded.
+**It names the same row however many threads run.** With `--jobs`, each thread checks its
+own range of rows, in order. When rows fail in several ranges, the run reports the failure
+from the earliest range: the row a single thread would have stopped on, with the same
+message. Threads working on later ranges stop as soon as an earlier one fails. On stdout,
+the rows before the failing one are printed; a file named with `-o` is left as it was.
+
+Before 0.5.3, a config with an `each=` assertion ran on one thread, even with `--jobs`.
+The check itself costs a few percent; one thread instead of many made a large run several
+times slower. Now the run is split like any other.
 
 Otherwise there is no engine consequence: unlike `that=`, a per-row assertion needs no
 `stat` column, so a config with one still streams. See
@@ -187,7 +193,7 @@ Otherwise there is no engine consequence: unlike `that=`, a per-row assertion ne
 
 A `that=` assertion reads `stat` columns, and `stat` already routes a config to the
 in-memory engine — so it adds no engine consequence of its own. An `each=` assertion adds
-none either, beyond staying single-threaded. See
+none either: the config streams, and `--jobs` splits it. See
 [large outputs](../guides/large-outputs.md#top).
 
 ## See also

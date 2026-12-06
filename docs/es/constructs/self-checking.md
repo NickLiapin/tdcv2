@@ -171,12 +171,19 @@ filas como objetos recibe el mismo rechazo: `toArray()` y `toColumns()` comprueb
 filas, `iterate()` comprueba cada fila justo antes de entregarla, y `getAt(i)` comprueba la
 fila que devuelve. Todas las bibliotecas hacen lo mismo con su propia grafía (`to_array`,
 `ToArray`…). En Rust la ejecución entera se construye al crear el objeto, así que allí el
-rechazo llega al crearlo.
+rechazo llega al crearlo. Un archivo Parquet se comprueba igual, fila a fila, antes de
+escribir cada una.
 
-Por eso una configuración con una aserción `each=` **corre en un solo hilo**. Cada worker
-se queda con un rango de filas y cada uno pararía en su propia primera fila fallida, así que
-la fila mostrada sería aquella a la que llegase antes algún hilo: un número distinto con la
-misma configuración y la misma semilla. Un `--jobs` explícito lo dice y sigue en un hilo.
+**Nombra la misma fila con cualquier número de hilos.** Con `--jobs`, cada hilo comprueba su
+propio rango de filas, en orden. Cuando fallan filas en varios rangos, la ejecución informa
+del fallo del rango más temprano: la fila en la que se habría detenido un solo hilo, con el
+mismo mensaje. Los hilos de rangos posteriores se detienen en cuanto falla uno anterior. En
+stdout se imprimen las filas anteriores a la fallida; un archivo indicado con `-o` queda como
+estaba.
+
+Antes de 0.5.3, una configuración con una aserción `each=` corría en un solo hilo, incluso con
+`--jobs`. La comprobación en sí cuesta unos pocos por ciento; un hilo en lugar de varios hacía
+una ejecución grande varias veces más lenta. Ahora la ejecución se divide como cualquier otra.
 
 Por lo demás no hay consecuencia de motor: a diferencia de `that=`, una aserción por fila no
 necesita una columna `stat`, así que una configuración con una sigue transmitiéndose en
@@ -191,8 +198,8 @@ flujo. Véase [salidas grandes](../guides/large-outputs.md#top).
 ## Motores
 
 Una aserción `that=` lee columnas `stat`, y `stat` ya envía la configuración al motor en
-memoria, así que no añade consecuencias propias. Una aserción `each=` tampoco, más allá de
-quedarse en un hilo. Véase [salidas grandes](../guides/large-outputs.md#top).
+memoria, así que no añade consecuencias propias. Una aserción `each=` tampoco: la configuración
+se transmite en flujo y `--jobs` la divide. Véase [salidas grandes](../guides/large-outputs.md#top).
 
 ## Véase también
 

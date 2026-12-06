@@ -19,6 +19,8 @@ import type { ChunkMeta } from '../output/parquet/writer.js';
 import { bundledPacksDir, scanPacks } from '../data-pack/load.js';
 import { parseStrict } from '../parser/index.js';
 
+import { SupersededByEarlierRange, claimFailure, supersededAt } from './first-failure.js';
+
 export interface ParquetWorkerInput {
   readonly source: string;
   readonly seed: string;
@@ -34,6 +36,10 @@ export interface ParquetWorkerInput {
   readonly startGroup: number;
   readonly endGroup: number;
   readonly tmpPath: string;
+  /** This worker's place among the ranges, which decides whose failure the run reports. */
+  readonly index: number;
+  /** The earliest range known to have failed, shared by every worker. See `first-failure.ts`. */
+  readonly failures: Int32Array;
 }
 
 /** What the coordinator needs to place this worker's output and describe it. */
@@ -80,6 +86,8 @@ function run(input: ParquetWorkerInput): ParquetWorkerResult {
         // carrying `rows` is progress; the one carrying `ok` is the result.
         onProgress: (report) => {
           parentPort?.postMessage({ rows: report.done });
+          // An earlier range has already failed and is the one the run reports.
+          if (supersededAt(input.failures, input.index)) throw new SupersededByEarlierRange();
         },
       },
       { from: input.startGroup * ROW_GROUP_ROWS, to: input.endGroup * ROW_GROUP_ROWS },
@@ -92,6 +100,11 @@ function run(input: ParquetWorkerInput): ParquetWorkerResult {
       });
       byteLength += block.byteLength;
     }
+  } catch (err) {
+    // A Parquet file is written beside its destination and dropped on failure, so no rows are
+    // kept here — only the claim that this range failed, for the others to stop on.
+    if (!(err instanceof SupersededByEarlierRange)) claimFailure(input.failures, input.index);
+    throw err;
   } finally {
     closeSync(fd);
   }

@@ -14,6 +14,7 @@
 import type { DocumentContext } from '../generated/TDCParser.js';
 import { interpolate } from '../processor/interpolate.js';
 import { prepareRender, type RenderOptions } from '../processor/render.js';
+import { checkRowAssertions } from '../sequence/assert.js';
 import { findChildElement } from '../processor/walk.js';
 import { extractSequenceSpecs } from '../sequence/index.js';
 import { extractPoolSpecs } from '../sequence/pool.js';
@@ -67,6 +68,8 @@ interface Plan {
   readonly count: number;
   readonly inject: string;
   readonly registry: ReturnType<typeof prepareRender>['registry'];
+  /** The `<assert each="…">` claims, checked on every row before it joins a group. */
+  readonly rowAsserts: ReturnType<typeof prepareRender>['perRowAsserts'];
 }
 
 function plan(document: DocumentContext, options: RenderOptions): Plan {
@@ -145,6 +148,7 @@ function planFrom(
     count: env.count,
     inject: env.inject,
     registry,
+    rowAsserts: prepared.perRowAsserts,
   };
 }
 
@@ -174,6 +178,10 @@ function* batches(
     const end = Math.min(start + ROW_GROUP_ROWS, last);
     const batch: ParquetCell[][] = p.declared.map(() => []);
     for (let row = start; row < end; row++) {
+      // The text path checks each row before writing it, and this path used to skip the check
+      // altogether: `-o out.parquet` wrote every row that broke the config's own claim and
+      // exited 0. Same check, same place, same first row named.
+      if (p.rowAsserts.length > 0) checkRowAssertions(p.rowAsserts, p.registry, row);
       p.declared.forEach((column, index) => {
         const text = interpolate(column.template, p.inject, row, p.registry);
         const type = p.types[index] ?? DEFAULT_TYPE;

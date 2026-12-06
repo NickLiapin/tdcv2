@@ -15,6 +15,24 @@ page — is tracked in that implementation's own changelog:
 
 ## [Unreleased]
 
+### Changed
+
+- **A config with `<assert each="…">` is split across threads.** Before, any per-row
+  assertion turned `--jobs` off and the run went on one thread, because the failure names the
+  first failing row and threads raced to report theirs. The check itself costs a few percent;
+  the single thread made a large run three to five times slower. Now each thread checks its
+  own range, and when rows fail in several ranges the run reports the one from the earliest
+  range: the same row and message a single thread gives. Threads on later ranges stop as soon
+  as an earlier one fails. The output of a passing run is unchanged. Rust runs one thread with
+  or without `--jobs`, so nothing changes there.
+
+### Fixed
+
+- **A Parquet file checks `<assert each="…">`.** The Parquet writer has its own row loop, and
+  the check was not in it: `-o out.parquet` wrote rows that broke the claim and exited 0. Now
+  the run stops at the first failing row with the same message as text output, and writes no
+  file.
+
 ## [0.5.2] — 2026-12-05
 
 ### Changed
