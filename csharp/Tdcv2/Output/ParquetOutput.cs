@@ -140,6 +140,13 @@ public static class ParquetOutput
     {
         int count = rows.Count;
         int start = 0;
+        // The `<assert each="…">` claims, checked on every row before it joins a group. The text
+        // path checks each row before writing it, and this path used to skip the check altogether:
+        // `-o out.parquet` wrote every row that broke the config's own claim and succeeded. Same
+        // check, same place, same first row named.
+        bool rowAsserts = config.Asserts.Any(a => a.Each.Length != 0);
+        Func<string, int, string?> valueAt = rows.Value;
+        Func<string, bool> known = rows.Has;
 
         return () =>
         {
@@ -161,6 +168,11 @@ public static class ParquetOutput
 
             for (int row = start; row < end; row++)
             {
+                if (rowAsserts)
+                {
+                    Tdcv2.Sequence.Assertions.CheckRow(config, valueAt, known, row);
+                }
+
                 for (int i = 0; i < plan.Declared.Count; i++)
                 {
                     Columns.Declared column = plan.Declared[i];

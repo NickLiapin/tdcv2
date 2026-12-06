@@ -129,6 +129,12 @@ public sealed partial class StreamEngine
     private readonly bool _exactUniq;
     private readonly Progress? _onProgress;
 
+    /// <summary>
+    /// Asked between rows by a worker of a split run: true once an earlier range has failed, so
+    /// nothing this one renders can reach the output. Null everywhere else.
+    /// </summary>
+    private Func<bool>? _superseded;
+
     /// <summary>Every <c>type="http"</c> column of the run, fetched batch by batch as rows are read.</summary>
     private readonly HttpColumn.Session _http;
     /// <summary>Arrangements worked out elsewhere, keyed by the group's label.</summary>
@@ -227,7 +233,8 @@ public sealed partial class StreamEngine
         int to,
         Progress? onProgress = null,
         bool exactUniq = false,
-        IReadOnlyDictionary<string, Dictionary<int, List<string>>>? uniqPlan = null)
+        IReadOnlyDictionary<string, Dictionary<int, List<string>>>? uniqPlan = null,
+        Func<bool>? superseded = null)
     {
         // Both extra arguments matter for a <uniq> group: such a config runs on engine 3, so a
         // worker has to be told to build it exactly, and deciding which rows the group moves
@@ -235,6 +242,9 @@ public sealed partial class StreamEngine
         // file slower than not splitting it. The coordinator works it out once and hands it down.
         var engine = new StreamEngine(
             config, packs, nowMillis, baseDir, exactUniq, onProgress, uniqPlan);
+        // `superseded` is how a worker learns that an earlier range already failed: it is asked
+        // between rows, and a true answer stops this range with FirstFailure.SupersededByEarlierRange.
+        engine._superseded = superseded;
         engine.BuildColumns();
         engine._http.Restrict(from, to);
         engine.Write(output, from, to);
@@ -2936,6 +2946,13 @@ public sealed partial class StreamEngine
             if (_onProgress is not null && (row - from) % reportEvery == 0)
             {
                 _onProgress("render", row - from, to - from);
+            }
+
+            // A split run reports its EARLIEST failing range, so once one before this range has
+            // failed, the rest of this one is work for nobody.
+            if (_superseded is not null && _superseded())
+            {
+                throw new FirstFailure.SupersededByEarlierRange();
             }
 
             // Before the row is written, not after: a row that fails its own config's claim

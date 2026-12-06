@@ -86,6 +86,138 @@ public class NewConstructsTest
         Assert.Contains("over a thousand", Refusal(env, 5, "${{Amount}}", "memory"));
     }
 
+    // ── <assert each> split across workers ──────────────────────────────────
+
+    /// <summary>
+    /// Four hundred rows in four ranges of a hundred. The claim fails on the LAST row of the first
+    /// range and on the FIRST row of each of the others, so the three later workers fail almost at
+    /// once while the first is still rendering: a coordinator that reports whichever failure
+    /// arrives first names 101, 201 or 301. Only ranking by range names 100, the row one thread
+    /// names.
+    /// </summary>
+    private const string FailsInEveryRange =
+        "<tdc><env count=\"400\" seed=\"split\">"
+        + "<sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence>"
+        + "<assert each=\"Id != 100 && Id != 101 && Id != 201 && Id != 301\""
+        + " says=\"four rows are refused\"/>"
+        + "</env><block><line><data>${{Id}}</data></line></block></tdc>";
+
+    [Fact]
+    public void APerRowAssertionNoLongerKeepsTheRunOnOneThread()
+    {
+        // The shared case can only prove this in the reference, the one implementation that says
+        // when it cannot split; here the decision is a function, so it is pinned directly.
+        Model.Config config = Parser.ConfigBuilder.Build(
+            Parser.TdcParserFacade.Parse(FailsInEveryRange).Tree);
+        Assert.Contains(config.Asserts, a => a.Each.Length != 0);
+        Assert.True(Engine.ParallelWrite.CanSplit(config, Packs.DataPacks.Discover()));
+        Assert.Equal(4, Engine.ParallelWrite.ResolveWorkers(4, true, config.Count));
+    }
+
+    [Fact]
+    public void ASplitRunNamesTheEarliestRangesRowEveryTime()
+    {
+        // The single-thread answer first, so the split one is compared with it rather than with a
+        // number written down here.
+        string single = Assert.ThrowsAny<Exception>(
+            () => new Tdc(new Tdc.Options { ConfigString = FailsInEveryRange }).ToString()).Message;
+        Assert.Contains("assert failed on row 100: four rows are refused", single);
+
+        string dir = Directory.CreateDirectory(
+            Path.Combine(Path.GetTempPath(), "tdcv2-split-assert-" + Guid.NewGuid().ToString("N")))
+            .FullName;
+        try
+        {
+            string target = Path.Combine(dir, "out.txt");
+            File.WriteAllText(target, "previous\n");
+            // Repeated, because a race is the failure this guards against and one run can win it
+            // by luck.
+            for (int run = 0; run < 5; run++)
+            {
+                var data = new Tdc(new Tdc.Options { ConfigString = FailsInEveryRange });
+                Exception thrown = Assert.ThrowsAny<Exception>(() => data.WriteFile(target, 4));
+                Assert.Equal(single, thrown.Message);
+                Assert.IsType<Sequence.Assertions.AssertionFailed>(thrown);
+                // The file a failed run was going to replace keeps what it held, and nothing is
+                // left beside it.
+                Assert.Equal("previous\n", File.ReadAllText(target));
+                Assert.Equal(new[] { target }, Directory.GetFiles(dir));
+            }
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ASplitRunThatHoldsWritesTheSingleThreadBytes()
+    {
+        string config = FailsInEveryRange.Replace(
+            "Id != 100 && Id != 101 && Id != 201 && Id != 301", "Id > 0",
+            StringComparison.Ordinal);
+        string dir = Directory.CreateDirectory(
+            Path.Combine(Path.GetTempPath(), "tdcv2-split-holds-" + Guid.NewGuid().ToString("N")))
+            .FullName;
+        try
+        {
+            string one = Path.Combine(dir, "one.txt");
+            string many = Path.Combine(dir, "many.txt");
+            new Tdc(new Tdc.Options { ConfigString = config }).WriteFile(one, 1);
+            new Tdc(new Tdc.Options { ConfigString = config }).WriteFile(many, 4);
+            Assert.Equal(File.ReadAllBytes(one), File.ReadAllBytes(many));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void AWorkerToldAnEarlierRangeFailedStopsBeforeItsNextRow()
+    {
+        // The other half of the rule: ranges after the failing one cannot change the answer, so
+        // their workers stop rather than render the rest of the file for nobody.
+        Model.Config config = Parser.ConfigBuilder.Build(
+            Parser.TdcParserFacade.Parse(FailsInEveryRange).Tree);
+        var written = new StringWriter();
+        Assert.Throws<Engine.FirstFailure.SupersededByEarlierRange>(() =>
+            Engine.StreamEngine.RenderRows(
+                config, Packs.DataPacks.Discover(), Now, null, written, 200, 300,
+                superseded: () => true));
+        Assert.Equal(string.Empty, written.ToString());
+    }
+
+    [Fact]
+    public void TheSharedFlagOnlyEverMovesToAnEarlierRange()
+    {
+        var flag = new Engine.FirstFailure(4);
+        Assert.Equal(new[] { false, false, false, false },
+            Enumerable.Range(0, 4).Select(flag.SupersededAt).ToArray());
+        flag.Claim(3);
+        flag.Claim(1);
+        flag.Claim(2);
+        Assert.Equal(1, flag.Earliest);
+        Assert.Equal(new[] { false, false, true, true },
+            Enumerable.Range(0, 4).Select(flag.SupersededAt).ToArray());
+    }
+
+    [Fact]
+    public void TheFailureReportedIsTheEarliestRangesWhateverFailedAfterIt()
+    {
+        Assert.Null(Engine.FirstFailure.EarliestFailure(new[] { Task.CompletedTask, Task.CompletedTask }));
+        var reported = Engine.FirstFailure.EarliestFailure(new[]
+        {
+            Task.CompletedTask,
+            Task.FromException(new InvalidOperationException("row 10")),
+            Task.FromException(new InvalidOperationException("row 11")),
+            Task.FromException(new Engine.FirstFailure.SupersededByEarlierRange()),
+        });
+        Assert.NotNull(reported);
+        Assert.Equal(1, reported!.Value.Index);
+        Assert.Equal("row 10", reported.Value.Cause.Message);
+    }
+
     // ── a walked list with a fixed repeat ────────────────────────────────────
 
     private static string Walked(string value, string extra) =>

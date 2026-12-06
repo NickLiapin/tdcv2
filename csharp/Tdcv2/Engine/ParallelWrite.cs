@@ -68,7 +68,6 @@ public static class ParallelWrite
     }
 
     /// <summary>Whether this run can be split at all.</summary>
-    /// <summary>Whether this run can be split at all.</summary>
     /// <remarks>
     /// Engine 1 holds the whole run and has nothing to split. Everything else resolves a row
     /// from its own number — that is what the seekable generator buys — EXCEPT <c>uniq="true"</c>
@@ -95,18 +94,11 @@ public static class ParallelWrite
             }
         }
 
-        // An `each=` assertion names the FIRST failing row, and "first" is a statement about the
-        // whole run. Workers each own a range and each stop at their own first failure, so the row
-        // a reader is shown would be whichever thread got there — a different number on the same
-        // config and the same seed.
-        foreach (AssertSpec assertion in config.Asserts)
-        {
-            if (assertion.Each.Length != 0)
-            {
-                return false;
-            }
-        }
-
+        // An `each=` assertion does not block the split. The row it names is a statement about the
+        // whole run, and it stays one: each worker checks its own range in order, and the run
+        // reports the EARLIEST range's failure, which is the row one thread stops on (see
+        // FirstFailure). It used to keep the run on one thread, which cost three to five times
+        // the time for a check that costs a few percent.
         return true;
     }
 
@@ -201,6 +193,9 @@ public static class ParallelWrite
         {
             var pieces = new string[ranges.Count];
             var pending = new Task[ranges.Count];
+            // The earliest range known to have failed: what the run reports, and what tells the
+            // workers after it to stop. See FirstFailure.
+            var failures = new FirstFailure(ranges.Count);
             for (int i = 0; i < ranges.Count; i++)
             {
                 (int start, int end) = ranges[i];
@@ -227,9 +222,21 @@ public static class ParallelWrite
                     // anything a writer adds on its own account lands in the middle of the output.
                     using var writer = new StreamWriter(
                         piece, append: false, new UTF8Encoding(false), 1 << 16);
-                    StreamEngine.RenderRows(
-                        config, packsFor(), nowMillis, baseDir, writer, start, end, perWorker,
-                        exactUniq, uniqPlan);
+                    try
+                    {
+                        // Asked between rows: once an earlier range has failed, nothing this
+                        // worker renders can reach the output.
+                        StreamEngine.RenderRows(
+                            config, packsFor(), nowMillis, baseDir, writer, start, end, perWorker,
+                            exactUniq, uniqPlan, () => failures.SupersededAt(slot));
+                    }
+                    catch (Exception e) when (e is not FirstFailure.SupersededByEarlierRange)
+                    {
+                        // A row failed — its own assertion, or anything else. Said at once, so
+                        // the ranges after this one stop instead of finishing for nobody.
+                        failures.Claim(slot);
+                        throw;
+                    }
                 });
             }
 
@@ -237,22 +244,17 @@ public static class ParallelWrite
             {
                 Task.WaitAll(pending);
             }
-            catch (AggregateException e)
+            catch (AggregateException)
             {
-                // A worker's failure is the run's failure; unwrap it so the caller sees the real
-                // cause rather than "one or more errors occurred". Every worker builds the same
-                // config, so when the config is the problem they all fail identically — reporting
-                // one of them then says everything the aggregate would, in a sentence a user can
-                // act on. Genuinely different failures keep the aggregate, which is the only
-                // honest answer when there is no single cause.
-                IReadOnlyList<Exception> causes = e.InnerExceptions
-                    .GroupBy(x => (x.GetType(), x.Message))
-                    .Select(g => g.First())
-                    .ToList();
-                throw causes.Count == 1
-                    ? causes[0]
-                    : new InvalidOperationException("a worker failed", e);
+                // Read below, in range order rather than in the order the workers failed.
             }
+
+            // A worker's failure is the run's failure, unwrapped so the caller sees the real cause
+            // rather than "one or more errors occurred". Which one is not a matter of timing: the
+            // EARLIEST range that failed, because that is the row one thread would have stopped
+            // on, with the same words. Every range before it finished (any of them could have
+            // failed earlier in the file); the ones after it were stopped and are ranked behind it.
+            FirstFailure.ThrowEarliest(pending);
 
             // Moved over the destination only once every piece is in (see Output.AtomicFile).
             using (Output.AtomicFile output = Output.AtomicFile.Open(target))
