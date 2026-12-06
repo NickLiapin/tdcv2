@@ -27,6 +27,14 @@ page — is tracked in that implementation's own changelog:
   range: the same row and message a single thread gives. Threads on later ranges stop as soon
   as an earlier one fails. The output of a passing run is unchanged. Rust runs one thread with
   or without `--jobs`, so nothing changes there.
+- **npm splits a run across threads from 100,000 rows, as Java, C# and Python do.** It waited
+  for 3,000,000. That line was measured on a source checkout, where every worker reads all
+  33,000 pack files before its first row; an installed package starts a worker in a fraction of
+  a second, and the split pays from about 100,000 rows. A million rows of six fields drawing
+  from packs: 10.3 s → 2.4 s on twelve cores, the same bytes. Between 100,000 and 3,000,000 rows
+  a run now holds more memory, about 0.6 GB per worker, still capped at half the machine. The
+  lightest configs, a field or two, lose up to a fifth of a second below 200,000 rows;
+  `--jobs 1` keeps one thread.
 
 ### Fixed
 

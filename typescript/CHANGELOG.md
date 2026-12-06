@@ -17,6 +17,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The engine changes shared by all five implementations — see the
   [engine changelog](../CHANGELOG.md#053--2026-12-06).
+- **The command line splits a run across threads from 100,000 rows, not 3,000,000.** The old
+  line was measured on a source checkout, where every worker reads every pack in the registry.
+  A million rows of six fields drawing from packs: 10.3 s → 2.4 s on twelve cores, the same
+  bytes, about 0.6 GB more memory per worker. `--jobs 1` keeps one thread.
 
 ## [0.5.2] — 2026-12-05
 

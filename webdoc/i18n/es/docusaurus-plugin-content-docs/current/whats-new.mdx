@@ -15,8 +15,8 @@ que usted escribe o lee quedan fuera; todos los cambios están en el
 
 ## 6 de diciembre de 2026 — versión 0.5.3
 
-Las configuraciones que se comprueban a sí mismas corren más rápido, y los archivos Parquet ya
-no se saltan la comprobación. Las configuraciones funcionan igual, salvo el caso del segundo
+Las configuraciones que se comprueban a sí mismas y las ejecuciones grandes en npm corren más
+rápido, y los archivos Parquet ya no se saltan la comprobación. Las configuraciones funcionan igual, salvo el caso del segundo
 punto.
 
 - **Una configuración con `<assert each>` usa todos los hilos.** Antes, una aserción por fila
@@ -26,6 +26,9 @@ punto.
   rompían la afirmación y terminaba con 0. Ahora la ejecución se detiene en la primera fila
   fallida, como la salida de texto. **Qué hacer:** nada, salvo que una ejecución así escribiera
   filas que rompían su afirmación; ahora falla y nombra la fila. → [Cada fila — `each=`](./constructs/self-checking.mdx#cada-fila--each)
+- **npm divide una ejecución grande en hilos desde 100 000 filas, no desde 3 000 000.** Java, C#
+  y Python ya lo hacían. Antes, una ejecución de un millón de filas se quedaba en un hilo en
+  npm; con doce núcleos ahora tarda alrededor de una cuarta parte, con los mismos bytes. → [Paralelismo — automático](./guides/large-outputs.mdx#paralelismo--automático)
 
 ## 5 de diciembre de 2026 — versión 0.5.2
 

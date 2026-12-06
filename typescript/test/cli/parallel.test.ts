@@ -65,6 +65,15 @@ describe('resolveJobCount — auto thread count', () => {
     expect(auto({ count: AUTO_JOBS_MIN_ROWS })).toBe(7);
   });
 
+  it('auto splits from 100,000 rows, the line Java, C# and Python draw too', () => {
+    // Literal on purpose, unlike the cases above: this pins the number itself.
+    // It was 3,000,000, measured on a source checkout whose 33,000 pack files
+    // every worker read in full; an installed package splits profitably from
+    // about this point, and the docs state 100,000 for all of them.
+    expect(auto({ count: 99_999 })).toBe(1);
+    expect(auto({ count: 100_000 })).toBe(7);
+  });
+
   it('auto never drops below 1 on 1- or 2-core machines', () => {
     expect(auto({ cores: 1 })).toBe(1); // cores-1 = 0 → clamp to 1
     expect(auto({ cores: 2 })).toBe(1); // cores-1 = 1 → single anyway

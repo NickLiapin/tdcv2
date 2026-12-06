@@ -48,39 +48,48 @@ export function parallelBlockReason(source: string): string | undefined {
 /**
  * Below this row count, splitting across worker threads costs more (thread
  * spawn + temp files + ordered concatenation) than it saves — auto mode stays
- * single-threaded under it.
+ * single-threaded under it. Java, C# and Python draw the same line; the docs
+ * state it once for all of them.
  *
- * It was 100_000 and that was far too low. Measured on twelve cores, a config
- * of two short fields:
+ * It was 3_000_000 from August to December 2026, and that number was measured
+ * on the wrong machine. A run from a source checkout reads `data/packs` — every
+ * pack in the registry, 33,000 files — and every worker reads them all in full
+ * before its first row: 1.3 s of startup each, eleven times over, contending
+ * for the same disk. An installed package reads its starter packs and starts in
+ * 0.17 s. Measured on twelve cores, the installed package, best of two:
  *
- *   1,000,000 rows   parallel 8.38 s / 2897 MB   serial 4.29 s /  701 MB
- *   2,000,000 rows   parallel 9.06 s / 3701 MB   serial 7.04 s /  701 MB
- *   4,000,000 rows   parallel 7.21 s / 4970 MB   serial 13.09 s / 712 MB
+ *                           --jobs 1           --jobs 11
+ *   two short fields
+ *     100,000 rows        0.41 s /  123 MB    0.64 s /  727 MB
+ *     300,000 rows        0.94 s /  180 MB    0.76 s /  787 MB
+ *     1,000,000 rows      2.18 s /  201 MB    1.03 s / 1048 MB
+ *     3,000,000 rows      6.71 s /  192 MB    1.77 s / 1576 MB
+ *   six fields drawing from packs
+ *     100,000 rows        1.33 s /  193 MB    0.91 s / 1027 MB
+ *     300,000 rows        3.83 s /  199 MB    1.29 s / 1195 MB
+ *     1,000,000 rows     10.26 s /  247 MB    2.42 s / 1737 MB
+ *     3,000,000 rows     31.80 s /  240 MB    5.87 s / 1732 MB
  *
- * Below three million the split lost on BOTH counts: slower AND four times
- * heavier, because every worker keeps its own heap. Spawning eleven workers,
- * writing their temp files and concatenating them in order costs a few seconds
- * whatever the config, and under three million rows there is not enough work to
- * pay it back. (The clearest sign of that fixed price: the parallel run of four
- * million rows finished FASTER than the parallel run of two million.)
+ * So the old line cost a million-row run of real fields four times its time.
+ * The price of the new one is the lightest config between here and about
+ * 200,000 rows, which loses a fifth of a second; memory is held in check by
+ * `fitJobsToMemory`, not by this number.
  *
- * One number cannot be right for every config, and this one is a deliberate
- * compromise rather than a measurement. A heavier config — six fields drawing
- * from packs — crosses over near three hundred thousand rows, ten times lower,
- * so between there and three million it now runs on one thread: about 1.4x
- * slower and five times lighter. That is the safer default of the two. A run
- * that is slower still finishes; a run that wanted 5 GB on a laptop does not,
- * and nothing in the row count warned anybody.
+ * Two things still make the split dearer here than in the ports, and a run
+ * that seems slow with `--jobs` should be checked against both. Every worker
+ * is its own isolate with its own heap — hence the memory column. And every
+ * worker scans the pack folders itself, reading each file whole, where the
+ * ports read a pack only when a column asks for it — so someone with hundreds
+ * of packs installed pays the checkout's price above.
  *
  * The honest fix is to stop guessing from the row count and measure the config
  * — time a short probe render and extrapolate, since what actually decides this
  * is how long the serial run would take, not how many rows it has. That was
  * prototyped and NOT shipped: the probe has to exclude one-off setup (parsing,
- * scanning a hundred locale packs) or it overestimates several-fold, and once
- * that is excluded the probe still cost 2.8 s on a 4.5 s run. It needs a proper
- * benchmark harness rather than a calibration against noisy numbers.
+ * scanning the pack folders) or it overestimates several-fold, and once that is
+ * excluded the probe still cost 2.8 s on a 4.5 s run.
  */
-export const AUTO_JOBS_MIN_ROWS = 3_000_000;
+export const AUTO_JOBS_MIN_ROWS = 100_000;
 
 /**
  * Decide how many worker threads to use. An explicit `--jobs` is honored

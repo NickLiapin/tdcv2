@@ -14,7 +14,8 @@ in the [changelog](https://github.com/NickLiapin/tdcv2/blob/main/CHANGELOG.md).
 
 ## 6 December 2026 — version 0.5.3
 
-Faster runs for configs that check themselves, and a check that Parquet files skipped. Configs
+Faster runs for configs that check themselves and for large runs on npm, and a check that
+Parquet files skipped. Configs
 work unchanged, except the case in the second bullet.
 
 - **A config with `<assert each>` uses every thread.** Before, a per-row assertion kept
@@ -24,6 +25,9 @@ work unchanged, except the case in the second bullet.
   claim and exited 0. Now the run stops at the first failing row, as text output does. **What
   to do:** nothing, unless such a run wrote rows that broke its claim; it now fails and names
   the row. → [Every row — `each=`](./constructs/self-checking.mdx#every-row--each)
+- **npm splits a large run from 100,000 rows, not 3,000,000.** Java, C# and Python already did.
+  Before, a run of a million rows stayed on one thread in npm; on twelve cores it now takes
+  about a quarter of the time, with the same bytes. → [Parallelism — automatic](./guides/large-outputs.mdx#parallelism--automatic)
 
 ## 5 December 2026 — version 0.5.2
 
