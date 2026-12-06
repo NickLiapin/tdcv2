@@ -178,3 +178,81 @@ fn the_streaming_route_writes_the_same_file_as_the_built_one() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A per-row assertion holds a Parquet file to the claim a text file is held to.
+///
+/// The Parquet writer walks the rows in a loop of its own, and the check was
+/// never put in it: `-o out.parquet` wrote all twenty rows, sixteen of which
+/// break the claim, and exited 0. Both engines the command line streams from are
+/// asked — engine 2 for a plain config, engine 3 for a uniq group — and each must
+/// name the row the text output names, in the same words, and leave nothing
+/// behind: not the file, and not the temporary one it was being written to.
+#[test]
+fn a_per_row_assertion_refuses_a_parquet_file_on_the_row_the_text_names() {
+    let configs = [
+        (
+            "plain",
+            2,
+            "<tdc><env count=\"20\" seed=\"pqa\" local=\"en\">\
+             <sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence>\
+             <assert each=\"Id < 5\" says=\"ids stay small\"/></env>\
+             <block><line><data name=\"id\" type=\"int64\">${{Id}}</data></line></block></tdc>",
+        ),
+        (
+            "uniq group",
+            3,
+            "<tdc><env count=\"20\" seed=\"pqa\" local=\"en\"><uniq>\
+             <sequence name=\"A\"><gen type=\"text\" value=\"a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t\"/></sequence>\
+             <sequence name=\"B\"><gen type=\"number\" value=\"1..30\"/></sequence></uniq>\
+             <sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence>\
+             <assert each=\"Id < 5\" says=\"ids stay small\"/></env>\
+             <block><line><data name=\"a\">${{A}}</data>\
+             <data name=\"id\" type=\"int64\">${{Id}}</data></line></block></tdc>",
+        ),
+    ];
+
+    let dir = std::env::temp_dir().join(format!("tdc-parquet-assert-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a temp directory");
+
+    for (name, engine, source) in configs {
+        let options = || tdcv2::Options {
+            config_string: Some(source.to_string()),
+            now_millis: Some(NOW_MILLIS),
+            ..tdcv2::Options::default()
+        };
+
+        // The text output's refusal is the one to match: it checks every row
+        // before writing it, and it always has.
+        let text = match tdcv2::Tdc::plan(options()).and_then(tdcv2::Plan::build) {
+            Ok(_) => panic!("{name}: a run whose rows fail their own each= was built"),
+            Err(e) => e.to_string(),
+        };
+        assert!(
+            text.contains("assert failed on row 5: ids stay small") && text.contains("with Id = 5"),
+            "{name}: the text route names a different row: {text}"
+        );
+
+        let target = dir.join(format!("{}.parquet", name.replace(' ', "-")));
+        let plan = tdcv2::Tdc::plan(options()).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(plan.engine(), engine, "{name}: routed to another engine");
+        match plan.write_parquet(&target) {
+            Ok(streamed) => {
+                panic!("{name}: the Parquet route ignored the assertion (streamed: {streamed})")
+            }
+            Err(e) => assert_eq!(
+                e.to_string(),
+                text,
+                "{name}: the Parquet route refused in other words"
+            ),
+        }
+        assert!(!target.exists(), "{name}: a refused run left its file");
+    }
+
+    let left: Vec<_> = std::fs::read_dir(&dir)
+        .expect("the temp directory")
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name())
+        .collect();
+    assert!(left.is_empty(), "a refused run left files behind: {left:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

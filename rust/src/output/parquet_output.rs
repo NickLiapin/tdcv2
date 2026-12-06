@@ -10,7 +10,7 @@
 
 use crate::engine::{invalid, EngineError, EngineResult, RowSource};
 use crate::format::interpolate::{self, Lookup};
-use crate::model::Config;
+use crate::model::{AssertSpec, Config};
 use crate::output::column_type::ColumnType;
 use crate::output::columns::{self, Declared};
 use crate::output::parquet::convert;
@@ -51,26 +51,50 @@ pub trait Cells {
     fn items(&self, _name: &str, _row: usize) -> Option<Vec<String>> {
         None
     }
+
+    /// Refuse this row when it breaks one of the config's per-row assertions
+    /// (`<assert each=>`), with the message the text output gives for it.
+    ///
+    /// Asked before the row's cells are built, so a refused row never reaches
+    /// the file. The text output makes this check in its own row loop; this
+    /// writer has a loop of its own, and `-o out.parquet` used to write every
+    /// row that broke the claim and exit 0.
+    fn check_row(&self, row: usize) -> EngineResult<()>;
 }
 
 /// A run already in memory, seen through that window.
-struct SourceCells<'a>(&'a dyn RowSource);
+struct SourceCells<'a> {
+    rows: &'a dyn RowSource,
+    asserts: &'a [AssertSpec],
+}
 
 impl Cells for SourceCells<'_> {
     fn count(&self) -> usize {
-        self.0.count()
+        self.rows.count()
     }
 
     fn has(&self, name: &str, row: usize) -> bool {
-        self.0.value(name, row).is_some() || self.0.sequence_names().iter().any(|n| n == name)
+        self.rows.value(name, row).is_some() || self.rows.sequence_names().iter().any(|n| n == name)
     }
 
     fn value(&self, name: &str, row: usize) -> Option<String> {
-        self.0.value(name, row).map(str::to_string)
+        self.rows.value(name, row).map(str::to_string)
     }
 
     fn items(&self, name: &str, row: usize) -> Option<Vec<String>> {
-        self.0.items(name, row)
+        self.rows.items(name, row)
+    }
+
+    /// A run the engines built has already met this check while its text was
+    /// made, so here it never fails — but this writer cannot know where a
+    /// `RowSource` came from, and a claim about the data does not depend on it.
+    fn check_row(&self, row: usize) -> EngineResult<()> {
+        crate::sequence::assertions::check_row(
+            self.asserts,
+            &|name, at| self.value(name, at),
+            &|name| self.has(name, row),
+            row,
+        )
     }
 }
 
@@ -135,6 +159,12 @@ impl Cells for EngineCells<'_> {
             }
         }
     }
+
+    /// The engine's own check — the one its text output makes — so the two
+    /// formats cannot drift apart on which row fails or what it says.
+    fn check_row(&self, row: usize) -> EngineResult<()> {
+        self.engine.check_row_assertions(row)
+    }
 }
 
 /// Everything decided before a single row is rendered.
@@ -161,7 +191,11 @@ pub fn to_bytes_watched(
     on_progress: crate::engine::Watch<'_>,
 ) -> EngineResult<Vec<u8>> {
     let mut buffer: Vec<u8> = Vec::new();
-    encode(config, &SourceCells(rows), on_progress, &mut |bytes| {
+    let cells = SourceCells {
+        rows,
+        asserts: &config.asserts,
+    };
+    encode(config, &cells, on_progress, &mut |bytes| {
         buffer.extend_from_slice(bytes);
     })?;
     Ok(buffer)
@@ -178,7 +212,11 @@ pub fn write_watched(
     on_progress: crate::engine::Watch<'_>,
     out: &mut dyn FnMut(&[u8]),
 ) -> EngineResult<()> {
-    encode(config, &SourceCells(rows), on_progress, out)
+    let cells = SourceCells {
+        rows,
+        asserts: &config.asserts,
+    };
+    encode(config, &cells, on_progress, out)
 }
 
 /// The file, taken straight off the engine and written a page at a time.
@@ -351,6 +389,9 @@ fn build_batch(
         .collect();
 
     for row in start..end {
+        // Before the row's cells, as the text output checks before it writes:
+        // the same first row is named, and no row after it is built.
+        rows.check_row(row)?;
         for (i, column) in plan.declared.iter().enumerate() {
             let cell = cell_of(plan, config, rows, column, i, row)?;
             batch[i].push(cell);

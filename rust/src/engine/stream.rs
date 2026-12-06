@@ -2742,6 +2742,21 @@ impl StreamEngine<'_> {
         self.value_at(name, row as i32)
     }
 
+    /// Every per-row assertion (`<assert each=>`), asked of one row.
+    ///
+    /// One method for every writer that walks the rows itself — the text
+    /// output and the Parquet one — so a row is refused with the same message
+    /// whichever format it was bound for. The Parquet writer has a row loop of
+    /// its own and used to skip this check altogether.
+    pub fn check_row_assertions(&self, row: usize) -> EngineResult<()> {
+        crate::sequence::assertions::check_row(
+            &self.env.config.asserts,
+            &|name, at| self.value_at(name, at as i32).ok().flatten(),
+            &|name| self.columns.contains_key(name),
+            row,
+        )
+    }
+
     /// A per-row pool field's members on one row — the elements its cell joins with a comma.
     /// `None` for any other column.
     pub fn members(&self, name: &str, row: usize) -> EngineResult<Option<Vec<String>>> {
@@ -4167,12 +4182,7 @@ impl StreamEngine<'_> {
             // Before the row is written, not after: a row that fails its own
             // config's claim should not reach the file when the engine can
             // still help it.
-            crate::sequence::assertions::check_row(
-                &self.env.config.asserts,
-                &|name, at| self.value_at(name, at as i32).ok().flatten(),
-                &|name| self.columns.contains_key(name),
-                row.max(0) as usize,
-            )?;
+            self.check_row_assertions(row.max(0) as usize)?;
             self.emit(out, &fx.before_block, row, &each)?;
 
             let mut active = Vec::new();
