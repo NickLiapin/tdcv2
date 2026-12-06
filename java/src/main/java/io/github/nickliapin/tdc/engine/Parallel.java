@@ -18,6 +18,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * One run split across threads.
@@ -110,16 +112,56 @@ public final class Parallel {
         return false;
       }
     }
-    // An `each=` assertion names the FIRST failing row, and "first" is a statement about the whole
-    // run. Workers each own a range and each stop at their own first failure, so the row a reader
-    // is shown would be whichever thread got there — a different number on the same config and the
-    // same seed.
-    for (Config.AssertSpec assertion : config.asserts()) {
-      if (!assertion.each().isEmpty()) {
-        return false;
-      }
-    }
+    // An `each=` assertion used to be excluded here: its message names the FIRST failing row, and
+    // workers raced to report theirs. It splits now, because the run reports the failure of the
+    // earliest RANGE that failed, which is the row one thread stops on — see claimFailure.
     return true;
+  }
+
+  /**
+   * Thrown inside a worker that stopped because an earlier range already failed.
+   *
+   * <p>Never the run's answer: the range that superseded it comes before it, and the coordinator
+   * reads the outcomes in range order.
+   */
+  static final class SupersededByEarlierRange extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    SupersededByEarlierRange() {
+      super("stopped: an earlier range already failed", null, false, false);
+    }
+  }
+
+  /**
+   * Record that range {@code index} failed, unless an earlier one already has.
+   *
+   * <p>A worker owns a contiguous range and renders it in order, so the first row that fails in
+   * the whole file is the first failure of the EARLIEST range that has one. {@code flag} holds the
+   * index of the earliest range known to have failed (the number of ranges while none has): a
+   * worker lowers it the moment it fails, so the others see it without a message having to
+   * travel. A compare-and-set loop, because two workers may fail at once and the lower index must
+   * win whichever writes last.
+   */
+  static void claimFailure(AtomicInteger flag, int index) {
+    int current = flag.get();
+    while (index < current) {
+      if (flag.compareAndSet(current, index)) {
+        return;
+      }
+      current = flag.get();
+    }
+  }
+
+  /**
+   * Whether a range before {@code index} has failed, so range {@code index} can no longer matter.
+   *
+   * <p>A range AFTER the failing one can never change the answer, so its worker stops: a run
+   * whose third row breaks the claim should not keep eleven threads busy rendering the rest of
+   * the file for nobody. A range BEFORE it must finish — it may still fail itself, earlier in the
+   * file.
+   */
+  static boolean supersededAt(AtomicInteger flag, int index) {
+    return flag.get() < index;
   }
 
   /** Contiguous, balanced ranges covering {@code [0, count)}; the first few get one extra row. */
@@ -280,6 +322,10 @@ public final class Parallel {
       throw new UncheckedIOException("cannot create a scratch directory for parallel output", e);
     }
 
+    // The earliest range known to have failed, shared by every worker; ranges.size() while none
+    // has. See claimFailure.
+    AtomicInteger failures = new AtomicInteger(ranges.size());
+
     // Shut down by hand rather than with try-with-resources: ExecutorService only became
     // AutoCloseable in Java 19, and this has to build on the version the project targets.
     ExecutorService pool = Executors.newFixedThreadPool(ranges.size());
@@ -289,17 +335,23 @@ public final class Parallel {
         int[] range = ranges.get(i);
         int slot = i;
         Path piece = scratch.resolve("part-" + i);
+        // Installed whether or not anyone watches: the report is also where a worker learns that
+        // an earlier range has failed, and stops — nothing it renders from there reaches the
+        // output.
         Progress perWorker =
-            onProgress == null
-                ? null
-                : (phase, done, unusedTotal) -> {
-                  rendered.set(slot, done);
-                  long sum = 0;
-                  for (int k = 0; k < rendered.length(); k++) {
-                    sum += rendered.get(k);
-                  }
-                  onProgress.report("render", (int) sum, count);
-                };
+            (phase, done, unusedTotal) -> {
+              if (onProgress != null) {
+                rendered.set(slot, done);
+                long sum = 0;
+                for (int k = 0; k < rendered.length(); k++) {
+                  sum += rendered.get(k);
+                }
+                onProgress.report("render", (int) sum, count);
+              }
+              if (supersededAt(failures, slot)) {
+                throw new SupersededByEarlierRange();
+              }
+            };
         pending.add(
             pool.submit(
                 () -> {
@@ -319,12 +371,26 @@ public final class Parallel {
                         perWorker,
                         exactUniq,
                         uniqPlan);
+                  } catch (Throwable e) {
+                    // A row failed — its own assertion, or anything else. Claim it, so the ranges
+                    // after this one stop; a superseded worker claims nothing.
+                    if (!(e instanceof SupersededByEarlierRange)) {
+                      claimFailure(failures, slot);
+                    }
+                    throw e;
                   }
                   return piece;
                 }));
       }
 
       // Moved over the destination only once every piece is in (see output.AtomicFile).
+      //
+      // The outcomes are read IN RANGE ORDER, never in the order they arrive: the failure
+      // reported is the earliest range's, which is the row a single thread stops on. A worker
+      // that reported first from a later range would name a different row on every run of the
+      // same config and seed. Every range before the failing one is waited for, since it may
+      // still fail earlier in the file; a superseded worker always sits behind the range that
+      // superseded it, so its outcome is never the one read.
       try (io.github.nickliapin.tdc.output.AtomicFile file =
               io.github.nickliapin.tdc.output.AtomicFile.open(target);
           OutputStream out = new java.io.BufferedOutputStream(file.stream(), 1 << 16)) {
@@ -347,7 +413,15 @@ public final class Parallel {
         throw new IllegalStateException("a worker failed", cause);
       }
     } finally {
+      // Whatever ended the run, every worker still going is now rendering for nobody: supersede
+      // them all, and let them stop before their pieces are deleted from under them.
+      failures.set(-1);
       pool.shutdownNow();
+      try {
+        pool.awaitTermination(10, TimeUnit.SECONDS);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
       deleteTree(scratch);
     }
   }

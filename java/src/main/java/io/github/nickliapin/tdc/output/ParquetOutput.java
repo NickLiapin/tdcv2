@@ -131,6 +131,7 @@ public final class ParquetOutput {
       RowSource rows,
       io.github.nickliapin.tdc.engine.Progress onProgress) {
     int count = rows.count();
+    boolean checksRows = config.asserts().stream().anyMatch(a -> !a.each().isEmpty());
     return new Writer.Batches() {
       private int start;
 
@@ -152,6 +153,14 @@ public final class ParquetOutput {
         }
 
         for (int row = start; row < end; row++) {
+          // The text path checks each row before writing it, and this path used to skip the
+          // check altogether: `-o out.parquet` wrote every row that broke the config's own claim
+          // and exited 0. Same check, same place — before the row joins a group — same first row
+          // named.
+          if (checksRows) {
+            io.github.nickliapin.tdc.sequence.Assertions.checkRow(
+                config, rows::value, rows::has, row);
+          }
           for (int i = 0; i < plan.declared.size(); i++) {
             Columns.Declared column = plan.declared.get(i);
             String text =
