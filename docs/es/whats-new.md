@@ -16,6 +16,20 @@ donde la documentación lo explica ahora. Los cambios dentro del motor que no al
 que usted escribe o lee quedan fuera; todos los cambios están en el
 [registro de cambios](https://github.com/NickLiapin/tdcv2/blob/main/CHANGELOG.md).
 
+## 6 de diciembre de 2026 — versión 0.5.3
+
+Las configuraciones que se comprueban a sí mismas corren más rápido, y los archivos Parquet ya
+no se saltan la comprobación. Las configuraciones funcionan igual, salvo el caso del segundo
+punto.
+
+- **Una configuración con `<assert each>` usa todos los hilos.** Antes, una aserción por fila
+  dejaba `--jobs` en un solo hilo, y una ejecución grande tardaba de tres a cinco veces más.
+  Ahora la ejecución se divide, y un fallo nombra la misma fila que con un hilo. → [Cada fila — `each=`](./constructs/self-checking.md#cada-fila--each)
+- **Un archivo Parquet comprueba `<assert each>`.** Antes, `-o out.parquet` escribía filas que
+  rompían la afirmación y terminaba con 0. Ahora la ejecución se detiene en la primera fila
+  fallida, como la salida de texto. **Qué hacer:** nada, salvo que una ejecución así escribiera
+  filas que rompían su afirmación; ahora falla y nombra la fila. → [Cada fila — `each=`](./constructs/self-checking.md#cada-fila--each)
+
 ## 5 de diciembre de 2026 — versión 0.5.2
 
 Nuevo: un pool compartido por un grupo de filas. `check` detecta ahora varios errores que antes

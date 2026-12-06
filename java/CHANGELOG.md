@@ -20,6 +20,13 @@ the next build, and nothing else is edited.
 
 ## [Unreleased]
 
+## [0.5.3] — not published
+
+### Changed
+
+- The engine changes shared by all five implementations — see the
+  [engine changelog](../CHANGELOG.md#053--2026-12-06).
+
 ## [0.5.2] — 2026-12-05
 
 ### Changed

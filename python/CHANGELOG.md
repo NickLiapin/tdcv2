@@ -11,6 +11,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.3] — 2026-12-06
+
+### Changed
+
+- The engine changes shared by all five implementations — see the
+  [engine changelog](../CHANGELOG.md#053--2026-12-06).
+- `write_file(workers=…)` splits a config with an `<assert each="…">` across processes
+  too. A failing row raises `AssertionFailedError` with the text a single process gives,
+  naming the same row. Any other failure in a worker names only the earliest range that
+  failed, not every one.
+
 ## [0.5.2] — 2026-12-05
 
 ### Changed

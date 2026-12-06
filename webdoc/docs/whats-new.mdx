@@ -12,6 +12,19 @@ now works differently — newest first, each with a link to where the docs expla
 Changes inside the engine that alter nothing you write or read are left out; every change is
 in the [changelog](https://github.com/NickLiapin/tdcv2/blob/main/CHANGELOG.md).
 
+## 6 December 2026 — version 0.5.3
+
+Faster runs for configs that check themselves, and a check that Parquet files skipped. Configs
+work unchanged, except the case in the second bullet.
+
+- **A config with `<assert each>` uses every thread.** Before, a per-row assertion kept
+  `--jobs` on one thread, so a large run took three to five times longer. Now the run is
+  split, and a failure names the same row as on one thread. → [Every row — `each=`](./constructs/self-checking.mdx#every-row--each)
+- **A Parquet file checks `<assert each>`.** Before, `-o out.parquet` wrote rows that broke the
+  claim and exited 0. Now the run stops at the first failing row, as text output does. **What
+  to do:** nothing, unless such a run wrote rows that broke its claim; it now fails and names
+  the row. → [Every row — `each=`](./constructs/self-checking.mdx#every-row--each)
+
 ## 5 December 2026 — version 0.5.2
 
 New: a pool shared by a group of rows. `check` now catches several mistakes it used to let

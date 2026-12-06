@@ -15,6 +15,8 @@ page — is tracked in that implementation's own changelog:
 
 ## [Unreleased]
 
+## [0.5.3] — 2026-12-06
+
 ### Changed
 
 - **A config with `<assert each="…">` is split across threads.** Before, any per-row
