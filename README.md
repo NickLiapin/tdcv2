@@ -1,89 +1,48 @@
-# TDC — The Data Constructor
+<h1 align="center">TDC — The Data Constructor</h1>
 
-> Declarative test-data generator — deterministic, exact proportions, any text format.
+<p align="center">
+  <b>A synthetic test-data generator. The fields in a row agree with each other, shares are exact, and every run gives the same file.</b><br>
+  Describe the rows in a short config, and get CSV, JSON, SQL, HL7, Parquet, or any text format you define.<br>
+  TypeScript · Python · Java · C# · Rust
+</p>
 
-**Status:** v1.0 in development · pre-release · cross-language OSS project.
+<p align="center"><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a></p>
 
-> **TDC and `tdcv2` — two names, two things.** **TDC** is the language: what a
-> `.tdc` file contains and what the `TDC001`-style codes in error messages refer
-> to. **`tdcv2`** is the package and the command that run it. The `v2` is there
-> for a dull reason — `tdc` was already taken on npm and PyPI by unrelated
-> packages — and it is not the version of the language: the package will still be
-> called `tdcv2` at 1.0.
+<p align="center">
+  <a href="https://www.npmjs.com/package/tdcv2"><img alt="npm" src="https://img.shields.io/npm/v/tdcv2?label=npm"></a>
+  <a href="https://www.npmjs.com/package/tdcv2"><img alt="npm downloads" src="https://img.shields.io/npm/dm/tdcv2"></a>
+  <a href="https://pypi.org/project/tdcv2/"><img alt="PyPI" src="https://img.shields.io/pypi/v/tdcv2?label=pypi"></a>
+  <a href="https://crates.io/crates/tdcv2"><img alt="crates.io" src="https://img.shields.io/crates/v/tdcv2"></a>
+  <a href="https://www.nuget.org/packages/Tdcv2.Cli"><img alt="NuGet" src="https://img.shields.io/nuget/v/Tdcv2.Cli?label=nuget"></a>
+  <a href="https://central.sonatype.com/artifact/io.github.nickliapin/tdcv2"><img alt="Maven Central" src="https://img.shields.io/maven-metadata/v?metadataUrl=https%3A%2F%2Frepo1.maven.org%2Fmaven2%2Fio%2Fgithub%2Fnickliapin%2Ftdcv2%2Fmaven-metadata.xml&label=maven-central"></a>
+  <a href="https://github.com/NickLiapin/tdcv2/actions/workflows/five-ways.yml"><img alt="All five implementations agree" src="https://github.com/NickLiapin/tdcv2/actions/workflows/five-ways.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
+</p>
 
-TDC builds realistic test and synthetic data from a short, declarative config.
-Unlike random fakers or LLM-generated data, TDC is **deterministic** (same seed →
-byte-identical output), produces **exact proportions**, and emits **any text
-format you describe** — CSV, JSON, SQL, YAML, Markdown, or your own. A single
-config runs identically in TypeScript, Python, Java, C# and Rust.
+<p align="center">
+  <a href="https://nickliapin.github.io/tdcv2/docs/intro"><b>Documentation</b></a> ·
+  <a href="https://nickliapin.github.io/tdcv2/docs/getting-started/installation">Install</a> ·
+  <a href="https://nickliapin.github.io/tdcv2/docs/generators/overview">Generators</a>
+</p>
 
-## Documentation
+TDC is for test fixtures, demo databases, load tests, and training data: anywhere a row of
+random values that contradict each other is worse than no data at all.
 
-### 📖 **[nickliapin.github.io/tdcv2](https://nickliapin.github.io/tdcv2/docs/intro)**
+## Three steps: start the way you would with Faker, go further when you need to
 
-Every implemented feature, with search, a sidebar and working anchors — in
-**[English](https://nickliapin.github.io/tdcv2/docs/intro)** (canonical),
-**[Русский](https://nickliapin.github.io/tdcv2/ru/docs/intro)** and
-**[Español](https://nickliapin.github.io/tdcv2/es/docs/intro)**.
+It is one engine and one set of data. What changes is how much you describe before you get
+an answer. You can stop at the first step.
 
-The same pages are also [in this repository](docs/) —
-[ru](docs/ru/) · [es](docs/es/) — for reading without leaving GitHub, or offline.
-They are generated from [`webdoc/`](webdoc/) and checked on every build, so the
-copy and the site can never drift apart.
+### 1. One value, no config, like Faker
 
----
-
-## What TDC does
-
-TDC is a test/synthetic data generator with a custom DSL (XML-inspired but not XML).
-Users describe **what** data they need via sequences with hierarchical dependencies,
-and **how** it should be formatted via wrapper tags. The tool generates
-deterministically (via seed) with exact percentage proportions, in any text format.
-
-**Four unique moats:**
-
-1. **Any text output format constructed in DSL.** No list of formats — users build
-   CSV, JSON, SQL, YAML, Markdown, or any custom format via `<before>`, `<after>`,
-   `<block>` wrappers.
-2. **Hierarchical probabilistic dependencies.** `<sequence parent="Gender.Man">` —
-   child distributions applied to parent subsets. Unavailable in faker-type tools.
-   The numeric counterpart is `<gen type="formula" expr="…">`: a column computed from
-   the others in its row — a weight that follows a height, a total that follows a price
-   and a quantity — and a distribution parameter that can itself be an expression over
-   another column (`lambda="Traffic * 0.1"`). Independent columns are what a model
-   cannot learn anything from.
-3. **Pattern-graph distributions** (shipped). Users draw an SVG/PNG curve, TDC uses
-   its shape as a probability distribution — signal, corridor, and density modes.
-   Nobody else does this.
-4. **A real sample used as a distribution.** `read="quantile"` treats a file of
-   measurements as a quantile function rather than a bag of values, so a thousand
-   recorded amounts stretch to a million rows instead of collapsing into a comb of a
-   thousand repeats; `sample="exact"` reproduces the sample with no sampling noise at
-   all — measured, a worst deviation of 0.0000% across 99 quantiles.
-
-Plus: deterministic via seed, exact proportions via the Hamilton method. It is
-**cross-language** — one config, byte-identical output in TypeScript, Python, Java,
-C# and Rust — and that is checked rather than claimed: `fixtures/cross-language/`
-holds the cases all five answer to, including 6 Parquet files pinned by SHA-256.
-TypeScript is the reference; the other four are complete ports of it.
-
----
-
-## Getting started
-
-Three ways in, and **you can stop at the first**. They are the same engine and the
-same data; what changes is how much you have to say before it answers.
-
-### 1. One value at a time — nothing to configure
-
-The job a faker does. Import, call an address, get a string:
+Import the package, call an address, and get a string:
 
 ```typescript
 import { tdc } from "tdcv2";
 
-tdc.person.lastName(); // a different surname every run
+tdc.person.lastName(); // a different surname on every run
 
-// …or pin a seed, and the same values come back forever:
+// …or pin a seed, and the same values come back every time:
 const demo = tdc.seed("demo");
 
 demo.person.lastName(); // 'Jones'
@@ -94,206 +53,212 @@ demo.gen.number("18..80"); // '66'
 demo.person.lastName.many(3); // [ 'Bush', 'Armstrong', 'Andrews' ]
 ```
 
-No config, no files, nothing to install beyond the package — those addresses come
-from the data that ships with it. The seed is the one thing a faker does not give
-you: a failing test that depends on generated data can be re-run and will fail the
-same way. That is the whole API; [Quick
-API](docs/getting-started/quick-api.md) is the rest of it.
+The same from Python: `from tdcv2 import tdc`, then the same calls with the same results.
 
-### 2. A config in your code — when the values have to agree
+There is no config and no file to write: the data ships with the package. A seed gives the
+same values in all five languages, so a test that fails on generated data fails the same way
+when you run it again. [Quick API](https://nickliapin.github.io/tdcv2/docs/getting-started/quick-api)
+covers the rest of this step.
 
-The moment two fields must match — a name that follows a gender, a city that sits in
-its country — independent calls stop being enough. Describe the row instead, and keep
-working in your own language:
+### 2. A config, when fields must agree
+
+Once two fields have to match, such as a name and a gender or a city and its country,
+separate calls are not enough. Describe the whole row instead. `customers.tdc` looks like
+XML but is TDC's own format:
+
+```xml
+<tdc>
+  <env count="1000" seed="acme">
+    <before><line><data>id,name,email,gender,plan</data></line></before>
+
+    <sequence name="Id"><gen type="increment" value="1"/></sequence>
+    <sequence name="Gender"><gen type="text" value="Female,Male" percent="60,40"/></sequence>
+    <switch name="First" on="Gender">
+      <case is="Female"><gen type="template" value="person.female.firstName"/></case>
+      <case is="Male"><gen type="template" value="person.male.firstName"/></case>
+    </switch>
+    <sequence name="Last"><gen type="template" value="person.lastName"/></sequence>
+    <sequence name="Plan"><gen type="text" value="free,pro" percent="80,20"/></sequence>
+  </env>
+  <block>
+    <line>
+      <data>${{Id}},${{First}} ${{Last}},</data>
+      <data>${{First|lower}}.${{Last|lower}}@example.com,${{Gender}},${{Plan}}</data>
+    </line>
+  </block>
+</tdc>
+```
+
+Each `<sequence>` is a column. `<switch>` picks a column's generator from another column's
+value, so a female row draws from the list of female first names. `person.female.firstName`
+is an address in the English data that ships with the package. `<before>` writes the header
+once, and `<block>` lays out every row: `${{First}}` inserts a column, and `${{First|lower}}`
+inserts it in lower case.
+
+```bash
+npx tdcv2 customers.tdc -o customers.csv
+```
+
+```
+id,name,email,gender,plan
+1,John Fox,john.fox@example.com,Male,free
+2,Jason Maldonado,jason.maldonado@example.com,Male,free
+3,Grace Luna,grace.luna@example.com,Female,free
+4,Nancy Young,nancy.young@example.com,Female,pro
+5,Rachel Welch,rachel.welch@example.com,Female,free
+…
+```
+
+Every first name matches its row's gender, and every email is built from that row's name.
+The shares are exact, not approximate:
+
+```bash
+cut -d, -f4 customers.csv | tail -n +2 | sort | uniq -c
+```
+
+```
+ 600 Female
+ 400 Male
+```
+
+Run it again tomorrow, on another machine, or with `pip install tdcv2` instead of npm. With
+the same seed and the same TDC version, the file is the same, byte for byte. Replace the
+`<block>` with one that writes `INSERT INTO customers …`, and the same rows come out as SQL.
+[Output formats](https://nickliapin.github.io/tdcv2/docs/guides/output-formats) shows JSON,
+SQL, and others.
+
+### 3. The same config from code
+
+A row comes back as its columns. The CSV line above is only how `<block>` lays them out, and
+every value is text. From Python:
+
+```python
+from tdcv2 import TDC
+
+rows = list(TDC("customers.tdc"))
+rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'John', 'Last': 'Fox', 'Plan': 'free'}
+```
+
+From TypeScript:
 
 ```typescript
 import { TDC } from "tdcv2";
 
-const users = new TDC({
-  configString: `
-<tdc>
-  <env count="4" seed="demo">
-    <sequence name="Gender"><gen type="text" value="Male,Female" percent="50,50"/></sequence>
-    <switch name="Name" on="Gender">
-      <case is="Male"><gen type="template" value="person.male.firstName"/></case>
-      <case is="Female"><gen type="template" value="person.female.firstName"/></case>
-    </switch>
-    <sequence name="Age"><gen type="number" value="18..65"/></sequence>
-  </env>
-  <block><line><data>\${{Gender}},\${{Name}},\${{Age}}</data></line></block>
-</tdc>`,
-});
-
-users.toArray();
-// [ { Gender: 'Female', Name: 'Mary',      Age: '59' },
-//   { Gender: 'Male',   Name: 'James',     Age: '18' },
-//   { Gender: 'Male',   Name: 'John',      Age: '53' },
-//   { Gender: 'Female', Name: 'Elizabeth', Age: '24' } ]
+const rows = new TDC({ configFile: "customers.tdc" }).toArray();
+rows[0]; // { Id: '1', Gender: 'Male', First: 'John', Last: 'Fox', Plan: 'free' }
 ```
 
-Every name matches its gender, and the 50/50 split is exactly 50/50 — not
-approximately. `toArray()` gives rows as objects, `toString()` the rendered text,
-`toStream()` a stream for a large file.
+## Why TDC
 
-### 3. A config file — when the dataset is the product
+- **Fields that agree.** A column can depend on another: a first name on the gender, a city
+  on the country, a diagnosis on the age. Faker produces each field on its own, so keeping a
+  row consistent is code you write yourself.
+- **Exact shares.** `percent="60,40"` over 1,000 rows gives 600 and 400 on every run. A
+  count that does not divide evenly is rounded to whole rows by rule, never left to chance.
+  Shares nest: a 30% split inside the male rows is exactly 30% of the male rows.
+- **The same file, every time.** The seed fixes every value. All five implementations
+  produce identical bytes, and a shared test suite in
+  [`fixtures/cross-language/`](fixtures/cross-language/) checks it on every push. A file
+  made in Python matches one made in Java.
+- **Reference data for real countries.** Names, addresses, and more in 95 languages. Phone
+  numbers and holidays for 198 countries. In 112 of them, national IDs, tax numbers, or
+  IBANs carry check digits computed by the official algorithm, so they pass validation.
+- **Any output format.** You lay out the output yourself: a header, the rows, and a footer.
+  The same rows can become CSV, JSON, SQL inserts, HL7 messages, or any text format you
+  define. Parquet is built in.
+- **Millions of rows in constant memory.** For most configs, the engine streams rows to disk,
+  and memory does not grow with the row count. The work is spread across CPU cores: with the
+  npm package, a million rows of six columns take about 2.4 seconds on a 12-core machine.
+  [Large outputs](https://nickliapin.github.io/tdcv2/docs/guides/large-outputs) has the
+  measurements.
 
-The same config in a `.tdc` file, run by the command line. No code at all, and the
-file is the artefact: check it into the repository, and the fixture regenerates
-byte-identically on any machine, in any of the five languages.
+## Draw the shape of your data
 
-```xml title="users.tdc"
-<tdc>
-  <env count="4" seed="demo">
-    <before><line><data>gender,name,age</data></line></before>
+A spread is usually a number: plus or minus so much. In TDC, you can draw it. Draw two
+borders, and the data falls between them:
 
-    <sequence name="Gender"><gen type="text" value="Male,Female" percent="50,50"/></sequence>
-    <switch name="Name" on="Gender">
-      <case is="Male"><gen type="template" value="person.male.firstName"/></case>
-      <case is="Female"><gen type="template" value="person.female.firstName"/></case>
-    </switch>
-    <sequence name="Age"><gen type="number" value="18..65"/></sequence>
-  </env>
-  <block><line><data>${{Gender}},${{Name}},${{Age}}</data></line></block>
-</tdc>
+```xml
+<gen type="pattern"
+     upper="0,85 25,75 50,64 75,77 100,87"
+     lower="0,35 25,45 50,46 75,33 100,13"
+     y_range="0..100"/>
 ```
 
-```bash
-npx tdcv2 users.tdc -o users.csv
-```
+<p align="center"><img src=".github/assets/corridor.svg" alt="Three hundred rows inside a drawn corridor: where it narrows the points crowd together, and where it widens they spread out" width="100%"></p>
 
-```
-gender,name,age
-Female,Mary,59
-Male,James,18
-Male,John,53
-Female,Elizabeth,24
-```
+Three hundred rows inside a drawn corridor, with the row number across. Where the corridor
+narrows, the points crowd together, and where it widens, so does the spread. The spread is
+not a number: it is drawn, and it changes along the run. A sensor whose mean holds steady
+while its readings scatter more as a part wears out is just a corridor that widens toward
+the end.
 
-The header came from `<before>`, the rows from `<block>` — which is why the output is
-CSV here and could as easily be SQL, JSON or a format nobody has named: the layout is
-something you spell out, not something you pick off a list.
+Instead of points, you can give a picture: a PNG or SVG with a curve or a band.
+[How the pattern generator reads a drawing](https://nickliapin.github.io/tdcv2/docs/generators/pattern).
 
-### Installing, and where the examples come from
+## Other things you would otherwise build by hand
 
-```bash
-npm install -D tdcv2
-npx tdcv2 init
-npx tdcv2 tdcv2-examples/01-starter.tdc
-```
+- [**Rows that check themselves.**](https://nickliapin.github.io/tdcv2/docs/constructs/self-checking)
+  `<assert each="Amount > 0" says="every amount is positive"/>` stops the run at the first
+  row that breaks the rule and names the row.
+- [**Missing values on purpose.**](https://nickliapin.github.io/tdcv2/docs/guides/missing-data)
+  Blank out a share of a column at random, or only where another column says so.
+- [**Time series.**](https://nickliapin.github.io/tdcv2/docs/generators/timeseries) A trend,
+  several seasons stacked on it, and noise in which each value leans on the ones before it.
+- [**A real sample as the distribution.**](https://nickliapin.github.io/tdcv2/docs/generators/file)
+  A thousand recorded amounts become a million rows that follow the same distribution,
+  rather than the same thousand values repeated.
+- [**Values from your own service.**](https://nickliapin.github.io/tdcv2/docs/generators/http)
+  A column can call an HTTP endpoint, in batches.
 
-The first line is all three ways above need. `init` writes a config and three worked examples into `tdcv2-examples/`, then
-prints the command that runs the first one. **Those files exist only after
-`init`** — nothing puts them there at install time, and once written they are
-yours to edit. `npx` matters on npm: `npm install -D` leaves the command in
-`node_modules/.bin` rather than on your PATH.
+## Install
 
-The same command line comes with all five packages — `pip install tdcv2`,
-`cargo install tdcv2`, `dotnet tool install -g Tdcv2.Cli`, or the `cli` jar from
-Maven Central. [Installation](docs/getting-started/installation.md) has the exact
-line for each.
+| Registry      | Command                                                                      |
+| :------------ | :--------------------------------------------------------------------------- |
+| npm           | `npm install -D tdcv2`, then `npx tdcv2 …`                                   |
+| PyPI          | `pip install tdcv2`                                                          |
+| crates.io     | `cargo install tdcv2`                                                        |
+| NuGet         | `dotnet tool install -g Tdcv2.Cli`                                           |
+| Maven Central | library `io.github.nickliapin:tdcv2`, command line `tdcv2-<version>-cli.jar` |
 
-To run it from a checkout instead — while working on the engine itself:
+Runtimes: Node 22.22.2+ or 24.15+, Python 3.10+, Rust 1.82+, .NET 6+, Java 17+.
 
-```bash
-npm --workspace typescript run build
-node typescript/dist/cli/main.js tdcv2-examples/01-starter.tdc -o out.csv
-```
+`tdcv2 init` writes a starter config and three worked examples into `tdcv2-examples/`.
+English data ships with every package. `tdcv2 pack add <language or country>`, such as
+`tdcv2 pack add germany`, downloads more from the project's public pack registry.
+[Installation](https://nickliapin.github.io/tdcv2/docs/getting-started/installation) has
+the exact steps for each programming language, and the
+[command-line reference](https://nickliapin.github.io/tdcv2/docs/reference/cli) lists
+every flag.
 
----
+The package is `tdcv2` because `tdc` was already taken on npm and PyPI. The language is TDC,
+and the package keeps the name `tdcv2` after 1.0.
 
-## Project structure
+TDC is at 0.x. A new version can change the values a seed produces, and the
+[CHANGELOG](CHANGELOG.md) says when it does and what to do about it.
 
-```
-tdcv2/
-├── docs/                    The documentation, generated — read it here
-│   ├── ru/, es/             The same pages in Russian and Spanish
-│   └── img/                 Figures, shared by all three languages
-├── webdoc/                  Its source: a Docusaurus site (en canonical, ru, es)
-├── grammar/                 ANTLR4 grammar (TDCLexer.g4 + TDCParser.g4)
-├── fixtures/                Regression test cases (+ cross-language/ vectors)
-├── data/packs/              Locale-first data packs (word lists, locale data)
-├── typescript/              TypeScript — the reference implementation
-├── python/                  Python port  (library + CLI)
-├── java/                    Java port    (library + CLI)
-├── csharp/                  C# port      (library + CLI)
-├── rust/                    Rust port    (library + CLI, no crate dependencies)
-└── .github/                 CI workflows
-```
+## Read more
 
-**Starting from a fresh clone?** Each implementation's own README opens with a
-quick start — what to install, how to build it, and one config to run so you see
-output in under a minute:
-[TypeScript](typescript/README.md) ·
-[Python](python/README.md) ·
-[Java](java/README.md) ·
-[C#](csharp/README.md) ·
-[Rust](rust/README.md). They all end at the same place: `tdcv2 pack add …` for
-the data, from one shared registry.
+- [Documentation](https://nickliapin.github.io/tdcv2/docs/intro), in English,
+  [Russian](https://nickliapin.github.io/tdcv2/ru/docs/intro), and
+  [Spanish](https://nickliapin.github.io/tdcv2/es/docs/intro). The same pages are in
+  [`docs/`](docs/) for reading on GitHub or offline.
+- [Looking for lateral movement with a neural network trained on synthetic data](https://habr.com/en/articles/1081090/):
+  a network-security model trained on TDC data, with the measurements and the runs that
+  failed.
+- A series of articles on Habr, in Russian for now:
+  [fields that agree](https://habr.com/ru/articles/1069220/) ·
+  [any output format](https://habr.com/ru/articles/1072808/) ·
+  [reference data](https://habr.com/ru/articles/1075068/) ·
+  [drawing the shape of data](https://habr.com/ru/articles/1076248/) ·
+  [generating from a regex](https://habr.com/ru/articles/1101688/) ·
+  [synthetic data with a known answer](https://habr.com/ru/articles/1103580/) ·
+  [values from your own service](https://habr.com/ru/articles/1112966/).
 
-**Principle:** one grammar (`grammar/TDCLexer.g4` + `grammar/TDCParser.g4`) is what
-every implementation parses — through ANTLR where the runtime is available, and by
-hand in Rust, which takes no dependencies. Each language directory is self-contained
-with its own build, tests, and publishing pipeline (`npm`, `PyPI`, `Maven Central`,
-`NuGet`, `crates.io`).
+## Contributing
 
----
-
-## Development
-
-### Current phase
-
-**Phase 1 / v1.0:** five implementations of one contract, all published at
-**0.5.3** — npm, PyPI, Maven Central, NuGet and crates.io. Equal version numbers
-are not a coincidence: they mean the same engine, so the same config and seed
-produce the same bytes whichever registry the package came from. Maven Central
-caps how many releases it accepts from a project each month, so the jar there can
-fall a version behind; the documentation prints whichever version is actually on
-Central rather than assuming the five agree.
-
-- Parser from the shared grammar, with lexer modes for raw-text `<data>`
-- Sequence engine with parent-child dependencies, on three engines: in memory,
-  streaming, and exact-on-disk — the config picks, by what it asks for
-- Multi-format text output via wrapper tags, plus a Parquet writer
-- Library API and a CLI (`generate`, `check`, `format`, `init`, `pack`) in each
-- Held together by `fixtures/cross-language/`: shared cases, diagnostics, engine
-  comparisons, CLI behaviour, and Parquet files pinned by hash
-
-The [documentation](docs/) describes every one of these as it actually behaves
-today; the specification and risk analysis behind them are kept in the project's
-internal notes.
-
-### Principles (non-negotiable)
-
-Key rules:
-
-- **No source file exceeds 1000 lines** (enforced by linters).
-- **Every feature has tests** — no tests, no merge.
-- **Bit-identical determinism** — all language implementations produce identical
-  output for same seed + same DSL file.
-- **Conventional Commits** for commit messages.
-- **Minimum external dependencies.** The TypeScript runtime deps are `antlr4ng`
-  (parser runtime), `jsep` (expression parsing), `fflate` (zip, for data packs), and
-  `@inquirer/prompts` (the `init` wizard). Everything else — PRNG, distributions, the
-  Parquet writer, file I/O — uses the standard library. The Rust crate takes **no
-  dependencies at all**: its lexer, parser, PNG decoder, DEFLATE, SHA-256, Thrift and
-  Snappy are written out. New deps are added only with a documented justification
-  (see [`DEPENDENCIES.md`](DEPENDENCIES.md)).
-
----
+[CONTRIBUTING.md](CONTRIBUTING.md) describes the repository layout, how the five
+implementations stay in step, and the rules every change follows.
 
 ## License
 
-[MIT](LICENSE) — Copyright (c) 2026 Nikolai Liapin.
-
-TDC is and will remain open source without monetization plans. All features
-equally accessible, all users equal, community-driven development.
-
----
-
-## Background
-
-This project began as an idea in 2022, with a working prototype developed
-2022-2024 and then paused. This is a **full rewrite** begun in April 2026 based
-on 4 years of refined vision. The original prototype's design decisions — both
-wins and mistakes — were written up at the time and serve as the foundation for
-this implementation.
+[MIT](LICENSE). Copyright (c) 2026 Nikolai Liapin.
