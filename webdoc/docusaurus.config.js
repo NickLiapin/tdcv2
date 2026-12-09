@@ -92,6 +92,12 @@ const config = {
     /** @type {import('@docusaurus/preset-classic').ThemeConfig} */
     ({
       image: 'img/social-card.png',
+      // Google Search Console ownership proof for https://nickliapin.github.io/tdcv2/
+      // (URL-prefix property). Public by design: Google reads it from the page itself.
+      // Removing it un-verifies the site.
+      metadata: [
+        {name: 'google-site-verification', content: 'AD_baulbLIkYr0P4NUV9DhPts_agqo-7IUgjuTm4nPM'},
+      ],
       colorMode: {
         respectPrefersColorScheme: true,
       },
