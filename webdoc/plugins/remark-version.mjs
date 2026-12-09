@@ -26,7 +26,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { visit } from 'unist-util-visit';
@@ -89,6 +89,10 @@ export const JAVA_VERSION = javaOnCentral();
  *   %%TDC_PACK_SETS%%       every downloadable bundle
  *   %%TDC_PACK_COUNTRIES%%  the ones that are a country
  *   %%TDC_PACK_LANGUAGES%%  the rest, minus `common`
+ *   %%TDC_PACK_CHECKED%%    countries whose ID, tax or IBAN generator computes a real
+ *                           check digit — a `<compute>` body in docs/, tax/ or
+ *                           finance/iban.txt. The number the README and the intro
+ *                           quote as "in 112 of them".
  */
 function packCounts() {
   const manifest = JSON.parse(
@@ -102,7 +106,23 @@ function packCounts() {
     '%%TDC_PACK_SETS%%': String(bundles.length),
     '%%TDC_PACK_COUNTRIES%%': String(countries),
     '%%TDC_PACK_LANGUAGES%%': String(bundles.length - countries - 1),
+    '%%TDC_PACK_CHECKED%%': String(checkedCountries()),
   };
+}
+
+function checkedCountries() {
+  const dir = join(HERE, '..', '..', 'data', 'packs', 'countries');
+  const computes = (folder, only) =>
+    existsSync(folder) &&
+    readdirSync(folder)
+      .filter((f) => only === undefined || f === only)
+      .some((f) => readFileSync(join(folder, f), 'utf8').includes('<compute>'));
+  return readdirSync(dir).filter(
+    (c) =>
+      computes(join(dir, c, 'docs')) ||
+      computes(join(dir, c, 'tax')) ||
+      computes(join(dir, c, 'finance'), 'iban.txt'),
+  ).length;
 }
 
 /**

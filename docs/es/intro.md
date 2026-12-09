@@ -10,18 +10,15 @@
 
 # TDC — The Data Constructor
 
-> [!NOTE]
-> **TDC y `tdcv2` — dos nombres, dos cosas**
->
-> **TDC** es el lenguaje: lo que contiene un archivo `.tdc`, a lo que se refieren los
-> códigos del tipo `TDC001` en los mensajes de error, y lo que enseña esta
-> documentación.
->
-> **`tdcv2`** es el paquete y el comando que lo ejecutan — `npm install tdcv2`,
-> `pip install tdcv2`, `npx tdcv2 …`. El `v2` está ahí por una razón aburrida:
-> `tdc` ya estaba ocupado en npm y PyPI por paquetes ajenos. No es la versión del
-> lenguaje y no cambia cuando cambia la versión: en 1.0 el paquete se seguirá
-> llamando `tdcv2`.
+**Un generador de datos de prueba sintéticos. Los campos de una fila concuerdan entre sí,
+las proporciones son exactas y cada ejecución da el mismo archivo.** Describa las filas en una
+configuración breve y obtenga CSV, JSON, SQL, HL7, Parquet o cualquier formato de texto que
+usted defina. Una misma configuración da el mismo resultado en TypeScript, Python, Java, C# y
+Rust.
+
+TDC sirve para datos de prueba, bases de demostración, pruebas de carga y datos de
+entrenamiento: en cualquier sitio donde una fila de valores aleatorios que se contradicen es
+peor que no tener datos.
 
 > [!IMPORTANT]
 > **Sobre esta documentación**
@@ -29,13 +26,160 @@
 > Cubre TDC **0.5.3**, última actualización **9 de diciembre de 2026** — la fecha del
 > cambio más reciente en cualquier página, no la fecha en que se compiló este sitio.
 
-TDC genera datos de prueba coherentes dentro de cada registro. En una misma fila, los
-nombres corresponden a la categoría de sexo, las ciudades pertenecen al país correcto y
-los diagnósticos encajan con el perfil del paciente. Ejecute TDC de nuevo con la misma
-semilla y la misma versión del núcleo y producirá las mismas filas, byte por byte.
+## Tres pasos: empiece como con Faker y avance cuando lo necesite
 
-Una librería convencional de datos falsos genera cada campo de forma independiente. Esa
-distinción es la base de todo lo que sigue.
+Es un solo motor y un solo conjunto de datos. Lo que cambia es cuánto describe usted antes de
+obtener una respuesta. Puede quedarse en el primer paso.
+
+### 1. Un valor, sin configuración, como Faker
+
+Importe el paquete, llame a una dirección y obtenga una cadena:
+
+```typescript
+import { tdc } from "tdcv2";
+
+tdc.person.lastName(); // un apellido distinto en cada ejecución
+
+// …o fije una semilla, y los mismos valores vuelven siempre:
+const demo = tdc.seed("demo");
+
+demo.person.lastName(); // 'Jones'
+demo.person.female.firstName(); // 'Linda'
+demo.country.usa.geo.city(); // 'Los Angeles'
+demo.commerce.department(); // 'Movies'
+demo.gen.number("18..80"); // '66'
+demo.person.lastName.many(3); // [ 'Bush', 'Armstrong', 'Andrews' ]
+```
+
+Lo mismo desde Python: `from tdcv2 import tdc`, y después las mismas llamadas con los mismos
+resultados.
+
+No hay configuración ni archivos que escribir: los datos vienen con el paquete. La semilla da
+los mismos valores en los cinco lenguajes, así que una prueba que falla con datos generados
+vuelve a fallar igual cuando usted la repite. [Quick API](getting-started/quick-api.md#top) cubre
+el resto de este paso.
+
+### 2. Una configuración, cuando los campos deben concordar
+
+En cuanto dos campos tienen que coincidir, como un nombre y un sexo o una ciudad y su país,
+las llamadas sueltas no bastan. Entonces se describe la fila entera:
+
+```xml title="customers.tdc"
+<tdc>
+  <env count="1000" seed="acme">
+    <before><line><data>id,name,email,gender,plan</data></line></before>
+
+    <sequence name="Id"><gen type="increment" value="1"/></sequence>
+    <sequence name="Gender"><gen type="text" value="Female,Male" percent="60,40"/></sequence>
+    <switch name="First" on="Gender">
+      <case is="Female"><gen type="template" value="person.female.firstName"/></case>
+      <case is="Male"><gen type="template" value="person.male.firstName"/></case>
+    </switch>
+    <sequence name="Last"><gen type="template" value="person.lastName"/></sequence>
+    <sequence name="Plan"><gen type="text" value="free,pro" percent="80,20"/></sequence>
+  </env>
+  <block>
+    <line>
+      <data>${{Id}},${{First}} ${{Last}},</data>
+      <data>${{First|lower}}.${{Last|lower}}@example.com,${{Gender}},${{Plan}}</data>
+    </line>
+  </block>
+</tdc>
+```
+
+Cada `<sequence>` es una columna. `<switch>` elige el generador de una columna según el valor
+de otra, así que una fila femenina toma el nombre de la lista de nombres femeninos.
+`person.female.firstName` es una dirección en los datos en inglés que vienen con el paquete.
+`<before>` escribe la cabecera una vez, y `<block>` dispone cada fila: `${{First}}` inserta
+una columna y `${{First|lower}}` la inserta en minúsculas.
+
+`./run customers.tdc (las primeras 5 de 1000 filas)`
+
+```
+id,name,email,gender,plan
+1,John Fox,john.fox@example.com,Male,free
+2,Jason Maldonado,jason.maldonado@example.com,Male,free
+3,Grace Luna,grace.luna@example.com,Female,free
+4,Nancy Young,nancy.young@example.com,Female,pro
+5,Rachel Welch,rachel.welch@example.com,Female,free
+```
+
+Cada nombre coincide con el sexo de su fila, y cada correo se forma con el nombre de esa
+fila. Las proporciones son exactas, no aproximadas. Escriba la ejecución en un archivo con
+`npx tdcv2 customers.tdc -o customers.csv` y cuente:
+
+```bash
+cut -d, -f4 customers.csv | tail -n +2 | sort | uniq -c
+```
+
+```
+ 600 Female
+ 400 Male
+```
+
+`percent="60,40"` sobre 1000 filas da 600 y 400 en cada ejecución: TDC calcula el tamaño de
+los grupos en filas enteras con el método de Hamilton, en lugar de depender de sorteos
+aleatorios independientes. Cambie el `<block>`, y las mismas filas salen como [CSV, JSON, SQL
+u otro formato](guides/output-formats.md#top).
+
+### 3. La misma configuración desde el código
+
+Una fila llega como sus columnas. La línea CSV de arriba es solo cómo las dispone `<block>`, y
+cada valor es texto. Desde Python:
+
+```python
+from tdcv2 import TDC
+
+rows = list(TDC("customers.tdc"))
+rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'John', 'Last': 'Fox', 'Plan': 'free'}
+```
+
+Desde TypeScript:
+
+```typescript
+import { TDC } from "tdcv2";
+
+const rows = new TDC({ configFile: "customers.tdc" }).toArray();
+rows[0]; // { Id: '1', Gender: 'Male', First: 'John', Last: 'Fox', Plan: 'free' }
+```
+
+## Las dependencias se pueden anidar
+
+Supongamos que la mitad de los hombres tiene coche, y tres cuartas partes de las mujeres.
+Añada dos secuencias a `customers.tdc`; el resto de la configuración no cambia:
+
+```xml
+<sequence name="MaleCar" parent="Gender.Male"><gen type="text" value="yes,no" percent="50,50"/></sequence>
+<sequence name="FemaleCar" parent="Gender.Female"><gen type="text" value="yes,no" percent="75,25"/></sequence>
+```
+
+Una secuencia hija produce un valor solo en las filas de la rama de su padre, así que las dos
+juntas, `${{MaleCar}}${{FemaleCar}}`, dan una respuesta por fila. Con esa respuesta como
+sexta columna, cuente por sexo y coche:
+
+```bash
+cut -d, -f4,6 customers.csv | tail -n +2 | sort | uniq -c
+```
+
+```
+ 150 Female,no
+ 450 Female,yes
+ 200 Male,no
+ 200 Male,yes
+```
+
+Cada porcentaje se aplica dentro de su grupo padre: exactamente 200 de los 400 hombres y 450 de
+las 600 mujeres. Las demás columnas no cambian ni un byte. Las dependencias se pueden [anidar
+hasta la profundidad](guides/hierarchical-dependencies.md#top) que requiera su modelo de datos.
+
+## Las salidas de ejemplo son ilustrativas
+
+TDC produce una salida determinista para una semilla y una versión del núcleo dadas. Como
+el motor sigue evolucionando, los nombres y números que produce la versión actual pueden
+diferir de los mostrados aquí.
+
+Lo importante es el comportamiento —en este ejemplo, el reparto exacto de 60/40— y no una
+coincidencia byte por byte con la salida de arriba.
 
 ## El problema de los campos independientes
 
@@ -92,14 +236,14 @@ analizador XML lee un archivo `.tdc`, y ninguna regla de XML se le aplica.
 
 Lo que se espera de XML y **no** hay aquí:
 
-| XML tiene | TDC |
-| :--- | :--- |
-| entidades — `&lt;` pasa a ser `<` | **nada se expande.** `&lt;` son cuatro caracteres. Escriba `<` |
-| espacios de nombres, `xmlns:` | no existe tal concepto |
-| un DTD o un XSD contra el que validar | valida el propio motor, con sus reglas |
-| `<![CDATA[…]]>` | no hace falta: `<data>` ya guarda texto crudo |
-| `<?xml …?>` | se tolera y se ignora |
-| `<!DOCTYPE …>` | un error de análisis |
+| XML tiene                             | TDC                                                                                       |
+| :------------------------------------ | :---------------------------------------------------------------------------------------- |
+| entidades — `&lt;` pasa a ser `<`     | **nada se expande.** `&lt;` son cuatro caracteres. Escriba `<`                            |
+| espacios de nombres, `xmlns:`         | no existe tal concepto                                                                    |
+| un DTD o un XSD contra el que validar | valida el propio motor, con sus reglas                                                    |
+| `<![CDATA[…]]>`                       | no hace falta: `<data>` ya guarda texto crudo                                             |
+| `<?xml …?>`                           | se tolera y se ignora                                                                     |
+| `<!DOCTYPE …>`                        | un error de análisis                                                                      |
 | el valor de un atributo es solo texto | el valor de un atributo es una **expresión TDC**: `if="Age >= 18"` se analiza y se evalúa |
 
 Los `<` y `>` que escriba dentro de `<data>` son caracteres corrientes y así se quedan,
@@ -118,115 +262,6 @@ una capa de escapado.
 > revisión de errores en vivo, autocompletado y navegación. Vea
 > [Soporte del editor](getting-started/editor-support.md#top).
 >
-
-## Un ejemplo básico
-
-La siguiente configuración genera diez personas con una división por sexo de 60/40. Sus
-nombres vienen de listas específicas por sexo y sus edades caen en un rango definido:
-
-```xml title="people.tdc"
-<tdc>
-    <env count="10" seed="demo">
-        <sequence name="Gender">
-            <gen type="text" value="Male,Female" percent="60,40"/>
-        </sequence>
-
-        <sequence name="MaleName" parent="Gender.Male">
-            <gen type="template" value="person.male.firstName"/>
-        </sequence>
-        <sequence name="FemaleName" parent="Gender.Female">
-            <gen type="template" value="person.female.firstName"/>
-        </sequence>
-
-        <sequence name="Age">
-            <gen type="number" value="18..65"/>
-        </sequence>
-    </env>
-
-    <block>
-        <line>
-            <data>${{_count}}. ${{Gender}} — ${{MaleName}}${{FemaleName}}, age ${{Age}}</data>
-        </line>
-    </block>
-</tdc>
-```
-
-`./run people.tdc`
-
-```
-1. Male — Robert, age 59
-2. Female — Mary, age 18
-3. Male — James, age 53
-4. Male — John, age 24
-5. Male — Michael, age 28
-6. Male — David, age 34
-7. Female — Elizabeth, age 57
-8. Female — Jennifer, age 58
-9. Female — Patricia, age 52
-10. Male — William, age 56
-```
-
-Vale la pena señalar tres propiedades de esta salida.
-
-**Reparto exacto.** `percent="60,40"` produce seis hombres y cuatro mujeres. No es una
-aproximación basada en sorteos independientes: TDC calcula los tamaños de grupo con el
-método de Hamilton.
-
-**Nombres coherentes.** Cada nombre corresponde a su categoría de sexo. Cada secuencia de
-nombres apunta a la rama correspondiente de la secuencia de sexo, de modo que una fila
-femenina no puede acceder a la lista de nombres masculinos.
-
-**Salida reproducible.** La misma semilla y la misma versión del núcleo producen las
-mismas diez personas. Otra semilla produce otras diez, conservando el reparto de seis a
-cuatro.
-
-La sección `<block>` controla el formato de salida. `<line>` define una línea y `<data>`
-su contenido. Cambiando esta sección, los mismos registros se pueden representar como
-[CSV, JSON, SQL u otro formato](guides/output-formats.md#top).
-
-## Las dependencias se pueden anidar
-
-Suponga que la mitad de los hombres no tiene coche, mientras que una cuarta parte de las
-mujeres tampoco. Esto requiere dos secuencias adicionales; el resto de la configuración no
-cambia:
-
-```xml
-<sequence name="MaleCar" parent="Gender.Male">
-    <gen type="text" value="has a car,no car" percent="50,50"/>
-</sequence>
-<sequence name="FemaleCar" parent="Gender.Female">
-    <gen type="text" value="has a car,no car" percent="75,25"/>
-</sequence>
-```
-
-`./run people.tdc`
-
-```
-1. Male — Robert — has a car
-2. Female — Mary — no car
-3. Male — James — no car
-4. Male — John — has a car
-5. Male — Michael — has a car
-6. Male — David — no car
-7. Female — Elizabeth — has a car
-8. Female — Jennifer — has a car
-9. Female — Patricia — has a car
-10. Male — William — no car
-```
-
-Cada porcentaje se aplica dentro de su grupo padre. En este ejemplo, 3 de los 6 hombres y
-1 de las 4 mujeres no tienen coche. Las dependencias se pueden
-[anidar a la profundidad](guides/hierarchical-dependencies.md#top) que exija el modelo de
-datos.
-
-## Las salidas de ejemplo son ilustrativas
-
-TDC produce una salida determinista para una semilla y una versión del núcleo dadas. Como
-el motor sigue evolucionando, los nombres y números que produce la versión actual pueden
-diferir de los mostrados aquí.
-
-Lo importante es el comportamiento —en este ejemplo, el reparto exacto de 60/40— y no una
-coincidencia byte por byte con la salida de arriba.
 
 ## Qué hace TDC
 
@@ -274,15 +309,11 @@ coincidencia byte por byte con la salida de arriba.
 - **[Conjuntos grandes](guides/large-outputs.md#top).** Transmita millones de filas sin
   mantener todo el conjunto en memoria.
 
-- **[Un valor sin configuración](getting-started/quick-api.md#top).** `tdc.person.lastName()`:
-  el trabajo que hace un faker, respondido desde los mismos paquetes que usa una
-  configuración. En las cinco implementaciones, y con la misma semilla cada una devuelve
-  el mismo valor.
-
-- **[Paquetes de locale y de país](data-packs/overview.md#top).** Genere datos de personas,
-  lugares, registros médicos y documentos en diez idiomas. Los paquetes de país también
-  cubren formatos de identificación nacional de más de noventa países, con la regla de
-  dígito de control que corresponde a cada formato.
+- **[Paquetes de locale y de país](data-packs/overview.md#top).** Nombres, direcciones,
+  registros médicos y documentos en 95 idiomas, y teléfonos y festivos de
+  198 países. En 112 de ellos, los documentos de
+  identidad, los números fiscales o los IBAN llevan dígitos de control calculados con el
+  algoritmo oficial.
 
 ## Dónde se usa TDC
 
@@ -294,18 +325,18 @@ coincidencia byte por byte con la salida de arriba.
   que hay que mantener sincronizados:
 
 ```typescript
-import { test, expect } from '@playwright/test';
-import { TDC } from 'tdcv2';
+import { test, expect } from "@playwright/test";
+import { TDC } from "tdcv2";
 
-const users = new TDC({ configFile: 'users.tdc' }).toArray();
+const users = new TDC({ configFile: "users.tdc" }).toArray();
 
 for (const user of users) {
   test(`sign up ${String(user.Name)}`, async ({ page }) => {
-    await page.goto('/signup');
-    await page.fill('#name', String(user.Name));
-    await page.fill('#age', String(user.Age));
-    await page.click('#submit');
-    await expect(page.getByText('Welcome')).toBeVisible();
+    await page.goto("/signup");
+    await page.fill("#name", String(user.Name));
+    await page.fill("#age", String(user.Age));
+    await page.click("#submit");
+    await expect(page.getByText("Welcome")).toBeVisible();
   });
 }
 ```
@@ -320,13 +351,6 @@ for (const user of users) {
   controladas sin recurrir a datos de producción.
 
 ## Cuándo no usar TDC
-
-- **Los valores sueltos son todo lo que va a necesitar.** TDC también los responde
-  —`tdc.person.lastName()`, sin configuración ni archivo, con
-  [el API de un valor](getting-started/quick-api.md#top)—, pero un faker dedicado trae un
-  catálogo listo más grande de fábrica, mientras que TDC incluye un juego inicial y
-  descarga el resto. TDC se gana su sitio cuando los campos de un registro tienen que
-  concordar entre sí.
 
 - **Necesita una copia sintética de una base de producción.** TDC inventa datos
   plausibles; no aprende la distribución conjunta de sus tablas de producción. Ese es otro
@@ -345,20 +369,32 @@ for (const user of users) {
 
 Las cinco están publicadas. Un mismo número de versión significa el mismo
 motor: las cinco están sujetas a un único contrato por un conjunto compartido de
-fixtures, así que `0.1.6` desde cualquier registro produce los mismos bytes para la
+fixtures, así que una misma versión desde cualquier registro produce los mismos bytes para la
 misma configuración y la misma semilla.
 
-| Implementación                            | Registro      | Instalación                  | Versión |
-| :---------------------------------------- | :------------ | :--------------------------- | :------ |
-| **[TypeScript](bindings/typescript.md#top)** | npm           | `npm i tdcv2`                | 0.5.3   |
-| **[Python](bindings/python.md#top)**         | PyPI          | `pip install tdcv2`          | 0.5.3   |
-| **[Rust](bindings/rust.md#top)**             | crates.io     | `cargo add tdcv2`            | 0.5.3   |
-| **[C#](bindings/csharp.md#top)**             | NuGet         | `dotnet add package Tdcv2`   | 0.5.3   |
-| **[Java](bindings/java.md#top)**             | Maven Central | `io.github.nickliapin:tdcv2` | 0.5.3   |
+| Implementación                            | Registro      | Instalación                  | Versión              |
+| :---------------------------------------- | :------------ | :--------------------------- | :------------------- |
+| **[TypeScript](bindings/typescript.md#top)** | npm           | `npm i tdcv2`                | 0.5.3      |
+| **[Python](bindings/python.md#top)**         | PyPI          | `pip install tdcv2`          | 0.5.3      |
+| **[Rust](bindings/rust.md#top)**             | crates.io     | `cargo add tdcv2`            | 0.5.3      |
+| **[C#](bindings/csharp.md#top)**             | NuGet         | `dotnet add package Tdcv2`   | 0.5.3      |
+| **[Java](bindings/java.md#top)**             | Maven Central | `io.github.nickliapin:tdcv2` | 0.5.3 |
 
 Cada paquete publicado lleva un juego inicial de paquetes de datos, así que funciona sin
-instalar nada más; los otros diez idiomas y noventa y tantos paquetes de país están
+instalar nada más; los otros 95 idiomas y 198 paquetes de país están
 [a una descarga](data-packs/installing-packs.md#top).
+
+## TDC y `tdcv2` — dos nombres
+
+**TDC** es el lenguaje: lo que contiene un archivo `.tdc`, a lo que se refieren los
+códigos del tipo `TDC001` en los mensajes de error, y lo que enseña esta
+documentación.
+
+**`tdcv2`** es el paquete y el comando que lo ejecutan — `npm install tdcv2`,
+`pip install tdcv2`, `npx tdcv2 …`. El `v2` está ahí por una razón aburrida:
+`tdc` ya estaba ocupado en npm y PyPI por paquetes ajenos. No es la versión del
+lenguaje y no cambia cuando cambia la versión: en 1.0 el paquete se seguirá
+llamando `tdcv2`.
 
 ## Por dónde empezar
 

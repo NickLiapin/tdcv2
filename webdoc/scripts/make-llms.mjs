@@ -14,9 +14,11 @@
  * Usage:  node webdoc/scripts/make-llms.mjs   (run by `npm --prefix webdoc run build`)
  */
 
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { TOKENS } from '../plugins/remark-version.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEBDOC = join(HERE, '..');
@@ -106,28 +108,12 @@ function absoluteLinks(text, path) {
   });
 }
 
-/**
- * The catalogue's own counts, so the summary cannot fall behind a pack release:
- * languages and countries from data/bundles.json, and the countries whose ID, tax
- * or IBAN generators compute a real check digit (a `<compute>` body) from the packs.
- */
-function packCounts() {
-  const bundles = JSON.parse(readFileSync(join(ROOT, 'data', 'bundles.json'), 'utf8')).bundles;
-  const countries = bundles.filter((b) => b.country).length;
-  const languages = bundles.length - countries - 1; // minus `common`
-  const dir = join(ROOT, 'data', 'packs', 'countries');
-  const checked = readdirSync(dir).filter((country) =>
-    ['docs', 'tax', 'finance'].some((sub) => {
-      const folder = join(dir, country, sub);
-      if (!existsSync(folder)) return false;
-      return readdirSync(folder)
-        .filter((f) => sub !== 'finance' || f === 'iban.txt')
-        .some((f) => readFileSync(join(folder, f), 'utf8').includes('<compute>'));
-    }),
-  ).length;
-  return { languages, countries, checked };
-}
-const COUNTS = packCounts();
+// The catalogue's own counts, the same ones the site substitutes into its pages.
+const COUNTS = {
+  languages: TOKENS['%%TDC_PACK_LANGUAGES%%'],
+  countries: TOKENS['%%TDC_PACK_COUNTRIES%%'],
+  checked: TOKENS['%%TDC_PACK_CHECKED%%'],
+};
 
 const sections = readContents();
 const pages = sections.flatMap((s) => s.pages);
