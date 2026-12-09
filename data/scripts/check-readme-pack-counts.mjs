@@ -47,6 +47,17 @@ const CLAIMS = [
   ["rust/README.md", EN],
   ["csharp/README.md", EN],
   ["java/README.md", EN],
+  // A page's front-matter description: the site's %%TDC_PACK_*%% tokens are replaced
+  // in the page body only, so the number in a description has to be written out.
+  ["webdoc/docs/data-packs/overview.mdx", /(\d+) languages, and data for (\d+) countries/],
+  [
+    "webdoc/i18n/ru/docusaurus-plugin-content-docs/current/data-packs/overview.mdx",
+    /на (\d+) языках, данные (\d+) стран/,
+  ],
+  [
+    "webdoc/i18n/es/docusaurus-plugin-content-docs/current/data-packs/overview.mdx",
+    /en (\d+) idiomas, y datos de (\d+) países/,
+  ],
 ];
 
 const wrong = [];

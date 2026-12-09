@@ -14,7 +14,7 @@
  * Usage:  node webdoc/scripts/make-llms.mjs   (run by `npm --prefix webdoc run build`)
  */
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -106,6 +106,29 @@ function absoluteLinks(text, path) {
   });
 }
 
+/**
+ * The catalogue's own counts, so the summary cannot fall behind a pack release:
+ * languages and countries from data/bundles.json, and the countries whose ID, tax
+ * or IBAN generators compute a real check digit (a `<compute>` body) from the packs.
+ */
+function packCounts() {
+  const bundles = JSON.parse(readFileSync(join(ROOT, 'data', 'bundles.json'), 'utf8')).bundles;
+  const countries = bundles.filter((b) => b.country).length;
+  const languages = bundles.length - countries - 1; // minus `common`
+  const dir = join(ROOT, 'data', 'packs', 'countries');
+  const checked = readdirSync(dir).filter((country) =>
+    ['docs', 'tax', 'finance'].some((sub) => {
+      const folder = join(dir, country, sub);
+      if (!existsSync(folder)) return false;
+      return readdirSync(folder)
+        .filter((f) => sub !== 'finance' || f === 'iban.txt')
+        .some((f) => readFileSync(join(folder, f), 'utf8').includes('<compute>'));
+    }),
+  ).length;
+  return { languages, countries, checked };
+}
+const COUNTS = packCounts();
+
 const sections = readContents();
 const pages = sections.flatMap((s) => s.pages);
 const missing = pages.filter((p) => !existsSync(join(DOCS, `${p.path}.md`)));
@@ -125,8 +148,9 @@ const index = [
   `> ${SUMMARY}`,
   '',
   'TDC also works one value at a time with no config, the way Faker does (`tdc.person.lastName()`), ' +
-    'from the same data: names, addresses, and more in 95 languages, and phone numbers and holidays ' +
-    'for 198 countries; in 112 of them, national IDs, tax numbers, or IBANs carry valid check digits.',
+    `from the same data: names, addresses, and more in ${COUNTS.languages} languages, and phone ` +
+    `numbers and holidays for ${COUNTS.countries} countries; in ${COUNTS.checked} of them, national ` +
+    'IDs, tax numbers, or IBANs carry valid check digits.',
   '',
   'Install: `npm install -D tdcv2`, `pip install tdcv2`, `cargo install tdcv2`, ' +
     '`dotnet tool install -g Tdcv2.Cli`, or `io.github.nickliapin:tdcv2` from Maven Central. ' +
