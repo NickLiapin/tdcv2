@@ -26,18 +26,27 @@ const bundles = JSON.parse(
 const countries = bundles.filter((b) => b.country).length;
 const languages = bundles.length - countries - 1; // minus `common`
 
-/** Files that state a count, and the phrases that carry it. */
+/**
+ * Files that state a count, and the phrase that carries it.
+ *
+ * Since December 2026 every README says it the same way, in the "Why TDC" list:
+ * "…in 95 languages. Phone numbers and holidays for 198 countries." The root README
+ * has a Russian and a Spanish twin, so the phrase has three spellings. Whitespace is
+ * matched loosely because Prettier rewraps these lines whenever the text around them
+ * changes.
+ */
+const EN = /(\d+)\s+languages\.\s+Phone\s+numbers\s+and\s+holidays\s+for\s+(\d+)\s+countries/;
+const RU = /(\d+)\s+языках\.\s+Телефоны\s+и\s+праздники\s+для\s+(\d+)\s+стран/;
+const ES = /(\d+)\s+idiomas\.\s+Teléfonos\s+y\s+festivos\s+de\s+(\d+)\s+países/;
 const CLAIMS = [
-  ["python/README.md", /(\d+) languages and (\d+)\s*\n?country packs/],
-  ["rust/README.md", /(\d+) languages and (\d+) country packs/],
-  [
-    "rust/README.md",
-    /downloaded at runtime — (\d+) languages,\s*\n?(\d+) countries/,
-  ],
-  [
-    "java/README.md",
-    /downloaded at runtime — (\d+) languages, (\d+)\s*\n?countries/,
-  ],
+  ["README.md", EN],
+  ["README.ru.md", RU],
+  ["README.es.md", ES],
+  ["typescript/README.md", EN],
+  ["python/README.md", EN],
+  ["rust/README.md", EN],
+  ["csharp/README.md", EN],
+  ["java/README.md", EN],
 ];
 
 const wrong = [];
