@@ -1,169 +1,241 @@
-# TDC — Rust Implementation
+# TDC — The Data Constructor
 
-## Quick start
+A synthetic test-data generator. The fields in a row agree with each other, shares are
+exact, and every run gives the same file. Describe the rows in a short config, and get CSV,
+JSON, SQL, HL7, Parquet, or any text format you define. TDC ships in five languages:
+TypeScript, Python, Java, C#, and Rust. This crate is the Rust one, as a library and a
+command line.
 
-**You need:** **Rust 1.82 or newer** (install from https://rustup.rs). Nothing
-else — this crate has **no dependencies at all**.
+TDC is for test fixtures, demo databases, load tests, and training data: anywhere a row of
+random values that contradict each other is worse than no data at all.
 
-```bash
-cargo add tdcv2         # the library
-cargo install tdcv2     # the `tdcv2` command
-```
+[Documentation](https://nickliapin.github.io/tdcv2/docs/intro) ·
+[Source](https://github.com/NickLiapin/tdcv2) ·
+[Changelog](https://github.com/NickLiapin/tdcv2/blob/main/CHANGELOG.md)
 
-Then write a config and run it:
-
-```xml title="demo.tdc"
-<tdc>
-  <env count="3" seed="demo" local="en">
-    <sequence name="Id"><gen type="increment" value="1"/></sequence>
-    <sequence name="Name"><gen type="template" value="person.lastName"/></sequence>
-  </env>
-  <block><line><data>${{Id}},${{Name}}</data></line></block>
-</tdc>
-```
+## Install
 
 ```bash
-tdcv2 demo.tdc
+cargo install tdcv2   # the tdcv2 command
+cargo add tdcv2       # the library, in your own project
 ```
 
-From a checkout instead: `cd rust && cargo run --release --bin tdcv2 -- demo.tdc`, or
-straight from `target/release/tdcv2` once built.
+You need Rust 1.82 or newer, from [rustup.rs](https://rustup.rs). Nothing else: the crate
+has no dependencies at all.
 
-```
-1,Williams
-2,Johnson
-3,Smith
-```
+TDC is at 0.x. A new version can change the values a seed produces, and the
+[changelog](https://github.com/NickLiapin/tdcv2/blob/main/CHANGELOG.md) says when it does
+and what to do about it.
 
-The same three names, every time, in every implementation — that is the whole
-point of the `seed`.
+## Three steps: start the way you would with Faker, go further when you need to
 
-### Data packs
+It is one engine and one set of data. What changes is how much you describe before you get
+an answer. You can stop at the first step.
 
-A pack is the _data_ — the name lists, cities, streets and locale rules that
-`type="template"` draws from.
+### 1. One value, no config, like Faker
 
-**Installed from crates.io, the crate already has data.** The starter set —
-`common`, `en` and the USA country pack, 489 files — is compiled into the binary,
-so `cargo install tdcv2` gives you something that works with no further steps.
-
-95 languages and 198 country packs, each with the right check-digit
-rule for its national ID formats, are a download away:
-
-```bash
-tdcv2 init                 # write a tdcv2.config.json, once per project
-tdcv2 pack list            # what the registry has
-tdcv2 pack add ru france   # download and wire up
-```
-
-One registry, one `tdcv2.config.json`, one store, shared by all five
-implementations: a pack installed from here is a pack the others find. A folder
-on disk always wins over the compiled-in copy, so a downloaded or hand-written
-pack shadows the starter set without replacing it. The full story is in
-[the data-packs guide](https://nickliapin.github.io/tdcv2/docs/data-packs/installing-packs).
-
-## Using it as a library
-
-```rust
-use tdcv2::Tdc;
-
-let data = Tdc::from_file("users.tdc")?;
-print!("{data}");
-
-for row in data.rows() {
-    println!("{}", row.get("Gender").unwrap_or_default());
-}
-
-data.write_file("users.csv")?;
-```
-
-A sequence that does not apply to a row returns `None`, never `Some("")` — a
-column declared `parent="Gender.Male"` has no value on a female row, and an
-empty string would claim it had one that happened to be blank.
-
-## One value, without a config
-
-Sometimes a test wants a name, not a dataset. The quick API answers from the same
-data packs a config draws on, so the name in a unit test and the name in a
-million-row fixture come from one list.
+Name an address, and get a string:
 
 ```rust
 use tdcv2::quick::Quick;
 
 let mut tdc = Quick::new();
+tdc.get("person.lastName")?; // a different surname on every run
 
-tdc.get("person.lastName")?;            // Jones
-tdc.get("person.male.firstName")?;      // Robert
-tdc.get("usa.docs.ssn")?;               // 699209702 — with its real check digits
-tdc.many("person.lastName", 5)?;        // five of them
-tdc.gen("number", &[("value", "18..80")])?;
+// …or pin a seed, and the same values come back every time:
+let mut demo = Quick::seeded("demo");
+
+demo.get("person.lastName")?; // "Jones"
+demo.get("person.female.firstName")?; // "Linda"
+demo.get("usa.geo.city")?; // "Los Angeles"
+demo.get("commerce.department")?; // "Movies"
+demo.gen("number", &[("value", "18..80")])?; // "66"
+demo.many("person.lastName", 3)?; // ["Bush", "Armstrong", "Andrews"]
 ```
 
-Values are random per process. Pin a seed when the value should be part of the
-test rather than a variable in it — and `Quick::seeded` builds a NEW value, so two
-tests can hold two seeds at once:
+There is no config and no file to write: the data ships with the crate. A seed gives the
+same values in all five languages, so a test that fails on generated data fails the same way
+when you run it again.
+[Quick API](https://nickliapin.github.io/tdcv2/docs/getting-started/quick-api) covers the
+rest of this step.
 
-```rust
-let mut demo = Quick::seeded("demo").locale("en");
-demo.get("person.lastName")?;           // Jones, today and next year
+### 2. A config, when fields must agree
+
+Once two fields have to match, such as a name and a gender or a city and its country,
+separate calls are not enough. Describe the whole row instead. `customers.tdc` looks like
+XML but is TDC's own format:
+
+```xml
+<tdc>
+  <env count="1000" seed="acme">
+    <before><line><data>id,name,email,gender,plan</data></line></before>
+
+    <sequence name="Id"><gen type="increment" value="1"/></sequence>
+    <sequence name="Gender"><gen type="text" value="Female,Male" percent="60,40"/></sequence>
+    <switch name="First" on="Gender">
+      <case is="Female"><gen type="template" value="person.female.firstName"/></case>
+      <case is="Male"><gen type="template" value="person.male.firstName"/></case>
+    </switch>
+    <sequence name="Last"><gen type="template" value="person.lastName"/></sequence>
+    <sequence name="Plan"><gen type="text" value="free,pro" percent="80,20"/></sequence>
+  </env>
+  <block>
+    <line>
+      <data>${{Id}},${{First}} ${{Last}},</data>
+      <data>${{First|lower}}.${{Last|lower}}@example.com,${{Gender}},${{Plan}}</data>
+    </line>
+  </block>
+</tdc>
 ```
 
-The address is spelled the way the pack spells it: `person.male.firstName` here is
-`person.male.firstName` in a config and in the reference. A bare address is read
-against the active locale; write `ru.person.lastName` to name a pack outright.
-
-**Why a string and not `tdc.person().last_name()`.** That shape needs a generated
-function per address, and a generated surface can only ever cover the packs
-compiled into the binary. Most packs are downloaded at runtime — 95 languages,
-198 countries — so `tdc.lang().ru()` would not exist for the pack a user
-had just installed, while `get("ru.person.lastName")` works the moment the
-download finishes.
-
-Every call is independent: nothing here ties one value to another. The moment two
-values have to agree, you want a config.
-
-## The command line
+Each `<sequence>` is a column. `<switch>` picks a column's generator from another column's
+value, so a female row draws from the list of female first names. `person.female.firstName`
+is an address in the English data that ships with the crate. `<before>` writes the header
+once, and `<block>` lays out every row: `${{First}}` inserts a column, and `${{First|lower}}`
+inserts it in lower case.
 
 ```bash
-tdcv2 <file.tdc>                          # generate
-tdcv2 <file.tdc> -o users.csv             # the extension picks the format
-tdcv2 check <file.tdc>                    # validate, silent when fine
-tdcv2 format [-w] <file.tdc>              # pretty-print, -w rewrites in place
-tdcv2 init                                # write a tdcv2.config.json
-tdcv2 pack list | add <id> | remove <id>  # data packs
+tdcv2 customers.tdc -o customers.csv
 ```
 
-Flags: `--seed`, `--count`, `--locale`, `--data-path`, `--engine`.
-
-## Why Rust
-
-Two reasons, and neither is speed for its own sake.
-
-**It is the honest test of the contract.** Rust shares nothing with the other
-four — no ANTLR, no garbage collector, no floating-point defaults in common.
-A parser written by hand from the same grammar, producing the same bytes, is
-evidence the specification is real rather than an accident of one runtime.
-
-**No dependencies.** Not one crate. The parser is hand-written, the HTTPS the
-pack registry needs goes through `curl`, and the Parquet writer is ours. A build
-that pulls nothing from the network is a build that still works in five years.
-
-## What is here
-
 ```
-src/
-├── parser/      hand-written lexer and parser for the shared grammar
-├── model/       Config and the config builder
-├── sequence/    generators, pools, compounds, uniq and distinct
-├── engine/      the three engines and the router that picks one
-├── compute/     the checksum sub-language
-├── validator/   every diagnostic, by code and position
-├── packs/       the pack store, the registry client, addressing
-├── output/      CSV, JSON, SQL, Parquet
-└── bin/tdcv2.rs the command line
+id,name,email,gender,plan
+1,John Fox,john.fox@example.com,Male,free
+2,Jason Maldonado,jason.maldonado@example.com,Male,free
+3,Grace Luna,grace.luna@example.com,Female,free
+4,Nancy Young,nancy.young@example.com,Female,pro
+5,Rachel Welch,rachel.welch@example.com,Female,free
+…
 ```
 
-## Checks
+Every first name matches its row's gender, and every email is built from that row's name.
+The shares are exact, not approximate:
+
+```bash
+cut -d, -f4 customers.csv | tail -n +2 | sort | uniq -c
+```
+
+```
+ 600 Female
+ 400 Male
+```
+
+Run it again tomorrow, on another machine, or with `pip install tdcv2` instead of Cargo.
+With the same seed and the same TDC version, the file is the same, byte for byte. Replace
+the `<block>` with one that writes `INSERT INTO customers …`, and the same rows come out as
+SQL. [Output formats](https://nickliapin.github.io/tdcv2/docs/guides/output-formats) shows
+JSON, SQL, and others.
+
+### 3. The same config from code
+
+A row comes back as its columns. The CSV line above is only how `<block>` lays them out, and
+every value is text:
+
+```rust
+use tdcv2::Tdc;
+
+let data = Tdc::from_file("customers.tdc")?;
+let rows = data.to_array();
+
+println!("{:?}", rows[0]);
+// {"First": "John", "Gender": "Male", "Id": "1", "Last": "Fox", "Plan": "free"}
+
+rows[0].get("First"); // Some("John")
+```
+
+A row prints its columns in name order. `data.rows()` walks the rows without building a
+list, `data.text()` returns the whole CSV as one string, and `data.write_file("customers.csv")?`
+writes it to disk.
+
+## Why TDC
+
+- **Fields that agree.** A column can depend on another: a first name on the gender, a city
+  on the country, a diagnosis on the age. Faker produces each field on its own, so keeping a
+  row consistent is code you write yourself.
+- **Exact shares.** `percent="60,40"` over 1,000 rows gives 600 and 400 on every run. A
+  count that does not divide evenly is rounded to whole rows by rule, never left to chance.
+  Shares nest: a 30% split inside the male rows is exactly 30% of the male rows.
+- **The same file, every time.** The seed fixes every value. All five implementations
+  produce identical bytes, and a shared test suite in
+  [`fixtures/cross-language/`](https://github.com/NickLiapin/tdcv2/tree/main/fixtures/cross-language)
+  checks it on every push. A file made in Rust matches one made in Java.
+- **Reference data for real countries.** Names, addresses, and more in 95 languages. Phone
+  numbers and holidays for 198 countries. In 112 of them, national IDs, tax numbers, or
+  IBANs carry check digits computed by the official algorithm, so they pass validation.
+- **Any output format.** You lay out the output yourself: a header, the rows, and a footer.
+  The same rows can become CSV, JSON, SQL inserts, HL7 messages, or any text format you
+  define. Parquet is built in.
+- **Millions of rows in constant memory.** For most configs, the engine streams rows to disk,
+  and memory does not grow with the row count. The Rust build runs on one thread: it accepts
+  `--jobs`, so the same command works in all five, and ignores the number. The other four
+  can spread a run across CPU cores.
+  [Large outputs](https://nickliapin.github.io/tdcv2/docs/guides/large-outputs) has the
+  measurements.
+
+## In Rust
+
+**Rows, not strings.** `row.get("Gender")` returns `Option<&str>`. A sequence that does not
+apply to a row returns `None`, never `Some("")`: a column declared `parent="Gender.Male"` has
+no value on a female row, and an empty string would claim it had one that happened to be
+blank. `Tdc::new(Options { .. })` overrides the count, the seed, or the locale from code.
+
+**The address is a string.** TypeScript and Python write `tdc.person.lastName()`; Rust
+writes `get("person.lastName")`. A member per address would have to be generated, and could
+cover only the packs compiled into the binary. Most packs are downloaded at run time, and
+`get("ru.person.lastName")` works the moment the download finishes. `Quick::seeded` and
+`.locale("ru")` each return a new value, so two tests can hold two seeds at once.
+
+**No dependencies.** Not one crate. The parser is hand-written from the shared grammar, and
+so are the random number generator and the Parquet writer, because each has to produce the
+same bytes as the other four implementations. The one exception is HTTPS: `tdcv2 pack` and
+`<gen type="http">` run `curl` as a child process. Generating data, reading local packs, and
+every output format work without it.
+
+**Data packs.** The `common`, `en`, and USA packs are compiled into the binary, so
+`cargo install tdcv2` works with nothing downloaded. `tdcv2 init` writes a
+`tdcv2.config.json`, a starter config, and three worked examples into `tdcv2-examples/`.
+`tdcv2 pack add <language or country>`, such as `tdcv2 pack add germany`, downloads more
+from the project's public pack registry. All five implementations share that registry and
+that store, so a pack installed from here is one the others find. A folder on disk wins over
+the compiled-in copy.
+
+The [Rust page](https://nickliapin.github.io/tdcv2/docs/bindings/rust) covers the library
+in full, and the [command-line reference](https://nickliapin.github.io/tdcv2/docs/reference/cli)
+lists every flag.
+
+## Draw the shape of your data
+
+A spread is usually a number: plus or minus so much. In TDC, you can draw it. Draw two
+borders, and the data falls between them:
+
+```xml
+<gen type="pattern"
+     upper="0,85 25,75 50,64 75,77 100,87"
+     lower="0,35 25,45 50,46 75,33 100,13"
+     y_range="0..100"/>
+```
+
+[How the pattern generator reads a drawing](https://nickliapin.github.io/tdcv2/docs/generators/pattern).
+
+## The other four
+
+TDC also ships for TypeScript on [npm](https://www.npmjs.com/package/tdcv2), Python on
+[PyPI](https://pypi.org/project/tdcv2/), Java on
+[Maven Central](https://central.sonatype.com/artifact/io.github.nickliapin/tdcv2), and C# on
+[NuGet](https://www.nuget.org/packages/Tdcv2.Cli).
+
+## Building from source
+
+From a checkout of [the repository](https://github.com/NickLiapin/tdcv2), in `rust/`:
+
+```bash
+cargo build --release
+cargo run --release --bin tdcv2 -- customers.tdc
+```
+
+After the build, the command is also at `target/release/tdcv2`. In a checkout, the crate
+reads its data packs from `data/packs` at the repository root, which all five
+implementations share.
 
 ```bash
 cargo test        # the shared fixtures plus the crate's own tests
@@ -171,13 +243,12 @@ cargo clippy      # lints
 cargo fmt --check # formatting
 ```
 
-From the repository root, `npm run parity` runs this suite together with the
-other four implementations and reports which of the five disagree.
+From the repository root, `npm run parity` runs this suite together with the other four
+implementations and reports which of the five disagree.
+[CONTRIBUTING.md](https://github.com/NickLiapin/tdcv2/blob/main/CONTRIBUTING.md) describes
+the rules every change follows.
 
-## References
+## License
 
-- [The documentation](../docs/README.md) — the language itself, in three
-  languages
-- [`fixtures/cross-language/`](../fixtures/cross-language/README.md) — the
-  contract all five implementations are held to
-- [`../CONTRIBUTING.md`](../CONTRIBUTING.md) — how a change lands in all five
+[MIT](https://github.com/NickLiapin/tdcv2/blob/main/LICENSE). Copyright (c) 2026 Nikolai
+Liapin.

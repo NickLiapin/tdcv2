@@ -41,12 +41,17 @@ start: what to install, how to build it, and one config to run:
 [TypeScript](typescript/README.md) · [Python](python/README.md) ·
 [Java](java/README.md) · [C#](csharp/README.md) · [Rust](rust/README.md).
 
-To run the command line from a checkout:
+To run the command line from a checkout, from the repository root (`npm ci` belongs there:
+inside `typescript/` it fails, because the git hooks it installs live at the root):
 
 ```bash
+npm ci
 npm --workspace typescript run build
+node typescript/dist/cli/main.js init --yes
 node typescript/dist/cli/main.js tdcv2-examples/01-starter.tdc -o out.csv
 ```
+
+`init` writes `tdcv2-examples/`, which a fresh clone does not have.
 
 TypeScript is the reference. The other four are complete ports of it, held to it by
 `fixtures/cross-language/`: shared cases, diagnostics with their exact wording, engine

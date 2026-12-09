@@ -1,250 +1,261 @@
 # TDC — The Data Constructor
 
-Test data that is coherent **inside each record**. In one row, the name matches the
-gender, the city sits in the right country, the diagnosis fits the patient. Run it
-again with the same seed and you get the same rows, byte for byte.
+A synthetic test-data generator. The fields in a row agree with each other, shares are
+exact, and every run gives the same file. Describe the rows in a short config, and get CSV,
+JSON, SQL, HL7, Parquet, or any text format you define. TDC runs in TypeScript, Python,
+Java, C#, and Rust. This package is the Python one: a library and a command line.
 
-An ordinary fake-data library draws every field on its own, so a row is a bag of
-individually plausible values that contradict each other. TDC draws a field from what
-the previous field chose.
+TDC is for test fixtures, demo databases, load tests, and training data: anywhere a row of
+random values that contradict each other is worse than no data at all.
+
+[Documentation](https://nickliapin.github.io/tdcv2/docs/intro) ·
+[Source](https://github.com/NickLiapin/tdcv2) ·
+[Changelog](https://github.com/NickLiapin/tdcv2/blob/main/CHANGELOG.md)
+
+## Install
 
 ```bash
 pip install tdcv2
 ```
 
-**[Documentation](https://nickliapin.github.io/tdcv2/)** ·
-[Getting started](https://nickliapin.github.io/tdcv2/docs/getting-started/installation) ·
-[Generators](https://nickliapin.github.io/tdcv2/docs/generators/overview) ·
-[The DSL reference](https://nickliapin.github.io/tdcv2/docs/reference/attributes) ·
-[Data packs](https://nickliapin.github.io/tdcv2/docs/data-packs/overview) ·
-[Source](https://github.com/NickLiapin/tdcv2)
+You need Python 3.10 or later. The package installs the library
+(`from tdcv2 import TDC, tdc`) and the `tdcv2` command. No Node or other runtime is needed.
 
-## Two ways to use it
+English data ships with the package. `tdcv2 pack add <language or country>`, such as
+`tdcv2 pack add germany`, downloads more from the project's public pack registry.
+`tdcv2 init` writes a starter config and three worked examples into `tdcv2-examples/`.
 
-They are different tools that happen to share one set of data, and most people
-need both at different moments.
+The package is `tdcv2` because `tdc` was already taken on PyPI and npm. TDC is at 0.x. A new
+version can change the values a seed produces, and the
+[changelog](https://github.com/NickLiapin/tdcv2/blob/main/CHANGELOG.md) says when it does and
+what to do about it.
 
-**Reach for a value.** Import the library, call an address, get a string — the job
-a faker does. Nothing is tied to anything else, and there is no config in sight.
+## Three steps: start the way you would with Faker, go further when you need to
+
+It is one engine and one set of data. What changes is how much you describe before you get
+an answer. You can stop at the first step.
+
+### 1. One value, no config, like Faker
+
+Import the package, call an address, and get a string:
 
 ```python
 from tdcv2 import tdc
 
-tdc.person.lastName()               # Jones
-tdc.person.male.firstName()         # Robert
-tdc.company.industry()              # Pharmaceuticals
+tdc.person.lastName()             # a different surname on every run
 
-tdc.common.id.uuid()                # 3ff6ff76-6ea7-4fad-8b99-3075a14cc7e9
-tdc.common.finance.iban()           # DE62299399441396459682
-tdc.country.usa.docs.ssn()          # 699209702 — with its real check digits
+# ...or pin a seed, and the same values come back every time:
+demo = tdc.seed("demo")
 
-tdc.lang.ru.person.lastName()       # after `tdcv2 pack add ru`
-
-tdc.person.lastName.many(5)         # ['Bush', 'Armstrong', 'Andrews', …]
-tdc.gen.number("18..80")            # '66'
+demo.person.lastName()            # 'Jones'
+demo.person.female.firstName()    # 'Linda'
+demo.country.usa.geo.city()       # 'Los Angeles'
+demo.commerce.department()        # 'Movies'
+demo.gen.number("18..80")         # '66'
+demo.person.lastName.many(3)      # ['Bush', 'Armstrong', 'Andrews']
 ```
 
-A dot in the code is a dot in the address: `person.male.firstName` here is
-`person.male.firstName` in a config and in the reference — one vocabulary, not two.
-That is also why the segments are camelCase in a Python module: they are not names
-we chose, they are the names the data already has. A bare address reads against the
-active locale; `common.`, `country.<code>.` and `lang.<code>.` name a pack outright.
+The segments are camelCase even in Python, because they are not Python names. An address
+such as `person.female.firstName` is a key in the data, and you write it the same way in a
+config, in the reference, and in all five languages.
 
-Values are random per process. Pin a seed when the value should be part of the test
-rather than a variable in it:
+There is no config and no file to write: the data ships with the package. A seed gives the
+same values in all five languages, so a test that fails on generated data fails the same way
+when you run it again. [Quick API](https://nickliapin.github.io/tdcv2/docs/getting-started/quick-api)
+covers the rest of this step.
 
-```python
-t = tdc.seed("demo")
-t.person.lastName()                 # Jones, today and next year
-```
+### 2. A config, when fields must agree
 
-The same seed gives the same value in the TypeScript implementation — the streams
-are one contract, and a test compares the two.
+Once two fields have to match, such as a name and a gender or a city and its country,
+separate calls are not enough. Describe the whole row instead. `customers.tdc` looks like
+XML but is TDC's own format:
 
-**Describe a dataset.** Write a config saying what the records are and how they
-should look, then generate as many as you want. This is where the exact
-proportions, the parent-child distributions and the coherent records live — none
-of which a sequence of loose calls can give you. That is the rest of this page.
-
-## A first config
-
-A config says what the records are; a block says how they should look on the page.
-
-```xml title="people.tdc"
+```xml
 <tdc>
-    <env count="10" seed="demo" local="en">
-        <sequence name="Gender">
-            <gen type="text" value="Male,Female" percent="60,40"/>
-        </sequence>
+  <env count="1000" seed="acme">
+    <before><line><data>id,name,email,gender,plan</data></line></before>
 
-        <sequence name="MaleName" parent="Gender.Male">
-            <gen type="template" value="person.male.firstName"/>
-        </sequence>
-        <sequence name="FemaleName" parent="Gender.Female">
-            <gen type="template" value="person.female.firstName"/>
-        </sequence>
-
-        <sequence name="Age"><gen type="number" value="18..65"/></sequence>
-    </env>
-
-    <block>
-        <line><data>${{_count}}. ${{Gender}} — ${{MaleName}}${{FemaleName}}, age ${{Age}}</data></line>
-    </block>
+    <sequence name="Id"><gen type="increment" value="1"/></sequence>
+    <sequence name="Gender"><gen type="text" value="Female,Male" percent="60,40"/></sequence>
+    <switch name="First" on="Gender">
+      <case is="Female"><gen type="template" value="person.female.firstName"/></case>
+      <case is="Male"><gen type="template" value="person.male.firstName"/></case>
+    </switch>
+    <sequence name="Last"><gen type="template" value="person.lastName"/></sequence>
+    <sequence name="Plan"><gen type="text" value="free,pro" percent="80,20"/></sequence>
+  </env>
+  <block>
+    <line>
+      <data>${{Id}},${{First}} ${{Last}},</data>
+      <data>${{First|lower}}.${{Last|lower}}@example.com,${{Gender}},${{Plan}}</data>
+    </line>
+  </block>
 </tdc>
 ```
 
+Each `<sequence>` is a column. `<switch>` picks a column's generator from another column's
+value, so a female row draws from the list of female first names. `person.female.firstName`
+is an address in the English data that ships with the package. `<before>` writes the header
+once, and `<block>` lays out every row: `${{First}}` inserts a column, and `${{First|lower}}`
+inserts it in lower case.
+
 ```bash
-tdcv2 people.tdc
+tdcv2 customers.tdc -o customers.csv
 ```
 
 ```
-1. Male — Robert, age 59
-2. Female — Mary, age 18
-3. Male — James, age 53
-...
+id,name,email,gender,plan
+1,John Fox,john.fox@example.com,Male,free
+2,Jason Maldonado,jason.maldonado@example.com,Male,free
+3,Grace Luna,grace.luna@example.com,Female,free
+4,Nancy Young,nancy.young@example.com,Female,pro
+5,Rachel Welch,rachel.welch@example.com,Female,free
+…
 ```
 
-Exactly six men and four women — `percent="60,40"` is apportioned across whole rows by
-the Hamilton method, not approximated by independent coin flips. Every name matches its
-gender, because a female row cannot reach the male list at all. Change the `<block>` and
-the same records come out as CSV, JSON, SQL, YAML or a format you spell out yourself.
+Every first name matches its row's gender, and every email is built from that row's name.
+The shares are exact, not approximate:
 
-## From Python
+```bash
+cut -d, -f4 customers.csv | tail -n +2 | sort | uniq -c
+```
+
+```
+ 600 Female
+ 400 Male
+```
+
+Run it again tomorrow, on another machine, or with the npm package instead of this one. With
+the same seed and the same TDC version, the file is the same, byte for byte. Replace the
+`<block>` with one that writes `INSERT INTO customers …`, and the same rows come out as SQL.
+[Output formats](https://nickliapin.github.io/tdcv2/docs/guides/output-formats) shows JSON,
+SQL, and others.
+
+### 3. The same config from code
+
+A row comes back as its columns. The CSV line above is only how `<block>` lays them out, and
+every value is text:
 
 ```python
 from tdcv2 import TDC
 
-data = TDC("people.tdc")
-print(data)                        # the whole run as text
-
-for row in data:
-    print(row["Gender"], row["Age"])
-
-data.write_file("people.parquet")  # the extension picks the format
+rows = list(TDC("customers.tdc"))
+rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'John', 'Last': 'Fox', 'Plan': 'free'}
 ```
 
-The constructor also takes `config_string=` instead of a path, and `count=`, `seed=`,
-`locale=`, `now=` and `engine=` override whatever `<env>` declared. `now=` is the one
-worth remembering in a test: a config with a date generator reads the clock, so pinning
-it is what keeps such a test stable for longer than a day.
+## Why TDC
 
-### Large runs
+- **Fields that agree.** A column can depend on another: a first name on the gender, a city
+  on the country, a diagnosis on the age. Faker produces each field on its own, so keeping a
+  row consistent is code you write yourself.
+- **Exact shares.** `percent="60,40"` over 1,000 rows gives 600 and 400 on every run. A
+  count that does not divide evenly is rounded to whole rows by rule, never left to chance.
+  Shares nest: a 30% split inside the male rows is exactly 30% of the male rows.
+- **The same file, every time.** The seed fixes every value. All five implementations
+  produce identical bytes, and a shared test suite in
+  [`fixtures/cross-language/`](https://github.com/NickLiapin/tdcv2/tree/main/fixtures/cross-language)
+  checks it on every push. A file made in Python matches one made in Java.
+- **Reference data for real countries.** Names, addresses, and more in 95 languages. Phone
+  numbers and holidays for 198 countries. In 112 of them, national IDs, tax numbers, or
+  IBANs carry check digits computed by the official algorithm, so they pass validation.
+- **Any output format.** You lay out the output yourself: a header, the rows, and a footer.
+  The same rows can become CSV, JSON, SQL inserts, HL7 messages, or any text format you
+  define. Parquet is built in.
+- **Millions of rows in constant memory.** For most configs, the engine streams rows to disk,
+  and memory does not grow with the row count. The work is spread across CPU cores: with the
+  npm package, a million rows of six columns take about 2.4 seconds on a 12-core machine.
+  [Large outputs](https://nickliapin.github.io/tdcv2/docs/guides/large-outputs) has the
+  measurements.
+
+## More from Python
+
+`TDC` takes a path, or the config text as `config_string=`. The keyword arguments `count=`,
+`seed=`, `locale=`, `now=`, and `engine=` override what `<env>` declares. `now=` is a time in
+milliseconds since the epoch. Pin it in a test whose config has a date generator: without
+it, the run reads the clock, and the same seed gives different dates tomorrow.
+
+Iterate over a `TDC` object to get rows, call `str()` on it to get the whole output as text,
+or call `write_file(path)`. Give `write_file` a path that ends in `.parquet`, and it writes a
+typed Parquet file, with one column for each `<data name="…">` in the `<block>`.
+[Typed output & Parquet](https://nickliapin.github.io/tdcv2/docs/guides/typed-output-parquet)
+shows how to declare the columns.
+
+A large run can be split across processes:
 
 ```python
-data.write_file("people.csv", workers="auto")   # one process per core, bar one
+from tdcv2 import TDC
+
+data = TDC("customers.tdc", count=200_000, seed="nightly")
+data.write_file("customers.csv", workers="auto")  # one process per core, bar one
 ```
 
-A row is a function of its own index — that is what the streaming engine is built
-around — so a run splits across processes with nothing to coordinate. The output is byte
-for byte what one process writes; on one machine a gigabyte went from 11m37s to 87s
-across eleven processes.
+The file is byte for byte what one process writes. You do not need an
+`if __name__ == "__main__":` guard around the call: the workers start as a named module, not
+through `multiprocessing`, so none of your code is imported again. Where a split would not be
+safe, the run stays on one process: on the in-memory and exact engines, with a config passed
+as `config_string=`, with Parquet output, and when the run is too short to pay for starting
+the processes.
 
-You do not need `if __name__ == "__main__":` around the call. Workers are launched as a
-named module rather than through `multiprocessing`, so nothing of yours is re-imported
-and re-executed.
+The `tdcv2` command has the same commands as the other four implementations: generate,
+`init`, `pack`, `check`, and `format`. With `-o`, it splits a run of 100,000 rows or more
+across processes on its own, unless the config calls a service. `--jobs <n>` sets the number
+of processes. The
+[command-line reference](https://nickliapin.github.io/tdcv2/docs/reference/cli) lists every
+flag.
 
-Splitting is skipped, silently and safely, wherever it would not be sound: the in-memory
-and exact engines, a config passed as a string rather than a file, Parquet output, and
-runs short enough that starting processes costs more than the rows do.
+`DataPacks.install(None, "germany")`, imported from `tdcv2.packs`, does what
+`tdcv2 pack add germany` does. It downloads the pack, checks its digest, and registers it in
+`tdcv2.config.json`. All five implementations read that file, so a pack installed from Python
+is a pack the others find.
 
-## The command line
+The only runtime dependency is `antlr4-python3-runtime`. The grammar is shared with the other
+implementations, and the parse tree has to be the same tree. The PRNG, the Parquet writer with
+its Snappy encoder, and the date arithmetic are written in the package, so no library's
+rounding or compression can change the bytes.
 
-`pip install tdcv2` puts `tdcv2` on the PATH — the same commands as the TypeScript, Java,
-C# and Rust CLIs, flag for flag. A Python user should not have to install Node to run a
-`.tdc` file.
+[The Python binding](https://nickliapin.github.io/tdcv2/docs/bindings/python) has the full
+API.
 
-```bash
-tdcv2 people.tdc -o people.csv --count 100000 --jobs 8
+## Draw the shape of your data
+
+A spread is usually a number: plus or minus so much. In TDC, you can draw it: draw two
+borders, and the values fall between them, crowding where the corridor narrows and spreading
+where it widens.
+
+```xml
+<gen type="pattern"
+     upper="0,85 25,75 50,64 75,77 100,87"
+     lower="0,35 25,45 50,46 75,33 100,13"
+     y_range="0..100"/>
 ```
 
-|                                              |                                                                                      |
-| -------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `tdcv2 <file.tdc>`                           | Generate. `-o`, `--seed`, `--count`, `--locale`, `--data-path`, `--engine`, `--jobs` |
-| `tdcv2 init`                                 | Write a `tdcv2.config.json` — asks at a terminal, takes `--yes` in a script          |
-| `tdcv2 pack list \| add <id> \| remove <id>` | Data packs, from the shared registry                                                 |
-| `tdcv2 check <file.tdc>`                     | Validate and say nothing when it is fine — for a pre-commit hook                     |
-| `tdcv2 format [-w] <file.tdc>`               | Pretty-print a config; `-w` rewrites it in place                                     |
+[How the pattern generator reads a drawing](https://nickliapin.github.io/tdcv2/docs/generators/pattern).
 
-`--jobs` is the process split described above, and changes nothing but the wall clock.
+## Other implementations
 
-## Data packs
+The same config and seed give the same bytes in
+[TypeScript on npm](https://www.npmjs.com/package/tdcv2),
+[Java on Maven Central](https://central.sonatype.com/artifact/io.github.nickliapin/tdcv2),
+[C# on NuGet](https://www.nuget.org/packages/Tdcv2.Cli), and
+[Rust on crates.io](https://crates.io/crates/tdcv2).
 
-A pack is the _data_ — the name lists, cities, streets and locale rules that
-`type="template"` draws from. The wheel carries a starter set: `common`, `en` and the USA
-country pack, which is what the example above uses. 95 languages and 198
-country packs — with the right check-digit rule for each national ID format — are
-downloaded on demand:
+## Building from source
 
-```bash
-tdcv2 init                 # write a tdcv2.config.json, once per project
-tdcv2 pack list            # what the registry has
-tdcv2 pack add ru france   # download and wire up
-```
-
-Or from code:
-
-```python
-from tdcv2.packs import DataPacks
-
-DataPacks.install(None, "ru", "france")   # downloads, verifies, registers in tdcv2.config.json
-```
-
-One registry, one `tdcv2.config.json`, one store, shared by all five implementations: a
-pack installed from here is a pack the others find. `--registry` accepts an `http`,
-`https` or `file` address, so an offline mirror or a folder on a share works the same way
-as the public one.
-
-## One config, five implementations
-
-TDC exists in TypeScript, Python, Java, C# and Rust. The same config and seed produce the
-same bytes in all five — that is the contract, and a shared fixture suite under
-`fixtures/cross-language/` checks it on every change: the shared cases through the router
-and on all three engines, the diagnostic cases by code and position, the PRNG and
-apportionment vectors, and the Parquet files byte for byte.
-
-It is why this package reimplements what a dependency would otherwise have provided. The
-only runtime dependency is `antlr4-python3-runtime`, and only because the grammar is
-shared with the other implementations and the parse tree has to be the same tree. The
-PRNG, the Snappy encoder, the Parquet writer and the date arithmetic are written here, so
-no library's choice of rounding or compression can change the bytes.
-
-| Module         | What it owns                                                                      |
-| -------------- | --------------------------------------------------------------------------------- |
-| `prng`         | The seekable generator, and the format-preserving permutation                     |
-| `distribution` | Hamilton apportionment and the `percent=` mask                                    |
-| `generators`   | number, regex, advanced_regex, symbol, counter, file, http, repeat, imperfections |
-| `date`         | A UTC calendar written out, eleven locale tables, the Moment-style formatter      |
-| `stats`        | Named distributions, the special functions behind gamma and beta, time series     |
-| `pattern`      | A drawn curve as a signal or a distribution; SVG and PNG readers                  |
-| `format`       | The positional mask, the interpolation filters, `${{Name\|filter}}`               |
-| `compute`      | The check-digit language, and the `if=` expression language                       |
-| `packs`        | Pack loading, the project cascade, the shared registry client                     |
-| `engine`       | The three engines and the router that picks between them                          |
-| `validator`    | Every `TDC###` code, each at the position an editor would underline               |
-| `output`       | Declared column types and the Parquet writer                                      |
-
-## Working on the repository
-
-The parser is generated from the shared grammar and the generator runs on Node. A
-released package ships it already generated; a checkout does not.
+The parser is generated from the shared grammar, and the generator runs on Node. A released
+package ships it already generated; a checkout does not. From the repository root:
 
 ```bash
 node scripts/generate-parsers.mjs --only python
 cd python
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-.venv/bin/pytest                  # 970 tests
+.venv/bin/pytest
 .venv/bin/ruff check src tests
 ```
 
-`node scripts/five-ways.mjs --only python` does the same and regenerates the parser
-first, which is what CI runs.
-
-## Links
-
-- [Documentation](https://nickliapin.github.io/tdcv2/) — the DSL reference, guides and generators
-- [The Python binding](https://nickliapin.github.io/tdcv2/docs/bindings/python)
-- [Source](https://github.com/NickLiapin/tdcv2)
+`node scripts/five-ways.mjs --only python` does the same and regenerates the parser first.
+CI runs that command.
 
 ## License
 
-MIT
+[MIT](https://github.com/NickLiapin/tdcv2/blob/main/LICENSE). Copyright (c) 2026 Nikolai
+Liapin.

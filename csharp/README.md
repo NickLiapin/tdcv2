@@ -1,200 +1,289 @@
-# TDC — C# Implementation
+# TDC — The Data Constructor
 
-## Quick start
+**A synthetic test-data generator. The fields in a row agree with each other, shares are
+exact, and every run gives the same file.** Describe the rows in a short config, and get CSV,
+JSON, SQL, HL7, Parquet, or any text format you define. TDC is for test fixtures, demo
+databases, load tests, and training data: anywhere a row of random values that contradict
+each other is worse than no data at all.
 
-**You need:** **The .NET SDK, 6.0 or newer.** The published package carries its parser
-already generated, and the ANTLR runtime comes with it.
+[Documentation](https://nickliapin.github.io/tdcv2/docs/intro) ·
+[Source](https://github.com/NickLiapin/tdcv2) ·
+[Changelog](https://github.com/NickLiapin/tdcv2/blob/main/CHANGELOG.md)
 
-```bash
-dotnet add package Tdcv2              # the library
-dotnet tool install -g Tdcv2.Cli      # the `tdcv2` command
+## Install
+
+This README is shown for two NuGet packages. They are one engine, split in two because a
+NuGet package cannot carry both a library and a command:
+
+| Package     | What it is                                   | Install                            |
+| :---------- | :------------------------------------------- | :--------------------------------- |
+| `Tdcv2`     | the library, for your code and tests         | `dotnet add package Tdcv2`         |
+| `Tdcv2.Cli` | the `tdcv2` command line, as a `dotnet tool` | `dotnet tool install -g Tdcv2.Cli` |
+
+Both need .NET 6 or newer. The tool also starts on a machine that has only a newer runtime,
+such as .NET 8. The two packages always carry the same version number, and the same version
+on NuGet and on npm produces the same bytes for the same config and seed.
+
+The English data is embedded in the library, so both packages work with nothing else
+installed. `tdcv2 init` writes a starter config and three worked examples into
+`tdcv2-examples/`. `tdcv2 pack add <language or country>`, such as `tdcv2 pack add germany`,
+downloads more from the project's public pack registry.
+
+TDC is at 0.x. A new version can change the values a seed produces, and the
+[changelog](https://github.com/NickLiapin/tdcv2/blob/main/CHANGELOG.md) says when it does
+and what to do about it.
+
+## Three steps: start the way you would with Faker, go further when you need to
+
+It is one engine and one set of data. What changes is how much you describe before you get
+an answer. You can stop at the first step.
+
+### 1. One value, no config, like Faker
+
+Reference the `Tdcv2` package, call an address, and get a string:
+
+```csharp
+using Tdcv2.Quick;
+
+dynamic tdc = Quick.Tdc;
+tdc.person.lastName(); // a different surname on every run
+
+// …or pin a seed, and the same values come back every time:
+dynamic demo = Quick.Seed("demo");
+
+demo.person.lastName(); // "Jones"
+demo.person.female.firstName(); // "Linda"
+demo.country.usa.geo.city(); // "Los Angeles"
+demo.commerce.department(); // "Movies"
+demo.gen.number("18..80"); // "66"
+demo.person.lastName.many(3); // a List<string>: "Bush", "Armstrong", "Andrews"
 ```
 
-Then write a config and run it:
+There is no config and no file to write: the data ships with the package. A seed gives the
+same values in all five languages, so a test that fails on generated data fails the same way
+when you run it again.
+[Quick API](https://nickliapin.github.io/tdcv2/docs/getting-started/quick-api) covers the
+rest of this step.
 
-```xml title="demo.tdc"
+### 2. A config, when fields must agree
+
+Once two fields have to match, such as a name and a gender or a city and its country,
+separate calls are not enough. Describe the whole row instead. `customers.tdc` looks like
+XML but is TDC's own format:
+
+```xml
 <tdc>
-  <env count="3" seed="demo" local="en">
+  <env count="1000" seed="acme">
+    <before><line><data>id,name,email,gender,plan</data></line></before>
+
     <sequence name="Id"><gen type="increment" value="1"/></sequence>
-    <sequence name="Name"><gen type="template" value="person.lastName"/></sequence>
+    <sequence name="Gender"><gen type="text" value="Female,Male" percent="60,40"/></sequence>
+    <switch name="First" on="Gender">
+      <case is="Female"><gen type="template" value="person.female.firstName"/></case>
+      <case is="Male"><gen type="template" value="person.male.firstName"/></case>
+    </switch>
+    <sequence name="Last"><gen type="template" value="person.lastName"/></sequence>
+    <sequence name="Plan"><gen type="text" value="free,pro" percent="80,20"/></sequence>
   </env>
-  <block><line><data>${{Id}},${{Name}}</data></line></block>
+  <block>
+    <line>
+      <data>${{Id}},${{First}} ${{Last}},</data>
+      <data>${{First|lower}}.${{Last|lower}}@example.com,${{Gender}},${{Plan}}</data>
+    </line>
+  </block>
 </tdc>
 ```
 
-```bash
-tdcv2 demo.tdc
-```
-
-From a checkout instead: `node scripts/generate-parsers.mjs --only csharp`, then
-`cd csharp && dotnet run --project Tdcv2.Cli.Tool -- demo.tdc`. A checkout has to
-generate the parser; the published package already carries it.
-
-```
-1,Williams
-2,Johnson
-3,Smith
-```
-
-The same three names, every time, in every implementation — that is the whole
-point of the `seed`.
-
-### Data packs
-
-A pack is the _data_ — the name lists, cities, streets and locale rules that
-`type="template"` draws from. A starter set ships with the code: `common`, `en`
-and the USA country pack, which is what the example above uses. Everything else
-is downloaded on demand:
+Each `<sequence>` is a column. `<switch>` picks a column's generator from another column's
+value, so a female row draws from the list of female first names. `person.female.firstName`
+is an address in the English data that ships with the package. `<before>` writes the header
+once, and `<block>` lays out every row: `${{First}}` inserts a column, and `${{First|lower}}`
+inserts it in lower case.
 
 ```bash
-tdcv2 init                 # write a tdcv2.config.json, once per project
-tdcv2 pack list            # what the registry has
-tdcv2 pack add ru france   # download and wire up
+tdcv2 customers.tdc -o customers.csv
 ```
 
-One registry, one `tdcv2.config.json`, one store, shared by all five
-implementations: a pack installed from here is a pack the others find. The full
-story is in [the data-packs guide](../docs/data-packs/installing-packs.md).
+```
+id,name,email,gender,plan
+1,John Fox,john.fox@example.com,Male,free
+2,Jason Maldonado,jason.maldonado@example.com,Male,free
+3,Grace Luna,grace.luna@example.com,Female,free
+4,Nancy Young,nancy.young@example.com,Female,pro
+5,Rachel Welch,rachel.welch@example.com,Female,free
+…
+```
 
-Complete. Every cross-language fixture passes: the 104 shared cases through the router and on all
-three engines, the 108 diagnostic cases by code and position, the 45 command-line cases, the PRNG
-and apportionment vectors, and the six Parquet files byte for byte.
+Every first name matches its row's gender, and every email is built from that row's name.
+The shares are exact, not approximate:
 
-Run the checks with `dotnet test` from this folder — 615 tests. Nothing is needed beyond the .NET
-SDK; the ANTLR runtime comes from NuGet.
+```bash
+cut -d, -f4 customers.csv | tail -n +2 | sort | uniq -c
+```
+
+```
+ 600 Female
+ 400 Male
+```
+
+Run it again tomorrow, on another machine, or with the npm or Python package instead of the
+.NET tool. With the same seed and the same TDC version, the file is the same, byte for byte.
+Replace the `<block>` with one that writes `INSERT INTO customers …`, and the same rows come
+out as SQL. [Output formats](https://nickliapin.github.io/tdcv2/docs/guides/output-formats)
+shows JSON, SQL, and others.
+
+### 3. The same config from code
+
+A row comes back as its columns. The CSV line above is only how `<block>` lays them out, and
+every value is text:
 
 ```csharp
-var data = new Tdc("users.tdc");
-Console.WriteLine(data);
+using Tdcv2;
+
+var rows = new Tdc("customers.tdc").ToArray();
+
+Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=John, Last=Fox, Plan=free}
+string? first = rows[0]["First"]; // "John"
+```
+
+## Why TDC
+
+- **Fields that agree.** A column can depend on another: a first name on the gender, a city
+  on the country, a diagnosis on the age. Faker produces each field on its own, so keeping a
+  row consistent is code you write yourself.
+- **Exact shares.** `percent="60,40"` over 1,000 rows gives 600 and 400 on every run. A
+  count that does not divide evenly is rounded to whole rows by rule, never left to chance.
+  Shares nest: a 30% split inside the male rows is exactly 30% of the male rows.
+- **The same file, every time.** The seed fixes every value. All five implementations
+  produce identical bytes, and a shared test suite in
+  [`fixtures/cross-language/`](https://github.com/NickLiapin/tdcv2/tree/main/fixtures/cross-language)
+  checks it on every push. A file made in Python matches one made in Java.
+- **Reference data for real countries.** Names, addresses, and more in 95 languages. Phone
+  numbers and holidays for 198 countries. In 112 of them, national IDs, tax numbers, or
+  IBANs carry check digits computed by the official algorithm, so they pass validation.
+- **Any output format.** You lay out the output yourself: a header, the rows, and a footer.
+  The same rows can become CSV, JSON, SQL inserts, HL7 messages, or any text format you
+  define. Parquet is built in.
+- **Millions of rows in constant memory.** For most configs, the engine streams rows to disk,
+  and memory does not grow with the row count. The work is spread across CPU cores: with the
+  npm package, a million rows of six columns take about 2.4 seconds on a 12-core machine.
+  [Large outputs](https://nickliapin.github.io/tdcv2/docs/guides/large-outputs) has the
+  measurements.
+
+## In .NET
+
+**Rows, not strings.** A row is the reason to use the library rather than the command line.
+A test that asserts on `row["Gender"]` says what it means. The same test parsing CSV back
+out of a string spends most of its lines on the parsing.
+
+```csharp
+var data = new Tdc(new Tdc.Options
+{
+    ConfigFile = "customers.tdc",
+    Count = 100,        // overrides what <env> declared
+    SeedValue = "test", // pins the run
+});
 
 foreach (Tdc.Row row in data.Rows())
 {
     Console.WriteLine(row["Gender"]);
 }
 
-data.WriteFile("users.csv");
+data.WriteFile("customers.csv");
 ```
 
-A row is the reason to use the library rather than the command line. A test that asserts on
-`row["Gender"]` says what it means; the same test parsing CSV back out of a string spends most of
-its lines on the parsing. A sequence that does not apply to a row returns `null`, never `""` — a
-column declared `parent="Gender.Male"` has no value on a female row, and a blank would claim it had
-one that happened to be empty.
+A sequence that does not apply to a row returns `null`, never `""`. A column declared
+`parent="Gender.Male"` has no value on a female row, and a blank would claim it had one that
+happened to be empty. `NowMillis` pins the clock, so a test that asserts on a date does not
+expire overnight.
 
-Packs are found without configuration: `TDCV2_PACKS`, else a `packs` folder beside the assembly,
-else the repository's own `data/packs` found by walking upward. Everything past the starter set
-comes from the shared registry the other three implementations read.
+**The Quick API is `dynamic`.** An address is a path through data, not a fixed set of
+members, so it is the one `dynamic` part of the library. A misspelled address fails when it
+runs, and the message names the nearest real one:
 
-## One value, without a config
-
-Sometimes a test wants a name, not a dataset. The quick API answers from the same
-data packs a config draws on, so the name in a unit test and the name in a
-million-row fixture come from one list.
-
-```csharp
-using Tdcv2.Quick;
-
-dynamic tdc = Quick.Tdc;
-
-tdc.person.lastName();                  // Jones
-tdc.person.male.firstName();            // Robert
-tdc.country.usa.docs.ssn();             // 699209702 — with its real check digits
-tdc.person.lastName.many(5);            // five of them
-tdc.gen.number("18..80");               // "66"
+```
+unknown address "person.lastNam" (locale "en"). Did you mean "en.person.lastName"?
 ```
 
-Values are random per process. Pin a seed when the value should be part of the
-test rather than a variable in it — and `seed()` returns a NEW object, so two
-tests can hold two seeds at once:
+**Packs are shared.** The library reads the same `tdcv2.config.json` as the command line,
+searched from the config file's folder. A pack that any of the five implementations
+installed is found here too. The `PacksDir` option, or the `TDCV2_PACKS` environment
+variable, points it at a pack folder of your own.
 
-```csharp
-dynamic demo = Quick.Seed("demo").locale("en");
-demo.person.lastName();                 // Jones, today and next year
+**The command line** has the same commands as in the other four implementations:
+
+| Command                                      | What it does                                                 |
+| :------------------------------------------- | :----------------------------------------------------------- |
+| `tdcv2 <file.tdc>`                           | Generate. `-o`, `--seed`, `--count`, `--locale`, `--jobs`, … |
+| `tdcv2 init`                                 | Write a `tdcv2.config.json` and three examples               |
+| `tdcv2 pack list \| add <id> \| remove <id>` | Data packs, from the shared registry                         |
+| `tdcv2 check <file.tdc>`                     | Validate without generating; exit code 1 on an error         |
+| `tdcv2 format [-w] <file.tdc>`               | Pretty-print a config; `-w` rewrites it in place             |
+
+The [C# page](https://nickliapin.github.io/tdcv2/docs/bindings/csharp) describes the
+library's options, and the
+[command-line reference](https://nickliapin.github.io/tdcv2/docs/reference/cli) lists every
+flag.
+
+## Draw the shape of your data
+
+A spread is usually a number: plus or minus so much. In TDC, you can draw it. Draw two
+borders, and the data falls between them:
+
+```xml
+<gen type="pattern"
+     upper="0,85 25,75 50,64 75,77 100,87"
+     lower="0,35 25,45 50,46 75,33 100,13"
+     y_range="0..100"/>
 ```
 
-The segments are camelCase because they are the names the data already has, not
-names this library chose: a dot in the code is a dot in the address, the same
-address a config writes. A bare address is read against the active locale;
-`lang.ru.…` and `country.usa.…` name a pack outright.
+[How the pattern generator reads a drawing](https://nickliapin.github.io/tdcv2/docs/generators/pattern).
 
-This is the one `dynamic` part of the library, and deliberately: an address is a
-path through data, not a fixed set of members, and generating a class per pack
-folder would put a hundred thousand lines of nothing in the assembly. The cost is
-that a misspelled address is caught when it runs — so the message it throws names
-the nearest real address.
+## Other implementations
 
-Every call is independent: nothing here ties one value to another. The moment two
-values have to agree, you want a config.
+The same engine, the same configs, and the same bytes:
+[TypeScript on npm](https://www.npmjs.com/package/tdcv2) ·
+[Python on PyPI](https://pypi.org/project/tdcv2/) ·
+[Java on Maven Central](https://central.sonatype.com/artifact/io.github.nickliapin/tdcv2) ·
+[Rust on crates.io](https://crates.io/crates/tdcv2).
 
-## The command line
+## Building from source
 
-.NET's answer to npm's `bin` is a tool package, so that is what it is:
+From a checkout, generate the parser first. The published package already carries it:
 
 ```bash
-dotnet tool install -g Tdcv2.Cli
-tdcv2 users.tdc -o users.csv
+node scripts/generate-parsers.mjs --only csharp
+cd csharp
+dotnet run --project Tdcv2.Cli.Tool -- customers.tdc
 ```
 
-The same five commands as the TypeScript, Java and Python CLIs, flag for flag:
+Run the tests with `dotnet test` from `csharp/`. Nothing is needed beyond the .NET SDK: the
+ANTLR runtime comes from NuGet, and the parser is generated from the shared
+`grammar/*.g4`. A checkout reads the data from the repository's own `data/packs`, the copy
+all five implementations read.
 
-|                                              |                                                                             |
-| -------------------------------------------- | --------------------------------------------------------------------------- |
-| `tdcv2 <file.tdc>`                           | Generate. `-o`, `--seed`, `--count`, `--locale`, `--data-path`, `--engine`  |
-| `tdcv2 init`                                 | Write a `tdcv2.config.json` — asks at a terminal, takes `--yes` in a script |
-| `tdcv2 pack list \| add <id> \| remove <id>` | Data packs, from the shared registry                                        |
-| `tdcv2 check <file.tdc>`                     | Validate and say nothing when it is fine — for a pre-commit hook            |
-| `tdcv2 format [-w] <file.tdc>`               | Pretty-print a config; `-w` rewrites it in place                            |
+The output must match the TypeScript reference byte for byte, so the PRNG, the Snappy
+encoder, the Parquet writer, the date arithmetic, and the month names are written here
+rather than taken from a library. Five places needed care that Java did not:
 
-A pack installed here is a pack every other implementation finds: one registry, one
-`tdcv2.config.json`, one store. `--registry` accepts an `http`, `https` or `file` address, so an
-offline mirror or a folder on a share works the same way as the public one.
+- **Overflow.** Every mixing constant in the PRNG, the permutation, and the Snappy matcher
+  is a signed 32-bit pattern inside `unchecked`. A literal above `int.MaxValue` is a `uint`
+  in C#, and the multiply would silently become 64-bit arithmetic.
+- **Shifts.** A logical shift is `(int)((uint)x >> n)`, because `>>>` does not exist before
+  C# 11. A signed shift gives a different permutation, and the same seed lands on different
+  rows.
+- **Endianness.** `BitConverter` follows the machine, so the Parquet writer reverses each
+  value on a big-endian host.
+- **Case mapping.** `ToUpperInvariant` maps one character to one character and leaves `ß`
+  as `ß`, where JavaScript, Java, and Python write `SS`. The multi-character table is
+  embedded.
+- **Locale data.** `CultureInfo` reads month names from ICU or the host OS, so the tables
+  are in the source instead. The same seed must print the same month name on every machine.
 
-Two deliberate differences, both named rather than left to be discovered:
+[CONTRIBUTING.md](https://github.com/NickLiapin/tdcv2/blob/main/CONTRIBUTING.md) describes
+the repository layout and how the five implementations stay in step.
 
-- `--jobs` is accepted and the count is ignored. The worker count never changes the bytes — a shard
-  is a range of rows and every row is a function of its own number — so the flag exists for scripts
-  written against another implementation, and the run stays single-threaded.
-- The interactive pack picker is not here. It is a terminal UI, no fixture case exercises it, and
-  `pack list` is what a script and CI use.
+## License
 
-## Why C#
-
-.NET is the other large enterprise runtime, and a .NET team should not need a JVM or Node on the
-build agent to generate a fixture file. The library targets `net6.0`, which every supported .NET
-version can consume.
-
-## Stack
-
-- **Runtime:** `net6.0`, nullable reference types on
-- **Parser:** ANTLR4 C# runtime, generated from the shared `../grammar/*.g4`
-- **Tests:** xUnit
-- **Packages:** `Tdcv2` (library) and `Tdcv2.Cli` (a `dotnet tool`)
-
-## Principles
-
-**Bit-identical output** to the TypeScript reference for the same config and seed. That is what the
-fixtures under `../fixtures/cross-language/` check, and it is why the PRNG, the Snappy encoder, the
-Parquet writer, the date arithmetic and the month names are all written here rather than depended
-on — a library's choice of rounding or compression, or a runtime's locale tables, would change the
-bytes.
-
-Five places where C# needed care the JVM did not, each found by a fixture rather than by reading:
-
-- **Overflow.** Every mixing constant in the PRNG, the permutation and the Snappy matcher is written
-  as a signed 32-bit pattern inside `unchecked`. A literal above `int.MaxValue` is a `uint` in C#,
-  and the multiply would silently become 64-bit arithmetic where Java's `int` wraps.
-- **Shifts.** `>>>` does not exist before C# 11; a logical shift is `(int)((uint)x >> n)`. A signed
-  shift there gives a different permutation, and the same seed lands on different rows.
-- **Endianness.** `BitConverter` follows the machine, so the Parquet writer reverses per value on a
-  big-endian host. A file written there would otherwise be unreadable everywhere else.
-- **Case mapping.** `ToUpperInvariant` is a simple 1:1 mapping and leaves `ß` as `ß`, where
-  JavaScript, Java and Python all write `SS`. The multi-character table is embedded.
-- **Locale data.** `CultureInfo` reads month names from ICU or the host OS. The tables are in the
-  source instead: the same seed must print the same month name on every machine.
-
-## References
-
-- [../docs/bindings/](../docs/bindings/) — how one config runs in four languages
-- [../fixtures/cross-language/](../fixtures/cross-language/) — the contract all four answer to
-- [../fixtures/parity/audit.py](../fixtures/parity/audit.py) — the same broken configs through all
-  four command lines, diffed by diagnostic code
+[MIT](https://github.com/NickLiapin/tdcv2/blob/main/LICENSE). Copyright (c) 2026 Nikolai
+Liapin.
