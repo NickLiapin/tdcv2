@@ -10,7 +10,7 @@ import remarkVersion, { TOKENS, VERSION } from './plugins/remark-version.mjs';
 /** @type {import('@docusaurus/types').Config} */
 const config = {
   title: 'TDC — The Data Constructor',
-  tagline: 'Deterministic test-data generator — exact proportions, any text format',
+  tagline: 'A synthetic test-data generator: fields that agree, exact shares, the same file on every run',
   favicon: 'img/favicon.ico',
 
   future: {

@@ -7,8 +7,8 @@ rust-version = "1.82"
 description = "TDC — The Data Constructor. Deterministic test data from a declarative config."
 license = "MIT"
 repository = "https://github.com/NickLiapin/tdcv2"
-keywords = ["test-data", "synthetic-data", "data-generation", "deterministic"]
-categories = ["development-tools::testing"]
+keywords = ["test-data", "synthetic-data", "mock-data", "data-generation", "deterministic"]
+categories = ["development-tools::testing", "command-line-utilities", "simulation"]
 readme = "README.md"
 
 # What goes in the published crate.

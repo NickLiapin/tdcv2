@@ -19,3 +19,7 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 /build-review
+
+# Built by scripts/make-llms.mjs on every build, from the exported docs
+/static/llms.txt
+/static/llms-full.txt
