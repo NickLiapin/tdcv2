@@ -37,7 +37,7 @@
 </block>
 ```
 
-`./run duty.tdc`
+`tdcv2 duty.tdc`
 
 ```
 1 Mon: on duty Johnson,Jones, seen by Jones
@@ -72,7 +72,7 @@
 </block>
 ```
 
-`./run shelf.tdc`
+`tdcv2 shelf.tdc`
 
 ```
   on the shelf: SKU-049

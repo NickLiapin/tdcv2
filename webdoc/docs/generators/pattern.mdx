@@ -232,7 +232,7 @@ Here's a line that runs flat and then forks — one branch up, one branch down:
 The same run on two different seeds shows it plainly — the first half is identical,
 the second half is not:
 
-<Terminal title="./run split.tdc (11 rows, two seeds)">
+<Terminal title="tdcv2 split.tdc (11 rows, two seeds)">
 {`seed A:  50  50  50  50  50  50  44  47  66  18  45
 seed B:  50  50  50  50  50  51  57  61  60  81  35`}
 </Terminal>
@@ -297,7 +297,7 @@ told apart from a deliberately tight one — so the drawing itself is measured, 
 <gen type="pattern" points="0,0 50,100 100,0" y_range="-2..2" decimals="1"/>
 ```
 
-<Terminal title="./run yrange.tdc (the same triangle, 11 rows)">
+<Terminal title="tdcv2 yrange.tdc (the same triangle, 11 rows)">
 {`0..40    0.0   8.0   16.0   24.0   32.0   40.0   32.0   24.0   16.0   8.0   0.0
 -2..2   -2.0  -1.2   -0.4    0.4    1.2    2.0    1.2    0.4   -0.4  -1.2  -2.0`}
 </Terminal>
@@ -367,7 +367,7 @@ carries in its numbers:
 <gen type="pattern" src="band.svg" y_range="0..100" fit="60..80" decimals="1"/>
 ```
 
-<Terminal title='./run fit.tdc (the same corridor, typed and drawn, seed="fit", 8 rows)'>
+<Terminal title='tdcv2 fit.tdc (the same corridor, typed and drawn, seed="fit", 8 rows)'>
 {`typed   62.3  62.5  73.4  76.0  71.7  75.0  61.3  64.3
 drawn   62.3  62.5  73.4  76.0  71.7  75.0  61.3  64.3`}
 </Terminal>
@@ -390,7 +390,7 @@ quantity where rounding to integers would flatten the shape.
 <gen type="pattern" points="0,0 50,100 100,0" y_range="-1..1" decimals="2"/>
 ```
 
-<Terminal title="./run decimals.tdc (11 rows)">
+<Terminal title="tdcv2 decimals.tdc (11 rows)">
 {`-1.00   -0.60   -0.20   0.20   0.60   1.00   0.60   0.20   -0.20   -0.60   -1.00`}
 </Terminal>
 
@@ -413,7 +413,7 @@ a real point of the zigzag:
      y_range="0..100"/>
 ```
 
-<Terminal title="./run saw.tdc (5 teeth into 5 rows)">
+<Terminal title="tdcv2 saw.tdc (5 teeth into 5 rows)">
 {`0   50   100   50   0`}
 </Terminal>
 
@@ -453,7 +453,7 @@ correct and visibly synthetic. `interp` picks the behavior:
 never take the line above or below the values you actually drew, so no phantom peak
 appears out of a bend. The same three-point drawing over 11 rows:
 
-<Terminal title="./run kink.tdc (11 rows, three modes)">
+<Terminal title="tdcv2 kink.tdc (11 rows, three modes)">
 {`linear:  0   8  16  24  32  40  52  64  76  88  100
 smooth:  0   8  15  23  31  40  50  62  75  88  100
 step:    0   0   0   0   0  40  40  40  40  40  100`}
@@ -496,7 +496,7 @@ relative effect.
 <gen type="pattern" src="ramp.svg" y_range="0..100" spread="5"/>
 ```
 
-<Terminal title="./run ramp.tdc (11 rows)">
+<Terminal title="tdcv2 ramp.tdc (11 rows)">
 {`spread 0, seed A:   0  10  20  30  40  50  60  70  80  90  100
 spread 5, seed A:   5  13  16  29  37  52  57  69  83  86   99
 spread 5, seed B:   5  11  21  26  45  53  64  73  82  94   99`}
@@ -560,7 +560,7 @@ values". If you took those same numbers and, ignoring their order, built a
 **histogram** (how often each value occurs), it would **not** reproduce the curve's
 shape. Here's the real histogram of a two-hump drawing over 300 rows:
 
-<Terminal title="./run humps.tdc --count 300 | histogram">
+<Terminal title="tdcv2 humps.tdc --count 300 | histogram">
 {`0  | ################################## 29
 3  | ######################################## 34
 7  | ######################################## 34
@@ -600,7 +600,7 @@ one gets proportionally more. It's "draw your own probability" instead of pickin
 <gen type="pattern" points="0,0 25,0 50,100 75,0 100,0" y_range="0..100" mode="density"/>
 ```
 
-<Terminal title="./run density.tdc --count 6000 | histogram">
+<Terminal title="tdcv2 density.tdc --count 6000 | histogram">
 {`  0- 9 |
  10-19 |
  20-29 | ## 85
@@ -710,7 +710,7 @@ A few one-liners to build intuition:
 
 The spike case makes the "position = row number" idea obvious:
 
-<Terminal title="./run spike.tdc (20 rows)">
+<Terminal title="tdcv2 spike.tdc (20 rows)">
 {`rows 1–18: 10   (the flat stretch)
 row 19: 53      (climbing)
 row 20: 100     (the spike)`}

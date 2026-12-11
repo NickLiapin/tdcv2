@@ -123,7 +123,7 @@ void-black
 <gen type="template" value="common.color.name"/>
 ```
 
-`./run colors.tdc (4 rows)`
+`tdcv2 colors.tdc (4 rows)`
 
 ```
 plasma-blue
@@ -145,7 +145,7 @@ surnames under the default `en`, and `es.person.lastName` gives Spanish ones.
 <gen type="template" value="person.lastName"/>
 ```
 
-`./run last-en.tdc (4 rows)`
+`tdcv2 last-en.tdc (4 rows)`
 
 ```
 Smith
@@ -158,7 +158,7 @@ Brown
 <gen type="template" value="es.person.lastName"/>
 ```
 
-`./run last-es.tdc (4 rows)`
+`tdcv2 last-es.tdc (4 rows)`
 
 ```
 Garcia
@@ -243,7 +243,7 @@ delimiter: ,
 <gen type="template" value="usa.city.name"/>
 ```
 
-`./run cities.tdc (4 rows)`
+`tdcv2 cities.tdc (4 rows)`
 
 ```
 Springfield
@@ -272,7 +272,7 @@ generator. Pull the parts you want into named
 </tdc>
 ```
 
-`./run people.tdc (4 rows)`
+`tdcv2 people.tdc (4 rows)`
 
 ```
 Michael Johnson
@@ -301,7 +301,7 @@ arrangements of the same kind of pack:
 </tdc>
 ```
 
-`./run es-people.tdc (4 rows)`
+`tdcv2 es-people.tdc (4 rows)`
 
 ```
 Eduardo Restrepo Rosario
@@ -351,7 +351,7 @@ Problems are caught at load time, **before** any generation runs:
 - **A typo in a path** in the config (`value="person.male.firstNam"`) → `TDC071`,
   `unknown template path`.
 
-`./run typo.tdc`
+`tdcv2 typo.tdc`
 
 ```
 TDC071: unknown template path 'person.male.firstNam'

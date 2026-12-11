@@ -66,7 +66,7 @@ Los valores de una secuencia son strings, así que cada campo se envuelve en
 </sequence>
 ```
 
-<Terminal title="./run add.tdc — ${{Base}} + ${{Tax}} = ${{Total}}">
+<Terminal title="tdcv2 add.tdc — ${{Base}} + ${{Tax}} = ${{Total}}">
 {`742 + 55 = 797
 318 + 61 = 379
 560 + 24 = 584
@@ -96,7 +96,7 @@ convierte solo) y [`<acc/>`](lists.mdx) es el total corriendo. Aquí no hace fal
 </sequence>
 ```
 
-<Terminal title="./run digitsum.tdc — ${{Pin}} -> suma ${{DigitSum}}">
+<Terminal title="tdcv2 digitsum.tdc — ${{Pin}} -> suma ${{DigitSum}}">
 {`4821 -> suma 15
 3067 -> suma 16
 9145 -> suma 19
@@ -132,7 +132,7 @@ actual menos año de nacimiento».
 </sequence>
 ```
 
-<Terminal title="./run balance.tdc — ${{Deposit}} - ${{Withdrawal}} = ${{Balance}}">
+<Terminal title="tdcv2 balance.tdc — ${{Deposit}} - ${{Withdrawal}} = ${{Balance}}">
 {`830 - 245 = 585
 655 - 190 = 465
 719 - 302 = 417
@@ -159,7 +159,7 @@ Con **tres** hijos, `<subtract>` toma el primero menos la _suma_ de los otros do
 </sequence>
 ```
 
-<Terminal title="./run left.tdc — 100 - ${{A}} - ${{B}} = ${{Left}}">
+<Terminal title="tdcv2 left.tdc — 100 - ${{A}} - ${{B}} = ${{Left}}">
 {`100 - 22 - 31 = 47
 100 - 15 - 28 = 57
 100 - 34 - 19 = 47
@@ -195,7 +195,7 @@ posición al calcular un dígito verificador.
 </sequence>
 ```
 
-<Terminal title="./run area.tdc — ${{W}} x ${{H}} = ${{Area}}">
+<Terminal title="tdcv2 area.tdc — ${{W}} x ${{H}} = ${{Area}}">
 {`6 x 7 = 42
 3 x 9 = 27
 8 x 4 = 32
@@ -233,7 +233,7 @@ multiplica por el peso que se saca de una lista según la posición, con
 </sequence>
 ```
 
-<Terminal title="./run weighted.tdc — ${{Base}} -> ponderada ${{Weighted}}">
+<Terminal title="tdcv2 weighted.tdc — ${{Base}} -> ponderada ${{Weighted}}">
 {`384019267 -> ponderada 86
 512700483 -> ponderada 62
 907316258 -> ponderada 69
@@ -270,7 +270,7 @@ desprendiendo dígitos de un número junto con [`<mod>`](#mod).
 </sequence>
 ```
 
-<Terminal title="./run per.tdc — ${{Total}} / ${{Count}} = ${{Per}}">
+<Terminal title="tdcv2 per.tdc — ${{Total}} / ${{Count}} = ${{Per}}">
 {`645 / 5 = 129
 480 / 3 = 160
 733 / 6 = 122
@@ -293,7 +293,7 @@ operandos positivos el resultado es el conocido (`7 ÷ 2 = 3`); con negativos ba
 <sequence name="D4"><compute><result><divide><int v="-1"/><int v="2"/></divide></result></compute></sequence>
 ```
 
-<Terminal title="./run floor.tdc — -7/2=${{D1}}  7/2=${{D2}}  -8/4=${{D3}}  -1/2=${{D4}}">
+<Terminal title="tdcv2 floor.tdc — -7/2=${{D1}}  7/2=${{D2}}  -8/4=${{D3}}  -1/2=${{D4}}">
 {`-7/2=-4   7/2=3   -8/4=-2   -1/2=-1`}
 </Terminal>
 
@@ -329,7 +329,7 @@ es impar):
 </sequence>
 ```
 
-<Terminal title="./run mod.tdc — ${{N}}: último=${{Last}}, paridad=${{Parity}}">
+<Terminal title="tdcv2 mod.tdc — ${{N}}: último=${{Last}}, paridad=${{Parity}}">
 {`4827: último=7, paridad=1
 9060: último=0, paridad=0
 3514: último=4, paridad=0
@@ -348,7 +348,7 @@ negativo:
 <sequence name="M3"><compute><result><mod><int v="-13"/><int v="10"/></mod></result></compute></sequence>
 ```
 
-<Terminal title="./run modneg.tdc — -3 mod 5=${{M1}}  3 mod 5=${{M2}}  -13 mod 10=${{M3}}">
+<Terminal title="tdcv2 modneg.tdc — -3 mod 5=${{M1}}  3 mod 5=${{M2}}  -13 mod 10=${{M3}}">
 {`-3 mod 5=2   3 mod 5=3   -13 mod 10=7`}
 </Terminal>
 
@@ -394,7 +394,7 @@ dato:
 </sequence>
 ```
 
-<Terminal title="./run bad.tdc — error antes de la generación">
+<Terminal title="tdcv2 bad.tdc — error antes de la generación">
 {`tdcv2: expected an integer in <add>, got the string "10" — wrap it in <to_number> to convert a multi-digit string`}
 </Terminal>
 
@@ -418,7 +418,7 @@ Envuelva cada campo y la suma se calcula:
 </sequence>
 ```
 
-<Terminal title="./run sum.tdc — ${{A}} + ${{B}} = ${{Sum}}">
+<Terminal title="tdcv2 sum.tdc — ${{A}} + ${{B}} = ${{Sum}}">
 {`10 + 76 = 86
 67 + 30 = 97
 61 + 75 = 136
@@ -478,7 +478,7 @@ Recorra un string carácter por carácter con [`<each>`](lists.mdx), codifique c
 </sequence>
 ```
 
-<Terminal title="./run base36.tdc — A9z -> ${{Codes}}">
+<Terminal title="tdcv2 base36.tdc — A9z -> ${{Codes}}">
 {`A9z -> 10 9 35`}
 </Terminal>
 
@@ -498,7 +498,7 @@ El mismo carácter `A` (punto de código 65) a través de cada tabla:
 <sequence name="Bin"><compute><result><encode as="binary"><str v="A"/></encode></result></compute></sequence>
 ```
 
-<Terminal title="./run bases.tdc — A: ascii/unicode/hex/octal/binary">
+<Terminal title="tdcv2 bases.tdc — A: ascii/unicode/hex/octal/binary">
 {`ascii    65
 unicode  65
 hex      41

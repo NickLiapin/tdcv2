@@ -45,7 +45,7 @@ declared independently:
 <block><line><data>${{Country}}: ${{City}}</data></line></block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 Russia: Moscow
@@ -77,7 +77,7 @@ Now a city is chosen **only** on the rows where the country matches:
 <block><line><data>${{Country}}: ${{CityRU}}${{CityFR}}</data></line></block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 Russia: Moscow
@@ -137,7 +137,7 @@ under its own `parent`, can:
 <block><line><data>${{Gender}}: ${{MaleName}}${{FemaleName}}</data></line></block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 Female: Elizabeth
@@ -173,7 +173,7 @@ Female: Mary
 <block><line><data>${{Country}} -> [${{FootballFan}}]</data></line></block>
 ```
 
-`./run demo.tdc  (first 10 rows)`
+`tdcv2 demo.tdc  (first 10 rows)`
 
 ```
 RU -> [Yes]
@@ -208,7 +208,7 @@ Change nothing but the child's percentages, to `percent="50,50"`:
 <sequence name="FootballFan" parent="Country.RU"><gen type="text" value="Yes,No" percent="50,50"/></sequence>
 ```
 
-`./run demo.tdc  (counts over 100 rows)`
+`tdcv2 demo.tdc  (counts over 100 rows)`
 
 ```
 FootballFan among RU rows:  25 Yes + 25 No
@@ -231,7 +231,7 @@ way around and rendering fails immediately:
 </env>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 error[TDC035]: parent sequence "Country" is not declared before this sequence
@@ -268,7 +268,7 @@ form:
 <block><line><data>${{Country}} | ${{USCity}} ${{USZip}}</data></line></block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 US | Chicago 78249
@@ -324,7 +324,7 @@ where that child never fired, without an explicit parent check:
 </line></block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 RU Yes BUY
@@ -358,7 +358,7 @@ outside the parent's rows takes no branch, not even the one without a condition:
 <block><line><data>${{Country}} ${{Region}}</data></line></block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 RU South
@@ -407,7 +407,7 @@ its own**:
 </block>
 ```
 
-`./run tree.tdc`
+`tdcv2 tree.tdc`
 
 ```
 1,0,Smith

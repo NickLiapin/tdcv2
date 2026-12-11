@@ -87,7 +87,7 @@ ponga `each` en la línea del pedido para que se dispare una vez por pedido:
 
 ## Lo que obtiene
 
-<Terminal title="./run each-demo.tdc">
+<Terminal title="tdcv2 each-demo.tdc">
 {`INSERT INTO customers VALUES (1, 'Carlos', 'normal');
 INSERT INTO orders VALUES (4, 1, 433);
 INSERT INTO orders VALUES (5, 1, 474);
@@ -194,7 +194,7 @@ filas:
 </block>
 ```
 
-<Terminal title="./run visits.tdc">
+<Terminal title="tdcv2 visits.tdc">
 {`INSERT INTO doctors VALUES (1, 'Smith');
 INSERT INTO doctors VALUES (2, 'Johnson');
 INSERT INTO doctors VALUES (3, 'Williams');
@@ -220,7 +220,7 @@ Un campo que sortea de otro pool es un registro un nivel más abajo, y se lee ig
 <line><data>]</data></line>
 ```
 
-<Terminal title="./run positions.tdc">
+<Terminal title="tdcv2 positions.tdc">
 {`[
   "Johnson",
   "Smith"
@@ -257,7 +257,7 @@ ese elemento a la vista de cada línea:
 Los pools `Depts` y `Doctors` son los de
 [Formatos de salida → Dos tablas en un solo documento](../guides/output-formats.mdx#dos-tablas-en-un-solo-documento).
 
-<Terminal title="./run nested.tdc">
+<Terminal title="tdcv2 nested.tdc">
 {`[
   {"name": "Cardiology", "doctors": [
     {"name": "Williams",
@@ -292,7 +292,7 @@ lugar de la misma copiada en cada línea:
 </block>
 ```
 
-<Terminal title="./run contacts.tdc">
+<Terminal title="tdcv2 contacts.tdc">
 {`#1 call
 #2 visit
   room 122
@@ -344,7 +344,7 @@ emiten las líneas del camino elegido:
 </block>
 ```
 
-<Terminal title="./run lifecycle.tdc">
+<Terminal title="tdcv2 lifecycle.tdc">
 {`1000,1,created
 1000,2,paid
 1000,3,shipped
@@ -384,7 +384,7 @@ cuatro en cuatro es el camino entero en cada registro:
 <line each="Step"><data>${{Order}},${{Step}}</data></line>
 ```
 
-<Terminal title="./run steps.tdc (3 pedidos)">
+<Terminal title="tdcv2 steps.tdc (3 pedidos)">
 {`1000,created
 1000,paid
 1000,shipped
@@ -419,7 +419,7 @@ adivinar:
 | `<data name="…">` dentro de una línea con `each` o de un `<group>`        | un `<data>` con nombre es una **columna** para Parquet, y Parquet junta columnas por tarjeta, no por fila recorrida | `TDC209` |
 | `Orders._last` en el `if=` de la misma línea con `each` o del mismo grupo  | las posiciones cuentan las líneas que deja pasar ese `if=`, así que no pueden decidir cuáles son                    | `TDC215` |
 
-<Terminal title="./run broken.tdc  (each sobre algo que no es una lista)">
+<Terminal title="tdcv2 broken.tdc  (each sobre algo que no es una lista)">
 {`error[TDC207]: each="Tier" — that sequence holds one value, not a list
 note: Add repeat= to its <gen>, e.g. <gen … repeat="1..5"/>, or drop each=.`}
 </Terminal>

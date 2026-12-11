@@ -67,7 +67,7 @@
 </tdc>
 ```
 
-`./run city.tdc (count=5, seed=demo)`
+`tdcv2 city.tdc (count=5, seed=demo)`
 
 ```
 Berlin
@@ -101,7 +101,7 @@ Paris
 разбиение на весь прогон, а не вероятность на каждой строке. О том, как `percent`
 соблюдается, см. [Детерминизм и пропорции](determinism.md#top).
 
-`./run gender.tdc (count=100)`
+`tdcv2 gender.tdc (count=100)`
 
 ```
 Мужчина  60
@@ -121,7 +121,7 @@ Paris
 </sequence>
 ```
 
-`./run people.tdc`
+`tdcv2 people.tdc`
 
 ```
 Robert Williams
@@ -164,7 +164,7 @@ Parquet как есть: склеивать на выводе нечего.
 <line><data>${{Person.FirstName}} ${{Person.LastName}}, возраст ${{Person.Age}}</data></line>
 ```
 
-`./run people.tdc`
+`tdcv2 people.tdc`
 
 ```
 Демьян Кузьмин, возраст 39
@@ -243,7 +243,7 @@ Parquet как есть: склеивать на выводе нечего.
 уже не прошли `Age < 18`, — то есть фактически означает «18–64». Доступ — по имени
 последовательности, `${{AgeGroup}}`:
 
-`./run agegroup.tdc`
+`tdcv2 agegroup.tdc`
 
 ```
 14  Ребёнок
@@ -336,7 +336,7 @@ Parquet как есть: склеивать на выводе нечего.
 </block>
 ```
 
-`./run ranks.tdc (count=6, seed=demo)`
+`tdcv2 ranks.tdc (count=6, seed=demo)`
 
 ```
 Ж: Елена Смирнова

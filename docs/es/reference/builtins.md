@@ -43,7 +43,7 @@ eso y lo deja en cuatro nombres listos para usar.
 </block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 _count=1  _first=true  _last=false  _total=5  Raimundo
@@ -67,7 +67,7 @@ registros menos el último:
 <line><data>{"id": ${{_count}}, "name": "${{Name}}"}</data><data if="!_last">,</data></line>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 {"id": 1, "name": "Raimundo"},
@@ -120,7 +120,7 @@ se cuentan después de que él decide.
 No les ponga el prefijo `_` a sus propias secuencias — está reservado. No se puede tapar
 un valor integrado; TDC se niega a arrancar y le dice qué nombres están tomados:
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error[TDC033]: sequence name "_count" collides with a builtin

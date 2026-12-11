@@ -51,7 +51,7 @@ once, above every record, whether `count` is 3 or 3 million.
 </tdc>
 ```
 
-<Terminal title="./run out.tdc -o out.csv">
+<Terminal title="tdcv2 out.tdc -o out.csv">
 {`id,name,category
 1,Notebook,Office
 2,Mug,Office
@@ -74,7 +74,7 @@ only shows up when a program reads it back.
 </block>
 ```
 
-<Terminal title="./run out.tdc (a comma inside a value)">
+<Terminal title="tdcv2 out.tdc (a comma inside a value)">
 {`# looks fine to the eye:
 7,"Knife set, 3 pcs",Kitchen,32.00
 
@@ -96,7 +96,7 @@ your config:
 </block>
 ```
 
-<Terminal title="./run out.tdc -o out.csv">
+<Terminal title="tdcv2 out.tdc -o out.csv">
 {`id,name,category,price
 7,"Knife set, 3 pcs",Kitchen,32.00
 8,"Coffee ""Arabica"" 250g",Grocery,5.40
@@ -124,7 +124,7 @@ there's no mode to switch.
 <block><line><data>${{Id}};${{Name}};${{Cat}}</data></line></block>
 ```
 
-<Terminal title="./run out.tdc -o out.csv (semicolon-delimited)">
+<Terminal title="tdcv2 out.tdc -o out.csv (semicolon-delimited)">
 {`id;name;category
 1;Pen;Office
 2;Mug;Kitchen`}
@@ -172,7 +172,7 @@ flag — so the JSON closes cleanly:
 </tdc>
 ```
 
-<Terminal title="./run out.tdc -o out.json">
+<Terminal title="tdcv2 out.tdc -o out.json">
 {`[
   {"id": 1, "name": "Robert"},
   {"id": 2, "name": "John"},
@@ -208,7 +208,7 @@ string.
 <line><data>  "id": ${{Id}}, "zip": "${{Zip}}", "age": ${{Age}}</data></line>
 ```
 
-<Terminal title="./run out.tdc">
+<Terminal title="tdcv2 out.tdc">
 {`  "id": 1, "zip": "07105", "age": 34`}
 </Terminal>
 
@@ -227,7 +227,7 @@ braces and indentation:
 <line><data>  },</data></line>
 ```
 
-<Terminal title="./run out.tdc">
+<Terminal title="tdcv2 out.tdc">
 {`  "address": {
     "city": "Chicago",
     "zip": "60614"
@@ -251,7 +251,7 @@ splits the cell again and writes a JSON array, quotes and brackets included:
 <line><data>  "tags": ${{Tags | json:;}},</data></line>
 ```
 
-<Terminal title="./run out.tdc">
+<Terminal title="tdcv2 out.tdc">
 {`  "tags": ["gift", "vip"],
   "tags": [],
   "tags": ["sale"],`}
@@ -292,7 +292,7 @@ which also makes the share **exact** — on 50,000 rows you get precisely 10,000
 </mix>
 ```
 
-<Terminal title="./run out.tdc">
+<Terminal title="tdcv2 out.tdc">
 {`{"id": 1, "score": 56}
 {"id": 2, "score": null}
 {"id": 3, "score": 12}`}
@@ -307,7 +307,7 @@ already writes `null` for an empty value, so `missing` works as it is:
 <line><data>{"id": ${{Id}}, "note": ${{Note | json}}}</data></line>
 ```
 
-<Terminal title="./run out.tdc">
+<Terminal title="tdcv2 out.tdc">
 {`{"id": 1, "note": "fragile"}
 {"id": 2, "note": null}
 {"id": 3, "note": "urgent"}`}
@@ -332,7 +332,7 @@ backslash, a tab or a line break:
 <data>{"name": ${{Name | json}}}</data>
 ```
 
-<Terminal title="./run out.tdc">
+<Terminal title="tdcv2 out.tdc">
 {`{"name": "Coffee \\"Arabica\\" 250g"}
 {"name": "Coffee \\"Robusta\\" 250g"}`}
 </Terminal>
@@ -364,7 +364,7 @@ goes on every element but the last, and the walked list says which one that is:
 </tdc>
 ```
 
-<Terminal title="./run orders.tdc">
+<Terminal title="tdcv2 orders.tdc">
 {`[
   { "order": 5001, "lines": [
     { "sku": "SKU-3547", "qty": 1 },
@@ -427,7 +427,7 @@ level down: `${{Doctors.dept.id}}`.
 </tdc>
 ```
 
-<Terminal title="./run clinic.tdc">
+<Terminal title="tdcv2 clinic.tdc">
 {`{
   "departments": [
     {"id": 1, "name": "Cardiology"},
@@ -468,7 +468,7 @@ those of the department being printed.
 </block>
 ```
 
-<Terminal title="./run nested.tdc">
+<Terminal title="tdcv2 nested.tdc">
 {`[
   {"name": "Cardiology", "doctors": [
     {"name": "Williams",
@@ -500,7 +500,7 @@ Just drop the three fixtures and fold each record onto one line:
 </line></block>
 ```
 
-<Terminal title="./run out.tdc -o out.ndjson">
+<Terminal title="tdcv2 out.tdc -o out.ndjson">
 {`{"id": 1, "name": "James", "city": "Chicago", "score": 3}
 {"id": 2, "name": "William", "city": "Austin", "score": null}
 {"id": 3, "name": "Andrew", "city": "Chicago", "score": 12}`}
@@ -543,7 +543,7 @@ escapes it inside a literal:
 </tdc>
 ```
 
-<Terminal title="./run out.tdc -o out.sql">
+<Terminal title="tdcv2 out.tdc -o out.sql">
 {`INSERT INTO users (id, last) VALUES (1, 'Chisholm');
 INSERT INTO users (id, last) VALUES (2, 'O''Brien');
 INSERT INTO users (id, last) VALUES (3, 'Foster');`}
@@ -578,7 +578,7 @@ which prints once, ahead of every row:
 </line></block>
 ```
 
-<Terminal title="./run out.tdc -o shop.sql">
+<Terminal title="tdcv2 out.tdc -o shop.sql">
 {`CREATE TABLE customers (
   id    INTEGER PRIMARY KEY,
   name  TEXT NOT NULL,
@@ -643,7 +643,7 @@ The same three pieces build any text shape you like — you control every charac
 <block><line><data>| ${{Id}} | ${{Name}} | ${{City}} |</data></line></block>
 ```
 
-<Terminal title="./run out.tdc (Markdown table)">
+<Terminal title="tdcv2 out.tdc (Markdown table)">
 {`| id | name  | city    |
 |----|-------|---------|
 | 1  | James | Chicago |

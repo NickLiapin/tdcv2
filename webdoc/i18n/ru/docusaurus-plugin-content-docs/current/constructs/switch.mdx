@@ -39,7 +39,7 @@ import Terminal from '@site/src/components/Terminal';
 </tdc>
 ```
 
-<Terminal title="./run currency.tdc">
+<Terminal title="tdcv2 currency.tdc">
 {`US -> USD
 US -> USD
 FR -> EUR
@@ -110,7 +110,7 @@ DE -> EUR`}
 </switch>
 ```
 
-<Terminal title="./run currency.tdc">
+<Terminal title="tdcv2 currency.tdc">
 {`CA -> USD
 MX -> USD
 FR -> EUR
@@ -160,7 +160,7 @@ DE -> EUR`}
 </switch>
 ```
 
-<Terminal title="./run currency.tdc">
+<Terminal title="tdcv2 currency.tdc">
 {`FR -> EUR
 DE -> EUR
 JP -> JPY
@@ -205,7 +205,7 @@ CA -> USD`}
 </switch>
 ```
 
-<Terminal title="./run discount.tdc">
+<Terminal title="tdcv2 discount.tdc">
 {`silver -> 7
 gold   -> 22
 bronze -> 0
@@ -245,7 +245,7 @@ bronze -> 0`}
 </switch>
 ```
 
-<Terminal title="./run currency.tdc">
+<Terminal title="tdcv2 currency.tdc">
 {`CA -> USD
 MX -> USD
 FR -> EUR
@@ -278,7 +278,7 @@ DE -> EUR`}
 </switch>
 ```
 
-<Terminal title="./run currency.tdc">
+<Terminal title="tdcv2 currency.tdc">
 {`FR -> [EUR]
 FR -> [EUR]
 JP -> []
@@ -299,7 +299,7 @@ JP -> []`}
 </switch>
 ```
 
-<Terminal title="./run currency.tdc">
+<Terminal title="tdcv2 currency.tdc">
 {`FR -> EUR
 FR -> EUR
 JP -> XXX
@@ -347,7 +347,7 @@ JP -> XXX`}
 </tdc>
 ```
 
-<Terminal title="./run clinic.tdc">
+<Terminal title="tdcv2 clinic.tdc">
 {`male -> influenza
 female -> influenza
 male -> influenza
@@ -363,7 +363,7 @@ female -> influenza`}
 Пять записей мужские, и одна из них несёт мужской диагноз. Увеличьте `count` — доля
 сохранится: 20% мужских записей при любом размере прогона.
 
-<Terminal title="./run clinic.tdc (count=100, подсчёт)">
+<Terminal title="tdcv2 clinic.tdc (count=100, подсчёт)">
 {`female -> influenza    50
 male -> influenza      40
 male -> prostatitis    10`}
@@ -409,7 +409,7 @@ male -> prostatitis    10`}
 </switch>
 ```
 
-<Terminal title="./run shipping.tdc (count=120, подсчёт)">
+<Terminal title="tdcv2 shipping.tdc (count=120, подсчёт)">
 {`express          27
 standard         63
 international    30`}
@@ -445,7 +445,7 @@ international    30`}
 </tdc>
 ```
 
-<Terminal title="./run ids.tdc">
+<Terminal title="tdcv2 ids.tdc">
 {`male/south -> M-156
 male/north -> M-118
 male/north -> M-177
@@ -494,7 +494,7 @@ female/south -> FS-353`}
 </switch>
 ```
 
-<Terminal title="./run precedence.tdc">
+<Terminal title="tdcv2 precedence.tdc">
 {`CA -> from-map
 CA -> from-map
 CA -> from-map`}
@@ -524,7 +524,7 @@ CA -> from-map`}
 </switch>
 ```
 
-<Terminal title="./run currency.tdc (субъект из US,FR,CA,MX,TR,BR,GB)">
+<Terminal title="tdcv2 currency.tdc (субъект из US,FR,CA,MX,TR,BR,GB)">
 {`GB -> XXX
 CA -> USD
 GB -> XXX
@@ -568,7 +568,7 @@ MX -> USD`}
 Принудительный потоковый движок на таком конфиге скажет об этом прямо, а не
 выдаст приближение:
 
-<Terminal title="./run shipping.tdc (принудительный engine=&quot;2&quot;)">
+<Terminal title="tdcv2 shipping.tdc (принудительный engine=&quot;2&quot;)">
 {`tdcv2: stream mode: a percentage inside <case is="US|CA|MX"> of <switch on="Country">
 ("Shipping") is not supported yet — use mode="disk" instead (the router then picks an
 engine that can), or remove it.`}

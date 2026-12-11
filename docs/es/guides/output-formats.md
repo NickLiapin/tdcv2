@@ -56,7 +56,7 @@ millones.
 </tdc>
 ```
 
-`./run out.tdc -o out.csv`
+`tdcv2 out.tdc -o out.csv`
 
 ```
 id,name,category
@@ -83,7 +83,7 @@ leer.
 </block>
 ```
 
-`./run out.tdc (una coma dentro de un valor)`
+`tdcv2 out.tdc (una coma dentro de un valor)`
 
 ```
 # a la vista se ve bien:
@@ -103,7 +103,7 @@ cuando las necesita y duplica cualquier comilla interna — exactamente lo que p
 </block>
 ```
 
-`./run out.tdc -o out.csv`
+`tdcv2 out.tdc -o out.csv`
 
 ```
 id,name,category,price
@@ -134,7 +134,7 @@ encabezado para que coincidan — no hay ningún modo que activar.
 <block><line><data>${{Id}};${{Name}};${{Cat}}</data></line></block>
 ```
 
-`./run out.tdc -o out.csv (delimitado con punto y coma)`
+`tdcv2 out.tdc -o out.csv (delimitado con punto y coma)`
 
 ```
 id;name;category
@@ -189,7 +189,7 @@ así que el JSON cierra bien:
 </tdc>
 ```
 
-`./run out.tdc -o out.json`
+`tdcv2 out.tdc -o out.json`
 
 ```
 [
@@ -228,7 +228,7 @@ número como número y una cadena como cadena.
 <line><data>  "id": ${{Id}}, "zip": "${{Zip}}", "age": ${{Age}}</data></line>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
   "id": 1, "zip": "06370", "age": 79
@@ -250,7 +250,7 @@ con las llaves y la sangría correctas:
 <line><data>  },</data></line>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
   "address": {
@@ -276,7 +276,7 @@ cortar la celda y escribe un arreglo JSON, con comillas y corchetes incluidos:
 <line><data>  "tags": ${{Tags | json:;}},</data></line>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
   "tags": ["regalo", "vip"],
@@ -323,7 +323,7 @@ en 50 000 filas se obtienen precisamente 10 000 nulls, no «como un 20 %»:
 </mix>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
 {"id": 1, "score": 56}
@@ -341,7 +341,7 @@ valor vacío, así que `missing` funciona tal cual:
 <line><data>{"id": ${{Id}}, "note": ${{Note | json}}}</data></line>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
 {"id": 1, "note": "fragile"}
@@ -370,7 +370,7 @@ barra invertida, un tabulador o un salto de línea:
 <data>{"name": ${{Name | json}}}</data>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
 {"name": "Café \"Arábica\" 250 g"}
@@ -395,7 +395,7 @@ Basta con quitar las tres fixtures y doblar cada registro en una sola línea:
 </line></block>
 ```
 
-`./run out.tdc -o out.ndjson`
+`tdcv2 out.tdc -o out.ndjson`
 
 ```
 {"id": 1, "name": "Raimundo", "city": "Zacatepec", "score": 74}
@@ -431,7 +431,7 @@ en cada elemento menos el último, y la propia lista recorrida dice cuál es: `S
 </tdc>
 ```
 
-`./run orders.tdc`
+`tdcv2 orders.tdc`
 
 ```
 [
@@ -496,7 +496,7 @@ se lee un nivel más abajo: `${{Doctors.dept.id}}`.
 </tdc>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 {
@@ -539,7 +539,7 @@ queda con los del departamento que se está imprimiendo.
 </block>
 ```
 
-`./run nested.tdc`
+`tdcv2 nested.tdc`
 
 ```
 [
@@ -594,7 +594,7 @@ SQL lo escapa dentro de un literal:
 </tdc>
 ```
 
-`./run out.tdc -o out.sql`
+`tdcv2 out.tdc -o out.sql`
 
 ```
 INSERT INTO users (id, last) VALUES (1, 'Sarmiento');
@@ -633,7 +633,7 @@ filas:
 </line></block>
 ```
 
-`./run out.tdc -o shop.sql`
+`tdcv2 out.tdc -o shop.sql`
 
 ```
 CREATE TABLE customers (
@@ -702,7 +702,7 @@ Las mismas tres piezas construyen cualquier forma de texto — usted controla ca
 <block><line><data>| ${{Id}} | ${{Name}} | ${{City}} |</data></line></block>
 ```
 
-`./run out.tdc (tabla de Markdown)`
+`tdcv2 out.tdc (tabla de Markdown)`
 
 ```
 | id | name  | city    |

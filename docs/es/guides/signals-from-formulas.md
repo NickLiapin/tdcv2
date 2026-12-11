@@ -177,7 +177,7 @@ adulto en reposo.
 </tdc>
 ```
 
-`./run ecg.tdc`
+`tdcv2 ecg.tdc`
 
 ```
 seconds,millivolts

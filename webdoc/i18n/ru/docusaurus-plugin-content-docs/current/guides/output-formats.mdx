@@ -51,7 +51,7 @@ CSV — самая дружелюбная цель: заголовок один 
 </tdc>
 ```
 
-<Terminal title="./run out.tdc -o out.csv">
+<Terminal title="tdcv2 out.tdc -o out.csv">
 {`id,name,category
 1,Блокнот,Офис
 2,Кружка,Офис
@@ -74,7 +74,7 @@ CSV — самая дружелюбная цель: заголовок один 
 </block>
 ```
 
-<Terminal title="./run out.tdc (запятая внутри значения)">
+<Terminal title="tdcv2 out.tdc (запятая внутри значения)">
 {`# глазами всё нормально:
 7,"Набор ножей, 3 шт",Посуда,3200
 
@@ -96,7 +96,7 @@ CSV, и читатель разницы не заметит. Ставьте ег
 </block>
 ```
 
-<Terminal title="./run out.tdc -o out.csv">
+<Terminal title="tdcv2 out.tdc -o out.csv">
 {`id,name,category,price
 7,"Набор ножей, 3 шт",Посуда,3200
 8,"Кофе ""Арабика"" 250 г",Бакалея,540
@@ -124,7 +124,7 @@ CSV, и читатель разницы не заметит. Ставьте ег
 <block><line><data>${{Id}};${{Name}};${{Cat}}</data></line></block>
 ```
 
-<Terminal title="./run out.tdc -o out.csv (разделитель — точка с запятой)">
+<Terminal title="tdcv2 out.tdc -o out.csv (разделитель — точка с запятой)">
 {`id;name;category
 1;Ручка;Офис
 2;Кружка;Кухня`}
@@ -172,7 +172,7 @@ JSONDecodeError: Expecting value: line 17 column 1`}
 </tdc>
 ```
 
-<Terminal title="./run out.tdc -o out.json">
+<Terminal title="tdcv2 out.tdc -o out.json">
 {`[
   {"id": 1, "name": "Владимир"},
   {"id": 2, "name": "Сергей"},
@@ -207,7 +207,7 @@ JSON ничего не знает — кавычки ставите вы, и и�
 <line><data>  "id": ${{Id}}, "zip": "${{Zip}}", "age": ${{Age}}</data></line>
 ```
 
-<Terminal title="./run out.tdc">
+<Terminal title="tdcv2 out.tdc">
 {`  "id": 1, "zip": "101000", "age": 34`}
 </Terminal>
 
@@ -226,7 +226,7 @@ JSON ничего не знает — кавычки ставите вы, и и�
 <line><data>  },</data></line>
 ```
 
-<Terminal title="./run out.tdc">
+<Terminal title="tdcv2 out.tdc">
 {`  "address": {
     "city": "Москва",
     "zip": "101000"
@@ -250,7 +250,7 @@ JSON ничего не знает — кавычки ставите вы, и и�
 <line><data>  "tags": ${{Tags | json:;}},</data></line>
 ```
 
-<Terminal title="./run out.tdc">
+<Terminal title="tdcv2 out.tdc">
 {`  "tags": ["gift", "vip"],
   "tags": [],
   "tags": ["sale"],`}
@@ -291,7 +291,7 @@ JSONDecodeError: Expecting value: line 1 column 20`}
 </mix>
 ```
 
-<Terminal title="./run out.tdc">
+<Terminal title="tdcv2 out.tdc">
 {`{"id": 1, "score": 56}
 {"id": 2, "score": null}
 {"id": 3, "score": 12}`}
@@ -306,7 +306,7 @@ JSONDecodeError: Expecting value: line 1 column 20`}
 <line><data>{"id": ${{Id}}, "note": ${{Note | json}}}</data></line>
 ```
 
-<Terminal title="./run out.tdc">
+<Terminal title="tdcv2 out.tdc">
 {`{"id": 1, "note": "fragile"}
 {"id": 2, "note": null}
 {"id": 3, "note": "urgent"}`}
@@ -331,7 +331,7 @@ JSONDecodeError: Expecting ',' delimiter`}
 <data>{"name": ${{Name | json}}}</data>
 ```
 
-<Terminal title="./run out.tdc">
+<Terminal title="tdcv2 out.tdc">
 {`{"name": "Кофе \\"Арабика\\" 250 г"}
 {"name": "Кофе \\"Робуста\\" 250 г"}`}
 </Terminal>
@@ -353,7 +353,7 @@ JSONDecodeError: Expecting ',' delimiter`}
 </line></block>
 ```
 
-<Terminal title="./run out.tdc -o out.ndjson">
+<Terminal title="tdcv2 out.tdc -o out.ndjson">
 {`{"id": 1, "name": "Пётр", "city": "Москва", "score": 3}
 {"id": 2, "name": "Дмитрий", "city": "Париж", "score": null}
 {"id": 3, "name": "Андрей", "city": "Москва", "score": 12}`}
@@ -388,7 +388,7 @@ JSONDecodeError: Expecting ',' delimiter`}
 </tdc>
 ```
 
-<Terminal title="./run orders.tdc">
+<Terminal title="tdcv2 orders.tdc">
 {`[
   { "order": 5001, "lines": [
     { "sku": "SKU-3547", "qty": 1 },
@@ -450,7 +450,7 @@ JSON-документ со справочниками — отделения и 
 </tdc>
 ```
 
-<Terminal title="./run clinic.tdc">
+<Terminal title="tdcv2 clinic.tdc">
 {`{
   "departments": [
     {"id": 1, "name": "Cardiology"},
@@ -491,7 +491,7 @@ JSON-документ со справочниками — отделения и 
 </block>
 ```
 
-<Terminal title="./run nested.tdc">
+<Terminal title="tdcv2 nested.tdc">
 {`[
   {"name": "Cardiology", "doctors": [
     {"name": "Williams",
@@ -540,7 +540,7 @@ Error: near "Brien": syntax error`}
 </tdc>
 ```
 
-<Terminal title="./run out.tdc -o out.sql">
+<Terminal title="tdcv2 out.tdc -o out.sql">
 {`INSERT INTO users (id, last) VALUES (1, 'Chisholm');
 INSERT INTO users (id, last) VALUES (2, 'O''Brien');
 INSERT INTO users (id, last) VALUES (3, 'Foster');`}
@@ -575,7 +575,7 @@ INSERT INTO users (id, last) VALUES (3, 'Foster');`}
 </line></block>
 ```
 
-<Terminal title="./run out.tdc -o shop.sql">
+<Terminal title="tdcv2 out.tdc -o shop.sql">
 {`CREATE TABLE customers (
   id    INTEGER PRIMARY KEY,
   name  TEXT NOT NULL,
@@ -641,7 +641,7 @@ psql -f shop.sql`}
 <block><line><data>| ${{Id}} | ${{Name}} | ${{City}} |</data></line></block>
 ```
 
-<Terminal title="./run out.tdc (таблица Markdown)">
+<Terminal title="tdcv2 out.tdc (таблица Markdown)">
 {`| id | name | city   |
 |----|------|--------|
 | 1  | Иван | Москва |

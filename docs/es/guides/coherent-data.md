@@ -48,7 +48,7 @@ elegida) y la interpola en la dirección de la
 </tdc>
 ```
 
-`./run showroom.tdc`
+`tdcv2 showroom.tdc`
 
 ```
 Honda Ridgeline
@@ -75,7 +75,7 @@ convence a nadie:
 <sequence name="Dish" parent="Cuisine"><gen type="template" value="food.dishByCuisine.${{Cuisine}}"/></sequence>
 ```
 
-`./run menu.tdc`
+`tdcv2 menu.tdc`
 
 ```
 Lebanese: Falafel
@@ -98,7 +98,7 @@ como una moneda:
 <sequence name="Currency" parent="Country"><gen type="template" value="geo.currencyByCountry.${{Country}}"/></sequence>
 ```
 
-`./run atlas.tdc`
+`tdcv2 atlas.tdc`
 
 ```
 China — Beijing — Renminbi
@@ -169,7 +169,7 @@ registro, así que los campos se mantienen en una sola fila de datos reales. Agr
 </sequence>
 ```
 
-`./run cities.tdc`
+`tdcv2 cities.tdc`
 
 ```
 Seattle, WA
@@ -200,7 +200,7 @@ Eso es [`formula`](../generators/formula.md#top):
 <sequence name="Weight"><gen type="formula" expr="0.75 * Height - 58 + 6 * Noise" decimals="1"/></sequence>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 171.2, 77.5

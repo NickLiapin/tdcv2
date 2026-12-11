@@ -45,7 +45,7 @@
 <sequence name="Шум"><gen type="number" distribution="normal" mean="1000" sd="120"/></sequence>
 ```
 
-`./run noise.tdc`
+`tdcv2 noise.tdc`
 
 ```
 День 1     841
@@ -97,7 +97,7 @@
 <gen type="timeseries" base="500"/>
 ```
 
-`./run base.tdc`
+`tdcv2 base.tdc`
 
 ```
 500
@@ -121,7 +121,7 @@
 <gen type="timeseries" base="1000" trend="20"/>
 ```
 
-`./run trend.tdc`
+`tdcv2 trend.tdc`
 
 ```
 1000
@@ -145,7 +145,7 @@
 <gen type="timeseries" base="1000" trend="20" period="7" amplitude="150"/>
 ```
 
-`./run season.tdc`
+`tdcv2 season.tdc`
 
 ```
 1000
@@ -175,7 +175,7 @@
 <gen type="timeseries" base="15" amplitude="10" period="12" decimals="1"/>
 ```
 
-`./run temp.tdc — самая высокая строка четвёртая`
+`tdcv2 temp.tdc — самая высокая строка четвёртая`
 
 ```
 15.0
@@ -198,7 +198,7 @@
 <gen type="timeseries" base="15" amplitude="10" period="12" peak_at="6" decimals="1"/>
 ```
 
-`./run temp.tdc — самая высокая строка седьмая`
+`tdcv2 temp.tdc — самая высокая строка седьмая`
 
 ```
 5.0
@@ -245,7 +245,7 @@
 <gen type="timeseries" base="1000" trend="20" period="7" amplitude="150" noise="30"/>
 ```
 
-`./run noise-layer.tdc`
+`tdcv2 noise-layer.tdc`
 
 ```
 1048
@@ -270,7 +270,7 @@
 <gen type="timeseries" base="20" trend="0.5" noise="0.3" decimals="1"/>
 ```
 
-`./run decimals.tdc`
+`tdcv2 decimals.tdc`
 
 ```
 20.5
@@ -295,7 +295,7 @@
 <data>День ${{День}}   тренд=${{A}}   +сезон=${{B}}   +шум=${{C}}</data>
 ```
 
-`./run series.tdc`
+`tdcv2 series.tdc`
 
 ```
 День   тренд   +сезон   +шум
@@ -342,7 +342,7 @@
 Это недельная волна высотой 120 с пиком на 5-й день и годовая высотой 400 с пиком на
 182-й — в одной колонке.
 
-`./run shop.tdc (count=16, seed=shop)`
+`tdcv2 shop.tdc (count=16, seed=shop)`
 
 ```
 day 0: 573
@@ -389,7 +389,7 @@ day 15: 536
 <sequence name="Drifty"> <gen type="timeseries" base="20" noise="2" noise_correlation="0.9" decimals="1"/></sequence>
 ```
 
-`./run sensor.tdc (count=16, seed=sensor)`
+`tdcv2 sensor.tdc (count=16, seed=sensor)`
 
 ```
 independent 17.8   correlated 22.4

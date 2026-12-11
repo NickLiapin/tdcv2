@@ -50,7 +50,7 @@ Tres consecuencias que conviene conocer de antemano:
 </sequence>
 ```
 
-<Terminal title="./run color.tdc (count=6)">
+<Terminal title="tdcv2 color.tdc (count=6)">
 {`blue
 red
 green
@@ -99,7 +99,7 @@ recibe cada fila, y no queda proporción que repartir.
 
 Las filas salen revueltas:
 
-<Terminal title="./run gender.tdc (first 6 rows)">
+<Terminal title="tdcv2 gender.tdc (first 6 rows)">
 {`Mujer
 Hombre
 Mujer
@@ -110,7 +110,7 @@ Hombre`}
 
 …pero cuente **todas** y el reparto es exacto. Sobre `count="100"`:
 
-<Terminal title="./run gender.tdc (count=100, tallied)">
+<Terminal title="tdcv2 gender.tdc (count=100, tallied)">
 {`Hombre   60
 Mujer    40`}
 </Terminal>
@@ -130,7 +130,7 @@ siendo exactamente 100:
 </sequence>
 ```
 
-<Terminal title="./run grade.tdc (count=100, tallied)">
+<Terminal title="tdcv2 grade.tdc (count=100, tallied)">
 {`A   34
 B   33
 C   33`}
@@ -145,7 +145,7 @@ explícitas se comportan igual de literalmente:
 </sequence>
 ```
 
-<Terminal title="./run tier.tdc (count=100, tallied)">
+<Terminal title="tdcv2 tier.tdc (count=100, tallied)">
 {`gold     50
 silver   30
 bronze   20`}
@@ -160,7 +160,7 @@ medio de cada uno, así que Hamilton redondea a `2 + 1` o a `1 + 2` —cuál val
 lleva la fila sobrante depende de la semilla—, pero las dos cantidades **siempre suman 3**.
 Nunca se descarta ni se duplica una fila.
 
-<Terminal title="./run coin.tdc (value=Heads,Tails percent=50,50 count=3)">
+<Terminal title="tdcv2 coin.tdc (value=Heads,Tails percent=50,50 count=3)">
 {`Heads
 Tails
 Heads`}

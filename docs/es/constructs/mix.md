@@ -57,7 +57,7 @@ fuente con nombre:
 Las primeras filas no dicen nada — las proporciones solo se ven a lo largo de toda
 la muestra:
 
-`./run code.tdc (primeras 6 filas)`
+`tdcv2 code.tdc (primeras 6 filas)`
 
 ```
 A
@@ -70,7 +70,7 @@ A
 
 Cuente las 100 filas y el reparto es exacto:
 
-`./run code.tdc (count=100, con conteo)`
+`tdcv2 code.tdc (count=100, con conteo)`
 
 ```
 A   25
@@ -95,7 +95,7 @@ Las mismas ramas `A/B/C`, pero con `percent="60,30"`:
 </mix>
 ```
 
-`./run code.tdc (count=100, con conteo)`
+`tdcv2 code.tdc (count=100, con conteo)`
 
 ```
 A   60
@@ -117,7 +117,7 @@ Para una simple distribución de cadenas ya hechas, `<mix>` es excesivo: el gene
 </sequence>
 ```
 
-`./run gender.tdc (count=20, con conteo)`
+`tdcv2 gender.tdc (count=20, con conteo)`
 
 ```
 Hombre   10
@@ -154,7 +154,7 @@ Tres casos sobre 99 filas dan 33 cada uno:
 </mix>
 ```
 
-`./run bucket.tdc (count=99, con conteo)`
+`tdcv2 bucket.tdc (count=99, con conteo)`
 
 ```
 low    33
@@ -185,7 +185,7 @@ sus datos.
 
 Ejecútelo con `count="10"`, luego con `count="100"`, y compare las primeras diez filas:
 
-`./run temp.tdc — las primeras diez filas, la misma semilla`
+`tdcv2 temp.tdc — las primeras diez filas, la misma semilla`
 
 ```
 count=10    -1.76  3.70    -0.44  0.96  499.88  0.21  2.18  2.20  -3.16  0.69
@@ -240,7 +240,7 @@ reciben un desglose por nivel; las cuentas gratuitas dejan la columna vacía:
 Sobre `count="100"`, 30 filas son `Paid`. La máscara `60 / 30` se aplica **a esas 30
 filas**, así que `Tier` se reparte `18 / 9 / 3`:
 
-`./run tier.tdc (solo las filas Paid, con conteo)`
+`tdcv2 tier.tdc (solo las filas Paid, con conteo)`
 
 ```
 Silver     18
@@ -280,7 +280,7 @@ dentro de ellas un `<mix>` interno gradúa la severidad:
 Sobre `count="100"` el reparto externo es `34 ok / 33 warn / 33 error`. La máscara
 interna `70 / 20` divide entonces **esas 33 filas de error** en `23 / 7 / 3`:
 
-`./run status.tdc (count=100, con conteo)`
+`tdcv2 status.tdc (count=100, con conteo)`
 
 ```
 ok            34
@@ -329,7 +329,7 @@ general:
 </env>
 ```
 
-`./run diagnosis.tdc (count=10, seed=demo)`
+`tdcv2 diagnosis.tdc (count=10, seed=demo)`
 
 ```
 Female,Coronary Artery Disease
@@ -413,7 +413,7 @@ y el empate se rompe con el seed.
 <mix percent="20,80">
 ```
 
-`./run diagnosis.tdc (count=10, seed=demo, percent=20,80)`
+`tdcv2 diagnosis.tdc (count=10, seed=demo, percent=20,80)`
 
 ```
 Female,Coronary Artery Disease
@@ -433,7 +433,7 @@ La fila 4 ahora lleva `Spermatocele`. Nada más en la columna se movió.
 **O subir el count** y conservar el 10 %. Con `count="20"` el subconjunto
 masculino tiene diez filas, y el 10 % de diez es exactamente una:
 
-`./run diagnosis.tdc (count=20, seed=demo, solo filas masculinas)`
+`tdcv2 diagnosis.tdc (count=20, seed=demo, solo filas masculinas)`
 
 ```
 Male,Osteoarthritis
@@ -471,7 +471,7 @@ salida — para eso vea
 </mix>
 ```
 
-`./run charge.tdc (primeras 8 filas)`
+`tdcv2 charge.tdc (primeras 8 filas)`
 
 ```
 36
@@ -490,7 +490,7 @@ Cada rama armó su propia forma: `reembolso: 4` es el literal `reembolso: ` más
 ningún envoltorio. Agrupe las 100 filas por rama y las proporciones siguen siendo
 exactas:
 
-`./run charge.tdc (count=100, con conteo por rama)`
+`tdcv2 charge.tdc (count=100, con conteo por rama)`
 
 ```
 reembolso     10

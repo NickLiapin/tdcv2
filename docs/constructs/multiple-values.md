@@ -73,7 +73,7 @@ spaces:
 </block>
 ```
 
-`./run basket.tdc (count=8)`
+`tdcv2 basket.tdc (count=8)`
 
 ```
 order 1: SKU-5365 SKU-2241 SKU-0758 SKU-9382
@@ -102,7 +102,7 @@ readings:
 </sequence>
 ```
 
-`./run code.tdc (count=6)`
+`tdcv2 code.tdc (count=6)`
 
 ```
 QR-LM-ZP
@@ -127,7 +127,7 @@ for an optional list — some articles have no tags at all:
 </sequence>
 ```
 
-`./run tags.tdc (count=6)`
+`tdcv2 tags.tdc (count=6)`
 
 ```
 article 1: tech, news
@@ -156,7 +156,7 @@ transactions per account: most parents have one or two children, a few have twen
 <gen type="number" value="100..999" repeat="0..5" lengths="40,25,15,10,7,3" separator=";"/>
 ```
 
-`./run orders.tdc (8 rows)`
+`tdcv2 orders.tdc (8 rows)`
 
 ```
 [896;648;701;334]
@@ -172,7 +172,7 @@ transactions per account: most parents have one or two children, a few have twen
 Over 20,000 rows the shares come out to the hundredth, because they are a quota and not a
 draw:
 
-`./run orders.tdc (20,000 rows, counted)`
+`tdcv2 orders.tdc (20,000 rows, counted)`
 
 ```
 0: 40.00%  1: 25.00%  2: 15.00%  3: 10.00%  4: 7.00%  5: 3.00%
@@ -205,7 +205,7 @@ column needs.
 </sequence>
 ```
 
-`./run sep.tdc (count=3) — default vs. piped`
+`tdcv2 sep.tdc (count=3) — default vs. piped`
 
 ```
 d,a,c        d | a | c
@@ -226,7 +226,7 @@ the list with its running total.
 <gen type="number" value="150..900" decimals="2" repeat="3" separator=", " accumulate="sum"/>
 ```
 
-`./run cart.tdc`
+`tdcv2 cart.tdc`
 
 ```
 239.10, 568.84, 809.63
@@ -243,7 +243,7 @@ last element is the total, and every element before it is the subtotal at that p
 | `max`         | the largest value seen so far — a high-water mark |
 | `min`         | the smallest so far                               |
 
-`./run peaks.tdc`
+`tdcv2 peaks.tdc`
 
 ```
 пик 22,22,22,83,83
@@ -284,7 +284,7 @@ The practical payoff shows up with a flag column. When a generator marks
 anomalies, its flag field becomes a list of the **same length** as the readings —
 one flag per reading, lined up exactly:
 
-`./run sensors.tdc (readings -> anomaly flags)`
+`tdcv2 sensors.tdc (readings -> anomaly flags)`
 
 ```
 5,500,100     ->   false,true,true
@@ -319,7 +319,7 @@ The most common list is a set of tags, and `repeat` works straight on the
 </sequence>
 ```
 
-`./run tags.tdc (count=6)`
+`tdcv2 tags.tdc (count=6)`
 
 ```
 article 1: [food]
@@ -342,7 +342,7 @@ quota is lost.
 
 Checked on 120,000 rows with `repeat="1..4"` and `percent="40,30,20,10"`:
 
-`./run tags-big.tdc (count=120000, tallied)`
+`tdcv2 tags-big.tdc (count=120000, tallied)`
 
 ```
 row lengths:   30000 x1    30000 x2    30000 x3    30000 x4     (exactly a quarter each)
@@ -373,7 +373,7 @@ cannot hold the same value twice:
      repeat="2" separator=" " distinct="true"/>
 ```
 
-`./run names.tdc (count=5)`
+`tdcv2 names.tdc (count=5)`
 
 ```
 William Robert Jones
@@ -390,7 +390,7 @@ Side by side, the same five tags with and without it:
 <gen name="Unique" type="text" value="news,tech,sport,food,travel" repeat="1..3" separator=", " distinct="true"/>
 ```
 
-`./run tags.tdc (count=6)`
+`tdcv2 tags.tdc (count=6)`
 
 ```
 tech   |   sport, tech, news

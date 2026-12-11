@@ -37,7 +37,7 @@ entera como la de un pool por fila.
 </block>
 ```
 
-`./run duty.tdc`
+`tdcv2 duty.tdc`
 
 ```
 1 Mon: on duty Johnson,Jones, seen by Jones
@@ -72,7 +72,7 @@ dejar, no pertenece a ningún grupo: no lee nada del pool.
 </block>
 ```
 
-`./run shelf.tdc`
+`tdcv2 shelf.tdc`
 
 ```
   on the shelf: SKU-049

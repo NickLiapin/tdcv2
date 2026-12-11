@@ -55,7 +55,7 @@
 
 Первые строки ничего не говорят — пропорции видны только на всей выборке:
 
-`./run code.tdc (первые 6 строк)`
+`tdcv2 code.tdc (первые 6 строк)`
 
 ```
 A
@@ -68,7 +68,7 @@ A
 
 Посчитаем все 100 строк — раскрой точный:
 
-`./run code.tdc (count=100, с подсчётом)`
+`tdcv2 code.tdc (count=100, с подсчётом)`
 
 ```
 A   25
@@ -93,7 +93,7 @@ C    5
 </mix>
 ```
 
-`./run code.tdc (count=100, с подсчётом)`
+`tdcv2 code.tdc (count=100, с подсчётом)`
 
 ```
 A   60
@@ -115,7 +115,7 @@ C   10
 </sequence>
 ```
 
-`./run gender.tdc (count=20, с подсчётом)`
+`tdcv2 gender.tdc (count=20, с подсчётом)`
 
 ```
 Мужчина  10
@@ -152,7 +152,7 @@ C   10
 </mix>
 ```
 
-`./run bucket.tdc (count=99, с подсчётом)`
+`tdcv2 bucket.tdc (count=99, с подсчётом)`
 
 ```
 low    33
@@ -182,7 +182,7 @@ high   33
 
 Запустите с `count="10"`, потом с `count="100"` и сравните первые десять строк:
 
-`./run temp.tdc — первые десять строк, один и тот же сид`
+`tdcv2 temp.tdc — первые десять строк, один и тот же сид`
 
 ```
 count=10    -1.76  3.70    -0.44  0.96  499.88  0.21  2.18  2.20  -3.16  0.69
@@ -238,7 +238,7 @@ count=100   -1.76  468.42  -0.44  0.96  499.88  0.21  2.18  2.20  -3.16  0.69
 При `count="100"` строк `Paid` получается 30. Маска `60 / 30` применяется
 **к этим 30 строкам**, поэтому `Tier` делится `18 / 9 / 3`:
 
-`./run tier.tdc (только строки Paid, с подсчётом)`
+`tdcv2 tier.tdc (только строки Paid, с подсчётом)`
 
 ```
 Silver     18
@@ -278,7 +278,7 @@ Platinum    3
 При `count="100"` внешнее деление — `34 ok / 33 warn / 33 error`. Внутренняя маска
 `70 / 20` затем делит **эти 33 строки error** на `23 / 7 / 3`:
 
-`./run status.tdc (count=100, с подсчётом)`
+`tdcv2 status.tdc (count=100, с подсчётом)`
 
 ```
 ok            34
@@ -326,7 +326,7 @@ error/fatal    3
 </env>
 ```
 
-`./run diagnosis.tdc (count=10, seed=demo)`
+`tdcv2 diagnosis.tdc (count=10, seed=demo)`
 
 ```
 Female,Coronary Artery Disease
@@ -408,7 +408,7 @@ warning[TDC251]: percent="10" over 5 rows asks for 0.5 records — the result is
 <mix percent="20,80">
 ```
 
-`./run diagnosis.tdc (count=10, seed=demo, percent=20,80)`
+`tdcv2 diagnosis.tdc (count=10, seed=demo, percent=20,80)`
 
 ```
 Female,Coronary Artery Disease
@@ -428,7 +428,7 @@ Male,Obstructive Sleep Apnea
 **Либо поднять count**, сохранив те же 10 %. При `count="20"` мужское подмножество
 держит десять строк, а 10 % от десяти — ровно одна:
 
-`./run diagnosis.tdc (count=20, seed=demo, только мужские строки)`
+`tdcv2 diagnosis.tdc (count=20, seed=demo, только мужские строки)`
 
 ```
 Male,Osteoarthritis
@@ -465,7 +465,7 @@ Male,Cholecystitis
 </mix>
 ```
 
-`./run charge.tdc (первые 8 строк)`
+`tdcv2 charge.tdc (первые 8 строк)`
 
 ```
 36
@@ -483,7 +483,7 @@ Male,Cholecystitis
 `41..100`, за которым идёт литерал ` (помечено)`; третья ветка — голое число без
 всякой обёртки. Свернём 100 строк по веткам — доли по-прежнему точны:
 
-`./run charge.tdc (count=100, с подсчётом по веткам)`
+`tdcv2 charge.tdc (count=100, с подсчётом по веткам)`
 
 ```
 возврат     10

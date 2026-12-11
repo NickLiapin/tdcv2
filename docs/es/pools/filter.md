@@ -34,7 +34,7 @@ allí.
 </tdc>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 South | Barbara -> Dr. Smith (South)
@@ -77,7 +77,7 @@ El orden importa: un nombre suelto se busca **primero** como campo del miembro y
 después como columna de la fila. Un nombre que es las dos cosas se rechaza en lugar de
 adivinarse:
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 error[TDC232]: "clinic" in filter= is both a field of pool "Doctors" and a sequence — which one is meant is not decidable
@@ -91,7 +91,7 @@ note: Rename one of them. Qualifying one side ("Doctors.clinic") does not help: 
 
 Un nombre cualificado que el pool no tiene también se detecta:
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 error[TDC226]: filter= reads "Doctors.branch", but pool "Doctors" has no field "branch"
@@ -137,7 +137,7 @@ pagar:
 </tdc>
 ```
 
-`./run shop.tdc`
+`tdcv2 shop.tdc`
 
 ```
 budget 232 -> Rug at 11
@@ -195,7 +195,7 @@ enmascara cualquier otra secuencia, y en las filas que excluye los campos salen 
 Como `filter` nunca produce una celda vacía, «no encajó nadie» es un error y no un hueco.
 El mensaje nombra la fila y el valor que la acotó hasta cero:
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 tdcv2: pool "Doctors": no member satisfies filter="clinic == Clinic" for row 3 (Clinic="South"). A filter narrows the members a row may draw from; when it narrows them to none there is nothing to substitute. Add a member that matches, or widen the filter.

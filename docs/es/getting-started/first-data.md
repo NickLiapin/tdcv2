@@ -75,16 +75,15 @@ Después de `pip install tdcv2`, `cargo install tdcv2` o
 `dotnet tool install --global Tdcv2.Cli`, el mismo comando es simplemente
 `tdcv2 demo.tdc`. En Java es `java -jar tdcv2-0.5.3-cli.jar demo.tdc`.
 
-Los recuadros de salida de estas páginas llevan el título `./run demo.tdc`. Es la misma
-ejecución desde un clon del repositorio, donde `./run` llama al motor que usted compiló
-allí. [Formas de usar TDC](ways-to-use.md#top) muestra cómo obtener las mismas filas desde
+En el resto del sitio el comando aparece en su forma corta, `tdcv2 demo.tdc`. Con npm,
+anteponga `npx`. [Formas de usar TDC](ways-to-use.md#top) muestra cómo obtener las mismas filas desde
 su propio código.
 
 ## Paso 3 — Mirar la salida
 
 Como `seed="demo"` fija la aleatoriedad, la salida es la misma en cada ejecución:
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 Elena, edad 59
@@ -108,7 +107,7 @@ aleatorio:
 npx tdcv2 demo.tdc --count 5 --seed alt
 ```
 
-`./run demo.tdc --count 5 --seed alt`
+`tdcv2 demo.tdc --count 5 --seed alt`
 
 ```
 Ana, edad 20
@@ -154,7 +153,7 @@ el nombre se toma de una lista masculina o femenina según el género (el atribu
 </tdc>
 ```
 
-`./run people.tdc`
+`tdcv2 people.tdc`
 
 ```
 1. Hombre — John, edad 72

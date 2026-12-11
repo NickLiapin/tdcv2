@@ -74,7 +74,7 @@ cyrb128. Опция CLI `--seed` и параметр API `{ seed }` имеют �
 [`number`](../generators/number.md#top)) выглядят случайно. Запустите документ
 **дважды подряд** — вывод совпадёт байт в байт:
 
-`./run demo.tdc  —  два запуска подряд`
+`tdcv2 demo.tdc  —  два запуска подряд`
 
 ```
 запуск 1           запуск 2
@@ -92,7 +92,7 @@ Izaiah #5951       Izaiah #5951
 Замените сид другим словом — получите _другой_ набор, столь же воспроизводимый.
 Тот же документ, только `seed="alpha"`:
 
-`./run demo.tdc  (seed=alpha)`
+`tdcv2 demo.tdc  (seed=alpha)`
 
 ```
 Ryland #1695
@@ -126,7 +126,7 @@ Jase #3363
 получите, но не закрепляет, какое сегодня число. Конфиг, где есть хоть одно из этого,
 воспроизводится в пределах суток, а дальше уезжает:
 
-`./run people.tdc  —  тот же сид, с разницей в год`
+`tdcv2 people.tdc  —  тот же сид, с разницей в год`
 
 ```
 --now 2026-04-23      --now 2027-04-23
@@ -141,7 +141,7 @@ James 1977-06-16      James 1978-06-16
 Запишите часы — и уезжать перестанет:
 
 ```bash
-./run people.tdc --seed demo --now 2026-04-23
+tdcv2 people.tdc --seed demo --now 2026-04-23
 ```
 
 Два прогона с одним и тем же `--now` совпадают байт в байт, а два прогона с разным
@@ -165,7 +165,7 @@ CLI `--count` или параметром API `{ count }`. Значение — 
 
 ```bash
 # Переопределение из CLI:
-./run config.tdc --count 50
+tdcv2 config.tdc --count 50
 ```
 
 Важное свойство: **короткий прогон — это честный префикс длинного.** Большинство
@@ -175,7 +175,7 @@ CLI `--count` или параметром API `{ count }`. Значение — 
 вычисляют значение каждой строки из её **номера** и сида, а не из общего количества.
 Поэтому первые три строки при `count="3"` — это ровно первые три при `count="6"`:
 
-`./run demo.tdc --count 3   vs   --count 6`
+`tdcv2 demo.tdc --count 3   vs   --count 6`
 
 ```
 count=3        count=6
@@ -212,7 +212,7 @@ Andre          Andre
 Пересчёт виден напрямую. С `percent="34,33,33"` на трёх значениях прогон
 `count="4"` и прогон `count="8"` **не** имеют общего префикса:
 
-`./run grade.tdc  —  раскладка percent пересчитана`
+`tdcv2 grade.tdc  —  раскладка percent пересчитана`
 
 ```
 count=4:   C A A B
@@ -236,7 +236,7 @@ count=8:   A C A B A B B C
 `count` — `_total` (сколько строк всего) и `_count` (номер текущей строки). Тот же
 документ, отрендеренный как `${{_count}}/${{_total}}: ${{Name}}`:
 
-`./run demo.tdc --count 3   vs   --count 6`
+`tdcv2 demo.tdc --count 3   vs   --count 6`
 
 ```
 count=3            count=6
@@ -265,7 +265,7 @@ count=3            count=6
 
 Первые строки идут вперемешку (порядок зависит от сида):
 
-`./run gender.tdc  —  первые строки`
+`tdcv2 gender.tdc  —  первые строки`
 
 ```
 Женщина
@@ -278,7 +278,7 @@ count=3            count=6
 
 А посчитайте **все** 100 строк — распределение окажется ровным до записи:
 
-`./run gender.tdc  (count=100)`
+`tdcv2 gender.tdc  (count=100)`
 
 ```
 Мужчина  60
@@ -317,7 +317,7 @@ count=3            count=6
 <sequence name="Grade"><gen type="text" value="A,B,C" percent=",,"/></sequence>
 ```
 
-`./run grade.tdc  (count=100)`
+`tdcv2 grade.tdc  (count=100)`
 
 ```
 A   34
@@ -332,7 +332,7 @@ C   33
 <sequence name="Tier"><gen type="text" value="gold,silver,bronze" percent="50,30,20"/></sequence>
 ```
 
-`./run tier.tdc  (count=100)`
+`tdcv2 tier.tdc  (count=100)`
 
 ```
 gold      50

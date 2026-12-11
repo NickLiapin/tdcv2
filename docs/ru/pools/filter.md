@@ -33,7 +33,7 @@
 </tdc>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 South | Barbara -> Dr. Smith (South)
@@ -74,7 +74,7 @@ North | Linda -> Dr. Jones (North)
 Порядок важен: голое имя сначала ищется среди полей члена и только потом среди столбцов
 строки. Имя, которое есть и там и там, не угадывается, а отклоняется:
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 error[TDC232]: "clinic" in filter= is both a field of pool "Doctors" and a sequence — which one is meant is not decidable
@@ -88,7 +88,7 @@ note: Rename one of them. Qualifying one side ("Doctors.clinic") does not help: 
 
 Уточнённое имя, которого у пула нет, тоже ловится:
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 error[TDC226]: filter= reads "Doctors.branch", but pool "Doctors" has no field "branch"
@@ -133,7 +133,7 @@ note: Fields of "Doctors": clinic.
 </tdc>
 ```
 
-`./run shop.tdc`
+`tdcv2 shop.tdc`
 
 ```
 budget 232 -> Rug at 11
@@ -190,7 +190,7 @@ budget 60 -> Rug at 11
 Раз `filter` не оставляет пустых ячеек, «никто не подошёл» — это ошибка, а не пропуск.
 Сообщение называет строку и то значение, которое сузило выбор до нуля:
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 tdcv2: pool "Doctors": no member satisfies filter="clinic == Clinic" for row 3 (Clinic="South"). A filter narrows the members a row may draw from; when it narrows them to none there is nothing to substitute. Add a member that matches, or widen the filter.

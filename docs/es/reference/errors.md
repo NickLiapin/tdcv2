@@ -18,7 +18,7 @@ ejecución se detiene y el mensaje por sí solo no alcanza.
 Un diagnóstico lleva cuatro cosas, y el código es la parte que no cambia entre
 versiones: la redacción puede mejorar, `TDC193` sigue siendo `TDC193`.
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 error[TDC193]: "Naem" is not a declared sequence — it would be printed literally

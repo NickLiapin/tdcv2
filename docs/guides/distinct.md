@@ -51,7 +51,7 @@ so the collisions show up right away:
 <data>${{Case.S1}}, ${{Case.S2}}</data>
 ```
 
-`./run case.tdc (8 rows)`
+`tdcv2 case.tdc (8 rows)`
 
 ```
 Nausea, Headache
@@ -81,7 +81,7 @@ generators, same list, even the same `seed`:
 </sequence>
 ```
 
-`./run case.tdc (8 rows)`
+`tdcv2 case.tdc (8 rows)`
 
 ```
 Nausea, Headache
@@ -121,7 +121,7 @@ fields. Read it as "A ≠ B". This one draws from the real symptom list in the
 </sequence>
 ```
 
-`./run case.tdc (6 rows) — A + B`
+`tdcv2 case.tdc (6 rows) — A + B`
 
 ```
 Constipation + Skin Rash
@@ -155,7 +155,7 @@ one row.
 </env>
 ```
 
-`./run migration.tdc (6 rows) — Birth -> Live`
+`tdcv2 migration.tdc (6 rows) — Birth -> Live`
 
 ```
 France      -> Bhutan
@@ -226,7 +226,7 @@ forever, TDC gives up after 1,000 attempts at a row and says so. Unlike `uniq`, 
 proves feasibility before generating, this one trips during the run — quickly, but not
 before it starts:
 
-`./run person.tdc`
+`tdcv2 person.tdc`
 
 ```
 tdcv2: stream mode: <distinct> in sequence "Person": could not find a value
@@ -246,7 +246,7 @@ A `<distinct>` inside `<env>` can wrap only **single-value** sequences — a pla
 (multi-field) sequence has no single value to compare, so putting one in the group is
 rejected with error `TDC129`:
 
-`./run migration.tdc`
+`tdcv2 migration.tdc`
 
 ```
 error[TDC129]: <sequence name="Person"> inside a config-level <distinct> must produce a single value
@@ -277,7 +277,7 @@ two of them the same record:
 </distinct>
 ```
 
-`./run clinic.tdc (6 rows, seed=clinic)`
+`tdcv2 clinic.tdc (6 rows, seed=clinic)`
 
 ```
 on duty: Chase | seen by: Ellis

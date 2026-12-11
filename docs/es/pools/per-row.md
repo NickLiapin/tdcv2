@@ -40,7 +40,7 @@ fila**, con el número de miembros de esa fila, y el resultado es de esa fila.
 </block>
 ```
 
-`./run orders.tdc`
+`tdcv2 orders.tdc`
 
 ```
 INSERT INTO orders VALUES (1, 714);
@@ -103,7 +103,7 @@ visita cae de uno a tres días después del ingreso de su propio paciente:
 </block>
 ```
 
-`./run visits.tdc`
+`tdcv2 visits.tdc`
 
 ```
 20.01.2026 -> 2026-01-22

@@ -40,7 +40,7 @@ Take an `Age` field and print six records with no condition at all:
 </block>
 ```
 
-`./run age.tdc (6 rows)`
+`tdcv2 age.tdc (6 rows)`
 
 ```
 1. age 15
@@ -60,7 +60,7 @@ condition is false, TDC drops the whole line:
 </block>
 ```
 
-`./run age.tdc (6 rows)`
+`tdcv2 age.tdc (6 rows)`
 
 ```
 3. age 18 — adult
@@ -102,7 +102,7 @@ obvious at a glance:
 </block>
 ```
 
-`./run age.tdc (6 rows)`
+`tdcv2 age.tdc (6 rows)`
 
 ```
 age 15:
@@ -135,7 +135,7 @@ block stays pure formatting:
 </sequence>
 ```
 
-`./run gendered-name.tdc (6 rows)`
+`tdcv2 gendered-name.tdc (6 rows)`
 
 ```
 Female: Emma
@@ -214,7 +214,7 @@ The ordering operators `<`, `>`, `<=`, `>=` always coerce both operands to numbe
 </block>
 ```
 
-`./run age-bands.tdc (6 rows)`
+`tdcv2 age-bands.tdc (6 rows)`
 
 ```
 age 15: under18
@@ -239,7 +239,7 @@ score cutoffs.
 <line><data>${{_count}}. ${{Role}}:</data><data if="Role == admin"> [admin]</data><data if="Role != admin"> [regular]</data></line>
 ```
 
-`./run roles.tdc (6 rows)`
+`tdcv2 roles.tdc (6 rows)`
 
 ```
 1. guest: [regular]
@@ -270,7 +270,7 @@ They part company exactly where the number and the characters differ:
 </tdc>
 ```
 
-`./run strict.tdc`
+`tdcv2 strict.tdc`
 
 ```
 "7": ==7 ===7
@@ -312,7 +312,7 @@ number, what counts as true, and which operator answers which question.
 <line><data>${{_count}}. ${{Role}}/${{Age}}:</data><data if="Role == admin && Age >= 18"> adult-admin</data><data if="Age < 18 || Age > 65"> flagged</data></line>
 ```
 
-`./run logical.tdc (6 rows)`
+`tdcv2 logical.tdc (6 rows)`
 
 ```
 1. guest/15: flagged
@@ -345,7 +345,7 @@ Arithmetic works inside a comparison:
 <line><data>${{_count}}/${{_total}} age ${{Age}}:</data><data if="_count * 2 > _total"> [second-half]</data><data if="Age + 5 >= 45"> [+5>=45]</data><data if="Age - 18 > 0"> [adult]</data><data if="Age / 10 >= 4"> [/10>=4]</data></line>
 ```
 
-`./run arithmetic.tdc (6 rows)`
+`tdcv2 arithmetic.tdc (6 rows)`
 
 ```
 1/6 age 15:
@@ -384,7 +384,7 @@ sequence just to hold the derived number.
 <line><data>${{_count}}. ${{Role}}:</data><data if="Role.admin"> [Role.admin]</data><data if="!Role.admin"> [!Role.admin]</data></line>
 ```
 
-`./run dotted.tdc (6 rows)`
+`tdcv2 dotted.tdc (6 rows)`
 
 ```
 1. guest: [!Role.admin]
@@ -441,7 +441,7 @@ header only on the first record.
 </block>
 ```
 
-`./run json-list.tdc (4 rows)`
+`tdcv2 json-list.tdc (4 rows)`
 
 ```
 --- HEAD ---
@@ -484,7 +484,7 @@ Combine `==`, `&&`, `>=`, and `!(…)` in one line:
 </block>
 ```
 
-`./run combined.tdc (6 rows)`
+`tdcv2 combined.tdc (6 rows)`
 
 ```
 Mary (Female, 36) — not male

@@ -37,7 +37,7 @@ prints the whole table as it does a per-row pool's.
 </block>
 ```
 
-`./run duty.tdc`
+`tdcv2 duty.tdc`
 
 ```
 1 Mon: on duty Johnson,Jones, seen by Jones
@@ -72,7 +72,7 @@ leave, belongs to no group: it reads nothing from the pool.
 </block>
 ```
 
-`./run shelf.tdc`
+`tdcv2 shelf.tdc`
 
 ```
   on the shelf: SKU-049

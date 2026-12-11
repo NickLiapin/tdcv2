@@ -34,7 +34,7 @@ row 40 knows about rows 1–39. A statistic knows about all of them.
 </tdc>
 ```
 
-`./run basket.tdc`
+`tdcv2 basket.tdc`
 
 ```
 156.83   122.52   above average
@@ -82,7 +82,7 @@ randomness at all, and therefore adding one leaves every other column exactly wh
 </env>
 ```
 
-`./run lab.tdc`
+`tdcv2 lab.tdc`
 
 ```
 60  sum=297 min=7 max=81 median=63 sd=27.415 n=6
@@ -146,7 +146,7 @@ could mean two different numbers. Put `parent=` on the column it reads instead. 
 skips an empty cell, so `op="count"` then counts the rows the parent picked and `op="sum"` adds
 up only those.
 
-`./run lab.tdc`
+`tdcv2 lab.tdc`
 
 ```
 error[TDC262]: op="men" is not one of sum, mean, median, min, max, count, stddev
@@ -164,7 +164,7 @@ note: One of: sum, mean, median, min, max, count, stddev.
 The [streaming engine](../guides/large-outputs.md#top) refuses a statistic, by name, and the
 router sends the config to the in-memory one:
 
-`./run basket.tdc --engine 2`
+`tdcv2 basket.tdc --engine 2`
 
 ```
 tdcv2: a statistic ("Average") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)

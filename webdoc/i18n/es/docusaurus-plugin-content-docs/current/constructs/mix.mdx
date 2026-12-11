@@ -58,7 +58,7 @@ fuente con nombre:
 Las primeras filas no dicen nada — las proporciones solo se ven a lo largo de toda
 la muestra:
 
-<Terminal title="./run code.tdc (primeras 6 filas)">
+<Terminal title="tdcv2 code.tdc (primeras 6 filas)">
 {`A
 B
 A
@@ -69,7 +69,7 @@ A`}
 
 Cuente las 100 filas y el reparto es exacto:
 
-<Terminal title="./run code.tdc (count=100, con conteo)">
+<Terminal title="tdcv2 code.tdc (count=100, con conteo)">
 {`A   25
 B   70
 C    5`}
@@ -92,7 +92,7 @@ Las mismas ramas `A/B/C`, pero con `percent="60,30"`:
 </mix>
 ```
 
-<Terminal title="./run code.tdc (count=100, con conteo)">
+<Terminal title="tdcv2 code.tdc (count=100, con conteo)">
 {`A   60
 B   30
 C   10`}
@@ -112,7 +112,7 @@ Para una simple distribución de cadenas ya hechas, `<mix>` es excesivo: el gene
 </sequence>
 ```
 
-<Terminal title="./run gender.tdc (count=20, con conteo)">
+<Terminal title="tdcv2 gender.tdc (count=20, con conteo)">
 {`Hombre   10
 Mujer    10`}
 </Terminal>
@@ -147,7 +147,7 @@ Tres casos sobre 99 filas dan 33 cada uno:
 </mix>
 ```
 
-<Terminal title="./run bucket.tdc (count=99, con conteo)">
+<Terminal title="tdcv2 bucket.tdc (count=99, con conteo)">
 {`low    33
 mid    33
 high   33`}
@@ -176,7 +176,7 @@ sus datos.
 
 Ejecútelo con `count="10"`, luego con `count="100"`, y compare las primeras diez filas:
 
-<Terminal title="./run temp.tdc — las primeras diez filas, la misma semilla">
+<Terminal title="tdcv2 temp.tdc — las primeras diez filas, la misma semilla">
 {`count=10    -1.76  3.70    -0.44  0.96  499.88  0.21  2.18  2.20  -3.16  0.69
 count=100   -1.76  468.42  -0.44  0.96  499.88  0.21  2.18  2.20  -3.16  0.69`}
 </Terminal>
@@ -229,7 +229,7 @@ reciben un desglose por nivel; las cuentas gratuitas dejan la columna vacía:
 Sobre `count="100"`, 30 filas son `Paid`. La máscara `60 / 30` se aplica **a esas 30
 filas**, así que `Tier` se reparte `18 / 9 / 3`:
 
-<Terminal title="./run tier.tdc (solo las filas Paid, con conteo)">
+<Terminal title="tdcv2 tier.tdc (solo las filas Paid, con conteo)">
 {`Silver     18
 Gold        9
 Platinum    3`}
@@ -267,7 +267,7 @@ dentro de ellas un `<mix>` interno gradúa la severidad:
 Sobre `count="100"` el reparto externo es `34 ok / 33 warn / 33 error`. La máscara
 interna `70 / 20` divide entonces **esas 33 filas de error** en `23 / 7 / 3`:
 
-<Terminal title="./run status.tdc (count=100, con conteo)">
+<Terminal title="tdcv2 status.tdc (count=100, con conteo)">
 {`ok            34
 warn          33
 error/minor   23
@@ -314,7 +314,7 @@ general:
 </env>
 ```
 
-<Terminal title="./run diagnosis.tdc (count=10, seed=demo)">
+<Terminal title="tdcv2 diagnosis.tdc (count=10, seed=demo)">
 {`Female,Coronary Artery Disease
 Female,Tuberculosis
 Male,Attention Deficit Hyperactivity Disorder
@@ -393,7 +393,7 @@ y el empate se rompe con el seed.
 <mix percent="20,80">
 ```
 
-<Terminal title="./run diagnosis.tdc (count=10, seed=demo, percent=20,80)">
+<Terminal title="tdcv2 diagnosis.tdc (count=10, seed=demo, percent=20,80)">
 {`Female,Coronary Artery Disease
 Female,Tuberculosis
 Male,Attention Deficit Hyperactivity Disorder
@@ -411,7 +411,7 @@ La fila 4 ahora lleva `Spermatocele`. Nada más en la columna se movió.
 **O subir el count** y conservar el 10 %. Con `count="20"` el subconjunto
 masculino tiene diez filas, y el 10 % de diez es exactamente una:
 
-<Terminal title="./run diagnosis.tdc (count=20, seed=demo, solo filas masculinas)">
+<Terminal title="tdcv2 diagnosis.tdc (count=20, seed=demo, solo filas masculinas)">
 {`Male,Osteoarthritis
 Male,Hypothyroidism
 Male,Obesity
@@ -447,7 +447,7 @@ salida — para eso vea
 </mix>
 ```
 
-<Terminal title="./run charge.tdc (primeras 8 filas)">
+<Terminal title="tdcv2 charge.tdc (primeras 8 filas)">
 {`36
 reembolso: 4
 contracargo: 18
@@ -464,7 +464,7 @@ Cada rama armó su propia forma: `reembolso: 4` es el literal `reembolso: ` más
 ningún envoltorio. Agrupe las 100 filas por rama y las proporciones siguen siendo
 exactas:
 
-<Terminal title="./run charge.tdc (count=100, con conteo por rama)">
+<Terminal title="tdcv2 charge.tdc (count=100, con conteo por rama)">
 {`reembolso     10
 contracargo   12
 simple        34

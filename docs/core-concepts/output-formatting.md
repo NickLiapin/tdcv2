@@ -61,7 +61,7 @@ A record can span several lines. You describe them once and the block repeats:
 </tdc>
 ```
 
-`./run demo.tdc (count=2)`
+`tdcv2 demo.tdc (count=2)`
 
 ```
 name=Bob
@@ -85,7 +85,7 @@ together by one condition. A stray tag directly inside `<block>` is an error, no
 skip — that catches a misplaced [`<gen>`](../generators/overview.md#top) or a mistyped tag
 before it corrupts your output:
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 error[TDC013]: <foo> is not allowed directly inside <block>
@@ -122,7 +122,7 @@ last one. Guard the whole line with `if`: when the expression is false, neither 
 </tdc>
 ```
 
-`./run demo.tdc (count=3)`
+`tdcv2 demo.tdc (count=3)`
 
 ```
 name=Alice
@@ -171,7 +171,7 @@ CSV, SQL, or any other format built out of those characters:
 <line><data><tag> = "value", {key: 42}</data></line>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 <tag> = "value", {key: 42}
@@ -201,7 +201,7 @@ all reach the output exactly as you typed them:
 <line><data>      hello   </data><data>|end</data></line>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
       hello   |end
@@ -235,7 +235,7 @@ it and disappear:
 </block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 CREATE TABLE customers (
@@ -271,7 +271,7 @@ Inside `<data>`, `${{Name}}` is replaced by that sequence's value on the current
 </block>
 ```
 
-`./run demo.tdc (Name = person name, Age = 18..80)`
+`tdcv2 demo.tdc (Name = person name, Age = 18..80)`
 
 ```
 Name: James, age: 72
@@ -290,7 +290,7 @@ For each `${{Name}}`:
 3. **An undeclared name** (a typo, a forgotten declaration) → error `TDC193`, with a
    suggestion:
 
-`./run typo.tdc`
+`tdcv2 typo.tdc`
 
 ```
 error[TDC193]: "Nmae" is not a declared sequence — it would be printed literally
@@ -320,7 +320,7 @@ then the filter reshapes it. Here a raw nine-digit US SSN gets a display mask:
 <data>${{Ssn}}  ->  ${{Ssn | mask:xxx-xx-xxxx}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 407963258  ->  407-96-3258
@@ -362,7 +362,7 @@ still renders normally. The classic use is "JSON without a trailing comma": a se
 </tdc>
 ```
 
-`./run demo.tdc (count=3)`
+`tdcv2 demo.tdc (count=3)`
 
 ```
 [
@@ -406,7 +406,7 @@ All fixtures live inside [`<env>`](configuration.md#top) and, like the block, ho
 </tdc>
 ```
 
-`./run demo.tdc (count=3)`
+`tdcv2 demo.tdc (count=3)`
 
 ```
 [
@@ -453,7 +453,7 @@ sides non-empty, which is what lets `%` itself appear in the wrapper:
 
 With `inject="[%]"` and `<data>Name: [Name]</data>`:
 
-`./run demo.tdc (inject=[%])`
+`tdcv2 demo.tdc (inject=[%])`
 
 ```
 Name: James

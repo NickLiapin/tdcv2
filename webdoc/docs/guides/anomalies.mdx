@@ -86,7 +86,7 @@ obvious: it's the same number, times the factor.
 <data>clean=${{Clean}} | dirty=${{Dirty}}</data>
 ```
 
-<Terminal title="./run readings.tdc (12 rows)">
+<Terminal title="tdcv2 readings.tdc (12 rows)">
 {`clean=48 | dirty=48
 clean=50 | dirty=50
 clean=46 | dirty=460
@@ -125,7 +125,7 @@ fixed, **the same rows spike** every time — only their height changes.
 
 `anomaly_factor="5"` → `"10"` → `"20"`, same 12 rows in each:
 
-<Terminal title="./run factor.tdc (12 rows, three factors)">
+<Terminal title="tdcv2 factor.tdc (12 rows, three factors)">
 {`factor=5    factor=10    factor=20
 240         480          960
 50          50           50
@@ -173,7 +173,7 @@ column holds numbers: a text list is checked by reading it, so a mixed list like
 land, delivering less than the rate it was given. In `number` every value is a number
 by construction, so the rate asked for is the rate delivered.
 
-<Terminal title="./run rate.tdc (20 rows)">
+<Terminal title="tdcv2 rate.tdc (20 rows)">
 {`rate 0.1: 500   rate 0.5:  50
 rate 0.1:  50   rate 0.5: 500
 rate 0.1:  50   rate 0.5: 500
@@ -228,7 +228,7 @@ rows that spiked:
 <data>${{Reading}},${{IsOutlier}}</data>
 ```
 
-<Terminal title="./run labeled.tdc">
+<Terminal title="tdcv2 labeled.tdc">
 {`360,true
 48,false
 49,false
@@ -258,7 +258,7 @@ built-ins):
 <block><line if="IsOutlier"><data>outlier: ${{Reading}}</data></line></block>
 ```
 
-<Terminal title="./run outliers-only.tdc (20 readings)">
+<Terminal title="tdcv2 outliers-only.tdc (20 readings)">
 {`outlier: 360
 outlier: 392
 outlier: 400`}
@@ -303,7 +303,7 @@ temperatures are usually `20–24`, but a quarter of the time a stuck sensor rea
 
 Columns are `id`, `temp`, `bad`:
 
-<Terminal title="./run sensor.tdc (12 rows)">
+<Terminal title="tdcv2 sensor.tdc (12 rows)">
 {`1,23,false
 2,21,false
 3,22,false

@@ -74,7 +74,7 @@ a variable number of tags in one cell, and a word that appears only on paid rows
 </block>
 ```
 
-`./run tour.tdc`
+`tdcv2 tour.tdc`
 
 ```
 1 free $0 [web;api]

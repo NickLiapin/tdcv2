@@ -84,7 +84,7 @@ Give the orders their own [`repeat`](../reference/attributes.md#top) list, then 
 
 ## What you get
 
-`./run each-demo.tdc`
+`tdcv2 each-demo.tdc`
 
 ```
 INSERT INTO customers VALUES (1, 'James', 'standard');
@@ -192,7 +192,7 @@ the rows' foreign keys point at:
 </block>
 ```
 
-`./run visits.tdc`
+`tdcv2 visits.tdc`
 
 ```
 INSERT INTO doctors VALUES (1, 'Smith');
@@ -219,7 +219,7 @@ record printed — and so does a filter:
 <line><data>]</data></line>
 ```
 
-`./run positions.tdc`
+`tdcv2 positions.tdc`
 
 ```
 [
@@ -257,7 +257,7 @@ everything inside it once per element, in order, with that element in scope for 
 The `Depts` and `Doctors` pools are the ones from
 [Output formats → Two tables in one document](../guides/output-formats.md#two-tables-in-one-document).
 
-`./run nested.tdc`
+`tdcv2 nested.tdc`
 
 ```
 [
@@ -294,7 +294,7 @@ the same one copied onto every line:
 </block>
 ```
 
-`./run contacts.tdc`
+`tdcv2 contacts.tdc`
 
 ```
 #1 call
@@ -348,7 +348,7 @@ lines of the chosen path fire:
 </block>
 ```
 
-`./run lifecycle.tdc`
+`tdcv2 lifecycle.tdc`
 
 ```
 1000,1,created
@@ -392,7 +392,7 @@ known when the config is written.
 > <line each="Step"><data>${{Order}},${{Step}}</data></line>
 > ```
 >
-> `./run steps.tdc (3 orders)`
+> `tdcv2 steps.tdc (3 orders)`
 >
 > ```
 > 1000,created
@@ -427,7 +427,7 @@ The same shape covers anything with a fixed vocabulary of steps: a support ticke
 | `<data name="…">` inside an `each` line or a `<group>`                   | a named `<data>` is a **column** for Parquet, and Parquet collects columns per record, not per iterated row | `TDC209` |
 | `Orders._last` in the `if=` of the same `each` line or group              | the positions count the lines that `if=` lets through, so they cannot decide which lines those are          | `TDC215` |
 
-`./run broken.tdc  (each on a non-list)`
+`tdcv2 broken.tdc  (each on a non-list)`
 
 ```
 error[TDC207]: each="Tier" — that sequence holds one value, not a list

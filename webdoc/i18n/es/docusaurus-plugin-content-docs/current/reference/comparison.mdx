@@ -46,7 +46,7 @@ caracteres.
 </tdc>
 ```
 
-<Terminal title="./run code.tdc">
+<Terminal title="tdcv2 code.tdc">
 {`Code = "1": == 1 === 1
 Code = "01": == 1
 Code = "1.0": == 1
@@ -83,7 +83,7 @@ El paso 2 es lo que hace funcionar una columna de importes:
 </tdc>
 ```
 
-<Terminal title="./run money.tdc">
+<Terminal title="tdcv2 money.tdc">
 {`100.00: cien
 0.00: cero menos
 99.50: menos`}
@@ -117,7 +117,7 @@ Una sola regla, sin pasos: imprima ambos lados y compare los caracteres.
 </tdc>
 ```
 
-<Terminal title="./run status.tdc">
+<Terminal title="tdcv2 status.tdc">
 {`200 correcto
 404 fallo
 500 fallo
@@ -153,7 +153,7 @@ Entre dos columnas el reparto es el mismo, y no hay literal a la vista:
 </tdc>
 ```
 
-<Terminal title="./run pair.tdc">
+<Terminal title="tdcv2 pair.tdc">
 {`01 y 1: mismo número
 7 y 7: mismo número mismo texto
 x y x: mismo número mismo texto
@@ -177,7 +177,7 @@ lee como dieciséis.
 </tdc>
 ```
 
-<Terminal title="./run loose.tdc">
+<Terminal title="tdcv2 loose.tdc">
 {`"7": == 7
 "0x10": == 16
 "007": == 7 === '007'
@@ -205,7 +205,7 @@ comparaciones salen falsas.
 </tdc>
 ```
 
-<Terminal title="./run ages.tdc">
+<Terminal title="tdcv2 ages.tdc">
 {`edad 15: menor
 edad 17: menor
 edad 18: adulto
@@ -242,7 +242,7 @@ Un nombre a secas ya es una condición: `if="Flag"`. También lo es cualquier co
 </tdc>
 ```
 
-<Terminal title="./run truth.tdc">
+<Terminal title="tdcv2 truth.tdc">
 {`"x" verdadero
 "0" verdadero
 "00" verdadero
@@ -280,7 +280,7 @@ directamente:
 </tdc>
 ```
 
-<Terminal title="./run spike.tdc">
+<Terminal title="tdcv2 spike.tdc">
 {`89 Spike=false
 30 Spike=false
 76 Spike=false
@@ -305,7 +305,7 @@ La misma regla hace funcionar el truco de la coma entre elementos:
 </tdc>
 ```
 
-<Terminal title="./run join.tdc">
+<Terminal title="tdcv2 join.tdc">
 {`rojo, 
 verde, 
 azul, 

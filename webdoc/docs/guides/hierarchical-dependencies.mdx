@@ -48,7 +48,7 @@ declared independently:
 <block><line><data>${{Country}}: ${{City}}</data></line></block>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`Russia: Moscow
 Russia: Moscow
 France: Paris
@@ -78,7 +78,7 @@ Now a city is chosen **only** on the rows where the country matches:
 <block><line><data>${{Country}}: ${{CityRU}}${{CityFR}}</data></line></block>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`Russia: Moscow
 Russia: Moscow
 France: Lyon
@@ -135,7 +135,7 @@ under its own `parent`, can:
 <block><line><data>${{Gender}}: ${{MaleName}}${{FemaleName}}</data></line></block>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`Female: Elizabeth
 Male: William
 Male: James
@@ -169,7 +169,7 @@ Female: Mary`}
 <block><line><data>${{Country}} -> [${{FootballFan}}]</data></line></block>
 ```
 
-<Terminal title="./run demo.tdc  (first 10 rows)">
+<Terminal title="tdcv2 demo.tdc  (first 10 rows)">
 {`RU -> [Yes]
 RU -> [Yes]
 US -> []
@@ -202,7 +202,7 @@ Change nothing but the child's percentages, to `percent="50,50"`:
 <sequence name="FootballFan" parent="Country.RU"><gen type="text" value="Yes,No" percent="50,50"/></sequence>
 ```
 
-<Terminal title="./run demo.tdc  (counts over 100 rows)">
+<Terminal title="tdcv2 demo.tdc  (counts over 100 rows)">
 {`FootballFan among RU rows:  25 Yes + 25 No
 FootballFan among US rows:  50 empty`}
 </Terminal>
@@ -223,7 +223,7 @@ way around and rendering fails immediately:
 </env>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`error[TDC035]: parent sequence "Country" is not declared before this sequence
  --> demo.tdc:3:35
   |
@@ -258,7 +258,7 @@ form:
 <block><line><data>${{Country}} | ${{USCity}} ${{USZip}}</data></line></block>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`US | Chicago 78249
 US | New York 90094
 UK |
@@ -311,7 +311,7 @@ where that child never fired, without an explicit parent check:
 </line></block>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`RU Yes BUY
 RU No
 US
@@ -343,7 +343,7 @@ outside the parent's rows takes no branch, not even the one without a condition:
 <block><line><data>${{Country}} ${{Region}}</data></line></block>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`RU South
 RU North
 US
@@ -390,7 +390,7 @@ its own**:
 </block>
 ```
 
-<Terminal title="./run tree.tdc">
+<Terminal title="tdcv2 tree.tdc">
 {`1,0,Smith
 2,1,Jones
 3,1,Miller

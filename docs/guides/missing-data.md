@@ -69,7 +69,7 @@ both columns line up row for row and you see exactly what dropped out:
 <data>full=${{Full}} | holey=${{Holey}}</data>
 ```
 
-`./run cities.tdc (count=8, seed=rec)`
+`tdcv2 cities.tdc (count=8, seed=rec)`
 
 ```
 full=Austin | holey=Austin
@@ -114,7 +114,7 @@ the column name, not by the marker); only what fills the hole changes:
 </sequence>
 ```
 
-`./run cities.tdc (missing_as=NULL)`
+`tdcv2 cities.tdc (missing_as=NULL)`
 
 ```
 full=Austin | holey=Austin
@@ -149,7 +149,7 @@ in place, `[]` is a hole. Three columns, 20 rows:
 <data>0.1:[${{A}}]  0.3:[${{B}}]  0.6:[${{C}}]</data>
 ```
 
-`./run rates.tdc (count=20, seed=demo)`
+`tdcv2 rates.tdc (count=20, seed=demo)`
 
 ```
 0.1:[X]  0.3:[X]  0.6:[]
@@ -198,7 +198,7 @@ name (no blanks), a phone (`missing="0.3"`, marker `N/A`), and an income
 <data>${{Name}} | phone: ${{Phone}} | income: ${{Income}}</data>
 ```
 
-`./run record.tdc (count=8, seed=demo)`
+`tdcv2 record.tdc (count=8, seed=demo)`
 
 ```
 Richard | phone: +1 (555) 226-8995 | income: 38370
@@ -248,7 +248,7 @@ your pipeline is most likely to get wrong.
 </sequence>
 ```
 
-`./run mar.tdc (count=8, seed=ages)`
+`tdcv2 mar.tdc (count=8, seed=ages)`
 
 ```
 age: 66 | income: 33520
@@ -277,7 +277,7 @@ what the blank would have hidden. It is a name the language provides, like
 </sequence>
 ```
 
-`./run mnar.tdc (count=8, seed=mnar)`
+`tdcv2 mnar.tdc (count=8, seed=mnar)`
 
 ```
 income: NULL

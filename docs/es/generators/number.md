@@ -32,7 +32,7 @@ se le dé. Esta página recorre cada uno.
 **Sin** `value` y **sin** `length`, `number` emite un solo dígito aleatorio del `0`
 al `9`.
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7
@@ -50,7 +50,7 @@ al `9`.
 <gen type="number" value="bit"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 1
@@ -70,7 +70,7 @@ separada por comas cuando contiene uno de varios:
 <gen type="number" value="10,20,35"/>  <!-- uno de los tres -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 50        35
@@ -99,7 +99,7 @@ aleatorio dentro de él.
 <gen type="number" value="1000..9999"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7990
@@ -119,7 +119,7 @@ Dos reglas sobre la sintaxis:
 <gen type="number" value="-500..-200"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 -267
@@ -138,7 +138,7 @@ para códigos de ancho fijo:
 <gen type="number" value="0000..9999"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7767
@@ -157,7 +157,7 @@ rango al azar, y luego un número dentro de él.
 <gen type="number" value="[0..100],[345..678],[1934..2026]"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 1952
@@ -188,7 +188,7 @@ que cambia es el ancho:
 <gen type="number" value="1..999" length="4"/> <!-- misma serie, ancho 4 -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 raw    length="4"
@@ -212,7 +212,7 @@ alcanzar el ancho).
 <gen type="number" value="1..999" decimals="2"/>
 ```
 
-`./run price.tdc`
+`tdcv2 price.tdc`
 
 ```
 776.15
@@ -258,7 +258,7 @@ miles de dígitos.
 <gen type="number" length="10" first_zero="true"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7299399441
@@ -282,7 +282,7 @@ hace: sin él, el primer dígito en este modo nunca es cero.
 <gen type="number" length="2,10-12" percent="85,15"/>    <!-- 85 % cortos, 15 % largos -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 length="2-10"            → 70270136
@@ -306,7 +306,7 @@ depende del modo:
 <gen type="number" value="0..9999" length="4" first_zero="false"/> <!-- sin cero -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 default        first_zero="false"
@@ -337,7 +337,7 @@ rangos `a..b`, separados por comas.
 <gen type="number" value="0..9" include="100"/>             <!-- del 0 al 9 y también el 100 -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 value="0..9" exclude="3"               → 7

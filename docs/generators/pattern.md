@@ -206,7 +206,7 @@ Here's a line that runs flat and then forks — one branch up, one branch down:
 The same run on two different seeds shows it plainly — the first half is identical,
 the second half is not:
 
-`./run split.tdc (11 rows, two seeds)`
+`tdcv2 split.tdc (11 rows, two seeds)`
 
 ```
 seed A:  50  50  50  50  50  50  44  47  66  18  45
@@ -277,7 +277,7 @@ told apart from a deliberately tight one — so the drawing itself is measured, 
 <gen type="pattern" points="0,0 50,100 100,0" y_range="-2..2" decimals="1"/>
 ```
 
-`./run yrange.tdc (the same triangle, 11 rows)`
+`tdcv2 yrange.tdc (the same triangle, 11 rows)`
 
 ```
 0..40    0.0   8.0   16.0   24.0   32.0   40.0   32.0   24.0   16.0   8.0   0.0
@@ -370,7 +370,7 @@ quantity where rounding to integers would flatten the shape.
 <gen type="pattern" points="0,0 50,100 100,0" y_range="-1..1" decimals="2"/>
 ```
 
-`./run decimals.tdc (11 rows)`
+`tdcv2 decimals.tdc (11 rows)`
 
 ```
 -1.00   -0.60   -0.20   0.20   0.60   1.00   0.60   0.20   -0.20   -0.60   -1.00
@@ -395,7 +395,7 @@ a real point of the zigzag:
      y_range="0..100"/>
 ```
 
-`./run saw.tdc (5 teeth into 5 rows)`
+`tdcv2 saw.tdc (5 teeth into 5 rows)`
 
 ```
 0   50   100   50   0
@@ -436,7 +436,7 @@ correct and visibly synthetic. `interp` picks the behavior:
 never take the line above or below the values you actually drew, so no phantom peak
 appears out of a bend. The same three-point drawing over 11 rows:
 
-`./run kink.tdc (11 rows, three modes)`
+`tdcv2 kink.tdc (11 rows, three modes)`
 
 ```
 linear:  0   8  16  24  32  40  52  64  76  88  100
@@ -478,7 +478,7 @@ relative effect.
 <gen type="pattern" src="ramp.svg" y_range="0..100" spread="5"/>
 ```
 
-`./run ramp.tdc (11 rows)`
+`tdcv2 ramp.tdc (11 rows)`
 
 ```
 spread 0, seed A:   0  10  20  30  40  50  60  70  80  90  100
@@ -537,7 +537,7 @@ values". If you took those same numbers and, ignoring their order, built a
 **histogram** (how often each value occurs), it would **not** reproduce the curve's
 shape. Here's the real histogram of a two-hump drawing over 300 rows:
 
-`./run humps.tdc --count 300 | histogram`
+`tdcv2 humps.tdc --count 300 | histogram`
 
 ```
 0  | ################################## 29
@@ -579,7 +579,7 @@ one gets proportionally more. It's "draw your own probability" instead of pickin
 <gen type="pattern" points="0,0 25,0 50,100 75,0 100,0" y_range="0..100" mode="density"/>
 ```
 
-`./run density.tdc --count 6000 | histogram`
+`tdcv2 density.tdc --count 6000 | histogram`
 
 ```
   0- 9 |
@@ -685,7 +685,7 @@ A few one-liners to build intuition:
 
 The spike case makes the "position = row number" idea obvious:
 
-`./run spike.tdc (20 rows)`
+`tdcv2 spike.tdc (20 rows)`
 
 ```
 rows 1–18: 10   (the flat stretch)

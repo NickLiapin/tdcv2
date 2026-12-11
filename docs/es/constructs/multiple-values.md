@@ -77,7 +77,7 @@ por espacios:
 </block>
 ```
 
-`./run basket.tdc (count=8)`
+`tdcv2 basket.tdc (count=8)`
 
 ```
 order 1: SKU-5365 SKU-2241 SKU-0758 SKU-9382
@@ -107,7 +107,7 @@ lecturas:
 </sequence>
 ```
 
-`./run code.tdc (count=6)`
+`tdcv2 code.tdc (count=6)`
 
 ```
 QR-LM-ZP
@@ -132,7 +132,7 @@ para una lista opcional — algunos artículos no tienen ninguna etiqueta:
 </sequence>
 ```
 
-`./run tags.tdc (count=6)`
+`tdcv2 tags.tdc (count=6)`
 
 ```
 article 1: tech, news
@@ -162,7 +162,7 @@ empezando por la menor:
 <gen type="number" value="100..999" repeat="0..5" lengths="40,25,15,10,7,3" separator=";"/>
 ```
 
-`./run orders.tdc (8 filas)`
+`tdcv2 orders.tdc (8 filas)`
 
 ```
 [896;648;701;334]
@@ -178,7 +178,7 @@ empezando por la menor:
 Sobre 20 000 filas las proporciones salen hasta la centésima, porque son una cuota y no un
 sorteo:
 
-`./run orders.tdc (20 000 filas, contadas)`
+`tdcv2 orders.tdc (20 000 filas, contadas)`
 
 ```
 0: 40.00%  1: 25.00%  2: 15.00%  3: 10.00%  4: 7.00%  5: 3.00%
@@ -212,7 +212,7 @@ coincida con el formato que está construyendo — un espacio, una barra vertica
 </sequence>
 ```
 
-`./run sep.tdc (count=3) — por omisión y con barra vertical`
+`tdcv2 sep.tdc (count=3) — por omisión y con barra vertical`
 
 ```
 d,a,c        d | a | c
@@ -234,7 +234,7 @@ sesión. `accumulate=` reemplaza la lista por su total acumulado.
 <gen type="number" value="150..900" decimals="2" repeat="3" separator=", " accumulate="sum"/>
 ```
 
-`./run cart.tdc`
+`tdcv2 cart.tdc`
 
 ```
 239.10, 568.84, 809.63
@@ -251,7 +251,7 @@ elemento es el total, y cada uno antes de él es el subtotal en ese paso.
 | `max`         | el mayor visto hasta ahí — un récord parcial |
 | `min`         | el menor visto hasta ahí                     |
 
-`./run peaks.tdc`
+`tdcv2 peaks.tdc`
 
 ```
 pico 22,22,22,83,83
@@ -292,7 +292,7 @@ La ventaja práctica se ve con una columna de banderas. Cuando un generador marc
 anomalías, su campo de bandera se vuelve una lista de la **misma longitud** que las
 lecturas — una bandera por lectura, alineadas exactamente:
 
-`./run sensors.tdc (lecturas -> banderas de anomalía)`
+`tdcv2 sensors.tdc (lecturas -> banderas de anomalía)`
 
 ```
 5,500,100     ->   false,true,true
@@ -328,7 +328,7 @@ generador [`text`](../generators/text.md#top):
 </sequence>
 ```
 
-`./run tags.tdc (count=6)`
+`tdcv2 tags.tdc (count=6)`
 
 ```
 article 1: [food]
@@ -351,7 +351,7 @@ ninguna cuota.
 
 Comprobado sobre 120 000 filas con `repeat="1..4"` y `percent="40,30,20,10"`:
 
-`./run tags-big.tdc (count=120000, con conteo)`
+`tdcv2 tags-big.tdc (count=120000, con conteo)`
 
 ```
 row lengths:   30000 x1    30000 x2    30000 x3    30000 x4     (exactamente un cuarto cada una)
@@ -383,7 +383,7 @@ puede contener el mismo valor dos veces:
      repeat="2" separator=" " distinct="true"/>
 ```
 
-`./run names.tdc (count=5)`
+`tdcv2 names.tdc (count=5)`
 
 ```
 William Robert Jones
@@ -400,7 +400,7 @@ Las mismas cinco etiquetas, una al lado de la otra, sin el atributo y con él:
 <gen name="Unique" type="text" value="news,tech,sport,food,travel" repeat="1..3" separator=", " distinct="true"/>
 ```
 
-`./run tags.tdc (count=6)`
+`tdcv2 tags.tdc (count=6)`
 
 ```
 tech   |   sport, tech, news

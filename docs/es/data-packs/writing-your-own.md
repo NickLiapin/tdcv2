@@ -77,7 +77,7 @@ Se llama igual que cualquier paquete: nada cambia en la configuración.
 A lo largo de 100 000 filas, cada apellido aparece en proporción a su conteo: `Smith`
 unas 2000 veces, el 2,02 % que su peso representa entre esas mil:
 
-`./run surnames.tdc (100 000 filas)`
+`tdcv2 surnames.tdc (100 000 filas)`
 
 ```
 Smith      2022
@@ -134,7 +134,7 @@ Mensaje nuevo, marcado como urgente@50
 El corte se hace en el **último** delimitador de la línea, así que las comas dentro de un
 valor sobreviven:
 
-`./run notices.tdc (30 filas)`
+`tdcv2 notices.tdc (30 filas)`
 
 ```
 Su pedido, listo para recoger, ya fue enviado
@@ -170,7 +170,7 @@ Se llama exactamente igual que una plantilla respaldada por una lista:
 <gen type="template" value="mexico.vehicle.plate"/>
 ```
 
-`./run plates.tdc`
+`tdcv2 plates.tdc`
 
 ```
 993-ZLK
@@ -215,7 +215,7 @@ locale: es
 <data>${{p.f1}} ${{p.f2}} ${{p.l1}} ${{p.l2}}</data>
 ```
 
-`./run es-fullname.tdc`
+`tdcv2 es-fullname.tdc`
 
 ```
 Amancio Venancio Buendía Prado
@@ -257,7 +257,7 @@ generator: tdc
 <data>${{s}}</data>
 ```
 
-`./run es-surname.tdc (100 filas)`
+`tdcv2 es-surname.tdc (100 filas)`
 
 ```
 García Fernández
@@ -379,7 +379,7 @@ Envuelva los campos (o las secuencias enteras) que deben **diferir dentro de una
 </sequence>
 ```
 
-`./run pair.tdc (local=es)`
+`tdcv2 pair.tdc (local=es)`
 
 ```
 Saúl y Esteban

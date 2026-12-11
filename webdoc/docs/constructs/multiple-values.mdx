@@ -73,7 +73,7 @@ spaces:
 </block>
 ```
 
-<Terminal title="./run basket.tdc (count=8)">
+<Terminal title="tdcv2 basket.tdc (count=8)">
 {`order 1: SKU-5365 SKU-2241 SKU-0758 SKU-9382
 order 2: SKU-2033 SKU-3412 SKU-3799
 order 3: SKU-3278
@@ -100,7 +100,7 @@ readings:
 </sequence>
 ```
 
-<Terminal title="./run code.tdc (count=6)">
+<Terminal title="tdcv2 code.tdc (count=6)">
 {`QR-LM-ZP
 BX-TT-KD
 WM-AE-RH
@@ -123,7 +123,7 @@ for an optional list — some articles have no tags at all:
 </sequence>
 ```
 
-<Terminal title="./run tags.tdc (count=6)">
+<Terminal title="tdcv2 tags.tdc (count=6)">
 {`article 1: tech, news
 article 2:
 article 3: sport
@@ -150,7 +150,7 @@ transactions per account: most parents have one or two children, a few have twen
 <gen type="number" value="100..999" repeat="0..5" lengths="40,25,15,10,7,3" separator=";"/>
 ```
 
-<Terminal title="./run orders.tdc (8 rows)">
+<Terminal title="tdcv2 orders.tdc (8 rows)">
 {`[896;648;701;334]
 []
 [765]
@@ -164,7 +164,7 @@ transactions per account: most parents have one or two children, a few have twen
 Over 20,000 rows the shares come out to the hundredth, because they are a quota and not a
 draw:
 
-<Terminal title="./run orders.tdc (20,000 rows, counted)">
+<Terminal title="tdcv2 orders.tdc (20,000 rows, counted)">
 {`0: 40.00%  1: 25.00%  2: 15.00%  3: 10.00%  4: 7.00%  5: 3.00%`}
 </Terminal>
 
@@ -194,7 +194,7 @@ column needs.
 </sequence>
 ```
 
-<Terminal title="./run sep.tdc (count=3) — default vs. piped">
+<Terminal title="tdcv2 sep.tdc (count=3) — default vs. piped">
 {`d,a,c        d | a | c
 b,e,b        b | e | b
 a,c,e        a | c | e`}
@@ -213,7 +213,7 @@ the list with its running total.
 <gen type="number" value="150..900" decimals="2" repeat="3" separator=", " accumulate="sum"/>
 ```
 
-<Terminal title="./run cart.tdc">
+<Terminal title="tdcv2 cart.tdc">
 {`239.10, 568.84, 809.63
 791.92, 1059.68, 1593.11
 473.43, 785.34, 1006.51`}
@@ -228,7 +228,7 @@ last element is the total, and every element before it is the subtotal at that p
 | `max`         | the largest value seen so far — a high-water mark |
 | `min`         | the smallest so far                               |
 
-<Terminal title="./run peaks.tdc">
+<Terminal title="tdcv2 peaks.tdc">
 {`пик 22,22,22,83,83
 пик 11,48,54,54,54
 пик 57,60,62,62,93`}
@@ -266,7 +266,7 @@ The practical payoff shows up with a flag column. When a generator marks
 anomalies, its flag field becomes a list of the **same length** as the readings —
 one flag per reading, lined up exactly:
 
-<Terminal title="./run sensors.tdc (readings -> anomaly flags)">
+<Terminal title="tdcv2 sensors.tdc (readings -> anomaly flags)">
 {`5,500,100     ->   false,true,true
 800,200,1     ->   true,true,false
 6,8,7         ->   false,false,false
@@ -299,7 +299,7 @@ The most common list is a set of tags, and `repeat` works straight on the
 </sequence>
 ```
 
-<Terminal title="./run tags.tdc (count=6)">
+<Terminal title="tdcv2 tags.tdc (count=6)">
 {`article 1: [food]
 article 2: [tech, news]
 article 3: [news, tech, travel]
@@ -320,7 +320,7 @@ quota is lost.
 
 Checked on 120,000 rows with `repeat="1..4"` and `percent="40,30,20,10"`:
 
-<Terminal title="./run tags-big.tdc (count=120000, tallied)">
+<Terminal title="tdcv2 tags-big.tdc (count=120000, tallied)">
 {`row lengths:   30000 x1    30000 x2    30000 x3    30000 x4     (exactly a quarter each)
 values:       120000 news   90000 tech   60000 sport  30000 food   (exactly 40/30/20/10)`}
 </Terminal>
@@ -348,7 +348,7 @@ cannot hold the same value twice:
      repeat="2" separator=" " distinct="true"/>
 ```
 
-<Terminal title="./run names.tdc (count=5)">
+<Terminal title="tdcv2 names.tdc (count=5)">
 {`William Robert Jones
 Matthew Tyrone Smith
 James Zachery Williams
@@ -363,7 +363,7 @@ Side by side, the same five tags with and without it:
 <gen name="Unique" type="text" value="news,tech,sport,food,travel" repeat="1..3" separator=", " distinct="true"/>
 ```
 
-<Terminal title="./run tags.tdc (count=6)">
+<Terminal title="tdcv2 tags.tdc (count=6)">
 {`tech   |   sport, tech, news
 news, food, food   |   travel, tech
 sport   |   news

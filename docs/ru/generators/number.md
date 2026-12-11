@@ -32,7 +32,7 @@
 Без `value` и без `length` генератор `number` выдаёт одну случайную цифру
 `0`–`9`.
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7
@@ -50,7 +50,7 @@
 <gen type="number" value="bit"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 1
@@ -70,7 +70,7 @@
 <gen type="number" value="10,20,35"/>  <!-- одно из трёх -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 50        35
@@ -98,7 +98,7 @@
 <gen type="number" value="1000..9999"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7990
@@ -118,7 +118,7 @@
 <gen type="number" value="-500..-200"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 -267
@@ -137,7 +137,7 @@
 <gen type="number" value="0000..9999"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7767
@@ -156,7 +156,7 @@
 <gen type="number" value="[0..100],[345..678],[1934..2026]"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 1952
@@ -185,7 +185,7 @@
 <gen type="number" value="1..999" length="4"/> <!-- та же серия, ширина 4 -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 сырьё   length="4"
@@ -208,7 +208,7 @@
 <gen type="number" value="1..999" decimals="2"/>
 ```
 
-`./run price.tdc`
+`tdcv2 price.tdc`
 
 ```
 776.15
@@ -252,7 +252,7 @@ JavaScript-число, а текст, поэтому можно генериро
 <gen type="number" length="10" first_zero="true"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7299399441
@@ -276,7 +276,7 @@ JavaScript-число, а текст, поэтому можно генериро
 <gen type="number" length="2,10-12" percent="85,15"/>    <!-- 85% коротких, 15% длинных -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 length="2-10"            -> 70270136
@@ -300,7 +300,7 @@ length="2,10-12" 85/15   -> 77
 <gen type="number" value="0..9999" length="4" first_zero="false"/> <!-- ноль нет -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 по умолчанию   first_zero="false"
@@ -332,7 +332,7 @@ length="2,10-12" 85/15   -> 77
 <gen type="number" value="0..9" include="100"/>             <!-- 0–9 и ещё 100 -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 value="0..9" exclude="3"               -> 7

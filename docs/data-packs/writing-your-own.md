@@ -77,7 +77,7 @@ You call it like any other pack — nothing changes in the config:
 Across 100,000 rows, each surname shows up in proportion to its weight — `Smith` about
 2,000 times, matching the 2.02% share its count holds among those thousand names:
 
-`./run surnames.tdc (100,000 rows)`
+`tdcv2 surnames.tdc (100,000 rows)`
 
 ```
 Smith      2022
@@ -131,7 +131,7 @@ New message, marked urgent@50
 
 The line is split on its **last** delimiter, so commas inside a value survive:
 
-`./run notices.tdc (30 rows)`
+`tdcv2 notices.tdc (30 rows)`
 
 ```
 Your order, ready for pickup, has shipped
@@ -163,7 +163,7 @@ Call it exactly like a list-backed template:
 <gen type="template" value="usa.vehicle.plate"/>
 ```
 
-`./run plates.tdc`
+`tdcv2 plates.tdc`
 
 ```
 FZY9944
@@ -207,7 +207,7 @@ locale: es
 <data>${{p.f1}} ${{p.f2}} ${{p.l1}} ${{p.l2}}</data>
 ```
 
-`./run es-fullname.tdc`
+`tdcv2 es-fullname.tdc`
 
 ```
 Antonio Javier García Fernández
@@ -245,7 +245,7 @@ generator: tdc
 <data>${{s}}</data>
 ```
 
-`./run es-surname.tdc (100 rows)`
+`tdcv2 es-surname.tdc (100 rows)`
 
 ```
 García Fernández
@@ -364,7 +364,7 @@ fields — or whole sequences — that must **differ within a row** in
 </sequence>
 ```
 
-`./run pair.tdc`
+`tdcv2 pair.tdc`
 
 ```
 James and Robert

@@ -38,7 +38,7 @@ Eso es `<switch>`. Para cada fila toma el valor de una
 </tdc>
 ```
 
-<Terminal title="./run currency.tdc">
+<Terminal title="tdcv2 currency.tdc">
 {`US -> USD
 US -> USD
 FR -> EUR
@@ -108,7 +108,7 @@ no declarado es el error `TDC134`.
 </switch>
 ```
 
-<Terminal title="./run currency.tdc">
+<Terminal title="tdcv2 currency.tdc">
 {`CA -> USD
 MX -> USD
 FR -> EUR
@@ -158,7 +158,7 @@ Esto es byte por byte equivalente a cuatro ramas separadas
 </switch>
 ```
 
-<Terminal title="./run currency.tdc">
+<Terminal title="tdcv2 currency.tdc">
 {`FR -> EUR
 DE -> EUR
 JP -> JPY
@@ -204,7 +204,7 @@ puede expresar:
 </switch>
 ```
 
-<Terminal title="./run discount.tdc">
+<Terminal title="tdcv2 discount.tdc">
 {`silver -> 7
 gold   -> 22
 bronze -> 0
@@ -245,7 +245,7 @@ se dispara.
 </switch>
 ```
 
-<Terminal title="./run currency.tdc">
+<Terminal title="tdcv2 currency.tdc">
 {`CA -> USD
 MX -> USD
 FR -> EUR
@@ -277,7 +277,7 @@ corchetes de abajo están solo para hacer visible el hueco):
 </switch>
 ```
 
-<Terminal title="./run currency.tdc">
+<Terminal title="tdcv2 currency.tdc">
 {`FR -> [EUR]
 FR -> [EUR]
 JP -> []
@@ -298,7 +298,7 @@ Agregue un `<default>` para cubrir a todos los que la tabla dejó fuera:
 </switch>
 ```
 
-<Terminal title="./run currency.tdc">
+<Terminal title="tdcv2 currency.tdc">
 {`FR -> EUR
 FR -> EUR
 JP -> XXX
@@ -346,7 +346,7 @@ sea cual sea la proporción de la ejecución que resulte masculina.
 </tdc>
 ```
 
-<Terminal title="./run clinic.tdc">
+<Terminal title="tdcv2 clinic.tdc">
 {`male -> influenza
 female -> influenza
 male -> influenza
@@ -363,7 +363,7 @@ Cinco registros son masculinos, y uno de ellos lleva el diagnóstico masculino. 
 `count` y la proporción se mantiene: el 20% de los registros masculinos, sea cual sea el
 tamaño de la ejecución.
 
-<Terminal title="./run clinic.tdc (count=100, recuento)">
+<Terminal title="tdcv2 clinic.tdc (count=100, recuento)">
 {`female -> influenza    50
 male -> influenza      40
 male -> prostatitis    10`}
@@ -411,7 +411,7 @@ exprés:
 </switch>
 ```
 
-<Terminal title="./run shipping.tdc (count=120, recuento)">
+<Terminal title="tdcv2 shipping.tdc (count=120, recuento)">
 {`express          27
 standard         63
 international    30`}
@@ -447,7 +447,7 @@ cuya forma depende del sexo y, para un sexo solamente, de la región.
 </tdc>
 ```
 
-<Terminal title="./run ids.tdc">
+<Terminal title="tdcv2 ids.tdc">
 {`male/south -> M-156
 male/north -> M-118
 male/north -> M-177
@@ -497,7 +497,7 @@ en un case:
 </switch>
 ```
 
-<Terminal title="./run precedence.tdc">
+<Terminal title="tdcv2 precedence.tdc">
 {`CA -> from-map
 CA -> from-map
 CA -> from-map`}
@@ -526,7 +526,7 @@ generada y un respaldo:
 </switch>
 ```
 
-<Terminal title="./run currency.tdc (sujeto en US,FR,CA,MX,TR,BR,GB)">
+<Terminal title="tdcv2 currency.tdc (sujeto en US,FR,CA,MX,TR,BR,GB)">
 {`GB -> XXX
 CA -> USD
 GB -> XXX
@@ -569,7 +569,7 @@ simple sigue en flujo con normalidad.
 
 Forzar el motor de flujo en una de esas configuraciones lo dice en vez de aproximar:
 
-<Terminal title="./run shipping.tdc (engine=&quot;2&quot; forzado)">
+<Terminal title="tdcv2 shipping.tdc (engine=&quot;2&quot; forzado)">
 {`tdcv2: stream mode: a percentage inside <case is="US|CA|MX"> of <switch on="Country">
 ("Shipping") is not supported yet — use mode="disk" instead (the router then picks an
 engine that can), or remove it.`}

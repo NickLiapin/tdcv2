@@ -30,7 +30,7 @@ import Terminal from '@site/src/components/Terminal';
 </tdc>
 ```
 
-<Terminal title="./run clinic.tdc">
+<Terminal title="tdcv2 clinic.tdc">
 {`South | Barbara -> Dr. Smith (South)
 North | Mary -> Dr. Jones (North)
 South | Dorothy -> Dr. Garcia (South)
@@ -69,7 +69,7 @@ North | Linda -> Dr. Jones (North)`}
 Порядок важен: голое имя сначала ищется среди полей члена и только потом среди столбцов
 строки. Имя, которое есть и там и там, не угадывается, а отклоняется:
 
-<Terminal title="./run clinic.tdc">
+<Terminal title="tdcv2 clinic.tdc">
 {`error[TDC232]: "clinic" in filter= is both a field of pool "Doctors" and a sequence — which one is meant is not decidable
  --> clinic.tdc:8:27
   |
@@ -81,7 +81,7 @@ note: Rename one of them. Qualifying one side ("Doctors.clinic") does not help: 
 
 Уточнённое имя, которого у пула нет, тоже ловится:
 
-<Terminal title="./run clinic.tdc">
+<Terminal title="tdcv2 clinic.tdc">
 {`error[TDC226]: filter= reads "Doctors.branch", but pool "Doctors" has no field "branch"
  --> clinic.tdc:7:27
   |
@@ -124,7 +124,7 @@ note: Fields of "Doctors": clinic.`}
 </tdc>
 ```
 
-<Terminal title="./run shop.tdc">
+<Terminal title="tdcv2 shop.tdc">
 {`budget 232 -> Rug at 11
 budget 124 -> Clock at 92
 budget 61 -> Rug at 11
@@ -178,7 +178,7 @@ TDC не разворачивает XML-сущности. `filter="price &lt;= B
 Раз `filter` не оставляет пустых ячеек, «никто не подошёл» — это ошибка, а не пропуск.
 Сообщение называет строку и то значение, которое сузило выбор до нуля:
 
-<Terminal title="./run clinic.tdc">
+<Terminal title="tdcv2 clinic.tdc">
 {`tdcv2: pool "Doctors": no member satisfies filter="clinic == Clinic" for row 3 (Clinic="South"). A filter narrows the members a row may draw from; when it narrows them to none there is nothing to substitute. Add a member that matches, or widen the filter.`}
 </Terminal>
 

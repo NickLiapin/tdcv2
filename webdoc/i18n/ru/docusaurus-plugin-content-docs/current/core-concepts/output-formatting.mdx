@@ -56,7 +56,7 @@ import Terminal from '@site/src/components/Terminal';
 </tdc>
 ```
 
-<Terminal title="./run demo.tdc (count=2)">
+<Terminal title="tdcv2 demo.tdc (count=2)">
 {`name=Пётр
 age=30
 name=Анна
@@ -78,7 +78,7 @@ age=28`}
 ошибка, а не молчаливый пропуск: так отлавливается неуместный
 [`<gen>`](../generators/overview.mdx) или тег с опечаткой, прежде чем он испортит вывод:
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`error[TDC013]: <foo> is not allowed directly inside <block>`}
 </Terminal>
 
@@ -114,7 +114,7 @@ age=28`}
 </tdc>
 ```
 
-<Terminal title="./run demo.tdc (count=3)">
+<Terminal title="tdcv2 demo.tdc (count=3)">
 {`name=Анна
 ---
 name=Пётр
@@ -159,7 +159,7 @@ name=Ольга`}
 <line><data><tag> = "value", {key: 42}</data></line>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`<tag> = "value", {key: 42}`}
 </Terminal>
 
@@ -186,7 +186,7 @@ name=Ольга`}
 <line><data>      hello   </data><data>|end</data></line>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`      hello   |end`}
 </Terminal>
 
@@ -217,7 +217,7 @@ name=Ольга`}
 </block>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`CREATE TABLE customers (
   id    INTEGER PRIMARY KEY,
   name  TEXT NOT NULL,
@@ -249,7 +249,7 @@ INSERT INTO customers VALUES (2, 'John', 'Paris');`}
 </block>
 ```
 
-<Terminal title="./run demo.tdc (Name — имя, Age — 18..80)">
+<Terminal title="tdcv2 demo.tdc (Name — имя, Age — 18..80)">
 {`Имя: Дмитрий, возраст: 72
 Имя: Мария, возраст: 18
 Имя: Андрей, возраст: 64
@@ -266,7 +266,7 @@ INSERT INTO customers VALUES (2, 'John', 'Paris');`}
    строка**.
 3. **Необъявленное имя** (опечатка, забытое объявление) → ошибка `TDC193` с подсказкой:
 
-<Terminal title="./run typo.tdc">
+<Terminal title="tdcv2 typo.tdc">
 {`error[TDC193]: "Nmae" is not a declared sequence — it would be printed literally
 help: did you mean "Name"?`}
 </Terminal>
@@ -293,7 +293,7 @@ help: did you mean "Name"?`}
 <data>${{Snils}}  ->  ${{Snils | mask:xxx-xxx-xxx xx}}</data>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`37898432363  ->  378-984-323 63
 88973572402  ->  889-735-724 02`}
 </Terminal>
@@ -334,7 +334,7 @@ help: did you mean "Name"?`}
 </tdc>
 ```
 
-<Terminal title="./run demo.tdc (count=3)">
+<Terminal title="tdcv2 demo.tdc (count=3)">
 {`[
   {"id": 1},
   {"id": 2},
@@ -374,7 +374,7 @@ help: did you mean "Name"?`}
 </tdc>
 ```
 
-<Terminal title="./run demo.tdc (count=3)">
+<Terminal title="tdcv2 demo.tdc (count=3)">
 {`[
   1
   2
@@ -418,7 +418,7 @@ help: did you mean "Name"?`}
 
 С `inject="[%]"` и `<data>Имя: [Name]</data>`:
 
-<Terminal title="./run demo.tdc (inject=[%])">
+<Terminal title="tdcv2 demo.tdc (inject=[%])">
 {`Имя: Дмитрий
 Имя: Мария
 Имя: Андрей

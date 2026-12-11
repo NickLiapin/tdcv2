@@ -70,7 +70,7 @@ All three in one config:
 </tdc>
 ```
 
-<Terminal title="./run sources.tdc">
+<Terminal title="tdcv2 sources.tdc">
 {`literal: 10-20-30 | string: 4-8-1-6 | each: 10-20-30`}
 </Terminal>
 
@@ -130,7 +130,7 @@ renders it (the list itself can't be the result — only the joined string can):
 
 Each line is `${{Pair}}`:
 
-<Terminal title="./run pair.tdc">
+<Terminal title="tdcv2 pair.tdc">
 {`1,8
 7,3
 6,8
@@ -159,7 +159,7 @@ pulls one element out by position:
 
 Each line is `idx ${{Idx}} -> weight ${{Weight}}`:
 
-<Terminal title="./run weight.tdc">
+<Terminal title="tdcv2 weight.tdc">
 {`idx 1 -> weight 3
 idx 0 -> weight 7
 idx 0 -> weight 7
@@ -219,7 +219,7 @@ with [`<join>`](#join--a-list-to-a-string):
 
 Each line is `${{Pin}} -> ${{Shift}}`:
 
-<Terminal title="./run shift.tdc">
+<Terminal title="tdcv2 shift.tdc">
 {`3115 -> 4226
 9917 -> 0028
 5120 -> 6231
@@ -255,7 +255,7 @@ and join them with a space:
 
 Each line is `${{Base}} -> ${{Labeled}}`:
 
-<Terminal title="./run labeled.tdc">
+<Terminal title="tdcv2 labeled.tdc">
 {`541 -> 0:5 1:4 2:1
 436 -> 0:4 1:3 2:6
 567 -> 0:5 1:6 2:7
@@ -330,7 +330,7 @@ Summing the digits of `4816`:
 </tdc>
 ```
 
-<Terminal title="./run sum.tdc">
+<Terminal title="tdcv2 sum.tdc">
 {`4816 → 19`}
 </Terminal>
 
@@ -384,7 +384,7 @@ The most common case: start at `0`, add each digit to the accumulator:
 
 Each line is `${{Pin}} -> sum ${{DigitSum}}`:
 
-<Terminal title="./run digitsum.tdc">
+<Terminal title="tdcv2 digitsum.tdc">
 {`3115 -> sum 10
 9917 -> sum 26
 5120 -> sum 8
@@ -425,7 +425,7 @@ sum into a check digit with a double [`<mod>`](arithmetic.mdx) (`% 11`, then `% 
 
 Each line is `${{Base}} -> ${{Account}}`:
 
-<Terminal title="./run account.tdc">
+<Terminal title="tdcv2 account.tdc">
 {`596215738 -> 5962157388
 478374300 -> 4783743000
 625770577 -> 6257705772
@@ -465,7 +465,7 @@ The accumulator holds the largest digit seen so far; each step uses
 
 Each line is `${{Pin}} -> max ${{MaxDigit}}`:
 
-<Terminal title="./run maxdigit.tdc">
+<Terminal title="tdcv2 maxdigit.tdc">
 {`3115 -> max 5
 9917 -> max 9
 5120 -> max 5
@@ -524,7 +524,7 @@ to form `major.minor.patch`. The field values are strings, so wrap them in
 
 Each line is `${{Ver}}`:
 
-<Terminal title="./run version.tdc">
+<Terminal title="tdcv2 version.tdc">
 {`10.83.55
 73.32.50
 67.82.98
@@ -555,7 +555,7 @@ characters, and `<join>` reassembles them — now with a separator:
 
 Each line is `${{Card}} -> ${{Spaced}}`:
 
-<Terminal title="./run spaced.tdc">
+<Terminal title="tdcv2 spaced.tdc">
 {`76899955 -> 7 6 8 9 9 9 5 5
 96915004 -> 9 6 9 1 5 0 0 4
 71643027 -> 7 1 6 4 3 0 2 7
@@ -622,7 +622,7 @@ length.
 </sequence>
 ```
 
-<Terminal title="./run order.tdc (3 rows)">
+<Terminal title="tdcv2 order.tdc (3 rows)">
 {`5|1|1 @ 22|14|77 -> 201
 4|3|3 @ 58|91|62 -> 691
 2|5|2 @ 42|13|72 -> 293`}
@@ -656,7 +656,7 @@ removes the error, not the mismatch.
 </sequence>
 ```
 
-<Terminal title="./run tags.tdc (1 row)">
+<Terminal title="tdcv2 tags.tdc (1 row)">
 {`3 tags, the second is "green"`}
 </Terminal>
 
@@ -712,7 +712,7 @@ A list of names and an index from a field. `Idx` is a single digit `0..4`, so it
 
 Each line is `${{Idx}} -> ${{City}}`:
 
-<Terminal title="./run city.tdc">
+<Terminal title="tdcv2 city.tdc">
 {`1 -> Chicago
 0 -> New York
 0 -> New York
@@ -745,7 +745,7 @@ there's no element, so `default="0"` kicks in:
 
 Each line is `idx ${{Idx}} -> ${{Price}}`:
 
-<Terminal title="./run price.tdc">
+<Terminal title="tdcv2 price.tdc">
 {`idx 2 -> 300
 idx 0 -> 100
 idx 0 -> 100
@@ -793,7 +793,7 @@ The field value is a string, and `<length>` counts its characters:
 
 Each line is `${{City}} -> ${{Len}} letters`:
 
-<Terminal title="./run length.tdc">
+<Terminal title="tdcv2 length.tdc">
 {`Boston     -> 6 letters
 Reno       -> 4 letters
 Ada        -> 3 letters
@@ -829,7 +829,7 @@ division (rounding down):
 
 Each line is `${{Pin}} -> avg ${{Avg}}`:
 
-<Terminal title="./run avg.tdc">
+<Terminal title="tdcv2 avg.tdc">
 {`3115 -> avg 2
 9917 -> avg 6
 5120 -> avg 2
@@ -862,7 +862,7 @@ list of its characters, and `<length>` counts how many it produced:
 
 Each line is `${{Num}} -> ${{Count}} elements`:
 
-<Terminal title="./run count.tdc">
+<Terminal title="tdcv2 count.tdc">
 {`79 -> 2 elements
 67 -> 2 elements
 30181 -> 5 elements

@@ -37,7 +37,7 @@ returns the value stored under that key. Unlike
 </tdc>
 ```
 
-<Terminal title="./run currency.tdc">
+<Terminal title="tdcv2 currency.tdc">
 {`US -> USD
 US -> USD
 FR -> EUR
@@ -105,7 +105,7 @@ undeclared subject is error `TDC134`.
 </switch>
 ```
 
-<Terminal title="./run currency.tdc">
+<Terminal title="tdcv2 currency.tdc">
 {`CA -> USD
 MX -> USD
 FR -> EUR
@@ -153,7 +153,7 @@ branches — just shorter. The format rules:
 </switch>
 ```
 
-<Terminal title="./run currency.tdc">
+<Terminal title="tdcv2 currency.tdc">
 {`FR -> EUR
 DE -> EUR
 JP -> JPY
@@ -196,7 +196,7 @@ Here a customer tier drives a discount _range_, something a flat table can't exp
 </switch>
 ```
 
-<Terminal title="./run discount.tdc">
+<Terminal title="tdcv2 discount.tdc">
 {`silver -> 7
 gold   -> 22
 bronze -> 0
@@ -234,7 +234,7 @@ The constructs that read the whole run — [`running`](../generators/running.mdx
 </switch>
 ```
 
-<Terminal title="./run currency.tdc">
+<Terminal title="tdcv2 currency.tdc">
 {`CA -> USD
 MX -> USD
 FR -> EUR
@@ -266,7 +266,7 @@ are only there to make the hole visible):
 </switch>
 ```
 
-<Terminal title="./run currency.tdc">
+<Terminal title="tdcv2 currency.tdc">
 {`FR -> [EUR]
 FR -> [EUR]
 JP -> []
@@ -287,7 +287,7 @@ to cover everything the table missed:
 </switch>
 ```
 
-<Terminal title="./run currency.tdc">
+<Terminal title="tdcv2 currency.tdc">
 {`FR -> EUR
 FR -> EUR
 JP -> XXX
@@ -333,7 +333,7 @@ of the male records, whatever share of the run turns out to be male.
 </tdc>
 ```
 
-<Terminal title="./run clinic.tdc">
+<Terminal title="tdcv2 clinic.tdc">
 {`male -> influenza
 female -> influenza
 male -> influenza
@@ -349,7 +349,7 @@ female -> influenza`}
 Five records are male, and one of them carries the male-specific diagnosis. Raise the
 count and the ratio holds — 20% of the male records, whatever the run size:
 
-<Terminal title="./run clinic.tdc (count=100, tallied)">
+<Terminal title="tdcv2 clinic.tdc (count=100, tallied)">
 {`female -> influenza    50
 male -> influenza      40
 male -> prostatitis    10`}
@@ -394,7 +394,7 @@ The rule is the same for a share inside a branch that matches several keys, and 
 </switch>
 ```
 
-<Terminal title="./run shipping.tdc (count=120, tallied)">
+<Terminal title="tdcv2 shipping.tdc (count=120, tallied)">
 {`express          27
 standard         63
 international    30`}
@@ -430,7 +430,7 @@ the sex, and for one sex only, on the region.
 </tdc>
 ```
 
-<Terminal title="./run ids.tdc">
+<Terminal title="tdcv2 ids.tdc">
 {`male/south -> M-156
 male/north -> M-118
 male/north -> M-177
@@ -478,7 +478,7 @@ A tiny precedence demo — the same key `CA` in both a map row and a case:
 </switch>
 ```
 
-<Terminal title="./run precedence.tdc">
+<Terminal title="tdcv2 precedence.tdc">
 {`CA -> from-map
 CA -> from-map
 CA -> from-map`}
@@ -507,7 +507,7 @@ fallback:
 </switch>
 ```
 
-<Terminal title="./run currency.tdc (subject in US,FR,CA,MX,TR,BR,GB)">
+<Terminal title="tdcv2 currency.tdc (subject in US,FR,CA,MX,TR,BR,GB)">
 {`GB -> XXX
 CA -> USD
 GB -> XXX
@@ -548,7 +548,7 @@ on a **single** value over a plain `value=` list streams normally.
 
 Forcing the streaming engine on one of those configs says so rather than approximating:
 
-<Terminal title="./run shipping.tdc (engine=&quot;2&quot; forced)">
+<Terminal title="tdcv2 shipping.tdc (engine=&quot;2&quot; forced)">
 {`tdcv2: stream mode: a percentage inside <case is="US|CA|MX"> of <switch on="Country">
 ("Shipping") is not supported yet — use mode="disk" instead (the router then picks an
 engine that can), or remove it.`}

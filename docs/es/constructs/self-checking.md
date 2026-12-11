@@ -52,7 +52,7 @@ acumulan, y la proporción que llega al fichero no aparece en ningún sitio del 
 </tdc>
 ```
 
-`./run orders.tdc`
+`tdcv2 orders.tdc`
 
 ```
 tdcv2: assert failed: every shipped order should carry a tracking number
@@ -115,7 +115,7 @@ no lo es, y se rechaza:
 <assert that="Amount > 0" says="every amount is positive"/>
 ```
 
-`./run amounts.tdc`
+`tdcv2 amounts.tdc`
 
 ```
 tdcv2: assert ("Amount > 0"): "Amount" is not the same on every row, so this would have checked the first row and called the run verified. A whole-run assertion reads whole-run values: give it a <gen type="stat" of="Amount" op="…"/> column, or _total. To state it of every row instead, write each= rather than that=.
@@ -151,7 +151,7 @@ Cuando una fila la rompe, la ejecución se detiene **en esa fila** y dice cuál 
 <assert each="Fee >= 0" says="una comisión nunca es negativa"/>
 ```
 
-`./run fees.tdc (20 filas)`
+`tdcv2 fees.tdc (20 filas)`
 
 ```
 tdcv2: assert failed on row 16: una comisión nunca es negativa

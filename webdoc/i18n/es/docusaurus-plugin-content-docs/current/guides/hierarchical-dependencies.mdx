@@ -51,7 +51,7 @@ declaradas de forma independiente:
 <block><line><data>${{Country}}: ${{City}}</data></line></block>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`Russia: Moscow
 Russia: Moscow
 France: Paris
@@ -82,7 +82,7 @@ corresponde:
 <block><line><data>${{Country}}: ${{CityRU}}${{CityFR}}</data></line></block>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`Russia: Moscow
 Russia: Moscow
 France: Lyon
@@ -139,7 +139,7 @@ género de la fila. Dos generadores de nombres, cada uno bajo su propio `parent`
 <block><line><data>${{Gender}}: ${{MaleName}}${{FemaleName}}</data></line></block>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`Mujer: Elizabeth
 Hombre: William
 Hombre: James
@@ -175,7 +175,7 @@ aplicará a las filas filtradas:
 <block><line><data>${{Country}} -> [${{FootballFan}}]</data></line></block>
 ```
 
-<Terminal title="./run demo.tdc  (first 10 rows)">
+<Terminal title="tdcv2 demo.tdc  (first 10 rows)">
 {`RU -> [Yes]
 RU -> [Yes]
 US -> []
@@ -208,7 +208,7 @@ No se cambia nada salvo la máscara del hijo, que pasa a `percent="50,50"`:
 <sequence name="FootballFan" parent="Country.RU"><gen type="text" value="Yes,No" percent="50,50"/></sequence>
 ```
 
-<Terminal title="./run demo.tdc  (counts over 100 rows)">
+<Terminal title="tdcv2 demo.tdc  (counts over 100 rows)">
 {`FootballFan entre las filas RU:  25 Yes + 25 No
 FootballFan entre las filas US:  50 vacías`}
 </Terminal>
@@ -229,7 +229,7 @@ el render falla de inmediato:
 </env>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`error[TDC035]: parent sequence "Country" is not declared before this sequence
  --> demo.tdc:3:35
   |
@@ -264,7 +264,7 @@ usa la forma sin valor:
 <block><line><data>${{Country}} | ${{USCity}} ${{USZip}}</data></line></block>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`US | Chicago 78249
 US | New York 90094
 UK |
@@ -319,7 +319,7 @@ explícita del padre:
 </line></block>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`RU Yes BUY
 RU No
 US
@@ -351,7 +351,7 @@ padre no toma ninguna rama, ni siquiera la que no tiene condición:
 <block><line><data>${{Country}} ${{Region}}</data></line></block>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`RU South
 RU North
 US
@@ -400,7 +400,7 @@ menor que el suyo**:
 </block>
 ```
 
-<Terminal title="./run tree.tdc">
+<Terminal title="tdcv2 tree.tdc">
 {`1,0,Smith
 2,1,Jones
 3,1,Miller

@@ -85,13 +85,13 @@ Seattle
 Pass the data folder at run time with `--data-path`:
 
 ```bash
-./run example.tdc --data-path ./data
+tdcv2 example.tdc --data-path ./data
 ```
 
 **Result.** Lines are chosen uniformly at random (with repeats — `Denver` came up
 twice):
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Denver
@@ -143,7 +143,7 @@ presence switches the generator into CSV mode:
 **Result.** The first line is treated as the header and never appears in the
 output; values come only from the `email` column:
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 john.smith@example.com
@@ -169,7 +169,7 @@ values start from the second line:
 <gen type="file" src="@data/users.csv" column="email"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 john.smith@example.com
@@ -191,7 +191,7 @@ add [`header="true"`](../reference/attributes.md#top) to skip the header line (`
 <gen type="file" src="@data/users.csv" column="2" header="true"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Johnson
@@ -210,7 +210,7 @@ recognize, and without it the word `email` itself gets drawn as a value.
 <gen type="file" src="@data/users.csv" column="3" header="true"/>
 ```
 
-`./run example.tdc (column="3" header="true")`
+`tdcv2 example.tdc (column="3" header="true")`
 
 ```
 james.williams@example.com
@@ -269,7 +269,7 @@ Emma;Brown;emma.brown@example.com;Seattle
 <gen type="file" src="@data/users_semicolon.csv" column="email"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 error[TDC062]: file generator: CSV column "email" was not found in the header row
@@ -282,7 +282,7 @@ note: For CSV files, use a header name like column="email" or a 1-based index li
 <gen type="file" src="@data/users_semicolon.csv" column="email" delimiter="semicolon"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 john.smith@example.com
@@ -299,7 +299,7 @@ A file whose columns are separated by `|` reads with `delimiter="pipe"`:
 <gen type="file" src="@data/users_pipe.csv" column="email" delimiter="pipe"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 mary.johnson@example.com
@@ -315,7 +315,7 @@ A tab-separated file reads with `delimiter="tab"` (or `delimiter="\t"`):
 <gen type="file" src="@data/users.tsv" column="email" delimiter="tab"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 john.smith@example.com
@@ -341,7 +341,7 @@ and shows up in the output:
 <gen type="file" src="@data/users.csv" column="1"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 John
@@ -357,7 +357,7 @@ first_name
 <gen type="file" src="@data/users.csv" column="1" header="true"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Mary
@@ -398,7 +398,7 @@ a link is one line of ONE file, so there is no line that belongs to both.
 <data>${{User.First}} ${{User.Last}} — ${{User.City}}</data>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Mary Smith — Denver
@@ -419,7 +419,7 @@ coherent:
 </sequence>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Mary Johnson — Denver
@@ -459,7 +459,7 @@ Backpack,Bags,45.00,80
 <data>${{Item.Name}} | ${{Item.Cat}} | ${{Item.Price}}</data>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Coffee | Drinks | 4.50

@@ -45,7 +45,7 @@ centered on `1000`:
 <sequence name="Noise"><gen type="number" distribution="normal" mean="1000" sd="120"/></sequence>
 ```
 
-<Terminal title="./run noise.tdc">
+<Terminal title="tdcv2 noise.tdc">
 {`Day 1     841
 Day 2     1341
 Day 3     1047
@@ -95,7 +95,7 @@ flat line.
 <gen type="timeseries" base="500"/>
 ```
 
-<Terminal title="./run base.tdc">
+<Terminal title="tdcv2 base.tdc">
 {`500
 500
 500
@@ -115,7 +115,7 @@ falls. With only `base` + `trend` you get a dead-straight line.
 <gen type="timeseries" base="1000" trend="20"/>
 ```
 
-<Terminal title="./run trend.tdc">
+<Terminal title="tdcv2 trend.tdc">
 {`1000
 1020
 1040
@@ -137,7 +137,7 @@ lay a repeating `sin` wave on whatever `base` + `trend` gives you.
 <gen type="timeseries" base="1000" trend="20" period="7" amplitude="150"/>
 ```
 
-<Terminal title="./run season.tdc">
+<Terminal title="tdcv2 season.tdc">
 {`1000
 1137
 1186
@@ -165,7 +165,7 @@ config was for, and April is not it:
 <gen type="timeseries" base="15" amplitude="10" period="12" decimals="1"/>
 ```
 
-<Terminal title="./run temp.tdc — the fourth row is the highest">
+<Terminal title="tdcv2 temp.tdc — the fourth row is the highest">
 {`15.0
 20.0
 23.7
@@ -186,7 +186,7 @@ config was for, and April is not it:
 <gen type="timeseries" base="15" amplitude="10" period="12" peak_at="6" decimals="1"/>
 ```
 
-<Terminal title="./run temp.tdc — the seventh row is the highest">
+<Terminal title="tdcv2 temp.tdc — the seventh row is the highest">
 {`5.0
 6.3
 10.0
@@ -231,7 +231,7 @@ difference between a textbook curve and a real measurement.
 <gen type="timeseries" base="1000" trend="20" period="7" amplitude="150" noise="30"/>
 ```
 
-<Terminal title="./run noise-layer.tdc">
+<Terminal title="tdcv2 noise-layer.tdc">
 {`1048
 1152
 1210
@@ -254,7 +254,7 @@ digits after the point — for temperatures, prices, or any measured quantity.
 <gen type="timeseries" base="20" trend="0.5" noise="0.3" decimals="1"/>
 ```
 
-<Terminal title="./run decimals.tdc">
+<Terminal title="tdcv2 decimals.tdc">
 {`20.5
 20.6
 21.2
@@ -277,7 +277,7 @@ same "days": **trend** (only `trend`), **+season** (add `period` + `amplitude`),
 <data>Day ${{Day}}   trend=${{A}}   +season=${{B}}   +noise=${{C}}</data>
 ```
 
-<Terminal title="./run series.tdc">
+<Terminal title="tdcv2 series.tdc">
 {`Day   trend   +season   +noise
 01    1000     1000      985
 02    1020     1137      1087
@@ -323,7 +323,7 @@ the waves add up.
 That is a weekly wave 120 tall peaking on day 5, and a yearly wave 400 tall peaking
 on day 182 — on the same column.
 
-<Terminal title="./run shop.tdc (count=16, seed=shop)">
+<Terminal title="tdcv2 shop.tdc (count=16, seed=shop)">
 {`day 0: 573
 day 1: 494
 day 2: 496
@@ -368,7 +368,7 @@ correlated. It is the AR(1) model, if you know the name; if you don't, read it a
 <sequence name="Drifty"> <gen type="timeseries" base="20" noise="2" noise_correlation="0.9" decimals="1"/></sequence>
 ```
 
-<Terminal title="./run sensor.tdc (count=16, seed=sensor)">
+<Terminal title="tdcv2 sensor.tdc (count=16, seed=sensor)">
 {`independent 17.8   correlated 22.4
 independent 18.5   correlated 21.0
 independent 20.8   correlated 21.8

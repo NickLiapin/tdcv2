@@ -35,7 +35,7 @@
 </tdc>
 ```
 
-`./run basket.tdc`
+`tdcv2 basket.tdc`
 
 ```
 156.83   122.52   above average
@@ -84,7 +84,7 @@
 </env>
 ```
 
-`./run lab.tdc`
+`tdcv2 lab.tdc`
 
 ```
 60  sum=297 min=7 max=81 median=63 sd=27.415 n=6
@@ -150,7 +150,7 @@
 пропускает пустую ячейку, поэтому `op="count"` тогда считает строки, выбранные родителем, а
 `op="sum"` складывает только их.
 
-`./run lab.tdc`
+`tdcv2 lab.tdc`
 
 ```
 error[TDC262]: op="men" is not one of sum, mean, median, min, max, count, stddev
@@ -168,7 +168,7 @@ note: One of: sum, mean, median, min, max, count, stddev.
 [Потоковый движок](../guides/large-outputs.md#top) отказывает статистике по имени, и роутер
 уводит конфиг на движок памяти:
 
-`./run basket.tdc --engine 2`
+`tdcv2 basket.tdc --engine 2`
 
 ```
 tdcv2: a statistic ("Average") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)

@@ -29,7 +29,7 @@ se le dé. Esta página recorre cada uno.
 **Sin** `value` y **sin** `length`, `number` emite un solo dígito aleatorio del `0`
 al `9`.
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`7
 2
 9
@@ -45,7 +45,7 @@ al `9`.
 <gen type="number" value="bit"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`1
 1
 1
@@ -63,7 +63,7 @@ separada por comas cuando contiene uno de varios:
 <gen type="number" value="10,20,35"/>  <!-- uno de los tres -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`50        35
 50        20
 50        35
@@ -90,7 +90,7 @@ aleatorio dentro de él.
 <gen type="number" value="1000..9999"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`7990
 6325
 8602
@@ -108,7 +108,7 @@ Dos reglas sobre la sintaxis:
 <gen type="number" value="-500..-200"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`-267
 -322
 -246
@@ -125,7 +125,7 @@ para códigos de ancho fijo:
 <gen type="number" value="0000..9999"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`7767
 5916
 8446
@@ -142,7 +142,7 @@ rango al azar, y luego un número dentro de él.
 <gen type="number" value="[0..100],[345..678],[1934..2026]"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`1952
 662
 1975
@@ -170,7 +170,7 @@ que cambia es el ancho:
 <gen type="number" value="1..999" length="4"/> <!-- misma serie, ancho 4 -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`raw    length="4"
 770  →  0770
 350  →  0350
@@ -192,7 +192,7 @@ alcanzar el ancho).
 <gen type="number" value="1..999" decimals="2"/>
 ```
 
-<Terminal title="./run price.tdc">
+<Terminal title="tdcv2 price.tdc">
 {`776.15
 591.50
 843.99`}
@@ -232,7 +232,7 @@ miles de dígitos.
 <gen type="number" length="10" first_zero="true"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`7299399441
 5929481897
 8462586083
@@ -254,7 +254,7 @@ hace: sin él, el primer dígito en este modo nunca es cero.
 <gen type="number" length="2,10-12" percent="85,15"/>    <!-- 85 % cortos, 15 % largos -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`length="2-10"            → 70270136
 length="2,10-12" 85/15   → 77`}
 </Terminal>
@@ -276,7 +276,7 @@ depende del modo:
 <gen type="number" value="0..9999" length="4" first_zero="false"/> <!-- sin cero -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`default        first_zero="false"
 7701      →     7701
 3494      →     3494
@@ -305,7 +305,7 @@ rangos `a..b`, separados por comas.
 <gen type="number" value="0..9" include="100"/>             <!-- del 0 al 9 y también el 100 -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`value="0..9" exclude="3"               → 7
 value="1000..9999" exclude="1234,5678" → 7931
 value="0..100" exclude="40..60"        → 82

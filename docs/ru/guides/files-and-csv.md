@@ -58,7 +58,7 @@ Grigori,Ivanov,grigori.ivanov@example.com,Omsk
 Любой конфиг запускается одинаково:
 
 ```bash
-./run example.tdc --data-path ./data
+tdcv2 example.tdc --data-path ./data
 ```
 
 ## Простой список — одна строка, одно значение
@@ -77,7 +77,7 @@ Grigori,Ivanov,grigori.ivanov@example.com,Omsk
 <data>${{City}}</data>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Omsk
@@ -107,7 +107,7 @@ Kazan
 <gen type="file" src="@data/users.csv" column="email"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 anna.orlova@example.com
@@ -132,7 +132,7 @@ anna.orlova@example.com
 <gen type="file" src="@data/users.csv" column="2" header="true"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Sidorova
@@ -150,7 +150,7 @@ Orlova
 Пара промахов на единицу и с разделителем падает громко, а не тихо, поэтому их
 легко заметить:
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 column="0"  ->  error[TDC062]: file generator: CSV column "0" was not found in the header row
@@ -182,7 +182,7 @@ Grigori;Ivanov;grigori.ivanov@example.com;Omsk
 
 Без `delimiter` предполагается запятая, и колонка `email` не находится:
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 error[TDC062]: file generator: CSV column "email" was not found in the header row
@@ -195,7 +195,7 @@ note: For CSV files, use a header name like column="email" or a 1-based index li
 <gen type="file" src="@data/users_semicolon.csv" column="email" delimiter="semicolon"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 anna.orlova@example.com
@@ -229,7 +229,7 @@ CSV. Этот шаг пропускают чаще всего. Независи�
 <data>${{User.First}} ${{User.Last}} — ${{User.City}}</data>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Vera Petrov — Moscow
@@ -251,7 +251,7 @@ Boris Petrov — Omsk
 </sequence>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Vera Sidorova — Perm
@@ -293,7 +293,7 @@ Backpack,Bags,45.00,80
 <data>${{Item.Name}} | ${{Item.Cat}} | ${{Item.Price}}</data>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Coffee | Drinks | 4.50
@@ -357,7 +357,7 @@ Coffee (продажи 1200) выпадает чаще всего, Backpack (п�
 <data>${{Id}},${{Name | csv}},${{Category}}</data>
 ```
 
-`./run example.tdc`
+`tdcv2 example.tdc`
 
 ```
 7,"Набор ножей, 3 шт",Кухня

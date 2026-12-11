@@ -152,7 +152,7 @@ function wholeConfig(body) {
   return undefined;
 }
 
-/** The seed a wrapped fragment runs under. Named after the `./run demo.tdc` in every title. */
+/** The seed a wrapped fragment runs under. Named after the `tdcv2 demo.tdc` in every title. */
 const FRAGMENT_SEED = "demo";
 
 /**
@@ -170,7 +170,7 @@ const FRAGMENT_SEED = "demo";
  *   count   the number of lines the page already shows, so `--update` rewrites
  *           the VALUES and never the shape
  *   local   the tree the file lives in — the ru pages print Russian data
- *   seed    `demo`, the one in every `./run demo.tdc` title
+ *   seed    `demo`, the one in every `tdcv2 demo.tdc` title
  *
  * A `<gen>` that needs more than that carries it itself: `local=` is a generator
  * attribute, and a fragment that cannot run alone (one reading a parent, or a
@@ -182,13 +182,13 @@ function wrapFragment(body, expected, locale, title) {
   // Anything else is the page telling us the block below is NOT the fragment's
   // own output, and three real examples proved how badly a guess reads there:
   //
-  //   ./run uniform.tdc (300 rows)            300 heights sorted into BINS
-  //   ./run density.tdc --count 6000 | ...    piped through a histogram
+  //   tdcv2 uniform.tdc (300 rows)            300 heights sorted into BINS
+  //   tdcv2 density.tdc --count 6000 | ...    piped through a histogram
   //   tdcv2 check corridor.tdc                a DIAGNOSTIC, not data
   //
   // Completing the fragment under any of those would have replaced a histogram,
   // or an error message, with a column of numbers and called it an update.
-  if (!/^\s*\.\/run\s+[\w.-]+\.tdc\s*$/.test(titleOf(title))) return undefined;
+  if (!/^\s*tdcv2\s+[\w.-]+\.tdc\s*$/.test(titleOf(title))) return undefined;
   // A comment above the gen is part of the teaching, not part of the config.
   //
   // Until it is stable, not once: one pass over `<!--<!-- x -->` leaves a `<!--`

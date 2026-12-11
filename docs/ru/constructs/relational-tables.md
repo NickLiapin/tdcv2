@@ -85,7 +85,7 @@
 
 ## Что получилось
 
-`./run each-demo.tdc`
+`tdcv2 each-demo.tdc`
 
 ```
 INSERT INTO customers VALUES (1, 'Александр', 'обычный');
@@ -192,7 +192,7 @@ INSERT INTO orders VALUES (17, 4, 2324);
 </block>
 ```
 
-`./run visits.tdc`
+`tdcv2 visits.tdc`
 
 ```
 INSERT INTO doctors VALUES (1, 'Smith');
@@ -220,7 +220,7 @@ INSERT INTO visits VALUES (4, 2);
 <line><data>]</data></line>
 ```
 
-`./run positions.tdc`
+`tdcv2 positions.tdc`
 
 ```
 [
@@ -258,7 +258,7 @@ INSERT INTO visits VALUES (4, 2);
 Пулы `Depts` и `Doctors` — те же, что в
 [Форматах вывода → Две таблицы в одном документе](../guides/output-formats.md#две-таблицы-в-одном-документе).
 
-`./run nested.tdc`
+`tdcv2 nested.tdc`
 
 ```
 [
@@ -295,7 +295,7 @@ INSERT INTO visits VALUES (4, 2);
 </block>
 ```
 
-`./run contacts.tdc`
+`tdcv2 contacts.tdc`
 
 ```
 #1 call
@@ -349,7 +349,7 @@ INSERT INTO visits VALUES (4, 2);
 </block>
 ```
 
-`./run lifecycle.tdc`
+`tdcv2 lifecycle.tdc`
 
 ```
 1000,1,created
@@ -393,7 +393,7 @@ INSERT INTO visits VALUES (4, 2);
 > <line each="Step"><data>${{Order}},${{Step}}</data></line>
 > ```
 >
-> `./run steps.tdc (3 заказа)`
+> `tdcv2 steps.tdc (3 заказа)`
 >
 > ```
 > 1000,created
@@ -428,7 +428,7 @@ INSERT INTO visits VALUES (4, 2);
 | `<data name="…">` внутри строки с `each` или внутри `<group>`                | именованный `<data>` — это **колонка** для Parquet, а Parquet собирает колонки по карточке, а не по обходимой строке | `TDC209` |
 | `Orders._last` в `if=` той же строки с `each` или той же группы              | позиции считают строки, которые пропустил `if=`, поэтому решать, какие это строки, они не могут                      | `TDC215` |
 
-`./run broken.tdc  (each на не-списке)`
+`tdcv2 broken.tdc  (each на не-списке)`
 
 ```
 error[TDC207]: each="Tier" — that sequence holds one value, not a list

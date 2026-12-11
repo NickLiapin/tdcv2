@@ -124,7 +124,7 @@ void-black
 <gen type="template" value="common.color.name"/>
 ```
 
-`./run colors.tdc (4 filas)`
+`tdcv2 colors.tdc (4 filas)`
 
 ```
 plasma-blue
@@ -150,7 +150,7 @@ encontrarlo. La misma ruta lógica se resuelve en datos distintos según el loca
 <gen type="template" value="person.lastName"/>
 ```
 
-`./run last-en.tdc (4 filas)`
+`tdcv2 last-en.tdc (4 filas)`
 
 ```
 Smith
@@ -163,7 +163,7 @@ Brown
 <gen type="template" value="es.person.lastName"/>
 ```
 
-`./run last-es.tdc (4 filas)`
+`tdcv2 last-es.tdc (4 filas)`
 
 ```
 Ovalle
@@ -250,7 +250,7 @@ delimiter: ,
 <gen type="template" value="mexico.city.name"/>
 ```
 
-`./run cities.tdc (4 filas)`
+`tdcv2 cities.tdc (4 filas)`
 
 ```
 Mérida
@@ -279,7 +279,7 @@ Llame a una dirección como a cualquier generador
 </tdc>
 ```
 
-`./run people.tdc (4 filas)`
+`tdcv2 people.tdc (4 filas)`
 
 ```
 Michael Johnson
@@ -309,7 +309,7 @@ mismo tipo de paquete:
 </tdc>
 ```
 
-`./run es-people.tdc (4 filas)`
+`tdcv2 es-people.tdc (4 filas)`
 
 ```
 Sergio Rendón Revilla
@@ -362,7 +362,7 @@ Los problemas se detectan al cargar, **antes** de que corra cualquier generació
 - **Un error de tecleo en una dirección** dentro de la configuración
   (`value="person.male.firstNam"`) → `TDC071`, `unknown template path`.
 
-`./run typo.tdc`
+`tdcv2 typo.tdc`
 
 ```
 TDC071: unknown template path 'person.male.firstNam'

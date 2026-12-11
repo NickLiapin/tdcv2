@@ -57,7 +57,7 @@ Emma,Brown,emma.brown@example.com,Seattle
 Run any config the same way:
 
 ```bash
-./run example.tdc --data-path ./data
+tdcv2 example.tdc --data-path ./data
 ```
 
 ## A plain list — one line, one value
@@ -75,7 +75,7 @@ one value:
 <data>${{City}}</data>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Denver
@@ -105,7 +105,7 @@ Name the column from the header line:
 <gen type="file" src="@data/users.csv" column="email"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 john.smith@example.com
@@ -129,7 +129,7 @@ Address the column by position instead. `column="2"` is the **second** column
 <gen type="file" src="@data/users.csv" column="2" header="true"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Johnson
@@ -147,7 +147,7 @@ The same file with `column="3"` reads the third column, `email` — the same dat
 Off-by-one and delimiter slips fail loudly rather than silently, so they're easy to
 spot:
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 column="0"  ->  error[TDC062]: file generator: CSV column "0" was not found in the header row
@@ -179,7 +179,7 @@ Emma;Brown;emma.brown@example.com;Seattle
 
 Without `delimiter`, TDC assumes a comma and can't find the `email` column:
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 error[TDC062]: file generator: CSV column "email" was not found in the header row
@@ -192,7 +192,7 @@ With `delimiter="semicolon"` (or `delimiter=";"`) the cells split correctly:
 <gen type="file" src="@data/users_semicolon.csv" column="email" delimiter="semicolon"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 john.smith@example.com
@@ -226,7 +226,7 @@ Smith's last name, James in the wrong city):
 <data>${{User.First}} ${{User.Last}} — ${{User.City}}</data>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Mary Smith — Denver
@@ -247,7 +247,7 @@ line, and each column reads its own cell from it. The records hold together:
 </sequence>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Mary Johnson — Denver
@@ -289,7 +289,7 @@ Backpack,Bags,45.00,80
 <data>${{Item.Name}} | ${{Item.Cat}} | ${{Item.Price}}</data>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Coffee | Drinks | 4.50
@@ -353,7 +353,7 @@ a field the way RFC 4180 requires:
 <data>${{Id}},${{Name | csv}},${{Category}}</data>
 ```
 
-`./run example.tdc`
+`tdcv2 example.tdc`
 
 ```
 7,"Knife set, 3 pcs",Kitchen

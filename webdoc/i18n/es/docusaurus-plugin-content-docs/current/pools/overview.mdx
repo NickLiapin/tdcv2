@@ -41,7 +41,7 @@ existen antes de que exista el primer paciente. `<pool>` es esa tabla.
 </tdc>
 ```
 
-<Terminal title="./run clinic.tdc">
+<Terminal title="tdcv2 clinic.tdc">
 {`Barbara -> Dr. James Johnson, room 100
 Mary -> Dr. Michael Smith, room 186
 Margaret -> Dr. Robert Brown, room 148
@@ -139,7 +139,7 @@ Dos secuencias pueden sortear del mismo pool, y eligen de forma independiente: `
 
 Leer la referencia sin un campo se rechaza, porque no hay nada que imprimir:
 
-<Terminal title="./run clinic.tdc">
+<Terminal title="tdcv2 clinic.tdc">
 {`error[TDC229]: "Seen" draws a whole member from a pool — it has no value of its own to print
  --> clinic.tdc:8:16
   |

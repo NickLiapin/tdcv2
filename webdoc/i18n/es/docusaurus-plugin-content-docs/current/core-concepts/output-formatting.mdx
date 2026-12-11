@@ -58,7 +58,7 @@ Un registro puede ocupar varias líneas; usted las describe una vez y el bloque 
 </tdc>
 ```
 
-<Terminal title="./run demo.tdc (count=2)">
+<Terminal title="tdcv2 demo.tdc (count=2)">
 {`name=Carlos
 age=30
 name=Ana
@@ -81,7 +81,7 @@ y descartadas juntas por una sola condición. Una etiqueta ajena directamente de
 [`<gen>`](../generators/overview.mdx) mal puesto o una etiqueta con errata antes de que
 corrompa la salida:
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`error[TDC013]: <foo> is not allowed directly inside <block>`}
 </Terminal>
 
@@ -117,7 +117,7 @@ emite ni la línea **ni** su delimitador entre líneas.
 </tdc>
 ```
 
-<Terminal title="./run demo.tdc (count=3)">
+<Terminal title="tdcv2 demo.tdc (count=3)">
 {`name=Ana
 ---
 name=Carlos
@@ -164,7 +164,7 @@ armar JSON, CSV, SQL o cualquier formato construido con esos caracteres:
 <line><data><tag> = "value", {key: 42}</data></line>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`<tag> = "value", {key: 42}`}
 </Terminal>
 
@@ -191,7 +191,7 @@ interior llegan a la salida exactamente como se escribieron:
 <line><data>      hello   </data><data>|end</data></line>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`      hello   |end`}
 </Terminal>
 
@@ -224,7 +224,7 @@ delante de `<line>` están fuera y desaparecen:
 </block>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`CREATE TABLE customers (
   id    INTEGER PRIMARY KEY,
   name  TEXT NOT NULL,
@@ -258,7 +258,7 @@ actual.
 </block>
 ```
 
-<Terminal title="./run demo.tdc (Name = person name, Age = 18..80)">
+<Terminal title="tdcv2 demo.tdc (Name = person name, Age = 18..80)">
 {`Nombre: Paulina, edad: 72
 Nombre: Cruz, edad: 18
 Nombre: Fabiola, edad: 64
@@ -276,7 +276,7 @@ Para cada `${{Name}}`:
 3. **Un nombre no declarado** (una errata, una declaración olvidada) → error `TDC193`, con
    una sugerencia:
 
-<Terminal title="./run typo.tdc">
+<Terminal title="tdcv2 typo.tdc">
 {`error[TDC193]: "Nmae" is not a declared sequence — it would be printed literally
 help: did you mean "Name"?`}
 </Terminal>
@@ -305,7 +305,7 @@ dígitos (en crudo) recibe una máscara de presentación:
 <data>${{Ssn}}  ->  ${{Ssn | mask:xxx-xx-xxxx}}</data>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`407963258  ->  407-96-3258
 539027461  ->  539-02-7461`}
 </Terminal>
@@ -343,7 +343,7 @@ un segundo `<data if="!_last">,` imprime una coma en cada registro menos el últ
 </tdc>
 ```
 
-<Terminal title="./run demo.tdc (count=3)">
+<Terminal title="tdcv2 demo.tdc (count=3)">
 {`[
   {"id": 1},
   {"id": 2},
@@ -385,7 +385,7 @@ contienen `<line>` → `<data>`. El `[` y el `]` del ejemplo JSON de arriba son 
 </tdc>
 ```
 
-<Terminal title="./run demo.tdc (count=3)">
+<Terminal title="tdcv2 demo.tdc (count=3)">
 {`[
   1
   2
@@ -433,7 +433,7 @@ deja ambos lados no vacíos, que es lo que permite que el propio `%` aparezca en
 
 Con `inject="[%]"` y `<data>Nombre: [Name]</data>`:
 
-<Terminal title="./run demo.tdc (inject=[%])">
+<Terminal title="tdcv2 demo.tdc (inject=[%])">
 {`Nombre: Paulina
 Nombre: Cruz
 Nombre: Fabiola

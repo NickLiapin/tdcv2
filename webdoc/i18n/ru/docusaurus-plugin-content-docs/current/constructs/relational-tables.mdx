@@ -87,7 +87,7 @@ import Terminal from '@site/src/components/Terminal';
 
 ## Что получилось
 
-<Terminal title="./run each-demo.tdc">
+<Terminal title="tdcv2 each-demo.tdc">
 {`INSERT INTO customers VALUES (1, 'Александр', 'обычный');
 INSERT INTO orders VALUES (4, 1, 433);
 INSERT INTO orders VALUES (5, 1, 474);
@@ -192,7 +192,7 @@ INSERT INTO orders VALUES (17, 4, 2324);`}
 </block>
 ```
 
-<Terminal title="./run visits.tdc">
+<Terminal title="tdcv2 visits.tdc">
 {`INSERT INTO doctors VALUES (1, 'Smith');
 INSERT INTO doctors VALUES (2, 'Johnson');
 INSERT INTO doctors VALUES (3, 'Williams');
@@ -218,7 +218,7 @@ INSERT INTO visits VALUES (4, 2);`}
 <line><data>]</data></line>
 ```
 
-<Terminal title="./run positions.tdc">
+<Terminal title="tdcv2 positions.tdc">
 {`[
   "Johnson",
   "Smith"
@@ -254,7 +254,7 @@ INSERT INTO visits VALUES (4, 2);`}
 Пулы `Depts` и `Doctors` — те же, что в
 [Форматах вывода → Две таблицы в одном документе](../guides/output-formats.mdx#две-таблицы-в-одном-документе).
 
-<Terminal title="./run nested.tdc">
+<Terminal title="tdcv2 nested.tdc">
 {`[
   {"name": "Cardiology", "doctors": [
     {"name": "Williams",
@@ -289,7 +289,7 @@ INSERT INTO visits VALUES (4, 2);`}
 </block>
 ```
 
-<Terminal title="./run contacts.tdc">
+<Terminal title="tdcv2 contacts.tdc">
 {`#1 call
 #2 visit
   room 122
@@ -341,7 +341,7 @@ INSERT INTO visits VALUES (4, 2);`}
 </block>
 ```
 
-<Terminal title="./run lifecycle.tdc">
+<Terminal title="tdcv2 lifecycle.tdc">
 {`1000,1,created
 1000,2,paid
 1000,3,shipped
@@ -381,7 +381,7 @@ INSERT INTO visits VALUES (4, 2);`}
 <line each="Step"><data>${{Order}},${{Step}}</data></line>
 ```
 
-<Terminal title="./run steps.tdc (3 заказа)">
+<Terminal title="tdcv2 steps.tdc (3 заказа)">
 {`1000,created
 1000,paid
 1000,shipped
@@ -415,7 +415,7 @@ INSERT INTO visits VALUES (4, 2);`}
 | `<data name="…">` внутри строки с `each` или внутри `<group>`                | именованный `<data>` — это **колонка** для Parquet, а Parquet собирает колонки по карточке, а не по обходимой строке | `TDC209` |
 | `Orders._last` в `if=` той же строки с `each` или той же группы              | позиции считают строки, которые пропустил `if=`, поэтому решать, какие это строки, они не могут                      | `TDC215` |
 
-<Terminal title="./run broken.tdc  (each на не-списке)">
+<Terminal title="tdcv2 broken.tdc  (each на не-списке)">
 {`error[TDC207]: each="Tier" — that sequence holds one value, not a list
 note: Add repeat= to its <gen>, e.g. <gen … repeat="1..5"/>, or drop each=.`}
 </Terminal>

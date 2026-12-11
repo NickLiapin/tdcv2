@@ -58,7 +58,7 @@ compute.
 <data>${{Code}}</data>
 ```
 
-`./run order-code.tdc`
+`tdcv2 order-code.tdc`
 
 ```
 ЗАК-24-692
@@ -84,7 +84,7 @@ compute.
 <data>${{Full}}</data>
 ```
 
-`./run check-digit.tdc`
+`tdcv2 check-digit.tdc`
 
 ```
 5962-5
@@ -133,7 +133,7 @@ compute.
 <data>${{W}}  ->  upper=${{U}} | lower=${{L}} | capitalize=${{C}} | title=${{T}}</data>
 ```
 
-`./run case.tdc`
+`tdcv2 case.tdc`
 
 ```
 iPhone ЧЕХОЛ  ->  upper=IPHONE ЧЕХОЛ | lower=iphone чехол | capitalize=IPhone ЧЕХОЛ | title=IPhone ЧЕХОЛ
@@ -207,7 +207,7 @@ iPhone ЧЕХОЛ  ->  upper=IPHONE ЧЕХОЛ | lower=iphone чехол | capit
 <data>${{Raw}}  ->  ${{Masked}}</data>
 ```
 
-`./run mask-snils.tdc`
+`tdcv2 mask-snils.tdc`
 
 ```
 37898432363  ->  378-984-323 63
@@ -231,7 +231,7 @@ iPhone ЧЕХОЛ  ->  upper=IPHONE ЧЕХОЛ | lower=iphone чехол | capit
 <data>${{Full}}  ->  ${{First}}</data>
 ```
 
-`./run mask-word.tdc`
+`tdcv2 mask-word.tdc`
 
 ```
 ivan sergeevich petrov  ->  ivan: sergeevich petrov
@@ -254,7 +254,7 @@ anna sergeevna orlova   ->  anna: sergeevna orlova
 <data>${{Num}}  ->  ${{Tagged}}</data>
 ```
 
-`./run mask-escape.tdc`
+`tdcv2 mask-escape.tdc`
 
 ```
 1234  ->  w-1234
@@ -291,7 +291,7 @@ anna sergeevna orlova   ->  anna: sergeevna orlova
 <data>${{D}}  ->  year=${{Year}} | month=${{Month}} | tail=${{Tail}}</data>
 ```
 
-`./run slice.tdc`
+`tdcv2 slice.tdc`
 
 ```
 2020-05-14  ->  year=2020 | month=05 | tail=05-14
@@ -328,7 +328,7 @@ anna sergeevna orlova   ->  anna: sergeevna orlova
 <data>${{D}}  ->  slash=${{Slashed}} | bare=${{Bare}}</data>
 ```
 
-`./run replace.tdc`
+`tdcv2 replace.tdc`
 
 ```
 2020-05-14  ->  slash=2020/05/14 | bare=20200514
@@ -363,7 +363,7 @@ anna sergeevna orlova   ->  anna: sergeevna orlova
 <data>[${{Padded}}]  ->  [${{Clean}}]</data>
 ```
 
-`./run trim.tdc`
+`tdcv2 trim.tdc`
 
 ```
 [  Moscow   ]  ->  [Moscow]
@@ -397,7 +397,7 @@ anna sergeevna orlova   ->  anna: sergeevna orlova
 <data>${{N}}  ->  group3=${{G3}} | group3,-=${{G3d}} | group4=${{G4}}</data>
 ```
 
-`./run group.tdc`
+`tdcv2 group.tdc`
 
 ```
 1234567   ->  group3=1 234 567 | group3,-=1-234-567 | group4=123 4567
@@ -437,7 +437,7 @@ anna sergeevna orlova   ->  anna: sergeevna orlova
 <data>${{Id}}  ->  ${{Padded}}</data>
 ```
 
-`./run pad.tdc`
+`tdcv2 pad.tdc`
 
 ```
 1401  ->  001401
@@ -457,7 +457,7 @@ anna sergeevna orlova   ->  anna: sergeevna orlova
 <data>zero=${{P1}} | fill*=${{P2}} | over=${{P3}}</data>
 ```
 
-`./run pad-variants.tdc`
+`tdcv2 pad-variants.tdc`
 
 ```
 zero=000042 | fill*=****42 | over=1234567

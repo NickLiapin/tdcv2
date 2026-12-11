@@ -37,7 +37,7 @@ returns the value stored under that key. Unlike
 </tdc>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 US -> USD
@@ -107,7 +107,7 @@ undeclared subject is error `TDC134`.
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 CA -> USD
@@ -157,7 +157,7 @@ branches — just shorter. The format rules:
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 FR -> EUR
@@ -203,7 +203,7 @@ Here a customer tier drives a discount _range_, something a flat table can't exp
 </switch>
 ```
 
-`./run discount.tdc`
+`tdcv2 discount.tdc`
 
 ```
 silver -> 7
@@ -243,7 +243,7 @@ The constructs that read the whole run — [`running`](../generators/running.md#
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 CA -> USD
@@ -278,7 +278,7 @@ are only there to make the hole visible):
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 FR -> [EUR]
@@ -301,7 +301,7 @@ to cover everything the table missed:
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 FR -> EUR
@@ -349,7 +349,7 @@ of the male records, whatever share of the run turns out to be male.
 </tdc>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 male -> influenza
@@ -367,7 +367,7 @@ female -> influenza
 Five records are male, and one of them carries the male-specific diagnosis. Raise the
 count and the ratio holds — 20% of the male records, whatever the run size:
 
-`./run clinic.tdc (count=100, tallied)`
+`tdcv2 clinic.tdc (count=100, tallied)`
 
 ```
 female -> influenza    50
@@ -415,7 +415,7 @@ The rule is the same for a share inside a branch that matches several keys, and 
 </switch>
 ```
 
-`./run shipping.tdc (count=120, tallied)`
+`tdcv2 shipping.tdc (count=120, tallied)`
 
 ```
 express          27
@@ -453,7 +453,7 @@ the sex, and for one sex only, on the region.
 </tdc>
 ```
 
-`./run ids.tdc`
+`tdcv2 ids.tdc`
 
 ```
 male/south -> M-156
@@ -504,7 +504,7 @@ A tiny precedence demo — the same key `CA` in both a map row and a case:
 </switch>
 ```
 
-`./run precedence.tdc`
+`tdcv2 precedence.tdc`
 
 ```
 CA -> from-map
@@ -535,7 +535,7 @@ fallback:
 </switch>
 ```
 
-`./run currency.tdc (subject in US,FR,CA,MX,TR,BR,GB)`
+`tdcv2 currency.tdc (subject in US,FR,CA,MX,TR,BR,GB)`
 
 ```
 GB -> XXX
@@ -578,7 +578,7 @@ on a **single** value over a plain `value=` list streams normally.
 
 Forcing the streaming engine on one of those configs says so rather than approximating:
 
-`./run shipping.tdc (engine="2" forced)`
+`tdcv2 shipping.tdc (engine="2" forced)`
 
 ```
 tdcv2: stream mode: a percentage inside <case is="US|CA|MX"> of <switch on="Country">

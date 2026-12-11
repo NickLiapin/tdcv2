@@ -18,7 +18,7 @@ message alone isn't enough.
 A diagnostic carries four things. The code is the part that never changes between
 versions — the wording may improve, but `TDC193` stays `TDC193`:
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 error[TDC193]: "Naem" is not a declared sequence — it would be printed literally

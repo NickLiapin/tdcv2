@@ -40,7 +40,7 @@
 </block>
 ```
 
-`./run orders.tdc`
+`tdcv2 orders.tdc`
 
 ```
 INSERT INTO orders VALUES (1, 714);
@@ -102,7 +102,7 @@ INSERT INTO order_lines VALUES (12, 4, 'SKU-9432', 2, 36);
 </block>
 ```
 
-`./run visits.tdc`
+`tdcv2 visits.tdc`
 
 ```
 20.01.2026 -> 2026-01-22

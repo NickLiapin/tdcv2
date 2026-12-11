@@ -24,7 +24,7 @@ repitan en orden):
 <gen type="text" value="378984323,889735724,852139753,263243158" order="sequential"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 378984323
@@ -112,7 +112,7 @@ Los mismos dígitos bajo dos patrones:
 <data>${{Ssn}}  ->  ${{Ssn | mask:xxx-xx-xxxx}}   |   ${{Ssn | mask:xxx.xx.xxxx}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 378984323  ->  378-98-4323   |   378.98.4323
@@ -135,7 +135,7 @@ toma una palabra y se traga un espacio después de ella:
 <data>${{Name}}  ->  ${{Name | mask:w:w}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 juan lópez  ->  juan:lópez
@@ -179,7 +179,7 @@ Eso es todo lo que se agrega. Dos ejemplos, y cada uno es un problema real:
 <data>${{Addr}}  ->  ${{Addr | mask:w[1..-1] w[0]}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 james miller   ->  miller, james
@@ -227,7 +227,7 @@ cola de la cadena". Mueva dos dígitos al frente y `*` sigue imprimiendo los otr
 <data>${{Phone}}  ->  ${{Phone | mask:x[9]x[10] xxx-xxx-xxx}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 26324315851  ->  51 263-243-158
@@ -253,7 +253,7 @@ Nada impide que dos ranuras nombren una misma posición. Cuando lo hacen, esa pa
 <data>${{Sku}}  ->  ${{Sku | mask:x[0..1]-*-x[0..1]}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 AB1234  ->  AB-1234-AB
@@ -291,7 +291,7 @@ variable; `w[-1]` suele ser la manera más segura de decir "la última".
 y si se tratara como texto literal produciría datos equivocados en silencio. En su lugar
 es [`TDC199`](../reference/errors.md#top), informado antes de generar una sola fila:
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 error[TDC199]: mask: invalid index "[1-2]" after "x" — use x[0], x[0..4] or x[-1]
@@ -317,7 +317,7 @@ La misma cadena a través de los cuatro:
 <data>${{W}}  ->  upper=${{W | upper}} | lower=${{W | lower}} | capitalize=${{W | capitalize}} | title=${{W | title}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 iPhone CASE   ->  upper=IPHONE CASE | lower=iphone case | capitalize=IPhone CASE | title=IPhone CASE
@@ -340,7 +340,7 @@ mayúsculas:
 <line if="Gender == F"><data>${{Gender}} ${{Word}}  ->  ${{Word | upper}}</data></line>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 F garcía  ->  GARCÍA
@@ -370,7 +370,7 @@ salga ya formateada.
 <data>${{Raw}}  ->  ${{Nice}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 378984323  ->  378-98-4323
@@ -404,7 +404,7 @@ mask → case:
 <data>${{Name}}  ->  ${{Name | mask:w:w}}  ->  ${{Name | mask:w:w | upper}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 juan lópez  ->  juan:lópez  ->  JUAN:LÓPEZ
@@ -438,7 +438,7 @@ herramienta → resultado, con una variación.
 <data>${{D}}  ->  year=${{D | slice:0,4}} | month=${{D | slice:5,7}} | tail=${{D | slice:5}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 2020-05-14  ->  year=2020 | month=05 | tail=05-14
@@ -458,7 +458,7 @@ cero. Vea [`<slice>`](../compute/strings.md#reestructuración).
 <data>${{D}}  ->  slash=${{D | replace:-,/}} | dot=${{D | replace:-,.}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 2020-05-14  ->  slash=2020/05/14 | dot=2020.05.14
@@ -497,7 +497,7 @@ fuente), y los corchetes del texto solo sirven para hacerlos visibles:
 <data>[${{Padded}}]  ->  [${{Padded | trim}}]</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [  Toluca   ]  ->  [Toluca]
@@ -518,7 +518,7 @@ Solo los extremos — los espacios internos se dejan en paz. Vea
 <data>${{N}}  ->  group:3=${{N | group:3}} | group:3,-=${{N | group:3,-}} | group:4=${{N | group:4}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 1234567   ->  group:3=1 234 567 | group:3,-=1-234-567 | group:4=123 4567
@@ -570,7 +570,7 @@ misma lista `Ene,Feb,Mar` en orden:
 <data>random=${{Rand}}   sequential=${{Seq}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 random=Feb   sequential=Ene
@@ -601,7 +601,7 @@ Convierte un entero a base 36 (dígitos + letras minúsculas). Útil donde un n�
 <data>${{F|lower}}.${{L|lower}}.${{Id|compact}}@example.com</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 carlos.rivera.1@example.com          <- primera fila
@@ -640,7 +640,7 @@ cantidad, y no se levanta ni un solo error. Dos filtros cierran ambos casos.
 <data>${{Id}},${{Name | csv}},${{Category}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7,"Juego de cuchillos, 3 pzas",Cocina
@@ -668,7 +668,7 @@ agrégueles un prefijo usted mismo con el filtro `replace`.
 <data>INSERT INTO t VALUES ('${{Last | sql}}');</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 INSERT INTO t VALUES ('O''Brien');
@@ -688,7 +688,7 @@ en su modo por defecto también trata `\` como carácter de escape — habilite 
 <data>{"name": ${{Name | json}}, "note": ${{Note | json}}, "tags": ${{Tags | json:;}}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 {"name": "Coffee \"Arabica\" 250g", "note": "fragile", "tags": ["sale"]}

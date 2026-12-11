@@ -75,7 +75,7 @@ tdcv2 data.tdc -o data.csv         # text, exactly as before
 
 Here is what someone opening the file sees — a schema (type per column), then the rows:
 
-`./run data.tdc -o data.parquet   (schema + first rows)`
+`tdcv2 data.tdc -o data.parquet   (schema + first rows)`
 
 ```
 id          INT64       REQUIRED
@@ -164,7 +164,7 @@ unnecessary. Here is a config with **no `type=` anywhere**:
 
 What TDC worked out on its own:
 
-`./run inferred.tdc -o inferred.parquet   (inferred schema)`
+`tdcv2 inferred.tdc -o inferred.parquet   (inferred schema)`
 
 ```
 id     INT64                REQUIRED
@@ -250,7 +250,7 @@ In all three cases set `type=` by hand if you know what you're doing.
 
 TDC never writes a corrupt file — it stops and says exactly where:
 
-`./run bad.tdc -o bad.parquet`
+`tdcv2 bad.tdc -o bad.parquet`
 
 ```
 tdc: column "n", row 1: "abc" is not an integer (int64)
@@ -275,7 +275,7 @@ Work is split **by group, not by row** — cut a group in half and you'd get gro
 single-threaded run never produces. So the output is identical **byte for byte** at any
 thread count. On a million rows:
 
-`./run big.tdc -o big.parquet   (--jobs 1 / 4 / 8)`
+`tdcv2 big.tdc -o big.parquet   (--jobs 1 / 4 / 8)`
 
 ```
 --jobs 1    6.51 s
@@ -300,7 +300,7 @@ inferred. An empty list, and a `null` inside a list, both come through faithfull
 <data name="scores" type="[]int64">${{Scores}}</data>
 ```
 
-`./run lists.tdc -o lists.parquet`
+`tdcv2 lists.tdc -o lists.parquet`
 
 ```
 scores  INT64  OPTIONAL  (repeated)
@@ -425,7 +425,7 @@ cell reads `key:value` pairs, separated the same way a list's elements are:
 <data name="gauges" type="{}int64|null">cpu:${{Cpu}},mem:${{Mem}}</data>
 ```
 
-`./run metrics.tdc -o metrics.parquet`
+`tdcv2 metrics.tdc -o metrics.parquet`
 
 ```
 host    STRING  REQUIRED

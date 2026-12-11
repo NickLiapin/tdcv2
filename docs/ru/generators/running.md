@@ -29,7 +29,7 @@
 </tdc>
 ```
 
-`./run ledger.tdc`
+`tdcv2 ledger.tdc`
 
 ```
 399   1399
@@ -74,7 +74,7 @@
 </env>
 ```
 
-`./run accounts.tdc`
+`tdcv2 accounts.tdc`
 
 ```
 A  49.86  49.86
@@ -111,7 +111,7 @@ C  94.78  224.19
 (`TDC240`). Причина та же, что у [`parent`](../guides/hierarchical-dependencies.md#top): итог
 строится из колонки, которая уже существует.
 
-`./run ledger.tdc`
+`tdcv2 ledger.tdc`
 
 ```
 error[TDC240]: of="Op" is not a sequence declared above this one
@@ -142,7 +142,7 @@ note: A running total is built from a column that already exists, so the column 
 [Потоковые движки](../guides/large-outputs.md#top) отказываются считать нарастающий итог —
 прямо называя его — и маршрутизатор отправляет конфигурацию на движок в памяти:
 
-`./run ledger.tdc --engine 2`
+`tdcv2 ledger.tdc --engine 2`
 
 ```
 tdcv2: a running total ("Balance") is the accumulation of every row before it, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)

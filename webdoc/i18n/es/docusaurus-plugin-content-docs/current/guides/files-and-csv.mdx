@@ -60,7 +60,7 @@ Lucía,Martínez,lucia.martinez@example.com,Mérida
 Cualquier configuración se ejecuta igual:
 
 ```bash
-./run example.tdc --data-path ./data
+tdcv2 example.tdc --data-path ./data
 ```
 
 ## Una lista simple — una línea, un valor
@@ -78,7 +78,7 @@ sin poner — cada línea no vacía se vuelve un valor:
 <data>${{City}}</data>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Puebla
 Mérida
 Tijuana
@@ -106,7 +106,7 @@ Nombre la columna tal como aparece en la línea de encabezado:
 <gen type="file" src="@data/users.csv" column="email"/>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`carlos.fernandez@example.com
 lucia.martinez@example.com
 juan.garcia@example.com
@@ -129,7 +129,7 @@ encabezado que reconocer, así que agregue
 <gen type="file" src="@data/users.csv" column="2" header="true"/>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Martínez
 Martínez
 Martínez
@@ -145,7 +145,7 @@ El mismo archivo con `column="3"` lee la tercera columna, `email` — datos idé
 Dos deslices típicos (el de contar desde cero y el del delimitador) fallan de forma
 ruidosa en vez de silenciosa, así que son fáciles de detectar:
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`column="0"  ->  error[TDC062]: file generator: CSV column "0" was not found in the header row
 column="9"  ->  error[TDC062]: file generator: CSV column "9" is past the last column — the file has 4`}
 </Terminal>
@@ -176,7 +176,7 @@ Lucía;Martínez;lucia.martinez@example.com;Mérida
 
 Sin `delimiter` se asume la coma y no se puede encontrar la columna `email`:
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`error[TDC062]: file generator: CSV column "email" was not found in the header row
 note: For CSV files, use a header name like column="email" or a 1-based index like column="2".`}
 </Terminal>
@@ -187,7 +187,7 @@ Con `delimiter="semicolon"` (o `delimiter=";"`) las celdas se parten correctamen
 <gen type="file" src="@data/users_semicolon.csv" column="email" delimiter="semicolon"/>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`carlos.fernandez@example.com
 lucia.martinez@example.com
 juan.garcia@example.com
@@ -219,7 +219,7 @@ con el apellido de Juan, Lucía en la ciudad de otro):
 <data>${{User.First}} ${{User.Last}} — ${{User.City}}</data>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`María García — Mérida
 Lucía Fernández — Monterrey
 Carlos Rodríguez — Puebla
@@ -239,7 +239,7 @@ registros quedan coherentes:
 </sequence>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Lucía Martínez — Mérida
 María Rodríguez — Monterrey
 Carlos Fernández — Puebla
@@ -279,7 +279,7 @@ Mochila,Bolsos,45.00,80
 <data>${{Item.Name}} | ${{Item.Cat}} | ${{Item.Price}}</data>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Café | Bebidas | 4.50
 Café | Bebidas | 4.50
 Bolígrafo | Oficina | 1.10`}
@@ -342,7 +342,7 @@ envuelve un campo según el RFC 4180:
 <data>${{Id}},${{Name | csv}},${{Category}}</data>
 ```
 
-<Terminal title="./run example.tdc">
+<Terminal title="tdcv2 example.tdc">
 {`7,"Juego de cuchillos, 3 pzas",Cocina
 2,"Café ""Arábica"" 250 g",Abarrotes`}
 </Terminal>

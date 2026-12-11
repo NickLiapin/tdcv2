@@ -57,7 +57,7 @@ dígito verificador calculado.
 <data>${{Code}}</data>
 ```
 
-<Terminal title="./run order-code.tdc">
+<Terminal title="tdcv2 order-code.tdc">
 {`ORD-24-692
 ORD-21-695
 ORD-23-979
@@ -81,7 +81,7 @@ dígito verificador calculado es el mismo movimiento: nombre el residuo con
 <data>${{Full}}</data>
 ```
 
-<Terminal title="./run check-digit.tdc">
+<Terminal title="tdcv2 check-digit.tdc">
 {`5962-5
 4783-2
 6257-6
@@ -129,7 +129,7 @@ las cuatro:
 <data>${{W}}  ->  upper=${{U}} | lower=${{L}} | capitalize=${{C}} | title=${{T}}</data>
 ```
 
-<Terminal title="./run case.tdc">
+<Terminal title="tdcv2 case.tdc">
 {`iPhone FUNDA     ->  upper=IPHONE FUNDA | lower=iphone funda | capitalize=IPhone FUNDA | title=IPhone FUNDA
 maría JIMÉNEZ    ->  upper=MARÍA JIMÉNEZ | lower=maría jiménez | capitalize=María JIMÉNEZ | title=María JIMÉNEZ
 ANA de la torre  ->  upper=ANA DE LA TORRE | lower=ana de la torre | capitalize=ANA de la torre | title=ANA De La Torre`}
@@ -201,7 +201,7 @@ dígitos bajo un patrón:
 <data>${{Raw}}  ->  ${{Masked}}</data>
 ```
 
-<Terminal title="./run mask-ssn.tdc">
+<Terminal title="tdcv2 mask-ssn.tdc">
 {`378984323  ->  378-98-4323
 889735724  ->  889-73-5724
 852139753  ->  852-13-9753
@@ -223,7 +223,7 @@ que va después, así que no queda ninguna sangría suelta:
 <data>${{Full}}  ->  ${{First}}</data>
 ```
 
-<Terminal title="./run mask-word.tdc">
+<Terminal title="tdcv2 mask-word.tdc">
 {`juan miguel molina  ->  juan: miguel molina
 maría jimena rojas  ->  maría: jimena rojas
 ana de la torre     ->  ana: de la torre`}
@@ -244,7 +244,7 @@ y `*` barre con el resto. No hay espacio antes del `:` — la `w` se lo tragó.
 <data>${{Num}}  ->  ${{Tagged}}</data>
 ```
 
-<Terminal title="./run mask-escape.tdc">
+<Terminal title="tdcv2 mask-escape.tdc">
 {`1234  ->  w-1234
 5678  ->  w-5678
 9012  ->  w-9012`}
@@ -279,7 +279,7 @@ prefijo de un código, los últimos caracteres de un identificador.
 <data>${{D}}  ->  year=${{Year}} | month=${{Month}} | tail=${{Tail}}</data>
 ```
 
-<Terminal title="./run slice.tdc">
+<Terminal title="tdcv2 slice.tdc">
 {`2020-05-14  ->  year=2020 | month=05 | tail=05-14
 2022-11-03  ->  year=2022 | month=11 | tail=11-03
 2020-01-30  ->  year=2020 | month=01 | tail=01-30
@@ -314,7 +314,7 @@ carácter por completo (`to=""` elimina cada coincidencia):
 <data>${{D}}  ->  slash=${{Slashed}} | bare=${{Bare}}</data>
 ```
 
-<Terminal title="./run replace.tdc">
+<Terminal title="tdcv2 replace.tdc">
 {`2020-05-14  ->  slash=2020/05/14 | bare=20200514
 2022-11-03  ->  slash=2022/11/03 | bare=20221103
 2020-01-30  ->  slash=2020/01/30 | bare=20200130
@@ -347,7 +347,7 @@ corchetes solo sirven para hacerlos visibles:
 <data>[${{Padded}}]  ->  [${{Clean}}]</data>
 ```
 
-<Terminal title="./run trim.tdc">
+<Terminal title="tdcv2 trim.tdc">
 {`[  Monterrey   ]  ->  [Monterrey]
 [  Bogotá   ]  ->  [Bogotá]
 [  Sevilla   ]  ->  [Sevilla]`}
@@ -379,7 +379,7 @@ códigos largos:
 <data>${{N}}  ->  group3=${{G3}} | group3,-=${{G3d}} | group4=${{G4}}</data>
 ```
 
-<Terminal title="./run group.tdc">
+<Terminal title="tdcv2 group.tdc">
 {`1234567   ->  group3=1 234 567 | group3,-=1-234-567 | group4=123 4567
 42        ->  group3=42 | group3,-=42 | group4=42
 1000000   ->  group3=1 000 000 | group3,-=1-000-000 | group4=100 0000
@@ -417,7 +417,7 @@ izquierda hasta un ancho de 6:
 <data>${{Id}}  ->  ${{Padded}}</data>
 ```
 
-<Terminal title="./run pad.tdc">
+<Terminal title="tdcv2 pad.tdc">
 {`1401  ->  001401
 3593  ->  003593
 7646  ->  007646
@@ -435,7 +435,7 @@ izquierda hasta un ancho de 6:
 <data>zero=${{P1}} | fill*=${{P2}} | over=${{P3}}</data>
 ```
 
-<Terminal title="./run pad-variants.tdc">
+<Terminal title="tdcv2 pad-variants.tdc">
 {`zero=000042 | fill*=****42 | over=1234567`}
 </Terminal>
 

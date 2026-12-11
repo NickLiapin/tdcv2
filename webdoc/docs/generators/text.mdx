@@ -50,7 +50,7 @@ Three consequences worth knowing before an option surprises you:
 </sequence>
 ```
 
-<Terminal title="./run color.tdc (count=6)">
+<Terminal title="tdcv2 color.tdc (count=6)">
 {`blue
 red
 green
@@ -98,7 +98,7 @@ fixes which value each row gets, leaving no share to apportion.
 
 The rows come out shuffled:
 
-<Terminal title="./run gender.tdc (first 6 rows)">
+<Terminal title="tdcv2 gender.tdc (first 6 rows)">
 {`Female
 Male
 Female
@@ -109,7 +109,7 @@ Male`}
 
 …but count **all** of them and the split is exact. Over `count="100"`:
 
-<Terminal title="./run gender.tdc (count=100, tallied)">
+<Terminal title="tdcv2 gender.tdc (count=100, tallied)">
 {`Male     60
 Female   40`}
 </Terminal>
@@ -129,7 +129,7 @@ is still exactly 100:
 </sequence>
 ```
 
-<Terminal title="./run grade.tdc (count=100, tallied)">
+<Terminal title="tdcv2 grade.tdc (count=100, tallied)">
 {`A   34
 B   33
 C   33`}
@@ -144,7 +144,7 @@ just as literally:
 </sequence>
 ```
 
-<Terminal title="./run tier.tdc (count=100, tallied)">
+<Terminal title="tdcv2 tier.tdc (count=100, tallied)">
 {`gold     50
 silver   30
 bronze   20`}
@@ -159,7 +159,7 @@ you can't have two-and-a-half of each, so Hamilton rounds to either `2 + 1` or
 `1 + 2` — which value gets the extra row depends on the seed — but the two counts
 **always sum to 3**. No row is ever dropped or duplicated.
 
-<Terminal title="./run coin.tdc (value=Heads,Tails percent=50,50 count=3)">
+<Terminal title="tdcv2 coin.tdc (value=Heads,Tails percent=50,50 count=3)">
 {`Heads
 Tails
 Heads`}

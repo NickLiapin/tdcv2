@@ -43,7 +43,7 @@ and hands it to you under four ready-made names.
 </block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 _count=1  _first=true  _last=false  _total=5  William
@@ -67,7 +67,7 @@ every record except the last:
 <line><data>{"id": ${{_count}}, "name": "${{Name}}"}</data><data if="!_last">,</data></line>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 {"id": 1, "name": "Braylen"},
@@ -118,7 +118,7 @@ after it has decided.
 Don't prefix your own sequences with `_` — that prefix is reserved. You can't shadow a
 built-in: TDC refuses to start and tells you which names are taken.
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error[TDC033]: sequence name "_count" collides with a builtin

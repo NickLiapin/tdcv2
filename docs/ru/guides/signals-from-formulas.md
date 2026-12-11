@@ -176,7 +176,7 @@
 </tdc>
 ```
 
-`./run ecg.tdc`
+`tdcv2 ecg.tdc`
 
 ```
 seconds,millivolts

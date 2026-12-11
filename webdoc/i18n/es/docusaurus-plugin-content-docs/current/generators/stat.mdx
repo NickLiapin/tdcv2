@@ -32,7 +32,7 @@ todas.
 </tdc>
 ```
 
-<Terminal title="./run basket.tdc">
+<Terminal title="tdcv2 basket.tdc">
 {`156.83   122.52   above average
 176.51   122.52   above average
 135.17   122.52   above average
@@ -79,7 +79,7 @@ aleatoriedad y por tanto añadirla deja todas las demás columnas exactamente do
 </env>
 ```
 
-<Terminal title="./run lab.tdc">
+<Terminal title="tdcv2 lab.tdc">
 {`60  sum=297 min=7 max=81 median=63 sd=27.415 n=6
 81  sum=297 min=7 max=81 median=63 sd=27.415 n=6
 66  sum=297 min=7 max=81 median=63 sd=27.415 n=6
@@ -142,7 +142,7 @@ filtro sobre ella podría significar dos números distintos. Ponga `parent=` en 
 Una estadística se salta una celda vacía, así que `op="count"` cuenta entonces las filas que
 eligió el padre y `op="sum"` suma solo esas.
 
-<Terminal title="./run lab.tdc">
+<Terminal title="tdcv2 lab.tdc">
 {`error[TDC262]: op="men" is not one of sum, mean, median, min, max, count, stddev
  --> lab.tdc:4:63
   |
@@ -158,7 +158,7 @@ note: One of: sum, mean, median, min, max, count, stddev.`}
 El [motor de streaming](../guides/large-outputs.mdx) rechaza una estadística, por su
 nombre, y el enrutador manda la configuración al motor en memoria:
 
-<Terminal title="./run basket.tdc --engine 2">
+<Terminal title="tdcv2 basket.tdc --engine 2">
 {`tdcv2: a statistic ("Average") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)`}
 </Terminal>
 

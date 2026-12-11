@@ -52,7 +52,7 @@ import Terminal from '@site/src/components/Terminal';
 </sequence>
 ```
 
-<Terminal title="./run color.tdc (count=6)">
+<Terminal title="tdcv2 color.tdc (count=6)">
 {`blue
 red
 green
@@ -100,7 +100,7 @@ TDC разложит значения по **точным** количества
 
 Строки выходят вперемешку:
 
-<Terminal title="./run gender.tdc (первые 6 строк)">
+<Terminal title="tdcv2 gender.tdc (первые 6 строк)">
 {`Женский
 Мужской
 Женский
@@ -111,7 +111,7 @@ TDC разложит значения по **точным** количества
 
 …но посчитайте **все** — и доли окажутся точными. На `count="100"`:
 
-<Terminal title="./run gender.tdc (count=100, с подсчётом)">
+<Terminal title="tdcv2 gender.tdc (count=100, с подсчётом)">
 {`Мужской  60
 Женский  40`}
 </Terminal>
@@ -131,7 +131,7 @@ TDC разложит значения по **точным** количества
 </sequence>
 ```
 
-<Terminal title="./run grade.tdc (count=100, с подсчётом)">
+<Terminal title="tdcv2 grade.tdc (count=100, с подсчётом)">
 {`A   34
 B   33
 C   33`}
@@ -146,7 +146,7 @@ C   33`}
 </sequence>
 ```
 
-<Terminal title="./run tier.tdc (count=100, с подсчётом)">
+<Terminal title="tdcv2 tier.tdc (count=100, с подсчётом)">
 {`gold     50
 silver   30
 bronze   20`}
@@ -161,7 +161,7 @@ bronze   20`}
 `1 + 2` — какое значение получит лишнюю строку, зависит от сида, — но два
 количества **всегда дают в сумме 3**. Ни одна строка не пропадает и не дублируется.
 
-<Terminal title="./run coin.tdc (value=Орёл,Решка percent=50,50 count=3)">
+<Terminal title="tdcv2 coin.tdc (value=Орёл,Решка percent=50,50 count=3)">
 {`Орёл
 Решка
 Орёл`}

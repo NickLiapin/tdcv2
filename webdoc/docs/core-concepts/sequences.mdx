@@ -66,7 +66,7 @@ the layout. Declare it once in `<env>`, then read it with `${{City}}`:
 </tdc>
 ```
 
-<Terminal title="./run city.tdc (count=5, seed=demo)">
+<Terminal title="tdcv2 city.tdc (count=5, seed=demo)">
 {`Denver
 Austin
 Boston
@@ -97,7 +97,7 @@ Over `count=100` that gives you exactly 60 `Male` and 40 `Female` — `percent` 
 exact split across the run, not a per-row probability. See
 [Determinism & proportions](determinism.mdx) for how it's enforced.
 
-<Terminal title="./run gender.tdc (count=100)">
+<Terminal title="tdcv2 gender.tdc (count=100)">
 {`Male     60
 Female   40`}
 </Terminal>
@@ -116,7 +116,7 @@ between them:
 </sequence>
 ```
 
-<Terminal title="./run people.tdc">
+<Terminal title="tdcv2 people.tdc">
 {`Robert Williams
 James Johnson
 John Smith`}
@@ -157,7 +157,7 @@ Refer to the fields with a dot:
 <line><data>${{Person.FirstName}} ${{Person.LastName}}, age ${{Person.Age}}</data></line>
 ```
 
-<Terminal title="./run people.tdc">
+<Terminal title="tdcv2 people.tdc">
 {`James Anderson, age 34
 Robert Williams, age 51
 Michael Brown, age 27`}
@@ -230,7 +230,7 @@ Because the branches are tested top to bottom, `Age < 65` only ever sees rows th
 already failed `Age < 18`, so it effectively means "18–64". You read the result by
 sequence name, `${{AgeGroup}}`:
 
-<Terminal title="./run agegroup.tdc">
+<Terminal title="tdcv2 agegroup.tdc">
 {`14  Minor
 42  Adult
 71  Senior
@@ -318,7 +318,7 @@ gets its own grouped entity, and the male subset carries an extra `Rank` field:
 </block>
 ```
 
-<Terminal title="./run ranks.tdc (count=6, seed=demo)">
+<Terminal title="tdcv2 ranks.tdc (count=6, seed=demo)">
 {`F: Mary Johnson
 M: John Williams (Private)
 F: Patricia Williams

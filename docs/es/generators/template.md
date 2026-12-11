@@ -39,7 +39,7 @@ configuración:
 <sequence name="Tpl"><gen type="template" value="person.male.firstName"/></sequence>
 ```
 
-`./run demo.tdc (local=es)`
+`tdcv2 demo.tdc (local=es)`
 
 ```
 manual=Juan    template=Enrique
@@ -76,7 +76,7 @@ género, y el nombre se toma de manera que coincida con él a través de
 </env>
 ```
 
-`./run person.tdc`
+`tdcv2 person.tdc`
 
 ```
 Mujer: Teodora Hoyos, 27.02.1986
@@ -126,7 +126,7 @@ El mismo generador, una ruta por género:
 <sequence name="F"><gen type="template" value="person.female.firstName"/></sequence>
 ```
 
-`./run names.tdc (local=es)`
+`tdcv2 names.tdc (local=es)`
 
 ```
 male=Jesús      female=Elisa
@@ -152,7 +152,7 @@ la ruta y obtenga un valor del conjunto:
 <sequence name="D"><gen type="template" value="person.male.diagnosis"/></sequence>
 ```
 
-`./run patient.tdc (local=es)`
+`tdcv2 patient.tdc (local=es)`
 
 ```
 last=Cáceres     diagnosis=Criptorquidia
@@ -180,7 +180,7 @@ de locale cambia la clave contra la que se hace la coincidencia:
 <sequence name="Gender"><gen type="template" value="person.gender"/></sequence>
 ```
 
-`./run gender.tdc (localización: es vs en vs ru)`
+`tdcv2 gender.tdc (localización: es vs en vs ru)`
 
 ```
 local="es"     local="en"     local="ru"
@@ -205,7 +205,7 @@ La dirección no cambia — lo único que cambia es
 `person.male.firstName` + `person.lastName` renderizado en español, en inglés y en
 ruso, para mostrar la **misma configuración** produciendo salida localizada:
 
-`./run names.tdc (localización: es vs en vs ru)`
+`tdcv2 names.tdc (localización: es vs en vs ru)`
 
 ```
 local="es"           local="en"           local="ru"
@@ -231,7 +231,7 @@ es el predeterminado si no pone `local`.
 <sequence name="C"><gen type="template" value="location.country"/></sequence>
 ```
 
-`./run country.tdc (local=es)`
+`tdcv2 country.tdc (local=es)`
 
 ```
 Kirguistán
@@ -270,7 +270,7 @@ CSV, parten la fila:
 <line><data>${{Id}},${{Country}}</data></line>
 ```
 
-`./run csv.tdc — la fila 2 tiene ahora tres campos, no dos`
+`tdcv2 csv.tdc — la fila 2 tiene ahora tres campos, no dos`
 
 ```
 1,Mongolia
@@ -287,7 +287,7 @@ en lugar de adivinar qué valores resultaron especiales.
 <line><data>${{Id}},${{Country|csv}}</data></line>
 ```
 
-`./run csv.tdc — las mismas tres filas, y la 2 vuelve a ser un campo`
+`tdcv2 csv.tdc — las mismas tres filas, y la 2 vuelve a ser un campo`
 
 ```
 1,"Mongolia"
@@ -367,7 +367,7 @@ Las dos son reales, y responden preguntas distintas:
 <sequence name="City"><gen type="template" value="usa.geo.city"/></sequence>
 ```
 
-`./run geo.tdc (count=5, local=en)`
+`tdcv2 geo.tdc (count=5, local=en)`
 
 ```
 Burundi | Indonesia | Los Angeles
@@ -427,7 +427,7 @@ ventana `youngest` / `oldest` mantiene a todos dentro de una franja de edad cre�
 <gen type="template" value="person.b_day" youngest="18" oldest="65" format="YYYY-MM-DD"/>
 ```
 
-`./run bday.tdc`
+`tdcv2 bday.tdc`
 
 ```
 1997-07-03
@@ -443,7 +443,7 @@ ventana `youngest` / `oldest` mantiene a todos dentro de una franja de edad cre�
 El formato `LL` escribe el mes como palabra en el idioma del locale — la fecha de
 fondo es idéntica, lo único que cambia es cómo se escribe:
 
-`./run bday.tdc (format=LL, localization: en vs ru)`
+`tdcv2 bday.tdc (format=LL, localization: en vs ru)`
 
 ```
 local="en"            local="ru"
@@ -476,7 +476,7 @@ explícitos.
 <gen type="template" value="date.range" range="2020.01.01 - 2025.12.31" format="DD.MM.YYYY"/>
 ```
 
-`./run event.tdc`
+`tdcv2 event.tdc`
 
 ```
 29.08.2024
@@ -501,7 +501,7 @@ medianoche en cada fila. `precision="second"` sortea también la hora del día:
      precision="second" format="YYYY-MM-DD HH:mm:ss"/>
 ```
 
-`./run event.tdc (precision=second)`
+`tdcv2 event.tdc (precision=second)`
 
 ```
 2024-08-10 07:59:57
@@ -545,7 +545,7 @@ fixtures y CI.
 <gen type="template" value="common.system.semver"/>
 ```
 
-`./run ids.tdc`
+`tdcv2 ids.tdc`
 
 ```
 common.id.uuid          b04b0159-d6a6-441f-b3cb-8941d2742bd0
@@ -570,7 +570,7 @@ dirección real. También están disponibles: `common.id.nanoid`,
 <gen type="template" value="usa.finance.aba_routing"/>
 ```
 
-`./run finance.tdc`
+`tdcv2 finance.tdc`
 
 ```
 common.finance.iban       DE68702701363846402097
@@ -593,7 +593,7 @@ formato sin dejar de ser no real.
 <gen type="template" value="common.vehicle.vin"/>
 ```
 
-`./run products.tdc`
+`tdcv2 products.tdc`
 
 ```
 common.book.isbn13     9790270136387
@@ -614,7 +614,7 @@ También están disponibles: `common.book.isbn10`, `common.product.gtin14`,
 <gen type="template" value="common.git.sha"/>
 ```
 
-`./run security.tdc`
+`tdcv2 security.tdc`
 
 ```
 common.security.api_key   tdc_i1Hk26NbKrPdP5H5xnmFlk3XbH5rBSI9
@@ -638,7 +638,7 @@ pruebas, la ruta los usa: un código de área real de Estados Unidos con `555-01
 <gen type="template" value="common.phone.e164"/>
 ```
 
-`./run phones.tdc`
+`tdcv2 phones.tdc`
 
 ```
 usa.phone           +16455550143
@@ -659,7 +659,7 @@ Estados Unidos por sí solo cubre la mayoría de las necesidades comunes:
 <gen type="template" value="usa.geo.zip"/>
 ```
 
-`./run us-ids.tdc`
+`tdcv2 us-ids.tdc`
 
 ```
 usa.docs.ssn   690070001
@@ -679,7 +679,7 @@ Hay decenas de países más disponibles con el mismo patrón — `mexico.docs.cu
 <gen type="template" value="mexico.docs.nss"/>
 ```
 
-`./run mx-ids.tdc`
+`tdcv2 mx-ids.tdc`
 
 ```
 mexico.docs.curp       PANP600906HCSDBT38
@@ -704,7 +704,7 @@ del correo:
 <gen type="template" value="common.internet.email" domain="example.test"/>
 ```
 
-`./run email.tdc`
+`tdcv2 email.tdc`
 
 ```
 u99o89qpeo@example.test

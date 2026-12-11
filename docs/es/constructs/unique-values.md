@@ -57,7 +57,7 @@ cuatro nombres, así que las colisiones aparecen de inmediato:
 <data>${{Person.First}} ${{Person.Middle}}</data>
 ```
 
-`./run person.tdc (8 rows)`
+`tdcv2 person.tdc (8 rows)`
 
 ```
 José Manuel
@@ -85,7 +85,7 @@ incluso el `seed`:
 </sequence>
 ```
 
-`./run person.tdc (8 rows)`
+`tdcv2 person.tdc (8 rows)`
 
 ```
 José Manuel
@@ -122,7 +122,7 @@ campos `<gen name="…">`. Se lee como «First ≠ Middle»:
 </env>
 ```
 
-`./run person.tdc (6 rows)`
+`tdcv2 person.tdc (6 rows)`
 
 ```
 Gustavo Mateo
@@ -150,7 +150,7 @@ cuando en el mismo país dentro de una fila.
 </env>
 ```
 
-`./run migration.tdc (6 rows) — Birth -> Live`
+`tdcv2 migration.tdc (6 rows) — Birth -> Live`
 
 ```
 Portugal -> Polonia
@@ -234,7 +234,7 @@ solo 4 pares posibles. Se piden 4 filas.
 <block><line><data>${{P.first}} ${{P.last}}</data></line></block>
 ```
 
-`./run p.tdc (4 rows, counted)`
+`tdcv2 p.tdc (4 rows, counted)`
 
 ```
 Ana Ruiz    2
@@ -254,7 +254,7 @@ unicidad.
 </sequence>
 ```
 
-`./run p.tdc (4 rows, counted)`
+`tdcv2 p.tdc (4 rows, counted)`
 
 ```
 Ana León    1
@@ -277,7 +277,7 @@ repartiendo 70/30 incluso mientras cada combinación se mantiene única.
 Antes de renderizar, TDC calcula si siquiera es posible formar `count` combinaciones
 únicas con sus datos. Si no lo es, obtiene un error **de inmediato**, no horas después:
 
-`./run big.tdc`
+`tdcv2 big.tdc`
 
 ```
 tdcv2: uniq "Person" is infeasible — its data supports at most 5000 distinct rows,
@@ -287,7 +287,7 @@ but 10000 were requested. Widen a column's values or lower count.
 El conjunto diminuto ilustra lo mismo. Solo existen 4 pares; si pide `count="5"`, TDC no
 se pone a batallar: dice la verdad de inmediato:
 
-`./run p5.tdc`
+`tdcv2 p5.tdc`
 
 ```
 tdcv2: uniq "P" is infeasible — its data supports at most 4 distinct rows,
@@ -354,7 +354,7 @@ una.
 
 El rechazo dice qué permitían los datos:
 
-`./run tight.tdc`
+`tdcv2 tight.tdc`
 
 ```
 tdcv2: uniq: group "G × F × L" cannot produce 31 unique combinations — the values

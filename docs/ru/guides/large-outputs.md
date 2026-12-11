@@ -144,7 +144,7 @@ env-уровневая группа <uniq>  10 000 000 строк   прошёл
 прямо по имени, поэтому конфиг, попросивший стриминг, получает отказ, а не данные с тихими
 повторами:
 
-`./run uniq.tdc --engine 2`
+`tdcv2 uniq.tdc --engine 2`
 
 ```
 tdcv2: stream mode: uniq (a whole-column rearrangement) ("K") is not supported yet — use mode="disk" instead (the router then picks an engine that can), or remove it.
@@ -167,7 +167,7 @@ tdcv2: stream mode: uniq (a whole-column rearrangement) ("K") is not supported y
 автоматически, откатывается на in-memory движок, а не падает. Принудительный `--engine 2`
 всё равно упадёт — ради этого его и форсируют:
 
-`./run report.tdc --engine 2`
+`tdcv2 report.tdc --engine 2`
 
 ```
 tdcv2: a statistic ("Avg") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)
@@ -180,7 +180,7 @@ tdcv2: a statistic ("Avg") is computed over every row of the run, including the 
 и есть работа движка 3. Прогон сообщает об этом в stderr, потому что замер памяти с
 `--engine 3` на одной из них — это замер движка 1:
 
-`./run report.tdc --engine 3`
+`tdcv2 report.tdc --engine 3`
 
 ```
 tdcv2: note: engine 3 cannot build this config, so engine 1 (in memory) runs it: \"R\" adds up the rows before it
@@ -194,7 +194,7 @@ tdcv2: note: engine 3 cannot build this config, so engine 1 (in memory) runs it:
 группа слишком тесная для заказанного числа строк, автоматический прогон отдаёт её движку в
 памяти, чья память растёт с числом строк, и говорит об этом в stderr:
 
-`./run tight.tdc`
+`tdcv2 tight.tdc`
 
 ```
 tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count
@@ -261,7 +261,7 @@ tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the who
 
 Вот первые восемь строк этого прогона:
 
-`./run big.tdc   (первые 8 строк из миллиарда)`
+`tdcv2 big.tdc   (первые 8 строк из миллиарда)`
 
 ```
 M,1
@@ -333,7 +333,7 @@ M,8
 На строках `М` заполнено поле `Мужчина`, на строках `Ж` — `Женщина`. Первые 6 строк
 из 1000:
 
-`./run parent.tdc   (первые 6 из 1000)`
+`tdcv2 parent.tdc   (первые 6 из 1000)`
 
 ```
 Ж,,Анна
@@ -347,7 +347,7 @@ M,8
 Распределение точно на каждом уровне — без массивов, каждая строка считается по
 своему номеру:
 
-`./run parent.tdc   (подсчёт по 1000 строкам)`
+`tdcv2 parent.tdc   (подсчёт по 1000 строкам)`
 
 ```
 Пол      М       700
@@ -390,7 +390,7 @@ M,8
 
 Все 6 строк разные — это всё пространство `3 × 2` целиком:
 
-`./run uniq.tdc   (все 6 строк)`
+`tdcv2 uniq.tdc   (все 6 строк)`
 
 ```
 C,2
@@ -413,7 +413,7 @@ B,1
 </env>
 ```
 
-`./run env-uniq.tdc   (все 6 комбинаций 3 x 2)`
+`tdcv2 env-uniq.tdc   (все 6 комбинаций 3 x 2)`
 
 ```
 z,n
@@ -432,7 +432,7 @@ z,m
 дать данные, TDC честно падает сразу с понятной ошибкой — а не через восемь часов на
 середине файла:
 
-`./run oversized-uniq.tdc`
+`tdcv2 oversized-uniq.tdc`
 
 ```
 tdcv2: uniq: group "K1 × K2" cannot produce 10000000 unique combinations — the values drawn for these sequences allow at most 100 distinct rows. Add more values to a member (more distinct names, wider ranges…) or lower the count.
@@ -472,7 +472,7 @@ tdcv2: uniq: group "K1 × K2" cannot produce 10000000 unique combinations — th
 
 Первые 6 строк из 1000:
 
-`./run mix.tdc   (первые 6 из 1000)`
+`tdcv2 mix.tdc   (первые 6 из 1000)`
 
 ```
 active-1
@@ -786,7 +786,7 @@ const diagnostic = tdc.preflight({ output: "streaming" });
 </sequence>
 ```
 
-`./run person.tdc   (${{Person.FirstName}} ${{Person.LastName}})`
+`tdcv2 person.tdc   (${{Person.FirstName}} ${{Person.LastName}})`
 
 ```
 Елена Кузьмина

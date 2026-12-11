@@ -48,7 +48,7 @@ with `${{Brand}}`:
 </tdc>
 ```
 
-`./run showroom.tdc`
+`tdcv2 showroom.tdc`
 
 ```
 Honda Ridgeline
@@ -73,7 +73,7 @@ look absurd drawn independently — nobody believes in "Korean Falafel":
 <sequence name="Dish" parent="Cuisine"><gen type="template" value="food.dishByCuisine.${{Cuisine}}"/></sequence>
 ```
 
-`./run menu.tdc`
+`tdcv2 menu.tdc`
 
 ```
 Lebanese: Falafel
@@ -95,7 +95,7 @@ others. Here a country (weighted by population) pulls both a capital and a curre
 <sequence name="Currency" parent="Country"><gen type="template" value="geo.currencyByCountry.${{Country}}"/></sequence>
 ```
 
-`./run atlas.tdc`
+`tdcv2 atlas.tdc`
 
 ```
 China — Beijing — Renminbi
@@ -163,7 +163,7 @@ line by its real frequency:
 </sequence>
 ```
 
-`./run cities.tdc`
+`tdcv2 cities.tdc`
 
 ```
 Seattle, WA
@@ -192,7 +192,7 @@ That is [`formula`](../generators/formula.md#top):
 <sequence name="Weight"><gen type="formula" expr="0.75 * Height - 58 + 6 * Noise" decimals="1"/></sequence>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 171.2, 77.5

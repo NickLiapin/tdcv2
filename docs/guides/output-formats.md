@@ -52,7 +52,7 @@ once, above every record, whether `count` is 3 or 3 million.
 </tdc>
 ```
 
-`./run out.tdc -o out.csv`
+`tdcv2 out.tdc -o out.csv`
 
 ```
 id,name,category
@@ -77,7 +77,7 @@ only shows up when a program reads it back.
 </block>
 ```
 
-`./run out.tdc (a comma inside a value)`
+`tdcv2 out.tdc (a comma inside a value)`
 
 ```
 # looks fine to the eye:
@@ -100,7 +100,7 @@ your config:
 </block>
 ```
 
-`./run out.tdc -o out.csv`
+`tdcv2 out.tdc -o out.csv`
 
 ```
 id,name,category,price
@@ -130,7 +130,7 @@ there's no mode to switch.
 <block><line><data>${{Id}};${{Name}};${{Cat}}</data></line></block>
 ```
 
-`./run out.tdc -o out.csv (semicolon-delimited)`
+`tdcv2 out.tdc -o out.csv (semicolon-delimited)`
 
 ```
 id;name;category
@@ -182,7 +182,7 @@ flag — so the JSON closes cleanly:
 </tdc>
 ```
 
-`./run out.tdc -o out.json`
+`tdcv2 out.tdc -o out.json`
 
 ```
 [
@@ -220,7 +220,7 @@ string.
 <line><data>  "id": ${{Id}}, "zip": "${{Zip}}", "age": ${{Age}}</data></line>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
   "id": 1, "zip": "07105", "age": 34
@@ -241,7 +241,7 @@ braces and indentation:
 <line><data>  },</data></line>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
   "address": {
@@ -267,7 +267,7 @@ splits the cell again and writes a JSON array, quotes and brackets included:
 <line><data>  "tags": ${{Tags | json:;}},</data></line>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
   "tags": ["gift", "vip"],
@@ -312,7 +312,7 @@ which also makes the share **exact** — on 50,000 rows you get precisely 10,000
 </mix>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
 {"id": 1, "score": 56}
@@ -329,7 +329,7 @@ already writes `null` for an empty value, so `missing` works as it is:
 <line><data>{"id": ${{Id}}, "note": ${{Note | json}}}</data></line>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
 {"id": 1, "note": "fragile"}
@@ -358,7 +358,7 @@ backslash, a tab or a line break:
 <data>{"name": ${{Name | json}}}</data>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
 {"name": "Coffee \"Arabica\" 250g"}
@@ -392,7 +392,7 @@ goes on every element but the last, and the walked list says which one that is:
 </tdc>
 ```
 
-`./run orders.tdc`
+`tdcv2 orders.tdc`
 
 ```
 [
@@ -458,7 +458,7 @@ level down: `${{Doctors.dept.id}}`.
 </tdc>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 {
@@ -501,7 +501,7 @@ those of the department being printed.
 </block>
 ```
 
-`./run nested.tdc`
+`tdcv2 nested.tdc`
 
 ```
 [
@@ -535,7 +535,7 @@ Just drop the three fixtures and fold each record onto one line:
 </line></block>
 ```
 
-`./run out.tdc -o out.ndjson`
+`tdcv2 out.tdc -o out.ndjson`
 
 ```
 {"id": 1, "name": "James", "city": "Chicago", "score": 3}
@@ -582,7 +582,7 @@ escapes it inside a literal:
 </tdc>
 ```
 
-`./run out.tdc -o out.sql`
+`tdcv2 out.tdc -o out.sql`
 
 ```
 INSERT INTO users (id, last) VALUES (1, 'Chisholm');
@@ -619,7 +619,7 @@ which prints once, ahead of every row:
 </line></block>
 ```
 
-`./run out.tdc -o shop.sql`
+`tdcv2 out.tdc -o shop.sql`
 
 ```
 CREATE TABLE customers (
@@ -687,7 +687,7 @@ The same three pieces build any text shape you like — you control every charac
 <block><line><data>| ${{Id}} | ${{Name}} | ${{City}} |</data></line></block>
 ```
 
-`./run out.tdc (Markdown table)`
+`tdcv2 out.tdc (Markdown table)`
 
 ```
 | id | name  | city    |

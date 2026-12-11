@@ -73,7 +73,7 @@ Las tres en una configuración:
 </tdc>
 ```
 
-`./run sources.tdc`
+`tdcv2 sources.tdc`
 
 ```
 literal: 10-20-30 | string: 4-8-1-6 | each: 10-20-30
@@ -137,7 +137,7 @@ resultado — solo el string ya unido):
 
 Cada línea es `${{Pair}}`:
 
-`./run pair.tdc`
+`tdcv2 pair.tdc`
 
 ```
 1,8
@@ -168,7 +168,7 @@ La forma corta es una tabla fija que comparten todas las filas;
 
 Cada línea es `idx ${{Idx}} -> peso ${{Weight}}`:
 
-`./run weight.tdc`
+`tdcv2 weight.tdc`
 
 ```
 idx 1 -> peso 3
@@ -230,7 +230,7 @@ pegue los dígitos de nuevo con [`<join>`](#join--de-lista-a-string):
 
 Cada línea es `${{Pin}} -> ${{Shift}}`:
 
-`./run shift.tdc`
+`tdcv2 shift.tdc`
 
 ```
 3115 -> 4226
@@ -268,7 +268,7 @@ Dentro de `<do>`, `<current_index/>` da la posición del elemento. Arme piezas
 
 Cada línea es `${{Base}} -> ${{Labeled}}`:
 
-`./run labeled.tdc`
+`tdcv2 labeled.tdc`
 
 ```
 541 -> 0:5 1:4 2:1
@@ -340,7 +340,7 @@ Sumando los dígitos de `4816`:
 </tdc>
 ```
 
-`./run sum.tdc`
+`tdcv2 sum.tdc`
 
 ```
 4816 → 19
@@ -398,7 +398,7 @@ El caso más común: empezar en `0` y agregar cada dígito al acumulador:
 
 Cada línea es `${{Pin}} -> suma ${{DigitSum}}`:
 
-`./run digitsum.tdc`
+`tdcv2 digitsum.tdc`
 
 ```
 3115 -> suma 10
@@ -441,7 +441,7 @@ la suma en un dígito verificador con un doble [`<mod>`](arithmetic.md#top) (`% 
 
 Cada línea es `${{Base}} -> ${{Account}}`:
 
-`./run account.tdc`
+`tdcv2 account.tdc`
 
 ```
 596215738 -> 5962157388
@@ -484,7 +484,7 @@ El acumulador guarda el dígito más grande visto hasta ahora; cada paso usa
 
 Cada línea es `${{Pin}} -> máx ${{MaxDigit}}`:
 
-`./run maxdigit.tdc`
+`tdcv2 maxdigit.tdc`
 
 ```
 3115 -> máx 5
@@ -547,7 +547,7 @@ envuélvalos en [`<to_number>`](arithmetic.md#top) para que la lista sea numéri
 
 Cada línea es `${{Ver}}`:
 
-`./run version.tdc`
+`tdcv2 version.tdc`
 
 ```
 10.83.55
@@ -580,7 +580,7 @@ lista de sus caracteres, y `<join>` los vuelve a armar — ahora con un separado
 
 Cada línea es `${{Card}} -> ${{Spaced}}`:
 
-`./run spaced.tdc`
+`tdcv2 spaced.tdc`
 
 ```
 76899955 -> 7 6 8 9 9 9 5 5
@@ -649,7 +649,7 @@ misma longitud.
 </sequence>
 ```
 
-`./run order.tdc (3 filas)`
+`tdcv2 order.tdc (3 filas)`
 
 ```
 5|1|1 @ 22|14|77 -> 201
@@ -687,7 +687,7 @@ multiplica al elemento *k* de los precios.
 </sequence>
 ```
 
-`./run tags.tdc (1 fila)`
+`tdcv2 tags.tdc (1 fila)`
 
 ```
 3 tags, the second is "green"
@@ -747,7 +747,7 @@ así que no necesita [`<to_number>`](arithmetic.md#top):
 
 Cada línea es `${{Idx}} -> ${{City}}`:
 
-`./run city.tdc`
+`tdcv2 city.tdc`
 
 ```
 1 -> Chicago
@@ -782,7 +782,7 @@ La lista tiene tres precios (posiciones `0..2`), pero el índice viene de `0..6`
 
 Cada línea es `idx ${{Idx}} -> ${{Price}}`:
 
-`./run price.tdc`
+`tdcv2 price.tdc`
 
 ```
 idx 2 -> 300
@@ -833,7 +833,7 @@ El valor del campo es un string, y `<length>` cuenta sus caracteres:
 
 Cada línea es `${{City}} -> ${{Len}} letras`:
 
-`./run length.tdc`
+`tdcv2 length.tdc`
 
 ```
 Boston     -> 6 letras
@@ -872,7 +872,7 @@ abajo):
 
 Cada línea es `${{Pin}} -> prom ${{Avg}}`:
 
-`./run avg.tdc`
+`tdcv2 avg.tdc`
 
 ```
 3115 -> prom 2
@@ -907,7 +907,7 @@ string en la lista de sus caracteres, y `<length>` cuenta cuántos produjo:
 
 Cada línea es `${{Num}} -> ${{Count}} elementos`:
 
-`./run count.tdc`
+`tdcv2 count.tdc`
 
 ```
 79 -> 2 elementos

@@ -28,7 +28,7 @@ things: an optional [`<env>`](../reference/tags.md#top) (generation parameters,
 </tdc>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 id=1
@@ -77,7 +77,7 @@ want an out-of-date engine to fail clearly instead of confusingly.
 </tdc>
 ```
 
-`./run future.tdc`
+`tdcv2 future.tdc`
 
 ```
 error[TDC005]: TDC document version "9.9.9" is newer than this runtime (0.1.0)
@@ -104,7 +104,7 @@ several long patterns share one config and you want a single place to raise the 
 </tdc>
 ```
 
-`./run token.tdc`
+`tdcv2 token.tdc`
 
 ```
 MURI40FXS16A2ABROOBQFGMSDBLWP3TCDTA16VVK
@@ -115,7 +115,7 @@ NPJ3PVSU1NGARTRDQHT92IHGWJZVUST4531IOEAW
 Without the raised cap, the same pattern fails before a single row is generated — the
 default ceiling is 32:
 
-`./run token.tdc   (no regex_max_length)`
+`tdcv2 token.tdc   (no regex_max_length)`
 
 ```
 error[TDC097]: invalid regex generator pattern: regex can produce 40 characters, which exceeds regex_max_length=32
@@ -147,7 +147,7 @@ it never reaches the output. Use it to record what a file is for, or who owns it
 </tdc>
 ```
 
-`./run accounts.tdc`
+`tdcv2 accounts.tdc`
 
 ```
 acct-100
@@ -159,7 +159,7 @@ acct-101
 `<block>` describes the layout of one record, and it's the one child `<tdc>` can't do
 without. A config with an `<env>` but no `<block>` has nothing to render:
 
-`./run no-block.tdc`
+`tdcv2 no-block.tdc`
 
 ```
 error[TDC002]: <tdc> has no <block> child — nothing to render
@@ -212,7 +212,7 @@ when you want a quick 3-row smoke test out of a config that normally produces th
 </env>
 ```
 
-`./run ids.tdc`
+`tdcv2 ids.tdc`
 
 ```
 id=1
@@ -241,7 +241,7 @@ because a config handed to someone else without one will not give them the data 
 
 Run it twice — byte for byte identical:
 
-`./run names.tdc   (run 1  |  run 2)`
+`tdcv2 names.tdc   (run 1  |  run 2)`
 
 ```
 Robert     Robert
@@ -265,7 +265,7 @@ the examples above produce English names with no extra configuration.
 </env>
 ```
 
-`./run names.tdc  (local=en)`
+`tdcv2 names.tdc  (local=en)`
 
 ```
 Robert
@@ -277,7 +277,7 @@ Switching the locale is how you get the same layout in another language, which m
 an easy way to demo localization. With `local="ru"` the identical config draws from the
 Russian name pack instead:
 
-`./run names.tdc  (local=ru)`
+`tdcv2 names.tdc  (local=ru)`
 
 ```
 Владимир
@@ -312,7 +312,7 @@ would be substituted and nothing would be said. Repeat the name in the `<data>` 
 </block>
 ```
 
-`./run bracket.tdc`
+`tdcv2 bracket.tdc`
 
 ```
 id=1
@@ -364,7 +364,7 @@ per-line wrappers. They let a single config emit a complete file — a JSON arra
 </tdc>
 ```
 
-`./run array.tdc`
+`tdcv2 array.tdc`
 
 ```
 [
@@ -393,7 +393,7 @@ comes first has no parent to filter against. The full model is in
 
 Writing `<env … />` is error `TDC014`:
 
-`./run selfclose.tdc`
+`tdcv2 selfclose.tdc`
 
 ```
 error[TDC014]: <env/> cannot be self-closing — its attributes and children would be ignored

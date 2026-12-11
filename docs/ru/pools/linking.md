@@ -48,7 +48,7 @@
 </tdc>
 ```
 
-`./run clinics.tdc`
+`tdcv2 clinics.tdc`
 
 ```
 Dr. Johnson @ East (tel 825)
@@ -84,7 +84,7 @@ Dr. Williams @ North (tel 997)
 Пул может разыгрывать только из пула, **объявленного выше**. Пулы строятся в том порядке,
 в каком написаны, поэтому у пула, названного ниже, таблицы ещё нет:
 
-`./run clinics.tdc`
+`tdcv2 clinics.tdc`
 
 ```
 error[TDC236]: pool "Doctors" draws from "Clinics", which is not declared above it
@@ -140,7 +140,7 @@ note: Pools are built in declaration order, so a pool can only read the pools ab
 </tdc>
 ```
 
-`./run team.tdc`
+`tdcv2 team.tdc`
 
 ```
 Dr. Smith (East) + nurse Mary (East)
@@ -197,7 +197,7 @@ Dr. Smith (East) + nurse Linda (East)
 </tdc>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 Barbara needs a therapist -> Dr. Jones, East clinic, tel 233

@@ -50,7 +50,7 @@ import Terminal from '@site/src/components/Terminal';
 </tdc>
 ```
 
-<Terminal title="./run orders.tdc">
+<Terminal title="tdcv2 orders.tdc">
 {`tdcv2: assert failed: every shipped order should carry a tracking number
   Tracked == 700   with Tracked = 522`}
 </Terminal>
@@ -111,7 +111,7 @@ import Terminal from '@site/src/components/Terminal';
 <assert that="Amount > 0" says="every amount is positive"/>
 ```
 
-<Terminal title="./run amounts.tdc">
+<Terminal title="tdcv2 amounts.tdc">
 {`tdcv2: assert ("Amount > 0"): "Amount" is not the same on every row, so this would have checked the first row and called the run verified. A whole-run assertion reads whole-run values: give it a <gen type="stat" of="Amount" op="…"/> column, or _total. To state it of every row instead, write each= rather than that=.`}
 </Terminal>
 
@@ -144,7 +144,7 @@ import Terminal from '@site/src/components/Terminal';
 <assert each="Fee >= 0" says="комиссия никогда не бывает отрицательной"/>
 ```
 
-<Terminal title="./run fees.tdc (20 строк)">
+<Terminal title="tdcv2 fees.tdc (20 строк)">
 {`tdcv2: assert failed on row 16: комиссия никогда не бывает отрицательной
   Fee >= 0   with Fee = -3`}
 </Terminal>

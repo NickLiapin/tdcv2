@@ -94,7 +94,7 @@ se está procesando, y `<choose>` decide si la resta aplica.
 </sequence>
 ```
 
-`./run luhn.tdc`
+`tdcv2 luhn.tdc`
 
 ```
 692481 -> 3 9 4 8 7 2
@@ -143,7 +143,7 @@ compararlo como entero.
 </sequence>
 ```
 
-`./run grade.tdc`
+`tdcv2 grade.tdc`
 
 ```
 96  -> high
@@ -175,7 +175,7 @@ que rechaza el árbol **antes** de la corrida:
 </choose>
 ```
 
-`./run no-otherwise.tdc`
+`tdcv2 no-otherwise.tdc`
 
 ```
 error[TDC184]: <choose> requires an <otherwise> branch
@@ -231,7 +231,7 @@ la respuesta.
 </sequence>
 ```
 
-`./run bucket.tdc`
+`tdcv2 bucket.tdc`
 
 ```
 3115  sum=10  -> low
@@ -284,7 +284,7 @@ es así, el número es par.
 </sequence>
 ```
 
-`./run parity.tdc`
+`tdcv2 parity.tdc`
 
 ```
 8452  -> even
@@ -334,7 +334,7 @@ N?».
 </sequence>
 ```
 
-`./run equals.tdc`
+`tdcv2 equals.tdc`
 
 ```
 40   -> round
@@ -371,7 +371,7 @@ Esta es la prueba de «pasa de 9» de Luhn, y cualquier rama de «por encima de 
 </sequence>
 ```
 
-`./run greater.tdc`
+`tdcv2 greater.tdc`
 
 ```
 742  -> high
@@ -410,7 +410,7 @@ revisión `<valid>` de mod-11 de más abajo.
 </sequence>
 ```
 
-`./run less.tdc`
+`tdcv2 less.tdc`
 
 ```
 7   -> single
@@ -448,7 +448,7 @@ primer carácter e `<is_digit>` lo evalúa.
 </sequence>
 ```
 
-`./run isdigit.tdc`
+`tdcv2 isdigit.tdc`
 
 ```
 7F2QK  -> numeric-first
@@ -498,7 +498,7 @@ generator: tdc
 
 Se llama como `<gen type="template" value="common.demo.even_only"/>`:
 
-`./run even.tdc`
+`tdcv2 even.tdc`
 
 ```
 84
@@ -546,7 +546,7 @@ regenera. Esta es la misma garantía que dan los packs de ISBN integrados.
 <data>${{base}}${{check}}</data>
 ```
 
-`./run isbn.tdc`
+`tdcv2 isbn.tdc`
 
 ```
 4188261811

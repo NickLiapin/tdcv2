@@ -66,7 +66,7 @@ import Terminal from '@site/src/components/Terminal';
 </tdc>
 ```
 
-<Terminal title="./run city.tdc (count=5, seed=demo)">
+<Terminal title="tdcv2 city.tdc (count=5, seed=demo)">
 {`Berlin
 Moscow
 Paris
@@ -98,7 +98,7 @@ Paris`}
 разбиение на весь прогон, а не вероятность на каждой строке. О том, как `percent`
 соблюдается, см. [Детерминизм и пропорции](determinism.mdx).
 
-<Terminal title="./run gender.tdc (count=100)">
+<Terminal title="tdcv2 gender.tdc (count=100)">
 {`Мужчина  60
 Женщина  40`}
 </Terminal>
@@ -116,7 +116,7 @@ Paris`}
 </sequence>
 ```
 
-<Terminal title="./run people.tdc">
+<Terminal title="tdcv2 people.tdc">
 {`Robert Williams
 James Johnson
 John Smith`}
@@ -157,7 +157,7 @@ Parquet как есть: склеивать на выводе нечего.
 <line><data>${{Person.FirstName}} ${{Person.LastName}}, возраст ${{Person.Age}}</data></line>
 ```
 
-<Terminal title="./run people.tdc">
+<Terminal title="tdcv2 people.tdc">
 {`Демьян Кузьмин, возраст 39
 Демьян Андреев, возраст 35
 Эдуард Николаев, возраст 26`}
@@ -233,7 +233,7 @@ Parquet как есть: склеивать на выводе нечего.
 уже не прошли `Age < 18`, — то есть фактически означает «18–64». Доступ — по имени
 последовательности, `${{AgeGroup}}`:
 
-<Terminal title="./run agegroup.tdc">
+<Terminal title="tdcv2 agegroup.tdc">
 {`14  Ребёнок
 42  Взрослый
 71  Пенсионер
@@ -324,7 +324,7 @@ Parquet как есть: склеивать на выводе нечего.
 </block>
 ```
 
-<Terminal title="./run ranks.tdc (count=6, seed=demo)">
+<Terminal title="tdcv2 ranks.tdc (count=6, seed=demo)">
 {`Ж: Елена Смирнова
 М: Сергей Кузнецов (Рядовой)
 Ж: Наталья Кузнецова

@@ -75,7 +75,7 @@ cyrb128. Опция CLI `--seed` и параметр API `{ seed }` имеют �
 [`number`](../generators/number.mdx)) выглядят случайно. Запустите документ
 **дважды подряд** — вывод совпадёт байт в байт:
 
-<Terminal title="./run demo.tdc  —  два запуска подряд">
+<Terminal title="tdcv2 demo.tdc  —  два запуска подряд">
 {`запуск 1           запуск 2
 Braylen #2004      Braylen #2004
 Amiri #2900        Amiri #2900
@@ -91,7 +91,7 @@ Izaiah #5951       Izaiah #5951`}
 Замените сид другим словом — получите _другой_ набор, столь же воспроизводимый.
 Тот же документ, только `seed="alpha"`:
 
-<Terminal title="./run demo.tdc  (seed=alpha)">
+<Terminal title="tdcv2 demo.tdc  (seed=alpha)">
 {`Ryland #1695
 Leonidas #8152
 Jakobe #8337
@@ -122,7 +122,7 @@ Jase #3363`}
 получите, но не закрепляет, какое сегодня число. Конфиг, где есть хоть одно из этого,
 воспроизводится в пределах суток, а дальше уезжает:
 
-<Terminal title="./run people.tdc  —  тот же сид, с разницей в год">
+<Terminal title="tdcv2 people.tdc  —  тот же сид, с разницей в год">
 {`--now 2026-04-23      --now 2027-04-23
 Robert 1988-08-21     Robert 1989-08-21
 John 2005-06-13       John 2006-06-13
@@ -135,7 +135,7 @@ James 1977-06-16      James 1978-06-16`}
 Запишите часы — и уезжать перестанет:
 
 ```bash
-./run people.tdc --seed demo --now 2026-04-23
+tdcv2 people.tdc --seed demo --now 2026-04-23
 ```
 
 Два прогона с одним и тем же `--now` совпадают байт в байт, а два прогона с разным
@@ -159,7 +159,7 @@ CLI `--count` или параметром API `{ count }`. Значение — 
 
 ```bash
 # Переопределение из CLI:
-./run config.tdc --count 50
+tdcv2 config.tdc --count 50
 ```
 
 Важное свойство: **короткий прогон — это честный префикс длинного.** Большинство
@@ -169,7 +169,7 @@ CLI `--count` или параметром API `{ count }`. Значение — 
 вычисляют значение каждой строки из её **номера** и сида, а не из общего количества.
 Поэтому первые три строки при `count="3"` — это ровно первые три при `count="6"`:
 
-<Terminal title="./run demo.tdc --count 3   vs   --count 6">
+<Terminal title="tdcv2 demo.tdc --count 3   vs   --count 6">
 {`count=3        count=6
 Braylen        Braylen
 Amiri          Amiri
@@ -204,7 +204,7 @@ Andre          Andre
 Пересчёт виден напрямую. С `percent="34,33,33"` на трёх значениях прогон
 `count="4"` и прогон `count="8"` **не** имеют общего префикса:
 
-<Terminal title="./run grade.tdc  —  раскладка percent пересчитана">
+<Terminal title="tdcv2 grade.tdc  —  раскладка percent пересчитана">
 {`count=4:   C A A B
 count=8:   A C A B A B B C`}
 </Terminal>
@@ -226,7 +226,7 @@ count=8:   A C A B A B B C`}
 `count` — `_total` (сколько строк всего) и `_count` (номер текущей строки). Тот же
 документ, отрендеренный как `${{_count}}/${{_total}}: ${{Name}}`:
 
-<Terminal title="./run demo.tdc --count 3   vs   --count 6">
+<Terminal title="tdcv2 demo.tdc --count 3   vs   --count 6">
 {`count=3            count=6
 1/3: Braylen       1/6: Braylen
 2/3: Amiri         2/6: Amiri
@@ -253,7 +253,7 @@ count=8:   A C A B A B B C`}
 
 Первые строки идут вперемешку (порядок зависит от сида):
 
-<Terminal title="./run gender.tdc  —  первые строки">
+<Terminal title="tdcv2 gender.tdc  —  первые строки">
 {`Женщина
 Мужчина
 Женщина
@@ -264,7 +264,7 @@ count=8:   A C A B A B B C`}
 
 А посчитайте **все** 100 строк — распределение окажется ровным до записи:
 
-<Terminal title="./run gender.tdc  (count=100)">
+<Terminal title="tdcv2 gender.tdc  (count=100)">
 {`Мужчина  60
 Женщина  40`}
 </Terminal>
@@ -301,7 +301,7 @@ count=8:   A C A B A B B C`}
 <sequence name="Grade"><gen type="text" value="A,B,C" percent=",,"/></sequence>
 ```
 
-<Terminal title="./run grade.tdc  (count=100)">
+<Terminal title="tdcv2 grade.tdc  (count=100)">
 {`A   34
 B   33
 C   33`}
@@ -314,7 +314,7 @@ C   33`}
 <sequence name="Tier"><gen type="text" value="gold,silver,bronze" percent="50,30,20"/></sequence>
 ```
 
-<Terminal title="./run tier.tdc  (count=100)">
+<Terminal title="tdcv2 tier.tdc  (count=100)">
 {`gold      50
 silver    30
 bronze    20`}

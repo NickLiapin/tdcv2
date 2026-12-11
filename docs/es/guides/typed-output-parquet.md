@@ -77,7 +77,7 @@ tdcv2 data.tdc -o data.csv         # texto, exactamente como antes
 Esto es lo que ve quien abre el archivo: un esquema (un tipo por columna) y luego las
 filas:
 
-`./run data.tdc -o data.parquet   (esquema + primeras filas)`
+`tdcv2 data.tdc -o data.parquet   (esquema + primeras filas)`
 
 ```
 id          INT64       REQUIRED
@@ -168,7 +168,7 @@ El motor sabe **qué generador produjo cada columna**, así que en la mayoría d
 
 Lo que TDC dedujo por su cuenta:
 
-`./run inferred.tdc -o inferred.parquet   (esquema inferido)`
+`tdcv2 inferred.tdc -o inferred.parquet   (esquema inferido)`
 
 ```
 id     INT64                REQUIRED
@@ -257,7 +257,7 @@ En los tres casos ponga `type=` a mano si sabe lo que está haciendo.
 
 TDC nunca escribe un archivo corrupto: se detiene y dice exactamente dónde:
 
-`./run bad.tdc -o bad.parquet`
+`tdcv2 bad.tdc -o bad.parquet`
 
 ```
 tdc: column "n", row 1: "abc" is not an integer (int64)
@@ -284,7 +284,7 @@ El trabajo se reparte **por grupo, no por fila**: si partiera un grupo a la mita
 obtendría grupos que una corrida de un solo hilo nunca produce. Por eso la salida es
 idéntica **byte por byte** con cualquier número de hilos. Sobre un millón de filas:
 
-`./run big.tdc -o big.parquet   (--jobs 1 / 4 / 8)`
+`tdcv2 big.tdc -o big.parquet   (--jobs 1 / 4 / 8)`
 
 ```
 --jobs 1    6.51 s
@@ -309,7 +309,7 @@ registran con honestidad.
 <data name="scores" type="[]int64">${{Scores}}</data>
 ```
 
-`./run lists.tdc -o lists.parquet`
+`tdcv2 lists.tdc -o lists.parquet`
 
 ```
 scores  INT64  OPTIONAL  (repeated)
@@ -437,7 +437,7 @@ La celda lleva pares `clave:valor`, separados igual que los elementos de una lis
 <data name="gauges" type="{}int64|null">cpu:${{Cpu}},mem:${{Mem}}</data>
 ```
 
-`./run metrics.tdc -o metrics.parquet`
+`tdcv2 metrics.tdc -o metrics.parquet`
 
 ```
 host    STRING  REQUIRED

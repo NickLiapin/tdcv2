@@ -26,7 +26,7 @@ y no es una limitación que haya que esquivar: es lo que «acumulado» significa
 </tdc>
 ```
 
-<Terminal title="./run ledger.tdc">
+<Terminal title="tdcv2 ledger.tdc">
 {`399   1399
 -246   1153
 -270   883
@@ -68,7 +68,7 @@ cada uno se acumula por su cuenta — un saldo por cuenta y no un saldo por corr
 </env>
 ```
 
-<Terminal title="./run accounts.tdc">
+<Terminal title="tdcv2 accounts.tdc">
 {`A  49.86  49.86
 A  21.54  71.40
 A  35.12  106.52
@@ -105,7 +105,7 @@ que el total acumulado (`TDC240`). La razón es la misma que tiene
 [`parent`](../guides/hierarchical-dependencies.mdx): el total se arma con una columna que
 ya existe.
 
-<Terminal title="./run ledger.tdc">
+<Terminal title="tdcv2 ledger.tdc">
 {`error[TDC240]: of="Op" is not a sequence declared above this one
  --> ledger.tdc:3:54
   |
@@ -134,7 +134,7 @@ una celda vacía, así que entonces suma exactamente las filas que eligió el pa
 Los [motores de streaming](../guides/large-outputs.mdx) rechazan un total acumulado, y lo
 nombran al hacerlo; el enrutador manda la configuración al motor en memoria:
 
-<Terminal title="./run ledger.tdc --engine 2">
+<Terminal title="tdcv2 ledger.tdc --engine 2">
 {`tdcv2: a running total ("Balance") is the accumulation of every row before it, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)`}
 </Terminal>
 

@@ -57,7 +57,7 @@ A record can span several lines. You describe them once and the block repeats:
 </tdc>
 ```
 
-<Terminal title="./run demo.tdc (count=2)">
+<Terminal title="tdcv2 demo.tdc (count=2)">
 {`name=Bob
 age=30
 name=Alice
@@ -79,7 +79,7 @@ together by one condition. A stray tag directly inside `<block>` is an error, no
 skip — that catches a misplaced [`<gen>`](../generators/overview.mdx) or a mistyped tag
 before it corrupts your output:
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`error[TDC013]: <foo> is not allowed directly inside <block>`}
 </Terminal>
 
@@ -114,7 +114,7 @@ last one. Guard the whole line with `if`: when the expression is false, neither 
 </tdc>
 ```
 
-<Terminal title="./run demo.tdc (count=3)">
+<Terminal title="tdcv2 demo.tdc (count=3)">
 {`name=Alice
 ---
 name=Bob
@@ -161,7 +161,7 @@ CSV, SQL, or any other format built out of those characters:
 <line><data><tag> = "value", {key: 42}</data></line>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`<tag> = "value", {key: 42}`}
 </Terminal>
 
@@ -189,7 +189,7 @@ all reach the output exactly as you typed them:
 <line><data>      hello   </data><data>|end</data></line>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`      hello   |end`}
 </Terminal>
 
@@ -221,7 +221,7 @@ it and disappear:
 </block>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`CREATE TABLE customers (
   id    INTEGER PRIMARY KEY,
   name  TEXT NOT NULL,
@@ -254,7 +254,7 @@ Inside `<data>`, `${{Name}}` is replaced by that sequence's value on the current
 </block>
 ```
 
-<Terminal title="./run demo.tdc (Name = person name, Age = 18..80)">
+<Terminal title="tdcv2 demo.tdc (Name = person name, Age = 18..80)">
 {`Name: James, age: 72
 Name: Mary, age: 18
 Name: Andrew, age: 64
@@ -271,7 +271,7 @@ For each `${{Name}}`:
 3. **An undeclared name** (a typo, a forgotten declaration) → error `TDC193`, with a
    suggestion:
 
-<Terminal title="./run typo.tdc">
+<Terminal title="tdcv2 typo.tdc">
 {`error[TDC193]: "Nmae" is not a declared sequence — it would be printed literally
 help: did you mean "Name"?`}
 </Terminal>
@@ -299,7 +299,7 @@ then the filter reshapes it. Here a raw nine-digit US SSN gets a display mask:
 <data>${{Ssn}}  ->  ${{Ssn | mask:xxx-xx-xxxx}}</data>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`407963258  ->  407-96-3258
 539027461  ->  539-02-7461`}
 </Terminal>
@@ -339,7 +339,7 @@ still renders normally. The classic use is "JSON without a trailing comma": a se
 </tdc>
 ```
 
-<Terminal title="./run demo.tdc (count=3)">
+<Terminal title="tdcv2 demo.tdc (count=3)">
 {`[
   {"id": 1},
   {"id": 2},
@@ -381,7 +381,7 @@ All fixtures live inside [`<env>`](configuration.mdx) and, like the block, hold
 </tdc>
 ```
 
-<Terminal title="./run demo.tdc (count=3)">
+<Terminal title="tdcv2 demo.tdc (count=3)">
 {`[
   1
   2
@@ -426,7 +426,7 @@ sides non-empty, which is what lets `%` itself appear in the wrapper:
 
 With `inject="[%]"` and `<data>Name: [Name]</data>`:
 
-<Terminal title="./run demo.tdc (inject=[%])">
+<Terminal title="tdcv2 demo.tdc (inject=[%])">
 {`Name: James
 Name: Mary
 Name: Andrew

@@ -20,7 +20,7 @@ parameter of that generator:
 </sequence>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 active
@@ -183,7 +183,7 @@ the columns line up.
 <data>${{Raw}}  ->  lower: ${{Low}}  |  upper: ${{Up}}</data>
 ```
 
-`./run cities.tdc`
+`tdcv2 cities.tdc`
 
 ```
 New York  ->  lower: new york  |  upper: NEW YORK
@@ -220,7 +220,7 @@ so the engine refuses them (TDC015) rather than accepting a request it cannot ho
 <data>random=${{Rand}}   sequential=${{Seq}}</data>
 ```
 
-`./run order.tdc (7 rows)`
+`tdcv2 order.tdc (7 rows)`
 
 ```
 random=Feb   sequential=Jan
@@ -246,7 +246,7 @@ is source value _r_×N+_k_:
 <sequence name="Step"><gen type="text" value="created,paid,shipped,delivered" repeat="4" order="sequential"/></sequence>
 ```
 
-`./run steps.tdc (3 rows)`
+`tdcv2 steps.tdc (3 rows)`
 
 ```
 created,paid,shipped,delivered

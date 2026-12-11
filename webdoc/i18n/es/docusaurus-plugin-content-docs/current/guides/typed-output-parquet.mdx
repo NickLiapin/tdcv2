@@ -78,7 +78,7 @@ tdcv2 data.tdc -o data.csv         # texto, exactamente como antes
 Esto es lo que ve quien abre el archivo: un esquema (un tipo por columna) y luego las
 filas:
 
-<Terminal title="./run data.tdc -o data.parquet   (esquema + primeras filas)">
+<Terminal title="tdcv2 data.tdc -o data.parquet   (esquema + primeras filas)">
 {`id          INT64       REQUIRED
 reading     INT64       REQUIRED
 is_outlier  BOOLEAN     REQUIRED
@@ -165,7 +165,7 @@ El motor sabe **qué generador produjo cada columna**, así que en la mayoría d
 
 Lo que TDC dedujo por su cuenta:
 
-<Terminal title="./run inferred.tdc -o inferred.parquet   (esquema inferido)">
+<Terminal title="tdcv2 inferred.tdc -o inferred.parquet   (esquema inferido)">
 {`id     INT64                REQUIRED
 price  DOUBLE               REQUIRED
 qty    INT64                OPTIONAL
@@ -253,7 +253,7 @@ En los tres casos ponga `type=` a mano si sabe lo que está haciendo.
 
 TDC nunca escribe un archivo corrupto: se detiene y dice exactamente dónde:
 
-<Terminal title="./run bad.tdc -o bad.parquet">
+<Terminal title="tdcv2 bad.tdc -o bad.parquet">
 {`tdc: column "n", row 1: "abc" is not an integer (int64)`}
 </Terminal>
 
@@ -278,7 +278,7 @@ El trabajo se reparte **por grupo, no por fila**: si partiera un grupo a la mita
 obtendría grupos que una corrida de un solo hilo nunca produce. Por eso la salida es
 idéntica **byte por byte** con cualquier número de hilos. Sobre un millón de filas:
 
-<Terminal title="./run big.tdc -o big.parquet   (--jobs 1 / 4 / 8)">
+<Terminal title="tdcv2 big.tdc -o big.parquet   (--jobs 1 / 4 / 8)">
 {`--jobs 1    6.51 s
 --jobs 4    2.51 s
 --jobs 8    2.18 s      <- los archivos de las tres corridas son idénticos`}
@@ -301,7 +301,7 @@ registran con honestidad.
 <data name="scores" type="[]int64">${{Scores}}</data>
 ```
 
-<Terminal title="./run lists.tdc -o lists.parquet">
+<Terminal title="tdcv2 lists.tdc -o lists.parquet">
 {`scores  INT64  OPTIONAL  (repeated)
 
 {"scores":[45,52,61]}
@@ -422,7 +422,7 @@ La celda lleva pares `clave:valor`, separados igual que los elementos de una lis
 <data name="gauges" type="{}int64|null">cpu:${{Cpu}},mem:${{Mem}}</data>
 ```
 
-<Terminal title="./run metrics.tdc -o metrics.parquet">
+<Terminal title="tdcv2 metrics.tdc -o metrics.parquet">
 {`host    STRING  REQUIRED
 gauges  MAP<STRING, INT64>  REQUIRED
 

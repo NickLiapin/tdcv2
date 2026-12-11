@@ -70,7 +70,7 @@
 </tdc>
 ```
 
-`./run sources.tdc`
+`tdcv2 sources.tdc`
 
 ```
 literal: 10-20-30 | string: 4-8-1-6 | each: 10-20-30
@@ -132,7 +132,7 @@ literal: 10-20-30 | string: 4-8-1-6 | each: 10-20-30
 
 Каждая строка — `${{Pair}}`:
 
-`./run pair.tdc`
+`tdcv2 pair.tdc`
 
 ```
 1,8
@@ -163,7 +163,7 @@ literal: 10-20-30 | string: 4-8-1-6 | each: 10-20-30
 
 Каждая строка — `индекс ${{Idx}} -> вес ${{Weight}}`:
 
-`./run weight.tdc`
+`tdcv2 weight.tdc`
 
 ```
 индекс 1 -> вес 3
@@ -225,7 +225,7 @@ literal: 10-20-30 | string: 4-8-1-6 | each: 10-20-30
 
 Каждая строка — `${{Pin}} -> ${{Shift}}`:
 
-`./run shift.tdc`
+`tdcv2 shift.tdc`
 
 ```
 3115 -> 4226
@@ -263,7 +263,7 @@ literal: 10-20-30 | string: 4-8-1-6 | each: 10-20-30
 
 Каждая строка — `${{Base}} -> ${{Labeled}}`:
 
-`./run labeled.tdc`
+`tdcv2 labeled.tdc`
 
 ```
 541 -> 0:5 1:4 2:1
@@ -335,7 +335,7 @@ literal: 10-20-30 | string: 4-8-1-6 | each: 10-20-30
 </tdc>
 ```
 
-`./run sum.tdc`
+`tdcv2 sum.tdc`
 
 ```
 4816 → 19
@@ -392,7 +392,7 @@ mod-97.
 
 Каждая строка — `${{Pin}} -> сумма ${{DigitSum}}`:
 
-`./run digitsum.tdc`
+`tdcv2 digitsum.tdc`
 
 ```
 3115 -> сумма 10
@@ -435,7 +435,7 @@ mod-97.
 
 Каждая строка — `${{Base}} -> ${{Inn}}`:
 
-`./run inn.tdc`
+`tdcv2 inn.tdc`
 
 ```
 596215738 -> 5962157388
@@ -478,7 +478,7 @@ mod-97.
 
 Каждая строка — `${{Pin}} -> макс ${{MaxDigit}}`:
 
-`./run maxdigit.tdc`
+`tdcv2 maxdigit.tdc`
 
 ```
 3115 -> макс 5
@@ -540,7 +540,7 @@ mod-97.
 
 Каждая строка — `${{Ver}}`:
 
-`./run version.tdc`
+`tdcv2 version.tdc`
 
 ```
 10.83.55
@@ -573,7 +573,7 @@ mod-97.
 
 Каждая строка — `${{Card}} -> ${{Spaced}}`:
 
-`./run spaced.tdc`
+`tdcv2 spaced.tdc`
 
 ```
 76899955 -> 7 6 8 9 9 9 5 5
@@ -641,7 +641,7 @@ mod-97.
 </sequence>
 ```
 
-`./run order.tdc (3 строки)`
+`tdcv2 order.tdc (3 строки)`
 
 ```
 5|1|1 @ 22|14|77 -> 201
@@ -677,7 +677,7 @@ mod-97.
 </sequence>
 ```
 
-`./run tags.tdc (1 строка)`
+`tdcv2 tags.tdc (1 строка)`
 
 ```
 3 tags, the second is "green"
@@ -735,7 +735,7 @@ mod-97.
 
 Каждая строка — `${{Idx}} -> ${{City}}`:
 
-`./run city.tdc`
+`tdcv2 city.tdc`
 
 ```
 1 -> Санкт-Петербург
@@ -769,7 +769,7 @@ mod-97.
 
 Каждая строка — `индекс ${{Idx}} -> ${{Price}}`:
 
-`./run price.tdc`
+`tdcv2 price.tdc`
 
 ```
 индекс 2 -> 300
@@ -819,7 +819,7 @@ mod-97.
 
 Каждая строка — `${{City}} -> ${{Len}} букв`:
 
-`./run length.tdc`
+`tdcv2 length.tdc`
 
 ```
 Москва       -> 6 букв
@@ -857,7 +857,7 @@ mod-97.
 
 Каждая строка — `${{Pin}} -> среднее ${{Avg}}`:
 
-`./run avg.tdc`
+`tdcv2 avg.tdc`
 
 ```
 3115 -> среднее 2
@@ -892,7 +892,7 @@ mod-97.
 
 Каждая строка — `${{Num}} -> длина ${{Count}}`:
 
-`./run count.tdc`
+`tdcv2 count.tdc`
 
 ```
 79 -> длина 2

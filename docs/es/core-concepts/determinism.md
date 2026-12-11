@@ -75,7 +75,7 @@ Tanto el nombre (de [`template`](../generators/template.md#top)) como el código
 [`number`](../generators/number.md#top)) se ven aleatorios. Ejecute la configuración **dos
 veces seguidas**: la salida es idéntica, byte por byte.
 
-`./run demo.tdc  —  two consecutive runs`
+`tdcv2 demo.tdc  —  two consecutive runs`
 
 ```
 ejecución 1        ejecución 2
@@ -93,7 +93,7 @@ determinismo.
 Cambie la semilla por otra palabra y obtiene un conjunto _distinto_ que es igual de
 reproducible. La misma configuración, solo con `seed="alpha"`:
 
-`./run demo.tdc  (seed=alpha)`
+`tdcv2 demo.tdc  (seed=alpha)`
 
 ```
 Ryland #1695
@@ -127,7 +127,7 @@ dieron límites leen el reloj mientras la corrida sucede. La semilla fija qué f
 obtienen; no fija qué día es hoy. Una configuración que use cualquiera de ellos se
 reproduce dentro del mismo día y se corre de lugar después:
 
-`./run people.tdc  —  la misma semilla, con un año de diferencia`
+`tdcv2 people.tdc  —  la misma semilla, con un año de diferencia`
 
 ```
 --now 2026-04-23      --now 2027-04-23
@@ -142,7 +142,7 @@ porque la ventana de edad se mide hacia atrás desde hoy.
 Anote el reloj y deja de correrse:
 
 ```bash
-./run people.tdc --seed demo --now 2026-04-23
+tdcv2 people.tdc --seed demo --now 2026-04-23
 ```
 
 Dos corridas con el mismo `--now` son idénticas byte por byte; dos corridas con un
@@ -167,7 +167,7 @@ escrito como cadena de texto.
 
 ```bash
 # Sobrescribir desde el CLI:
-./run config.tdc --count 50
+tdcv2 config.tdc --count 50
 ```
 
 La propiedad importante: **una ejecución corta es un prefijo honesto de una larga.** La
@@ -177,7 +177,7 @@ mayoría de los generadores —[`number`](../generators/number.md#top), un
 valor de cada fila a partir de su **número de fila** y de la semilla, no del total. Por eso las
 tres primeras filas de `count="3"` son exactamente las tres primeras de `count="6"`:
 
-`./run demo.tdc --count 3   vs   --count 6`
+`tdcv2 demo.tdc --count 3   vs   --count 6`
 
 ```
 count=3        count=6
@@ -216,7 +216,7 @@ proporciones y garantizada la unicidad en cualquier tamaño.
 El recálculo se puede ver directamente. Con `percent="34,33,33"` sobre tres valores, una
 ejecución de `count="4"` y una de `count="8"` **no** comparten prefijo:
 
-`./run grade.tdc  —  percent layout is recomputed`
+`tdcv2 grade.tdc  —  percent layout is recomputed`
 
 ```
 count=4:   C A A B
@@ -241,7 +241,7 @@ Las secuencias integradas que necesitan el tamaño de toda la ejecución tambié
 `count`: `_total` (cuántas filas hay en total) y `_count` (el número de la fila actual). La
 misma configuración renderizada como `${{_count}}/${{_total}}: ${{Name}}`:
 
-`./run demo.tdc --count 3   vs   --count 6`
+`tdcv2 demo.tdc --count 3   vs   --count 6`
 
 ```
 count=3            count=6
@@ -271,7 +271,7 @@ usted dio. La aleatoriedad queda solo en el _orden_ de las filas.
 
 Las primeras filas salen entremezcladas (el orden depende de la semilla):
 
-`./run gender.tdc  —  first rows`
+`tdcv2 gender.tdc  —  first rows`
 
 ```
 Mujer
@@ -284,7 +284,7 @@ Hombre
 
 Pero cuente **las** 100 filas y el reparto es parejo hasta el último registro:
 
-`./run gender.tdc  (count=100)`
+`tdcv2 gender.tdc  (count=100)`
 
 ```
 Hombre   60
@@ -323,7 +323,7 @@ mayor, así que el total sigue siendo exactamente `count`:
 <sequence name="Grade"><gen type="text" value="A,B,C" percent=",,"/></sequence>
 ```
 
-`./run grade.tdc  (count=100)`
+`tdcv2 grade.tdc  (count=100)`
 
 ```
 A   34
@@ -338,7 +338,7 @@ explícitas se comportan igual de literalmente:
 <sequence name="Tier"><gen type="text" value="gold,silver,bronze" percent="50,30,20"/></sequence>
 ```
 
-`./run tier.tdc  (count=100)`
+`tdcv2 tier.tdc  (count=100)`
 
 ```
 gold      50

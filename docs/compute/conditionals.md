@@ -94,7 +94,7 @@ processed, and `<choose>` decides whether the subtraction applies.
 </sequence>
 ```
 
-`./run luhn.tdc`
+`tdcv2 luhn.tdc`
 
 ```
 692481 -> 3 9 4 8 7 2
@@ -142,7 +142,7 @@ rule out the ones above it. The sequence's value is a string, so it's wrapped on
 </sequence>
 ```
 
-`./run grade.tdc`
+`tdcv2 grade.tdc`
 
 ```
 96  -> high
@@ -176,7 +176,7 @@ the tree **before** the run:
 </choose>
 ```
 
-`./run no-otherwise.tdc`
+`tdcv2 no-otherwise.tdc`
 
 ```
 error[TDC184]: <choose> requires an <otherwise> branch
@@ -232,7 +232,7 @@ the answer.
 </sequence>
 ```
 
-`./run bucket.tdc`
+`tdcv2 bucket.tdc`
 
 ```
 3115  sum=10  -> low
@@ -285,7 +285,7 @@ remainder after dividing by 2 is 0". If so, the number is even.
 </sequence>
 ```
 
-`./run parity.tdc`
+`tdcv2 parity.tdc`
 
 ```
 8452  -> even
@@ -333,7 +333,7 @@ True when its two children evaluate to the same integer. This is the building bl
 </sequence>
 ```
 
-`./run equals.tdc`
+`tdcv2 equals.tdc`
 
 ```
 40   -> round
@@ -370,7 +370,7 @@ is the Luhn "over 9" test, and any "above a threshold" branch.
 </sequence>
 ```
 
-`./run greater.tdc`
+`tdcv2 greater.tdc`
 
 ```
 742  -> high
@@ -409,7 +409,7 @@ way to write ascending threshold ladders, and it's the guard used by the mod-11
 </sequence>
 ```
 
-`./run less.tdc`
+`tdcv2 less.tdc`
 
 ```
 7   -> single
@@ -447,7 +447,7 @@ character and `<is_digit>` tests it.
 </sequence>
 ```
 
-`./run isdigit.tdc`
+`tdcv2 isdigit.tdc`
 
 ```
 7F2QK  -> numeric-first
@@ -496,7 +496,7 @@ generator: tdc
 
 Called as `<gen type="template" value="common.demo.even_only"/>`:
 
-`./run even.tdc`
+`tdcv2 even.tdc`
 
 ```
 84
@@ -544,7 +544,7 @@ guarantee the built-in ISBN packs give.
 <data>${{base}}${{check}}</data>
 ```
 
-`./run isbn.tdc`
+`tdcv2 isbn.tdc`
 
 ```
 4188261811

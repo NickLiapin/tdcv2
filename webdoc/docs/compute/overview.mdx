@@ -104,7 +104,7 @@ name:
 </tdc>
 ```
 
-<Terminal title="./run login.tdc">
+<Terminal title="tdcv2 login.tdc">
 {`James Williams → jwilliams
 Robert Johnson → rjohnson
 John Smith → jsmith`}
@@ -140,7 +140,7 @@ it needs two different things — a list and a position — so each gets its own
 </tdc>
 ```
 
-<Terminal title="./run at.tdc">
+<Terminal title="tdcv2 at.tdc">
 {`1 → 200
 2 → 300
 0 → 100`}
@@ -203,7 +203,7 @@ the whole thing valid:
 </tdc>
 ```
 
-<Terminal title="./run card.tdc">
+<Terminal title="tdcv2 card.tdc">
 {`5651468319671434
 4592454318080046
 6795599553235471
@@ -381,7 +381,7 @@ and the caller can pin it:
 Every number now starts with the fixed area code (`area`), and the pack's own rules
 still apply to the rest — the group and serial are drawn as usual.
 
-<Terminal title="./run area.tdc">
+<Terminal title="tdcv2 area.tdc">
 {`078772009
 078599501
 078844442`}
@@ -411,7 +411,7 @@ and writes the `X`, because that is what a real ISBN-10 does. About one in ten e
 `X` — measured, 30 of 300. Add the predicate above when a column has to stay numeric;
 leave it off when you want the standard.
 
-<Terminal title="./run isbn.tdc">
+<Terminal title="tdcv2 isbn.tdc">
 {`4188261811
 8761685496
 2444206142`}

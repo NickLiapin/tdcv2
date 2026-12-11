@@ -52,7 +52,7 @@ corta de cuatro nombres, así que las colisiones salen a la luz de inmediato:
 <data>${{Person.First}} ${{Person.Middle}}</data>
 ```
 
-`./run person.tdc (8 rows)`
+`tdcv2 person.tdc (8 rows)`
 
 ```
 José Manuel
@@ -82,7 +82,7 @@ generadores, la misma lista, incluso el mismo `seed`:
 </sequence>
 ```
 
-`./run person.tdc (8 rows)`
+`tdcv2 person.tdc (8 rows)`
 
 ```
 José Manuel
@@ -123,7 +123,7 @@ Se lee como «First ≠ Middle»: `José Manuel` se permite, `José José` no.
 </env>
 ```
 
-`./run person.tdc (6 rows) — First Middle`
+`tdcv2 person.tdc (6 rows) — First Middle`
 
 ```
 Gustavo Mateo
@@ -156,7 +156,7 @@ fila.
 </env>
 ```
 
-`./run migration.tdc (6 rows) — Birth -> Live`
+`tdcv2 migration.tdc (6 rows) — Birth -> Live`
 
 ```
 Portugal -> Polonia
@@ -227,7 +227,7 @@ En vez de quedarse en un ciclo infinito, TDC se rinde tras 1000 intentos en una 
 dice. A diferencia de `uniq`, que comprueba la viabilidad antes de generar, este falla
 durante la corrida — rápido, pero no antes de que empiece:
 
-`./run person.tdc`
+`tdcv2 person.tdc`
 
 ```
 tdcv2: stream mode: <distinct> in sequence "Person": could not find a value
@@ -247,7 +247,7 @@ valor** — un [`<gen>`](../generators/overview.md#top) simple, un `<mix>` o un 
 secuencia compuesta (de varios campos) no tiene un valor único que comparar, así que
 ponerla en el grupo se rechaza con el error `TDC129`:
 
-`./run migration.tdc`
+`tdcv2 migration.tdc`
 
 ```
 error[TDC129]: <sequence name="Person"> inside a config-level <distinct> must produce a single value
@@ -278,7 +278,7 @@ entrega el mismo registro a dos de ellas:
 </distinct>
 ```
 
-`./run clinic.tdc (6 filas, seed=clinic)`
+`tdcv2 clinic.tdc (6 filas, seed=clinic)`
 
 ```
 on duty: Chase | seen by: Ellis

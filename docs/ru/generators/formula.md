@@ -41,7 +41,7 @@
 <sequence name="Label"> <gen type="formula" expr="BMI > 25 ? over : normal"/></sequence>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 152.3,62.1,26.8,over
@@ -72,7 +72,7 @@
 <sequence name="Row"> <gen type="formula" expr="_count"/></sequence>
 ```
 
-`./run numbers.tdc`
+`tdcv2 numbers.tdc`
 
 ```
 n=15 half=7.5 rem=0 row=1
@@ -123,7 +123,7 @@ n=5  half=2.5 rem=2 row=4
 <sequence name="W"><gen type="formula" expr="H * 2"/></sequence>
 ```
 
-`./run people.tdc`
+`tdcv2 people.tdc`
 
 ```
 F,,
@@ -170,7 +170,7 @@ M,172,344
 </tdc>
 ```
 
-`./run shop.tdc`
+`tdcv2 shop.tdc`
 
 ```
 0,77,ничего не куплено

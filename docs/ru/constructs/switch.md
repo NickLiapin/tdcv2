@@ -39,7 +39,7 @@
 </tdc>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 US -> USD
@@ -112,7 +112,7 @@ DE -> EUR
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 CA -> USD
@@ -164,7 +164,7 @@ DE -> EUR
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 FR -> EUR
@@ -212,7 +212,7 @@ CA -> USD
 </switch>
 ```
 
-`./run discount.tdc`
+`tdcv2 discount.tdc`
 
 ```
 silver -> 7
@@ -254,7 +254,7 @@ bronze -> 0
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 CA -> USD
@@ -290,7 +290,7 @@ DE -> EUR
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 FR -> [EUR]
@@ -313,7 +313,7 @@ JP -> []
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 FR -> EUR
@@ -363,7 +363,7 @@ JP -> XXX
 </tdc>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 male -> influenza
@@ -381,7 +381,7 @@ female -> influenza
 Пять записей мужские, и одна из них несёт мужской диагноз. Увеличьте `count` — доля
 сохранится: 20% мужских записей при любом размере прогона.
 
-`./run clinic.tdc (count=100, подсчёт)`
+`tdcv2 clinic.tdc (count=100, подсчёт)`
 
 ```
 female -> influenza    50
@@ -430,7 +430,7 @@ male -> prostatitis    10
 </switch>
 ```
 
-`./run shipping.tdc (count=120, подсчёт)`
+`tdcv2 shipping.tdc (count=120, подсчёт)`
 
 ```
 express          27
@@ -468,7 +468,7 @@ international    30
 </tdc>
 ```
 
-`./run ids.tdc`
+`tdcv2 ids.tdc`
 
 ```
 male/south -> M-156
@@ -520,7 +520,7 @@ female/south -> FS-353
 </switch>
 ```
 
-`./run precedence.tdc`
+`tdcv2 precedence.tdc`
 
 ```
 CA -> from-map
@@ -552,7 +552,7 @@ CA -> from-map
 </switch>
 ```
 
-`./run currency.tdc (субъект из US,FR,CA,MX,TR,BR,GB)`
+`tdcv2 currency.tdc (субъект из US,FR,CA,MX,TR,BR,GB)`
 
 ```
 GB -> XXX
@@ -598,7 +598,7 @@ MX -> USD
 Принудительный потоковый движок на таком конфиге скажет об этом прямо, а не
 выдаст приближение:
 
-`./run shipping.tdc (принудительный engine="2")`
+`tdcv2 shipping.tdc (принудительный engine="2")`
 
 ```
 tdcv2: stream mode: a percentage inside <case is="US|CA|MX"> of <switch on="Country">

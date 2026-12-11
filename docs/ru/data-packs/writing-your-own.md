@@ -73,7 +73,7 @@ Williams,1625252
 На 100 000 строк каждая фамилия встретится пропорционально своему счётчику — `Smith`
 около 2000 раз, те самые 2,02%, что он занимает среди тех тысячи:
 
-`./run surnames.tdc (100 000 строк)`
+`tdcv2 surnames.tdc (100 000 строк)`
 
 ```
 Smith      2022
@@ -128,7 +128,7 @@ delimiter: @
 Разрез идёт по **последнему** разделителю в строке, так что запятые внутри значения
 остаются целыми:
 
-`./run notices.tdc (30 строк)`
+`tdcv2 notices.tdc (30 строк)`
 
 ```
 Ваш заказ, готовый к выдаче, отправлен
@@ -160,7 +160,7 @@ generator: tdc
 <gen type="template" value="russia.vehicle.plate"/>
 ```
 
-`./run plates.tdc`
+`tdcv2 plates.tdc`
 
 ```
 Т993ХН
@@ -204,7 +204,7 @@ locale: es
 <data>${{p.f1}} ${{p.f2}} ${{p.l1}} ${{p.l2}}</data>
 ```
 
-`./run es-fullname.tdc`
+`tdcv2 es-fullname.tdc`
 
 ```
 Antonio Javier García Fernández
@@ -242,7 +242,7 @@ generator: tdc
 <data>${{s}}</data>
 ```
 
-`./run es-surname.tdc (100 строк)`
+`tdcv2 es-surname.tdc (100 строк)`
 
 ```
 García Fernández
@@ -361,7 +361,7 @@ TDC при загрузке проверяет, что **цикла нет** (A 
 </sequence>
 ```
 
-`./run pair.tdc`
+`tdcv2 pair.tdc`
 
 ```
 Пётр и Дмитрий

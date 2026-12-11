@@ -29,7 +29,7 @@ import Terminal from '@site/src/components/Terminal';
 Без `value` и без `length` генератор `number` выдаёт одну случайную цифру
 `0`–`9`.
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`7
 2
 9
@@ -45,7 +45,7 @@ import Terminal from '@site/src/components/Terminal';
 <gen type="number" value="bit"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`1
 1
 1
@@ -63,7 +63,7 @@ import Terminal from '@site/src/components/Terminal';
 <gen type="number" value="10,20,35"/>  <!-- одно из трёх -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`50        35
 50        20
 50        35
@@ -89,7 +89,7 @@ import Terminal from '@site/src/components/Terminal';
 <gen type="number" value="1000..9999"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`7990
 6325
 8602
@@ -107,7 +107,7 @@ import Terminal from '@site/src/components/Terminal';
 <gen type="number" value="-500..-200"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`-267
 -322
 -246
@@ -124,7 +124,7 @@ import Terminal from '@site/src/components/Terminal';
 <gen type="number" value="0000..9999"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`7767
 5916
 8446
@@ -141,7 +141,7 @@ import Terminal from '@site/src/components/Terminal';
 <gen type="number" value="[0..100],[345..678],[1934..2026]"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`1952
 662
 1975
@@ -167,7 +167,7 @@ import Terminal from '@site/src/components/Terminal';
 <gen type="number" value="1..999" length="4"/> <!-- та же серия, ширина 4 -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`сырьё   length="4"
 770  ->  0770
 350  ->  0350
@@ -188,7 +188,7 @@ import Terminal from '@site/src/components/Terminal';
 <gen type="number" value="1..999" decimals="2"/>
 ```
 
-<Terminal title="./run price.tdc">
+<Terminal title="tdcv2 price.tdc">
 {`776.15
 591.50
 843.99`}
@@ -226,7 +226,7 @@ JavaScript-число, а текст, поэтому можно генериро
 <gen type="number" length="10" first_zero="true"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`7299399441
 5929481897
 8462586083
@@ -248,7 +248,7 @@ JavaScript-число, а текст, поэтому можно генериро
 <gen type="number" length="2,10-12" percent="85,15"/>    <!-- 85% коротких, 15% длинных -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`length="2-10"            -> 70270136
 length="2,10-12" 85/15   -> 77`}
 </Terminal>
@@ -270,7 +270,7 @@ length="2,10-12" 85/15   -> 77`}
 <gen type="number" value="0..9999" length="4" first_zero="false"/> <!-- ноль нет -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`по умолчанию   first_zero="false"
 7701      ->     7701
 3494      ->     3494
@@ -300,7 +300,7 @@ length="2,10-12" 85/15   -> 77`}
 <gen type="number" value="0..9" include="100"/>             <!-- 0–9 и ещё 100 -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`value="0..9" exclude="3"               -> 7
 value="1000..9999" exclude="1234,5678" -> 7931
 value="0..100" exclude="40..60"        -> 82

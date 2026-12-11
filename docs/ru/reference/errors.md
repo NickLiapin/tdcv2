@@ -18,7 +18,7 @@
 В диагностике четыре части, и код — та из них, что не меняется между версиями:
 формулировку могут улучшить, `TDC193` останется `TDC193`.
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 error[TDC193]: "Naem" is not a declared sequence — it would be printed literally

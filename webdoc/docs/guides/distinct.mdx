@@ -51,7 +51,7 @@ so the collisions show up right away:
 <data>${{Case.S1}}, ${{Case.S2}}</data>
 ```
 
-<Terminal title="./run case.tdc (8 rows)">
+<Terminal title="tdcv2 case.tdc (8 rows)">
 {`Nausea, Headache
 Headache, Headache
 Fever, Cough
@@ -79,7 +79,7 @@ generators, same list, even the same `seed`:
 </sequence>
 ```
 
-<Terminal title="./run case.tdc (8 rows)">
+<Terminal title="tdcv2 case.tdc (8 rows)">
 {`Nausea, Headache
 Headache, Nausea
 Fever, Cough
@@ -117,7 +117,7 @@ fields. Read it as "A ≠ B". This one draws from the real symptom list in the
 </sequence>
 ```
 
-<Terminal title="./run case.tdc (6 rows) — A + B">
+<Terminal title="tdcv2 case.tdc (6 rows) — A + B">
 {`Constipation + Skin Rash
 Confusion + Constipation
 Itching + Swelling
@@ -149,7 +149,7 @@ one row.
 </env>
 ```
 
-<Terminal title="./run migration.tdc (6 rows) — Birth -> Live">
+<Terminal title="tdcv2 migration.tdc (6 rows) — Birth -> Live">
 {`France      -> Bhutan
 Panama      -> Chile
 Montenegro  -> Japan
@@ -218,7 +218,7 @@ forever, TDC gives up after 1,000 attempts at a row and says so. Unlike `uniq`, 
 proves feasibility before generating, this one trips during the run — quickly, but not
 before it starts:
 
-<Terminal title="./run person.tdc">
+<Terminal title="tdcv2 person.tdc">
 {`tdcv2: stream mode: <distinct> in sequence "Person": could not find a value
 for field "B" different from the others after 1000 attempts — its source
 likely has too few distinct values.`}
@@ -236,7 +236,7 @@ A `<distinct>` inside `<env>` can wrap only **single-value** sequences — a pla
 (multi-field) sequence has no single value to compare, so putting one in the group is
 rejected with error `TDC129`:
 
-<Terminal title="./run migration.tdc">
+<Terminal title="tdcv2 migration.tdc">
 {`error[TDC129]: <sequence name="Person"> inside a config-level <distinct> must produce a single value
 note: A <distinct> around sequences uses one value per sequence. Use a simple
 <gen> or a <switch> sequence, not a compound (multi-field) one.`}
@@ -265,7 +265,7 @@ two of them the same record:
 </distinct>
 ```
 
-<Terminal title="./run clinic.tdc (6 rows, seed=clinic)">
+<Terminal title="tdcv2 clinic.tdc (6 rows, seed=clinic)">
 {`on duty: Chase | seen by: Ellis
 on duty: Brooks | seen by: Frost
 on duty: Brooks | seen by: Chase

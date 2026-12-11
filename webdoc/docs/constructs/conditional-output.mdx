@@ -37,7 +37,7 @@ Take an `Age` field and print six records with no condition at all:
 </block>
 ```
 
-<Terminal title="./run age.tdc (6 rows)">
+<Terminal title="tdcv2 age.tdc (6 rows)">
 {`1. age 15
 2. age 17
 3. age 18
@@ -55,7 +55,7 @@ condition is false, TDC drops the whole line:
 </block>
 ```
 
-<Terminal title="./run age.tdc (6 rows)">
+<Terminal title="tdcv2 age.tdc (6 rows)">
 {`3. age 18 — adult
 4. age 25 — adult
 5. age 40 — adult
@@ -94,7 +94,7 @@ obvious at a glance:
 </block>
 ```
 
-<Terminal title="./run age.tdc (6 rows)">
+<Terminal title="tdcv2 age.tdc (6 rows)">
 {`age 15:
 age 17:
 age 18: adult
@@ -125,7 +125,7 @@ block stays pure formatting:
 </sequence>
 ```
 
-<Terminal title="./run gendered-name.tdc (6 rows)">
+<Terminal title="tdcv2 gendered-name.tdc (6 rows)">
 {`Female: Emma
 Male:   Daniel
 Female: Sophia
@@ -202,7 +202,7 @@ The ordering operators `<`, `>`, `<=`, `>=` always coerce both operands to numbe
 </block>
 ```
 
-<Terminal title="./run age-bands.tdc (6 rows)">
+<Terminal title="tdcv2 age-bands.tdc (6 rows)">
 {`age 15: under18
 age 17: under18
 age 18: adult
@@ -225,7 +225,7 @@ score cutoffs.
 <line><data>${{_count}}. ${{Role}}:</data><data if="Role == admin"> [admin]</data><data if="Role != admin"> [regular]</data></line>
 ```
 
-<Terminal title="./run roles.tdc (6 rows)">
+<Terminal title="tdcv2 roles.tdc (6 rows)">
 {`1. guest: [regular]
 2. user: [regular]
 3. admin: [admin]
@@ -254,7 +254,7 @@ They part company exactly where the number and the characters differ:
 </tdc>
 ```
 
-<Terminal title="./run strict.tdc">
+<Terminal title="tdcv2 strict.tdc">
 {`"7": ==7 ===7
 "07": ==7 !==7
 "7.0": ==7 !==7
@@ -294,7 +294,7 @@ number, what counts as true, and which operator answers which question.
 <line><data>${{_count}}. ${{Role}}/${{Age}}:</data><data if="Role == admin && Age >= 18"> adult-admin</data><data if="Age < 18 || Age > 65"> flagged</data></line>
 ```
 
-<Terminal title="./run logical.tdc (6 rows)">
+<Terminal title="tdcv2 logical.tdc (6 rows)">
 {`1. guest/15: flagged
 2. user/17: flagged
 3. admin/18: adult-admin
@@ -325,7 +325,7 @@ Arithmetic works inside a comparison:
 <line><data>${{_count}}/${{_total}} age ${{Age}}:</data><data if="_count * 2 > _total"> [second-half]</data><data if="Age + 5 >= 45"> [+5>=45]</data><data if="Age - 18 > 0"> [adult]</data><data if="Age / 10 >= 4"> [/10>=4]</data></line>
 ```
 
-<Terminal title="./run arithmetic.tdc (6 rows)">
+<Terminal title="tdcv2 arithmetic.tdc (6 rows)">
 {`1/6 age 15:
 2/6 age 17:
 3/6 age 18:
@@ -361,7 +361,7 @@ into the test `X == "length"` — almost always false. Don't use `?.` in `if`.
 <line><data>${{_count}}. ${{Role}}:</data><data if="Role.admin"> [Role.admin]</data><data if="!Role.admin"> [!Role.admin]</data></line>
 ```
 
-<Terminal title="./run dotted.tdc (6 rows)">
+<Terminal title="tdcv2 dotted.tdc (6 rows)">
 {`1. guest: [!Role.admin]
 2. user: [!Role.admin]
 3. admin: [Role.admin]
@@ -415,7 +415,7 @@ header only on the first record.
 </block>
 ```
 
-<Terminal title="./run json-list.tdc (4 rows)">
+<Terminal title="tdcv2 json-list.tdc (4 rows)">
 {`--- HEAD ---
 {"id": 1},
 {"id": 2},
@@ -456,7 +456,7 @@ Combine `==`, `&&`, `>=`, and `!(…)` in one line:
 </block>
 ```
 
-<Terminal title="./run combined.tdc (6 rows)">
+<Terminal title="tdcv2 combined.tdc (6 rows)">
 {`Mary (Female, 36) — not male
 Robert (Male, 10)
 Patricia (Female, 32) — not male

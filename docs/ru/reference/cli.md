@@ -65,7 +65,7 @@ tdcv2 <input.tdc> [options]
 </tdc>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 Id,City,Status

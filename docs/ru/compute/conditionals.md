@@ -95,7 +95,7 @@
 </sequence>
 ```
 
-`./run luhn.tdc`
+`tdcv2 luhn.tdc`
 
 ```
 692481 -> 3 9 4 8 7 2
@@ -144,7 +144,7 @@
 </sequence>
 ```
 
-`./run grade.tdc`
+`tdcv2 grade.tdc`
 
 ```
 96  -> high
@@ -176,7 +176,7 @@
 </choose>
 ```
 
-`./run no-otherwise.tdc`
+`tdcv2 no-otherwise.tdc`
 
 ```
 error[TDC184]: <choose> requires an <otherwise> branch
@@ -232,7 +232,7 @@ error[TDC184]: <choose> requires an <otherwise> branch
 </sequence>
 ```
 
-`./run bucket.tdc`
+`tdcv2 bucket.tdc`
 
 ```
 3115  sum=10  -> low
@@ -285,7 +285,7 @@ error[TDC184]: <choose> requires an <otherwise> branch
 </sequence>
 ```
 
-`./run parity.tdc`
+`tdcv2 parity.tdc`
 
 ```
 8452  -> even
@@ -333,7 +333,7 @@ error[TDC184]: <choose> requires an <otherwise> branch
 </sequence>
 ```
 
-`./run equals.tdc`
+`tdcv2 equals.tdc`
 
 ```
 40   -> round
@@ -370,7 +370,7 @@ error[TDC184]: <choose> requires an <otherwise> branch
 </sequence>
 ```
 
-`./run greater.tdc`
+`tdcv2 greater.tdc`
 
 ```
 742  -> high
@@ -409,7 +409,7 @@ error[TDC184]: <choose> requires an <otherwise> branch
 </sequence>
 ```
 
-`./run less.tdc`
+`tdcv2 less.tdc`
 
 ```
 7   -> single
@@ -447,7 +447,7 @@ error[TDC184]: <choose> requires an <otherwise> branch
 </sequence>
 ```
 
-`./run isdigit.tdc`
+`tdcv2 isdigit.tdc`
 
 ```
 7F2QK  -> numeric-first
@@ -498,7 +498,7 @@ generator: tdc
 
 Вызывается как `<gen type="template" value="common.demo.even_only"/>`:
 
-`./run even.tdc`
+`tdcv2 even.tdc`
 
 ```
 84
@@ -546,7 +546,7 @@ generator: tdc
 <data>${{base}}${{check}}</data>
 ```
 
-`./run isbn.tdc`
+`tdcv2 isbn.tdc`
 
 ```
 4188261811

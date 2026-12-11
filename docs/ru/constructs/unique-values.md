@@ -57,7 +57,7 @@
 <data>${{Case.S1}}, ${{Case.S2}}</data>
 ```
 
-`./run case.tdc (8 строк)`
+`tdcv2 case.tdc (8 строк)`
 
 ```
 Тошнота, Головная боль
@@ -85,7 +85,7 @@
 </sequence>
 ```
 
-`./run case.tdc (8 строк)`
+`tdcv2 case.tdc (8 строк)`
 
 ```
 Тошнота, Головная боль
@@ -121,7 +121,7 @@
 </sequence>
 ```
 
-`./run case.tdc (6 строк)`
+`tdcv2 case.tdc (6 строк)`
 
 ```
 Рвота + Головокружение
@@ -149,7 +149,7 @@
 </env>
 ```
 
-`./run migration.tdc (6 строк) — рождение -> проживание`
+`tdcv2 migration.tdc (6 строк) — рождение -> проживание`
 
 ```
 Франция    -> Бутан
@@ -231,7 +231,7 @@
 <block><line><data>${{P.first}} ${{P.last}}</data></line></block>
 ```
 
-`./run p.tdc (4 строки, с подсчётом)`
+`tdcv2 p.tdc (4 строки, с подсчётом)`
 
 ```
 Аня Ким   2
@@ -250,7 +250,7 @@
 </sequence>
 ```
 
-`./run p.tdc (4 строки, с подсчётом)`
+`tdcv2 p.tdc (4 строки, с подсчётом)`
 
 ```
 Аня Ким   1
@@ -274,7 +274,7 @@
 комбинаций из ваших данных. Если нет — вы получите ошибку **сразу**, а не через
 часы генерации:
 
-`./run big.tdc`
+`tdcv2 big.tdc`
 
 ```
 tdcv2: uniq "Person" is infeasible — its data supports at most 5000 distinct rows,
@@ -284,7 +284,7 @@ but 10000 were requested. Widen a column's values or lower count.
 Крохотный набор показывает то же самое. Пар всего 4; просим `count="5"` — и TDC
 не мучается впустую, а сразу говорит правду:
 
-`./run p5.tdc`
+`tdcv2 p5.tdc`
 
 ```
 tdcv2: uniq "P" is infeasible — its data supports at most 4 distinct rows,
@@ -350,7 +350,7 @@ but 5 were requested. Widen a column's values or lower count.
 
 Отказ говорит, что позволили данные:
 
-`./run tight.tdc`
+`tdcv2 tight.tdc`
 
 ```
 tdcv2: uniq: group "G × F × L" cannot produce 31 unique combinations — the values

@@ -43,7 +43,7 @@ _выглядеть_ настоящим и **пройти проверку фо�
 
 Неизвестный адрес — это жёсткая ошибка, а не молчаливо пустое значение:
 
-<Terminal title="./run bad.tdc">
+<Terminal title="tdcv2 bad.tdc">
 {`error[TDC071]: unknown template path "russia.tax.nope"
  --> bad.tdc:2:48
   |
@@ -86,7 +86,7 @@ _выглядеть_ настоящим и **пройти проверку фо�
 <gen type="template" value="russia.tax.inn_org" tax_office="7712"/>
 ```
 
-<Terminal title="./run inn.tdc">
+<Terminal title="tdcv2 inn.tdc">
 {`7712299390
 7712929483
 7712462583
@@ -107,7 +107,7 @@ _выглядеть_ настоящим и **пройти проверку фо�
 имена локальных `<sequence>` в его пакете. Неверный параметр — понятная ошибка
 (`TDC072`), а не молчаливое игнорирование:
 
-<Terminal title="./run bad-param.tdc">
+<Terminal title="tdcv2 bad-param.tdc">
 {`error[TDC072]: "bogus" is not a parameter of "russia.tax.inn_org" — it would be ignored
  --> bad-param.tdc:2:53
   |
@@ -151,7 +151,7 @@ _выглядеть_ настоящим и **пройти проверку фо�
 <gen type="template" value="common.git.sha"/>
 ```
 
-<Terminal title="./run ids.tdc">
+<Terminal title="tdcv2 ids.tdc">
 {`common.id.uuid        63af26a7-9997-4aa8-8883-bec8f2a5c541
 common.id.ulid        5GQ9BM9G731XA1KW1KMYM9EGAK
 common.id.nanoid      LKCYPokQsGREjVYrZvJjz
@@ -164,7 +164,7 @@ E-mail и домены используют зарезервированные I
 `.invalid`, `.example`), а IP-адреса лежат в приватных / документационных диапазонах,
 поэтому ничто здесь не может достучаться до настоящего адреса:
 
-<Terminal title="./run internet.tdc">
+<Terminal title="tdcv2 internet.tdc">
 {`common.internet.email     qjoasyc4yx@sandbox-8s2332.test
 common.internet.domain    test-26vh9o.test
 common.internet.url       https://fixture-vaqpcg.example/atlas-sandbox-sandbox
@@ -204,7 +204,7 @@ IBAN, коды SWIFT/BIC, номера платёжных карт (PAN) и ам
 <gen type="template" value="usa.finance.aba_routing"/>
 ```
 
-<Terminal title="./run finance.tdc">
+<Terminal title="tdcv2 finance.tdc">
 {`common.finance.iban       DE60077427668812994595
 common.finance.bic        VROLFR00F1Y
 common.payment.card.pan   4111111726740445
@@ -234,7 +234,7 @@ ISSN. **Используйте их, когда** каталог или скла
 <gen type="template" value="common.device.imei"/>
 ```
 
-<Terminal title="./run products.tdc">
+<Terminal title="tdcv2 products.tdc">
 {`common.book.isbn13     9783635567452
 common.product.ean13   9418766812071
 common.product.upc_a   277703531852
@@ -268,7 +268,7 @@ API-ключи, одноразовые коды, секреты TOTP, JWT и «�
 <gen type="template" value="common.security.sha256"/>
 ```
 
-<Terminal title="./run security.tdc">
+<Terminal title="tdcv2 security.tdc">
 {`common.security.api_key      tdc_cxmmn0eD60xEB5CLOilveNjDyxBcYaaM
 common.security.otp          874846
 common.security.md5          db3d24933e41cbafde844af6dddc769f
@@ -296,7 +296,7 @@ ISO 6346. **Используйте их, когда** фикстуру скан�
 Два адреса MRZ многострочные — удостоверение личности TD1 это три строки по 30 символов,
 паспорт TD3 — две строки по 44 символа, и каждая несёт составные контрольные цифры ICAO:
 
-<Terminal title="./run mrz.tdc">
+<Terminal title="tdcv2 mrz.tdc">
 {`common.docs.mrz.id_td1 (удостоверение личности, три строки по 30 символов):
 I<UTOV80Y7XXNC58C1E31V2B6IGCXD
 8402079F3111275UTOFP4DCM7IPY95
@@ -310,7 +310,7 @@ P<UTODOE<<JOHN<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
 Однострочные коды:
 
-<Terminal title="./run transport.tdc">
+<Terminal title="tdcv2 transport.tdc">
 {`common.vehicle.vin                  XJV8TB3B7W5726830
 common.logistics.container_iso6346  PQXU6242844`}
 </Terminal>
@@ -338,7 +338,7 @@ common.logistics.container_iso6346  PQXU6242844`}
 <gen type="template" value="common.phone.e164"/>
 ```
 
-<Terminal title="./run phones.tdc">
+<Terminal title="tdcv2 phones.tdc">
 {`russia.phone          +79962527739
 germany.phone         +4917140038023
 france.phone          +33618948981
@@ -373,7 +373,7 @@ common.phone.e164     +34663489915`}
 <gen type="template" value="russia.docs.snils"/>
 ```
 
-<Terminal title="./run ru-ids.tdc">
+<Terminal title="tdcv2 ru-ids.tdc">
 {`russia.tax.inn_org     6840437608
 russia.tax.inn_person  860084325267
 russia.docs.snils      21804781661
@@ -390,7 +390,7 @@ russia.tax.ogrn        1691669019293`}
 <gen type="template" value="germany.docs.lanr" specialty="28"/>
 ```
 
-<Terminal title="./run health.tdc">
+<Terminal title="tdcv2 health.tdc">
 {`usa.docs.npi        1185286543
 germany.docs.kvnr   C002080564
 germany.docs.lanr   176240528

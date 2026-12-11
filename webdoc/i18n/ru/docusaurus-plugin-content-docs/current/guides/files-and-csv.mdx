@@ -59,7 +59,7 @@ Grigori,Ivanov,grigori.ivanov@example.com,Omsk
 Любой конфиг запускается одинаково:
 
 ```bash
-./run example.tdc --data-path ./data
+tdcv2 example.tdc --data-path ./data
 ```
 
 ## Простой список — одна строка, одно значение
@@ -78,7 +78,7 @@ Grigori,Ivanov,grigori.ivanov@example.com,Omsk
 <data>${{City}}</data>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Omsk
 Moscow
 Perm
@@ -106,7 +106,7 @@ Kazan`}
 <gen type="file" src="@data/users.csv" column="email"/>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`anna.orlova@example.com
 grigori.ivanov@example.com
 anna.orlova@example.com
@@ -129,7 +129,7 @@ anna.orlova@example.com`}
 <gen type="file" src="@data/users.csv" column="2" header="true"/>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Sidorova
 Petrov
 Petrov
@@ -145,7 +145,7 @@ Orlova`}
 Пара промахов на единицу и с разделителем падает громко, а не тихо, поэтому их
 легко заметить:
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`column="0"  ->  error[TDC062]: file generator: CSV column "0" was not found in the header row
 column="9"  ->  error[TDC062]: file generator: CSV column "9" is past the last column — the file has 4`}
 </Terminal>
@@ -175,7 +175,7 @@ Grigori;Ivanov;grigori.ivanov@example.com;Omsk
 
 Без `delimiter` предполагается запятая, и колонка `email` не находится:
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`error[TDC062]: file generator: CSV column "email" was not found in the header row
 note: For CSV files, use a header name like column="email" or a 1-based index like column="2".`}
 </Terminal>
@@ -186,7 +186,7 @@ note: For CSV files, use a header name like column="email" or a 1-based index li
 <gen type="file" src="@data/users_semicolon.csv" column="email" delimiter="semicolon"/>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`anna.orlova@example.com
 grigori.ivanov@example.com
 anna.orlova@example.com
@@ -218,7 +218,7 @@ CSV. Этот шаг пропускают чаще всего. Независи�
 <data>${{User.First}} ${{User.Last}} — ${{User.City}}</data>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Vera Petrov — Moscow
 Anna Orlova — Kazan
 Boris Sidorova — Omsk
@@ -238,7 +238,7 @@ Boris Petrov — Omsk`}
 </sequence>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Vera Sidorova — Perm
 Grigori Ivanov — Omsk
 Boris Petrov — Kazan
@@ -278,7 +278,7 @@ Backpack,Bags,45.00,80
 <data>${{Item.Name}} | ${{Item.Cat}} | ${{Item.Price}}</data>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Coffee | Drinks | 4.50
 Pen | Office | 1.10
 Coffee | Drinks | 4.50`}
@@ -340,7 +340,7 @@ Coffee (продажи 1200) выпадает чаще всего, Backpack (п�
 <data>${{Id}},${{Name | csv}},${{Category}}</data>
 ```
 
-<Terminal title="./run example.tdc">
+<Terminal title="tdcv2 example.tdc">
 {`7,"Набор ножей, 3 шт",Кухня
 2,"Кофе ""Арабика"" 250 г",Бакалея`}
 </Terminal>

@@ -56,7 +56,7 @@ immediately:
 <data>${{Case.S1}}, ${{Case.S2}}</data>
 ```
 
-`./run case.tdc (8 rows)`
+`tdcv2 case.tdc (8 rows)`
 
 ```
 Nausea, Headache
@@ -84,7 +84,7 @@ even the `seed`:
 </sequence>
 ```
 
-`./run case.tdc (8 rows)`
+`tdcv2 case.tdc (8 rows)`
 
 ```
 Nausea, Headache
@@ -120,7 +120,7 @@ of `<distinct>` produce different values in each row.**
 </sequence>
 ```
 
-`./run case.tdc (6 rows)`
+`tdcv2 case.tdc (6 rows)`
 
 ```
 Constipation + Skin Rash
@@ -147,7 +147,7 @@ the same country in one row.
 </env>
 ```
 
-`./run migration.tdc (6 rows) — Birth -> Live`
+`tdcv2 migration.tdc (6 rows) — Birth -> Live`
 
 ```
 France      -> Bhutan
@@ -231,7 +231,7 @@ Two fields with tiny sets — `first ∈ {Ann, Bob}` and `last ∈ {Fox, Lee}` �
 <block><line><data>${{P.first}} ${{P.last}}</data></line></block>
 ```
 
-`./run p.tdc (4 rows, counted)`
+`tdcv2 p.tdc (4 rows, counted)`
 
 ```
 Ann Fox   2
@@ -250,7 +250,7 @@ The combinations **repeat**: `Ann Fox` and `Bob Lee` each came up twice, while
 </sequence>
 ```
 
-`./run p.tdc (4 rows, counted)`
+`tdcv2 p.tdc (4 rows, counted)`
 
 ```
 Ann Fox   1
@@ -273,7 +273,7 @@ uniqueness and an exact distribution can coexist. `percent="70,30"` still splits
 Before rendering, TDC works out whether `count` unique combinations are even
 possible from your data. If not, you get an error **immediately**, not hours in:
 
-`./run big.tdc`
+`tdcv2 big.tdc`
 
 ```
 tdcv2: uniq "Person" is infeasible — its data supports at most 5000 distinct rows,
@@ -283,7 +283,7 @@ but 10000 were requested. Widen a column's values or lower count.
 The tiny set makes the same point. Only 4 pairs exist; ask for `count="5"` and TDC
 doesn't churn away at it — it says so right away:
 
-`./run p5.tdc`
+`tdcv2 p5.tdc`
 
 ```
 tdcv2: uniq "P" is infeasible — its data supports at most 4 distinct rows,
@@ -348,7 +348,7 @@ refused**. The seed decides which arrangement you get, never whether one exists.
 
 The refusal says what the data allowed:
 
-`./run tight.tdc`
+`tdcv2 tight.tdc`
 
 ```
 tdcv2: uniq: group "G × F × L" cannot produce 31 unique combinations — the values

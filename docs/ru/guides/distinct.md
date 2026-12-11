@@ -53,7 +53,7 @@ _температуры и температуры_; страна рождени�
 <data>${{Case.S1}}, ${{Case.S2}}</data>
 ```
 
-`./run case.tdc (8 строк)`
+`tdcv2 case.tdc (8 строк)`
 
 ```
 Тошнота, Головная боль
@@ -83,7 +83,7 @@ _температуры и температуры_; страна рождени�
 </sequence>
 ```
 
-`./run case.tdc (8 строк)`
+`tdcv2 case.tdc (8 строк)`
 
 ```
 Тошнота, Головная боль
@@ -124,7 +124,7 @@ _температуры и температуры_; страна рождени�
 </sequence>
 ```
 
-`./run case.tdc (6 строк) — A + B`
+`tdcv2 case.tdc (6 строк) — A + B`
 
 ```
 Рвота + Головокружение
@@ -158,7 +158,7 @@ _температуры и температуры_; страна рождени�
 </env>
 ```
 
-`./run migration.tdc (6 строк) — Birth → Live`
+`tdcv2 migration.tdc (6 строк) — Birth → Live`
 
 ```
 Франция     → Бутан
@@ -230,7 +230,7 @@ _температуры и температуры_; страна рождени�
 этом. В отличие от `uniq`, который доказывает выполнимость до генерации, здесь
 отказ происходит уже во время прогона — быстро, но не до его начала:
 
-`./run person.tdc`
+`tdcv2 person.tdc`
 
 ```
 tdc: stream mode: <distinct> in sequence "Person": could not find
@@ -250,7 +250,7 @@ a value for field "B" different from the others after 1000 attempts
 У составной (многополевой) последовательности нет единственного значения для сравнения,
 поэтому положить её в группу нельзя — ошибка `TDC129`:
 
-`./run migration.tdc`
+`tdcv2 migration.tdc`
 
 ```
 error[TDC129]: <sequence name="Person"> inside a config-level <distinct> must produce a single value
@@ -283,7 +283,7 @@ note: A <distinct> around sequences uses one value per sequence. Use a simple
 </distinct>
 ```
 
-`./run clinic.tdc (6 строк, seed=clinic)`
+`tdcv2 clinic.tdc (6 строк, seed=clinic)`
 
 ```
 on duty: Chase | seen by: Ellis

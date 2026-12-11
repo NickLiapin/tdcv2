@@ -28,7 +28,7 @@
 </tdc>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 id=1
@@ -77,7 +77,7 @@ id=5
 </tdc>
 ```
 
-`./run future.tdc`
+`tdcv2 future.tdc`
 
 ```
 error[TDC005]: TDC document version "9.9.9" is newer than this runtime (0.1.0)
@@ -105,7 +105,7 @@ note: Update TDC before processing this file; newer DSL features may not exist i
 </tdc>
 ```
 
-`./run token.tdc`
+`tdcv2 token.tdc`
 
 ```
 MURI40FXS16A2ABROOBQFGMSDBLWP3TCDTA16VVK
@@ -116,7 +116,7 @@ NPJ3PVSU1NGARTRDQHT92IHGWJZVUST4531IOEAW
 Без поднятого потолка тот же паттерн падает ещё до того, как сгенерирована первая
 строка, — потолок по умолчанию равен 32:
 
-`./run token.tdc   (без regex_max_length)`
+`tdcv2 token.tdc   (без regex_max_length)`
 
 ```
 error[TDC097]: invalid regex generator pattern: regex can produce 40 characters, which exceeds regex_max_length=32
@@ -149,7 +149,7 @@ aborted: 1 error
 </tdc>
 ```
 
-`./run accounts.tdc`
+`tdcv2 accounts.tdc`
 
 ```
 acct-100
@@ -161,7 +161,7 @@ acct-101
 `<block>` описывает макет одной карточки и — единственный дочерний тег, без которого
 `<tdc>` не может обойтись. Конфигу с `<env>`, но без `<block>` нечего рендерить:
 
-`./run no-block.tdc`
+`tdcv2 no-block.tdc`
 
 ```
 error[TDC002]: <tdc> has no <block> child — nothing to render
@@ -215,7 +215,7 @@ error[TDC002]: <tdc> has no <block> child — nothing to render
 </env>
 ```
 
-`./run ids.tdc`
+`tdcv2 ids.tdc`
 
 ```
 id=1
@@ -246,7 +246,7 @@ id=3
 
 Запустите дважды — байт в байт одинаково:
 
-`./run names.tdc   (запуск 1  |  запуск 2)`
+`tdcv2 names.tdc   (запуск 1  |  запуск 2)`
 
 ```
 Robert     Robert
@@ -269,7 +269,7 @@ James      James
 </env>
 ```
 
-`./run names.tdc  (local=en)`
+`tdcv2 names.tdc  (local=en)`
 
 ```
 Robert
@@ -281,7 +281,7 @@ James
 это демонстрация локализации. С `local="ru"` тот же самый конфиг берёт данные из
 русского набора имён:
 
-`./run names.tdc  (local=ru)`
+`tdcv2 names.tdc  (local=ru)`
 
 ```
 Владимир
@@ -317,7 +317,7 @@ James
 </block>
 ```
 
-`./run bracket.tdc`
+`tdcv2 bracket.tdc`
 
 ```
 id=1
@@ -370,7 +370,7 @@ id=2
 </tdc>
 ```
 
-`./run array.tdc`
+`tdcv2 array.tdc`
 
 ```
 [
@@ -399,7 +399,7 @@ id=2
 
 Запись `<env … />` — это ошибка `TDC014`:
 
-`./run selfclose.tdc`
+`tdcv2 selfclose.tdc`
 
 ```
 error[TDC014]: <env/> cannot be self-closing — its attributes and children would be ignored

@@ -45,7 +45,7 @@ Two naming rules split the catalog:
 
 An unknown path is a hard error, never a silent blank:
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error[TDC071]: unknown template path "usa.docs.nope"
@@ -88,7 +88,7 @@ For example, pin the area part of every US Social Security number:
 <gen type="template" value="usa.docs.ssn" area="555"/>
 ```
 
-`./run ssn.tdc`
+`tdcv2 ssn.tdc`
 
 ```
 555772009
@@ -110,7 +110,7 @@ overrides it with a constant. So the parameters a path accepts are exactly the l
 sequence names in its pack. Getting one wrong is a clear error (`TDC072`), never a silent
 no-op:
 
-`./run bad-param.tdc`
+`tdcv2 bad-param.tdc`
 
 ```
 error[TDC072]: "bogus" is not a parameter of "usa.docs.ssn" — it would be ignored
@@ -156,7 +156,7 @@ collide with a real one.
 <gen type="template" value="common.git.sha"/>
 ```
 
-`./run ids.tdc`
+`tdcv2 ids.tdc`
 
 ```
 common.id.uuid        63af26a7-9997-4aa8-8883-bec8f2a5c541
@@ -170,7 +170,7 @@ common.system.semver  8.13.7
 Emails and domains use IANA-reserved TLDs (`.test`, `.invalid`, `.example`), and the IPs
 sit in private or documentation ranges, so nothing here can reach a real address:
 
-`./run internet.tdc`
+`tdcv2 internet.tdc`
 
 ```
 common.internet.email     qjoasyc4yx@sandbox-8s2332.test
@@ -212,7 +212,7 @@ Luhn validator.
 <gen type="template" value="usa.finance.aba_routing"/>
 ```
 
-`./run finance.tdc`
+`tdcv2 finance.tdc`
 
 ```
 common.finance.iban       DE60077427668812994595
@@ -242,7 +242,7 @@ Retail and hardware barcodes and identifiers — ISBN, EAN, UPC, GTIN, IMEI, ICC
 <gen type="template" value="common.device.imei"/>
 ```
 
-`./run products.tdc`
+`tdcv2 products.tdc`
 
 ```
 common.book.isbn13     9783635567452
@@ -277,7 +277,7 @@ a credential-shaped placeholder for an auth flow or a log line — never a real 
 <gen type="template" value="common.security.sha256"/>
 ```
 
-`./run security.tdc`
+`tdcv2 security.tdc`
 
 ```
 common.security.api_key      tdc_cxmmn0eD60xEB5CLOilveNjDyxBcYaaM
@@ -307,7 +307,7 @@ format's composite check digits.
 The two MRZ paths are multi-line — a TD1 identity card is three 30-char lines and a TD3
 passport is two 44-char lines, each carrying ICAO composite check digits:
 
-`./run mrz.tdc`
+`tdcv2 mrz.tdc`
 
 ```
 common.docs.mrz.id_td1 (identity card, three 30-char lines):
@@ -322,7 +322,7 @@ P<UTODOE<<JOHN<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
 The single-line codes:
 
-`./run transport.tdc`
+`tdcv2 transport.tdc`
 
 ```
 common.vehicle.vin                  XJV8TB3B7W5726830
@@ -353,7 +353,7 @@ international number.
 <gen type="template" value="common.phone.e164"/>
 ```
 
-`./run phones.tdc`
+`tdcv2 phones.tdc`
 
 ```
 usa.phone             +12605550194
@@ -390,7 +390,7 @@ few of them — bank numbers. The US set alone covers most common needs:
 <gen type="template" value="usa.tax.itin"/>
 ```
 
-`./run us-ids.tdc`
+`tdcv2 us-ids.tdc`
 
 ```
 usa.docs.ssn             003060008
@@ -409,7 +409,7 @@ FINESS, Brazil's SUS card:
 <gen type="template" value="germany.docs.lanr" specialty="28"/>
 ```
 
-`./run health.tdc`
+`tdcv2 health.tdc`
 
 ```
 usa.docs.npi        1185286543

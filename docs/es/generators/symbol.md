@@ -52,7 +52,7 @@ expresiones regulares — usted escribe el conjunto y `symbol` sortea de ahí.
 <gen type="symbol" value="[a-f]xY[0-9]" length="5"/>  <!-- rangos + literales mezclados -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 value="ABCDEF" length="4"      → CDFA
@@ -95,7 +95,7 @@ teclearlas directamente.
 <gen type="symbol" value="[A-Z0-9]" length="16"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 length omitted → K
@@ -121,7 +121,7 @@ más dígitos para un string estilo login.
 <gen type="symbol" alphabet="latin.lower" include="[0-9]" length="8"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 value="[a-z]" include="2,4" length="8"   → t2qm4boa
@@ -142,7 +142,7 @@ un par de letras de un alfabeto con nombre.
 <gen type="symbol" value="[a-z]" exclude="y" length="8"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 value="[A-Z0-9]" exclude="O0Il1" length="8" → K7QW2ZP4
@@ -160,7 +160,7 @@ Si el conjunto queda vacío después de los modificadores, eso es el error `TDC0
 <gen type="symbol" value="[a-z]" include="2,4" exclude="4" length="8"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 uf2zkz2m
@@ -182,7 +182,7 @@ con nombre se valida por su nombre y contiene exactamente los caracteres correct
 <gen type="symbol" alphabet="arabic.letters" length="6"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 cyrillic.ru.letters length="10" → рнБСпВЖЧжХ
@@ -253,7 +253,7 @@ fuera (como la `ё` rusa).
 <gen type="symbol" value="あア[0-9][A-F]" length="6"/>   <!-- escrituras mezcladas + rangos -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 value="[А-Я]" length="4"          → ШФПР
@@ -272,7 +272,7 @@ insertar una escritura con nombre dentro de un patrón más grande:
 <gen type="advanced_regex" value="(?%{70:\a{latin.upper}{2};30:\a{cyrillic.ru.upper}{2}})-[0-9]{4}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 kana.hiragana{5}          → まぃすめい

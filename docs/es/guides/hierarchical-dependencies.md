@@ -48,7 +48,7 @@ declaradas de forma independiente:
 <block><line><data>${{Country}}: ${{City}}</data></line></block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 Russia: Moscow
@@ -81,7 +81,7 @@ corresponde:
 <block><line><data>${{Country}}: ${{CityRU}}${{CityFR}}</data></line></block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 Russia: Moscow
@@ -141,7 +141,7 @@ género de la fila. Dos generadores de nombres, cada uno bajo su propio `parent`
 <block><line><data>${{Gender}}: ${{MaleName}}${{FemaleName}}</data></line></block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 Mujer: Elizabeth
@@ -179,7 +179,7 @@ aplicará a las filas filtradas:
 <block><line><data>${{Country}} -> [${{FootballFan}}]</data></line></block>
 ```
 
-`./run demo.tdc  (first 10 rows)`
+`tdcv2 demo.tdc  (first 10 rows)`
 
 ```
 RU -> [Yes]
@@ -214,7 +214,7 @@ No se cambia nada salvo la máscara del hijo, que pasa a `percent="50,50"`:
 <sequence name="FootballFan" parent="Country.RU"><gen type="text" value="Yes,No" percent="50,50"/></sequence>
 ```
 
-`./run demo.tdc  (counts over 100 rows)`
+`tdcv2 demo.tdc  (counts over 100 rows)`
 
 ```
 FootballFan entre las filas RU:  25 Yes + 25 No
@@ -237,7 +237,7 @@ el render falla de inmediato:
 </env>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 error[TDC035]: parent sequence "Country" is not declared before this sequence
@@ -274,7 +274,7 @@ usa la forma sin valor:
 <block><line><data>${{Country}} | ${{USCity}} ${{USZip}}</data></line></block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 US | Chicago 78249
@@ -332,7 +332,7 @@ explícita del padre:
 </line></block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 RU Yes BUY
@@ -366,7 +366,7 @@ padre no toma ninguna rama, ni siquiera la que no tiene condición:
 <block><line><data>${{Country}} ${{Region}}</data></line></block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 RU South
@@ -417,7 +417,7 @@ menor que el suyo**:
 </block>
 ```
 
-`./run tree.tdc`
+`tdcv2 tree.tdc`
 
 ```
 1,0,Smith

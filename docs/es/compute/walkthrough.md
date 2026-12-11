@@ -57,7 +57,7 @@ productos y elija el último dígito para que el total caiga en un múltiplo de 
 </tdc>
 ```
 
-`./run routing.tdc`
+`tdcv2 routing.tdc`
 
 ```
 107718758

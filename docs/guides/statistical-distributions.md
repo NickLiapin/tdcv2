@@ -39,7 +39,7 @@ Here are four columns, each drawn from a different distribution (seed `demo`, 8 
 </env>
 ```
 
-`./run life.tdc (8 rows)`
+`tdcv2 life.tdc (8 rows)`
 
 ```
 156 cm | $29884  | 0.4 s | $1329
@@ -77,7 +77,7 @@ at a rate that changes with the hour:
 <sequence name="Orders"><gen type="number" distribution="poisson" lambda="Rate"/></sequence>
 ```
 
-`./run traffic.tdc`
+`tdcv2 traffic.tdc`
 
 ```
 hour=5  rate=20  orders=18
@@ -95,7 +95,7 @@ goes on, and [`_count`](../reference/builtins.md#top) is the row number:
 <gen type="number" distribution="normal" mean="20" sd="0.2 + 0.4 * _count" decimals="2"/>
 ```
 
-`./run sensor.tdc`
+`tdcv2 sensor.tdc`
 
 ```
 20.13
@@ -129,7 +129,7 @@ a height of 150 is as common as 175 or 199. That's not how people are built:
 <gen type="number" value="150..200"/>
 ```
 
-`./run uniform.tdc (300 rows)`
+`tdcv2 uniform.tdc (300 rows)`
 
 ```
 150 | ############################# 27
@@ -154,7 +154,7 @@ most heights sit near the center and thin out toward the edges — just like rea
 <gen type="number" distribution="normal" mean="175" sd="8"/>
 ```
 
-`./run normal.tdc (300 rows)`
+`tdcv2 normal.tdc (300 rows)`
 
 ```
 157 | ### 5
@@ -210,7 +210,7 @@ within `mean ± sd`.
 <gen type="number" distribution="normal" mean="170" sd="10"/>
 ```
 
-`./run normal.tdc (300 rows)`
+`tdcv2 normal.tdc (300 rows)`
 
 ```
 147 | #### 6
@@ -250,7 +250,7 @@ useful anchor: the typical value is roughly `e^meanlog`, so `meanlog=10.8` puts 
 <gen type="number" distribution="lognormal" meanlog="10.8" sdlog="0.5"/>
 ```
 
-`./run lognormal.tdc (300 rows)`
+`tdcv2 lognormal.tdc (300 rows)`
 
 ```
  15633 | ######################################## 114
@@ -288,7 +288,7 @@ a typical pause is around 2.
 <gen type="number" distribution="exponential" rate="0.5"/>
 ```
 
-`./run exponential.tdc (300 rows)`
+`tdcv2 exponential.tdc (300 rows)`
 
 ```
  0 | ############################ 70
@@ -327,7 +327,7 @@ Around `alpha` 1–2 the tail is very pronounced.
 <gen type="number" distribution="pareto" alpha="1.5" xmin="1000"/>
 ```
 
-`./run pareto.tdc (300 rows)`
+`tdcv2 pareto.tdc (300 rows)`
 
 ```
  1002 | ######################################## 259
@@ -368,7 +368,7 @@ time); `shape = 1` behaves like `exponential` (constant risk); `shape > 1` is we
 <gen type="number" distribution="weibull" shape="1.5" scale="1000"/>
 ```
 
-`./run weibull.tdc (300 rows)`
+`tdcv2 weibull.tdc (300 rows)`
 
 ```
   30 | ########################## 57
@@ -407,7 +407,7 @@ usually get 2–6 events, occasionally 0 or 8+.
 <gen type="number" distribution="poisson" lambda="4"/>
 ```
 
-`./run poisson.tdc (300 rows)`
+`tdcv2 poisson.tdc (300 rows)`
 
 ```
  0 | #### 5
@@ -451,7 +451,7 @@ a larger `s` skews harder toward the first ranks. At `s≈1` this is the classic
 slowed to a crawl: the table of rank weights is built once and held whole, so a larger
 `n` costs memory linear in `n` for ranks nobody will ever draw.
 
-`./run zipf.tdc (300 rows)`
+`tdcv2 zipf.tdc (300 rows)`
 
 ```
  1 | ######################################## 174
@@ -490,7 +490,7 @@ the peak more symmetric and pushes it right). `scale` (θ) — the scale. The me
 <gen type="number" distribution="gamma" shape="2" scale="1000"/>
 ```
 
-`./run gamma.tdc (300 rows)`
+`tdcv2 gamma.tdc (300 rows)`
 
 ```
   71 | ############################ 53
@@ -533,7 +533,7 @@ conversion rate); `alpha > beta` skews toward one. The mean is roughly
 Because the values all sit between 0 and 1, the bin labels on the left round to `0` —
 check the `min`/`max` footer for the real span (`0.008..0.583`):
 
-`./run beta.tdc (300 rows)`
+`tdcv2 beta.tdc (300 rows)`
 
 ```
 0 | ######################## 35
@@ -583,7 +583,7 @@ negative). `min` / `max` keep the value inside bounds: anything below `min` is p
 You can see it on the histogram. **Without `min`**, a `normal` with `mean=30 sd=20` dips
 into negative territory (`min=-16`):
 
-`./run age-raw.tdc (300 rows)`
+`tdcv2 age-raw.tdc (300 rows)`
 
 ```
 -16 | ### 6
@@ -602,7 +602,7 @@ n=300  min=-16  max=99
 **With `min="0"`**, everything that was below zero is pinned to zero — the left edge is
 exactly `0`, and the zero bin swells (it absorbs the former negatives):
 
-`./run age-clipped.tdc (300 rows)`
+`tdcv2 age-clipped.tdc (300 rows)`
 
 ```
  0 | ################################# 46
@@ -636,7 +636,7 @@ generator as a range or percentages — TDC reports it plainly:
 - `value` (a range), `percent`, `length`, `include`, and `exclude` are all incompatible
   with `distribution` — error `TDC088`:
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error[TDC088]: <gen type="number" distribution="..."> cannot be combined with "value"
@@ -646,7 +646,7 @@ note: A distribution replaces the range/percent. Remove "value", or drop "distri
 - An unknown distribution name, or a missing required parameter (e.g. `normal` without
   `sd`), is error `TDC089` with a hint about what's needed:
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error[TDC089]: distribution "normal": "sd" is required and must be a number

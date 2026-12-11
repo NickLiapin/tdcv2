@@ -38,7 +38,7 @@
 <sequence name="Tpl"><gen type="template" value="person.male.firstName"/></sequence>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 руками=Иван   шаблон=Олег
@@ -74,7 +74,7 @@
 </env>
 ```
 
-`./run person.tdc`
+`tdcv2 person.tdc`
 
 ```
 женщина: Юлия Батый, 28.11.1985
@@ -123,7 +123,7 @@
 <sequence name="F"><gen type="template" value="person.female.firstName"/></sequence>
 ```
 
-`./run names.tdc (local=ru)`
+`tdcv2 names.tdc (local=ru)`
 
 ```
 муж=Дмитрий    жен=Анна
@@ -148,7 +148,7 @@
 <sequence name="D"><gen type="template" value="person.male.diagnosis"/></sequence>
 ```
 
-`./run patient.tdc (local=ru)`
+`tdcv2 patient.tdc (local=ru)`
 
 ```
 фамилия=Яблоков    диагноз=Гипертония
@@ -176,7 +176,7 @@
 <sequence name="Gender"><gen type="template" value="person.gender"/></sequence>
 ```
 
-`./run gender.tdc (локализация: en и ru)`
+`tdcv2 gender.tdc (локализация: en и ru)`
 
 ```
 local="en"     local="ru"
@@ -199,7 +199,7 @@ Male           мужчина
 по-английски и один раз по-русски, чтобы показать, как **один и тот же конфиг** даёт
 локализованный вывод:
 
-`./run names.tdc (локализация: en и ru)`
+`tdcv2 names.tdc (локализация: en и ru)`
 
 ```
 local="en"           local="ru"
@@ -225,7 +225,7 @@ Titan Bryant         Андрей Белкин
 <sequence name="C"><gen type="template" value="location.country"/></sequence>
 ```
 
-`./run country.tdc (local=en)`
+`tdcv2 country.tdc (local=en)`
 
 ```
 Libya
@@ -262,7 +262,7 @@ Iceland
 <line><data>${{Id}},${{Country}}</data></line>
 ```
 
-`./run csv.tdc — во второй строке теперь три поля, а не два`
+`tdcv2 csv.tdc — во второй строке теперь три поля, а не два`
 
 ```
 1,Mongolia
@@ -279,7 +279,7 @@ Iceland
 <line><data>${{Id}},${{Country|csv}}</data></line>
 ```
 
-`./run csv.tdc — те же три строки, и вторая снова одно поле`
+`tdcv2 csv.tdc — те же три строки, и вторая снова одно поле`
 
 ```
 1,"Mongolia"
@@ -360,7 +360,7 @@ aborted: 1 error
 <sequence name="City"><gen type="template" value="usa.geo.city"/></sequence>
 ```
 
-`./run geo.tdc (count=5, local=en)`
+`tdcv2 geo.tdc (count=5, local=en)`
 
 ```
 Burundi | Indonesia | Los Angeles
@@ -420,7 +420,7 @@ Cyprus | United States | Houston
 <gen type="template" value="person.b_day" youngest="18" oldest="65" format="YYYY-MM-DD"/>
 ```
 
-`./run bday.tdc`
+`tdcv2 bday.tdc`
 
 ```
 1997-07-03
@@ -436,7 +436,7 @@ Cyprus | United States | Houston
 Формат `LL` пишет месяц словом на языке локали — сама дата не меняется, меняется
 только её написание:
 
-`./run bday.tdc (format=LL, локализация: en и ru)`
+`tdcv2 bday.tdc (format=LL, локализация: en и ru)`
 
 ```
 local="en"            local="ru"
@@ -468,7 +468,7 @@ September 17, 1988    17 сентября 1988 г.
 <gen type="template" value="date.range" range="2020.01.01 - 2025.12.31" format="DD.MM.YYYY"/>
 ```
 
-`./run event.tdc`
+`tdcv2 event.tdc`
 
 ```
 29.08.2024
@@ -493,7 +493,7 @@ September 17, 1988    17 сентября 1988 г.
      precision="second" format="YYYY-MM-DD HH:mm:ss"/>
 ```
 
-`./run event.tdc (precision=second)`
+`tdcv2 event.tdc (precision=second)`
 
 ```
 2024-08-10 07:59:57
@@ -536,7 +536,7 @@ IBAN, номера карт, налоговые и документные ном
 <gen type="template" value="common.system.semver"/>
 ```
 
-`./run ids.tdc`
+`tdcv2 ids.tdc`
 
 ```
 common.id.uuid          b04b0159-d6a6-441f-b3cb-8941d2742bd0
@@ -561,7 +561,7 @@ E-mail и домены используют зарезервированные I
 <gen type="template" value="russia.bank.account"/>
 ```
 
-`./run finance.tdc`
+`tdcv2 finance.tdc`
 
 ```
 common.finance.iban       DE68702701363846402097
@@ -583,7 +583,7 @@ IBAN несёт корректную контрольную сумму ISO 7064 
 <gen type="template" value="common.vehicle.vin"/>
 ```
 
-`./run products.tdc`
+`tdcv2 products.tdc`
 
 ```
 common.book.isbn13     9790270136387
@@ -604,7 +604,7 @@ common.vehicle.vin     0AK1BDNX8L5640209
 <gen type="template" value="common.git.sha"/>
 ```
 
-`./run security.tdc`
+`tdcv2 security.tdc`
 
 ```
 common.security.api_key   tdc_i1Hk26NbKrPdP5H5xnmFlk3XbH5rBSI9
@@ -628,7 +628,7 @@ Ofcom `07700 900xxx` и так далее. `russia.phone` выдаёт моби�
 <gen type="template" value="common.phone.e164"/>
 ```
 
-`./run phones.tdc`
+`tdcv2 phones.tdc`
 
 ```
 russia.phone        +79702701363
@@ -649,7 +649,7 @@ common.phone.e164   +33670270136
 <gen type="template" value="russia.tax.ogrn"/>
 ```
 
-`./run ru-ids.tdc`
+`tdcv2 ru-ids.tdc`
 
 ```
 russia.docs.snils       70270136346
@@ -669,7 +669,7 @@ russia.tax.ogrn         1707038464021
 <gen type="template" value="france.tax.siren"/>
 ```
 
-`./run world-ids.tdc`
+`tdcv2 world-ids.tdc`
 
 ```
 brazil.tax.cpf       64173916477
@@ -693,7 +693,7 @@ e-mail:
 <gen type="template" value="common.internet.email" domain="example.test"/>
 ```
 
-`./run email.tdc`
+`tdcv2 email.tdc`
 
 ```
 u99o89qpeo@example.test

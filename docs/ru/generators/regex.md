@@ -35,7 +35,7 @@
 <gen type="regex" value="\+7 \(9[0-9]{2}\) [0-9]{3}-[0-9]{2}-[0-9]{2}"/>
 ```
 
-`./run phone.tdc`
+`tdcv2 phone.tdc`
 
 ```
 +7 (929) 399-41-96
@@ -75,7 +75,7 @@
 <gen type="regex" value="[A-Z]{3}-[0-9]{4}"/>
 ```
 
-`./run sku.tdc`
+`tdcv2 sku.tdc`
 
 ```
 FZY-9944
@@ -146,7 +146,7 @@ WTR-3189
 <gen type="regex" value="[A-Z0-9]{6}"/>  <!-- заглавные и цифры -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [ABC]{6}      [a-z]{6}      [A-Z0-9]{6}
@@ -168,7 +168,7 @@ AAABAC        ggaqby        IJBWC8
 <gen type="regex" value="\w{8}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 \d{6}      \w{8}
@@ -186,7 +186,7 @@ AAABAC        ggaqby        IJBWC8
 <gen type="regex" value="A\sB\sC"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 A<TAB>B<TAB>C
@@ -204,7 +204,7 @@ A<SP>B<SP>C
 <gen type="regex" value="\D{6}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [^0-9]{6}    \D{6}
@@ -226,7 +226,7 @@ cnAz<b       cnAz<b
 <gen type="regex" value=".{8}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 3|{Dy{JH
@@ -246,7 +246,7 @@ z!Tx'){i
 <gen type="regex" value="AB?C"/>        <!-- B необязательна -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [A-Z]{4}    [A-Z]{2,5}    AB?C
@@ -263,7 +263,7 @@ GGAQ        GG            AC
 <gen type="regex" value="[A-Z]{3}[0-9]{8}"/>   <!-- длинный -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [A-Z]{2}[0-9]{4}    [A-Z]{3}[0-9]{8}
@@ -283,7 +283,7 @@ GG6093              GGA09313068
 <gen type="regex" value="(?:cat|dog)[0-9]"/>   <!-- без capture -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 cat|dog    (cat|dog)-[0-9]{2}    (?:cat|dog)[0-9]
@@ -314,7 +314,7 @@ dog        dog-77               dog2
 <gen type="regex" value="^[A-Z]{3}$"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 FZY
@@ -332,7 +332,7 @@ LRG
 
 Сгенерированная строка здесь постоянна (случайных слотов нет):
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 .+()[]{}\
@@ -346,7 +346,7 @@ LRG
 <gen type="regex" value="[A-C-]{8}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [-A-C]{8}    [A-C-]{8}
@@ -364,7 +364,7 @@ BCAC-B-C     C-B-ACA-
 <gen type="regex" value="\x41\u0410-[\x30-\x39]{2}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 AА-29
@@ -385,7 +385,7 @@ Unicode-диапазон BMP и любой встроенный **именова
 <gen type="regex" value="[a-zà-ÿ]{8}"/>  <!-- латиница + диакритика -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 lþýwüýzy
@@ -402,7 +402,7 @@ zìpãöídø
 <gen type="regex" value="[א-ת]{6}"/>   <!-- иврит -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [а-я]{8}      [א-ת]{6}
@@ -420,7 +420,7 @@ zìpãöídø
 <gen type="regex" value="\a{kana.hiragana}{8}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 \a{cyrillic.ru.letters}{10}    \a{kana.hiragana}{8}
@@ -435,7 +435,7 @@ zìpãöídø
 <gen type="regex" value="[\a{arabic.letters}\a{hebrew.letters}]{6}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 خררػקר
@@ -462,7 +462,7 @@ Backreference связывает части строки между собой: 
 <gen type="regex" value="([0-9]{3})-[A-Z]{2}-\1"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 299-YZ-299
@@ -481,7 +481,7 @@ Backreference связывает части строки между собой: 
 <gen type="regex" value="\1([0-9]{3})"/>
 ```
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error: invalid regex generator pattern: backreference "\1" points to
@@ -495,7 +495,7 @@ a group that is not generated yet
 <gen type="regex" value="([A-Z]){3}-\1"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 FZY-Y
@@ -515,7 +515,7 @@ LRG-G
 <gen type="regex" value="(?<code>[A-Z]{2})-[0-9]{3}-\k<code>"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 FZ-399-FZ
@@ -543,7 +543,7 @@ YA-900-YA
 <gen type="regex" value="(?<area>0[1-9]{2})?(?(area)-|8 )[0-9]{4}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 099-9944
@@ -572,7 +572,7 @@ YA-900-YA
 <gen type="regex" value="(?(area)-)(?<area>[0-9]{3})"/>
 ```
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error: invalid regex generator pattern: conditional group "(?(area)...)"
@@ -589,7 +589,7 @@ tests group "area", which is not generated yet
 <gen type="regex" value="[A-Z0-9]{40}"/>
 ```
 
-`./run token.tdc`
+`tdcv2 token.tdc`
 
 ```
 error: invalid regex generator pattern: regex can produce 40 characters,
@@ -610,7 +610,7 @@ which exceeds regex_max_length=32
 </tdc>
 ```
 
-`./run token.tdc`
+`tdcv2 token.tdc`
 
 ```
 MURI40FXS16A2ABROOBQFGMSDBLWP3TCDTA16VVK
@@ -625,7 +625,7 @@ NPJ3PVSU1NGARTRDQHT92IHGWJZVUST4531IOEAW
 <gen type="regex" value="[A-Z0-9]{40}" regex_max_length="40"/>
 ```
 
-`./run token.tdc`
+`tdcv2 token.tdc`
 
 ```
 H88N88QPEO7XQU8Y3HSZVUVHBRNYDL22R5UYULFK
@@ -656,7 +656,7 @@ PXJS4YC5M13GUWUS7BVTYLT6Y3YFXOC04TLQUFZF
 <gen type="regex" value="[a-z]+"/>
 ```
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error: invalid regex generator pattern: unbounded "+" quantifier is not

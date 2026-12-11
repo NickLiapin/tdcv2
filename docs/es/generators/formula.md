@@ -43,7 +43,7 @@ eso:
 <sequence name="Label"> <gen type="formula" expr="BMI > 25 ? over : normal"/></sequence>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 152.3,62.1,26.8,over
@@ -75,7 +75,7 @@ entero, porque los enteros no son cerrados bajo él:
 <sequence name="Row"> <gen type="formula" expr="_count"/></sequence>
 ```
 
-`./run numbers.tdc`
+`tdcv2 numbers.tdc`
 
 ```
 n=15 half=7.5 rem=0 row=1
@@ -126,7 +126,7 @@ que la lee produce nada en vez de inventar un número:
 <sequence name="W"><gen type="formula" expr="H * 2"/></sequence>
 ```
 
-`./run people.tdc`
+`tdcv2 people.tdc`
 
 ```
 F,,
@@ -173,7 +173,7 @@ secuencia. Cada fila que la rama recibe se calcula a partir de esa fila.
 </tdc>
 ```
 
-`./run shop.tdc`
+`tdcv2 shop.tdc`
 
 ```
 0,77,sin compra

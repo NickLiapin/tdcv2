@@ -32,7 +32,7 @@ you provide. This page walks through each one.
 With **no** `value` and **no** `length`, `number` emits a single random digit
 `0`–`9`.
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7
@@ -50,7 +50,7 @@ With **no** `value` and **no** `length`, `number` emits a single random digit
 <gen type="number" value="bit"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 1
@@ -70,7 +70,7 @@ comma-separated list when it should hold one of a few:
 <gen type="number" value="10,20,35"/>  <!-- one of the three -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 50        35
@@ -99,7 +99,7 @@ it.
 <gen type="number" value="1000..9999"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7990
@@ -119,7 +119,7 @@ Two rules about the syntax:
 <gen type="number" value="-500..-200"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 -267
@@ -138,7 +138,7 @@ fixed-width codes need:
 <gen type="number" value="0000..9999"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7767
@@ -157,7 +157,7 @@ random, then a number inside it.
 <gen type="number" value="[0..100],[345..678],[1934..2026]"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 1952
@@ -186,7 +186,7 @@ so the numbers are identical — only the width changes:
 <gen type="number" value="1..999" length="4"/> <!-- same series, width 4 -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 raw    length="4"
@@ -209,7 +209,7 @@ mode a leading zero is allowed by default (so a short value can reach the width)
 <gen type="number" value="1..999" decimals="2"/>
 ```
 
-`./run price.tdc`
+`tdcv2 price.tdc`
 
 ```
 776.15
@@ -253,7 +253,7 @@ or thousands of digits long.
 <gen type="number" length="10" first_zero="true"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7299399441
@@ -277,7 +277,7 @@ the first digit in this mode is never zero unless you ask for it.
 <gen type="number" length="2,10-12" percent="85,15"/>    <!-- 85% short, 15% long -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 length="2-10"            → 70270136
@@ -301,7 +301,7 @@ the mode:
 <gen type="number" value="0..9999" length="4" first_zero="false"/> <!-- no zero -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 default        first_zero="false"
@@ -332,7 +332,7 @@ sub-ranges, use `exclude` (remove) and `include` (add). Values are numbers or
 <gen type="number" value="0..9" include="100"/>             <!-- 0–9 and also 100 -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 value="0..9" exclude="3"               → 7

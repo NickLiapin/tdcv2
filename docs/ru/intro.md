@@ -89,7 +89,7 @@ demo.person.lastName.many(3); // [ 'Bush', 'Armstrong', 'Andrews' ]
 `<block>` раскладывает каждую строку: `${{First}}` вставляет колонку, `${{First|lower}}` —
 её же строчными буквами.
 
-`./run customers.tdc (первые 5 из 1 000 строк)`
+`tdcv2 customers.tdc (первые 5 из 1 000 строк)`
 
 ```
 id,name,email,gender,plan

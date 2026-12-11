@@ -66,7 +66,7 @@ Los valores de una secuencia son strings, así que cada campo se envuelve en
 </sequence>
 ```
 
-`./run add.tdc — ${{Base}} + ${{Tax}} = ${{Total}}`
+`tdcv2 add.tdc — ${{Base}} + ${{Tax}} = ${{Total}}`
 
 ```
 742 + 55 = 797
@@ -98,7 +98,7 @@ convierte solo) y [`<acc/>`](lists.md#top) es el total corriendo. Aquí no hace 
 </sequence>
 ```
 
-`./run digitsum.tdc — ${{Pin}} -> suma ${{DigitSum}}`
+`tdcv2 digitsum.tdc — ${{Pin}} -> suma ${{DigitSum}}`
 
 ```
 4821 -> suma 15
@@ -136,7 +136,7 @@ actual menos año de nacimiento».
 </sequence>
 ```
 
-`./run balance.tdc — ${{Deposit}} - ${{Withdrawal}} = ${{Balance}}`
+`tdcv2 balance.tdc — ${{Deposit}} - ${{Withdrawal}} = ${{Balance}}`
 
 ```
 830 - 245 = 585
@@ -165,7 +165,7 @@ Con **tres** hijos, `<subtract>` toma el primero menos la _suma_ de los otros do
 </sequence>
 ```
 
-`./run left.tdc — 100 - ${{A}} - ${{B}} = ${{Left}}`
+`tdcv2 left.tdc — 100 - ${{A}} - ${{B}} = ${{Left}}`
 
 ```
 100 - 22 - 31 = 47
@@ -203,7 +203,7 @@ posición al calcular un dígito verificador.
 </sequence>
 ```
 
-`./run area.tdc — ${{W}} x ${{H}} = ${{Area}}`
+`tdcv2 area.tdc — ${{W}} x ${{H}} = ${{Area}}`
 
 ```
 6 x 7 = 42
@@ -243,7 +243,7 @@ multiplica por el peso que se saca de una lista según la posición, con
 </sequence>
 ```
 
-`./run weighted.tdc — ${{Base}} -> ponderada ${{Weighted}}`
+`tdcv2 weighted.tdc — ${{Base}} -> ponderada ${{Weighted}}`
 
 ```
 384019267 -> ponderada 86
@@ -282,7 +282,7 @@ desprendiendo dígitos de un número junto con [`<mod>`](#mod).
 </sequence>
 ```
 
-`./run per.tdc — ${{Total}} / ${{Count}} = ${{Per}}`
+`tdcv2 per.tdc — ${{Total}} / ${{Count}} = ${{Per}}`
 
 ```
 645 / 5 = 129
@@ -307,7 +307,7 @@ operandos positivos el resultado es el conocido (`7 ÷ 2 = 3`); con negativos ba
 <sequence name="D4"><compute><result><divide><int v="-1"/><int v="2"/></divide></result></compute></sequence>
 ```
 
-`./run floor.tdc — -7/2=${{D1}}  7/2=${{D2}}  -8/4=${{D3}}  -1/2=${{D4}}`
+`tdcv2 floor.tdc — -7/2=${{D1}}  7/2=${{D2}}  -8/4=${{D3}}  -1/2=${{D4}}`
 
 ```
 -7/2=-4   7/2=3   -8/4=-2   -1/2=-1
@@ -345,7 +345,7 @@ es impar):
 </sequence>
 ```
 
-`./run mod.tdc — ${{N}}: último=${{Last}}, paridad=${{Parity}}`
+`tdcv2 mod.tdc — ${{N}}: último=${{Last}}, paridad=${{Parity}}`
 
 ```
 4827: último=7, paridad=1
@@ -366,7 +366,7 @@ negativo:
 <sequence name="M3"><compute><result><mod><int v="-13"/><int v="10"/></mod></result></compute></sequence>
 ```
 
-`./run modneg.tdc — -3 mod 5=${{M1}}  3 mod 5=${{M2}}  -13 mod 10=${{M3}}`
+`tdcv2 modneg.tdc — -3 mod 5=${{M1}}  3 mod 5=${{M2}}  -13 mod 10=${{M3}}`
 
 ```
 -3 mod 5=2   3 mod 5=3   -13 mod 10=7
@@ -415,7 +415,7 @@ dato:
 </sequence>
 ```
 
-`./run bad.tdc — error antes de la generación`
+`tdcv2 bad.tdc — error antes de la generación`
 
 ```
 tdcv2: expected an integer in <add>, got the string "10" — wrap it in <to_number> to convert a multi-digit string
@@ -441,7 +441,7 @@ Envuelva cada campo y la suma se calcula:
 </sequence>
 ```
 
-`./run sum.tdc — ${{A}} + ${{B}} = ${{Sum}}`
+`tdcv2 sum.tdc — ${{A}} + ${{B}} = ${{Sum}}`
 
 ```
 10 + 76 = 86
@@ -503,7 +503,7 @@ Recorra un string carácter por carácter con [`<each>`](lists.md#top), codifiqu
 </sequence>
 ```
 
-`./run base36.tdc — A9z -> ${{Codes}}`
+`tdcv2 base36.tdc — A9z -> ${{Codes}}`
 
 ```
 A9z -> 10 9 35
@@ -525,7 +525,7 @@ El mismo carácter `A` (punto de código 65) a través de cada tabla:
 <sequence name="Bin"><compute><result><encode as="binary"><str v="A"/></encode></result></compute></sequence>
 ```
 
-`./run bases.tdc — A: ascii/unicode/hex/octal/binary`
+`tdcv2 bases.tdc — A: ascii/unicode/hex/octal/binary`
 
 ```
 ascii    65

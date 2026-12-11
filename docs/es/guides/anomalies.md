@@ -89,7 +89,7 @@ número, por el factor.
 <data>clean=${{Clean}} | dirty=${{Dirty}}</data>
 ```
 
-`./run readings.tdc (12 filas)`
+`tdcv2 readings.tdc (12 filas)`
 
 ```
 clean=48 | dirty=48
@@ -131,7 +131,7 @@ fijos, **las mismas filas hacen pico** siempre; lo único que cambia es su altur
 
 `anomaly_factor="5"` → `"10"` → `"20"`, las mismas 12 filas en cada caso:
 
-`./run factor.tdc (12 filas, tres factores)`
+`tdcv2 factor.tdc (12 filas, tres factores)`
 
 ```
 factor=5    factor=10    factor=20
@@ -182,7 +182,7 @@ leyéndola, así que una lista mixta como `value="hello,50"` acepta `anomaly=` y
 hace pico solo donde cae un número, entregando menos que la tasa pedida. En `number`
 cada valor es un número por construcción, así que la tasa declarada es la entregada.
 
-`./run rate.tdc (20 filas)`
+`tdcv2 rate.tdc (20 filas)`
 
 ```
 rate 0.1: 500   rate 0.5:  50
@@ -238,7 +238,7 @@ las filas que hicieron pico:
 <data>${{Reading}},${{IsOutlier}}</data>
 ```
 
-`./run labeled.tdc`
+`tdcv2 labeled.tdc`
 
 ```
 360,true
@@ -271,7 +271,7 @@ usando `if="IsOutlier"` (lee la veracidad de la fila, igual que los integrados
 <block><line if="IsOutlier"><data>outlier: ${{Reading}}</data></line></block>
 ```
 
-`./run outliers-only.tdc (20 lecturas)`
+`tdcv2 outliers-only.tdc (20 lecturas)`
 
 ```
 outlier: 360
@@ -314,7 +314,7 @@ así usted quiere una columna de respuesta honesta que diga cuáles filas son la
 
 Las columnas son `id`, `temp`, `bad`:
 
-`./run sensor.tdc (12 filas)`
+`tdcv2 sensor.tdc (12 filas)`
 
 ```
 1,23,false

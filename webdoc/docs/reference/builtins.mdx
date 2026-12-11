@@ -39,7 +39,7 @@ deliberate: `${{_last}}` prints as the readable word `"false"` (useful for
 </block>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`_count=1  _first=true  _last=false  _total=5  William
 _count=2  _first=false  _last=false  _total=5  Michael
 _count=3  _first=false  _last=false  _total=5  Robert
@@ -61,7 +61,7 @@ every record except the last:
 <line><data>{"id": ${{_count}}, "name": "${{Name}}"}</data><data if="!_last">,</data></line>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`{"id": 1, "name": "Braylen"},
 {"id": 2, "name": "Amiri"},
 {"id": 3, "name": "Andre"},
@@ -110,7 +110,7 @@ after it has decided.
 Don't prefix your own sequences with `_` — that prefix is reserved. You can't shadow a
 built-in: TDC refuses to start and tells you which names are taken.
 
-<Terminal title="./run bad.tdc">
+<Terminal title="tdcv2 bad.tdc">
 {`error[TDC033]: sequence name "_count" collides with a builtin
 note: Builtins: _count, _first, _last, _total. Pick a different name.`}
 </Terminal>

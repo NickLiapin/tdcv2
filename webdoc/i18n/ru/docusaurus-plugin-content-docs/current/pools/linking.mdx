@@ -45,7 +45,7 @@ import Terminal from '@site/src/components/Terminal';
 </tdc>
 ```
 
-<Terminal title="./run clinics.tdc">
+<Terminal title="tdcv2 clinics.tdc">
 {`Dr. Johnson @ East (tel 825)
 Dr. Johnson @ East (tel 825)
 Dr. Williams @ North (tel 997)
@@ -78,7 +78,7 @@ Dr. Williams @ North (tel 997)`}
 Пул может разыгрывать только из пула, **объявленного выше**. Пулы строятся в том порядке,
 в каком написаны, поэтому у пула, названного ниже, таблицы ещё нет:
 
-<Terminal title="./run clinics.tdc">
+<Terminal title="tdcv2 clinics.tdc">
 {`error[TDC236]: pool "Doctors" draws from "Clinics", which is not declared above it
  --> clinics.tdc:5:7
   |
@@ -132,7 +132,7 @@ note: Pools are built in declaration order, so a pool can only read the pools ab
 </tdc>
 ```
 
-<Terminal title="./run team.tdc">
+<Terminal title="tdcv2 team.tdc">
 {`Dr. Smith (East) + nurse Mary (East)
 Dr. Garcia (North) + nurse Barbara (North)
 Dr. Williams (East) + nurse Mary (East)
@@ -187,7 +187,7 @@ Dr. Smith (East) + nurse Linda (East)`}
 </tdc>
 ```
 
-<Terminal title="./run clinic.tdc">
+<Terminal title="tdcv2 clinic.tdc">
 {`Barbara needs a therapist -> Dr. Jones, East clinic, tel 233
 Mary needs a therapist -> Dr. Garcia, North clinic, tel 255
 Dorothy needs a therapist -> Dr. Davis, East clinic, tel 233

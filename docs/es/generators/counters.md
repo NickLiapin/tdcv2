@@ -57,7 +57,7 @@ columna de id que arranca en 1.
 <sequence name="Id"><gen type="increment" value="1"/></sequence>
 ```
 
-`./run demo.tdc (count=5)`
+`tdcv2 demo.tdc (count=5)`
 
 ```
 1
@@ -79,7 +79,7 @@ atributos; solo se invierte la dirección.
 <sequence name="Countdown"><gen type="decrement" value="100"/></sequence>
 ```
 
-`./run demo.tdc (count=5)`
+`tdcv2 demo.tdc (count=5)`
 
 ```
 100
@@ -106,7 +106,7 @@ de cinco en cinco:
 <data>${{ByOne}}   ${{ByFive}}</data>
 ```
 
-`./run demo.tdc (count=6)`
+`tdcv2 demo.tdc (count=6)`
 
 ```
 step=1   step=5
@@ -125,7 +125,7 @@ step=1   step=5
 <sequence name="ByHundred"><gen type="decrement" value="1000" step="100"/></sequence>
 ```
 
-`./run demo.tdc (count=5)`
+`tdcv2 demo.tdc (count=5)`
 
 ```
 step=1   step=100
@@ -148,7 +148,7 @@ precios, porcentajes o cualquier magnitud medida que se mueve en fracciones:
 <sequence name="Price"><gen type="decrement" value="9.99" step="0.50"/></sequence>
 ```
 
-`./run demo.tdc (count=5)`
+`tdcv2 demo.tdc (count=5)`
 
 ```
 9.99
@@ -168,7 +168,7 @@ ejecuciones con semillas distintas dan columnas de contador idénticas byte por 
 <gen type="increment" value="1" step="10"/>
 ```
 
-`./run demo.tdc — seed=alpha vs seed=omega (count=5)`
+`tdcv2 demo.tdc — seed=alpha vs seed=omega (count=5)`
 
 ```
 seed=alpha   seed=omega

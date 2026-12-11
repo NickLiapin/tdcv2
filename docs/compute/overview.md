@@ -105,7 +105,7 @@ name:
 </tdc>
 ```
 
-`./run login.tdc`
+`tdcv2 login.tdc`
 
 ```
 James Williams → jwilliams
@@ -143,7 +143,7 @@ it needs two different things — a list and a position — so each gets its own
 </tdc>
 ```
 
-`./run at.tdc`
+`tdcv2 at.tdc`
 
 ```
 1 → 200
@@ -203,7 +203,7 @@ the whole thing valid:
 </tdc>
 ```
 
-`./run card.tdc`
+`tdcv2 card.tdc`
 
 ```
 5651468319671434
@@ -383,7 +383,7 @@ and the caller can pin it:
 Every number now starts with the fixed area code (`area`), and the pack's own rules
 still apply to the rest — the group and serial are drawn as usual.
 
-`./run area.tdc`
+`tdcv2 area.tdc`
 
 ```
 078772009
@@ -415,7 +415,7 @@ and writes the `X`, because that is what a real ISBN-10 does. About one in ten e
 `X` — measured, 30 of 300. Add the predicate above when a column has to stay numeric;
 leave it off when you want the standard.
 
-`./run isbn.tdc`
+`tdcv2 isbn.tdc`
 
 ```
 4188261811

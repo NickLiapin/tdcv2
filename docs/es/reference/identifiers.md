@@ -46,7 +46,7 @@ Dos reglas de nombrado parten el catálogo en dos:
 
 Una ruta desconocida es un error duro, nunca un vacío silencioso:
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error[TDC071]: unknown template path "usa.docs.nope"
@@ -92,7 +92,7 @@ Por ejemplo, clave la parte de área de todos los números de seguro social de E
 <gen type="template" value="usa.docs.ssn" area="555"/>
 ```
 
-`./run ssn.tdc`
+`tdcv2 ssn.tdc`
 
 ```
 555772009
@@ -115,7 +115,7 @@ llama la anula con una constante. Así que los parámetros que acepta una ruta s
 exactamente los nombres de las secuencias locales de su paquete. Uno equivocado es un
 error claro (`TDC072`), nunca algo que se ignore en silencio:
 
-`./run bad-param.tdc`
+`tdcv2 bad-param.tdc`
 
 ```
 error[TDC072]: "bogus" is not a parameter of "usa.docs.ssn" — it would be ignored
@@ -162,7 +162,7 @@ URL de relleno que jamás pueda chocar con una real.
 <gen type="template" value="common.git.sha"/>
 ```
 
-`./run ids.tdc`
+`tdcv2 ids.tdc`
 
 ```
 common.id.uuid        63af26a7-9997-4aa8-8883-bec8f2a5c541
@@ -177,7 +177,7 @@ Los correos y los dominios usan dominios de primer nivel reservados por la IANA
 (`.test`, `.invalid`, `.example`) y las IP caen en rangos privados o de documentación,
 así que nada de aquí puede alcanzar una dirección real:
 
-`./run internet.tdc`
+`tdcv2 internet.tdc`
 
 ```
 common.internet.email     qjoasyc4yx@sandbox-8s2332.test
@@ -219,7 +219,7 @@ sobrevivir a un validador de formato bancario o de Luhn.
 <gen type="template" value="usa.finance.aba_routing"/>
 ```
 
-`./run finance.tdc`
+`tdcv2 finance.tdc`
 
 ```
 common.finance.iban       DE60077427668812994595
@@ -251,7 +251,7 @@ escanearse y validarse sin problemas.
 <gen type="template" value="common.device.imei"/>
 ```
 
-`./run products.tdc`
+`tdcv2 products.tdc`
 
 ```
 common.book.isbn13     9783635567452
@@ -287,7 +287,7 @@ línea de log; nunca un secreto real.
 <gen type="template" value="common.security.sha256"/>
 ```
 
-`./run security.tdc`
+`tdcv2 security.tdc`
 
 ```
 common.security.api_key      tdc_cxmmn0eD60xEB5CLOilveNjDyxBcYaaM
@@ -318,7 +318,7 @@ Las dos rutas de MRZ son de varias líneas: una tarjeta de identidad TD1 son tre
 de 30 caracteres, y un pasaporte TD3 son dos líneas de 44 caracteres, cada una con sus
 dígitos de control compuestos de la ICAO:
 
-`./run mrz.tdc`
+`tdcv2 mrz.tdc`
 
 ```
 common.docs.mrz.id_td1 (tarjeta de identidad, tres líneas de 30 caracteres):
@@ -333,7 +333,7 @@ P<UTODOE<<JOHN<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
 Los códigos de una sola línea:
 
-`./run transport.tdc`
+`tdcv2 transport.tdc`
 
 ```
 common.vehicle.vin                  XJV8TB3B7W5726830
@@ -364,7 +364,7 @@ contactos deba analizarse como un número internacional válido.
 <gen type="template" value="common.phone.e164"/>
 ```
 
-`./run phones.tdc`
+`tdcv2 phones.tdc`
 
 ```
 usa.phone             +12605550194
@@ -402,7 +402,7 @@ mayoría de las necesidades comunes:
 <gen type="template" value="usa.tax.itin"/>
 ```
 
-`./run us-ids.tdc`
+`tdcv2 us-ids.tdc`
 
 ```
 usa.docs.ssn             003060008
@@ -421,7 +421,7 @@ RPPS y el FINESS franceses, la tarjeta del SUS brasileña:
 <gen type="template" value="germany.docs.lanr" specialty="28"/>
 ```
 
-`./run health.tdc`
+`tdcv2 health.tdc`
 
 ```
 usa.docs.npi        1185286543

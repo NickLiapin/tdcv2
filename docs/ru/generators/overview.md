@@ -20,7 +20,7 @@
 </sequence>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 active
@@ -185,7 +185,7 @@ pool:   90  92  95  97 100 102 104 105 106 109
 <data>${{Raw}}  ->  case="lower": ${{Low}}  |  case="upper": ${{Up}}</data>
 ```
 
-`./run cities.tdc`
+`tdcv2 cities.tdc`
 
 ```
 Moscow  ->  case="lower": moscow  |  case="upper": MOSCOW
@@ -224,7 +224,7 @@ Rome    ->  case="lower": rome    |  case="upper": ROME
 <data>random=${{Rand}}   sequential=${{Seq}}</data>
 ```
 
-`./run order.tdc (7 строк)`
+`tdcv2 order.tdc (7 строк)`
 
 ```
 random=фев   sequential=янв
@@ -250,7 +250,7 @@ random=янв   sequential=янв
 <sequence name="Step"><gen type="text" value="created,paid,shipped,delivered" repeat="4" order="sequential"/></sequence>
 ```
 
-`./run steps.tdc (3 строки)`
+`tdcv2 steps.tdc (3 строки)`
 
 ```
 created,paid,shipped,delivered

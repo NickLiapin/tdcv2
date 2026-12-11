@@ -151,7 +151,7 @@ la misma manera.
 nombre, así que a una configuración que pidió streaming se le dice, en vez de entregarle
 datos que se repiten en silencio:
 
-`./run uniq.tdc --engine 2`
+`tdcv2 uniq.tdc --engine 2`
 
 ```
 tdcv2: stream mode: uniq (a whole-column rearrangement) ("K") is not supported yet — use mode="disk" instead (the router then picks an engine that can), or remove it.
@@ -175,7 +175,7 @@ adónde caer. Queda igual una red de último recurso, para un caso límite raro 
 cae de vuelta al motor en memoria en lugar de fallar. Un `--engine 2` **forzado** igual
 falla, que es justamente el punto de forzarlo:
 
-`./run report.tdc --engine 2`
+`tdcv2 report.tdc --engine 2`
 
 ```
 tdcv2: a statistic ("Avg") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)
@@ -188,7 +188,7 @@ esas formas son justo las que el camino perezoso no puede expresar, y cubrirlas 
 que existe el motor 3. La ejecución lo avisa por stderr, porque una lectura de memoria
 tomada con `--engine 3` sobre alguna de ellas es una lectura del motor 1:
 
-`./run report.tdc --engine 3`
+`tdcv2 report.tdc --engine 3`
 
 ```
 tdcv2: note: engine 3 cannot build this config, so engine 1 (in memory) runs it: \"R\" adds up the rows before it
@@ -202,7 +202,7 @@ filas pueden llenar los valores del grupo, y eso solo lo averigua la corrida. Cu
 es demasiado estrecho para las filas pedidas, una corrida automática lo pasa al motor en
 memoria, cuya memoria crece entonces con el número de filas, y lo dice en stderr:
 
-`./run tight.tdc`
+`tdcv2 tight.tdc`
 
 ```
 tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count
@@ -270,7 +270,7 @@ fila distinta de esta.
 
 Estas son las primeras ocho filas de esa corrida:
 
-`./run big.tdc   (primeras 8 filas de los mil millones)`
+`tdcv2 big.tdc   (primeras 8 filas de los mil millones)`
 
 ```
 M,1
@@ -340,7 +340,7 @@ nieto).
 En las filas `M` se llena el campo `Male`; en las filas `F`, el campo `Female`. Las
 primeras 6 de 1000 filas:
 
-`./run parent.tdc   (primeras 6 de 1000)`
+`tdcv2 parent.tdc   (primeras 6 de 1000)`
 
 ```
 F,,María
@@ -354,7 +354,7 @@ F,,María
 La distribución es exacta en todos los niveles — sin arreglos, cada fila calculada a partir
 de su número:
 
-`./run parent.tdc   (conteos sobre 1000 filas)`
+`tdcv2 parent.tdc   (conteos sobre 1000 filas)`
 
 ```
 Gender  M         700
@@ -398,7 +398,7 @@ columna ya le da a cada fila un valor distinto, la comparación se omite.
 
 Las 6 filas son distintas — ese es el espacio completo de `3 × 2`:
 
-`./run uniq.tdc   (las 6 filas)`
+`tdcv2 uniq.tdc   (las 6 filas)`
 
 ```
 C,2
@@ -421,7 +421,7 @@ construye a partir de secuencias **separadas** en vez de campos de una sola:
 </env>
 ```
 
-`./run env-uniq.tdc   (las 6 combinaciones de 3 x 2)`
+`tdcv2 env-uniq.tdc   (las 6 combinaciones de 3 x 2)`
 
 ```
 z,n
@@ -440,7 +440,7 @@ de datos. Lo que cuesta es tiempo, no RAM — vea la advertencia arriba.
 las que los datos pueden producir, TDC falla de inmediato con un error claro — no ocho
 horas después, a media escritura del archivo:
 
-`./run oversized-uniq.tdc`
+`tdcv2 oversized-uniq.tdc`
 
 ```
 tdcv2: uniq: group "K1 × K2" cannot produce 10000000 unique combinations — the values drawn for these sequences allow at most 100 distinct rows. Add more values to a member (more distinct names, wider ranges…) or lower the count.
@@ -480,7 +480,7 @@ case, y los porcentajes anidados son exactos dentro del subconjunto.
 
 Las primeras 6 de 1000 filas:
 
-`./run mix.tdc   (primeras 6 de 1000)`
+`tdcv2 mix.tdc   (primeras 6 de 1000)`
 
 ```
 active-1
@@ -796,7 +796,7 @@ secuencia compuesta:
 </sequence>
 ```
 
-`./run person.tdc   (${{Person.FirstName}} ${{Person.LastName}})`
+`tdcv2 person.tdc   (${{Person.FirstName}} ${{Person.LastName}})`
 
 ```
 Salomé Zambrano

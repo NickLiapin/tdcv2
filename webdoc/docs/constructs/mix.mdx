@@ -57,7 +57,7 @@ beside `<sequence>` — no wrapper needed, just a `name`. You read the value wit
 The first few rows tell you nothing — proportions only show up across the whole
 sample:
 
-<Terminal title="./run code.tdc (first 6 rows)">
+<Terminal title="tdcv2 code.tdc (first 6 rows)">
 {`A
 B
 A
@@ -68,7 +68,7 @@ A`}
 
 Tally all 100 rows and the split is exact:
 
-<Terminal title="./run code.tdc (count=100, tallied)">
+<Terminal title="tdcv2 code.tdc (count=100, tallied)">
 {`A   25
 B   70
 C    5`}
@@ -91,7 +91,7 @@ Same `A/B/C` branches, but `percent="60,30"`:
 </mix>
 ```
 
-<Terminal title="./run code.tdc (count=100, tallied)">
+<Terminal title="tdcv2 code.tdc (count=100, tallied)">
 {`A   60
 B   30
 C   10`}
@@ -112,7 +112,7 @@ For a plain distribution of ready-made strings, `<mix>` is overkill: the
 </sequence>
 ```
 
-<Terminal title="./run gender.tdc (count=20, tallied)">
+<Terminal title="tdcv2 gender.tdc (count=20, tallied)">
 {`Male     10
 Female   10`}
 </Terminal>
@@ -147,7 +147,7 @@ over 99 rows means 33 apiece:
 </mix>
 ```
 
-<Terminal title="./run bucket.tdc (count=99, tallied)">
+<Terminal title="tdcv2 bucket.tdc (count=99, tallied)">
 {`low    33
 mid    33
 high   33`}
@@ -176,7 +176,7 @@ rather than in your data.
 
 Run it at `count="10"`, then again at `count="100"`, and compare the first ten rows:
 
-<Terminal title="./run temp.tdc — the first ten rows, same seed">
+<Terminal title="tdcv2 temp.tdc — the first ten rows, same seed">
 {`count=10    -1.76  3.70    -0.44  0.96  499.88  0.21  2.18  2.20  -3.16  0.69
 count=100   -1.76  468.42  -0.44  0.96  499.88  0.21  2.18  2.20  -3.16  0.69`}
 </Terminal>
@@ -228,7 +228,7 @@ breakdown; the free accounts leave the column empty:
 Over `count="100"`, 30 rows are `Paid`. The `60 / 30` split is applied **to those 30
 rows**, so `Tier` splits `18 / 9 / 3`:
 
-<Terminal title="./run tier.tdc (Paid rows only, tallied)">
+<Terminal title="tdcv2 tier.tdc (Paid rows only, tallied)">
 {`Silver     18
 Gold        9
 Platinum    3`}
@@ -267,7 +267,7 @@ grades the severity:
 Over `count="100"` the outer split is `34 ok / 33 warn / 33 error`. The inner
 `70 / 20` split then divides **those 33 error rows** into `23 / 7 / 3`:
 
-<Terminal title="./run status.tdc (count=100, tallied)">
+<Terminal title="tdcv2 status.tdc (count=100, tallied)">
 {`ok            34
 warn          33
 error/minor   23
@@ -313,7 +313,7 @@ diagnosis specific to that sex, and the rest get a general one:
 </env>
 ```
 
-<Terminal title="./run diagnosis.tdc (count=10, seed=demo)">
+<Terminal title="tdcv2 diagnosis.tdc (count=10, seed=demo)">
 {`Female,Coronary Artery Disease
 Female,Tuberculosis
 Male,Attention Deficit Hyperactivity Disorder
@@ -388,7 +388,7 @@ fractions are 0.5, nothing separates them, and the tie is broken from the seed.
 <mix percent="20,80">
 ```
 
-<Terminal title="./run diagnosis.tdc (count=10, seed=demo, percent=20,80)">
+<Terminal title="tdcv2 diagnosis.tdc (count=10, seed=demo, percent=20,80)">
 {`Female,Coronary Artery Disease
 Female,Tuberculosis
 Male,Attention Deficit Hyperactivity Disorder
@@ -406,7 +406,7 @@ Row 4 now carries `Spermatocele`. Nothing else in the column moved.
 **Or raise the count** and keep the 10%. At `count="20"` the male subset holds ten
 rows, and 10% of ten is exactly one:
 
-<Terminal title="./run diagnosis.tdc (count=20, seed=demo, male rows only)">
+<Terminal title="tdcv2 diagnosis.tdc (count=20, seed=demo, male rows only)">
 {`Male,Osteoarthritis
 Male,Hypothyroidism
 Male,Obesity
@@ -441,7 +441,7 @@ text), not output formatting — for that, see
 </mix>
 ```
 
-<Terminal title="./run charge.tdc (first 8 rows)">
+<Terminal title="tdcv2 charge.tdc (first 8 rows)">
 {`36
 refund: 4
 chargeback: 18
@@ -457,7 +457,7 @@ Each branch built its own shape: `refund: 4` is the literal `refund: ` plus a
 `41..100` followed by the literal ` (flagged)`; the third branch is a bare number
 with no wrapper at all. Fold the 100 rows by branch and the shares are still exact:
 
-<Terminal title="./run charge.tdc (count=100, tallied by branch)">
+<Terminal title="tdcv2 charge.tdc (count=100, tallied by branch)">
 {`refund       10
 chargeback   12
 plain        34

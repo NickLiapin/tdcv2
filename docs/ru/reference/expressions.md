@@ -36,7 +36,7 @@
 </sequence>
 ```
 
-`./run shipping.tdc`
+`tdcv2 shipping.tdc`
 
 ```
 US NAFTA 2kg parcel

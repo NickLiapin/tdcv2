@@ -74,7 +74,7 @@ _сколько_ их ляжет в ячейку, можно ли ему пов�
 </block>
 ```
 
-`./run tour.tdc`
+`tdcv2 tour.tdc`
 
 ```
 1 free $0 [web;api]

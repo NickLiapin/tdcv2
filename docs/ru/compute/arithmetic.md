@@ -66,7 +66,7 @@
 </sequence>
 ```
 
-`./run add.tdc — ${{Base}} + ${{Tax}} = ${{Total}}`
+`tdcv2 add.tdc — ${{Base}} + ${{Tax}} = ${{Total}}`
 
 ```
 742 + 55 = 797
@@ -98,7 +98,7 @@
 </sequence>
 ```
 
-`./run digitsum.tdc — ${{Pin}} -> сумма ${{DigitSum}}`
+`tdcv2 digitsum.tdc — ${{Pin}} -> сумма ${{DigitSum}}`
 
 ```
 4821 -> сумма 15
@@ -136,7 +136,7 @@
 </sequence>
 ```
 
-`./run balance.tdc — ${{Deposit}} - ${{Withdrawal}} = ${{Balance}}`
+`tdcv2 balance.tdc — ${{Deposit}} - ${{Withdrawal}} = ${{Balance}}`
 
 ```
 830 - 245 = 585
@@ -165,7 +165,7 @@
 </sequence>
 ```
 
-`./run left.tdc — 100 - ${{A}} - ${{B}} = ${{Left}}`
+`tdcv2 left.tdc — 100 - ${{A}} - ${{B}} = ${{Left}}`
 
 ```
 100 - 22 - 31 = 47
@@ -203,7 +203,7 @@
 </sequence>
 ```
 
-`./run area.tdc — ${{W}} x ${{H}} = ${{Area}}`
+`tdcv2 area.tdc — ${{W}} x ${{H}} = ${{Area}}`
 
 ```
 6 x 7 = 42
@@ -243,7 +243,7 @@
 </sequence>
 ```
 
-`./run weighted.tdc — ${{Base}} -> взвешенно ${{Weighted}}`
+`tdcv2 weighted.tdc — ${{Base}} -> взвешенно ${{Weighted}}`
 
 ```
 384019267 -> взвешенно 86
@@ -282,7 +282,7 @@
 </sequence>
 ```
 
-`./run per.tdc — ${{Total}} / ${{Count}} = ${{Per}}`
+`tdcv2 per.tdc — ${{Total}} / ${{Count}} = ${{Per}}`
 
 ```
 645 / 5 = 129
@@ -308,7 +308,7 @@
 <sequence name="D4"><compute><result><divide><int v="-1"/><int v="2"/></divide></result></compute></sequence>
 ```
 
-`./run floor.tdc — -7/2=${{D1}}  7/2=${{D2}}  -8/4=${{D3}}  -1/2=${{D4}}`
+`tdcv2 floor.tdc — -7/2=${{D1}}  7/2=${{D2}}  -8/4=${{D3}}  -1/2=${{D4}}`
 
 ```
 -7/2=-4   7/2=3   -8/4=-2   -1/2=-1
@@ -346,7 +346,7 @@
 </sequence>
 ```
 
-`./run mod.tdc — ${{N}}: цифра=${{Last}}, чётность=${{Parity}}`
+`tdcv2 mod.tdc — ${{N}}: цифра=${{Last}}, чётность=${{Parity}}`
 
 ```
 4827: цифра=7, чётность=1
@@ -367,7 +367,7 @@
 <sequence name="M3"><compute><result><mod><int v="-13"/><int v="10"/></mod></result></compute></sequence>
 ```
 
-`./run modneg.tdc — -3 mod 5=${{M1}}  3 mod 5=${{M2}}  -13 mod 10=${{M3}}`
+`tdcv2 modneg.tdc — -3 mod 5=${{M1}}  3 mod 5=${{M2}}  -13 mod 10=${{M3}}`
 
 ```
 -3 mod 5=2   3 mod 5=3   -13 mod 10=7
@@ -416,7 +416,7 @@
 </sequence>
 ```
 
-`./run bad.tdc — ошибка до генерации`
+`tdcv2 bad.tdc — ошибка до генерации`
 
 ```
 tdcv2: expected an integer in <add>, got the string "10" — wrap it in <to_number> to convert a multi-digit string
@@ -442,7 +442,7 @@ tdcv2: expected an integer in <add>, got the string "10" — wrap it in <to_numb
 </sequence>
 ```
 
-`./run sum.tdc — ${{A}} + ${{B}} = ${{Sum}}`
+`tdcv2 sum.tdc — ${{A}} + ${{B}} = ${{Sum}}`
 
 ```
 10 + 76 = 86
@@ -503,7 +503,7 @@ base-36 перед взятием остатка.
 </sequence>
 ```
 
-`./run base36.tdc — A9z -> ${{Codes}}`
+`tdcv2 base36.tdc — A9z -> ${{Codes}}`
 
 ```
 A9z -> 10 9 35
@@ -525,7 +525,7 @@ A9z -> 10 9 35
 <sequence name="Bin"><compute><result><encode as="binary"><str v="A"/></encode></result></compute></sequence>
 ```
 
-`./run bases.tdc — A: ascii/unicode/hex/octal/binary`
+`tdcv2 bases.tdc — A: ascii/unicode/hex/octal/binary`
 
 ```
 ascii    65

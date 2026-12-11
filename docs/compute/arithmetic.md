@@ -64,7 +64,7 @@ Sequence values are strings, so each field is wrapped in [`<to_number>`](#to_num
 </sequence>
 ```
 
-`./run add.tdc — ${{Base}} + ${{Tax}} = ${{Total}}`
+`tdcv2 add.tdc — ${{Base}} + ${{Tax}} = ${{Total}}`
 
 ```
 742 + 55 = 797
@@ -96,7 +96,7 @@ here, because each element is a single digit.
 </sequence>
 ```
 
-`./run digitsum.tdc — ${{Pin}} -> sum ${{DigitSum}}`
+`tdcv2 digitsum.tdc — ${{Pin}} -> sum ${{DigitSum}}`
 
 ```
 4821 -> sum 15
@@ -134,7 +134,7 @@ minus birth year".
 </sequence>
 ```
 
-`./run balance.tdc — ${{Deposit}} - ${{Withdrawal}} = ${{Balance}}`
+`tdcv2 balance.tdc — ${{Deposit}} - ${{Withdrawal}} = ${{Balance}}`
 
 ```
 830 - 245 = 585
@@ -163,7 +163,7 @@ used when several items draw down one budget:
 </sequence>
 ```
 
-`./run left.tdc — 100 - ${{A}} - ${{B}} = ${{Left}}`
+`tdcv2 left.tdc — 100 - ${{A}} - ${{B}} = ${{Left}}`
 
 ```
 100 - 22 - 31 = 47
@@ -201,7 +201,7 @@ digit by its position when computing a check digit.
 </sequence>
 ```
 
-`./run area.tdc — ${{W}} x ${{H}} = ${{Area}}`
+`tdcv2 area.tdc — ${{W}} x ${{H}} = ${{Area}}`
 
 ```
 6 x 7 = 42
@@ -241,7 +241,7 @@ multiplied by a weight pulled from a list by position with [`<at>`](lists.md#top
 </sequence>
 ```
 
-`./run weighted.tdc — ${{Base}} -> weighted ${{Weighted}}`
+`tdcv2 weighted.tdc — ${{Base}} -> weighted ${{Weighted}}`
 
 ```
 384019267 -> weighted 86
@@ -280,7 +280,7 @@ peel digits off a number alongside [`<mod>`](#mod).
 </sequence>
 ```
 
-`./run per.tdc — ${{Total}} / ${{Count}} = ${{Per}}`
+`tdcv2 per.tdc — ${{Total}} / ${{Count}} = ${{Per}}`
 
 ```
 645 / 5 = 129
@@ -306,7 +306,7 @@ lower:
 <sequence name="D4"><compute><result><divide><int v="-1"/><int v="2"/></divide></result></compute></sequence>
 ```
 
-`./run floor.tdc — -7/2=${{D1}}  7/2=${{D2}}  -8/4=${{D3}}  -1/2=${{D4}}`
+`tdcv2 floor.tdc — -7/2=${{D1}}  7/2=${{D2}}  -8/4=${{D3}}  -1/2=${{D4}}`
 
 ```
 -7/2=-4   7/2=3   -8/4=-2   -1/2=-1
@@ -345,7 +345,7 @@ odd):
 </sequence>
 ```
 
-`./run mod.tdc — ${{N}}: last=${{Last}}, parity=${{Parity}}`
+`tdcv2 mod.tdc — ${{N}}: last=${{Last}}, parity=${{Parity}}`
 
 ```
 4827: last=7, parity=1
@@ -366,7 +366,7 @@ negative:
 <sequence name="M3"><compute><result><mod><int v="-13"/><int v="10"/></mod></result></compute></sequence>
 ```
 
-`./run modneg.tdc — -3 mod 5=${{M1}}  3 mod 5=${{M2}}  -13 mod 10=${{M3}}`
+`tdcv2 modneg.tdc — -3 mod 5=${{M1}}  3 mod 5=${{M2}}  -13 mod 10=${{M3}}`
 
 ```
 -3 mod 5=2   3 mod 5=3   -13 mod 10=7
@@ -414,7 +414,7 @@ Adding two multi-digit fields directly fails before any data is generated:
 </sequence>
 ```
 
-`./run bad.tdc — error before generation`
+`tdcv2 bad.tdc — error before generation`
 
 ```
 tdcv2: expected an integer in <add>, got the string "10" — wrap it in <to_number> to convert a multi-digit string
@@ -440,7 +440,7 @@ Wrap each field and the addition goes through:
 </sequence>
 ```
 
-`./run sum.tdc — ${{A}} + ${{B}} = ${{Sum}}`
+`tdcv2 sum.tdc — ${{A}} + ${{B}} = ${{Sum}}`
 
 ```
 10 + 76 = 86
@@ -501,7 +501,7 @@ Walk a string character by character with [`<each>`](lists.md#top), encode each 
 </sequence>
 ```
 
-`./run base36.tdc — A9z -> ${{Codes}}`
+`tdcv2 base36.tdc — A9z -> ${{Codes}}`
 
 ```
 A9z -> 10 9 35
@@ -523,7 +523,7 @@ The same character `A` (code point 65) through each table:
 <sequence name="Bin"><compute><result><encode as="binary"><str v="A"/></encode></result></compute></sequence>
 ```
 
-`./run bases.tdc — A: ascii/unicode/hex/octal/binary`
+`tdcv2 bases.tdc — A: ascii/unicode/hex/octal/binary`
 
 ```
 ascii    65

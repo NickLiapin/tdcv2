@@ -70,7 +70,7 @@
 <data>полное=${{Full}} | с пропусками=${{Holey}}</data>
 ```
 
-`./run cities.tdc (count=8, seed=demo)`
+`tdcv2 cities.tdc (count=8, seed=demo)`
 
 ```
 полное=Москва  | с пропусками=Москва
@@ -115,7 +115,7 @@
 </sequence>
 ```
 
-`./run cities.tdc (missing_as=NULL)`
+`tdcv2 cities.tdc (missing_as=NULL)`
 
 ```
 полное=Москва  | с пропусками=Москва
@@ -149,7 +149,7 @@
 <data>0.1:[${{A}}]  0.3:[${{B}}]  0.6:[${{C}}]</data>
 ```
 
-`./run rates.tdc (count=20, seed=demo)`
+`tdcv2 rates.tdc (count=20, seed=demo)`
 
 ```
 0.1:[X]  0.3:[X]  0.6:[]
@@ -198,7 +198,7 @@
 <data>${{Name}} | тел: ${{Phone}} | доход: ${{Income}}</data>
 ```
 
-`./run record.tdc (count=8, seed=rec)`
+`tdcv2 record.tdc (count=8, seed=rec)`
 
 ```
 Дмитрий   | тел: +7 (922) 889-53-97 | доход: 38370
@@ -247,7 +247,7 @@ MNAR предсказуемы только по тому, что убрали, �
 </sequence>
 ```
 
-`./run mar.tdc (count=8, seed=ages)`
+`tdcv2 mar.tdc (count=8, seed=ages)`
 
 ```
 age: 66 | income: 33520
@@ -276,7 +276,7 @@ age: 18 | income: NULL
 </sequence>
 ```
 
-`./run mnar.tdc (count=8, seed=mnar)`
+`tdcv2 mnar.tdc (count=8, seed=mnar)`
 
 ```
 income: NULL

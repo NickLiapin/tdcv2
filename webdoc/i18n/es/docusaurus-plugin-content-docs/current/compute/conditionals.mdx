@@ -94,7 +94,7 @@ se está procesando, y `<choose>` decide si la resta aplica.
 </sequence>
 ```
 
-<Terminal title="./run luhn.tdc">
+<Terminal title="tdcv2 luhn.tdc">
 {`692481 -> 3 9 4 8 7 2
 730544 -> 5 6 0 1 8 8
 815209 -> 7 2 1 4 0 9
@@ -146,7 +146,7 @@ compararlo como entero.
 </sequence>
 ```
 
-<Terminal title="./run grade.tdc">
+<Terminal title="tdcv2 grade.tdc">
 {`96  -> high
 25  -> low
 58  -> mid
@@ -176,7 +176,7 @@ que rechaza el árbol **antes** de la corrida:
 </choose>
 ```
 
-<Terminal title="./run no-otherwise.tdc">
+<Terminal title="tdcv2 no-otherwise.tdc">
 {`error[TDC184]: <choose> requires an <otherwise> branch`}
 </Terminal>
 
@@ -230,7 +230,7 @@ la respuesta.
 </sequence>
 ```
 
-<Terminal title="./run bucket.tdc">
+<Terminal title="tdcv2 bucket.tdc">
 {`3115  sum=10  -> low
 9917  sum=26  -> high
 5120  sum=8   -> low
@@ -281,7 +281,7 @@ es así, el número es par.
 </sequence>
 ```
 
-<Terminal title="./run parity.tdc">
+<Terminal title="tdcv2 parity.tdc">
 {`8452  -> even
 9083  -> odd
 4216  -> even
@@ -329,7 +329,7 @@ N?».
 </sequence>
 ```
 
-<Terminal title="./run equals.tdc">
+<Terminal title="tdcv2 equals.tdc">
 {`40   -> round
 417  -> other
 250  -> round
@@ -364,7 +364,7 @@ Esta es la prueba de «pasa de 9» de Luhn, y cualquier rama de «por encima de 
 </sequence>
 ```
 
-<Terminal title="./run greater.tdc">
+<Terminal title="tdcv2 greater.tdc">
 {`742  -> high
 318  -> low
 906  -> high
@@ -401,7 +401,7 @@ revisión `<valid>` de mod-11 de más abajo.
 </sequence>
 ```
 
-<Terminal title="./run less.tdc">
+<Terminal title="tdcv2 less.tdc">
 {`7   -> single
 42  -> double
 3   -> single
@@ -437,7 +437,7 @@ primer carácter e `<is_digit>` lo evalúa.
 </sequence>
 ```
 
-<Terminal title="./run isdigit.tdc">
+<Terminal title="tdcv2 isdigit.tdc">
 {`7F2QK  -> numeric-first
 KP83M  -> alpha-first
 90ZTR  -> numeric-first
@@ -485,7 +485,7 @@ generator: tdc
 
 Se llama como `<gen type="template" value="common.demo.even_only"/>`:
 
-<Terminal title="./run even.tdc">
+<Terminal title="tdcv2 even.tdc">
 {`84
 90
 42
@@ -531,7 +531,7 @@ regenera. Esta es la misma garantía que dan los packs de ISBN integrados.
 <data>${{base}}${{check}}</data>
 ```
 
-<Terminal title="./run isbn.tdc">
+<Terminal title="tdcv2 isbn.tdc">
 {`4188261811
 8761685496
 2444206142

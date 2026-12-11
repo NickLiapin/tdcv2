@@ -62,7 +62,7 @@ Un registro puede ocupar varias líneas; usted las describe una vez y el bloque 
 </tdc>
 ```
 
-`./run demo.tdc (count=2)`
+`tdcv2 demo.tdc (count=2)`
 
 ```
 name=Carlos
@@ -87,7 +87,7 @@ y descartadas juntas por una sola condición. Una etiqueta ajena directamente de
 [`<gen>`](../generators/overview.md#top) mal puesto o una etiqueta con errata antes de que
 corrompa la salida:
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 error[TDC013]: <foo> is not allowed directly inside <block>
@@ -125,7 +125,7 @@ emite ni la línea **ni** su delimitador entre líneas.
 </tdc>
 ```
 
-`./run demo.tdc (count=3)`
+`tdcv2 demo.tdc (count=3)`
 
 ```
 name=Ana
@@ -174,7 +174,7 @@ armar JSON, CSV, SQL o cualquier formato construido con esos caracteres:
 <line><data><tag> = "value", {key: 42}</data></line>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 <tag> = "value", {key: 42}
@@ -203,7 +203,7 @@ interior llegan a la salida exactamente como se escribieron:
 <line><data>      hello   </data><data>|end</data></line>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
       hello   |end
@@ -238,7 +238,7 @@ delante de `<line>` están fuera y desaparecen:
 </block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 CREATE TABLE customers (
@@ -275,7 +275,7 @@ actual.
 </block>
 ```
 
-`./run demo.tdc (Name = person name, Age = 18..80)`
+`tdcv2 demo.tdc (Name = person name, Age = 18..80)`
 
 ```
 Nombre: Paulina, edad: 72
@@ -295,7 +295,7 @@ Para cada `${{Name}}`:
 3. **Un nombre no declarado** (una errata, una declaración olvidada) → error `TDC193`, con
    una sugerencia:
 
-`./run typo.tdc`
+`tdcv2 typo.tdc`
 
 ```
 error[TDC193]: "Nmae" is not a declared sequence — it would be printed literally
@@ -326,7 +326,7 @@ dígitos (en crudo) recibe una máscara de presentación:
 <data>${{Ssn}}  ->  ${{Ssn | mask:xxx-xx-xxxx}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 407963258  ->  407-96-3258
@@ -366,7 +366,7 @@ un segundo `<data if="!_last">,` imprime una coma en cada registro menos el últ
 </tdc>
 ```
 
-`./run demo.tdc (count=3)`
+`tdcv2 demo.tdc (count=3)`
 
 ```
 [
@@ -410,7 +410,7 @@ contienen `<line>` → `<data>`. El `[` y el `]` del ejemplo JSON de arriba son 
 </tdc>
 ```
 
-`./run demo.tdc (count=3)`
+`tdcv2 demo.tdc (count=3)`
 
 ```
 [
@@ -460,7 +460,7 @@ deja ambos lados no vacíos, que es lo que permite que el propio `%` aparezca en
 
 Con `inject="[%]"` y `<data>Nombre: [Name]</data>`:
 
-`./run demo.tdc (inject=[%])`
+`tdcv2 demo.tdc (inject=[%])`
 
 ```
 Nombre: Paulina

@@ -31,7 +31,7 @@ import Terminal from '@site/src/components/Terminal';
 <gen type="regex" value="\+7 \(9[0-9]{2}\) [0-9]{3}-[0-9]{2}-[0-9]{2}"/>
 ```
 
-<Terminal title="./run phone.tdc">
+<Terminal title="tdcv2 phone.tdc">
 {`+7 (929) 399-41-96
 +7 (992) 481-97-14
 +7 (946) 586-83-81
@@ -69,7 +69,7 @@ import Terminal from '@site/src/components/Terminal';
 <gen type="regex" value="[A-Z]{3}-[0-9]{4}"/>
 ```
 
-<Terminal title="./run sku.tdc">
+<Terminal title="tdcv2 sku.tdc">
 {`FZY-9944
 YHZ-8189
 LRG-8608
@@ -138,7 +138,7 @@ WTR-3189`}
 <gen type="regex" value="[A-Z0-9]{6}"/>  <!-- заглавные и цифры -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`[ABC]{6}      [a-z]{6}      [A-Z0-9]{6}
 CAACAA        sahtbc        ZAK0BD
 CCACAC        rvhyfr        Y3K7HY
@@ -158,7 +158,7 @@ AAABAC        ggaqby        IJBWC8`}
 <gen type="regex" value="\w{8}"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`\\d{6}      \\w{8}
 702701     tBSvCGXm
 682926     qyR7NqAz
@@ -174,7 +174,7 @@ AAABAC        ggaqby        IJBWC8`}
 <gen type="regex" value="A\sB\sC"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`A<TAB>B<TAB>C
 A<SP>B<TAB>C
 A<SP>B<SP>C`}
@@ -190,7 +190,7 @@ A<SP>B<SP>C`}
 <gen type="regex" value="\D{6}"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`[^0-9]{6}    \\D{6}
 f"Bi#)       f"Bi#)
 cnAz<b       cnAz<b
@@ -210,7 +210,7 @@ cnAz<b       cnAz<b
 <gen type="regex" value=".{8}"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`3|{Dy{JH
 z9{Gl0mx
 J^9Pp_%r
@@ -228,7 +228,7 @@ z!Tx'){i`}
 <gen type="regex" value="AB?C"/>        <!-- B необязательна -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`[A-Z]{4}    [A-Z]{2,5}    AB?C
 SAHT        SAHTB         ABC
 RVHY        RVH           AC
@@ -243,7 +243,7 @@ GGAQ        GG            AC`}
 <gen type="regex" value="[A-Z]{3}[0-9]{8}"/>   <!-- длинный -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`[A-Z]{2}[0-9]{4}    [A-Z]{3}[0-9]{8}
 SA7013              SAH01363846
 RV9260              RVH26087805
@@ -261,7 +261,7 @@ GG6093              GGA09313068`}
 <gen type="regex" value="(?:cat|dog)[0-9]"/>   <!-- без capture -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`cat|dog    (cat|dog)-[0-9]{2}    (?:cat|dog)[0-9]
 dog        dog-02               dog7
 cat        cat-82               cat6
@@ -289,7 +289,7 @@ dog        dog-77               dog2`}
 <gen type="regex" value="^[A-Z]{3}$"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`FZY
 YHZ
 LRG`}
@@ -305,7 +305,7 @@ LRG`}
 
 Сгенерированная строка здесь постоянна (случайных слотов нет):
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`.+()[]{}\\`}
 </Terminal>
 
@@ -317,7 +317,7 @@ LRG`}
 <gen type="regex" value="[A-C-]{8}"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`[-A-C]{8}    [A-C-]{8}
 B-AB--AB     CABCAABC
 BCAC-B-C     C-B-ACA-
@@ -334,7 +334,7 @@ BCAC-B-C     C-B-ACA-
 <gen type="regex" value="\x41\u0410-[\x30-\x39]{2}"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`AА-29`}
 </Terminal>
 
@@ -353,7 +353,7 @@ Unicode-диапазон BMP и любой встроенный **именова
 <gen type="regex" value="[a-zà-ÿ]{8}"/>  <!-- латиница + диакритика -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`lþýwüýzy
 ýpþyôkõü
 zìpãöídø`}
@@ -368,7 +368,7 @@ zìpãöídø`}
 <gen type="regex" value="[א-ת]{6}"/>   <!-- иврит -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`[а-я]{8}      [א-ת]{6}
 цайчбглу      ףאחפבג
 хщиюжхаъ      עץחשוע
@@ -384,7 +384,7 @@ zìpãöídø`}
 <gen type="regex" value="\a{kana.hiragana}{8}"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`\\a{cyrillic.ru.letters}{10}    \\a{kana.hiragana}{8}
 нБСпВЖЧжХч                     まぃすめいおちふ
 куСьНкАупф                     ほゆすをこぺあょ`}
@@ -397,7 +397,7 @@ zìpãöídø`}
 <gen type="regex" value="[\a{arabic.letters}\a{hebrew.letters}]{6}"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`خררػקר
 קسרؾםح
 ؿדسلנה`}
@@ -423,7 +423,7 @@ Backreference связывает части строки между собой: 
 <gen type="regex" value="([0-9]{3})-[A-Z]{2}-\1"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`299-YZ-299
 929-UE-929
 462-VR-462
@@ -440,7 +440,7 @@ Backreference связывает части строки между собой: 
 <gen type="regex" value="\1([0-9]{3})"/>
 ```
 
-<Terminal title="./run bad.tdc">
+<Terminal title="tdcv2 bad.tdc">
 {`error: invalid regex generator pattern: backreference "\\1" points to
 a group that is not generated yet`}
 </Terminal>
@@ -452,7 +452,7 @@ a group that is not generated yet`}
 <gen type="regex" value="([A-Z]){3}-\1"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`FZY-Y
 YHZ-Z
 LRG-G`}
@@ -470,7 +470,7 @@ LRG-G`}
 <gen type="regex" value="(?<code>[A-Z]{2})-[0-9]{3}-\k<code>"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`FZ-399-FZ
 YH-481-YH
 LR-586-LR
@@ -496,7 +496,7 @@ YA-900-YA`}
 <gen type="regex" value="(?<area>0[1-9]{2})?(?(area)-|8 )[0-9]{4}"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`099-9944
 039-8189
 063-8608
@@ -523,7 +523,7 @@ YA-900-YA`}
 <gen type="regex" value="(?(area)-)(?<area>[0-9]{3})"/>
 ```
 
-<Terminal title="./run bad.tdc">
+<Terminal title="tdcv2 bad.tdc">
 {`error: invalid regex generator pattern: conditional group "(?(area)...)"
 tests group "area", which is not generated yet`}
 </Terminal>
@@ -538,7 +538,7 @@ tests group "area", which is not generated yet`}
 <gen type="regex" value="[A-Z0-9]{40}"/>
 ```
 
-<Terminal title="./run token.tdc">
+<Terminal title="tdcv2 token.tdc">
 {`error: invalid regex generator pattern: regex can produce 40 characters,
 which exceeds regex_max_length=32`}
 </Terminal>
@@ -557,7 +557,7 @@ which exceeds regex_max_length=32`}
 </tdc>
 ```
 
-<Terminal title="./run token.tdc">
+<Terminal title="tdcv2 token.tdc">
 {`MURI40FXS16A2ABROOBQFGMSDBLWP3TCDTA16VVK
 NPJ3PVSU1NGARTRDQHT92IHGWJZVUST4531IOEAW
 66WWVKTAA2XWUQJBJA8P0SNZ6W3Q75R3CP12JIXW`}
@@ -570,7 +570,7 @@ NPJ3PVSU1NGARTRDQHT92IHGWJZVUST4531IOEAW
 <gen type="regex" value="[A-Z0-9]{40}" regex_max_length="40"/>
 ```
 
-<Terminal title="./run token.tdc">
+<Terminal title="tdcv2 token.tdc">
 {`H88N88QPEO7XQU8Y3HSZVUVHBRNYDL22R5UYULFK
 8J8P2G372CFQ09IGKO4DBWVJ7OX20A24XAGFOCA2
 PXJS4YC5M13GUWUS7BVTYLT6Y3YFXOC04TLQUFZF`}
@@ -599,7 +599,7 @@ PXJS4YC5M13GUWUS7BVTYLT6Y3YFXOC04TLQUFZF`}
 <gen type="regex" value="[a-z]+"/>
 ```
 
-<Terminal title="./run bad.tdc">
+<Terminal title="tdcv2 bad.tdc">
 {`error: invalid regex generator pattern: unbounded "+" quantifier is not
 allowed; use "{1,n}"`}
 </Terminal>

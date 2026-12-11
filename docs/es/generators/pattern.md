@@ -214,7 +214,7 @@ abajo:
 La misma corrida con dos semillas distintas lo muestra sin rodeos: la primera mitad es
 idéntica, la segunda no:
 
-`./run split.tdc (11 filas, dos semillas)`
+`tdcv2 split.tdc (11 filas, dos semillas)`
 
 ```
 seed A:  50  50  50  50  50  50  44  47  66  18  45
@@ -286,7 +286,7 @@ dibujo mismo, y colocarlo es tarea de
 <gen type="pattern" points="0,0 50,100 100,0" y_range="-2..2" decimals="1"/>
 ```
 
-`./run yrange.tdc (el mismo triángulo, 11 filas)`
+`tdcv2 yrange.tdc (el mismo triángulo, 11 filas)`
 
 ```
 0..40    0.0   8.0   16.0   24.0   32.0   40.0   32.0   24.0   16.0   8.0   0.0
@@ -381,7 +381,7 @@ cualquier magnitud medida donde redondear a enteros aplanaría la forma.
 <gen type="pattern" points="0,0 50,100 100,0" y_range="-1..1" decimals="2"/>
 ```
 
-`./run decimals.tdc (11 filas)`
+`tdcv2 decimals.tdc (11 filas)`
 
 ```
 -1.00   -0.60   -0.20   0.20   0.60   1.00   0.60   0.20   -0.20   -0.60   -1.00
@@ -407,7 +407,7 @@ y cada uno es un punto real del zigzag:
      y_range="0..100"/>
 ```
 
-`./run saw.tdc (5 dientes en 5 filas)`
+`tdcv2 saw.tdc (5 dientes en 5 filas)`
 
 ```
 0   50   100   50   0
@@ -449,7 +449,7 @@ puede llevar la línea por encima ni por debajo de los valores que usted realmen
 dibujó, así que de un recodo no sale ningún pico fantasma. El mismo dibujo de tres
 puntos sobre 11 filas:
 
-`./run kink.tdc (11 filas, tres modos)`
+`tdcv2 kink.tdc (11 filas, tres modos)`
 
 ```
 linear:  0   8  16  24  32  40  52  64  76  88  100
@@ -492,7 +492,7 @@ efecto relativo.
 <gen type="pattern" src="ramp.svg" y_range="0..100" spread="5"/>
 ```
 
-`./run ramp.tdc (11 filas)`
+`tdcv2 ramp.tdc (11 filas)`
 
 ```
 spread 0, seed A:   0  10  20  30  40  50  60  70  80  90  100
@@ -552,7 +552,7 @@ su orden, armara un **histograma** (con qué frecuencia aparece cada valor), **n
 reproduciría la forma de la curva. Este es el histograma real de un dibujo de dos
 jorobas sobre 300 filas:
 
-`./run humps.tdc --count 300 | histogram`
+`tdcv2 humps.tdc --count 300 | histogram`
 
 ```
 0  | ################################## 29
@@ -594,7 +594,7 @@ probabilidad» en lugar de elegir `normal` / `poisson` de una lista.
 <gen type="pattern" points="0,0 25,0 50,100 75,0 100,0" y_range="0..100" mode="density"/>
 ```
 
-`./run density.tdc --count 6000 | histogram`
+`tdcv2 density.tdc --count 6000 | histogram`
 
 ```
   0- 9 |
@@ -702,7 +702,7 @@ Unas cuantas líneas sueltas para construir intuición:
 
 El caso del pico deja obvia la idea de «posición = número de fila»:
 
-`./run spike.tdc (20 filas)`
+`tdcv2 spike.tdc (20 filas)`
 
 ```
 filas 1–18: 10   (el tramo plano)

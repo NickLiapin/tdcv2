@@ -57,7 +57,7 @@ last digit so the total lands on a multiple of ten.
 </tdc>
 ```
 
-`./run routing.tdc`
+`tdcv2 routing.tdc`
 
 ```
 107718758

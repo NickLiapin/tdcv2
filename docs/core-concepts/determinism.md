@@ -75,7 +75,7 @@ Both the name (from [`template`](../generators/template.md#top)) and the code (f
 [`number`](../generators/number.md#top)) look random. Run the config **twice in a row** and
 the output is identical, byte for byte:
 
-`./run demo.tdc  —  two consecutive runs`
+`tdcv2 demo.tdc  —  two consecutive runs`
 
 ```
 run 1              run 2
@@ -92,7 +92,7 @@ Nothing drifts. Same seed, same config, same result — that's determinism.
 Swap the seed for another word and you get a _different_ set that's just as
 reproducible. Same config, only now `seed="alpha"`:
 
-`./run demo.tdc  (seed=alpha)`
+`tdcv2 demo.tdc  (seed=alpha)`
 
 ```
 Ryland #1695
@@ -125,7 +125,7 @@ read the clock while the run is happening. The seed pins which rows you get; it 
 pin what "today" is. A config that uses any of them reproduces within the day and drifts
 after it:
 
-`./run people.tdc  —  the same seed, a year apart`
+`tdcv2 people.tdc  —  the same seed, a year apart`
 
 ```
 --now 2026-04-23      --now 2027-04-23
@@ -140,7 +140,7 @@ the age window is measured back from today.
 Write the clock down and the drift stops:
 
 ```bash
-./run people.tdc --seed demo --now 2026-04-23
+tdcv2 people.tdc --seed demo --now 2026-04-23
 ```
 
 Two runs with the same `--now` are identical byte for byte; two runs with a different
@@ -164,7 +164,7 @@ string.
 
 ```bash
 # Override from the CLI:
-./run config.tdc --count 50
+tdcv2 config.tdc --count 50
 ```
 
 The important property: **a short run is an honest prefix of a long run.** Most
@@ -174,7 +174,7 @@ generators — [`number`](../generators/number.md#top), an unweighted
 and the seed, never from the total. So the first three rows of `count="3"` are exactly
 the first three rows of `count="6"`:
 
-`./run demo.tdc --count 3   vs   --count 6`
+`tdcv2 demo.tdc --count 3   vs   --count 6`
 
 ```
 count=3        count=6
@@ -212,7 +212,7 @@ and uniqueness hold at any size.
 You can watch the recomputation happen. With `percent="34,33,33"` on three values, a run
 of `count="4"` and a run of `count="8"` share **no** prefix at all:
 
-`./run grade.tdc  —  percent layout is recomputed`
+`tdcv2 grade.tdc  —  percent layout is recomputed`
 
 ```
 count=4:   C A A B
@@ -236,7 +236,7 @@ Built-in sequences that need the size of the whole run also change with `count` 
 `_total` (the total number of rows) and `_count` (the current row number). Here's the
 same config rendered as `${{_count}}/${{_total}}: ${{Name}}`:
 
-`./run demo.tdc --count 3   vs   --count 6`
+`tdcv2 demo.tdc --count 3   vs   --count 6`
 
 ```
 count=3            count=6
@@ -266,7 +266,7 @@ randomness left is in the _order_ of the rows.
 
 The first rows come out interleaved (the order depends on the seed):
 
-`./run gender.tdc  —  first rows`
+`tdcv2 gender.tdc  —  first rows`
 
 ```
 Female
@@ -279,7 +279,7 @@ Male
 
 But count up **all** 100 rows and the split is exact to the record:
 
-`./run gender.tdc  (count=100)`
+`tdcv2 gender.tdc  (count=100)`
 
 ```
 Male     60
@@ -318,7 +318,7 @@ remainder, so the total is still exactly `count`:
 <sequence name="Grade"><gen type="text" value="A,B,C" percent=",,"/></sequence>
 ```
 
-`./run grade.tdc  (count=100)`
+`tdcv2 grade.tdc  (count=100)`
 
 ```
 A   34
@@ -333,7 +333,7 @@ just as literally:
 <sequence name="Tier"><gen type="text" value="gold,silver,bronze" percent="50,30,20"/></sequence>
 ```
 
-`./run tier.tdc  (count=100)`
+`tdcv2 tier.tdc  (count=100)`
 
 ```
 gold      50

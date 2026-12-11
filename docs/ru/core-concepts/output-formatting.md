@@ -60,7 +60,7 @@
 </tdc>
 ```
 
-`./run demo.tdc (count=2)`
+`tdcv2 demo.tdc (count=2)`
 
 ```
 name=Пётр
@@ -84,7 +84,7 @@ age=28
 ошибка, а не молчаливый пропуск: так отлавливается неуместный
 [`<gen>`](../generators/overview.md#top) или тег с опечаткой, прежде чем он испортит вывод:
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 error[TDC013]: <foo> is not allowed directly inside <block>
@@ -122,7 +122,7 @@ error[TDC013]: <foo> is not allowed directly inside <block>
 </tdc>
 ```
 
-`./run demo.tdc (count=3)`
+`tdcv2 demo.tdc (count=3)`
 
 ```
 name=Анна
@@ -169,7 +169,7 @@ name=Ольга
 <line><data><tag> = "value", {key: 42}</data></line>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 <tag> = "value", {key: 42}
@@ -198,7 +198,7 @@ name=Ольга
 <line><data>      hello   </data><data>|end</data></line>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
       hello   |end
@@ -231,7 +231,7 @@ name=Ольга
 </block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 CREATE TABLE customers (
@@ -266,7 +266,7 @@ INSERT INTO customers VALUES (2, 'John', 'Paris');
 </block>
 ```
 
-`./run demo.tdc (Name — имя, Age — 18..80)`
+`tdcv2 demo.tdc (Name — имя, Age — 18..80)`
 
 ```
 Имя: Дмитрий, возраст: 72
@@ -285,7 +285,7 @@ INSERT INTO customers VALUES (2, 'John', 'Paris');
    строка**.
 3. **Необъявленное имя** (опечатка, забытое объявление) → ошибка `TDC193` с подсказкой:
 
-`./run typo.tdc`
+`tdcv2 typo.tdc`
 
 ```
 error[TDC193]: "Nmae" is not a declared sequence — it would be printed literally
@@ -314,7 +314,7 @@ help: did you mean "Name"?
 <data>${{Snils}}  ->  ${{Snils | mask:xxx-xxx-xxx xx}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 37898432363  ->  378-984-323 63
@@ -357,7 +357,7 @@ help: did you mean "Name"?
 </tdc>
 ```
 
-`./run demo.tdc (count=3)`
+`tdcv2 demo.tdc (count=3)`
 
 ```
 [
@@ -399,7 +399,7 @@ help: did you mean "Name"?
 </tdc>
 ```
 
-`./run demo.tdc (count=3)`
+`tdcv2 demo.tdc (count=3)`
 
 ```
 [
@@ -445,7 +445,7 @@ help: did you mean "Name"?
 
 С `inject="[%]"` и `<data>Имя: [Name]</data>`:
 
-`./run demo.tdc (inject=[%])`
+`tdcv2 demo.tdc (inject=[%])`
 
 ```
 Имя: Дмитрий

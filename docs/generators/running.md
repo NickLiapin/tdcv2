@@ -29,7 +29,7 @@ a limitation to work around — it is what "running" means.
 </tdc>
 ```
 
-`./run ledger.tdc`
+`tdcv2 ledger.tdc`
 
 ```
 399   1399
@@ -75,7 +75,7 @@ per run.
 </env>
 ```
 
-`./run accounts.tdc`
+`tdcv2 accounts.tdc`
 
 ```
 A  49.86  49.86
@@ -112,7 +112,7 @@ which is what a reader of a ledger expects.
 total (`TDC240`). The reason is the same one [`parent`](../guides/hierarchical-dependencies.md#top)
 has: the total is built out of a column that already exists.
 
-`./run ledger.tdc`
+`tdcv2 ledger.tdc`
 
 ```
 error[TDC240]: of="Op" is not a sequence declared above this one
@@ -142,7 +142,7 @@ cell, so it then adds up exactly the rows the parent picked.
 The [streaming engines](../guides/large-outputs.md#top) refuse a running total, by name, and
 the router sends the config to the in-memory one:
 
-`./run ledger.tdc --engine 2`
+`tdcv2 ledger.tdc --engine 2`
 
 ```
 tdcv2: a running total ("Balance") is the accumulation of every row before it, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)

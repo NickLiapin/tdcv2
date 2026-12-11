@@ -46,7 +46,7 @@ distribución normal centrada en `1000`:
 <sequence name="Noise"><gen type="number" distribution="normal" mean="1000" sd="120"/></sequence>
 ```
 
-`./run noise.tdc`
+`tdcv2 noise.tdc`
 
 ```
 Day 1     841
@@ -98,7 +98,7 @@ plana.
 <gen type="timeseries" base="500"/>
 ```
 
-`./run base.tdc`
+`tdcv2 base.tdc`
 
 ```
 500
@@ -120,7 +120,7 @@ negativa baja. Con solo `base` + `trend` sale una línea perfectamente recta.
 <gen type="timeseries" base="1000" trend="20"/>
 ```
 
-`./run trend.tdc`
+`tdcv2 trend.tdc`
 
 ```
 1000
@@ -145,7 +145,7 @@ recuestan una onda `sin` que se repite sobre lo que dé `base` + `trend`.
 <gen type="timeseries" base="1000" trend="20" period="7" amplitude="150"/>
 ```
 
-`./run season.tdc`
+`tdcv2 season.tdc`
 
 ```
 1000
@@ -176,7 +176,7 @@ en verano», y abril no lo es:
 <gen type="timeseries" base="15" amplitude="10" period="12" decimals="1"/>
 ```
 
-`./run temp.tdc — la cuarta fila es la más alta`
+`tdcv2 temp.tdc — la cuarta fila es la más alta`
 
 ```
 15.0
@@ -200,7 +200,7 @@ fila 6:
 <gen type="timeseries" base="15" amplitude="10" period="12" peak_at="6" decimals="1"/>
 ```
 
-`./run temp.tdc — la séptima fila es la más alta`
+`tdcv2 temp.tdc — la séptima fila es la más alta`
 
 ```
 5.0
@@ -247,7 +247,7 @@ la diferencia entre una curva de libro de texto y una medición real.
 <gen type="timeseries" base="1000" trend="20" period="7" amplitude="150" noise="30"/>
 ```
 
-`./run noise-layer.tdc`
+`tdcv2 noise-layer.tdc`
 
 ```
 1048
@@ -272,7 +272,7 @@ de dígitos después del punto — para temperaturas, precios o cualquier magnit
 <gen type="timeseries" base="20" trend="0.5" noise="0.3" decimals="1"/>
 ```
 
-`./run decimals.tdc`
+`tdcv2 decimals.tdc`
 
 ```
 20.5
@@ -297,7 +297,7 @@ columnas [`<sequence>`](../core-concepts/sequences.md#top) corren sobre los mism
 <data>Day ${{Day}}   trend=${{A}}   +season=${{B}}   +noise=${{C}}</data>
 ```
 
-`./run series.tdc`
+`tdcv2 series.tdc`
 
 ```
 Day   trend   +season   +noise
@@ -345,7 +345,7 @@ por onda, y las ondas se suman.
 Eso es una onda semanal de 120 de alto con su máximo el día 5, y una anual de 400 con
 su máximo el día 182 — en la misma columna.
 
-`./run shop.tdc (count=16, seed=shop)`
+`tdcv2 shop.tdc (count=16, seed=shop)`
 
 ```
 day 0: 573
@@ -392,7 +392,7 @@ ruido».
 <sequence name="Drifty"> <gen type="timeseries" base="20" noise="2" noise_correlation="0.9" decimals="1"/></sequence>
 ```
 
-`./run sensor.tdc (count=16, seed=sensor)`
+`tdcv2 sensor.tdc (count=16, seed=sensor)`
 
 ```
 independent 17.8   correlated 22.4

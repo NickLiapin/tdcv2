@@ -58,7 +58,7 @@ computed check digit.
 <data>${{Code}}</data>
 ```
 
-`./run order-code.tdc`
+`tdcv2 order-code.tdc`
 
 ```
 ORD-24-692
@@ -84,7 +84,7 @@ Appending a computed check digit is the same move: name the remainder with
 <data>${{Full}}</data>
 ```
 
-`./run check-digit.tdc`
+`tdcv2 check-digit.tdc`
 
 ```
 5962-5
@@ -133,7 +133,7 @@ one consistent form. The same string through all four:
 <data>${{W}}  ->  upper=${{U}} | lower=${{L}} | capitalize=${{C}} | title=${{T}}</data>
 ```
 
-`./run case.tdc`
+`tdcv2 case.tdc`
 
 ```
 iPhone CASE   ->  upper=IPHONE CASE | lower=iphone case | capitalize=IPhone CASE | title=IPhone CASE
@@ -205,7 +205,7 @@ separators — an SSN, a card number, a phone. The same digits under one pattern
 <data>${{Raw}}  ->  ${{Masked}}</data>
 ```
 
-`./run mask-ssn.tdc`
+`tdcv2 mask-ssn.tdc`
 
 ```
 378984323  ->  378-98-4323
@@ -229,7 +229,7 @@ space after it, so you're not left with a stray gap:
 <data>${{Full}}  ->  ${{First}}</data>
 ```
 
-`./run mask-word.tdc`
+`tdcv2 mask-word.tdc`
 
 ```
 james michael miller  ->  james: michael miller
@@ -251,7 +251,7 @@ and `*` sweeps up the rest. There's no space before the `:` — the `w` swallowe
 <data>${{Num}}  ->  ${{Tagged}}</data>
 ```
 
-`./run mask-escape.tdc`
+`tdcv2 mask-escape.tdc`
 
 ```
 1234  ->  w-1234
@@ -288,7 +288,7 @@ prefix, the last few characters of an identifier.
 <data>${{D}}  ->  year=${{Year}} | month=${{Month}} | tail=${{Tail}}</data>
 ```
 
-`./run slice.tdc`
+`tdcv2 slice.tdc`
 
 ```
 2020-05-14  ->  year=2020 | month=05 | tail=05-14
@@ -324,7 +324,7 @@ character entirely (`to=""` removes every match):
 <data>${{D}}  ->  slash=${{Slashed}} | bare=${{Bare}}</data>
 ```
 
-`./run replace.tdc`
+`tdcv2 replace.tdc`
 
 ```
 2020-05-14  ->  slash=2020/05/14 | bare=20200514
@@ -359,7 +359,7 @@ them visible:
 <data>[${{Padded}}]  ->  [${{Clean}}]</data>
 ```
 
-`./run trim.tdc`
+`tdcv2 trim.tdc`
 
 ```
 [  Austin   ]  ->  [Austin]
@@ -393,7 +393,7 @@ codes:
 <data>${{N}}  ->  group3=${{G3}} | group3,-=${{G3d}} | group4=${{G4}}</data>
 ```
 
-`./run group.tdc`
+`tdcv2 group.tdc`
 
 ```
 1234567   ->  group3=1 234 567 | group3,-=1-234-567 | group4=123 4567
@@ -432,7 +432,7 @@ a check digit that has to take up two positions (`09`). Leading zeros to width 6
 <data>${{Id}}  ->  ${{Padded}}</data>
 ```
 
-`./run pad.tdc`
+`tdcv2 pad.tdc`
 
 ```
 1401  ->  001401
@@ -452,7 +452,7 @@ a check digit that has to take up two positions (`09`). Leading zeros to width 6
 <data>zero=${{P1}} | fill*=${{P2}} | over=${{P3}}</data>
 ```
 
-`./run pad-variants.tdc`
+`tdcv2 pad-variants.tdc`
 
 ```
 zero=000042 | fill*=****42 | over=1234567

@@ -49,7 +49,7 @@ clínicas:
 </tdc>
 ```
 
-`./run clinics.tdc`
+`tdcv2 clinics.tdc`
 
 ```
 Dr. Johnson @ East (tel 825)
@@ -85,7 +85,7 @@ Tres hechos que se leen en esa salida:
 Un pool solo puede sortear de un pool **declarado encima**. Los pools se construyen en el
 orden en que se escriben, así que un pool nombrado más abajo todavía no tiene tabla:
 
-`./run clinics.tdc`
+`tdcv2 clinics.tdc`
 
 ```
 error[TDC236]: pool "Doctors" draws from "Clinics", which is not declared above it
@@ -144,7 +144,7 @@ de la fila:
 </tdc>
 ```
 
-`./run team.tdc`
+`tdcv2 team.tdc`
 
 ```
 Dr. Smith (East) + nurse Mary (East)
@@ -201,7 +201,7 @@ necesita una especialidad y le atiende un médico que la tiene.
 </tdc>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 Barbara needs a therapist -> Dr. Jones, East clinic, tel 233

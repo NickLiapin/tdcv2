@@ -95,7 +95,7 @@
 
 Считаем префиксы на всех 100 строках — ровно 70/20/10:
 
-`./run countries.tdc (100 строк, по префиксу)`
+`tdcv2 countries.tdc (100 строк, по префиксу)`
 
 ```
 RU   70
@@ -129,7 +129,7 @@ DE   10
 <gen type="advanced_regex" value="(?%{10:RU;10:US;80:DE})-[0-9]{2}"/>  <!-- вариант 3 -->
 ```
 
-`./run weights.tdc (1000 строк, по префиксу)`
+`tdcv2 weights.tdc (1000 строк, по префиксу)`
 
 ```
 веса             RU     US     DE
@@ -161,7 +161,7 @@ DE   10
 <gen type="regex" value="[A-Z]{2}[0-9]{6}"/>
 ```
 
-`./run plain.tdc`
+`tdcv2 plain.tdc`
 
 ```
 FZ399441
@@ -178,7 +178,7 @@ WT831899
 <gen type="advanced_regex" value="(?%{70:RU;20:US;10:DE})-[0-9]{6}"/>
 ```
 
-`./run coded.tdc (первые 8 из 100 строк)`
+`tdcv2 coded.tdc (первые 8 из 100 строк)`
 
 ```
 RU-441627
@@ -206,7 +206,7 @@ RU-830959
 <gen type="advanced_regex" value="(?%{70:[A-Z]{2};30:[A-Z]{3}})-[0-9]{4}"/>
 ```
 
-`./run mixed.tdc`
+`tdcv2 mixed.tdc`
 
 ```
 QY-3500
@@ -228,7 +228,7 @@ MSE-2247
 <gen type="advanced_regex" value="(?%{70:\a{cyrillic.ru.upper}{2};30:\a{latin.upper}{2}})-[0-9]{4}"/>
 ```
 
-`./run unicode.tdc (count=10)`
+`tdcv2 unicode.tdc (count=10)`
 
 ```
 ЭЗ-2477
@@ -254,7 +254,7 @@ UD-1550
 
 При `count="100"`:
 
-`./run nested.tdc (100 строк)`
+`tdcv2 nested.tdc (100 строк)`
 
 ```
 AX   40
@@ -274,7 +274,7 @@ B    50
 
 Каждое распределение отмеряется точно на текущих строках. При `count="100"`:
 
-`./run two.tdc (100 строк)`
+`tdcv2 two.tdc (100 строк)`
 
 ```
 M-99   44
@@ -306,7 +306,7 @@ F-00    9
 
 При `count="100"` (50 мужских строк):
 
-`./run parent.tdc (100 строк)`
+`tdcv2 parent.tdc (100 строк)`
 
 ```
 F      50    (MaleCode пустой)
@@ -325,7 +325,7 @@ Backreference повторяет уже сгенерированную груп�
 <gen type="advanced_regex" value="([0-9]{3})-[A-Z]{2}-\1"/>
 ```
 
-`./run backref.tdc`
+`tdcv2 backref.tdc`
 
 ```
 299-YZ-299
@@ -342,7 +342,7 @@ Backreference повторяет уже сгенерированную груп�
 <gen type="advanced_regex" value="((?%{25:AB;75:CD}))-\1"/>
 ```
 
-`./run branch-capture.tdc (40 строк)`
+`tdcv2 branch-capture.tdc (40 строк)`
 
 ```
 AB-AB   10
@@ -359,7 +359,7 @@ CD-CD   30
 <gen type="advanced_regex" value="([A-W]{2})-(?%{50:\1;50:XX})"/>
 ```
 
-`./run capture-in-branch.tdc`
+`tdcv2 capture-in-branch.tdc`
 
 ```
 TV-XX
@@ -379,7 +379,7 @@ QG-QG
 <gen type="advanced_regex" value="(?%{40:(A[0-9]);60:B})-\1"/>
 ```
 
-`./run optional-capture.tdc`
+`tdcv2 optional-capture.tdc`
 
 ```
 A2-A2
@@ -403,7 +403,7 @@ B-
 <gen type="advanced_regex" value="(?%{50:A\;\}\:;50:B})"/>
 ```
 
-`./run escape.tdc`
+`tdcv2 escape.tdc`
 
 ```
 A;}:
@@ -460,7 +460,7 @@ B
 
 Первые строки, где прогон делится ровно 70 `A` / 30 `B`:
 
-`./run code.tdc (первые строки из 100)`
+`tdcv2 code.tdc (первые строки из 100)`
 
 ```
 code=A-8870
@@ -481,7 +481,7 @@ code=A-3234
 <gen type="advanced_regex" value="(?%{80:REG;15:VIP;5:TEST})-[A-Z]{2}[0-9]{4}"/>
 ```
 
-`./run segment.tdc (1000 строк, по префиксу)`
+`tdcv2 segment.tdc (1000 строк, по префиксу)`
 
 ```
 REG    800
@@ -496,7 +496,7 @@ TEST    50
 <gen type="advanced_regex" value="([0-9]{3})-(?%{60:A;40:B})-\1"/>
 ```
 
-`./run doc.tdc (первые строки из 100)`
+`tdcv2 doc.tdc (первые строки из 100)`
 
 ```
 924-B-924
@@ -511,7 +511,7 @@ TEST    50
 <gen type="advanced_regex" value="(?%{85:[A-Z]{2}[0-9]{2};15:[A-Z]{4}[0-9]{8}})"/>
 ```
 
-`./run codes.tdc (100 строк, по длине)`
+`tdcv2 codes.tdc (100 строк, по длине)`
 
 ```
 длина  4    85    (AB42)
@@ -549,7 +549,7 @@ TEST    50
 
 Обе отклоняются ещё до генерации — например, вторая:
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error: invalid advanced_regex generator pattern: unbounded "+"
@@ -595,7 +595,7 @@ quantifier is not allowed; use "{1,n}"
 <gen type="advanced_regex" value="(?<sex>(?%{50:male;50:female}))/(?if{sex=male:Mr;sex=female:Ms})"/>
 ```
 
-`./run titles.tdc (count=8, seed=titles)`
+`tdcv2 titles.tdc (count=8, seed=titles)`
 
 ```
 female/Ms
@@ -623,7 +623,7 @@ male/Mr
 <gen type="advanced_regex" value="(?<country>(?%{60:RU;30:US;10:DE}))-(?if{country=RU:[0-9]{3};country=US:[A-Z]{3};*:[A-Z]{2}[0-9]})"/>
 ```
 
-`./run plates.tdc (count=10, seed=plates)`
+`tdcv2 plates.tdc (count=10, seed=plates)`
 
 ```
 RU-683

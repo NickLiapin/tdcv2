@@ -54,7 +54,7 @@ las opciones de dónde tomar valores; el generador elige una al azar para cada f
 </sequence>
 ```
 
-`./run color.tdc (count=6)`
+`tdcv2 color.tdc (count=6)`
 
 ```
 blue
@@ -106,7 +106,7 @@ recibe cada fila, y no queda proporción que repartir.
 
 Las filas salen revueltas:
 
-`./run gender.tdc (first 6 rows)`
+`tdcv2 gender.tdc (first 6 rows)`
 
 ```
 Mujer
@@ -119,7 +119,7 @@ Hombre
 
 …pero cuente **todas** y el reparto es exacto. Sobre `count="100"`:
 
-`./run gender.tdc (count=100, tallied)`
+`tdcv2 gender.tdc (count=100, tallied)`
 
 ```
 Hombre   60
@@ -141,7 +141,7 @@ siendo exactamente 100:
 </sequence>
 ```
 
-`./run grade.tdc (count=100, tallied)`
+`tdcv2 grade.tdc (count=100, tallied)`
 
 ```
 A   34
@@ -158,7 +158,7 @@ explícitas se comportan igual de literalmente:
 </sequence>
 ```
 
-`./run tier.tdc (count=100, tallied)`
+`tdcv2 tier.tdc (count=100, tallied)`
 
 ```
 gold     50
@@ -175,7 +175,7 @@ medio de cada uno, así que Hamilton redondea a `2 + 1` o a `1 + 2` —cuál val
 lleva la fila sobrante depende de la semilla—, pero las dos cantidades **siempre suman 3**.
 Nunca se descarta ni se duplica una fila.
 
-`./run coin.tdc (value=Heads,Tails percent=50,50 count=3)`
+`tdcv2 coin.tdc (value=Heads,Tails percent=50,50 count=3)`
 
 ```
 Heads

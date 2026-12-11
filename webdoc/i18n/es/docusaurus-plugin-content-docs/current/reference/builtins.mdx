@@ -39,7 +39,7 @@ para que `${{_last}}` se imprima como la palabra legible `"false"` (cómodo para
 </block>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`_count=1  _first=true  _last=false  _total=5  Raimundo
 _count=2  _first=false  _last=false  _total=5  Marcial
 _count=3  _first=false  _last=false  _total=5  Aurelio
@@ -61,7 +61,7 @@ registros menos el último:
 <line><data>{"id": ${{_count}}, "name": "${{Name}}"}</data><data if="!_last">,</data></line>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`{"id": 1, "name": "Raimundo"},
 {"id": 2, "name": "Marcial"},
 {"id": 3, "name": "Aurelio"},
@@ -112,7 +112,7 @@ se cuentan después de que él decide.
 No les ponga el prefijo `_` a sus propias secuencias — está reservado. No se puede tapar
 un valor integrado; TDC se niega a arrancar y le dice qué nombres están tomados:
 
-<Terminal title="./run bad.tdc">
+<Terminal title="tdcv2 bad.tdc">
 {`error[TDC033]: sequence name "_count" collides with a builtin
 note: Builtins: _count, _first, _last, _total. Pick a different name.`}
 </Terminal>

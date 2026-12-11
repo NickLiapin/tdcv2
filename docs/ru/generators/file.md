@@ -85,13 +85,13 @@ CSV — и не хочется переносить их в конфиг рук�
 Папку с данными передаём при запуске через `--data-path`:
 
 ```bash
-./run example.tdc --data-path ./data
+tdcv2 example.tdc --data-path ./data
 ```
 
 **Результат.** Строки выбираются равномерно случайно (с повторами — `Пермь`
 выпала дважды):
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Омск
@@ -143,7 +143,7 @@ first_name,last_name,email,city
 **Результат.** Первая строка считается заголовком и в вывод не попадает;
 значения берутся только из колонки `email`:
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 anna.orlova@example.com
@@ -169,7 +169,7 @@ anna.orlova@example.com
 <gen type="file" src="@data/users.csv" column="email"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 anna.orlova@example.com
@@ -191,7 +191,7 @@ anna.orlova@example.com
 <gen type="file" src="@data/users.csv" column="2" header="true"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Сидорова
@@ -210,7 +210,7 @@ anna.orlova@example.com
 <gen type="file" src="@data/users.csv" column="3" header="true"/>
 ```
 
-`./run example.tdc (column="3" header="true")`
+`tdcv2 example.tdc (column="3" header="true")`
 
 ```
 vera.sidorova@example.com
@@ -270,7 +270,7 @@ first_name;last_name;email;city
 <gen type="file" src="@data/users_semicolon.csv" column="email"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 error[TDC062]: file generator: CSV column "email" was not found in the header row
@@ -283,7 +283,7 @@ note: For CSV files, use a header name like column="email" or a 1-based index li
 <gen type="file" src="@data/users_semicolon.csv" column="email" delimiter="semicolon"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 anna.orlova@example.com
@@ -300,7 +300,7 @@ boris.petrov@example.com
 <gen type="file" src="@data/users_pipe.csv" column="email" delimiter="pipe"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 boris.petrov@example.com
@@ -317,7 +317,7 @@ anna.orlova@example.com
 <gen type="file" src="@data/users.tsv" column="email" delimiter="tab"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 anna.orlova@example.com
@@ -343,7 +343,7 @@ anna.orlova@example.com
 <gen type="file" src="@data/users.csv" column="1"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Борис
@@ -360,7 +360,7 @@ first_name
 <gen type="file" src="@data/users.csv" column="1" header="true"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Вера
@@ -402,7 +402,7 @@ first_name
 <data>${{User.First}} ${{User.Last}} — ${{User.City}}</data>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Вера Петров — Москва
@@ -423,7 +423,7 @@ first_name
 </sequence>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Вера Сидорова — Пермь
@@ -463,7 +463,7 @@ name,category,price,sales
 <data>${{Item.Name}} | ${{Item.Cat}} | ${{Item.Price}}</data>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Кофе | Напитки | 4.50

@@ -86,7 +86,7 @@ import Terminal from '@site/src/components/Terminal';
 <data>норма=${{Clean}} | с выбросами=${{Dirty}}</data>
 ```
 
-<Terminal title="./run readings.tdc (12 строк)">
+<Terminal title="tdcv2 readings.tdc (12 строк)">
 {`норма=48 | с выбросами=48
 норма=50 | с выбросами=50
 норма=46 | с выбросами=460
@@ -127,7 +127,7 @@ import Terminal from '@site/src/components/Terminal';
 
 `anomaly_factor="5"` → `"10"` → `"20"`, те же 12 строк в каждом:
 
-<Terminal title="./run factor.tdc (12 строк, три коэффициента)">
+<Terminal title="tdcv2 factor.tdc (12 строк, три коэффициента)">
 {`factor=5    factor=10    factor=20
 240         480          960
 50          50           50
@@ -176,7 +176,7 @@ import Terminal from '@site/src/components/Terminal';
 число, — реже заявленного. В `number` каждое значение число по построению, поэтому
 заявленная доля равна фактической.
 
-<Terminal title="./run rate.tdc (20 строк)">
+<Terminal title="tdcv2 rate.tdc (20 строк)">
 {`rate 0.1: 500   rate 0.5:  50
 rate 0.1:  50   rate 0.5: 500
 rate 0.1:  50   rate 0.5: 500
@@ -229,7 +229,7 @@ rate 0.1:  50   rate 0.5: 500`}
 <data>${{Reading}},${{IsOutlier}}</data>
 ```
 
-<Terminal title="./run labeled.tdc">
+<Terminal title="tdcv2 labeled.tdc">
 {`360,true
 48,false
 49,false
@@ -259,7 +259,7 @@ rate 0.1:  50   rate 0.5: 500`}
 <block><line if="IsOutlier"><data>выброс: ${{Reading}}</data></line></block>
 ```
 
-<Terminal title="./run outliers-only.tdc (20 показаний)">
+<Terminal title="tdcv2 outliers-only.tdc (20 показаний)">
 {`выброс: 360
 выброс: 392
 выброс: 400`}
@@ -300,7 +300,7 @@ mix колонку-ответ через [`flag="Имя"`](../reference/attribut
 
 Колонки — `id`, `temp`, `bad`:
 
-<Terminal title="./run sensor.tdc (12 строк)">
+<Terminal title="tdcv2 sensor.tdc (12 строк)">
 {`1,23,false
 2,21,false
 3,22,false

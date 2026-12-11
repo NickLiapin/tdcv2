@@ -32,7 +32,7 @@ import Terminal from '@site/src/components/Terminal';
 </tdc>
 ```
 
-<Terminal title="./run basket.tdc">
+<Terminal title="tdcv2 basket.tdc">
 {`156.83   122.52   above average
 176.51   122.52   above average
 135.17   122.52   above average
@@ -78,7 +78,7 @@ import Terminal from '@site/src/components/Terminal';
 </env>
 ```
 
-<Terminal title="./run lab.tdc">
+<Terminal title="tdcv2 lab.tdc">
 {`60  sum=297 min=7 max=81 median=63 sd=27.415 n=6
 81  sum=297 min=7 max=81 median=63 sd=27.415 n=6
 66  sum=297 min=7 max=81 median=63 sd=27.415 n=6
@@ -142,7 +142,7 @@ import Terminal from '@site/src/components/Terminal';
 пропускает пустую ячейку, поэтому `op="count"` тогда считает строки, выбранные родителем, а
 `op="sum"` складывает только их.
 
-<Terminal title="./run lab.tdc">
+<Terminal title="tdcv2 lab.tdc">
 {`error[TDC262]: op="men" is not one of sum, mean, median, min, max, count, stddev
  --> lab.tdc:4:63
   |
@@ -158,7 +158,7 @@ note: One of: sum, mean, median, min, max, count, stddev.`}
 [Потоковый движок](../guides/large-outputs.mdx) отказывает статистике по имени, и роутер
 уводит конфиг на движок памяти:
 
-<Terminal title="./run basket.tdc --engine 2">
+<Terminal title="tdcv2 basket.tdc --engine 2">
 {`tdcv2: a statistic ("Average") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)`}
 </Terminal>
 

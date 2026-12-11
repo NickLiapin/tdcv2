@@ -49,7 +49,7 @@
 <gen type="symbol" value="[a-f]xY[0-9]" length="5"/>  <!-- диапазоны + литералы вместе -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 value="ABCDEF" length="4"       → CDFA
@@ -92,7 +92,7 @@ value="[a-f]xY[0-9]" length="5" → x3bYa
 <gen type="symbol" value="[A-Z0-9]" length="16"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 length опущен  → K
@@ -118,7 +118,7 @@ length="16"    → K7QW2ZP4M9RXB3TA
 <gen type="symbol" alphabet="latin.lower" include="[0-9]" length="8"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 value="[a-z]" include="2,4" length="8" → t2qm4boa
@@ -139,7 +139,7 @@ alphabet="latin.lower" include="[0-9]" → k7qw2zp4
 <gen type="symbol" value="[a-z]" exclude="y" length="8"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 value="[A-Z0-9]" exclude="O0Il1" length="8" → K7QW2ZP4
@@ -158,7 +158,7 @@ value="[a-z]" exclude="y" length="8"        → tqmboade
 <gen type="symbol" value="[a-z]" include="2,4" exclude="4" length="8"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 uf2zkz2m
@@ -180,7 +180,7 @@ uf2zkz2m
 <gen type="symbol" alphabet="arabic.letters" length="6"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 cyrillic.ru.letters length="10" → рнБСпВЖЧжХ
@@ -249,7 +249,7 @@ arabic.letters length="6"       → فؿآحـآ
 <gen type="symbol" value="あア[0-9][A-F]" length="6"/>   <!-- микс скриптов + диапазоны -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 value="[А-Я]" length="4"          → ШФПР
@@ -267,7 +267,7 @@ value="あア[0-9][A-F]" length="6" → アB4あ7ア
 <gen type="regex" value="\a{kana.hiragana}{5}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 げゔんぢを

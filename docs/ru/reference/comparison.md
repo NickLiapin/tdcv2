@@ -49,7 +49,7 @@
 </tdc>
 ```
 
-`./run code.tdc`
+`tdcv2 code.tdc`
 
 ```
 Code = "1": == 1 === 1
@@ -88,7 +88,7 @@ Code = "+1": == 1
 </tdc>
 ```
 
-`./run money.tdc`
+`tdcv2 money.tdc`
 
 ```
 100.00: сотня
@@ -125,7 +125,7 @@ Code = "+1": == 1
 </tdc>
 ```
 
-`./run status.tdc`
+`tdcv2 status.tdc`
 
 ```
 200 успех
@@ -163,7 +163,7 @@ Code = "+1": == 1
 </tdc>
 ```
 
-`./run pair.tdc`
+`tdcv2 pair.tdc`
 
 ```
 01 и 1: то же число
@@ -189,7 +189,7 @@ x и x: то же число тот же текст
 </tdc>
 ```
 
-`./run loose.tdc`
+`tdcv2 loose.tdc`
 
 ```
 "7": == 7
@@ -219,7 +219,7 @@ x и x: то же число тот же текст
 </tdc>
 ```
 
-`./run ages.tdc`
+`tdcv2 ages.tdc`
 
 ```
 возраст 15: младше18
@@ -257,7 +257,7 @@ x и x: то же число тот же текст
 </tdc>
 ```
 
-`./run truth.tdc`
+`tdcv2 truth.tdc`
 
 ```
 "x" истина
@@ -299,7 +299,7 @@ x и x: то же число тот же текст
 </tdc>
 ```
 
-`./run spike.tdc`
+`tdcv2 spike.tdc`
 
 ```
 89 Spike=false
@@ -327,7 +327,7 @@ x и x: то же число тот же текст
 </tdc>
 ```
 
-`./run join.tdc`
+`tdcv2 join.tdc`
 
 ```
 красный, 

@@ -35,7 +35,7 @@ A US-format phone number:
 <gen type="regex" value="\+1 \([0-9]{3}\) [0-9]{3}-[0-9]{4}"/>
 ```
 
-`./run phone.tdc`
+`tdcv2 phone.tdc`
 
 ```
 +1 (299) 994-1396
@@ -75,7 +75,7 @@ That same SKU, rendered in full:
 <gen type="regex" value="[A-Z]{3}-[0-9]{4}"/>
 ```
 
-`./run sku.tdc`
+`tdcv2 sku.tdc`
 
 ```
 FZY-9944
@@ -146,7 +146,7 @@ letter from `a` to `z`".
 <gen type="regex" value="[A-Z0-9]{6}"/>  <!-- uppercase and digits -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [ABC]{6}      [a-z]{6}      [A-Z0-9]{6}
@@ -168,7 +168,7 @@ or tab.
 <gen type="regex" value="\w{8}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 \d{6}      \w{8}
@@ -186,7 +186,7 @@ or tab.
 <gen type="regex" value="A\sB\sC"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 A<TAB>B<TAB>C
@@ -204,7 +204,7 @@ They're equivalent and produce the same output on the same seed:
 <gen type="regex" value="\D{6}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [^0-9]{6}    \D{6}
@@ -224,7 +224,7 @@ The dot is one printable ASCII character (the same set as `\D`, with no exclusio
 <gen type="regex" value=".{8}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 3|{Dy{JH
@@ -244,7 +244,7 @@ is `AC` or `ABC`).
 <gen type="regex" value="AB?C"/>        <!-- B optional -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [A-Z]{4}    [A-Z]{2,5}    AB?C
@@ -261,7 +261,7 @@ digits), different size:
 <gen type="regex" value="[A-Z]{3}[0-9]{8}"/>   <!-- long -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [A-Z]{2}[0-9]{4}    [A-Z]{3}[0-9]{8}
@@ -281,7 +281,7 @@ variants so you can attach a suffix or a quantifier.
 <gen type="regex" value="(?:cat|dog)[0-9]"/>   <!-- no capture -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 cat|dog    (cat|dog)-[0-9]{2}    (?:cat|dog)[0-9]
@@ -309,7 +309,7 @@ nothing to the output. `^[A-Z]{3}$` produces the same three letters as `[A-Z]{3}
 <gen type="regex" value="^[A-Z]{3}$"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 FZY
@@ -327,7 +327,7 @@ Turn a regex metacharacter into an ordinary literal with `\`:
 
 The generated string is constant here (there are no random slots):
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 .+()[]{}\
@@ -341,7 +341,7 @@ just the character `-`, not a range:
 <gen type="regex" value="[A-C-]{8}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [-A-C]{8}    [A-C-]{8}
@@ -359,7 +359,7 @@ takes four. Both work inside a class too, so `[\x30-\x39]` is the digits:
 <gen type="regex" value="\x41\u0410-[\x30-\x39]{2}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 AА-29
@@ -379,7 +379,7 @@ Western European accented letters directly:
 <gen type="regex" value="[a-zà-ÿ]{8}"/>  <!-- latin + accents -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 lþýwüýzy
@@ -396,7 +396,7 @@ inside a character class:
 <gen type="regex" value="[א-ת]{6}"/>   <!-- hebrew -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [а-я]{8}      [א-ת]{6}
@@ -414,7 +414,7 @@ Russian `ё`):
 <gen type="regex" value="\a{kana.hiragana}{8}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 \a{cyrillic.ru.letters}{10}    \a{kana.hiragana}{8}
@@ -429,7 +429,7 @@ of them:
 <gen type="regex" value="[\a{arabic.letters}\a{hebrew.letters}]{6}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 خררػקר
@@ -455,7 +455,7 @@ A backreference ties parts of a string together: `\1` repeats what the first gro
 <gen type="regex" value="([0-9]{3})-[A-Z]{2}-\1"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 299-YZ-299
@@ -474,7 +474,7 @@ forward reference is an error:
 <gen type="regex" value="\1([0-9]{3})"/>
 ```
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error: invalid regex generator pattern: backreference "\1" points to
@@ -488,7 +488,7 @@ that group generated:
 <gen type="regex" value="([A-Z]){3}-\1"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 FZY-Y
@@ -508,7 +508,7 @@ a name is a second way to reach a group, not a second group:
 <gen type="regex" value="(?<code>[A-Z]{2})-[0-9]{3}-\k<code>"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 FZ-399-FZ
@@ -536,7 +536,7 @@ It is how you add a separator only when there is something to separate:
 <gen type="regex" value="(?<area>0[1-9]{2})?(?(area)-|8 )[0-9]{4}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 099-9944
@@ -564,7 +564,7 @@ point to one — the group has produced nothing yet, so the branch could never b
 <gen type="regex" value="(?(area)-)(?<area>[0-9]{3})"/>
 ```
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error: invalid regex generator pattern: conditional group "(?(area)...)"
@@ -581,7 +581,7 @@ could exceed it is rejected **before** generation:
 <gen type="regex" value="[A-Z0-9]{40}"/>
 ```
 
-`./run token.tdc`
+`tdcv2 token.tdc`
 
 ```
 error: invalid regex generator pattern: regex can produce 40 characters,
@@ -602,7 +602,7 @@ long patterns and you want one place to set the ceiling:
 </tdc>
 ```
 
-`./run token.tdc`
+`tdcv2 token.tdc`
 
 ```
 MURI40FXS16A2ABROOBQFGMSDBLWP3TCDTA16VVK
@@ -617,7 +617,7 @@ exception and you don't want to loosen the ceiling everywhere else:
 <gen type="regex" value="[A-Z0-9]{40}" regex_max_length="40"/>
 ```
 
-`./run token.tdc`
+`tdcv2 token.tdc`
 
 ```
 H88N88QPEO7XQU8Y3HSZVUVHBRNYDL22R5UYULFK
@@ -648,7 +648,7 @@ For example, `+` is rejected immediately:
 <gen type="regex" value="[a-z]+"/>
 ```
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error: invalid regex generator pattern: unbounded "+" quantifier is not

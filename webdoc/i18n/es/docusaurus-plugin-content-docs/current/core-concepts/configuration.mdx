@@ -25,7 +25,7 @@ generación, [secuencias](sequences.mdx) y fixtures) y un
 </tdc>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`id=1
 id=2
 id=3
@@ -72,7 +72,7 @@ desactualizado en lugar de una confusa.
 </tdc>
 ```
 
-<Terminal title="./run future.tdc">
+<Terminal title="tdcv2 future.tdc">
 {`error[TDC005]: TDC document version "9.9.9" is newer than this runtime (0.1.0)
 note: Update TDC before processing this file; newer DSL features may not exist in this runtime.`}
 </Terminal>
@@ -98,7 +98,7 @@ comparten una misma configuración y se quiere un único lugar donde subir el te
 </tdc>
 ```
 
-<Terminal title="./run token.tdc">
+<Terminal title="tdcv2 token.tdc">
 {`MURI40FXS16A2ABROOBQFGMSDBLWP3TCDTA16VVK
 NPJ3PVSU1NGARTRDQHT92IHGWJZVUST4531IOEAW
 66WWVKTAA2XWUQJBJA8P0SNZ6W3Q75R3CP12JIXW`}
@@ -107,7 +107,7 @@ NPJ3PVSU1NGARTRDQHT92IHGWJZVUST4531IOEAW
 Sin el techo elevado, el mismo patrón falla antes de generar una sola fila — el techo
 por defecto es 32:
 
-<Terminal title="./run token.tdc   (sin regex_max_length)">
+<Terminal title="tdcv2 token.tdc   (sin regex_max_length)">
 {`error[TDC097]: invalid regex generator pattern: regex can produce 40 characters, which exceeds regex_max_length=32
  --> token.tdc:3:57
   |
@@ -138,7 +138,7 @@ aparece en la salida. Se usa para registrar para qué sirve un archivo o quién 
 </tdc>
 ```
 
-<Terminal title="./run accounts.tdc">
+<Terminal title="tdcv2 accounts.tdc">
 {`acct-100
 acct-101`}
 </Terminal>
@@ -148,7 +148,7 @@ acct-101`}
 `<block>` describe el diseño de un registro y es el único hijo del que `<tdc>` no puede
 prescindir. Una configuración con `<env>` pero sin `<block>` no tiene nada que renderizar:
 
-<Terminal title="./run no-block.tdc">
+<Terminal title="tdcv2 no-block.tdc">
 {`error[TDC002]: <tdc> has no <block> child — nothing to render`}
 </Terminal>
 
@@ -198,7 +198,7 @@ rápida de 3 filas a partir de una configuración que normalmente produce miles.
 </env>
 ```
 
-<Terminal title="./run ids.tdc">
+<Terminal title="tdcv2 ids.tdc">
 {`id=1
 id=2
 id=3`}
@@ -227,7 +227,7 @@ semilla que se entrega a otra persona no le dará los datos que usted vio.
 
 Ejecútelo dos veces: idéntico byte por byte.
 
-<Terminal title="./run names.tdc   (run 1  |  run 2)">
+<Terminal title="tdcv2 names.tdc   (run 1  |  run 2)">
 {`Robert     Robert
 John       John
 James      James`}
@@ -249,7 +249,7 @@ anteriores producen nombres en inglés sin configuración adicional.
 </env>
 ```
 
-<Terminal title="./run names.tdc  (local=en)">
+<Terminal title="tdcv2 names.tdc  (local=en)">
 {`Robert
 John
 James`}
@@ -259,7 +259,7 @@ Cambiar el locale es lo que hace que el mismo diseño produzca datos en otro idi
 demostración de localización. Con `local="es"` la configuración idéntica toma los datos
 del paquete de nombres en español:
 
-<Terminal title="./run names.tdc  (local=es)">
+<Terminal title="tdcv2 names.tdc  (local=es)">
 {`Raimundo
 Marcial
 Aurelio`}
@@ -293,7 +293,7 @@ diría. Repita el nombre dentro del propio `<data>`.
 </block>
 ```
 
-<Terminal title="./run bracket.tdc">
+<Terminal title="tdcv2 bracket.tdc">
 {`id=1
 id=2`}
 </Terminal>
@@ -344,7 +344,7 @@ encabezado— y no solo los registros pelados.
 </tdc>
 ```
 
-<Terminal title="./run array.tdc">
+<Terminal title="tdcv2 array.tdc">
 {`[
   {"id": 1}
 ,
@@ -373,7 +373,7 @@ modelo completo está en
 
 Escribir `<env … />` es el error `TDC014`:
 
-<Terminal title="./run selfclose.tdc">
+<Terminal title="tdcv2 selfclose.tdc">
 {`error[TDC014]: <env/> cannot be self-closing — its attributes and children would be ignored`}
 </Terminal>
 

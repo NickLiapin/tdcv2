@@ -86,7 +86,7 @@ obvious: it's the same number, times the factor.
 <data>clean=${{Clean}} | dirty=${{Dirty}}</data>
 ```
 
-`./run readings.tdc (12 rows)`
+`tdcv2 readings.tdc (12 rows)`
 
 ```
 clean=48 | dirty=48
@@ -127,7 +127,7 @@ fixed, **the same rows spike** every time — only their height changes.
 
 `anomaly_factor="5"` → `"10"` → `"20"`, same 12 rows in each:
 
-`./run factor.tdc (12 rows, three factors)`
+`tdcv2 factor.tdc (12 rows, three factors)`
 
 ```
 factor=5    factor=10    factor=20
@@ -177,7 +177,7 @@ column holds numbers: a text list is checked by reading it, so a mixed list like
 land, delivering less than the rate it was given. In `number` every value is a number
 by construction, so the rate asked for is the rate delivered.
 
-`./run rate.tdc (20 rows)`
+`tdcv2 rate.tdc (20 rows)`
 
 ```
 rate 0.1: 500   rate 0.5:  50
@@ -234,7 +234,7 @@ rows that spiked:
 <data>${{Reading}},${{IsOutlier}}</data>
 ```
 
-`./run labeled.tdc`
+`tdcv2 labeled.tdc`
 
 ```
 360,true
@@ -266,7 +266,7 @@ built-ins):
 <block><line if="IsOutlier"><data>outlier: ${{Reading}}</data></line></block>
 ```
 
-`./run outliers-only.tdc (20 readings)`
+`tdcv2 outliers-only.tdc (20 readings)`
 
 ```
 outlier: 360
@@ -313,7 +313,7 @@ temperatures are usually `20–24`, but a quarter of the time a stuck sensor rea
 
 Columns are `id`, `temp`, `bad`:
 
-`./run sensor.tdc (12 rows)`
+`tdcv2 sensor.tdc (12 rows)`
 
 ```
 1,23,false

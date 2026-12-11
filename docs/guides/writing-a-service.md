@@ -449,7 +449,7 @@ Any of the five, against the same config:
 </tdc>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 10047634 -> 100476340   |  account: 71102997
@@ -481,7 +481,7 @@ The seed TDC sends is stable across runs and **different for every sequence**, s
 
 Written this way, the run reproduces:
 
-`./run demo.tdc — twice`
+`tdcv2 demo.tdc — twice`
 
 ```
 run 1:  71102997  54325378  37547759

@@ -90,7 +90,7 @@ is an address in the English data that ships with the package. `<before>` writes
 once, and `<block>` lays out every row: `${{First}}` inserts a column, and
 `${{First|lower}}` inserts it in lower case.
 
-`./run customers.tdc (the first 5 of 1,000 rows)`
+`tdcv2 customers.tdc (the first 5 of 1,000 rows)`
 
 ```
 id,name,email,gender,plan

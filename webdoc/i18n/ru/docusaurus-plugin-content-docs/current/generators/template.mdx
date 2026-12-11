@@ -35,7 +35,7 @@ import Terminal from '@site/src/components/Terminal';
 <sequence name="Tpl"><gen type="template" value="person.male.firstName"/></sequence>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`руками=Иван   шаблон=Олег
 руками=Пётр   шаблон=Владимир
 руками=Анна   шаблон=Андрей
@@ -69,7 +69,7 @@ import Terminal from '@site/src/components/Terminal';
 </env>
 ```
 
-<Terminal title="./run person.tdc">
+<Terminal title="tdcv2 person.tdc">
 {`женщина: Юлия Батый, 28.11.1985
 мужчина: Дмитрий Яблоков, 31.08.2001
 женщина: Екатерина Троян, 25.04.1984
@@ -115,7 +115,7 @@ import Terminal from '@site/src/components/Terminal';
 <sequence name="F"><gen type="template" value="person.female.firstName"/></sequence>
 ```
 
-<Terminal title="./run names.tdc (local=ru)">
+<Terminal title="tdcv2 names.tdc (local=ru)">
 {`муж=Дмитрий    жен=Анна
 муж=Андрей     жен=Мария
 муж=Максим     жен=Екатерина
@@ -138,7 +138,7 @@ import Terminal from '@site/src/components/Terminal';
 <sequence name="D"><gen type="template" value="person.male.diagnosis"/></sequence>
 ```
 
-<Terminal title="./run patient.tdc (local=ru)">
+<Terminal title="tdcv2 patient.tdc (local=ru)">
 {`фамилия=Яблоков    диагноз=Гипертония
 фамилия=Кравчук    диагноз=Сахарный диабет 2 типа
 фамилия=Верста     диагноз=Бронхиальная астма
@@ -164,7 +164,7 @@ import Terminal from '@site/src/components/Terminal';
 <sequence name="Gender"><gen type="template" value="person.gender"/></sequence>
 ```
 
-<Terminal title="./run gender.tdc (локализация: en и ru)">
+<Terminal title="tdcv2 gender.tdc (локализация: en и ru)">
 {`local="en"     local="ru"
 Male           мужчина
 Male           мужчина
@@ -185,7 +185,7 @@ Male           мужчина`}
 по-английски и один раз по-русски, чтобы показать, как **один и тот же конфиг** даёт
 локализованный вывод:
 
-<Terminal title="./run names.tdc (локализация: en и ru)">
+<Terminal title="tdcv2 names.tdc (локализация: en и ru)">
 {`local="en"           local="ru"
 Ahmed Spangler       Пётр Строяков
 Griffin Richey       Дмитрий Строяков
@@ -209,7 +209,7 @@ Titan Bryant         Андрей Белкин`}
 <sequence name="C"><gen type="template" value="location.country"/></sequence>
 ```
 
-<Terminal title="./run country.tdc (local=en)">
+<Terminal title="tdcv2 country.tdc (local=en)">
 {`Libya
 Japan
 Wallis and Futuna Islands
@@ -243,7 +243,7 @@ Iceland`}
 <line><data>${{Id}},${{Country}}</data></line>
 ```
 
-<Terminal title="./run csv.tdc — во второй строке теперь три поля, а не два">
+<Terminal title="tdcv2 csv.tdc — во второй строке теперь три поля, а не два">
 {`1,Mongolia
 2,Korea, Republic of (South Korea)
 3,India`}
@@ -258,7 +258,7 @@ Iceland`}
 <line><data>${{Id}},${{Country|csv}}</data></line>
 ```
 
-<Terminal title="./run csv.tdc — те же три строки, и вторая снова одно поле">
+<Terminal title="tdcv2 csv.tdc — те же три строки, и вторая снова одно поле">
 {`1,"Mongolia"
 2,"Korea, Republic of (South Korea)"
 3,"India"`}
@@ -335,7 +335,7 @@ aborted: 1 error`}
 <sequence name="City"><gen type="template" value="usa.geo.city"/></sequence>
 ```
 
-<Terminal title="./run geo.tdc (count=5, local=en)">
+<Terminal title="tdcv2 geo.tdc (count=5, local=en)">
 {`Burundi | Indonesia | Los Angeles
 Singapore | China | New York
 Congo, Republic of (Brazzaville) | India | Phoenix
@@ -392,7 +392,7 @@ person.b_day                  1976-07-06 11:28:39.539
 <gen type="template" value="person.b_day" youngest="18" oldest="65" format="YYYY-MM-DD"/>
 ```
 
-<Terminal title="./run bday.tdc">
+<Terminal title="tdcv2 bday.tdc">
 {`1997-07-03
 1988-10-22
 2000-09-12
@@ -406,7 +406,7 @@ person.b_day                  1976-07-06 11:28:39.539
 Формат `LL` пишет месяц словом на языке локали — сама дата не меняется, меняется
 только её написание:
 
-<Terminal title="./run bday.tdc (format=LL, локализация: en и ru)">
+<Terminal title="tdcv2 bday.tdc (format=LL, локализация: en и ru)">
 {`local="en"            local="ru"
 November 18, 1999     18 ноября 1999 г.
 February 22, 1973     22 февраля 1973 г.
@@ -436,7 +436,7 @@ September 17, 1988    17 сентября 1988 г.`}
 <gen type="template" value="date.range" range="2020.01.01 - 2025.12.31" format="DD.MM.YYYY"/>
 ```
 
-<Terminal title="./run event.tdc">
+<Terminal title="tdcv2 event.tdc">
 {`29.08.2024
 20.07.2023
 25.01.2025
@@ -459,7 +459,7 @@ September 17, 1988    17 сентября 1988 г.`}
      precision="second" format="YYYY-MM-DD HH:mm:ss"/>
 ```
 
-<Terminal title="./run event.tdc (precision=second)">
+<Terminal title="tdcv2 event.tdc (precision=second)">
 {`2024-08-10 07:59:57
 2021-01-22 23:48:52
 2021-06-06 17:44:00
@@ -500,7 +500,7 @@ IBAN, номера карт, налоговые и документные ном
 <gen type="template" value="common.system.semver"/>
 ```
 
-<Terminal title="./run ids.tdc">
+<Terminal title="tdcv2 ids.tdc">
 {`common.id.uuid          b04b0159-d6a6-441f-b3cb-8941d2742bd0
 common.id.ulid          609Q13BKAVCMD292YSS7RQ1HK9
 common.internet.email   uak1benwm6@fixture-odkd82.test
@@ -523,7 +523,7 @@ E-mail и домены используют зарезервированные I
 <gen type="template" value="russia.bank.account"/>
 ```
 
-<Terminal title="./run finance.tdc">
+<Terminal title="tdcv2 finance.tdc">
 {`common.finance.iban       DE68702701363846402097
 common.finance.bic        SAHTDENW5OW
 common.payment.card.pan   4242420270136385
@@ -543,7 +543,7 @@ IBAN несёт корректную контрольную сумму ISO 7064 
 <gen type="template" value="common.vehicle.vin"/>
 ```
 
-<Terminal title="./run products.tdc">
+<Terminal title="tdcv2 products.tdc">
 {`common.book.isbn13     9790270136387
 common.product.ean13   7027013638467
 common.device.imei     702701363846407
@@ -562,7 +562,7 @@ common.vehicle.vin     0AK1BDNX8L5640209`}
 <gen type="template" value="common.git.sha"/>
 ```
 
-<Terminal title="./run security.tdc">
+<Terminal title="tdcv2 security.tdc">
 {`common.security.api_key   tdc_i1Hk26NbKrPdP5H5xnmFlk3XbH5rBSI9
 common.security.otp       702701
 common.security.sha256    b04b01595d6a6141fcc3cb08941d2742bd0800d71700...
@@ -584,7 +584,7 @@ Ofcom `07700 900xxx` и так далее. `russia.phone` выдаёт моби�
 <gen type="template" value="common.phone.e164"/>
 ```
 
-<Terminal title="./run phones.tdc">
+<Terminal title="tdcv2 phones.tdc">
 {`russia.phone        +79702701363
 russia.phone        +79682926087
 common.phone.e164   +447700900829
@@ -603,7 +603,7 @@ common.phone.e164   +33670270136`}
 <gen type="template" value="russia.tax.ogrn"/>
 ```
 
-<Terminal title="./run ru-ids.tdc">
+<Terminal title="tdcv2 ru-ids.tdc">
 {`russia.docs.snils       70270136346
 russia.tax.inn_org      7027136386
 russia.tax.inn_person   702713638455
@@ -621,7 +621,7 @@ russia.tax.ogrn         1707038464021`}
 <gen type="template" value="france.tax.siren"/>
 ```
 
-<Terminal title="./run world-ids.tdc">
+<Terminal title="tdcv2 world-ids.tdc">
 {`brazil.tax.cpf       64173916477
 poland.docs.pesel    18302310570
 germany.tax.vat      DE153363548
@@ -643,7 +643,7 @@ e-mail:
 <gen type="template" value="common.internet.email" domain="example.test"/>
 ```
 
-<Terminal title="./run email.tdc">
+<Terminal title="tdcv2 email.tdc">
 {`u99o89qpeo@example.test
 pk9p3g482c@example.test
 vyjs5yc5n2@example.test

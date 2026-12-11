@@ -68,7 +68,7 @@ que las dos columnas se alinean fila por fila y usted ve exactamente qué se cay
 <data>full=${{Full}} | holey=${{Holey}}</data>
 ```
 
-`./run cities.tdc (count=8, seed=demo)`
+`tdcv2 cities.tdc (count=8, seed=demo)`
 
 ```
 full=Toluca | holey=Toluca
@@ -113,7 +113,7 @@ no el marcador); lo único que cambia es qué queda parado en el hueco:
 </sequence>
 ```
 
-`./run cities.tdc (missing_as=NULL)`
+`tdcv2 cities.tdc (missing_as=NULL)`
 
 ```
 full=Toluca | holey=Toluca
@@ -147,7 +147,7 @@ presente, `[]` es un hueco. Tres columnas, 20 filas:
 <data>0.1:[${{A}}]  0.3:[${{B}}]  0.6:[${{C}}]</data>
 ```
 
-`./run rates.tdc (count=20, seed=demo)`
+`tdcv2 rates.tdc (count=20, seed=demo)`
 
 ```
 0.1:[X]  0.3:[X]  0.6:[]
@@ -196,7 +196,7 @@ armado con tres campos: un nombre (sin vacíos), un teléfono (`missing="0.3"`, 
 <data>${{Name}} | phone: ${{Phone}} | income: ${{Income}}</data>
 ```
 
-`./run record.tdc (count=8, seed=falta)`
+`tdcv2 record.tdc (count=8, seed=falta)`
 
 ```
 Gilberto | phone: +52 55 0799-7766 | income:
@@ -245,7 +245,7 @@ probabilidades de equivocarse.
 </sequence>
 ```
 
-`./run mar.tdc (count=8, seed=ages)`
+`tdcv2 mar.tdc (count=8, seed=ages)`
 
 ```
 age: 66 | income: 33520
@@ -274,7 +274,7 @@ como `_count` y `_last`; ninguna configuración lo declara.
 </sequence>
 ```
 
-`./run mnar.tdc (count=8, seed=mnar)`
+`tdcv2 mnar.tdc (count=8, seed=mnar)`
 
 ```
 income: NULL

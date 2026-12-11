@@ -74,7 +74,7 @@ You call it like any other pack — nothing changes in the config:
 Across 100,000 rows, each surname shows up in proportion to its weight — `Smith` about
 2,000 times, matching the 2.02% share its count holds among those thousand names:
 
-<Terminal title="./run surnames.tdc (100,000 rows)">
+<Terminal title="tdcv2 surnames.tdc (100,000 rows)">
 {`Smith      2022
 Johnson    1599
 Williams   1345`}
@@ -126,7 +126,7 @@ New message, marked urgent@50
 
 The line is split on its **last** delimiter, so commas inside a value survive:
 
-<Terminal title="./run notices.tdc (30 rows)">
+<Terminal title="tdcv2 notices.tdc (30 rows)">
 {`Your order, ready for pickup, has shipped
 New message, marked urgent
 Your order, ready for pickup, has shipped`}
@@ -156,7 +156,7 @@ Call it exactly like a list-backed template:
 <gen type="template" value="usa.vehicle.plate"/>
 ```
 
-<Terminal title="./run plates.tdc">
+<Terminal title="tdcv2 plates.tdc">
 {`FZY9944
 YHZ8189
 LRG8608`}
@@ -198,7 +198,7 @@ locale: es
 <data>${{p.f1}} ${{p.f2}} ${{p.l1}} ${{p.l2}}</data>
 ```
 
-<Terminal title="./run es-fullname.tdc">
+<Terminal title="tdcv2 es-fullname.tdc">
 {`Antonio Javier García Fernández
 Miguel Rodrigo López Romero
 Carlos Alejandro Martín Ruiz`}
@@ -234,7 +234,7 @@ generator: tdc
 <data>${{s}}</data>
 ```
 
-<Terminal title="./run es-surname.tdc (100 rows)">
+<Terminal title="tdcv2 es-surname.tdc (100 rows)">
 {`García Fernández
 López
 Martín Romero
@@ -350,7 +350,7 @@ fields — or whole sequences — that must **differ within a row** in
 </sequence>
 ```
 
-<Terminal title="./run pair.tdc">
+<Terminal title="tdcv2 pair.tdc">
 {`James and Robert
 William and John
 Michael and David`}

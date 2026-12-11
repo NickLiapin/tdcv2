@@ -45,7 +45,7 @@ A member of one pool can hold a whole member of another. Doctors belong to clini
 </tdc>
 ```
 
-<Terminal title="./run clinics.tdc">
+<Terminal title="tdcv2 clinics.tdc">
 {`Dr. Johnson @ East (tel 825)
 Dr. Johnson @ East (tel 825)
 Dr. Williams @ North (tel 997)
@@ -77,7 +77,7 @@ Three facts to read off that output:
 A pool may only draw from a pool **declared above it**. Pools are built in the order
 they are written, so a pool named below has no table yet when this one is computed:
 
-<Terminal title="./run clinics.tdc">
+<Terminal title="tdcv2 clinics.tdc">
 {`error[TDC236]: pool "Doctors" draws from "Clinics", which is not declared above it
  --> clinics.tdc:5:7
   |
@@ -131,7 +131,7 @@ nurse can be filtered to the clinic the row's doctor works at:
 </tdc>
 ```
 
-<Terminal title="./run team.tdc">
+<Terminal title="tdcv2 team.tdc">
 {`Dr. Smith (East) + nurse Mary (East)
 Dr. Garcia (North) + nurse Barbara (North)
 Dr. Williams (East) + nurse Mary (East)
@@ -186,7 +186,7 @@ doctor who has it.
 </tdc>
 ```
 
-<Terminal title="./run clinic.tdc">
+<Terminal title="tdcv2 clinic.tdc">
 {`Barbara needs a therapist -> Dr. Jones, East clinic, tel 233
 Mary needs a therapist -> Dr. Garcia, North clinic, tel 255
 Dorothy needs a therapist -> Dr. Davis, East clinic, tel 233

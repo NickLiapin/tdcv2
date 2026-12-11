@@ -140,7 +140,7 @@ does too: 2,000,000 rows needed 512 MB and 4,000,000 needed 1 GB, measured the s
 **No form of `uniq` runs on the fast streaming engine.** It refuses `uniq` by name, so a
 config that asked for streaming is told rather than handed data that quietly repeats:
 
-`./run uniq.tdc --engine 2`
+`tdcv2 uniq.tdc --engine 2`
 
 ```
 tdcv2: stream mode: uniq (a whole-column rearrangement) ("K") is not supported yet — use mode="disk" instead (the router then picks an engine that can), or remove it.
@@ -162,7 +162,7 @@ cannot see — an automatically routed disk run that the streaming engine refuse
 falls back to the in-memory engine rather than failing. A **forced** `--engine 2` still
 fails, which is the point of forcing it:
 
-`./run report.tdc --engine 2`
+`tdcv2 report.tdc --engine 2`
 
 ```
 tdcv2: a statistic ("Avg") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)
@@ -175,7 +175,7 @@ those shapes are the ones the lazy path cannot express at all, and covering them
 engine 3 is for. The run says so on stderr, because a memory reading taken with
 `--engine 3` on one of them is a reading of engine 1:
 
-`./run report.tdc --engine 3`
+`tdcv2 report.tdc --engine 3`
 
 ```
 tdcv2: note: engine 3 cannot build this config, so engine 1 (in memory) runs it: \"R\" adds up the rows before it
@@ -189,7 +189,7 @@ group's values can fill, which only the run finds out. When the group is too tig
 rows asked, an automatic run hands it to the in-memory engine, whose memory then grows with
 the row count, and says so on stderr:
 
-`./run tight.tdc`
+`tdcv2 tight.tdc`
 
 ```
 tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count
@@ -255,7 +255,7 @@ other than this one.
 
 Here are the first eight rows of that run:
 
-`./run big.tdc   (first 8 rows of the billion)`
+`tdcv2 big.tdc   (first 8 rows of the billion)`
 
 ```
 M,1
@@ -323,7 +323,7 @@ within the subset**. Nesting goes any depth (parent → child → grandchild).
 On `M` rows the `Male` field is filled; on `F` rows the `Female` field is. First 6 of
 1000 rows:
 
-`./run parent.tdc   (first 6 of 1000)`
+`tdcv2 parent.tdc   (first 6 of 1000)`
 
 ```
 F,,Emma
@@ -336,7 +336,7 @@ M,James,
 
 The distribution is exact at every level — no arrays, each row computed from its number:
 
-`./run parent.tdc   (counts over 1000 rows)`
+`tdcv2 parent.tdc   (counts over 1000 rows)`
 
 ```
 Gender  M         700
@@ -379,7 +379,7 @@ its own already gives every row a different value, the check is skipped.
 
 All 6 rows are different — that's the full `3 × 2` space:
 
-`./run uniq.tdc   (all 6 rows)`
+`tdcv2 uniq.tdc   (all 6 rows)`
 
 ```
 C,2
@@ -402,7 +402,7 @@ built from **separate** sequences rather than from the fields of one:
 </env>
 ```
 
-`./run env-uniq.tdc   (all 6 combinations of 3 x 2)`
+`tdcv2 env-uniq.tdc   (all 6 combinations of 3 x 2)`
 
 ```
 z,n
@@ -421,7 +421,7 @@ RAM — see the warning above.
 data can produce, TDC fails immediately with a clear error — not eight hours later,
 halfway through the file:
 
-`./run oversized-uniq.tdc`
+`tdcv2 oversized-uniq.tdc`
 
 ```
 tdcv2: uniq: group "K1 × K2" cannot produce 10000000 unique combinations — the values drawn for these sequences allow at most 100 distinct rows. Add more values to a member (more distinct names, wider ranges…) or lower the count.
@@ -459,7 +459,7 @@ within the subset.
 
 First 6 of 1000 rows:
 
-`./run mix.tdc   (first 6 of 1000)`
+`tdcv2 mix.tdc   (first 6 of 1000)`
 
 ```
 active-1
@@ -767,7 +767,7 @@ A rough estimate: `count × number_of_sequence_slots`. For example, this compoun
 </sequence>
 ```
 
-`./run person.tdc   (${{Person.FirstName}} ${{Person.LastName}})`
+`tdcv2 person.tdc   (${{Person.FirstName}} ${{Person.LastName}})`
 
 ```
 Emma Johnson

@@ -42,7 +42,7 @@ education, area follows price. A formula is how you say so:
 <sequence name="Label"> <gen type="formula" expr="BMI > 25 ? over : normal"/></sequence>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 152.3,62.1,26.8,over
@@ -73,7 +73,7 @@ because the whole numbers are not closed under it:
 <sequence name="Row"> <gen type="formula" expr="_count"/></sequence>
 ```
 
-`./run numbers.tdc`
+`tdcv2 numbers.tdc`
 
 ```
 n=15 half=7.5 rem=0 row=1
@@ -125,7 +125,7 @@ inventing a number:
 <sequence name="W"><gen type="formula" expr="H * 2"/></sequence>
 ```
 
-`./run people.tdc`
+`tdcv2 people.tdc`
 
 ```
 F,,
@@ -172,7 +172,7 @@ holds is computed from that row.
 </tdc>
 ```
 
-`./run shop.tdc`
+`tdcv2 shop.tdc`
 
 ```
 0,77,nothing bought

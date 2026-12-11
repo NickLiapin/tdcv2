@@ -22,7 +22,7 @@ SSNs (`order="sequential"` so the values below stay stable and repeat in order):
 <gen type="text" value="378984323,889735724,852139753,263243158" order="sequential"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 378984323
@@ -109,7 +109,7 @@ The same digits under two patterns:
 <data>${{Ssn}}  ->  ${{Ssn | mask:xxx-xx-xxxx}}   |   ${{Ssn | mask:xxx.xx.xxxx}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 378984323  ->  378-98-4323   |   378.98.4323
@@ -132,7 +132,7 @@ slot takes a word and swallows one space after it:
 <data>${{Name}}  ->  ${{Name | mask:w:w}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 james miller  ->  james:miller
@@ -174,7 +174,7 @@ That's the entire addition to the syntax. Two examples, both real problems:
 <data>${{Addr}}  ->  ${{Addr | mask:w[1..-1] w[0]}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 james miller   ->  miller, james
@@ -224,7 +224,7 @@ nine:
 <data>${{Phone}}  ->  ${{Phone | mask:x[9]x[10] xxx-xxx-xxx}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 26324315851  ->  51 263-243-158
@@ -251,7 +251,7 @@ tail:
 <data>${{Sku}}  ->  ${{Sku | mask:x[0..1]-*-x[0..1]}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 AB1234  ->  AB-1234-AB
@@ -289,7 +289,7 @@ were treated as literal text it would quietly produce wrong data. You get
 [`TDC199`](../reference/errors.md#top) instead, reported before a single row is
 generated:
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 error[TDC199]: mask: invalid index "[1-2]" after "x" — use x[0], x[0..4] or x[-1]
@@ -315,7 +315,7 @@ The same string through all four:
 <data>${{W}}  ->  upper=${{W | upper}} | lower=${{W | lower}} | capitalize=${{W | capitalize}} | title=${{W | title}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 iPhone CASE   ->  upper=IPHONE CASE | lower=iphone case | capitalize=IPhone CASE | title=IPhone CASE
@@ -337,7 +337,7 @@ same generator — say male surnames capitalized and female ones in all caps:
 <line if="Gender == F"><data>${{Gender}} ${{Word}}  ->  ${{Word | upper}}</data></line>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 F miller  ->  MILLER
@@ -367,7 +367,7 @@ with `mask=`:
 <data>${{Raw}}  ->  ${{Nice}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 378984323  ->  378-98-4323
@@ -399,7 +399,7 @@ the case.
 <data>${{Name}}  ->  ${{Name | mask:w:w}}  ->  ${{Name | mask:w:w | upper}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 james miller  ->  james:miller  ->  JAMES:MILLER
@@ -432,7 +432,7 @@ raw → tool → result, with a variation.
 <data>${{D}}  ->  year=${{D | slice:0,4}} | month=${{D | slice:5,7}} | tail=${{D | slice:5}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 2020-05-14  ->  year=2020 | month=05 | tail=05-14
@@ -452,7 +452,7 @@ counting from zero. See [`<slice>`](../compute/strings.md#reshaping).
 <data>${{D}}  ->  slash=${{D | replace:-,/}} | dot=${{D | replace:-,.}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 2020-05-14  ->  slash=2020/05/14 | dot=2020.05.14
@@ -491,7 +491,7 @@ the text are only there to make them visible:
 <data>[${{Padded}}]  ->  [${{Padded | trim}}]</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [  Austin   ]  ->  [Austin]
@@ -512,7 +512,7 @@ Only the edges are touched — spaces inside the value are left alone. See
 <data>${{N}}  ->  group:3=${{N | group:3}} | group:3,-=${{N | group:3,-}} | group:4=${{N | group:4}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 1234567   ->  group:3=1 234 567 | group:3,-=1-234-567 | group:4=123 4567
@@ -567,7 +567,7 @@ same list, `Jan,Feb,Mar`, in order:
 <data>random=${{Rand}}   sequential=${{Seq}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 random=Feb   sequential=Jan
@@ -596,7 +596,7 @@ number is a **unique tail** that a person still has to read:
 <data>${{F|lower}}.${{L|lower}}.${{Id|compact}}@example.com</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 james.miller.1@example.com          <- first row
@@ -635,7 +635,7 @@ error is raised. Two filters close both holes.
 <data>${{Id}},${{Name | csv}},${{Category}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7,"Knife set, 3 pcs",Kitchen
@@ -662,7 +662,7 @@ such values yourself with a `replace` filter.
 <data>INSERT INTO t VALUES ('${{Last | sql}}');</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 INSERT INTO t VALUES ('O''Brien');
@@ -681,7 +681,7 @@ default mode also treats `\` as an escape character — either enable
 <data>{"name": ${{Name | json}}, "note": ${{Note | json}}, "tags": ${{Tags | json:;}}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 {"name": "Coffee \"Arabica\" 250g", "note": "fragile", "tags": ["sale"]}

@@ -76,7 +76,7 @@ tdcv2 data.tdc -o data.csv         # text, exactly as before
 
 Here is what someone opening the file sees — a schema (type per column), then the rows:
 
-<Terminal title="./run data.tdc -o data.parquet   (schema + first rows)">
+<Terminal title="tdcv2 data.tdc -o data.parquet   (schema + first rows)">
 {`id          INT64       REQUIRED
 reading     INT64       REQUIRED
 is_outlier  BOOLEAN     REQUIRED
@@ -161,7 +161,7 @@ unnecessary. Here is a config with **no `type=` anywhere**:
 
 What TDC worked out on its own:
 
-<Terminal title="./run inferred.tdc -o inferred.parquet   (inferred schema)">
+<Terminal title="tdcv2 inferred.tdc -o inferred.parquet   (inferred schema)">
 {`id     INT64                REQUIRED
 price  DOUBLE               REQUIRED
 qty    INT64                OPTIONAL
@@ -246,7 +246,7 @@ In all three cases set `type=` by hand if you know what you're doing.
 
 TDC never writes a corrupt file — it stops and says exactly where:
 
-<Terminal title="./run bad.tdc -o bad.parquet">
+<Terminal title="tdcv2 bad.tdc -o bad.parquet">
 {`tdc: column "n", row 1: "abc" is not an integer (int64)`}
 </Terminal>
 
@@ -269,7 +269,7 @@ Work is split **by group, not by row** — cut a group in half and you'd get gro
 single-threaded run never produces. So the output is identical **byte for byte** at any
 thread count. On a million rows:
 
-<Terminal title="./run big.tdc -o big.parquet   (--jobs 1 / 4 / 8)">
+<Terminal title="tdcv2 big.tdc -o big.parquet   (--jobs 1 / 4 / 8)">
 {`--jobs 1    6.51 s
 --jobs 4    2.51 s
 --jobs 8    2.18 s      <- files of all three runs are identical`}
@@ -292,7 +292,7 @@ inferred. An empty list, and a `null` inside a list, both come through faithfull
 <data name="scores" type="[]int64">${{Scores}}</data>
 ```
 
-<Terminal title="./run lists.tdc -o lists.parquet">
+<Terminal title="tdcv2 lists.tdc -o lists.parquet">
 {`scores  INT64  OPTIONAL  (repeated)
 
 {"scores":[45,52,61]}
@@ -410,7 +410,7 @@ cell reads `key:value` pairs, separated the same way a list's elements are:
 <data name="gauges" type="{}int64|null">cpu:${{Cpu}},mem:${{Mem}}</data>
 ```
 
-<Terminal title="./run metrics.tdc -o metrics.parquet">
+<Terminal title="tdcv2 metrics.tdc -o metrics.parquet">
 {`host    STRING  REQUIRED
 gauges  MAP<STRING, INT64>  REQUIRED
 

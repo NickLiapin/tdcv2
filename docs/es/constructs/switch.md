@@ -38,7 +38,7 @@ Eso es `<switch>`. Para cada fila toma el valor de una
 </tdc>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 US -> USD
@@ -110,7 +110,7 @@ no declarado es el error `TDC134`.
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 CA -> USD
@@ -162,7 +162,7 @@ Esto es byte por byte equivalente a cuatro ramas separadas
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 FR -> EUR
@@ -211,7 +211,7 @@ puede expresar:
 </switch>
 ```
 
-`./run discount.tdc`
+`tdcv2 discount.tdc`
 
 ```
 silver -> 7
@@ -254,7 +254,7 @@ se dispara.
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 CA -> USD
@@ -289,7 +289,7 @@ corchetes de abajo están solo para hacer visible el hueco):
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 FR -> [EUR]
@@ -312,7 +312,7 @@ Agregue un `<default>` para cubrir a todos los que la tabla dejó fuera:
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 FR -> EUR
@@ -362,7 +362,7 @@ sea cual sea la proporción de la ejecución que resulte masculina.
 </tdc>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 male -> influenza
@@ -381,7 +381,7 @@ Cinco registros son masculinos, y uno de ellos lleva el diagnóstico masculino. 
 `count` y la proporción se mantiene: el 20% de los registros masculinos, sea cual sea el
 tamaño de la ejecución.
 
-`./run clinic.tdc (count=100, recuento)`
+`tdcv2 clinic.tdc (count=100, recuento)`
 
 ```
 female -> influenza    50
@@ -432,7 +432,7 @@ exprés:
 </switch>
 ```
 
-`./run shipping.tdc (count=120, recuento)`
+`tdcv2 shipping.tdc (count=120, recuento)`
 
 ```
 express          27
@@ -470,7 +470,7 @@ cuya forma depende del sexo y, para un sexo solamente, de la región.
 </tdc>
 ```
 
-`./run ids.tdc`
+`tdcv2 ids.tdc`
 
 ```
 male/south -> M-156
@@ -523,7 +523,7 @@ en un case:
 </switch>
 ```
 
-`./run precedence.tdc`
+`tdcv2 precedence.tdc`
 
 ```
 CA -> from-map
@@ -554,7 +554,7 @@ generada y un respaldo:
 </switch>
 ```
 
-`./run currency.tdc (sujeto en US,FR,CA,MX,TR,BR,GB)`
+`tdcv2 currency.tdc (sujeto en US,FR,CA,MX,TR,BR,GB)`
 
 ```
 GB -> XXX
@@ -599,7 +599,7 @@ simple sigue en flujo con normalidad.
 
 Forzar el motor de flujo en una de esas configuraciones lo dice en vez de aproximar:
 
-`./run shipping.tdc (engine="2" forzado)`
+`tdcv2 shipping.tdc (engine="2" forzado)`
 
 ```
 tdcv2: stream mode: a percentage inside <case is="US|CA|MX"> of <switch on="Country">

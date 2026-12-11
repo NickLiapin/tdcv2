@@ -42,7 +42,7 @@ Two naming rules split the catalog:
 
 An unknown path is a hard error, never a silent blank:
 
-<Terminal title="./run bad.tdc">
+<Terminal title="tdcv2 bad.tdc">
 {`error[TDC071]: unknown template path "usa.docs.nope"
  --> bad.tdc:2:48
   |
@@ -83,7 +83,7 @@ For example, pin the area part of every US Social Security number:
 <gen type="template" value="usa.docs.ssn" area="555"/>
 ```
 
-<Terminal title="./run ssn.tdc">
+<Terminal title="tdcv2 ssn.tdc">
 {`555772009
 555599501
 555844442
@@ -103,7 +103,7 @@ overrides it with a constant. So the parameters a path accepts are exactly the l
 sequence names in its pack. Getting one wrong is a clear error (`TDC072`), never a silent
 no-op:
 
-<Terminal title="./run bad-param.tdc">
+<Terminal title="tdcv2 bad-param.tdc">
 {`error[TDC072]: "bogus" is not a parameter of "usa.docs.ssn" — it would be ignored
  --> bad-param.tdc:2:47
   |
@@ -146,7 +146,7 @@ collide with a real one.
 <gen type="template" value="common.git.sha"/>
 ```
 
-<Terminal title="./run ids.tdc">
+<Terminal title="tdcv2 ids.tdc">
 {`common.id.uuid        63af26a7-9997-4aa8-8883-bec8f2a5c541
 common.id.ulid        5GQ9BM9G731XA1KW1KMYM9EGAK
 common.id.nanoid      LKCYPokQsGREjVYrZvJjz
@@ -158,7 +158,7 @@ common.system.semver  8.13.7`}
 Emails and domains use IANA-reserved TLDs (`.test`, `.invalid`, `.example`), and the IPs
 sit in private or documentation ranges, so nothing here can reach a real address:
 
-<Terminal title="./run internet.tdc">
+<Terminal title="tdcv2 internet.tdc">
 {`common.internet.email     qjoasyc4yx@sandbox-8s2332.test
 common.internet.domain    test-26vh9o.test
 common.internet.url       https://fixture-vaqpcg.example/atlas-sandbox-sandbox
@@ -198,7 +198,7 @@ Luhn validator.
 <gen type="template" value="usa.finance.aba_routing"/>
 ```
 
-<Terminal title="./run finance.tdc">
+<Terminal title="tdcv2 finance.tdc">
 {`common.finance.iban       DE60077427668812994595
 common.finance.bic        VROLFR00F1Y
 common.payment.card.pan   4111111726740445
@@ -226,7 +226,7 @@ Retail and hardware barcodes and identifiers — ISBN, EAN, UPC, GTIN, IMEI, ICC
 <gen type="template" value="common.device.imei"/>
 ```
 
-<Terminal title="./run products.tdc">
+<Terminal title="tdcv2 products.tdc">
 {`common.book.isbn13     9783635567452
 common.product.ean13   9418766812071
 common.product.upc_a   277703531852
@@ -259,7 +259,7 @@ a credential-shaped placeholder for an auth flow or a log line — never a real 
 <gen type="template" value="common.security.sha256"/>
 ```
 
-<Terminal title="./run security.tdc">
+<Terminal title="tdcv2 security.tdc">
 {`common.security.api_key      tdc_cxmmn0eD60xEB5CLOilveNjDyxBcYaaM
 common.security.otp          874846
 common.security.md5          db3d24933e41cbafde844af6dddc769f
@@ -287,7 +287,7 @@ format's composite check digits.
 The two MRZ paths are multi-line — a TD1 identity card is three 30-char lines and a TD3
 passport is two 44-char lines, each carrying ICAO composite check digits:
 
-<Terminal title="./run mrz.tdc">
+<Terminal title="tdcv2 mrz.tdc">
 {`common.docs.mrz.id_td1 (identity card, three 30-char lines):
 I<UTOV80Y7XXNC58C1E31V2B6IGCXD
 8402079F3111275UTOFP4DCM7IPY95
@@ -301,7 +301,7 @@ P<UTODOE<<JOHN<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
 The single-line codes:
 
-<Terminal title="./run transport.tdc">
+<Terminal title="tdcv2 transport.tdc">
 {`common.vehicle.vin                  XJV8TB3B7W5726830
 common.logistics.container_iso6346  PQXU6242844`}
 </Terminal>
@@ -330,7 +330,7 @@ international number.
 <gen type="template" value="common.phone.e164"/>
 ```
 
-<Terminal title="./run phones.tdc">
+<Terminal title="tdcv2 phones.tdc">
 {`usa.phone             +12605550194
 canada.phone          +17785550122
 united_kingdom.phone  +447700900211
@@ -365,7 +365,7 @@ few of them — bank numbers. The US set alone covers most common needs:
 <gen type="template" value="usa.tax.itin"/>
 ```
 
-<Terminal title="./run us-ids.tdc">
+<Terminal title="tdcv2 us-ids.tdc">
 {`usa.docs.ssn             003060008
 usa.tax.ein              678895040
 usa.tax.itin             975531718
@@ -382,7 +382,7 @@ FINESS, Brazil's SUS card:
 <gen type="template" value="germany.docs.lanr" specialty="28"/>
 ```
 
-<Terminal title="./run health.tdc">
+<Terminal title="tdcv2 health.tdc">
 {`usa.docs.npi        1185286543
 germany.docs.kvnr   C002080564
 germany.docs.lanr   176240528

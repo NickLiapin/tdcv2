@@ -70,7 +70,7 @@ All three in one config:
 </tdc>
 ```
 
-`./run sources.tdc`
+`tdcv2 sources.tdc`
 
 ```
 literal: 10-20-30 | string: 4-8-1-6 | each: 10-20-30
@@ -132,7 +132,7 @@ renders it (the list itself can't be the result — only the joined string can):
 
 Each line is `${{Pair}}`:
 
-`./run pair.tdc`
+`tdcv2 pair.tdc`
 
 ```
 1,8
@@ -163,7 +163,7 @@ pulls one element out by position:
 
 Each line is `idx ${{Idx}} -> weight ${{Weight}}`:
 
-`./run weight.tdc`
+`tdcv2 weight.tdc`
 
 ```
 idx 1 -> weight 3
@@ -225,7 +225,7 @@ with [`<join>`](#join--a-list-to-a-string):
 
 Each line is `${{Pin}} -> ${{Shift}}`:
 
-`./run shift.tdc`
+`tdcv2 shift.tdc`
 
 ```
 3115 -> 4226
@@ -263,7 +263,7 @@ and join them with a space:
 
 Each line is `${{Base}} -> ${{Labeled}}`:
 
-`./run labeled.tdc`
+`tdcv2 labeled.tdc`
 
 ```
 541 -> 0:5 1:4 2:1
@@ -336,7 +336,7 @@ Summing the digits of `4816`:
 </tdc>
 ```
 
-`./run sum.tdc`
+`tdcv2 sum.tdc`
 
 ```
 4816 → 19
@@ -392,7 +392,7 @@ The most common case: start at `0`, add each digit to the accumulator:
 
 Each line is `${{Pin}} -> sum ${{DigitSum}}`:
 
-`./run digitsum.tdc`
+`tdcv2 digitsum.tdc`
 
 ```
 3115 -> sum 10
@@ -435,7 +435,7 @@ sum into a check digit with a double [`<mod>`](arithmetic.md#top) (`% 11`, then 
 
 Each line is `${{Base}} -> ${{Account}}`:
 
-`./run account.tdc`
+`tdcv2 account.tdc`
 
 ```
 596215738 -> 5962157388
@@ -477,7 +477,7 @@ The accumulator holds the largest digit seen so far; each step uses
 
 Each line is `${{Pin}} -> max ${{MaxDigit}}`:
 
-`./run maxdigit.tdc`
+`tdcv2 maxdigit.tdc`
 
 ```
 3115 -> max 5
@@ -538,7 +538,7 @@ to form `major.minor.patch`. The field values are strings, so wrap them in
 
 Each line is `${{Ver}}`:
 
-`./run version.tdc`
+`tdcv2 version.tdc`
 
 ```
 10.83.55
@@ -571,7 +571,7 @@ characters, and `<join>` reassembles them — now with a separator:
 
 Each line is `${{Card}} -> ${{Spaced}}`:
 
-`./run spaced.tdc`
+`tdcv2 spaced.tdc`
 
 ```
 76899955 -> 7 6 8 9 9 9 5 5
@@ -640,7 +640,7 @@ length.
 </sequence>
 ```
 
-`./run order.tdc (3 rows)`
+`tdcv2 order.tdc (3 rows)`
 
 ```
 5|1|1 @ 22|14|77 -> 201
@@ -677,7 +677,7 @@ element *k* of the prices.
 </sequence>
 ```
 
-`./run tags.tdc (1 row)`
+`tdcv2 tags.tdc (1 row)`
 
 ```
 3 tags, the second is "green"
@@ -735,7 +735,7 @@ A list of names and an index from a field. `Idx` is a single digit `0..4`, so it
 
 Each line is `${{Idx}} -> ${{City}}`:
 
-`./run city.tdc`
+`tdcv2 city.tdc`
 
 ```
 1 -> Chicago
@@ -770,7 +770,7 @@ there's no element, so `default="0"` kicks in:
 
 Each line is `idx ${{Idx}} -> ${{Price}}`:
 
-`./run price.tdc`
+`tdcv2 price.tdc`
 
 ```
 idx 2 -> 300
@@ -820,7 +820,7 @@ The field value is a string, and `<length>` counts its characters:
 
 Each line is `${{City}} -> ${{Len}} letters`:
 
-`./run length.tdc`
+`tdcv2 length.tdc`
 
 ```
 Boston     -> 6 letters
@@ -858,7 +858,7 @@ division (rounding down):
 
 Each line is `${{Pin}} -> avg ${{Avg}}`:
 
-`./run avg.tdc`
+`tdcv2 avg.tdc`
 
 ```
 3115 -> avg 2
@@ -893,7 +893,7 @@ list of its characters, and `<length>` counts how many it produced:
 
 Each line is `${{Num}} -> ${{Count}} elements`:
 
-`./run count.tdc`
+`tdcv2 count.tdc`
 
 ```
 79 -> 2 elements

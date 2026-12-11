@@ -53,7 +53,7 @@ _температуры и температуры_; страна рождени�
 <data>${{Case.S1}}, ${{Case.S2}}</data>
 ```
 
-<Terminal title="./run case.tdc (8 строк)">
+<Terminal title="tdcv2 case.tdc (8 строк)">
 {`Тошнота, Головная боль
 Головная боль, Головная боль
 Лихорадка, Кашель
@@ -81,7 +81,7 @@ _температуры и температуры_; страна рождени�
 </sequence>
 ```
 
-<Terminal title="./run case.tdc (8 строк)">
+<Terminal title="tdcv2 case.tdc (8 строк)">
 {`Тошнота, Головная боль
 Головная боль, Тошнота
 Лихорадка, Кашель
@@ -120,7 +120,7 @@ _температуры и температуры_; страна рождени�
 </sequence>
 ```
 
-<Terminal title="./run case.tdc (6 строк) — A + B">
+<Terminal title="tdcv2 case.tdc (6 строк) — A + B">
 {`Рвота + Головокружение
 Потеря аппетита + Рвота
 Затуманенное зрение + Насморк
@@ -152,7 +152,7 @@ _температуры и температуры_; страна рождени�
 </env>
 ```
 
-<Terminal title="./run migration.tdc (6 строк) — Birth → Live">
+<Terminal title="tdcv2 migration.tdc (6 строк) — Birth → Live">
 {`Франция     → Бутан
 Панама      → Чили
 Черногория  → Япония
@@ -222,7 +222,7 @@ _температуры и температуры_; страна рождени�
 этом. В отличие от `uniq`, который доказывает выполнимость до генерации, здесь
 отказ происходит уже во время прогона — быстро, но не до его начала:
 
-<Terminal title="./run person.tdc">
+<Terminal title="tdcv2 person.tdc">
 {`tdc: stream mode: <distinct> in sequence "Person": could not find
 a value for field "B" different from the others after 1000 attempts
 — its source likely has too few distinct values.`}
@@ -240,7 +240,7 @@ a value for field "B" different from the others after 1000 attempts
 У составной (многополевой) последовательности нет единственного значения для сравнения,
 поэтому положить её в группу нельзя — ошибка `TDC129`:
 
-<Terminal title="./run migration.tdc">
+<Terminal title="tdcv2 migration.tdc">
 {`error[TDC129]: <sequence name="Person"> inside a config-level <distinct> must produce a single value
 note: A <distinct> around sequences uses one value per sequence. Use a simple
 <gen> or a <switch> sequence, not a compound (multi-field) one.`}
@@ -271,7 +271,7 @@ note: A <distinct> around sequences uses one value per sequence. Use a simple
 </distinct>
 ```
 
-<Terminal title="./run clinic.tdc (6 строк, seed=clinic)">
+<Terminal title="tdcv2 clinic.tdc (6 строк, seed=clinic)">
 {`on duty: Chase | seen by: Ellis
 on duty: Brooks | seen by: Frost
 on duty: Brooks | seen by: Chase

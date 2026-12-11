@@ -55,7 +55,7 @@ obtendrá una fecha aleatoria sorteada de manera uniforme dentro de él.
 <gen type="date" value="2020-01-01..2025-12-31" format="YYYY-MM-DD"/>
 ```
 
-<Terminal title="./run demo.tdc (5 rows)">
+<Terminal title="tdcv2 demo.tdc (5 rows)">
 {`2024-08-15
 2022-02-04
 2020-06-21
@@ -70,7 +70,7 @@ con suficientes filas, aparecen tanto `2024-06-01` como `2024-06-07`:
 <gen type="date" value="2024-06-01..2024-06-07" format="YYYY-MM-DD"/>
 ```
 
-<Terminal title="./run demo.tdc (6 rows)">
+<Terminal title="tdcv2 demo.tdc (6 rows)">
 {`2024-06-06
 2024-06-03
 2024-06-01
@@ -98,7 +98,7 @@ comparte con la plantilla [`date.range`](../generators/template.mdx).
 <gen type="date" range="2020-01-01..2024-12-31" format="YYYY-MM-DD"/>
 ```
 
-<Terminal title="./run demo.tdc (5 rows)">
+<Terminal title="tdcv2 demo.tdc (5 rows)">
 {`2023-11-08
 2021-09-30
 2020-05-23
@@ -122,7 +122,7 @@ cadena única muy larga.
      format="YYYY-MM-DDTHH:mm:ss"/>
 ```
 
-<Terminal title="./run demo.tdc (5 rows)">
+<Terminal title="tdcv2 demo.tdc (5 rows)">
 {`2026-05-02T09:00:04
 2026-05-02T09:00:01
 2026-05-02T09:00:03
@@ -140,7 +140,7 @@ nada en la configuración mencione una fecha:
 <gen type="date" format="YYYY-MM-DD"/>
 ```
 
-<Terminal title="./run demo.tdc  —  la misma semilla, con un año de diferencia">
+<Terminal title="tdcv2 demo.tdc  —  la misma semilla, con un año de diferencia">
 {`--now 2026-04-23    --now 2027-04-23
 1972-06-01          1972-06-17
 1994-11-20          1995-04-30
@@ -178,7 +178,7 @@ algo que usted calcule y escriba:
 <gen type="date" from="2026-01-01" order="sequential" format="YYYY-MM-DD"/>
 ```
 
-<Terminal title="./run axis.tdc (count=5)">
+<Terminal title="tdcv2 axis.tdc (count=5)">
 {`2026-01-01
 2026-01-02
 2026-01-03
@@ -215,7 +215,7 @@ tres meses no debería depender de la caja de una letra.
      step="15m" format="YYYY-MM-DD HH:mm"/>
 ```
 
-<Terminal title="./run axis.tdc (count=4)">
+<Terminal title="tdcv2 axis.tdc (count=4)">
 {`2026-01-01 09:00
 2026-01-01 09:15
 2026-01-01 09:30
@@ -237,7 +237,7 @@ días y decide la respuesta en meses:
 <gen type="date" from="2026-01-31" order="sequential" step="1mo" format="YYYY-MM-DD"/>
 ```
 
-<Terminal title="./run axis.tdc (count=4)">
+<Terminal title="tdcv2 axis.tdc (count=4)">
 {`2026-01-31
 2026-02-28
 2026-03-31
@@ -256,7 +256,7 @@ Un filtro, no un paso:
      weekdays="mon..fri" format="ddd YYYY-MM-DD"/>
 ```
 
-<Terminal title="./run axis.tdc (count=6)">
+<Terminal title="tdcv2 axis.tdc (count=6)">
 {`Thu 2026-01-01
 Fri 2026-01-02
 Mon 2026-01-05
@@ -274,7 +274,7 @@ permite combinarlos — «cada 12 horas, solo en días hábiles» necesita las d
      step="12h" weekdays="mon..fri" format="ddd YYYY-MM-DD HH:mm"/>
 ```
 
-<Terminal title="./run axis.tdc (count=6)">
+<Terminal title="tdcv2 axis.tdc (count=6)">
 {`Fri 2026-01-02 00:00
 Fri 2026-01-02 12:00
 Mon 2026-01-05 00:00
@@ -316,7 +316,7 @@ una lista corta:
 <gen type="date" range="2026-01-01..2026-01-03" order="sequential" format="YYYY-MM-DD"/>
 ```
 
-<Terminal title="./run axis.tdc (count=7)">
+<Terminal title="tdcv2 axis.tdc (count=7)">
 {`2026-01-01
 2026-01-02
 2026-01-03
@@ -328,7 +328,7 @@ una lista corta:
 
 `cycle="false"` convierte el agotarse en un rechazo:
 
-<Terminal title="./run axis.tdc (rango de 2 días, count=4, cycle=false)">
+<Terminal title="tdcv2 axis.tdc (rango de 2 días, count=4, cycle=false)">
 {`tdcv2: order="sequential" cycle="false": the source has only 2 values, so row 3 has none — shorten count= or lengthen the source`}
 </Terminal>
 
@@ -345,7 +345,7 @@ una ventana de edad. `youngest` y `oldest` son edades **en años** (por omisión
 <gen type="date" value="birth" youngest="18" oldest="65" format="MM/DD/YYYY"/>
 ```
 
-<Terminal title="./run demo.tdc (5 rows)">
+<Terminal title="tdcv2 demo.tdc (5 rows)">
 {`07/05/1997
 11/23/1985
 02/14/2003
@@ -375,7 +375,7 @@ Ambos leen el reloj del runtime, así que son las marcas naturales para campos d
 <gen type="date" value="now"   format="YYYY-MM-DDTHH:mm:ss.SSS"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`value="today" format="LL"                       April 23, 2026
 value="now"   format="YYYY-MM-DDTHH:mm:ss.SSS"   2026-04-23T12:00:00.000`}
 </Terminal>
@@ -398,7 +398,7 @@ instante que usted nombró, en cada corrida.
      format="YYYY-MM-DDTHH:mm:ss"/>
 ```
 
-<Terminal title="./run demo.tdc (5 rows)">
+<Terminal title="tdcv2 demo.tdc (5 rows)">
 {`2026-05-02T09:00:04
 2026-05-02T09:00:01
 2026-05-02T09:00:03
@@ -436,7 +436,7 @@ las filas.
 </sequence>
 ```
 
-<Terminal title="./run stay.tdc (6 filas)">
+<Terminal title="tdcv2 stay.tdc (6 filas)">
 {`2026-02-06  2026-02-16
 2026-02-14  2026-02-23
 2026-01-11  2026-01-16
@@ -471,7 +471,7 @@ Un solo valor es la misma distancia en cada fila:
 </sequence>
 ```
 
-<Terminal title="./run ship.tdc (4 filas)">
+<Terminal title="tdcv2 ship.tdc (4 filas)">
 {`2026-05-23  2026-05-24
 2026-05-06  2026-05-07
 2026-05-13  2026-05-14
@@ -507,7 +507,7 @@ una columna y una unidad, y la distancia se lee de esa columna, fila por fila:
 </sequence>
 ```
 
-<Terminal title="./run appointments.tdc (4 filas)">
+<Terminal title="tdcv2 appointments.tdc (4 filas)">
 {`09:26–10:11  (45 min)
 09:45–10:45  (60 min)
 15:37–15:52  (15 min)
@@ -542,7 +542,7 @@ aritmética corre sobre ella. Vale cualquier `format` y cualquier locale.
 </env>
 ```
 
-<Terminal title="./run visit.tdc (4 filas)">
+<Terminal title="tdcv2 visit.tdc (4 filas)">
 {`20.03.2026  03.04.2026
 22.03.2026  05.04.2026
 27.03.2026  10.04.2026
@@ -576,7 +576,7 @@ y la entrega es unos días después de **su propio** pedido:
 </sequence>
 ```
 
-<Terminal title="./run orders.tdc (4 filas)">
+<Terminal title="tdcv2 orders.tdc (4 filas)">
 {`2026-01-01  2026-01-06
 2026-01-02  2026-01-06
 2026-01-03  2026-01-12
@@ -599,7 +599,7 @@ mes antes de eso.
 <sequence name="Remind"><gen type="date" of="Expires" plus="-30d" format="D MMMM YYYY"/></sequence>
 ```
 
-<Terminal title="./run lease.tdc (4 filas)">
+<Terminal title="tdcv2 lease.tdc (4 filas)">
 {`5 February 2026 | 5 February 2027 | 6 January 2027
 31 January 2026 | 31 January 2027 | 1 January 2027
 13 February 2026 | 13 February 2027 | 14 January 2027
@@ -635,7 +635,7 @@ se mide desde su propia fecha.
 </tdc>
 ```
 
-<Terminal title="./run shipping.tdc">
+<Terminal title="tdcv2 shipping.tdc">
 {`23 de marzo | mensajería | 27 de marzo
 6 de marzo | mensajería | 11 de marzo
 13 de marzo | recogida | el mismo día, en el mostrador
@@ -756,7 +756,7 @@ línea y solo cambia la escritura:
 <gen type="date" value="2020-01-01..2024-12-31" format="LL"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`YYYY-MM-DD    DD.MM.YYYY    DD MMM YYYY    LL
 2023-11-08    08.11.2023    08 Nov 2023    November 8, 2023
 2021-09-30    30.09.2021    30 Sep 2021    September 30, 2021
@@ -772,7 +772,7 @@ texto fijo:
 <gen type="date" value="2024-03-15..2024-03-15" format="[date:] YYYY-MM-DD"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`date: 2024-03-15`}
 </Terminal>
 
@@ -804,7 +804,7 @@ localización:
 <gen type="date" value="2024-03-15..2024-03-15" format="LL" local="ru"/> <!-- ruso -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`default (en)   March 15, 2024
 local="ru"     15 марта 2024 г.`}
 </Terminal>

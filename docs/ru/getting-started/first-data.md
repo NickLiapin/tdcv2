@@ -74,15 +74,15 @@ npx tdcv2 demo.tdc
 `dotnet tool install --global Tdcv2.Cli` та же команда — просто `tdcv2 demo.tdc`. В Java
 это `java -jar tdcv2-0.5.3-cli.jar demo.tdc`.
 
-Окна с выводом на этих страницах подписаны `./run demo.tdc`. Это тот же запуск из клона
-репозитория, где `./run` вызывает собранный там движок. Как получить те же строки из
+Дальше на сайте команда записана коротко: `tdcv2 demo.tdc`. С npm перед ней ставится
+`npx`. Как получить те же строки из
 своего кода, показано на странице [Способы работы с TDC](ways-to-use.md#top).
 
 ## Шаг 3 — Смотрим результат
 
 Поскольку `seed="demo"` фиксирует случайность, вывод одинаков при каждом запуске:
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 Елена, возраст 59
@@ -105,7 +105,7 @@ npx tdcv2 demo.tdc
 npx tdcv2 demo.tdc --count 5 --seed alt
 ```
 
-`./run demo.tdc --count 5 --seed alt`
+`tdcv2 demo.tdc --count 5 --seed alt`
 
 ```
 Анна, возраст 20
@@ -151,7 +151,7 @@ npx tdcv2 demo.tdc --count 5 --seed alt
 </tdc>
 ```
 
-`./run people.tdc`
+`tdcv2 people.tdc`
 
 ```
 1. Мужчина — Сергей, возраст 72

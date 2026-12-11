@@ -85,7 +85,7 @@ ponga `each` en la línea del pedido para que se dispare una vez por pedido:
 
 ## Lo que obtiene
 
-`./run each-demo.tdc`
+`tdcv2 each-demo.tdc`
 
 ```
 INSERT INTO customers VALUES (1, 'Carlos', 'normal');
@@ -194,7 +194,7 @@ filas:
 </block>
 ```
 
-`./run visits.tdc`
+`tdcv2 visits.tdc`
 
 ```
 INSERT INTO doctors VALUES (1, 'Smith');
@@ -222,7 +222,7 @@ Un campo que sortea de otro pool es un registro un nivel más abajo, y se lee ig
 <line><data>]</data></line>
 ```
 
-`./run positions.tdc`
+`tdcv2 positions.tdc`
 
 ```
 [
@@ -261,7 +261,7 @@ ese elemento a la vista de cada línea:
 Los pools `Depts` y `Doctors` son los de
 [Formatos de salida → Dos tablas en un solo documento](../guides/output-formats.md#dos-tablas-en-un-solo-documento).
 
-`./run nested.tdc`
+`tdcv2 nested.tdc`
 
 ```
 [
@@ -298,7 +298,7 @@ lugar de la misma copiada en cada línea:
 </block>
 ```
 
-`./run contacts.tdc`
+`tdcv2 contacts.tdc`
 
 ```
 #1 call
@@ -352,7 +352,7 @@ emiten las líneas del camino elegido:
 </block>
 ```
 
-`./run lifecycle.tdc`
+`tdcv2 lifecycle.tdc`
 
 ```
 1000,1,created
@@ -396,7 +396,7 @@ conocen cuando se escribe el config.
 > <line each="Step"><data>${{Order}},${{Step}}</data></line>
 > ```
 >
-> `./run steps.tdc (3 pedidos)`
+> `tdcv2 steps.tdc (3 pedidos)`
 >
 > ```
 > 1000,created
@@ -432,7 +432,7 @@ adivinar:
 | `<data name="…">` dentro de una línea con `each` o de un `<group>`        | un `<data>` con nombre es una **columna** para Parquet, y Parquet junta columnas por tarjeta, no por fila recorrida | `TDC209` |
 | `Orders._last` en el `if=` de la misma línea con `each` o del mismo grupo  | las posiciones cuentan las líneas que deja pasar ese `if=`, así que no pueden decidir cuáles son                    | `TDC215` |
 
-`./run broken.tdc  (each sobre algo que no es una lista)`
+`tdcv2 broken.tdc  (each sobre algo que no es una lista)`
 
 ```
 error[TDC207]: each="Tier" — that sequence holds one value, not a list

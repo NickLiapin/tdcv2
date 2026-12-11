@@ -42,7 +42,7 @@ Tome un campo `Age` e imprima seis tarjetas sin condición alguna:
 </block>
 ```
 
-`./run age.tdc (6 filas)`
+`tdcv2 age.tdc (6 filas)`
 
 ```
 1. edad 15
@@ -63,7 +63,7 @@ línea entera:
 </block>
 ```
 
-`./run age.tdc (6 filas)`
+`tdcv2 age.tdc (6 filas)`
 
 ```
 3. edad 18 — adulto
@@ -107,7 +107,7 @@ filas coincidentes a la vista de un vistazo:
 </block>
 ```
 
-`./run age.tdc (6 filas)`
+`tdcv2 age.tdc (6 filas)`
 
 ```
 edad 15:
@@ -141,7 +141,7 @@ salida sigue siendo puro formato:
 </sequence>
 ```
 
-`./run gendered-name.tdc (6 filas, local=es)`
+`tdcv2 gendered-name.tdc (6 filas, local=es)`
 
 ```
 Mujer:  Violeta
@@ -222,7 +222,7 @@ números.
 </block>
 ```
 
-`./run age-bands.tdc (6 filas)`
+`tdcv2 age-bands.tdc (6 filas)`
 
 ```
 edad 15: menor18
@@ -247,7 +247,7 @@ límites de edad, umbrales, puntos de corte de puntaje.
 <line><data>${{_count}}. ${{Role}}:</data><data if="Role == admin"> [admin]</data><data if="Role != admin"> [normal]</data></line>
 ```
 
-`./run roles.tdc (6 filas)`
+`tdcv2 roles.tdc (6 filas)`
 
 ```
 1. guest: [normal]
@@ -278,7 +278,7 @@ nada. Se separan exactamente donde el número y los caracteres difieren:
 </tdc>
 ```
 
-`./run strict.tdc`
+`tdcv2 strict.tdc`
 
 ```
 "7": ==7 ===7
@@ -323,7 +323,7 @@ número, qué cuenta como verdadero y qué operador responde a cada pregunta.
 <line><data>${{_count}}. ${{Role}}/${{Age}}:</data><data if="Role == admin && Age >= 18"> admin-adulto</data><data if="Age < 18 || Age > 65"> marcado</data></line>
 ```
 
-`./run logical.tdc (6 filas)`
+`tdcv2 logical.tdc (6 filas)`
 
 ```
 1. guest/15: marcado
@@ -356,7 +356,7 @@ La aritmética se hace cómoda justo dentro de una comparación:
 <line><data>${{_count}}/${{_total}} edad ${{Age}}:</data><data if="_count * 2 > _total"> [segunda-mitad]</data><data if="Age + 5 >= 45"> [+5>=45]</data><data if="Age - 18 > 0"> [adulto]</data><data if="Age / 10 >= 4"> [/10>=4]</data></line>
 ```
 
-`./run arithmetic.tdc (6 filas)`
+`tdcv2 arithmetic.tdc (6 filas)`
 
 ```
 1/6 edad 15:
@@ -396,7 +396,7 @@ agregar toda una secuencia extra solo para guardar el número derivado.
 <line><data>${{_count}}. ${{Role}}:</data><data if="Role.admin"> [Role.admin]</data><data if="!Role.admin"> [!Role.admin]</data></line>
 ```
 
-`./run dotted.tdc (6 filas)`
+`tdcv2 dotted.tdc (6 filas)`
 
 ```
 1. guest: [!Role.admin]
@@ -456,7 +456,7 @@ menos la última, más un encabezado solo en la primera tarjeta.
 </block>
 ```
 
-`./run json-list.tdc (4 filas)`
+`tdcv2 json-list.tdc (4 filas)`
 
 ```
 --- HEAD ---
@@ -500,7 +500,7 @@ Combine `==`, `&&`, `>=` y `!(…)` en una sola línea:
 </block>
 ```
 
-`./run combined.tdc (6 filas)`
+`tdcv2 combined.tdc (6 filas)`
 
 ```
 Elena (Mujer, 36) — no es hombre

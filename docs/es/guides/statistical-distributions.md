@@ -42,7 +42,7 @@ Aquí van cuatro columnas, cada una sorteada de una distribución distinta (semi
 </env>
 ```
 
-`./run life.tdc (8 filas)`
+`tdcv2 life.tdc (8 filas)`
 
 ```
 156 cm | $29884  | 0.4 s | $1329
@@ -83,7 +83,7 @@ que cambia según la hora:
 <sequence name="Orders"><gen type="number" distribution="poisson" lambda="Rate"/></sequence>
 ```
 
-`./run traffic.tdc`
+`tdcv2 traffic.tdc`
 
 ```
 hour=5  rate=20  orders=18
@@ -102,7 +102,7 @@ de fila:
 <gen type="number" distribution="normal" mean="20" sd="0.2 + 0.4 * _count" decimals="2"/>
 ```
 
-`./run sensor.tdc`
+`tdcv2 sensor.tdc`
 
 ```
 20.13
@@ -139,7 +139,7 @@ así:
 <gen type="number" value="150..200"/>
 ```
 
-`./run uniform.tdc (300 filas)`
+`tdcv2 uniform.tdc (300 filas)`
 
 ```
 150 | ############################# 27
@@ -165,7 +165,7 @@ adelgazan hacia los extremos — igual que las personas de verdad:
 <gen type="number" distribution="normal" mean="175" sd="8"/>
 ```
 
-`./run normal.tdc (300 filas)`
+`tdcv2 normal.tdc (300 filas)`
 
 ```
 157 | ### 5
@@ -222,7 +222,7 @@ cerca de dos tercios de los valores caen dentro de `mean ± sd`.
 <gen type="number" distribution="normal" mean="170" sd="10"/>
 ```
 
-`./run normal.tdc (300 filas)`
+`tdcv2 normal.tdc (300 filas)`
 
 ```
 147 | #### 6
@@ -262,7 +262,7 @@ cola rica. Un ancla práctica — el valor típico es aproximadamente `e^meanlog
 <gen type="number" distribution="lognormal" meanlog="10.8" sdlog="0.5"/>
 ```
 
-`./run lognormal.tdc (300 filas)`
+`tdcv2 lognormal.tdc (300 filas)`
 
 ```
  15633 | ######################################## 114
@@ -301,7 +301,7 @@ menos una vez cada 2 unidades, así que una pausa típica ronda el 2.
 <gen type="number" distribution="exponential" rate="0.5"/>
 ```
 
-`./run exponential.tdc (300 filas)`
+`tdcv2 exponential.tdc (300 filas)`
 
 ```
  0 | ############################ 70
@@ -342,7 +342,7 @@ gigantes raros). Alrededor de un `alpha` de 1 a 2 la cola es muy pronunciada.
 <gen type="number" distribution="pareto" alpha="1.5" xmin="1000"/>
 ```
 
-`./run pareto.tdc (300 filas)`
+`tdcv2 pareto.tdc (300 filas)`
 
 ```
  1002 | ######################################## 259
@@ -384,7 +384,7 @@ hasta la falla).
 <gen type="number" distribution="weibull" shape="1.5" scale="1000"/>
 ```
 
-`./run weibull.tdc (300 filas)`
+`tdcv2 weibull.tdc (300 filas)`
 
 ```
   30 | ########################## 57
@@ -423,7 +423,7 @@ lote, correos por día, goles por partido, visitantes por minuto.
 <gen type="number" distribution="poisson" lambda="4"/>
 ```
 
-`./run poisson.tdc (300 filas)`
+`tdcv2 poisson.tdc (300 filas)`
 
 ```
  0 | #### 5
@@ -470,7 +470,7 @@ ciudades por población, cantidad de seguidores, ventas de productos.
 de arrastrarse: la tabla de pesos por rango se construye una vez y se mantiene entera, así
 que un `n` mayor cuesta memoria lineal en `n` para rangos que nadie va a sacar.
 
-`./run zipf.tdc (300 filas)`
+`tdcv2 zipf.tdc (300 filas)`
 
 ```
  1 | ######################################## 174
@@ -510,7 +510,7 @@ media es aproximadamente `shape · scale`.
 <gen type="number" distribution="gamma" shape="2" scale="1000"/>
 ```
 
-`./run gamma.tdc (300 filas)`
+`tdcv2 gamma.tdc (300 filas)`
 
 ```
   71 | ############################ 53
@@ -555,7 +555,7 @@ Como todos los valores quedan entre 0 y 1, las etiquetas de cubeta de la
 izquierda se redondean a `0` — revise el pie con `min`/`max` para ver el tramo real
 (`0.008..0.583`):
 
-`./run beta.tdc (300 filas)`
+`tdcv2 beta.tdc (300 filas)`
 
 ```
 0 | ######################## 35
@@ -606,7 +606,7 @@ cualquier cosa por debajo de `min` se pega a `min`, y cualquier cosa por encima 
 Se puede ver en el histograma. **Sin `min`**, una `normal` con `mean=30 sd=20` se mete
 en terreno negativo (`min=-16`):
 
-`./run age-raw.tdc (300 filas)`
+`tdcv2 age-raw.tdc (300 filas)`
 
 ```
 -16 | ### 6
@@ -626,7 +626,7 @@ n=300  min=-16  max=99
 izquierdo es exactamente `0`, y la cubeta del cero se hincha (absorbe a los antiguos
 negativos):
 
-`./run age-clipped.tdc (300 filas)`
+`tdcv2 age-clipped.tdc (300 filas)`
 
 ```
  0 | ################################# 46
@@ -660,7 +660,7 @@ el mismo generador junto con un rango o con porcentajes — TDC lo informa sin r
 - `value` (un rango), `percent`, `length`, `include` y `exclude` son todos
   incompatibles con `distribution` — error `TDC088`:
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error[TDC088]: <gen type="number" distribution="..."> cannot be combined with "value"
@@ -671,7 +671,7 @@ note: A distribution replaces the range/percent. Remove "value", or drop "distri
   ejemplo `normal` sin `sd`), es el error `TDC089`, con una pista sobre lo que hace
   falta:
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error[TDC089]: distribution "normal": "sd" is required and must be a number

@@ -54,7 +54,7 @@ options to draw from; the generator picks one at random for each row.
 </sequence>
 ```
 
-`./run color.tdc (count=6)`
+`tdcv2 color.tdc (count=6)`
 
 ```
 blue
@@ -105,7 +105,7 @@ fixes which value each row gets, leaving no share to apportion.
 
 The rows come out shuffled:
 
-`./run gender.tdc (first 6 rows)`
+`tdcv2 gender.tdc (first 6 rows)`
 
 ```
 Female
@@ -118,7 +118,7 @@ Male
 
 …but count **all** of them and the split is exact. Over `count="100"`:
 
-`./run gender.tdc (count=100, tallied)`
+`tdcv2 gender.tdc (count=100, tallied)`
 
 ```
 Male     60
@@ -140,7 +140,7 @@ is still exactly 100:
 </sequence>
 ```
 
-`./run grade.tdc (count=100, tallied)`
+`tdcv2 grade.tdc (count=100, tallied)`
 
 ```
 A   34
@@ -157,7 +157,7 @@ just as literally:
 </sequence>
 ```
 
-`./run tier.tdc (count=100, tallied)`
+`tdcv2 tier.tdc (count=100, tallied)`
 
 ```
 gold     50
@@ -174,7 +174,7 @@ you can't have two-and-a-half of each, so Hamilton rounds to either `2 + 1` or
 `1 + 2` — which value gets the extra row depends on the seed — but the two counts
 **always sum to 3**. No row is ever dropped or duplicated.
 
-`./run coin.tdc (value=Heads,Tails percent=50,50 count=3)`
+`tdcv2 coin.tdc (value=Heads,Tails percent=50,50 count=3)`
 
 ```
 Heads

@@ -45,7 +45,7 @@ with `${{Brand}}`:
 </tdc>
 ```
 
-<Terminal title="./run showroom.tdc">
+<Terminal title="tdcv2 showroom.tdc">
 {`Honda Ridgeline
 Toyota Tundra
 Ford Explorer
@@ -68,7 +68,7 @@ look absurd drawn independently — nobody believes in "Korean Falafel":
 <sequence name="Dish" parent="Cuisine"><gen type="template" value="food.dishByCuisine.${{Cuisine}}"/></sequence>
 ```
 
-<Terminal title="./run menu.tdc">
+<Terminal title="tdcv2 menu.tdc">
 {`Lebanese: Falafel
 Korean: Bulgogi
 Indian: Rogan Josh
@@ -88,7 +88,7 @@ others. Here a country (weighted by population) pulls both a capital and a curre
 <sequence name="Currency" parent="Country"><gen type="template" value="geo.currencyByCountry.${{Country}}"/></sequence>
 ```
 
-<Terminal title="./run atlas.tdc">
+<Terminal title="tdcv2 atlas.tdc">
 {`China — Beijing — Renminbi
 United States — Washington — US Dollar
 India — New Delhi — Indian Rupee
@@ -154,7 +154,7 @@ line by its real frequency:
 </sequence>
 ```
 
-<Terminal title="./run cities.tdc">
+<Terminal title="tdcv2 cities.tdc">
 {`Seattle, WA
 Austin, TX
 Chicago, IL
@@ -181,7 +181,7 @@ That is [`formula`](../generators/formula.mdx):
 <sequence name="Weight"><gen type="formula" expr="0.75 * Height - 58 + 6 * Noise" decimals="1"/></sequence>
 ```
 
-<Terminal title="./run clinic.tdc">
+<Terminal title="tdcv2 clinic.tdc">
 {`171.2, 77.5
 177.6, 83.4
 164.6, 76.9

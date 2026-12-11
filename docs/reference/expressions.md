@@ -36,7 +36,7 @@ a condition and a computed column from coming to mean different things by the sa
 </sequence>
 ```
 
-`./run shipping.tdc`
+`tdcv2 shipping.tdc`
 
 ```
 US NAFTA 2kg parcel

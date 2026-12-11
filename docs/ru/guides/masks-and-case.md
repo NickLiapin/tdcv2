@@ -23,7 +23,7 @@
 <gen type="text" value="37898432363,88973572402,85213975315,26324315851" order="sequential"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 37898432363
@@ -112,7 +112,7 @@ compute-тега тоже есть свой дом в
 <data>${{Snils}}  ->  ${{Snils | mask:xxx-xxx-xxx xx}}   |   ${{Snils | mask:xxx.xxx.xxx.xx}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 37898432363  ->  378-984-323 63   |   378.984.323.63
@@ -135,7 +135,7 @@ compute-тега тоже есть свой дом в
 <data>${{Name}}  ->  ${{Name | mask:w:w}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 ivan petrov   ->  ivan:petrov
@@ -177,7 +177,7 @@ oleg volkov   ->  oleg:volkov
 <data>${{Addr}}  ->  ${{Addr | mask:w[1..-1] w[0]}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 james miller   ->  miller, james
@@ -225,7 +225,7 @@ anna lee       ->  lee, anna
 <data>${{Phone}}  ->  ${{Phone | mask:x[9]x[10] xxx-xxx-xxx}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 26324315851  ->  51 263-243-158
@@ -252,7 +252,7 @@ anna lee       ->  lee, anna
 <data>${{Sku}}  ->  ${{Sku | mask:x[0..1]-*-x[0..1]}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 AB1234  ->  AB-1234-AB
@@ -288,7 +288,7 @@ EF9012  ->  EF-9012-EF
 бы её сочли обычным текстом, она тихо дала бы неверные данные. Вместо этого —
 [`TDC199`](../reference/errors.md#top), до того как сгенерирована хоть одна строка:
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 error[TDC199]: mask: invalid index "[1-2]" after "x" — use x[0], x[0..4] or x[-1]
@@ -314,7 +314,7 @@ error[TDC199]: mask: invalid index "[1-2]" after "x" — use x[0], x[0..4] or x[
 <data>${{W}}  ->  upper=${{W | upper}} | lower=${{W | lower}} | capitalize=${{W | capitalize}} | title=${{W | title}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 iPhone CASE   ->  upper=IPHONE CASE | lower=iphone case | capitalize=IPhone CASE | title=IPhone CASE
@@ -338,7 +338,7 @@ ANNA von lee  ->  upper=ANNA VON LEE | lower=anna von lee | capitalize=ANNA von 
 <line if="Gender == F"><data>${{Gender}} ${{Word}}  ->  ${{Word | upper}}</data></line>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 F шевченко   ->  ШЕВЧЕНКО
@@ -368,7 +368,7 @@ M черных     ->  Черных
 <data>${{Raw}}  ->  ${{Nice}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 37898432363  ->  378-984-323 63
@@ -402,7 +402,7 @@ M черных     ->  Черных
 <data>${{Name}}  ->  ${{Name | mask:w:w}}  ->  ${{Name | mask:w:w | upper}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 ivan petrov   ->  ivan:petrov   ->  IVAN:PETROV
@@ -435,7 +435,7 @@ oleg volkov   ->  oleg:volkov   ->  OLEG:VOLKOV
 <data>${{D}}  ->  year=${{D | slice:0,4}} | month=${{D | slice:5,7}} | tail=${{D | slice:5}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 2020-05-14  ->  year=2020 | month=05 | tail=05-14
@@ -455,7 +455,7 @@ oleg volkov   ->  oleg:volkov   ->  OLEG:VOLKOV
 <data>${{D}}  ->  slash=${{D | replace:-,/}} | dot=${{D | replace:-,.}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 2020-05-14  ->  slash=2020/05/14 | dot=2020.05.14
@@ -494,7 +494,7 @@ oleg volkov   ->  oleg:volkov   ->  OLEG:VOLKOV
 <data>[${{Padded}}]  ->  [${{Padded | trim}}]</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [  Moscow   ]  ->  [Moscow]
@@ -515,7 +515,7 @@ oleg volkov   ->  oleg:volkov   ->  OLEG:VOLKOV
 <data>${{N}}  ->  group:3=${{N | group:3}} | group:3,-=${{N | group:3,-}} | group:4=${{N | group:4}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 1234567   ->  group:3=1 234 567 | group:3,-=1-234-567 | group:4=123 4567
@@ -567,7 +567,7 @@ oleg volkov   ->  oleg:volkov   ->  OLEG:VOLKOV
 <data>случайно=${{Rand}}   по порядку=${{Seq}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 случайно=Feb   по порядку=Jan
@@ -597,7 +597,7 @@ oleg volkov   ->  oleg:volkov   ->  OLEG:VOLKOV
 <data>${{F|lower}}.${{L|lower}}.${{Id|compact}}@example.com</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 petr.ivanov.1@example.com           <- первая запись
@@ -637,7 +637,7 @@ dmitriy.sokolov.x2qxvk@example.com  <- двухмиллиардная
 <data>${{Id}},${{Name | csv}},${{Category}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7,"Набор ножей, 3 шт",Посуда
@@ -665,7 +665,7 @@ dmitriy.sokolov.x2qxvk@example.com  <- двухмиллиардная
 <data>INSERT INTO t VALUES ('${{Last | sql}}');</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 INSERT INTO t VALUES ('O''Brien');
@@ -684,7 +684,7 @@ INSERT INTO t VALUES ('O''Brien');
 <data>{"name": ${{Name | json}}, "note": ${{Note | json}}, "tags": ${{Tags | json:;}}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 {"name": "Coffee \"Arabica\" 250g", "note": "fragile", "tags": ["sale"]}

@@ -40,7 +40,7 @@ own number of members, and the row owns the result.
 </block>
 ```
 
-`./run orders.tdc`
+`tdcv2 orders.tdc`
 
 ```
 INSERT INTO orders VALUES (1, 714);
@@ -102,7 +102,7 @@ three days after its own patient's admission:
 </block>
 ```
 
-`./run visits.tdc`
+`tdcv2 visits.tdc`
 
 ```
 20.01.2026 -> 2026-01-22

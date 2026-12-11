@@ -99,7 +99,7 @@ Usted solo pone el patrón; las participaciones salen parejas.
 
 Cuente los prefijos en las 100 filas: exactamente 70/20/10.
 
-`./run countries.tdc (100 filas, por prefijo)`
+`tdcv2 countries.tdc (100 filas, por prefijo)`
 
 ```
 RU   70
@@ -134,7 +134,7 @@ prefijos:
 <gen type="advanced_regex" value="(?%{10:RU;10:US;80:DE})-[0-9]{2}"/>  <!-- variante 3 -->
 ```
 
-`./run weights.tdc (1000 filas, por prefijo)`
+`tdcv2 weights.tdc (1000 filas, por prefijo)`
 
 ```
 pesos            RU     US     DE
@@ -166,7 +166,7 @@ carácter libremente: la forma es fija, las participaciones no:
 <gen type="regex" value="[A-Z]{2}[0-9]{6}"/>
 ```
 
-`./run plain.tdc`
+`tdcv2 plain.tdc`
 
 ```
 FZ399441
@@ -183,7 +183,7 @@ prefijo: 70% `RU`, 20% `US`, 10% `DE` a lo largo de toda la corrida:
 <gen type="advanced_regex" value="(?%{70:RU;20:US;10:DE})-[0-9]{6}"/>
 ```
 
-`./run coded.tdc (primeras 8 de 100 filas)`
+`tdcv2 coded.tdc (primeras 8 de 100 filas)`
 
 ```
 RU-441627
@@ -211,7 +211,7 @@ simple sobre códigos latinos:
 <gen type="advanced_regex" value="(?%{70:[A-Z]{2};30:[A-Z]{3}})-[0-9]{4}"/>
 ```
 
-`./run mixed.tdc`
+`tdcv2 mixed.tdc`
 
 ```
 QY-3500
@@ -234,7 +234,7 @@ independiente de la escritura:
 <gen type="advanced_regex" value="(?%{70:\a{cyrillic.ru.upper}{2};30:\a{latin.upper}{2}})-[0-9]{4}"/>
 ```
 
-`./run unicode.tdc (count=10)`
+`tdcv2 unicode.tdc (count=10)`
 
 ```
 ЭЗ-2477
@@ -260,7 +260,7 @@ reparto interior se calcula **dentro del subconjunto** que llegó a la rama exte
 
 Con `count="100"`:
 
-`./run nested.tdc (100 filas)`
+`tdcv2 nested.tdc (100 filas)`
 
 ```
 AX   40
@@ -280,7 +280,7 @@ El 80% de las 50 filas `A` son 40 `AX`; el 20% son 10 `AY`. Este comportamiento 
 
 Cada distribución se mide con exactitud sobre las filas actuales. Con `count="100"`:
 
-`./run two.tdc (100 filas)`
+`tdcv2 two.tdc (100 filas)`
 
 ```
 M-99   44
@@ -312,7 +312,7 @@ cuentan **solo dentro del subconjunto filtrado**:
 
 Con `count="100"` (50 hombres):
 
-`./run parent.tdc (100 filas)`
+`tdcv2 parent.tdc (100 filas)`
 
 ```
 F      50    (MaleCode vacío)
@@ -332,7 +332,7 @@ que en el [`regex`](regex.md#top) normal: los primeros tres dígitos se repiten 
 <gen type="advanced_regex" value="([0-9]{3})-[A-Z]{2}-\1"/>
 ```
 
-`./run backref.tdc`
+`tdcv2 backref.tdc`
 
 ```
 299-YZ-299
@@ -349,7 +349,7 @@ repite tal cual y los porcentajes se siguen cumpliendo. Con `count="40"`:
 <gen type="advanced_regex" value="((?%{25:AB;75:CD}))-\1"/>
 ```
 
-`./run branch-capture.tdc (40 filas)`
+`tdcv2 branch-capture.tdc (40 filas)`
 
 ```
 AB-AB   10
@@ -366,7 +366,7 @@ imprime el fijo `XX` (`count="8"`):
 <gen type="advanced_regex" value="([A-W]{2})-(?%{50:\1;50:XX})"/>
 ```
 
-`./run capture-in-branch.tdc`
+`tdcv2 capture-in-branch.tdc`
 
 ```
 TV-XX
@@ -387,7 +387,7 @@ QG-QG
 <gen type="advanced_regex" value="(?%{40:(A[0-9]);60:B})-\1"/>
 ```
 
-`./run optional-capture.tdc`
+`tdcv2 optional-capture.tdc`
 
 ```
 A2-A2
@@ -411,7 +411,7 @@ como texto literal en una rama, hay que escaparlos (`count="6"`):
 <gen type="advanced_regex" value="(?%{50:A\;\}\:;50:B})"/>
 ```
 
-`./run escape.tdc`
+`tdcv2 escape.tdc`
 
 ```
 A;}:
@@ -469,7 +469,7 @@ interpólela con `${{Nombre}}`:
 
 Primeras filas, con la corrida repartida exactamente en 70 `A` / 30 `B`:
 
-`./run code.tdc (primeras filas de 100)`
+`tdcv2 code.tdc (primeras filas de 100)`
 
 ```
 code=A-8870
@@ -491,7 +491,7 @@ siguen siendo exactos.
 <gen type="advanced_regex" value="(?%{80:REG;15:VIP;5:TEST})-[A-Z]{2}[0-9]{4}"/>
 ```
 
-`./run segment.tdc (1000 filas, por prefijo)`
+`tdcv2 segment.tdc (1000 filas, por prefijo)`
 
 ```
 REG    800
@@ -507,7 +507,7 @@ tres siempre coinciden, mientras que la parte del medio se reparte 60% `A` / 40%
 <gen type="advanced_regex" value="([0-9]{3})-(?%{60:A;40:B})-\1"/>
 ```
 
-`./run doc.tdc (primeras filas de 100)`
+`tdcv2 doc.tdc (primeras filas de 100)`
 
 ```
 924-B-924
@@ -522,7 +522,7 @@ tres siempre coinciden, mientras que la parte del medio se reparte 60% `A` / 40%
 <gen type="advanced_regex" value="(?%{85:[A-Z]{2}[0-9]{2};15:[A-Z]{4}[0-9]{8}})"/>
 ```
 
-`./run codes.tdc (100 filas, por longitud)`
+`tdcv2 codes.tdc (100 filas, por longitud)`
 
 ```
 longitud  4    85    (AB42)
@@ -562,7 +562,7 @@ columna se construye en RAM — para salidas muy grandes es preferible
 
 Los dos se rechazan antes de generar — el segundo:
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error: invalid advanced_regex generator pattern: unbounded "+"
@@ -607,7 +607,7 @@ concuerde con un sexo elegido dos caracteres antes. Eso significaba abandonar
 <gen type="advanced_regex" value="(?<sex>(?%{50:male;50:female}))/(?if{sex=male:Mr;sex=female:Ms})"/>
 ```
 
-`./run titles.tdc (count=8, seed=titles)`
+`tdcv2 titles.tdc (count=8, seed=titles)`
 
 ```
 female/Ms
@@ -635,7 +635,7 @@ elecciones ponderadas y más condicionales:
 <gen type="advanced_regex" value="(?<country>(?%{60:RU;30:US;10:DE}))-(?if{country=RU:[0-9]{3};country=US:[A-Z]{3};*:[A-Z]{2}[0-9]})"/>
 ```
 
-`./run plates.tdc (count=10, seed=plates)`
+`tdcv2 plates.tdc (count=10, seed=plates)`
 
 ```
 RU-683

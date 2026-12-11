@@ -56,7 +56,7 @@ beside `<sequence>` — no wrapper needed, just a `name`. You read the value wit
 The first few rows tell you nothing — proportions only show up across the whole
 sample:
 
-`./run code.tdc (first 6 rows)`
+`tdcv2 code.tdc (first 6 rows)`
 
 ```
 A
@@ -69,7 +69,7 @@ A
 
 Tally all 100 rows and the split is exact:
 
-`./run code.tdc (count=100, tallied)`
+`tdcv2 code.tdc (count=100, tallied)`
 
 ```
 A   25
@@ -94,7 +94,7 @@ Same `A/B/C` branches, but `percent="60,30"`:
 </mix>
 ```
 
-`./run code.tdc (count=100, tallied)`
+`tdcv2 code.tdc (count=100, tallied)`
 
 ```
 A   60
@@ -117,7 +117,7 @@ For a plain distribution of ready-made strings, `<mix>` is overkill: the
 </sequence>
 ```
 
-`./run gender.tdc (count=20, tallied)`
+`tdcv2 gender.tdc (count=20, tallied)`
 
 ```
 Male     10
@@ -154,7 +154,7 @@ over 99 rows means 33 apiece:
 </mix>
 ```
 
-`./run bucket.tdc (count=99, tallied)`
+`tdcv2 bucket.tdc (count=99, tallied)`
 
 ```
 low    33
@@ -185,7 +185,7 @@ rather than in your data.
 
 Run it at `count="10"`, then again at `count="100"`, and compare the first ten rows:
 
-`./run temp.tdc — the first ten rows, same seed`
+`tdcv2 temp.tdc — the first ten rows, same seed`
 
 ```
 count=10    -1.76  3.70    -0.44  0.96  499.88  0.21  2.18  2.20  -3.16  0.69
@@ -239,7 +239,7 @@ breakdown; the free accounts leave the column empty:
 Over `count="100"`, 30 rows are `Paid`. The `60 / 30` split is applied **to those 30
 rows**, so `Tier` splits `18 / 9 / 3`:
 
-`./run tier.tdc (Paid rows only, tallied)`
+`tdcv2 tier.tdc (Paid rows only, tallied)`
 
 ```
 Silver     18
@@ -280,7 +280,7 @@ grades the severity:
 Over `count="100"` the outer split is `34 ok / 33 warn / 33 error`. The inner
 `70 / 20` split then divides **those 33 error rows** into `23 / 7 / 3`:
 
-`./run status.tdc (count=100, tallied)`
+`tdcv2 status.tdc (count=100, tallied)`
 
 ```
 ok            34
@@ -328,7 +328,7 @@ diagnosis specific to that sex, and the rest get a general one:
 </env>
 ```
 
-`./run diagnosis.tdc (count=10, seed=demo)`
+`tdcv2 diagnosis.tdc (count=10, seed=demo)`
 
 ```
 Female,Coronary Artery Disease
@@ -408,7 +408,7 @@ fractions are 0.5, nothing separates them, and the tie is broken from the seed.
 <mix percent="20,80">
 ```
 
-`./run diagnosis.tdc (count=10, seed=demo, percent=20,80)`
+`tdcv2 diagnosis.tdc (count=10, seed=demo, percent=20,80)`
 
 ```
 Female,Coronary Artery Disease
@@ -428,7 +428,7 @@ Row 4 now carries `Spermatocele`. Nothing else in the column moved.
 **Or raise the count** and keep the 10%. At `count="20"` the male subset holds ten
 rows, and 10% of ten is exactly one:
 
-`./run diagnosis.tdc (count=20, seed=demo, male rows only)`
+`tdcv2 diagnosis.tdc (count=20, seed=demo, male rows only)`
 
 ```
 Male,Osteoarthritis
@@ -465,7 +465,7 @@ text), not output formatting — for that, see
 </mix>
 ```
 
-`./run charge.tdc (first 8 rows)`
+`tdcv2 charge.tdc (first 8 rows)`
 
 ```
 36
@@ -483,7 +483,7 @@ Each branch built its own shape: `refund: 4` is the literal `refund: ` plus a
 `41..100` followed by the literal ` (flagged)`; the third branch is a bare number
 with no wrapper at all. Fold the 100 rows by branch and the shares are still exact:
 
-`./run charge.tdc (count=100, tallied by branch)`
+`tdcv2 charge.tdc (count=100, tallied by branch)`
 
 ```
 refund       10

@@ -59,7 +59,7 @@ Lucía,Martínez,lucia.martinez@example.com,Mérida
 Cualquier configuración se ejecuta igual:
 
 ```bash
-./run example.tdc --data-path ./data
+tdcv2 example.tdc --data-path ./data
 ```
 
 ## Una lista simple — una línea, un valor
@@ -77,7 +77,7 @@ sin poner — cada línea no vacía se vuelve un valor:
 <data>${{City}}</data>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Puebla
@@ -107,7 +107,7 @@ Nombre la columna tal como aparece en la línea de encabezado:
 <gen type="file" src="@data/users.csv" column="email"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 carlos.fernandez@example.com
@@ -132,7 +132,7 @@ encabezado que reconocer, así que agregue
 <gen type="file" src="@data/users.csv" column="2" header="true"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Martínez
@@ -150,7 +150,7 @@ El mismo archivo con `column="3"` lee la tercera columna, `email` — datos idé
 Dos deslices típicos (el de contar desde cero y el del delimitador) fallan de forma
 ruidosa en vez de silenciosa, así que son fáciles de detectar:
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 column="0"  ->  error[TDC062]: file generator: CSV column "0" was not found in the header row
@@ -183,7 +183,7 @@ Lucía;Martínez;lucia.martinez@example.com;Mérida
 
 Sin `delimiter` se asume la coma y no se puede encontrar la columna `email`:
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 error[TDC062]: file generator: CSV column "email" was not found in the header row
@@ -196,7 +196,7 @@ Con `delimiter="semicolon"` (o `delimiter=";"`) las celdas se parten correctamen
 <gen type="file" src="@data/users_semicolon.csv" column="email" delimiter="semicolon"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 carlos.fernandez@example.com
@@ -230,7 +230,7 @@ con el apellido de Juan, Lucía en la ciudad de otro):
 <data>${{User.First}} ${{User.Last}} — ${{User.City}}</data>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 María García — Mérida
@@ -252,7 +252,7 @@ registros quedan coherentes:
 </sequence>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Lucía Martínez — Mérida
@@ -294,7 +294,7 @@ Mochila,Bolsos,45.00,80
 <data>${{Item.Name}} | ${{Item.Cat}} | ${{Item.Price}}</data>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Café | Bebidas | 4.50
@@ -359,7 +359,7 @@ envuelve un campo según el RFC 4180:
 <data>${{Id}},${{Name | csv}},${{Category}}</data>
 ```
 
-`./run example.tdc`
+`tdcv2 example.tdc`
 
 ```
 7,"Juego de cuchillos, 3 pzas",Cocina

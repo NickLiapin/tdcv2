@@ -46,7 +46,7 @@ _выглядеть_ настоящим и **пройти проверку фо�
 
 Неизвестный адрес — это жёсткая ошибка, а не молчаливо пустое значение:
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error[TDC071]: unknown template path "russia.tax.nope"
@@ -91,7 +91,7 @@ error[TDC071]: unknown template path "russia.tax.nope"
 <gen type="template" value="russia.tax.inn_org" tax_office="7712"/>
 ```
 
-`./run inn.tdc`
+`tdcv2 inn.tdc`
 
 ```
 7712299390
@@ -114,7 +114,7 @@ error[TDC071]: unknown template path "russia.tax.nope"
 имена локальных `<sequence>` в его пакете. Неверный параметр — понятная ошибка
 (`TDC072`), а не молчаливое игнорирование:
 
-`./run bad-param.tdc`
+`tdcv2 bad-param.tdc`
 
 ```
 error[TDC072]: "bogus" is not a parameter of "russia.tax.inn_org" — it would be ignored
@@ -161,7 +161,7 @@ error[TDC072]: "bogus" is not a parameter of "russia.tax.inn_org" — it would b
 <gen type="template" value="common.git.sha"/>
 ```
 
-`./run ids.tdc`
+`tdcv2 ids.tdc`
 
 ```
 common.id.uuid        63af26a7-9997-4aa8-8883-bec8f2a5c541
@@ -176,7 +176,7 @@ E-mail и домены используют зарезервированные I
 `.invalid`, `.example`), а IP-адреса лежат в приватных / документационных диапазонах,
 поэтому ничто здесь не может достучаться до настоящего адреса:
 
-`./run internet.tdc`
+`tdcv2 internet.tdc`
 
 ```
 common.internet.email     qjoasyc4yx@sandbox-8s2332.test
@@ -218,7 +218,7 @@ IBAN, коды SWIFT/BIC, номера платёжных карт (PAN) и ам
 <gen type="template" value="usa.finance.aba_routing"/>
 ```
 
-`./run finance.tdc`
+`tdcv2 finance.tdc`
 
 ```
 common.finance.iban       DE60077427668812994595
@@ -250,7 +250,7 @@ ISSN. **Используйте их, когда** каталог или скла
 <gen type="template" value="common.device.imei"/>
 ```
 
-`./run products.tdc`
+`tdcv2 products.tdc`
 
 ```
 common.book.isbn13     9783635567452
@@ -286,7 +286,7 @@ API-ключи, одноразовые коды, секреты TOTP, JWT и «�
 <gen type="template" value="common.security.sha256"/>
 ```
 
-`./run security.tdc`
+`tdcv2 security.tdc`
 
 ```
 common.security.api_key      tdc_cxmmn0eD60xEB5CLOilveNjDyxBcYaaM
@@ -316,7 +316,7 @@ ISO 6346. **Используйте их, когда** фикстуру скан�
 Два адреса MRZ многострочные — удостоверение личности TD1 это три строки по 30 символов,
 паспорт TD3 — две строки по 44 символа, и каждая несёт составные контрольные цифры ICAO:
 
-`./run mrz.tdc`
+`tdcv2 mrz.tdc`
 
 ```
 common.docs.mrz.id_td1 (удостоверение личности, три строки по 30 символов):
@@ -331,7 +331,7 @@ P<UTODOE<<JOHN<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
 Однострочные коды:
 
-`./run transport.tdc`
+`tdcv2 transport.tdc`
 
 ```
 common.vehicle.vin                  XJV8TB3B7W5726830
@@ -361,7 +361,7 @@ common.logistics.container_iso6346  PQXU6242844
 <gen type="template" value="common.phone.e164"/>
 ```
 
-`./run phones.tdc`
+`tdcv2 phones.tdc`
 
 ```
 russia.phone          +79962527739
@@ -398,7 +398,7 @@ common.phone.e164     +34663489915
 <gen type="template" value="russia.docs.snils"/>
 ```
 
-`./run ru-ids.tdc`
+`tdcv2 ru-ids.tdc`
 
 ```
 russia.tax.inn_org     6840437608
@@ -417,7 +417,7 @@ russia.tax.ogrn        1691669019293
 <gen type="template" value="germany.docs.lanr" specialty="28"/>
 ```
 
-`./run health.tdc`
+`tdcv2 health.tdc`
 
 ```
 usa.docs.npi        1185286543

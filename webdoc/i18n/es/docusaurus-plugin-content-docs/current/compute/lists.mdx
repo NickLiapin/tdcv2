@@ -73,7 +73,7 @@ Las tres en una configuración:
 </tdc>
 ```
 
-<Terminal title="./run sources.tdc">
+<Terminal title="tdcv2 sources.tdc">
 {`literal: 10-20-30 | string: 4-8-1-6 | each: 10-20-30`}
 </Terminal>
 
@@ -135,7 +135,7 @@ resultado — solo el string ya unido):
 
 Cada línea es `${{Pair}}`:
 
-<Terminal title="./run pair.tdc">
+<Terminal title="tdcv2 pair.tdc">
 {`1,8
 7,3
 6,8
@@ -164,7 +164,7 @@ La forma corta es una tabla fija que comparten todas las filas;
 
 Cada línea es `idx ${{Idx}} -> peso ${{Weight}}`:
 
-<Terminal title="./run weight.tdc">
+<Terminal title="tdcv2 weight.tdc">
 {`idx 1 -> peso 3
 idx 0 -> peso 7
 idx 0 -> peso 7
@@ -224,7 +224,7 @@ pegue los dígitos de nuevo con [`<join>`](#join--de-lista-a-string):
 
 Cada línea es `${{Pin}} -> ${{Shift}}`:
 
-<Terminal title="./run shift.tdc">
+<Terminal title="tdcv2 shift.tdc">
 {`3115 -> 4226
 9917 -> 0028
 5120 -> 6231
@@ -260,7 +260,7 @@ Dentro de `<do>`, `<current_index/>` da la posición del elemento. Arme piezas
 
 Cada línea es `${{Base}} -> ${{Labeled}}`:
 
-<Terminal title="./run labeled.tdc">
+<Terminal title="tdcv2 labeled.tdc">
 {`541 -> 0:5 1:4 2:1
 436 -> 0:4 1:3 2:6
 567 -> 0:5 1:6 2:7
@@ -334,7 +334,7 @@ Sumando los dígitos de `4816`:
 </tdc>
 ```
 
-<Terminal title="./run sum.tdc">
+<Terminal title="tdcv2 sum.tdc">
 {`4816 → 19`}
 </Terminal>
 
@@ -390,7 +390,7 @@ El caso más común: empezar en `0` y agregar cada dígito al acumulador:
 
 Cada línea es `${{Pin}} -> suma ${{DigitSum}}`:
 
-<Terminal title="./run digitsum.tdc">
+<Terminal title="tdcv2 digitsum.tdc">
 {`3115 -> suma 10
 9917 -> suma 26
 5120 -> suma 8
@@ -431,7 +431,7 @@ la suma en un dígito verificador con un doble [`<mod>`](arithmetic.mdx) (`% 11`
 
 Cada línea es `${{Base}} -> ${{Account}}`:
 
-<Terminal title="./run account.tdc">
+<Terminal title="tdcv2 account.tdc">
 {`596215738 -> 5962157388
 478374300 -> 4783743000
 625770577 -> 6257705772
@@ -472,7 +472,7 @@ El acumulador guarda el dígito más grande visto hasta ahora; cada paso usa
 
 Cada línea es `${{Pin}} -> máx ${{MaxDigit}}`:
 
-<Terminal title="./run maxdigit.tdc">
+<Terminal title="tdcv2 maxdigit.tdc">
 {`3115 -> máx 5
 9917 -> máx 9
 5120 -> máx 5
@@ -533,7 +533,7 @@ envuélvalos en [`<to_number>`](arithmetic.mdx) para que la lista sea numérica:
 
 Cada línea es `${{Ver}}`:
 
-<Terminal title="./run version.tdc">
+<Terminal title="tdcv2 version.tdc">
 {`10.83.55
 73.32.50
 67.82.98
@@ -564,7 +564,7 @@ lista de sus caracteres, y `<join>` los vuelve a armar — ahora con un separado
 
 Cada línea es `${{Card}} -> ${{Spaced}}`:
 
-<Terminal title="./run spaced.tdc">
+<Terminal title="tdcv2 spaced.tdc">
 {`76899955 -> 7 6 8 9 9 9 5 5
 96915004 -> 9 6 9 1 5 0 0 4
 71643027 -> 7 1 6 4 3 0 2 7
@@ -631,7 +631,7 @@ misma longitud.
 </sequence>
 ```
 
-<Terminal title="./run order.tdc (3 filas)">
+<Terminal title="tdcv2 order.tdc (3 filas)">
 {`5|1|1 @ 22|14|77 -> 201
 4|3|3 @ 58|91|62 -> 691
 2|5|2 @ 42|13|72 -> 293`}
@@ -666,7 +666,7 @@ longitudes.
 </sequence>
 ```
 
-<Terminal title="./run tags.tdc (1 fila)">
+<Terminal title="tdcv2 tags.tdc (1 fila)">
 {`3 tags, the second is "green"`}
 </Terminal>
 
@@ -724,7 +724,7 @@ así que no necesita [`<to_number>`](arithmetic.mdx):
 
 Cada línea es `${{Idx}} -> ${{City}}`:
 
-<Terminal title="./run city.tdc">
+<Terminal title="tdcv2 city.tdc">
 {`1 -> Chicago
 0 -> New York
 0 -> New York
@@ -757,7 +757,7 @@ La lista tiene tres precios (posiciones `0..2`), pero el índice viene de `0..6`
 
 Cada línea es `idx ${{Idx}} -> ${{Price}}`:
 
-<Terminal title="./run price.tdc">
+<Terminal title="tdcv2 price.tdc">
 {`idx 2 -> 300
 idx 0 -> 100
 idx 0 -> 100
@@ -806,7 +806,7 @@ El valor del campo es un string, y `<length>` cuenta sus caracteres:
 
 Cada línea es `${{City}} -> ${{Len}} letras`:
 
-<Terminal title="./run length.tdc">
+<Terminal title="tdcv2 length.tdc">
 {`Boston     -> 6 letras
 Reno       -> 4 letras
 Ada        -> 3 letras
@@ -843,7 +843,7 @@ abajo):
 
 Cada línea es `${{Pin}} -> prom ${{Avg}}`:
 
-<Terminal title="./run avg.tdc">
+<Terminal title="tdcv2 avg.tdc">
 {`3115 -> prom 2
 9917 -> prom 6
 5120 -> prom 2
@@ -876,7 +876,7 @@ string en la lista de sus caracteres, y `<length>` cuenta cuántos produjo:
 
 Cada línea es `${{Num}} -> ${{Count}} elementos`:
 
-<Terminal title="./run count.tdc">
+<Terminal title="tdcv2 count.tdc">
 {`79 -> 2 elementos
 67 -> 2 elementos
 30181 -> 5 elementos

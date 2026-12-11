@@ -451,7 +451,7 @@ Cualquiera de los cinco, contra el mismo config:
 </tdc>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 10047634 -> 100476340   |  cuenta: 71102997
@@ -483,7 +483,7 @@ que dos secuencias `http` apuntadas al mismo servicio nunca reciben el mismo flu
 
 Escrito así, la corrida se reproduce:
 
-`./run demo.tdc — dos veces`
+`tdcv2 demo.tdc — dos veces`
 
 ```
 corrida 1:  71102997  54325378  37547759

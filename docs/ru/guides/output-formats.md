@@ -52,7 +52,7 @@ CSV — самая дружелюбная цель: заголовок один 
 </tdc>
 ```
 
-`./run out.tdc -o out.csv`
+`tdcv2 out.tdc -o out.csv`
 
 ```
 id,name,category
@@ -77,7 +77,7 @@ id,name,category
 </block>
 ```
 
-`./run out.tdc (запятая внутри значения)`
+`tdcv2 out.tdc (запятая внутри значения)`
 
 ```
 # глазами всё нормально:
@@ -100,7 +100,7 @@ CSV, и читатель разницы не заметит. Ставьте ег
 </block>
 ```
 
-`./run out.tdc -o out.csv`
+`tdcv2 out.tdc -o out.csv`
 
 ```
 id,name,category,price
@@ -130,7 +130,7 @@ id,name,category,price
 <block><line><data>${{Id}};${{Name}};${{Cat}}</data></line></block>
 ```
 
-`./run out.tdc -o out.csv (разделитель — точка с запятой)`
+`tdcv2 out.tdc -o out.csv (разделитель — точка с запятой)`
 
 ```
 id;name;category
@@ -182,7 +182,7 @@ JSONDecodeError: Expecting value: line 17 column 1
 </tdc>
 ```
 
-`./run out.tdc -o out.json`
+`tdcv2 out.tdc -o out.json`
 
 ```
 [
@@ -219,7 +219,7 @@ JSON ничего не знает — кавычки ставите вы, и и�
 <line><data>  "id": ${{Id}}, "zip": "${{Zip}}", "age": ${{Age}}</data></line>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
   "id": 1, "zip": "101000", "age": 34
@@ -240,7 +240,7 @@ JSON ничего не знает — кавычки ставите вы, и и�
 <line><data>  },</data></line>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
   "address": {
@@ -266,7 +266,7 @@ JSON ничего не знает — кавычки ставите вы, и и�
 <line><data>  "tags": ${{Tags | json:;}},</data></line>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
   "tags": ["gift", "vip"],
@@ -311,7 +311,7 @@ JSONDecodeError: Expecting value: line 1 column 20
 </mix>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
 {"id": 1, "score": 56}
@@ -328,7 +328,7 @@ JSONDecodeError: Expecting value: line 1 column 20
 <line><data>{"id": ${{Id}}, "note": ${{Note | json}}}</data></line>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
 {"id": 1, "note": "fragile"}
@@ -357,7 +357,7 @@ JSONDecodeError: Expecting ',' delimiter
 <data>{"name": ${{Name | json}}}</data>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
 {"name": "Кофе \"Арабика\" 250 г"}
@@ -381,7 +381,7 @@ JSONDecodeError: Expecting ',' delimiter
 </line></block>
 ```
 
-`./run out.tdc -o out.ndjson`
+`tdcv2 out.tdc -o out.ndjson`
 
 ```
 {"id": 1, "name": "Пётр", "city": "Москва", "score": 3}
@@ -417,7 +417,7 @@ JSONDecodeError: Expecting ',' delimiter
 </tdc>
 ```
 
-`./run orders.tdc`
+`tdcv2 orders.tdc`
 
 ```
 [
@@ -482,7 +482,7 @@ JSON-документ со справочниками — отделения и 
 </tdc>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 {
@@ -525,7 +525,7 @@ JSON-документ со справочниками — отделения и 
 </block>
 ```
 
-`./run nested.tdc`
+`tdcv2 nested.tdc`
 
 ```
 [
@@ -578,7 +578,7 @@ Error: near "Brien": syntax error
 </tdc>
 ```
 
-`./run out.tdc -o out.sql`
+`tdcv2 out.tdc -o out.sql`
 
 ```
 INSERT INTO users (id, last) VALUES (1, 'Chisholm');
@@ -615,7 +615,7 @@ INSERT INTO users (id, last) VALUES (3, 'Foster');
 </line></block>
 ```
 
-`./run out.tdc -o shop.sql`
+`tdcv2 out.tdc -o shop.sql`
 
 ```
 CREATE TABLE customers (
@@ -684,7 +684,7 @@ psql -f shop.sql
 <block><line><data>| ${{Id}} | ${{Name}} | ${{City}} |</data></line></block>
 ```
 
-`./run out.tdc (таблица Markdown)`
+`tdcv2 out.tdc (таблица Markdown)`
 
 ```
 | id | name | city   |

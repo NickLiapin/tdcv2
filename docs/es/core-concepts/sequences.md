@@ -68,7 +68,7 @@ cualquier parte del diseño. Se declara una vez en `<env>` y se lee con `${{City
 </tdc>
 ```
 
-`./run city.tdc (count=5, seed=demo)`
+`tdcv2 city.tdc (count=5, seed=demo)`
 
 ```
 Monterrey
@@ -102,7 +102,7 @@ Con `count=100` esto produce exactamente 60 `Hombre` y 40 `Mujer`: `percent` es 
 reparto exacto a lo largo de toda la ejecución, no una probabilidad por fila. Vea
 [Determinismo y proporciones](determinism.md#top) para saber cómo se hace valer `percent`.
 
-`./run gender.tdc (count=100)`
+`tdcv2 gender.tdc (count=100)`
 
 ```
 Hombre   60
@@ -123,7 +123,7 @@ entre ellos:
 </sequence>
 ```
 
-`./run people.tdc`
+`tdcv2 people.tdc`
 
 ```
 Robert Williams
@@ -166,7 +166,7 @@ A los campos se llega con un punto:
 <line><data>${{Person.FirstName}} ${{Person.LastName}}, edad ${{Person.Age}}</data></line>
 ```
 
-`./run people.tdc (count=3, seed=demo, local=es)`
+`tdcv2 people.tdc (count=3, seed=demo, local=es)`
 
 ```
 Leandro Zambrano, edad 39
@@ -244,7 +244,7 @@ Como las ramas se prueban de arriba hacia abajo, `Age < 65` solo llega a ver fil
 fallaron `Age < 18`, así que en la práctica significa «18–64». El acceso es por el nombre
 de la secuencia, `${{AgeGroup}}`:
 
-`./run agegroup.tdc`
+`tdcv2 agegroup.tdc`
 
 ```
 14  Menor
@@ -336,7 +336,7 @@ entidad agrupada, y el subconjunto masculino lleva un campo `Rank` adicional:
 </block>
 ```
 
-`./run ranks.tdc (count=6, seed=demo, local=es)`
+`tdcv2 ranks.tdc (count=6, seed=demo, local=es)`
 
 ```
 M: Teodora Cifuentes

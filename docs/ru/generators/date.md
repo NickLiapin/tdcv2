@@ -56,7 +56,7 @@ UTC-календарь и локализованный форматтер, бе�
 <gen type="date" value="2020-01-01..2025-12-31" format="YYYY-MM-DD"/>
 ```
 
-`./run demo.tdc (5 строк)`
+`tdcv2 demo.tdc (5 строк)`
 
 ```
 2024-08-15
@@ -73,7 +73,7 @@ UTC-календарь и локализованный форматтер, бе�
 <gen type="date" value="2024-06-01..2024-06-07" format="YYYY-MM-DD"/>
 ```
 
-`./run demo.tdc (6 строк)`
+`tdcv2 demo.tdc (6 строк)`
 
 ```
 2024-06-06
@@ -103,7 +103,7 @@ UTC-календарь и локализованный форматтер, бе�
 <gen type="date" range="2020-01-01..2024-12-31" format="YYYY-MM-DD"/>
 ```
 
-`./run demo.tdc (5 строк)`
+`tdcv2 demo.tdc (5 строк)`
 
 ```
 2023-11-08
@@ -129,7 +129,7 @@ UTC-календарь и локализованный форматтер, бе�
      format="YYYY-MM-DDTHH:mm:ss"/>
 ```
 
-`./run demo.tdc (5 строк)`
+`tdcv2 demo.tdc (5 строк)`
 
 ```
 2026-05-02T09:00:04
@@ -149,7 +149,7 @@ UTC-календарь и локализованный форматтер, бе�
 <gen type="date" format="YYYY-MM-DD"/>
 ```
 
-`./run demo.tdc  —  тот же сид, с разницей в год`
+`tdcv2 demo.tdc  —  тот же сид, с разницей в год`
 
 ```
 --now 2026-04-23    --now 2027-04-23
@@ -187,7 +187,7 @@ UTC-календарь и локализованный форматтер, бе�
 <gen type="date" from="2026-01-01" order="sequential" format="YYYY-MM-DD"/>
 ```
 
-`./run axis.tdc (count=5)`
+`tdcv2 axis.tdc (count=5)`
 
 ```
 2026-01-01
@@ -226,7 +226,7 @@ UTC-календарь и локализованный форматтер, бе�
      step="15m" format="YYYY-MM-DD HH:mm"/>
 ```
 
-`./run axis.tdc (count=4)`
+`tdcv2 axis.tdc (count=4)`
 
 ```
 2026-01-01 09:00
@@ -250,7 +250,7 @@ UTC-календарь и локализованный форматтер, бе�
 <gen type="date" from="2026-01-31" order="sequential" step="1mo" format="YYYY-MM-DD"/>
 ```
 
-`./run axis.tdc (count=4)`
+`tdcv2 axis.tdc (count=4)`
 
 ```
 2026-01-31
@@ -271,7 +271,7 @@ UTC-календарь и локализованный форматтер, бе�
      weekdays="mon..fri" format="ddd YYYY-MM-DD"/>
 ```
 
-`./run axis.tdc (count=6)`
+`tdcv2 axis.tdc (count=6)`
 
 ```
 Thu 2026-01-01
@@ -291,7 +291,7 @@ Thu 2026-01-08
      step="12h" weekdays="mon..fri" format="ddd YYYY-MM-DD HH:mm"/>
 ```
 
-`./run axis.tdc (count=6)`
+`tdcv2 axis.tdc (count=6)`
 
 ```
 Fri 2026-01-02 00:00
@@ -334,7 +334,7 @@ _не_ фиксирует день недели. Пятнадцатое числ
 <gen type="date" range="2026-01-01..2026-01-03" order="sequential" format="YYYY-MM-DD"/>
 ```
 
-`./run axis.tdc (count=7)`
+`tdcv2 axis.tdc (count=7)`
 
 ```
 2026-01-01
@@ -348,7 +348,7 @@ _не_ фиксирует день недели. Пятнадцатое числ
 
 `cycle="false"` превращает исчерпание в отказ:
 
-`./run axis.tdc (диапазон из 2 дней, count=4, cycle=false)`
+`tdcv2 axis.tdc (диапазон из 2 дней, count=4, cycle=false)`
 
 ```
 tdcv2: order="sequential" cycle="false": the source has only 2 values, so row 3 has none — shorten count= or lengthen the source
@@ -367,7 +367,7 @@ tdcv2: order="sequential" cycle="false": the source has only 2 values, so row 3 
 <gen type="date" value="birth" youngest="18" oldest="65" format="DD.MM.YYYY"/>
 ```
 
-`./run demo.tdc (5 строк)`
+`tdcv2 demo.tdc (5 строк)`
 
 ```
 05.07.1997
@@ -399,7 +399,7 @@ tdcv2: order="sequential" cycle="false": the source has only 2 values, so row 3 
 <gen type="date" value="now"   format="YYYY-MM-DDTHH:mm:ss.SSS"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 value="today" format="LL" local="ru"             23 апреля 2026 г.
@@ -424,7 +424,7 @@ value="now"   format="YYYY-MM-DDTHH:mm:ss.SSS"   2026-04-23T12:00:00.000
      format="YYYY-MM-DDTHH:mm:ss"/>
 ```
 
-`./run demo.tdc (5 строк)`
+`tdcv2 demo.tdc (5 строк)`
 
 ```
 2026-05-02T09:00:04
@@ -463,7 +463,7 @@ value="now"   format="YYYY-MM-DDTHH:mm:ss.SSS"   2026-04-23T12:00:00.000
 </sequence>
 ```
 
-`./run stay.tdc (6 строк)`
+`tdcv2 stay.tdc (6 строк)`
 
 ```
 2026-02-06  2026-02-16
@@ -500,7 +500,7 @@ value="now"   format="YYYY-MM-DDTHH:mm:ss.SSS"   2026-04-23T12:00:00.000
 </sequence>
 ```
 
-`./run ship.tdc (4 строки)`
+`tdcv2 ship.tdc (4 строки)`
 
 ```
 2026-05-23  2026-05-24
@@ -538,7 +538,7 @@ value="now"   format="YYYY-MM-DDTHH:mm:ss.SSS"   2026-04-23T12:00:00.000
 </sequence>
 ```
 
-`./run appointments.tdc (4 строки)`
+`tdcv2 appointments.tdc (4 строки)`
 
 ```
 09:26–10:11  (45 min)
@@ -574,7 +574,7 @@ value="now"   format="YYYY-MM-DDTHH:mm:ss.SSS"   2026-04-23T12:00:00.000
 </env>
 ```
 
-`./run visit.tdc (4 строки)`
+`tdcv2 visit.tdc (4 строки)`
 
 ```
 20.03.2026  03.04.2026
@@ -610,7 +610,7 @@ value="now"   format="YYYY-MM-DDTHH:mm:ss.SSS"   2026-04-23T12:00:00.000
 </sequence>
 ```
 
-`./run orders.tdc (4 строки)`
+`tdcv2 orders.tdc (4 строки)`
 
 ```
 2026-01-01  2026-01-06
@@ -635,7 +635,7 @@ value="now"   format="YYYY-MM-DDTHH:mm:ss.SSS"   2026-04-23T12:00:00.000
 <sequence name="Remind"><gen type="date" of="Expires" plus="-30d" format="D MMMM YYYY"/></sequence>
 ```
 
-`./run lease.tdc (4 строки)`
+`tdcv2 lease.tdc (4 строки)`
 
 ```
 5 February 2026 | 5 February 2027 | 6 January 2027
@@ -672,7 +672,7 @@ value="now"   format="YYYY-MM-DDTHH:mm:ss.SSS"   2026-04-23T12:00:00.000
 </tdc>
 ```
 
-`./run shipping.tdc`
+`tdcv2 shipping.tdc`
 
 ```
 23 марта | курьер | 27 марта
@@ -794,7 +794,7 @@ value="now"   format="YYYY-MM-DDTHH:mm:ss.SSS"   2026-04-23T12:00:00.000
 <gen type="date" value="2020-01-01..2024-12-31" format="LL"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 YYYY-MM-DD    DD.MM.YYYY    DD MMM YYYY    LL
@@ -812,7 +812,7 @@ YYYY-MM-DD    DD.MM.YYYY    DD MMM YYYY    LL
 <gen type="date" value="2024-03-15..2024-03-15" format="[дата:] YYYY-MM-DD"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 дата: 2024-03-15
@@ -844,7 +844,7 @@ YYYY-MM-DD    DD.MM.YYYY    DD MMM YYYY    LL
 <gen type="date" value="2024-03-15..2024-03-15" format="LL" local="ru"/> <!-- русская -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 по умолчанию (en)   March 15, 2024

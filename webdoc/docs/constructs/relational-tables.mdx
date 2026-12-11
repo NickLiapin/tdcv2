@@ -86,7 +86,7 @@ Give the orders their own [`repeat`](../reference/attributes.mdx) list, then put
 
 ## What you get
 
-<Terminal title="./run each-demo.tdc">
+<Terminal title="tdcv2 each-demo.tdc">
 {`INSERT INTO customers VALUES (1, 'James', 'standard');
 INSERT INTO orders VALUES (4, 1, 433);
 INSERT INTO orders VALUES (5, 1, 474);
@@ -192,7 +192,7 @@ the rows' foreign keys point at:
 </block>
 ```
 
-<Terminal title="./run visits.tdc">
+<Terminal title="tdcv2 visits.tdc">
 {`INSERT INTO doctors VALUES (1, 'Smith');
 INSERT INTO doctors VALUES (2, 'Johnson');
 INSERT INTO doctors VALUES (3, 'Williams');
@@ -217,7 +217,7 @@ record printed — and so does a filter:
 <line><data>]</data></line>
 ```
 
-<Terminal title="./run positions.tdc">
+<Terminal title="tdcv2 positions.tdc">
 {`[
   "Johnson",
   "Smith"
@@ -253,7 +253,7 @@ everything inside it once per element, in order, with that element in scope for 
 The `Depts` and `Doctors` pools are the ones from
 [Output formats → Two tables in one document](../guides/output-formats.mdx#two-tables-in-one-document).
 
-<Terminal title="./run nested.tdc">
+<Terminal title="tdcv2 nested.tdc">
 {`[
   {"name": "Cardiology", "doctors": [
     {"name": "Williams",
@@ -288,7 +288,7 @@ the same one copied onto every line:
 </block>
 ```
 
-<Terminal title="./run contacts.tdc">
+<Terminal title="tdcv2 contacts.tdc">
 {`#1 call
 #2 visit
   room 122
@@ -340,7 +340,7 @@ lines of the chosen path fire:
 </block>
 ```
 
-<Terminal title="./run lifecycle.tdc">
+<Terminal title="tdcv2 lifecycle.tdc">
 {`1000,1,created
 1000,2,paid
 1000,3,shipped
@@ -380,7 +380,7 @@ path on every record:
 <line each="Step"><data>${{Order}},${{Step}}</data></line>
 ```
 
-<Terminal title="./run steps.tdc (3 orders)">
+<Terminal title="tdcv2 steps.tdc (3 orders)">
 {`1000,created
 1000,paid
 1000,shipped
@@ -414,7 +414,7 @@ The same shape covers anything with a fixed vocabulary of steps: a support ticke
 | `<data name="…">` inside an `each` line or a `<group>`                   | a named `<data>` is a **column** for Parquet, and Parquet collects columns per record, not per iterated row | `TDC209` |
 | `Orders._last` in the `if=` of the same `each` line or group              | the positions count the lines that `if=` lets through, so they cannot decide which lines those are          | `TDC215` |
 
-<Terminal title="./run broken.tdc  (each on a non-list)">
+<Terminal title="tdcv2 broken.tdc  (each on a non-list)">
 {`error[TDC207]: each="Tier" — that sequence holds one value, not a list
 note: Add repeat= to its <gen>, e.g. <gen … repeat="1..5"/>, or drop each=.`}
 </Terminal>

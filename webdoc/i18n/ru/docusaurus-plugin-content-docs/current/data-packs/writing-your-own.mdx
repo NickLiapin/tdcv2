@@ -70,7 +70,7 @@ Williams,1625252
 На 100 000 строк каждая фамилия встретится пропорционально своему счётчику — `Smith`
 около 2000 раз, те самые 2,02%, что он занимает среди тех тысячи:
 
-<Terminal title="./run surnames.tdc (100 000 строк)">
+<Terminal title="tdcv2 surnames.tdc (100 000 строк)">
 {`Smith      2022
 Johnson    1599
 Williams   1345`}
@@ -123,7 +123,7 @@ delimiter: @
 Разрез идёт по **последнему** разделителю в строке, так что запятые внутри значения
 остаются целыми:
 
-<Terminal title="./run notices.tdc (30 строк)">
+<Terminal title="tdcv2 notices.tdc (30 строк)">
 {`Ваш заказ, готовый к выдаче, отправлен
 Новое сообщение, помеченное срочным
 Ваш заказ, готовый к выдаче, отправлен`}
@@ -153,7 +153,7 @@ generator: tdc
 <gen type="template" value="russia.vehicle.plate"/>
 ```
 
-<Terminal title="./run plates.tdc">
+<Terminal title="tdcv2 plates.tdc">
 {`Т993ХН
 Р294ЕТ
 У625СА`}
@@ -195,7 +195,7 @@ locale: es
 <data>${{p.f1}} ${{p.f2}} ${{p.l1}} ${{p.l2}}</data>
 ```
 
-<Terminal title="./run es-fullname.tdc">
+<Terminal title="tdcv2 es-fullname.tdc">
 {`Antonio Javier García Fernández
 Miguel Rodrigo López Romero
 Carlos Alejandro Martín Ruiz`}
@@ -231,7 +231,7 @@ generator: tdc
 <data>${{s}}</data>
 ```
 
-<Terminal title="./run es-surname.tdc (100 строк)">
+<Terminal title="tdcv2 es-surname.tdc (100 строк)">
 {`García Fernández
 López
 Martín Romero
@@ -347,7 +347,7 @@ generator uses <gen type="http"> which is not allowed inside a pack generator
 </sequence>
 ```
 
-<Terminal title="./run pair.tdc">
+<Terminal title="tdcv2 pair.tdc">
 {`Пётр и Дмитрий
 Владимир и Андрей
 Михаил и Олег`}

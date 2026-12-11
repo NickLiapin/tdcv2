@@ -20,7 +20,7 @@ los valores de una [secuencia](../core-concepts/sequences.md#top):
 </sequence>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 active
@@ -188,7 +188,7 @@ columnas queden alineadas.
 <data>${{Raw}}  ->  lower: ${{Low}}  |  upper: ${{Up}}</data>
 ```
 
-`./run cities.tdc`
+`tdcv2 cities.tdc`
 
 ```
 New York  ->  lower: new york  |  upper: NEW YORK
@@ -228,7 +228,7 @@ petición que no puede cumplir.
 <data>random=${{Rand}}   sequential=${{Seq}}</data>
 ```
 
-`./run order.tdc (7 rows)`
+`tdcv2 order.tdc (7 rows)`
 
 ```
 random=Feb   sequential=Jan
@@ -254,7 +254,7 @@ _k_ de la fila _r_ es el valor de origen _r_×N+_k_:
 <sequence name="Step"><gen type="text" value="created,paid,shipped,delivered" repeat="4" order="sequential"/></sequence>
 ```
 
-`./run steps.tdc (3 filas)`
+`tdcv2 steps.tdc (3 filas)`
 
 ```
 created,paid,shipped,delivered

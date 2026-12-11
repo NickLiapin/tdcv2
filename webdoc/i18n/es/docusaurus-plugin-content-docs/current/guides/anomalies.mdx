@@ -89,7 +89,7 @@ número, por el factor.
 <data>clean=${{Clean}} | dirty=${{Dirty}}</data>
 ```
 
-<Terminal title="./run readings.tdc (12 filas)">
+<Terminal title="tdcv2 readings.tdc (12 filas)">
 {`clean=48 | dirty=48
 clean=50 | dirty=50
 clean=46 | dirty=460
@@ -129,7 +129,7 @@ fijos, **las mismas filas hacen pico** siempre; lo único que cambia es su altur
 
 `anomaly_factor="5"` → `"10"` → `"20"`, las mismas 12 filas en cada caso:
 
-<Terminal title="./run factor.tdc (12 filas, tres factores)">
+<Terminal title="tdcv2 factor.tdc (12 filas, tres factores)">
 {`factor=5    factor=10    factor=20
 240         480          960
 50          50           50
@@ -178,7 +178,7 @@ leyéndola, así que una lista mixta como `value="hello,50"` acepta `anomaly=` y
 hace pico solo donde cae un número, entregando menos que la tasa pedida. En `number`
 cada valor es un número por construcción, así que la tasa declarada es la entregada.
 
-<Terminal title="./run rate.tdc (20 filas)">
+<Terminal title="tdcv2 rate.tdc (20 filas)">
 {`rate 0.1: 500   rate 0.5:  50
 rate 0.1:  50   rate 0.5: 500
 rate 0.1:  50   rate 0.5: 500
@@ -232,7 +232,7 @@ las filas que hicieron pico:
 <data>${{Reading}},${{IsOutlier}}</data>
 ```
 
-<Terminal title="./run labeled.tdc">
+<Terminal title="tdcv2 labeled.tdc">
 {`360,true
 48,false
 49,false
@@ -263,7 +263,7 @@ usando `if="IsOutlier"` (lee la veracidad de la fila, igual que los integrados
 <block><line if="IsOutlier"><data>outlier: ${{Reading}}</data></line></block>
 ```
 
-<Terminal title="./run outliers-only.tdc (20 lecturas)">
+<Terminal title="tdcv2 outliers-only.tdc (20 lecturas)">
 {`outlier: 360
 outlier: 392
 outlier: 400`}
@@ -304,7 +304,7 @@ así usted quiere una columna de respuesta honesta que diga cuáles filas son la
 
 Las columnas son `id`, `temp`, `bad`:
 
-<Terminal title="./run sensor.tdc (12 filas)">
+<Terminal title="tdcv2 sensor.tdc (12 filas)">
 {`1,23,false
 2,21,false
 3,22,false

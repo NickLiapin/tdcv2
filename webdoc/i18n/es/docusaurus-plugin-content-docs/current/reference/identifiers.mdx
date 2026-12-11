@@ -43,7 +43,7 @@ Dos reglas de nombrado parten el catálogo en dos:
 
 Una ruta desconocida es un error duro, nunca un vacío silencioso:
 
-<Terminal title="./run bad.tdc">
+<Terminal title="tdcv2 bad.tdc">
 {`error[TDC071]: unknown template path "usa.docs.nope"
  --> bad.tdc:2:48
   |
@@ -87,7 +87,7 @@ Por ejemplo, clave la parte de área de todos los números de seguro social de E
 <gen type="template" value="usa.docs.ssn" area="555"/>
 ```
 
-<Terminal title="./run ssn.tdc">
+<Terminal title="tdcv2 ssn.tdc">
 {`555772009
 555599501
 555844442
@@ -108,7 +108,7 @@ llama la anula con una constante. Así que los parámetros que acepta una ruta s
 exactamente los nombres de las secuencias locales de su paquete. Uno equivocado es un
 error claro (`TDC072`), nunca algo que se ignore en silencio:
 
-<Terminal title="./run bad-param.tdc">
+<Terminal title="tdcv2 bad-param.tdc">
 {`error[TDC072]: "bogus" is not a parameter of "usa.docs.ssn" — it would be ignored
  --> bad-param.tdc:2:47
   |
@@ -152,7 +152,7 @@ URL de relleno que jamás pueda chocar con una real.
 <gen type="template" value="common.git.sha"/>
 ```
 
-<Terminal title="./run ids.tdc">
+<Terminal title="tdcv2 ids.tdc">
 {`common.id.uuid        63af26a7-9997-4aa8-8883-bec8f2a5c541
 common.id.ulid        5GQ9BM9G731XA1KW1KMYM9EGAK
 common.id.nanoid      LKCYPokQsGREjVYrZvJjz
@@ -165,7 +165,7 @@ Los correos y los dominios usan dominios de primer nivel reservados por la IANA
 (`.test`, `.invalid`, `.example`) y las IP caen en rangos privados o de documentación,
 así que nada de aquí puede alcanzar una dirección real:
 
-<Terminal title="./run internet.tdc">
+<Terminal title="tdcv2 internet.tdc">
 {`common.internet.email     qjoasyc4yx@sandbox-8s2332.test
 common.internet.domain    test-26vh9o.test
 common.internet.url       https://fixture-vaqpcg.example/atlas-sandbox-sandbox
@@ -205,7 +205,7 @@ sobrevivir a un validador de formato bancario o de Luhn.
 <gen type="template" value="usa.finance.aba_routing"/>
 ```
 
-<Terminal title="./run finance.tdc">
+<Terminal title="tdcv2 finance.tdc">
 {`common.finance.iban       DE60077427668812994595
 common.finance.bic        VROLFR00F1Y
 common.payment.card.pan   4111111726740445
@@ -235,7 +235,7 @@ escanearse y validarse sin problemas.
 <gen type="template" value="common.device.imei"/>
 ```
 
-<Terminal title="./run products.tdc">
+<Terminal title="tdcv2 products.tdc">
 {`common.book.isbn13     9783635567452
 common.product.ean13   9418766812071
 common.product.upc_a   277703531852
@@ -269,7 +269,7 @@ línea de log; nunca un secreto real.
 <gen type="template" value="common.security.sha256"/>
 ```
 
-<Terminal title="./run security.tdc">
+<Terminal title="tdcv2 security.tdc">
 {`common.security.api_key      tdc_cxmmn0eD60xEB5CLOilveNjDyxBcYaaM
 common.security.otp          874846
 common.security.md5          db3d24933e41cbafde844af6dddc769f
@@ -298,7 +298,7 @@ Las dos rutas de MRZ son de varias líneas: una tarjeta de identidad TD1 son tre
 de 30 caracteres, y un pasaporte TD3 son dos líneas de 44 caracteres, cada una con sus
 dígitos de control compuestos de la ICAO:
 
-<Terminal title="./run mrz.tdc">
+<Terminal title="tdcv2 mrz.tdc">
 {`common.docs.mrz.id_td1 (tarjeta de identidad, tres líneas de 30 caracteres):
 I<UTOV80Y7XXNC58C1E31V2B6IGCXD
 8402079F3111275UTOFP4DCM7IPY95
@@ -312,7 +312,7 @@ P<UTODOE<<JOHN<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
 Los códigos de una sola línea:
 
-<Terminal title="./run transport.tdc">
+<Terminal title="tdcv2 transport.tdc">
 {`common.vehicle.vin                  XJV8TB3B7W5726830
 common.logistics.container_iso6346  PQXU6242844`}
 </Terminal>
@@ -341,7 +341,7 @@ contactos deba analizarse como un número internacional válido.
 <gen type="template" value="common.phone.e164"/>
 ```
 
-<Terminal title="./run phones.tdc">
+<Terminal title="tdcv2 phones.tdc">
 {`usa.phone             +12605550194
 canada.phone          +17785550122
 united_kingdom.phone  +447700900211
@@ -377,7 +377,7 @@ mayoría de las necesidades comunes:
 <gen type="template" value="usa.tax.itin"/>
 ```
 
-<Terminal title="./run us-ids.tdc">
+<Terminal title="tdcv2 us-ids.tdc">
 {`usa.docs.ssn             003060008
 usa.tax.ein              678895040
 usa.tax.itin             975531718
@@ -394,7 +394,7 @@ RPPS y el FINESS franceses, la tarjeta del SUS brasileña:
 <gen type="template" value="germany.docs.lanr" specialty="28"/>
 ```
 
-<Terminal title="./run health.tdc">
+<Terminal title="tdcv2 health.tdc">
 {`usa.docs.npi        1185286543
 germany.docs.kvnr   C002080564
 germany.docs.lanr   176240528

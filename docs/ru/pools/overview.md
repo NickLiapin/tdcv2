@@ -40,7 +40,7 @@
 </tdc>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 Barbara -> Dr. James Johnson, room 100
@@ -142,7 +142,7 @@ Linda -> Dr. James Johnson, room 100
 
 Прочитать ссылку без поля нельзя — печатать нечего:
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 error[TDC229]: "Seen" draws a whole member from a pool — it has no value of its own to print

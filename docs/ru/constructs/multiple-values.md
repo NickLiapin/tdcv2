@@ -74,7 +74,7 @@
 </block>
 ```
 
-`./run basket.tdc (count=8)`
+`tdcv2 basket.tdc (count=8)`
 
 ```
 заказ 1: SKU-5365 SKU-2241 SKU-0758 SKU-9382
@@ -103,7 +103,7 @@
 </sequence>
 ```
 
-`./run code.tdc (count=6)`
+`tdcv2 code.tdc (count=6)`
 
 ```
 QR-LM-ZP
@@ -128,7 +128,7 @@ DK-HY-QN
 </sequence>
 ```
 
-`./run tags.tdc (count=6)`
+`tdcv2 tags.tdc (count=6)`
 
 ```
 статья 1: tech, news
@@ -157,7 +157,7 @@ DK-HY-QN
 <gen type="number" value="100..999" repeat="0..5" lengths="40,25,15,10,7,3" separator=";"/>
 ```
 
-`./run orders.tdc (8 строк)`
+`tdcv2 orders.tdc (8 строк)`
 
 ```
 [896;648;701;334]
@@ -172,7 +172,7 @@ DK-HY-QN
 
 На 20 000 строках доли выходят до сотых, потому что это квота, а не жребий:
 
-`./run orders.tdc (20 000 строк, посчитано)`
+`tdcv2 orders.tdc (20 000 строк, посчитано)`
 
 ```
 0: 40.00%  1: 25.00%  2: 15.00%  3: 10.00%  4: 7.00%  5: 3.00%
@@ -205,7 +205,7 @@ DK-HY-QN
 </sequence>
 ```
 
-`./run sep.tdc (count=3) — по умолчанию и через черту`
+`tdcv2 sep.tdc (count=3) — по умолчанию и через черту`
 
 ```
 d,a,c        d | a | c
@@ -227,7 +227,7 @@ a,c,e        a | c | e
 <gen type="number" value="150..900" decimals="2" repeat="3" separator=", " accumulate="sum"/>
 ```
 
-`./run cart.tdc`
+`tdcv2 cart.tdc`
 
 ```
 239.10, 568.84, 809.63
@@ -244,7 +244,7 @@ a,c,e        a | c | e
 | `max`         | наибольшим из встреченных — «рекорд на этот момент» |
 | `min`         | наименьшим из встреченных                           |
 
-`./run peaks.tdc`
+`tdcv2 peaks.tdc`
 
 ```
 пик 22,22,22,83,83
@@ -284,7 +284,7 @@ a,c,e        a | c | e
 его поле-флаг становится списком **той же длины**, что и показания — по одному
 флагу на показание, выровненные ровно:
 
-`./run sensors.tdc (показания -> флаги аномалий)`
+`tdcv2 sensors.tdc (показания -> флаги аномалий)`
 
 ```
 5,500,100     ->   false,true,true
@@ -319,7 +319,7 @@ a,c,e        a | c | e
 </sequence>
 ```
 
-`./run tags.tdc (count=6)`
+`tdcv2 tags.tdc (count=6)`
 
 ```
 статья 1: [food]
@@ -341,7 +341,7 @@ a,c,e        a | c | e
 
 Проверено на 120 000 строк с `repeat="1..4"` и `percent="40,30,20,10"`:
 
-`./run tags-big.tdc (count=120000, с подсчётом)`
+`tdcv2 tags-big.tdc (count=120000, с подсчётом)`
 
 ```
 длины строк:   30000 x1    30000 x2    30000 x3    30000 x4     (ровно по четверти)
@@ -373,7 +373,7 @@ a,c,e        a | c | e
      repeat="2" separator=" " distinct="true"/>
 ```
 
-`./run names.tdc (count=5)`
+`tdcv2 names.tdc (count=5)`
 
 ```
 William Robert Jones
@@ -390,7 +390,7 @@ Thomas Preston Johnson
 <gen name="Unique" type="text" value="news,tech,sport,food,travel" repeat="1..3" separator=", " distinct="true"/>
 ```
 
-`./run tags.tdc (count=6)`
+`tdcv2 tags.tdc (count=6)`
 
 ```
 tech   |   sport, tech, news

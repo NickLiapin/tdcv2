@@ -65,15 +65,14 @@ After `pip install tdcv2`, `cargo install tdcv2`, or
 `dotnet tool install --global Tdcv2.Cli`, the same command is plain `tdcv2 demo.tdc`. In
 Java it is `java -jar tdcv2-0.5.3-cli.jar demo.tdc`.
 
-The output boxes on these pages are titled `./run demo.tdc`. That is the same run from a
-clone of the repository, where `./run` calls the engine you built there.
-[Ways to use TDC](ways-to-use.md#top) shows how to get the same rows from your own code.
+The rest of the site writes the short form, `tdcv2 demo.tdc`. With npm, put `npx` in
+front of it. [Ways to use TDC](ways-to-use.md#top) shows how to get the same rows from your own code.
 
 ## Step 3 — Look at the output
 
 Because `seed="demo"` fixes the randomness, the output is the same on every run:
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 Emma, age 59
@@ -96,7 +95,7 @@ volume or a different draw for a one-off run:
 npx tdcv2 demo.tdc --count 5 --seed alt
 ```
 
-`./run demo.tdc --count 5 --seed alt`
+`tdcv2 demo.tdc --count 5 --seed alt`
 
 ```
 Alice, age 20
@@ -142,7 +141,7 @@ list, depending on the gender the row landed on. That is what the `parent` attri
 </tdc>
 ```
 
-`./run people.tdc`
+`tdcv2 people.tdc`
 
 ```
 1. Male — John, age 72

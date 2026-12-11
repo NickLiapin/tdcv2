@@ -146,7 +146,7 @@ env-уровневая группа <uniq>  10 000 000 строк   прошёл
 прямо по имени, поэтому конфиг, попросивший стриминг, получает отказ, а не данные с тихими
 повторами:
 
-<Terminal title="./run uniq.tdc --engine 2">
+<Terminal title="tdcv2 uniq.tdc --engine 2">
 {`tdcv2: stream mode: uniq (a whole-column rearrangement) ("K") is not supported yet — use mode="disk" instead (the router then picks an engine that can), or remove it.`}
 </Terminal>
 
@@ -167,7 +167,7 @@ env-уровневая группа <uniq>  10 000 000 строк   прошёл
 автоматически, откатывается на in-memory движок, а не падает. Принудительный `--engine 2`
 всё равно упадёт — ради этого его и форсируют:
 
-<Terminal title="./run report.tdc --engine 2">
+<Terminal title="tdcv2 report.tdc --engine 2">
 {`tdcv2: a statistic ("Avg") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)`}
 </Terminal>
 
@@ -178,7 +178,7 @@ env-уровневая группа <uniq>  10 000 000 строк   прошёл
 и есть работа движка 3. Прогон сообщает об этом в stderr, потому что замер памяти с
 `--engine 3` на одной из них — это замер движка 1:
 
-<Terminal title="./run report.tdc --engine 3">
+<Terminal title="tdcv2 report.tdc --engine 3">
 {`tdcv2: note: engine 3 cannot build this config, so engine 1 (in memory) runs it: \"R\" adds up the rows before it`}
 </Terminal>
 
@@ -190,7 +190,7 @@ env-уровневая группа <uniq>  10 000 000 строк   прошёл
 группа слишком тесная для заказанного числа строк, автоматический прогон отдаёт её движку в
 памяти, чья память растёт с числом строк, и говорит об этом в stderr:
 
-<Terminal title="./run tight.tdc">
+<Terminal title="tdcv2 tight.tdc">
 {`tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count`}
 </Terminal>
 
@@ -253,7 +253,7 @@ env-уровневая группа <uniq>  10 000 000 строк   прошёл
 
 Вот первые восемь строк этого прогона:
 
-<Terminal title="./run big.tdc   (первые 8 строк из миллиарда)">
+<Terminal title="tdcv2 big.tdc   (первые 8 строк из миллиарда)">
 {`M,1
 F,2
 M,3
@@ -322,7 +322,7 @@ M,8`}
 На строках `М` заполнено поле `Мужчина`, на строках `Ж` — `Женщина`. Первые 6 строк
 из 1000:
 
-<Terminal title="./run parent.tdc   (первые 6 из 1000)">
+<Terminal title="tdcv2 parent.tdc   (первые 6 из 1000)">
 {`Ж,,Анна
 М,Иван,
 Ж,,Ольга
@@ -334,7 +334,7 @@ M,8`}
 Распределение точно на каждом уровне — без массивов, каждая строка считается по
 своему номеру:
 
-<Terminal title="./run parent.tdc   (подсчёт по 1000 строкам)">
+<Terminal title="tdcv2 parent.tdc   (подсчёт по 1000 строкам)">
 {`Пол      М       700
 Пол      Ж       300
 Мужчина  Иван    350
@@ -375,7 +375,7 @@ M,8`}
 
 Все 6 строк разные — это всё пространство `3 × 2` целиком:
 
-<Terminal title="./run uniq.tdc   (все 6 строк)">
+<Terminal title="tdcv2 uniq.tdc   (все 6 строк)">
 {`C,2
 A,1
 B,2
@@ -396,7 +396,7 @@ B,1`}
 </env>
 ```
 
-<Terminal title="./run env-uniq.tdc   (все 6 комбинаций 3 x 2)">
+<Terminal title="tdcv2 env-uniq.tdc   (все 6 комбинаций 3 x 2)">
 {`z,n
 x,n
 x,m
@@ -413,7 +413,7 @@ z,m`}
 дать данные, TDC честно падает сразу с понятной ошибкой — а не через восемь часов на
 середине файла:
 
-<Terminal title="./run oversized-uniq.tdc">
+<Terminal title="tdcv2 oversized-uniq.tdc">
 {`tdcv2: uniq: group "K1 × K2" cannot produce 10000000 unique combinations — the values drawn for these sequences allow at most 100 distinct rows. Add more values to a member (more distinct names, wider ranges…) or lower the count.`}
 </Terminal>
 
@@ -450,7 +450,7 @@ z,m`}
 
 Первые 6 строк из 1000:
 
-<Terminal title="./run mix.tdc   (первые 6 из 1000)">
+<Terminal title="tdcv2 mix.tdc   (первые 6 из 1000)">
 {`active-1
 new
 active-3
@@ -756,7 +756,7 @@ const diagnostic = tdc.preflight({ output: "streaming" });
 </sequence>
 ```
 
-<Terminal title="./run person.tdc   (${{Person.FirstName}} ${{Person.LastName}})">
+<Terminal title="tdcv2 person.tdc   (${{Person.FirstName}} ${{Person.LastName}})">
 {`Елена Кузьмина
 Елена Андреева
 Ульяна Николаева

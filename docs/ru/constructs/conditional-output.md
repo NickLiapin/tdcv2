@@ -41,7 +41,7 @@
 </block>
 ```
 
-`./run age.tdc (6 строк)`
+`tdcv2 age.tdc (6 строк)`
 
 ```
 1. возраст 15
@@ -61,7 +61,7 @@
 </block>
 ```
 
-`./run age.tdc (6 строк)`
+`tdcv2 age.tdc (6 строк)`
 
 ```
 3. возраст 18 — совершеннолетний
@@ -103,7 +103,7 @@
 </block>
 ```
 
-`./run age.tdc (6 строк)`
+`tdcv2 age.tdc (6 строк)`
 
 ```
 возраст 15:
@@ -137,7 +137,7 @@
 </sequence>
 ```
 
-`./run gendered-name.tdc (6 строк)`
+`tdcv2 gendered-name.tdc (6 строк)`
 
 ```
 Женщина: Анна
@@ -217,7 +217,7 @@ Gender != Мужчина     эквивалентно   !Gender.Мужчина
 </block>
 ```
 
-`./run age-bands.tdc (6 строк)`
+`tdcv2 age-bands.tdc (6 строк)`
 
 ```
 возраст 15: младше18
@@ -242,7 +242,7 @@ Gender != Мужчина     эквивалентно   !Gender.Мужчина
 <line><data>${{_count}}. ${{Role}}:</data><data if="Role == admin"> [админ]</data><data if="Role != admin"> [обычный]</data></line>
 ```
 
-`./run roles.tdc (6 строк)`
+`tdcv2 roles.tdc (6 строк)`
 
 ```
 1. guest: [обычный]
@@ -272,7 +272,7 @@ Gender != Мужчина     эквивалентно   !Gender.Мужчина
 </tdc>
 ```
 
-`./run strict.tdc`
+`tdcv2 strict.tdc`
 
 ```
 "7": ==7 ===7
@@ -316,7 +316,7 @@ Gender != Мужчина     эквивалентно   !Gender.Мужчина
 <line><data>${{_count}}. ${{Role}}/${{Age}}:</data><data if="Role == admin && Age >= 18"> взрослый-админ</data><data if="Age < 18 || Age > 65"> льгота</data></line>
 ```
 
-`./run logical.tdc (6 строк)`
+`tdcv2 logical.tdc (6 строк)`
 
 ```
 1. guest/15: льгота
@@ -350,7 +350,7 @@ Gender != Мужчина     эквивалентно   !Gender.Мужчина
 <line><data>${{_count}}/${{_total}} возраст ${{Age}}:</data><data if="_count * 2 > _total"> [вторая-половина]</data><data if="Age + 5 >= 45"> [+5>=45]</data><data if="Age - 18 > 0"> [взрослый]</data><data if="Age / 10 >= 4"> [/10>=4]</data></line>
 ```
 
-`./run arithmetic.tdc (6 строк)`
+`tdcv2 arithmetic.tdc (6 строк)`
 
 ```
 1/6 возраст 15:
@@ -391,7 +391,7 @@ Gender != Мужчина     эквивалентно   !Gender.Мужчина
 <line><data>${{_count}}. ${{Role}}:</data><data if="Role.admin"> [Role.admin]</data><data if="!Role.admin"> [!Role.admin]</data></line>
 ```
 
-`./run dotted.tdc (6 строк)`
+`tdcv2 dotted.tdc (6 строк)`
 
 ```
 1. guest: [!Role.admin]
@@ -450,7 +450,7 @@ Gender != Мужчина     эквивалентно   !Gender.Мужчина
 </block>
 ```
 
-`./run json-list.tdc (4 строки)`
+`tdcv2 json-list.tdc (4 строки)`
 
 ```
 --- HEAD ---
@@ -494,7 +494,7 @@ Gender != Мужчина     эквивалентно   !Gender.Мужчина
 </block>
 ```
 
-`./run combined.tdc (6 строк)`
+`tdcv2 combined.tdc (6 строк)`
 
 ```
 Елена (Женщина, 36) — не мужчина

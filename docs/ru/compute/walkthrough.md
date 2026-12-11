@@ -57,7 +57,7 @@
 </tdc>
 ```
 
-`./run routing.tdc`
+`tdcv2 routing.tdc`
 
 ```
 107718758

@@ -47,7 +47,7 @@ required — you write the set, `symbol` draws from it.
 <gen type="symbol" value="[a-f]xY[0-9]" length="5"/>  <!-- ranges + literals mixed -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`value="ABCDEF" length="4"      → CDFA
 value="[a-z]" length="6"       → tqmboa
 value="[A-Z0-9]" length="8"    → K7QW2ZP4
@@ -87,7 +87,7 @@ key, and so on.
 <gen type="symbol" value="[A-Z0-9]" length="16"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`length omitted → K
 length="6"     → Q7ZW2P
 length="16"    → K7QW2ZP4M9RXB3TA`}
@@ -112,7 +112,7 @@ plus digits for a login-style string.
 <gen type="symbol" alphabet="latin.lower" include="[0-9]" length="8"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`value="[a-z]" include="2,4" length="8"   → t2qm4boa
 alphabet="latin.lower" include="[0-9]"   → k7qw2zp4`}
 </Terminal>
@@ -131,7 +131,7 @@ letters from a named alphabet.
 <gen type="symbol" value="[a-z]" exclude="y" length="8"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`value="[A-Z0-9]" exclude="O0Il1" length="8" → K7QW2ZP4
 value="[a-z]" exclude="y" length="8"        → tqmboade`}
 </Terminal>
@@ -147,7 +147,7 @@ appear. If the set ends up empty after the modifiers, that's error `TDC099`.
 <gen type="symbol" value="[a-z]" include="2,4" exclude="4" length="8"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`uf2zkz2m`}
 </Terminal>
 
@@ -167,7 +167,7 @@ checked by name and contains exactly the right characters.
 <gen type="symbol" alphabet="arabic.letters" length="6"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`cyrillic.ru.letters length="10" → рнБСпВЖЧжХ
 kana.hiragana length="8"        → ゃまぃすめいおち
 arabic.letters length="6"       → فؿآحـآ`}
@@ -234,7 +234,7 @@ characters a plain range would miss, such as Russian `ё`.
 <gen type="symbol" value="あア[0-9][A-F]" length="6"/>   <!-- mixed scripts + ranges -->
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`value="[А-Я]" length="4"          → ШФПР
 value="कखगघचछ" length="3"         → चचग
 value="あア[0-9][A-F]" length="6" → アB4あ7ア`}
@@ -251,7 +251,7 @@ drop a named script into a larger pattern:
 <gen type="advanced_regex" value="(?%{70:\a{latin.upper}{2};30:\a{cyrillic.ru.upper}{2}})-[0-9]{4}"/>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`kana.hiragana{5}          → まぃすめい
 weighted upper + -[0-9]4  → KM-8042`}
 </Terminal>

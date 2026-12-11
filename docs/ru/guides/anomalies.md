@@ -86,7 +86,7 @@
 <data>норма=${{Clean}} | с выбросами=${{Dirty}}</data>
 ```
 
-`./run readings.tdc (12 строк)`
+`tdcv2 readings.tdc (12 строк)`
 
 ```
 норма=48 | с выбросами=48
@@ -129,7 +129,7 @@
 
 `anomaly_factor="5"` → `"10"` → `"20"`, те же 12 строк в каждом:
 
-`./run factor.tdc (12 строк, три коэффициента)`
+`tdcv2 factor.tdc (12 строк, три коэффициента)`
 
 ```
 factor=5    factor=10    factor=20
@@ -180,7 +180,7 @@ factor=5    factor=10    factor=20
 число, — реже заявленного. В `number` каждое значение число по построению, поэтому
 заявленная доля равна фактической.
 
-`./run rate.tdc (20 строк)`
+`tdcv2 rate.tdc (20 строк)`
 
 ```
 rate 0.1: 500   rate 0.5:  50
@@ -235,7 +235,7 @@ rate 0.1:  50   rate 0.5: 500
 <data>${{Reading}},${{IsOutlier}}</data>
 ```
 
-`./run labeled.tdc`
+`tdcv2 labeled.tdc`
 
 ```
 360,true
@@ -267,7 +267,7 @@ rate 0.1:  50   rate 0.5: 500
 <block><line if="IsOutlier"><data>выброс: ${{Reading}}</data></line></block>
 ```
 
-`./run outliers-only.tdc (20 показаний)`
+`tdcv2 outliers-only.tdc (20 показаний)`
 
 ```
 выброс: 360
@@ -310,7 +310,7 @@ mix колонку-ответ через [`flag="Имя"`](../reference/attribut
 
 Колонки — `id`, `temp`, `bad`:
 
-`./run sensor.tdc (12 строк)`
+`tdcv2 sensor.tdc (12 строк)`
 
 ```
 1,23,false

@@ -240,7 +240,7 @@ abajo:
 La misma corrida con dos semillas distintas lo muestra sin rodeos: la primera mitad es
 idéntica, la segunda no:
 
-<Terminal title="./run split.tdc (11 filas, dos semillas)">
+<Terminal title="tdcv2 split.tdc (11 filas, dos semillas)">
 {`seed A:  50  50  50  50  50  50  44  47  66  18  45
 seed B:  50  50  50  50  50  51  57  61  60  81  35`}
 </Terminal>
@@ -306,7 +306,7 @@ dibujo mismo, y colocarlo es tarea de
 <gen type="pattern" points="0,0 50,100 100,0" y_range="-2..2" decimals="1"/>
 ```
 
-<Terminal title="./run yrange.tdc (el mismo triángulo, 11 filas)">
+<Terminal title="tdcv2 yrange.tdc (el mismo triángulo, 11 filas)">
 {`0..40    0.0   8.0   16.0   24.0   32.0   40.0   32.0   24.0   16.0   8.0   0.0
 -2..2   -2.0  -1.2   -0.4    0.4    1.2    2.0    1.2    0.4   -0.4  -1.2  -2.0`}
 </Terminal>
@@ -377,7 +377,7 @@ que la forma escrita a mano lleva en sus números:
 <gen type="pattern" src="band.svg" y_range="0..100" fit="60..80" decimals="1"/>
 ```
 
-<Terminal title='./run fit.tdc (el mismo corredor, escrito y dibujado, seed="fit", 8 filas)'>
+<Terminal title='tdcv2 fit.tdc (el mismo corredor, escrito y dibujado, seed="fit", 8 filas)'>
 {`escrito   62.3  62.5  73.4  76.0  71.7  75.0  61.3  64.3
 dibujado  62.3  62.5  73.4  76.0  71.7  75.0  61.3  64.3`}
 </Terminal>
@@ -401,7 +401,7 @@ cualquier magnitud medida donde redondear a enteros aplanaría la forma.
 <gen type="pattern" points="0,0 50,100 100,0" y_range="-1..1" decimals="2"/>
 ```
 
-<Terminal title="./run decimals.tdc (11 filas)">
+<Terminal title="tdcv2 decimals.tdc (11 filas)">
 {`-1.00   -0.60   -0.20   0.20   0.60   1.00   0.60   0.20   -0.20   -0.60   -1.00`}
 </Terminal>
 
@@ -425,7 +425,7 @@ y cada uno es un punto real del zigzag:
      y_range="0..100"/>
 ```
 
-<Terminal title="./run saw.tdc (5 dientes en 5 filas)">
+<Terminal title="tdcv2 saw.tdc (5 dientes en 5 filas)">
 {`0   50   100   50   0`}
 </Terminal>
 
@@ -466,7 +466,7 @@ puede llevar la línea por encima ni por debajo de los valores que usted realmen
 dibujó, así que de un recodo no sale ningún pico fantasma. El mismo dibujo de tres
 puntos sobre 11 filas:
 
-<Terminal title="./run kink.tdc (11 filas, tres modos)">
+<Terminal title="tdcv2 kink.tdc (11 filas, tres modos)">
 {`linear:  0   8  16  24  32  40  52  64  76  88  100
 smooth:  0   8  15  23  31  40  50  62  75  88  100
 step:    0   0   0   0   0  40  40  40  40  40  100`}
@@ -510,7 +510,7 @@ efecto relativo.
 <gen type="pattern" src="ramp.svg" y_range="0..100" spread="5"/>
 ```
 
-<Terminal title="./run ramp.tdc (11 filas)">
+<Terminal title="tdcv2 ramp.tdc (11 filas)">
 {`spread 0, seed A:   0  10  20  30  40  50  60  70  80  90  100
 spread 5, seed A:   5  13  16  29  37  52  57  69  83  86   99
 spread 5, seed B:   5  11  21  26  45  53  64  73  82  94   99`}
@@ -575,7 +575,7 @@ su orden, armara un **histograma** (con qué frecuencia aparece cada valor), **n
 reproduciría la forma de la curva. Este es el histograma real de un dibujo de dos
 jorobas sobre 300 filas:
 
-<Terminal title="./run humps.tdc --count 300 | histogram">
+<Terminal title="tdcv2 humps.tdc --count 300 | histogram">
 {`0  | ################################## 29
 3  | ######################################## 34
 7  | ######################################## 34
@@ -615,7 +615,7 @@ probabilidad» en lugar de elegir `normal` / `poisson` de una lista.
 <gen type="pattern" points="0,0 25,0 50,100 75,0 100,0" y_range="0..100" mode="density"/>
 ```
 
-<Terminal title="./run density.tdc --count 6000 | histogram">
+<Terminal title="tdcv2 density.tdc --count 6000 | histogram">
 {`  0- 9 |
  10-19 |
  20-29 | ## 85
@@ -727,7 +727,7 @@ Unas cuantas líneas sueltas para construir intuición:
 
 El caso del pico deja obvia la idea de «posición = número de fila»:
 
-<Terminal title="./run spike.tdc (20 filas)">
+<Terminal title="tdcv2 spike.tdc (20 filas)">
 {`filas 1–18: 10   (el tramo plano)
 fila 19: 53      (subiendo)
 fila 20: 100     (el pico)`}

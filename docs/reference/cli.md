@@ -66,7 +66,7 @@ The examples below all use this `demo.tdc`:
 </tdc>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 Id,City,Status

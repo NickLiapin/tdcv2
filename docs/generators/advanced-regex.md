@@ -95,7 +95,7 @@ automatically the moment a `(?%{…})` appears in the pattern — even under the
 
 Count the prefixes across all 100 rows — exactly 70/20/10:
 
-`./run countries.tdc (100 rows, by prefix)`
+`tdcv2 countries.tdc (100 rows, by prefix)`
 
 ```
 RU   70
@@ -128,7 +128,7 @@ count the prefixes:
 <gen type="advanced_regex" value="(?%{10:RU;10:US;80:DE})-[0-9]{2}"/>  <!-- variant 3 -->
 ```
 
-`./run weights.tdc (1000 rows, by prefix)`
+`tdcv2 weights.tdc (1000 rows, by prefix)`
 
 ```
 weights          RU     US     DE
@@ -160,7 +160,7 @@ character freely — the shape is fixed, the shares are not:
 <gen type="regex" value="[A-Z]{2}[0-9]{6}"/>
 ```
 
-`./run plain.tdc`
+`tdcv2 plain.tdc`
 
 ```
 FZ399441
@@ -177,7 +177,7 @@ WT831899
 <gen type="advanced_regex" value="(?%{70:RU;20:US;10:DE})-[0-9]{6}"/>
 ```
 
-`./run coded.tdc (first 8 of 100 rows)`
+`tdcv2 coded.tdc (first 8 of 100 rows)`
 
 ```
 RU-441627
@@ -205,7 +205,7 @@ plain Latin codes:
 <gen type="advanced_regex" value="(?%{70:[A-Z]{2};30:[A-Z]{3}})-[0-9]{4}"/>
 ```
 
-`./run mixed.tdc`
+`tdcv2 mixed.tdc`
 
 ```
 QY-3500
@@ -227,7 +227,7 @@ machinery is script-agnostic:
 <gen type="advanced_regex" value="(?%{70:\a{cyrillic.ru.upper}{2};30:\a{latin.upper}{2}})-[0-9]{4}"/>
 ```
 
-`./run unicode.tdc (count=10)`
+`tdcv2 unicode.tdc (count=10)`
 
 ```
 ЭЗ-2477
@@ -253,7 +253,7 @@ is computed **inside the subset** that reached the outer branch:
 
 At `count="100"`:
 
-`./run nested.tdc (100 rows)`
+`tdcv2 nested.tdc (100 rows)`
 
 ```
 AX   40
@@ -273,7 +273,7 @@ B    50
 
 Each distribution is worked out exactly, over the same set of rows. At `count="100"`:
 
-`./run two.tdc (100 rows)`
+`tdcv2 two.tdc (100 rows)`
 
 ```
 M-99   44
@@ -304,7 +304,7 @@ percentages count **only within the filtered subset**:
 
 At `count="100"` (50 men):
 
-`./run parent.tdc (100 rows)`
+`tdcv2 parent.tdc (100 rows)`
 
 ```
 F      50    (MaleCode empty)
@@ -323,7 +323,7 @@ plain [`regex`](regex.md#top) — the first three digits are echoed at the end:
 <gen type="advanced_regex" value="([0-9]{3})-[A-Z]{2}-\1"/>
 ```
 
-`./run backref.tdc`
+`tdcv2 backref.tdc`
 
 ```
 299-YZ-299
@@ -340,7 +340,7 @@ echoed verbatim and the percentages still hold. At `count="40"`:
 <gen type="advanced_regex" value="((?%{25:AB;75:CD}))-\1"/>
 ```
 
-`./run branch-capture.tdc (40 rows)`
+`tdcv2 branch-capture.tdc (40 rows)`
 
 ```
 AB-AB   10
@@ -356,7 +356,7 @@ the rows repeat the captured two letters, half print the fixed `XX` (`count="8"`
 <gen type="advanced_regex" value="([A-W]{2})-(?%{50:\1;50:XX})"/>
 ```
 
-`./run capture-in-branch.tdc`
+`tdcv2 capture-in-branch.tdc`
 
 ```
 TV-XX
@@ -377,7 +377,7 @@ QG-QG
 <gen type="advanced_regex" value="(?%{40:(A[0-9]);60:B})-\1"/>
 ```
 
-`./run optional-capture.tdc`
+`tdcv2 optional-capture.tdc`
 
 ```
 A2-A2
@@ -401,7 +401,7 @@ literal text in a branch, escape them (`count="6"`):
 <gen type="advanced_regex" value="(?%{50:A\;\}\:;50:B})"/>
 ```
 
-`./run escape.tdc`
+`tdcv2 escape.tdc`
 
 ```
 A;}:
@@ -457,7 +457,7 @@ never lands there. To print one, declare it as a sequence and interpolate it wit
 
 The first few rows, with the run splitting exactly 70 `A` / 30 `B`:
 
-`./run code.tdc (first rows of 100)`
+`tdcv2 code.tdc (first rows of 100)`
 
 ```
 code=A-8870
@@ -478,7 +478,7 @@ The row order is shuffled deterministically by `seed`; the totals stay exact.
 <gen type="advanced_regex" value="(?%{80:REG;15:VIP;5:TEST})-[A-Z]{2}[0-9]{4}"/>
 ```
 
-`./run segment.tdc (1000 rows, by prefix)`
+`tdcv2 segment.tdc (1000 rows, by prefix)`
 
 ```
 REG    800
@@ -493,7 +493,7 @@ digits always match, while the middle splits 60% `A` / 40% `B` (`count="100"`):
 <gen type="advanced_regex" value="([0-9]{3})-(?%{60:A;40:B})-\1"/>
 ```
 
-`./run doc.tdc (first rows of 100)`
+`tdcv2 doc.tdc (first rows of 100)`
 
 ```
 924-B-924
@@ -508,7 +508,7 @@ digits always match, while the middle splits 60% `A` / 40% `B` (`count="100"`):
 <gen type="advanced_regex" value="(?%{85:[A-Z]{2}[0-9]{2};15:[A-Z]{4}[0-9]{8}})"/>
 ```
 
-`./run codes.tdc (100 rows, by length)`
+`tdcv2 codes.tdc (100 rows, by length)`
 
 ```
 length  4    85    (AB42)
@@ -547,7 +547,7 @@ column is built in RAM — for very large outputs prefer `<mix percent>`):
 
 Both are rejected before generation. Here's the error for the second one:
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error: invalid advanced_regex generator pattern: unbounded "+"
@@ -592,7 +592,7 @@ rebuilding the column as a [`<switch>`](../reference/tags.md#top).
 <gen type="advanced_regex" value="(?<sex>(?%{50:male;50:female}))/(?if{sex=male:Mr;sex=female:Ms})"/>
 ```
 
-`./run titles.tdc (count=8, seed=titles)`
+`tdcv2 titles.tdc (count=8, seed=titles)`
 
 ```
 female/Ms
@@ -620,7 +620,7 @@ conditionals nest inside it:
 <gen type="advanced_regex" value="(?<country>(?%{60:RU;30:US;10:DE}))-(?if{country=RU:[0-9]{3};country=US:[A-Z]{3};*:[A-Z]{2}[0-9]})"/>
 ```
 
-`./run plates.tdc (count=10, seed=plates)`
+`tdcv2 plates.tdc (count=10, seed=plates)`
 
 ```
 RU-683

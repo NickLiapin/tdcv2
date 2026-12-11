@@ -51,7 +51,7 @@ up, and the share that reaches the file is nowhere in the text:
 </tdc>
 ```
 
-`./run orders.tdc`
+`tdcv2 orders.tdc`
 
 ```
 tdcv2: assert failed: every shipped order should carry a tracking number
@@ -112,7 +112,7 @@ and is refused:
 <assert that="Amount > 0" says="every amount is positive"/>
 ```
 
-`./run amounts.tdc`
+`tdcv2 amounts.tdc`
 
 ```
 tdcv2: assert ("Amount > 0"): "Amount" is not the same on every row, so this would have checked the first row and called the run verified. A whole-run assertion reads whole-run values: give it a <gen type="stat" of="Amount" op="…"/> column, or _total. To state it of every row instead, write each= rather than that=.
@@ -148,7 +148,7 @@ When a row breaks it, the run stops **on that row** and says which:
 <assert each="Fee >= 0" says="a fee is never negative"/>
 ```
 
-`./run fees.tdc (20 rows)`
+`tdcv2 fees.tdc (20 rows)`
 
 ```
 tdcv2: assert failed on row 16: a fee is never negative

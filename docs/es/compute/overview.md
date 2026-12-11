@@ -105,7 +105,7 @@ Esta es la forma entera en su tamaño mínimo — un login hecho con un nombre y
 </tdc>
 ```
 
-`./run login.tdc`
+`tdcv2 login.tdc`
 
 ```
 James Williams → jwilliams
@@ -144,7 +144,7 @@ así que cada una recibe su propia etiqueta:
 </tdc>
 ```
 
-`./run at.tdc`
+`tdcv2 at.tdc`
 
 ```
 1 → 200
@@ -204,7 +204,7 @@ dígito que vuelve válido al conjunto:
 </tdc>
 ```
 
-`./run card.tdc`
+`tdcv2 card.tdc`
 
 ```
 5651468319671434
@@ -385,7 +385,7 @@ secuencia con un valor por omisión; quien llama puede fijarlo:
 Ahora cada número empieza con el código de área fijo (`area`), y las reglas del pack
 siguen aplicándose al resto — el grupo y el serial se generan como siempre.
 
-`./run area.tdc`
+`tdcv2 area.tdc`
 
 ```
 078772009
@@ -418,7 +418,7 @@ escribe la `X`, porque eso es lo que hace un ISBN-10 real. Cerca de uno de cada 
 termina en `X` — medido, 30 de 300. Añada el predicado de arriba cuando una columna deba
 quedar numérica; déjelo fuera cuando quiera el estándar.
 
-`./run isbn.tdc`
+`tdcv2 isbn.tdc`
 
 ```
 4188261811

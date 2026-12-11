@@ -203,7 +203,7 @@ TDC никогда не гадает, что у вас на картинке —
 Тот же прогон на двух разных сидах показывает это в лоб — первая половина одинаковая,
 вторая нет:
 
-`./run split.tdc (11 строк, два сида)`
+`tdcv2 split.tdc (11 строк, два сида)`
 
 ```
 seed A:  50  50  50  50  50  50  44  47  66  18  45
@@ -273,7 +273,7 @@ error[TDC285]: pattern: every point sits at x=50, so the drawing has no width an
 <gen type="pattern" points="0,0 50,100 100,0" y_range="-2..2" decimals="1"/>
 ```
 
-`./run yrange.tdc (один треугольник, 11 строк)`
+`tdcv2 yrange.tdc (один треугольник, 11 строк)`
 
 ```
 0..40    0.0   8.0   16.0   24.0   32.0   40.0   32.0   24.0   16.0   8.0   0.0
@@ -366,7 +366,7 @@ error[TDC285]: pattern: every point sits at x=50, so the drawing has no width an
 <gen type="pattern" points="0,0 50,100 100,0" y_range="-1..1" decimals="2"/>
 ```
 
-`./run decimals.tdc (11 строк)`
+`tdcv2 decimals.tdc (11 строк)`
 
 ```
 -1.00   -0.60   -0.20   0.20   0.60   1.00   0.60   0.20   -0.20   -0.60   -1.00
@@ -393,7 +393,7 @@ error[TDC285]: pattern: every point sits at x=50, so the drawing has no width an
      y_range="0..100"/>
 ```
 
-`./run saw.tdc (5 зубцов в 5 строк)`
+`tdcv2 saw.tdc (5 зубцов в 5 строк)`
 
 ```
 0   50   100   50   0
@@ -434,7 +434,7 @@ error[TDC285]: pattern: every point sits at x=50, so the drawing has no width an
 скорость, но никогда не уводит линию выше или ниже реально нарисованных значений — из
 изгиба не появится фантомный пик. Тот же рисунок из трёх точек на 11 строк:
 
-`./run kink.tdc (11 строк, три режима)`
+`tdcv2 kink.tdc (11 строк, три режима)`
 
 ```
 linear:  0   8  16  24  32  40  52  64  76  88  100
@@ -476,7 +476,7 @@ step:    0   0   0   0   0  40  40  40  40  40  100
 <gen type="pattern" src="ramp.svg" y_range="0..100" spread="5"/>
 ```
 
-`./run ramp.tdc (11 строк)`
+`tdcv2 ramp.tdc (11 строк)`
 
 ```
 spread 0, seed A:   0  10  20  30  40  50  60  70  80  90  100
@@ -534,7 +534,7 @@ spread 5, seed B:   5  11  21  26  45  53  64  73  82  94   99
 встречается каждое значение), форма кривой в ней **не** проявится. Вот настоящая
 гистограмма рисунка из двух горбов на 300 строках:
 
-`./run humps.tdc --count 300 | histogram`
+`tdcv2 humps.tdc --count 300 | histogram`
 
 ```
 0  | ################################## 29
@@ -576,7 +576,7 @@ spread 5, seed B:   5  11  21  26  45  53  64  73  82  94   99
 <gen type="pattern" points="0,0 25,0 50,100 75,0 100,0" y_range="0..100" mode="density"/>
 ```
 
-`./run density.tdc --count 6000 | histogram`
+`tdcv2 density.tdc --count 6000 | histogram`
 
 ```
   0- 9 |
@@ -682,7 +682,7 @@ spread 5, seed B:   5  11  21  26  45  53  64  73  82  94   99
 
 Случай со всплеском лучше всего показывает идею «позиция = номер строки»:
 
-`./run spike.tdc (20 строк)`
+`tdcv2 spike.tdc (20 строк)`
 
 ```
 строки 1–18: 10   (ровный участок)

@@ -38,7 +38,7 @@ language, without a single line of data in your config:
 <sequence name="Tpl"><gen type="template" value="person.male.firstName"/></sequence>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 manual=John   template=James
@@ -74,7 +74,7 @@ final line is assembled in a [`<data>`](../core-concepts/output-formatting.md#to
 </env>
 ```
 
-`./run person.tdc`
+`tdcv2 person.tdc`
 
 ```
 Female: Emma Bishop, 28.11.1985
@@ -122,7 +122,7 @@ The same generator, one path per gender:
 <sequence name="F"><gen type="template" value="person.female.firstName"/></sequence>
 ```
 
-`./run names.tdc (local=en)`
+`tdcv2 names.tdc (local=en)`
 
 ```
 male=Dominic   female=Emma
@@ -147,7 +147,7 @@ the path, get a value from the pool:
 <sequence name="D"><gen type="template" value="person.male.diagnosis"/></sequence>
 ```
 
-`./run patient.tdc (local=en)`
+`tdcv2 patient.tdc (local=en)`
 
 ```
 last=Chisholm    diagnosis=Hypertension
@@ -174,7 +174,7 @@ key you match on:
 <sequence name="Gender"><gen type="template" value="person.gender"/></sequence>
 ```
 
-`./run gender.tdc (localization: en vs ru)`
+`tdcv2 gender.tdc (localization: en vs ru)`
 
 ```
 local="en"     local="ru"
@@ -196,7 +196,7 @@ The path doesn't change — only [`local`](../core-concepts/configuration.md#top
 `<env>` does. Here is `person.male.firstName` + `person.lastName` rendered once in
 English and once in Russian, to show the **same config** producing localized output:
 
-`./run names.tdc (localization: en vs ru)`
+`tdcv2 names.tdc (localization: en vs ru)`
 
 ```
 local="en"           local="ru"
@@ -221,7 +221,7 @@ whichever data pack the locale selects. English is the default under `local="en"
 <sequence name="C"><gen type="template" value="location.country"/></sequence>
 ```
 
-`./run country.tdc (local=en)`
+`tdcv2 country.tdc (local=en)`
 
 ```
 Libya
@@ -258,7 +258,7 @@ line, they split the row:
 <line><data>${{Id}},${{Country}}</data></line>
 ```
 
-`./run csv.tdc — row 2 now has three fields, not two`
+`tdcv2 csv.tdc — row 2 now has three fields, not two`
 
 ```
 1,Mongolia
@@ -275,7 +275,7 @@ every row instead of guessing which values were special:
 <line><data>${{Id}},${{Country|csv}}</data></line>
 ```
 
-`./run csv.tdc — the same three rows, and row 2 is one field again`
+`tdcv2 csv.tdc — the same three rows, and row 2 is one field again`
 
 ```
 1,"Mongolia"
@@ -354,7 +354,7 @@ Both are real, and they answer different questions:
 <sequence name="City"><gen type="template" value="usa.geo.city"/></sequence>
 ```
 
-`./run geo.tdc (count=5, local=en)`
+`tdcv2 geo.tdc (count=5, local=en)`
 
 ```
 Burundi | Indonesia | Los Angeles
@@ -413,7 +413,7 @@ window keeps everyone inside a believable age band.
 <gen type="template" value="person.b_day" youngest="18" oldest="65" format="YYYY-MM-DD"/>
 ```
 
-`./run bday.tdc`
+`tdcv2 bday.tdc`
 
 ```
 1997-07-03
@@ -429,7 +429,7 @@ window keeps everyone inside a believable age band.
 The `LL` format writes the month as a word in the locale's language — the underlying
 date is identical, only its spelling changes:
 
-`./run bday.tdc (format=LL, localization: en vs ru)`
+`tdcv2 bday.tdc (format=LL, localization: en vs ru)`
 
 ```
 local="en"            local="ru"
@@ -461,7 +461,7 @@ anywhere you want a uniform draw between two explicit bounds.
 <gen type="template" value="date.range" range="2020.01.01 - 2025.12.31" format="DD.MM.YYYY"/>
 ```
 
-`./run event.tdc`
+`tdcv2 event.tdc`
 
 ```
 29.08.2024
@@ -486,7 +486,7 @@ midnight every row. `precision="second"` draws the time of day as well:
      precision="second" format="YYYY-MM-DD HH:mm:ss"/>
 ```
 
-`./run event.tdc (precision=second)`
+`tdcv2 event.tdc (precision=second)`
 
 ```
 2024-08-10 07:59:57
@@ -527,7 +527,7 @@ they are safe to drop into demos, fixtures, and CI.
 <gen type="template" value="common.system.semver"/>
 ```
 
-`./run ids.tdc`
+`tdcv2 ids.tdc`
 
 ```
 common.id.uuid          b04b0159-d6a6-441f-b3cb-8941d2742bd0
@@ -551,7 +551,7 @@ private ranges, so nothing here can collide with a real address. Also available:
 <gen type="template" value="usa.finance.aba_routing"/>
 ```
 
-`./run finance.tdc`
+`tdcv2 finance.tdc`
 
 ```
 common.finance.iban       DE68702701363846402097
@@ -573,7 +573,7 @@ every one passes format validation while staying non-real.
 <gen type="template" value="common.vehicle.vin"/>
 ```
 
-`./run products.tdc`
+`tdcv2 products.tdc`
 
 ```
 common.book.isbn13     9790270136387
@@ -594,7 +594,7 @@ Also available: `common.book.isbn10`, `common.product.gtin14`, `common.product.u
 <gen type="template" value="common.git.sha"/>
 ```
 
-`./run security.tdc`
+`tdcv2 security.tdc`
 
 ```
 common.security.api_key   tdc_i1Hk26NbKrPdP5H5xnmFlk3XbH5rBSI9
@@ -618,7 +618,7 @@ and so on:
 <gen type="template" value="common.phone.e164"/>
 ```
 
-`./run phones.tdc`
+`tdcv2 phones.tdc`
 
 ```
 usa.phone           +16455550143
@@ -639,7 +639,7 @@ common needs:
 <gen type="template" value="usa.geo.zip"/>
 ```
 
-`./run us-ids.tdc`
+`tdcv2 us-ids.tdc`
 
 ```
 usa.docs.ssn   690070001
@@ -660,7 +660,7 @@ Dozens of other countries are available on the same pattern —
 <gen type="template" value="france.tax.siren"/>
 ```
 
-`./run world-ids.tdc`
+`tdcv2 world-ids.tdc`
 
 ```
 brazil.tax.cpf       64173916477
@@ -683,7 +683,7 @@ one you set is pinned across every row. For example, fixing the email domain:
 <gen type="template" value="common.internet.email" domain="example.test"/>
 ```
 
-`./run email.tdc`
+`tdcv2 email.tdc`
 
 ```
 u99o89qpeo@example.test

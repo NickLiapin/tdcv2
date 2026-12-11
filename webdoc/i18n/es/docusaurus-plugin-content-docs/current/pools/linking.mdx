@@ -46,7 +46,7 @@ clínicas:
 </tdc>
 ```
 
-<Terminal title="./run clinics.tdc">
+<Terminal title="tdcv2 clinics.tdc">
 {`Dr. Johnson @ East (tel 825)
 Dr. Johnson @ East (tel 825)
 Dr. Williams @ North (tel 997)
@@ -79,7 +79,7 @@ Tres hechos que se leen en esa salida:
 Un pool solo puede sortear de un pool **declarado encima**. Los pools se construyen en el
 orden en que se escriben, así que un pool nombrado más abajo todavía no tiene tabla:
 
-<Terminal title="./run clinics.tdc">
+<Terminal title="tdcv2 clinics.tdc">
 {`error[TDC236]: pool "Doctors" draws from "Clinics", which is not declared above it
  --> clinics.tdc:5:7
   |
@@ -136,7 +136,7 @@ de la fila:
 </tdc>
 ```
 
-<Terminal title="./run team.tdc">
+<Terminal title="tdcv2 team.tdc">
 {`Dr. Smith (East) + nurse Mary (East)
 Dr. Garcia (North) + nurse Barbara (North)
 Dr. Williams (East) + nurse Mary (East)
@@ -191,7 +191,7 @@ necesita una especialidad y le atiende un médico que la tiene.
 </tdc>
 ```
 
-<Terminal title="./run clinic.tdc">
+<Terminal title="tdcv2 clinic.tdc">
 {`Barbara needs a therapist -> Dr. Jones, East clinic, tel 233
 Mary needs a therapist -> Dr. Garcia, North clinic, tel 255
 Dorothy needs a therapist -> Dr. Davis, East clinic, tel 233

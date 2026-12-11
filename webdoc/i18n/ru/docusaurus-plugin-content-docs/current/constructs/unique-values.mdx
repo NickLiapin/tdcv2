@@ -57,7 +57,7 @@ import Terminal from '@site/src/components/Terminal';
 <data>${{Case.S1}}, ${{Case.S2}}</data>
 ```
 
-<Terminal title="./run case.tdc (8 строк)">
+<Terminal title="tdcv2 case.tdc (8 строк)">
 {`Тошнота, Головная боль
 Головная боль, Головная боль
 Лихорадка, Кашель
@@ -83,7 +83,7 @@ import Terminal from '@site/src/components/Terminal';
 </sequence>
 ```
 
-<Terminal title="./run case.tdc (8 строк)">
+<Terminal title="tdcv2 case.tdc (8 строк)">
 {`Тошнота, Головная боль
 Головная боль, Тошнота
 Лихорадка, Кашель
@@ -117,7 +117,7 @@ import Terminal from '@site/src/components/Terminal';
 </sequence>
 ```
 
-<Terminal title="./run case.tdc (6 строк)">
+<Terminal title="tdcv2 case.tdc (6 строк)">
 {`Рвота + Головокружение
 Потеря аппетита + Рвота
 Затуманенное зрение + Насморк
@@ -143,7 +143,7 @@ import Terminal from '@site/src/components/Terminal';
 </env>
 ```
 
-<Terminal title="./run migration.tdc (6 строк) — рождение -> проживание">
+<Terminal title="tdcv2 migration.tdc (6 строк) — рождение -> проживание">
 {`Франция    -> Бутан
 Панама     -> Чили
 Черногория -> Япония
@@ -223,7 +223,7 @@ import Terminal from '@site/src/components/Terminal';
 <block><line><data>${{P.first}} ${{P.last}}</data></line></block>
 ```
 
-<Terminal title="./run p.tdc (4 строки, с подсчётом)">
+<Terminal title="tdcv2 p.tdc (4 строки, с подсчётом)">
 {`Аня Ким   2
 Боря Ли   2`}
 </Terminal>
@@ -240,7 +240,7 @@ import Terminal from '@site/src/components/Terminal';
 </sequence>
 ```
 
-<Terminal title="./run p.tdc (4 строки, с подсчётом)">
+<Terminal title="tdcv2 p.tdc (4 строки, с подсчётом)">
 {`Аня Ким   1
 Аня Ли    1
 Боря Ким  1
@@ -262,7 +262,7 @@ import Terminal from '@site/src/components/Terminal';
 комбинаций из ваших данных. Если нет — вы получите ошибку **сразу**, а не через
 часы генерации:
 
-<Terminal title="./run big.tdc">
+<Terminal title="tdcv2 big.tdc">
 {`tdcv2: uniq "Person" is infeasible — its data supports at most 5000 distinct rows,
 but 10000 were requested. Widen a column's values or lower count.`}
 </Terminal>
@@ -270,7 +270,7 @@ but 10000 were requested. Widen a column's values or lower count.`}
 Крохотный набор показывает то же самое. Пар всего 4; просим `count="5"` — и TDC
 не мучается впустую, а сразу говорит правду:
 
-<Terminal title="./run p5.tdc">
+<Terminal title="tdcv2 p5.tdc">
 {`tdcv2: uniq "P" is infeasible — its data supports at most 4 distinct rows,
 but 5 were requested. Widen a column's values or lower count.`}
 </Terminal>
@@ -333,7 +333,7 @@ but 5 were requested. Widen a column's values or lower count.`}
 
 Отказ говорит, что позволили данные:
 
-<Terminal title="./run tight.tdc">
+<Terminal title="tdcv2 tight.tdc">
 {`tdcv2: uniq: group "G × F × L" cannot produce 31 unique combinations — the values
 drawn for these sequences allow at most 30 distinct rows. Add more values to a
 member (more distinct names, wider ranges…) or lower the count.`}

@@ -93,7 +93,7 @@ de otra, así que una fila femenina toma el nombre de la lista de nombres femeni
 `<before>` escribe la cabecera una vez, y `<block>` dispone cada fila: `${{First}}` inserta
 una columna y `${{First|lower}}` la inserta en minúsculas.
 
-`./run customers.tdc (las primeras 5 de 1000 filas)`
+`tdcv2 customers.tdc (las primeras 5 de 1000 filas)`
 
 ```
 id,name,email,gender,plan

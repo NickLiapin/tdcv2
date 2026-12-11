@@ -85,13 +85,13 @@ CSV — и не хочется переносить их в конфиг рук�
 Папку с данными передаём при запуске через `--data-path`:
 
 ```bash
-./run example.tdc --data-path ./data
+tdcv2 example.tdc --data-path ./data
 ```
 
 **Результат.** Строки выбираются равномерно случайно (с повторами — `Пермь`
 выпала дважды):
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Омск
 Москва
 Пермь
@@ -140,7 +140,7 @@ first_name,last_name,email,city
 **Результат.** Первая строка считается заголовком и в вывод не попадает;
 значения берутся только из колонки `email`:
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`anna.orlova@example.com
 grigori.ivanov@example.com
 anna.orlova@example.com
@@ -164,7 +164,7 @@ anna.orlova@example.com`}
 <gen type="file" src="@data/users.csv" column="email"/>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`anna.orlova@example.com
 grigori.ivanov@example.com
 anna.orlova@example.com
@@ -184,7 +184,7 @@ anna.orlova@example.com`}
 <gen type="file" src="@data/users.csv" column="2" header="true"/>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Сидорова
 Петров
 Петров
@@ -201,7 +201,7 @@ anna.orlova@example.com`}
 <gen type="file" src="@data/users.csv" column="3" header="true"/>
 ```
 
-<Terminal title="./run example.tdc (column=&quot;3&quot; header=&quot;true&quot;)">
+<Terminal title="tdcv2 example.tdc (column=&quot;3&quot; header=&quot;true&quot;)">
 {`vera.sidorova@example.com
 boris.petrov@example.com
 boris.petrov@example.com
@@ -259,7 +259,7 @@ first_name;last_name;email;city
 <gen type="file" src="@data/users_semicolon.csv" column="email"/>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`error[TDC062]: file generator: CSV column "email" was not found in the header row
 note: For CSV files, use a header name like column="email" or a 1-based index like column="2".`}
 </Terminal>
@@ -270,7 +270,7 @@ note: For CSV files, use a header name like column="email" or a 1-based index li
 <gen type="file" src="@data/users_semicolon.csv" column="email" delimiter="semicolon"/>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`anna.orlova@example.com
 grigori.ivanov@example.com
 anna.orlova@example.com
@@ -285,7 +285,7 @@ boris.petrov@example.com`}
 <gen type="file" src="@data/users_pipe.csv" column="email" delimiter="pipe"/>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`boris.petrov@example.com
 boris.petrov@example.com
 anna.orlova@example.com`}
@@ -300,7 +300,7 @@ anna.orlova@example.com`}
 <gen type="file" src="@data/users.tsv" column="email" delimiter="tab"/>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`anna.orlova@example.com
 boris.petrov@example.com
 anna.orlova@example.com`}
@@ -324,7 +324,7 @@ anna.orlova@example.com`}
 <gen type="file" src="@data/users.csv" column="1"/>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Борис
 Борис
 Борис
@@ -339,7 +339,7 @@ first_name`}
 <gen type="file" src="@data/users.csv" column="1" header="true"/>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Вера
 Борис
 Борис
@@ -379,7 +379,7 @@ first_name`}
 <data>${{User.First}} ${{User.Last}} — ${{User.City}}</data>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Вера Петров — Москва
 Анна Орлова — Казань
 Борис Сидорова — Омск
@@ -398,7 +398,7 @@ first_name`}
 </sequence>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Вера Сидорова — Пермь
 Григорий Иванов — Омск
 Борис Петров — Казань
@@ -436,7 +436,7 @@ name,category,price,sales
 <data>${{Item.Name}} | ${{Item.Cat}} | ${{Item.Price}}</data>
 ```
 
-<Terminal title="./run example.tdc --data-path ./data">
+<Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Кофе | Напитки | 4.50
 Ручка | Канцелярия | 1.10
 Кофе | Напитки | 4.50`}

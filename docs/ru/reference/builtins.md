@@ -45,7 +45,7 @@ TDC автоматически создаёт несколько последо�
 </block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 _count=1  _first=true  _last=false  _total=5  Александр
@@ -69,7 +69,7 @@ _count=5  _first=false  _last=true  _total=5  Сергей
 <line><data>{"id": ${{_count}}, "name": "${{Name}}"}</data><data if="!_last">,</data></line>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 {"id": 1, "name": "Артём"},
@@ -122,7 +122,7 @@ _count=5  _first=false  _last=true  _total=5  Сергей
 Перекрыть встроенную не получится: TDC откажется запускаться и скажет, какие
 имена заняты:
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error[TDC033]: sequence name "_count" collides with a builtin

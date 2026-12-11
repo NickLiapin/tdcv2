@@ -39,7 +39,7 @@ Tome un campo `Age` e imprima seis tarjetas sin condición alguna:
 </block>
 ```
 
-<Terminal title="./run age.tdc (6 filas)">
+<Terminal title="tdcv2 age.tdc (6 filas)">
 {`1. edad 15
 2. edad 17
 3. edad 18
@@ -58,7 +58,7 @@ línea entera:
 </block>
 ```
 
-<Terminal title="./run age.tdc (6 filas)">
+<Terminal title="tdcv2 age.tdc (6 filas)">
 {`3. edad 18 — adulto
 4. edad 25 — adulto
 5. edad 40 — adulto
@@ -99,7 +99,7 @@ filas coincidentes a la vista de un vistazo:
 </block>
 ```
 
-<Terminal title="./run age.tdc (6 filas)">
+<Terminal title="tdcv2 age.tdc (6 filas)">
 {`edad 15:
 edad 17:
 edad 18: adulto
@@ -131,7 +131,7 @@ salida sigue siendo puro formato:
 </sequence>
 ```
 
-<Terminal title="./run gendered-name.tdc (6 filas, local=es)">
+<Terminal title="tdcv2 gendered-name.tdc (6 filas, local=es)">
 {`Mujer:  Violeta
 Hombre: Emilio
 Mujer:  Lorenza
@@ -210,7 +210,7 @@ números.
 </block>
 ```
 
-<Terminal title="./run age-bands.tdc (6 filas)">
+<Terminal title="tdcv2 age-bands.tdc (6 filas)">
 {`edad 15: menor18
 edad 17: menor18
 edad 18: adulto
@@ -233,7 +233,7 @@ límites de edad, umbrales, puntos de corte de puntaje.
 <line><data>${{_count}}. ${{Role}}:</data><data if="Role == admin"> [admin]</data><data if="Role != admin"> [normal]</data></line>
 ```
 
-<Terminal title="./run roles.tdc (6 filas)">
+<Terminal title="tdcv2 roles.tdc (6 filas)">
 {`1. guest: [normal]
 2. user: [normal]
 3. admin: [admin]
@@ -262,7 +262,7 @@ nada. Se separan exactamente donde el número y los caracteres difieren:
 </tdc>
 ```
 
-<Terminal title="./run strict.tdc">
+<Terminal title="tdcv2 strict.tdc">
 {`"7": ==7 ===7
 "07": ==7 !==7
 "7.0": ==7 !==7
@@ -305,7 +305,7 @@ número, qué cuenta como verdadero y qué operador responde a cada pregunta.
 <line><data>${{_count}}. ${{Role}}/${{Age}}:</data><data if="Role == admin && Age >= 18"> admin-adulto</data><data if="Age < 18 || Age > 65"> marcado</data></line>
 ```
 
-<Terminal title="./run logical.tdc (6 filas)">
+<Terminal title="tdcv2 logical.tdc (6 filas)">
 {`1. guest/15: marcado
 2. user/17: marcado
 3. admin/18: admin-adulto
@@ -336,7 +336,7 @@ La aritmética se hace cómoda justo dentro de una comparación:
 <line><data>${{_count}}/${{_total}} edad ${{Age}}:</data><data if="_count * 2 > _total"> [segunda-mitad]</data><data if="Age + 5 >= 45"> [+5>=45]</data><data if="Age - 18 > 0"> [adulto]</data><data if="Age / 10 >= 4"> [/10>=4]</data></line>
 ```
 
-<Terminal title="./run arithmetic.tdc (6 filas)">
+<Terminal title="tdcv2 arithmetic.tdc (6 filas)">
 {`1/6 edad 15:
 2/6 edad 17:
 3/6 edad 18:
@@ -373,7 +373,7 @@ convierte en la prueba `X == "length"` — casi siempre falsa. No use `?.` dentr
 <line><data>${{_count}}. ${{Role}}:</data><data if="Role.admin"> [Role.admin]</data><data if="!Role.admin"> [!Role.admin]</data></line>
 ```
 
-<Terminal title="./run dotted.tdc (6 filas)">
+<Terminal title="tdcv2 dotted.tdc (6 filas)">
 {`1. guest: [!Role.admin]
 2. user: [!Role.admin]
 3. admin: [Role.admin]
@@ -430,7 +430,7 @@ menos la última, más un encabezado solo en la primera tarjeta.
 </block>
 ```
 
-<Terminal title="./run json-list.tdc (4 filas)">
+<Terminal title="tdcv2 json-list.tdc (4 filas)">
 {`--- HEAD ---
 {"id": 1},
 {"id": 2},
@@ -472,7 +472,7 @@ Combine `==`, `&&`, `>=` y `!(…)` en una sola línea:
 </block>
 ```
 
-<Terminal title="./run combined.tdc (6 filas)">
+<Terminal title="tdcv2 combined.tdc (6 filas)">
 {`Elena (Mujer, 36) — no es hombre
 Guillermo (Hombre, 10)
 Elvira (Mujer, 32) — no es hombre

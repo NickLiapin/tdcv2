@@ -75,7 +75,7 @@ de pago:
 </block>
 ```
 
-`./run tour.tdc`
+`tdcv2 tour.tdc`
 
 ```
 1 free $0 [web;api]

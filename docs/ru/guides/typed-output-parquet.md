@@ -75,7 +75,7 @@ tdcv2 data.tdc -o data.csv         # текст, ровно как раньше
 
 Вот что увидит тот, кто откроет файл — схема (тип на колонку), а затем строки:
 
-`./run data.tdc -o data.parquet   (схема + первые строки)`
+`tdcv2 data.tdc -o data.parquet   (схема + первые строки)`
 
 ```
 id          INT64       REQUIRED
@@ -165,7 +165,7 @@ amount      INT64       OPTIONAL
 
 Что TDC вычислил сам:
 
-`./run inferred.tdc -o inferred.parquet   (выведенная схема)`
+`tdcv2 inferred.tdc -o inferred.parquet   (выведенная схема)`
 
 ```
 id     INT64                REQUIRED
@@ -249,7 +249,7 @@ TDC не уверен, колонка остаётся строкой: стро�
 
 TDC никогда не пишет испорченный файл — он останавливается и говорит, где именно:
 
-`./run bad.tdc -o bad.parquet`
+`tdcv2 bad.tdc -o bad.parquet`
 
 ```
 tdc: column "n", row 1: "abc" is not an integer (int64)
@@ -274,7 +274,7 @@ tdc: column "n", row 1: "abc" is not an integer (int64)
 группы, каких однопоточный запуск не делает. Поэтому вывод совпадает **байт в байт** при
 любом числе потоков. На миллионе строк:
 
-`./run big.tdc -o big.parquet   (--jobs 1 / 4 / 8)`
+`tdcv2 big.tdc -o big.parquet   (--jobs 1 / 4 / 8)`
 
 ```
 --jobs 1    6.51 s
@@ -299,7 +299,7 @@ tdc: column "n", row 1: "abc" is not an integer (int64)
 <data name="scores" type="[]int64">${{Scores}}</data>
 ```
 
-`./run lists.tdc -o lists.parquet`
+`tdcv2 lists.tdc -o lists.parquet`
 
 ```
 scores  INT64  OPTIONAL  (repeated)
@@ -425,7 +425,7 @@ dtype: object
 <data name="gauges" type="{}int64|null">cpu:${{Cpu}},mem:${{Mem}}</data>
 ```
 
-`./run metrics.tdc -o metrics.parquet`
+`tdcv2 metrics.tdc -o metrics.parquet`
 
 ```
 host    STRING  REQUIRED

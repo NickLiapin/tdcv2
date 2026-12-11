@@ -49,7 +49,7 @@ caracteres.
 </tdc>
 ```
 
-`./run code.tdc`
+`tdcv2 code.tdc`
 
 ```
 Code = "1": == 1 === 1
@@ -88,7 +88,7 @@ El paso 2 es lo que hace funcionar una columna de importes:
 </tdc>
 ```
 
-`./run money.tdc`
+`tdcv2 money.tdc`
 
 ```
 100.00: cien
@@ -125,7 +125,7 @@ Una sola regla, sin pasos: imprima ambos lados y compare los caracteres.
 </tdc>
 ```
 
-`./run status.tdc`
+`tdcv2 status.tdc`
 
 ```
 200 correcto
@@ -163,7 +163,7 @@ Entre dos columnas el reparto es el mismo, y no hay literal a la vista:
 </tdc>
 ```
 
-`./run pair.tdc`
+`tdcv2 pair.tdc`
 
 ```
 01 y 1: mismo número
@@ -189,7 +189,7 @@ lee como dieciséis.
 </tdc>
 ```
 
-`./run loose.tdc`
+`tdcv2 loose.tdc`
 
 ```
 "7": == 7
@@ -219,7 +219,7 @@ comparaciones salen falsas.
 </tdc>
 ```
 
-`./run ages.tdc`
+`tdcv2 ages.tdc`
 
 ```
 edad 15: menor
@@ -258,7 +258,7 @@ Un nombre a secas ya es una condición: `if="Flag"`. También lo es cualquier co
 </tdc>
 ```
 
-`./run truth.tdc`
+`tdcv2 truth.tdc`
 
 ```
 "x" verdadero
@@ -299,7 +299,7 @@ directamente:
 </tdc>
 ```
 
-`./run spike.tdc`
+`tdcv2 spike.tdc`
 
 ```
 89 Spike=false
@@ -326,7 +326,7 @@ La misma regla hace funcionar el truco de la coma entre elementos:
 </tdc>
 ```
 
-`./run join.tdc`
+`tdcv2 join.tdc`
 
 ```
 rojo, 

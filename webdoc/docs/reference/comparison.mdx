@@ -46,7 +46,7 @@ the characters.
 </tdc>
 ```
 
-<Terminal title="./run code.tdc">
+<Terminal title="tdcv2 code.tdc">
 {`Code is "1": == 1 === 1
 Code is "01": == 1
 Code is "1.0": == 1
@@ -82,7 +82,7 @@ Step 2 is what makes a money column work:
 </tdc>
 ```
 
-<Terminal title="./run money.tdc">
+<Terminal title="tdcv2 money.tdc">
 {`100.00: hundred
 0.00: zero under
 99.50: under`}
@@ -114,7 +114,7 @@ One rule, no steps: print both sides and compare the characters.
 </tdc>
 ```
 
-<Terminal title="./run status.tdc">
+<Terminal title="tdcv2 status.tdc">
 {`200 OK
 404 failed
 500 failed
@@ -150,7 +150,7 @@ Between two columns the same split holds, and there is no literal in sight:
 </tdc>
 ```
 
-<Terminal title="./run pair.tdc">
+<Terminal title="tdcv2 pair.tdc">
 {`01 vs 1: same number
 7 vs 7: same number same text
 x vs x: same number same text
@@ -174,7 +174,7 @@ you might expect: leading and trailing spaces are ignored, an empty value reads 
 </tdc>
 ```
 
-<Terminal title="./run loose.tdc">
+<Terminal title="tdcv2 loose.tdc">
 {`"7": == 7
 "0x10": == 16
 "007": == 7 === '007'
@@ -202,7 +202,7 @@ comparisons come out false.
 </tdc>
 ```
 
-<Terminal title="./run ages.tdc">
+<Terminal title="tdcv2 ages.tdc">
 {`age 15: minor
 age 17: minor
 age 18: adult
@@ -238,7 +238,7 @@ handed. Two texts are false and **every other text is true**:
 </tdc>
 ```
 
-<Terminal title="./run truth.tdc">
+<Terminal title="tdcv2 truth.tdc">
 {`"x" is true
 "0" is true
 "00" is true
@@ -275,7 +275,7 @@ text `true` or `false`. Because `false` is falsy, the flag reads as a condition 
 </tdc>
 ```
 
-<Terminal title="./run spike.tdc">
+<Terminal title="tdcv2 spike.tdc">
 {`89 Spike=false
 30 Spike=false
 76 Spike=false
@@ -300,7 +300,7 @@ The same rule is what makes the comma-between-items idiom work:
 </tdc>
 ```
 
-<Terminal title="./run join.tdc">
+<Terminal title="tdcv2 join.tdc">
 {`red, 
 green, 
 blue, 

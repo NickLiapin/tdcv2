@@ -25,7 +25,7 @@ things: an optional [`<env>`](../reference/tags.mdx) (generation parameters,
 </tdc>
 ```
 
-<Terminal title="./run demo.tdc">
+<Terminal title="tdcv2 demo.tdc">
 {`id=1
 id=2
 id=3
@@ -71,7 +71,7 @@ want an out-of-date engine to fail clearly instead of confusingly.
 </tdc>
 ```
 
-<Terminal title="./run future.tdc">
+<Terminal title="tdcv2 future.tdc">
 {`error[TDC005]: TDC document version "9.9.9" is newer than this runtime (0.1.0)
 note: Update TDC before processing this file; newer DSL features may not exist in this runtime.`}
 </Terminal>
@@ -96,7 +96,7 @@ several long patterns share one config and you want a single place to raise the 
 </tdc>
 ```
 
-<Terminal title="./run token.tdc">
+<Terminal title="tdcv2 token.tdc">
 {`MURI40FXS16A2ABROOBQFGMSDBLWP3TCDTA16VVK
 NPJ3PVSU1NGARTRDQHT92IHGWJZVUST4531IOEAW
 66WWVKTAA2XWUQJBJA8P0SNZ6W3Q75R3CP12JIXW`}
@@ -105,7 +105,7 @@ NPJ3PVSU1NGARTRDQHT92IHGWJZVUST4531IOEAW
 Without the raised cap, the same pattern fails before a single row is generated — the
 default ceiling is 32:
 
-<Terminal title="./run token.tdc   (no regex_max_length)">
+<Terminal title="tdcv2 token.tdc   (no regex_max_length)">
 {`error[TDC097]: invalid regex generator pattern: regex can produce 40 characters, which exceeds regex_max_length=32
  --> token.tdc:3:57
   |
@@ -136,7 +136,7 @@ it never reaches the output. Use it to record what a file is for, or who owns it
 </tdc>
 ```
 
-<Terminal title="./run accounts.tdc">
+<Terminal title="tdcv2 accounts.tdc">
 {`acct-100
 acct-101`}
 </Terminal>
@@ -146,7 +146,7 @@ acct-101`}
 `<block>` describes the layout of one record, and it's the one child `<tdc>` can't do
 without. A config with an `<env>` but no `<block>` has nothing to render:
 
-<Terminal title="./run no-block.tdc">
+<Terminal title="tdcv2 no-block.tdc">
 {`error[TDC002]: <tdc> has no <block> child — nothing to render`}
 </Terminal>
 
@@ -195,7 +195,7 @@ when you want a quick 3-row smoke test out of a config that normally produces th
 </env>
 ```
 
-<Terminal title="./run ids.tdc">
+<Terminal title="tdcv2 ids.tdc">
 {`id=1
 id=2
 id=3`}
@@ -222,7 +222,7 @@ because a config handed to someone else without one will not give them the data 
 
 Run it twice — byte for byte identical:
 
-<Terminal title="./run names.tdc   (run 1  |  run 2)">
+<Terminal title="tdcv2 names.tdc   (run 1  |  run 2)">
 {`Robert     Robert
 John       John
 James      James`}
@@ -244,7 +244,7 @@ the examples above produce English names with no extra configuration.
 </env>
 ```
 
-<Terminal title="./run names.tdc  (local=en)">
+<Terminal title="tdcv2 names.tdc  (local=en)">
 {`Robert
 John
 James`}
@@ -254,7 +254,7 @@ Switching the locale is how you get the same layout in another language, which m
 an easy way to demo localization. With `local="ru"` the identical config draws from the
 Russian name pack instead:
 
-<Terminal title="./run names.tdc  (local=ru)">
+<Terminal title="tdcv2 names.tdc  (local=ru)">
 {`Владимир
 Сергей
 Александр`}
@@ -287,7 +287,7 @@ would be substituted and nothing would be said. Repeat the name in the `<data>` 
 </block>
 ```
 
-<Terminal title="./run bracket.tdc">
+<Terminal title="tdcv2 bracket.tdc">
 {`id=1
 id=2`}
 </Terminal>
@@ -337,7 +337,7 @@ per-line wrappers. They let a single config emit a complete file — a JSON arra
 </tdc>
 ```
 
-<Terminal title="./run array.tdc">
+<Terminal title="tdcv2 array.tdc">
 {`[
   {"id": 1}
 ,
@@ -364,7 +364,7 @@ comes first has no parent to filter against. The full model is in
 
 Writing `<env … />` is error `TDC014`:
 
-<Terminal title="./run selfclose.tdc">
+<Terminal title="tdcv2 selfclose.tdc">
 {`error[TDC014]: <env/> cannot be self-closing — its attributes and children would be ignored`}
 </Terminal>
 

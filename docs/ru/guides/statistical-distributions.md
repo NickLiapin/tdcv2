@@ -41,7 +41,7 @@
 </env>
 ```
 
-`./run life.tdc (8 строк)`
+`tdcv2 life.tdc (8 строк)`
 
 ```
 156 см |  29884 ₽ | 0.4 с | 1329 ₽
@@ -80,7 +80,7 @@
 <sequence name="Orders"><gen type="number" distribution="poisson" lambda="Rate"/></sequence>
 ```
 
-`./run traffic.tdc`
+`tdcv2 traffic.tdc`
 
 ```
 hour=5  rate=20  orders=18
@@ -98,7 +98,7 @@ hour=10 rate=20  orders=19
 <gen type="number" distribution="normal" mean="20" sd="0.2 + 0.4 * _count" decimals="2"/>
 ```
 
-`./run sensor.tdc`
+`tdcv2 sensor.tdc`
 
 ```
 20.13
@@ -132,7 +132,7 @@ hour=10 rate=20  orders=19
 <gen type="number" value="150..200"/>
 ```
 
-`./run uniform.tdc (300 строк)`
+`tdcv2 uniform.tdc (300 строк)`
 
 ```
 150 | ############################# 27
@@ -157,7 +157,7 @@ n=300  min=150  max=200
 <gen type="number" distribution="normal" mean="175" sd="8"/>
 ```
 
-`./run normal.tdc (300 строк)`
+`tdcv2 normal.tdc (300 строк)`
 
 ```
 157 | ### 5
@@ -213,7 +213,7 @@ n=300  min=157  max=203
 <gen type="number" distribution="normal" mean="170" sd="10"/>
 ```
 
-`./run normal.tdc (300 строк)`
+`tdcv2 normal.tdc (300 строк)`
 
 ```
 147 | #### 6
@@ -252,7 +252,7 @@ n=300  min=147  max=205
 <gen type="number" distribution="lognormal" meanlog="10.8" sdlog="0.5"/>
 ```
 
-`./run lognormal.tdc (300 строк)`
+`tdcv2 lognormal.tdc (300 строк)`
 
 ```
  15633 | ######################################## 114
@@ -290,7 +290,7 @@ n=300  min=15633  max=278166
 <gen type="number" distribution="exponential" rate="0.5"/>
 ```
 
-`./run exponential.tdc (300 строк)`
+`tdcv2 exponential.tdc (300 строк)`
 
 ```
  0 | ############################ 70
@@ -329,7 +329,7 @@ n=300  min=0  max=12
 <gen type="number" distribution="pareto" alpha="1.5" xmin="1000"/>
 ```
 
-`./run pareto.tdc (300 строк)`
+`tdcv2 pareto.tdc (300 строк)`
 
 ```
  1002 | ######################################## 259
@@ -370,7 +370,7 @@ n=300  min=1002  max=33321
 <gen type="number" distribution="weibull" shape="1.5" scale="1000"/>
 ```
 
-`./run weibull.tdc (300 строк)`
+`tdcv2 weibull.tdc (300 строк)`
 
 ```
   30 | ########################## 57
@@ -409,7 +409,7 @@ n=300  min=30  max=3313
 <gen type="number" distribution="poisson" lambda="4"/>
 ```
 
-`./run poisson.tdc (300 строк)`
+`tdcv2 poisson.tdc (300 строк)`
 
 ```
  0 | #### 5
@@ -455,7 +455,7 @@ n=300  min=0  max=10
 таблица весов рангов строится один раз и держится целиком, так что большее `n` стоит
 памяти линейно по `n` — на ранги, которые никто никогда не вытянет.
 
-`./run zipf.tdc (300 строк)`
+`tdcv2 zipf.tdc (300 строк)`
 
 ```
  1 | ######################################## 174
@@ -495,7 +495,7 @@ n=300  min=1  max=97
 <gen type="number" distribution="gamma" shape="2" scale="1000"/>
 ```
 
-`./run gamma.tdc (300 строк)`
+`tdcv2 gamma.tdc (300 строк)`
 
 ```
   71 | ############################ 53
@@ -536,7 +536,7 @@ n=300  min=71  max=7386
 Поскольку значения лежат между 0 и 1, подписи корзин слева округляются до `0` —
 смотрите на `min`/`max` внизу, чтобы увидеть реальный разброс (`0.008..0.583`):
 
-`./run beta.tdc (300 строк)`
+`tdcv2 beta.tdc (300 строк)`
 
 ```
 0 | ######################## 35
@@ -586,7 +586,7 @@ n=300  min=0.008  max=0.583
 Это видно на гистограмме. **Без `min`** нормальное с `mean=30 sd=20` заходит
 в отрицательную область (`min=-16`):
 
-`./run age-raw.tdc (300 строк)`
+`tdcv2 age-raw.tdc (300 строк)`
 
 ```
 -16 | ### 6
@@ -605,7 +605,7 @@ n=300  min=-16  max=99
 **С `min="0"`** всё, что было ниже нуля, прижимается к нулю — левый край ровно
 `0`, а нулевая корзина «раздувается» (она вобрала бывшие отрицательные):
 
-`./run age-clipped.tdc (300 строк)`
+`tdcv2 age-clipped.tdc (300 строк)`
 
 ```
  0 | ################################# 46
@@ -640,7 +640,7 @@ n=300  min=0  max=99
 - `value` (диапазон), `percent`, `length`, `include` и `exclude` — все
   несовместимы с `distribution`, ошибка `TDC088`:
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error[TDC088]: <gen type="number" distribution="..."> cannot be combined with "value"
@@ -650,7 +650,7 @@ note: A distribution replaces the range/percent. Remove "value", or drop "distri
 - незнакомое имя распределения или пропущенный обязательный параметр (например,
   `normal` без `sd`) — ошибка `TDC089` с подсказкой, что требуется:
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
 error[TDC089]: distribution "normal": "sd" is required and must be a number

@@ -124,7 +124,7 @@ void-black
 <gen type="template" value="common.color.name"/>
 ```
 
-`./run colors.tdc (4 строки)`
+`tdcv2 colors.tdc (4 строки)`
 
 ```
 plasma-blue
@@ -147,7 +147,7 @@ plasma-blue
 <gen type="template" value="person.lastName"/>
 ```
 
-`./run last-ru.tdc (4 строки)`
+`tdcv2 last-ru.tdc (4 строки)`
 
 ```
 Кузнецов
@@ -160,7 +160,7 @@ plasma-blue
 <gen type="template" value="es.person.lastName"/>
 ```
 
-`./run last-es.tdc (4 строки)`
+`tdcv2 last-es.tdc (4 строки)`
 
 ```
 Garcia
@@ -246,7 +246,7 @@ delimiter: ,
 <gen type="template" value="russia.city.name"/>
 ```
 
-`./run cities.tdc (4 строки)`
+`tdcv2 cities.tdc (4 строки)`
 
 ```
 Казань
@@ -275,7 +275,7 @@ delimiter: ,
 </tdc>
 ```
 
-`./run people.tdc (4 строки)`
+`tdcv2 people.tdc (4 строки)`
 
 ```
 Андрей Бондаренко
@@ -304,7 +304,7 @@ delimiter: ,
 </tdc>
 ```
 
-`./run es-people.tdc (4 строки)`
+`tdcv2 es-people.tdc (4 строки)`
 
 ```
 Eduardo Restrepo Rosario
@@ -354,7 +354,7 @@ Gilberto Ponce Barrios
 - **Опечатка в адресе** в конфиге (`value="person.male.firstNam"`) → `TDC071`,
   `unknown template path`.
 
-`./run typo.tdc`
+`tdcv2 typo.tdc`
 
 ```
 TDC071: unknown template path 'person.male.firstNam'

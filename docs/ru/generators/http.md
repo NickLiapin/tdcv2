@@ -43,7 +43,7 @@
 </sequence>
 ```
 
-`./run modes.tdc`
+`tdcv2 modes.tdc`
 
 ```
 Paris  ->  [Paris ok]    |  Made: SRC-000

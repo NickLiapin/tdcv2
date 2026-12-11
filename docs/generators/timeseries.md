@@ -45,7 +45,7 @@ centered on `1000`:
 <sequence name="Noise"><gen type="number" distribution="normal" mean="1000" sd="120"/></sequence>
 ```
 
-`./run noise.tdc`
+`tdcv2 noise.tdc`
 
 ```
 Day 1     841
@@ -97,7 +97,7 @@ flat line.
 <gen type="timeseries" base="500"/>
 ```
 
-`./run base.tdc`
+`tdcv2 base.tdc`
 
 ```
 500
@@ -119,7 +119,7 @@ falls. With only `base` + `trend` you get a dead-straight line.
 <gen type="timeseries" base="1000" trend="20"/>
 ```
 
-`./run trend.tdc`
+`tdcv2 trend.tdc`
 
 ```
 1000
@@ -143,7 +143,7 @@ lay a repeating `sin` wave on whatever `base` + `trend` gives you.
 <gen type="timeseries" base="1000" trend="20" period="7" amplitude="150"/>
 ```
 
-`./run season.tdc`
+`tdcv2 season.tdc`
 
 ```
 1000
@@ -173,7 +173,7 @@ config was for, and April is not it:
 <gen type="timeseries" base="15" amplitude="10" period="12" decimals="1"/>
 ```
 
-`./run temp.tdc — the fourth row is the highest`
+`tdcv2 temp.tdc — the fourth row is the highest`
 
 ```
 15.0
@@ -196,7 +196,7 @@ config was for, and April is not it:
 <gen type="timeseries" base="15" amplitude="10" period="12" peak_at="6" decimals="1"/>
 ```
 
-`./run temp.tdc — the seventh row is the highest`
+`tdcv2 temp.tdc — the seventh row is the highest`
 
 ```
 5.0
@@ -244,7 +244,7 @@ difference between a textbook curve and a real measurement.
 <gen type="timeseries" base="1000" trend="20" period="7" amplitude="150" noise="30"/>
 ```
 
-`./run noise-layer.tdc`
+`tdcv2 noise-layer.tdc`
 
 ```
 1048
@@ -269,7 +269,7 @@ digits after the point — for temperatures, prices, or any measured quantity.
 <gen type="timeseries" base="20" trend="0.5" noise="0.3" decimals="1"/>
 ```
 
-`./run decimals.tdc`
+`tdcv2 decimals.tdc`
 
 ```
 20.5
@@ -294,7 +294,7 @@ same "days": **trend** (only `trend`), **+season** (add `period` + `amplitude`),
 <data>Day ${{Day}}   trend=${{A}}   +season=${{B}}   +noise=${{C}}</data>
 ```
 
-`./run series.tdc`
+`tdcv2 series.tdc`
 
 ```
 Day   trend   +season   +noise
@@ -342,7 +342,7 @@ the waves add up.
 That is a weekly wave 120 tall peaking on day 5, and a yearly wave 400 tall peaking
 on day 182 — on the same column.
 
-`./run shop.tdc (count=16, seed=shop)`
+`tdcv2 shop.tdc (count=16, seed=shop)`
 
 ```
 day 0: 573
@@ -389,7 +389,7 @@ correlated. It is the AR(1) model, if you know the name; if you don't, read it a
 <sequence name="Drifty"> <gen type="timeseries" base="20" noise="2" noise_correlation="0.9" decimals="1"/></sequence>
 ```
 
-`./run sensor.tdc (count=16, seed=sensor)`
+`tdcv2 sensor.tdc (count=16, seed=sensor)`
 
 ```
 independent 17.8   correlated 22.4

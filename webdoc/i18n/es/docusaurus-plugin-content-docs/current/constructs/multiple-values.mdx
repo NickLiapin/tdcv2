@@ -77,7 +77,7 @@ por espacios:
 </block>
 ```
 
-<Terminal title="./run basket.tdc (count=8)">
+<Terminal title="tdcv2 basket.tdc (count=8)">
 {`order 1: SKU-5365 SKU-2241 SKU-0758 SKU-9382
 order 2: SKU-2033 SKU-3412 SKU-3799
 order 3: SKU-3278
@@ -105,7 +105,7 @@ lecturas:
 </sequence>
 ```
 
-<Terminal title="./run code.tdc (count=6)">
+<Terminal title="tdcv2 code.tdc (count=6)">
 {`QR-LM-ZP
 BX-TT-KD
 WM-AE-RH
@@ -128,7 +128,7 @@ para una lista opcional — algunos artículos no tienen ninguna etiqueta:
 </sequence>
 ```
 
-<Terminal title="./run tags.tdc (count=6)">
+<Terminal title="tdcv2 tags.tdc (count=6)">
 {`article 1: tech, news
 article 2:
 article 3: sport
@@ -156,7 +156,7 @@ empezando por la menor:
 <gen type="number" value="100..999" repeat="0..5" lengths="40,25,15,10,7,3" separator=";"/>
 ```
 
-<Terminal title="./run orders.tdc (8 filas)">
+<Terminal title="tdcv2 orders.tdc (8 filas)">
 {`[896;648;701;334]
 []
 [765]
@@ -170,7 +170,7 @@ empezando por la menor:
 Sobre 20 000 filas las proporciones salen hasta la centésima, porque son una cuota y no un
 sorteo:
 
-<Terminal title="./run orders.tdc (20 000 filas, contadas)">
+<Terminal title="tdcv2 orders.tdc (20 000 filas, contadas)">
 {`0: 40.00%  1: 25.00%  2: 15.00%  3: 10.00%  4: 7.00%  5: 3.00%`}
 </Terminal>
 
@@ -201,7 +201,7 @@ coincida con el formato que está construyendo — un espacio, una barra vertica
 </sequence>
 ```
 
-<Terminal title="./run sep.tdc (count=3) — por omisión y con barra vertical">
+<Terminal title="tdcv2 sep.tdc (count=3) — por omisión y con barra vertical">
 {`d,a,c        d | a | c
 b,e,b        b | e | b
 a,c,e        a | c | e`}
@@ -221,7 +221,7 @@ sesión. `accumulate=` reemplaza la lista por su total acumulado.
 <gen type="number" value="150..900" decimals="2" repeat="3" separator=", " accumulate="sum"/>
 ```
 
-<Terminal title="./run cart.tdc">
+<Terminal title="tdcv2 cart.tdc">
 {`239.10, 568.84, 809.63
 791.92, 1059.68, 1593.11
 473.43, 785.34, 1006.51`}
@@ -236,7 +236,7 @@ elemento es el total, y cada uno antes de él es el subtotal en ese paso.
 | `max`         | el mayor visto hasta ahí — un récord parcial |
 | `min`         | el menor visto hasta ahí                     |
 
-<Terminal title="./run peaks.tdc">
+<Terminal title="tdcv2 peaks.tdc">
 {`pico 22,22,22,83,83
 pico 11,48,54,54,54
 pico 57,60,62,62,93`}
@@ -274,7 +274,7 @@ La ventaja práctica se ve con una columna de banderas. Cuando un generador marc
 anomalías, su campo de bandera se vuelve una lista de la **misma longitud** que las
 lecturas — una bandera por lectura, alineadas exactamente:
 
-<Terminal title="./run sensors.tdc (lecturas -> banderas de anomalía)">
+<Terminal title="tdcv2 sensors.tdc (lecturas -> banderas de anomalía)">
 {`5,500,100     ->   false,true,true
 800,200,1     ->   true,true,false
 6,8,7         ->   false,false,false
@@ -308,7 +308,7 @@ generador [`text`](../generators/text.mdx):
 </sequence>
 ```
 
-<Terminal title="./run tags.tdc (count=6)">
+<Terminal title="tdcv2 tags.tdc (count=6)">
 {`article 1: [food]
 article 2: [tech, news]
 article 3: [news, tech, travel]
@@ -329,7 +329,7 @@ ninguna cuota.
 
 Comprobado sobre 120 000 filas con `repeat="1..4"` y `percent="40,30,20,10"`:
 
-<Terminal title="./run tags-big.tdc (count=120000, con conteo)">
+<Terminal title="tdcv2 tags-big.tdc (count=120000, con conteo)">
 {`row lengths:   30000 x1    30000 x2    30000 x3    30000 x4     (exactamente un cuarto cada una)
 values:       120000 news   90000 tech   60000 sport  30000 food   (exactamente 40/30/20/10)`}
 </Terminal>
@@ -358,7 +358,7 @@ puede contener el mismo valor dos veces:
      repeat="2" separator=" " distinct="true"/>
 ```
 
-<Terminal title="./run names.tdc (count=5)">
+<Terminal title="tdcv2 names.tdc (count=5)">
 {`William Robert Jones
 Matthew Tyrone Smith
 James Zachery Williams
@@ -373,7 +373,7 @@ Las mismas cinco etiquetas, una al lado de la otra, sin el atributo y con él:
 <gen name="Unique" type="text" value="news,tech,sport,food,travel" repeat="1..3" separator=", " distinct="true"/>
 ```
 
-<Terminal title="./run tags.tdc (count=6)">
+<Terminal title="tdcv2 tags.tdc (count=6)">
 {`tech   |   sport, tech, news
 news, food, food   |   travel, tech
 sport   |   news

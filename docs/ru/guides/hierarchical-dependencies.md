@@ -46,7 +46,7 @@
 <block><line><data>${{Country}}: ${{City}}</data></line></block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 Russia: Moscow
@@ -79,7 +79,7 @@ France: Moscow
 <block><line><data>${{Country}}: ${{CityRU}}${{CityFR}}</data></line></block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 Russia: Moscow
@@ -138,7 +138,7 @@ France: Paris
 <block><line><data>${{Gender}}: ${{MaleName}}${{FemaleName}}</data></line></block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 Женщина: Ольга
@@ -175,7 +175,7 @@ France: Paris
 <block><line><data>${{Country}} -> [${{FootballFan}}]</data></line></block>
 ```
 
-`./run demo.tdc  (первые 10 строк)`
+`tdcv2 demo.tdc  (первые 10 строк)`
 
 ```
 RU -> [Yes]
@@ -210,7 +210,7 @@ RU -> [No]
 <sequence name="FootballFan" parent="Country.RU"><gen type="text" value="Yes,No" percent="50,50"/></sequence>
 ```
 
-`./run demo.tdc  (подсчёт по 100 строкам)`
+`tdcv2 demo.tdc  (подсчёт по 100 строкам)`
 
 ```
 FootballFan среди RU-строк:  25 Yes + 25 No
@@ -233,7 +233,7 @@ FootballFan среди US-строк:  50 пустых
 </env>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 error[TDC035]: parent sequence "Country" is not declared before this sequence
@@ -270,7 +270,7 @@ note: Parent sequences must be declared earlier in the same <env>. Forward refer
 <block><line><data>${{Country}} | ${{USCity}} ${{USZip}}</data></line></block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 US | Chicago 78249
@@ -325,7 +325,7 @@ UK |
 </line></block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 RU Yes BUY
@@ -359,7 +359,7 @@ US
 <block><line><data>${{Country}} ${{Region}}</data></line></block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 RU South
@@ -409,7 +409,7 @@ US
 </block>
 ```
 
-`./run tree.tdc`
+`tdcv2 tree.tdc`
 
 ```
 1,0,Smith
