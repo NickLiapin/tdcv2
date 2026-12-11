@@ -22,6 +22,7 @@
 <p align="center">
   <a href="https://nickliapin.github.io/tdcv2/docs/intro"><b>Documentation</b></a> ·
   <a href="https://nickliapin.github.io/tdcv2/docs/getting-started/installation">Install</a> ·
+  <a href="https://nickliapin.github.io/tdcv2/docs/getting-started/ways-to-use">Ways to use</a> ·
   <a href="https://nickliapin.github.io/tdcv2/docs/generators/overview">Generators</a>
 </p>
 
@@ -168,9 +169,37 @@ data.get_at(0).unwrap().get("First"); // Some("John")
 
 </details>
 
-The config can also sit inside your code as a string. [Ways to use TDC](https://nickliapin.github.io/tdcv2/docs/getting-started/ways-to-use) shows
-every way in all five languages: the command line, rows as objects, a config in a string,
-size and seed from code, and tests.
+The config can also sit inside your code as a string, with no file beside it:
+
+```typescript
+import { TDC } from "tdcv2";
+
+const users = new TDC({
+  configString: `
+<tdc>
+  <env count="4" seed="demo">
+    <sequence name="Gender"><gen type="text" value="Male,Female" percent="50,50"/></sequence>
+    <switch name="Name" on="Gender">
+      <case is="Male"><gen type="template" value="person.male.firstName"/></case>
+      <case is="Female"><gen type="template" value="person.female.firstName"/></case>
+    </switch>
+    <sequence name="Age"><gen type="number" value="18..65"/></sequence>
+  </env>
+  <block><line><data>\${{Gender}},\${{Name}},\${{Age}}</data></line></block>
+</tdc>`,
+});
+
+users.toArray();
+// [ { Gender: 'Female', Name: 'Mary',      Age: '59' },
+//   { Gender: 'Male',   Name: 'James',     Age: '18' },
+//   { Gender: 'Male',   Name: 'John',      Age: '53' },
+//   { Gender: 'Female', Name: 'Elizabeth', Age: '24' } ]
+```
+
+Inside a JavaScript template literal, write `\${{` rather than `${{`. Otherwise JavaScript
+reads `${…}` as its own placeholder. [Ways to use TDC](https://nickliapin.github.io/tdcv2/docs/getting-started/ways-to-use) shows this and every other way
+in all five languages: the command line, rows as objects, size and seed from code, and
+tests.
 
 ## Why TDC
 

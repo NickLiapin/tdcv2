@@ -22,6 +22,7 @@
 <p align="center">
   <a href="https://nickliapin.github.io/tdcv2/ru/docs/intro"><b>Документация</b></a> ·
   <a href="https://nickliapin.github.io/tdcv2/ru/docs/getting-started/installation">Установка</a> ·
+  <a href="https://nickliapin.github.io/tdcv2/ru/docs/getting-started/ways-to-use">Способы работы</a> ·
   <a href="https://nickliapin.github.io/tdcv2/ru/docs/generators/overview">Генераторы</a>
 </p>
 
@@ -167,9 +168,37 @@ data.get_at(0).unwrap().get("First"); // Some("John")
 
 </details>
 
-Конфиг можно держать и прямо в коде, строкой. Все способы во всех пяти языках —
-командная строка, строки как объекты, конфиг в строке, размер и сид из кода, тесты — на
-странице [Способы работы с TDC](https://nickliapin.github.io/tdcv2/ru/docs/getting-started/ways-to-use).
+Конфиг можно держать и прямо в коде, строкой, без файла рядом:
+
+```typescript
+import { TDC } from "tdcv2";
+
+const users = new TDC({
+  configString: `
+<tdc>
+  <env count="4" seed="demo">
+    <sequence name="Gender"><gen type="text" value="Male,Female" percent="50,50"/></sequence>
+    <switch name="Name" on="Gender">
+      <case is="Male"><gen type="template" value="person.male.firstName"/></case>
+      <case is="Female"><gen type="template" value="person.female.firstName"/></case>
+    </switch>
+    <sequence name="Age"><gen type="number" value="18..65"/></sequence>
+  </env>
+  <block><line><data>\${{Gender}},\${{Name}},\${{Age}}</data></line></block>
+</tdc>`,
+});
+
+users.toArray();
+// [ { Gender: 'Female', Name: 'Mary',      Age: '59' },
+//   { Gender: 'Male',   Name: 'James',     Age: '18' },
+//   { Gender: 'Male',   Name: 'John',      Age: '53' },
+//   { Gender: 'Female', Name: 'Elizabeth', Age: '24' } ]
+```
+
+В шаблонной строке JavaScript пишите `\${{`, а не `${{`. Иначе JavaScript прочитает
+`${…}` как свою подстановку. Этот и все остальные способы во всех пяти языках —
+командная строка, строки как объекты, размер и сид из кода, тесты — на странице
+[Способы работы с TDC](https://nickliapin.github.io/tdcv2/ru/docs/getting-started/ways-to-use).
 
 ## Почему TDC
 

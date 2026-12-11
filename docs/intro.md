@@ -160,9 +160,37 @@ data.get_at(0).unwrap().get("First"); // Some("John")
 
 </details>
 
-The config can also sit inside your code as a string. [Ways to use TDC](getting-started/ways-to-use.md#top) shows
-every way in all five languages: the command line, rows as objects, a config in a string,
-size and seed from code, and tests.
+The config can also sit inside your code as a string, with no file beside it:
+
+```typescript
+import { TDC } from "tdcv2";
+
+const users = new TDC({
+  configString: `
+<tdc>
+  <env count="4" seed="demo">
+    <sequence name="Gender"><gen type="text" value="Male,Female" percent="50,50"/></sequence>
+    <switch name="Name" on="Gender">
+      <case is="Male"><gen type="template" value="person.male.firstName"/></case>
+      <case is="Female"><gen type="template" value="person.female.firstName"/></case>
+    </switch>
+    <sequence name="Age"><gen type="number" value="18..65"/></sequence>
+  </env>
+  <block><line><data>\${{Gender}},\${{Name}},\${{Age}}</data></line></block>
+</tdc>`,
+});
+
+users.toArray();
+// [ { Gender: 'Female', Name: 'Mary',      Age: '59' },
+//   { Gender: 'Male',   Name: 'James',     Age: '18' },
+//   { Gender: 'Male',   Name: 'John',      Age: '53' },
+//   { Gender: 'Female', Name: 'Elizabeth', Age: '24' } ]
+```
+
+Inside a JavaScript template literal, write `\${{` rather than `${{`. Otherwise JavaScript
+reads `${…}` as its own placeholder. [Ways to use TDC](getting-started/ways-to-use.md#top) shows this and every other way
+in all five languages: the command line, rows as objects, size and seed from code, and
+tests.
 
 ## Dependencies can be nested
 
@@ -413,6 +441,8 @@ will still be the package name at 1.0.
 
 - **[Installation](getting-started/installation.md#top)** — requirements, and how to run a config.
 - **[Your first dataset](getting-started/first-data.md#top)** — a short walkthrough.
+- **[Ways to use TDC](getting-started/ways-to-use.md#top)** — from the command line, or from
+  code in any of the five languages, with the config in a file or in a string.
 
 > [!NOTE]
 > These docs describe what is implemented in the current version. Anything still in

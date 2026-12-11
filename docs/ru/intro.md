@@ -159,9 +159,37 @@ data.get_at(0).unwrap().get("First"); // Some("John")
 
 </details>
 
-Конфиг можно держать и прямо в коде, строкой. Все способы во всех пяти языках —
-командная строка, строки как объекты, конфиг в строке, размер и сид из кода, тесты — на
-странице [Способы работы с TDC](getting-started/ways-to-use.md#top).
+Конфиг можно держать и прямо в коде, строкой, без файла рядом:
+
+```typescript
+import { TDC } from "tdcv2";
+
+const users = new TDC({
+  configString: `
+<tdc>
+  <env count="4" seed="demo">
+    <sequence name="Gender"><gen type="text" value="Male,Female" percent="50,50"/></sequence>
+    <switch name="Name" on="Gender">
+      <case is="Male"><gen type="template" value="person.male.firstName"/></case>
+      <case is="Female"><gen type="template" value="person.female.firstName"/></case>
+    </switch>
+    <sequence name="Age"><gen type="number" value="18..65"/></sequence>
+  </env>
+  <block><line><data>\${{Gender}},\${{Name}},\${{Age}}</data></line></block>
+</tdc>`,
+});
+
+users.toArray();
+// [ { Gender: 'Female', Name: 'Mary',      Age: '59' },
+//   { Gender: 'Male',   Name: 'James',     Age: '18' },
+//   { Gender: 'Male',   Name: 'John',      Age: '53' },
+//   { Gender: 'Female', Name: 'Elizabeth', Age: '24' } ]
+```
+
+В шаблонной строке JavaScript пишите `\${{`, а не `${{`. Иначе JavaScript прочитает
+`${…}` как свою подстановку. Этот и все остальные способы во всех пяти языках —
+командная строка, строки как объекты, размер и сид из кода, тесты — на странице
+[Способы работы с TDC](getting-started/ways-to-use.md#top).
 
 ## Зависимости вкладываются друг в друга
 
@@ -411,6 +439,8 @@ for (const user of users) {
 
 - **[Установка](getting-started/installation.md#top)** — требования и как запустить конфиг.
 - **[Первый датасет](getting-started/first-data.md#top)** — короткий проход по шагам.
+- **[Способы работы с TDC](getting-started/ways-to-use.md#top)** — из командной строки или
+  из кода на любом из пяти языков, с конфигом в файле или в строке.
 
 > [!NOTE]
 > Документация описывает то, что реализовано в текущей версии. Всё, что ещё в разработке,

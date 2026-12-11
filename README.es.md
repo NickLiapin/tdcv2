@@ -22,6 +22,7 @@
 <p align="center">
   <a href="https://nickliapin.github.io/tdcv2/es/docs/intro"><b>Documentación</b></a> ·
   <a href="https://nickliapin.github.io/tdcv2/es/docs/getting-started/installation">Instalación</a> ·
+  <a href="https://nickliapin.github.io/tdcv2/es/docs/getting-started/ways-to-use">Formas de usar</a> ·
   <a href="https://nickliapin.github.io/tdcv2/es/docs/generators/overview">Generadores</a>
 </p>
 
@@ -169,9 +170,38 @@ data.get_at(0).unwrap().get("First"); // Some("John")
 
 </details>
 
-La configuración también puede ir dentro del código como texto. [Formas de usar TDC](https://nickliapin.github.io/tdcv2/es/docs/getting-started/ways-to-use)
-muestra todas las formas en los cinco lenguajes: la línea de comandos, filas como objetos,
-la configuración en un texto, el tamaño y la semilla desde el código, y pruebas.
+La configuración también puede ir dentro del código como texto, sin ningún archivo al
+lado:
+
+```typescript
+import { TDC } from "tdcv2";
+
+const users = new TDC({
+  configString: `
+<tdc>
+  <env count="4" seed="demo">
+    <sequence name="Gender"><gen type="text" value="Male,Female" percent="50,50"/></sequence>
+    <switch name="Name" on="Gender">
+      <case is="Male"><gen type="template" value="person.male.firstName"/></case>
+      <case is="Female"><gen type="template" value="person.female.firstName"/></case>
+    </switch>
+    <sequence name="Age"><gen type="number" value="18..65"/></sequence>
+  </env>
+  <block><line><data>\${{Gender}},\${{Name}},\${{Age}}</data></line></block>
+</tdc>`,
+});
+
+users.toArray();
+// [ { Gender: 'Female', Name: 'Mary',      Age: '59' },
+//   { Gender: 'Male',   Name: 'James',     Age: '18' },
+//   { Gender: 'Male',   Name: 'John',      Age: '53' },
+//   { Gender: 'Female', Name: 'Elizabeth', Age: '24' } ]
+```
+
+Dentro de una plantilla literal de JavaScript, escriba `\${{` en lugar de `${{`. Si no,
+JavaScript lee `${…}` como su propio marcador. [Formas de usar TDC](https://nickliapin.github.io/tdcv2/es/docs/getting-started/ways-to-use) muestra esta y
+todas las demás formas en los cinco lenguajes: la línea de comandos, filas como objetos,
+el tamaño y la semilla desde el código, y pruebas.
 
 ## Por qué TDC
 
