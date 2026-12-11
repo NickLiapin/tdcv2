@@ -24,7 +24,13 @@ sidebar_position: 6
 | Записать в файл                 | `writeFile()` | `write_file()` | `writeFile()` | `WriteFile()` | `write_file()` |
 | Какое зерно взято на самом деле | `seedInfo()`  | `seed_info()`  | `seedInfo()`  | `SeedInfo()`  | `seed_info()`  |
 | Во что обойдётся прогон         | `preflight()` | `preflight()`  | `preflight()` | `Preflight()` | `preflight()`  |
-| Сколько записей получится       | `count()`     | `count()`      | `count()`     | `Count()`     | `count()`      |
+| Сколько записей получится       | `count()`     | `count`        | `count()`     | `Count`       | `count()`      |
+
+`count` — единственная строка, где скобки не переносятся. Он читает число, которое конфиг
+уже задал, а не вычисляет что-то, поэтому Python и C# отдают его так, как в этих языках
+принято отдавать чтение, — свойством, без `()`. Все остальные строки во всех пяти — методы.
+Если в Python написать `data.count()`, будет `TypeError: 'int' object is not callable`;
+`data.count` отвечает.
 
 ## Своё написание тоже работает
 

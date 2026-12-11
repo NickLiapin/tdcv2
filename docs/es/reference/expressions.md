@@ -121,14 +121,14 @@ Un borde que conviene saber: −2⁶³ se alcanza con aritmética pero no se esc
 | comparación    | `== != === !== < > <= >=`        |
 | lógica         | `&& \|\| !`                      |
 | aritmética     | `+ - * / %`                      |
+| pertenencia    | `in`                             |
+| elección       | `a ? b : c`                      |
 
 `+` **suma** siempre que ambos lados se lean como números, y toda columna se lee como
 texto, así que `Price + Delivery` sobre dos columnas decimales es aritmética y no una
 cadena unida. Solo concatena cuando un lado realmente no es un número: `'a' + 'b'` da
 `ab`. Para unir valores a propósito, póngalos juntos donde se imprimen:
 `${{First}} ${{Last}}`.
-| pertenencia    | `in`                             |
-| elección       | `a ? b : c`                      |
 
 `==` pregunta si ambos lados son el mismo **número**; `===`, si se imprimen con los mismos
 **caracteres**. Cada columna es texto, así que las dos preguntas son de verdad distintas —
@@ -367,8 +367,11 @@ Lo que cuesta el modo, y lo que rechaza:
 - `mode="sequential"` junto con `engine="2"` o `engine="3"` se rechaza, nombrando **ambos**
   atributos. Esos motores resuelven cualquier fila sin la anterior — ese es su diseño — así
   que no se pueden cumplir las dos cosas.
-- `prev()` dentro de un `if=` también se rechaza. Un `if=` es una elección por fila, y el
-  motor que la responde puede tomar las filas en cualquier orden.
+- `prev()` dentro de un `if=` también se rechaza, igual que `prev()` dentro de un `filter=`
+  o de un `<assert>`: una condición se responde por fila, y el motor que la responde puede
+  tomar las filas en cualquier orden. El rechazo lo dice así, en lugar de señalar
+  `mode="sequential"`, que en este caso ya está puesto. Calcule el valor anterior en un
+  `<gen type="formula">` y pruebe esa columna.
 
 Todo lo demás sigue funcionando al lado: `percent=`, `uniq` y `distinct` no se ven afectados,
 porque las columnas se registran en el orden de declaración y ese es el mismo orden del que

@@ -134,6 +134,10 @@ error[TDC072]: "bogus" is not a parameter of "russia.tax.inn_org" — it would b
 | `common.finance.iban`     | `bban`                     |
 | `common.payment.card.pan` | `base`                     |
 | `russia.tax.inn_org`      | `tax_office`               |
+| `usa.docs.ssn`            | `area`, `group`, `serial`  |
+| `usa.tax.ein`             | `prefix`, `serial`         |
+| `usa.tax.itin`            | `mid`, `group`, `serial`   |
+| `usa.finance.aba_routing` | `prefix`, `tail`           |
 | `usa.phone`               | `area`, `line`             |
 | `germany.docs.lanr`       | `doctor`, `specialty`      |
 

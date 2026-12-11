@@ -754,7 +754,7 @@ takes two sequence slots: `Person.FirstName` and `Person.LastName`.
 - A pipe works like a file: `tdcv2 big.tdc | gzip > big.csv.gz` holds one row at a time.
   If a row fails partway, every complete row before it has already gone down the pipe; with
   `-o` the file is left as it was.
-- Before a very large run, check the config against [the five shapes that route it back
+- Before a very large run, check the config against [the six shapes that route it back
   into memory](#which-engine-runs-your-config). Simple `uniq="true"` is the one to watch.
 - To speed up a big run, add [`--jobs N`](../reference/cli.mdx) (on the fast engine).
 - `toString()` suits tests and small results, but collects all text into one

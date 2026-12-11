@@ -64,27 +64,19 @@ TDC — зависимым полям.
 
 ## Шаг 2 — Запускаем
 
-Самый быстрый способ, из корня репозитория:
+Если установлен пакет из npm (см. [Установка](installation.md#top)):
 
 ```bash
-./run demo.tdc        # прогнать любой свой файл
-```
-
-Под капотом это CLI движка. Полная форма:
-
-```bash
-node typescript/dist/cli/main.js demo.tdc
-```
-
-После публикации пакета его можно будет запускать откуда угодно:
-
-```bash
-npm install -D tdcv2
 npx tdcv2 demo.tdc
 ```
 
-Если движок ещё не собран (нет папки `typescript/dist`), соберите его один раз.
-Всё это описано в разделе [Установка](installation.md#top).
+После `pip install tdcv2`, `cargo install tdcv2` или
+`dotnet tool install --global Tdcv2.Cli` та же команда — просто `tdcv2 demo.tdc`. В Java
+это `java -jar tdcv2-0.5.3-cli.jar demo.tdc`.
+
+Окна с выводом на этих страницах подписаны `./run demo.tdc`. Это тот же запуск из клона
+репозитория, где `./run` вызывает собранный там движок. Как получить те же строки из
+своего кода, показано на странице [Способы работы с TDC](ways-to-use.md#top).
 
 ## Шаг 3 — Смотрим результат
 
@@ -110,7 +102,7 @@ npx tdcv2 demo.tdc
 другой объём или другой случайный набор:
 
 ```bash
-./run demo.tdc --count 5 --seed alt
+npx tdcv2 demo.tdc --count 5 --seed alt
 ```
 
 `./run demo.tdc --count 5 --seed alt`

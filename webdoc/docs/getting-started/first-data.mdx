@@ -55,27 +55,19 @@ What each part does:
 
 ## Step 2 — Run it
 
-The quickest way, from the repository root:
+With the npm package installed (see [Installation](installation.mdx)):
 
 ```bash
-./run demo.tdc        # run any file of your own
-```
-
-Under the hood that's the engine's CLI. The long form is:
-
-```bash
-node typescript/dist/cli/main.js demo.tdc
-```
-
-Once the package is published, you'll be able to run it from anywhere:
-
-```bash
-npm install -D tdcv2
 npx tdcv2 demo.tdc
 ```
 
-If the engine hasn't been built yet (no `typescript/dist` folder), build it once.
-[Installation](installation.mdx) covers all of this.
+After `pip install tdcv2`, `cargo install tdcv2`, or
+`dotnet tool install --global Tdcv2.Cli`, the same command is plain `tdcv2 demo.tdc`. In
+Java it is `java -jar tdcv2-%%TDC_JAVA_VERSION%%-cli.jar demo.tdc`.
+
+The output boxes on these pages are titled `./run demo.tdc`. That is the same run from a
+clone of the repository, where `./run` calls the engine you built there.
+[Ways to use TDC](ways-to-use.mdx) shows how to get the same rows from your own code.
 
 ## Step 3 — Look at the output
 
@@ -100,7 +92,7 @@ when the config is fixed — checked into a repo, say — but you want a differe
 volume or a different draw for a one-off run:
 
 ```bash
-./run demo.tdc --count 5 --seed alt
+npx tdcv2 demo.tdc --count 5 --seed alt
 ```
 
 <Terminal title="./run demo.tdc --count 5 --seed alt">

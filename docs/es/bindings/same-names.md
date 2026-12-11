@@ -29,7 +29,13 @@ tener que traducir los nombres de los métodos por el camino.
 | Escrita en un archivo                   | `writeFile()` | `write_file()` | `writeFile()` | `WriteFile()` | `write_file()` |
 | La semilla realmente usada              | `seedInfo()`  | `seed_info()`  | `seedInfo()`  | `SeedInfo()`  | `seed_info()`  |
 | Lo que costará la ejecución             | `preflight()` | `preflight()`  | `preflight()` | `Preflight()` | `preflight()`  |
-| Cuántos registros produce               | `count()`     | `count()`      | `count()`     | `Count()`     | `count()`      |
+| Cuántos registros produce               | `count()`     | `count`        | `count()`     | `Count`       | `count()`      |
+
+`count` es la única fila donde los paréntesis no se mantienen. Lee un número que la
+configuración ya fijó en lugar de calcular algo, así que Python y C# lo exponen como esos
+lenguajes exponen una lectura: como una propiedad, escrita sin `()`. Todas las demás filas
+son métodos en los cinco. Escrito `data.count()` en Python, lanza
+`TypeError: 'int' object is not callable`; escrito `data.count`, responde.
 
 ## La grafía propia de tu lenguaje sigue valiendo
 

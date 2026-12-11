@@ -22,6 +22,13 @@ mismos bytes: un gigabyte de salida desde la misma configuración sale idéntico
 cada una. Cada una lleva además la misma línea de comandos, así que ninguna
 configuración necesita las herramientas de otro lenguaje para ejecutarse.
 
+Las cinco están publicadas: **0.5.3** en npm, PyPI, NuGet y crates.io, y
+**0.5.3** en Maven Central. Normalmente es el mismo número y a veces uno
+menos, porque Central limita cuántas versiones acepta de un proyecto cada mes
+(vea [la página de Java](../bindings/java.md#top)). Que los números coincidan no es
+casualidad: cuando coinciden, `tdcv2 0.5.3` de cualquiera de ellos responde a
+una configuración igual, hasta el byte.
+
 > [!TIP]
 > **¿Trabaja con un agente de programación?**
 >

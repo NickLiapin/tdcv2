@@ -36,7 +36,7 @@ un texto así va en el cuerpo de un `<data>`, que toma cada carácter tal como e
 | `seed`          | Semilla del generador aleatorio (reproducibilidad) | [Determinismo](../core-concepts/determinism.mdx)           |
 | `local`         | Locale de los datos de plantilla — en `<env>` para toda la ejecución y en un `<gen type="template">` para sobrescribirlo solo en esa secuencia | [Template](../generators/template.mdx)                     |
 | `inject`        | Marcador de interpolación propio                   | [Salida y formato](../core-concepts/output-formatting.mdx) |
-| `mode`          | `memory` / `disk` — familia de motores; `stream` es un alias heredado que fuerza el motor 2 | [Salidas grandes](../guides/large-outputs.mdx)             |
+| `mode`          | `memory` / `disk` — familia de motores; `stream` es un alias heredado que fuerza el motor 2; `sequential` es un cuarto valor, el que exige `prev()` | [Salidas grandes](../guides/large-outputs.mdx), [Expresiones](expressions.mdx#una-columna-que-lee-su-propio-pasado)             |
 | `engine`        | `1` / `2` / `3` — forzar un motor (avanzado)       | [Salidas grandes](../guides/large-outputs.mdx)             |
 | `comment`       | Comentario libre                                   | [Configuración](../core-concepts/configuration.mdx)        |
 
@@ -136,8 +136,15 @@ un texto así va en el cuerpo de un `<data>`, que toma cada carácter tal como e
 | `spread`          | Convertir la línea en un túnel de ancho ±N               | [Pattern](../generators/pattern.mdx) |
 | `ink_threshold`   | Cuán oscuro debe ser un píxel PNG para contar como tinta | [Pattern](../generators/pattern.mdx) |
 
-`mode` son dos atributos distintos que comparten nombre: en `<env>` elige la familia de
-motores; en un generador `pattern` elige la pregunta que se le hace al dibujo.
+`mode` son en realidad tres lecturas distintas que comparten nombre. En `<env>` hace dos
+trabajos: `memory` / `disk` eligen la familia de motores, mientras que `sequential` es una
+promesa sobre el ORDEN de las filas: la fila N se calcula después de la fila N−1, que es lo
+que necesita `prev()` y lo que fija la ejecución al motor 1. En un generador `pattern` elige
+la pregunta que se le hace al dibujo.
+
+El `--mode` de la línea de comandos cubre solo la mitad de la familia de motores:
+`--mode memory` y `--mode disk` son todo el conjunto, así que `sequential` solo se alcanza
+desde la configuración.
 
 ## Archivos y CSV
 

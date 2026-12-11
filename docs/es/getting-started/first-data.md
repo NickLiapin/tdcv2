@@ -65,27 +65,20 @@ Qué hace cada parte:
 
 ## Paso 2 — Ejecutarla
 
-La forma más rápida, desde la raíz del repositorio:
+Con el paquete de npm instalado (vea [Instalación](installation.md#top)):
 
 ```bash
-./run demo.tdc        # ejecuta cualquier archivo propio
-```
-
-Por debajo, eso es el CLI del motor. La forma completa es:
-
-```bash
-node typescript/dist/cli/main.js demo.tdc
-```
-
-Una vez publicado el paquete, también se podrá ejecutar desde cualquier lugar:
-
-```bash
-npm install -D tdcv2
 npx tdcv2 demo.tdc
 ```
 
-Si el motor todavía no está compilado (no existe la carpeta `typescript/dist`),
-compílelo una vez. Todo esto se explica en [Instalación](installation.md#top).
+Después de `pip install tdcv2`, `cargo install tdcv2` o
+`dotnet tool install --global Tdcv2.Cli`, el mismo comando es simplemente
+`tdcv2 demo.tdc`. En Java es `java -jar tdcv2-0.5.3-cli.jar demo.tdc`.
+
+Los recuadros de salida de estas páginas llevan el título `./run demo.tdc`. Es la misma
+ejecución desde un clon del repositorio, donde `./run` llama al motor que usted compiló
+allí. [Formas de usar TDC](ways-to-use.md#top) muestra cómo obtener las mismas filas desde
+su propio código.
 
 ## Paso 3 — Mirar la salida
 
@@ -112,7 +105,7 @@ repositorio) pero para una corrida puntual se necesita otro volumen u otro sorte
 aleatorio:
 
 ```bash
-./run demo.tdc --count 5 --seed alt
+npx tdcv2 demo.tdc --count 5 --seed alt
 ```
 
 `./run demo.tdc --count 5 --seed alt`

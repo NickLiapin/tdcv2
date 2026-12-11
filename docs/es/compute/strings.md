@@ -270,7 +270,7 @@ toman cuatro caracteres.
 
 ### `<slice>` — substring por índices
 
-**Toma** un string más `from=` y un `to=` opcional → **da** un string. La cuenta empieza en 0, un `from` negativo cuenta desde el final, y un rango más allá del final da un string vacío en vez de un error. Si se omite `from=` vale 0, así que un `<slice>` con solo `to=` corta desde el principio.
+**Toma** un string más `from=` y un `to=` opcional → **da** un string. La cuenta empieza en 0, un `from` **o** un `to` negativo cuenta desde el final (`to="-2"` se detiene dos caracteres antes), y un rango más allá del final da un string vacío en vez de un error. Si se omite `from=` vale 0, así que un `<slice>` con solo `to=` corta desde el principio.
 
 `<slice from="…" to="…">` corta un substring sobre el rango semiabierto `[from, to)`: el
 carácter en `from` se incluye, el carácter en `to` no — así que la longitud es
