@@ -14,6 +14,7 @@
 ## Getting Started
 
 - [Installation](./getting-started/installation.md#top)
+- [Ways to use TDC](./getting-started/ways-to-use.md#top)
 - [Quick API — one value at a time](./getting-started/quick-api.md#top)
 - [Your first dataset](./getting-started/first-data.md#top)
 - [Editor support](./getting-started/editor-support.md#top)

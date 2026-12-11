@@ -149,6 +149,30 @@ const rows = new TDC({ configFile: "customers.tdc" }).toArray();
 rows[0]; // { Id: '1', Gender: 'Male', First: 'John', Last: 'Fox', Plan: 'free' }
 ```
 
+<details>
+<summary>Lo mismo en Java, C# y Rust</summary>
+
+```java
+List<TDC.Row> rows = new TDC("customers.tdc").toArray();
+rows.get(0); // {Id=1, Gender=Male, First=John, Last=Fox, Plan=free}
+```
+
+```csharp
+var rows = new Tdc("customers.tdc").ToArray();
+Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=John, Last=Fox, Plan=free}
+```
+
+```rust
+let data = tdcv2::Tdc::from_file("customers.tdc")?;
+data.get_at(0).unwrap().get("First"); // Some("John")
+```
+
+</details>
+
+La configuración también puede ir dentro del código como texto. [Formas de usar TDC](https://nickliapin.github.io/tdcv2/es/docs/getting-started/ways-to-use)
+muestra todas las formas en los cinco lenguajes: la línea de comandos, filas como objetos,
+la configuración en un texto, el tamaño y la semilla desde el código, y pruebas.
+
 ## Por qué TDC
 
 - **Campos que concuerdan.** Una columna puede depender de otra: un nombre del sexo, una

@@ -147,6 +147,30 @@ const rows = new TDC({ configFile: "customers.tdc" }).toArray();
 rows[0]; // { Id: '1', Gender: 'Male', First: 'John', Last: 'Fox', Plan: 'free' }
 ```
 
+<details>
+<summary>То же на Java, C# и Rust</summary>
+
+```java
+List<TDC.Row> rows = new TDC("customers.tdc").toArray();
+rows.get(0); // {Id=1, Gender=Male, First=John, Last=Fox, Plan=free}
+```
+
+```csharp
+var rows = new Tdc("customers.tdc").ToArray();
+Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=John, Last=Fox, Plan=free}
+```
+
+```rust
+let data = tdcv2::Tdc::from_file("customers.tdc")?;
+data.get_at(0).unwrap().get("First"); // Some("John")
+```
+
+</details>
+
+Конфиг можно держать и прямо в коде, строкой. Все способы во всех пяти языках —
+командная строка, строки как объекты, конфиг в строке, размер и сид из кода, тесты — на
+странице [Способы работы с TDC](https://nickliapin.github.io/tdcv2/ru/docs/getting-started/ways-to-use).
+
 ## Почему TDC
 
 - **Поля согласованы.** Колонка может зависеть от другой: имя от пола, город от страны,

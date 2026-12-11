@@ -4,7 +4,7 @@
 
 📖 **[Read this on the documentation site →](https://nickliapin.github.io/tdcv2/docs/getting-started/quick-api)**
 
-← Previous: [Installation](./installation.md#top) · **[Contents](../README.md#top)** · Next: [Your first dataset](./first-data.md#top) →
+← Previous: [Ways to use TDC](./ways-to-use.md#top) · **[Contents](../README.md#top)** · Next: [Your first dataset](./first-data.md#top) →
 
 ---
 
@@ -516,6 +516,6 @@ first dataset](first-data.md#top).
 
 ---
 
-← Previous: [Installation](./installation.md#top) · **[Contents](../README.md#top)** · Next: [Your first dataset](./first-data.md#top) →
+← Previous: [Ways to use TDC](./ways-to-use.md#top) · **[Contents](../README.md#top)** · Next: [Your first dataset](./first-data.md#top) →
 
 📖 **[Read this on the documentation site →](https://nickliapin.github.io/tdcv2/docs/getting-started/quick-api)**

@@ -4,7 +4,7 @@
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/getting-started/quick-api)**
 
-← Назад: [Установка](./installation.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Первый датасет](./first-data.md#top) →
+← Назад: [Способы работы с TDC](./ways-to-use.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Первый датасет](./first-data.md#top) →
 
 ---
 
@@ -512,6 +512,6 @@ let age: u32 = tdc.gen("number", &[("value", "18..80")])?.parse()?;
 
 ---
 
-← Назад: [Установка](./installation.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Первый датасет](./first-data.md#top) →
+← Назад: [Способы работы с TDC](./ways-to-use.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Первый датасет](./first-data.md#top) →
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/getting-started/quick-api)**

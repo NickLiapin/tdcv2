@@ -14,6 +14,7 @@
 ## С чего начать
 
 - [Установка](./getting-started/installation.md#top)
+- [Способы работы с TDC](./getting-started/ways-to-use.md#top)
 - [Quick API — по одному значению](./getting-started/quick-api.md#top)
 - [Первый датасет](./getting-started/first-data.md#top)
 - [Поддержка в редакторе](./getting-started/editor-support.md#top)

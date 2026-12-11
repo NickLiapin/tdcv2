@@ -4,7 +4,7 @@
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/getting-started/installation)**
 
-← Назад: [Что нового](../whats-new.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Quick API — по одному значению](./quick-api.md#top) →
+← Назад: [Что нового](../whats-new.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Способы работы с TDC](./ways-to-use.md#top) →
 
 ---
 
@@ -394,6 +394,6 @@ Available data packs:
 
 ---
 
-← Назад: [Что нового](../whats-new.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Quick API — по одному значению](./quick-api.md#top) →
+← Назад: [Что нового](../whats-new.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Способы работы с TDC](./ways-to-use.md#top) →
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/getting-started/installation)**

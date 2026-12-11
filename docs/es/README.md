@@ -14,6 +14,7 @@
 ## Primeros pasos
 
 - [Instalación](./getting-started/installation.md#top)
+- [Formas de usar TDC](./getting-started/ways-to-use.md#top)
 - [Quick API — un valor a la vez](./getting-started/quick-api.md#top)
 - [Su primer conjunto de datos](./getting-started/first-data.md#top)
 - [Soporte del editor](./getting-started/editor-support.md#top)

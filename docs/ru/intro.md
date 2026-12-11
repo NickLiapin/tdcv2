@@ -21,7 +21,7 @@ TDC нужен там, где строка из случайных значен�
 > [!IMPORTANT]
 > **Об этой документации**
 >
-> Описывает TDC **0.5.3**, последнее обновление — **9 декабря 2026**: дата
+> Описывает TDC **0.5.3**, последнее обновление — **10 декабря 2026**: дата
 > последнего изменения любой из страниц, а не дата сборки сайта.
 
 ## Три шага: начните как с Faker, дальше по мере надобности
@@ -138,6 +138,30 @@ import { TDC } from "tdcv2";
 const rows = new TDC({ configFile: "customers.tdc" }).toArray();
 rows[0]; // { Id: '1', Gender: 'Male', First: 'John', Last: 'Fox', Plan: 'free' }
 ```
+
+<details>
+<summary>То же на Java, C# и Rust</summary>
+
+```java
+List<TDC.Row> rows = new TDC("customers.tdc").toArray();
+rows.get(0); // {Id=1, Gender=Male, First=John, Last=Fox, Plan=free}
+```
+
+```csharp
+var rows = new Tdc("customers.tdc").ToArray();
+Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=John, Last=Fox, Plan=free}
+```
+
+```rust
+let data = tdcv2::Tdc::from_file("customers.tdc")?;
+data.get_at(0).unwrap().get("First"); // Some("John")
+```
+
+</details>
+
+Конфиг можно держать и прямо в коде, строкой. Все способы во всех пяти языках —
+командная строка, строки как объекты, конфиг в строке, размер и сид из кода, тесты — на
+странице [Способы работы с TDC](getting-started/ways-to-use.md#top).
 
 ## Зависимости вкладываются друг в друга
 

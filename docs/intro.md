@@ -21,7 +21,7 @@ random values that contradict each other is worse than no data at all.
 > [!IMPORTANT]
 > **This documentation**
 >
-> Covers TDC **0.5.3**, last updated **9 December 2026** — the date of the newest
+> Covers TDC **0.5.3**, last updated **10 December 2026** — the date of the newest
 > change to any page, not the date this site was built.
 
 ## Three steps: start the way you would with Faker, go further when you need to
@@ -139,6 +139,30 @@ import { TDC } from "tdcv2";
 const rows = new TDC({ configFile: "customers.tdc" }).toArray();
 rows[0]; // { Id: '1', Gender: 'Male', First: 'John', Last: 'Fox', Plan: 'free' }
 ```
+
+<details>
+<summary>The same in Java, C#, and Rust</summary>
+
+```java
+List<TDC.Row> rows = new TDC("customers.tdc").toArray();
+rows.get(0); // {Id=1, Gender=Male, First=John, Last=Fox, Plan=free}
+```
+
+```csharp
+var rows = new Tdc("customers.tdc").ToArray();
+Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=John, Last=Fox, Plan=free}
+```
+
+```rust
+let data = tdcv2::Tdc::from_file("customers.tdc")?;
+data.get_at(0).unwrap().get("First"); // Some("John")
+```
+
+</details>
+
+The config can also sit inside your code as a string. [Ways to use TDC](getting-started/ways-to-use.md#top) shows
+every way in all five languages: the command line, rows as objects, a config in a string,
+size and seed from code, and tests.
 
 ## Dependencies can be nested
 
