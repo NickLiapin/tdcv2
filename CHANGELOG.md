@@ -26,6 +26,9 @@ page — is tracked in that implementation's own changelog:
 - **Python, Java and C# split a run that prints to stdout.** They used to split only a run
   written with `-o`, and said that `--jobs` needs it. Rust runs one thread with or without
   `--jobs`, so nothing changes there.
+- **Python takes `--jobs N` as written.** It used to give each worker at least 50,000 rows, so
+  `--jobs 4` on a short run quietly ran one process. Now, as in the other three, the row floor
+  (100,000) applies only when the worker count is chosen automatically.
 
 ## [0.5.3] — 2026-12-06
 
