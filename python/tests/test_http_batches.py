@@ -182,3 +182,39 @@ def test_a_worker_reads_ahead_no_further_than_its_own_rows() -> None:
             assert sorted(r["offset"] for r in service.seen) == want
         finally:
             service.close()
+
+
+def test_a_streamed_split_worker_asks_only_for_the_batches_in_its_own_blocks() -> None:
+    """Under a streamed split a worker owns every other block, not one range.
+
+    Worker 0 of 2, blocks of 20 rows: it writes rows 0-19 and 40-59. Reading ahead four batches
+    from its first block must skip the block between, which is the other worker's, and may reach
+    into its own next one; reading the block between would send those batches twice.
+    """
+    from tdcv2 import TDC
+
+    service = _Service("row")
+    try:
+        text = (
+            '<tdc><env count="60" seed="s"><sequence name="Out">'
+            f'<gen type="http" src="{service.url}" batch="10" parallel="4"/></sequence>'
+            "</env><block><line><data>${{Out}}</data></line></block></tdc>"
+        )
+        run = TDC(config_string=text, packs_dir=REPO / "data" / "packs")._run()
+        run.http.own_blocks(20, 2, 0)
+
+        first: list[str] = []
+        run.write_rows(first.append, 0, 20)
+        assert "".join(first).split() == [f"r{i}" for i in range(20)]
+        # A request sent ahead travels on its own thread; give one the time to arrive, since
+        # what is checked is that none does.
+        time.sleep(0.5)
+        assert sorted(r["offset"] for r in service.seen) == [0, 10, 40]
+
+        second: list[str] = []
+        run.write_rows(second.append, 40, 60)
+        assert "".join(second).split() == [f"r{i}" for i in range(40, 60)]
+        time.sleep(0.5)
+        assert sorted(r["offset"] for r in service.seen) == [0, 10, 40, 50]
+    finally:
+        service.close()

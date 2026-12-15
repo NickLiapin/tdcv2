@@ -79,8 +79,8 @@ Options:
                            identical either way, but the COST is not: each
                            process keeps its own heap, so memory grows with the
                            job count. Use --jobs 1 when memory matters more than
-                           wall time. Needs -o and the streaming engine;
-                           ignored where the run cannot be split
+                           wall time. Needs the streaming engine; ignored
+                           where the run cannot be split
   --mode <memory|disk>     Advanced. disk (default): bounded memory, scales to
                            any size — TDC picks the streaming or exact engine
                            automatically from the config. memory: the small,
@@ -392,10 +392,11 @@ def _produce(data: TDC, options: Options) -> int:
         # the bytes, the encoding and the line endings are what they always were. It used to be
         # `str(data)`: the whole run held as one string before the first byte reached the pipe,
         # which cost `tdcv2 big.tdc | gzip` gigabytes the file path never needed, and printed
-        # nothing at all of a run that failed on its last row. Still one process, as it always
-        # was: the workers each write a file of their own that the parent joins, and `--jobs`
-        # says it needs -o.
-        data.write_to(sys.stdout)
+        # nothing at all of a run that failed on its last row. Split exactly as a file is: the
+        # workers hand their blocks over and this process prints them in order as they come. It
+        # used to run one process here whatever `--jobs` said, since the workers each wrote a
+        # temp file the parent joined at the end, and a pipe would have got nothing until then.
+        data.write_to(sys.stdout, workers=_workers(options, data))
 
     return 0
 

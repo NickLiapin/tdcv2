@@ -8,7 +8,12 @@ what one process writes, and a fallback to one process wherever splitting would 
 from __future__ import annotations
 
 import importlib
+import io
 import json
+import os
+import shutil
+import subprocess
+import sys
 from itertools import pairwise
 from pathlib import Path
 
@@ -20,7 +25,10 @@ from tdcv2.engine import stream as stream_engine
 from tdcv2.sequence.assertions import AssertionFailedError
 
 NOW = 1776945600000
-CLI_FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "cross-language" / "cli.json"
+FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "cross-language"
+CLI_FIXTURE = FIXTURES / "cli.json"
+BLOCK_PLAN_FIXTURE = FIXTURES / "block-plan.json"
+SRC = Path(__file__).resolve().parents[1] / "src"
 
 # Fixtures on every level, so a shard boundary has something to get wrong: an opening and closing
 # line that belong to the run, and a delimiter that belongs between rows.
@@ -63,36 +71,55 @@ def write_config(directory: Path, count: int) -> Path:
     return path
 
 
-class TestShards:
+def spans(count: int, jobs: int, align: int = 1) -> list[tuple[int, int]]:
+    """Every block of a split run in order, as the parent writes them."""
+    plan = parallel.plan_blocks(count, jobs, align)
+    return [parallel.block_span(plan, count, b) for b in range(plan.blocks)]
+
+
+class TestPlanBlocks:
     @pytest.mark.parametrize(
-        ("count", "workers"),
-        [(100, 1), (100, 3), (100, 7), (10, 10), (7, 10), (1, 4), (1_000_000, 11)],
+        ("count", "jobs"), [(100, 4), (10, 3), (7, 7), (1_000_003, 12), (10_000_000, 8)]
     )
-    def test_covers_every_row_exactly_once(self, count: int, workers: int) -> None:
-        ranges = parallel.shards(count, workers)
-        assert ranges[0][0] == 0
-        assert ranges[-1][1] == count
-        for (_, previous_stop), (start, _) in pairwise(ranges):
+    def test_covers_every_row_once_in_order(self, count: int, jobs: int) -> None:
+        cut = spans(count, jobs)
+        assert cut[0][0] == 0
+        assert cut[-1][1] == count
+        for (_, previous_stop), (start, _) in pairwise(cut):
             assert start == previous_stop
-        assert sum(stop - start for start, stop in ranges) == count
+        assert all(stop > start for start, stop in cut)
 
-    def test_never_hands_out_an_empty_range(self) -> None:
-        assert parallel.shards(3, 10) == [(0, 1), (1, 2), (2, 3)]
+    def test_cuts_a_large_run_into_small_blocks(self) -> None:
+        # The point of the split: the first block is written while the others are still being
+        # made, and no worker's share has to be held anywhere whole.
+        plan = parallel.plan_blocks(10_000_000, 8)
+        assert plan.size == parallel.STREAM_BLOCK_ROWS
+        assert plan.blocks == 10_000_000 // parallel.STREAM_BLOCK_ROWS
 
-    def test_spreads_the_remainder_over_the_early_shards(self) -> None:
-        # Not [(0,3),(3,6),(6,10)] — the last worker would be a row behind everyone.
-        assert parallel.shards(10, 3) == [(0, 4), (4, 7), (7, 10)]
+    def test_gives_every_worker_several_blocks_of_a_small_run_too(self) -> None:
+        # A small run takes the same path, so a test of a few hundred rows reaches the seams a
+        # run of millions has.
+        assert parallel.plan_blocks(900, 4).blocks >= 4 * 4
 
-    def test_rejects_no_workers(self) -> None:
-        with pytest.raises(ValueError, match="at least 1"):
-            parallel.shards(10, 0)
+    @pytest.mark.parametrize(
+        ("count", "jobs", "align"), [(100, 3, 10), (95, 2, 10), (25, 8, 10), (5_000_000, 8, 4096)]
+    )
+    def test_puts_every_seam_on_a_batch_boundary_when_asked_to(
+        self, count: int, jobs: int, align: int
+    ) -> None:
+        # So every http batch lies in one block, and no batch is fetched by two workers.
+        assert parallel.plan_blocks(count, jobs, align).size % align == 0
+        assert all(start % align == 0 for start, _ in spans(count, jobs, align))
 
-    def test_puts_every_seam_on_a_batch_boundary_when_asked_to(self) -> None:
-        # So no http batch is fetched by two shards. The same splits as the TypeScript twin.
-        assert parallel.shards(100, 3, 10) == [(0, 40), (40, 70), (70, 100)]
-        assert parallel.shards(95, 2, 10) == [(0, 50), (50, 95)]
-        assert parallel.shards(25, 8, 10) == [(0, 10), (10, 20), (20, 25)]
-        assert parallel.shards(0, 4, 10) == []
+    def test_no_rows_is_one_empty_block_so_the_header_and_footer_still_print(self) -> None:
+        assert spans(0, 4) == [(0, 0)]
+
+    def test_cuts_every_run_in_the_shared_fixture_as_the_other_implementations_do(self) -> None:
+        vectors = json.loads(BLOCK_PLAN_FIXTURE.read_text(encoding="utf-8"))["vectors"]
+        assert len(vectors) > 10
+        for v in vectors:
+            plan = parallel.plan_blocks(v["count"], v["jobs"], v["align"])
+            assert (plan.size, plan.blocks) == (v["size"], v["blocks"]), v
 
 
 class TestWriteRows:
@@ -197,14 +224,101 @@ class TestParallelWriteFile:
             TDC(config, now=NOW)._run().write_rows(pieces.append, row, row + 1)
         assert "".join(pieces) == case["wrote"]["out.txt"]
 
-    def test_a_worker_that_fails_is_reported(self, tmp_path: Path) -> None:
-        config = write_config(tmp_path, 100)
-        with pytest.raises(parallel.ShardError):
-            # No such engine, so every shard refuses — the parent must say so rather than write a
-            # short file and call it done.
-            parallel.write_file(
-                config, tmp_path / "out.csv", {"now": NOW, "engine": 9}, workers=2, count=100
-            )
+
+def _cli(args: list[str], temp: Path) -> subprocess.Popen:
+    """The command line as its own process, with its temp directory pointed at ``temp``."""
+    env = dict(os.environ)
+    env["TMPDIR"] = str(temp)
+    env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
+    return subprocess.Popen(
+        [sys.executable, "-m", "tdcv2.cli", *args],
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+
+
+def _children(pid: int) -> list[str]:
+    """The processes ``pid`` has started and not yet reaped."""
+    found = subprocess.run(
+        ["pgrep", "-P", str(pid)], capture_output=True, text=True, check=False
+    ).stdout
+    return found.split()
+
+
+class TestStreamedSplit:
+    @pytest.mark.skipif(shutil.which("pgrep") is None, reason="needs pgrep to see the workers")
+    def test_the_first_rows_arrive_while_the_temp_directory_is_still_empty(
+        self, tmp_path: Path
+    ) -> None:
+        """A split run used to write every worker's share to a temp file and copy the files out
+        at the end: the whole output on disk, and nothing on standard output at all, since a run
+        that printed there was not split. Now the rows reach the pipe while the workers are still
+        making them, and nothing reaches the disk."""
+        # 200,000 rows: below 50,000 a worker each, --jobs 4 runs fewer processes than asked.
+        config = write_config(tmp_path, 200_000)
+        temp = tmp_path / "tmp"
+        temp.mkdir()
+
+        child = _cli([str(config), "--jobs", "4"], temp)
+        assert child.stdout is not None and child.stderr is not None
+        first = child.stdout.read(1)
+        on_disk = sorted(os.listdir(temp))
+        workers = _children(child.pid)
+        rest = child.stdout.read()
+        said = child.stderr.read().decode("utf-8")
+        assert child.wait() == 0, said
+        child.stdout.close()
+        child.stderr.close()
+
+        assert on_disk == []
+        assert len(workers) >= 2, "the run was not split"
+        assert said == ""
+        single, _ = _cli([str(config), "--jobs", "1"], temp).communicate()
+        assert first + rest == single
+        assert single.count(b"\n") == 200_000 * 2 + 1  # rows, delimiters, BEGIN and END
+
+    @pytest.mark.parametrize("workers", [2, 4, 7])
+    def test_a_stream_gets_the_bytes_one_process_writes(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, workers: int
+    ) -> None:
+        # Lowered so a few hundred rows split at all; the bytes are the point here.
+        monkeypatch.setattr(parallel, "MIN_ROWS_PER_WORKER", 1)
+        config = write_config(tmp_path, 500)
+        one, many = io.StringIO(), io.StringIO()
+        TDC(config, now=NOW).write_to(one)
+        TDC(config, now=NOW).write_to(many, workers=workers)
+        assert many.getvalue() == one.getvalue()
+
+    def test_on_a_stream_the_rows_before_the_failing_one_are_written_first(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A single process has printed every whole row before the one that failed, and a reader
+        on the pipe already has them; a split run prints the same rows and fails the same way.
+        Row 20,000 is the last row of a block and 20,001 the first of the next, which fails as
+        soon as its worker starts — the run still names 20,000."""
+        monkeypatch.setattr(parallel, "MIN_ROWS_PER_WORKER", 1)
+        config = tmp_path / "ids.tdc"
+        config.write_text(
+            ASSERT_CONFIG.format(
+                count=40_000,
+                claim="Id != 20000 && Id != 20001 && Id != 30001",
+                says="three rows are refused",
+            ),
+            encoding="utf-8",
+        )
+        one = io.StringIO()
+        with pytest.raises(AssertionFailedError) as single:
+            TDC(config, now=NOW).write_to(one)
+        assert one.getvalue() == "".join(f"{i}\n" for i in range(1, 20_000))
+
+        for workers in (2, 4, 7):
+            many = io.StringIO()
+            with pytest.raises(AssertionFailedError) as split:
+                TDC(config, now=NOW).write_to(many, workers=workers)
+            assert str(split.value) == str(single.value)
+            assert many.getvalue() == one.getvalue()
 
 
 class TestWorkerCount:
@@ -257,13 +371,12 @@ ASSERT_CONFIG = """<tdc>
 """
 
 
-class TestEarliestRangeFails:
-    def test_names_the_earliest_ranges_row_every_time(self, tmp_path: Path) -> None:
-        """Four ranges of 10,000 rows; the claim fails on row 20,000 — the LAST row of the second
-        range — and on the FIRST rows of the third and fourth. Those two fail as soon as they
-        start, while the second still has ten thousand rows to go, so reporting whichever failure
-        arrives first names 20,001 or 30,001. Ranking by range names 20,000, the row one process
-        names, on every run."""
+class TestEarliestBlockFails:
+    def test_names_the_earliest_blocks_row_every_time(self, tmp_path: Path) -> None:
+        """The claim fails on row 20,000 — the LAST row of its block — and on the FIRST rows of
+        two later blocks. Those fail as soon as their workers reach them, while the earlier block
+        still has rows to go, so reporting whichever failure arrives first names 20,001 or
+        30,001. Writing blocks in order names 20,000, the row one process names, on every run."""
         config = tmp_path / "ids.tdc"
         config.write_text(
             ASSERT_CONFIG.format(
@@ -286,70 +399,101 @@ class TestEarliestRangeFails:
             # The file a failed run was going to replace keeps what it held.
             assert target.read_text(encoding="utf-8") == "previous\n"
 
-    def test_a_later_range_stops_once_an_earlier_one_has_failed(self, tmp_path: Path) -> None:
-        """A shard after the failing one cannot change the answer, so it stops between two rows
-        rather than render the rest of its range for nobody — and it is not reported."""
+
+# ── one worker, in this process ─────────────────────────────────────────────────────────────
+
+
+def _serve(tmp_path: Path, claim: str, notices, offset: int = 1) -> tuple[int, list]:
+    """Worker ``offset`` of three over 1,000 rows in blocks of 100, and the frames it sent."""
+    from tdcv2.engine import _shard
+
+    config = tmp_path / "ids.tdc"
+    config.write_text(
+        ASSERT_CONFIG.format(count=1000, claim=claim, says="a row is refused"), encoding="utf-8"
+    )
+    job = {"config_file": str(config), "options": {"now": NOW}}
+    sent = io.BytesIO()
+    code = _shard.serve(job, 1000, 100, 10, 3, offset, sent, notices)
+    sent.seek(0)
+    frames = []
+    while (frame := parallel.read_frame(sent)) is not None:
+        frames.append(frame)
+    return code, frames
+
+
+class TestWorker:
+    def test_renders_its_own_blocks_and_nothing_else(self, tmp_path: Path) -> None:
+        from tdcv2.engine._shard import Notices
+
+        code, frames = _serve(tmp_path, "Id > 0", Notices())
+        assert code == 0
+        assert [f.block for f in frames] == [1, 4, 7]
+        assert [f.rows for f in frames] == [100, 200, 300]
+        assert all(f.error is None for f in frames)
+        assert frames[0].text.decode() == "".join(f"{i}\n" for i in range(101, 201))
+
+    def test_a_failing_row_sends_the_whole_rows_before_it_and_why(self, tmp_path: Path) -> None:
+        from tdcv2.engine._shard import Notices
+
+        code, frames = _serve(tmp_path, "Id != 450", Notices())
+        assert code == 1
+        assert [f.block for f in frames] == [1, 4]
+        failed = frames[-1]
+        assert failed.text.decode() == "".join(f"{i}\n" for i in range(401, 450))
+        assert failed.error is not None and failed.error["assertion"] is True
+        assert "assert failed on row 450: a row is refused" in failed.error["message"]
+
+    def test_stops_before_a_block_past_the_earliest_failure(self, tmp_path: Path) -> None:
+        """A block after the failing one can never reach the output, so it is never rendered —
+        and one before it is, since it may fail earlier still."""
+        from tdcv2.engine._shard import Notices
+
+        code, frames = _serve(tmp_path, "Id > 0", Notices(earliest=5))
+        assert code == 0
+        assert [f.block for f in frames] == [1, 4]
+
+    def test_stops_between_two_rows_once_told(self, tmp_path: Path) -> None:
+        """Told partway through a block, the worker stops after the row it was on and sends
+        nothing for that block: none of it can reach the output."""
+        from tdcv2.engine._shard import NOTHING_FAILED, Notices
+
+        class ToldLater(Notices):
+            def __init__(self) -> None:
+                self.looked = 0
+
+            @property
+            def earliest(self) -> int:
+                self.looked += 1
+                return NOTHING_FAILED if self.looked <= 150 else 0
+
+        told = ToldLater()
+        code, frames = _serve(tmp_path, "Id > 0", told)
+        assert code == 0
+        # One look before each block and one after each row: the first block is whole, the
+        # second stops after its 49th row.
+        assert [f.block for f in frames] == [1]
+        assert told.looked == 151
+
+    def test_tells_the_parent_when_the_run_cannot_be_built(self, tmp_path: Path) -> None:
         from tdcv2.engine import _shard
 
-        config = tmp_path / "ids.tdc"
-        config.write_text(
-            ASSERT_CONFIG.format(count=1000, claim="Id > 0", says="ids are positive"),
-            encoding="utf-8",
-        )
-        flags = tmp_path / "failed"
-        parallel.FailureFlags.create(flags, 3)
-        job = tmp_path / "job.json"
-        job.write_text(
-            json.dumps(
-                {
-                    "config_file": str(config),
-                    "options": {"now": NOW},
-                    "failure_flags": str(flags),
-                }
-            ),
-            encoding="utf-8",
-        )
-        part = tmp_path / "part"
+        sent = io.BytesIO()
+        missing = {"config_file": str(tmp_path / "missing.tdc"), "options": {}}
+        assert _shard.serve(missing, 10, 5, 2, 2, 1, sent, _shard.Notices()) == 1
+        sent.seek(0)
+        frame = parallel.read_frame(sent)
+        assert frame is not None and frame.block == 1 and frame.text == b""
+        assert frame.error is not None and "missing.tdc" in frame.error["message"]
 
-        # Nobody has failed: the whole range is written.
-        assert _shard.main([str(job), "1", "100", "600", str(part)]) == 0
-        assert part.read_text(encoding="utf-8").count("\n") == 500
-
-        # A LATER shard failing changes nothing for this one.
-        marks = parallel.FailureFlags(flags)
-        marks.claim(2)
-        assert _shard.main([str(job), "1", "100", "600", str(part)]) == 0
-        assert part.read_text(encoding="utf-8").count("\n") == 500
-
-        # An EARLIER shard failing stops it after the row it was on.
-        marks.claim(0)
-        marks.close()
-        assert _shard.main([str(job), "1", "100", "600", str(part)]) == parallel.SUPERSEDED_EXIT
-        assert part.read_text(encoding="utf-8") == "101\n"
-
-    def test_the_flags_name_the_earliest_failure(self, tmp_path: Path) -> None:
-        path = tmp_path / "failed"
-        parallel.FailureFlags.create(path, 4)
-        flags = parallel.FailureFlags(path)
-        try:
-            assert flags.earliest() is None
-            assert not any(flags.superseded_at(i) for i in range(4))
-            flags.claim(2)
-            assert flags.earliest() == 2
-            assert [flags.superseded_at(i) for i in range(4)] == [False, False, False, True]
-            flags.claim(1)
-            assert flags.earliest() == 1
-            assert [flags.superseded_at(i) for i in range(4)] == [False, False, True, True]
-        finally:
-            flags.close()
-
-    def test_the_reported_shard_is_the_first_that_failed_on_its_own(self) -> None:
-        superseded = parallel.SUPERSEDED_EXIT
-        assert parallel.earliest_failure([0, 0, 0]) is None
-        assert parallel.earliest_failure([0, 1, 1, 1]) == 1
-        assert parallel.earliest_failure([0, 1, superseded, 1]) == 1
-        # Arrival order is not on the list at all: only the shard order is.
-        assert parallel.earliest_failure([0, 0, 1, superseded]) == 2
+    def test_a_worker_that_dies_is_reported_with_its_last_words(self, tmp_path: Path) -> None:
+        # No such engine, so every worker refuses — the parent must say so rather than write a
+        # short file and call it done.
+        config = write_config(tmp_path, 100)
+        with pytest.raises(parallel.ShardError):
+            parallel.write_file(
+                config, tmp_path / "out.csv", {"now": NOW, "engine": 9}, workers=2, count=100
+            )
+        assert not (tmp_path / "out.csv").exists()
 
 
 # ── what the command line asks for when --jobs is not given ─────────────────────────────────

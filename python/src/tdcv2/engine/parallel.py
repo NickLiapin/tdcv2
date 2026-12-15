@@ -3,13 +3,22 @@
 CPython executes one thread of bytecode at a time, so threads buy nothing here — the work is
 arithmetic, not waiting. Processes do, and a TDC run happens to be the easy case for them: the
 streaming engine keys every draw by ``seed|stream|index``, so row nine million is a function of its
-own number and needs to know nothing about row eight million. A shard can therefore be computed
-without any coordination at all, which is the whole reason the seekable generator exists.
+own number and needs to know nothing about row eight million. A piece of the run can therefore be
+computed without any coordination at all, which is the whole reason the seekable generator exists.
 
-Each worker builds its own run from the same config file and writes rows ``[start, stop)`` to its
-own file; the parent concatenates them in order. That the pieces join into exactly the bytes one
-process would have written is a property of ``StreamEngine.write_rows``, not of luck — the opening
-and closing fixtures are tied to the shard that owns row zero and the shard that owns the last row.
+The run is cut into small blocks dealt in turn to the workers: worker k renders blocks k, k + N,
+k + 2N, … and sends each one down its standard output as it finishes it. The parent reads them and
+writes them to the destination IN ORDER as they arrive. That the blocks join into exactly the bytes
+one process would have written is a property of ``StreamEngine.records``, not of luck — the opening
+and closing fixtures go out only with the block that starts at row zero and the block that ends at
+the last row.
+
+Nothing goes to disk. The first block is written while the others are still being made, and a
+worker never gets far ahead of the writer (see ``BLOCKS_AHEAD_PER_JOB``), so a run of any size
+holds a few megabytes and the output can go straight into a pipe. It used to be N contiguous
+ranges, each written by its worker to a temp file and copied out at the end: the whole output on
+disk, nothing on standard output until the last worker finished — so a run that printed there was
+never split at all — and the files left behind when the run was killed.
 
 Workers are launched as ``python -m tdcv2.engine._shard``, not through ``multiprocessing``. See
 that module for why: ``spawn`` re-imports the caller's ``__main__``, which turns an unguarded
@@ -17,28 +26,29 @@ that module for why: ``spawn`` re-imports the caller's ``__main__``, which turns
 
 Only the streaming engine qualifies. The in-memory engine holds the whole run anyway, so splitting
 it would multiply the memory rather than the throughput; the exact engine carries state across rows
-that a shard cannot reconstruct on its own. Both fall back to a single process, which is a slower
+that a worker cannot reconstruct on its own. Both fall back to a single process, which is a slower
 answer and never a wrong one.
 
-A run that fails reports the failure a single process would have reached: the first failure of the
-EARLIEST shard that has one, never whichever shard happened to fail first. A shard renders its rows
-in order, so that is the first failing row of the whole file — which is what lets a config with an
-``<assert each="…">`` split at all. Every shard before the failing one must finish, since it may
-fail earlier still; a shard after it can never change the answer, so it is told to stop (see
-``FailureFlags``).
+A run that fails reports the failure a single process would have reached. A worker that hits a
+failing row sends the whole rows of its block before that row and the error; the parent writes the
+blocks before it, then those rows, then raises — exactly what one process has written when it
+stops, and the same row and words. Blocks after it can never change the answer, so every worker is
+told the earliest failed block and stops once it is past it. That is what lets a config with an
+``<assert each="…">`` split at all.
 """
 
 from __future__ import annotations
 
 import json
-import mmap
 import os
-import shutil
+import struct
 import subprocess
 import sys
-import tempfile
 import threading
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
+from typing import IO
 
 from ..output.atomic import open_atomically
 from ..sequence.assertions import AssertionFailedError
@@ -47,67 +57,26 @@ from ..sequence.assertions import AssertionFailedError
 # — interpreter, config parse, pack load — is a few tenths of a second.
 MIN_ROWS_PER_WORKER = 50_000
 
-# The exit status of a shard that stopped because an earlier shard had already failed. Its own
-# rows can no longer reach the output, so it is not a failure of its own and is never reported.
-SUPERSEDED_EXIT = 3
+# The most rows one block holds. Small enough that the few blocks per worker in flight stay a few
+# megabytes even for long records (an HL7 message is ~3 KB a row), large enough that handing one
+# over costs nothing next to rendering it.
+STREAM_BLOCK_ROWS = 1_000
 
+# How many blocks each worker gets, at least, when the run is short enough that full-size blocks
+# would leave some workers with one or none.
+BLOCKS_PER_JOB = 8
 
-class FailureFlags:
-    """Which shards have failed, shared by every shard of one run.
+# How many blocks per worker may be finished and waiting for their turn. Enough that a worker whose
+# block came out slow does not stall the others; few enough that what waits stays small.
+BLOCKS_AHEAD_PER_JOB = 4
 
-    One byte per shard in a small file that every shard maps into memory: a shard that fails sets
-    its own byte, and a shard checks between rows whether any byte BEFORE its own is set — if one
-    is, the run will report that shard, and nothing this one renders can reach the output.
+# One frame on a worker's standard output: block index, the worker's rows so far, the length of the
+# error (zero when the block is whole), the length of the text. The error comes first, so a failure
+# is known — and passed on to the other workers — before its text is read.
+_HEADER = struct.Struct(">4q")
 
-    One writer per byte, so no compare-and-swap is needed: the earliest failed shard is simply the
-    first byte set. A mapped file rather than ``multiprocessing`` shared memory because the shards
-    are launched as a named module, not by ``multiprocessing`` (see ``_shard``), and a file in the
-    run's own work directory needs no resource tracker and is removed with it.
-    """
-
-    def __init__(self, path: Path) -> None:
-        self._file = open(path, "r+b")  # noqa: SIM115 — held for the mapping's lifetime
-        self._map = mmap.mmap(self._file.fileno(), 0)
-
-    @staticmethod
-    def create(path: Path, shards: int) -> None:
-        """A flag file for ``shards`` shards, none of which has failed."""
-        path.write_bytes(bytes(max(1, shards)))
-
-    def claim(self, index: int) -> None:
-        """Record that shard ``index`` failed."""
-        self._map[index] = 1
-
-    def superseded_at(self, index: int) -> bool:
-        """Whether a shard before ``index`` has failed, so shard ``index`` can no longer matter."""
-        return index > 0 and self._map.find(b"\x01", 0, index) != -1
-
-    def earliest(self) -> int | None:
-        """The earliest shard that failed, or ``None`` while none has."""
-        found = self._map.find(b"\x01")
-        return None if found == -1 else found
-
-    def close(self) -> None:
-        self._map.close()
-        self._file.close()
-
-
-def error_file(part: Path) -> Path:
-    """Where the shard writing ``part`` leaves the error it failed with."""
-    return part.with_name(part.name + ".error")
-
-
-def earliest_failure(returncodes: list[int | None]) -> int | None:
-    """The shard whose failure the run reports, from every shard's exit status in shard order.
-
-    The first that failed on its own account. A superseded shard exits non-zero too, but always
-    behind the shard that superseded it, so the first non-zero status is never one of those; it is
-    skipped by name all the same, so a status file gone wrong cannot promote one.
-    """
-    for index, code in enumerate(returncodes):
-        if code not in (0, SUPERSEDED_EXIT):
-            return index
-    return None
+# One notice on a worker's standard input: the earliest block known to have failed.
+NOTICE = struct.Struct(">q")
 
 
 def default_workers() -> int:
@@ -115,72 +84,110 @@ def default_workers() -> int:
     return max(1, (os.cpu_count() or 2) - 1)
 
 
-def shards(count: int, workers: int, align: int = 1) -> list[tuple[int, int]]:
-    """Contiguous, gapless row ranges covering ``[0, count)``.
+@dataclass(frozen=True, slots=True)
+class BlockPlan:
+    """How a split run is cut: ``blocks`` blocks of ``size`` rows, the last possibly shorter."""
 
-    The remainder goes to the earliest shards one row at a time rather than all onto the last, so
-    no worker is a whole batch behind the others at the end.
+    size: int
+    blocks: int
 
-    With ``align`` above 1 every seam falls on a multiple of it (the last shard ends at
-    ``count``), balanced in whole units of ``align`` rows. An http column cut into batches of that
-    size then has no batch shared by two shards, so the service is asked for each batch once.
+
+def plan_blocks(count: int, jobs: int, align: int = 1) -> BlockPlan:
+    """Cut ``[0, count)`` into blocks for ``jobs`` workers.
+
+    The block size is never above ``STREAM_BLOCK_ROWS``, and smaller on a short run so that every
+    worker still gets several blocks — which is also what lets a test of a few hundred rows reach
+    the seams a run of millions has. With ``align`` above 1 the size is a whole number of ``align``
+    rows, so every seam falls on an http batch boundary and no batch is fetched by two workers.
+
+    The rule is shared by every implementation that splits a run, and pinned by
+    ``fixtures/cross-language/block-plan.json``.
     """
-    if workers < 1:
-        raise ValueError("workers must be at least 1")
     unit = max(1, align)
-    units = -(-count // unit)
-    base, extra = divmod(units, workers)
-    out: list[tuple[int, int]] = []
-    start = 0
-    for i in range(workers):
-        stop = min(count, (start // unit + base + (1 if i < extra else 0)) * unit)
-        if stop > start:
-            out.append((start, stop))
-        start = stop
-    return out
+    wanted = min(STREAM_BLOCK_ROWS, max(1, -(-count // (max(1, jobs) * BLOCKS_PER_JOB))))
+    size = -(-wanted // unit) * unit
+    return BlockPlan(size, max(1, -(-count // size)))
+
+
+def block_span(plan: BlockPlan, count: int, block: int) -> tuple[int, int]:
+    """Rows ``[start, stop)`` of one block."""
+    return min(count, block * plan.size), min(count, (block + 1) * plan.size)
+
+
+# ── the frames a worker sends ───────────────────────────────────────────────────────────────
+
+
+@dataclass(slots=True)
+class Frame:
+    """One block as a worker sent it: whole, or the rows before the one that failed and why."""
+
+    block: int
+    rows: int
+    error: dict | None
+    text: bytes = b""
+
+
+def write_frame(out: IO[bytes], block: int, rows: int, text: str, error: dict | None) -> None:
+    """Send one block. ``text`` holds whole records only; ``error`` says why the block stopped.
+
+    ``surrogatepass`` so that any string survives the trip and the destination's own encoder is
+    the one that decides what it can write — exactly as it decides for a single process.
+    """
+    said = b"" if error is None else json.dumps(error).encode("utf-8")
+    body = text.encode("utf-8", "surrogatepass")
+    out.write(_HEADER.pack(block, rows, len(said), len(body)))
+    out.write(said)
+    out.write(body)
+    out.flush()
+
+
+def _read_exact(stream: IO[bytes], size: int) -> bytes | None:
+    """Exactly ``size`` bytes, or ``None`` when the stream ends first."""
+    data = stream.read(size) if size > 0 else b""
+    return data if len(data) == size else None
+
+
+def read_head(stream: IO[bytes]) -> tuple[Frame, int] | None:
+    """The next frame's header and error, and the length of the text still to read."""
+    head = _read_exact(stream, _HEADER.size)
+    if head is None:
+        return None
+    block, rows, error_size, text_size = _HEADER.unpack(head)
+    said = _read_exact(stream, error_size)
+    if said is None:
+        return None
+    error = json.loads(said.decode("utf-8")) if error_size else None
+    return Frame(block, rows, error), text_size
+
+
+def read_frame(stream: IO[bytes]) -> Frame | None:
+    """The next whole frame, or ``None`` when the worker has said everything it will."""
+    head = read_head(stream)
+    if head is None:
+        return None
+    frame, text_size = head
+    text = _read_exact(stream, text_size)
+    if text is None:
+        return None
+    frame.text = text
+    return frame
 
 
 class ShardError(RuntimeError):
     """A worker failed, with whatever it said before it did."""
 
 
-def _failure_of(index: int, recorded: Path, stderr: str) -> Exception:
-    """The error to raise for shard ``index``, the one the run reports.
+def failure_of(error: dict) -> Exception:
+    """The error a worker reported, as the parent raises it.
 
-    A per-row assertion comes back as itself, word for word: its message names the row, and that
-    row and that text are exactly what a single process reports. Anything else stays a
-    ``ShardError`` naming the shard. A shard that died before it could say why — killed, out of
-    memory — is described by the last line it printed.
+    In the words a single process uses: its message is what one process would have printed, and a
+    per-row assertion comes back as itself, since its message names the row and that row is exactly
+    the one a single process names.
     """
-    try:
-        said = json.loads(recorded.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        said = None
-    if isinstance(said, dict) and said.get("assertion"):
-        return AssertionFailedError(str(said.get("message", "")))
-    if isinstance(said, dict) and "message" in said:
-        detail = str(said["message"])
-    else:
-        detail = (stderr.strip().splitlines() or ["?"])[-1]
-    return ShardError(f"parallel run failed — shard {index}: {detail}")
-
-
-def _watch(counters, count: int, on_progress, stop: threading.Event) -> None:
-    """Add up what the shards have written, until told the run is over.
-
-    Each shard keeps one number in one file; this reads them all four times a second and reports
-    the sum. A file that is missing or half-parsed counts as zero for that round rather than
-    stopping the watch: it means a shard has not written yet, which is not an error, and the next
-    round will see it.
-    """
-    while not stop.wait(0.25):
-        done = 0
-        for counter in counters:
-            try:
-                done += int(counter.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-        on_progress("render", done, count)
+    message = str(error.get("message", ""))
+    if error.get("assertion"):
+        return AssertionFailedError(message)
+    return ShardError(message)
 
 
 def _plain(value: object) -> object:
@@ -190,6 +197,9 @@ def _plain(value: object) -> object:
     if isinstance(value, list):
         return [_plain(item) for item in value]
     return value
+
+
+# ── the parent ──────────────────────────────────────────────────────────────────────────────
 
 
 def write_file(
@@ -204,101 +214,272 @@ def write_file(
 ) -> None:
     """Write ``target`` from ``config_file`` using ``workers`` processes.
 
-    ``options`` is forwarded to ``TDC`` verbatim in every worker, so the shards agree about the
-    seed, the clock and the engine. Anything a worker cannot be told this way — a config passed as
-    a string rather than a file, say — is why the caller checks before getting here.
+    Beside the destination and renamed over it only once every block is in (see
+    ``output/atomic.py``), with the same encoding and line endings a single process writes.
     """
-    target = Path(target)
-    work_dir = Path(tempfile.mkdtemp(prefix="tdc-parallel-"))
+    with open_atomically(Path(target), "w", encoding="utf-8") as out:
+        write_to(config_file, out.write, options, workers, count, on_progress, uniq_plan, align)
+
+
+def write_to(
+    config_file: str | Path,
+    write: Callable[[str], object],
+    options: dict,
+    workers: int,
+    count: int,
+    on_progress=None,
+    uniq_plan: dict | None = None,
+    align: int = 1,
+) -> None:
+    """Hand the run from ``config_file`` to ``write`` in order, made by ``workers`` processes.
+
+    ``write`` gets text, block by block — the same text a single process hands its sink, so a text
+    stream encodes it and ends its lines exactly as it would have. ``options`` is forwarded to
+    ``TDC`` verbatim in every worker, so the workers agree about the seed, the clock and the
+    engine. Anything a worker cannot be told this way — a config passed as a string rather than a
+    file, say — is why the caller checks before getting here.
+    """
+    plan = plan_blocks(count, workers, align)
+    jobs = max(1, min(workers, plan.blocks))
+    job = json.dumps(
+        {
+            "config_file": str(Path(config_file).resolve()),
+            "options": {k: _plain(v) for k, v in options.items()},
+            # Worked out once by the parent. A worker that repeated it would make splitting the
+            # file slower than not splitting it — and the JSON is small, because only the rows
+            # that actually moved are in it.
+            "uniq_plan": {
+                label: {str(row): values for row, values in moved.items()}
+                for label, moved in (uniq_plan or {}).items()
+            },
+        }
+    ).encode("utf-8")
+
+    # The library may be on the path only because the caller put it there, so pass our own
+    # location down rather than assuming an installed package.
+    env = dict(os.environ)
+    root = str(Path(__file__).resolve().parents[2])
+    env["PYTHONPATH"] = root + os.pathsep + env.get("PYTHONPATH", "")
+
+    crew = _Crew(jobs, jobs * BLOCKS_AHEAD_PER_JOB)
     try:
-        ranges = shards(count, workers, align)
-        flags_file = work_dir / "failed"
-        FailureFlags.create(flags_file, len(ranges))
-        job_file = work_dir / "job.json"
-        job_file.write_text(
-            json.dumps(
-                {
-                    "config_file": str(Path(config_file).resolve()),
-                    "options": {k: _plain(v) for k, v in options.items()},
-                    "failure_flags": str(flags_file),
-                    # Worked out once by the parent. A worker that repeated it would make
-                    # splitting the file slower than not splitting it — and the JSON is small,
-                    # because only the rows that actually moved are in it.
-                    "uniq_plan": {
-                        label: {str(row): values for row, values in moved.items()}
-                        for label, moved in (uniq_plan or {}).items()
-                    },
-                }
-            ),
-            encoding="utf-8",
-        )
+        for k in range(jobs):
+            argv = [sys.executable, "-m", "tdcv2.engine._shard", str(count), str(plan.size)]
+            crew.start([*argv, str(plan.blocks), str(jobs), str(k)], env)
+        # Sent once every worker is starting: a job larger than a pipe holds waits for its worker
+        # to read it, and the others start up meanwhile instead of one after another.
+        crew.send(job)
 
-        # The library may be on the path only because the caller put it there, so pass our own
-        # location down rather than assuming an installed package.
-        env = dict(os.environ)
-        root = str(Path(__file__).resolve().parents[2])
-        env["PYTHONPATH"] = root + os.pathsep + env.get("PYTHONPATH", "")
+        reported = -1
+        for block in range(plan.blocks):
+            frame = None
+            while frame is None:
+                frame, gone, done = crew.wait_for(block)
+                # Counted on arrival rather than on writing: a block that came out slow does not
+                # hide the rows the other workers have finished behind it.
+                if on_progress is not None and done > reported:
+                    reported = done
+                    on_progress("render", done, count)
+                if frame is None and gone:
+                    raise crew.vanished(block % jobs, f"before block {block}")
+            # A pipe as often as not — a reader that closed it ends the run right here, and the
+            # workers with it (see `finally`).
+            if frame.text:
+                write(frame.text.decode("utf-8", "surrogatepass"))
+            if frame.error is not None:
+                raise failure_of(frame.error)
+            crew.written(block + 1)
 
-        parts = [work_dir / f"part-{i:05d}" for i in range(len(ranges))]
-        counters = (
-            [work_dir / f"progress-{i:05d}" for i in range(len(parts))] if on_progress else []
-        )
-        running = [
-            subprocess.Popen(
-                [
-                    sys.executable,
-                    "-m",
-                    "tdcv2.engine._shard",
-                    str(job_file),
-                    str(i),
-                    str(start),
-                    str(stop),
-                    str(part),
-                    *([str(counters[i])] if counters else []),
-                ],
-                env=env,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-            )
-            for i, ((start, stop), part) in enumerate(zip(ranges, parts, strict=True))
-        ]
-
-        # A watcher, not a wait. The reading below has to stay exactly as it was — a shard's stderr
-        # pipe fills at 64 KB and a parent that polls instead of draining would deadlock the moment
-        # one of them said too much. So the counting happens beside it, on its own thread, and the
-        # failure handling never learns that anyone is watching.
-        watching = threading.Event()
-        watcher = None
-        if counters:
-            watcher = threading.Thread(
-                target=_watch, args=(counters, count, on_progress, watching), daemon=True
-            )
-            watcher.start()
-
-        # Every shard is waited for, in order, whatever the others did: a shard before the failing
-        # one may fail earlier still, and the ones after it stop by themselves once told.
-        try:
-            said = []
-            for process in running:
-                _, errors = process.communicate()
-                said.append(errors or "")
-        finally:
-            watching.set()
-            if watcher is not None:
-                watcher.join(timeout=2)
-        failed = earliest_failure([process.returncode for process in running])
-        if failed is not None:
-            raise _failure_of(failed, error_file(parts[failed]), said[failed])
-        if any(process.returncode != 0 for process in running):
-            # Only superseded shards, with nothing that superseded them: cannot happen, but a short
-            # file must never be called done.
-            raise ShardError("parallel run failed — a shard stopped without a failure to report")
-
-        # Renamed over the destination only once every piece is in (see ``output/atomic.py``).
-        with open_atomically(target, "wb") as out:
-            for part in parts:
-                with part.open("rb") as piece:
-                    shutil.copyfileobj(piece, out, length=1 << 20)
+        crew.finish()
+        if on_progress is not None and reported != count:
+            on_progress("render", count, count)
     finally:
-        shutil.rmtree(work_dir, ignore_errors=True)
+        crew.stop()
+
+
+class _Crew:
+    """The workers of one split run, what they have sent, and how far the parent has written.
+
+    Every worker has a reader thread that takes its frames off the pipe and a thread that drains
+    its standard error — a pipe that fills at 64 KB, and a parent that waited on anything else while
+    a chatty worker filled it would deadlock. A reader stops taking frames once its worker's next
+    block is ``window`` blocks past what the parent has written; the worker then blocks on its full
+    pipe, which is what bounds the memory of the run.
+    """
+
+    def __init__(self, jobs: int, window: int) -> None:
+        self._jobs = jobs
+        self._window = window
+        self._lock = threading.Condition()
+        self._processes: list[subprocess.Popen] = []
+        self._readers: list[threading.Thread] = []
+        self._drains: list[threading.Thread] = []
+        self._said: list[bytearray] = []
+        self._pending: dict[int, Frame] = {}
+        self._gone = [False] * jobs
+        self._rows = [0] * jobs
+        self._arrivals = 0
+        self._seen = 0
+        self._written = 0
+        self._stopped = False
+        self._told: int | None = None
+        self._telling = threading.Lock()
+
+    def start(self, argv: list[str], env: dict) -> None:
+        k = len(self._processes)
+        process = subprocess.Popen(
+            argv, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        )
+        self._processes.append(process)
+        said = bytearray()
+        self._said.append(said)
+        drain = threading.Thread(target=self._drain, args=(process.stderr, said), daemon=True)
+        reader = threading.Thread(target=self._read, args=(k, process), daemon=True)
+        drain.start()
+        reader.start()
+        self._drains.append(drain)
+        self._readers.append(reader)
+
+    def send(self, job: bytes) -> None:
+        """The job, one line on every worker's standard input; notices follow on the same pipe."""
+        for process in self._processes:
+            try:
+                assert process.stdin is not None
+                process.stdin.write(job + b"\n")
+                process.stdin.flush()
+            except OSError:
+                # It died starting up. Not raised from here: a closed pipe would read as the
+                # reader of OUR output having gone away. Its reader sees the end, and the run
+                # reports what the worker said when its first block is due.
+                continue
+
+    @staticmethod
+    def _drain(stream: IO[bytes], said: bytearray) -> None:
+        """Keep the last few kilobytes a worker wrote to standard error, for a worker that dies."""
+        try:
+            for chunk in iter(lambda: stream.read1(65536), b""):
+                said.extend(chunk)
+                del said[: max(0, len(said) - 8192)]
+        except (OSError, ValueError):
+            return
+
+    def _read(self, k: int, process: subprocess.Popen) -> None:
+        stream = process.stdout
+        assert stream is not None
+        try:
+            while True:
+                head = read_head(stream)
+                if head is None:
+                    return
+                frame, text_size = head
+                if frame.error is not None:
+                    # Passed on before anything else: the workers past this block stop at once,
+                    # instead of rendering rows nobody will read while the parent catches up.
+                    self._tell(frame.block)
+                if not self._room(frame.block):
+                    return
+                text = _read_exact(stream, text_size)
+                if text is None:
+                    return
+                frame.text = text
+                with self._lock:
+                    self._pending[frame.block] = frame
+                    self._rows[k] = frame.rows
+                    self._arrivals += 1
+                    self._lock.notify_all()
+                if frame.error is not None:
+                    return
+        except (OSError, ValueError):
+            return  # the pipe closed under us: the run is being stopped
+        finally:
+            with self._lock:
+                self._gone[k] = True
+                self._lock.notify_all()
+
+    def _room(self, block: int) -> bool:
+        """Wait until ``block`` is within the window past what is written; false once stopped."""
+        with self._lock:
+            while block >= self._written + self._window and not self._stopped:
+                self._lock.wait()
+            return not self._stopped
+
+    def _tell(self, block: int) -> None:
+        """Tell every worker that ``block`` failed, unless an earlier one already has."""
+        with self._telling:
+            if self._told is not None and self._told <= block:
+                return
+            self._told = block
+            notice = NOTICE.pack(block)
+            for process in self._processes:
+                try:
+                    assert process.stdin is not None
+                    process.stdin.write(notice)
+                    process.stdin.flush()
+                except (OSError, ValueError):
+                    continue  # finished or closed: it has nothing left to stop
+
+    def wait_for(self, block: int) -> tuple[Frame | None, bool, int]:
+        """Block ``block`` once it is in, or as soon as anything else has arrived.
+
+        Returns the frame (or ``None``), whether the worker that owes it has stopped sending, and
+        the rows every worker has finished so far.
+        """
+        owner = block % self._jobs
+        with self._lock:
+            while (
+                block not in self._pending
+                and not self._gone[owner]
+                and self._arrivals == self._seen
+            ):
+                self._lock.wait()
+            self._seen = self._arrivals
+            return self._pending.pop(block, None), self._gone[owner], sum(self._rows)
+
+    def written(self, blocks: int) -> None:
+        with self._lock:
+            self._written = blocks
+            self._lock.notify_all()
+
+    def vanished(self, k: int, when: str) -> ShardError:
+        """The error for worker ``k``, which stopped without sending what it owed."""
+        process = self._processes[k]
+        try:
+            code: int | None = process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            code = None
+        self._drains[k].join(timeout=2)
+        lines = bytes(self._said[k]).decode("utf-8", "replace").strip().splitlines()
+        detail = lines[-1] if lines else f"exit code {code}"
+        return ShardError(f"parallel run failed — worker {k} stopped {when}: {detail}")
+
+    def finish(self) -> None:
+        """Every block is written: let the workers go, and check that they ended cleanly."""
+        for process in self._processes:
+            try:
+                assert process.stdin is not None
+                process.stdin.close()
+            except OSError:
+                continue
+        for k, process in enumerate(self._processes):
+            if process.wait() != 0:
+                raise self.vanished(k, "after its last block")
+
+    def stop(self) -> None:
+        """End the run, whichever way it went: nothing left running, nothing left open."""
+        with self._lock:
+            self._stopped = True
+            self._lock.notify_all()
+        for process in self._processes:
+            # A finished worker is left alone; any other has nothing left that will be read.
+            process.kill()
+        for process in self._processes:
+            process.wait()
+        for thread in (*self._readers, *self._drains):
+            thread.join(timeout=5)
+        for process in self._processes:
+            for stream in (process.stdin, process.stdout, process.stderr):
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except OSError:
+                        continue

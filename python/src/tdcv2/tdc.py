@@ -359,7 +359,7 @@ class TDC:
 
         ``workers`` splits the run across that many processes — ``"auto"`` for one per core bar
         one. The output is byte for byte what a single process writes; a row is a function of its
-        own index, so the shards need no coordination and none of them can influence another.
+        own index, so the workers need no coordination and none of them can influence another.
         Anything that cannot be split safely quietly runs on one process instead: the in-memory and
         exact engines, a config given as a string rather than a file, Parquet output, and runs too
         short for the process startup to earn its cost. So does a ``<uniq>`` too tight for engine
@@ -373,47 +373,9 @@ class TDC:
                 parquet_output.write(self._config, self._run(), out.write, self._on_progress)
             return
 
-        count = self._worker_count(workers)
-        if count > 1:
-            assert self._config_file is not None  # _worker_count returns 1 without a file
-            # Worked out ONCE, here, before a single process exists. Empty for the configs
-            # with no env-level group, which is most of them, and then this costs nothing.
-            plan: dict = {}
-            if self._config.env_uniq_groups:
-                from .engine import stream as stream_engine
-                from .engine.exact_uniq import RepairNeededError
-
-                exact = self.engine() == 3
-                try:
-                    stream_engine.plan_uniq(
-                        self._config,
-                        self._packs,
-                        self._now_millis,
-                        self._base_dir,
-                        exact,
-                        self._on_progress,
-                        lambda label, moved: plan.__setitem__(label, moved),
-                    )
-                except RepairNeededError as e:
-                    # Engine 3 falls back here exactly as it does on one process. This used to
-                    # escape as the run's error instead, worded for engine 2 ("run without
-                    # mode=stream") on a run that never asked for it — only past the row count
-                    # where a run splits itself, so a bigger file failed where a smaller one ran.
-                    if not exact:
-                        raise  # engine 2 has no fallback: its refusal is the answer
-                    self._write_tight_uniq_here(path, e)
-                    return
-            parallel.write_file(
-                self._config_file,
-                path,
-                self._options,
-                count,
-                self.count,
-                self._on_progress,
-                plan,
-                # Seams on http batch boundaries, so no batch is fetched by two shards.
-                math.lcm(1, *http_column.batches_in(self._config)),
-            )
+        split = self._split(workers)
+        if split is not None:
+            parallel.write_file(*self._split_arguments(path, *split))
             return
 
         # Beside the destination and renamed over it at the end (see ``output/atomic.py``): a run
@@ -421,10 +383,62 @@ class TDC:
         with open_atomically(path, "w", encoding="utf-8") as out:
             self._run().write_to(out.write)
 
-    def _write_tight_uniq_here(self, path: Path, error: Exception) -> None:
-        """A run the planning pass found too tight for engine 3's repair, written by this process.
+    def _split(self, workers: int | str | None) -> tuple[int, dict] | None:
+        """How many processes split this run and the uniq arrangement they share, or ``None`` to
+        run it here, in one process.
 
-        The in-memory engine has to build the table, and it must build it ONCE. Handing the ranges
+        The arrangement is worked out ONCE, here, before a single process exists. Empty for the
+        configs with no env-level group, which is most of them, and then this costs nothing.
+        """
+        count = self._worker_count(workers)
+        if count <= 1:
+            return None
+        plan: dict = {}
+        if self._config.env_uniq_groups:
+            from .engine import stream as stream_engine
+            from .engine.exact_uniq import RepairNeededError
+
+            exact = self.engine() == 3
+            try:
+                stream_engine.plan_uniq(
+                    self._config,
+                    self._packs,
+                    self._now_millis,
+                    self._base_dir,
+                    exact,
+                    self._on_progress,
+                    lambda label, moved: plan.__setitem__(label, moved),
+                )
+            except RepairNeededError as e:
+                # Engine 3 falls back here exactly as it does on one process. This used to
+                # escape as the run's error instead, worded for engine 2 ("run without
+                # mode=stream") on a run that never asked for it — only past the row count
+                # where a run splits itself, so a bigger file failed where a smaller one ran.
+                if not exact:
+                    raise  # engine 2 has no fallback: its refusal is the answer
+                self._fall_back_here(e)
+                return None
+        return count, plan
+
+    def _split_arguments(self, destination, count: int, plan: dict) -> tuple:
+        """What ``parallel.write_file`` and ``parallel.write_to`` take, after the destination."""
+        assert self._config_file is not None  # _worker_count returns 1 without a file
+        return (
+            self._config_file,
+            destination,
+            self._options,
+            count,
+            self.count,
+            self._on_progress,
+            plan,
+            # Seams on http batch boundaries, so no batch is fetched by two workers.
+            math.lcm(1, *http_column.batches_in(self._config)),
+        )
+
+    def _fall_back_here(self, error: Exception) -> None:
+        """A run the planning pass found too tight for engine 3's repair, built by this process.
+
+        The in-memory engine has to build the table, and it must build it ONCE. Handing the blocks
         to workers would have each of them find the same tightness and build the whole table
         again. The planning pass's refusal is reused rather than repeated: the analysis that found
         it is the expensive half of a uniq run, so running the ordinary build from the top would
@@ -442,16 +456,19 @@ class TDC:
                 engine.engine_was_named(self._config),
                 self._on_note,
             )
-        with open_atomically(path, "w", encoding="utf-8") as out:
-            self._rendered.write_to(out.write)
 
-    def write_to(self, out: TextIO) -> None:
+    def write_to(self, out: TextIO, workers: int | str | None = None) -> None:
         """The output written to an open text stream — ``sys.stdout``, an ``io.StringIO``.
 
         On a streaming engine the records go out as they are made, a batch of about a megabyte at
         a time, so the run's memory stays flat however much it writes: ``tdcv2 big.tdc | gzip``
         used to hold the whole output as one string on the way to the pipe, measured at 2.3 GB
         for a run ``-o`` wrote in 57 MB.
+
+        ``workers`` splits the run across processes exactly as it does for ``write_file``, and
+        the stream gets the same text in the same order: the workers make it a block at a time and
+        this process writes the blocks in turn as they come, so a reader on a pipe has the first
+        rows while the rest are being made.
 
         A row that fails partway into the run leaves every row before it written and flushed, and
         never part of itself: a reader on the other end of a pipe already has those rows, and a
@@ -464,6 +481,18 @@ class TDC:
         ``write_file`` with a ``.parquet`` name is where it lives.
         """
         write = out.write
+        split = self._split(workers)
+        if split is not None:
+            try:
+                parallel.write_to(*self._split_arguments(write, *split))
+            finally:
+                # The blocks before a failure belong on the stream before the failure is
+                # reported, as they do for one process.
+                flush = getattr(out, "flush", None)
+                if flush is not None:
+                    flush()
+            return
+
         # Built before the first write: this is where an engine refuses and another takes over,
         # and a stream that already holds rows from the first cannot take that back.
         result = self._run()
@@ -514,9 +543,9 @@ class TDC:
         if any(spec.uniq for spec in self._config.sequences):
             return 1
         # An `each=` assertion does NOT keep a run on one process. The row its failure names is a
-        # statement about the whole run, and the split run keeps it: each worker checks its own
-        # range in order, and the failure reported is the earliest range's, which is the row one
-        # process names (see `engine/parallel.py`).
+        # statement about the whole run, and the split run keeps it: blocks are written in order
+        # and the run stops at the first block that failed, on the row one process names (see
+        # `engine/parallel.py`).
         # A worker that generates a handful of rows spends longer starting up than working.
         return self.fit_workers_to_memory(
             max(1, min(asked, self.count // parallel.MIN_ROWS_PER_WORKER))

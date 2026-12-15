@@ -2457,7 +2457,13 @@ def plan_uniq(
 
     Building the columns IS the analysis — that is where the collisions are found and the
     rearrangement decided — so this costs exactly one pass and hands each answer over as it lands.
+
+    A group that cannot cover the run at all is refused first, from its specs, as ``engine.build``
+    refuses it before any engine starts. Without that, a split run — which plans here, before any
+    build — hunted duplicates through a billion rows on disk for a config the build turns away in
+    milliseconds.
     """
+    memory.check_env_uniq_capacity(config, config.count)
     StreamEngine(config, packs, now_millis, base_dir, exact_uniq, on_progress, None, on_uniq_plan)
 
 

@@ -46,6 +46,36 @@ class ColumnSpec:
     parallel: int
 
 
+@dataclass(frozen=True, slots=True)
+class RowSpan:
+    """The rows ``[start, stop)``, which this process writes."""
+
+    start: int
+    stop: int
+
+    def holds_batch(self, first: int, batch: int) -> bool:
+        """Whether the batch whose first row is ``first`` reaches into these rows."""
+        return first < self.stop and first + batch > self.start
+
+
+@dataclass(frozen=True, slots=True)
+class Blocks:
+    """One worker's share of a split run, which this process writes.
+
+    The run is cut into blocks of ``size`` rows dealt in turn to ``stride`` workers, and this one
+    writes the blocks whose index leaves ``offset`` when divided by ``stride``. ``size`` is a whole
+    number of batches, so every batch lies in one block.
+    """
+
+    size: int
+    stride: int
+    offset: int
+
+    def holds_batch(self, first: int, batch: int) -> bool:
+        """Whether the batch whose first row is ``first`` lies in one of these blocks."""
+        return (first // self.size) % self.stride == self.offset
+
+
 @dataclass(slots=True)
 class _InFlight:
     future: Future[list[str]]
@@ -58,13 +88,13 @@ class HttpColumn:
         spec: ColumnSpec,
         total: int,
         input_at: Callable[[int], str],
-        span: Callable[[], tuple[int, int] | None] = lambda: None,
+        span: Callable[[], RowSpan | Blocks | None] = lambda: None,
         kept: AnswerFile | None = None,
     ) -> None:
         self._spec = spec
         # Where answers go when the column is read more than once; None otherwise.
         self._kept = kept
-        # The rows this process writes, under parallel shards; None for the whole run.
+        # The rows this process writes — a range, or a split worker's blocks; None for all.
         self._span = span
         self._total = total
         self._input_at = input_at
@@ -137,8 +167,8 @@ class HttpColumn:
             return
         if self._kept is not None and self._kept.has(k):
             return
-        # Read-ahead stops at this shard's last row: the batch past it belongs to the next shard,
-        # and asking for it here would send it twice.
+        # Read-ahead stays inside the rows this process writes: a batch past them belongs to
+        # another worker, and asking for it here would send it twice.
         if not needed and not self._in_span(k):
             return
         # Never more than `parallel` out at once: a service that is not safe to call concurrently
@@ -171,10 +201,7 @@ class HttpColumn:
 
     def _in_span(self, k: int) -> bool:
         span = self._span()
-        if span is None:
-            return True
-        first = k * self._spec.batch
-        return first < span[1] and first + self._spec.batch > span[0]
+        return span is None or span.holds_batch(k * self._spec.batch, self._spec.batch)
 
     def _answer(self, flight: _InFlight) -> list[str]:
         """Wait for a batch, naming its rows in a failure when the column has several."""
@@ -334,7 +361,7 @@ class HttpSession:
         self._base_dir = base_dir
         # Keep every answer on disk, because some column of the run is read twice.
         self._keep_answers = keep_answers
-        self._span: tuple[int, int] | None = None
+        self._span: RowSpan | Blocks | None = None
         self._columns: dict[tuple[int, str], HttpColumn] = {}
         # Keeps each generator alive while its id() is a key here.
         self._gens: list[object] = []
@@ -363,8 +390,19 @@ class HttpSession:
         return made
 
     def restrict(self, start: int, stop: int) -> None:
-        """Read ahead no further than rows ``[start, stop)`` — the rows this process writes."""
-        self._span = (start, stop)
+        """Read ahead no further than rows ``[start, stop)`` — the rows this process writes.
+
+        Ignored once the session owns blocks: a split worker renders one block at a time, but the
+        rows it writes are all of its blocks, and narrowing the read-ahead to the block in hand
+        would make every block start with a wait for its first batch.
+        """
+        if not isinstance(self._span, Blocks):
+            self._span = RowSpan(start, stop)
+
+    def own_blocks(self, size: int, stride: int, offset: int) -> None:
+        """The rows this process writes are the blocks of ``size`` rows numbered ``offset``,
+        ``offset + stride``, … — one worker's share of a split run (see ``engine/parallel.py``)."""
+        self._span = Blocks(size, stride, offset)
 
     def _spec(self, attrs: dict[str, str], sequence: str) -> ColumnSpec:
         # Resolved per column and never cached: two sequences may sign with two different
