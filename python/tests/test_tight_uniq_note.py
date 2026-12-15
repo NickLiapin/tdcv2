@@ -83,7 +83,6 @@ def test_a_split_run_falls_back_once_in_this_process(
     A worker would build the whole table for itself, so the fallback is taken here, once, from the
     refusal the planning pass already holds — and the file is what one process writes.
     """
-    monkeypatch.setattr(parallel, "MIN_ROWS_PER_WORKER", 1)
 
     def no_workers(*_args, **_kwargs) -> None:
         raise AssertionError("a run too tight for the repair must not be split")
@@ -103,7 +102,6 @@ def test_a_split_run_falls_back_once_in_this_process(
 def test_naming_engine_3_refuses_and_notes_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(parallel, "MIN_ROWS_PER_WORKER", 1)
     notes: list[str] = []
     with pytest.raises(RuntimeError, match="engine 3 was asked for by name"):
         str(_tdc(notes, engine=3))

@@ -527,6 +527,10 @@ class TDC:
         if workers is None:
             return 1
         if workers == "auto":
+            # A process costs more to start than a short run costs to generate, so the automatic
+            # choice splits only a long run. A number the user typed is taken as it is.
+            if self.count < parallel.AUTO_JOBS_MIN_ROWS:
+                return 1
             asked = parallel.default_workers()
         elif isinstance(workers, int):
             asked = workers
@@ -546,10 +550,7 @@ class TDC:
         # statement about the whole run, and the split run keeps it: blocks are written in order
         # and the run stops at the first block that failed, on the row one process names (see
         # `engine/parallel.py`).
-        # A worker that generates a handful of rows spends longer starting up than working.
-        return self.fit_workers_to_memory(
-            max(1, min(asked, self.count // parallel.MIN_ROWS_PER_WORKER))
-        )
+        return self.fit_workers_to_memory(asked)
 
     def fit_workers_to_memory(self, asked: int) -> int:
         """``asked`` processes, fewer if the data files they would each parse do not fit.

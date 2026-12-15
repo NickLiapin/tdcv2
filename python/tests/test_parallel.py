@@ -283,8 +283,6 @@ class TestStreamedSplit:
     def test_a_stream_gets_the_bytes_one_process_writes(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, workers: int
     ) -> None:
-        # Lowered so a few hundred rows split at all; the bytes are the point here.
-        monkeypatch.setattr(parallel, "MIN_ROWS_PER_WORKER", 1)
         config = write_config(tmp_path, 500)
         one, many = io.StringIO(), io.StringIO()
         TDC(config, now=NOW).write_to(one)
@@ -298,7 +296,6 @@ class TestStreamedSplit:
         on the pipe already has them; a split run prints the same rows and fails the same way.
         Row 20,000 is the last row of a block and 20,001 the first of the next, which fails as
         soon as its worker starts — the run still names 20,000."""
-        monkeypatch.setattr(parallel, "MIN_ROWS_PER_WORKER", 1)
         config = tmp_path / "ids.tdc"
         config.write_text(
             ASSERT_CONFIG.format(
@@ -331,6 +328,19 @@ class TestWorkerCount:
 
     def test_a_short_run_stays_on_one_process(self, tmp_path: Path) -> None:
         assert TDC(write_config(tmp_path, 100), now=NOW)._worker_count("auto") == 1
+
+    def test_auto_splits_from_the_same_row_count_as_the_reference(self, tmp_path: Path) -> None:
+        # The other four start splitting at 100,000 rows; one row fewer stays on one process.
+        auto = parallel.default_workers()
+        assert TDC(write_config(tmp_path, 99_999), now=NOW)._worker_count("auto") == 1
+        assert TDC(write_config(tmp_path, 100_000), now=NOW)._worker_count("auto") == auto
+
+    def test_a_number_the_user_typed_is_honoured_however_short_the_run(
+        self, tmp_path: Path
+    ) -> None:
+        # As in the reference: the row-count floor is for the automatic choice only. A user who
+        # writes --jobs 4 on 500 rows gets four processes, slow or not.
+        assert TDC(write_config(tmp_path, 500), now=NOW)._worker_count(4) == 4
 
     def test_the_in_memory_engine_stays_on_one_process(self, tmp_path: Path) -> None:
         path = tmp_path / "mem.tdc"

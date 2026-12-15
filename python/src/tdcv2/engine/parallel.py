@@ -53,9 +53,10 @@ from typing import IO
 from ..output.atomic import open_atomically
 from ..sequence.assertions import AssertionFailedError
 
-# Below this, a process costs more to start than its rows cost to generate. A worker's own startup
-# — interpreter, config parse, pack load — is a few tenths of a second.
-MIN_ROWS_PER_WORKER = 50_000
+# Below this many rows the automatic worker count is one: a worker's own startup — interpreter,
+# config parse, pack load — is a few tenths of a second. The same floor as the other four; an
+# explicit --jobs ignores it, as it does there.
+AUTO_JOBS_MIN_ROWS = 100_000
 
 # The most rows one block holds. Small enough that the few blocks per worker in flight stay a few
 # megabytes even for long records (an HL7 message is ~3 KB a row), large enough that handing one
