@@ -189,6 +189,22 @@ describe('planBlocks — the streamed split', () => {
     }
   });
 
+  it('cuts every run in block-plan.json exactly as the four implementations must', () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const fixture = JSON.parse(
+      readFileSync(resolve(here, '../../../fixtures/cross-language/block-plan.json'), 'utf8'),
+    ) as {
+      vectors: { count: number; jobs: number; align: number; size: number; blocks: number }[];
+    };
+    expect(fixture.vectors.length).toBeGreaterThan(10);
+    for (const v of fixture.vectors) {
+      expect(planBlocks(v.count, v.jobs, v.align), JSON.stringify(v)).toEqual({
+        size: v.size,
+        blocks: v.blocks,
+      });
+    }
+  });
+
   it('count=0 is one empty block, so the header and footer still print', () => {
     expect(spans(0, 4)).toEqual([[0, 0]]);
   });

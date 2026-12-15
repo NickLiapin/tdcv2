@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "note": "How a split run is cut into blocks. Every implementation that splits a run across workers (all but Rust, which runs one thread) cuts [0, count) into blocks of `size` rows, `blocks` of them, deals block b to worker b mod jobs, and writes the blocks in order as they arrive. The cut decides nothing about the bytes, which are the same at any worker count; it is pinned because it decides how much a run holds while it waits for a slow block, and because the same rule in all four keeps a measurement taken on one true of the others. Rule: size = the smallest multiple of `align` (the http batch size, 1 without http) that is at least min(1000, max(1, ceil(count / (jobs * 8)))); blocks = max(1, ceil(count / size)). Block b is rows [min(count, b * size), min(count, (b + 1) * size)).",
+  "vectors": [
+    {
+      "count": 10000000,
+      "jobs": 8,
+      "align": 1,
+      "size": 1000,
+      "blocks": 10000
+    },
+    {
+      "count": 1000003,
+      "jobs": 12,
+      "align": 1,
+      "size": 1000,
+      "blocks": 1001
+    },
+    {
+      "count": 20000,
+      "jobs": 4,
+      "align": 1,
+      "size": 625,
+      "blocks": 32
+    },
+    {
+      "count": 3000,
+      "jobs": 11,
+      "align": 1,
+      "size": 35,
+      "blocks": 86
+    },
+    {
+      "count": 999,
+      "jobs": 1,
+      "align": 1,
+      "size": 125,
+      "blocks": 8
+    },
+    {
+      "count": 900,
+      "jobs": 4,
+      "align": 1,
+      "size": 29,
+      "blocks": 32
+    },
+    {
+      "count": 900,
+      "jobs": 7,
+      "align": 1,
+      "size": 17,
+      "blocks": 53
+    },
+    {
+      "count": 100,
+      "jobs": 4,
+      "align": 1,
+      "size": 4,
+      "blocks": 25
+    },
+    {
+      "count": 10,
+      "jobs": 3,
+      "align": 1,
+      "size": 1,
+      "blocks": 10
+    },
+    {
+      "count": 7,
+      "jobs": 7,
+      "align": 1,
+      "size": 1,
+      "blocks": 7
+    },
+    {
+      "count": 5,
+      "jobs": 8,
+      "align": 1,
+      "size": 1,
+      "blocks": 5
+    },
+    {
+      "count": 1,
+      "jobs": 4,
+      "align": 1,
+      "size": 1,
+      "blocks": 1
+    },
+    {
+      "count": 0,
+      "jobs": 4,
+      "align": 1,
+      "size": 1,
+      "blocks": 1
+    },
+    {
+      "count": 100,
+      "jobs": 3,
+      "align": 10,
+      "size": 10,
+      "blocks": 10
+    },
+    {
+      "count": 95,
+      "jobs": 2,
+      "align": 10,
+      "size": 10,
+      "blocks": 10
+    },
+    {
+      "count": 25,
+      "jobs": 8,
+      "align": 10,
+      "size": 10,
+      "blocks": 3
+    },
+    {
+      "count": 5000000,
+      "jobs": 8,
+      "align": 4096,
+      "size": 4096,
+      "blocks": 1221
+    },
+    {
+      "count": 0,
+      "jobs": 4,
+      "align": 10,
+      "size": 10,
+      "blocks": 1
+    }
+  ]
+}

@@ -2397,6 +2397,17 @@
       "exit": 1,
       "stdout": "",
       "stderr": "tdcv2: pool \"Lines\" on row 1: uniq=\"true\" on \"product\" asks for 4 different members of \"Products\", which has 3.\n"
+    },
+    {
+      "name": "--jobs splits a run that prints to stdout, and says nothing about it",
+      "note": "A split run writes its blocks in order as they are made, so a pipe gets the same bytes as one thread does, and gets them while the run goes on. Python, Java and C# used to split only a run written with -o: on stdout they ran one thread and said that --jobs needs -o. Rust runs one thread whatever --jobs says, and says nothing either.",
+      "files": {
+        "split.tdc": "<tdc><env count=\"40\" seed=\"jobs-pipe\" local=\"en\"><before><line><data>id,g,n</data></line></before><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"G\"><gen type=\"text\" value=\"M,F\" percent=\"60,40\"/></sequence><sequence name=\"N\"><gen type=\"number\" value=\"1..999\"/></sequence></env><block><line><data>${{Id}},${{G}},${{N}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/split.tdc", "--jobs", "4"],
+      "exit": 0,
+      "stdout": "id,g,n\n1,M,364\n2,M,660\n3,M,411\n4,M,995\n5,M,911\n6,F,254\n7,F,411\n8,F,956\n9,M,84\n10,M,936\n11,M,993\n12,F,248\n13,F,359\n14,M,258\n15,M,805\n16,M,607\n17,F,614\n18,F,387\n19,M,729\n20,M,619\n21,F,446\n22,M,593\n23,F,306\n24,M,654\n25,M,806\n26,M,172\n27,F,114\n28,M,126\n29,F,584\n30,F,208\n31,M,694\n32,M,960\n33,M,189\n34,M,740\n35,F,423\n36,F,162\n37,M,479\n38,M,852\n39,F,586\n40,F,226\n",
+      "stderr": ""
     }
   ],
   "gaps": {
