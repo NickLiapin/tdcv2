@@ -7,8 +7,8 @@
  * runs it, asserting the parallel output is byte-identical to `--jobs 1`.
  */
 
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,8 +18,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   AUTO_JOBS_MIN_ROWS,
+  STREAM_BLOCK_ROWS,
+  blockSpan,
   parallelBlockReason,
   partitionRows,
+  planBlocks,
   resolveJobCount,
 } from '../../src/cli/parallel-plan.js';
 
@@ -130,6 +133,64 @@ describe('partitionRows', () => {
       [20, 25],
     ]);
     expect(partitionRows(0, 4, 10)).toEqual([[0, 0]]);
+  });
+});
+
+describe('planBlocks — the streamed split', () => {
+  // Every block in order, as the coordinator writes them.
+  const spans = (count: number, jobs: number, align = 1): (readonly [number, number])[] => {
+    const plan = planBlocks(count, jobs, align);
+    return Array.from({ length: plan.blocks }, (_, b) => blockSpan(plan, count, b));
+  };
+
+  it('covers every row once, in order', () => {
+    for (const [count, jobs] of [
+      [100, 4],
+      [10, 3],
+      [7, 7],
+      [1_000_003, 12],
+      [10_000_000, 8],
+    ] as const) {
+      let next = 0;
+      for (const [a, b] of spans(count, jobs)) {
+        expect(a).toBe(next);
+        expect(b).toBeGreaterThan(a);
+        next = b;
+      }
+      expect(next).toBe(count);
+    }
+  });
+
+  it('cuts a large run into small blocks, so nothing waits for a whole share', () => {
+    // The point of the split: the first block is written while the others are
+    // still being made, and no worker's share has to be held anywhere whole.
+    const plan = planBlocks(10_000_000, 8);
+    expect(plan.size).toBe(STREAM_BLOCK_ROWS);
+    expect(plan.blocks).toBe(10_000_000 / STREAM_BLOCK_ROWS);
+  });
+
+  it('gives every worker several blocks of a small run too', () => {
+    // A small run still takes the streamed path, so a test of a few hundred
+    // rows reaches the seams that a run of millions has.
+    const plan = planBlocks(900, 4);
+    expect(plan.blocks).toBeGreaterThanOrEqual(4 * 4);
+  });
+
+  it('puts every seam on a batch boundary when asked to, so no batch is fetched twice', () => {
+    for (const [count, jobs, align] of [
+      [100, 3, 10],
+      [95, 2, 10],
+      [25, 8, 10],
+      [5_000_000, 8, 4_096],
+    ] as const) {
+      const plan = planBlocks(count, jobs, align);
+      expect(plan.size % align).toBe(0);
+      for (const [a] of spans(count, jobs, align)) expect(a % align).toBe(0);
+    }
+  });
+
+  it('count=0 is one empty block, so the header and footer still print', () => {
+    expect(spans(0, 4)).toEqual([[0, 0]]);
   });
 });
 
@@ -274,6 +335,33 @@ describe('--jobs end-to-end (real worker threads)', () => {
     // default and passed alone while timing out inside the full suite, where
     // the machine is busy — a red run that says nothing about the code.
   }, 120_000);
+
+  it('streams: the first rows arrive while the temp directory is still empty', async () => {
+    // A split run used to write every worker's share to a temp file and copy the
+    // files out at the end: the whole output on disk, and nothing on stdout until
+    // the last worker had finished. A pipe into a compressor saved no space at all.
+    const cfg = join(dir, 'stream.tdc');
+    writeFileSync(cfg, CONFIG.replace('count="900"', 'count="20000"'));
+    const tmp = mkdtempSync(join(dir, 'tmp-'));
+    const child = spawn('node', [distMain, cfg, '--jobs', '4'], {
+      env: { ...process.env, TMPDIR: tmp },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let onDisk: string[] | undefined;
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (chunk: Buffer) => {
+      onDisk ??= readdirSync(tmp);
+      out += chunk.toString('utf8');
+    });
+    child.stderr.on('data', (chunk: Buffer) => {
+      err += chunk.toString('utf8');
+    });
+    const code = await new Promise<number | null>((done) => child.on('close', done));
+    expect(code, err).toBe(0);
+    expect(onDisk).toEqual([]);
+    expect(out.split('\n').filter(Boolean)).toHaveLength(20_000 + 2);
+  });
 
   it('an env-level <uniq> splits, and every row is still distinct', () => {
     /*

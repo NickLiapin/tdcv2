@@ -1,25 +1,27 @@
 /**
  * Worker thread for parallel generation (`--jobs N`).
  *
- * Each worker renders ONE contiguous row range to its own temp file. Because
- * Engine 2's value(i) is seekable (independent per row), a worker needs no
- * coordination with the others — it re-parses the source, renders
- * `[start, end)` with the SAME options as the single-threaded run, and writes
- * the bytes. The coordinator concatenates the temp files in order, reproducing
- * the single-threaded output byte-for-byte.
+ * The run is cut into small blocks dealt in turn to the workers: worker k
+ * renders blocks k, k + N, k + 2N, … and hands each one to the coordinator,
+ * which writes them in order as they arrive. Because Engine 2's value(i) is
+ * seekable (independent per row), a worker needs no coordination with the
+ * others: it prepares the run ONCE, with the SAME options as the
+ * single-threaded run, and then renders each of its blocks from that.
+ *
+ * Nothing touches the disk. A worker never runs more than `window` blocks
+ * ahead of what the coordinator has written, so the blocks waiting for their
+ * turn are a few megabytes whatever the size of the run.
  */
 
-import { closeSync, openSync, writeSync } from 'node:fs';
 import { parentPort, workerData } from 'node:worker_threads';
 
 import { bundledPacksDir, scanPacks } from '../data-pack/load.js';
 import { parseStrict } from '../parser/index.js';
-import { renderStream } from '../processor/render.js';
+import { prepareRender, streamFromPrepared, type RenderOptions } from '../processor/render.js';
 import type { UniqPlan } from '../sequence/build.js';
 
-import { WRITE_BATCH_BYTES } from '../lib/tdc.js';
-
-import { SupersededByEarlierRange, claimFailure, supersededAt } from './first-failure.js';
+import { claimFailure, supersededAt } from './first-failure.js';
+import { blockSpan } from './parallel-plan.js';
 
 export interface RenderWorkerInput {
   readonly source: string;
@@ -34,103 +36,133 @@ export interface RenderWorkerInput {
   readonly baseDir?: string | undefined;
   /** The engine the caller FORCED; undefined routes by config (`mode: "disk"`). */
   readonly engine?: 1 | 2 | 3 | undefined;
-  readonly start: number;
-  readonly end: number;
-  readonly tmpPath: string;
-  /** This worker's place among the ranges, which decides whose failure the run reports. */
-  readonly index: number;
-  /** The earliest range known to have failed, shared by every worker. See `first-failure.ts`. */
+  /** Rows in one block; the last block may be shorter. */
+  readonly blockSize: number;
+  /** Blocks in the whole run. */
+  readonly blocks: number;
+  /** How many workers share the blocks — this one takes every `stride`-th. */
+  readonly stride: number;
+  /** This worker's first block. */
+  readonly offset: number;
+  /** Blocks the coordinator has written, shared with it. */
+  readonly written: Int32Array;
+  /** How far past `written` a worker may run before it waits. */
+  readonly window: number;
+  /** The earliest block known to have failed, shared by every worker. See `first-failure.ts`. */
   readonly failures: Int32Array;
   /**
    * The uniq arrangement the coordinator worked out for the WHOLE file.
    *
    * Without it a worker would analyse the run itself — every row, twice — and
    * eleven workers each doing that is slower than one thread doing it once.
-   * With it a worker does no analysis at all and simply renders its range.
+   * With it a worker does no analysis at all and simply renders its blocks.
    */
   readonly uniqPlan?: UniqPlan | undefined;
 }
 
-function run(input: RenderWorkerInput): void {
-  const document = parseStrict(input.source);
-  const fd = openSync(input.tmpPath, 'w');
-  let buf = '';
-  try {
-    // A PackRegistry cannot cross the worker boundary, so the worker rebuilds
-    // it from the SAME roots the main thread scanned. Leaving this out let
-    // `renderStream` fall back to the bundled packs alone, and every pack the
-    // user had installed vanished — silently, and only above the row count at
-    // which parallelism turns itself on.
-    const roots = [bundledPacksDir(), ...(input.dataPaths ?? [])].filter(
-      (p): p is string => p !== undefined,
-    );
-    for (const chunk of renderStream(document, {
-      seed: input.seed,
-      count: input.count,
-      ...(input.locale !== undefined ? { locale: input.locale } : {}),
-      ...(input.defaultLocale !== undefined ? { defaultLocale: input.defaultLocale } : {}),
-      packs: scanPacks(roots).registry,
-      now: input.now,
-      /*
-       * Route as the whole-file run routes, rather than forcing Engine 2.
-       *
-       * The engine is a function of the config, so `disk` lands the worker on
-       * the same one the coordinator resolved — Engine 2 normally, Engine 3
-       * when the config needs exact percentages and uniqueness together.
-       * Forcing Engine 2 here meant every Engine 3 config was refused
-       * parallelism outright, and those are the large ones.
-       *
-       * A caller-FORCED engine overrides the routing: a worker that renders
-       * `--engine 3` under `mode: "disk"` inherits disk mode's silent
-       * in-memory fallback, which is the substitution a named engine exists
-       * to refuse.
-       */
-      ...(input.engine !== undefined ? { engine: input.engine } : { mode: 'disk' as const }),
-      ...(input.uniqPlan !== undefined ? { uniqPlan: input.uniqPlan } : {}),
-      dataPaths: input.dataPaths,
-      baseDir: input.baseDir,
-      source: input.source,
-      range: { start: input.start, end: input.end },
-      /*
-       * The rows this worker has finished, sent to the coordinator as it goes.
-       *
-       * Without it a parallel run says nothing at all until it is over — and a
-       * parallel run is what the CLI chooses by itself above a hundred thousand
-       * rows, so that was the silent case rather than the rare one. The
-       * coordinator adds up what every worker reports; a message carrying
-       * `rows` is progress, one carrying `ok` is the result.
-       */
-      onProgress: (report) => {
-        if (report.phase !== 'render') return;
-        parentPort?.postMessage({ rows: report.done });
-        // An earlier range has already failed, and the run will report that one: nothing this
-        // worker renders from here can reach the output.
-        if (supersededAt(input.failures, input.index)) throw new SupersededByEarlierRange();
-      },
-    })) {
-      buf += chunk;
-      if (buf.length >= WRITE_BATCH_BYTES) {
-        writeSync(fd, buf);
-        buf = '';
-      }
-    }
-    if (buf.length > 0) writeSync(fd, buf);
-  } catch (err) {
-    // A row failed — its own assertion, or anything else. Every chunk is one whole row and the
-    // failing row was never yielded, so what is buffered is the complete rows before it: the
-    // coordinator prints them to stdout when this range is the one reported, as a single thread
-    // would have. A superseded worker's rows reach nobody.
-    if (!(err instanceof SupersededByEarlierRange)) {
-      claimFailure(input.failures, input.index);
-      if (buf.length > 0) writeSync(fd, buf);
-    }
-    throw err;
-  } finally {
-    closeSync(fd);
+/** What a worker sends: a finished block, or the rows before the one that failed. */
+export interface BlockMessage {
+  readonly block: number;
+  readonly text: string;
+  /** This worker's rows so far, for the progress report. */
+  readonly rows: number;
+  /** Set when a row of this block failed; `text` is every whole row before it. */
+  readonly error?: string | undefined;
+}
+
+/** Wait until block `b` is within `window` of what the coordinator has written. */
+function waitForTurn(input: RenderWorkerInput, b: number): void {
+  for (;;) {
+    const written = Atomics.load(input.written, 0);
+    if (b < written + input.window || supersededAt(input.failures, b)) return;
+    // Woken by the coordinator after every block it writes; the timeout only
+    // guards against a wake-up that raced the load above.
+    Atomics.wait(input.written, 0, written, 1_000);
   }
 }
 
-// Entry: run the assigned range, then report success/failure to the coordinator.
+function run(input: RenderWorkerInput): void {
+  const document = parseStrict(input.source);
+  // A PackRegistry cannot cross the worker boundary, so the worker rebuilds
+  // it from the SAME roots the main thread scanned. Leaving this out let
+  // the render fall back to the bundled packs alone, and every pack the
+  // user had installed vanished — silently, and only above the row count at
+  // which parallelism turns itself on.
+  const roots = [bundledPacksDir(), ...(input.dataPaths ?? [])].filter(
+    (p): p is string => p !== undefined,
+  );
+  const options: RenderOptions = {
+    seed: input.seed,
+    count: input.count,
+    ...(input.locale !== undefined ? { locale: input.locale } : {}),
+    ...(input.defaultLocale !== undefined ? { defaultLocale: input.defaultLocale } : {}),
+    packs: scanPacks(roots).registry,
+    now: input.now,
+    /*
+     * Route as the whole-file run routes, rather than forcing Engine 2.
+     *
+     * The engine is a function of the config, so `disk` lands the worker on
+     * the same one the coordinator resolved — Engine 2 normally, Engine 3
+     * when the config needs exact percentages and uniqueness together.
+     *
+     * A caller-FORCED engine overrides the routing: a worker that renders
+     * `--engine 3` under `mode: "disk"` inherits disk mode's silent
+     * in-memory fallback, which is the substitution a named engine exists
+     * to refuse.
+     */
+    ...(input.engine !== undefined ? { engine: input.engine } : { mode: 'disk' as const }),
+    ...(input.uniqPlan !== undefined ? { uniqPlan: input.uniqPlan } : {}),
+    dataPaths: input.dataPaths,
+    baseDir: input.baseDir,
+    source: input.source,
+  };
+  // Prepared once: the registry is the expensive half, and every block reads
+  // the same one. The blocks this worker owns go with it, so an http column
+  // reads ahead into this worker's blocks and never into another's.
+  const prepared = prepareRender(document, {
+    ...options,
+    range: {
+      start: 0,
+      end: input.count,
+      blocks: { size: input.blockSize, stride: input.stride, offset: input.offset },
+    },
+  });
+
+  let rows = 0;
+  for (let b = input.offset; b < input.blocks; b += input.stride) {
+    waitForTurn(input, b);
+    // An earlier block has already failed, and the run will report that one:
+    // nothing this worker renders from here can reach the output.
+    if (supersededAt(input.failures, b)) return;
+    const [start, end] = blockSpan({ size: input.blockSize, blocks: input.blocks }, input.count, b);
+    let text = '';
+    try {
+      for (const chunk of streamFromPrepared(prepared, { ...options, range: { start, end } })) {
+        text += chunk;
+        if (supersededAt(input.failures, b)) return;
+      }
+    } catch (err) {
+      // A row failed — its own assertion, or anything else. Every chunk is one
+      // whole row and the failing row was never yielded, so `text` holds the
+      // complete rows before it: the coordinator writes them when this block's
+      // turn comes, as a single thread would have printed them.
+      claimFailure(input.failures, b);
+      const message: BlockMessage = {
+        block: b,
+        text,
+        rows,
+        error: err instanceof Error ? err.message : String(err),
+      };
+      parentPort?.postMessage(message);
+      return;
+    }
+    rows += end - start;
+    const message: BlockMessage = { block: b, text, rows };
+    parentPort?.postMessage(message);
+  }
+}
+
+// Entry: render this worker's blocks, then say it is done.
 const input = workerData as RenderWorkerInput;
 try {
   run(input);

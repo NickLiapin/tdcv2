@@ -108,6 +108,14 @@ export class AnswerFile {
 export interface RowSpan {
   readonly start: number;
   readonly end: number;
+  /**
+   * Under a streamed `--jobs` run a worker owns blocks, not one range: the run is
+   * cut into blocks of `size` rows dealt in turn to `stride` workers, and this one
+   * writes the blocks whose index leaves `offset` when divided by `stride`.
+   * `size` is a whole number of batches, so every batch lies in one block.
+   */
+  readonly blocks?:
+    { readonly size: number; readonly stride: number; readonly offset: number } | undefined;
 }
 
 /** A batch on the wire: its ticket and the request it answers. */
@@ -234,7 +242,11 @@ export class HttpColumn {
   private inRange(k: number): boolean {
     if (this.range === undefined) return true;
     const first = k * this.spec.batch;
-    return first < this.range.end && first + this.spec.batch > this.range.start;
+    if (first >= this.range.end || first + this.spec.batch <= this.range.start) return false;
+    const blocks = this.range.blocks;
+    return (
+      blocks === undefined || Math.floor(first / blocks.size) % blocks.stride === blocks.offset
+    );
   }
 
   /** Wait for a batch and apply the contract, naming the rows when there are several batches. */

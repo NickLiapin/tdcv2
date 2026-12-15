@@ -2,7 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { parseStrict } from '../../src/parser/index.js';
 import { TDC } from '../../src/lib/tdc.js';
-import { render, renderAsync, resolveRenderEngine } from '../../src/processor/render.js';
+import {
+  prepareRender,
+  render,
+  renderAsync,
+  resolveRenderEngine,
+  streamFromPrepared,
+} from '../../src/processor/render.js';
 import type { SequenceSpec } from '../../src/sequence/types.js';
 import { startService, type ServiceHandle } from '../fixtures/http-service.js';
 
@@ -170,6 +176,33 @@ describe('http generator', () => {
       expect(second.trim().split('\n')[0]).toBe('r20');
       await new Promise((resolve) => setTimeout(resolve, 500));
       expect([...svc.offsets()].sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([20, 30]);
+    });
+
+    it('a streamed --jobs worker asks only for the batches in its own blocks', async () => {
+      // Under a streamed split a worker owns every other block, not one range:
+      // reading ahead into the block between its own would send that batch twice.
+      svc = await startService({ transform: (_l, _i, row) => `r${String(row)}` });
+      const src = cfg(
+        `<sequence name="Out"><gen type="http" src="${svc.url}" batch="10"/></sequence>`,
+        60,
+      );
+      // Worker 0 of 2, blocks of 20 rows: it owns rows 0–19 and 40–59.
+      const prepared = prepareRender(parseStrict(src), {
+        range: { start: 0, end: 60, blocks: { size: 20, stride: 2, offset: 0 } },
+      });
+      const rows = [
+        ...streamFromPrepared(prepared, { range: { start: 0, end: 20 } }),
+        ...streamFromPrepared(prepared, { range: { start: 40, end: 60 } }),
+      ]
+        .join('')
+        .trim()
+        .split('\n');
+      expect(rows).toEqual([
+        ...Array.from({ length: 20 }, (_, i) => `r${String(i)}`),
+        ...Array.from({ length: 20 }, (_, i) => `r${String(40 + i)}`),
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect([...svc.offsets()].sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([0, 10, 40, 50]);
     });
 
     it('by default one batch at a time, so a service unsafe to call concurrently is safe', async () => {

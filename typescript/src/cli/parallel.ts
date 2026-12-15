@@ -1,11 +1,20 @@
 /**
  * Parallel generation coordinator (`--jobs N`).
  *
- * Splits `[0, count)` into N contiguous ranges, renders each in a worker
- * thread to its own temp file, then concatenates the temp files IN ORDER to
- * the destination. Because Engine 2's value(i) is seekable, the workers need
- * no coordination and the concatenation is byte-identical to a single-threaded
- * `--jobs 1` run. A pure speed knob — it never changes the output.
+ * Cuts `[0, count)` into small blocks and deals them in turn to N worker
+ * threads; each worker renders its blocks and hands them over, and this thread
+ * writes them to the destination IN ORDER as they arrive. Because Engine 2's
+ * value(i) is seekable, the workers need no coordination and the output is
+ * byte-identical to a single-threaded `--jobs 1` run. A pure speed knob — it
+ * never changes the output.
+ *
+ * Nothing goes to disk. The first block is written while the others are still
+ * being made, and a worker never runs more than a few blocks ahead of the
+ * writer, so a run of any size holds a few megabytes and the output can go
+ * straight into a pipe. It used to be N contiguous ranges, each rendered to a
+ * temp file and copied out at the end: the whole output on disk, nothing on
+ * stdout until the last worker finished, and the files left behind when the
+ * run was killed.
  *
  * Only sound when: the streaming engine is active AND there are no inline
  * render-time generators (those draw from the sequential render prng — see
@@ -13,7 +22,7 @@
  * and falls back to single-threaded generation when it returns a reason.
  */
 
-import { closeSync, mkdtempSync, openSync, readSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { writeAllSync } from '../output/write-all.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -30,13 +39,13 @@ import { bundledPacksDir, scanPacks } from '../data-pack/load.js';
 import type { UniqArrangement, UniqPlan } from '../sequence/build.js';
 import { parseStrict } from '../parser/index.js';
 
-import type { RenderWorkerInput } from './render-worker.js';
+import type { BlockMessage, RenderWorkerInput } from './render-worker.js';
 import type { ScanWorkerInput } from './scan-worker.js';
 import type { PileWorkerInput } from './pile-worker.js';
 // Dividing the work is a DECISION and lives where a unit test can reach it; this file only
 // carries it out, which is why it is excluded from coverage. See `parallel-plan.ts`.
-import { partitionRows, total } from './parallel-plan.js';
-import { earliestFailure, newFailureFlag } from './first-failure.js';
+import { partitionRows, planBlocks, total } from './parallel-plan.js';
+import { newFailureFlag } from './first-failure.js';
 
 export {
   AUTO_JOBS_MIN_ROWS,
@@ -50,7 +59,12 @@ import { ExactUniqRepairNeeded } from '../sequence/exact-uniq.js';
 const WORKER_PATH = fileURLToPath(new URL('./render-worker.js', import.meta.url));
 const SCAN_WORKER_PATH = fileURLToPath(new URL('./scan-worker.js', import.meta.url));
 const PILE_WORKER_PATH = fileURLToPath(new URL('./pile-worker.js', import.meta.url));
-const CONCAT_BUFFER_BYTES = 1 << 20;
+/**
+ * How many blocks per worker may be finished and waiting for their turn. Enough
+ * that a worker whose block came out slow does not stall the others; few enough
+ * that what waits stays small.
+ */
+const BLOCKS_AHEAD_PER_JOB = 4;
 
 export interface ParallelParams {
   readonly source: string;
@@ -220,15 +234,35 @@ export async function runParallel(params: ParallelParams): Promise<void> {
   // a watcher that finds no file cannot tell "not started yet" from "died" —
   // but naming that moment `render` announced a phase two stages away. The
   // status writer now opens the file itself on `starting`, for every path.
-  const ranges = partitionRows(params.count, params.jobs, params.align);
-  const dir = mkdtempSync(join(tmpdir(), 'tdc-parallel-'));
-  const scanDir = join(dir, 'scan');
-  let uniqPlan: UniqPlan | undefined;
-  const tmpPaths = ranges.map((_, k) => join(dir, `range-${String(k)}.txt`));
+  //
+  // The scan below is the only thing that still needs the disk, and only for a
+  // config with an env-level <uniq>: its fingerprint piles. Nothing else asks
+  // for a directory, so a run without one leaves nothing in the temp folder,
+  // not even an empty directory.
+  const needsScratch = envUniqGroupsOf(parseStrict(params.source)).length > 0;
+  const dir = needsScratch ? mkdtempSync(join(tmpdir(), 'tdc-parallel-')) : undefined;
+  const scanDir = dir === undefined ? '' : join(dir, 'scan');
+  const removeScratch = (): void => {
+    // retries: workers have exited, but the OS may briefly hold a handle.
+    if (dir !== undefined)
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  };
+  // Ctrl-C or a kill used to leave the piles behind. The handler removes them
+  // and then lets the signal do what it would have done.
+  const onSignal = (signal: NodeJS.Signals): void => {
+    removeScratch();
+    process.removeListener('SIGINT', onSignal);
+    process.removeListener('SIGTERM', onSignal);
+    process.kill(process.pid, signal);
+  };
+  if (dir !== undefined) {
+    process.once('SIGINT', onSignal);
+    process.once('SIGTERM', onSignal);
+  }
 
   try {
     /*
-     * Phase one: the scan, split the same way the render is.
+     * Phase one: the scan, split into contiguous ranges.
      *
      * Computing every row's tuple and sorting them is the largest single stage
      * of a uniq run — 23 minutes of 61 at 97,000,000 rows — and it was the last
@@ -236,6 +270,7 @@ export async function runParallel(params: ParallelParams): Promise<void> {
      * the whole-file scan would produce for its range; the arrangement is then
      * worked out once, here, from everyone's files merged.
      */
+    const ranges = partitionRows(params.count, params.jobs, params.align);
     const piles = await scanInParallel(params, ranges, scanDir);
     // Phase two of the hunt: each pile is sorted and scanned by its own
     // thread, and matching fingerprints come back as CANDIDATE row groups.
@@ -248,10 +283,7 @@ export async function runParallel(params: ParallelParams): Promise<void> {
     // The stretch between the last pile and the first worker report IS the
     // repair: real work, and long. It used to be marked `render 0 of count`
     // for want of anything better, which said the rows had started when they
-    // had not — the same untruth the opening record used to tell. `uniq-repair`
-    // is the phase this actually is, and the four-phase list in the reference
-    // page is finally reachable on this path: a watcher that never saw it was
-    // not missing a rare case, it was watching the repair wear another name.
+    // had not. `uniq-repair` is the phase this actually is.
     //
     // No counters: the arrangement is worked out in one call rather than in
     // steps that could be counted, and a total invented here would be a bar
@@ -263,57 +295,127 @@ export async function runParallel(params: ParallelParams): Promise<void> {
       renderWholeRunHere(params);
       return;
     }
-    uniqPlan = planned;
-    const rendered = new Array<number>(ranges.length).fill(0);
-    const failures = newFailureFlag(ranges.length);
-    // Settled, not raced: the failure reported is the earliest RANGE's, which is the row a single
-    // thread stops on, not whichever worker happened to report first. See `first-failure.ts`.
-    const outcomes = await Promise.allSettled(
-      ranges.map(([start, end], k) => {
-        const input: RenderWorkerInput = {
-          source: params.source,
-          seed: params.seed,
-          count: params.count,
-          locale: params.locale,
-          defaultLocale: params.defaultLocale,
-          now: params.now,
-          dataPaths: params.dataPaths,
-          baseDir: params.baseDir,
-          engine: params.engine,
-          start,
-          end,
-          tmpPath: tmpPaths[k] ?? join(dir, `range-${String(k)}.txt`),
-          index: k,
-          failures,
-          ...(uniqPlan !== undefined ? { uniqPlan } : {}),
-        };
-        return runWorker(input, (rows) => {
-          rendered[k] = rows;
-          params.onProgress?.({ phase: 'render', done: total(rendered), total: params.count });
-        });
-      }),
-    );
-
-    // Concatenate the ranges IN ORDER — this is what makes the output identical.
-    const buffer = Buffer.allocUnsafe(CONCAT_BUFFER_BYTES);
-    const failed = earliestFailure(outcomes);
-    if (failed !== undefined) {
-      // On stdout a single thread has already printed every whole row before the failing one, and
-      // a reader piping the output on has them: the ranges before the failing one, and the rows
-      // the failing worker finished. A file is written beside its destination and dropped on
-      // failure, so nothing is copied there.
-      if (params.destFd === 1) {
-        for (const tmpPath of tmpPaths.slice(0, failed.index + 1)) {
-          concatFileToFd(tmpPath, params.destFd, buffer);
-        }
-      }
-      throw failed.reason;
-    }
-    for (const tmpPath of tmpPaths) concatFileToFd(tmpPath, params.destFd, buffer);
+    await renderBlocks(params, planned);
   } finally {
-    // retries: workers have exited, but the OS may briefly hold a handle.
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    if (dir !== undefined) {
+      process.removeListener('SIGINT', onSignal);
+      process.removeListener('SIGTERM', onSignal);
+    }
+    removeScratch();
   }
+}
+
+/**
+ * Phase three: the rows, in blocks, written in order as they come.
+ *
+ * A failing row ends the run at its block. Blocks before it still arrive and
+ * are written first, then the rows of the failing block before the failing row
+ * — exactly what a single thread has printed when it stops — and the error.
+ * Blocks after it are never written: their workers see the failure and stop.
+ * Settled by block, not by arrival, so the row the run names is the one
+ * `--jobs 1` names. See `first-failure.ts`.
+ */
+function renderBlocks(params: ParallelParams, uniqPlan: UniqPlan | undefined): Promise<void> {
+  const plan = planBlocks(params.count, params.jobs, params.align);
+  const jobs = Math.max(1, Math.min(params.jobs, plan.blocks));
+  const written = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+  const failures = newFailureFlag(plan.blocks);
+  const pending = new Map<number, BlockMessage>();
+  const rendered = new Array<number>(jobs).fill(0);
+  let next = 0;
+
+  return new Promise<void>((resolve, reject) => {
+    const workers: Worker[] = [];
+    let running = jobs;
+    let settled = false;
+    const finish = (err?: unknown): void => {
+      if (settled) return;
+      settled = true;
+      for (const worker of workers) void worker.terminate();
+      if (err === undefined) resolve();
+      else
+        reject(
+          err instanceof Error ? err : new Error(typeof err === 'string' ? err : 'run failed'),
+        );
+    };
+    // Write every block that is next in line, and wake the workers waiting for room.
+    const flush = (): void => {
+      for (let block = pending.get(next); block !== undefined; block = pending.get(next)) {
+        pending.delete(next);
+        // `destFd` is 1 when there is no `-o`, so this is a pipe as often as
+        // not — it must write the whole block, not whatever the pipe had room
+        // for. See output/write-all.ts.
+        if (block.text.length > 0) writeAllSync(params.destFd, Buffer.from(block.text, 'utf8'));
+        if (block.error !== undefined) {
+          finish(new Error(block.error));
+          return;
+        }
+        next += 1;
+        Atomics.store(written, 0, next);
+        Atomics.notify(written, 0);
+      }
+    };
+
+    for (let k = 0; k < jobs; k++) {
+      const input: RenderWorkerInput = {
+        source: params.source,
+        seed: params.seed,
+        count: params.count,
+        locale: params.locale,
+        defaultLocale: params.defaultLocale,
+        now: params.now,
+        dataPaths: params.dataPaths,
+        baseDir: params.baseDir,
+        engine: params.engine,
+        blockSize: plan.size,
+        blocks: plan.blocks,
+        stride: jobs,
+        offset: k,
+        written,
+        window: jobs * BLOCKS_AHEAD_PER_JOB,
+        failures,
+        ...(uniqPlan !== undefined ? { uniqPlan } : {}),
+      };
+      const worker = new Worker(WORKER_PATH, { workerData: input });
+      workers.push(worker);
+      worker.on('message', (msg: BlockMessage | { ok: boolean; error?: string }) => {
+        if (settled) return;
+        try {
+          if ('block' in msg) {
+            rendered[k] = msg.rows;
+            params.onProgress?.({ phase: 'render', done: total(rendered), total: params.count });
+            pending.set(msg.block, msg);
+            flush();
+          } else if (!msg.ok) {
+            finish(new Error(msg.error ?? 'worker failed'));
+          }
+        } catch (err) {
+          // The destination refused a write — a reader that closed the pipe,
+          // a full disk. The run is over; the workers have nobody to write for.
+          finish(err);
+        }
+      });
+      worker.on('error', (err: Error) => {
+        finish(err);
+      });
+      worker.on('exit', (code) => {
+        running -= 1;
+        if (settled) return;
+        if (code !== 0) finish(new Error(`worker stopped with exit code ${String(code)}`));
+        else if (running === 0) {
+          finish(
+            next === plan.blocks
+              ? undefined
+              : new Error(
+                  `workers finished with block ${String(next)} of ${String(plan.blocks)} unwritten`,
+                ),
+          );
+        }
+      });
+    }
+  }).then(() => {
+    params.onProgress?.({ phase: 'render', done: params.count, total: params.count });
+  });
 }
 
 /**
@@ -541,49 +643,4 @@ function runScanWorker(
         });
     });
   });
-}
-
-function runWorker(input: RenderWorkerInput, onRows?: (rows: number) => void): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const worker = new Worker(WORKER_PATH, { workerData: input });
-    let result: { ok: boolean; error?: string } | undefined;
-    let earlyError: Error | undefined;
-    worker.on('message', (msg: { ok?: boolean; error?: string; rows?: number }) => {
-      // A message carrying `rows` is progress, not the outcome. Treating every
-      // message as the result would leave `result` holding a row count, and the
-      // worker's real answer would be the one thing nobody read.
-      if (msg.rows !== undefined) {
-        onRows?.(msg.rows);
-        return;
-      }
-      result = msg as { ok: boolean; error?: string };
-    });
-    worker.on('error', (err: Error) => {
-      earlyError = err;
-    });
-    // Settle on `exit` only, so the worker has fully released its temp-file
-    // handle before we concatenate and clean up (avoids ENOTEMPTY on rmdir).
-    worker.on('exit', (code) => {
-      if (earlyError) reject(earlyError);
-      else if (result && !result.ok) reject(new Error(result.error ?? 'worker failed'));
-      else if (code !== 0) reject(new Error(`worker stopped with exit code ${String(code)}`));
-      else resolve();
-    });
-  });
-}
-
-function concatFileToFd(srcPath: string, destFd: number, buffer: Buffer): void {
-  const src = openSync(srcPath, 'r');
-  try {
-    let bytesRead = readSync(src, buffer, 0, buffer.length, null);
-    while (bytesRead > 0) {
-      // `destFd` is 1 when there is no `-o`, so this is a pipe as often as
-      // not — it must write the whole slice, not whatever the pipe had room
-      // for. See output/write-all.ts.
-      writeAllSync(destFd, buffer.subarray(0, bytesRead));
-      bytesRead = readSync(src, buffer, 0, buffer.length, null);
-    }
-  } finally {
-    closeSync(src);
-  }
 }

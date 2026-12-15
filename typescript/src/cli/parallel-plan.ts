@@ -140,6 +140,52 @@ export function partitionRows(
   return ranges;
 }
 
+/**
+ * The most rows one block of a streamed `--jobs` run holds.
+ *
+ * A worker renders a block, hands it over, and the coordinator writes blocks in
+ * order as they come. Small enough that a few blocks per worker in flight stay a
+ * few megabytes even for long records (an HL7 message is ~3 KB a row), large
+ * enough that handing one over costs nothing next to rendering it.
+ */
+export const STREAM_BLOCK_ROWS = 1_000;
+
+/**
+ * How many blocks each worker gets, at least, when the run is small enough that
+ * full-size blocks would leave some workers with one or none.
+ */
+const BLOCKS_PER_JOB = 8;
+
+/** How a streamed run is cut: blocks of `size` rows, `blocks` of them. */
+export interface BlockPlan {
+  readonly size: number;
+  readonly blocks: number;
+}
+
+/**
+ * Cut `[0, count)` into blocks for `jobs` workers.
+ *
+ * The block size is never above {@link STREAM_BLOCK_ROWS}, and smaller on a short
+ * run so that every worker still gets several blocks — which is also what lets a
+ * test of a few hundred rows reach the seams a run of millions has. With `align`
+ * above 1 the size is a whole number of `align` rows, so every seam falls on a
+ * batch boundary and no http batch is fetched by two workers.
+ */
+export function planBlocks(count: number, jobs: number, align = 1): BlockPlan {
+  const unit = Math.max(1, align);
+  const wanted = Math.min(
+    STREAM_BLOCK_ROWS,
+    Math.max(1, Math.ceil(count / (Math.max(1, jobs) * BLOCKS_PER_JOB))),
+  );
+  const size = Math.ceil(wanted / unit) * unit;
+  return { size, blocks: Math.max(1, Math.ceil(count / size)) };
+}
+
+/** Rows `[start, end)` of block `b`. */
+export function blockSpan(plan: BlockPlan, count: number, b: number): readonly [number, number] {
+  return [Math.min(count, b * plan.size), Math.min(count, (b + 1) * plan.size)];
+}
+
 /** Contiguous, balanced group ranges covering `[0, groups)`. */
 export function partitionGroups(
   groups: number,

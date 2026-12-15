@@ -47,7 +47,7 @@ import type { PackRegistry } from '../data-pack/index.js';
 import { type Diagnostic, TdcDiagnosticError, nodeRange } from '../errors/index.js';
 import { advancedRegexGenerator, parseAdvancedRegexProgram } from '../generators/advanced-regex.js';
 import { dateGenerator } from '../generators/date.js';
-import { HttpSession } from '../generators/http-column.js';
+import { HttpSession, type RowSpan } from '../generators/http-column.js';
 import { checkHttpAnswersUnique, httpUniqSequences } from '../sequence/http-uniq.js';
 import { syncHttpTransport } from '../generators/http-transport.js';
 import { fileUniform } from '../generators/file.js';
@@ -188,8 +188,11 @@ export interface RenderOptions {
    * row — so a range's bytes are exactly what a full render would emit there.
    * Only sound in stream mode with no inline content generators (the render
    * PRNG is sequential, not seekable); the parallel layer enforces that.
+   *
+   * `blocks`, when present, names the blocks a streamed `--jobs` worker owns;
+   * only an http column's read-ahead looks at it. See `RowSpan`.
    */
-  readonly range?: { readonly start: number; readonly end: number } | undefined;
+  readonly range?: RowSpan | undefined;
 }
 
 interface EnvConfig {
