@@ -15,8 +15,17 @@ namespace Tdcv2.Engine;
 /// which is the entire reason the seekable generator exists.
 /// </para>
 /// <para>
-/// Each worker builds its own engine from the same config and writes rows <c>[start, stop)</c> to
-/// its own temporary file; the caller's file then receives them in order.
+/// The run is cut into small blocks dealt in turn to the workers: worker k renders blocks k,
+/// k + N, k + 2N, … from one engine it builds once from the same config, and hands each block over
+/// whole. The calling thread writes them to the destination IN ORDER as they arrive (see
+/// <see cref="BlockQueue"/>), so the output is byte-identical to one thread's whatever the worker
+/// count, and a pipe gets its first rows while the rest are still being made.
+/// </para>
+/// <para>
+/// Nothing goes to disk. Each worker used to render one contiguous range into a temporary file
+/// that was copied out at the end: the whole output on disk twice, nothing written until the last
+/// worker finished, and the files left behind when the run was killed. A worker now never runs
+/// more than a few blocks ahead of the writer, so a run of any size holds a few blocks per worker.
 /// </para>
 /// <para>
 /// Each worker also gets its OWN <see cref="DataPacks"/>. Packs cache what they load in a plain
@@ -46,6 +55,26 @@ public static class ParallelWrite
     /// and loads its packs before it renders anything.
     /// </remarks>
     public const int MinRows = 100_000;
+
+    /// <summary>The most rows one block of a split run holds.</summary>
+    /// <remarks>
+    /// Small enough that a few blocks per worker waiting for their turn stay a few megabytes even
+    /// for long records (an HL7 message is about 3 KB a row), large enough that handing one over
+    /// costs nothing next to rendering it.
+    /// </remarks>
+    public const int StreamBlockRows = 1_000;
+
+    /// <summary>
+    /// How many blocks each worker gets, at least, when the run is small enough that full-size
+    /// blocks would leave some workers with one or none.
+    /// </summary>
+    private const int BlocksPerJob = 8;
+
+    /// <summary>
+    /// How many blocks per worker may be finished and waiting for their turn. Enough that a worker
+    /// whose block came out slow does not stall the others; few enough that what waits stays small.
+    /// </summary>
+    private const int BlocksAheadPerJob = 4;
 
     /// <summary>One worker per core bar one, so the machine stays usable while a run is going.</summary>
     public static int DefaultWorkers() => Math.Max(1, Environment.ProcessorCount - 1);
@@ -95,42 +124,48 @@ public static class ParallelWrite
         }
 
         // An `each=` assertion does not block the split. The row it names is a statement about the
-        // whole run, and it stays one: each worker checks its own range in order, and the run
-        // reports the EARLIEST range's failure, which is the row one thread stops on (see
-        // FirstFailure). It used to keep the run on one thread, which cost three to five times
-        // the time for a check that costs a few percent.
+        // whole run, and it stays one: each worker checks its own blocks in order, and the run
+        // reports the EARLIEST block's failure, which is the row one thread stops on (see
+        // BlockQueue). It used to keep the run on one thread, which cost three to five times the
+        // time for a check that costs a few percent.
         return true;
     }
 
-    /// <summary>Contiguous, balanced ranges covering <c>[0, count)</c>; the first few get one extra row.</summary>
+    /// <summary>How a split run is cut: blocks of <c>Size</c> rows, <c>Blocks</c> of them.</summary>
+    public readonly record struct BlockPlan(int Size, int Blocks);
+
+    /// <summary>
+    /// Cut <c>[0, count)</c> into blocks for <paramref name="jobs"/> workers — the rule
+    /// <c>fixtures/cross-language/block-plan.json</c> pins for every implementation.
+    /// </summary>
     /// <remarks>
-    /// With <paramref name="align"/> above 1 every seam falls on a multiple of it (the last range
-    /// ends at <paramref name="count"/>), balanced in whole units of <paramref name="align"/> rows.
-    /// An http column cut into batches of that size then has no batch shared by two workers, so
-    /// the service is asked for each batch once.
+    /// The block size is never above <see cref="StreamBlockRows"/>, and smaller on a short run so
+    /// that every worker still gets several blocks — which is also what lets a test of a few hundred
+    /// rows reach the seams a run of millions has. With <paramref name="align"/> above 1 the size is
+    /// a whole number of <paramref name="align"/> rows, so every seam falls on a batch boundary and
+    /// no http batch is fetched by two workers.
     /// </remarks>
-    public static IReadOnlyList<(int Start, int End)> Shards(int count, int workers, int align = 1)
+    public static BlockPlan PlanBlocks(int count, int jobs, int align = 1)
     {
         long unit = Math.Max(1, align);
-        long units = (count + unit - 1) / unit;
-        int n = (int)Math.Max(1, Math.Min(workers, Math.Max(1, units)));
-        long size = units / n;
-        long remainder = units % n;
-        var result = new List<(int, int)>(n);
-        int start = 0;
-        for (int i = 0; i < n; i++)
-        {
-            int end = (int)Math.Min(count, (start / unit + size + (i < remainder ? 1 : 0)) * unit);
-            result.Add((start, end));
-            start = end;
-        }
-
-        return result;
+        long perJob = (long)Math.Max(1, jobs) * BlocksPerJob;
+        long wanted = Math.Min(StreamBlockRows, Math.Max(1, (count + perJob - 1) / perJob));
+        long size = (wanted + unit - 1) / unit * unit;
+        long blocks = Math.Max(1, (count + size - 1) / size);
+        return new BlockPlan((int)Math.Min(int.MaxValue, size), (int)blocks);
     }
+
+    /// <summary>Rows <c>[Start, End)</c> of block <paramref name="b"/>.</summary>
+    public static (int Start, int End) BlockSpan(BlockPlan plan, int count, int b) =>
+        ((int)Math.Min(count, (long)b * plan.Size), (int)Math.Min(count, (b + 1L) * plan.Size));
 
     /// <summary>
     /// Render the whole run into <paramref name="target"/> using <paramref name="workers"/> threads.
     /// </summary>
+    /// <remarks>
+    /// Beside the destination and moved over it only once the last block is in (see
+    /// <see cref="Output.AtomicFile"/>), so a run that fails leaves the file as it found it.
+    /// </remarks>
     /// <param name="packsFor">
     /// Builds a fresh <see cref="DataPacks"/> for a worker — see the note about caches above.
     /// </param>
@@ -147,15 +182,126 @@ public static class ParallelWrite
         bool named = false,
         IReadOnlyDictionary<string, Dictionary<int, List<string>>>? given = null)
     {
+        using Output.AtomicFile file = Output.AtomicFile.Open(target);
+        // No byte-order mark: the output is data another program reads, and a single thread
+        // writes none either.
+        var writer = new StreamWriter(file.Stream, new UTF8Encoding(false), 1 << 16, leaveOpen: true);
+        WriteTo(
+            config, packsFor, nowMillis, baseDir, writer, workers, count, onProgress, exactUniq,
+            named, given);
+        writer.Flush();
+        file.Commit();
+    }
+
+    /// <summary>
+    /// Render the whole run into <paramref name="output"/> using <paramref name="workers"/>
+    /// threads, block by block in order as the blocks are made.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The output is written to as the run goes, so a pipe gets its first rows while the rest are
+    /// still being made, and nothing goes to disk on the way. A failing row stops the run where one
+    /// thread stops: every row before it is in <paramref name="output"/>, which is not flushed or
+    /// closed — it belongs to the caller — and the error is the one a single thread raises.
+    /// </para>
+    /// <para>
+    /// <see cref="ExactUniq.RepairNeeded"/> comes only from working out a <c>&lt;uniq&gt;</c>
+    /// arrangement, which is done before the first block is written: a caller that catches it and
+    /// writes the run on one thread instead finds <paramref name="output"/> untouched.
+    /// </para>
+    /// </remarks>
+    public static void WriteTo(
+        Config config,
+        Func<DataPacks> packsFor,
+        long nowMillis,
+        string? baseDir,
+        TextWriter output,
+        int workers,
+        int count,
+        Progress? onProgress = null,
+        bool exactUniq = false,
+        bool named = false,
+        IReadOnlyDictionary<string, Dictionary<int, List<string>>>? given = null)
+    {
+        // Can the uniq groups cover the count at all? Asked here as Engines.Run asks it for one
+        // thread, because this path never goes through there. Without it a group that cannot
+        // produce a billion distinct rows was not refused in milliseconds: the arrangement below
+        // went looking for them, and filled the disk with fingerprint piles first.
+        MemoryEngine.CheckEnvUniqCapacity(config, count);
+        IReadOnlyDictionary<string, Dictionary<int, List<string>>> uniqPlan =
+            PlanUniq(config, packsFor, nowMillis, baseDir, onProgress, exactUniq, named, given);
         // Seams on http batch boundaries, so no batch is fetched by two workers.
-        IReadOnlyList<(int Start, int End)> ranges =
-            Shards(count, workers, Tdcv2.Generators.HttpColumn.Alignment(config));
-        // Worked out ONCE, before a single worker exists. Empty for the configs that have no
-        // env-level group, which is most of them, and then this costs one build of the columns.
-        //
-        // `given` is for a caller that already holds one, and for the test that proves the
-        // workers actually OBEY it: told something false, the run has to come out different, or
-        // the arrangement was never used.
+        BlockPlan plan = PlanBlocks(count, workers, Tdcv2.Generators.HttpColumn.Alignment(config));
+        int jobs = Math.Max(1, Math.Min(workers, plan.Blocks));
+        var queue = new BlockQueue(plan.Blocks, jobs * BlocksAheadPerJob, jobs);
+
+        var threads = new Thread[jobs];
+        for (int k = 0; k < jobs; k++)
+        {
+            int offset = k;
+            threads[k] = new Thread(() => RenderBlocks(
+                config, packsFor, nowMillis, baseDir, exactUniq, uniqPlan, plan, count, jobs, offset,
+                queue))
+            {
+                IsBackground = true,
+                Name = "tdcv2 worker " + k.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            };
+        }
+
+        foreach (Thread thread in threads)
+        {
+            thread.Start();
+        }
+
+        try
+        {
+            // Without this a split run said nothing until the moment it ended — and above a
+            // hundred thousand rows the command line chooses to split by itself. Counted where the
+            // rows are WRITTEN, so the figure only rises and is the file's, not one worker's; about
+            // two hundred reports, as one thread makes.
+            int step = Math.Max(1, count / 200);
+            int reported = 0;
+            onProgress?.Invoke("render", 0, count);
+            queue.WriteAll(output, b =>
+            {
+                int done = BlockSpan(plan, count, b).End;
+                if (onProgress is not null && (done - reported >= step || done == count))
+                {
+                    reported = done;
+                    onProgress("render", done, count);
+                }
+            });
+        }
+        finally
+        {
+            // Every worker has either finished or been told to stop, and stops within a row: the
+            // run is not over while one of them may still be loading packs or asking a service.
+            foreach (Thread thread in threads)
+            {
+                thread.Join();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The env-level <c>&lt;uniq&gt;</c> arrangements, worked out ONCE, before a single worker exists.
+    /// </summary>
+    /// <remarks>
+    /// Empty for the configs that have no env-level group, which is most of them, and then this
+    /// costs nothing. <paramref name="given"/> is for a caller that already holds one, and for the
+    /// test that proves the workers actually OBEY it: told something false, the run has to come
+    /// out different, or the arrangement was never used.
+    /// </remarks>
+    private static IReadOnlyDictionary<string, Dictionary<int, List<string>>> PlanUniq(
+        Config config,
+        Func<DataPacks> packsFor,
+        long nowMillis,
+        string? baseDir,
+        Progress? onProgress,
+        bool exactUniq,
+        bool named,
+        IReadOnlyDictionary<string, Dictionary<int, List<string>>>? given)
+    {
         var uniqPlan = new Dictionary<string, Dictionary<int, List<string>>>(StringComparer.Ordinal);
         if (given is not null)
         {
@@ -181,109 +327,76 @@ public static class ParallelWrite
                 throw;
             }
         }
-        // One slot per worker, so a later report REPLACES that worker's earlier one instead of
-        // being added to it. Reporting deltas would lose ground the moment a report went missing.
-        // Without any of this a parallel run said nothing until the moment it ended — and above a
-        // hundred thousand rows the command line chooses parallel by itself.
-        var rendered = new long[ranges.Count];
-        string scratch = Directory.CreateDirectory(
-            Path.Combine(Path.GetTempPath(), "tdcv2-shards-" + Guid.NewGuid().ToString("N"))).FullName;
 
+        return uniqPlan;
+    }
+
+    /// <summary>
+    /// One worker: build the engine once, then render blocks <paramref name="offset"/>,
+    /// <paramref name="offset"/> + <paramref name="stride"/>, … in order and hand each one over.
+    /// </summary>
+    private static void RenderBlocks(
+        Config config,
+        Func<DataPacks> packsFor,
+        long nowMillis,
+        string? baseDir,
+        bool exactUniq,
+        IReadOnlyDictionary<string, Dictionary<int, List<string>>> uniqPlan,
+        BlockPlan plan,
+        int count,
+        int stride,
+        int offset,
+        BlockQueue queue)
+    {
+        int b = offset;
         try
         {
-            var pieces = new string[ranges.Count];
-            var pending = new Task[ranges.Count];
-            // The earliest range known to have failed: what the run reports, and what tells the
-            // workers after it to stop. See FirstFailure.
-            var failures = new FirstFailure(ranges.Count);
-            for (int i = 0; i < ranges.Count; i++)
+            // Built once: the packs and the columns are the expensive half, and every block reads
+            // the same ones. The blocks this worker owns go with it, so an http column reads ahead
+            // into this worker's blocks and never into another's.
+            StreamEngine.BlockRenderer engine = StreamEngine.ForBlocks(
+                config, packsFor(), nowMillis, baseDir, exactUniq, uniqPlan, plan, stride, offset);
+            for (; b < plan.Blocks; b += stride)
             {
-                (int start, int end) = ranges[i];
-                string piece = Path.Combine(scratch, "part-" + i.ToString(
-                    System.Globalization.CultureInfo.InvariantCulture));
-                pieces[i] = piece;
-                int slot = i;
-                Progress? perWorker = onProgress is null
-                    ? null
-                    : (phase, done, unusedTotal) =>
-                    {
-                        Interlocked.Exchange(ref rendered[slot], done);
-                        long sum = 0;
-                        for (int k = 0; k < rendered.Length; k++)
-                        {
-                            sum += Interlocked.Read(ref rendered[k]);
-                        }
-
-                        onProgress("render", (int)sum, count);
-                    };
-                pending[i] = Task.Run(() =>
+                if (!queue.WaitForTurn(b))
                 {
-                    // No BOM and no trailing newline of its own: the pieces are concatenated, so
-                    // anything a writer adds on its own account lands in the middle of the output.
-                    using var writer = new StreamWriter(
-                        piece, append: false, new UTF8Encoding(false), 1 << 16);
-                    try
-                    {
-                        // Asked between rows: once an earlier range has failed, nothing this
-                        // worker renders can reach the output.
-                        StreamEngine.RenderRows(
-                            config, packsFor(), nowMillis, baseDir, writer, start, end, perWorker,
-                            exactUniq, uniqPlan, () => failures.SupersededAt(slot));
-                    }
-                    catch (Exception e) when (e is not FirstFailure.SupersededByEarlierRange)
-                    {
-                        // A row failed — its own assertion, or anything else. Said at once, so
-                        // the ranges after this one stop instead of finishing for nobody.
-                        failures.Claim(slot);
-                        throw;
-                    }
-                });
-            }
-
-            try
-            {
-                Task.WaitAll(pending);
-            }
-            catch (AggregateException)
-            {
-                // Read below, in range order rather than in the order the workers failed.
-            }
-
-            // A worker's failure is the run's failure, unwrapped so the caller sees the real cause
-            // rather than "one or more errors occurred". Which one is not a matter of timing: the
-            // EARLIEST range that failed, because that is the row one thread would have stopped
-            // on, with the same words. Every range before it finished (any of them could have
-            // failed earlier in the file); the ones after it were stopped and are ranked behind it.
-            FirstFailure.ThrowEarliest(pending);
-
-            // Moved over the destination only once every piece is in (see Output.AtomicFile).
-            using (Output.AtomicFile output = Output.AtomicFile.Open(target))
-            {
-                foreach (string piece in pieces)
-                {
-                    using FileStream part = File.OpenRead(piece);
-                    part.CopyTo(output.Stream);
+                    return;
                 }
 
-                output.Commit();
+                (int start, int end) = BlockSpan(plan, count, b);
+                var text = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+                int block = b;
+                try
+                {
+                    // Asked between rows: once an earlier block has failed, or the writer has
+                    // stopped, nothing this worker renders can reach the output.
+                    engine.Render(text, start, end, () => queue.Abandoned(block));
+                }
+                catch (FirstFailure.SupersededByEarlierRange)
+                {
+                    return;
+                }
+                catch (Exception e)
+                {
+                    // A row failed — its own assertion, or anything else. The engine hands each
+                    // record over whole and never the failing one, so what is in `text` is every
+                    // whole row before it: written in its turn, as one thread would have.
+                    queue.Hand(b, text.ToString(), e);
+                    return;
+                }
+
+                queue.Hand(b, text.ToString());
             }
+        }
+        catch (Exception e)
+        {
+            // The engine refused to build — the same refusal for every worker, so the earliest
+            // block's is what the run reports, before a single row, as one thread reports it.
+            queue.Hand(b, "", e);
         }
         finally
         {
-            DeleteTree(scratch);
-        }
-    }
-
-    private static void DeleteTree(string root)
-    {
-        try
-        {
-            Directory.Delete(root, recursive: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // A leftover scratch directory in the system temp folder is not worth failing a
-            // finished run.
+            queue.WorkerDone();
         }
     }
 }

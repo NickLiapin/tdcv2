@@ -130,8 +130,8 @@ public sealed partial class StreamEngine
     private readonly Progress? _onProgress;
 
     /// <summary>
-    /// Asked between rows by a worker of a split run: true once an earlier range has failed, so
-    /// nothing this one renders can reach the output. Null everywhere else.
+    /// Asked between rows by a worker of a split run: true once an earlier block has failed or the
+    /// writer has stopped, so nothing this one renders can reach the output. Null everywhere else.
     /// </summary>
     private Func<bool>? _superseded;
 
@@ -214,14 +214,15 @@ public sealed partial class StreamEngine
     }
 
     /// <summary>
-    /// The same, for rows <c>[from, to)</c> alone — one shard of a run being written in parallel.
+    /// The same, for rows <c>[from, to)</c> alone — a piece of a run, from an engine built for it.
     /// </summary>
     /// <remarks>
     /// Every draw is keyed by seed, stream and row index, so row nine million is a function of its
-    /// own number and needs to know nothing about row eight million. That the shards join into
+    /// own number and needs to know nothing about row eight million. That pieces join into
     /// exactly the bytes one thread would have written is a property of the writer, not of luck:
-    /// the opening and closing fixtures belong to the shards holding the first and last row, and
-    /// the between-blocks delimiter is keyed to the global row number.
+    /// the opening and closing fixtures belong to the pieces holding the first and last row, and
+    /// the between-blocks delimiter is keyed to the global row number. A split run builds its
+    /// engines with <see cref="ForBlocks"/> instead, once per worker rather than once per piece.
     /// </remarks>
     public static void RenderRows(
         Config config,
@@ -242,12 +243,65 @@ public sealed partial class StreamEngine
         // file slower than not splitting it. The coordinator works it out once and hands it down.
         var engine = new StreamEngine(
             config, packs, nowMillis, baseDir, exactUniq, onProgress, uniqPlan);
-        // `superseded` is how a worker learns that an earlier range already failed: it is asked
-        // between rows, and a true answer stops this range with FirstFailure.SupersededByEarlierRange.
+        // `superseded` is asked between rows, and a true answer stops the piece with
+        // FirstFailure.SupersededByEarlierRange.
         engine._superseded = superseded;
         engine.BuildColumns();
         engine._http.Restrict(from, to);
         engine.Write(output, from, to);
+    }
+
+    /// <summary>One worker's engine in a split run: built once, then rendered block by block.</summary>
+    internal sealed class BlockRenderer
+    {
+        private readonly StreamEngine _engine;
+
+        internal BlockRenderer(StreamEngine engine) => _engine = engine;
+
+        /// <summary>
+        /// Rows <c>[from, to)</c> into <paramref name="output"/>, each record handed over whole; the
+        /// opening fixture goes with row 0 and the closing one with the last row.
+        /// </summary>
+        /// <param name="superseded">
+        /// Asked between rows; a true answer stops the block with
+        /// <see cref="FirstFailure.SupersededByEarlierRange"/>.
+        /// </param>
+        internal void Render(TextWriter output, int from, int to, Func<bool>? superseded = null)
+        {
+            _engine._superseded = superseded;
+            _engine.Write(output, from, to);
+        }
+    }
+
+    /// <summary>
+    /// The engine for one worker of a split run, which renders blocks <paramref name="offset"/>,
+    /// <paramref name="offset"/> + <paramref name="stride"/>, … of <paramref name="plan"/>.
+    /// </summary>
+    /// <remarks>
+    /// Built once and asked for each block in turn, rather than built again per block: the packs
+    /// and the columns are the expensive half, and every block reads the same ones. Every draw is
+    /// keyed by row, so a block is a function of its own row numbers wherever the worker was
+    /// before it. The blocks the worker owns go to its http columns, which read ahead only into
+    /// them — the batch between two of this worker's blocks belongs to another worker, and asking
+    /// for it here would send it twice.
+    /// </remarks>
+    internal static BlockRenderer ForBlocks(
+        Config config,
+        DataPacks packs,
+        long nowMillis,
+        string? baseDir,
+        bool exactUniq,
+        IReadOnlyDictionary<string, Dictionary<int, List<string>>>? uniqPlan,
+        ParallelWrite.BlockPlan plan,
+        int stride,
+        int offset)
+    {
+        // No progress of its own: the writer counts the rows as they reach the destination, which
+        // is the figure a watcher wants, and a uniq arrangement arrives worked out.
+        var engine = new StreamEngine(config, packs, nowMillis, baseDir, exactUniq, null, uniqPlan);
+        engine.BuildColumns();
+        engine._http.Restrict(0, engine._count, (plan.Size, stride, offset));
+        return new BlockRenderer(engine);
     }
 
     /// <summary>Work out every env-level <c>&lt;uniq&gt;</c> arrangement and produce not one row.</summary>
@@ -2948,7 +3002,7 @@ public sealed partial class StreamEngine
                 _onProgress("render", row - from, to - from);
             }
 
-            // A split run reports its EARLIEST failing range, so once one before this range has
+            // A split run reports its EARLIEST failing block, so once one before this block has
             // failed, the rest of this one is work for nobody.
             if (_superseded is not null && _superseded())
             {

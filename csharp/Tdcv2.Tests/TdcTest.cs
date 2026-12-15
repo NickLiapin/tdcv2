@@ -184,12 +184,32 @@ public class TdcTest
     }
 
     [Fact]
+    public void ASplitRunRefusesAUniqGroupThatCannotCoverTheCountBeforeLookingForIt()
+    {
+        // Nine combinations cannot make a thousand distinct rows, and one thread says so from the
+        // specs in milliseconds. A split run never went through that check: it went straight to
+        // working out the arrangement — on a billion rows, filling the disk with fingerprint piles
+        // before anything was said. Engine 3 is named so the run cannot quietly fall back to one
+        // thread and be refused there instead.
+        const string impossible =
+            "<tdc><env count=\"1000\" seed=\"s\"><uniq>"
+            + "<sequence name=\"A\"><gen type=\"text\" value=\"a,b,c\"/></sequence>"
+            + "<sequence name=\"B\"><gen type=\"text\" value=\"x,y,z\"/></sequence>"
+            + "</uniq></env><block><line><data>${{A}}${{B}}</data></line></block></tdc>";
+        var output = new StringWriter();
+        Exception refused = Assert.ThrowsAny<Exception>(
+            () => new Tdc(new Tdc.Options { ConfigString = impossible, Engine = 3 }).WriteTo(output, 4));
+        Assert.Contains("uniq: group \"A × B\" cannot produce 1000 unique combinations", refused.Message);
+        Assert.Equal("", output.ToString());
+    }
+
+    [Fact]
     public void AWorkerStartingInsideARenewedGroupWalksBackToItsFirstRow()
     {
-        // The shared case prints to stdout, where --jobs runs one thread here, so it never reaches
-        // a worker that starts mid-group. Four workers over twenty rows start at rows 6, 11 and
-        // 16, all inside a group: each must find the row its group began on and build that
-        // group's table, or its shelf comes out different from the one-thread run's.
+        // Here through the library, beside the shared case's command line. Four workers over
+        // twenty rows take blocks of one row in turn, so every worker lands inside a group and
+        // skips the rows between its blocks: each must find the row its group began on and build
+        // that group's table, or its shelf comes out different from the one-thread run's.
         using var fixture = System.Text.Json.JsonDocument.Parse(
             File.ReadAllText(Path.Combine(PrngVectorsTest.FixturesDir(), "cli.json")));
         System.Text.Json.JsonElement root = fixture.RootElement;

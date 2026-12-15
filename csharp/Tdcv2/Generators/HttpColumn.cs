@@ -54,22 +54,29 @@ public sealed class HttpColumn
     private readonly LinkedList<(int K, IReadOnlyList<string> Values)> _answered = new();
     private readonly int _keep;
     private readonly Func<(int Start, int End)?> _span;
+    private readonly Func<(int Size, int Stride, int Offset)?> _blocks;
 
     /// <summary>Where answers go when the column is read more than once; null otherwise.</summary>
     private readonly AnswerFile? _kept;
 
     public HttpColumn(Spec spec, int total, Func<(int Start, int End)?>? span = null)
-        : this(spec, total, span, null)
+        : this(spec, total, span, null, null)
     {
     }
 
-    private HttpColumn(Spec spec, int total, Func<(int Start, int End)?>? span, AnswerFile? kept)
+    private HttpColumn(
+        Spec spec,
+        int total,
+        Func<(int Start, int End)?>? span,
+        Func<(int Size, int Stride, int Offset)?>? blocks,
+        AnswerFile? kept)
     {
         _kept = kept;
         _spec = spec;
         _total = total;
         // The rows this run writes, when a worker writes only some of them; null for the whole run.
         _span = span ?? (() => null);
+        _blocks = blocks ?? (() => null);
         _batches = spec.Batch <= 0 ? 0 : (total + spec.Batch - 1) / spec.Batch;
         // The batch being read, the one before it (a reader may look one row back across the
         // seam) and everything already on the wire.
@@ -177,7 +184,7 @@ public sealed class HttpColumn
             return;
         }
 
-        // Read-ahead stops at this worker's last row: the batch past it belongs to the next
+        // Read-ahead stays inside this worker's rows: a batch outside them belongs to another
         // worker, and asking for it here would send it twice.
         if (!needed && !InSpan(k))
         {
@@ -237,7 +244,13 @@ public sealed class HttpColumn
         }
     }
 
-    /// <summary>A positive whole number from <c>batch=</c>/<c>parallel=</c>, or the default.</summary>
+    /// <summary>Whether batch <paramref name="k"/> holds rows this worker writes.</summary>
+    /// <remarks>
+    /// Under a split run a worker owns blocks, not one range: blocks of <c>Size</c> rows are dealt
+    /// in turn to <c>Stride</c> workers, and this one writes those whose number leaves
+    /// <c>Offset</c> when divided by <c>Stride</c>. <c>Size</c> is a whole number of batches, so
+    /// every batch lies in one block.
+    /// </remarks>
     private bool InSpan(int k)
     {
         if (_span() is not (int start, int end))
@@ -246,7 +259,13 @@ public sealed class HttpColumn
         }
 
         long first = (long)k * _spec.Batch;
-        return first < end && first + _spec.Batch > start;
+        if (first >= end || first + _spec.Batch <= start)
+        {
+            return false;
+        }
+
+        return _blocks() is not (int size, int stride, int offset)
+            || first / size % stride == offset;
     }
 
     /// <summary>A column's answers on disk, for a column read twice.</summary>
@@ -475,6 +494,7 @@ public sealed class HttpColumn
         private readonly ConditionalWeakTable<object, Dictionary<string, HttpColumn>> _columns = new();
 
         private (int Start, int End)? _span;
+        private (int Size, int Stride, int Offset)? _blocks;
 
         /// <summary>Keep every answer on disk, because some column of the run is read twice.</summary>
         private readonly bool _keepAnswers;
@@ -488,6 +508,16 @@ public sealed class HttpColumn
 
         /// <summary>Read ahead no further than rows <c>[start, end)</c> — the rows this worker writes.</summary>
         public void Restrict(int start, int end) => _span = (start, end);
+
+        /// <summary>
+        /// The same, for a worker of a split run that writes only the blocks of
+        /// <paramref name="blocks"/> it owns within <c>[start, end)</c>.
+        /// </summary>
+        public void Restrict(int start, int end, (int Size, int Stride, int Offset) blocks)
+        {
+            _span = (start, end);
+            _blocks = blocks;
+        }
 
         /// <summary>The column for this generator, as <paramref name="sequence"/> reads it.</summary>
         public HttpColumn Column(
@@ -528,7 +558,8 @@ public sealed class HttpColumn
                 HttpGen.TimeoutMs(attrs.GetValueOrDefault("timeout")),
                 BatchOf(attrs),
                 ParseCount(attrs.GetValueOrDefault("parallel"), 1));
-            var made = new HttpColumn(spec, total, () => _span, _keepAnswers ? new AnswerFile() : null);
+            var made = new HttpColumn(
+                spec, total, () => _span, () => _blocks, _keepAnswers ? new AnswerFile() : null);
             bySequence[sequence] = made;
             return made;
         }

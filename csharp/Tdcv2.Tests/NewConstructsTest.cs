@@ -89,16 +89,16 @@ public class NewConstructsTest
     // ── <assert each> split across workers ──────────────────────────────────
 
     /// <summary>
-    /// Four hundred rows in four ranges of a hundred. The claim fails on the LAST row of the first
-    /// range and on the FIRST row of each of the others, so the three later workers fail almost at
-    /// once while the first is still rendering: a coordinator that reports whichever failure
-    /// arrives first names 101, 201 or 301. Only ranking by range names 100, the row one thread
-    /// names.
+    /// Four hundred rows over four workers, cut into blocks of thirteen (block-plan.json), block b
+    /// going to worker b mod 4. The claim fails on the LAST row of block 0 and on the FIRST row of
+    /// blocks 1, 2 and 3, so the three later workers fail almost at once while the first is still
+    /// rendering: a coordinator that reports whichever failure arrives first names 14, 27 or 40.
+    /// Only ranking by block names 13, the row one thread names.
     /// </summary>
     private const string FailsInEveryRange =
         "<tdc><env count=\"400\" seed=\"split\">"
         + "<sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence>"
-        + "<assert each=\"Id != 100 && Id != 101 && Id != 201 && Id != 301\""
+        + "<assert each=\"Id != 13 && Id != 14 && Id != 27 && Id != 40\""
         + " says=\"four rows are refused\"/>"
         + "</env><block><line><data>${{Id}}</data></line></block></tdc>";
 
@@ -121,7 +121,8 @@ public class NewConstructsTest
         // number written down here.
         string single = Assert.ThrowsAny<Exception>(
             () => new Tdc(new Tdc.Options { ConfigString = FailsInEveryRange }).ToString()).Message;
-        Assert.Contains("assert failed on row 100: four rows are refused", single);
+        Assert.Contains("assert failed on row 13: four rows are refused", single);
+        Assert.Equal(new Engine.ParallelWrite.BlockPlan(13, 31), Engine.ParallelWrite.PlanBlocks(400, 4));
 
         string dir = Directory.CreateDirectory(
             Path.Combine(Path.GetTempPath(), "tdcv2-split-assert-" + Guid.NewGuid().ToString("N")))
@@ -154,7 +155,7 @@ public class NewConstructsTest
     public void ASplitRunThatHoldsWritesTheSingleThreadBytes()
     {
         string config = FailsInEveryRange.Replace(
-            "Id != 100 && Id != 101 && Id != 201 && Id != 301", "Id > 0",
+            "Id != 13 && Id != 14 && Id != 27 && Id != 40", "Id > 0",
             StringComparison.Ordinal);
         string dir = Directory.CreateDirectory(
             Path.Combine(Path.GetTempPath(), "tdcv2-split-holds-" + Guid.NewGuid().ToString("N")))
@@ -203,19 +204,59 @@ public class NewConstructsTest
     }
 
     [Fact]
-    public void TheFailureReportedIsTheEarliestRangesWhateverFailedAfterIt()
+    public void TheFailureReportedIsTheEarliestBlocksWhateverArrivedFirst()
     {
-        Assert.Null(Engine.FirstFailure.EarliestFailure(new[] { Task.CompletedTask, Task.CompletedTask }));
-        var reported = Engine.FirstFailure.EarliestFailure(new[]
+        // Handed over latest first, as workers racing each other may: the writer still takes them
+        // in order, so it writes block 0, then the rows block 1 finished before its failing one,
+        // and stops there with block 1's error. Blocks 2 and 3 never reach the output.
+        var queue = new Engine.BlockQueue(4, 8, 4);
+        queue.Hand(3, "d\n", new InvalidOperationException("row 31"));
+        queue.Hand(2, "c\n", new InvalidOperationException("row 21"));
+        queue.Hand(1, "b\n", new InvalidOperationException("row 11"));
+        queue.Hand(0, "a\n");
+        for (int worker = 0; worker < 4; worker++)
         {
-            Task.CompletedTask,
-            Task.FromException(new InvalidOperationException("row 10")),
-            Task.FromException(new InvalidOperationException("row 11")),
-            Task.FromException(new Engine.FirstFailure.SupersededByEarlierRange()),
-        });
-        Assert.NotNull(reported);
-        Assert.Equal(1, reported!.Value.Index);
-        Assert.Equal("row 10", reported.Value.Cause.Message);
+            queue.WorkerDone();
+        }
+
+        var output = new StringWriter();
+        Exception thrown = Assert.Throws<InvalidOperationException>(() => queue.WriteAll(output));
+        Assert.Equal("row 11", thrown.Message);
+        Assert.Equal("a\nb\n", output.ToString());
+        Assert.Equal(1, queue.Failures.Earliest);
+        // The workers still rendering are told to stop: nothing they make can be written now.
+        Assert.True(queue.Stopped);
+        Assert.False(queue.WaitForTurn(5));
+    }
+
+    [Fact]
+    public void BlocksAreWrittenInOrderWhateverOrderTheyArriveIn()
+    {
+        var queue = new Engine.BlockQueue(3, 8, 1);
+        queue.Hand(2, "c");
+        queue.Hand(0, "a");
+        queue.Hand(1, "b");
+        queue.WorkerDone();
+        var output = new StringWriter();
+        var written = new List<int>();
+        queue.WriteAll(output, written.Add);
+        Assert.Equal("abc", output.ToString());
+        Assert.Equal(new[] { 0, 1, 2 }, written);
+        Assert.False(queue.Stopped);
+    }
+
+    [Fact]
+    public void AWorkerWaitsOnlyForBlocksPastTheWindow()
+    {
+        // Nothing written yet and a window of two: blocks 0 and 1 may be rendered now; a later
+        // one waits — unless an earlier block has failed, when it is not worth rendering at all.
+        var queue = new Engine.BlockQueue(10, 2, 1);
+        Assert.True(queue.WaitForTurn(0));
+        Assert.True(queue.WaitForTurn(1));
+        queue.Hand(1, "", new InvalidOperationException("row 1"));
+        Assert.False(queue.WaitForTurn(4));
+        Assert.True(queue.Abandoned(4));
+        Assert.False(queue.Abandoned(1));
     }
 
     // ── a walked list with a fixed repeat ────────────────────────────────────

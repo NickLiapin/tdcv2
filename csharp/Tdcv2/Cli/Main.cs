@@ -57,12 +57,12 @@ Options:
                            Without it the run reads the real clock, so a config
                            using today / now / b_day cannot be reproduced later
   --data-path <dir>        Add a data folder for @data/... sources (repeatable)
-  --jobs <n>               Worker threads for a large streaming run. Needs -o:
-                           stdout is written by one thread. By default TDC uses
-                           one per core bar one. The count never changes the
-                           output, but it does change the cost: each thread
-                           keeps its own buffers, so memory grows with it. Use
-                           --jobs 1 when memory matters more than time.
+  --jobs <n>               Worker threads for a large streaming run, to a file
+                           or to stdout. By default TDC uses one per core bar
+                           one. The count never changes the output, but it
+                           does change the cost: each thread keeps its own
+                           buffers, so memory grows with it. Use --jobs 1 when
+                           memory matters more than time.
   --mode <memory|disk>     Advanced. disk (default): bounded memory, scales to
                            any size — TDC picks the streaming or exact engine
                            automatically from the config. memory: the small,
@@ -296,8 +296,8 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
     /// that stops moving for minutes means the process is gone, whatever the content says. On
     /// success the last write says <c>"phase":"done"</c> with the wall-clock seconds the run took.
     /// <para>
-    /// A run split across workers is counted whole: every shard reports the rows it has written
-    /// and the coordinator adds them up, so the percent is the FILE's, not one worker's.
+    /// A run split across workers is counted whole: the rows are counted as the blocks reach the
+    /// file, in order, so the percent is the FILE's, not one worker's.
     /// </para>
     /// </remarks>
     private sealed class StatusFile
@@ -465,7 +465,7 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
         if (options.Output is not null)
         {
             // No --jobs means "decide from the machine". The worker count never changes the
-            // bytes — a shard is a range of rows and every row is a function of its own number
+            // bytes — a block is a run of rows and every row is a function of its own number
             // — so it is safe to pick from the hardware, unlike the engine, which follows from
             // the config.
             data.WriteFile(options.Output, options.Jobs ?? 0);
@@ -476,13 +476,15 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
             // the end, which held the whole output in memory — 1.2 GB for 100,000 rows of 3 KB,
             // where -o took 69 MB — and printed nothing at all when a late row failed. `big.tdc
             // | gzip` is the ordinary way to take a big output, so stdout is no place to be
-            // worse than a file. One thread, as before: --jobs splits a file, not a pipe. The
-            // writer flushes the rows before the failing one on its own way out.
-            data.WriteTo(rows);
+            // worse than a file. Split as a file is: the blocks are written in order as they are
+            // made, so a pipe gets the bytes one thread writes, and gets them while the run goes
+            // on. It used to run one thread here whatever --jobs said. The writer flushes the
+            // rows before the failing one on its own way out.
+            data.WriteTo(rows, options.Jobs ?? 0);
         }
         else
         {
-            data.WriteTo(stdout);
+            data.WriteTo(stdout, options.Jobs ?? 0);
             stdout.Flush();
         }
 

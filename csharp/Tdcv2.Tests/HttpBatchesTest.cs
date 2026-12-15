@@ -141,15 +141,6 @@ public class HttpBatchesTest
     }
 
     [Fact]
-    public void AParallelSplitFallsOnBatchBoundariesSoNoBatchIsFetchedTwice()
-    {
-        // The same splits as the TypeScript and Python twins.
-        Assert.Equal(new[] { (0, 40), (40, 70), (70, 100) }, ParallelWrite.Shards(100, 3, 10));
-        Assert.Equal(new[] { (0, 50), (50, 95) }, ParallelWrite.Shards(95, 2, 10));
-        Assert.Equal(new[] { (0, 10), (10, 20), (20, 25) }, ParallelWrite.Shards(25, 8, 10));
-    }
-
-    [Fact]
     public void AWorkerReadsAheadNoFurtherThanItsOwnRows()
     {
         // A worker renders a range; the batch after its last row belongs to the next worker.
@@ -168,6 +159,33 @@ public class HttpBatchesTest
             Thread.Sleep(500);
             Assert.Equal(want, service.Seen.Select(s => s.Offset).OrderBy(o => o).ToArray());
         }
+    }
+
+    [Fact]
+    public void AStreamedWorkerAsksOnlyForTheBatchesInItsOwnBlocks()
+    {
+        // Under a streamed split a worker owns every other block, not one range: reading ahead
+        // into the block between its own would send that batch twice.
+        using var service = new Service("row");
+        string text = "<tdc><env count=\"60\" seed=\"s\"><sequence name=\"Out\"><gen type=\"http\" src=\""
+            + service.Url + "\" batch=\"10\"/></sequence></env><block><line><data>${{Out}}</data></line>"
+            + "</block></tdc>";
+        var config = ConfigBuilder.Build(TdcParserFacade.Parse(text).Tree);
+        // Worker 0 of 2, blocks of 20 rows: it owns rows 0–19 and 40–59.
+        StreamEngine.BlockRenderer worker = StreamEngine.ForBlocks(
+            config, Tdcv2.Packs.DataPacks.Discover(), 0L, null, false, null,
+            new ParallelWrite.BlockPlan(20, 3), 2, 0);
+        var output = new StringWriter();
+        worker.Render(output, 0, 20);
+        worker.Render(output, 40, 60);
+        Assert.Equal(
+            Enumerable.Range(0, 20).Concat(Enumerable.Range(40, 20)).Select(i => "r" + i),
+            output.ToString().TrimEnd('\n').Split('\n'));
+        // A request sent ahead travels on its own thread; give one the time to arrive, since
+        // what is checked is that none does.
+        Thread.Sleep(500);
+        Assert.Equal(
+            new[] { 0, 10, 40, 50 }, service.Seen.Select(s => s.Offset).OrderBy(o => o).ToArray());
     }
 
     [Fact]

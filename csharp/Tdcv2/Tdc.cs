@@ -517,8 +517,8 @@ public sealed class Tdc
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Zero means "decide from the machine". The worker count never changes the bytes — a shard is
-    /// a range of rows and every row is a function of its own number — so it is a speed knob and
+    /// Zero means "decide from the machine". The worker count never changes the bytes — a block is
+    /// a run of rows and every row is a function of its own number — so it is a speed knob and
     /// nothing else, unlike the engine, which has to be chosen from the config.
     /// </para>
     /// <para>
@@ -542,45 +542,11 @@ public sealed class Tdc
             return;
         }
 
-        bool canSplit = ParallelWrite.CanSplit(_config, _packs);
-        // A config that calls a web service runs ONE worker unless told otherwise: splitting it
-        // on its own would hand the service several requests at once, which `parallel=` is the
-        // place to allow, not the size of this machine.
-        int? asked = workers > 0
-            ? workers
-            : Tdcv2.Generators.HttpColumn.BatchesIn(_config).Count > 0 ? 1 : null;
-        int resolved = ParallelWrite.ResolveWorkers(asked, canSplit, _config.Count);
-        if (resolved > 1)
-        {
-            try
-            {
-                // Which engine the config asks for travels with it: a <uniq> group needs
-                // engine 3, and a worker told to build it any other way would answer a
-                // different question.
-                ParallelWrite.WriteFile(
-                    _config, PacksForWorker, _nowMillis, _baseDir, target, resolved,
-                    _config.Count, _onProgress, Engine == 3,
-                    EngineRouter.Forced(_config) && Engine == 3);
-                return;
-            }
-            catch (ExactUniq.RepairNeeded)
-            {
-                // The bounded repair cannot arrange this run and nothing named an engine: the
-                // in-memory engine has to build the table, and it must build it ONCE. Fall
-                // through to the single-threaded write below — the same door
-                // WriteFile(target, 1) uses — instead of letting every worker take the
-                // fallback separately. A NAMED engine 3 never lands here: the coordinator
-                // words its refusal and throws it as its answer. The planning pass that found
-                // the tightness kept quiet; the run below takes the fallback, so it is the one
-                // that says so — once.
-            }
-        }
-
         // Beside the destination and moved over it at the end (see Output.AtomicFile): a run that
         // stops partway leaves the previous file exactly as it was. It used to open the file
         // before the run was built, so a refusal left it truncated to nothing.
         using AtomicFile atomic = AtomicFile.Open(target);
-        WriteTo(atomic.Stream);
+        WriteTo(atomic.Stream, workers);
         atomic.Commit();
     }
 
@@ -601,15 +567,30 @@ public sealed class Tdc
     /// failure on row three million look like a failure before row one. Never a part of a record —
     /// each one is handed over whole.
     /// </para>
+    /// <para>
+    /// One thread, for the reason <see cref="WriteFile(string)"/> gives; the overload below is
+    /// where several are asked for.
+    /// </para>
     /// </remarks>
-    public void WriteTo(Stream output)
+    public void WriteTo(Stream output) => WriteTo(output, 1);
+
+    /// <summary>
+    /// The same, across <paramref name="workers"/> threads, zero meaning "decide from the machine".
+    /// </summary>
+    /// <remarks>
+    /// The rows still arrive in order and as they are made: the run is cut into small blocks, the
+    /// workers render them, and this thread writes each one the moment its turn comes. The bytes are
+    /// the ones a single thread writes, failure included — the rows before a failing one, then its
+    /// error.
+    /// </remarks>
+    public void WriteTo(Stream output, int workers)
     {
         // No byte-order mark: the output is data another program reads, and a BOM would be three
         // bytes in front of its first field that the file path never writes.
         var writer = new StreamWriter(output, new System.Text.UTF8Encoding(false), 1 << 16, leaveOpen: true);
         try
         {
-            WriteTo(writer);
+            WriteTo(writer, workers);
         }
         catch
         {
@@ -633,8 +614,18 @@ public sealed class Tdc
     /// The same, into a <see cref="TextWriter"/> the caller owns; it is written to and not flushed
     /// or closed.
     /// </summary>
-    public void WriteTo(TextWriter output)
+    public void WriteTo(TextWriter output) => WriteTo(output, 1);
+
+    /// <summary>
+    /// The same, across <paramref name="workers"/> threads, zero meaning "decide from the machine".
+    /// </summary>
+    public void WriteTo(TextWriter output, int workers)
     {
+        if (WriteSplit(output, workers))
+        {
+            return;
+        }
+
         // The engine is settled HERE, before the first character goes out. Building the run is
         // where a config the router sent to a streaming engine can be turned away — a construct
         // that needs the whole column, a uniq the bounded repair cannot place — and handed to the
@@ -643,6 +634,58 @@ public sealed class Tdc
         // every row is the one already chosen: a pipe cannot be told to forget what it was sent.
         IRowSource run = _run.Value;
         run.WriteTo(output);
+    }
+
+    /// <summary>
+    /// Write the run across several threads when it can be split and the count asks for it; false,
+    /// with nothing written, when it is one thread's job.
+    /// </summary>
+    /// <remarks>
+    /// It applies only to the streaming engines and only to a run big enough to pay for the
+    /// threads; anything else writes on one thread, which is a slower answer and never a wrong one.
+    /// </remarks>
+    private bool WriteSplit(TextWriter output, int workers)
+    {
+        // A config that calls a web service runs ONE worker unless told otherwise: splitting it
+        // on its own would hand the service several requests at once, which `parallel=` is the
+        // place to allow, not the size of this machine.
+        int? asked = workers > 0
+            ? workers
+            : Tdcv2.Generators.HttpColumn.BatchesIn(_config).Count > 0 ? 1 : null;
+        // One thread asked for is one thread, whatever the config: no need to ask the router.
+        if (asked == 1)
+        {
+            return false;
+        }
+
+        int resolved = ParallelWrite.ResolveWorkers(
+            asked, ParallelWrite.CanSplit(_config, _packs), _config.Count);
+        if (resolved <= 1)
+        {
+            return false;
+        }
+
+        try
+        {
+            // Which engine the config asks for travels with it: a <uniq> group needs engine 3, and
+            // a worker told to build it any other way would answer a different question.
+            ParallelWrite.WriteTo(
+                _config, PacksForWorker, _nowMillis, _baseDir, output, resolved, _config.Count,
+                _onProgress, Engine == 3, EngineRouter.Forced(_config) && Engine == 3);
+            return true;
+        }
+        catch (ExactUniq.RepairNeeded)
+        {
+            // The bounded repair cannot arrange this run and nothing named an engine: the
+            // in-memory engine has to build the table, and it must build it ONCE. Thrown while the
+            // arrangement is worked out, before the first block is written, so the one-thread write
+            // the caller falls through to starts on an untouched output — instead of every worker
+            // taking the fallback separately. A NAMED engine 3 never lands here: the coordinator
+            // words its refusal and throws it as its answer. The planning pass that found the
+            // tightness kept quiet; the one-thread run takes the fallback, so it is the one that
+            // says so — once.
+            return false;
+        }
     }
 
     /// <summary>The records one at a time, without building a list of them.</summary>

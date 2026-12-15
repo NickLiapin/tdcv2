@@ -1,52 +1,50 @@
-using System.Runtime.ExceptionServices;
-
 namespace Tdcv2.Engine;
 
 /// <summary>
-/// Which worker's failure a split run reports — the one a single thread would have reached.
+/// Which block of a split run has failed earliest — the one whose row a single thread would have
+/// reached first.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A worker owns a contiguous range and renders it in order, so the first row that fails in the
-/// whole file is the first failure of the EARLIEST range that has one. That is the whole rule, and
-/// it is why a run with <c>&lt;assert each="…"&gt;</c> may be split at all: the row it names is a
-/// statement about the whole run, and "whichever worker reported first" would make it a different
-/// number on every run of the same config and seed. Ranking by range rather than by arrival gives
-/// back the row one thread names.
+/// A split run is cut into blocks and a worker renders each of its blocks in order, so the first
+/// row that fails in the whole file is the first failure of the EARLIEST block that has one. That
+/// is the whole rule, and it is why a run with <c>&lt;assert each="…"&gt;</c> may be split at all:
+/// the row it names is a statement about the whole run, and "whichever worker reported first" would
+/// make it a different number on every run of the same config and seed. The writer takes the blocks
+/// strictly in order (see <see cref="BlockQueue"/>), so the failure it meets first is that one.
 /// </para>
 /// <para>
-/// The ranking needs every earlier range to have finished — a range before the failing one may
-/// still fail itself, earlier in the file. A range AFTER it can never change the answer, so its
-/// worker is told to stop: a run whose third row breaks the claim should not keep seven threads
-/// busy rendering the rest of the file for nobody.
+/// A block AFTER the failing one can never change the answer, so its worker is told to stop: a run
+/// whose third row breaks the claim should not keep seven threads busy rendering the rest of the
+/// file for nobody. A block before it may still fail itself, earlier in the file, so those go on.
 /// </para>
 /// <para>
-/// The flag is one shared integer, the index of the earliest range known to have failed. A worker
+/// The flag is one shared integer, the index of the earliest block known to have failed. A worker
 /// lowers it the moment it fails, so the others see it without a message having to travel; a
-/// worker checks it between rows and stops when an earlier range holds it. Nothing here starts a
+/// worker checks it between rows and stops when an earlier block holds it. Nothing here starts a
 /// thread, so a unit test reaches all of it.
 /// </para>
 /// </remarks>
 internal sealed class FirstFailure
 {
-    /// <summary>Thrown inside a worker that stopped because an earlier range already failed.</summary>
+    /// <summary>Thrown inside a worker that stopped because an earlier block already failed.</summary>
     internal sealed class SupersededByEarlierRange : Exception
     {
         internal SupersededByEarlierRange()
-            : base("stopped: an earlier range already failed")
+            : base("stopped: an earlier block already failed")
         {
         }
     }
 
     private int _earliest;
 
-    /// <summary>The shared flag for <paramref name="ranges"/> workers: no range has failed yet.</summary>
-    internal FirstFailure(int ranges) => _earliest = ranges;
+    /// <summary>The shared flag for a run of <paramref name="blocks"/> blocks: none has failed yet.</summary>
+    internal FirstFailure(int blocks) => _earliest = blocks;
 
-    /// <summary>The earliest range known to have failed, or the range count when none has.</summary>
+    /// <summary>The earliest block known to have failed, or the block count when none has.</summary>
     internal int Earliest => Volatile.Read(ref _earliest);
 
-    /// <summary>Record that range <paramref name="index"/> failed, unless an earlier one already has.</summary>
+    /// <summary>Record that block <paramref name="index"/> failed, unless an earlier one already has.</summary>
     internal void Claim(int index)
     {
         int current = Volatile.Read(ref _earliest);
@@ -62,37 +60,6 @@ internal sealed class FirstFailure
         }
     }
 
-    /// <summary>Whether a range before <paramref name="index"/> has failed, so this one can no longer matter.</summary>
+    /// <summary>Whether a block before <paramref name="index"/> has failed, so this one can no longer matter.</summary>
     internal bool SupersededAt(int index) => Volatile.Read(ref _earliest) < index;
-
-    /// <summary>
-    /// The failure to report, from every worker's finished task in range order: the earliest range
-    /// that failed, or null when every range succeeded.
-    /// </summary>
-    /// <remarks>
-    /// A worker that stopped because it was superseded has failed too, but always behind the range
-    /// that superseded it, so the earliest failure is never one of those.
-    /// </remarks>
-    internal static (int Index, Exception Cause)? EarliestFailure(IReadOnlyList<Task> outcomes)
-    {
-        for (int i = 0; i < outcomes.Count; i++)
-        {
-            AggregateException? fault = outcomes[i].Exception;
-            if (fault is not null)
-            {
-                return (i, fault.InnerExceptions.Count == 1 ? fault.InnerExceptions[0] : fault);
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>Rethrow the earliest failure as it was raised, stack trace included; nothing when none.</summary>
-    internal static void ThrowEarliest(IReadOnlyList<Task> outcomes)
-    {
-        if (EarliestFailure(outcomes) is { } failed)
-        {
-            ExceptionDispatchInfo.Capture(failed.Cause).Throw();
-        }
-    }
 }
