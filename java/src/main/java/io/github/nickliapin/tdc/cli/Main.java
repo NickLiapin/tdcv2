@@ -66,9 +66,9 @@ public final class Main {
                                  Without it the run reads the real clock, so a config
                                  using today / now / b_day cannot be reproduced later
         --data-path <dir>        Add a data folder for @data/... sources (repeatable)
-        --jobs <n>               Worker threads for a large streaming run. Needs -o:
-                                 stdout is written by one thread. By default TDC uses
-                                 one per core bar one. The count never changes the
+        --jobs <n>               Worker threads for a large streaming run, written
+                                 to -o or to stdout alike. By default TDC uses one
+                                 per core bar one. The count never changes the
                                  output, but it does change the cost: each thread
                                  keeps its own buffers, so memory grows with it.
                                  Use --jobs 1 when memory matters more than time.
@@ -221,7 +221,7 @@ public final class Main {
    * that stops moving for minutes means the process is gone, whatever the content says. On success
    * the last write says {@code "phase":"done"} with the wall-clock seconds the run took.
    *
-   * <p>A run split across workers is counted whole: every shard reports the rows it has written
+   * <p>A run split across workers is counted whole: every worker reports the rows it has written
    * and the coordinator adds them up, so the percent is the FILE's, not one worker's.
    */
   private static final class StatusFile {
@@ -356,36 +356,28 @@ public final class Main {
       }
     }
 
+    // No --jobs means "decide from the machine". The worker count never changes the bytes — every
+    // row is a function of its own number, and the workers' blocks are written in order — so it
+    // is safe to pick from the hardware, unlike the engine, which follows from the config.
+    int jobs = options.jobs() == null ? 0 : options.jobs();
     if (options.output() != null) {
-      // No --jobs means "decide from the machine". The worker count never changes the bytes —
-      // a shard is a range of rows and every row is a function of its own number — so it is
-      // safe to pick from the hardware, unlike the engine, which follows from the config.
-      data.writeFile(Path.of(options.output()), options.jobs() == null ? 0 : options.jobs());
+      data.writeFile(Path.of(options.output()), jobs);
     } else {
-      // A worker owns a RANGE of rows and writes it at a known offset in the file. stdout has
-      // no offsets — it is one stream, in order — so there is nothing for a second worker to
-      // write into. Say so: a flag accepted and quietly dropped teaches the user that they
-      // asked for threads and got them, and they will believe the timing they measure.
-      //
-      // Only for an explicit number ABOVE one, the way the reference does it: `--jobs 1` asks
-      // for the single thread stdout already uses, and has therefore lost nothing.
-      if (options.jobs() != null && options.jobs() > 1) {
-        note("--jobs needs -o and is ignored writing to stdout — running single-threaded.");
-      }
-
       // Record by record, the way -o writes: `tdcv2 big.tdc | gzip` is how a big output is meant
       // to be taken, and printing the run as one string held all of it first — 1.3 GB of heap for
       // 100,000 records of 3 KB, and OutOfMemoryError further on, where -o stayed flat.
+      //
+      // Split as -o is. stdout is one stream, in order, and so is a split run's output now: the
+      // workers' blocks are written as they come, in turn. It used to run one thread here and say
+      // that --jobs needs -o, because a worker owned a range of rows written at its own offset in
+      // a file, and a pipe has no offsets.
       //
       // UTF-8 whatever the platform says, as the file is: the bytes of a run must not depend on
       // the locale of the terminal that started it. System.out encodes with that locale, and
       // under LANG=C it turned every non-ASCII letter into "?".
       Stdout sink = new Stdout(System.out);
       try {
-        data.writeTo(
-            new java.io.BufferedWriter(
-                new java.io.OutputStreamWriter(sink, java.nio.charset.StandardCharsets.UTF_8),
-                1 << 16));
+        data.writeTo(sink, jobs);
       } catch (RuntimeException e) {
         // `tdcv2 big.tdc | head`: the reader took the lines it wanted and closed the pipe. That is
         // the ordinary end of the run, not a failure worth a message nobody is left to read.

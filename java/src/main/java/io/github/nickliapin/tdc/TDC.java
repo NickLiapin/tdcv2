@@ -446,58 +446,15 @@ public final class TDC {
   /**
    * The same, across {@code workers} threads.
    *
-   * <p>Pass 0 for "decide from the machine". The count never changes the bytes — a shard is a
-   * range of rows and every row is a function of its own number — so this is a speed knob and
-   * nothing else. It applies only to the streaming engine and only to a run big enough to pay for
-   * the threads; anything else quietly uses one, which is slower and never wrong.
+   * <p>Pass 0 for "decide from the machine". The count never changes the bytes — every row is a
+   * function of its own number, and the workers' blocks are written in order — so this is a speed
+   * knob and nothing else. It applies only to the streaming engine and only to a run big enough to
+   * pay for the threads; anything else quietly uses one, which is slower and never wrong.
    *
    * <p>Parquet is written by one thread whatever is asked: its output is a single framed file with
    * a footer, not a concatenation of pieces.
    */
   public void writeFile(Path target, int workers) {
-    boolean parquet =
-        target.toString().toLowerCase(java.util.Locale.ROOT).endsWith(".parquet");
-    if (!parquet) {
-      int count = config.count();
-      int resolved =
-          io.github.nickliapin.tdc.engine.Parallel.resolveWorkers(
-              // A config that calls a web service runs ONE worker unless told otherwise: splitting
-              // it on its own would hand the service several requests at once, which `parallel=`
-              // is the place to allow, not the size of this machine.
-              workers > 0
-                  ? Integer.valueOf(workers)
-                  : io.github.nickliapin.tdc.generators.HttpColumn.batchesIn(config).isEmpty()
-                      ? null
-                      : Integer.valueOf(1),
-              io.github.nickliapin.tdc.engine.Parallel.canSplit(config, packs),
-              count);
-      if (resolved > 1) {
-        try {
-          // Which engine the config asks for travels with it: a <uniq> group needs engine 3,
-          // and a worker told to build it any other way would answer a different question.
-          io.github.nickliapin.tdc.engine.Parallel.writeFile(
-              config,
-              packsFactory,
-              nowMillis,
-              baseDir,
-              target,
-              resolved,
-              count,
-              onProgress,
-              engine() == 3,
-              forcedEngine() && engine() == 3);
-          return;
-        } catch (io.github.nickliapin.tdc.engine.Parallel.NeedsWholeTable e) {
-          // The bounded repair cannot arrange this run and nothing named an engine: the
-          // in-memory engine has to build the table, and it must build it ONCE. Fall through
-          // to the single-threaded write below — the same door writeFile(target, 1) uses —
-          // instead of letting every worker take the fallback separately. A NAMED engine 3
-          // never lands here: the coordinator words its refusal and throws it as its answer.
-          // The planning pass learned the run is too tight and kept quiet; run() below takes the
-          // fallback, so that is where onNote hears of it — once.
-        }
-      }
-    }
     try {
       // A .parquet name asks for the typed binary form. The extension is the whole switch —
       // there is no flag to remember and no second call to make.
@@ -514,16 +471,90 @@ public final class TDC {
         return;
       }
       try (io.github.nickliapin.tdc.output.AtomicFile file =
-              io.github.nickliapin.tdc.output.AtomicFile.open(target);
+          io.github.nickliapin.tdc.output.AtomicFile.open(target)) {
+        if (!writeSplit(file.stream(), workers)) {
           java.io.Writer out =
               new java.io.BufferedWriter(
-                  new java.io.OutputStreamWriter(file.stream(), StandardCharsets.UTF_8), 1 << 16)) {
-        run().writeTo(out);
-        out.flush();
+                  new java.io.OutputStreamWriter(file.stream(), StandardCharsets.UTF_8), 1 << 16);
+          run().writeTo(out);
+          out.flush();
+        }
         file.commit();
       }
     } catch (IOException e) {
       throw new UncheckedIOException("cannot write " + target, e);
+    }
+  }
+
+  /**
+   * Write the output to {@code out} as UTF-8, across {@code workers} threads.
+   *
+   * <p>Pass 0 for "decide from the machine", as for {@link #writeFile(Path, int)}, and the bytes
+   * are the same whatever is passed. A split run writes its blocks in order as they are finished,
+   * so a reader at the other end of a pipe has the first records while the rest are still being
+   * made, and nothing is held on disk on the way. A run that does not split is written as {@link
+   * #writeTo(java.io.Writer)} writes it.
+   *
+   * <p>Flushed when the run ends, and when a record fails: the complete records before it are with
+   * the reader by the time the error reaches the caller. The caller keeps {@code out} and closes
+   * it. A failure to write to it arrives as an {@link UncheckedIOException}.
+   */
+  public void writeTo(java.io.OutputStream out, int workers) {
+    if (writeSplit(out, workers)) {
+      return;
+    }
+    writeTo(
+        new java.io.BufferedWriter(
+            new java.io.OutputStreamWriter(out, StandardCharsets.UTF_8), 1 << 16));
+  }
+
+  /**
+   * Render across threads into {@code out}, when the run qualifies.
+   *
+   * @return false, with nothing written, when the run belongs on one thread: too small to pay for
+   *     the threads, not splittable, or a uniq the bounded repair cannot arrange
+   */
+  private boolean writeSplit(java.io.OutputStream out, int workers) {
+    int count = config.count();
+    int resolved =
+        io.github.nickliapin.tdc.engine.Parallel.resolveWorkers(
+            // A config that calls a web service runs ONE worker unless told otherwise: splitting
+            // it on its own would hand the service several requests at once, which `parallel=`
+            // is the place to allow, not the size of this machine.
+            workers > 0
+                ? Integer.valueOf(workers)
+                : io.github.nickliapin.tdc.generators.HttpColumn.batchesIn(config).isEmpty()
+                    ? null
+                    : Integer.valueOf(1),
+            io.github.nickliapin.tdc.engine.Parallel.canSplit(config, packs),
+            count);
+    if (resolved <= 1) {
+      return false;
+    }
+    try {
+      // Which engine the config asks for travels with it: a <uniq> group needs engine 3,
+      // and a worker told to build it any other way would answer a different question.
+      io.github.nickliapin.tdc.engine.Parallel.write(
+          config,
+          packsFactory,
+          nowMillis,
+          baseDir,
+          out,
+          resolved,
+          count,
+          onProgress,
+          engine() == 3,
+          forcedEngine() && engine() == 3);
+      return true;
+    } catch (io.github.nickliapin.tdc.engine.Parallel.NeedsWholeTable e) {
+      // The bounded repair cannot arrange this run and nothing named an engine: the
+      // in-memory engine has to build the table, and it must build it ONCE. The caller falls
+      // through to the single-threaded write — the same door writeFile(target, 1) uses —
+      // instead of letting every worker take the fallback separately. A NAMED engine 3
+      // never lands here: the coordinator words its refusal and throws it as its answer.
+      // The planning pass learned the run is too tight and kept quiet; run() takes the
+      // fallback, so that is where onNote hears of it — once.
+      return false;
     }
   }
 

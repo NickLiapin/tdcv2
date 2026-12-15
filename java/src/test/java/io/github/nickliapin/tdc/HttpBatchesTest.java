@@ -211,6 +211,53 @@ class HttpBatchesTest {
     }
   }
 
+  @Test
+  void aStreamedWorkerAsksOnlyForTheBatchesInItsOwnBlocks() throws Exception {
+    // Under a streamed split a worker owns every other block, not one range: reading ahead into
+    // the block between its own would send that batch twice.
+    try (Service service = new Service("row")) {
+      String text =
+          "<tdc><env count=\"60\" seed=\"s\"><sequence name=\"Out\"><gen type=\"http\" src=\""
+              + service.url
+              + "\" batch=\"10\"/></sequence></env><block><line><data>${{Out}}</data></line>"
+              + "</block></tdc>";
+      io.github.nickliapin.tdc.model.Config config =
+          io.github.nickliapin.tdc.parser.ConfigBuilder.build(
+              io.github.nickliapin.tdc.parser.TdcParserFacade.parse(text).tree());
+      // Worker 0 of 2, blocks of 20 rows: it owns rows 0–19 and 40–59.
+      io.github.nickliapin.tdc.engine.StreamEngine.Prepared worker =
+          io.github.nickliapin.tdc.engine.StreamEngine.prepare(
+              config,
+              io.github.nickliapin.tdc.packs.DataPacks.bundled(),
+              0L,
+              null,
+              null,
+              false,
+              null,
+              20,
+              2,
+              0);
+      StringBuilder out = new StringBuilder();
+      worker.writeRows(out, 0, 20);
+      worker.writeRows(out, 40, 60);
+      List<String> want = new ArrayList<>();
+      for (int i = 0; i < 20; i++) {
+        want.add("r" + i);
+      }
+      for (int i = 40; i < 60; i++) {
+        want.add("r" + i);
+      }
+      assertEquals(want, List.of(out.toString().split("\n")));
+      // A request sent ahead travels on its own thread; give one the time to arrive, since what
+      // is checked is that none does.
+      Thread.sleep(500);
+      List<Integer> offsets = new ArrayList<>();
+      service.seen.forEach(s -> offsets.add(s.offset()));
+      Collections.sort(offsets);
+      assertEquals(List.of(0, 10, 40, 50), offsets);
+    }
+  }
+
   private static List<List<Integer>> spans(List<int[]> ranges) {
     return ranges.stream().map(r -> List.of(r[0], r[1])).toList();
   }

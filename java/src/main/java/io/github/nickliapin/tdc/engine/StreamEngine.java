@@ -260,6 +260,54 @@ public final class StreamEngine {
   }
 
   /**
+   * One engine built for a worker of a split run, which renders several separate spans of it.
+   *
+   * <p>A split run deals its blocks in turn to the workers, so a worker owns every {@code
+   * stride}-th block rather than one range. Building the columns is the expensive half of a run —
+   * packs loaded, an arrangement read in — and every block reads the same ones, so it is done once
+   * here and each block is then only rendered. The spans must be asked for in increasing order.
+   */
+  public static final class Prepared {
+    private final StreamEngine engine;
+
+    private Prepared(StreamEngine engine) {
+      this.engine = engine;
+    }
+
+    /** Rows {@code [start, stop)}, with the fixtures that belong to them — see {@link #renderRows}. */
+    public void writeRows(Appendable out, int start, int stop) {
+      engine.write(out, start, Math.min(stop, engine.count));
+    }
+  }
+
+  /**
+   * Build the engine for the worker that owns blocks {@code offset}, {@code offset + stride}, …
+   * of {@code blockSize} rows each.
+   *
+   * <p>The blocks go with it so that an http column reads ahead into this worker's blocks and never
+   * into another's: the batch in the block between two of its own belongs to the next worker, and
+   * asking for it here would send it twice. {@code blockSize} is a whole number of batches, so no
+   * batch lies in two blocks.
+   */
+  public static Prepared prepare(
+      Config config,
+      DataPacks packs,
+      long nowMillis,
+      Path baseDir,
+      Progress onProgress,
+      boolean exactUniq,
+      Map<String, Map<Integer, List<String>>> uniqPlan,
+      int blockSize,
+      int stride,
+      int offset) {
+    StreamEngine engine =
+        new StreamEngine(config, packs, nowMillis, baseDir, exactUniq, onProgress, uniqPlan, null);
+    engine.buildColumns();
+    engine.http.restrict(0, engine.count, blockSize, stride, offset);
+    return new Prepared(engine);
+  }
+
+  /**
    * Work out every env-level {@code <uniq>} arrangement and produce not one row.
    *
    * <p>Building the columns IS the analysis — that is where the collisions are found and the

@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
  * single thread names.
  *
  * <p>Until 0.5.3 such a config refused to split: the message names the FIRST failing row, and
- * workers raced to report theirs. The run now reports the failure of the earliest RANGE that
+ * workers raced to report theirs. The run now reports the failure of the earliest BLOCK that
  * failed, which is exactly the row one thread stops on — and that is what makes the split safe.
  * The shared CLI fixture can only prove the reference splits (it is the one that says when it
  * cannot), so the split itself is pinned here.
@@ -54,29 +54,31 @@ class ParallelFirstFailureTest {
   }
 
   @Test
-  @DisplayName("the earliest failed range wins, whichever worker claims last")
+  @DisplayName("the earliest failed block wins, whichever worker claims last")
   void claimKeepsTheEarliest() {
     AtomicInteger flag = new AtomicInteger(4);
     assertFalse(Parallel.supersededAt(flag, 3), "nothing has failed yet");
     Parallel.claimFailure(flag, 2);
     assertEquals(2, flag.get());
-    assertTrue(Parallel.supersededAt(flag, 3), "a range after the failing one stops");
-    assertFalse(Parallel.supersededAt(flag, 2), "the failing range itself is not superseded");
-    assertFalse(Parallel.supersededAt(flag, 1), "a range before it must finish");
+    assertTrue(Parallel.supersededAt(flag, 3), "a block after the failing one stops");
+    assertFalse(Parallel.supersededAt(flag, 2), "the failing block itself is not superseded");
+    assertFalse(Parallel.supersededAt(flag, 1), "a block before it must finish");
     Parallel.claimFailure(flag, 3);
-    assertEquals(2, flag.get(), "a later range cannot take the claim back");
+    assertEquals(2, flag.get(), "a later block cannot take the claim back");
     Parallel.claimFailure(flag, 1);
-    assertEquals(1, flag.get(), "an earlier range lowers it");
+    assertEquals(1, flag.get(), "an earlier block lowers it");
   }
 
   @Test
-  @DisplayName("a claim failing in several ranges names the earliest range's row, every time")
+  @DisplayName("a claim failing in several blocks names the earliest block's row, every time")
   void namesTheEarliestRange() throws IOException {
-    // Four ranges of a hundred. Row 200 is the LAST row of the second range; rows 201 and 301 are
-    // the FIRST rows of the third and fourth, so those two workers fail almost at once while the
-    // second is still ninety-nine rows in. Reporting whichever failure arrives first names 201 or
-    // 301; only ranking by range gives 200, the row one thread names.
-    Config config = parse(ids(400, "Id != 200 && Id != 201 && Id != 301"));
+    // Four workers over 400 rows cut the run into blocks of 13 (block-plan.json), dealt in turn.
+    // Row 208 is the LAST row of block 15 (worker 3); rows 209 and 222 are the FIRST rows of
+    // blocks 16 and 17 (workers 0 and 1), so those two fail almost at once while worker 3 is still
+    // twelve rows in. Reporting whichever failure arrives first names 209 or 222; only ranking by
+    // block gives 208, the row one thread names.
+    assertEquals(new Parallel.BlockPlan(13, 31), Parallel.planBlocks(400, 4, 1));
+    Config config = parse(ids(400, "Id != 208 && Id != 209 && Id != 222"));
     Path dir = Files.createTempDirectory("tdc-first-failure-");
     try {
       Path target = dir.resolve("out.txt");
@@ -89,9 +91,9 @@ class ParallelFirstFailureTest {
                     Parallel.writeFile(
                         config, DataPacks::bundled, NOW, null, target, 4, 400, null, false));
         String message = failure.getMessage();
-        assertTrue(message.contains("assert failed on row 200: refused"), message);
-        assertFalse(message.contains("row 201"), message);
-        assertFalse(message.contains("row 301"), message);
+        assertTrue(message.contains("assert failed on row 208: refused"), message);
+        assertFalse(message.contains("row 209"), message);
+        assertFalse(message.contains("row 222"), message);
         assertEquals("previous\n", Files.readString(target), "a failed run replaced the file");
       }
       try (java.util.stream.Stream<Path> left = Files.list(dir)) {
@@ -103,14 +105,13 @@ class ParallelFirstFailureTest {
   }
 
   @Test
-  @DisplayName("ranges after the failing one stop instead of rendering for nobody")
+  @DisplayName("blocks after the failing one stop instead of rendering for nobody")
   void laterRangesStop() throws IOException {
-    // Four ranges of half a million rows, and the claim fails on the FIRST row of the second.
-    // The first range must render to its end — it could still fail earlier in the file — but the
-    // third and fourth can never change the answer: they must stop while the first is still
-    // going, not render a million rows between them for nobody, and none may still be running
-    // once the call has returned. Left to run, the four would report about 1.5 million rows by
-    // the time the first range finished; stopped, a little over half a million.
+    // Two million rows, and the claim fails on row 500,001, the first row of block 500. Every
+    // block before it must be rendered — one could still fail earlier in the file — but no block
+    // after it can change the answer: the workers must stop there, not render the other million
+    // and a half rows for nobody, and none may still be running once the call has returned.
+    // Stopped, the four report a little over half a million rows between them.
     int count = 2_000_000;
     Config config = parse(ids(count, "Id != 500001"));
     AtomicLong reported = new AtomicLong();
@@ -140,7 +141,7 @@ class ParallelFirstFailureTest {
           failure.getMessage());
       long atReturn = reports.get();
       assertTrue(reported.get() < count / 2,
-          "the workers after the failing range kept going: " + reported.get() + " rows");
+          "the workers after the failing block kept going: " + reported.get() + " rows");
       Thread.sleep(200);
       assertEquals(atReturn, reports.get(), "a worker was still running after the call returned");
     } catch (InterruptedException e) {

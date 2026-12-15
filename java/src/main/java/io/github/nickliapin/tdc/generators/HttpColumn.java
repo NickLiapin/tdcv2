@@ -84,7 +84,9 @@ public final class HttpColumn {
 
   /**
    * @param span the rows this run writes, {@code [start, stop)}, when a worker writes only some
-   *     of them; null for the whole run
+   *     of them; null for the whole run. Three more entries, when present, name the blocks a
+   *     worker of a split run owns: {@code size}, {@code stride} and {@code offset} — see {@link
+   *     Session#restrict(int, int, int, int, int)}
    */
   public HttpColumn(Spec spec, int total, java.util.function.Supplier<int[]> span) {
     this(spec, total, span, null);
@@ -227,7 +229,13 @@ public final class HttpColumn {
       return true;
     }
     long first = (long) k * spec.batch();
-    return first < rows[1] && first + spec.batch() > rows[0];
+    if (first >= rows[1] || first + spec.batch() <= rows[0]) {
+      return false;
+    }
+    // A worker of a split run owns every stride-th block rather than one range, and the block
+    // between two of its own is another worker's. A block is a whole number of batches, so the
+    // batch's first row says which block the whole batch is in.
+    return rows.length < 5 || (first / rows[2]) % rows[3] == rows[4];
   }
 
   /** Wait for a batch, naming its rows in a failure when the column has several. */
@@ -563,6 +571,16 @@ public final class HttpColumn {
     /** Read ahead no further than rows {@code [start, stop)} — the rows this worker writes. */
     public void restrict(int start, int stop) {
       span = new int[] {start, stop};
+    }
+
+    /**
+     * The same, for a worker of a split run, which owns blocks rather than one range: rows {@code
+     * [start, stop)} are cut into blocks of {@code size} rows dealt in turn to {@code stride}
+     * workers, and this one writes the blocks whose index leaves {@code offset} when divided by
+     * {@code stride}. {@code size} must be a whole number of every column's batch.
+     */
+    public void restrict(int start, int stop, int size, int stride, int offset) {
+      span = new int[] {start, stop, size, stride, offset};
     }
 
     /** Rows in the run — what every http column of it is long. */
