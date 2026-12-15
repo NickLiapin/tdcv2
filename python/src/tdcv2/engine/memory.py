@@ -3320,20 +3320,20 @@ def _materialize_local(
         # of its own, so the fields of one row draw one after another rather than each keying
         # itself — which is what pairs a given name with the surname beside it.
         by_field: dict[str, list[str]] = {}
-        for field in spec.fields:
+        for member in spec.fields:
             # Through the COLUMN builder, not the raw dispatch: a body sequence is a column
             # like any other, and the builder is what takes the per-row path off its own stream.
             # Calling `_generate` here left every pack body drawing from the threaded prng while
             # the other four implementations drew per row, so this engine disagreed with the
             # streaming ones on every whole-column pack, at every count.
-            by_field[field.name] = list(
-                _column_values(field.gen, count, replace(run, stream_id=f"{name}.{field.name}"))
+            by_field[member.name] = list(
+                _column_values(member.gen, count, replace(run, stream_id=f"{name}.{member.name}"))
             )
         # After every field exists, never during: a group's members must all be there before
         # the constraint between them means anything.
         if spec.distinct_groups:
             _enforce_distinct(spec, by_field, count, run, shared_prng=True)
-        return {f"{name}.{field.name}": list(by_field[field.name]) for field in spec.fields}
+        return {f"{name}.{member.name}": list(by_field[member.name]) for member in spec.fields}
     if spec.is_mix:
         assert spec.mix is not None
         # A `<mix percent>` is how a pack declares a share of its OWN — 60% of Spanish surnames
