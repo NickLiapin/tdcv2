@@ -23,7 +23,7 @@ peor que no tener datos.
 > [!IMPORTANT]
 > **Sobre esta documentación**
 >
-> Cubre TDC **0.5.3**, última actualización **10 de diciembre de 2026** — la fecha del
+> Cubre TDC **0.5.3**, última actualización **15 de diciembre de 2026** — la fecha del
 > cambio más reciente en cualquier página, no la fecha en que se compiló este sitio.
 
 ## Tres pasos: empiece como con Faker y avance cuando lo necesite

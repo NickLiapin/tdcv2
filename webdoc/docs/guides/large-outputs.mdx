@@ -473,9 +473,23 @@ otherwise it quietly runs on one core:
 npx tdcv2 customers.tdc -o customers.csv
 ```
 
-The result is **byte-identical regardless of core count** (same seed): each core computes
-a contiguous range of rows into a temp file, and the temp files are then concatenated
-strictly in order. Thread count is only about speed — it never affects the data.
+The result is **byte-identical regardless of core count** (same seed). The run is cut
+into small blocks of at most 1,000 rows, the cores take them in turn, and the blocks are
+written strictly in order as they are finished. Thread count is only about speed — it
+never affects the data.
+
+Nothing is written to disk on the way: the first rows come out while the rest are still
+being made, and a core never gets more than a few blocks ahead of the writer, so the
+memory stays the same however long the run. That makes a split run safe to pipe:
+
+```bash
+npx tdcv2 customers.tdc --count 50000000 | zstd -q -o customers.csv.zst
+```
+
+Earlier versions wrote each core's share to a temp file first and joined the files at
+the end: as much free disk as the whole output, and nothing in the pipe until the last
+core had finished. Python, Java and C# split a run only with `-o` then; now they split one
+that goes to stdout too.
 
 The automatic count is also cut to fit memory, and this is the usual answer to "why is
 this not faster?". Each worker is charged 120 MB plus **50×** the on-disk size of every

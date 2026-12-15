@@ -519,9 +519,23 @@ npx tdcv2 customers.tdc -o customers.csv
 ```
 
 El resultado es **idéntico byte por byte sin importar la cantidad de núcleos** (con la
-misma semilla): cada núcleo calcula un rango contiguo de filas hacia un archivo temporal, y
-luego se concatenan estrictamente en orden. La cantidad de hilos es solo cuestión de
-velocidad — nunca afecta los datos.
+misma semilla). La ejecución se corta en bloques pequeños, de 1 000 filas como máximo, los
+núcleos los toman por turnos y los bloques terminados se escriben estrictamente en orden.
+La cantidad de hilos es solo cuestión de velocidad — nunca afecta los datos.
+
+Por el camino no se escribe nada en disco: las primeras filas salen mientras las demás
+todavía se calculan, y un núcleo nunca se adelanta a la escritura más de unos pocos
+bloques, así que la memoria no crece por larga que sea la ejecución. Por eso una ejecución
+dividida se puede enviar a una tubería:
+
+```bash
+npx tdcv2 customers.tdc --count 50000000 | zstd -q -o customers.csv.zst
+```
+
+Las versiones anteriores escribían primero la parte de cada núcleo en un archivo temporal
+y unían los archivos al final: hacía falta tanto espacio libre como la salida entera, y a
+la tubería no llegaba nada hasta que terminaba el último núcleo. Python, Java y C# solo
+dividían entonces una ejecución con `-o`; ahora dividen también la que va a stdout.
 
 La cantidad automática también se recorta para caber en memoria, y esa suele ser la
 respuesta a «¿por qué no va más rápido?». A cada worker se le cobran 120 MB más **50×** el

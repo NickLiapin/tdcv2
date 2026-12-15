@@ -15,6 +15,18 @@ page — is tracked in that implementation's own changelog:
 
 ## [Unreleased]
 
+### Changed
+
+- **`--jobs` streams.** A split run used to write each worker's share to a temp file and join
+  the files at the end: as much free disk as the whole output, nothing in a pipe until the
+  last worker had finished, and the files left behind when the run was killed. The run is now
+  cut into blocks of at most 1,000 rows that the workers take in turn, and the blocks are
+  written in order as they are finished. Nothing goes to disk, the first rows come out at
+  once, and memory does not grow with the run. The output is byte for byte the same.
+- **Python, Java and C# split a run that prints to stdout.** They used to split only a run
+  written with `-o`, and said that `--jobs` needs it. Rust runs one thread with or without
+  `--jobs`, so nothing changes there.
+
 ## [0.5.3] — 2026-12-06
 
 ### Changed
