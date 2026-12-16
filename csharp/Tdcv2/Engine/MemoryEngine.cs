@@ -70,10 +70,16 @@ public static class MemoryEngine
         // row of the column that names it. The row is already folded into the body's seed; a
         // body that ALSO planned per row would draw from a stream the salt never meant.
         bool OneRow = false,
-        // This build is INSIDE a pack body. The reference gives a body's inner sequences no
-        // stream identity, so its plain-list layout never fires there — a plain pack or file
-        // drawn inside a body stays a per-row pick, and this flag states the same rule here.
-        bool InBody = false,
+        // Set while building a column that takes part in a `uniq` — a field of a compound
+        // `uniq="true"`, or a member of a `<uniq>` group. Its layouts are then dealt WHOLE-RUN
+        // over the positions being built instead of in windows: uniq rearranges the run as a
+        // whole, and a small group is only feasible when each share is exact over it.
+        bool WholeRun = false,
+        // The rows of the run a `_total` and `_last` answer for. A pack body read at a column's
+        // population indexes is built over a span that is neither the run nor the subset, and
+        // its builtins speak for the run, as the streaming engine's body does. Null means the
+        // build's own count, as for a one-row build that names no run.
+        int? Total = null,
         // The instants behind the date columns some offset measures from — what a date offset
         // inside a `<case>` or an `if=` branch reads. Filled as the run goes, like Columns.
         Dictionary<string, long?[]>? Instants = null,
@@ -1121,6 +1127,14 @@ public static class MemoryEngine
         }
 
         Sfc32 prng = Prng.Prng.Create(config.Seed);
+        // The run every pack body inside this build speaks for, as `_total` and `_last` do here.
+        ctx = ctx with { Total = count };
+
+        // A column that takes part in a uniq is dealt over the whole run — see `WholeRun` on the
+        // context for why uniq keeps that guarantee.
+        var uniqMembers = new HashSet<string>(
+            config.EnvUniqGroups.SelectMany(group => group), StringComparer.Ordinal);
+        Ctx baseCtx = ctx;
 
         // Pools first, and off a DERIVED seed. A pool must be invisible to every column it does
         // not feed: adding one leaves the ids, the ages and the names exactly where they were, so
@@ -1141,15 +1155,18 @@ public static class MemoryEngine
         var groups = new PendingGroups(config);
         for (int index = 0; index < config.Sequences.Count; index++)
         {
-            groups.Settle(index, ctx, columns, count, prng);
+            groups.Settle(index, baseCtx, columns, count, prng);
             SequenceSpec spec = config.Sequences[index];
+            ctx = uniqMembers.Contains(spec.Name) || (spec.Uniq && spec.IsCompound && !spec.IsComposed)
+                ? baseCtx with { WholeRun = true }
+                : baseCtx;
             bool[] mask = ParentMask(spec, columns, count);
 
-            // In the order the column BUILDS them, which for a child is its rank inside the
-            // parent's exact layout rather than plain row order.
-            List<int> rows = PerRow.OrderedRows(spec.Parent, mask, layouts);
+            // In row order, each numbered by its population index — for a child, its rank in the
+            // parent's deck.
+            (List<int> rows, int[]? pops) = PerRow.OrderedRows(spec.Parent, mask, layouts);
             int applicable = rows.Count;
-            PerRow.Stream Named(string id) => new(config.Seed, id, rows);
+            PerRow.Stream Named(string id) => new(config.Seed, id, rows, pops);
 
             // A pool built again for every row, at its place among the columns: it reads the
             // ones above it, and the ones below read it back by its fields.
@@ -1383,7 +1400,8 @@ public static class MemoryEngine
                     {
                         drawn = UniqSimple.Build(
                             spec.Name, item.Gen!, applicable, OwnStream(config.Seed, spec.Name),
-                            ctx.Packs, ctx.Config.Locale, ctx.BaseDir, ctx.RegexMax);
+                            ctx.Packs, ctx.Config.Locale, ctx.BaseDir, ctx.RegexMax,
+                            ctx.OneRow && applicable == 1 ? null : part);
                     }
                     else
                     {
@@ -1476,7 +1494,8 @@ public static class MemoryEngine
                         ? Array.Empty<string>()
                         : UniqSimple.Build(
                             spec.Name, spec.Gen, applicable, OwnStream(config.Seed, spec.Name),
-                            ctx.Packs, ctx.Config.Locale, ctx.BaseDir, ctx.RegexMax);
+                            ctx.Packs, ctx.Config.Locale, ctx.BaseDir, ctx.RegexMax,
+                            ctx.OneRow && applicable == 1 ? null : Named(spec.Name));
                 columns[spec.Name] = Spread(rows, unique, count);
                 continue;
             }
@@ -1511,7 +1530,7 @@ public static class MemoryEngine
                 for (int i = 0; i < applicable; i++)
                 {
                     walked.Add(Repeat.Join(
-                        SequentialRow(walkList, stream.RowAt(i), walkSpec.Max, walkCycle),
+                        SequentialRow(walkList, stream.PopAt(i), walkSpec.Max, walkCycle),
                         walkSpec));
                 }
 
@@ -1522,12 +1541,12 @@ public static class MemoryEngine
                 // A listed column lays every element of every row out at once and reads the slots
                 // the length plan gave the row; anything drawn takes one sub-stream per element.
                 // Which of the two is the streaming engine's own split.
-                (IReadOnlyList<string> Values, double[] Percents)? listed =
+                (IReadOnlyList<string> Values, double[] Weights)? listed =
                     ListedValues(spec.Gen, ctx);
                 if (listed is { } l)
                 {
                     values = RepeatKeyed.BuildLayout(
-                        r, l.Values, l.Percents, applicable, stream,
+                        r, l.Values, l.Weights, applicable, stream,
                         ElementModifier(spec.Gen, r, stream));
                 }
                 else
@@ -1614,7 +1633,7 @@ public static class MemoryEngine
         }
 
         // Whatever is left: a group whose last member is the last sequence.
-        groups.Settle(config.Sequences.Count, ctx, columns, count, prng);
+        groups.Settle(config.Sequences.Count, baseCtx, columns, count, prng);
         return columns;
     }
 
@@ -1690,8 +1709,12 @@ public static class MemoryEngine
     /// </param>
     internal static IReadOnlyList<string> Generate(
         Gen gen, int count, Sfc32 prng, Ctx ctx, List<long?>? instants,
-        Func<int, int>? rowAt = null)
+        Func<int, int>? rowAt = null, PerRow.Stream? stream = null)
     {
+        // The population index of a position: what a counter counts, a walk steps through and a
+        // pack body is read at. Inside a subset it is the row's rank in the parent's deck.
+        int PopAt(int i) => stream?.PopAt(i) ?? i;
+
         switch (gen.Type)
         {
             case "text":
@@ -1703,28 +1726,18 @@ public static class MemoryEngine
                     var walked = new List<string>(count);
                     for (int i = 0; i < count; i++)
                     {
-                        walked.Add(PickSequential(list, i, cycle));
+                        walked.Add(PickSequential(list, PopAt(i), cycle));
                     }
 
                     return walked;
                 }
 
-                string percent = gen.Attr("percent") ?? "";
-                if (percent.Length > 0)
-                {
-                    // Through the shared mask reader, so a partial mask like percent="50" over
-                    // three values splits the remainder instead of throwing on the blanks.
-                    return Hamilton.Distribute(
-                        count, list, PercentMask.Expand(percent, list.Count), prng);
-                }
-
-                var picked = new List<string>(count);
-                for (int i = 0; i < count; i++)
-                {
-                    picked.Add(list[(int)Math.Floor(prng.Next() * list.Count)]);
-                }
-
-                return picked;
+                // No `percent=` simply means equal weights, and either way the values are dealt
+                // from a deck — one mechanism, the one every engine uses. A build with no column
+                // of its own deals under a key drawn from its PRNG.
+                return PerRow.ExactTextLayout(
+                    list, Deck.PercentWeights(gen.Attr("percent"), list.Count), count, stream,
+                    ctx.OneRow, ctx.WholeRun, prng, null);
             }
 
             case "number":
@@ -1737,7 +1750,7 @@ public static class MemoryEngine
             case "regex":
                 return RegexGen.Generate(gen.Attrs, count, ctx.RegexMax, prng);
             case "advanced_regex":
-                return AdvancedRegexGen.Generate(gen.Attrs, count, ctx.RegexMax, prng);
+                return AdvancedRegexColumn(gen, count, prng, ctx, stream);
             case "symbol":
                 return SymbolGen.Generate(gen.Attrs, count, prng);
             case "http":
@@ -1789,7 +1802,7 @@ public static class MemoryEngine
             }
 
             case "template":
-                return Template(gen, count, prng, ctx);
+                return Template(gen, count, prng, ctx, stream);
             case "date":
             {
                 // The same rule over a date range: row i is the i-th step from the start. The
@@ -1802,7 +1815,9 @@ public static class MemoryEngine
                     for (int i = 0; i < count; i++)
                     {
                         // An OPEN axis has no size and never wraps: row i is simply the i-th step.
-                        long k = axis.Size is long size ? SequentialIndex(size, i, cycle) : i;
+                        long k = axis.Size is long size
+                            ? SequentialIndex(size, PopAt(i), cycle)
+                            : PopAt(i);
                         // A WALKED date keeps its instant too. It is the pairing a real record
                         // asks for most — orders march down the calendar, delivery is a few days
                         // after its own order — and this branch returns before the drawn-date one,
@@ -1831,7 +1846,7 @@ public static class MemoryEngine
                     var walked = new List<string>(count);
                     for (int i = 0; i < count; i++)
                     {
-                        walked.Add(PickSequential(rows, i, cycle));
+                        walked.Add(PickSequential(rows, PopAt(i), cycle));
                     }
 
                     return walked;
@@ -1863,26 +1878,39 @@ public static class MemoryEngine
                 string? rowKey = gen.Attrs.GetValueOrDefault("row")?.Trim();
                 if (!string.IsNullOrEmpty(rowKey))
                 {
-                    return LinkedFileValues(rowKey, gen.Attrs, count, ctx);
+                    return LinkedFileValues(rowKey, gen.Attrs, count, prng, ctx);
                 }
 
+                // `weight=` takes the proportions from a column of the file and honours them
+                // EXACTLY — dealt from the same deck `percent=` is, not a weighted coin flip. A
+                // plain list takes the same road with equal weights.
                 FileGen.Weighted? weighted =
                     FileGen.LoadWeighted(gen.Attrs, ctx.BaseDir, ctx.Packs.DataRoots);
                 if (weighted is not null)
                 {
-                    // A weight is a raw count, honoured exactly: 20000 and 10000 over 30000 rows
-                    // give precisely those, not "about twice as many".
-                    return Hamilton.Distribute(
-                        count, weighted.Values, weighted.Percents, prng);
+                    return PerRow.ExactTextLayout(
+                        weighted.Values, weighted.Weights, count, stream, ctx.OneRow,
+                        ctx.WholeRun, prng, null);
                 }
 
-                return FileGen.Generate(
-                    gen.Attrs, count, ctx.BaseDir, prng, ctx.Packs.DataRoots);
+                IReadOnlyList<string> plain = FileGen.Load(gen.Attrs, ctx.BaseDir, ctx.Packs.DataRoots);
+                return PerRow.ExactTextLayout(
+                    plain, Deck.EqualWeights(plain.Count), count, stream, ctx.OneRow,
+                    ctx.WholeRun, prng, null);
             }
             case "increment":
-                return Counter.Generate(gen.Attrs, count, ascending: true);
             case "decrement":
-                return Counter.Generate(gen.Attrs, count, ascending: false);
+            {
+                // Counted by population index, as the streaming engine counts: inside a subset
+                // that is the row's rank, which a longer run never renumbers.
+                var counted = new string[count];
+                for (int i = 0; i < count; i++)
+                {
+                    counted[i] = Counter.ValueAt(gen.Attrs, PopAt(i), gen.Type == "increment");
+                }
+
+                return counted;
+            }
             case "running":
             case "stat":
             case "pool":
@@ -1906,7 +1934,8 @@ public static class MemoryEngine
     /// Smiths as the census says. And a pack marked <c>generator: tdc</c> ships a rule instead of
     /// values, because nobody can list every UUID.
     /// </remarks>
-    private static IReadOnlyList<string> Template(Gen gen, int count, Sfc32 prng, Ctx ctx)
+    private static IReadOnlyList<string> Template(
+        Gen gen, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream)
     {
         string path = gen.Attr("value") ?? "";
 
@@ -1932,22 +1961,21 @@ public static class MemoryEngine
 
         if (entry.IsGenerator)
         {
-            return PackGenerator(entry, path, count, prng, ctx, gen.Attrs);
+            return PackBodyValues(entry, count, prng, ctx, gen.Attrs, stream, gen);
         }
 
-        if (entry.Weighted)
-        {
-            // The same path percent= takes: an exact apportionment, not a biased draw.
-            return Hamilton.Distribute(count, entry.Values, entry.Percents!, prng);
-        }
-
-        var picked = new List<string>(count);
-        for (int i = 0; i < count; i++)
-        {
-            picked.Add(entry.Values[(int)Math.Floor(prng.Next() * entry.Values.Count)]);
-        }
-
-        return picked;
+        // A weighted pack is dealt from a deck of its own line counts — the same road percent=
+        // and weight= take — and a plain one from a deck of equal weights. One mechanism for both
+        // kinds, one output on every engine; a one-row build is keyed by its own row.
+        return PerRow.ExactTextLayout(
+            entry.Values,
+            entry.Weights ?? Deck.EqualWeights(entry.Values.Count),
+            count,
+            stream,
+            ctx.OneRow,
+            ctx.WholeRun,
+            prng,
+            null);
     }
 
     private static string ComputeRow(
@@ -2002,7 +2030,7 @@ public static class MemoryEngine
         Prng.Prng.Create(seed + "|" + column + "|uniq");
 
     private static IReadOnlyList<string> LinkedFileValues(
-        string rowKey, IReadOnlyDictionary<string, string> attrs, int count, Ctx ctx)
+        string rowKey, IReadOnlyDictionary<string, string> attrs, int count, Sfc32 prng, Ctx ctx)
     {
         FileGen.RowSource source = FileGen.LoadRows(attrs, ctx.BaseDir, ctx.Packs.DataRoots);
 
@@ -2012,19 +2040,20 @@ public static class MemoryEngine
             FileGen.Weighted? weighted = FileGen.WeightedRows(attrs, source);
             // Neither draws from the stream the rest of the config shares. A plain link takes each
             // card's row from the link's own stream keyed by the card — the very draw the streaming
-            // engines make, so all three agree. A weighted one needs the whole column for its
-            // quota and takes a stream of its own, so the columns around it no longer move it.
+            // engines make, so all three agree. A weighted one deals card k of a deck keyed by a
+            // stream of its own, so the columns around it no longer move it and a longer run deals
+            // the same rows to the same cards.
             string seed = ctx.Config.Seed;
             string linkStream = "filerowlink|" + rowKey;
             if (weighted is not null)
             {
-                // With weight=, the shared rows follow the file's counts exactly; every linked
-                // field then reads those same rows.
-                foreach (string index in Hamilton.Distribute(
-                             count, weighted.Values, weighted.Percents,
-                             Prng.Prng.Create(seed + "|" + linkStream + "|weight")))
+                // With weight=, the shared rows are dealt from a deck of the weight column; every
+                // linked field then reads those same rows.
+                Deck deck = Deck.Of(weighted.Weights, Permute.Key(seed, linkStream + "|weight"));
+                for (int card = 0; card < count; card++)
                 {
-                    indexes.Add(int.Parse(index, CultureInfo.InvariantCulture));
+                    indexes.Add(int.Parse(
+                        weighted.Values[deck.CategoryAt(card)], CultureInfo.InvariantCulture));
                 }
             }
             else
@@ -2165,10 +2194,15 @@ public static class MemoryEngine
 
         Sfc32 prng = Seekable.Generator(ctx.Config.Seed, column, row);
         string address = Interpolate.Apply(template, ctx.Config.Inject, lookup);
-        DataPacks.Entry? weighted = DynamicWeightedEntry(address, locale ?? "", ctx);
-        if (weighted is not null)
+        DataPacks.Entry? listed = DynamicListEntry(address, locale ?? "", ctx);
+        if (listed is not null)
         {
-            return WeightedPick(prng, weighted.Values, weighted.Percents!);
+            // One draw for the row, whether the list carries weights or not: there is no column
+            // here to deal a deck over, so a plain list is a uniform pick and a weighted one a
+            // weighted pick — the reference's own per-row answers.
+            return listed.Weighted
+                ? WeightedPick(prng, listed.Values, listed.Percents!)
+                : listed.Values[(int)Math.Floor(prng.Next() * listed.Values.Count)];
         }
 
         var attrs = new Dictionary<string, string>(gen.Attrs, StringComparer.Ordinal)
@@ -2176,12 +2210,16 @@ public static class MemoryEngine
             ["value"] = address,
             ["local"] = locale ?? "",
         };
-        IReadOnlyList<string> built = Template(new Gen("template", attrs), 1, prng, ctx);
+        // A body built for one row of an address only the row knows: it counts its own run of one,
+        // as the reference's build of it does.
+        IReadOnlyList<string> built = Template(
+            new Gen("template", attrs), 1, prng, ctx with { Total = null }, null);
         return built.Count == 0 ? "" : built[0];
     }
 
     /// <summary>
-    /// A WEIGHTED list pack behind an interpolated address, or null when this is not one.
+    /// A list pack — weighted or plain — behind an interpolated address, or null when this is not
+    /// one.
     ///
     /// A weighted pack keeps its weights here. The address is not known until the row is, so
     /// there is no column to lay an exact quota over — but the shares are still the shares, and
@@ -2191,7 +2229,7 @@ public static class MemoryEngine
     /// every row, on 389 shipped packs that declare <c>weighted: true</c>, while the SAME file
     /// read by a FIXED address was exact to the row.
     /// </summary>
-    private static DataPacks.Entry? DynamicWeightedEntry(string address, string locale, Ctx ctx)
+    private static DataPacks.Entry? DynamicListEntry(string address, string locale, Ctx ctx)
     {
         if (address.Length == 0 || ctx.Packs is null || !ctx.Packs.Exists(address, locale))
         {
@@ -2208,7 +2246,7 @@ public static class MemoryEngine
             return null;
         }
 
-        return entry.IsGenerator || !entry.Weighted ? null : entry;
+        return entry.IsGenerator || entry.Values.Count == 0 ? null : entry;
     }
 
     /// <summary>
@@ -3090,16 +3128,19 @@ public static class MemoryEngine
         SequenceSpec spec, Sfc32 prng, Ctx ctx,
         IReadOnlyDictionary<string, string[]> columns, int row)
     {
+        // One row, so the build must not reach for a whole-column plan — `OneRow` is the same
+        // mark the streaming engines put on their one-row contexts.
+        Ctx oneRow = ctx with { OneRow = true };
         if (spec.Gen is not null)
         {
             IReadOnlyList<string> built =
-                Finish(Generate(spec.Gen, 1, prng, ctx), spec.Gen.Attrs, prng);
+                Finish(Generate(spec.Gen, 1, prng, oneRow), spec.Gen.Attrs, prng);
             return built.Count == 0 ? "" : built[0];
         }
 
         if (spec.IsMix)
         {
-            IReadOnlyList<string> built = MixValues(spec.Mix!, 1, prng, new bool[1], ctx, null);
+            IReadOnlyList<string> built = MixValues(spec.Mix!, 1, prng, new bool[1], oneRow, null);
             return built.Count == 0 ? "" : built[0];
         }
 
@@ -3124,7 +3165,13 @@ public static class MemoryEngine
         return "";
     }
 
-    /// <summary>Pack bodies parse once per address and are then reused; a pack does not change mid-run.</summary>
+    /// <summary>Pack bodies parse once per body text and are then reused.</summary>
+    /// <remarks>
+    /// Keyed by the body's own text, not by its address: one address names a different body in
+    /// every locale (<c>person.male.fullName</c> is Spanish under <c>es</c> and Hungarian under
+    /// <c>hu</c>), and this cache outlives a run, so an address key handed one locale's body to the
+    /// next run that asked for the same address under another.
+    /// </remarks>
     private static readonly Dictionary<string, object> PackBodies = new(StringComparer.Ordinal);
 
     /// <summary>
@@ -3146,25 +3193,81 @@ public static class MemoryEngine
             "anomaly_flag", "missing", "missing_as", "mask", "case", "order", "cycle",
         };
 
-    private static IReadOnlyList<string> PackGenerator(
+    /// <summary>
+    /// A pack generator's BODY, built for a column: one value per position, read at the position's
+    /// population index.
+    /// </summary>
+    /// <remarks>
+    /// <para>The streaming engine resolves a body's own sequences at the population index of the
+    /// cell it is asked for, so this builds the body over every index up to the largest one the
+    /// column reaches and reads each position's own. For a column over the whole run that is just
+    /// the run; under a filter it is the parent's ranks, which is what keeps a body inside a
+    /// <c>parent=</c> child or a <c>&lt;mix&gt;</c> case identical on both engines and stable as the
+    /// run grows.</para>
+    ///
+    /// <para>A body that is one <c>&lt;gen&gt;</c> and needs the whole column is built as the
+    /// one-sequence body the streaming engine builds from it, a sequence named <c>value</c>, so its
+    /// layout is keyed the same. The body's <c>_total</c> and <c>_last</c> speak for the RUN,
+    /// whatever span the body is built over.</para>
+    /// </remarks>
+    private static IReadOnlyList<string> PackBodyValues(
         DataPacks.Entry entry,
-        string path,
         int count,
         Sfc32 prng,
         Ctx ctx,
-        IReadOnlyDictionary<string, string>? callerAttrs = null)
+        IReadOnlyDictionary<string, string>? callerAttrs,
+        PerRow.Stream? stream,
+        Gen gen)
+    {
+        IReadOnlyList<int>? pops = stream?.Pops;
+        int span = count;
+        if (pops is not null)
+        {
+            span = 0;
+            for (int i = 0; i < count; i++)
+            {
+                span = Math.Max(span, stream!.PopAt(i) + 1);
+            }
+        }
+
+        int runTotal = ctx.Total ?? count;
+        IReadOnlyList<string> built = PackGenerator(
+            entry, span, prng, ctx, callerAttrs, PackNeedsWholeColumn(gen, ctx), runTotal);
+        if (pops is null)
+        {
+            return built;
+        }
+
+        var read = new string[count];
+        for (int i = 0; i < count; i++)
+        {
+            int pop = stream!.PopAt(i);
+            read[i] = pop < built.Count ? built[pop] : string.Empty;
+        }
+
+        return read;
+    }
+
+    private static IReadOnlyList<string> PackGenerator(
+        DataPacks.Entry entry,
+        int count,
+        Sfc32 prng,
+        Ctx ctx,
+        IReadOnlyDictionary<string, string>? callerAttrs,
+        bool wholeColumn,
+        int runTotal)
     {
         object body;
+        string source = entry.Generator!;
         lock (PackBodies)
         {
-            if (!PackBodies.TryGetValue(path, out body!))
+            if (!PackBodies.TryGetValue(source, out body!))
             {
-                string source = entry.Generator!;
                 // A body holding <sequence> or <data> is composed; anything else is a lone <gen>.
                 body = source.Contains("<sequence") || source.Contains("<data")
                     ? ConfigBuilder.ParsePackBody(source)
                     : ConfigBuilder.ParseGenTag(source);
-                PackBodies[path] = body;
+                PackBodies[source] = body;
             }
         }
 
@@ -3186,23 +3289,63 @@ public static class MemoryEngine
             + (ctx.OneRow && count == 1 && ctx.ColumnRow is int only
                 ? "|" + only.ToString(CultureInfo.InvariantCulture)
                 : string.Empty);
+        // The body is a build of its own: no column identity, no subset, no uniq group — and a
+        // run total that is the outer run's, so `_total` and `_last` inside it describe that run.
         ctx = ctx with
         {
             Config = ctx.Config.WithSeed(bodySeed),
             ColumnStreamId = null,
             ColumnRow = null,
             OneRow = ctx.OneRow,
-            InBody = true,
+            WholeRun = false,
+            Total = runTotal,
         };
 
         if (body is Gen packGen)
         {
-            return Generate(packGen, count, prng, ctx);
+            if (!wholeColumn)
+            {
+                // A lone <gen> body is built with no stream at all, so anything it lays out is
+                // dealt under a key drawn from the PRNG — and a pack nested inside it counts its
+                // own run, as the reference's single-gen build does.
+                return Generate(packGen, count, prng, ctx with { Total = null });
+            }
+
+            // One that apportions a share over the whole column is the one-sequence body the
+            // streaming engine builds from it: a sequence named `value`, keyed by that name.
+            return ColumnValues(
+                packGen,
+                count,
+                prng,
+                ctx,
+                new PerRow.Stream(ctx.Config.Seed, "value", null),
+                new bool[count],
+                new Dictionary<string, PerRow.ExactLayout>(StringComparer.Ordinal));
         }
 
         var pack = (ConfigBuilder.PackGenerator)body;
         var local = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var pinned = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        // The built-ins, as in any build: `_count` and `_first` count the body's own positions,
+        // `_last` and `_total` the run the body is built for.
+        var counts = new string[count];
+        var first = new string[count];
+        var last = new string[count];
+        var total = new string[count];
+        string totalText = runTotal.ToString(CultureInfo.InvariantCulture);
+        for (int i = 0; i < count; i++)
+        {
+            counts[i] = (i + 1).ToString(CultureInfo.InvariantCulture);
+            first[i] = i == 0 ? "true" : "false";
+            last[i] = i == runTotal - 1 ? "true" : "false";
+            total[i] = totalText;
+        }
+
+        local["_count"] = counts;
+        local["_first"] = first;
+        local["_last"] = last;
+        local["_total"] = total;
         foreach (SequenceSpec spec in pack.Sequences)
         {
             // A caller attribute whose name matches this local sequence replaces it with a
@@ -3612,147 +3755,151 @@ public static class MemoryEngine
     }
 
     /// <summary>
-    /// A <c>&lt;mix&gt;</c>: several ways to build one value, apportioned exactly over the run.
+    /// A <c>&lt;mix&gt;</c>: several ways to build one value, dealt from a deck exactly as the
+    /// streaming engine deals it.
     /// </summary>
     /// <remarks>
-    /// Which rows take which case is decided first, by the same apportionment percent= uses, and
-    /// each case then builds values only for the rows that chose it. Building every case for
-    /// every row would be simpler and would take a different number of draws.
+    /// <para>Which rows take which case is decided first, by a deck keyed by the column, and each
+    /// case then builds values only for the rows that chose it. Building every case for every row
+    /// would be simpler and would take a different number of draws.</para>
+    ///
+    /// <para>A row has two numbers here: its POPULATION index in the mix's domain — the row itself
+    /// for a mix over the whole run, its rank in a parent's deck under a filter — which is what
+    /// the mix's own deck is dealt by; and its ROW, the absolute index in the run, which is what a
+    /// per-row draw keys on. A case's body sees a domain of its own, where each row's population
+    /// index is its rank among the rows dealt that case — exactly what the streaming engine hands
+    /// it — and the rows stay in row order.</para>
+    ///
+    /// <para>Without a name of its own — an inline mix inside a pack generator body — or building
+    /// one row, the deck is keyed by a draw and the cases are built the way a nameless body
+    /// is.</para>
     /// </remarks>
     private static IReadOnlyList<string> MixValues(
         Mix mix, int count, Sfc32 prng, bool[]? flags, Ctx ctx, PerRow.Stream? stream)
     {
+        if (count == 0)
+        {
+            return Array.Empty<string>();
+        }
+
         IReadOnlyList<Case> cases = mix.Cases;
         if (cases.Count == 0)
         {
+            if (flags is not null)
+            {
+                Array.Fill(flags, false, 0, Math.Min(count, flags.Length));
+            }
+
             return Enumerable.Repeat("", count).ToArray();
         }
 
-        double[] percents;
-        if (string.IsNullOrWhiteSpace(mix.Percent))
+        var pops = new int[count];
+        for (int i = 0; i < count; i++)
         {
-            percents = Enumerable.Repeat(100.0 / cases.Count, cases.Count).ToArray();
+            pops[i] = stream?.PopAt(i) ?? i;
         }
-        else
+
+        (string seed, string id, bool keyed) = PerRow.LayoutDraws(stream, ctx.OneRow, count, prng);
+        if (keyed)
         {
-            percents = PercentMask.Expand(mix.Percent!, cases.Count);
+            var rows = new int[count];
+            for (int i = 0; i < count; i++)
+            {
+                rows[i] = stream!.RowAt(i);
+            }
+
+            return KeyedMixValues(mix, rows, pops, seed, id, prng, ctx, flags);
         }
 
         var result = new string[count];
         Array.Fill(result, "");
-
-        // An inline mix inside a pack generator body has nothing to key by, so the older
-        // arrangement stands there.
-        if (stream is null)
-        {
-            IReadOnlyList<int> selected = Hamilton.Distribute(
-                count, Enumerable.Range(0, cases.Count).ToArray(), percents, prng);
-            if (flags is not null)
-            {
-                for (int i = 0; i < count; i++)
-                {
-                    flags[i] = cases[selected[i]].Anomaly;
-                }
-            }
-
-            for (int c = 0; c < cases.Count; c++)
-            {
-                var taken = new List<int>();
-                for (int i = 0; i < count; i++)
-                {
-                    if (selected[i] == c)
-                    {
-                        taken.Add(i);
-                    }
-                }
-
-                if (taken.Count == 0)
-                {
-                    continue;
-                }
-
-                IReadOnlyList<string> drawn = CaseValues(cases[c], taken.Count, prng, ctx, null);
-                for (int i = 0; i < taken.Count; i++)
-                {
-                    result[taken[i]] = drawn[i];
-                }
-            }
-
-            return result;
-        }
-
-        // Which case a row takes is the same exact layout a weighted list gets: a quota per case,
-        // permuted over the rows. So the choice follows from the row alone, and the shares still
-        // come out to the digit over the whole run.
-        int[] counts = Hamilton.CountsPerValue(
-            count, percents, Prng.Prng.Create($"{stream.Seed}|{stream.Id}|pct"));
-        int layoutKey = Permute.Key(stream.Seed, stream.Id);
-
-        // Case c owns slots [cumLo[c], cumLo[c] + counts[c]).
-        var cumLo = new int[counts.Length];
-        int acc = 0;
-        for (int c = 0; c < counts.Length; c++)
-        {
-            cumLo[c] = acc;
-            acc += counts[c];
-        }
-
-        // The permutation both ways. The streaming engine asks "which slot is this row?";
-        // building a case's body needs the reverse, "which row holds slot s?".
-        var slotOf = new int[count];
-        var positionOfSlot = new int[count];
-        for (int i = 0; i < count; i++)
-        {
-            int slot = Permute.Apply(i, count, layoutKey);
-            slotOf[i] = slot;
-            positionOfSlot[slot] = i;
-        }
-
-        int CaseOfSlot(int slot)
-        {
-            for (int c = 0; c < counts.Length; c++)
-            {
-                if (slot < cumLo[c] + counts[c])
-                {
-                    return c;
-                }
-            }
-
-            return counts.Length - 1;
-        }
-
+        List<(List<int> Positions, List<int> Ranks)> dealt =
+            DealCases(mix, pops, seed, id, ctx, flags);
         for (int c = 0; c < cases.Count; c++)
         {
-            int quota = counts[c];
-            if (quota == 0)
+            List<int> taken = dealt[c].Positions;
+            if (taken.Count == 0)
             {
                 continue;
             }
 
-            var positions = new int[quota];
-            var caseRows = new int[quota];
-            for (int local = 0; local < quota; local++)
+            IReadOnlyList<string> drawn = CaseValues(cases[c], taken.Count, prng, ctx, stream);
+            for (int i = 0; i < taken.Count; i++)
             {
-                positions[local] = positionOfSlot[cumLo[c] + local];
-                caseRows[local] = stream.RowAt(positions[local]);
-            }
-
-            IReadOnlyList<string> drawn = CaseValues(
-                cases[c], quota, prng, ctx, new PerRow.Stream(
-                    stream.Seed, $"{stream.Id}#c{c}", caseRows));
-            for (int local = 0; local < quota; local++)
-            {
-                result[positions[local]] = drawn[local];
+                result[taken[i]] = drawn[i];
             }
         }
 
-        if (flags is not null)
+        return result;
+    }
+
+    /// <summary>
+    /// Deal each position of a domain a case: per case, the positions it was dealt and the rank
+    /// each holds among them — its population index inside the case.
+    /// </summary>
+    /// <remarks>
+    /// Inside a uniq the deck is whole-run over the domain (see <see cref="PerRow.LayoutDeal"/>).
+    /// The flag reads the same deal the value does, so the two cannot disagree on a row — that is
+    /// the point of a ground-truth column.
+    /// </remarks>
+    private static List<(List<int> Positions, List<int> Ranks)> DealCases(
+        Mix mix, IReadOnlyList<int> pops, string seed, string id, Ctx ctx, bool[]? flags)
+    {
+        IReadOnlyList<Case> cases = mix.Cases;
+        (Deck deck, Func<int, long> at) = PerRow.LayoutDeal(
+            pops, ctx.WholeRun, ctx.OneRow, pops.Count,
+            Deck.PercentWeights(mix.Percent, cases.Count), seed, id);
+        var dealt = new List<(List<int> Positions, List<int> Ranks)>(cases.Count);
+        for (int c = 0; c < cases.Count; c++)
         {
-            // The label reads the same slot-to-case mapping the value did, so the two cannot
-            // disagree on a row — which is the whole point of a ground-truth column.
-            for (int i = 0; i < count; i++)
+            dealt.Add((new List<int>(), new List<int>()));
+        }
+
+        for (int i = 0; i < pops.Count; i++)
+        {
+            (int v, long r) = deck.RankAt(at(i));
+            dealt[v].Positions.Add(i);
+            dealt[v].Ranks.Add((int)r);
+            if (flags is not null && i < flags.Length)
             {
-                flags[i] = cases[CaseOfSlot(slotOf[i])].Anomaly;
+                flags[i] = cases[v].Anomaly;
+            }
+        }
+
+        return dealt;
+    }
+
+    /// <summary>A keyed mix over a domain — its rows and their population indices — one value per position.</summary>
+    private static string[] KeyedMixValues(
+        Mix mix,
+        IReadOnlyList<int> rows,
+        IReadOnlyList<int> pops,
+        string seed,
+        string id,
+        Sfc32 prng,
+        Ctx ctx,
+        bool[]? flags)
+    {
+        var result = new string[rows.Count];
+        Array.Fill(result, "");
+        List<(List<int> Positions, List<int> Ranks)> dealt =
+            DealCases(mix, pops, seed, id, ctx, flags);
+        for (int c = 0; c < mix.Cases.Count; c++)
+        {
+            (List<int> positions, List<int> ranks) = dealt[c];
+            if (positions.Count == 0)
+            {
+                continue;
+            }
+
+            int[] caseRows = positions.Select(i => rows[i]).ToArray();
+            IReadOnlyList<string> drawn = CaseValues(
+                mix.Cases[c], positions.Count, prng, ctx,
+                new PerRow.Stream(seed, $"{id}#c{c}", caseRows, ranks.ToArray()),
+                keyedMix: true);
+            for (int local = 0; local < positions.Count; local++)
+            {
+                result[positions[local]] = drawn[local];
             }
         }
 
@@ -3760,8 +3907,14 @@ public static class MemoryEngine
     }
 
     /// <summary>A case body: its pieces concatenated, each built for the rows that chose it.</summary>
+    /// <remarks>
+    /// <paramref name="keyedMix"/> marks a case dealt by a KEYED mix: a mix nested in it is dealt
+    /// over the very same domain, keyed, without a draw of its own — whatever the size of the
+    /// case.
+    /// </remarks>
     private static IReadOnlyList<string> CaseValues(
-        Case caseSpec, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream)
+        Case caseSpec, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream,
+        bool keyedMix = false)
     {
         var parts = new System.Text.StringBuilder[count];
         for (int i = 0; i < count; i++)
@@ -3797,7 +3950,10 @@ public static class MemoryEngine
             }
             else if (part.Mix is not null)
             {
-                values = MixValues(part.Mix, count, prng, null, ctx, sub);
+                values = keyedMix
+                    ? KeyedMixValues(
+                        part.Mix, stream!.Rows!, stream.Pops!, stream.Seed, sub!.Id, prng, ctx, null)
+                    : MixValues(part.Mix, count, prng, null, ctx, sub);
             }
             else
             {
@@ -3859,20 +4015,20 @@ public static class MemoryEngine
 
         var result = new string[count];
 
-        // A branch no row chose draws nothing: a quota over zero rows is not a quota.
+        // A branch no row chose draws nothing: a deck over zero rows deals nothing.
         //
-        // `ranked` is the rows in the order the STREAMING engine numbers them; null when they
-        // cannot be numbered, and then the branch is built over the whole run and read at the
-        // row — which is what the streaming engine does with such a branch, and the two must
-        // agree.
-        void Place(Case body, List<int> rows, List<int>? ranked, string streamId)
+        // `pops` is each row's population index as the STREAMING engine numbers it — its rank in
+        // the subject's deck; null when the rows cannot be numbered, and then the branch is built
+        // over the whole run and read at the row — which is what the streaming engine does with
+        // such a branch, and the two must agree.
+        void Place(Case body, List<int> rows, int[]? pops, string streamId)
         {
             if (rows.Count == 0)
             {
                 return;
             }
 
-            if (ranked is null)
+            if (pops is null)
             {
                 if (!CaseCarriesPercent(body))
                 {
@@ -3894,7 +4050,8 @@ public static class MemoryEngine
 
                 // It declares a share, so the streaming engines refuse it and the router sends
                 // the whole config here: no other engine will ever produce this column, and it
-                // is free to be exact. The quota goes over the branch's OWN rows, in row order.
+                // is free to be exact. The deck is dealt over the branch's OWN rows, numbered in
+                // row order — an order a longer run only extends.
                 IReadOnlyList<string> exact = CaseValues(
                     body, rows.Count, prng, ctx,
                     new PerRow.Stream(ctx.Config.Seed, streamId, rows.ToArray()));
@@ -3906,12 +4063,14 @@ public static class MemoryEngine
                 return;
             }
 
+            // The rows stay in row order; each carries its rank, which is what a deck inside the
+            // branch deals from — the same cell the streaming engine resolves.
             IReadOnlyList<string> values = CaseValues(
-                body, ranked.Count, prng, ctx,
-                new PerRow.Stream(ctx.Config.Seed, streamId, ranked.ToArray()));
-            for (int local = 0; local < ranked.Count; local++)
+                body, rows.Count, prng, ctx,
+                new PerRow.Stream(ctx.Config.Seed, streamId, rows.ToArray(), pops));
+            for (int local = 0; local < rows.Count; local++)
             {
-                result[ranked[local]] = values[local];
+                result[rows[local]] = values[local];
             }
         }
 
@@ -3920,7 +4079,7 @@ public static class MemoryEngine
             SwitchEntry entry = spec.Entries[e];
             Place(
                 entry.Value, entryRows[e],
-                RankedBranchRows(spec.On, entry.Keys, entryRows[e], layouts),
+                BranchRanks(spec.On, entry.Keys, entryRows[e], layouts),
                 $"{name}#sw{e}");
         }
 
@@ -4002,7 +4161,7 @@ public static class MemoryEngine
 
                 IReadOnlyList<string> whole = CaseValues(
                     body, count, prng, BranchDerived.KeepingOnly(ctx, kept),
-                    new PerRow.Stream(ctx.Config.Seed, id, stream?.Rows));
+                    new PerRow.Stream(ctx.Config.Seed, id, stream?.Rows, stream?.Pops));
                 foreach (int i in positions)
                 {
                     result[i] = whole[i];
@@ -4034,22 +4193,6 @@ public static class MemoryEngine
     }
 
     /// <summary>
-    /// A switch branch's rows in the order the STREAMING engine numbers them, or <c>null</c>
-    /// when it cannot number them at all.
-    /// </summary>
-    /// <remarks>
-    /// A branch keyed <c>Male</c> of <c>&lt;switch on="Gender"&gt;</c> is the same subset as
-    /// <c>parent="Gender.Male"</c>, and both engines must lay a quota over it the same way. That
-    /// order is NOT row order: it is the rank inside the subject's exact layout, which is what
-    /// <c>OrderedRows</c> computes for a child and what the streaming engine's
-    /// <c>ChildRankAt</c> hands out. Ordering by row instead put the right COUNT of values on
-    /// the wrong rows, and the two engines disagreed on a config neither of them refused.
-    /// <para>
-    /// <c>null</c> for a multi-key entry (<c>US|CA|MX</c>): its rows are a union of subsets, and
-    /// ranks across a union do not compose from the per-value ranks.
-    /// </para>
-    /// </remarks>
-    /// <summary>
     /// Does this <c>&lt;case&gt;</c> body declare a share the denominator has to be right for?
     /// </summary>
     private static bool CaseCarriesPercent(Case body) =>
@@ -4057,49 +4200,32 @@ public static class MemoryEngine
             (part.Mix is not null && !string.IsNullOrWhiteSpace(part.Mix.Percent))
             || (part.Gen is not null && !string.IsNullOrWhiteSpace(part.Gen.Attr("percent"))));
 
-    private static List<int>? RankedBranchRows(
+    /// <summary>
+    /// The population index of each of a switch branch's rows, as the STREAMING engine numbers
+    /// them, or <c>null</c> when it cannot number them at all.
+    /// </summary>
+    /// <remarks>
+    /// A branch keyed <c>Male</c> of <c>&lt;switch on="Gender"&gt;</c> is the same subset as
+    /// <c>parent="Gender.Male"</c>, and both engines must deal a deck over it the same way: by each
+    /// row's rank in the subject's deck, which is what <c>OrderedRows</c> computes for a child and
+    /// what the streaming engine's <c>ChildRankAt</c> hands out.
+    /// <para>
+    /// <c>null</c> for a multi-key entry (<c>US|CA|MX</c>): its rows are a union of subsets, and
+    /// ranks across a union do not compose from the per-value ranks.
+    /// </para>
+    /// </remarks>
+    private static int[]? BranchRanks(
         string on, IReadOnlyList<string> keys, List<int> rows,
         Dictionary<string, PerRow.ExactLayout> layouts)
     {
-        if (keys.Count != 1 || !layouts.TryGetValue(on, out PerRow.ExactLayout? plan))
+        if (keys.Count != 1
+            || !layouts.TryGetValue(on, out PerRow.ExactLayout? plan)
+            || !plan.Values.Contains(keys[0]))
         {
             return null;
         }
 
-        int vi = -1;
-        for (int i = 0; i < plan.Values.Count; i++)
-        {
-            if (plan.Values[i] == keys[0])
-            {
-                vi = i;
-                break;
-            }
-        }
-
-        if (vi < 0)
-        {
-            return null;
-        }
-
-        int lo = plan.CumHi[vi] - plan.Counts[vi];
-        var ordered = new List<int>(Enumerable.Repeat(-1, rows.Count));
-        foreach (int row in rows)
-        {
-            if (!plan.SlotByRow.TryGetValue(row, out int slot))
-            {
-                return null;
-            }
-
-            int rank = slot - lo;
-            if (rank < 0 || rank >= ordered.Count)
-            {
-                return null;
-            }
-
-            ordered[rank] = row;
-        }
-
-        return ordered.Contains(-1) ? null : ordered;
+        return PerRow.SubsetRanks(rows, plan);
     }
 
     /// <summary>
@@ -4194,6 +4320,14 @@ public static class MemoryEngine
     /// on this engine alone, since the streaming one and the reference build the branch with the
     /// same code as any other column.
     /// </remarks>
+    /// <summary>
+    /// A repeating gen built for ONE row with no column of its own — the streaming engine's
+    /// per-row path for such a gen, which has to land on the in-memory engine's answer.
+    /// </summary>
+    internal static IReadOnlyList<string> RepeatOneRow(
+        Gen gen, Repeat.Spec repeat, Sfc32 prng, Ctx ctx) =>
+        RepeatValues(gen, repeat, 1, prng, ctx, null);
+
     private static IReadOnlyList<string> RepeatValues(
         Gen gen, Repeat.Spec repeat, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream)
     {
@@ -4210,38 +4344,31 @@ public static class MemoryEngine
             var walked = new List<string>(count);
             for (int i = 0; i < count; i++)
             {
-                int row = stream?.RowAt(i) ?? i;
-                walked.Add(Repeat.Join(SequentialRow(walkList, row, repeat.Max, walkCycle), repeat));
+                int pop = stream?.PopAt(i) ?? i;
+                walked.Add(Repeat.Join(SequentialRow(walkList, pop, repeat.Max, walkCycle), repeat));
             }
 
             return walked;
         }
 
-        Gen element = new(gen.Type, Repeat.Without(gen.Attrs));
-        if (stream is null)
-        {
-            // The per-value passes run inside, on the flat slot buffer, so anomaly, missing and
-            // formatting come out per element of the list rather than over the joined cell.
-            return Repeat.Build(
-                repeat,
-                count,
-                prng,
-                slots => Finish(
-                    Generate(element, slots, prng, ctx), element.Attrs, prng, new bool[slots]));
-        }
+        // A build with no column of its own — an inline generator inside a pack body — or one
+        // building a single row is dealt under a key drawn from its PRNG, and takes the same road.
+        (string seed, string id, bool keyed) = PerRow.LayoutDraws(stream, ctx.OneRow, count, prng);
+        PerRow.Stream dealt = keyed ? stream! : new PerRow.Stream(seed, id, null);
 
-        // A listed column lays every element of every row out at once and reads the slots the
-        // length plan gave the row; anything drawn takes one sub-stream per element. Which of
-        // the two is the streaming engine's own split.
+        // A listed column deals every element of every row from one deck and reads the slots the
+        // length deck gave the row; anything drawn takes one sub-stream per element. Which of the
+        // two is the streaming engine's own split.
+        Gen element = new(gen.Type, Repeat.Without(gen.Attrs));
         if (ListedValues(gen, ctx) is { } listed)
         {
             return RepeatKeyed.BuildLayout(
-                repeat, listed.Values, listed.Percents, count, stream,
-                ElementModifier(gen, repeat, stream));
+                repeat, listed.Values, listed.Weights, count, dealt,
+                ElementModifier(gen, repeat, dealt));
         }
 
         return RepeatKeyed.BuildDraws(
-            repeat, count, stream, gen.Type,
+            repeat, count, dealt, gen.Type,
             (row, elementId, elementPrng, flag) =>
             {
                 IReadOnlyList<string> done = Finish(
@@ -4282,6 +4409,14 @@ public static class MemoryEngine
             return RepeatValues(gen, repeat, count, prng, ctx, stream);
         }
 
+        // `length="2,10-12" percent="85,15"`: the length GROUP is dealt from a deck, the digits
+        // are the row's own draw — the way the streaming engine resolves the same cell.
+        if (gen.Type == "number"
+            && NumberGen.WeightedLengthChoices(gen.Attrs) is { Count: > 1 } lengths)
+        {
+            return NumberLengthValues(gen, lengths, count, prng, ctx, stream, anomalyFlags);
+        }
+
         if (stream is null)
         {
             return Finish(
@@ -4289,33 +4424,27 @@ public static class MemoryEngine
                 instants, ctx);
         }
 
-        // A body's inner sequences get NO plain-list layout: the reference gives them no stream
-        // identity, so its layout never fires there, and a plain pack or file inside a body
-        // stays a per-row pick. Text and weighted lists keep their existing body behaviour.
-        (IReadOnlyList<string> Values, double[] Percents)? listed = ctx.InBody
-            ? ListedWeightedOrText(gen, ctx)
-            : ListedValues(gen, ctx);
-        if (listed is { } list)
+        // A LISTED column — a text list, a weighted file column, a pack, a plain file — is dealt
+        // from a deck, keyed by the column, exactly as the streaming engine deals it.
+        if (ListedValues(gen, ctx) is { } list)
         {
             string[] laid = PerRow.ExactTextLayout(
-                list.Values, list.Percents, count, stream, layouts);
+                list.Values, list.Weights, count, stream, ctx.OneRow, ctx.WholeRun, prng, layouts);
             return FinishKeyed(laid, gen, prng, anomalyFlags, stream, ctx);
         }
 
-        // `sample="exact"` on a quantile read is a PLAN, like the layout above: every row takes
-        // its own point on the sorted sample, and which point follows from a scatter over the
-        // whole column. Built a row at a time it would see a count of one and hand every row the
+        // `sample="exact"` on a quantile read deals the distribution's strata instead of drawing
+        // from it. Built a row at a time it would see a count of one and hand every row the
         // median.
         if (gen.Type == "file" && Quantile.IsQuantile(gen.Attrs) && Quantile.IsExactSample(gen.Attrs))
         {
             IReadOnlyList<string> raw = FileGen.Load(gen.Attrs, ctx.BaseDir, ctx.Packs.DataRoots);
             var source = Quantile.Read(raw, (gen.Attrs.GetValueOrDefault("src") ?? "").Trim());
             int decimals = Quantile.DecimalsFor(gen.Attrs, source);
-            int key = Permute.Key(stream.Seed, stream.Id);
             var swept = new string[count];
             for (int i = 0; i < count; i++)
             {
-                swept[i] = Quantile.ExactAt(source, decimals, count, key, stream.RowAt(i));
+                swept[i] = Quantile.ExactAt(source, decimals, stream.Seed, stream.Id, stream.PopAt(i));
             }
 
             return FinishKeyed(swept, gen, prng, anomalyFlags, stream, ctx);
@@ -4400,8 +4529,95 @@ public static class MemoryEngine
                 // printed text, and a source with format="YYYY-MM-DD" put every offset at
                 // midnight.
                 instants,
-                stream.RowAt),
+                stream.RowAt,
+                stream),
             gen, prng, anomalyFlags, stream, ctx, instants);
+    }
+
+    /// <summary>
+    /// An <c>advanced_regex</c> column: walked row by row off the column's own streams, with a deck
+    /// per weighted choice, when it has a column of its own — see <see cref="AdvancedRegexGen.Column"/>.
+    /// </summary>
+    /// <remarks>
+    /// A one-row build is a pick, not a column: it draws from the PRNG it was handed, exactly as the
+    /// streaming engine's one-row build does.
+    /// </remarks>
+    private static IReadOnlyList<string> AdvancedRegexColumn(
+        Gen gen, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream)
+    {
+        PerRow.Stream? keyed = ctx.OneRow && count == 1 ? null : stream;
+        return AdvancedRegexGen.Column(
+            gen.Attrs, count, ctx.RegexMax, prng, keyed?.Seed, keyed?.Id,
+            keyed is null ? i => i : keyed.RowAt);
+    }
+
+    /// <summary>
+    /// <c>&lt;gen type="number" length="2,10-12" percent="85,15"&gt;</c>: the length GROUP is dealt
+    /// from a deck, the digits are the row's own draw.
+    /// </summary>
+    /// <remarks>
+    /// The deck is keyed by <c>{streamId}#lenpct</c> and read at the row's population index,
+    /// exactly as the streaming engine reads it; the digits come from the row's seekable stream
+    /// through the same one-row build the streaming engine runs on the gen pinned to that group.
+    /// Without a column of its own (an inline build), the key comes from the PRNG and the digits
+    /// follow it in order.
+    /// </remarks>
+    private static IReadOnlyList<string> NumberLengthValues(
+        Gen gen,
+        IReadOnlyList<NumberGen.LengthChoice> lengths,
+        int count,
+        Sfc32 prng,
+        Ctx ctx,
+        PerRow.Stream? stream,
+        bool[]? anomalyFlags)
+    {
+        (string seed, string id, bool keyed) = PerRow.LayoutDraws(stream, ctx.OneRow, count, prng);
+        (Deck deck, Func<int, long> at) = PerRow.LayoutDeal(
+            stream?.Pops,
+            ctx.WholeRun,
+            ctx.OneRow,
+            count,
+            Deck.PercentWeights(gen.Attr("percent"), lengths.Count),
+            seed,
+            id + "#lenpct");
+        var result = new string[count];
+        for (int i = 0; i < count; i++)
+        {
+            Gen pinned = new(gen.Type, NumberGen.PinLength(gen.Attrs, lengths[deck.CategoryAt(at(i))]));
+            var one = new bool[1];
+            IReadOnlyList<string> done;
+            if (keyed)
+            {
+                int row = stream!.RowAt(i);
+                Sfc32 rowPrng = Seekable.Generator(seed, id, row);
+                done = Finish(
+                    Generate(
+                        pinned,
+                        1,
+                        rowPrng,
+                        ctx with { ColumnStreamId = id, ColumnRow = row, OneRow = true },
+                        null,
+                        _ => row),
+                    pinned.Attrs, rowPrng, one, null, ctx, _ => row);
+            }
+            else
+            {
+                // Unkeyed with a stream means a one-row build, so the one position is the
+                // stream's one row.
+                int row = stream?.RowAt(i) ?? i;
+                done = Finish(
+                    Generate(pinned, 1, prng, ctx with { OneRow = true }),
+                    pinned.Attrs, prng, one, null, ctx, stream is null ? null : _ => row);
+            }
+
+            result[i] = done.Count > 0 ? done[0] : "";
+            if (anomalyFlags is not null && i < anomalyFlags.Length)
+            {
+                anomalyFlags[i] = one[0];
+            }
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -4484,22 +4700,55 @@ public static class MemoryEngine
     }
 
     /// <summary>
-    /// The value list and the shares a column lays out, when its values are LISTED.
+    /// The value list and the deck weights a column lays out, when its values are LISTED rather
+    /// than drawn: a <c>text</c> list, a weighted file column, a pack, a plain file.
     /// </summary>
-    private static (IReadOnlyList<string> Values, double[] Percents)? ListedValues(Gen gen, Ctx ctx)
+    /// <remarks>
+    /// These are the ones the streaming engine sends down one path — it has no separate uniform
+    /// case, so an unweighted list arrives here too, with equal weights. Anything else returns null
+    /// and is drawn per row.
+    /// </remarks>
+    private static (IReadOnlyList<string> Values, double[] Weights)? ListedValues(Gen gen, Ctx ctx)
     {
-        (IReadOnlyList<string> Values, double[] Percents)? listed = ListedWeightedOrText(gen, ctx);
-        if (listed is not null)
+        // `order="sequential"` reads the position, so there is no layout to speak of.
+        if (gen.Attrs.GetValueOrDefault("order") == "sequential")
         {
-            return listed;
+            return null;
         }
 
-        // A PLAIN pack and a PLAIN file list take the same road as a plain text list: laid out
-        // in equal shares over the column and permuted, not picked row by row. A per-row pick
-        // leaves every value's count to chance, and inside a <uniq> that chance decided whether
-        // the run collects.
-        IReadOnlyList<string>? plain = PlainListedValues(gen, ctx);
-        return plain is null ? null : (plain, PerRow.SharesOf(null, plain.Count));
+        if (gen.Attrs.ContainsKey("weight"))
+        {
+            // `row=` links whole rows of the file; the choice is not this column's.
+            if (!string.IsNullOrWhiteSpace(gen.Attrs.GetValueOrDefault("row")))
+            {
+                return null;
+            }
+
+            FileGen.Weighted? weighted =
+                FileGen.LoadWeighted(gen.Attrs, ctx.BaseDir, ctx.Packs.DataRoots);
+            return weighted is null ? null : (weighted.Values, weighted.Weights);
+        }
+
+        if (WeightedTemplatePack(gen, ctx) is { } pack)
+        {
+            return pack;
+        }
+
+        // A PLAIN pack and a PLAIN file list take the same road as a plain text list: dealt from a
+        // deck of equal weights, not picked row by row. A per-row pick leaves every value's count
+        // to chance, and inside a <uniq> that chance decided whether the run collects.
+        if (PlainListedValues(gen, ctx) is { } plain)
+        {
+            return (plain, Deck.EqualWeights(plain.Count));
+        }
+
+        if (gen.Type != "text")
+        {
+            return null;
+        }
+
+        IReadOnlyList<string> values = SplitText(gen.Attr("value") ?? "");
+        return (values, Deck.PercentWeights(gen.Attr("percent"), values.Count));
     }
 
     /// <summary>The value list of a PLAIN pack or a PLAIN file — no weights, no rows, no quantile.</summary>
@@ -4544,51 +4793,15 @@ public static class MemoryEngine
         return null;
     }
 
-    /// <summary>The weighted-or-text half of <see cref="ListedValues"/> — what a body may lay out.</summary>
-    private static (IReadOnlyList<string> Values, double[] Percents)? ListedWeightedOrText(
-        Gen gen, Ctx ctx)
-    {
-        if (gen.Attrs.GetValueOrDefault("order") == "sequential")
-        {
-            return null;
-        }
-
-        if (gen.Attrs.ContainsKey("weight"))
-        {
-            // `row=` links whole rows of the file; the choice is not this column's.
-            if (!string.IsNullOrWhiteSpace(gen.Attrs.GetValueOrDefault("row")))
-            {
-                return null;
-            }
-
-            FileGen.Weighted? weighted =
-                FileGen.LoadWeighted(gen.Attrs, ctx.BaseDir, ctx.Packs.DataRoots);
-            return weighted is null ? null : (weighted.Values, weighted.Percents);
-        }
-
-        (IReadOnlyList<string> Values, double[] Percents)? pack = WeightedTemplatePack(gen, ctx);
-        if (pack is not null)
-        {
-            return pack;
-        }
-
-        if (gen.Type != "text")
-        {
-            return null;
-        }
-
-        IReadOnlyList<string> values = SplitText(gen.Attr("value") ?? "");
-        return (values, PerRow.SharesOf(gen.Attr("percent"), values.Count));
-    }
-
     /// <summary>
-    /// A <c>&lt;gen type="template"&gt;</c> pointing at a pack that carries its own shares.
+    /// A <c>&lt;gen type="template"&gt;</c> pointing at a pack that carries its own weights — its
+    /// line counts, as written.
     /// </summary>
     /// <remarks>
     /// A synthetic address (<c>person.b_day</c> and its kind) is resolved inside the generator
     /// and has no pack file behind it, so asking the registry would throw rather than answer.
     /// </remarks>
-    private static (IReadOnlyList<string> Values, double[] Percents)? WeightedTemplatePack(
+    private static (IReadOnlyList<string> Values, double[] Weights)? WeightedTemplatePack(
         Gen gen, Ctx ctx)
     {
         if (gen.Type != "template")
@@ -4604,8 +4817,8 @@ public static class MemoryEngine
         }
 
         DataPacks.Entry entry = ctx.Packs.Load(path, locale);
-        return entry.Weighted && entry.Percents is not null
-            ? (entry.Values, entry.Percents)
+        return entry.Weighted && entry.Weights is not null
+            ? (entry.Values, entry.Weights)
             : null;
     }
 

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Tdcv2.Distribution;
@@ -95,23 +96,92 @@ public static class AdvancedRegexGen
         internal List<(Node.Weighted Node, int Branch)>? Dealt;
     }
 
-    public static IReadOnlyList<string> Generate(
-        IReadOnlyDictionary<string, string> attrs, int count, int documentMaxLength, Sfc32 prng)
+    /// <summary>
+    /// An <c>advanced_regex</c> column, walked one row at a time in row order when it has a column
+    /// of its own.
+    /// </summary>
+    /// <remarks>
+    /// Every draw a row makes comes from its own seekable stream, and every weighted choice
+    /// <c>(?%{70:RU;30:US})</c> keeps a deck of its own, keyed <c>{streamId}#arx{k}</c> with
+    /// <c>k</c> the choice's place in the pattern, and deals its next card to the next row that
+    /// REACHES it. Which rows reach a choice nested under another, or under a repeat, is decided by
+    /// the rows before them — never by the rows after — so a longer run deals the same branches to
+    /// the same rows. Without a column (<paramref name="seed"/> null), the rows are walked as one
+    /// bucket and each choice is dealt from a deck keyed by a draw.
+    /// </remarks>
+    public static IReadOnlyList<string> Column(
+        IReadOnlyDictionary<string, string> attrs,
+        int count,
+        int documentMaxLength,
+        Sfc32 prng,
+        string? seed,
+        string? streamId,
+        Func<int, int> rowAt)
     {
-        int limit = attrs.TryGetValue("regex_max_length", out string? own)
-            ? RegexGen.ParseMaxLength(own)
-            : documentMaxLength;
-        Node root = CompiledFor(attrs.GetValueOrDefault("value", ""), limit);
-
+        Node root = CompiledFor(
+            attrs.GetValueOrDefault("value", ""), RegexGen.LimitOf(attrs, documentMaxLength));
         var rows = new List<RowState>(count);
         for (int i = 0; i < count; i++)
         {
             rows.Add(new RowState());
         }
 
-        GenerateInto(root, rows, prng);
+        DealRows(root, rows, prng, seed, streamId, rowAt);
         return rows.Select(r => r.Out.ToString()).ToArray();
     }
+
+    /// <summary>
+    /// Fills <paramref name="rows"/> the way <see cref="Column"/> deals them — shared with a
+    /// <c>uniq="true"</c> column, so it plans from exactly the values the plain column would have
+    /// written.
+    /// </summary>
+    internal static void DealRows(
+        Node root,
+        List<RowState> rows,
+        Sfc32 prng,
+        string? seed,
+        string? streamId,
+        Func<int, int> rowAt)
+    {
+        if (seed is null || streamId is null)
+        {
+            GenerateInto(root, rows, prng, null);
+            return;
+        }
+
+        var ids = new Dictionary<Node.Weighted, int>(ReferenceEqualityComparer.Instance);
+        NumberWeighted(root, ids);
+        var decks = new Dictionary<Node.Weighted, (Deck Deck, int Reached)>(
+            ReferenceEqualityComparer.Instance);
+        int Deal(Node.Weighted node)
+        {
+            if (!decks.TryGetValue(node, out (Deck Deck, int Reached) at))
+            {
+                int key = Permute.Key(
+                    seed, $"{streamId}#arx{ids.GetValueOrDefault(node)}");
+                at = (Deck.Of(WeightedChoiceWeights(node), key), 0);
+            }
+
+            decks[node] = (at.Deck, at.Reached + 1);
+            return at.Deck.CategoryAt(at.Reached);
+        }
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            Sfc32 draw = Seekable.Generator(seed, streamId, rowAt(i));
+            GenerateInto(root, new List<RowState> { rows[i] }, draw, Deal);
+        }
+    }
+
+    /// <summary>
+    /// A weighted choice's shares as a deck's integer weights — one array per node, so the deck's
+    /// shape is worked out once however many buckets or rows deal from it.
+    /// </summary>
+    private static readonly ConditionalWeakTable<Node.Weighted, double[]> ChoiceWeights = new();
+
+    internal static double[] WeightedChoiceWeights(Node.Weighted node) =>
+        ChoiceWeights.GetValue(
+            node, w => Deck.DecimalWeights(w.Choices.Select(c => c.Percent).ToArray()));
 
     // Keyed by the limit, a colon, then the pattern: the limit is digits only, so the first colon
     // always ends it, whatever the pattern holds. See TextMemo for why a parse is kept.
@@ -160,7 +230,8 @@ public static class AdvancedRegexGen
 
     // ── generating, a level at a time across every row ────────────────────────────────────────
 
-    private static void GenerateInto(Node node, List<RowState> rows, Sfc32 prng)
+    private static void GenerateInto(
+        Node node, List<RowState> rows, Sfc32 prng, Func<Node.Weighted, int>? deal)
     {
         if (rows.Count == 0)
         {
@@ -188,7 +259,7 @@ public static class AdvancedRegexGen
             case Node.Sequence s:
                 foreach (Node part in s.Parts)
                 {
-                    GenerateInto(part, rows, prng);
+                    GenerateInto(part, rows, prng, deal);
                 }
 
                 return;
@@ -205,7 +276,7 @@ public static class AdvancedRegexGen
                 {
                     if (buckets[i].Count > 0)
                     {
-                        GenerateInto(a.Choices[i], buckets[i], prng);
+                        GenerateInto(a.Choices[i], buckets[i], prng, deal);
                     }
                 }
 
@@ -233,7 +304,7 @@ public static class AdvancedRegexGen
                         }
                     }
 
-                    GenerateInto(r.Inner, active, prng);
+                    GenerateInto(r.Inner, active, prng, deal);
                 }
 
                 return;
@@ -247,7 +318,7 @@ public static class AdvancedRegexGen
                     starts[i] = rows[i].Out.Length;
                 }
 
-                GenerateInto(c.Inner, rows, prng);
+                GenerateInto(c.Inner, rows, prng, deal);
                 for (int i = 0; i < rows.Count; i++)
                 {
                     rows[i].Captures[c.Index] =
@@ -266,29 +337,29 @@ public static class AdvancedRegexGen
                 return;
             case Node.Weighted w:
             {
-                // The reason this generator exists: an exact apportionment over the column, the
-                // same Hamilton machinery percent= uses, rather than an independent draw per row.
-                var indexes = new List<int>(w.Choices.Count);
-                var percents = new double[w.Choices.Count];
-                for (int i = 0; i < w.Choices.Count; i++)
-                {
-                    indexes.Add(i);
-                    percents[i] = w.Choices[i].Percent;
-                }
-
-                IReadOnlyList<int> selected = Hamilton.Distribute(rows.Count, indexes, percents, prng);
+                // The reason this generator exists: shares dealt from a deck, exact in every full
+                // window of the rows that reach the choice, rather than an independent draw per
+                // row. Handed a dealer, the column is being built row by row and the dealer keeps
+                // the deck; without one, this bucket is dealt from a deck keyed by a draw, card i to
+                // the i-th row in it.
+                Deck? deck = deal is null
+                    ? Deck.Of(
+                        WeightedChoiceWeights(w),
+                        unchecked((int)(uint)(prng.Next() * 4294967296.0)))
+                    : null;
                 List<List<RowState>> buckets = Buckets(w.Choices.Count);
                 for (int i = 0; i < rows.Count; i++)
                 {
-                    buckets[selected[i]].Add(rows[i]);
-                    rows[i].Dealt?.Add((w, selected[i]));
+                    int index = deck is not null ? deck.CategoryAt(i) : deal!(w);
+                    buckets[index].Add(rows[i]);
+                    rows[i].Dealt?.Add((w, index));
                 }
 
                 for (int i = 0; i < w.Choices.Count; i++)
                 {
                     if (buckets[i].Count > 0)
                     {
-                        GenerateInto(w.Choices[i].Inner, buckets[i], prng);
+                        GenerateInto(w.Choices[i].Inner, buckets[i], prng, deal);
                     }
                 }
 
@@ -320,7 +391,7 @@ public static class AdvancedRegexGen
                 {
                     if (buckets[i].Count > 0)
                     {
-                        GenerateInto(c.Branches[i].Inner, buckets[i], prng);
+                        GenerateInto(c.Branches[i].Inner, buckets[i], prng, deal);
                     }
                 }
 
@@ -343,9 +414,15 @@ public static class AdvancedRegexGen
     public static long SpaceSize(string pattern, int regexMaxLength) =>
         Space(Compile(pattern, regexMaxLength), null);
 
-    /// <summary>Deal a column exactly as <see cref="Generate"/> would, remembering each row's weighted branches.</summary>
+    /// <summary>Deal a column exactly as <see cref="Column"/> would, remembering each row's weighted branches.</summary>
+    /// <remarks>
+    /// <paramref name="seed"/> and <paramref name="streamId"/> are the column's, when it has one:
+    /// the plain column is then the row-by-row walk with a deck per weighted choice, and the plan
+    /// has to start from the very same values.
+    /// </remarks>
     public static Planned Plan(
-        IReadOnlyDictionary<string, string> attrs, int count, int documentMaxLength, Sfc32 prng)
+        IReadOnlyDictionary<string, string> attrs, int count, int documentMaxLength, Sfc32 prng,
+        string? seed = null, string? streamId = null, Func<int, int>? rowAt = null)
     {
         Node root = Compile(attrs.GetValueOrDefault("value", ""), RegexGen.LimitOf(attrs, documentMaxLength));
         var rows = new List<RowState>(count);
@@ -354,12 +431,12 @@ public static class AdvancedRegexGen
             rows.Add(new RowState { Dealt = new List<(Node.Weighted, int)>() });
         }
 
-        GenerateInto(root, rows, prng);
+        DealRows(root, rows, prng, seed, streamId, rowAt ?? (i => i));
         return new Planned(root, rows);
     }
 
     /// <summary>
-    /// A column dealt exactly as <see cref="Generate"/> deals it, able to redraw one row without
+    /// A column dealt exactly as <see cref="Column"/> deals it, able to redraw one row without
     /// moving a single exact share. See the TypeScript reference, <c>PlannedAdvancedColumn</c>,
     /// for the why.
     /// </summary>
@@ -399,7 +476,7 @@ public static class AdvancedRegexGen
             PathKeys = keys;
         }
 
-        /// <summary>The column as dealt — the same values <see cref="Generate"/> deals.</summary>
+        /// <summary>The column as dealt — the same values <see cref="Column"/> deals.</summary>
         public List<string> Values { get; }
 
         public long TotalSpace { get; }
@@ -551,7 +628,8 @@ public static class AdvancedRegexGen
         }
     }
 
-    private static void NumberWeighted(Node node, Dictionary<Node.Weighted, int> ids)
+    /// <summary>Number every weighted choice in the order it is written — a name that is not object identity.</summary>
+    internal static void NumberWeighted(Node node, Dictionary<Node.Weighted, int> ids)
     {
         switch (node)
         {

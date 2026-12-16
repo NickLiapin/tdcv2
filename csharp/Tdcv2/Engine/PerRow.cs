@@ -48,39 +48,60 @@ internal static class PerRow
     };
 
     /// <summary>
-    /// What a column's exact layout gave each row.
+    /// What a column's deck gave each row.
     /// </summary>
     /// <remarks>
-    /// Kept so a child that filters on this column can be ordered the way the streaming engine
-    /// orders it: a child's position inside its parent's subset is its RANK in the parent's
-    /// layout, not its ordinal among the matching rows, and the two are different orders.
+    /// Kept so a child that filters on this column can be numbered the way the streaming engine
+    /// numbers it: a child's population index inside its parent's subset is its RANK in the
+    /// parent's deck — its index among the rows dealt the same value — not its ordinal among the
+    /// matching rows.
     /// </remarks>
     internal sealed record ExactLayout(
         IReadOnlyList<string> Values,
-        int[] Counts,
-        int[] CumHi,
-        Dictionary<int, int> SlotByRow);
+        Dictionary<int, int> RankByRow);
 
     /// <summary>
     /// The column a build belongs to: the seed it derives from, its name on the wire, and — when
     /// it does not cover every row — the ABSOLUTE row each drawn position belongs to.
     /// </summary>
-    internal sealed record Stream(string Seed, string Id, IReadOnlyList<int>? Rows)
+    /// <remarks>
+    /// <c>Pops</c> is the POPULATION index of each drawn position, parallel to <c>Rows</c>, when
+    /// it is not the position itself. A subset's members are numbered by their rank in the deck
+    /// that chose them, and that rank is what a layout deals from, a counter counts and a walk
+    /// steps through, on every engine. The ranks are not 0, 1, 2 … in general: the last partial
+    /// window of the parent's deck leaves gaps, and numbering by position instead would make a
+    /// child's values depend on how long the run is.
+    /// </remarks>
+    internal sealed record Stream(
+        string Seed, string Id, IReadOnlyList<int>? Rows, IReadOnlyList<int>? Pops = null)
     {
-        /// <summary>The same stream under a different name, keeping the row list.</summary>
-        internal Stream Named(string id) => new(this.Seed, id, this.Rows);
+        /// <summary>The same stream under a different name, keeping the rows and their numbers.</summary>
+        internal Stream Named(string id) => this with { Id = id };
 
         /// <summary>The absolute row a drawn position belongs to.</summary>
         /// <remarks>
-        /// Counters read the POSITION for their value, and the streaming engine does the same.
-        /// Their random draws are keyed by the row instead, which is why the two numbers have to
-        /// be told apart — and so is a time axis (timeseries, a pattern stretched over the run),
-        /// whose row 7 is row 7 of the run whichever subset produced it.
+        /// Random draws are keyed by the row — and so is a time axis (timeseries, a pattern
+        /// stretched over the run), whose row 7 is row 7 of the run whichever subset produced it.
         /// </remarks>
         internal int RowAt(int position) =>
             this.Rows is null
                 ? position
                 : (position < this.Rows.Count ? this.Rows[position] : position);
+
+        /// <summary>
+        /// The population index of a drawn position — what a layout deals from, what a counter
+        /// counts and what a walk steps through.
+        /// </summary>
+        /// <remarks>
+        /// For a column over every row it is the row's position. Inside a subset — a
+        /// <c>parent=</c> child, a <c>&lt;mix&gt;</c> case, a <c>&lt;switch&gt;</c> branch — it is
+        /// the row's rank in the deck that chose it, which is exactly what the streaming engine's
+        /// <c>PopIndexAt</c> hands the same cell.
+        /// </remarks>
+        internal int PopAt(int position) =>
+            this.Pops is null
+                ? position
+                : (position < this.Pops.Count ? this.Pops[position] : position);
     }
 
     /// <summary>The absolute rows a mask lets through, in row order.</summary>
@@ -165,141 +186,206 @@ internal static class PerRow
     }
 
     /// <summary>
-    /// A list of values laid out exactly, the way the streaming engine lays it out.
+    /// The seed and stream a layout is keyed by, and whether they are the column's own.
     /// </summary>
     /// <remarks>
-    /// <see cref="Hamilton.CountsPerValue"/> turns the shares into a whole number of slots per
-    /// value; <see cref="Permute.Apply"/> scatters those slots over the rows with a key derived
-    /// from the column's name. Row i gets the value whose slot range contains
-    /// <c>permute(i)</c>. Both halves are keyed by <c>(seed, streamId)</c>, so the in-memory and
-    /// the streaming engine land on the same arrangement.
-    /// <para>The layout is recorded in <paramref name="layouts"/> for any child that filters on
-    /// this column.</para>
+    /// A column's own, when the build has one and covers more than a single row — the same pair the
+    /// streaming engine keys the same column by, so both deal the same deck. A build with no column
+    /// of its own (an inline generator inside a pack body) or that is building ONE row draws a key
+    /// from its own PRNG instead. The one-row case is the one that matters: keyed by the column,
+    /// every row of a per-row build would read card 0 of the same window and get the same value.
+    /// Drawn from the row's own stream, the key is the row's, and a deck dealt once is an exactly
+    /// weighted pick.
+    /// </remarks>
+    internal static (string Seed, string Id, bool Keyed) LayoutDraws(
+        Stream? stream, bool oneRow, int count, Sfc32 prng)
+    {
+        if (stream is not null && !(oneRow && count == 1))
+        {
+            return (stream.Seed, stream.Id, true);
+        }
+
+        // An sfc32 draw is a 32-bit integer over 2^32, so this is that integer exactly.
+        uint drawn = (uint)(prng.Next() * 4294967296.0);
+        return (drawn.ToString(System.Globalization.CultureInfo.InvariantCulture), "#drawn", false);
+    }
+
+    /// <summary>
+    /// The key a deck with no column of its own is dealt with: one draw, read as the 32-bit
+    /// integer it is.
+    /// </summary>
+    internal static int DrawnKey(Sfc32 prng) =>
+        unchecked((int)(uint)(prng.Next() * 4294967296.0));
+
+    /// <summary>Whether a layout over <paramref name="count"/> positions is dealt whole-run.</summary>
+    /// <remarks>
+    /// Only inside a uniq, and never for a ONE-ROW build: a row built on its own — a keyed
+    /// <c>&lt;mix&gt;</c> branch, a redraw — is a pick, and a whole-run deck of one card would hand
+    /// every such row the largest share.
+    /// </remarks>
+    internal static bool DealsWholeRun(bool wholeRun, bool oneRow, int count) =>
+        wholeRun && !(oneRow && count == 1);
+
+    /// <summary>
+    /// Each position's index in population ORDER, 0 … count − 1: the rank of its population index
+    /// among all of them, ties by position.
+    /// </summary>
+    /// <remarks>
+    /// A whole-run deck has exactly <c>count</c> cards, so it is read at these rather than at the
+    /// population indices themselves, which skip numbers wherever a windowed parent's last window
+    /// was only partly dealt.
+    /// </remarks>
+    internal static int[] DenseIndexes(IReadOnlyList<int> pops)
+    {
+        int[] order = Enumerable.Range(0, pops.Count).ToArray();
+        Array.Sort(order, (x, y) =>
+        {
+            int byPop = pops[x].CompareTo(pops[y]);
+            return byPop != 0 ? byPop : x.CompareTo(y);
+        });
+        var dense = new int[pops.Count];
+        for (int rank = 0; rank < order.Length; rank++)
+        {
+            dense[order[rank]] = rank;
+        }
+
+        return dense;
+    }
+
+    /// <summary>
+    /// The deck a layout over <paramref name="count"/> positions deals from, and the index each
+    /// position reads it at.
+    /// </summary>
+    /// <remarks>
+    /// Windowed, at the population index, everywhere but inside a uniq; there, whole-run over the
+    /// positions, at their dense index. A listed column, a <c>&lt;mix&gt;</c> and a number's
+    /// length groups take their deck from here, so each has one road whichever kind it gets.
+    /// </remarks>
+    internal static (Deck Deck, Func<int, long> At) LayoutDeal(
+        IReadOnlyList<int>? pops,
+        bool wholeRun,
+        bool oneRow,
+        int count,
+        double[] weights,
+        string seed,
+        string streamId)
+    {
+        if (!DealsWholeRun(wholeRun, oneRow, count))
+        {
+            return (
+                Deck.Of(weights, Permute.Key(seed, streamId)),
+                i => pops is null ? i : (i < pops.Count ? pops[i] : i));
+        }
+
+        int[]? dense = pops is null ? null : DenseIndexes(pops);
+        return (
+            Deck.ForWholeRun(count, weights, seed, streamId),
+            i => dense is null ? i : (i < dense.Length ? dense[i] : i));
+    }
+
+    /// <summary>
+    /// A list of values dealt from a deck, the way the streaming engine deals it.
+    /// </summary>
+    /// <remarks>
+    /// <paramref name="weights"/> are the deck's integer weights — a mask's, a pack's line
+    /// counts, equal ones for a plain list. Row <c>i</c> gets the value its population index is
+    /// dealt, so nothing here reads <paramref name="count"/> except to know how many positions to
+    /// fill: a longer run deals the same cards to the same rows and more after them.
+    /// <para>The rank each row got is remembered in <paramref name="layouts"/> for any child that
+    /// filters on this column: it is the child's population index, and the streaming engine hands
+    /// a child exactly that number. Only a column's own deck is remembered — a key drawn from the
+    /// PRNG names no column.</para>
     /// </remarks>
     internal static string[] ExactTextLayout(
         IReadOnlyList<string> values,
-        double[] percents,
+        double[] weights,
         int count,
-        Stream stream,
+        Stream? stream,
+        bool oneRow,
+        bool wholeRun,
+        Sfc32 prng,
         Dictionary<string, ExactLayout>? layouts)
     {
-        int[] counts = Hamilton.CountsPerValue(
-            count, percents, Prng.Prng.Create($"{stream.Seed}|{stream.Id}|pct"));
-        int key = Permute.Key(stream.Seed, stream.Id);
-
-        var cumHi = new int[counts.Length];
-        int acc = 0;
-        for (int i = 0; i < counts.Length; i++)
+        if (count <= 0)
         {
-            acc += counts[i];
-            cumHi[i] = acc;
+            return Array.Empty<string>();
         }
 
+        (string seed, string id, bool keyed) = LayoutDraws(stream, oneRow, count, prng);
+        (Deck deck, Func<int, long> at) = LayoutDeal(
+            stream?.Pops, wholeRun, oneRow, count, weights, seed, id);
+        Dictionary<int, int>? rankByRow = keyed && layouts is not null
+            ? new Dictionary<int, int>(count)
+            : null;
         var result = new string[count];
-        var slotByRow = new Dictionary<int, int>(count);
         for (int i = 0; i < count; i++)
         {
-            int slot = Permute.Apply(i, count, key);
-            slotByRow[stream.RowAt(i)] = slot;
-
-            // Binary search rather than a linear scan: a wide column (many values) would
-            // otherwise make the render O(count x values).
-            int lo = 0;
-            int hi = cumHi.Length - 1;
-            while (lo < hi)
+            (int v, long r) = deck.RankAt(at(i));
+            result[i] = v < values.Count ? values[v] : "";
+            if (rankByRow is not null)
             {
-                int mid = (lo + hi) / 2;
-                if (slot < cumHi[mid])
-                {
-                    hi = mid;
-                }
-                else
-                {
-                    lo = mid + 1;
-                }
+                rankByRow[stream!.RowAt(i)] = (int)r;
             }
-
-            result[i] = lo < values.Count ? values[lo] : "";
         }
 
-        if (layouts is not null)
+        if (rankByRow is not null)
         {
-            layouts[stream.Id] = new ExactLayout(values.ToList(), counts, cumHi, slotByRow);
+            layouts![id] = new ExactLayout(values.ToList(), rankByRow);
         }
 
         return result;
     }
 
     /// <summary>
-    /// The rows a sequence builds, in the order it builds them.
+    /// The rows a sequence builds, and the population index of each.
     /// </summary>
     /// <remarks>
-    /// For an unparented column that is simply every row. For a child it is the rows the parent
-    /// selected, ordered by their RANK inside the parent's exact layout — which is not their row
-    /// order. The streaming engine hands a child that rank as its position, so a parented column
-    /// would otherwise arrange its own quota over a differently ordered subset and land every
-    /// value on the wrong row.
-    /// <para>Falls back to row order when the parent kept no layout — a bare
-    /// <c>parent="Name"</c> with no value, or a parent the streaming engine would refuse as a
-    /// parent anyway.</para>
+    /// For an unparented column that is simply every row, each its own index. For a child it is
+    /// the rows the parent selected, in row order, each numbered by its RANK in the parent's deck —
+    /// the number the streaming engine hands the same cell, and one that does not move when the run
+    /// grows. <c>Pops</c> is null when the parent kept no deck — a bare <c>parent="Name"</c> with no
+    /// value, or a parent the streaming engine would refuse as a parent anyway — and the child is
+    /// then numbered by its ordinal in row order, which a longer run only extends.
     /// </remarks>
-    internal static List<int> OrderedRows(
+    internal static (List<int> Rows, int[]? Pops) OrderedRows(
         string? parent, bool[] mask, Dictionary<string, ExactLayout> layouts)
     {
-        List<int> applicable = RowsOf(mask);
+        List<int> rows = RowsOf(mask);
         if (parent is null)
         {
-            return applicable;
+            return (rows, null);
         }
 
         int dot = parent.IndexOf('.');
         if (dot < 0)
         {
-            return applicable;
+            return (rows, null);
         }
 
-        string name = parent.Substring(0, dot);
-        string value = parent.Substring(dot + 1);
-        if (!layouts.TryGetValue(name, out ExactLayout? plan))
+        if (!layouts.TryGetValue(parent.Substring(0, dot), out ExactLayout? plan)
+            || !plan.Values.Contains(parent.Substring(dot + 1)))
         {
-            return applicable;
+            return (rows, null);
         }
 
-        int vi = -1;
-        for (int i = 0; i < plan.Values.Count; i++)
+        return (rows, SubsetRanks(rows, plan));
+    }
+
+    /// <summary>Each row's rank in a deck, or null when the deck never dealt one of them.</summary>
+    internal static int[]? SubsetRanks(IReadOnlyList<int> rows, ExactLayout plan)
+    {
+        var pops = new int[rows.Count];
+        for (int k = 0; k < rows.Count; k++)
         {
-            if (plan.Values[i] == value)
+            if (!plan.RankByRow.TryGetValue(rows[k], out int rank))
             {
-                vi = i;
-                break;
-            }
-        }
-
-        if (vi < 0)
-        {
-            return applicable;
-        }
-
-        int low = plan.CumHi[vi] - plan.Counts[vi];
-        var ordered = new int[applicable.Count];
-        Array.Fill(ordered, -1);
-        foreach (int row in applicable)
-        {
-            if (!plan.SlotByRow.TryGetValue(row, out int slot))
-            {
-                return applicable;
+                return null;
             }
 
-            int rank = slot - low;
-            if (rank < 0 || rank >= ordered.Length)
-            {
-                return applicable;
-            }
-
-            ordered[rank] = row;
+            pops[k] = rank;
         }
 
-        return ordered.Any(r => r < 0) ? applicable : ordered.ToList();
+        return pops;
     }
 
     /// <summary>
@@ -312,24 +398,4 @@ internal static class PerRow
     /// <summary>The generator a single row draws from.</summary>
     internal static Sfc32 RowGenerator(Stream stream, int row) =>
         Seekable.Generator(stream.Seed, stream.Id, row);
-
-    /// <summary>
-    /// The shares a <c>percent=</c> mask expands to, or equal shares when there is no mask.
-    /// </summary>
-    internal static double[] SharesOf(string? percent, int valueCount)
-    {
-        if (string.IsNullOrEmpty(percent))
-        {
-            return Enumerable.Repeat(100.0 / valueCount, valueCount).ToArray();
-        }
-
-        try
-        {
-            return PercentMask.Expand(percent, valueCount);
-        }
-        catch (Exception)
-        {
-            return Enumerable.Repeat(100.0 / valueCount, valueCount).ToArray();
-        }
-    }
 }

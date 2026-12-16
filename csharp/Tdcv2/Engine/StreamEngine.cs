@@ -43,19 +43,49 @@ public sealed partial class StreamEngine
     /// <summary>A column that answers per row. <c>null</c> means the row is outside a parent filter.</summary>
     public delegate string? Column(int row);
 
-    /// <summary>What a column has to expose to be a parent: its values, quotas, and a child's rank.</summary>
+    /// <summary>What a column has to expose to be a parent: its values, and a child's rank.</summary>
     private interface IParentCapable
     {
         bool HasValue(string value);
 
-        int QuotaOf(string value);
-
-        /// <summary>The child's position among the rows this parent value selected, or <c>null</c>.</summary>
+        /// <summary>
+        /// The row's rank within <paramref name="value"/>'s sub-population — its rank in the
+        /// parent's deck — or <c>null</c> when the row is not in it.
+        /// </summary>
         int? ChildRankAt(int row, string value);
+
+        /// <summary>
+        /// The rows dealt <paramref name="value"/>, numbered densely: how many there are, and a
+        /// rank's place among them.
+        /// </summary>
+        /// <remarks>
+        /// A uniq member under this parent is dealt whole-run over exactly those rows, so it needs
+        /// both. A parent dealt whole-run itself ranks them 0 … size − 1 already; a windowed one
+        /// skips ranks in its last, partial window, which are counted once. <c>null</c> where
+        /// neither can be answered a row at a time — the in-memory engine then runs the config.
+        /// </remarks>
+        DenseRanks? DenseOf(string value);
     }
 
-    /// <summary>The rows a sequence applies to: how many, and where a given row sits among them.</summary>
-    private readonly record struct Domain(int Size, Func<int, int?> PopIndexAt);
+    /// <summary>A value's rows numbered 0 … size − 1, from the ranks the parent deals them.</summary>
+    private sealed record DenseRanks(int Size, Func<int, int> At);
+
+    /// <summary>Where a sequence's population index for a row comes from.</summary>
+    /// <remarks>
+    /// <para>There is deliberately no size here. A layout dealt over a domain reads the population
+    /// index and nothing else — a deck has no use for the number of rows it will be asked about,
+    /// and a layout that read it would move every row the moment the run grew.</para>
+    /// <para><c>WholeRun</c> is set when the column takes part in a uniq: its layouts are then
+    /// dealt whole-run over this many rows, and <c>PopIndexAt</c> hands out exactly
+    /// 0 … WholeRun − 1 — the one place a size is a layout input. <c>Full</c> marks the plain
+    /// domain over every row of the run, which is what lets a windowed parent number a value's
+    /// rows densely.</para>
+    /// </remarks>
+    private readonly record struct Domain(
+        Func<int, int?> PopIndexAt, int? WholeRun = null, bool Full = false);
+
+    /// <summary>The whole run: every row is its own population index.</summary>
+    private static readonly Domain FullDomain = new(row => row, null, true);
 
     /// <summary>One generator's contribution: its column, whether a child may filter on it, and its flag.</summary>
     private sealed record Built(
@@ -1082,11 +1112,51 @@ public sealed partial class StreamEngine
 
         string label = string.Join(" × ", members);
 
+        /*
+         * A row where some member has no value — outside a `parent=` child's rows, or where no
+         * branch fired — is not in the group at all, exactly as the in-memory engine leaves it
+         * (its repair takes only the rows every member fills). Such a row is given a tuple of its
+         * own, so it never repeats, and a block of its own, so it is never taken to donate a
+         * value: without both, an empty child cell counted as a value and the repair moved a
+         * child's value onto a row its parent never chose. Only a group with a member that can be
+         * empty pays for it.
+         *
+         * The private tuple rides on one member that can be empty — never on a switch subject,
+         * because a switch reads its subject back while the row is being asked about, and the
+         * subject would then ask about the row again.
+         */
+        bool CanBeEmpty(string name) =>
+            byName.TryGetValue(name, out SequenceSpec? member)
+            && (member.Parent is not null || member.IsConditional || member.SwitchSpec is not null);
+        var subjectNames = new HashSet<string>(
+            members
+                .Select(name => byName.TryGetValue(name, out SequenceSpec? member)
+                    ? member.SwitchSpec?.On
+                    : null)
+                .OfType<string>(),
+            StringComparer.Ordinal);
+        string? carrier = members.FirstOrDefault(name => CanBeEmpty(name) && !subjectNames.Contains(name));
+        // The columns as drawn, captured before the repaired ones replace them.
+        List<Column> drawn = members.Where(CanBeEmpty).Select(name => _columns[name]).ToList();
+        Func<int, bool>? outside = carrier is null
+            ? null
+            : row => drawn.Any(column => column(row) is null);
+        const char Private = '\u0000';
+
         var resolvers = new List<ExactUniq.Resolver>(members.Count);
         foreach (string name in members)
         {
             Column column = _columns[name];
-            resolvers.Add(row => column(row) ?? string.Empty);
+            if (name == carrier)
+            {
+                resolvers.Add(row => outside!(row)
+                    ? Private + row.ToString(CultureInfo.InvariantCulture)
+                    : column(row) ?? string.Empty);
+            }
+            else
+            {
+                resolvers.Add(row => column(row) ?? string.Empty);
+            }
         }
 
         // The columns a switch member is keyed by. Empty for an ordinary group, and then every row
@@ -1106,13 +1176,17 @@ public sealed partial class StreamEngine
             }
         }
 
-        Func<int, string>? blockOf = null;
+        Func<int, string>? subjectOf = null;
         if (keyed.Count > 0)
         {
             // Any injective key groups the same rows; the separator cannot appear in a value.
-            blockOf = row => string.Join(
+            subjectOf = row => string.Join(
                 ExactUniq.Join, keyed.Select(column => column(row) ?? string.Empty));
         }
+
+        Func<int, string>? blockOf = outside is null
+            ? subjectOf
+            : row => outside(row) ? Private.ToString() : subjectOf?.Invoke(row) ?? string.Empty;
 
         // Told rather than worked out, when a coordinator already did it — and told back when
         // this IS the coordinator. The label is the key on both sides.
@@ -1129,7 +1203,20 @@ public sealed partial class StreamEngine
         foreach (string name in members)
         {
             ExactUniq.Resolver resolver = repaired[name];
-            Put(name, row => resolver(row));
+            if (name != carrier)
+            {
+                Put(name, row => resolver(row));
+                continue;
+            }
+
+            // The carrier hands an outside row its own value back in place of the private tuple —
+            // the only rows that hold one, since a unique tuple is never moved.
+            Column original = _columns[name];
+            Put(name, row =>
+            {
+                string value = resolver(row);
+                return value.Length > 0 && value[0] == Private ? original(row) : value;
+            });
         }
     }
 
@@ -1348,16 +1435,22 @@ public sealed partial class StreamEngine
     /// The rows a sequence covers.
     /// </summary>
     /// <remarks>
-    /// A child of <c>parent="Gender.Male"</c> exists only on the male rows, and its own draws are
-    /// numbered within that subset — otherwise the values it produces would depend on how many rows
-    /// the parent happened to give it, which is not knowable one row at a time.
+    /// <para>A child of <c>parent="Gender.Male"</c> exists only on the male rows, and its own draws
+    /// are numbered within that subset by each row's rank in the parent's deck — a number that does
+    /// not move when the run grows.</para>
+    /// <para>A column that takes part in a <c>&lt;uniq&gt;</c> group is dealt whole-run over its
+    /// rows, as the in-memory engine deals it: over the whole run that is every row; under
+    /// <c>parent="P.v"</c> it is the rows dealt <c>v</c>, numbered densely by the parent. A parent
+    /// that cannot number them a row at a time is refused rather than dealt from a deck of the
+    /// wrong size, and the in-memory engine runs the config.</para>
     /// </remarks>
     private Domain DomainOf(SequenceSpec spec)
     {
+        bool uniqMember = IsUniqMember(spec.Name);
         string? reference = TrimToNull(spec.Parent);
         if (reference is null)
         {
-            return new Domain(_count, row => row);
+            return uniqMember ? new Domain(row => row, _count) : FullDomain;
         }
 
         int dot = reference.IndexOf('.');
@@ -1383,9 +1476,32 @@ public sealed partial class StreamEngine
                 + "parent never produces.");
         }
 
-        return new Domain(
-            parent.QuotaOf(parentValue), row => parent.ChildRankAt(row, parentValue));
+        Func<int, int?> rankAt = row => parent.ChildRankAt(row, parentValue);
+        if (!uniqMember)
+        {
+            return new Domain(rankAt);
+        }
+
+        DenseRanks? dense = parent.DenseOf(parentValue);
+        if (dense is null)
+        {
+            throw Unsupported(
+                $"a uniq member under parent=\"{spec.Parent}\", whose rows cannot be numbered a row at a time",
+                spec.Name);
+        }
+
+        return DenseDomain(rankAt, dense);
     }
+
+    /// <summary>A subset's rows renumbered 0 … size − 1 and dealt whole-run over them.</summary>
+    private static Domain DenseDomain(Func<int, int?> rankAt, DenseRanks dense) =>
+        new(
+            row =>
+            {
+                int? r = rankAt(row);
+                return r is null ? null : dense.At(r.Value);
+            },
+            dense.Size);
 
     // ── one generator ────────────────────────────────────────────────────────────────────────
 
@@ -1446,10 +1562,10 @@ public sealed partial class StreamEngine
         if (type == "template" && WholeColumnPack(gen))
         {
             // …unless this engine can plan the body over the column itself, which it now can:
-            // the body's own sequences are built by a nested engine at the COLUMN's count, so
-            // the share is apportioned over the column and each row mapped into it, exactly as
-            // a top-level `percent=` sequence has always been.
-            Built? planned = WholeColumnPackBody(gen, streamId);
+            // the body's own sequences are built by a nested engine over the RUN's rows, so the
+            // shares are dealt as a top-level `percent=` sequence deals them and each row reads
+            // the body at its population index.
+            Built? planned = WholeColumnPackBody(gen, streamId, domain);
             if (planned is not null)
             {
                 return planned;
@@ -1459,12 +1575,6 @@ public sealed partial class StreamEngine
                 $"a pack generator (\"{streamId}\") whose value is apportioned across the whole "
                 + "column cannot be resolved one row at a time — every row would take the largest "
                 + "share; the in-memory engine handles it (run without a forced streaming engine)");
-        }
-
-        // An empty subset — a parent value with no rows of its own. Always inactive.
-        if (domain.Size == 0)
-        {
-            return new Built(_ => null);
         }
 
         string? weightColumn = type == "file" ? TrimToNull(attrs.GetValueOrDefault("weight")) : null;
@@ -1479,18 +1589,6 @@ public sealed partial class StreamEngine
 
         Repeat.Spec? repeat = Repeat.Parse(attrs);
         Modifier? mod = ModifierFor(streamId, attrs, repeat is { } rs ? rs.Max : 1);
-
-        // The lengths of a repeating cell are themselves an exact quota, planned before any value
-        // exists so a row's slice follows from its own position rather than from its predecessors.
-        RepeatPlan? repeatPlan = repeat is { } spec2
-            ? PlanRepeat(spec2, domain.Size, streamId)
-            : null;
-        int repeatKey = Permute.Key(_seed, streamId + "#replen");
-        Func<int, int?> repeatPosAt = row =>
-        {
-            int? r = domain.PopIndexAt(row);
-            return r is null ? null : Permute.Apply(r.Value, domain.Size, repeatKey);
-        };
 
         // order="sequential": row r takes element r mod N. Index-based, so it needs no draw.
         if ((type == "text" || type == "file")
@@ -1615,26 +1713,23 @@ public sealed partial class StreamEngine
             }, streamId, gen, domain);
         }
 
-        // `sample="exact"` on a quantile read: the row's point on the sorted sample comes from a
-        // scatter over the WHOLE column, so it cannot go down the generic per-row path, which is
-        // handed a count of one and would give every row the median. The file is read and sorted
-        // ONCE, here, so a run of any length costs the sample and nothing more.
+        // `sample="exact"` on a quantile read: the row's stratum is dealt from the column's deck,
+        // which the generic per-row path has no key for. The file is read and sorted ONCE, here,
+        // so a run of any length costs the sample and nothing more.
         if (type == "file" && Quantile.IsQuantile(attrs) && Quantile.IsExactSample(attrs))
         {
             var quantileSource = Quantile.Read(
                 FileGen.Load(attrs, _baseDir, _packs.DataRoots),
                 (attrs.GetValueOrDefault("src") ?? "").Trim());
             int quantileDecimals = Quantile.DecimalsFor(attrs, quantileSource);
-            int sweepKey = Permute.Key(_seed, streamId);
             return InlineBuilt(mod, row =>
             {
                 int? r = domain.PopIndexAt(row);
-                // Over the rows this column HAS, which for a filtered one is its domain rather
-                // than the run — the same count the in-memory engine sweeps.
+                // Read at the population index — inside a filter, the row's rank — which is the
+                // index the in-memory engine reads the same cell at.
                 return r is null
                     ? null
-                    : Quantile.ExactAt(
-                        quantileSource, quantileDecimals, domain.Size, sweepKey, r.Value);
+                    : Quantile.ExactAt(quantileSource, quantileDecimals, _seed, streamId, r.Value);
             }, streamId, gen, domain);
         }
 
@@ -1659,60 +1754,56 @@ public sealed partial class StreamEngine
             }, streamId, gen, domain);
         }
 
-        // An exact quota: text, a weighted file column, a weighted pack — and now a PLAIN pack
-        // or a PLAIN file list, in equal shares, exactly as a plain text list. A per-row pick
-        // left every value's count to chance, and inside a <uniq> that chance decided whether
-        // the run collects. A quantile read is a distribution, not a bag, and keeps its path.
-        IReadOnlyList<string>? plainList = PlainList(gen, weightColumn is not null);
+        // A LISTED column — text, a weighted file column, a weighted pack, a PLAIN pack or a PLAIN
+        // file list — dealt from a deck. A per-row pick left every value's count to chance, and
+        // inside a <uniq> that chance decided whether the run collects. A quantile read is a
+        // distribution, not a bag, and keeps its path.
+        IReadOnlyList<string>? plainList =
+            weightedPack is null ? PlainList(gen, weightColumn is not null) : null;
         if (type == "text" || weightColumn is not null || weightedPack is not null
             || plainList is not null)
         {
             IReadOnlyList<string> values;
-            double[] percents;
+            double[] weights;
             if (weightColumn is not null)
             {
                 FileGen.Weighted weighted =
                     FileGen.LoadWeighted(attrs, _baseDir, _packs.DataRoots)!;
                 values = weighted.Values;
-                percents = weighted.Percents;
+                weights = weighted.Weights;
             }
             else if (weightedPack is not null)
             {
                 values = weightedPack.Values;
-                percents = weightedPack.Percents;
+                weights = weightedPack.Weights;
             }
             else if (plainList is not null)
             {
                 values = plainList;
-                percents = Evenly(plainList.Count);
+                weights = Deck.EqualWeights(plainList.Count);
             }
             else
             {
                 values = MemoryEngine.SplitText(attrs.GetValueOrDefault("value", ""));
-                string? percentAttr = attrs.GetValueOrDefault("percent");
-                percents = !string.IsNullOrEmpty(percentAttr)
-                    ? PercentMask.Expand(percentAttr, values.Count)
-                    : Evenly(values.Count);
+                weights = Deck.PercentWeights(attrs.GetValueOrDefault("percent"), values.Count);
             }
 
-            return QuotaColumn(
-                streamId, values, percents, domain, repeat, repeatPlan, repeatPosAt, mod, attrs);
+            return ListedColumn(streamId, values, weights, domain, repeat, mod, attrs);
         }
 
-        // `length="2,10-12" percent="85,15"`: which length group a row gets is an exact quota over
-        // the column, so it cannot come from the row's own draw — an apportionment over a single
-        // cell always awards it to the largest share, turning 85/15 into 100/0. Plan the groups,
-        // map the row into one, and let the digits still come from its own seekable draw.
+        // `length="2,10-12" percent="85,15"`: the LENGTH GROUP is dealt from a deck on `#lenpct`
+        // at the row's population index; the digits still come from the row's own seekable draw,
+        // through the per-row builder handed a spec pinned to that one group. The in-memory engine
+        // deals it the same way.
         IReadOnlyList<NumberGen.LengthChoice>? lengthChoices =
             NumberGen.WeightedLengthChoices(attrs);
         if (lengthChoices is not null)
         {
-            double[] percents =
-                PercentMask.Expand(attrs.GetValueOrDefault("percent", ""), lengthChoices.Count);
-            int[] cumHi = Cumulative(
-                Hamilton.CountsPerValue(
-                    domain.Size, percents, Prng.Prng.Create(_seed + "|" + streamId + "|lenpct")));
-            int key = Permute.Key(_seed, streamId + "#lenpct");
+            double[] weights =
+                Deck.PercentWeights(attrs.GetValueOrDefault("percent"), lengthChoices.Count);
+            Deck lengthDeck = domain.WholeRun is int span
+                ? Deck.ForWholeRun(span, weights, _seed, streamId + "#lenpct")
+                : Deck.Of(weights, Permute.Key(_seed, streamId + "#lenpct"));
             return InlineBuilt(mod, row =>
             {
                 int? r = domain.PopIndexAt(row);
@@ -1721,8 +1812,7 @@ public sealed partial class StreamEngine
                     return null;
                 }
 
-                NumberGen.LengthChoice group =
-                    lengthChoices[RunFor(cumHi, Permute.Apply(r.Value, domain.Size, key))];
+                NumberGen.LengthChoice group = lengthChoices[lengthDeck.CategoryAt(r.Value)];
                 var pinned = new Gen(type, NumberGen.PinLength(attrs, group));
                 return First(GenValues(pinned, Seekable.Generator(_seed, streamId, row), null, row, streamId));
             }, streamId, gen, domain);
@@ -1733,17 +1823,18 @@ public sealed partial class StreamEngine
         if (repeat is { } r2)
         {
             var single = new Gen(type, Repeat.Without(attrs));
-            RepeatPlan plan = repeatPlan!;
+            Repeat.Deal deal = Repeat.DealOf(r2, _seed, streamId);
             Column column = row =>
             {
-                int? p = repeatPosAt(row);
+                int? p = domain.PopIndexAt(row);
                 if (p is null)
                 {
                     return null;
                 }
 
                 var parts = new List<string>();
-                for (int k = 0; k < plan.LengthAt(p.Value); k++)
+                int keep = deal.At(p.Value).Keep;
+                for (int k = 0; k < keep; k++)
                 {
                     int at = k;
 
@@ -1774,7 +1865,7 @@ public sealed partial class StreamEngine
             // which element of the batch was the one that spiked.
             return new Built(column, null, repeatFlag, row =>
             {
-                int? p = repeatPosAt(row);
+                int? p = domain.PopIndexAt(row);
                 if (p is null)
                 {
                     return null;
@@ -1786,7 +1877,8 @@ public sealed partial class StreamEngine
                 // would flag a value that was thrown away.
                 var flags = new List<string>();
                 var seen = new List<string>();
-                for (int k = 0; k < plan.LengthAt(p.Value); k++)
+                int keep = deal.At(p.Value).Keep;
+                for (int k = 0; k < keep; k++)
                 {
                     string suffix = "";
                     if (r2.Distinct)
@@ -1942,11 +2034,9 @@ public sealed partial class StreamEngine
                 ctx, _ => row);
         }
 
-        return Repeat.Build(
-            repeat.Value, 1, prng,
-            slots => MemoryEngine.Finish(
-                MemoryEngine.Generate(gen, slots, prng, ctx, null, _ => row),
-                gen.Attrs, prng, new bool[slots], null, ctx, _ => row));
+        // A repeating gen built for one row with no column of its own: the in-memory engine's own
+        // one-row road, which deals its lengths under a key drawn from this generator.
+        return MemoryEngine.RepeatOneRow(gen, repeat.Value, prng, ctx);
     }
 
     /// <summary>The context of a one-row build: row <paramref name="row"/> of the column <paramref name="streamId"/>.</summary>
@@ -2033,28 +2123,22 @@ public sealed partial class StreamEngine
         }
 
         DataPacks.Entry entry = _packs.Load(address, locale);
-        return entry.Weighted ? new FileGen.Weighted(entry.Values, entry.Percents!) : null;
+        return entry.Weighted && entry.Weights is not null
+            ? new FileGen.Weighted(entry.Values, entry.Percents!, entry.Weights)
+            : null;
     }
 
-    /// <summary>
-    /// A <c>&lt;gen type="template"&gt;</c> pointing at a pack GENERATOR that has to see the whole
-    /// column.
-    /// </summary>
-    /// <remarks>
-    /// A weighted LIST is not one of these: this engine lays a list's quota out by row index in
-    /// <see cref="QuotaColumn"/> without ever holding the column. What it cannot do is run a pack
-    /// BODY to a quota, because the body is handed a count and computes its own apportionment from
-    /// it.
-    /// </remarks>
     /// <summary>A share-declaring pack body, built here over the column rather than refused.</summary>
     /// <remarks>
-    /// A nested engine over the body's own sequences, at this column's count and under a seed
-    /// salted with this column's name — the same seed the in-memory engine gives the body, so the
-    /// two assemble the same rows. Null for the one shape still left to memory: a body carrying
-    /// its own <c>&lt;valid&gt;</c>, where rejecting a row and redrawing it is a whole-column
-    /// decision with no lazy form yet.
+    /// A nested engine over the body's own sequences, over the RUN's rows and under a seed salted
+    /// with this column's name — the same seed the in-memory engine gives the body, so the two
+    /// assemble the same rows. A cell reads the body at its POPULATION index — inside a subset its
+    /// rank, the index the in-memory engine reads the body at too — and the body's <c>_total</c>
+    /// and <c>_last</c> describe the run. Null for the one shape still left to memory: a body
+    /// carrying its own <c>&lt;valid&gt;</c>, where rejecting a row and redrawing it is a
+    /// whole-column decision with no lazy form yet.
     /// </remarks>
-    private Built? WholeColumnPackBody(Gen gen, string streamId)
+    private Built? WholeColumnPackBody(Gen gen, string streamId, Domain domain)
     {
         string address = gen.Attrs.GetValueOrDefault("value", "");
         DataPacks.Entry entry;
@@ -2089,7 +2173,11 @@ public sealed partial class StreamEngine
         inner.BuildColumns();
         string output = body.Output;
         string inject = _config.Inject;
-        return new Built(row => Interpolate.Apply(output, inject, new BodyLookup(inner, row)));
+        return new Built(row =>
+        {
+            int? r = domain.PopIndexAt(row);
+            return r is null ? null : Interpolate.Apply(output, inject, new BodyLookup(inner, r.Value));
+        });
     }
 
     /// <summary>One row of a pack body's nested columns, as the interpolator reads them.</summary>
@@ -2126,44 +2214,45 @@ public sealed partial class StreamEngine
     }
 
     /// <summary>
-    /// A column whose values are apportioned exactly, resolved one row at a time.
+    /// A LISTED column — a <c>text</c> list, a weighted or plain pack, a weighted or plain file —
+    /// dealt from a deck, resolved one row at a time.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// The counts are computed once — the same apportionment the in-memory engine uses — and laid out
-    /// as contiguous runs of slots. A row asks the permutation which slot it owns and looks up the
-    /// run that contains it. No row needs to know about any other, and the totals still come out
-    /// exactly as declared.
-    /// </para>
-    /// <para>
-    /// With <c>repeat=</c> the quota is planned over ELEMENTS rather than rows, because a row holding
-    /// three values consumes three of them.
-    /// </para>
+    /// <para>Without <c>repeat</c>, a row is dealt the card at its population index and the column
+    /// is published as a parent: what it deals a row is also the rank that row holds inside its
+    /// value's sub-population, which is the population index a <c>parent=</c> child, a
+    /// <c>&lt;switch&gt;</c> branch and a <c>&lt;mix&gt;</c> case are numbered by.</para>
+    /// <para>With it, the row reads the value slots its length deal gave it (see
+    /// <see cref="Repeat.DealOf"/>) — or, under <c>distinct</c>, chooses from the pool off its own
+    /// stream, since a row that must not repeat itself cannot read a dealt slot. A repeating column
+    /// holds a LIST, so <c>parent="Name.value"</c> has nothing coherent to match against and it is
+    /// not advertised as a parent.</para>
     /// </remarks>
-    private Built QuotaColumn(
-        string streamId, IReadOnlyList<string> values, double[] percents, Domain domain,
-        Repeat.Spec? repeat, RepeatPlan? repeatPlan, Func<int, int?> repeatPosAt, Modifier? mod,
-        IReadOnlyDictionary<string, string> attrs)
+    private Built ListedColumn(
+        string streamId, IReadOnlyList<string> values, double[] weights, Domain domain,
+        Repeat.Spec? repeat, Modifier? mod, IReadOnlyDictionary<string, string> attrs)
     {
-        int slotCount = repeatPlan?.TotalSlots ?? domain.Size;
-        int[] counts = Hamilton.CountsPerValue(
-            slotCount, percents, Prng.Prng.Create(_seed + "|" + streamId + "|pct"));
-        int[] cumHi = Cumulative(counts);
-        int key = Permute.Key(_seed, streamId);
+        // A repeating column deals its slots in windows on either engine, uniq or not.
+        Deck deck = domain.WholeRun is int span && repeat is null
+            ? Deck.ForWholeRun(span, weights, _seed, streamId)
+            : Deck.Of(weights, Permute.Key(_seed, streamId));
+        Repeat.Deal? deal = repeat is { } spec ? Repeat.DealOf(spec, _seed, streamId) : null;
 
-        // The slot a row's k-th element owns, or null when the row is filtered out.
-        int? SlotAt(int row, int k)
+        // The value element k of a row was dealt, or null when the row is filtered out.
+        string? RawAt(int row, int k)
         {
-            if (repeatPlan is null)
+            int? r = domain.PopIndexAt(row);
+            if (r is null)
             {
-                int? r = domain.PopIndexAt(row);
-                return r is null ? null : Permute.Apply(r.Value, slotCount, key);
+                return null;
             }
 
-            int? p = repeatPosAt(row);
-            return p is null
-                ? null
-                : Permute.Apply(repeatPlan.SlotStartAt(p.Value) + k, slotCount, key);
+            if (deal is null)
+            {
+                return values[deck.CategoryAt(r.Value)];
+            }
+
+            return values[deck.CategoryAt(deal.At(r.Value).Start + k)];
         }
 
         Column column;
@@ -2171,19 +2260,19 @@ public sealed partial class StreamEngine
         {
             column = row =>
             {
-                int? p = repeatPosAt(row);
-                if (p is null)
+                int? r = domain.PopIndexAt(row);
+                if (r is null)
                 {
                     return null;
                 }
 
-                int keep = repeatPlan!.LengthAt(p.Value);
+                (int keep, long start) = deal!.At(r.Value);
                 var parts = new List<string>();
 
-                // `distinct` cannot read a pre-laid-out slot — a row that must not repeat itself
-                // has to CHOOSE. One uniform per pick off the row's own `#dist` stream, budgeted
-                // at the maximum length, so the row still resolves alone and the in-memory
-                // engine lands on the same values.
+                // `distinct` cannot read a dealt slot — a row that must not repeat itself has to
+                // CHOOSE. One uniform per pick off the row's own `#dist` stream, budgeted at the
+                // maximum length, so the row still resolves alone and the in-memory engine lands
+                // on the same values.
                 if (r2.Distinct)
                 {
                     double[] draws =
@@ -2191,7 +2280,7 @@ public sealed partial class StreamEngine
                     int at = 0;
                     List<string> picked = Repeat.DrawDistinct(
                         values,
-                        percents,
+                        weights,
                         keep,
                         () => at < draws.Length ? draws[at++] : 1.0,
                         "the value list");
@@ -2206,8 +2295,7 @@ public sealed partial class StreamEngine
 
                 for (int k = 0; k < keep; k++)
                 {
-                    int? slot = SlotAt(row, k);
-                    string raw = slot is null ? "" : values[RunFor(cumHi, slot.Value)];
+                    string raw = values[deck.CategoryAt(start + k)];
                     parts.Add(mod is null ? raw : NullToEmpty(mod(row, raw, k)));
                 }
 
@@ -2216,23 +2304,22 @@ public sealed partial class StreamEngine
         }
         else
         {
-            column = Wrap(mod, row =>
-            {
-                int? slot = SlotAt(row, 0);
-                return slot is null ? null : values[RunFor(cumHi, slot.Value)];
-            });
+            column = Wrap(mod, row => RawAt(row, 0));
         }
 
-        // A finite set of values with known quotas is exactly what a child can filter on — unless
-        // the cell holds a LIST, in which case parent="Name.value" has nothing coherent to match.
-        bool repeating = repeat is not null;
-        var parent = new QuotaParent(values, counts, cumHi, repeating, SlotAt);
+        DeckParent? parent = repeat is null
+            ? new DeckParent(
+                values,
+                deck,
+                domain.PopIndexAt,
+                domain.WholeRun is not null,
+                domain.Full ? _count : null)
+            : null;
 
-        // The anomaly_flag beside an exactly-apportioned column. This path used to publish no
-        // flag at all, so a declared anomaly_flag="Bad" registered nothing and ${{Bad}} reached
-        // the output as its own literal text — a column of ${{Bad}} in the data, from a config
-        // the in-memory engine renders correctly. The value and the anomaly draw are both
-        // functions of the row here, so the flag is computable one row at a time.
+        // The anomaly_flag beside a dealt column. This path used to publish no flag at all, so a
+        // declared anomaly_flag="Bad" registered nothing and ${{Bad}} reached the output as its
+        // own literal text. The value and the anomaly draw are both functions of the row here,
+        // so the flag is computable one row at a time.
         string? flagName = AnomalyFlagName(attrs);
         Imperfections.Anomaly? parsed = Imperfections.ParseAnomaly(attrs);
         if (flagName is null || parsed is not { } anomaly)
@@ -2246,13 +2333,12 @@ public sealed partial class StreamEngine
         // else alone, so a selected word is not an outlier and must not be marked.
         bool SpikedAt(int row, int k)
         {
-            int? slot = SlotAt(row, k);
-            if (slot is null)
+            string? raw = RawAt(row, k);
+            if (raw is null)
             {
                 return false;
             }
 
-            string raw = values[RunFor(cumHi, slot.Value)];
             double[] draws = Seekable.Uniforms(_seed, streamId + "#anom", row, elementDraws);
             double drawn = k < draws.Length ? draws[k] : 1.0;
             return drawn < anomaly.Probability && Imperfections.IsSpikeable(raw);
@@ -2260,21 +2346,22 @@ public sealed partial class StreamEngine
 
         string? Flag(int row)
         {
-            if (repeat is not { } r3)
-            {
-                return SlotAt(row, 0) is null ? null : SpikedAt(row, 0) ? "true" : "false";
-            }
-
-            int? p = repeatPosAt(row);
-            if (p is null)
+            int? r = domain.PopIndexAt(row);
+            if (r is null)
             {
                 return null;
+            }
+
+            if (repeat is not { } r3)
+            {
+                return SpikedAt(row, 0) ? "true" : "false";
             }
 
             // With repeat the flag is a LIST parallel to the values: one boolean could not say
             // which element of the batch was the one that spiked.
             var parts = new List<string>();
-            for (int k = 0; k < repeatPlan!.LengthAt(p.Value); k++)
+            int keep = deal!.At(r.Value).Keep;
+            for (int k = 0; k < keep; k++)
             {
                 parts.Add(SpikedAt(row, k) ? "true" : "false");
             }
@@ -2285,50 +2372,146 @@ public sealed partial class StreamEngine
         return new Built(column, parent, flagName, Flag);
     }
 
-    private sealed class QuotaParent : IParentCapable
+    /// <summary>A dealt column as a parent: a child's rank is the rank its row was dealt.</summary>
+    private sealed class DeckParent : IParentCapable
     {
         private readonly IReadOnlyList<string> _values;
-        private readonly int[] _counts;
-        private readonly int[] _cumHi;
-        private readonly bool _repeating;
-        private readonly Func<int, int, int?> _slotAt;
+        private readonly Deck _deck;
+        private readonly Func<int, int?> _popIndexAt;
+        private readonly bool _wholeRun;
+        private readonly int? _runCount;
+        private readonly Dictionary<int, DenseRanks> _denseCache = new();
 
-        internal QuotaParent(
-            IReadOnlyList<string> values, int[] counts, int[] cumHi, bool repeating,
-            Func<int, int, int?> slotAt)
+        /// <param name="wholeRun">The deck is dealt whole-run, so its ranks are dense already.</param>
+        /// <param name="runCount">
+        /// Set when the column covers every row of a run this long — what lets a windowed deck
+        /// number a value's rows densely.
+        /// </param>
+        internal DeckParent(
+            IReadOnlyList<string> values, Deck deck, Func<int, int?> popIndexAt, bool wholeRun,
+            int? runCount)
         {
             _values = values;
-            _counts = counts;
-            _cumHi = cumHi;
-            _repeating = repeating;
-            _slotAt = slotAt;
+            _deck = deck;
+            _popIndexAt = popIndexAt;
+            _wholeRun = wholeRun;
+            _runCount = runCount;
         }
 
-        public bool HasValue(string value) => !_repeating && _values.Contains(value);
-
-        public int QuotaOf(string value)
-        {
-            int i = IndexOf(value);
-            return i < 0 ? 0 : _counts[i];
-        }
+        public bool HasValue(string value) => _values.Contains(value);
 
         public int? ChildRankAt(int row, string value)
         {
-            int? slot = _slotAt(row, 0);
-            int i = IndexOf(value);
-            if (slot is null || i < 0)
+            int? r = _popIndexAt(row);
+            if (r is null)
             {
                 return null;
             }
 
-            int lo = i == 0 ? 0 : _cumHi[i - 1];
-            // Its rank inside the run is its position among the rows that share this value.
-            return slot.Value >= lo && slot.Value < _cumHi[i] ? slot.Value - lo : null;
+            (int v, long rank) = _deck.RankAt(r.Value);
+            return _values[v] == value ? (int)rank : null;
+        }
+
+        public DenseRanks? DenseOf(string value)
+        {
+            int at = IndexOf(value);
+            // A value listed twice is two values' worth of ranks, which never number its rows
+            // densely.
+            if (at < 0 || LastIndexOf(value) != at)
+            {
+                return null;
+            }
+
+            if (_wholeRun)
+            {
+                return new DenseRanks(_deck.Q[at], r => r);
+            }
+
+            if (_runCount is not int n)
+            {
+                return null;
+            }
+
+            lock (_denseCache)
+            {
+                if (!_denseCache.TryGetValue(at, out DenseRanks? dense))
+                {
+                    dense = WindowedDense(_deck, at, n);
+                    _denseCache[at] = dense;
+                }
+
+                return dense;
+            }
+        }
+
+        /// <summary>
+        /// The rows of a windowed column over <c>[0, n)</c> that hold value <paramref name="v"/>,
+        /// numbered densely.
+        /// </summary>
+        /// <remarks>
+        /// Every full window holds all <c>q_v</c> of its ranks, so a rank there keeps its number;
+        /// the last, partial window holds whichever of its ranks its rows were dealt, and those are
+        /// counted once — at most one window's rows — and numbered after the full windows in rank
+        /// order, which is the order the in-memory engine numbers the same rows in.
+        /// </remarks>
+        private static DenseRanks WindowedDense(Deck deck, int v, int n)
+        {
+            long full = n / deck.W;
+            int baseCount = (int)(full * deck.Q[v]);
+            var tail = new List<int>();
+            for (long idx = full * deck.W; idx < n; idx++)
+            {
+                (int dealt, long rank) = deck.RankAt(idx);
+                if (dealt == v)
+                {
+                    tail.Add((int)rank);
+                }
+            }
+
+            tail.Sort();
+            int[] sorted = tail.ToArray();
+            return new DenseRanks(baseCount + sorted.Length, r =>
+            {
+                if (r < baseCount)
+                {
+                    return r;
+                }
+
+                int lo = 0;
+                int hi = sorted.Length;
+                while (lo < hi)
+                {
+                    int mid = (int)(((uint)(lo + hi)) >> 1);
+                    if (sorted[mid] < r)
+                    {
+                        lo = mid + 1;
+                    }
+                    else
+                    {
+                        hi = mid;
+                    }
+                }
+
+                return baseCount + lo;
+            });
         }
 
         private int IndexOf(string value)
         {
             for (int i = 0; i < _values.Count; i++)
+            {
+                if (_values[i] == value)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        private int LastIndexOf(string value)
+        {
+            for (int i = _values.Count - 1; i >= 0; i--)
             {
                 if (_values[i] == value)
                 {
@@ -2346,72 +2529,60 @@ public sealed partial class StreamEngine
     /// <c>&lt;mix&gt;</c>: several ways to build one value, in stated proportions.
     /// </summary>
     /// <remarks>
-    /// The same shape as a weighted text column — the shares are apportioned over the run and the
-    /// row's slot decides its case — with one addition: each case gets a domain of its own, so a
-    /// generator inside it is numbered within the rows that chose that case. Without that, two cases
-    /// drawing from the same pack would take the same values in the same order.
+    /// The same shape as a dealt text column — a case is dealt to the row from a deck at its
+    /// population index — with one addition: each case gets a domain of its own, numbering its rows
+    /// by their rank among the rows dealt that case, so a generator inside it is numbered within
+    /// them. Without that, two cases drawing from the same pack would take the same values in the
+    /// same order; with it, exact sub-percentages nest to any depth.
     /// </remarks>
     private Built BuildMix(string streamId, Mix mix, Domain domain)
     {
         IReadOnlyList<Case> cases = mix.Cases;
         string? flagName = TrimToNull(mix.Flag);
 
-        if (domain.Size == 0 || cases.Count == 0)
+        if (cases.Count == 0)
         {
             Column empty = row => domain.PopIndexAt(row) is null ? null : "";
             Column flag = row => domain.PopIndexAt(row) is null ? null : "false";
             return new Built(empty, null, flagName, flagName is null ? null : flag);
         }
 
-        double[] percents = !string.IsNullOrEmpty(mix.Percent)
-            ? PercentMask.Expand(mix.Percent, cases.Count)
-            : Evenly(cases.Count);
-        int[] counts = Hamilton.CountsPerValue(
-            domain.Size, percents, Prng.Prng.Create(_seed + "|" + streamId + "|pct"));
-        int[] cumHi = Cumulative(counts);
-        int key = Permute.Key(_seed, streamId);
+        double[] weights = Deck.PercentWeights(mix.Percent, cases.Count);
+        // Inside a uniq the cases are dealt whole-run, and each case's rows are then numbered
+        // 0 … q_c − 1 — the whole-run domain its own body deals over.
+        Deck deck = domain.WholeRun is int span
+            ? Deck.ForWholeRun(span, weights, _seed, streamId)
+            : Deck.Of(weights, Permute.Key(_seed, streamId));
 
-        int? SlotAt(int row)
+        (int V, long R)? DealtAt(int row)
         {
             int? r = domain.PopIndexAt(row);
-            return r is null ? null : Permute.Apply(r.Value, domain.Size, key);
+            return r is null ? null : deck.RankAt(r.Value);
         }
 
         var resolvers = new List<Func<int, string>>();
         for (int c = 0; c < cases.Count; c++)
         {
             int index = c;
-            int lo = index == 0 ? 0 : cumHi[index - 1];
             var caseDomain = new Domain(
-                counts[index],
-                row =>
-                {
-                    int? slot = SlotAt(row);
-                    return slot is not null && slot >= lo && slot < cumHi[index]
-                        ? slot - lo
-                        : null;
-                });
+                row => DealtAt(row) is { } dealt && dealt.V == index ? (int)dealt.R : null,
+                domain.WholeRun is null ? null : deck.Q[index]);
             resolvers.Add(CaseResolver(cases[c], streamId + "#c" + c, caseDomain));
         }
 
-        Column column = row =>
-        {
-            int? slot = SlotAt(row);
-            return slot is null ? null : resolvers[RunFor(cumHi, slot.Value)](row);
-        };
+        Column column = row => DealtAt(row) is { } dealt ? resolvers[dealt.V](row) : null;
 
         if (flagName is null)
         {
             return new Built(column);
         }
 
+        // The label reads the SAME deal the value does, so the two cannot disagree on any row —
+        // that is the point of a ground-truth column.
         return new Built(column, null, flagName, row =>
-        {
-            int? slot = SlotAt(row);
-            return slot is null
-                ? null
-                : cases[RunFor(cumHi, slot.Value)].Anomaly ? "true" : "false";
-        });
+            DealtAt(row) is { } dealt
+                ? cases[dealt.V].Anomaly ? "true" : "false"
+                : null);
     }
 
     /// <summary>A case body assembled from its pieces: literal text, a generator, or a nested mix.</summary>
@@ -2459,8 +2630,9 @@ public sealed partial class StreamEngine
     {
         // Each branch draws over every row, without the parent mask — matching the reference, so
         // a row inside the parent keeps the value it has without one. `parent=` only decides,
-        // row by row below, whether any branch fires at all.
-        var full = new Domain(_count, row => row);
+        // row by row below, whether any branch fires at all. Inside a uniq every branch is dealt
+        // whole-run over the run.
+        Domain full = IsUniqMember(spec.Name) ? new Domain(row => row, _count) : FullDomain;
         var branches = new List<Column>();
         var flagNames = new List<string?>();
         var flagColumns = new List<Column?>();
@@ -2613,7 +2785,7 @@ public sealed partial class StreamEngine
     /// Refused rather than approximated.
     /// </para>
     /// </remarks>
-    private Domain? BranchDomain(string on, IReadOnlyList<string> keys)
+    private Domain? BranchDomain(string on, IReadOnlyList<string> keys, bool wholeRun, string name)
     {
         if (keys.Count != 1)
         {
@@ -2626,8 +2798,27 @@ public sealed partial class StreamEngine
             return null;
         }
 
-        return new Domain(parent.QuotaOf(key), row => parent.ChildRankAt(row, key));
+        Func<int, int?> rankAt = row => parent.ChildRankAt(row, key);
+        if (!wholeRun)
+        {
+            return new Domain(rankAt);
+        }
+
+        // Inside a uniq the branch is dealt whole-run over its rows, numbered densely.
+        DenseRanks? dense = parent.DenseOf(key);
+        if (dense is null)
+        {
+            throw Unsupported(
+                $"a <uniq> member switched on \"{on}\", whose rows cannot be numbered a row at a time",
+                name);
+        }
+
+        return DenseDomain(rankAt, dense);
     }
+
+    /// <summary>Whether a column takes part in a config-level <c>&lt;uniq&gt;</c> group.</summary>
+    private bool IsUniqMember(string name) =>
+        _config.EnvUniqGroups.Any(group => group.Contains(name));
 
     /// <summary>Does this branch declare a share that the domain has to be right for?</summary>
     private static bool CarriesPercent(Case? body) =>
@@ -2639,12 +2830,13 @@ public sealed partial class StreamEngine
     private void BuildSwitch(SequenceSpec spec)
     {
         Switch sw = spec.SwitchSpec!;
-        var full = new Domain(_count, row => row);
+        bool wholeRun = IsUniqMember(spec.Name);
+        Domain full = wholeRun ? new Domain(row => row, _count) : FullDomain;
         var entries = new List<Func<int, string>>();
         for (int e = 0; e < sw.Entries.Count; e++)
         {
             SwitchEntry entry = sw.Entries[e];
-            Domain? domain = BranchDomain(sw.On, entry.Keys);
+            Domain? domain = BranchDomain(sw.On, entry.Keys, wholeRun, spec.Name);
             if (domain is null && CarriesPercent(entry.Value))
             {
                 // Cannot be resolved lazily over the right subset, and resolving it over the
@@ -2873,11 +3065,10 @@ public sealed partial class StreamEngine
                     spec.Name);
             }
 
-            string? percentAttr = gen.Attrs.GetValueOrDefault("percent");
-            double[] percents = !string.IsNullOrEmpty(percentAttr)
-                ? PercentMask.Expand(percentAttr, values.Count)
-                : Evenly(values.Count);
-            fields.Add(new ExactUniq.Field(spec.Name + "." + field.Name, values, percents));
+            fields.Add(new ExactUniq.Field(
+                spec.Name + "." + field.Name,
+                values,
+                Deck.PercentWeights(gen.Attrs.GetValueOrDefault("percent"), values.Count)));
         }
 
         IReadOnlyDictionary<string, ExactUniq.Resolver> built = ExactUniq.Arrange(
@@ -2888,87 +3079,6 @@ public sealed partial class StreamEngine
             ExactUniq.Resolver resolver = entry.Value;
             Put(entry.Key, row => resolver(row));
         }
-    }
-
-    // ── repeat planning ──────────────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// Where each row's values sit in one flat run of slots.
-    /// </summary>
-    /// <remarks>
-    /// The lengths are an exact quota decided before any value exists, so a row's slice follows from
-    /// its own position rather than from a running total over the rows before it. That is what lets
-    /// this engine answer row nine million without having built the first eight.
-    /// </remarks>
-    private sealed class RepeatPlan
-    {
-        private readonly Repeat.Spec _spec;
-        private readonly int[] _rowCumLo;
-        private readonly int[] _slotOffset;
-
-        internal RepeatPlan(Repeat.Spec spec, int totalSlots, int[] rowCumLo, int[] slotOffset)
-        {
-            _spec = spec;
-            TotalSlots = totalSlots;
-            _rowCumLo = rowCumLo;
-            _slotOffset = slotOffset;
-        }
-
-        internal int TotalSlots { get; }
-
-        /// <summary>How many values the row at permuted position <c>p</c> keeps.</summary>
-        internal int LengthAt(int p) => _spec.Min + GroupOf(p);
-
-        /// <summary>The first slot the row at permuted position <c>p</c> owns.</summary>
-        internal int SlotStartAt(int p)
-        {
-            int j = GroupOf(p);
-            return _slotOffset[j] + ((p - _rowCumLo[j]) * (_spec.Min + j));
-        }
-
-        private int GroupOf(int p)
-        {
-            int lo = 0;
-            int hi = _rowCumLo.Length - 1;
-            while (lo < hi)
-            {
-                int mid = (int)(((uint)(lo + hi + 1)) >> 1);
-                if (p >= _rowCumLo[mid])
-                {
-                    lo = mid;
-                }
-                else
-                {
-                    hi = mid - 1;
-                }
-            }
-
-            return lo;
-        }
-    }
-
-    private RepeatPlan PlanRepeat(Repeat.Spec spec, int rowCount, string streamId)
-    {
-        int groups = spec.Max - spec.Min + 1;
-        // `lengths=` when the config declared a shape for the fan-out, an even split otherwise.
-        double[] percents = Repeat.LengthPercents(spec);
-        int[] counts = Hamilton.CountsPerValue(
-            rowCount, percents, Prng.Prng.Create(_seed + "|" + streamId + "|replen"));
-
-        var rowCumLo = new int[groups];
-        var slotOffset = new int[groups];
-        int rowAcc = 0;
-        int slotAcc = 0;
-        for (int j = 0; j < groups; j++)
-        {
-            rowCumLo[j] = rowAcc;
-            slotOffset[j] = slotAcc;
-            int c = j < counts.Length ? counts[j] : 0;
-            rowAcc += c;
-            slotAcc += c * (spec.Min + j);
-        }
-
-        return new RepeatPlan(spec, slotAcc, rowCumLo, slotOffset);
     }
 
     // ── writing ──────────────────────────────────────────────────────────────────────────────
@@ -3311,51 +3421,10 @@ public sealed partial class StreamEngine
 
     // ── small helpers ────────────────────────────────────────────────────────────────────────
 
-    /// <summary>Which run of the cumulative bounds holds this slot — binary search, for wide columns.</summary>
-    private static int RunFor(int[] cumHi, int slot)
-    {
-        int lo = 0;
-        int hi = cumHi.Length - 1;
-        while (lo < hi)
-        {
-            int mid = (int)(((uint)(lo + hi)) >> 1);
-            if (slot < cumHi[mid])
-            {
-                hi = mid;
-            }
-            else
-            {
-                lo = mid + 1;
-            }
-        }
-
-        return lo;
-    }
-
-    private static int[] Cumulative(int[] counts)
-    {
-        var result = new int[counts.Length];
-        int acc = 0;
-        for (int i = 0; i < counts.Length; i++)
-        {
-            acc += counts[i];
-            result[i] = acc;
-        }
-
-        return result;
-    }
-
     private string? LocaleOf(IReadOnlyDictionary<string, string> attrs)
     {
         string? local = attrs.GetValueOrDefault("local");
         return string.IsNullOrWhiteSpace(local) ? _config.Locale : local;
-    }
-
-    private static double[] Evenly(int n)
-    {
-        var result = new double[n];
-        Array.Fill(result, 100.0 / n);
-        return result;
     }
 
     private static string First(IReadOnlyList<string> values) =>

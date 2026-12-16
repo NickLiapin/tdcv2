@@ -302,9 +302,27 @@ public static class NumberGen
             return widths;
         }
 
-        IReadOnlyList<LengthChoice> selected = percent is null
-            ? RandomLengthChoices(count, choices, prng)
-            : Hamilton.Distribute(count, choices, PercentMask.Expand(percent, choices.Count), prng);
+        // With `percent`, the length groups are dealt from a deck keyed by one draw — the shape a
+        // column with no name of its own gets; a named column deals them on its own `#lenpct`
+        // stream before it ever gets here.
+        IReadOnlyList<LengthChoice> selected;
+        if (percent is null)
+        {
+            selected = RandomLengthChoices(count, choices, prng);
+        }
+        else
+        {
+            Deck deck = Deck.Of(
+                Deck.MaskWeights(percent, choices.Count),
+                unchecked((int)(uint)(prng.Next() * 4294967296.0)));
+            var dealt = new LengthChoice[count];
+            for (int i = 0; i < count; i++)
+            {
+                dealt[i] = choices[deck.CategoryAt(i)];
+            }
+
+            selected = dealt;
+        }
 
         for (int i = 0; i < count; i++)
         {

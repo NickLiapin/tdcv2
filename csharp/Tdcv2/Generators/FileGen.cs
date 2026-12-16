@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Tdcv2.Distribution;
 using Tdcv2.Prng;
 
 namespace Tdcv2.Generators;
@@ -58,7 +59,11 @@ public static class FileGen
     /// and normalising them by hand is a pointless invitation to arithmetic errors.
     /// </para>
     /// </remarks>
-    public sealed record Weighted(IReadOnlyList<string> Values, double[] Percents);
+    /// <param name="Weights">
+    /// The weights as exact integers, for the deck a column is dealt from: the cells themselves
+    /// when they are whole counts, scaled by one common power of ten when they are decimals.
+    /// </param>
+    public sealed record Weighted(IReadOnlyList<string> Values, double[] Percents, double[] Weights);
 
     /// <summary><c>null</c> when the generator is not weighted, which is the ordinary case.</summary>
     public static Weighted? LoadWeighted(
@@ -124,7 +129,8 @@ public static class FileGen
                 $"file generator: no values with a positive weight in column \"{weightColumn}\"");
         }
 
-        return new Weighted(values, counts.Select(c => c / total * 100).ToArray());
+        return new Weighted(
+            values, counts.Select(c => c / total * 100).ToArray(), Deck.DecimalWeights(counts));
     }
 
     /// <summary>
@@ -238,7 +244,8 @@ public static class FileGen
                 $"file generator: weight column \"{weightColumn}\" has no rows with a positive weight");
         }
 
-        return new Weighted(indexes, counts.Select(c => c / total * 100).ToArray());
+        return new Weighted(
+            indexes, counts.Select(c => c / total * 100).ToArray(), Deck.DecimalWeights(counts));
     }
 
     /// <summary>The file's values in file order — what <c>order="sequential"</c> reads.</summary>

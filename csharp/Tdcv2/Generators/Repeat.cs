@@ -16,10 +16,10 @@ namespace Tdcv2.Generators;
 /// <para>
 /// The whole difficulty is that a row has to be computable without computing the rows before it. A
 /// variable number of values would mean a variable number of draws, which breaks that. The way out
-/// is to decide the <b>lengths first</b>, as an exact quota over the whole run: once the lengths are
-/// known the total number of value slots is a fixed number, so nothing is generated and discarded,
-/// and a row finds its slice from its own position rather than from a running total over its
-/// predecessors.
+/// is to decide the <b>lengths first</b>, dealt from a deck: every window of the lengths deck then
+/// holds a known number of value slots, so nothing is generated and discarded, and a row finds its
+/// slice from its own population index in closed form rather than from a running total over its
+/// predecessors (see <see cref="DealOf"/>).
 /// </para>
 /// <para>
 /// Deciding lengths first also keeps <c>percent=</c> exact. The obvious alternative — give every row
@@ -41,17 +41,16 @@ public static class Repeat
     /// <c>distinct=</c>: the row's values are drawn WITHOUT replacement.
     /// <para>
     /// This changes the regime the column is built in, which is why <c>percent</c> is refused
-    /// beside it. Ordinarily a listed column lays its values out over the whole run as an exact
-    /// quota; under <c>distinct</c> it draws per row instead, because holding an exact whole-run
-    /// quota AND a per-row guarantee at once costs either streaming or the randomness of the
-    /// sample. Frequencies stay approximate, rows stay independent.
+    /// beside it. Ordinarily a listed column deals its values from a deck, exact in every window;
+    /// under <c>distinct</c> it draws per row instead, because holding an exact share AND a
+    /// per-row guarantee at once costs either streaming or the randomness of the sample. Frequencies stay approximate, rows stay independent.
     /// </para>
     /// </param>
     /// <param name="Lengths">
     /// <c>lengths=</c>: the share of rows that get each possible length, <c>Min</c> first.
     /// <para>
-    /// Without it every length is equally likely, and exactly so — the lengths are laid out as a
-    /// Hamilton quota, which is the wrong shape for every real one-to-many relationship. The
+    /// Without it every length is equally likely, and exactly so — the lengths are dealt from a
+    /// deck, which is the wrong shape for every real one-to-many relationship. The
     /// shares live HERE, in the spec, rather than in a per-row draw: a per-row count would make a
     /// row's draws depend on the rows before it.
     /// </para>
@@ -163,167 +162,69 @@ public static class Repeat
     }
 
     /// <summary>
-    /// Produce <paramref name="count"/> rows of joined values.
+    /// Lengths first, then filling — the deal that makes a VARIABLE repeat keep exact percentages.
     /// </summary>
     /// <remarks>
-    /// <paramref name="buildFlat"/> is the caller's ordinary "give me N values" builder, already
-    /// applying anomaly, missing and formatting per value — which is exactly why those come out per
-    /// element here with no extra work. The draw order is fixed: all the length draws first, then
-    /// the values. Both engines depend on it staying that way.
+    /// <para>
+    /// The naive way gives every row <c>max</c> slots and throws away the ones past its length;
+    /// the discarded slots already consumed values, so the declared split stops coming out exact.
+    /// Dealing the lengths first removes the waste: the lengths deck (stream <c>#replen</c>) gives
+    /// every window of <c>W</c> rows exactly <c>q_j</c> rows of length <c>min + j</c>, so the
+    /// window holds a known <c>Σ q_j · (min + j)</c> value slots, and the values deck is dealt over
+    /// those slots.
+    /// </para>
+    /// <para>
+    /// Rows stay independent because slots are grouped BY LENGTH inside each window: all rows of
+    /// one length in window <c>w</c> share one contiguous block, and a row's place in it is its
+    /// rank among the rows of that length. So a row finds its first slot from its own population
+    /// index alone, and the same in a run of any length.
+    /// </para>
     /// </remarks>
-    /// <summary>
-    /// Where each row's values sit in one flat run of slots.
-    /// </summary>
-    /// <remarks>
-    /// The lengths are decided before any value exists, so a row's slice follows from its own
-    /// position rather than from a running total over the rows before it. That is what lets the
-    /// streaming engine answer row nine million without having built the first eight.
-    /// </remarks>
-    public sealed class Plan
+    internal sealed class Deal
     {
         private readonly int min;
-        private readonly int[] rowCumLo;
-        private readonly int[] slotOffset;
+        private readonly Deck deck;
+        private readonly long[] blockStart;
+        private readonly long perWindow;
 
-        internal Plan(int min, int totalSlots, int[] rowCumLo, int[] slotOffset)
+        internal Deal(int min, Deck deck)
         {
             this.min = min;
-            this.TotalSlots = totalSlots;
-            this.rowCumLo = rowCumLo;
-            this.slotOffset = slotOffset;
-        }
-
-        public int TotalSlots { get; }
-
-        /// <summary>How many values the row at permuted position <paramref name="p"/> keeps.</summary>
-        public int LengthAt(int p) => this.min + this.GroupOf(p);
-
-        /// <summary>The first slot the row at permuted position <paramref name="p"/> owns.</summary>
-        public int SlotStartAt(int p)
-        {
-            int j = this.GroupOf(p);
-            return this.slotOffset[j] + ((p - this.rowCumLo[j]) * (this.min + j));
-        }
-
-        private int GroupOf(int p)
-        {
-            int lo = 0;
-            int hi = this.rowCumLo.Length - 1;
-            while (lo < hi)
+            this.deck = deck;
+            this.blockStart = new long[deck.Q.Length];
+            long acc = 0;
+            for (int j = 0; j < deck.Q.Length; j++)
             {
-                int mid = (lo + hi + 1) / 2;
-                if (p >= this.rowCumLo[mid])
-                {
-                    lo = mid;
-                }
-                else
-                {
-                    hi = mid - 1;
-                }
+                this.blockStart[j] = acc;
+                acc += (long)deck.Q[j] * (min + j);
             }
 
-            return lo;
+            this.perWindow = acc;
         }
-    }
 
-    /// <summary>
-    /// Lay out the rows whose lengths were apportioned as <paramref name="counts"/>.
-    /// </summary>
-    public static Plan MakePlan(Spec spec, int[] counts)
-    {
-        int groups = Math.Max(1, spec.Max - spec.Min + 1);
-        var rowCumLo = new int[groups];
-        var slotOffset = new int[groups];
-        int rowAcc = 0;
-        int slotAcc = 0;
-        for (int j = 0; j < groups; j++)
+        /// <summary>How many values the row at population index <paramref name="p"/> keeps, and its first value slot.</summary>
+        internal (int Keep, long Start) At(long p)
         {
-            rowCumLo[j] = rowAcc;
-            slotOffset[j] = slotAcc;
-            int c = j < counts.Length ? Math.Max(0, counts[j]) : 0;
-            rowAcc += c;
-            slotAcc += c * (spec.Min + j);
+            long w = p / this.deck.W;
+            (int v, long r) = this.deck.RankAt(p);
+            int keep = this.min + v;
+            long inBlock = r - (w * this.deck.Q[v]);
+            return (keep, (w * this.perWindow) + this.blockStart[v] + (inBlock * keep));
         }
-
-        return new Plan(spec.Min, slotAcc, rowCumLo, slotOffset);
     }
 
-    /// <summary>
-    /// An even split across the possible lengths — the shares <see cref="MakePlan"/> quotas by.
-    /// </summary>
-    public static double[] LengthPercents(Spec spec)
-    {
-        if (spec.Lengths is { } declared)
-        {
-            return declared;
-        }
-
-        int groups = Math.Max(1, spec.Max - spec.Min + 1);
-        return Enumerable.Repeat(100.0 / groups, groups).ToArray();
-    }
-
-    public static IReadOnlyList<string> Build(
-        Spec spec, int count, Sfc32 prng, Func<int, IReadOnlyList<string>> buildFlat)
+    /// <summary>The lengths deck of a repeat, keyed by <c>{streamId}#replen</c>, and the slot arithmetic over it.</summary>
+    /// <remarks>
+    /// <c>lengths=</c> is read as weights by the decimal rule; without it every length weighs the
+    /// same.
+    /// </remarks>
+    internal static Deal DealOf(Spec spec, string seed, string streamId)
     {
         int groups = spec.Max - spec.Min + 1;
-
-        // The lengths, as an exact quota rather than a per-row coin flip — `lengths=` when the
-        // config declared a shape, an even split otherwise.
-        var groupIds = new List<int>(groups);
-        double[] percents = LengthPercents(spec);
-        for (int j = 0; j < groups; j++)
-        {
-            groupIds.Add(j);
-        }
-
-        IReadOnlyList<int> perRowGroup = Hamilton.Distribute(count, groupIds, percents, prng);
-
-        var counts = new int[groups];
-        foreach (int j in perRowGroup)
-        {
-            counts[j]++;
-        }
-
-        // Each length group owns one contiguous block of slots, so a row's slice follows from its
-        // rank inside its own group and from nothing else.
-        var offsets = new int[groups];
-        int acc = 0;
-        for (int j = 0; j < groups; j++)
-        {
-            offsets[j] = acc;
-            acc += counts[j] * (spec.Min + j);
-        }
-
-        int totalSlots = acc;
-
-        var nextRank = new int[groups];
-        var starts = new int[count];
-        var keeps = new int[count];
-        for (int i = 0; i < count; i++)
-        {
-            int j = perRowGroup[i];
-            int length = spec.Min + j;
-            starts[i] = offsets[j] + (nextRank[j] * length);
-            nextRank[j]++;
-            keeps[i] = length;
-        }
-
-        IReadOnlyList<string> flat = buildFlat(totalSlots);
-
-        var result = new List<string>(count);
-        for (int i = 0; i < count; i++)
-        {
-            var parts = new List<string>(keeps[i]);
-            for (int k = 0; k < keeps[i]; k++)
-            {
-                int at = starts[i] + k;
-                parts.Add(at < flat.Count ? flat[at] : "");
-            }
-
-            result.Add(Join(parts, spec));
-        }
-
-        return result;
+        double[] weights = spec.Lengths is { } lengths
+            ? Deck.DecimalWeights(lengths)
+            : Deck.EqualWeights(groups);
+        return new Deal(spec.Min, Deck.Of(weights, Permute.Key(seed, $"{streamId}#replen")));
     }
 
     /// <summary>
@@ -387,7 +288,7 @@ public static class Repeat
     /// <remarks>
     /// <para>
     /// Weights survive — a frequent name is still likelier to be picked first — but the exact
-    /// whole-run quota does not, which is the documented price of <c>distinct</c> and the reason
+    /// share does not, which is the documented price of <c>distinct</c> and the reason
     /// <c>percent</c> may not appear beside it.
     /// </para>
     /// <para>

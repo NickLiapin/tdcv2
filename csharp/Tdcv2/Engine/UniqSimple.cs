@@ -34,7 +34,8 @@ internal static class UniqSimple
         DataPacks packs,
         string? locale,
         string? baseDir,
-        int regexMaxLength)
+        int regexMaxLength,
+        PerRow.Stream? stream = null)
     {
         if (gen.Type == "number")
         {
@@ -48,7 +49,7 @@ internal static class UniqSimple
 
         if (gen.Type == "advanced_regex")
         {
-            return UniqueAdvancedRegex(name, gen, count, prng, regexMaxLength);
+            return UniqueAdvancedRegex(name, gen, count, prng, regexMaxLength, stream);
         }
 
         (List<string> values, List<double> weights) = PoolOf(name, gen, packs, locale, baseDir);
@@ -217,10 +218,15 @@ internal static class UniqSimple
     /// TypeScript reference, <c>uniqueAdvancedRegexValues</c>, for the why.
     /// </remarks>
     private static List<string> UniqueAdvancedRegex(
-        string name, Gen gen, int count, Prng.Sfc32 prng, int regexMaxLength)
+        string name, Gen gen, int count, Prng.Sfc32 prng, int regexMaxLength, PerRow.Stream? stream)
     {
         string pattern = gen.Attrs.GetValueOrDefault("value", "");
-        AdvancedRegexGen.Planned column = AdvancedRegexGen.Plan(gen.Attrs, count, regexMaxLength, prng);
+        // Dealt exactly as the plain column would be — row by row off the column's own streams,
+        // with a deck per weighted choice — so the plan starts from the values `uniq` would
+        // otherwise have written.
+        AdvancedRegexGen.Planned column = AdvancedRegexGen.Plan(
+            gen.Attrs, count, regexMaxLength, prng, stream?.Seed, stream?.Id,
+            stream is null ? null : stream.RowAt);
         if (column.TotalSpace < count)
         {
             throw new InvalidOperationException(

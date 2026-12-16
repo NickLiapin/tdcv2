@@ -1,4 +1,5 @@
 using System.Globalization;
+using Tdcv2.Distribution;
 using Tdcv2.Prng;
 using Distributions = Tdcv2.Stats.Distribution;
 
@@ -88,9 +89,6 @@ internal static class Quantile
     /// observations exactly half the weight they should have, because there is nothing on the far
     /// side of them to ramp from. Measured on the reference before it was fixed, over a hundred
     /// distinct values that each owe 1.000%: first 0.505%, middle 1.010%, last 0.505%.</para>
-    ///
-    /// <para>It is also the convention the ROW axis already uses, where row <c>i</c> reads
-    /// <c>(slot + 0.5) / count</c>. One rule on both axes.</para>
     /// </remarks>
     internal static double At(double[] sorted, double u)
     {
@@ -116,21 +114,28 @@ internal static class Quantile
     /// <summary>The finished cell: written like the source unless the config said otherwise.</summary>
     internal static string Render(double value, int decimals) => Distributions.ToFixed(value, decimals);
 
-    /// <summary>The EXACT sweep: every row takes its own point on the ruler, no dice at all.</summary>
+    /// <summary>The hundred equal strata of the exact sweep — one array, so its deck shape is worked out once.</summary>
+    private static readonly double[] Strata = Deck.EqualWeights(100);
+
+    /// <summary>The EXACT sweep: rows are spread evenly over the ruler rather than thrown at it.</summary>
     /// <remarks>
-    /// <para>Row <c>i</c> is sent to slot <c>permute(i, count, key)</c> and reads probability
-    /// <c>(slot + 0.5) / count</c>. Over the whole run the slots are the numbers <c>0 … count-1</c>
-    /// exactly once each, so the generated column reproduces the sample's distribution with no
-    /// sampling noise whatever.</para>
+    /// <para>The ruler is cut into a hundred strata of equal probability, and the strata are a
+    /// deck: every window of a hundred rows takes each stratum once, in a fresh keyed order, and
+    /// row <c>idx</c> reads the stratum <c>s</c> it was dealt. Inside the stratum the row lands at
+    /// a jitter <c>U</c> drawn from its own <c>#qj</c> stream, so the point is
+    /// <c>(s + U) / 100</c> — without the jitter a column would only ever hold a hundred distinct
+    /// values.</para>
     ///
-    /// <para>The permutation is what keeps it usable: without it the column would come out sorted.
-    /// It is the same seekable, seeded permutation <c>uniq</c> and the exact <c>percent=</c> quota
-    /// already use, so a row still costs nothing to compute on its own.</para>
+    /// <para>Nothing here reads the run's length: row <c>idx</c> reads the same point in a run of a
+    /// hundred rows and in a run of ten million, and every full hundred covers the distribution
+    /// once over. <c>idx</c> is the row's population index — inside a <c>parent=</c> filter, its
+    /// rank in the parent's deck — which both engines hand in alike.</para>
     /// </remarks>
-    internal static string ExactAt(Source source, int decimals, int count, int key, int position)
+    internal static string ExactAt(Source source, int decimals, string seed, string streamId, int idx)
     {
-        int slot = Permute.Apply(position, count, key);
-        return Render(At(source.Sorted, (slot + 0.5) / count), decimals);
+        Deck deck = Deck.Of(Strata, Permute.Key(seed, streamId));
+        double u = (deck.SlotAt(idx) + Seekable.Next(seed, streamId + "#qj", idx)) / Strata.Length;
+        return Render(At(source.Sorted, u), decimals);
     }
 
     /// <summary><c>read="quantile"</c>: the file is a distribution, not a bag of values.</summary>

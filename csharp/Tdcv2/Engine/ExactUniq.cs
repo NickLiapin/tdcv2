@@ -118,8 +118,8 @@ internal static class ExactUniq
         }
     }
 
-    /// <summary>One uniq column: where it lands in the registry, its values, and their shares.</summary>
-    internal sealed record Field(string Id, IReadOnlyList<string> Values, double[] Percents);
+    /// <summary>One uniq column: where it lands in the registry, its values, and the weights of its deck.</summary>
+    internal sealed record Field(string Id, IReadOnlyList<string> Values, double[] Weights);
 
     /// <summary>
     /// How an arrangement travels between the thread that works it out and the ones that do not.
@@ -148,14 +148,17 @@ internal static class ExactUniq
         IReadOnlyList<Field> fields, int count, string seed, string label, string tmpDir,
         Progress? onProgress = null, Plan? plan = null)
     {
+        // Whole-run, as every column of a uniq is dealt (see Deck.ForWholeRun): each share exact
+        // over the run, the same columns the in-memory engine builds.
+        var decks = new List<Deck>();
         var columnCounts = new List<IReadOnlyList<int>>();
         var counts = new List<int[]>();
         foreach (Field field in fields)
         {
-            int[] c = Hamilton.CountsPerValue(
-                count, field.Percents, Prng.Prng.Create(seed + "|" + field.Id + "|pct"));
-            counts.Add(c);
-            columnCounts.Add(c);
+            Deck deck = Deck.ForWholeRun(count, field.Weights, seed, field.Id);
+            decks.Add(deck);
+            counts.Add(deck.Q);
+            columnCounts.Add(deck.Q);
         }
 
         int upper = Uniq.UpperBound(columnCounts);
@@ -169,10 +172,9 @@ internal static class ExactUniq
         var resolvers = new List<Resolver>();
         for (int j = 0; j < fields.Count; j++)
         {
-            int[] cumHi = Cumulative(counts[j]);
-            int key = Permute.Key(seed, fields[j].Id);
+            Deck deck = decks[j];
             IReadOnlyList<string> values = fields[j].Values;
-            resolvers.Add(row => values[RunFor(cumHi, Permute.Apply(row, count, key))]);
+            resolvers.Add(row => values[deck.CategoryAt(row)]);
         }
 
         // If any column uses each of its values at most once, the tuple is unique by that column
@@ -883,37 +885,4 @@ internal static class ExactUniq
     }
 
     private static string KeyOf(IReadOnlyList<string> row) => string.Join(Join, row);
-
-    private static int[] Cumulative(int[] counts)
-    {
-        var result = new int[counts.Length];
-        int acc = 0;
-        for (int i = 0; i < counts.Length; i++)
-        {
-            acc += counts[i];
-            result[i] = acc;
-        }
-
-        return result;
-    }
-
-    private static int RunFor(int[] cumHi, int slot)
-    {
-        int lo = 0;
-        int hi = cumHi.Length - 1;
-        while (lo < hi)
-        {
-            int mid = (int)(((uint)(lo + hi)) >> 1);
-            if (slot < cumHi[mid])
-            {
-                hi = mid;
-            }
-            else
-            {
-                lo = mid + 1;
-            }
-        }
-
-        return lo;
-    }
 }

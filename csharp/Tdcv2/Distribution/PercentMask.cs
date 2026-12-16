@@ -150,7 +150,7 @@ public static class PercentMask
         return (100 - written) / blanks.Count > Tolerance ? Array.Empty<int>() : blanks;
     }
 
-    private static IReadOnlyList<string> Normalize(string mask, int valueCount)
+    internal static IReadOnlyList<string> Normalize(string mask, int valueCount)
     {
         var parts = mask.Split(',').Select(s => s.Trim()).ToList();
         if (parts.Count > valueCount)

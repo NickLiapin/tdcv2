@@ -17,7 +17,7 @@ namespace Tdcv2.Tests;
 /// </remarks>
 public class EngineNoteTest
 {
-    /// <summary>The shared cli.json case's config: the bounded repair cannot place 8 of its 25 rows.</summary>
+    /// <summary>The shared cli.json case's config: the bounded repair cannot place 5 of its 25 rows.</summary>
     private const string Tight =
         "<tdc><env count=\"25\" seed=\"blocks\" local=\"en\"><uniq>"
         + "<sequence name=\"G\"><gen type=\"text\" value=\"M,F\" percent=\"50,50\"/></sequence>"
@@ -27,7 +27,7 @@ public class EngineNoteTest
         + "</uniq></env><block><line><data>${{G}}|${{F}}|${{L}}</data></line></block></tdc>";
 
     private const string Said =
-        "uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) "
+        "uniq \"G × F × L\" is too tight to repair without holding the whole table (5 row(s) "
         + "couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row "
         + "count";
 

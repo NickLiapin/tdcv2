@@ -62,7 +62,7 @@ public sealed class DataPacks
     }
 
     public sealed record Entry(
-        IReadOnlyList<string> Values, double[]? Percents, string? Generator)
+        IReadOnlyList<string> Values, double[]? Percents, string? Generator, double[]? Weights = null)
     {
         public bool Weighted => Percents is not null;
 
@@ -492,9 +492,9 @@ public sealed class DataPacks
     /// </para>
     /// <para>
     /// And a body that merely DRAWS from a weighted list, which the body does not say. A weighted
-    /// list is laid out to an exact Hamilton quota over the run, so each value takes its measured
-    /// share of the rows; asked for ONE row that plan is computed over a column of one and the row
-    /// goes to the largest share, every time, for every seed. Twelve shipped full-name packs were in
+    /// list was laid out to an exact Hamilton quota over the run, so each value took its measured
+    /// share of the rows; asked for ONE row that plan was computed over a column of one and the row
+    /// went to the largest share, every time, for every seed. Twelve shipped full-name packs were in
     /// that state — eight rows of <c>hu.person.male.fullName</c> came back as eight copies of
     /// "Nagy László" — because the body says <c>value="hu.person.lastName"</c> and nothing in that
     /// line says the list on the other end carries weights. German and Polish full names were fine,
@@ -1039,11 +1039,13 @@ public sealed class DataPacks
         for (int i = 0; i < counts.Count; i++)
         {
             // Written exactly as the reference computes it. Reordering these operations changes the
-            // last bits of the double, which changes a Hamilton remainder, which changes which row
-            // gets a leftover — and the output stops matching.
+            // last bits of the double, which moves a bound a weighted pick or a uniq pool's draw
+            // compares against — and the output stops matching.
             percents[i] = counts[i] / total * 100;
         }
 
-        return new Entry(values, percents, null);
+        // The counts as written are the deck's weights: a weighted pack is dealt from its own line
+        // counts, one array for the life of the entry, so the deck's shape is worked out once.
+        return new Entry(values, percents, null, counts.ToArray());
     }
 }
