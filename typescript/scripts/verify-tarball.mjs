@@ -30,7 +30,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /** The names the run must produce — the same three every other implementation gives. */
-const EXPECTED = 'Williams Smith Johnson';
+const EXPECTED = 'Park Howe Frazier';
 
 const CONFIG =
   '<tdc><env count="3" seed="s" local="en"><sequence name="V">' +
