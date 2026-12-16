@@ -1472,7 +1472,7 @@ class StreamEngine:
                 # has to be the raw one, because once ``missing=`` has blanked a cell a word and
                 # a spiked number look alike.
                 raw = None if raw_at is None else raw_at(row)
-                spiked = drawn < p and _is_number(raw)
+                spiked = drawn < p and raw is not None and imperfections.spikeable(raw) is not None
                 if missing is not None:
                     # The condition reads the value the blanking pass would see — after the
                     # spike, exactly as the in-memory pass does.
@@ -2593,17 +2593,6 @@ def _is_dynamic_template(gen: Gen) -> bool:
 
 def _wrap(mod, column: Column) -> Column:
     return column if mod is None else (lambda row: mod(row, column(row), 0))
-
-
-def _is_number(text: str | None) -> bool:
-    """Whether a spike could have landed on this value — only a number can be multiplied."""
-    if text is None:
-        return False
-    try:
-        value = float(text.strip())
-    except ValueError:
-        return False
-    return value == value and value not in (float("inf"), float("-inf"))
 
 
 def _split_text(value: str) -> list[str]:

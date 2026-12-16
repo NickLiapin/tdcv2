@@ -12,6 +12,7 @@ a value about to be replaced.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -128,7 +129,7 @@ def apply_anomaly(
         # aligned: a column that skipped it would give different values to every row after
         # the first one.
         selected = spec.probability > 0 and draw(i) < spec.probability
-        spiked = selected and is_spikeable(values[i])
+        spiked = selected and spikeable(values[i]) is not None
         if flags is not None:
             # What HAPPENED, not what was selected. Recording the selection was right only
             # for the gens whose output is numeric by construction; a template column of
@@ -141,15 +142,30 @@ def apply_anomaly(
 
 
 def spike(value: str, factor: float) -> str:
-    """One value made an outlier, or returned untouched when it is not a number."""
-    try:
-        n = float(value.strip())
-    except (ValueError, AttributeError):
-        # Not a number, so there is no outlier to make. Left exactly as it was.
-        return value
-    if not math.isfinite(n):
-        return value
-    return _keep_shape(value, n * factor)
+    """One value made an outlier, or returned untouched when it is not a plain decimal."""
+    n = spikeable(value)
+    # Not a number an anomaly may spike, so there is no outlier to make. Left exactly as it was.
+    return value if n is None else _keep_shape(value, n * factor)
+
+
+#: A plain decimal: an optional minus, digits, an optional fraction. ASCII digits only, as the
+#: reference's ``\d`` reads them — Python's own ``\d`` would also take ``٣``.
+_PLAIN_DECIMAL = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
+
+
+def spikeable(text: str) -> float | None:
+    """The number an anomaly may spike this text as, or ``None`` when it is not one.
+
+    Only a plain decimal counts, because that is the shape ``_keep_shape`` knows how to keep.
+    Each host's own number parser says yes to a different set, and every extra yes was a wrong
+    answer: ``float`` reads ``1_000``, ``1e3``, ``+7`` and ``" 5"``, JavaScript's ``Number`` read an
+    empty cell as 0 and ``0x10`` as hexadecimal, Java's ``parseDouble`` reads ``1d``. One pattern,
+    spelled the same in all five, is the only answer they can share.
+
+    Asked by every road that decides a spike or its flag — the plain pass, a ``repeat=`` element,
+    the streaming modifier and flag — and by the TDC243 check, so none of them can disagree.
+    """
+    return float(text) if _PLAIN_DECIMAL.fullmatch(text) else None
 
 
 def _keep_shape(original: str, spiked: float) -> str:
@@ -212,17 +228,3 @@ def _probability(raw: str, label: str) -> float:
     if not math.isfinite(p) or p < 0 or p > 1:
         raise ValueError(f'{label}: probability "{raw}" must be a number in [0, 1]')
     return p
-
-
-def is_spikeable(value: str) -> bool:
-    """Whether ``spike`` would actually change this value: it is a finite number.
-
-    Split out so the flag can be computed WITHOUT comparing before and after. That comparison
-    looks equivalent and is not — ``0`` times any factor is still ``0``, and a row that really
-    was spiked would come back unflagged.
-    """
-    try:
-        n = float(value.strip())
-    except (ValueError, AttributeError):
-        return False
-    return math.isfinite(n)

@@ -183,7 +183,7 @@ def element_flag(
     def at(row: int, raw: str, k: int) -> bool:
         if not (anomaly.probability > 0 and anom_at(row, k) < anomaly.probability):
             return False
-        if not imperfections.is_spikeable(raw):
+        if imperfections.spikeable(raw) is None:
             return False
         return not (
             missing is not None and miss_at is not None and miss_at(row, k) < missing.probability

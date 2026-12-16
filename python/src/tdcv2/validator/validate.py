@@ -55,8 +55,8 @@ from ..format import mask as mask_mod
 from ..format import transforms
 from ..generators import accumulate as accumulate_gen
 from ..generators import file as file_gen
+from ..generators import imperfections, regex
 from ..generators import number as number_gen
-from ..generators import regex
 from ..generators import repeat as repeat_gen
 from ..generators import stat as stat_gen
 from ..generators.http_target import dot_segment_of
@@ -7228,7 +7228,9 @@ class _Validator:
         listed = attrs.get("value")
         if listed is None or not listed.strip():
             return
-        if any(_is_number(v.strip()) for v in listed.split(",")):
+        # The one question every engine asks before it spikes, so the check cannot call a list
+        # spikeable that the engines leave alone: `0x10`, `1e3` and `+7` are not.
+        if any(imperfections.spikeable(v.strip()) is not None for v in listed.split(",")):
             return
         line, column = _at(gen, "anomaly")
         self._error(
