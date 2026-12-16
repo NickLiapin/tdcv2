@@ -1509,32 +1509,24 @@ public static class MemoryEngine
             // With `repeat` the anomaly label is a LIST parallel to the values, saying which
             // ELEMENT spiked rather than merely that one did.
             List<string>? repeatFlags = null;
+
+            // order="sequential" with a fixed repeat: the row's values are decided by its
+            // position, so none of the layout below applies — there is nothing to lay out, and
+            // the only draws are the per-element modifiers'.
+            List<string>? walkFlags = flagNamed ? new List<string>() : null;
+            IReadOnlyList<string>? walked = applicable > 0 && repeat is { } walkSpec
+                ? WalkedRepeat(spec.Gen, walkSpec, applicable, prng, ctx, stream, walkFlags)
+                : null;
             IReadOnlyList<string> values;
             if (applicable == 0)
             {
                 values = Array.Empty<string>();
             }
-            else if (repeat is { } walkSpec
-                && walkSpec.Min == walkSpec.Max
-                && (spec.Gen.Type == "text" || spec.Gen.Type == "file")
-                && spec.Gen.Attrs.GetValueOrDefault("order") == "sequential")
+            else if (walked is not null)
             {
-                // order="sequential" with a fixed repeat: the row's values are decided by its
-                // position, so none of the layout below applies — there is nothing to lay out
-                // and nothing to draw.
-                IReadOnlyList<string> walkList = spec.Gen.Type == "file"
-                    ? FileGen.Load(spec.Gen.Attrs, ctx.BaseDir, ctx.Packs.DataRoots)
-                    : SplitText(spec.Gen.Attrs.GetValueOrDefault("value", ""));
-                bool walkCycle = spec.Gen.Attrs.GetValueOrDefault("cycle") != "false";
-                var walked = new List<string>(applicable);
-                for (int i = 0; i < applicable; i++)
-                {
-                    walked.Add(Repeat.Join(
-                        SequentialRow(walkList, stream.PopAt(i), walkSpec.Max, walkCycle),
-                        walkSpec));
-                }
-
                 values = walked;
+                // No anomaly= to label: the flag column stays the plain `false` per row.
+                repeatFlags = walkFlags is { Count: > 0 } ? walkFlags : null;
             }
             else if (repeat is { } r)
             {
@@ -4367,22 +4359,10 @@ public static class MemoryEngine
         Gen gen, Repeat.Spec repeat, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream)
     {
         // order="sequential" with a fixed repeat: the row's values are decided by its position,
-        // so none of the layout below applies — there is nothing to lay out and nothing to draw.
-        if (repeat.Min == repeat.Max
-            && (gen.Type == "text" || gen.Type == "file")
-            && gen.Attrs.GetValueOrDefault("order") == "sequential")
+        // so none of the layout below applies — there is nothing to lay out, and the only draws
+        // are the per-element modifiers'.
+        if (WalkedRepeat(gen, repeat, count, prng, ctx, stream, null) is { } walked)
         {
-            IReadOnlyList<string> walkList = gen.Type == "file"
-                ? FileGen.Load(gen.Attrs, ctx.BaseDir, ctx.Packs.DataRoots)
-                : SplitText(gen.Attrs.GetValueOrDefault("value", ""));
-            bool walkCycle = gen.Attrs.GetValueOrDefault("cycle") != "false";
-            var walked = new List<string>(count);
-            for (int i = 0; i < count; i++)
-            {
-                int pop = stream?.PopAt(i) ?? i;
-                walked.Add(Repeat.Join(SequentialRow(walkList, pop, repeat.Max, walkCycle), repeat));
-            }
-
             return walked;
         }
 
@@ -5185,6 +5165,112 @@ public static class MemoryEngine
         }
 
         return out_;
+    }
+
+    /// <summary>
+    /// The elements of a row of the walk a fixed <c>repeat="N"</c> rides, or null when this is not
+    /// that column.
+    /// </summary>
+    /// <remarks>
+    /// Both engines ask the same question here, so neither spells the condition out and they cannot
+    /// drift apart on which configs are walked; and both apply <c>missing=</c>, <c>anomaly=</c> and
+    /// the formatting layer to these elements one by one, as every other repeating column does.
+    /// </remarks>
+    internal static Func<int, IReadOnlyList<string>>? WalkedElements(
+        Gen gen, Repeat.Spec? spec, string? baseDir, IReadOnlyList<string>? dataRoots)
+    {
+        if (spec is not { } walk || walk.Min != walk.Max)
+        {
+            return null;
+        }
+
+        if (gen.Type is not ("text" or "file")
+            || gen.Attrs.GetValueOrDefault("order") != "sequential")
+        {
+            return null;
+        }
+
+        IReadOnlyList<string> list = gen.Type == "file"
+            ? FileGen.Load(gen.Attrs, baseDir, dataRoots)
+            : SplitText(gen.Attrs.GetValueOrDefault("value", ""));
+        bool cycle = gen.Attrs.GetValueOrDefault("cycle") != "false";
+        return row => SequentialRow(list, row, walk.Max, cycle);
+    }
+
+    /// <summary>
+    /// A fixed <c>repeat="N"</c> riding <c>order="sequential"</c>, or null when this is not that
+    /// column.
+    /// </summary>
+    /// <remarks>
+    /// Each element takes <c>missing=</c>, <c>anomaly=</c> and the formatting layer on its own and
+    /// is labelled on its own, off the same <c>#miss</c>/<c>#anom</c> draws the streaming engine
+    /// reads. The walk used to be returned joined and untouched: every modifier was ignored here,
+    /// while the streaming engine blanked or re-cased the whole cell and never spiked it.
+    /// <para>
+    /// <paramref name="flagTextOut"/> receives one label per element, parallel to the values, when
+    /// the column names an <c>anomaly_flag</c> and has an <c>anomaly=</c> to label; it is left
+    /// empty otherwise, so the caller keeps its plain <c>false</c> per row.
+    /// </para>
+    /// </remarks>
+    private static IReadOnlyList<string>? WalkedRepeat(
+        Gen gen, Repeat.Spec spec, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream,
+        List<string>? flagTextOut)
+    {
+        Func<int, IReadOnlyList<string>>? elementsAt =
+            WalkedElements(gen, spec, ctx.BaseDir, ctx.Packs.DataRoots);
+        if (elementsAt is null)
+        {
+            return null;
+        }
+
+        var probeStream = new PerRow.Stream("", "", null);
+        bool wantsModifier = ElementModifier(gen, spec, probeStream) is not null;
+        bool wantsFlag = flagTextOut is not null
+            && RepeatKeyed.ElementFlag(gen.Attrs, spec, probeStream) is not null;
+        var result = new List<string>(count);
+
+        // Nothing to apply: no draw is taken, so a walk without modifiers is exactly what it was.
+        if (!wantsModifier && !wantsFlag)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                result.Add(Repeat.Join(elementsAt(stream?.PopAt(i) ?? i), spec));
+            }
+
+            return result;
+        }
+
+        (string seed, string id, bool keyed) = PerRow.LayoutDraws(stream, ctx.OneRow, count, prng);
+        PerRow.Stream dealt = keyed ? stream! : new PerRow.Stream(seed, id, null);
+        Func<int, string, int, string>? modify = ElementModifier(gen, spec, dealt);
+        Func<int, string, int, bool>? flag =
+            wantsFlag ? RepeatKeyed.ElementFlag(gen.Attrs, spec, dealt) : null;
+        for (int i = 0; i < count; i++)
+        {
+            int row = stream?.RowAt(i) ?? i;
+            IReadOnlyList<string> raws = elementsAt(stream?.PopAt(i) ?? i);
+            var parts = new List<string>(raws.Count);
+            for (int k = 0; k < raws.Count; k++)
+            {
+                parts.Add(modify is null ? raws[k] : modify(row, raws[k], k));
+            }
+
+            result.Add(Repeat.Join(parts, spec));
+            if (flag is not null)
+            {
+                var marks = new List<string>(raws.Count);
+                for (int k = 0; k < raws.Count; k++)
+                {
+                    marks.Add(flag(row, raws[k], k) ? "true" : "false");
+                }
+
+                // A parallel list of true/false joins with the separator alone, as every other
+                // repeating column's flag does.
+                flagTextOut!.Add(string.Join(spec.Separator, marks));
+            }
+        }
+
+        return result;
     }
 
     internal static IReadOnlyList<string> SplitText(string value) =>

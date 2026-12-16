@@ -1599,27 +1599,18 @@ public sealed partial class StreamEngine
             && attrs.GetValueOrDefault("order") == "sequential"
             && weightColumn is null)
         {
+            // A fixed `repeat="N"` walks N values per row, element k of row r taking source index
+            // r*N+k. Only a fixed one reaches here; a ranged repeat has no stride and the
+            // validator refuses it.
+            if (WalkedColumn(streamId, gen, repeat, domain, mod) is { } walked)
+            {
+                return walked;
+            }
+
             IReadOnlyList<string> list = type == "file"
                 ? FileGen.Load(attrs, _baseDir, _packs.DataRoots)
                 : MemoryEngine.SplitText(attrs.GetValueOrDefault("value", ""));
             bool cycle = attrs.GetValueOrDefault("cycle") != "false";
-            // A fixed `repeat="N"` walks N values per row, element k of row r taking source index
-            // r*N+k. Only a fixed one reaches here; a ranged repeat has no stride and the
-            // validator refuses it.
-            Repeat.Spec? walk = Repeat.Parse(attrs);
-            if (walk is { } fixedWalk && fixedWalk.Min == fixedWalk.Max)
-            {
-                return InlineBuilt(mod, row =>
-                {
-                    int? r = domain.PopIndexAt(row);
-                    return r is null
-                        ? null
-                        : Repeat.Join(
-                            MemoryEngine.SequentialRow(list, r.Value, fixedWalk.Max, cycle),
-                            fixedWalk);
-                }, streamId, gen, domain);
-            }
-
             return InlineBuilt(mod, row =>
             {
                 int? r = domain.PopIndexAt(row);
@@ -2395,6 +2386,77 @@ public sealed partial class StreamEngine
             }
 
             return string.Join(r2.Separator, marks);
+        });
+    }
+
+    /// <summary>
+    /// A fixed <c>repeat="N"</c> riding <c>order="sequential"</c>, or null when this is not that
+    /// column.
+    /// </summary>
+    /// <remarks>
+    /// Each element takes the column's modifier and its own <c>anomaly_flag</c> label, as the
+    /// in-memory engine's walked repeat does. The modifier used to be applied to the joined cell,
+    /// so a blank emptied the whole cell and a spike never landed.
+    /// </remarks>
+    private Built? WalkedColumn(
+        string streamId, Gen gen, Repeat.Spec? repeat, Domain domain, Modifier? mod)
+    {
+        Func<int, IReadOnlyList<string>>? elementsAt =
+            MemoryEngine.WalkedElements(gen, repeat, _baseDir, _packs.DataRoots);
+        if (elementsAt is null || repeat is not { } walk)
+        {
+            return null;
+        }
+
+        // The elements a row walks, before any modifier touched them, or null when the row is
+        // filtered out.
+        IReadOnlyList<string>? RawsAt(int row)
+        {
+            int? r = domain.PopIndexAt(row);
+            return r is null ? null : elementsAt(r.Value);
+        }
+
+        Column column = row =>
+        {
+            IReadOnlyList<string>? raws = RawsAt(row);
+            if (raws is null)
+            {
+                return null;
+            }
+
+            var parts = new List<string>(raws.Count);
+            for (int k = 0; k < raws.Count; k++)
+            {
+                parts.Add(mod is null ? raws[k] : NullToEmpty(mod(row, raws[k], k)));
+            }
+
+            return Repeat.Join(parts, walk);
+        };
+
+        Func<int, string, int, bool>? flag =
+            RepeatKeyed.ElementFlag(gen.Attrs, walk, new PerRow.Stream(_seed, streamId, null));
+        if (flag is null)
+        {
+            return new Built(column, null, null, null);
+        }
+
+        return new Built(column, null, AnomalyFlagName(gen.Attrs), row =>
+        {
+            IReadOnlyList<string>? raws = RawsAt(row);
+            if (raws is null)
+            {
+                return null;
+            }
+
+            var marks = new List<string>(raws.Count);
+            for (int k = 0; k < raws.Count; k++)
+            {
+                marks.Add(flag(row, raws[k], k) ? "true" : "false");
+            }
+
+            // A parallel list of true/false joins with the separator alone, as every other
+            // repeating column's flag does.
+            return string.Join(walk.Separator, marks);
         });
     }
 
