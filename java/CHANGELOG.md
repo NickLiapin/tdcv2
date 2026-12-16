@@ -20,7 +20,7 @@ the next build, and nothing else is edited.
 
 ## [Unreleased]
 
-## [0.6.0] — not published
+## [0.6.0] — 2026-12-16
 
 ### Changed
 

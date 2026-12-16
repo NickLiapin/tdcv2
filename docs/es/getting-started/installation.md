@@ -23,7 +23,7 @@ cada una. Cada una lleva además la misma línea de comandos, así que ninguna
 configuración necesita las herramientas de otro lenguaje para ejecutarse.
 
 Las cinco están publicadas: **0.6.0** en npm, PyPI, NuGet y crates.io, y
-**0.5.3** en Maven Central. Normalmente es el mismo número y a veces uno
+**0.6.0** en Maven Central. Normalmente es el mismo número y a veces uno
 menos, porque Central limita cuántas versiones acepta de un proyecto cada mes
 (vea [la página de Java](../bindings/java.md#top)). Que los números coincidan no es
 casualidad: cuando coinciden, `tdcv2 0.6.0` de cualquiera de ellos responde a
@@ -111,14 +111,14 @@ La biblioteca es una sola dependencia:
 <dependency>
   <groupId>io.github.nickliapin</groupId>
   <artifactId>tdcv2</artifactId>
-  <version>0.5.3</version>
+  <version>0.6.0</version>
 </dependency>
 ```
 
 Con Gradle, en `build.gradle.kts`:
 
 ```kotlin
-implementation("io.github.nickliapin:tdcv2:0.5.3")
+implementation("io.github.nickliapin:tdcv2:0.6.0")
 ```
 
 Un juego inicial de paquetes de datos viaja dentro del jar, así que el ejemplo de
@@ -130,8 +130,8 @@ el CLI se distribuye como un único jar autónomo que no necesita más que un JD
 las mismas coordenadas que la biblioteca y se distingue por el clasificador `cli`:
 
 ```bash
-curl -LO https://repo1.maven.org/maven2/io/github/nickliapin/tdcv2/0.5.3/tdcv2-0.5.3-cli.jar
-java -jar tdcv2-0.5.3-cli.jar init
+curl -LO https://repo1.maven.org/maven2/io/github/nickliapin/tdcv2/0.6.0/tdcv2-0.6.0-cli.jar
+java -jar tdcv2-0.6.0-cli.jar init
 ```
 
 Vale la pena un alias: `alias tdcv2='java -jar /ruta/a/tdcv2-cli.jar'`, y a partir de
@@ -240,7 +240,7 @@ artefacto:
 | Python   | `tdcv2 tdcv2-examples/01-starter.tdc`                                                                                                          |
 | Rust     | `tdcv2 tdcv2-examples/01-starter.tdc`, tras `cargo install tdcv2`                                                                              |
 | C#       | `tdcv2 tdcv2-examples/01-starter.tdc`, tras `dotnet tool install --global Tdcv2.Cli`                                                           |
-| Java     | `java -jar tdcv2-0.5.3-cli.jar tdcv2-examples/01-starter.tdc` — el clasificador `cli` de las coordenadas de la propia biblioteca               |
+| Java     | `java -jar tdcv2-0.6.0-cli.jar tdcv2-examples/01-starter.tdc` — el clasificador `cli` de las coordenadas de la propia biblioteca               |
 
 Desde la raíz del repositorio, `./run demo.tdc` es el más corto de todos.
 

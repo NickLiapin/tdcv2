@@ -110,7 +110,7 @@ npx tdcv2 customers.tdc | head -n 3            # a otro programa
 
 `npx` es para el paquete de npm. Después de `pip install`, `cargo install` o
 `dotnet tool install`, el comando es simplemente `tdcv2`, y el de Java es
-`java -jar tdcv2-0.5.3-cli.jar`. Las opciones son las mismas en los cinco.
+`java -jar tdcv2-0.6.0-cli.jar`. Las opciones son las mismas en los cinco.
 [Instalación](installation.md#top) y la [referencia de la CLI](../reference/cli.md#top) cubren
 el resto.
 

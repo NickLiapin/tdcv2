@@ -419,7 +419,7 @@ registry produces the same bytes for the same config and seed.
 | **[Python](bindings/python.md#top)**         | PyPI          | `pip install tdcv2`          | 0.6.0      |
 | **[Rust](bindings/rust.md#top)**             | crates.io     | `cargo add tdcv2`            | 0.6.0      |
 | **[C#](bindings/csharp.md#top)**             | NuGet         | `dotnet add package Tdcv2`   | 0.6.0      |
-| **[Java](bindings/java.md#top)**             | Maven Central | `io.github.nickliapin:tdcv2` | 0.5.3 |
+| **[Java](bindings/java.md#top)**             | Maven Central | `io.github.nickliapin:tdcv2` | 0.6.0 |
 
 Every published package carries a starter set of data packs, so it works with
 nothing else installed; the other 95 languages and
