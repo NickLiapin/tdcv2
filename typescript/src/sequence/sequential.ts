@@ -58,22 +58,32 @@ export function pickSequential(list: readonly string[], index: number, cycle: bo
 }
 
 /**
- * The walk a fixed `repeat="N"` rides, or undefined when this is not that column.
- *
- * Both engines ask the same question here, so neither spells the condition out and
- * they cannot drift apart on which configs are walked.
+ * The elements of a row of the walk a fixed `repeat="N"` rides, or undefined when this is not
+ * that column. Both engines ask the same question here, so neither spells the condition out and
+ * they cannot drift apart on which configs are walked; and both apply `missing=`, `anomaly=` and
+ * the formatting layer to these elements one by one, as every other repeating column does.
  */
-export function walkedRepeat(
+export function walkedElements(
   gen: GenSpec,
   spec: RepeatSpec | undefined,
   dataSources: DataSourceOptions,
-): ((row: number) => string) | undefined {
+): ((row: number) => string[]) | undefined {
   if (!spec || spec.min !== spec.max) return undefined;
   if (gen.type !== 'text' && gen.type !== 'file') return undefined;
   if (gen.attrs['order'] !== 'sequential') return undefined;
   const list = sequentialList(gen, dataSources);
   const cycle = gen.attrs['cycle'] !== 'false';
-  return (row) => joinParts(sequentialRow(list, row, spec.max, cycle), spec);
+  return (row) => sequentialRow(list, row, spec.max, cycle);
+}
+
+/** The walk a fixed `repeat="N"` rides, joined, or undefined when this is not that column. */
+export function walkedRepeat(
+  gen: GenSpec,
+  spec: RepeatSpec | undefined,
+  dataSources: DataSourceOptions,
+): ((row: number) => string) | undefined {
+  const elements = walkedElements(gen, spec, dataSources);
+  return elements && spec ? (row) => joinParts(elements(row), spec) : undefined;
 }
 
 /**

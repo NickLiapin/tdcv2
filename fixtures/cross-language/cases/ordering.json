@@ -45,6 +45,29 @@
       "expected": ["a", "b", "c", "a", "b", "c"]
     },
     {
+      "name": "a-walked-repeat-spikes-and-labels-each-element",
+      "description": "A fixed repeat riding order=\"sequential\" takes anomaly= element by element and labels each one, as every other repeating column does. It used to come back untouched, with an empty flag on the in-memory engine and a single false on the streaming ones.",
+      "config": "<tdc><env count=\"4\" seed=\"walk\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"10,ab,30,cd,50\" order=\"sequential\" repeat=\"2\" anomaly=\"0.5\" anomaly_factor=\"10\" anomaly_flag=\"F\"/></sequence></env><block><line><data>[${{V}}] ${{F}}</data></line></block></tdc>",
+      "expected": [
+        "[100,ab] true,false",
+        "[300,cd] true,false",
+        "[50,10] false,false",
+        "[ab,300] false,true"
+      ]
+    },
+    {
+      "name": "a-walked-repeat-blanks-each-element",
+      "description": "missing= on a walked repeat blanks single elements. The in-memory engine ignored it, and the streaming engines blanked the whole cell.",
+      "config": "<tdc><env count=\"4\" seed=\"walk\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"10,ab,30,cd,50\" order=\"sequential\" repeat=\"2\" missing=\"0.5\"/></sequence></env><block><line><data>[${{V}}]</data></line></block></tdc>",
+      "expected": ["[,]", "[,cd]", "[,10]", "[ab,]"]
+    },
+    {
+      "name": "a-walked-repeat-formats-each-element",
+      "description": "case= on a walked repeat formats every element. The in-memory engine ignored it while the streaming engines applied it.",
+      "config": "<tdc><env count=\"4\" seed=\"walk\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"10,ab,30,cd,50\" order=\"sequential\" repeat=\"2\" case=\"upper\"/></sequence></env><block><line><data>[${{V}}]</data></line></block></tdc>",
+      "expected": ["[10,AB]", "[30,CD]", "[50,10]", "[AB,30]"]
+    },
+    {
       "name": "the-same-walk-without-a-repeat",
       "description": "The twin of the case above, written out rather than described, because a claim about two configs is only checked when both are run.",
       "config": "<tdc><env count=\"6\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"a,b,c\" order=\"sequential\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",

@@ -92,7 +92,7 @@ import {
   type Domain,
   type ParentCapable,
 } from './stream-domain.js';
-import { listedColumn, streamListedValues } from './stream-listed.js';
+import { listedColumn, streamListedValues, walkedColumn } from './stream-listed.js';
 
 export type { Domain } from './stream-domain.js';
 import {
@@ -684,6 +684,16 @@ function buildValueSequence(
     gen.attrs['order'] === 'sequential' &&
     weightColumn === undefined
   ) {
+    const walked = walkedColumn(
+      streamId,
+      gen,
+      genRepeat,
+      options.dataSources ?? {},
+      popIndexAt,
+      seed,
+      mod ?? undefined,
+    );
+    if (walked) return walked;
     const at = walkedValueAt(gen, parseRepeat(gen.attrs), options.dataSources ?? {});
     return {
       sequence: wrapLazy((i) => {

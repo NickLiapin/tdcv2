@@ -6950,6 +6950,40 @@
         "lines": ["a", "b", "c", "a", "b", "c"]
       }
     },
+    "ordering/a-walked-repeat-spikes-and-labels-each-element": {
+      "engine2": {
+        "lines": [
+          "[100,ab] true,false",
+          "[300,cd] true,false",
+          "[50,10] false,false",
+          "[ab,300] false,true"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "[100,ab] true,false",
+          "[300,cd] true,false",
+          "[50,10] false,false",
+          "[ab,300] false,true"
+        ]
+      }
+    },
+    "ordering/a-walked-repeat-blanks-each-element": {
+      "engine2": {
+        "lines": ["[,]", "[,cd]", "[,10]", "[ab,]"]
+      },
+      "engine3": {
+        "lines": ["[,]", "[,cd]", "[,10]", "[ab,]"]
+      }
+    },
+    "ordering/a-walked-repeat-formats-each-element": {
+      "engine2": {
+        "lines": ["[10,AB]", "[30,CD]", "[50,10]", "[AB,30]"]
+      },
+      "engine3": {
+        "lines": ["[10,AB]", "[30,CD]", "[50,10]", "[AB,30]"]
+      }
+    },
     "ordering/the-same-walk-without-a-repeat": {
       "engine2": {
         "lines": ["a", "b", "c", "a", "b", "c"]

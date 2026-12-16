@@ -71,7 +71,7 @@ import { numberLengthChoicesOf } from './stream-weighted.js';
 export { patternGenForGen } from './pattern-source.js';
 export { pickSequential, sequentialIndex, sequentialList, walkedValueAt } from './sequential.js';
 import { patternGenForGen } from './pattern-source.js';
-import { pickSequential, sequentialIndex, sequentialList, walkedRepeat } from './sequential.js';
+import { pickSequential, sequentialIndex, sequentialList } from './sequential.js';
 
 import { genFormatter } from '../format/transforms.js';
 import type { AttrMap } from '../processor/attrs.js';
@@ -88,7 +88,11 @@ import type { LinkedFileRowPlan, SequenceBuildContext } from './context.js';
 import { buildUniqueValues } from './uniq-simple.js';
 import { buildFileValues } from './file-values.js';
 import { parseRepeat } from './repeat.js';
-import { buildKeyedRepeatDraws, buildKeyedRepeatLayout } from './repeat-keyed.js';
+import {
+  buildKeyedRepeatDraws,
+  buildKeyedRepeatLayout,
+  buildWalkedRepeat,
+} from './repeat-keyed.js';
 import { ownStream, spreadInstants } from './build-elements.js';
 import { registerLivedPool } from './group-pool.js';
 import { withListItems } from './list-items.js';
@@ -1081,8 +1085,8 @@ export function buildGenValues(
 
   // order="sequential" with a fixed repeat: the row's values are decided by its
   // position, so none of the layout below applies — nothing to lay out, nothing to draw.
-  const walk = walkedRepeat(gen, repeat, ctx.dataSources);
-  if (walk) return Array.from({ length: count }, (_, i) => walk(popIndex(ctx, i)));
+  const walked = buildWalkedRepeat(gen, repeat, count, ctx, prng, flagTextOut);
+  if (walked) return walked;
 
   // A listed column deals every element of every row from one deck and reads the
   // slots the length deck gave the row; anything drawn takes one sub-stream per

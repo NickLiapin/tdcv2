@@ -15,8 +15,42 @@ page — is tracked in that implementation's own changelog:
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- **A row's value no longer depends on `count`.** An exact share — `percent=`, the equal
+  shares of a plain list, a weighted pack or file, `<mix>` and `<switch>` percents, repeat
+  and number lengths, `advanced_regex` weights, `read="quantile" sample="exact"` — was laid
+  out over the whole run. Change `count` and every row was dealt again: a 10,000-row sample
+  was not the start of the 10,000,000-row run with the same seed, and a bug seen on row 7,510
+  of the big run was somewhere else in the small one. Now values are dealt in windows of a
+  fixed size, so with the same seed a run of 1,000 rows is exactly the first 1,000 rows of a
+  run of a million. Shares are exact in every full window: 100 rows for whole-number percents
+  (`percent="60,40"` is 60 and 40 in every 100 rows), 300 rows for three equal values; in the
+  last, partial window they are close rather than exact (60/40 over 250 rows gives 151 and
+  99). A weighted pack's window is its total line count, so in practice it is a choice by
+  weight. Rows under `parent=`, in a `<switch>` branch or a `<mix>` case are numbered within
+  their group the same way, so they keep their values too. **The values of almost every
+  config change once, in this version.** What still depends on `count`, by meaning: members
+  of a `uniq` group or a compound `uniq`, which are laid out over the whole run so nothing
+  repeats; `_total`, `_last`, `stat`, a `pattern` stretched over the run, and the http total.
+
 ### Changed
 
+- **An anomaly spikes only a plain decimal.** Whether a value counted as a number was each
+  language's own parser, and each said yes to a different set: an empty cell became a flagged
+  `0`, `0x10` was read as hexadecimal and printed as `0160`, `+7` and `1e3` were spiked in some
+  languages and left alone in others. Now a value is spiked only when it is a plain decimal —
+  an optional minus, digits, an optional fraction. Anything else comes back unchanged with
+  `anomaly_flag` false, and `TDC243` (an anomaly with nothing to perturb) counts only plain
+  decimals.
+- **`anomaly_flag` on a repeating text, pack or file column is a list, one label per
+  element.** A drawn repeat already printed `true,false,true`; a listed one printed nothing on
+  the in-memory engine and a single `false` on the streaming engines, even beside a spike.
+- **A `row=` link under `parent=` or inside a `<mix>` case reads the file line of the output
+  row.** The in-memory engine read the line of the row's place inside its group, and the
+  streaming engines the line of the row itself; fields sharing one link with one of them
+  filtered were refused on the first and paired on the others. Every engine now reads the line
+  of the output row, so fields on one link always come from the same line.
 - **`--jobs` streams.** A split run used to write each worker's share to a temp file and join
   the files at the end: as much free disk as the whole output, nothing in a pipe until the
   last worker had finished, and the files left behind when the run was killed. The run is now
@@ -29,6 +63,48 @@ page — is tracked in that implementation's own changelog:
 - **Python takes `--jobs N` as written.** It used to give each worker at least 50,000 rows, so
   `--jobs 4` on a short run quietly ran one process. Now, as in the other three, the row floor
   (100,000) applies only when the worker count is chosen automatically.
+
+### Added
+
+- **`repeat=` beside `read="quantile" sample="exact"`, or beside `row=`, is refused
+  (`TDC328`).** An exact quantile read gives each row one stratum of the distribution, and a
+  row link gives each row one line of the file; a cell holding several values has neither of
+  its own. The in-memory engine stopped mid-run on the row link and repeated the median for the
+  quantile, while the streaming engines ignored `repeat=`. The error names both ways out.
+
+### Fixed
+
+- **A pack whose whole body is one `<gen>` declaring shares printed `${{value}}`** on every row
+  instead of the values.
+- **`missing=` and `anomaly=` on a pack, a pack body, a file, number length groups, a walked
+  date or an exact quantile read gave different rows on the in-memory engine** than on the
+  streaming ones. Every engine now draws them per row.
+- **The streaming engines applied `mask=`, `missing=` and `anomaly=` twice to number length
+  groups**: a mask printed `32--42`, and `missing="0.3"` blanked about half the rows.
+- **`repeat=` on a template whose pack body is a generator was ignored by the streaming
+  engines**; it repeats on every engine now, under `parent=` too.
+- **A fixed `repeat=` with `order="sequential"` ignored `missing=`, `anomaly=`,
+  `anomaly_flag=`, `case=` and `mask=` on the in-memory engine**, while the streaming engines
+  blanked or re-cased the whole cell and never spiked it. Each element now takes them on its
+  own and gets its own flag, on every engine.
+- **`anomaly_flag` beside `missing_when=` marked blanked cells as spiked** on the streaming
+  engines.
+- **Number length groups with `percent=` gave different bytes on the in-memory and streaming
+  engines**, and so did `_total` or `_last` inside a pack body under `parent=`.
+- **The streaming engine put a `parent=` child's value on rows outside its parent** when both
+  were in a `uniq` group.
+- **Java, C# and Python: a pack read under a second locale in the same run returned the first
+  locale's values** — a Spanish `person.male.fullName` after a Hungarian one gave Hungarian
+  names.
+- **Java, C# and Rust: `anomaly_flag` was true on a row the anomaly selected but could not
+  change**, such as a word beside an untouched value.
+- **Java: a weighted pack with a non-integer line count is refused (`TDC170`)**, as in the
+  other four; Java read `2.5` and used it. And the Java streaming engine now applies
+  `missing=`, `anomaly=`, `mask=` and `case=` to a column whose pack body is laid out whole.
+- **Python and Rust: a pack body, an exact quantile read or a `row=` link printed the literal
+  `${{F}}` for its `anomaly_flag` column** on the streaming engines. Rust's streaming engine
+  also refused a pack whose whole body is one `<gen>`, and Python's printed `$BBB` for it under a
+  config with its own `inject=`.
 
 ## [0.5.3] — 2026-12-06
 

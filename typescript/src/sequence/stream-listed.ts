@@ -26,6 +26,7 @@ import { elementFlag } from './build-elements.js';
 import { drawDistinct, joinParts, repeatDeal, type RepeatSpec } from './repeat.js';
 import type { DenseRanks, ParentCapable } from './stream-domain.js';
 import { lazy } from './stream-lazy.js';
+import { walkedElements } from './sequential.js';
 import { plainListOf, weightedListOf, type WeightedList } from './stream-weighted.js';
 import type { GenSpec, Sequence } from './types.js';
 
@@ -64,6 +65,49 @@ export function streamListedValues(
   if (plainList) return { values: plainList, weights: equalWeights(plainList.length) };
   const values = (gen.attrs['value'] ?? '').split(',').map((s) => s.trim());
   return { values, weights: percentWeights(gen.attrs['percent'], values.length) };
+}
+
+/**
+ * A fixed `repeat="N"` riding `order="sequential"`, on the streaming engines: each element takes
+ * the column's modifier and its own `anomaly_flag` label, as `buildWalkedRepeat` does in memory.
+ * Undefined when this is not that column.
+ */
+export function walkedColumn(
+  streamId: string,
+  gen: GenSpec,
+  repeat: RepeatSpec | undefined,
+  dataSources: DataSourceOptions,
+  popIndexAt: (i: number) => number | undefined,
+  seed: string,
+  mod: ((i: number, raw: string | undefined, k?: number) => string | undefined) | undefined,
+): { sequence: Sequence; flag?: { name: string; sequence: Sequence } } | undefined {
+  const elementsAt = walkedElements(gen, repeat, dataSources);
+  if (!elementsAt || !repeat) return undefined;
+  const rawsAt = (i: number): string[] | undefined => {
+    const r = popIndexAt(i);
+    return r === undefined ? undefined : elementsAt(r);
+  };
+  const sequence = lazy(streamId, (i) => {
+    const raws = rawsAt(i);
+    if (raws === undefined) return undefined;
+    return joinParts(
+      raws.map((raw, k) => (mod ? mod(i, raw, k) : raw) ?? ''),
+      repeat,
+    );
+  });
+  const flag = elementFlag(gen, repeat, seed, streamId);
+  if (!flag) return { sequence };
+  return {
+    sequence,
+    flag: {
+      name: flag.name,
+      sequence: lazy(flag.name, (i) =>
+        rawsAt(i)
+          ?.map((raw, k) => String(flag.at(i, raw, k)))
+          .join(repeat.separator),
+      ),
+    },
+  };
 }
 
 /**

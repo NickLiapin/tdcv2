@@ -20,7 +20,8 @@ import { seekableGen, seekableUniforms } from '../prng/seekable.js';
 import { buildGenValues } from './build.js';
 import { elementFlag, elementModifier } from './build-elements.js';
 import type { SequenceBuildContext } from './context.js';
-import { absoluteRow, popIndex } from './per-row.js';
+import { absoluteRow, layoutDraws, popIndex } from './per-row.js';
+import { walkedElements } from './sequential.js';
 import { redrawUntilFresh } from './repeat-distinct.js';
 import { drawDistinct, joinParts, repeatDeal, type RepeatSpec } from './repeat.js';
 import type { GenSpec } from './types.js';
@@ -93,6 +94,44 @@ export function buildKeyedRepeatDraws(
     // A parallel list of true/false, never a running total — accumulating it
     // would mean nothing — so it joins with the separator alone.
     if (flagTextOut) flagTextOut[i] = marks.join(spec.separator);
+  }
+  return out;
+}
+
+/**
+ * A fixed `repeat="N"` riding `order="sequential"`, on the in-memory engine. Each element takes
+ * `missing=`, `anomaly=` and the formatting layer on its own and is labelled on its own, off the
+ * same `#miss`/`#anom` draws the streaming engine reads. The walk used to be returned joined and
+ * untouched: every modifier was ignored here, while the streaming engine blanked or re-cased the
+ * whole cell and never spiked it.
+ */
+export function buildWalkedRepeat(
+  gen: GenSpec,
+  spec: RepeatSpec,
+  count: number,
+  ctx: SequenceBuildContext,
+  prng: () => number,
+  flagTextOut?: string[],
+): string[] | undefined {
+  const elementsAt = walkedElements(gen, spec, ctx.dataSources);
+  if (!elementsAt) return undefined;
+  const plain = (i: number): string[] => elementsAt(popIndex(ctx, i));
+  const probe = elementModifier(gen, spec, '', '');
+  const wantsFlag = flagTextOut !== undefined && elementFlag(gen, spec, '', '') !== undefined;
+  // Nothing to apply: no draw is taken, so a walk without modifiers is exactly what it was.
+  if (!probe && !wantsFlag)
+    return Array.from({ length: count }, (_, i) => joinParts(plain(i), spec));
+  const { seed, streamId } = layoutDraws(ctx, count, prng);
+  const modify = elementModifier(gen, spec, seed, streamId);
+  const flag = flagTextOut ? elementFlag(gen, spec, seed, streamId) : undefined;
+  const out = new Array<string>(count);
+  for (let i = 0; i < count; i++) {
+    const row = absoluteRow(ctx, i);
+    const raws = plain(i);
+    out[i] = joinParts(modify ? raws.map((raw, k) => modify(row, raw, k)) : raws, spec);
+    if (flagTextOut && flag) {
+      flagTextOut[i] = raws.map((raw, k) => String(flag.at(row, raw, k))).join(spec.separator);
+    }
   }
   return out;
 }
