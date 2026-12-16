@@ -78,7 +78,13 @@ export function inferredZeros(mask: string, valueCount: number): number[] {
   return (100 - written) / empty.length > 0.0001 ? [] : empty;
 }
 
-function normalizeMaskParts(mask: string, valueCount: number): string[] {
+/**
+ * The mask's parts, one per value, padded with empty parts where the mask is
+ * shorter than the list — on the right, or on the left when it starts with a
+ * comma. Shared by the share arithmetic and by the deck's integer weights, so
+ * both read the same mask the same way.
+ */
+export function normalizeMaskParts(mask: string, valueCount: number): string[] {
   const parts = mask.split(',').map((s) => s.trim());
   if (parts.length > valueCount) {
     throw new PercentMaskError(

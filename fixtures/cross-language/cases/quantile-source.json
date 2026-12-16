@@ -46,9 +46,9 @@
     },
     {
       "name": "the-exact-sweep-covers-the-distribution",
-      "description": "sample=\"exact\" throws no dice: row i takes slot permute(i, count, key) and reads probability (slot + 0.5) / count, so the run sweeps the sample instead of drawing from it. The column is scattered rather than sorted, and every engine lands on the same scatter.",
+      "description": "sample=\"exact\" throws no dice for WHERE a row reads: row i takes stratum s, its card in a deck of a hundred equal strata keyed by the column, and reads probability (s + U) / 100, U the row's own jitter. Every hundred rows sweep the whole ruler once; the column is scattered rather than sorted, and every engine lands on the same scatter.",
       "config": "<tdc><env count=\"10\" seed=\"sweep\" local=\"en\"><sequence name=\"OUT\"><gen type=\"file\" src=\"sample-ages.txt\" read=\"quantile\" sample=\"exact\"/></sequence></env><block><line><data>${{OUT}}</data></line></block></tdc>",
-      "expected": ["41", "41", "41", "38", "29", "23", "34", "31", "47", "52"],
+      "expected": ["38", "28", "30", "29", "25", "52", "41", "52", "41", "23"],
       "dataPath": "data"
     },
     {
@@ -56,38 +56,38 @@
       "description": "The same sweep over the amounts file, so the two precisions are pinned on both paths.",
       "config": "<tdc><env count=\"8\" seed=\"sweep\" local=\"en\"><sequence name=\"OUT\"><gen type=\"file\" src=\"sample-amounts.txt\" read=\"quantile\" sample=\"exact\" decimals=\"2\"/></sequence></env><block><line><data>${{OUT}}</data></line></block></tdc>",
       "expected": [
+        "15.92",
+        "7.05",
+        "7.31",
+        "7.05",
+        "7.05",
         "44.00",
-        "31.20",
-        "23.75",
-        "19.99",
-        "7.05",
-        "7.05",
-        "15.10",
-        "12.50"
+        "25.47",
+        "44.00"
       ],
       "dataPath": "data"
     },
     {
       "name": "a-plain-read-of-the-same-file-still-picks-whole-values",
-      "description": "The contrast that gives the feature its reason: read the same file the ordinary way and only the values written in it can ever come out, however many rows are asked for — seven of the file's eight distinct values here, and 41 more often than the rest because the file holds it three times. That is the file's own shape and it is correct; what it cannot do is produce anything in between.",
+      "description": "The contrast that gives the feature its reason: read the same file the ordinary way and only the values written in it can ever come out, however many rows are asked for — six of the file's eight distinct values here, and 41 more often than the rest because the file holds it three times. That is the file's own shape and it is correct; what it cannot do is produce anything in between.",
       "config": "<tdc><env count=\"16\" seed=\"picks\" local=\"en\"><sequence name=\"OUT\"><gen type=\"file\" src=\"sample-ages.txt\"/></sequence></env><block><line><data>${{OUT}}</data></line></block></tdc>",
       "expected": [
         "41",
+        "23",
+        "29",
+        "29",
         "41",
-        "34",
+        "38",
+        "52",
+        "41",
+        "38",
         "31",
+        "41",
         "52",
-        "23",
-        "38",
-        "47",
-        "47",
-        "41",
-        "23",
-        "41",
-        "38",
         "52",
         "41",
-        "29"
+        "31",
+        "41"
       ],
       "dataPath": "data"
     }

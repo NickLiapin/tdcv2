@@ -76,13 +76,14 @@ describe('prev() under mode="sequential"', () => {
    * added back by someone reasoning about it rather than running it.
    */
   it('an exact percent quota still holds beside a walk', () => {
-    const rows = run(`<tdc><env count="10" seed="mx" mode="sequential">
+    // A hundred rows are one full window of the 70/30 deck.
+    const rows = run(`<tdc><env count="100" seed="mx" mode="sequential">
       <sequence name="T"><gen type="increment" value="1"/></sequence>
       <sequence name="Kind"><gen type="text" value="a,b" percent="70,30"/></sequence>
       <sequence name="W"><gen type="formula" expr="prev(W, 0) + 1"/></sequence>
     </env><block><line><data>\${{Kind}}</data></line></block></tdc>`);
-    expect(rows.filter((r) => r === 'a')).toHaveLength(7);
-    expect(rows.filter((r) => r === 'b')).toHaveLength(3);
+    expect(rows.filter((r) => r === 'a')).toHaveLength(70);
+    expect(rows.filter((r) => r === 'b')).toHaveLength(30);
   });
 
   it('uniq and distinct both work beside a walk', () => {

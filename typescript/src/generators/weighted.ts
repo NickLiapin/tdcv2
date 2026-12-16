@@ -6,9 +6,9 @@
  * large share of the population while the tail is vanishingly rare, and a
  * dataset that flattens that is the first thing an analyst notices.
  *
- * The proportions are honoured EXACTLY, not on average — the same Hamilton
- * machinery `percent=` uses. Weights `20000` and `10000` over 30 000 rows give
- * precisely 20 000 and 10 000, not "about twice as many".
+ * The proportions are honoured EXACTLY, not on average — the same deck
+ * `percent=` is dealt from. Weights `20000` and `10000` give precisely two of the
+ * first to one of the second in every 30 000 rows, not "about twice as many".
  *
  * A weight is a raw COUNT, not a percentage: census and SSA files publish
  * occurrence counts, and asking a user to normalise them by hand would be a
@@ -16,6 +16,7 @@
  * Spec: docs/specs/2026-07-19-en-us-pack-structure.md
  */
 
+import { decimalWeights } from '../distribution/deck.js';
 import { loadCsvColumnSource, csvColumnCell, resolveCsvColumnIndex } from './file.js';
 import type { FileSourceOptions } from './file.js';
 
@@ -25,8 +26,14 @@ export class WeightedFileError extends Error {
 
 export interface WeightedValues {
   readonly values: string[];
-  /** Share of the total, in percent — what the Hamilton path expects. */
+  /** Share of the total, in percent — what a weighted per-row pick reads. */
   readonly percents: number[];
+  /**
+   * The weights as exact integers, for the deck a column is dealt from: the cells
+   * themselves when they are whole counts, scaled by one common power of ten when
+   * they are decimals (see `decimalWeights`).
+   */
+  readonly weights: number[];
 }
 
 /** The `weight` attribute, or undefined when the column is not weighted. */
@@ -105,23 +112,34 @@ export function loadWeightedValues(
     );
   }
 
-  return { values, percents: counts.map((c) => (c / total) * 100) };
+  return {
+    values,
+    percents: counts.map((c) => (c / total) * 100),
+    weights: decimalWeights(counts),
+  };
 }
 
 /**
- * A weighted data-list pack as {values, percents}, or undefined when the pack
- * is absent or unweighted.
+ * A weighted data-list pack as {values, weights}, or undefined when the pack is
+ * absent or unweighted.
  *
- * Shared by BOTH engines so a weighted pack is drawn identically to a weighted
- * `text` or `file=` — the in-memory builder hands it to `distributeByPercent`,
- * the streaming builder into its slot machinery. Kept here, next to the other
- * weighted sources, so neither engine grows its own copy of the shape.
+ * Shared by BOTH engines so a weighted pack is dealt identically to a weighted
+ * `text` or `file=`: from a deck of its own line counts, as written. Kept here,
+ * next to the other weighted sources, so neither engine grows its own copy of the
+ * shape. The arrays are the pack's own, not copies — a deck's shape is cached by
+ * its weights array, and a pack's must be computed once per run, not once per row.
  */
 export function weightedPackValues(
   entry:
-    | { values?: readonly string[] | undefined; percents?: readonly number[] | undefined }
+    | {
+        values?: readonly string[] | undefined;
+        percents?: readonly number[] | undefined;
+        weights?: readonly number[] | undefined;
+      }
     | undefined,
-): { values: string[]; percents: number[] } | undefined {
-  if (!entry?.values || !entry.percents) return undefined;
-  return { values: [...entry.values], percents: [...entry.percents] };
+):
+  | { values: readonly string[]; percents: readonly number[]; weights: readonly number[] }
+  | undefined {
+  if (!entry?.values || !entry.percents || !entry.weights) return undefined;
+  return { values: entry.values, percents: entry.percents, weights: entry.weights };
 }

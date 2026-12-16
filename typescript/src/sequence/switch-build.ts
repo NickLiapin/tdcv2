@@ -12,7 +12,7 @@ import type { ExactLayout } from './per-row.js';
 import { absoluteRow, withRows } from './per-row.js';
 import { keepingOnly } from './branch-derived.js';
 import type { SequenceBuildContext } from './context.js';
-import { computeParentMask, orderedRows } from './assemble.js';
+import { computeParentMask, orderedRows, subsetRanks } from './assemble.js';
 import { buildCaseValues } from './mix-values.js';
 import type { CaseSpec, Sequence, SequenceRegistry, SequenceSpec, SwitchSpec } from './types.js';
 import { sequenceValueAt } from './types.js';
@@ -54,7 +54,7 @@ export function materializeSwitch(
    */
   const subject = registry[switchSpec.on];
   const mask = computeParentMask(spec, registry, count);
-  const applicable = orderedRows(spec, mask, ctx.layouts);
+  const applicable = orderedRows(spec, mask, ctx.layouts).rows;
 
   // Partition first, build second. A row belongs to the FIRST entry whose keys
   // contain the subject's value — the same precedence the per-row loop had.
@@ -82,15 +82,21 @@ export function materializeSwitch(
 
   switchSpec.entries.forEach((e, k) => {
     const rows = entryRows[k] ?? [];
-    // A branch no row chose draws nothing at all — a quota over zero rows is not
-    // a quota, and Hamilton must never be handed that denominator.
+    // A branch no row chose draws nothing at all.
     if (rows.length === 0) return;
     const streamId = `${spec.name}#sw${String(k)}`;
-    const ranked = rankedBranchRows(switchSpec.on, e.keys, rows, ctx.layouts);
-    if (ranked) {
+    const pops = branchRanks(switchSpec.on, e.keys, rows, ctx.layouts);
+    if (pops) {
       place(
-        ranked,
-        buildCaseValues(e.value, ranked.length, prng, locale, now, withRows(ctx, streamId, ranked)),
+        rows,
+        buildCaseValues(
+          e.value,
+          rows.length,
+          prng,
+          locale,
+          now,
+          withRows(ctx, streamId, rows, pops),
+        ),
       );
       return;
     }
@@ -130,11 +136,10 @@ export function materializeSwitch(
  *
  * - **It declares a share.** The streaming engines refuse such a branch, so the
  *   router sends the whole config here and no other engine will ever produce
- *   this column. Free to be exact, then: the quota goes over the branch's OWN
- *   rows. Before this, a `<case is="US|CA|MX">` holding `percent="30,70"` got
- *   its 30% over all the rows and kept only the ones that landed on its own —
- *   measured on 200,000 rows: 44,999 of an exact 45,000, close enough to read
- *   as right and not be.
+ *   this column. Free to be exact, then: the deck is dealt over the branch's OWN
+ *   rows, numbered in row order — an order a longer run only extends. Before
+ *   this, a `<case is="US|CA|MX">` holding `percent="30,70"` got its 30% over
+ *   all the rows and kept only the ones that landed on its own.
  * - **It declares no share.** Then the streaming engines DO build it, over the
  *   whole run, reading the row they want. This engine must do the same, or one
  *   seed would mean two datasets.
@@ -175,21 +180,18 @@ export function caseCarriesPercent(body: CaseSpec | undefined): boolean {
 }
 
 /**
- * A switch branch's rows in the order the STREAMING engine numbers them, or
- * `undefined` when it cannot number them at all.
+ * The population index of each of a switch branch's rows, as the STREAMING
+ * engine numbers them, or `undefined` when it cannot number them at all.
  *
  * A branch keyed `Male` of `<switch on="Gender">` is the same subset as
- * `parent="Gender.Male"`, and both engines must lay a quota over it the same
- * way. That order is NOT row order: it is the rank inside the subject's exact
- * layout, which is what `orderedRows` computes for a child and what
- * `childRankAt` hands the streaming engine. Ordering by row instead put the
- * right COUNT of values on the wrong rows, and the two engines disagreed on a
- * config neither of them refused.
+ * `parent="Gender.Male"`, and both engines must deal a deck over it the same
+ * way: by each row's rank in the subject's deck, which is what `orderedRows`
+ * computes for a child and what `childRankAt` hands the streaming engine.
  *
  * `undefined` for a multi-key entry (`US|CA|MX`): its rows are a union of
  * subsets, and ranks across a union do not compose from the per-value ranks.
  */
-function rankedBranchRows(
+function branchRanks(
   on: string,
   keys: readonly string[],
   rows: readonly number[],
@@ -198,20 +200,8 @@ function rankedBranchRows(
   if (keys.length !== 1) return undefined;
   const key = keys[0];
   const plan = layouts?.get(on);
-  if (key === undefined || !plan) return undefined;
-  const vi = plan.values.indexOf(key);
-  if (vi < 0) return undefined;
-  const lo = (plan.cumHi[vi] ?? 0) - (plan.counts[vi] ?? 0);
-
-  const ordered = new Array<number>(rows.length);
-  for (const row of rows) {
-    const slot = plan.slotByRow.get(row);
-    if (slot === undefined) return undefined;
-    const rank = slot - lo;
-    if (rank < 0 || rank >= ordered.length) return undefined;
-    ordered[rank] = row;
-  }
-  return ordered;
+  if (key === undefined || !plan?.values.includes(key)) return undefined;
+  return subsetRanks(rows, plan);
 }
 
 /**

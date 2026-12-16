@@ -37,8 +37,8 @@ export function advancedRegexSpaceSize(attrs: AdvancedRegexGenAttrs): number {
  * A column dealt exactly as the plain generator deals it, and able to redraw any one row without
  * moving a single exact share.
  *
- * A weighted choice is a promise about the COLUMN — `(?%{70:RU;30:US})` puts RU on exactly seven
- * rows in ten — and uniqueness is a promise about every row. They meet here: each row remembers
+ * A weighted choice is a promise about the COLUMN — `(?%{70:RU;30:US})` puts RU on exactly seventy
+ * rows in every hundred — and uniqueness is a promise about every row. They meet here: each row remembers
  * the branches it was dealt, and a row whose value repeats is walked again ALONG THOSE BRANCHES,
  * drawing everything else afresh. The shares never move. What moves is the part of each value the
  * weighted choice did not decide.
@@ -70,10 +70,18 @@ export interface PlannedAdvancedColumn {
   redraw(row: number, prng: () => number): string | undefined;
 }
 
+/**
+ * `deal` fills the rows with the column as the plain generator would write it: in a sequence that
+ * is the row-by-row walk with a deck per weighted choice, handed in by the caller because that walk
+ * needs the sequence's keys. Without one, the rows are walked as one bucket from `prng`.
+ */
 export function planAdvancedRegexColumn(
   attrs: AdvancedRegexGenAttrs,
   count: number,
   prng: () => number,
+  deal: (root: AdvancedRegexNode, rows: GenerateRow[]) => void = (root, rows) => {
+    generateInto(root, rows, prng);
+  },
 ): PlannedAdvancedColumn {
   const program = parseAdvancedRegex(attrs.pattern, parseRegexMaxLength(attrs.regexMaxLength));
   const root = program.root;
@@ -82,7 +90,7 @@ export function planAdvancedRegexColumn(
     captures: [],
     dealt: [],
   }));
-  generateInto(root, rows, prng);
+  deal(root, rows);
 
   // Weighted choices numbered in the order they are written, so a path has a name that does not
   // depend on object identity.
@@ -204,7 +212,11 @@ function drawAlong(
   }
 }
 
-function numberWeighted(node: AdvancedRegexNode, ids: Map<WeightedChoiceNode, number>): void {
+/** Number every weighted choice in the order it is written — a name that is not object identity. */
+export function numberWeighted(
+  node: AdvancedRegexNode,
+  ids: Map<WeightedChoiceNode, number>,
+): void {
   switch (node.kind) {
     case 'sequence':
       for (const part of node.parts) numberWeighted(part, ids);

@@ -45,7 +45,7 @@
       "name": "count takes a column of words",
       "description": "Every op but count now refuses a word; count counts cells and must go on taking any of them.",
       "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"T\"><gen type=\"text\" value=\"red,green,blue\"/></sequence><sequence name=\"S\"><gen type=\"stat\" of=\"T\" op=\"count\"/></sequence></env><block><line><data>${{T}} ${{S}}</data></line></block></tdc>",
-      "expected": ["blue 4", "red 4", "green 4", "red 4"]
+      "expected": ["blue 4", "red 4", "green 4", "green 4"]
     },
     {
       "name": "sum-min-max-skip-a-missing-last-cell",

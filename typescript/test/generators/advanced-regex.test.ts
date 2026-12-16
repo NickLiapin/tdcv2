@@ -171,15 +171,15 @@ describe('advancedRegexGenerator — logical links via captures and backrefs', (
   });
 
   it('lets weighted branches reuse a capture generated before the choice', () => {
-    const out = generate('([A-W]{2})-(?%{50:\\1;50:XX})', 40, 'capture-before-weighted');
-    expect(countWhere(out, (value) => /^([A-W]{2})-\1$/.test(value))).toBe(20);
-    expect(countWhere(out, (value) => /^[A-W]{2}-XX$/.test(value))).toBe(20);
+    const out = generate('([A-W]{2})-(?%{50:\\1;50:XX})', 100, 'capture-before-weighted');
+    expect(countWhere(out, (value) => /^([A-W]{2})-\1$/.test(value))).toBe(50);
+    expect(countWhere(out, (value) => /^[A-W]{2}-XX$/.test(value))).toBe(50);
   });
 
   it('keeps branch-local captures available to later backrefs only on rows that took the branch', () => {
-    const out = generate('(?%{40:(A[0-9]);60:B})-\\1', 50, 'branch-local-capture');
-    expect(countWhere(out, (value) => /^(A[0-9])-\1$/.test(value))).toBe(20);
-    expect(countWhere(out, (value) => value === 'B-')).toBe(30);
+    const out = generate('(?%{40:(A[0-9]);60:B})-\\1', 100, 'branch-local-capture');
+    expect(countWhere(out, (value) => /^(A[0-9])-\1$/.test(value))).toBe(40);
+    expect(countWhere(out, (value) => value === 'B-')).toBe(60);
   });
 });
 
@@ -194,42 +194,47 @@ describe('advancedRegexGenerator — weighted choices', () => {
     }
   });
 
-  it('uses Hamilton rounding for counts that do not divide percentages evenly', () => {
-    const out = generate('(?%{33:A;33:B;34:C})', 10, 'weighted-hamilton');
+  it('deals shares that no small count divides exactly over a whole window', () => {
+    // A deck has no remainders to round: 33/33/34 is exact in every hundred rows, and a run of
+    // ten is the head of that hundred rather than a rounding of it.
+    const out = generate('(?%{33:A;33:B;34:C})', 100, 'weighted-window');
     const counts = valueCounts(out);
-    expect(counts.get('A')).toBe(3);
-    expect(counts.get('B')).toBe(3);
-    expect(counts.get('C')).toBe(4);
+    expect(counts.get('A')).toBe(33);
+    expect(counts.get('B')).toBe(33);
+    expect(counts.get('C')).toBe(34);
   });
 
   it('supports decimal percentages', () => {
-    const out = generate('(?%{12.5:A;37.5:B;50:C})', 8, 'weighted-decimals');
+    // 12.5/37.5/50 reduce to 1/3/4 seats, so a window is lcm(8, 100) = 200 rows.
+    const out = generate('(?%{12.5:A;37.5:B;50:C})', 200, 'weighted-decimals');
     const counts = valueCounts(out);
-    expect(counts.get('A')).toBe(1);
-    expect(counts.get('B')).toBe(3);
-    expect(counts.get('C')).toBe(4);
+    expect(counts.get('A')).toBe(25);
+    expect(counts.get('B')).toBe(75);
+    expect(counts.get('C')).toBe(100);
   });
 
   it('supports empty weighted branches', () => {
-    const out = generate('ID(?%{25:;75:-X})', 20, 'weighted-empty-branch');
+    const out = generate('ID(?%{25:;75:-X})', 100, 'weighted-empty-branch');
     const counts = valueCounts(out);
-    expect(counts.get('ID')).toBe(5);
-    expect(counts.get('ID-X')).toBe(15);
+    expect(counts.get('ID')).toBe(25);
+    expect(counts.get('ID-X')).toBe(75);
   });
 
   it('supports escaped weighted-choice separators as branch literals', () => {
-    const out = generate('(?%{50:A\\;\\}\\:;50:B})', 10, 'weighted-escaped-separators');
+    const out = generate('(?%{50:A\\;\\}\\:;50:B})', 100, 'weighted-escaped-separators');
     const counts = valueCounts(out);
-    expect(counts.get('A;}:')).toBe(5);
-    expect(counts.get('B')).toBe(5);
+    expect(counts.get('A;}:')).toBe(50);
+    expect(counts.get('B')).toBe(50);
   });
 
   it('supports nested weighted choices inside branch patterns', () => {
-    const out = generate('(?%{50:A(?%{80:X;20:Y});50:B})', 100, 'nested-weighted');
+    // The inner choice deals over the rows that reach it: two hundred rows send a whole window
+    // of a hundred into the A branch.
+    const out = generate('(?%{50:A(?%{80:X;20:Y});50:B})', 200, 'nested-weighted');
     const counts = valueCounts(out);
-    expect(counts.get('AX')).toBe(40);
-    expect(counts.get('AY')).toBe(10);
-    expect(counts.get('B')).toBe(50);
+    expect(counts.get('AX')).toBe(80);
+    expect(counts.get('AY')).toBe(20);
+    expect(counts.get('B')).toBe(100);
   });
 
   it('supports multiple independent weighted choices in one pattern', () => {
@@ -251,10 +256,10 @@ describe('advancedRegexGenerator — weighted choices', () => {
   });
 
   it('supports weighted choices inside captures and backreferences', () => {
-    const out = generate('((?%{25:AB;75:CD}))-\\1', 40, 'weighted-backref');
+    const out = generate('((?%{25:AB;75:CD}))-\\1', 100, 'weighted-backref');
     const counts = valueCounts(out);
-    expect(counts.get('AB-AB')).toBe(10);
-    expect(counts.get('CD-CD')).toBe(30);
+    expect(counts.get('AB-AB')).toBe(25);
+    expect(counts.get('CD-CD')).toBe(75);
   });
 
   it('allows ordinary alternation inside weighted branches', () => {

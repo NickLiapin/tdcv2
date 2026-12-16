@@ -1,0 +1,1206 @@
+{
+  "schemaVersion": 1,
+  "$comment": "Deck layouts, as the TypeScript reference computes them. Regenerate with `npx tsx scripts/deck-vectors.ts`. `windowKey` and `permuteKey` are the two keys; `weights` turns each kind of share into integers and gives the deck shape {a, S, W, q}; `rescale` is the shape of decks heavier than 2^30 seats; `deals` is what a deck deals at rows chosen to sit on window boundaries (slot, category, rank inside the category); `repeats` is the repeat slot arithmetic over the lengths deck (stream `<stream>#replen`); `wholeRun` is the one-window deck a uniq member is dealt from (`deckForWholeRun`): W = n, q = Hamilton quotas of n with ties broken by createPrng(`<seed>|<stream>|pct`), cards permuted under windowKey(permuteKey(seed, stream), 0).",
+  "windowKey": [
+    {
+      "key": 0,
+      "w": 0,
+      "expected": 301794027
+    },
+    {
+      "key": 0,
+      "w": 1,
+      "expected": 3140136926
+    },
+    {
+      "key": 0,
+      "w": 2,
+      "expected": 3601063660
+    },
+    {
+      "key": 0,
+      "w": 1000,
+      "expected": 2237621767
+    },
+    {
+      "key": 0,
+      "w": 10000000,
+      "expected": 2174137147
+    },
+    {
+      "key": 0,
+      "w": 4294967294,
+      "expected": 387900469
+    },
+    {
+      "key": 1,
+      "w": 0,
+      "expected": 2980047484
+    },
+    {
+      "key": 1,
+      "w": 1,
+      "expected": 232174035
+    },
+    {
+      "key": 1,
+      "w": 2,
+      "expected": 1918689678
+    },
+    {
+      "key": 1,
+      "w": 1000,
+      "expected": 2214279594
+    },
+    {
+      "key": 1,
+      "w": 10000000,
+      "expected": 787850505
+    },
+    {
+      "key": 1,
+      "w": 4294967294,
+      "expected": 616707340
+    },
+    {
+      "key": 2654435761,
+      "w": 0,
+      "expected": 0
+    },
+    {
+      "key": 2654435761,
+      "w": 1,
+      "expected": 3095414328
+    },
+    {
+      "key": 2654435761,
+      "w": 2,
+      "expected": 1978061357
+    },
+    {
+      "key": 2654435761,
+      "w": 1000,
+      "expected": 2975523443
+    },
+    {
+      "key": 2654435761,
+      "w": 10000000,
+      "expected": 3936121953
+    },
+    {
+      "key": 2654435761,
+      "w": 4294967294,
+      "expected": 2039857924
+    },
+    {
+      "key": 4294967295,
+      "w": 0,
+      "expected": 616707340
+    },
+    {
+      "key": 4294967295,
+      "w": 1,
+      "expected": 3621581888
+    },
+    {
+      "key": 4294967295,
+      "w": 2,
+      "expected": 621139058
+    },
+    {
+      "key": 4294967295,
+      "w": 1000,
+      "expected": 92181598
+    },
+    {
+      "key": 4294967295,
+      "w": 10000000,
+      "expected": 1221558538
+    },
+    {
+      "key": 4294967295,
+      "w": 4294967294,
+      "expected": 2980047484
+    },
+    {
+      "key": 123456789,
+      "w": 0,
+      "expected": 673834066
+    },
+    {
+      "key": 123456789,
+      "w": 1,
+      "expected": 600903741
+    },
+    {
+      "key": 123456789,
+      "w": 2,
+      "expected": 1709913303
+    },
+    {
+      "key": 123456789,
+      "w": 1000,
+      "expected": 3868753029
+    },
+    {
+      "key": 123456789,
+      "w": 10000000,
+      "expected": 3648711408
+    },
+    {
+      "key": 123456789,
+      "w": 4294967294,
+      "expected": 1961154610
+    }
+  ],
+  "permuteKey": [
+    {
+      "seed": "deck",
+      "stream": "Gender",
+      "expected": 1249393750
+    },
+    {
+      "seed": "deck",
+      "stream": "Gender#replen",
+      "expected": 1088417915
+    },
+    {
+      "seed": "",
+      "stream": "x",
+      "expected": 3101968241
+    },
+    {
+      "seed": "42",
+      "stream": "Orders.Status#c1#p0",
+      "expected": 2068345323
+    }
+  ],
+  "weights": [
+    {
+      "source": "mask",
+      "mask": "50,30,20",
+      "valueCount": 3,
+      "weights": [50, 30, 20],
+      "shape": {
+        "a": [5, 3, 2],
+        "S": 10,
+        "W": 100,
+        "q": [50, 30, 20]
+      }
+    },
+    {
+      "source": "mask",
+      "mask": "60,40",
+      "valueCount": 2,
+      "weights": [60, 40],
+      "shape": {
+        "a": [3, 2],
+        "S": 5,
+        "W": 100,
+        "q": [60, 40]
+      }
+    },
+    {
+      "source": "mask",
+      "mask": "12.5,",
+      "valueCount": 2,
+      "weights": [125, 875],
+      "shape": {
+        "a": [1, 7],
+        "S": 8,
+        "W": 200,
+        "q": [25, 175]
+      }
+    },
+    {
+      "source": "mask",
+      "mask": "33.3,33.3,",
+      "valueCount": 3,
+      "weights": [333, 333, 334],
+      "shape": {
+        "a": [333, 333, 334],
+        "S": 1000,
+        "W": 1000,
+        "q": [333, 333, 334]
+      }
+    },
+    {
+      "source": "mask",
+      "mask": ",50",
+      "valueCount": 3,
+      "weights": [50, 50, 100],
+      "shape": {
+        "a": [1, 1, 2],
+        "S": 4,
+        "W": 100,
+        "q": [25, 25, 50]
+      }
+    },
+    {
+      "source": "mask",
+      "mask": "30,40",
+      "valueCount": 3,
+      "weights": [30, 40, 30],
+      "shape": {
+        "a": [3, 4, 3],
+        "S": 10,
+        "W": 100,
+        "q": [30, 40, 30]
+      }
+    },
+    {
+      "source": "mask",
+      "mask": "50,50",
+      "valueCount": 3,
+      "weights": [50, 50, 0],
+      "shape": {
+        "a": [1, 1, 0],
+        "S": 2,
+        "W": 100,
+        "q": [50, 50, 0]
+      }
+    },
+    {
+      "source": "mask",
+      "mask": "0.001,99.999",
+      "valueCount": 2,
+      "weights": [1, 99999],
+      "shape": {
+        "a": [1, 99999],
+        "S": 100000,
+        "W": 100000,
+        "q": [1, 99999]
+      }
+    },
+    {
+      "source": "mask",
+      "mask": "33.33,33.33,33.34",
+      "valueCount": 3,
+      "weights": [3333, 3333, 3334],
+      "shape": {
+        "a": [3333, 3333, 3334],
+        "S": 10000,
+        "W": 10000,
+        "q": [3333, 3333, 3334]
+      }
+    },
+    {
+      "source": "mask",
+      "mask": "0,100",
+      "valueCount": 2,
+      "weights": [0, 100],
+      "shape": {
+        "a": [0, 1],
+        "S": 1,
+        "W": 100,
+        "q": [0, 100]
+      }
+    },
+    {
+      "source": "equal",
+      "valueCount": 1,
+      "weights": [1],
+      "shape": {
+        "a": [1],
+        "S": 1,
+        "W": 100,
+        "q": [100]
+      }
+    },
+    {
+      "source": "equal",
+      "valueCount": 3,
+      "weights": [1, 1, 1],
+      "shape": {
+        "a": [1, 1, 1],
+        "S": 3,
+        "W": 300,
+        "q": [100, 100, 100]
+      }
+    },
+    {
+      "source": "equal",
+      "valueCount": 7,
+      "weights": [1, 1, 1, 1, 1, 1, 1],
+      "shape": {
+        "a": [1, 1, 1, 1, 1, 1, 1],
+        "S": 7,
+        "W": 700,
+        "q": [100, 100, 100, 100, 100, 100, 100]
+      }
+    },
+    {
+      "source": "equal",
+      "valueCount": 101,
+      "weights": [
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1
+      ],
+      "shape": {
+        "a": [
+          1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+          1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+          1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+          1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+          1, 1, 1, 1, 1, 1, 1, 1, 1
+        ],
+        "S": 101,
+        "W": 101,
+        "q": [
+          1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+          1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+          1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+          1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+          1, 1, 1, 1, 1, 1, 1, 1, 1
+        ]
+      }
+    },
+    {
+      "source": "decimal",
+      "values": [20000, 10000],
+      "weights": [20000, 10000],
+      "shape": {
+        "a": [2, 1],
+        "S": 3,
+        "W": 300,
+        "q": [200, 100]
+      }
+    },
+    {
+      "source": "decimal",
+      "values": [0.5, 1.25],
+      "weights": [50, 125],
+      "shape": {
+        "a": [2, 5],
+        "S": 7,
+        "W": 700,
+        "q": [200, 500]
+      }
+    },
+    {
+      "source": "decimal",
+      "values": [70, 20, 10],
+      "weights": [70, 20, 10],
+      "shape": {
+        "a": [7, 2, 1],
+        "S": 10,
+        "W": 100,
+        "q": [70, 20, 10]
+      }
+    },
+    {
+      "source": "decimal",
+      "values": [2.5, 97.5],
+      "weights": [25, 975],
+      "shape": {
+        "a": [1, 39],
+        "S": 40,
+        "W": 200,
+        "q": [5, 195]
+      }
+    },
+    {
+      "source": "decimal",
+      "values": [0.3333333333333333, 0.6666666666666666],
+      "weights": [333333333, 666666667],
+      "shape": {
+        "a": [333333333, 666666667],
+        "S": 1000000000,
+        "W": 1000000000,
+        "q": [333333333, 666666667]
+      }
+    },
+    {
+      "source": "decimal",
+      "values": [10, 30, 60],
+      "weights": [10, 30, 60],
+      "shape": {
+        "a": [1, 3, 6],
+        "S": 10,
+        "W": 100,
+        "q": [10, 30, 60]
+      }
+    },
+    {
+      "source": "pack",
+      "weights": [13, 7, 1],
+      "shape": {
+        "a": [13, 7, 1],
+        "S": 21,
+        "W": 2100,
+        "q": [1300, 700, 100]
+      }
+    },
+    {
+      "source": "pack",
+      "weights": [0, 4, 6],
+      "shape": {
+        "a": [0, 2, 3],
+        "S": 5,
+        "W": 100,
+        "q": [0, 40, 60]
+      }
+    },
+    {
+      "source": "pack",
+      "weights": [2000000, 1000000, 3],
+      "shape": {
+        "a": [2000000, 1000000, 3],
+        "S": 3000003,
+        "W": 3000003,
+        "q": [2000000, 1000000, 3]
+      }
+    }
+  ],
+  "rescale": [
+    {
+      "weights": [1099511627776, 2199023255553, 7],
+      "shape": {
+        "a": [357913941, 715827883, 0],
+        "S": 1073741824,
+        "W": 1073741824,
+        "q": [357913941, 715827883, 0]
+      }
+    },
+    {
+      "weights": [1073741824, 1],
+      "shape": {
+        "a": [1073741823, 1],
+        "S": 1073741824,
+        "W": 1073741824,
+        "q": [1073741823, 1]
+      }
+    },
+    {
+      "weights": [3486784401, 1220703125, 282475249, 214358881],
+      "shape": {
+        "a": [719384099, 251852227, 58279543, 44225955],
+        "S": 1073741824,
+        "W": 1073741824,
+        "q": [719384099, 251852227, 58279543, 44225955]
+      }
+    },
+    {
+      "weights": [1000000007, 999999937, 3, 0],
+      "shape": {
+        "a": [268435465, 268435446, 1, 0],
+        "S": 536870912,
+        "W": 536870912,
+        "q": [268435465, 268435446, 1, 0]
+      }
+    }
+  ],
+  "deals": [
+    {
+      "weights": [50, 30, 20],
+      "seed": "deck",
+      "stream": "Gender",
+      "key": 1249393750,
+      "W": 100,
+      "rows": [
+        {
+          "idx": 0,
+          "slot": 21,
+          "category": 0,
+          "rank": 21
+        },
+        {
+          "idx": 1,
+          "slot": 93,
+          "category": 2,
+          "rank": 13
+        },
+        {
+          "idx": 99,
+          "slot": 75,
+          "category": 1,
+          "rank": 25
+        },
+        {
+          "idx": 100,
+          "slot": 85,
+          "category": 2,
+          "rank": 25
+        },
+        {
+          "idx": 703,
+          "slot": 69,
+          "category": 1,
+          "rank": 229
+        },
+        {
+          "idx": 10000011,
+          "slot": 45,
+          "category": 0,
+          "rank": 5000045
+        }
+      ]
+    },
+    {
+      "weights": [125, 875],
+      "seed": "deck",
+      "stream": "Share",
+      "key": 3281808117,
+      "W": 200,
+      "rows": [
+        {
+          "idx": 0,
+          "slot": 152,
+          "category": 1,
+          "rank": 127
+        },
+        {
+          "idx": 1,
+          "slot": 39,
+          "category": 1,
+          "rank": 14
+        },
+        {
+          "idx": 199,
+          "slot": 64,
+          "category": 1,
+          "rank": 39
+        },
+        {
+          "idx": 200,
+          "slot": 154,
+          "category": 1,
+          "rank": 304
+        },
+        {
+          "idx": 1403,
+          "slot": 34,
+          "category": 1,
+          "rank": 1234
+        },
+        {
+          "idx": 10000011,
+          "slot": 177,
+          "category": 1,
+          "rank": 8750152
+        }
+      ]
+    },
+    {
+      "weights": [1, 1, 1],
+      "seed": "s",
+      "stream": "Plain",
+      "key": 3437279184,
+      "W": 300,
+      "rows": [
+        {
+          "idx": 0,
+          "slot": 286,
+          "category": 2,
+          "rank": 86
+        },
+        {
+          "idx": 1,
+          "slot": 191,
+          "category": 1,
+          "rank": 91
+        },
+        {
+          "idx": 299,
+          "slot": 194,
+          "category": 1,
+          "rank": 94
+        },
+        {
+          "idx": 300,
+          "slot": 17,
+          "category": 0,
+          "rank": 117
+        },
+        {
+          "idx": 2103,
+          "slot": 204,
+          "category": 2,
+          "rank": 704
+        },
+        {
+          "idx": 10000011,
+          "slot": 254,
+          "category": 2,
+          "rank": 3333354
+        }
+      ]
+    },
+    {
+      "weights": [
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1
+      ],
+      "seed": "s",
+      "stream": "Wide",
+      "key": 3239039697,
+      "W": 101,
+      "rows": [
+        {
+          "idx": 0,
+          "slot": 70,
+          "category": 70,
+          "rank": 0
+        },
+        {
+          "idx": 1,
+          "slot": 88,
+          "category": 88,
+          "rank": 0
+        },
+        {
+          "idx": 100,
+          "slot": 75,
+          "category": 75,
+          "rank": 0
+        },
+        {
+          "idx": 101,
+          "slot": 66,
+          "category": 66,
+          "rank": 1
+        },
+        {
+          "idx": 710,
+          "slot": 71,
+          "category": 71,
+          "rank": 7
+        },
+        {
+          "idx": 10000011,
+          "slot": 37,
+          "category": 37,
+          "rank": 99010
+        }
+      ]
+    },
+    {
+      "weights": [50, 125],
+      "seed": "7",
+      "stream": "City",
+      "key": 3237074486,
+      "W": 700,
+      "rows": [
+        {
+          "idx": 0,
+          "slot": 253,
+          "category": 1,
+          "rank": 53
+        },
+        {
+          "idx": 1,
+          "slot": 129,
+          "category": 0,
+          "rank": 129
+        },
+        {
+          "idx": 699,
+          "slot": 331,
+          "category": 1,
+          "rank": 131
+        },
+        {
+          "idx": 700,
+          "slot": 44,
+          "category": 0,
+          "rank": 244
+        },
+        {
+          "idx": 4903,
+          "slot": 124,
+          "category": 0,
+          "rank": 1524
+        },
+        {
+          "idx": 10000011,
+          "slot": 135,
+          "category": 0,
+          "rank": 2857135
+        }
+      ]
+    },
+    {
+      "weights": [13, 7, 1],
+      "seed": "pack",
+      "stream": "Name",
+      "key": 3373052928,
+      "W": 2100,
+      "rows": [
+        {
+          "idx": 0,
+          "slot": 2006,
+          "category": 2,
+          "rank": 6
+        },
+        {
+          "idx": 1,
+          "slot": 1496,
+          "category": 1,
+          "rank": 196
+        },
+        {
+          "idx": 2099,
+          "slot": 1141,
+          "category": 0,
+          "rank": 1141
+        },
+        {
+          "idx": 2100,
+          "slot": 777,
+          "category": 0,
+          "rank": 2077
+        },
+        {
+          "idx": 14703,
+          "slot": 1439,
+          "category": 1,
+          "rank": 5039
+        },
+        {
+          "idx": 10000011,
+          "slot": 35,
+          "category": 0,
+          "rank": 6189335
+        }
+      ]
+    },
+    {
+      "weights": [1099511627776, 2199023255553, 7],
+      "seed": "big",
+      "stream": "Heavy",
+      "key": 309590258,
+      "W": 1073741824,
+      "rows": [
+        {
+          "idx": 0,
+          "slot": 415544802,
+          "category": 1,
+          "rank": 57630861
+        },
+        {
+          "idx": 1,
+          "slot": 610718768,
+          "category": 1,
+          "rank": 252804827
+        },
+        {
+          "idx": 1073741823,
+          "slot": 357057207,
+          "category": 0,
+          "rank": 357057207
+        },
+        {
+          "idx": 1073741824,
+          "slot": 882108280,
+          "category": 1,
+          "rank": 1240022222
+        },
+        {
+          "idx": 7516192771,
+          "slot": 904381024,
+          "category": 1,
+          "rank": 5557262264
+        },
+        {
+          "idx": 10000011,
+          "slot": 106368454,
+          "category": 0,
+          "rank": 106368454
+        }
+      ]
+    }
+  ],
+  "repeats": [
+    {
+      "repeat": {
+        "min": 1,
+        "max": 3
+      },
+      "seed": "deck",
+      "stream": "Tags",
+      "rows": [
+        {
+          "p": 0,
+          "keep": 1,
+          "start": 46
+        },
+        {
+          "p": 1,
+          "keep": 1,
+          "start": 49
+        },
+        {
+          "p": 299,
+          "keep": 3,
+          "start": 324
+        },
+        {
+          "p": 300,
+          "keep": 2,
+          "start": 846
+        },
+        {
+          "p": 2103,
+          "keep": 3,
+          "start": 4653
+        },
+        {
+          "p": 10000011,
+          "keep": 2,
+          "start": 20000044
+        }
+      ]
+    },
+    {
+      "repeat": {
+        "min": 0,
+        "max": 2,
+        "lengths": [50, 30, 20]
+      },
+      "seed": "deck",
+      "stream": "Tags",
+      "rows": [
+        {
+          "p": 0,
+          "keep": 0,
+          "start": 0
+        },
+        {
+          "p": 1,
+          "keep": 1,
+          "start": 3
+        },
+        {
+          "p": 99,
+          "keep": 0,
+          "start": 0
+        },
+        {
+          "p": 100,
+          "keep": 0,
+          "start": 70
+        },
+        {
+          "p": 703,
+          "keep": 1,
+          "start": 516
+        },
+        {
+          "p": 10000011,
+          "keep": 1,
+          "start": 7000022
+        }
+      ]
+    },
+    {
+      "repeat": {
+        "min": 2,
+        "max": 2
+      },
+      "seed": "deck",
+      "stream": "Tags",
+      "rows": [
+        {
+          "p": 0,
+          "keep": 2,
+          "start": 24
+        },
+        {
+          "p": 1,
+          "keep": 2,
+          "start": 106
+        },
+        {
+          "p": 99,
+          "keep": 2,
+          "start": 96
+        },
+        {
+          "p": 100,
+          "keep": 2,
+          "start": 278
+        },
+        {
+          "p": 703,
+          "keep": 2,
+          "start": 1552
+        },
+        {
+          "p": 10000011,
+          "keep": 2,
+          "start": 20000144
+        }
+      ]
+    }
+  ],
+  "wholeRun": [
+    {
+      "n": 2,
+      "weights": [1, 1, 1],
+      "seed": "s",
+      "stream": "K.b",
+      "key": 1795552034,
+      "q": [0, 1, 1],
+      "rows": [
+        {
+          "idx": 0,
+          "slot": 1,
+          "category": 2,
+          "rank": 0
+        },
+        {
+          "idx": 1,
+          "slot": 0,
+          "category": 1,
+          "rank": 0
+        }
+      ]
+    },
+    {
+      "n": 5,
+      "weights": [1, 1, 1],
+      "seed": "s",
+      "stream": "L",
+      "key": 3863247265,
+      "q": [1, 2, 2],
+      "rows": [
+        {
+          "idx": 0,
+          "slot": 1,
+          "category": 1,
+          "rank": 0
+        },
+        {
+          "idx": 1,
+          "slot": 0,
+          "category": 0,
+          "rank": 0
+        },
+        {
+          "idx": 2,
+          "slot": 4,
+          "category": 2,
+          "rank": 1
+        },
+        {
+          "idx": 3,
+          "slot": 3,
+          "category": 2,
+          "rank": 0
+        },
+        {
+          "idx": 4,
+          "slot": 2,
+          "category": 1,
+          "rank": 1
+        }
+      ]
+    },
+    {
+      "n": 7,
+      "weights": [1, 1, 1],
+      "seed": "whole",
+      "stream": "L",
+      "key": 388762516,
+      "q": [2, 3, 2],
+      "rows": [
+        {
+          "idx": 0,
+          "slot": 0,
+          "category": 0,
+          "rank": 0
+        },
+        {
+          "idx": 1,
+          "slot": 6,
+          "category": 2,
+          "rank": 1
+        },
+        {
+          "idx": 3,
+          "slot": 5,
+          "category": 2,
+          "rank": 0
+        },
+        {
+          "idx": 5,
+          "slot": 2,
+          "category": 1,
+          "rank": 0
+        },
+        {
+          "idx": 6,
+          "slot": 4,
+          "category": 1,
+          "rank": 2
+        }
+      ]
+    },
+    {
+      "n": 12,
+      "weights": [50, 50],
+      "seed": "whole",
+      "stream": "G",
+      "key": 3732599343,
+      "q": [6, 6],
+      "rows": [
+        {
+          "idx": 0,
+          "slot": 10,
+          "category": 1,
+          "rank": 4
+        },
+        {
+          "idx": 1,
+          "slot": 7,
+          "category": 1,
+          "rank": 1
+        },
+        {
+          "idx": 6,
+          "slot": 0,
+          "category": 0,
+          "rank": 0
+        },
+        {
+          "idx": 10,
+          "slot": 3,
+          "category": 0,
+          "rank": 3
+        },
+        {
+          "idx": 11,
+          "slot": 1,
+          "category": 0,
+          "rank": 1
+        }
+      ]
+    },
+    {
+      "n": 13,
+      "weights": [50, 30, 20],
+      "seed": "deck",
+      "stream": "Gender",
+      "key": 1249393750,
+      "q": [6, 4, 3],
+      "rows": [
+        {
+          "idx": 0,
+          "slot": 1,
+          "category": 0,
+          "rank": 1
+        },
+        {
+          "idx": 1,
+          "slot": 4,
+          "category": 0,
+          "rank": 4
+        },
+        {
+          "idx": 6,
+          "slot": 8,
+          "category": 1,
+          "rank": 2
+        },
+        {
+          "idx": 11,
+          "slot": 10,
+          "category": 2,
+          "rank": 0
+        },
+        {
+          "idx": 12,
+          "slot": 6,
+          "category": 1,
+          "rank": 0
+        }
+      ]
+    },
+    {
+      "n": 30,
+      "weights": [20, 80],
+      "seed": "s1",
+      "stream": "Plan",
+      "key": 2510419945,
+      "q": [6, 24],
+      "rows": [
+        {
+          "idx": 0,
+          "slot": 1,
+          "category": 0,
+          "rank": 1
+        },
+        {
+          "idx": 1,
+          "slot": 25,
+          "category": 1,
+          "rank": 19
+        },
+        {
+          "idx": 15,
+          "slot": 5,
+          "category": 0,
+          "rank": 5
+        },
+        {
+          "idx": 28,
+          "slot": 9,
+          "category": 1,
+          "rank": 3
+        },
+        {
+          "idx": 29,
+          "slot": 10,
+          "category": 1,
+          "rank": 4
+        }
+      ]
+    },
+    {
+      "n": 1000,
+      "weights": [13, 7, 1],
+      "seed": "pack",
+      "stream": "Name",
+      "key": 3373052928,
+      "q": [619, 333, 48],
+      "rows": [
+        {
+          "idx": 0,
+          "slot": 215,
+          "category": 0,
+          "rank": 215
+        },
+        {
+          "idx": 1,
+          "slot": 7,
+          "category": 0,
+          "rank": 7
+        },
+        {
+          "idx": 500,
+          "slot": 503,
+          "category": 0,
+          "rank": 503
+        },
+        {
+          "idx": 998,
+          "slot": 109,
+          "category": 0,
+          "rank": 109
+        },
+        {
+          "idx": 999,
+          "slot": 707,
+          "category": 1,
+          "rank": 88
+        }
+      ]
+    }
+  ]
+}

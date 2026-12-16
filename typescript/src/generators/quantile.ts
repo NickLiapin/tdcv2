@@ -38,7 +38,9 @@
  * numbers, a sample written to the cent gives cents. `decimals=` overrides it.
  */
 
-import { permute } from '../prng/permute.js';
+import { deckOf, equalWeights, slotAt } from '../distribution/deck.js';
+import { permuteKey } from '../prng/permute.js';
+import { seekableFloat } from '../prng/seekable.js';
 import { toFixedText } from '../lib/fixed.js';
 
 /** A source read as a quantile function: sorted values, and how they were written. */
@@ -116,9 +118,7 @@ function decimalsOf(text: string): number {
  * worth once, in a sample of any size.
  *
  * `u` below `0.5/n` and above `1 - 0.5/n` lands on the smallest and largest
- * observation, which is what returns their full weight — and it is the same
- * convention the ROW axis already uses, where row `i` reads `(slot + 0.5) /
- * count`. One rule on both axes, which is what it should have been.
+ * observation, which is what returns their full weight.
  */
 export function quantileAt(sorted: readonly number[], u: number): number {
   const n = sorted.length;
@@ -137,31 +137,36 @@ export function renderQuantile(value: number, decimals: number): string {
   return toFixedText(value, decimals);
 }
 
+/** The hundred equal strata of the exact sweep — one array, so its deck shape is worked out once. */
+const STRATA: readonly number[] = equalWeights(100);
+
 /**
- * The EXACT sweep: every row takes its own point on the ruler, no dice at all.
+ * The EXACT sweep: rows are spread evenly over the ruler rather than thrown at it.
  *
- * Row `i` is sent to slot `permute(i, count, key)` and reads probability
- * `(slot + 0.5) / count`. Over the whole run the slots are the numbers `0 …
- * count-1` exactly once each, so the generated column reproduces the sample's
- * distribution with no sampling noise whatever — not "0.5% off", but the same
- * empirical distribution stretched to whatever number of rows was asked for.
+ * The ruler is cut into a hundred strata of equal probability, and the strata are
+ * a deck (see `deck.ts`): every window of a hundred rows takes each stratum once,
+ * in a fresh keyed order, and row `idx` reads the stratum `s` it was dealt. Inside
+ * the stratum the row lands at a jitter `U` drawn from its own stream, so the point
+ * is `(s + U) / 100` — without the jitter a column would only ever hold a hundred
+ * distinct values.
  *
- * The permutation is what keeps it usable: without it the column would come out
- * sorted. It is the same seekable, seeded permutation `uniq` and the exact
- * `percent=` quota already use, so a row still costs nothing to compute on its
- * own and `--jobs` keeps working.
+ * Nothing here reads the run's length: row `idx` reads the same point in a run of
+ * a hundred rows and in a run of ten million, and every full hundred covers the
+ * distribution once over, one row per percentile band. What used to be an exact
+ * sweep over the whole run (`(slot + 0.5) / count`) moved every row whenever the
+ * run grew.
  *
- * Slot and row are separate arguments because the two engines number rows
- * differently under a `parent=` filter: the in-memory one by position in the
- * subset, the streaming one by population index. Both hand in the same number.
+ * `idx` is the row's population index — inside a `parent=` filter, its rank in the
+ * parent's deck — which both engines hand in alike.
  */
 export function exactQuantileAt(
   source: QuantileSource,
   decimals: number,
-  count: number,
-  key: number,
-  position: number,
+  seed: string,
+  streamId: string,
+  idx: number,
 ): string {
-  const slot = permute(position, count, key);
-  return renderQuantile(quantileAt(source.sorted, (slot + 0.5) / count), decimals);
+  const deck = deckOf(STRATA, permuteKey(seed, streamId));
+  const u = (slotAt(deck, idx) + seekableFloat(seed, `${streamId}#qj`, idx)) / STRATA.length;
+  return renderQuantile(quantileAt(source.sorted, u), decimals);
 }

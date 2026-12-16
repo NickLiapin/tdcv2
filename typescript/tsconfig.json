@@ -29,6 +29,7 @@
     "test/**/*",
     "scripts/engine-sweep.ts",
     "scripts/engine-fuzz.ts",
+    "scripts/deck-vectors.ts",
     "vitest.config.ts",
     "vitest.pack.config.ts",
     "vitest.heavy.config.ts",

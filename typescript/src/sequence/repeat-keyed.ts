@@ -1,34 +1,27 @@
 /**
  * `repeat=` built in memory the way the streaming engine builds it.
  *
- * A repeating column has two plans, not one. How MANY values a row keeps is an
- * exact quota over the run — permuted by `#replen`, so a row's length follows
- * from its own position and never from a running total over its predecessors.
- * What those values ARE then depends on the generator: a list is laid out over
- * the whole slot space and read at the row's slots, while anything drawn takes
- * one seekable sub-stream per element, `#e0`, `#e1`, and so on.
+ * A repeating column has two deals, not one. How MANY values a row keeps is
+ * dealt from the lengths deck (`#replen`, see `repeatDeal`), by the row's own
+ * population index. What those values ARE then depends on the generator: a list
+ * is dealt from a values deck over the slot space and read at the row's slots,
+ * while anything drawn takes one seekable sub-stream per element, `#e0`, `#e1`,
+ * and so on.
  *
- * Both halves are keyed by `(seed, streamId)` and mirror `stream-build.ts`. The
- * older sequential builder in `repeat.ts` stays for the cases with nothing to
- * key by — an inline generator inside a pack body.
+ * Both halves are keyed by `(seed, streamId)` and mirror `stream-build.ts`. A
+ * build with nothing to key by — an inline generator inside a pack body — is
+ * handed a key drawn from its PRNG (see `layoutDraws`) and takes the same road.
  */
 
-import { computeCountsPerValue } from '../distribution/hamilton.js';
-import { permute, permuteKey } from '../prng/permute.js';
-import { createPrng } from '../prng/prng.js';
+import { categoryAt, deckOf } from '../distribution/deck.js';
+import { permuteKey } from '../prng/permute.js';
 import { seekableGen, seekableUniforms } from '../prng/seekable.js';
 
 import { buildGenValues } from './build.js';
 import type { SequenceBuildContext } from './context.js';
-import { absoluteRow } from './per-row.js';
+import { absoluteRow, popIndex } from './per-row.js';
 import { redrawUntilFresh } from './repeat-distinct.js';
-import {
-  drawDistinct,
-  joinParts,
-  planRepeat,
-  type RepeatSpec,
-  repeatLengthPercents,
-} from './repeat.js';
+import { drawDistinct, joinParts, repeatDeal, type RepeatSpec } from './repeat.js';
 import type { GenSpec } from './types.js';
 
 /** The same gen with `repeat` removed, so the per-element build cannot re-apply it. */
@@ -36,22 +29,6 @@ export function withoutRepeat(gen: GenSpec): GenSpec {
   const attrs: Record<string, string> = {};
   for (const [k, v] of Object.entries(gen.attrs)) if (k !== 'repeat') attrs[k] = v;
   return { ...gen, attrs };
-}
-
-/** How many values each position keeps, and where in the slot space they start. */
-function lengthPlan(
-  spec: RepeatSpec,
-  count: number,
-  seed: string,
-  streamId: string,
-): { positionAt: (i: number) => number; plan: ReturnType<typeof planRepeat> } {
-  const counts = computeCountsPerValue(
-    count,
-    repeatLengthPercents(spec),
-    createPrng(`${seed}|${streamId}|replen`),
-  );
-  const key = permuteKey(seed, `${streamId}#replen`);
-  return { plan: planRepeat(spec, count, counts), positionAt: (i) => permute(i, count, key) };
 }
 
 /**
@@ -69,12 +46,12 @@ export function buildKeyedRepeatDraws(
   streamId: string,
   flagTextOut?: string[],
 ): string[] {
-  const { plan, positionAt } = lengthPlan(spec, count, seed, streamId);
+  const deal = repeatDeal(spec, seed, streamId);
   const single = withoutRepeat(gen);
   const out = new Array<string>(count);
   for (let i = 0; i < count; i++) {
     const row = absoluteRow(ctx, i);
-    const keep = plan.lengthAt(positionAt(i));
+    const { keep } = deal.at(popIndex(ctx, i));
     const parts: string[] = [];
     const marks: string[] = [];
     for (let k = 0; k < keep; k++) {
@@ -116,61 +93,40 @@ export function buildKeyedRepeatDraws(
 }
 
 /**
- * A repeating column of LISTED values: the slot space covers every element of
- * every row at once, laid out exactly and permuted, and a row reads the slots
- * its length plan gave it.
+ * A repeating column of LISTED values: the values deck is dealt over the slot
+ * space, and a row reads the slots its length deal gave it.
  */
 export function buildKeyedRepeatLayout(
   spec: RepeatSpec,
   values: readonly string[],
-  percents: readonly number[],
+  weights: readonly number[],
   count: number,
   ctx: SequenceBuildContext,
   seed: string,
   streamId: string,
   modify?: (row: number, value: string, k: number) => string,
 ): string[] {
-  const { plan, positionAt } = lengthPlan(spec, count, seed, streamId);
-  const slotCount = plan.totalSlots;
-  const counts = computeCountsPerValue(slotCount, percents, createPrng(`${seed}|${streamId}|pct`));
-  const key = permuteKey(seed, streamId);
-  const cumHi: number[] = [];
-  let acc = 0;
-  for (const c of counts) {
-    acc += c;
-    cumHi.push(acc);
-  }
-  const valueForSlot = (slot: number): string => {
-    let lo = 0;
-    let hi = cumHi.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (slot < (cumHi[mid] ?? 0)) hi = mid;
-      else lo = mid + 1;
-    }
-    return values[lo] ?? '';
-  };
+  const deal = repeatDeal(spec, seed, streamId);
+  const deck = deckOf(weights, permuteKey(seed, streamId));
 
-  // `distinct` leaves the whole-run layout behind: a row that must not repeat
-  // itself has to CHOOSE from the pool, and a choice cannot be read off a
-  // pre-laid-out slot. One uniform per pick, off the row's own stream, with the
-  // budget fixed at the maximum length so the row still resolves alone.
+  // `distinct` leaves the deck behind: a row that must not repeat itself has to
+  // CHOOSE from the pool, and a choice cannot be read off a dealt slot. One
+  // uniform per pick, off the row's own stream, with the budget fixed at the
+  // maximum length so the row still resolves alone.
   const distinctAt = spec.distinct
     ? keyedElementUniforms(seed, streamId, '#dist', spec.max)
     : undefined;
 
   const out = new Array<string>(count);
   for (let i = 0; i < count; i++) {
-    const p = positionAt(i);
     const row = absoluteRow(ctx, i);
-    const start = plan.slotStartAt(p);
-    const keep = plan.lengthAt(p);
+    const { keep, start } = deal.at(popIndex(ctx, i));
     let parts: string[];
     if (distinctAt) {
       let k = 0;
       parts = drawDistinct(
         values,
-        percents,
+        weights,
         keep,
         () => distinctAt(row, k++),
         () => 'the value list',
@@ -179,7 +135,7 @@ export function buildKeyedRepeatLayout(
     } else {
       parts = [];
       for (let k = 0; k < keep; k++) {
-        const raw = valueForSlot(permute(start + k, slotCount, key));
+        const raw = values[categoryAt(deck, start + k)] ?? '';
         parts.push(modify ? modify(row, raw, k) : raw);
       }
     }

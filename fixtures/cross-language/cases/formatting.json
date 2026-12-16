@@ -59,7 +59,7 @@
       "name": "filter-csv-and-sql",
       "description": "csv quotes unconditionally and sql doubles apostrophes",
       "config": "<tdc><env count=\"1\" seed=\"unit-test\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"O'Brien, Jr\"/></sequence></env><block><line><data>${{V|csv}} ${{V|sql}}</data></line></block></tdc>",
-      "expected": ["\"Jr\" Jr"]
+      "expected": ["\"O'Brien\" O''Brien"]
     },
     {
       "name": "filter-chain",
@@ -96,14 +96,14 @@
       "description": "| json prints a value as a JSON string: quotes, backslashes and control characters escaped, an empty value as null. | json:SEP splits the value on SEP and prints a JSON array of trimmed strings, an empty value as []. Together they make a record valid JSON whatever the data holds.",
       "config": "<tdc><env count=\"8\" seed=\"j\" local=\"en\" mode=\"memory\"><sequence name=\"N\"><gen type=\"regex\" value=\"(O'Brien|back\\\\slash|tab\\there|)\"/></sequence><sequence name=\"Q\"><data>say \"</data><gen type=\"text\" value=\"hi,yo\"/><data>\" \\ end</data></sequence><sequence name=\"L\"><gen type=\"text\" value=\"Milk,Soy,Eggs\" repeat=\"0..3\" separator=\";\" distinct=\"true\"/></sequence></env><block><line><data>{\"name\": ${{N | json}}, \"quote\": ${{Q | json}}, \"allergies\": ${{L | json:;}}}</data></line></block></tdc>",
       "expected": [
-        "{\"name\": \"O'Brien\", \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": []}",
-        "{\"name\": \"tab\\there\", \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Milk\", \"Eggs\"]}",
-        "{\"name\": null, \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Milk\", \"Soy\", \"Eggs\"]}",
-        "{\"name\": null, \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": []}",
-        "{\"name\": null, \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": [\"Soy\", \"Eggs\"]}",
-        "{\"name\": \"O'Brien\", \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": [\"Soy\"]}",
-        "{\"name\": \"O'Brien\", \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": [\"Milk\"]}",
-        "{\"name\": \"tab\\there\", \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": [\"Soy\", \"Milk\", \"Eggs\"]}"
+        "{\"name\": \"O'Brien\", \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": [\"Soy\", \"Milk\", \"Eggs\"]}",
+        "{\"name\": \"tab\\there\", \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Milk\", \"Eggs\", \"Soy\"]}",
+        "{\"name\": null, \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Milk\"]}",
+        "{\"name\": null, \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": [\"Milk\", \"Eggs\"]}",
+        "{\"name\": null, \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Soy\", \"Eggs\"]}",
+        "{\"name\": \"O'Brien\", \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Soy\"]}",
+        "{\"name\": \"O'Brien\", \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Milk\", \"Soy\"]}",
+        "{\"name\": \"tab\\there\", \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": []}"
       ]
     },
     {

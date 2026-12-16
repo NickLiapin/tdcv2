@@ -69,6 +69,12 @@ export interface PackEntry {
    */
   readonly percents?: readonly number[] | undefined;
   /**
+   * The same weights as exact integers, parallel to `values` — the line counts as
+   * written, or a weight column's cells by `decimalWeights`. What the deck a
+   * column is dealt from reads; present exactly when `percents` is.
+   */
+  readonly weights?: readonly number[] | undefined;
+  /**
    * Generator entry: a parsed generator body (single primitive `<gen>`,
    * or composed local sequences + `<data>` output), executed by the
    * engine to produce values. Present iff the pack file declared a
@@ -587,6 +593,7 @@ function loadOne(
   let payload: {
     values?: readonly string[];
     percents?: readonly number[];
+    weights?: readonly number[];
     generator?: GeneratorBody;
     references?: readonly string[];
     needsWholeColumn?: boolean;
@@ -613,6 +620,7 @@ function loadOne(
   } else {
     let values: readonly string[];
     let percents: readonly number[] | undefined;
+    let weights: readonly number[] | undefined;
     const externalFile = parsed.header['file'];
     const weightColumn = parsed.header['weight'];
     if (externalFile !== undefined) {
@@ -631,6 +639,7 @@ function loadOne(
           );
           values = w.values;
           percents = w.percents;
+          weights = w.weights;
         } else {
           values = loadFileValues(externalPath, {
             column: parsed.header['column'],
@@ -676,13 +685,14 @@ function loadOne(
       if (!parsedWeighted) return; // a diagnostic was pushed
       values = parsedWeighted.values;
       percents = parsedWeighted.percents;
+      weights = parsedWeighted.weights;
     } else {
       values = parsed.values;
     }
     if (values.length === 0) {
       payload = { unusable: `data-pack address "${address}" (${file}) has no values` };
     } else {
-      payload = percents ? { values, percents } : { values };
+      payload = percents && weights ? { values, percents, weights } : { values };
     }
   }
 
@@ -1018,7 +1028,7 @@ function parseWeightedBody(
   address: string,
   file: string,
   diagnostics: Diagnostic[],
-): { values: string[]; percents: number[] } | undefined {
+): { values: string[]; percents: number[]; weights: number[] } | undefined {
   const values: string[] = [];
   const counts: number[] = [];
   let total = 0;
@@ -1070,5 +1080,5 @@ function parseWeightedBody(
     );
     return undefined;
   }
-  return { values, percents: counts.map((c) => (c / total) * 100) };
+  return { values, percents: counts.map((c) => (c / total) * 100), weights: counts };
 }

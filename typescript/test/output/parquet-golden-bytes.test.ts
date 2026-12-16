@@ -40,6 +40,10 @@
  *     rows, the NULL in `n`, the anomaly flags beside the spiked values, the
  *     decimals and the dates all read back, and the per-column min/max are now
  *     reported for every column pyarrow can type.
+ *   - 1191 bytes, new hash, when `percent=` moved to decks: the `city` column's
+ *     seven values are the head of a 50/30/20 deck rather than a Hamilton
+ *     rounding over seven rows. Same schema, same size, different values; the
+ *     readable checks below still pass unchanged.
  */
 
 import { createHash } from 'node:crypto';
@@ -69,7 +73,7 @@ const FLAT = `<tdc><env count="7" seed="golden-flat" inject="\${{%}}">
 </line></block></tdc>`;
 
 const GOLDEN_SIZE = 1191;
-const GOLDEN_SHA256 = '180e8e790c6fb18c0058ff83faf3ff19ec71464f7666c034f642f57fd11f1404';
+const GOLDEN_SHA256 = '6779463547f90969d24dff38dd33903a806a380b4e7cf20748d16fca5c529f0b';
 
 const build = (): Uint8Array => renderParquet(parseStrict(FLAT), { now: NOW });
 

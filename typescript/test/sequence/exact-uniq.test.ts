@@ -48,15 +48,15 @@ describe('findDuplicateGroups', () => {
   });
 });
 
-describe('arrangeExactUniq (stage 3 — exact-% construction + verify)', () => {
+describe('arrangeExactUniq (stage 3 — whole-run deck construction + verify)', () => {
   const range = (n: number, prefix: string): string[] =>
     Array.from({ length: n }, (_, i) => `${prefix}${String(i)}`);
 
   it('ample slack: exact per-column marginals AND all tuples distinct', () => {
     // A: 70/30 over 100 ; B: one value per row → tuples unique via B.
     const fields: ExactUniqField[] = [
-      { id: 'K.a', values: ['X', 'Y'], percents: [70, 30] },
-      { id: 'K.b', values: range(100, 'b'), percents: range(100, 'b').map(() => 1) },
+      { id: 'K.a', values: ['X', 'Y'], weights: [70, 30] },
+      { id: 'K.b', values: range(100, 'b'), weights: range(100, 'b').map(() => 1) },
     ];
     const reg = arrangeExactUniq(fields, 100, 'seed', '"K"');
     const a = reg['K.a'];
@@ -76,8 +76,8 @@ describe('arrangeExactUniq (stage 3 — exact-% construction + verify)', () => {
 
   it('throws a clear feasibility error when count exceeds capacity', () => {
     const fields: ExactUniqField[] = [
-      { id: 'K.a', values: ['X', 'Y'], percents: [50, 50] },
-      { id: 'K.b', values: ['m', 'n'], percents: [50, 50] },
+      { id: 'K.a', values: ['X', 'Y'], weights: [50, 50] },
+      { id: 'K.b', values: ['m', 'n'], weights: [50, 50] },
     ];
     // capacity 2×2 = 4 < 10
     expect(() => arrangeExactUniq(fields, 10, 'seed', '"K"')).toThrow(/infeasible/i);
@@ -90,8 +90,8 @@ describe('arrangeExactUniq (stage 3 — exact-% construction + verify)', () => {
       {
         // capacity 6, count 5 — construction collides; repair to 5 distinct, A 3/2.
         fields: [
-          { id: 'K.a', values: ['X', 'Y'], percents: [60, 40] },
-          { id: 'K.b', values: ['0', '1', '2'], percents: [100 / 3, 100 / 3, 100 / 3] },
+          { id: 'K.a', values: ['X', 'Y'], weights: [60, 40] },
+          { id: 'K.b', values: ['0', '1', '2'], weights: [1, 1, 1] },
         ],
         count: 5,
         aExpect: { X: 3, Y: 2 },
@@ -99,11 +99,11 @@ describe('arrangeExactUniq (stage 3 — exact-% construction + verify)', () => {
       {
         // 3-value weighted A over 20 rows, B 10 values.
         fields: [
-          { id: 'K.a', values: ['X', 'Y', 'Z'], percents: [40, 30, 30] },
+          { id: 'K.a', values: ['X', 'Y', 'Z'], weights: [40, 30, 30] },
           {
             id: 'K.b',
             values: Array.from({ length: 10 }, (_, i) => `b${String(i)}`),
-            percents: Array.from({ length: 10 }, () => 10),
+            weights: Array.from({ length: 10 }, () => 1),
           },
         ],
         count: 20,

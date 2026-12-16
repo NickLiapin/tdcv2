@@ -49,11 +49,47 @@ export function applyEnvUniq(
   if (options.skipEnvUniq) return;
   const label = members.join(' × ');
 
+  /*
+   * A row where some member has no value — outside a `parent=` child's rows, or
+   * where no branch fired — is not in the group at all, exactly as the in-memory
+   * engine leaves it (`enforceEnvUniq` takes only the rows every member fills).
+   * Such a row is given a tuple of its own, so it never repeats, and a block of
+   * its own, so it is never taken to donate a value: without both, an empty child
+   * cell counted as a value and the repair moved a child's value onto a row its
+   * parent never chose. Only a group with a member that can be empty pays for it.
+   *
+   * The private tuple rides on one member that can be empty — never on a switch
+   * subject, because a switch reads its subject back from the registry while the
+   * row is being asked about, and the subject would then ask about the row again.
+   */
+  const canBeEmpty = (name: string): boolean => {
+    const spec = specByName.get(name);
+    return (
+      spec?.parent !== undefined ||
+      spec?.conditional !== undefined ||
+      spec?.switchSpec !== undefined
+    );
+  };
+  const subjectNames = new Set(members.map((name) => specByName.get(name)?.switchSpec?.on));
+  const carrier = members.find((name) => canBeEmpty(name) && !subjectNames.has(name));
+  // The columns as drawn, captured before the repaired ones replace them.
+  const drawn = members.filter(canBeEmpty).map((name) => registry[name]);
+  const outside =
+    carrier === undefined
+      ? undefined
+      : (i: number): boolean =>
+          drawn.some((seq) => seq === undefined || sequenceValueAt(seq, i) === undefined);
+  const PRIVATE = '\u0000';
   const resolvers = members.map((name) => {
     const original = registry[name];
     return {
       id: name,
-      resolve: (i: number): string => (original ? (sequenceValueAt(original, i) ?? '') : ''),
+      resolve: (i: number): string =>
+        name === carrier && outside?.(i) === true
+          ? `${PRIVATE}${String(i)}`
+          : original
+            ? (sequenceValueAt(original, i) ?? '')
+            : '',
     };
   });
 
@@ -64,7 +100,7 @@ export function applyEnvUniq(
     const on = specByName.get(name)?.switchSpec?.on;
     if (on !== undefined && !subjects.includes(on) && registry[on] !== undefined) subjects.push(on);
   }
-  const blockOf =
+  const subjectOf =
     subjects.length === 0
       ? undefined
       : (() => {
@@ -72,6 +108,10 @@ export function applyEnvUniq(
           return (row: number): string =>
             JSON.stringify(columns.map((seq) => (seq ? (sequenceValueAt(seq, row) ?? '') : '')));
         })();
+  const blockOf =
+    outside === undefined
+      ? subjectOf
+      : (row: number): string => (outside(row) ? PRIVATE : (subjectOf?.(row) ?? ''));
 
   /*
    * Either work the arrangement out, or be told it.
@@ -104,6 +144,20 @@ export function applyEnvUniq(
   );
   for (const name of members) {
     const seq = repaired[name];
-    if (seq) registry[name] = seq;
+    const original = registry[name];
+    if (!seq) continue;
+    // The carrier hands an outside row its own value back in place of the private
+    // tuple — the only rows that hold one, since a unique tuple is never moved.
+    registry[name] =
+      name === carrier && original !== undefined
+        ? {
+            name: seq.name,
+            values: [],
+            resolve: (i) => {
+              const v = sequenceValueAt(seq, i);
+              return v?.startsWith(PRIVATE) === true ? sequenceValueAt(original, i) : v;
+            },
+          }
+        : seq;
   }
 }

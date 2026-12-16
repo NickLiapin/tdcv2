@@ -15,44 +15,46 @@ import type { Sequence, SequenceRegistry, SequenceSpec } from './types.js';
 import { sequenceValueAt } from './types.js';
 
 /**
- * The rows a sequence builds, in the order it builds them.
+ * The rows a sequence builds, and the population index of each.
  *
- * For an unparented column that is simply every row. For a child it is the
- * rows the parent selected, ordered by their RANK inside the parent's exact
- * layout — which is not their row order. The streaming engine hands a child
- * that rank as its position, so a `<mix>` under `parent="Gender.M"`, or a text
- * column under one, would otherwise arrange its own quota over a differently
- * ordered subset and land every value on the wrong row.
+ * For an unparented column that is simply every row, each its own index. For a
+ * child it is the rows the parent selected, in row order, each numbered by its
+ * RANK in the parent's deck — the number the streaming engine hands the same
+ * cell, and one that does not move when the run grows. Numbering a child by its
+ * ordinal among the matching rows instead would agree with nothing: a `<mix>`
+ * under `parent="Gender.M"`, or a text column under one, would deal its own deck
+ * over a different numbering and land every value on the wrong row.
  *
- * Falls back to row order when the parent kept no layout — a bare
- * `parent="Name"` with no value, or a parent the streaming engine would refuse
- * as a parent anyway.
+ * `pops` is left out when the parent kept no deck — a bare `parent="Name"` with no
+ * value, or a parent the streaming engine would refuse as a parent anyway — and
+ * the child is then numbered by its ordinal in row order, which a longer run only
+ * extends.
  */
 export function orderedRows(
   spec: SequenceSpec,
   mask: readonly boolean[],
   layouts: ReadonlyMap<string, ExactLayout> | undefined,
-): number[] {
-  const applicable: number[] = [];
-  for (let i = 0; i < mask.length; i++) if (mask[i]) applicable.push(i);
+): { rows: number[]; pops?: number[] } {
+  const rows: number[] = [];
+  for (let i = 0; i < mask.length; i++) if (mask[i]) rows.push(i);
 
   const dot = spec.parent?.indexOf('.') ?? -1;
-  if (spec.parent === undefined || dot < 0) return applicable;
+  if (spec.parent === undefined || dot < 0) return { rows };
   const plan = layouts?.get(spec.parent.slice(0, dot));
-  if (!plan) return applicable;
-  const vi = plan.values.indexOf(spec.parent.slice(dot + 1));
-  if (vi < 0) return applicable;
-  const lo = (plan.cumHi[vi] ?? 0) - (plan.counts[vi] ?? 0);
+  if (!plan?.values.includes(spec.parent.slice(dot + 1))) return { rows };
+  const pops = subsetRanks(rows, plan);
+  return pops ? { rows, pops } : { rows };
+}
 
-  const ordered = new Array<number>(applicable.length);
-  for (const row of applicable) {
-    const slot = plan.slotByRow.get(row);
-    if (slot === undefined) return applicable;
-    const rank = slot - lo;
-    if (rank < 0 || rank >= ordered.length) return applicable;
-    ordered[rank] = row;
+/** Each row's rank in a deck, or undefined when the deck never dealt one of them. */
+export function subsetRanks(rows: readonly number[], plan: ExactLayout): number[] | undefined {
+  const pops = new Array<number>(rows.length);
+  for (let k = 0; k < rows.length; k++) {
+    const rank = plan.rankByRow.get(rows[k] ?? -1);
+    if (rank === undefined) return undefined;
+    pops[k] = rank;
   }
-  return ordered;
+  return pops;
 }
 
 /**

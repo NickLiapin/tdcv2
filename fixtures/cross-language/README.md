@@ -9,6 +9,13 @@ same files and reproduce the same values byte-for-byte.
 - `manifest.json` lists runtime DSL fixtures and their expected output files.
 - `prng-vectors.json` stores the first PRNG values for stable seed strings.
 - `hamilton-vectors.json` stores exact percentage-distribution outputs.
+- `deck-vectors.json` stores the deck every exact share is dealt from: the window
+  key, how each kind of weight (a `percent=` mask, a plain list, decimal cells, a
+  pack's line counts) becomes integers, the shape `{a, S, W, q}` they give, the
+  rescale of a deck heavier than 2^30 seats, what a deck deals at rows on window
+  boundaries, the repeat slot arithmetic over the lengths deck, and the
+  one-window deck a uniq member is dealt from (`wholeRun`). Regenerate with
+  `npx tsx scripts/deck-vectors.ts` from `typescript/`.
 - `quick-vectors.json` stores the quick API's values — the one-call, no-config
   surface — including a 600-value draw that crosses the 512-row batch boundary,
   draws under five locales, and the messages the API raises when it cannot draw
@@ -30,6 +37,9 @@ same files and reproduce the same values byte-for-byte.
 
 1. Run every PRNG vector exactly as written.
 2. Run every Hamilton vector with the listed seed, count, values, and percents.
+   Run every deck vector as written; a row's value must never depend on how many
+   rows the run has — except in a column that takes part in a uniq, which is
+   dealt whole-run over its population (the `wholeRun` vectors).
 3. Render every runtime fixture from `manifest.json` with the listed
    `fixedNow` timestamp.
 4. Reproduce every quick vector. The batch size, the `#<batch>` derived seed and

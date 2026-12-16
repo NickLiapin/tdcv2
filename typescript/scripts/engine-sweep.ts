@@ -29,19 +29,23 @@ type Engine = NonNullable<TdcOptions['engine']>;
 const ENGINES: readonly Engine[] = [1, 2, 3];
 
 /**
- * Configs whose engines lay a column out differently, both correctly — named, not inferred,
- * so a new difference cannot hide among them. The in-memory engine settles a `<uniq>` group or
- * an exact share layout over the whole table; the disk engines repair only the rows that need
- * it. Every column keeps the multiset it drew and every tuple stays distinct either way.
- * `engines.json` pins the first four line for line; the fifth is invisible there because its
- * default engine is 2, so engine 1 is never asked.
+ * Configs whose engines arrange a `<uniq>` group differently, both correctly — named, not
+ * inferred, so a new difference cannot hide among them. The in-memory engine settles the group
+ * over the whole table; the disk engines repair only the rows that need it. Every column keeps
+ * the multiset it was dealt and every tuple stays distinct either way. `engines.json` pins the
+ * first three line for line; the last two are invisible there because their default engine is
+ * 2, so engine 1 is never asked.
+ *
+ * Since every share is dealt from a deck, no exact share layout differs between the engines any
+ * more, so nothing but a uniq group belongs here. A uniq member is dealt over its whole
+ * population on every engine, so the columns agree; only the arrangement may not.
  */
 const ARRANGED_DIFFERENTLY = new Set([
-  'case generators/number-length-groups-with-shares',
-  'case uniq-distinct/env-uniq-across-sequences',
+  'case uniq-distinct/a-uniq-group-a-switch-cuts-into-blocks',
   'case uniq-distinct/the-block-order-is-the-order-the-subjects-appear',
   'case uniq-distinct/a-switched-mix-inside-a-uniq-group',
   'case uniq-distinct/a-plain-pack-is-laid-out-not-picked',
+  'case uniq-distinct/a-parent-child-in-a-uniq-group-keeps-to-its-rows',
 ]);
 
 interface Outcome {

@@ -14,9 +14,8 @@ import {
   RepeatError,
   joinRepeatRow,
   parseRepeat,
-  planRepeat,
   repeatCountFrom,
-  repeatLengthPercents,
+  repeatDeal,
 } from '../../src/sequence/repeat.js';
 
 describe('parseRepeat', () => {
@@ -114,60 +113,64 @@ describe('joinRepeatRow', () => {
 });
 
 /**
- * The lengths-first plan. Every assertion is hand-computed: the point is that
- * the slot space is partitioned with no gaps and no overlaps, because that is
- * exactly what lets the value quota come out exact.
+ * The lengths-first deal. The point is that inside every window of the lengths
+ * deck the slot space is partitioned with no gaps and no overlaps — that is
+ * exactly what lets the values deck come out exact — and that a row's slots
+ * follow from its own population index, whatever else is dealt.
  */
-describe('planRepeat — lengths decided before filling', () => {
+describe('repeatDeal — lengths dealt before filling', () => {
   const spec = { min: 1, max: 3, separator: ',' };
+  // Three equal lengths: a window of 300 rows, 100 of each length, 600 slots.
+  const deal = repeatDeal(spec, 'seed', 'col');
 
-  it('totals the slots exactly', () => {
-    // 2 rows of length 1, 3 of length 2, 4 of length 3 = 2 + 6 + 12 = 20
-    expect(planRepeat(spec, 9, [2, 3, 4]).totalSlots).toBe(20);
-  });
-
-  it('assigns each row the length of its group', () => {
-    const plan = planRepeat(spec, 9, [2, 3, 4]);
-    // rows 0-1 → length 1, rows 2-4 → length 2, rows 5-8 → length 3
-    expect([0, 1].map((p) => plan.lengthAt(p))).toEqual([1, 1]);
-    expect([2, 3, 4].map((p) => plan.lengthAt(p))).toEqual([2, 2, 2]);
-    expect([5, 6, 7, 8].map((p) => plan.lengthAt(p))).toEqual([3, 3, 3, 3]);
-  });
-
-  it('partitions the slot space with no gaps and no overlaps', () => {
-    const plan = planRepeat(spec, 9, [2, 3, 4]);
-    const seen = new Set<number>();
-    for (let p = 0; p < 9; p++) {
-      const start = plan.slotStartAt(p);
-      for (let k = 0; k < plan.lengthAt(p); k++) {
-        expect(seen.has(start + k), `slot ${String(start + k)} used twice`).toBe(false);
-        seen.add(start + k);
+  it('partitions each window of slots with no gaps and no overlaps', () => {
+    for (const w of [0, 1, 7]) {
+      const seen = new Set<number>();
+      const lengths = [0, 0, 0];
+      for (let p = w * 300; p < (w + 1) * 300; p++) {
+        const { keep, start } = deal.at(p);
+        lengths[keep - 1] = (lengths[keep - 1] ?? 0) + 1;
+        for (let k = 0; k < keep; k++) {
+          expect(seen.has(start + k), `slot ${String(start + k)} used twice`).toBe(false);
+          seen.add(start + k);
+        }
       }
+      expect(lengths).toEqual([100, 100, 100]);
+      expect(seen.size).toBe(600);
+      expect(Math.min(...seen)).toBe(w * 600);
+      expect(Math.max(...seen)).toBe(w * 600 + 599);
     }
-    // Exactly the slots [0, totalSlots) — every one used, none invented.
-    expect(seen.size).toBe(plan.totalSlots);
-    expect(Math.min(...seen)).toBe(0);
-    expect(Math.max(...seen)).toBe(plan.totalSlots - 1);
   });
 
-  it('handles a zero-length group without stealing slots', () => {
-    const withZero = { min: 0, max: 2, separator: ',' };
-    const plan = planRepeat(withZero, 6, [2, 2, 2]);
-    expect(plan.totalSlots).toBe(0 * 2 + 1 * 2 + 2 * 2); // 6
-    expect(plan.lengthAt(0)).toBe(0);
-    expect(plan.slotStartAt(0)).toBe(0);
-    expect(plan.slotStartAt(1)).toBe(0); // an empty row consumes nothing
-    expect(plan.slotStartAt(2)).toBe(0); // first length-1 row starts at 0
+  it('honours lengths= exactly per window, an empty row consuming nothing', () => {
+    const shaped = repeatDeal(
+      { min: 0, max: 2, separator: ',', lengths: [50, 30, 20] },
+      'seed',
+      'col',
+    );
+    const lengths = [0, 0, 0];
+    let slots = 0;
+    for (let p = 0; p < 200; p++) {
+      const { keep } = shaped.at(p);
+      lengths[keep] = (lengths[keep] ?? 0) + 1;
+      slots += keep;
+    }
+    expect(lengths).toEqual([100, 60, 40]);
+    expect(slots).toBe(60 + 80);
   });
 
-  it('a fixed repeat is just one group', () => {
-    const fixed = { min: 3, max: 3, separator: ',' };
-    const plan = planRepeat(fixed, 4, [4]);
-    expect(plan.totalSlots).toBe(12);
-    expect([0, 1, 2, 3].map((p) => plan.slotStartAt(p))).toEqual([0, 3, 6, 9]);
+  it('a fixed repeat is one group, its rows tiling each window', () => {
+    const fixed = repeatDeal({ min: 3, max: 3, separator: ',' }, 'seed', 'col');
+    const starts = Array.from({ length: 100 }, (_, p) => fixed.at(p).start).sort((a, b) => a - b);
+    expect(starts).toEqual(Array.from({ length: 100 }, (_, k) => k * 3));
+    expect(fixed.at(100).start).toBeGreaterThanOrEqual(300);
   });
 
-  it('splits the lengths evenly by default', () => {
-    expect(repeatLengthPercents({ min: 1, max: 4, separator: ',' })).toEqual([25, 25, 25, 25]);
+  it('is keyed by the column, not by anything else', () => {
+    const again = repeatDeal(spec, 'seed', 'col');
+    const other = repeatDeal(spec, 'seed', 'other');
+    const rows = Array.from({ length: 50 }, (_, p) => p);
+    expect(rows.map((p) => again.at(p))).toEqual(rows.map((p) => deal.at(p)));
+    expect(rows.map((p) => other.at(p).keep)).not.toEqual(rows.map((p) => deal.at(p).keep));
   });
 });

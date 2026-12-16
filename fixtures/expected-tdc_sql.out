@@ -7,13 +7,13 @@ CREATE TABLE users_tbl(
   PRIMARY KEY ( user_id )
 );
 
-INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'Thomas', 'Garcia', 'June 27, 1971', 'Cryptorchism' );
-INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'Joseph', 'Williams', 'April 9, 2002', 'Varicocele' );
-INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'James', 'Rodriguez', 'March 20, 2006', 'Phimosis' );
-INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'Robert', 'Jones', 'May 6, 2001', 'Prostatitis' );
-INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'Charles', 'Martinez', 'September 15, 1981', 'Chronic pancreatitis' );
-INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'Michael', 'Miller', 'October 29, 2006', 'Central retinal artery embolism' );
-INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'David', 'Davis', 'September 26, 1961', 'Chlamydia' );
-INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'John', 'Smith', 'October 6, 2010', 'Chronic arthritis' );
-INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'Richard', 'Johnson', 'June 17, 1972', 'Prostate adenoma' );
-INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'William', 'Brown', 'April 28, 1993', 'Rectal cancer' );
+INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'Joel', 'Johns', 'June 27, 1971', 'Phimosis' );
+INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'Thomas', 'Lopez', 'April 9, 2002', 'Prostatitis' );
+INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'Frederick', 'Wallace', 'March 20, 2006', 'Chronic arthritis' );
+INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'Michael', 'Martinez', 'May 6, 2001', 'Chronic pancreatitis' );
+INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'Omar', 'Reyes', 'September 15, 1981', 'Prostate adenoma' );
+INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'Connor', 'Thompson', 'October 29, 2006', 'Varicocele' );
+INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'Paul', 'Johnson', 'September 26, 1961', 'Phimosis' );
+INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'William', 'Anthony', 'October 6, 2010', 'Chronic pancreatitis' );
+INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'Edward', 'Young', 'June 17, 1972', 'Central retinal artery embolism' );
+INSERT INTO user_tbl ( user_first_name, user_last_name, user_b_day ) VALUES ( 'Christopher', 'Oliver', 'April 28, 1993', 'Prostate adenoma' );

@@ -11,7 +11,7 @@
       "name": "an-open-close-gen-is-the-same-generator",
       "description": "<gen …></gen> is the ordinary alternative spelling of <gen …/>, and must be accepted. Four of the five refused it and blamed the sequence — \"has no <gen> child\" about a <gen> standing in plain sight — because their collectors only ever looked at the self-closing form.",
       "config": "<tdc><env count=\"2\" seed=\"p\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"a,b\"></gen></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
-      "expected": ["a", "b"]
+      "expected": ["b", "a"]
     },
     {
       "name": "the-per-line-fixtures-see-output-lines-not-line-elements",
@@ -64,7 +64,7 @@
       "name": "a-data-joins-the-value-around-it",
       "description": "The shape the four loose-<data> refusals must NOT catch. A <data> beside a <gen> inside a <sequence> composes ONE value, and the same works inside a pool member — which is why the refusals name the containers that have no value to join (tdc, env, block, pool) rather than the tag.",
       "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"X\"><data>test </data><gen type=\"text\" value=\"1,2\"/><data> end</data></sequence><pool name=\"P\" count=\"2\"><sequence name=\"a\"><data>id-</data><gen type=\"text\" value=\"x,y\"/><data>!</data></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line><data>${{X}} ${{R.a}}</data></line></block></tdc>",
-      "expected": ["test 1 end id-y!", "test 1 end id-y!", "test 2 end id-x!"]
+      "expected": ["test 2 end id-x!", "test 1 end id-x!", "test 2 end id-x!"]
     }
   ]
 }

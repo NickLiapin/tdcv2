@@ -247,13 +247,15 @@ describe('buildSequences — root sequences', () => {
         },
       },
     ];
-    const reg = buildSequences(specs, 10, createPrng('advanced-parent'), 'en', 0);
+    // Two hundred rows: two full windows of the 50/50 deck, and one full window of the
+    // weighted choice over the hundred male rows that reach it.
+    const reg = buildSequences(specs, 200, createPrng('advanced-parent'), 'en', 0);
     const gender = reg['Gender']?.values ?? [];
     const codes = reg['MaleCode']?.values ?? [];
-    expect(gender.filter((value) => value === 'M')).toHaveLength(5);
-    expect(codes.filter((value) => value === 'M-A')).toHaveLength(2);
-    expect(codes.filter((value) => value === 'M-B')).toHaveLength(3);
-    expect(codes.filter((value) => value === undefined)).toHaveLength(5);
+    expect(gender.filter((value) => value === 'M')).toHaveLength(100);
+    expect(codes.filter((value) => value === 'M-A')).toHaveLength(40);
+    expect(codes.filter((value) => value === 'M-B')).toHaveLength(60);
+    expect(codes.filter((value) => value === undefined)).toHaveLength(100);
   });
 });
 
@@ -294,12 +296,13 @@ describe('buildSequences — parent-child', () => {
         gen: { type: 'text', attrs: { type: 'text', value: 'yes,no', percent: '20,80' } },
       },
     ];
-    const reg = buildSequences(specs, 100, createPrng('pc2'), 'en', 0);
+    // 4,200 male rows of 10,000: 42 whole windows of the child's deck, so 20% is exact.
+    const reg = buildSequences(specs, 10_000, createPrng('pc2'), 'en', 0);
     const prostate = reg['Prostate']?.values ?? [];
     const filled = prostate.filter((v) => v !== undefined);
-    expect(filled).toHaveLength(42); // exactly the Male count
-    expect(filled.filter((v) => v === 'yes')).toHaveLength(8); // Hamilton on 42 at 20%
-    expect(filled.filter((v) => v === 'no')).toHaveLength(34);
+    expect(filled).toHaveLength(4200); // exactly the Male count
+    expect(filled.filter((v) => v === 'yes')).toHaveLength(840);
+    expect(filled.filter((v) => v === 'no')).toHaveLength(3360);
   });
 
   it('two siblings filtered by opposite parent values together cover every row', () => {

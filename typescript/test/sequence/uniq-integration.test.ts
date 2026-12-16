@@ -148,3 +148,46 @@ describe('<uniq> around separate sequences', () => {
     expect(diagnostics.some((d) => /must produce a single value/i.test(d.message))).toBe(true);
   });
 });
+
+describe('a parent= child in a <uniq> group keeps to its parent rows', () => {
+  // Rows outside the parent's rows are not in the group. The streaming repair used to
+  // count their empty child cell as a value and trade values across them, which put a
+  // child's value on a row its parent never chose.
+  const config = (count: number, seed: string, mode: string): string =>
+    `<tdc><env count="${String(count)}" seed="${seed}" local="en" ${mode}>` +
+    '<sequence name="G"><gen type="text" value="M,F" percent="30,70"/></sequence>' +
+    '<uniq><sequence name="N" parent="G.F"><gen type="text" value="cat,dot,eve" percent="50,30,20"/></sequence>' +
+    '<sequence name="S"><gen type="text" value="1,2,3,4,5,6,7,8,9"/></sequence></uniq>' +
+    '</env><block><line><data>${{G}}|${{N}}|${{S}}</data></line></block></tdc>';
+
+  for (const mode of ['mode="memory"', 'mode="stream"', 'engine="3"']) {
+    it(`${mode}: an M row never holds a name, and F rows are distinct`, () => {
+      for (const seed of ['dense', 'a', 'b', 'c']) {
+        for (const count of [7, 13, 20]) {
+          let rows: string[];
+          try {
+            rows = new TDC({ configString: config(count, seed, mode) })
+              .toString()
+              .split('\n')
+              .filter(Boolean);
+          } catch {
+            continue; // a group too tight for a bounded engine is refused, not mangled
+          }
+          const fRows = rows.filter((r) => r.startsWith('F|'));
+          for (const r of rows.filter((x) => x.startsWith('M|'))) expect(r).toMatch(/^M\|\|\d$/);
+          for (const r of fRows) expect(r).toMatch(/^F\|(cat|dot|eve)\|\d$/);
+          expect(new Set(fRows).size).toBe(fRows.length);
+        }
+      }
+    });
+  }
+
+  it('the M rows keep the numbers they drew, on every engine', () => {
+    const mRows = (mode: string): string[] =>
+      new TDC({ configString: config(13, 'dense', mode) })
+        .toString()
+        .split('\n')
+        .filter((r) => r.startsWith('M|'));
+    expect(mRows('mode="stream"')).toEqual(mRows('mode="memory"'));
+  });
+});

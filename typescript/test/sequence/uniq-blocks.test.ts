@@ -336,10 +336,18 @@ describe('what the deal must not disturb', () => {
       '</uniq></env><block><line><data>${{A}}${{B}}</data></line></block></tdc>';
     const out = new TDC({ configString: plain }).toString().split('\n').filter(Boolean);
     // Taken from the build BEFORE the deal existed, so this asserts the absence
-    // of a change rather than the presence of one.
+    // of a change rather than the presence of one. Re-pinned once, when a uniq
+    // member's whole-run deck started to be dealt with `windowKey` — a change
+    // to which row holds which card that left the deal untouched; the streaming
+    // engine, which has no deal at all, writes the same twelve rows.
     // prettier-ignore
     expect(out).toEqual([
-      'c1', 'b1', 'a1', 'c4', 'b4', 'a4', 'b2', 'a2', 'c2', 'b3', 'a3', 'c3',
+      'b1', 'a1', 'b3', 'b4', 'c1', 'c3', 'a3', 'a4', 'c4', 'a2', 'b2', 'c2',
     ]);
+    const streamed = new TDC({ configString: plain.replace('<env ', '<env mode="stream" ') })
+      .toString()
+      .split('\n')
+      .filter(Boolean);
+    expect(streamed).toEqual(out);
   });
 });

@@ -24,9 +24,11 @@ const FIXED_NOW = new Date('2026-04-23T12:00:00Z').getTime();
  * The captured expected output (produced by this very implementation,
  * once, and checked in) asserts three invariants at once:
  *
- *   1. exact per-value counts at the root — 42 Male, 58 Female,
- *   2. exact per-value counts within the constrained subsets
- *      (20% of 42 = 8 yes / 34 no; 15% of 58 = 9 yes / 49 no),
+ *   1. exact per-value counts at the root — 42 Male, 58 Female, because a
+ *      hundred rows are one full window of the Gender deck,
+ *   2. each child dealt over its own subset: a male row reads the 20/80 deck
+ *      at its rank among the male rows, so the shares are exact in every
+ *      hundred male rows (the 42 here are the head of one),
  *   3. columns are empty for rows outside the filter (Male has no
  *      BreastIssue; Female has no ProstateIssue).
  *
@@ -77,34 +79,33 @@ describe('processor — sequence with parent-child dependency (demo fixture)', (
     }
   });
 
-  it('percentages within each gender subset are exact: 8/34 male and 9/49 female', () => {
+  it('percentages within each gender subset are exact over whole windows of that subset', () => {
     const dsl = readFileSync(join(fixturesDir, 'tdc_sequence_demo.xml'), 'utf8');
-    const tree = parseStrict(dsl);
-    const out = render(tree, { now: FIXED_NOW });
-    const body = out
-      .split('\n')
-      .filter((l) => l.includes(','))
-      .slice(1)
-      .filter((l) => l.length > 0);
-    const maleYes = body.filter((r) => {
-      const parts = r.split(',');
-      return parts[1] === 'Male' && parts[2] === 'yes';
-    }).length;
-    const maleNo = body.filter((r) => {
-      const parts = r.split(',');
-      return parts[1] === 'Male' && parts[2] === 'no';
-    }).length;
-    const femaleYes = body.filter((r) => {
-      const parts = r.split(',');
-      return parts[1] === 'Female' && parts[3] === 'yes';
-    }).length;
-    const femaleNo = body.filter((r) => {
-      const parts = r.split(',');
-      return parts[1] === 'Female' && parts[3] === 'no';
-    }).length;
-    expect(maleYes).toBe(8);
-    expect(maleNo).toBe(34);
-    expect(femaleYes).toBe(9);
-    expect(femaleNo).toBe(49);
+    const tally = (count: number): Record<string, number> => {
+      const out = render(parseStrict(dsl.replace('count="100"', `count="${String(count)}"`)), {
+        now: FIXED_NOW,
+      });
+      const t: Record<string, number> = {};
+      for (const row of out
+        .split('\n')
+        .slice(1)
+        .filter((l) => l.includes(','))) {
+        const [, gender, prostate, breast] = row.split(',');
+        const key = `${gender ?? ''}:${gender === 'Male' ? (prostate ?? '') : (breast ?? '')}`;
+        t[key] = (t[key] ?? 0) + 1;
+      }
+      return t;
+    };
+    // A hundred rows: the root is one full window, each subset the head of its child's deck.
+    const head = tally(100);
+    expect((head['Male:yes'] ?? 0) + (head['Male:no'] ?? 0)).toBe(42);
+    expect((head['Female:yes'] ?? 0) + (head['Female:no'] ?? 0)).toBe(58);
+    // Ten thousand rows: 4,200 male and 5,800 female rows, whole windows of both child decks.
+    expect(tally(10_000)).toEqual({
+      'Male:yes': 840,
+      'Male:no': 3360,
+      'Female:yes': 870,
+      'Female:no': 4930,
+    });
   });
 });

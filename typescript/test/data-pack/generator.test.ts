@@ -409,3 +409,55 @@ describe('data-pack generators — end to end', () => {
     expect(diagnostics.some((d) => /cycle/i.test(d.message))).toBe(true);
   });
 });
+
+describe("a body's _total and _last under a subset", () => {
+  // A body that apportions a share is built over every population index its column
+  // reaches. Under a subset that span is neither the run nor the subset, and the
+  // in-memory engine used to report it as `_total` (50 rows of a 6-row run) where the
+  // streaming engines, which build the body over the run, reported 6. Both now speak
+  // for the run, on every engine and under every kind of subset.
+  const root = mkdtempSync(join(tmpdir(), 'tdc-gen-builtins-'));
+  mkdirSync(join(root, 'common', 'demo'), { recursive: true });
+  writeFileSync(
+    join(root, 'common', 'demo', 'tick.tdc'),
+    [
+      '---',
+      'address: common.demo.tick',
+      'generator: tdc',
+      '---',
+      '<sequence name="s"><gen type="text" value="x,y" percent="50,50"/></sequence>',
+      '<data>${{s}}${{_count}}/${{_total}}:${{_last}}</data>',
+    ].join('\n'),
+    'utf8',
+  );
+  const G = '<sequence name="G"><gen type="text" value="a,b" percent="50,50"/></sequence>';
+  const TICK = '<gen type="template" value="common.demo.tick"/>';
+  const shapes: Record<string, string> = {
+    'a parent= child': `${G}<sequence name="T" parent="G.a">${TICK}</sequence>`,
+    'a switch case': `${G}<switch name="T" on="G"><case is="a">${TICK}</case><default><gen type="text" value="-"/></default></switch>`,
+    'a mix case': `${G}<mix name="T" percent="30,70"><case>${TICK}</case><case><gen type="text" value="-"/></case></mix>`,
+    'an if= branch': `${G}<sequence name="T"><gen if="G == 'a'" type="template" value="common.demo.tick"/><gen type="text" value="-"/></sequence>`,
+    'the whole run': `${G}<sequence name="T">${TICK}</sequence>`,
+  };
+  const render = (body: string, mode: string): string[] =>
+    new TDC({
+      configString:
+        `<tdc><env count="20" seed="d5" local="en" inject="\${{%}}" ${mode}>${body}</env>` +
+        '<block><line><data>${{T}}</data></line></block></tdc>',
+      dataPaths: [root],
+    })
+      .toString()
+      .split('\n')
+      .filter(Boolean);
+
+  for (const [name, body] of Object.entries(shapes)) {
+    it(`${name}: every engine prints the run's total`, () => {
+      const memory = render(body, 'mode="memory"');
+      expect(render(body, 'mode="stream"')).toEqual(memory);
+      expect(render(body, 'engine="3"')).toEqual(memory);
+      const ticks = memory.filter((v) => v !== '-');
+      expect(ticks.length).toBeGreaterThan(0);
+      for (const v of ticks) expect(v).toMatch(/^[xy]\d+\/20:(true|false)$/);
+    });
+  }
+});

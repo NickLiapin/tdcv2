@@ -12,10 +12,15 @@
  * called on the wire, and the exact layout a list of values gets.
  */
 
-import { computeCountsPerValue } from '../distribution/hamilton.js';
-import { expandPercentMask } from '../distribution/percent-mask.js';
-import { permute, permuteKey } from '../prng/permute.js';
-import { createPrng } from '../prng/prng.js';
+import {
+  deckForWholeRun,
+  deckOf,
+  equalWeights,
+  percentWeights,
+  rankAt,
+  type Deck,
+} from '../distribution/deck.js';
+import { permuteKey } from '../prng/permute.js';
 
 import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
 import { resolvePackAddress } from '../data-pack/locales.js';
@@ -45,7 +50,7 @@ export function forStreamOf(
   // A mask that lets every row through is no mask at all; leaving `rows`
   // undefined then keeps the common case free of an array nobody reads.
   const rows = mask?.some((on) => !on) === true ? rowsOf(mask) : undefined;
-  return { ...ctx, streamId, rows };
+  return { ...ctx, streamId, rows, pops: undefined };
 }
 
 /**
@@ -75,18 +80,35 @@ export function absoluteRow(ctx: SequenceBuildContext, position: number): number
 }
 
 /**
+ * The POPULATION index of a drawn position — what a layout deals from, what a
+ * counter counts and what a walk steps through.
+ *
+ * For a column over every row it is the row. Inside a subset — a `parent=` child,
+ * a `<mix>` case, a `<switch>` branch — it is the row's rank in the deck that
+ * chose it, which is exactly what the streaming engine's `popIndexAt` hands the
+ * same cell. Ranks are not the positions 0, 1, 2 … of a compacted subset: the
+ * last partial window of the parent's deck leaves gaps, and reading the position
+ * instead would make a child's values move whenever the run grew.
+ */
+export function popIndex(ctx: SequenceBuildContext, position: number): number {
+  return ctx.pops ? (ctx.pops[position] ?? position) : position;
+}
+
+/**
  * The context for a column whose drawn positions are known rows outright.
  *
  * A `<mix>` case is the reason this exists: its rows are not a contiguous run
  * and not a mask over the whole set either — they are whichever rows the
- * percentage layout gave that case.
+ * percentage layout gave that case. `pops` are their population indices, when
+ * they are not simply the positions.
  */
 export function withRows(
   ctx: SequenceBuildContext,
   streamId: string,
   rows: readonly number[],
+  pops?: readonly number[],
 ): SequenceBuildContext {
-  return { ...ctx, streamId, rows };
+  return { ...ctx, streamId, rows, pops };
 }
 
 /** The absolute row index of each position a masked column draws. */
@@ -200,7 +222,14 @@ export function perRowBuildable(
  * The caller supplies the stream through the PRNG it passes.
  */
 export function redrawCtx(ctx: SequenceBuildContext): SequenceBuildContext {
-  return { ...ctx, streamId: undefined, rows: undefined, layouts: undefined, perRow: true };
+  return {
+    ...ctx,
+    streamId: undefined,
+    rows: undefined,
+    pops: undefined,
+    layouts: undefined,
+    perRow: true,
+  };
 }
 
 /**
@@ -218,18 +247,18 @@ export const INLINE_ANOMALY_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The value list and the shares a column lays out, when its values are LISTED
- * rather than drawn: a `text` list, a weighted file column, a weighted pack.
+ * The value list and the deck weights a column lays out, when its values are
+ * LISTED rather than drawn: a `text` list, a weighted file column, a weighted pack.
  *
  * These are the three the streaming engine sends down one path — it has no
  * separate uniform case, so an unweighted `text` list arrives here too, with
- * equal shares. Anything else returns undefined and is drawn per row.
+ * equal weights. Anything else returns undefined and is drawn per row.
  */
 export function listedValues(
   gen: GenSpec,
   ctx: SequenceBuildContext,
   locale: string,
-): { values: readonly string[]; percents: readonly number[] } | undefined {
+): { values: readonly string[]; weights: readonly number[] } | undefined {
   // `order="sequential"` reads the position, so there is no layout to speak of.
   if (gen.attrs['order'] === 'sequential') return undefined;
   const weightColumn = weightColumnOf(gen.attrs);
@@ -257,18 +286,11 @@ export function listedValues(
   // row first, a `distinct` repeat of `medical.allergy` refused to run at all.
   if ((gen.attrs['row'] ?? '').trim() === '') {
     const plain = plainListOf(gen, ctx.packs, locale, undefined, ctx.dataSources);
-    if (plain) return { values: plain, percents: plain.map(() => 100 / plain.length) };
+    if (plain) return { values: plain, weights: equalWeights(plain.length) };
   }
   if (gen.type !== 'text') return undefined;
   const values = (gen.attrs['value'] ?? '').split(',').map((v) => v.trim());
-  const percentAttr = gen.attrs['percent'];
-  return {
-    values,
-    percents:
-      percentAttr !== undefined && percentAttr.length > 0
-        ? expandPercentMask(percentAttr, values.length)
-        : values.map(() => 100 / values.length),
-  };
+  return { values, weights: percentWeights(gen.attrs['percent'], values.length) };
 }
 
 /** The pack a `<gen type="template">` points at, if it points at one. */
@@ -284,99 +306,131 @@ function packEntryFor(
 }
 
 /**
- * A list of values laid out exactly, the way the streaming engine lays it out.
+ * The seed and stream a layout is keyed by.
  *
- * `computeCountsPerValue` turns the shares into a whole number of slots per
- * value; `permute` scatters those slots over the rows with a key derived from
- * the column's name. Row i gets the value whose slot range contains
- * `permute(i)`. Both halves are keyed by `(seed, streamId)`, so the in-memory
- * and the streaming engine land on the same arrangement.
+ * A column's own, when the build has one and covers more than a single row — the
+ * same pair the streaming engine keys the same column by, so both deal the same
+ * deck. A build that has no column of its own (an inline generator inside a pack
+ * body) or that is building ONE row draws a key from its own PRNG instead.
  *
- * `percents` may be given directly — a weighted file column or a pack that
- * declares shares arrives with its own — otherwise `percentAttr` is expanded,
- * and an absent one means equal shares. The streaming engine has no separate
- * uniform path, so neither does this: uniform IS the exact layout, evenly cut.
- *
- * Returns undefined when this run cannot do it — no seed or no column name (an
- * inline generator, or a nested build) — and the caller keeps the old draw.
+ * The one-row case is the one that matters. A per-row build hands every row the
+ * column's identity and a count of one; keyed by the column, every row would read
+ * card 0 of the same window and get the same value — measured, before decks, a
+ * `<mix>` branch's whole 40,000 rows came out as one diagnosis. Drawn from the
+ * row's own stream, the key is the row's, and a deck dealt once is an exactly
+ * weighted pick.
  */
-/**
- * `exactTextLayout` with equal shares, guarded against one-row builds — the
- * same `perRow && count === 1` test the pack-generator body uses for its row
- * salt. A keyed `<mix>` branch builds each of its rows separately WITH the
- * column's seed, and a layout planned over one row hands its single slot to
- * one value: measured, a branch's whole 40,000 rows came out as one diagnosis.
- * One row of a run has no column to lay out; the caller keeps its keyed pick.
- */
-export function plainListLayout(
-  values: readonly string[],
-  count: number,
+export function layoutDraws(
   ctx: SequenceBuildContext,
-): string[] | undefined {
-  if (ctx.perRow === true && count === 1 && ctx.rows?.length === 1) return undefined;
-  return exactTextLayout(values, undefined, count, ctx);
+  count: number,
+  prng: () => number,
+): { seed: string; streamId: string } {
+  const keyed = ctx.perRow === true && count === 1 ? undefined : keyedDraws(ctx);
+  // An sfc32 draw is a 32-bit integer over 2^32, so this is that integer exactly.
+  return keyed ?? { seed: String(Math.floor(prng() * 2 ** 32)), streamId: '#drawn' };
 }
 
-export function exactTextLayout(
-  values: readonly string[],
-  percentAttr: string | undefined,
-  count: number,
-  ctx: SequenceBuildContext,
-  percents?: readonly number[],
-): string[] | undefined {
-  if (ctx.seed === undefined || ctx.streamId === undefined) return undefined;
-  if (values.length === 0 || count <= 0) return undefined;
-  const slotByRow = new Map<number, number>();
-  const shares =
-    percents ??
-    (percentAttr !== undefined && percentAttr.length > 0
-      ? expandPercentMask(percentAttr, values.length)
-      : values.map(() => 100 / values.length));
+/**
+ * Whether a layout over `count` positions of this build is dealt whole-run.
+ *
+ * Only inside a uniq (`ctx.wholeRun`), and never for a ONE-ROW build: a row built
+ * on its own — a keyed `<mix>` branch, a redraw — is a pick, and a whole-run deck
+ * of one card would hand every such row the largest share.
+ */
+export function dealsWholeRun(ctx: SequenceBuildContext, count: number): boolean {
+  return ctx.wholeRun === true && !(ctx.perRow === true && count === 1);
+}
 
-  const counts = computeCountsPerValue(
-    count,
-    shares,
-    createPrng(`${ctx.seed}|${ctx.streamId}|pct`),
-  );
-  const key = permuteKey(ctx.seed, ctx.streamId);
-  // Cumulative bounds: value v owns slots [cumHi[v-1], cumHi[v]).
-  const cumHi: number[] = [];
-  let acc = 0;
-  for (const c of counts) {
-    acc += c;
-    cumHi.push(acc);
-  }
-
-  const out = new Array<string>(count);
-  for (let i = 0; i < count; i++) {
-    const slot = permute(i, count, key);
-    slotByRow.set(absoluteRow(ctx, i), slot);
-    // Binary search rather than a linear scan: a wide column (many values)
-    // would otherwise make the render O(count · values).
-    let lo = 0;
-    let hi = cumHi.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (slot < (cumHi[mid] ?? 0)) hi = mid;
-      else lo = mid + 1;
-    }
-    out[i] = values[lo] ?? '';
-  }
-  // Remembered for any child that filters on this column: which slot a row got
-  // is what decides its RANK inside the parent's subset, and the streaming
-  // engine hands a child exactly that rank as its position.
-  ctx.layouts?.set(ctx.streamId, { values, counts, cumHi, slotByRow });
+/**
+ * Each position's index in population ORDER, 0 … count − 1: the rank of its
+ * population index among all of them. A whole-run deck has exactly `count` cards,
+ * so it is read at these rather than at the population indices themselves, which
+ * skip numbers wherever a windowed parent's last window was only partly dealt.
+ * Under a whole-run parent the population indices already are 0 … count − 1, and
+ * this returns them unchanged — the numbers the streaming engine reads there.
+ */
+export function denseIndexes(pops: readonly number[]): number[] {
+  const order = pops.map((_, i) => i).sort((x, y) => (pops[x] ?? 0) - (pops[y] ?? 0) || x - y);
+  const out = new Array<number>(pops.length);
+  order.forEach((position, rank) => {
+    out[position] = rank;
+  });
   return out;
 }
 
 /**
- * What a column's exact layout gave each row — kept so a child can be ordered
- * the way the streaming engine orders it. See `orderedRows` in assemble.ts.
+ * The deck a layout over `count` positions deals from, and the index each
+ * position reads it at.
+ *
+ * Windowed, at the population index, everywhere but inside a uniq; there,
+ * whole-run over the positions, at their dense index (see `dealsWholeRun`).
+ * A listed column, a `<mix>` and a number's length groups take their deck from
+ * here, so each has one road whichever kind it gets. Three layouts stay windowed
+ * even inside a uniq: a weighted choice inside an advanced_regex, whose rows are
+ * known only as the pattern is walked, and repeat lengths and exact quantile
+ * sweeps, which are not converted yet.
+ */
+export function layoutDeal(
+  ctx: SequenceBuildContext,
+  count: number,
+  weights: readonly number[],
+  draws: { seed: string; streamId: string },
+): { deck: Deck; at: (position: number) => number } {
+  if (!dealsWholeRun(ctx, count)) {
+    return {
+      deck: deckOf(weights, permuteKey(draws.seed, draws.streamId)),
+      at: (i) => popIndex(ctx, i),
+    };
+  }
+  const dense = ctx.pops ? denseIndexes(ctx.pops) : undefined;
+  return {
+    deck: deckForWholeRun(count, weights, draws.seed, draws.streamId),
+    at: dense ? (i) => dense[i] ?? i : (i) => i,
+  };
+}
+
+/**
+ * A list of values dealt from a deck, the way the streaming engine deals it.
+ *
+ * `weights` are the deck's integer weights — a mask's (`percentWeights`), a
+ * pack's line counts, equal ones for a plain list. Row `i` gets the value its
+ * population index is dealt (see `deck.ts`), so nothing here reads `count`
+ * except to know how many positions to fill: a longer run deals the same cards
+ * to the same rows and more after them.
+ *
+ * The rank each row got is remembered for any child that filters on this column:
+ * it is the child's population index, and the streaming engine hands a child
+ * exactly that number.
+ */
+export function exactTextLayout(
+  values: readonly string[],
+  weights: readonly number[],
+  count: number,
+  ctx: SequenceBuildContext,
+  prng: () => number,
+): string[] {
+  if (count <= 0) return [];
+  const draws = layoutDraws(ctx, count, prng);
+  const { deck, at } = layoutDeal(ctx, count, weights, draws);
+  // Only a column's own deck is remembered: a key drawn from the PRNG names no column.
+  const layouts = draws.streamId === ctx.streamId ? ctx.layouts : undefined;
+  const rankByRow = new Map<number, number>();
+  const out = new Array<string>(count);
+  for (let i = 0; i < count; i++) {
+    const { v, r } = rankAt(deck, at(i));
+    out[i] = values[v] ?? '';
+    if (layouts) rankByRow.set(absoluteRow(ctx, i), r);
+  }
+  layouts?.set(draws.streamId, { values, rankByRow });
+  return out;
+}
+
+/**
+ * What a column's deck gave each row — kept so a child can be numbered the way
+ * the streaming engine numbers it. See `orderedRows` in assemble.ts.
  */
 export interface ExactLayout {
   readonly values: readonly string[];
-  readonly counts: readonly number[];
-  /** Cumulative upper bound per value: value v owns slots [cumHi[v-1], cumHi[v]). */
-  readonly cumHi: readonly number[];
-  readonly slotByRow: ReadonlyMap<number, number>;
+  /** Each row's rank among the rows dealt the same value: its child's population index. */
+  readonly rankByRow: ReadonlyMap<number, number>;
 }

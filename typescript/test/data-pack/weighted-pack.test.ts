@@ -10,9 +10,14 @@ import { TDC } from '../../src/lib/tdc.js';
 /**
  * A pack carries weights so `Smith` appears as often as it does in the Census,
  * not as often as `Zabrowski`. The hard requirement — learned from the
- * length-group bug — is that BOTH engines honour the exact quota, because the
+ * length-group bug — is that BOTH engines honour the weights, because the
  * streaming engine resolves one row at a time and a naive port collapses to
  * winner-take-all.
+ *
+ * The weights are a deck's (see `distribution/deck.ts`): exact in every full
+ * window, which for counts that reduce to ten seats is a hundred rows. Census
+ * counts reduce to six million seats, so ten thousand rows of them are the head
+ * of a window — close to the shares, not on them.
  */
 
 function packDir(files: Record<string, string>): string {
@@ -37,11 +42,21 @@ const render = (config: string, root: string): string =>
 // Real 2010 Census counts for the top three surnames.
 const SURNAME_BODY = '---\nweighted: true\n---\nSmith,2442977\nJohnson,1932812\nWilliams,1625252\n';
 const TOTAL = 2442977 + 1932812 + 1625252;
-const EXPECT = {
-  Smith: Math.round((2442977 / TOTAL) * 10000),
-  Johnson: Math.round((1932812 / TOTAL) * 10000),
-  Williams: Math.round((1625252 / TOTAL) * 10000),
+const NEAR = {
+  Smith: (2442977 / TOTAL) * 10000,
+  Johnson: (1932812 / TOTAL) * 10000,
+  Williams: (1625252 / TOTAL) * 10000,
 };
+
+// Ten seats, so a window is a hundred rows and ten thousand rows are a hundred windows.
+const SMALL_BODY = '---\nweighted: true\n---\nSmith,5\nJohnson,3\nWilliams,2\n';
+const EXACT = { Smith: 5000, Johnson: 3000, Williams: 2000 };
+
+function expectNear(tallied: Record<string, number>): void {
+  for (const [name, share] of Object.entries(NEAR)) {
+    expect(Math.abs((tallied[name] ?? 0) - share)).toBeLessThan(150);
+  }
+}
 
 function cfg(mode: string): string {
   return (
@@ -52,14 +67,20 @@ function cfg(mode: string): string {
 }
 
 describe('weighted data packs', () => {
-  it('honours the weights exactly on the DEFAULT (streaming) engine', () => {
-    const root = packDir({ 'common/demo/sn.txt': SURNAME_BODY });
-    expect(tally(render(cfg(''), root))).toEqual(EXPECT);
+  it('honours the weights exactly over whole windows on the DEFAULT (streaming) engine', () => {
+    const root = packDir({ 'common/demo/sn.txt': SMALL_BODY });
+    expect(tally(render(cfg(''), root))).toEqual(EXACT);
   });
 
-  it('honours the weights exactly on the MEMORY engine', () => {
+  it('honours the weights exactly over whole windows on the MEMORY engine', () => {
+    const root = packDir({ 'common/demo/sn.txt': SMALL_BODY });
+    expect(tally(render(cfg(' mode="memory"'), root))).toEqual(EXACT);
+  });
+
+  it('lands close to Census-sized weights inside one window, on both engines', () => {
     const root = packDir({ 'common/demo/sn.txt': SURNAME_BODY });
-    expect(tally(render(cfg(' mode="memory"'), root))).toEqual(EXPECT);
+    expectNear(tally(render(cfg(''), root)));
+    expectNear(tally(render(cfg(' mode="memory"'), root)));
   });
 
   it('both engines agree on the proportions', () => {
@@ -126,10 +147,10 @@ describe('weighted data packs', () => {
 
   it('reads weights from an external CSV via file:+weight:', () => {
     const root = packDir({
-      'data/sn.csv': 'name,count\nSmith,2442977\nJohnson,1932812\nWilliams,1625252\n',
+      'data/sn.csv': 'name,count\nSmith,5\nJohnson,3\nWilliams,2\n',
       'common/demo/sn.txt': '---\nfile: ../../data/sn.csv\ncolumn: name\nweight: count\n---\n',
     });
-    expect(tally(render(cfg(''), root))).toEqual(EXPECT);
+    expect(tally(render(cfg(''), root))).toEqual(EXACT);
   });
 
   it('is deterministic across runs', () => {

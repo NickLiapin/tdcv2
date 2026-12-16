@@ -19,6 +19,11 @@
  * asserts the count is the same EVERY time — exactness is the claim, so an
  * average would let the bug back in.
  *
+ * Exactness is a deck's (see `distribution/deck.ts`): the branch reads its own
+ * deck at a row's rank among the branch's rows, so the share is exact in every
+ * full window of a hundred BRANCH rows. The runs below are two hundred rows, a
+ * hundred of them in the branch; a shorter run is the head of the deck.
+ *
  * Both engines are asserted, and that is the point of the second block: the
  * first attempt at this fix touched only the in-memory engine, and the
  * measurements did not move at all, because a config like this resolves to the
@@ -46,7 +51,7 @@ function perSeed(config: (seed: string) => string, special: string, seeds = 25):
 }
 
 const CONFIG = (seed: string, engine?: string): string => `<tdc version="0.1">
-  <env count="10" seed="${seed}" local="en"${engine === undefined ? '' : ` engine="${engine}"`}>
+  <env count="200" seed="${seed}" local="en"${engine === undefined ? '' : ` engine="${engine}"`}>
     <sequence name="G"><gen type="text" value="Male,Female" percent="50,50"/></sequence>
     <switch name="D" on="G">
       <case is="Male">
@@ -64,15 +69,15 @@ const CONFIG = (seed: string, engine?: string): string => `<tdc version="0.1">
 
 describe('a percentage inside a <switch> branch', () => {
   it('is a quota over the branch, not over the run', () => {
-    // 20% of the five Male rows is exactly one. Not "about one".
-    expect(new Set(perSeed((s) => CONFIG(s), ',SPECIAL'))).toEqual(new Set([1]));
+    // 20% of the hundred Male rows is exactly twenty. Not "about twenty".
+    expect(new Set(perSeed((s) => CONFIG(s), ',SPECIAL'))).toEqual(new Set([20]));
   });
 
   it('gives the same answer on the in-memory and the streaming engine', () => {
     // ROW FOR ROW, not count for count. The first version of this test compared
     // counts, and counts cannot see the fault that came next: once a branch
     // draws over its own rows, those rows have an ORDER, and it is the rank
-    // inside the subject's exact layout — the order `parent="Gender.Male"`
+    // inside the subject's deck — the order `parent="Gender.Male"`
     // already uses — not the row number. Numbering them by row put the right
     // number of specials on the wrong rows, so the counts matched perfectly
     // while the two engines produced different datasets from one seed.
@@ -81,20 +86,21 @@ describe('a percentage inside a <switch> branch', () => {
     expect(memory).toEqual(streaming);
     expect(
       new Set(memory.map((rows) => rows.filter((r) => r.includes(',SPECIAL')).length)),
-    ).toEqual(new Set([1]));
+    ).toEqual(new Set([20]));
   });
 
   it('lands four distinct branch values on the same rows under both engines', () => {
-    // Four rows per branch and four distinct values, so ANY difference in how
-    // the branch numbers its rows shows up as a different row — the previous
-    // test has one special among five, which a misordering can survive.
+    // Four distinct values per branch, each landing on a quarter of the branch's
+    // rows, so ANY difference in how the branch numbers its rows shows up as a
+    // different row — the previous test has one special in five, which a
+    // misordering can survive.
     //
     // Not compared against the `parent=` form: a branch draws on its own stream
     // name (`N#sw0`), so within the subset it arranges values differently from a
     // sequence called `NM`. What must match is the two ENGINES, which is the
     // contract, and the subset ordering is what they were disagreeing about.
     const config = (seed: string, engine: string): string => `<tdc version="0.1">
-  <env count="8" seed="${seed}" local="en" engine="${engine}">
+  <env count="200" seed="${seed}" local="en" engine="${engine}">
     <sequence name="G"><gen type="text" value="M,F" percent="50,50"/></sequence>
     <switch name="N" on="G">
       <case is="M"><gen type="text" value="a,b,c,d"/></case>
@@ -105,10 +111,11 @@ describe('a percentage inside a <switch> branch', () => {
 </tdc>`;
     const memory = perSeedRows((s) => config(s, '1'));
     expect(memory).toEqual(perSeedRows((s) => config(s, '2')));
-    // And each branch still spends its four values once each, on every seed.
+    // And each branch still spends its four values evenly — a full window of its
+    // hundred rows — on every seed.
     for (const rows of memory) {
       for (const value of ['a', 'b', 'c', 'd', 'w', 'x', 'y', 'z']) {
-        expect(rows.filter((r) => r.endsWith(`-${value}`))).toHaveLength(1);
+        expect(rows.filter((r) => r.endsWith(`-${value}`))).toHaveLength(25);
       }
     }
   });
@@ -117,7 +124,7 @@ describe('a percentage inside a <switch> branch', () => {
     // `parent=` was exact before any of this and is the reference answer: a fix
     // that disagreed with it would be a second opinion, not a correction.
     const viaParent = (seed: string): string => `<tdc version="0.1">
-  <env count="10" seed="${seed}" local="en">
+  <env count="200" seed="${seed}" local="en">
     <sequence name="G"><gen type="text" value="Male,Female" percent="50,50"/></sequence>
     <mix name="D" parent="G.Male" percent="20,80">
       <case><gen type="text" value="SPECIAL"/></case>
@@ -126,16 +133,16 @@ describe('a percentage inside a <switch> branch', () => {
   </env>
   <block><line><data>\${{G}},\${{D}}</data></line></block>
 </tdc>`;
-    expect(new Set(perSeed(viaParent, ',SPECIAL'))).toEqual(new Set([1]));
+    expect(new Set(perSeed(viaParent, ',SPECIAL'))).toEqual(new Set([20]));
   });
 
-  it('draws a two-value list once each over a two-row branch', () => {
-    // The sharpest form of the same fault: over its own two rows an unweighted
-    // pair must give one of each. Built over the whole run it could repeat one
-    // and skip the other — which is exactly what the uniq-with-a-switch shared
-    // case used to pin.
+  it("deals a two-value list evenly over the branch's own rows", () => {
+    // The sharpest form of the same fault: over its own rows an unweighted pair
+    // must split evenly. Built over the whole run it could repeat one and skip
+    // the other — which is exactly what the uniq-with-a-switch shared case used
+    // to pin. A hundred branch rows are one full window of the pair's deck.
     const config = (seed: string): string => `<tdc version="0.1">
-  <env count="4" seed="${seed}" local="en">
+  <env count="200" seed="${seed}" local="en">
     <sequence name="G"><gen type="text" value="M,F"/></sequence>
     <switch name="N" on="G">
       <case is="M"><gen type="text" value="ann,bob"/></case>
@@ -150,7 +157,7 @@ describe('a percentage inside a <switch> branch', () => {
         .split('\n')
         .filter(Boolean);
       for (const value of ['ann', 'bob', 'cat', 'dot']) {
-        expect(rows.filter((r) => r.endsWith(`-${value}`))).toHaveLength(1);
+        expect(rows.filter((r) => r.endsWith(`-${value}`))).toHaveLength(50);
       }
     }
   });

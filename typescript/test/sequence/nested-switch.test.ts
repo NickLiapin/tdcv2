@@ -98,11 +98,12 @@ describe('a <switch> inside a <case>', () => {
   });
 
   it('takes a share inside a nested branch over that branch alone', () => {
-    // 8 rows split 4/4 by Sex, and the female rows split 2/2 by Region. The
-    // inner 50/50 therefore divides TWO rows — one each, on every seed. Built
-    // over anything wider it could give both to one value.
+    // The inner 50/50 is dealt to the north-female rows alone, card k to the
+    // k-th of them in row order, so the first hundred of them are one full
+    // window — fifty each, on every seed. Built over anything wider it would
+    // spend its cards on rows that never reach it.
     const config = (seed: string): string => `<tdc version="0.1">
-  <env count="8" seed="${seed}" local="en">
+  <env count="1000" seed="${seed}" local="en">
     <sequence name="Sex"><gen type="text" value="male,female" percent="50,50"/></sequence>
     <sequence name="Region"><gen type="text" value="north,south" percent="50,50"/></sequence>
     <switch name="Id" on="Sex">
@@ -127,10 +128,10 @@ describe('a <switch> inside a <case>', () => {
     // which the streaming engines cannot number a row at a time. They refuse it
     // rather than spread the quota over the wrong rows.
     for (const run of rows(config, '1')) {
-      const northFemale = run.filter((r) => r.startsWith('female/north'));
-      if (northFemale.length !== 2) continue; // this seed split the rows differently
-      expect(northFemale.filter((r) => r.endsWith('FN-a'))).toHaveLength(1);
-      expect(northFemale.filter((r) => r.endsWith('FN-b'))).toHaveLength(1);
+      const northFemale = run.filter((r) => r.startsWith('female/north')).slice(0, 100);
+      expect(northFemale).toHaveLength(100);
+      expect(northFemale.filter((r) => r.endsWith('FN-a'))).toHaveLength(50);
+      expect(northFemale.filter((r) => r.endsWith('FN-b'))).toHaveLength(50);
     }
     expect(() => rows(config, '2', 1)).toThrow(/percentage inside <case is="north">/);
     // Left to itself the router picks the engine that can, so the config runs.

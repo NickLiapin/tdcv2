@@ -22,10 +22,11 @@ describe('buildSequences — mix sequence specs', () => {
         },
       },
     ];
-    const reg = buildSequences(specs, 10, createPrng('mix-sequence'), 'en', 0);
+    // A hundred rows are one full window of the mix's deck.
+    const reg = buildSequences(specs, 100, createPrng('mix-sequence'), 'en', 0);
     const values = reg['Code']?.values ?? [];
-    expect(values.filter((v) => v === 'A')).toHaveLength(2);
-    expect(values.filter((v) => v === 'B')).toHaveLength(8);
+    expect(values.filter((v) => v === 'A')).toHaveLength(20);
+    expect(values.filter((v) => v === 'B')).toHaveLength(80);
   });
 
   it('applies nested mix percents within the selected parent case subset', () => {
@@ -55,11 +56,12 @@ describe('buildSequences — mix sequence specs', () => {
         },
       },
     ];
-    const reg = buildSequences(specs, 40, createPrng('nested-mix-sequence'), 'en', 0);
+    // Two hundred rows send a whole window of a hundred into case A, where the nested deck deals.
+    const reg = buildSequences(specs, 200, createPrng('nested-mix-sequence'), 'en', 0);
     const values = reg['Code']?.values ?? [];
-    expect(values.filter((v) => v === 'AX')).toHaveLength(5);
-    expect(values.filter((v) => v === 'AY')).toHaveLength(15);
-    expect(values.filter((v) => v === 'B')).toHaveLength(20);
+    expect(values.filter((v) => v === 'AX')).toHaveLength(25);
+    expect(values.filter((v) => v === 'AY')).toHaveLength(75);
+    expect(values.filter((v) => v === 'B')).toHaveLength(100);
   });
 
   it('runs generators only for rows that selected their containing case', () => {
@@ -83,15 +85,16 @@ describe('buildSequences — mix sequence specs', () => {
         },
       },
     ];
-    const reg = buildSequences(specs, 6, createPrng('case-counter-sequence'), 'en', 0);
+    // One full window: fifty rows each, and case A's counter numbers its own fifty rows.
+    const reg = buildSequences(specs, 100, createPrng('case-counter-sequence'), 'en', 0);
     const values = reg['Code']?.values ?? [];
-    expect(values.filter((v) => v === 'B')).toHaveLength(3);
+    expect(values.filter((v) => v === 'B')).toHaveLength(50);
     expect(
       values
         .filter((v): v is string => v?.startsWith('A') ?? false)
-        .map((v) => v.slice(1))
-        .sort(),
-    ).toEqual(['1', '2', '3']);
+        .map((v) => Number(v.slice(1)))
+        .sort((a, b) => a - b),
+    ).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
   });
 
   it('allows regex generators inside mix cases', () => {
@@ -115,9 +118,9 @@ describe('buildSequences — mix sequence specs', () => {
         },
       },
     ];
-    const reg = buildSequences(specs, 20, createPrng('case-regex-sequence'), 'en', 0);
+    const reg = buildSequences(specs, 100, createPrng('case-regex-sequence'), 'en', 0);
     const values = reg['Code']?.values ?? [];
-    expect(values.filter((v) => v === 'B')).toHaveLength(10);
+    expect(values.filter((v) => v === 'B')).toHaveLength(50);
     for (const value of values.filter((v): v is string => v?.startsWith('A-') ?? false)) {
       expect(value).toMatch(/^A-[A-Z]{2}[0-9]{2}$/);
     }
@@ -146,11 +149,11 @@ describe('buildSequences — mix sequence specs', () => {
         },
       },
     ];
-    const reg = buildSequences(specs, 20, createPrng('case-advanced-regex-sequence'), 'en', 0);
+    const reg = buildSequences(specs, 200, createPrng('case-advanced-regex-sequence'), 'en', 0);
     const values = reg['Code']?.values ?? [];
-    expect(values.filter((value) => value === 'A-X')).toHaveLength(2);
-    expect(values.filter((value) => value === 'A-Y')).toHaveLength(8);
-    expect(values.filter((value) => value === 'B')).toHaveLength(10);
+    expect(values.filter((value) => value === 'A-X')).toHaveLength(20);
+    expect(values.filter((value) => value === 'A-Y')).toHaveLength(80);
+    expect(values.filter((value) => value === 'B')).toHaveLength(100);
   });
 });
 
@@ -158,7 +161,7 @@ describe('processor — standalone <mix> in <env>', () => {
   it('extracts a mix sequence from DSL and interpolates its values', () => {
     const dsl = `
       <tdc>
-        <env count="10" seed="dsl-mix-sequence" inject="\${{%}}">
+        <env count="100" seed="dsl-mix-sequence" inject="\${{%}}">
           <mix name="Code" percent="30,70">
             <case><data>A</data></case>
             <case><data>B</data></case>
@@ -168,14 +171,14 @@ describe('processor — standalone <mix> in <env>', () => {
       </tdc>`;
     const out = render(parseStrict(dsl), { now: FIXED_NOW });
     const values = out.split('\n').filter(Boolean);
-    expect(values.filter((v) => v === 'A')).toHaveLength(3);
-    expect(values.filter((v) => v === 'B')).toHaveLength(7);
+    expect(values.filter((v) => v === 'A')).toHaveLength(30);
+    expect(values.filter((v) => v === 'B')).toHaveLength(70);
   });
 
   it('respects parent filters before applying mix percents', () => {
     const dsl = `
       <tdc>
-        <env count="10" seed="parent-mix-sequence" inject="\${{%}}">
+        <env count="200" seed="parent-mix-sequence" inject="\${{%}}">
           <sequence name="Gender">
             <gen type="text" value="M,F" percent="50,50"/>
           </sequence>
@@ -188,8 +191,10 @@ describe('processor — standalone <mix> in <env>', () => {
       </tdc>`;
     const out = render(parseStrict(dsl), { now: FIXED_NOW });
     const lines = out.split('\n').filter(Boolean);
-    expect(lines.filter((l) => l === 'F:')).toHaveLength(5);
-    expect(lines.filter((l) => l === 'M:X')).toHaveLength(2);
-    expect(lines.filter((l) => l === 'M:Y')).toHaveLength(3);
+    // Two hundred rows: a hundred male rows, ranked 0..99 in the Gender deck — one full
+    // window of the mix's own deck.
+    expect(lines.filter((l) => l === 'F:')).toHaveLength(100);
+    expect(lines.filter((l) => l === 'M:X')).toHaveLength(40);
+    expect(lines.filter((l) => l === 'M:Y')).toHaveLength(60);
   });
 });

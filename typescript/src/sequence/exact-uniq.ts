@@ -20,12 +20,9 @@
  * keys controls the join, so this holds.
  */
 
-import { computeCountsPerValue } from '../distribution/hamilton.js';
-import { permuteKey } from '../prng/permute.js';
-import { createPrng } from '../prng/prng.js';
+import { categoryAt, deckForWholeRun } from '../distribution/deck.js';
 
 import { externalSort } from './external-sort.js';
-import { makePercentResolver } from './stream-resolve.js';
 import type { Sequence } from './types.js';
 import { arrangeUnique, uniqUpperBound } from './uniq.js';
 import {
@@ -184,11 +181,11 @@ function* encode(rows: Iterable<KeyedRow>): Generator<string> {
 // Stage 3 — exact-% construction + verification
 // ---------------------------------------------------------------------------
 
-/** One uniq column: registry id, its value pool, and per-value percentages. */
+/** One uniq column: registry id, its value pool, and the weights of its deck. */
 export interface ExactUniqField {
   readonly id: string;
   readonly values: readonly string[];
-  readonly percents: readonly number[];
+  readonly weights: readonly number[];
 }
 
 /**
@@ -246,9 +243,10 @@ export class ExactUniqRepairNeeded extends Error {
 }
 
 /**
- * Build seekable exact-% resolvers for the uniq columns and VERIFY the tuples
- * are unique (externally, bounded memory). On success returns the resolvers —
- * O(1) memory, byte-exact per-column marginals, verified distinct. Throws a
+ * Build seekable resolvers for the uniq columns — each dealt from a whole-run
+ * deck, as the in-memory engine deals the same column — and VERIFY the tuples are
+ * unique (externally, bounded memory). On success returns the resolvers — O(1)
+ * memory, each column's shares exact over the run, verified distinct. Throws a
  * feasibility error if `count` exceeds the provable capacity, or
  * `ExactUniqRepairNeeded` if construction collides (tight config).
  */
@@ -259,9 +257,10 @@ export function arrangeExactUniq(
   label: string,
   options: DuplicateScanOptions = {},
 ): Record<string, Sequence> {
-  const columnCounts = fields.map((f) =>
-    computeCountsPerValue(count, [...f.percents], createPrng(`${seed}|${f.id}|pct`)),
-  );
+  // Whole-run, as every column of a uniq is dealt (see `deckForWholeRun`): each
+  // share exact over the run, the same columns the in-memory engine builds.
+  const decks = fields.map((f) => deckForWholeRun(count, f.weights, seed, f.id));
+  const columnCounts = decks.map((deck) => deck.q);
   const upper = uniqUpperBound(columnCounts);
   if (count > upper) {
     throw new Error(
@@ -270,15 +269,13 @@ export function arrangeExactUniq(
     );
   }
 
-  const resolvers = fields.map((f, j) => ({
-    id: f.id,
-    resolve: makePercentResolver(
-      [...f.values],
-      columnCounts[j] ?? [],
-      count,
-      permuteKey(seed, f.id),
-    ),
-  }));
+  const resolvers = fields.map((f, j) => {
+    const deck = decks[j];
+    return {
+      id: f.id,
+      resolve: (i: number): string => (deck ? (f.values[categoryAt(deck, i)] ?? '') : ''),
+    };
+  });
 
   const registryOf = (rs: readonly UniqResolver[]): Record<string, Sequence> => {
     const out: Record<string, Sequence> = {};

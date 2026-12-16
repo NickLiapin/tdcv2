@@ -175,38 +175,45 @@ describe('uniq over an advanced_regex pattern', () => {
   });
 
   it('a conditional that reads a weighted group still agrees with it after a redraw', async () => {
-    // M rows take [a-c], F rows [x-z]: thirty strings each, and all thirty of each are asked for.
-    const out = await valuesOf(adv('(?<s>(?%{50:M;50:F}))-(?if{s=M:[a-c];s=F:[x-z]})[0-9]'), 60);
-    expect(new Set(out).size).toBe(60);
-    for (const v of out) expect(v).toMatch(/^(M-[a-c]|F-[x-z])[0-9]$/);
-    expect(share(out, 'M')).toBe(30);
+    // M rows take [a-e], F rows [v-z]: fifty strings each, and a hundred rows — one full window
+    // of the choice's deck — ask for all fifty of each.
+    const out = await valuesOf(adv('(?<s>(?%{50:M;50:F}))-(?if{s=M:[a-e];s=F:[v-z]})[0-9]'), 100);
+    expect(new Set(out).size).toBe(100);
+    for (const v of out) expect(v).toMatch(/^(M-[a-e]|F-[v-z])[0-9]$/);
+    expect(share(out, 'M')).toBe(50);
   });
 
   it('a nested share is counted along both branches it took', async () => {
-    const pattern = '(?%{50:(?%{50:a;50:b});50:c})[0-9]';
-    const out = await valuesOf(adv(pattern), 20);
-    expect([share(out, 'a'), share(out, 'b'), share(out, 'c')]).toEqual([5, 5, 10]);
-    expect(new Set(out).size).toBe(20);
-    await expect(valuesOf(adv(pattern), 30)).rejects.toThrow(
-      /the 50% \(branch 2 of 2\) share .* is 15 rows, and it can make at most 10/,
+    // Two hundred rows: two full windows of the outer deck, and a full window of the inner one
+    // over the hundred rows that reach it. The c share then fills its hundred strings exactly.
+    const pattern = '(?%{50:(?%{50:a;50:b});50:c})[0-9]{2}';
+    const out = await valuesOf(adv(pattern), 200);
+    expect([share(out, 'a'), share(out, 'b'), share(out, 'c')]).toEqual([50, 50, 100]);
+    expect(new Set(out).size).toBe(200);
+    await expect(valuesOf(adv(pattern), 300)).rejects.toThrow(
+      /the 50% \(branch 2 of 2\) share .* is 150 rows, and it can make at most 100/,
     );
   });
 
-  it('a weighted choice inside a repeat stays exact at every step', async () => {
-    const out = await valuesOf(adv('((?%{50:a;50:b})){2}[0-9]'), 30);
-    expect(new Set(out).size).toBe(30);
-    expect(out.filter((v) => v.startsWith('a'))).toHaveLength(15);
-    expect(out.filter((v) => v[1] === 'a')).toHaveLength(15);
+  it('a weighted choice inside a repeat deals every reach from its one deck', async () => {
+    // Reached twice per row, in row order: a hundred rows are two hundred reaches, two full
+    // windows, so the a's over both steps are exactly half of them.
+    const out = await valuesOf(adv('((?%{50:a;50:b})){2}[0-9]{2}'), 100);
+    expect(new Set(out).size).toBe(100);
+    const reaches = out.flatMap((v) => [v[0], v[1]]);
+    expect(reaches.filter((c) => c === 'a')).toHaveLength(100);
   });
 
   it('a row under an alternation stays on the side it was dealt when it is redrawn', async () => {
     // Weighted choice under a free alternation: a redraw that wanders to the other side meets a
     // different set of weighted choices, and is thrown away rather than moving a share.
-    const out = await valuesOf(adv('(x|(?%{50:a;50:b}))[0-9]{2}'), 60);
-    expect(new Set(out).size).toBe(60);
-    // The a and b rows are dealt between themselves exactly, however many took that side — so
-    // an odd number splits one apart, never more.
-    expect(Math.abs(share(out, 'a') - share(out, 'b'))).toBeLessThanOrEqual(1);
+    const out = await valuesOf(adv('(x|(?%{50:a;50:b}))[0-9]{3}'), 400);
+    expect(new Set(out).size).toBe(400);
+    // The rows that took the weighted side are dealt between a and b in row order, so the first
+    // hundred of them are one full window — fifty each — whatever the redraws did.
+    const weighted = out.filter((v) => !v.startsWith('x')).slice(0, 100);
+    expect(weighted).toHaveLength(100);
+    expect(share(weighted, 'a')).toBe(50);
   });
 
   it('a pattern counted high stops with the reason, naming the share', async () => {

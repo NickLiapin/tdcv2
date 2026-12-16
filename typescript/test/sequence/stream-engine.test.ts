@@ -151,7 +151,7 @@ describe('Engine 2 — parent-child in stream mode', () => {
   it('a child is active only on matching rows, exact within its subset', () => {
     const dsl = `
       <tdc>
-        <env count="100" seed="s" inject="\${{%}}" mode="stream">
+        <env count="1000" seed="s" inject="\${{%}}" mode="stream">
           <sequence name="Gender"><gen type="text" value="M,F" percent="70,30"/></sequence>
           <sequence name="MaleName" parent="Gender.M"><gen type="text" value="Ivan,Pavel" percent="50,50"/></sequence>
           <sequence name="FemaleName" parent="Gender.F"><gen type="text" value="Anna,Olga" percent="50,50"/></sequence>
@@ -162,7 +162,7 @@ describe('Engine 2 — parent-child in stream mode', () => {
     expect(out).toBe(render(parseStrict(dsl), { now: NOW })); // deterministic
 
     const lines = out.split('\n').filter(Boolean);
-    expect(lines).toHaveLength(100);
+    expect(lines).toHaveLength(1000);
     const gender: Record<string, number> = {};
     const name: Record<string, number> = {};
     for (const l of lines) {
@@ -173,15 +173,16 @@ describe('Engine 2 — parent-child in stream mode', () => {
         expect(['Ivan', 'Pavel']).toContain(nm); // no female name leaked
       else expect(['Anna', 'Olga']).toContain(nm);
     }
-    expect(gender).toEqual({ M: 70, F: 30 }); // parent exact
-    // children exact WITHIN their subset: 50/50 of 70 → 35/35; of 30 → 15/15
-    expect(name).toEqual({ Ivan: 35, Pavel: 35, Anna: 15, Olga: 15 });
+    expect(gender).toEqual({ M: 700, F: 300 }); // parent exact over ten windows
+    // children exact WITHIN their subset: a child reads its deck at the row's rank among
+    // the parent's rows, so 700 male rows are seven windows → 350/350; 300 → 150/150
+    expect(name).toEqual({ Ivan: 350, Pavel: 350, Anna: 150, Olga: 150 });
   });
 
   it('nests to a grandchild (matryoshka)', () => {
     const dsl = `
       <tdc>
-        <env count="200" seed="s" inject="\${{%}}" mode="stream">
+        <env count="400" seed="s" inject="\${{%}}" mode="stream">
           <sequence name="A"><gen type="text" value="p,q" percent="50,50"/></sequence>
           <sequence name="B" parent="A.p"><gen type="text" value="x,y" percent="50,50"/></sequence>
           <sequence name="C" parent="B.x"><gen type="text" value="m,n" percent="50,50"/></sequence>
@@ -189,13 +190,13 @@ describe('Engine 2 — parent-child in stream mode', () => {
         <block><line><data>\${{A}}\${{B}}\${{C}}</data></line></block>
       </tdc>`;
     const lines = render(parseStrict(dsl), { now: NOW }).split('\n').filter(Boolean);
-    // A: 100 p / 100 q. B on p (100): 50 x / 50 y. C on B.x (50): 25 m / 25 n.
+    // A: 200 p / 200 q. B on p (200): 100 x / 100 y. C on B.x (100, one full window): 50 / 50.
     const cTally: Record<string, number> = {};
     for (const l of lines) {
       const c = l.charAt(2); // third char = C's value (empty when inactive)
       if (c) cTally[c] = (cTally[c] ?? 0) + 1;
     }
-    expect(cTally).toEqual({ m: 25, n: 25 }); // grandchild exact over its subset
+    expect(cTally).toEqual({ m: 50, n: 50 }); // grandchild exact over its subset
   });
 });
 
@@ -393,7 +394,7 @@ describe('Engine 2 — <mix> in stream mode', () => {
   it('runs a case generator only within its case (counter counts within the case)', () => {
     const dsl = `
       <tdc>
-        <env count="6" seed="s" inject="\${{%}}" mode="stream">
+        <env count="100" seed="s" inject="\${{%}}" mode="stream">
           <mix name="Code" percent="50,50">
             <case><data>A</data><gen type="increment" value="1"/></case>
             <case><data>B</data></case>
@@ -402,15 +403,20 @@ describe('Engine 2 — <mix> in stream mode', () => {
         <block><line><data>\${{Code}}</data></line></block>
       </tdc>`;
     const lines = render(parseStrict(dsl), { now: NOW }).split('\n').filter(Boolean);
-    expect(lines.filter((l) => l === 'B')).toHaveLength(3);
-    // The counter runs over the 3 A-rows only → A1, A2, A3.
-    expect(lines.filter((l) => l.startsWith('A')).sort()).toEqual(['A1', 'A2', 'A3']);
+    expect(lines.filter((l) => l === 'B')).toHaveLength(50);
+    // The counter runs over the 50 A-rows only → A1 … A50.
+    expect(
+      lines
+        .filter((l) => l.startsWith('A'))
+        .map((l) => Number(l.slice(1)))
+        .sort((a, b) => a - b),
+    ).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
   });
 
   it('nests a mix inside a case with exact sub-percentages', () => {
     const dsl = `
       <tdc>
-        <env count="40" seed="s" inject="\${{%}}" mode="stream">
+        <env count="200" seed="s" inject="\${{%}}" mode="stream">
           <mix name="Code" percent="50,50">
             <case>
               <data>A</data>
@@ -428,8 +434,8 @@ describe('Engine 2 — <mix> in stream mode', () => {
     for (const l of render(parseStrict(dsl), { now: NOW }).split('\n').filter(Boolean)) {
       tally[l] = (tally[l] ?? 0) + 1;
     }
-    // 20 A / 20 B; within the 20 A: 25/75 → 5 AX, 15 AY.
-    expect(tally).toEqual({ AX: 5, AY: 15, B: 20 });
+    // 100 A / 100 B; within the 100 A — one full window of the nested deck — 25 AX, 75 AY.
+    expect(tally).toEqual({ AX: 25, AY: 75, B: 100 });
   });
 
   // `length="2,10-12" percent="85,15"` picks a length GROUP by exact quota over

@@ -45,46 +45,46 @@
     "accumulate/a-running-total-over-a-variable-length-list": {
       "engine2": {
         "lines": [
-          "45,117,172,261",
-          "73",
-          "47",
-          "59,110,191",
-          "26,49",
-          "35,75,111"
+          "45,117",
+          "73,93,137",
+          "47,140",
+          "59,110",
+          "26,49,119",
+          "35,75,111,151"
         ]
       },
       "engine3": {
         "lines": [
-          "45,117,172,261",
-          "73",
-          "47",
-          "59,110,191",
-          "26,49",
-          "35,75,111"
+          "45,117",
+          "73,93,137",
+          "47,140",
+          "59,110",
+          "26,49,119",
+          "35,75,111,151"
         ]
       }
     },
     "anomaly-flag/anomaly-flag-conditional-memory": {
       "engine2": {
         "lines": [
-          "a|2|false",
-          "b|2000|true",
-          "a|2000|true",
+          "b|1|false",
           "a|1|false",
           "b|3000|true",
-          "b|2000|true",
+          "a|1|false",
+          "b|3000|true",
+          "a|1|false",
           "a|1|false",
           "b|1|false"
         ]
       },
       "engine3": {
         "lines": [
-          "a|2|false",
-          "b|2000|true",
-          "a|2000|true",
+          "b|1|false",
           "a|1|false",
           "b|3000|true",
-          "b|2000|true",
+          "a|1|false",
+          "b|3000|true",
+          "a|1|false",
           "a|1|false",
           "b|1|false"
         ]
@@ -93,24 +93,24 @@
     "anomaly-flag/anomaly-flag-conditional-disk": {
       "engine2": {
         "lines": [
-          "a|2|false",
-          "b|2000|true",
-          "a|2000|true",
+          "b|1|false",
           "a|1|false",
           "b|3000|true",
-          "b|2000|true",
+          "a|1|false",
+          "b|3000|true",
+          "a|1|false",
           "a|1|false",
           "b|1|false"
         ]
       },
       "engine3": {
         "lines": [
-          "a|2|false",
-          "b|2000|true",
-          "a|2000|true",
+          "b|1|false",
           "a|1|false",
           "b|3000|true",
-          "b|2000|true",
+          "a|1|false",
+          "b|3000|true",
+          "a|1|false",
           "a|1|false",
           "b|1|false"
         ]
@@ -119,24 +119,24 @@
     "anomaly-flag/anomaly-flag-conditional-unflagged-branch": {
       "engine2": {
         "lines": [
-          "a|2|false",
-          "b|8|false",
-          "a|2000|true",
+          "b|7|false",
           "a|1|false",
           "b|9|false",
-          "b|8|false",
+          "a|1|false",
+          "b|9|false",
+          "a|1|false",
           "a|1|false",
           "b|7|false"
         ]
       },
       "engine3": {
         "lines": [
-          "a|2|false",
-          "b|8|false",
-          "a|2000|true",
+          "b|7|false",
           "a|1|false",
           "b|9|false",
-          "b|8|false",
+          "a|1|false",
+          "b|9|false",
+          "a|1|false",
           "a|1|false",
           "b|7|false"
         ]
@@ -540,16 +540,106 @@
       },
       "engine3": {
         "lines": [
-          "a,55",
+          "b,",
           "a,80",
           "a,78",
           "a,93",
-          "b,",
-          "b,",
+          "a,57",
+          "a,70",
           "a,95",
-          "a,60",
+          "b,",
           "a,41",
-          "b,"
+          "a,69",
+          "a,5",
+          "a,31",
+          "b,",
+          "a,51",
+          "a,55",
+          "b,",
+          "a,27",
+          "a,53",
+          "a,40",
+          "a,10",
+          "a,80",
+          "a,96",
+          "a,77",
+          "a,67",
+          "a,11",
+          "a,35",
+          "a,22",
+          "a,18",
+          "a,31",
+          "b,",
+          "a,6",
+          "a,1",
+          "b,",
+          "a,87",
+          "a,24",
+          "a,24",
+          "a,26",
+          "a,87",
+          "a,72",
+          "a,18",
+          "a,37",
+          "a,19",
+          "b,",
+          "a,35",
+          "a,15",
+          "a,43",
+          "a,24",
+          "b,",
+          "a,55",
+          "b,",
+          "a,89",
+          "a,44",
+          "b,",
+          "a,12",
+          "a,72",
+          "a,46",
+          "a,73",
+          "b,",
+          "a,90",
+          "a,2",
+          "b,",
+          "b,",
+          "a,59",
+          "a,73",
+          "a,29",
+          "a,38",
+          "b,",
+          "a,4",
+          "a,74",
+          "b,",
+          "a,71",
+          "a,39",
+          "b,",
+          "a,25",
+          "b,",
+          "a,17",
+          "a,44",
+          "b,",
+          "a,65",
+          "a,71",
+          "a,75",
+          "b,",
+          "b,",
+          "a,20",
+          "b,",
+          "b,",
+          "b,",
+          "a,26",
+          "b,",
+          "b,",
+          "a,12",
+          "b,",
+          "a,14",
+          "b,",
+          "a,33",
+          "b,",
+          "b,",
+          "b,",
+          "a,78",
+          "a,6"
         ]
       }
     },
@@ -559,16 +649,106 @@
       },
       "engine3": {
         "lines": [
-          "a,55",
+          "b,",
           "a,80",
           "a,78",
           "a,93",
-          "b,",
-          "b,",
+          "a,57",
+          "a,70",
           "a,95",
-          "a,60",
+          "b,",
           "a,41",
-          "b,"
+          "a,69",
+          "a,5",
+          "a,31",
+          "b,",
+          "a,51",
+          "a,55",
+          "b,",
+          "a,27",
+          "a,53",
+          "a,40",
+          "a,10",
+          "a,80",
+          "a,96",
+          "a,77",
+          "a,67",
+          "a,11",
+          "a,35",
+          "a,22",
+          "a,18",
+          "a,31",
+          "b,",
+          "a,6",
+          "a,1",
+          "b,",
+          "a,87",
+          "a,24",
+          "a,24",
+          "a,26",
+          "a,87",
+          "a,72",
+          "a,18",
+          "a,37",
+          "a,19",
+          "b,",
+          "a,35",
+          "a,15",
+          "a,43",
+          "a,24",
+          "b,",
+          "a,55",
+          "b,",
+          "a,89",
+          "a,44",
+          "b,",
+          "a,12",
+          "a,72",
+          "a,46",
+          "a,73",
+          "b,",
+          "a,90",
+          "a,2",
+          "b,",
+          "b,",
+          "a,59",
+          "a,73",
+          "a,29",
+          "a,38",
+          "b,",
+          "a,4",
+          "a,74",
+          "b,",
+          "a,71",
+          "a,39",
+          "b,",
+          "a,25",
+          "b,",
+          "a,17",
+          "a,44",
+          "b,",
+          "a,65",
+          "a,71",
+          "a,75",
+          "b,",
+          "b,",
+          "a,20",
+          "b,",
+          "b,",
+          "b,",
+          "a,26",
+          "b,",
+          "b,",
+          "a,12",
+          "b,",
+          "a,14",
+          "b,",
+          "a,33",
+          "b,",
+          "b,",
+          "b,",
+          "a,78",
+          "a,6"
         ]
       }
     },
@@ -597,22 +777,22 @@
           "free:6",
           "free:5",
           "free:9",
-          "free:4",
+          "paid:7",
           "free:3",
           "free:6",
           "free:1",
-          "paid:4",
-          "free:8",
-          "paid:2"
+          "free:9",
+          "paid:1",
+          "free:3"
         ]
       }
     },
     "assert/a-per-row-assertion-that-holds-changes-nothing": {
       "engine2": {
-        "lines": ["a,7", "a,4", "b,4", "a,3", "b,6", "b,6"]
+        "lines": ["b,7", "a,4", "b,4", "a,3", "b,6", "b,6"]
       },
       "engine3": {
-        "lines": ["a,7", "a,4", "b,4", "a,3", "b,6", "b,6"]
+        "lines": ["b,7", "a,4", "b,4", "a,3", "b,6", "b,6"]
       }
     },
     "branch-derived/a-formula-in-a-mix-case": {
@@ -620,15 +800,15 @@
         "lines": [
           "0 10 -",
           "3 13 29",
-          "0 18 -",
-          "2 12 26",
-          "2 15 -",
-          "3 19 41",
-          "0 16 32",
+          "0 18 36",
+          "2 12 -",
+          "2 15 32",
+          "3 19 -",
+          "0 16 -",
           "1 10 -",
-          "1 10 -",
+          "1 10 21",
           "2 17 36",
-          "3 16 35",
+          "3 16 -",
           "3 18 39"
         ]
       },
@@ -636,15 +816,15 @@
         "lines": [
           "0 10 -",
           "3 13 29",
-          "0 18 -",
-          "2 12 26",
-          "2 15 -",
-          "3 19 41",
-          "0 16 32",
+          "0 18 36",
+          "2 12 -",
+          "2 15 32",
+          "3 19 -",
+          "0 16 -",
           "1 10 -",
-          "1 10 -",
+          "1 10 21",
           "2 17 36",
-          "3 16 35",
+          "3 16 -",
           "3 18 39"
         ]
       }
@@ -722,15 +902,15 @@
         "lines": [
           "0 none",
           "3 [4]",
-          "0 none",
-          "2 [6]",
+          "0 [zero]",
+          "2 none",
           "2 [6]",
           "3 [4]",
           "0 [zero]",
-          "1 none",
-          "1 none",
+          "1 [12]",
+          "1 [12]",
           "2 [6]",
-          "3 [4]",
+          "3 none",
           "3 [4]"
         ]
       },
@@ -738,15 +918,15 @@
         "lines": [
           "0 none",
           "3 [4]",
-          "0 none",
-          "2 [6]",
+          "0 [zero]",
+          "2 none",
           "2 [6]",
           "3 [4]",
           "0 [zero]",
-          "1 none",
-          "1 none",
+          "1 [12]",
+          "1 [12]",
           "2 [6]",
-          "3 [4]",
+          "3 none",
           "3 [4]"
         ]
       }
@@ -787,10 +967,10 @@
     },
     "branch-derived/a-formula-in-a-branch-counts-the-row-it-lands-on": {
       "engine2": {
-        "lines": ["1 -", "2 20", "3 -", "4 40", "5 50", "6 -", "7 70", "8 -"]
+        "lines": ["1 -", "2 20", "3 30", "4 -", "5 50", "6 -", "7 -", "8 -"]
       },
       "engine3": {
-        "lines": ["1 -", "2 20", "3 -", "4 40", "5 50", "6 -", "7 70", "8 -"]
+        "lines": ["1 -", "2 20", "3 30", "4 -", "5 50", "6 -", "7 -", "8 -"]
       }
     },
     "branch-derived/a-formula-in-a-branch-over-an-empty-cell": {
@@ -806,11 +986,11 @@
         "lines": [
           "2026-03-12 -",
           "2026-10-01 2026-10-02",
-          "2026-05-16 -",
-          "2026-06-22 2026-06-23",
+          "2026-05-16 2026-05-17",
+          "2026-06-22 -",
           "2026-09-25 2026-09-26",
           "2026-04-19 -",
-          "2026-11-10 2026-11-11",
+          "2026-11-10 -",
           "2026-08-22 -"
         ]
       },
@@ -818,11 +998,11 @@
         "lines": [
           "2026-03-12 -",
           "2026-10-01 2026-10-02",
-          "2026-05-16 -",
-          "2026-06-22 2026-06-23",
+          "2026-05-16 2026-05-17",
+          "2026-06-22 -",
           "2026-09-25 2026-09-26",
           "2026-04-19 -",
-          "2026-11-10 2026-11-11",
+          "2026-11-10 -",
           "2026-08-22 -"
         ]
       }
@@ -858,13 +1038,13 @@
         "lines": [
           "2026-03-12 -",
           "2026-10-01 2026-10-05",
-          "2026-05-16 -",
-          "2026-06-22 2026-06-25",
+          "2026-05-16 2026-05-23",
+          "2026-06-22 -",
           "2026-09-25 2026-09-29",
-          "2026-04-19 2026-04-26",
-          "2026-11-10 2026-11-20",
+          "2026-04-19 -",
+          "2026-11-10 -",
           "2026-08-22 -",
-          "2026-08-22 -",
+          "2026-08-22 2026-08-25",
           "2026-06-30 2026-07-09"
         ]
       },
@@ -872,13 +1052,13 @@
         "lines": [
           "2026-03-12 -",
           "2026-10-01 2026-10-05",
-          "2026-05-16 -",
-          "2026-06-22 2026-06-25",
+          "2026-05-16 2026-05-23",
+          "2026-06-22 -",
           "2026-09-25 2026-09-29",
-          "2026-04-19 2026-04-26",
-          "2026-11-10 2026-11-20",
+          "2026-04-19 -",
+          "2026-11-10 -",
           "2026-08-22 -",
-          "2026-08-22 -",
+          "2026-08-22 2026-08-25",
           "2026-06-30 2026-07-09"
         ]
       }
@@ -1001,12 +1181,12 @@
           "12.03.2026 0 -",
           "01.10.2026 3 2026-10-03",
           "16.05.2026 0 zero",
-          "22.06.2026 2 2026-06-24",
+          "22.06.2026 2 -",
           "25.09.2026 2 2026-09-27",
           "19.04.2026 3 2026-04-21",
           "10.11.2026 0 zero",
-          "22.08.2026 1 -",
-          "22.08.2026 1 -",
+          "22.08.2026 1 2026-08-24",
+          "22.08.2026 1 2026-08-24",
           "30.06.2026 2 2026-07-02"
         ]
       },
@@ -1015,12 +1195,12 @@
           "12.03.2026 0 -",
           "01.10.2026 3 2026-10-03",
           "16.05.2026 0 zero",
-          "22.06.2026 2 2026-06-24",
+          "22.06.2026 2 -",
           "25.09.2026 2 2026-09-27",
           "19.04.2026 3 2026-04-21",
           "10.11.2026 0 zero",
-          "22.08.2026 1 -",
-          "22.08.2026 1 -",
+          "22.08.2026 1 2026-08-24",
+          "22.08.2026 1 2026-08-24",
           "30.06.2026 2 2026-07-02"
         ]
       }
@@ -1028,26 +1208,26 @@
     "branch-derived/a-date-offset-reading-its-distance-in-a-switch-case": {
       "engine2": {
         "lines": [
-          "visit 15:14 10 15:24",
+          "visit 15:14 20 15:34",
           "visit 15:30 10 15:40",
-          "call 14:14 20 -",
+          "call 14:14 40 -",
           "visit 13:03 40 13:43",
           "visit 14:41 20 15:01",
-          "call 15:17 20 -",
-          "call 14:29 40 -",
-          "call 12:17 40 -"
+          "visit 15:17 40 15:57",
+          "call 14:29 20 -",
+          "visit 12:17 40 12:57"
         ]
       },
       "engine3": {
         "lines": [
-          "visit 15:14 10 15:24",
+          "visit 15:14 20 15:34",
           "visit 15:30 10 15:40",
-          "call 14:14 20 -",
+          "call 14:14 40 -",
           "visit 13:03 40 13:43",
           "visit 14:41 20 15:01",
-          "call 15:17 20 -",
-          "call 14:29 40 -",
-          "call 12:17 40 -"
+          "visit 15:17 40 15:57",
+          "call 14:29 20 -",
+          "visit 12:17 40 12:57"
         ]
       }
     },
@@ -1186,31 +1366,31 @@
     "compute/compute-aba-routing": {
       "engine2": {
         "lines": [
-          "800254519",
-          "707413518",
-          "029164121",
-          "715748165",
-          "237756305",
-          "077868576"
+          "022545129",
+          "024135142",
+          "211641229",
+          "067481688",
+          "657563039",
+          "018685734"
         ]
       },
       "engine3": {
         "lines": [
-          "800254519",
-          "707413518",
-          "029164121",
-          "715748165",
-          "237756305",
-          "077868576"
+          "022545129",
+          "024135142",
+          "211641229",
+          "067481688",
+          "657563039",
+          "018685734"
         ]
       }
     },
     "compute/compute-ordinal-suffix": {
       "engine2": {
-        "lines": ["Sunset", "109th", "145th", "Birch", "120th", "Hickory"]
+        "lines": ["School", "109th", "145th", "Circle", "120th", "Smith"]
       },
       "engine3": {
-        "lines": ["Sunset", "109th", "145th", "Birch", "120th", "Hickory"]
+        "lines": ["School", "109th", "145th", "Circle", "120th", "Smith"]
       }
     },
     "compute/compute-uuid-pack": {
@@ -1365,10 +1545,10 @@
     },
     "containers/an-open-close-gen-is-the-same-generator": {
       "engine2": {
-        "lines": ["a", "b"]
+        "lines": ["b", "a"]
       },
       "engine3": {
-        "lines": ["a", "b"]
+        "lines": ["b", "a"]
       }
     },
     "containers/the-per-line-fixtures-see-output-lines-not-line-elements": {
@@ -1455,10 +1635,10 @@
     },
     "containers/a-data-joins-the-value-around-it": {
       "engine2": {
-        "lines": ["test 1 end id-y!", "test 1 end id-y!", "test 2 end id-x!"]
+        "lines": ["test 2 end id-x!", "test 1 end id-x!", "test 2 end id-x!"]
       },
       "engine3": {
-        "lines": ["test 1 end id-y!", "test 1 end id-y!", "test 2 end id-x!"]
+        "lines": ["test 2 end id-x!", "test 1 end id-x!", "test 2 end id-x!"]
       }
     },
     "date-offset/an-interval-drawn-per-row": {
@@ -1598,22 +1778,22 @@
     "date-offset/date-offset-plus-reads-the-distance-from-a-column": {
       "engine2": {
         "lines": [
-          "2026-03-02 15:35 prep 15:05 end 16:05 free 16:15 bill 2026-03-03 (30m, 1d)",
-          "2026-03-02 11:26 prep 11:11 end 11:41 free 11:56 bill 2026-03-04 (15m, 2d)",
-          "2026-03-02 11:35 prep 10:50 end 12:20 free 12:25 bill 2026-03-05 (45m, 3d)",
-          "2026-03-02 13:32 prep 12:32 end 14:32 free 14:42 bill 2026-03-04 (60m, 2d)",
-          "2026-03-02 12:53 prep 11:53 end 13:53 free 14:08 bill 2026-03-03 (60m, 1d)",
-          "2026-03-02 14:38 prep 14:08 end 15:08 free 15:18 bill 2026-03-04 (30m, 2d)"
+          "2026-03-02 15:35 prep 15:20 end 15:50 free 16:05 bill 2026-03-03 (15m, 1d)",
+          "2026-03-02 11:26 prep 10:56 end 11:56 free 12:01 bill 2026-03-04 (30m, 2d)",
+          "2026-03-02 11:35 prep 11:20 end 11:50 free 12:05 bill 2026-03-05 (15m, 3d)",
+          "2026-03-02 13:32 prep 12:47 end 14:17 free 14:32 bill 2026-03-04 (45m, 2d)",
+          "2026-03-02 12:53 prep 11:53 end 13:53 free 13:58 bill 2026-03-03 (60m, 1d)",
+          "2026-03-02 14:38 prep 14:23 end 14:53 free 15:08 bill 2026-03-04 (15m, 2d)"
         ]
       },
       "engine3": {
         "lines": [
-          "2026-03-02 15:35 prep 15:05 end 16:05 free 16:15 bill 2026-03-03 (30m, 1d)",
-          "2026-03-02 11:26 prep 11:11 end 11:41 free 11:56 bill 2026-03-04 (15m, 2d)",
-          "2026-03-02 11:35 prep 10:50 end 12:20 free 12:25 bill 2026-03-05 (45m, 3d)",
-          "2026-03-02 13:32 prep 12:32 end 14:32 free 14:42 bill 2026-03-04 (60m, 2d)",
-          "2026-03-02 12:53 prep 11:53 end 13:53 free 14:08 bill 2026-03-03 (60m, 1d)",
-          "2026-03-02 14:38 prep 14:08 end 15:08 free 15:18 bill 2026-03-04 (30m, 2d)"
+          "2026-03-02 15:35 prep 15:20 end 15:50 free 16:05 bill 2026-03-03 (15m, 1d)",
+          "2026-03-02 11:26 prep 10:56 end 11:56 free 12:01 bill 2026-03-04 (30m, 2d)",
+          "2026-03-02 11:35 prep 11:20 end 11:50 free 12:05 bill 2026-03-05 (15m, 3d)",
+          "2026-03-02 13:32 prep 12:47 end 14:17 free 14:32 bill 2026-03-04 (45m, 2d)",
+          "2026-03-02 12:53 prep 11:53 end 13:53 free 13:58 bill 2026-03-03 (60m, 1d)",
+          "2026-03-02 14:38 prep 14:23 end 14:53 free 15:08 bill 2026-03-04 (15m, 2d)"
         ]
       }
     },
@@ -2021,10 +2201,10 @@
     },
     "dates/a-regional-variant-draws-its-base-language": {
       "engine2": {
-        "lines": ["Brown", "Williams", "Johnson", "Smith"]
+        "lines": ["Cook", "Joseph", "Novak", "Rogers"]
       },
       "engine3": {
-        "lines": ["Brown", "Williams", "Johnson", "Smith"]
+        "lines": ["Cook", "Joseph", "Novak", "Rogers"]
       }
     },
     "dates/a-variant-reads-its-base-languages-calendar": {
@@ -2117,6 +2297,914 @@
         ]
       }
     },
+    "deck-prefix/text-percent-and-plain-list-at-8": {
+      "engine2": {
+        "lines": ["x|s", "x|s", "y|p", "x|q", "y|p", "z|t", "x|r", "y|s"]
+      },
+      "engine3": {
+        "lines": ["x|s", "x|s", "y|p", "x|q", "y|p", "z|t", "x|r", "y|s"]
+      }
+    },
+    "deck-prefix/text-percent-and-plain-list-at-30": {
+      "engine2": {
+        "lines": [
+          "x|s",
+          "x|s",
+          "y|p",
+          "x|q",
+          "y|p",
+          "z|t",
+          "x|r",
+          "y|s",
+          "x|r",
+          "z|p",
+          "x|t",
+          "x|t",
+          "x|p",
+          "x|s",
+          "z|r",
+          "y|s",
+          "y|p",
+          "x|t",
+          "z|p",
+          "x|p",
+          "z|q",
+          "y|r",
+          "y|s",
+          "y|t",
+          "x|r",
+          "x|p",
+          "y|t",
+          "x|q",
+          "y|t",
+          "x|s"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "x|s",
+          "x|s",
+          "y|p",
+          "x|q",
+          "y|p",
+          "z|t",
+          "x|r",
+          "y|s",
+          "x|r",
+          "z|p",
+          "x|t",
+          "x|t",
+          "x|p",
+          "x|s",
+          "z|r",
+          "y|s",
+          "y|p",
+          "x|t",
+          "z|p",
+          "x|p",
+          "z|q",
+          "y|r",
+          "y|s",
+          "y|t",
+          "x|r",
+          "x|p",
+          "y|t",
+          "x|q",
+          "y|t",
+          "x|s"
+        ]
+      }
+    },
+    "deck-prefix/weighted-pack-at-8": {
+      "engine2": {
+        "lines": [
+          "Harris",
+          "Aguilar",
+          "Frazier",
+          "Reeves",
+          "Wang",
+          "Rosales",
+          "Boyd",
+          "Smith"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "Harris",
+          "Aguilar",
+          "Frazier",
+          "Reeves",
+          "Wang",
+          "Rosales",
+          "Boyd",
+          "Smith"
+        ]
+      }
+    },
+    "deck-prefix/weighted-pack-at-30": {
+      "engine2": {
+        "lines": [
+          "Harris",
+          "Aguilar",
+          "Frazier",
+          "Reeves",
+          "Wang",
+          "Rosales",
+          "Boyd",
+          "Smith",
+          "Peterson",
+          "Roach",
+          "Davis",
+          "Day",
+          "Walker",
+          "Miles",
+          "Martinez",
+          "Trevino",
+          "Rodriguez",
+          "Sawyer",
+          "Johnston",
+          "Pineda",
+          "Bradley",
+          "Brooks",
+          "Morgan",
+          "Vincent",
+          "Burns",
+          "Hughes",
+          "Berg",
+          "Ramos",
+          "Kelly",
+          "Lawrence"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "Harris",
+          "Aguilar",
+          "Frazier",
+          "Reeves",
+          "Wang",
+          "Rosales",
+          "Boyd",
+          "Smith",
+          "Peterson",
+          "Roach",
+          "Davis",
+          "Day",
+          "Walker",
+          "Miles",
+          "Martinez",
+          "Trevino",
+          "Rodriguez",
+          "Sawyer",
+          "Johnston",
+          "Pineda",
+          "Bradley",
+          "Brooks",
+          "Morgan",
+          "Vincent",
+          "Burns",
+          "Hughes",
+          "Berg",
+          "Ramos",
+          "Kelly",
+          "Lawrence"
+        ]
+      }
+    },
+    "deck-prefix/whole-column-pack-body-at-8": {
+      "engine2": {
+        "lines": [
+          "Hadnagy Lénárd",
+          "Pintér Erik",
+          "Hajdú Dominik",
+          "Kósa Pál",
+          "Rábai György",
+          "Zászlós Antal",
+          "Bakonyi Domonkos",
+          "Hunyadi Andor"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "Hadnagy Lénárd",
+          "Pintér Erik",
+          "Hajdú Dominik",
+          "Kósa Pál",
+          "Rábai György",
+          "Zászlós Antal",
+          "Bakonyi Domonkos",
+          "Hunyadi Andor"
+        ]
+      }
+    },
+    "deck-prefix/whole-column-pack-body-at-30": {
+      "engine2": {
+        "lines": [
+          "Hadnagy Lénárd",
+          "Pintér Erik",
+          "Hajdú Dominik",
+          "Kósa Pál",
+          "Rábai György",
+          "Zászlós Antal",
+          "Bakonyi Domonkos",
+          "Hunyadi Andor",
+          "Rácz Illés",
+          "Ötvös Ádám",
+          "Takács Farkas",
+          "Besenyő Tamás",
+          "Debreceni Gellért",
+          "Csóka Arnold",
+          "Lengyel Barnabás",
+          "Rideg Erik",
+          "Pintér Bálint",
+          "Sárosi Kázmér",
+          "Antal Mór",
+          "Hajdú András",
+          "Katona Dávid",
+          "Bogdán Mór",
+          "Danyi Tivadar",
+          "Erdélyi Lukács",
+          "Orsós Arnold",
+          "Mezei Ottokár",
+          "Balatoni András",
+          "Kolompár Nándor",
+          "Lantos Vencel",
+          "Rigó Bertalan"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "Hadnagy Lénárd",
+          "Pintér Erik",
+          "Hajdú Dominik",
+          "Kósa Pál",
+          "Rábai György",
+          "Zászlós Antal",
+          "Bakonyi Domonkos",
+          "Hunyadi Andor",
+          "Rácz Illés",
+          "Ötvös Ádám",
+          "Takács Farkas",
+          "Besenyő Tamás",
+          "Debreceni Gellért",
+          "Csóka Arnold",
+          "Lengyel Barnabás",
+          "Rideg Erik",
+          "Pintér Bálint",
+          "Sárosi Kázmér",
+          "Antal Mór",
+          "Hajdú András",
+          "Katona Dávid",
+          "Bogdán Mór",
+          "Danyi Tivadar",
+          "Erdélyi Lukács",
+          "Orsós Arnold",
+          "Mezei Ottokár",
+          "Balatoni András",
+          "Kolompár Nándor",
+          "Lantos Vencel",
+          "Rigó Bertalan"
+        ]
+      }
+    },
+    "deck-prefix/weighted-file-at-8": {
+      "engine2": {
+        "lines": [
+          "Carlow",
+          "Carlow",
+          "Brent",
+          "Carlow",
+          "Avon",
+          "Brent",
+          "Carlow",
+          "Avon"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "Carlow",
+          "Carlow",
+          "Brent",
+          "Carlow",
+          "Avon",
+          "Brent",
+          "Carlow",
+          "Avon"
+        ]
+      }
+    },
+    "deck-prefix/weighted-file-at-30": {
+      "engine2": {
+        "lines": [
+          "Carlow",
+          "Carlow",
+          "Brent",
+          "Carlow",
+          "Avon",
+          "Brent",
+          "Carlow",
+          "Avon",
+          "Carlow",
+          "Carlow",
+          "Brent",
+          "Carlow",
+          "Carlow",
+          "Brent",
+          "Carlow",
+          "Carlow",
+          "Carlow",
+          "Brent",
+          "Carlow",
+          "Brent",
+          "Carlow",
+          "Carlow",
+          "Carlow",
+          "Brent",
+          "Carlow",
+          "Avon",
+          "Carlow",
+          "Carlow",
+          "Brent",
+          "Carlow"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "Carlow",
+          "Carlow",
+          "Brent",
+          "Carlow",
+          "Avon",
+          "Brent",
+          "Carlow",
+          "Avon",
+          "Carlow",
+          "Carlow",
+          "Brent",
+          "Carlow",
+          "Carlow",
+          "Brent",
+          "Carlow",
+          "Carlow",
+          "Carlow",
+          "Brent",
+          "Carlow",
+          "Brent",
+          "Carlow",
+          "Carlow",
+          "Carlow",
+          "Brent",
+          "Carlow",
+          "Avon",
+          "Carlow",
+          "Carlow",
+          "Brent",
+          "Carlow"
+        ]
+      }
+    },
+    "deck-prefix/nested-mix-at-8": {
+      "engine2": {
+        "lines": ["p", "q", "p", "A1", "A2", "A2", "q", "A2"]
+      },
+      "engine3": {
+        "lines": ["p", "q", "p", "A1", "A2", "A2", "q", "A2"]
+      }
+    },
+    "deck-prefix/nested-mix-at-30": {
+      "engine2": {
+        "lines": [
+          "p",
+          "q",
+          "p",
+          "A1",
+          "A2",
+          "A2",
+          "q",
+          "A2",
+          "A2",
+          "q",
+          "q",
+          "A2",
+          "q",
+          "A2",
+          "p",
+          "p",
+          "q",
+          "q",
+          "q",
+          "q",
+          "p",
+          "A1",
+          "q",
+          "q",
+          "A2",
+          "q",
+          "A1",
+          "A1",
+          "A2",
+          "A1"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "p",
+          "q",
+          "p",
+          "A1",
+          "A2",
+          "A2",
+          "q",
+          "A2",
+          "A2",
+          "q",
+          "q",
+          "A2",
+          "q",
+          "A2",
+          "p",
+          "p",
+          "q",
+          "q",
+          "q",
+          "q",
+          "p",
+          "A1",
+          "q",
+          "q",
+          "A2",
+          "q",
+          "A1",
+          "A1",
+          "A2",
+          "A1"
+        ]
+      }
+    },
+    "deck-prefix/parent-child-at-8": {
+      "engine2": {
+        "lines": [
+          "b||58",
+          "a|l|",
+          "b||43",
+          "b||20",
+          "b||34",
+          "b||60",
+          "a|l|",
+          "b||44"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "b||58",
+          "a|l|",
+          "b||43",
+          "b||20",
+          "b||34",
+          "b||60",
+          "a|l|",
+          "b||44"
+        ]
+      }
+    },
+    "deck-prefix/parent-child-at-30": {
+      "engine2": {
+        "lines": [
+          "b||58",
+          "a|l|",
+          "b||43",
+          "b||20",
+          "b||34",
+          "b||60",
+          "a|l|",
+          "b||44",
+          "b||16",
+          "b||32",
+          "b||18",
+          "a|l|",
+          "b||48",
+          "b||45",
+          "b||21",
+          "a|l|",
+          "b||7",
+          "a|k|",
+          "b||10",
+          "a|l|",
+          "b||57",
+          "a|l|",
+          "b||2",
+          "a|l|",
+          "b||36",
+          "b||17",
+          "b||13",
+          "b||50",
+          "b||52",
+          "a|l|"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "b||58",
+          "a|l|",
+          "b||43",
+          "b||20",
+          "b||34",
+          "b||60",
+          "a|l|",
+          "b||44",
+          "b||16",
+          "b||32",
+          "b||18",
+          "a|l|",
+          "b||48",
+          "b||45",
+          "b||21",
+          "a|l|",
+          "b||7",
+          "a|k|",
+          "b||10",
+          "a|l|",
+          "b||57",
+          "a|l|",
+          "b||2",
+          "a|l|",
+          "b||36",
+          "b||17",
+          "b||13",
+          "b||50",
+          "b||52",
+          "a|l|"
+        ]
+      }
+    },
+    "deck-prefix/switch-branch-at-8": {
+      "engine2": {
+        "lines": ["b|-", "a|v", "b|-", "b|-", "b|-", "b|-", "a|u", "b|-"]
+      },
+      "engine3": {
+        "lines": ["b|-", "a|v", "b|-", "b|-", "b|-", "b|-", "a|u", "b|-"]
+      }
+    },
+    "deck-prefix/switch-branch-at-30": {
+      "engine2": {
+        "lines": [
+          "b|-",
+          "a|v",
+          "b|-",
+          "b|-",
+          "b|-",
+          "b|-",
+          "a|u",
+          "b|-",
+          "b|-",
+          "b|-",
+          "b|-",
+          "a|v",
+          "b|-",
+          "b|-",
+          "b|-",
+          "a|v",
+          "a|v",
+          "a|u",
+          "a|v",
+          "a|v",
+          "b|-",
+          "a|v",
+          "a|v",
+          "a|v",
+          "b|-",
+          "b|-",
+          "b|-",
+          "b|-",
+          "b|-",
+          "a|v"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "b|-",
+          "a|v",
+          "b|-",
+          "b|-",
+          "b|-",
+          "b|-",
+          "a|u",
+          "b|-",
+          "b|-",
+          "b|-",
+          "b|-",
+          "a|v",
+          "b|-",
+          "b|-",
+          "b|-",
+          "a|v",
+          "a|v",
+          "a|u",
+          "a|v",
+          "a|v",
+          "b|-",
+          "a|v",
+          "a|v",
+          "a|v",
+          "b|-",
+          "b|-",
+          "b|-",
+          "b|-",
+          "b|-",
+          "a|v"
+        ]
+      }
+    },
+    "deck-prefix/repeat-lengths-at-8": {
+      "engine2": {
+        "lines": ["c", "a;a;a", "a", "c;b", "c", "b", "a;b;a", "b"]
+      },
+      "engine3": {
+        "lines": ["c", "a;a;a", "a", "c;b", "c", "b", "a;b;a", "b"]
+      }
+    },
+    "deck-prefix/repeat-lengths-at-30": {
+      "engine2": {
+        "lines": [
+          "c",
+          "a;a;a",
+          "a",
+          "c;b",
+          "c",
+          "b",
+          "a;b;a",
+          "b",
+          "a;a",
+          "a",
+          "b;a;c",
+          "a",
+          "b;a",
+          "a;a",
+          "c",
+          "c",
+          "b;a",
+          "b;a",
+          "a;a;a",
+          "b;a;a",
+          "a;c",
+          "a;b",
+          "a",
+          "b;a",
+          "a",
+          "a;a",
+          "b;a;b",
+          "a",
+          "a;b;c",
+          "a;b"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "c",
+          "a;a;a",
+          "a",
+          "c;b",
+          "c",
+          "b",
+          "a;b;a",
+          "b",
+          "a;a",
+          "a",
+          "b;a;c",
+          "a",
+          "b;a",
+          "a;a",
+          "c",
+          "c",
+          "b;a",
+          "b;a",
+          "a;a;a",
+          "b;a;a",
+          "a;c",
+          "a;b",
+          "a",
+          "b;a",
+          "a",
+          "a;a",
+          "b;a;b",
+          "a",
+          "a;b;c",
+          "a;b"
+        ]
+      }
+    },
+    "deck-prefix/number-length-groups-at-8": {
+      "engine2": {
+        "lines": ["71", "54", "86", "11", "78", "79", "14", "39"]
+      },
+      "engine3": {
+        "lines": ["71", "54", "86", "11", "78", "79", "14", "39"]
+      }
+    },
+    "deck-prefix/number-length-groups-at-30": {
+      "engine2": {
+        "lines": [
+          "71",
+          "54",
+          "86",
+          "11",
+          "78",
+          "79",
+          "14",
+          "39",
+          "74",
+          "85",
+          "69",
+          "24",
+          "23",
+          "38",
+          "97",
+          "22361202017",
+          "83",
+          "51",
+          "84",
+          "33",
+          "47617183328",
+          "38",
+          "89825672575",
+          "45",
+          "90",
+          "17464706335",
+          "392844020973",
+          "28",
+          "84",
+          "81"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "71",
+          "54",
+          "86",
+          "11",
+          "78",
+          "79",
+          "14",
+          "39",
+          "74",
+          "85",
+          "69",
+          "24",
+          "23",
+          "38",
+          "97",
+          "22361202017",
+          "83",
+          "51",
+          "84",
+          "33",
+          "47617183328",
+          "38",
+          "89825672575",
+          "45",
+          "90",
+          "17464706335",
+          "392844020973",
+          "28",
+          "84",
+          "81"
+        ]
+      }
+    },
+    "deck-prefix/quantile-exact-at-8": {
+      "engine2": {
+        "lines": ["43", "12", "12", "12", "12", "35", "12", "12"]
+      },
+      "engine3": {
+        "lines": ["43", "12", "12", "12", "12", "35", "12", "12"]
+      }
+    },
+    "deck-prefix/quantile-exact-at-30": {
+      "engine2": {
+        "lines": [
+          "43",
+          "12",
+          "12",
+          "12",
+          "12",
+          "35",
+          "12",
+          "12",
+          "15",
+          "21",
+          "24",
+          "12",
+          "12",
+          "33",
+          "45",
+          "25",
+          "12",
+          "32",
+          "49",
+          "12",
+          "12",
+          "27",
+          "12",
+          "25",
+          "23",
+          "12",
+          "24",
+          "12",
+          "31",
+          "29"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "43",
+          "12",
+          "12",
+          "12",
+          "12",
+          "35",
+          "12",
+          "12",
+          "15",
+          "21",
+          "24",
+          "12",
+          "12",
+          "33",
+          "45",
+          "25",
+          "12",
+          "32",
+          "49",
+          "12",
+          "12",
+          "27",
+          "12",
+          "25",
+          "23",
+          "12",
+          "24",
+          "12",
+          "31",
+          "29"
+        ]
+      }
+    },
+    "deck-prefix/advanced-regex-weighted-choice-at-8": {
+      "engine2": {
+        "refused": "stream mode: advanced_regex weighted choice \"(?%{…})\" (\"P\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "RU-67",
+          "RU-26",
+          "RU-16",
+          "RU-23",
+          "US-27",
+          "RU-83",
+          "RU-35",
+          "US-76"
+        ]
+      }
+    },
+    "deck-prefix/advanced-regex-weighted-choice-at-30": {
+      "engine2": {
+        "refused": "stream mode: advanced_regex weighted choice \"(?%{…})\" (\"P\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "RU-67",
+          "RU-26",
+          "RU-16",
+          "RU-23",
+          "US-27",
+          "RU-83",
+          "RU-35",
+          "US-76",
+          "US-30",
+          "DE-20",
+          "RU-40",
+          "RU-20",
+          "US-37",
+          "DE-37",
+          "RU-35",
+          "RU-87",
+          "RU-22",
+          "RU-54",
+          "US-58",
+          "RU-35",
+          "RU-67",
+          "US-75",
+          "RU-35",
+          "US-22",
+          "RU-87",
+          "RU-02",
+          "US-74",
+          "RU-29",
+          "RU-85",
+          "RU-13"
+        ]
+      }
+    },
     "derived-columns/a-formula-over-two-columns": {
       "engine2": {
         "lines": [
@@ -2157,38 +3245,38 @@
     },
     "derived-columns/a-formula-leaves-an-empty-source-empty": {
       "engine2": {
-        "lines": ["M 14", "M 14", "M 14", "F ", "F ", "F ", "F ", "M 14"]
+        "lines": ["M 14", "F ", "M 14", "F ", "M 14", "M 14", "M 14", "M 14"]
       },
       "engine3": {
-        "lines": ["M 14", "M 14", "M 14", "F ", "F ", "F ", "F ", "M 14"]
+        "lines": ["M 14", "F ", "M 14", "F ", "M 14", "M 14", "M 14", "M 14"]
       }
     },
     "derived-columns/a-fan-out-with-a-declared-shape": {
       "engine2": {
         "lines": [
-          "2;7;7",
+          "2",
           "1",
-          "4",
+          "4;5;1",
           "9;9",
-          "3;3",
-          "8;6",
           "3",
+          "8;6;2",
+          "3;6;4",
           "4",
-          "3;6;6",
+          "3",
           "9"
         ]
       },
       "engine3": {
         "lines": [
-          "2;7;7",
+          "2",
           "1",
-          "4",
+          "4;5;1",
           "9;9",
-          "3;3",
-          "8;6",
           "3",
+          "8;6;2",
+          "3;6;4",
           "4",
-          "3;6;6",
+          "3",
           "9"
         ]
       }
@@ -2247,10 +3335,10 @@
     },
     "derived-columns/a-distribution-parameter-that-reads-an-empty-cell": {
       "engine2": {
-        "lines": ["F ", "F ", "M 6", "F ", "M 2", "F ", "M 4", "M 3"]
+        "lines": ["F ", "M 3", "F ", "M 3", "M 2", "F ", "F ", "F "]
       },
       "engine3": {
-        "lines": ["F ", "F ", "M 6", "F ", "M 2", "F ", "M 4", "M 3"]
+        "lines": ["F ", "M 3", "F ", "M 3", "M 2", "F ", "F ", "F "]
       }
     },
     "derived-columns/a-formula-under-parent-leaves-the-other-rows-empty": {
@@ -2259,40 +3347,40 @@
       },
       "engine3": {
         "lines": [
+          "paid F=9 N=7 FC=5 NC=5",
           "pending F= N= FC=5 NC=5",
           "pending F= N= FC=5 NC=5",
-          "paid F=9 N=3 FC=5 NC=5",
           "paid F=2 N=7 FC=5 NC=5",
-          "paid F=9 N=1 FC=5 NC=5",
           "pending F= N= FC=5 NC=5",
-          "pending F= N= FC=5 NC=5",
+          "paid F=9 N=7 FC=5 NC=5",
+          "paid F=5 N=7 FC=5 NC=5",
           "pending F= N= FC=5 NC=5",
           "paid F=6 N=7 FC=5 NC=5",
-          "paid F=1 N=6 FC=5 NC=5"
+          "pending F= N= FC=5 NC=5"
         ]
       }
     },
     "derived-columns/a-formula-under-a-bare-parent-follows-the-parents-empty-rows": {
       "engine2": {
         "lines": [
+          "paid 1 109",
           "pending  ",
-          "paid 2 105",
           "pending  ",
           "paid 2 102",
-          "paid 3 109",
           "pending  ",
+          "paid 3 109",
           "paid 2 105",
           "pending  "
         ]
       },
       "engine3": {
         "lines": [
+          "paid 1 109",
           "pending  ",
-          "paid 2 105",
           "pending  ",
           "paid 2 102",
-          "paid 3 109",
           "pending  ",
+          "paid 3 109",
           "paid 2 105",
           "pending  "
         ]
@@ -2301,24 +3389,24 @@
     "derived-columns/a-date-offset-under-parent-keeps-the-picked-rows-dates": {
       "engine2": {
         "lines": [
-          "pending 2026-11-28  938",
-          "paid 2026-02-15 2026-02-20 622",
+          "paid 2026-11-28 2026-12-07 938",
+          "pending 2026-02-15  622",
           "pending 2026-03-27  785",
           "paid 2026-04-09 2026-04-19 552",
-          "paid 2026-01-04 2026-01-09 582",
-          "pending 2026-11-30  200",
+          "pending 2026-01-04  582",
+          "paid 2026-11-30 2026-12-10 200",
           "paid 2026-01-07 2026-01-17 780",
           "pending 2026-11-04  434"
         ]
       },
       "engine3": {
         "lines": [
-          "pending 2026-11-28  938",
-          "paid 2026-02-15 2026-02-20 622",
+          "paid 2026-11-28 2026-12-07 938",
+          "pending 2026-02-15  622",
           "pending 2026-03-27  785",
           "paid 2026-04-09 2026-04-19 552",
-          "paid 2026-01-04 2026-01-09 582",
-          "pending 2026-11-30  200",
+          "pending 2026-01-04  582",
+          "paid 2026-11-30 2026-12-10 200",
           "paid 2026-01-07 2026-01-17 780",
           "pending 2026-11-04  434"
         ]
@@ -2327,24 +3415,24 @@
     "derived-columns/a-formula-under-parent-streams-with-the-same-rows": {
       "engine2": {
         "lines": [
-          "pending 9 ",
-          "paid 5 10",
+          "paid 9 18",
+          "pending 5 ",
           "pending 9 ",
           "paid 2 4",
-          "paid 9 18",
           "pending 9 ",
+          "paid 9 18",
           "paid 5 10",
           "pending 4 "
         ]
       },
       "engine3": {
         "lines": [
-          "pending 9 ",
-          "paid 5 10",
+          "paid 9 18",
+          "pending 5 ",
           "pending 9 ",
           "paid 2 4",
-          "paid 9 18",
           "pending 9 ",
+          "paid 9 18",
           "paid 5 10",
           "pending 4 "
         ]
@@ -2956,10 +4044,10 @@
     },
     "formatting/filter-csv-and-sql": {
       "engine2": {
-        "lines": ["\"Jr\" Jr"]
+        "lines": ["\"O'Brien\" O''Brien"]
       },
       "engine3": {
-        "lines": ["\"Jr\" Jr"]
+        "lines": ["\"O'Brien\" O''Brien"]
       }
     },
     "formatting/filter-chain": {
@@ -3005,26 +4093,26 @@
     "formatting/json-filter-quotes-a-value-and-splits-a-list": {
       "engine2": {
         "lines": [
-          "{\"name\": \"O'Brien\", \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": []}",
-          "{\"name\": \"tab\\there\", \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Milk\", \"Eggs\"]}",
-          "{\"name\": null, \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Milk\", \"Soy\", \"Eggs\"]}",
-          "{\"name\": null, \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": []}",
-          "{\"name\": null, \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": [\"Soy\", \"Eggs\"]}",
-          "{\"name\": \"O'Brien\", \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": [\"Soy\"]}",
-          "{\"name\": \"O'Brien\", \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": [\"Milk\"]}",
-          "{\"name\": \"tab\\there\", \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": [\"Soy\", \"Milk\", \"Eggs\"]}"
+          "{\"name\": \"O'Brien\", \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": [\"Soy\", \"Milk\", \"Eggs\"]}",
+          "{\"name\": \"tab\\there\", \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Milk\", \"Eggs\", \"Soy\"]}",
+          "{\"name\": null, \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Milk\"]}",
+          "{\"name\": null, \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": [\"Milk\", \"Eggs\"]}",
+          "{\"name\": null, \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Soy\", \"Eggs\"]}",
+          "{\"name\": \"O'Brien\", \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Soy\"]}",
+          "{\"name\": \"O'Brien\", \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Milk\", \"Soy\"]}",
+          "{\"name\": \"tab\\there\", \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": []}"
         ]
       },
       "engine3": {
         "lines": [
-          "{\"name\": \"O'Brien\", \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": []}",
-          "{\"name\": \"tab\\there\", \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Milk\", \"Eggs\"]}",
-          "{\"name\": null, \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Milk\", \"Soy\", \"Eggs\"]}",
-          "{\"name\": null, \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": []}",
-          "{\"name\": null, \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": [\"Soy\", \"Eggs\"]}",
-          "{\"name\": \"O'Brien\", \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": [\"Soy\"]}",
-          "{\"name\": \"O'Brien\", \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": [\"Milk\"]}",
-          "{\"name\": \"tab\\there\", \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": [\"Soy\", \"Milk\", \"Eggs\"]}"
+          "{\"name\": \"O'Brien\", \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": [\"Soy\", \"Milk\", \"Eggs\"]}",
+          "{\"name\": \"tab\\there\", \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Milk\", \"Eggs\", \"Soy\"]}",
+          "{\"name\": null, \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Milk\"]}",
+          "{\"name\": null, \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": [\"Milk\", \"Eggs\"]}",
+          "{\"name\": null, \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Soy\", \"Eggs\"]}",
+          "{\"name\": \"O'Brien\", \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Soy\"]}",
+          "{\"name\": \"O'Brien\", \"quote\": \"say \\\"yo\\\" \\\\ end\", \"allergies\": [\"Milk\", \"Soy\"]}",
+          "{\"name\": \"tab\\there\", \"quote\": \"say \\\"hi\\\" \\\\ end\", \"allergies\": []}"
         ]
       }
     },
@@ -3157,7 +4245,7 @@
         "refused": "stream mode: advanced_regex weighted choice \"(?%{…})\" (\"V\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
       },
       "engine3": {
-        "lines": ["RU", "RU", "DE", "RU", "US", "RU", "RU", "RU", "US", "RU"]
+        "lines": ["RU", "RU", "RU", "RU", "RU", "US", "US", "US", "US", "RU"]
       }
     },
     "generators/advanced-regex-nested": {
@@ -3165,7 +4253,7 @@
         "refused": "stream mode: advanced_regex weighted choice \"(?%{…})\" (\"V\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
       },
       "engine3": {
-        "lines": ["aa", "ab", "b", "ab", "b", "aa", "ab", "aa", "b", "b"]
+        "lines": ["ab", "aa", "ab", "ab", "ab", "b", "b", "b", "b", "ab"]
       }
     },
     "generators/advanced-regex-branches-are-patterns": {
@@ -3173,7 +4261,7 @@
         "refused": "stream mode: advanced_regex weighted choice \"(?%{…})\" (\"V\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
       },
       "engine3": {
-        "lines": ["58", "02", "OU", "49", "NE", "13", "CL", "78", "ZZ", "EE"]
+        "lines": ["09", "51", "11", "42", "47", "WX", "SE", "BL", "QB", "39"]
       }
     },
     "generators/symbol-alphabet": {
@@ -3210,157 +4298,157 @@
     },
     "generators/text-percent": {
       "engine2": {
-        "lines": ["B", "A", "C", "B", "A", "B", "B", "C"]
+        "lines": ["B", "B", "B", "A", "A", "B", "A", "B"]
       },
       "engine3": {
-        "lines": ["B", "A", "C", "B", "A", "B", "B", "C"]
+        "lines": ["B", "B", "B", "A", "A", "B", "A", "B"]
       }
     },
     "generators/template-weighted-pack": {
       "engine2": {
         "lines": [
-          "Garcia",
-          "Smith",
-          "Davis",
-          "Williams",
-          "Johnson",
-          "Jones",
-          "Brown",
-          "Miller"
+          "Diaz",
+          "Bridges",
+          "Thomas",
+          "Nguyen",
+          "Dennis",
+          "Estrada",
+          "Grimes",
+          "Charles"
         ]
       },
       "engine3": {
         "lines": [
-          "Garcia",
-          "Smith",
-          "Davis",
-          "Williams",
-          "Johnson",
-          "Jones",
-          "Brown",
-          "Miller"
+          "Diaz",
+          "Bridges",
+          "Thomas",
+          "Nguyen",
+          "Dennis",
+          "Estrada",
+          "Grimes",
+          "Charles"
         ]
       }
     },
     "generators/template-composed-tdc-pack": {
       "engine2": {
         "lines": [
-          "Niemir Walczak",
-          "Onufry Kędzierski",
-          "Gerard Trzciński",
-          "Strzeżymir Turek",
-          "Sergiusz Małolepszy",
-          "Przybysław Jankowiak"
+          "Kazimir Ławicki",
+          "Bogumił Dębski",
+          "Edward Jabłoński",
+          "Kazimir Świderski",
+          "Dionizy Majchrzak",
+          "Henryk Grzesiak"
         ]
       },
       "engine3": {
         "lines": [
-          "Niemir Walczak",
-          "Onufry Kędzierski",
-          "Gerard Trzciński",
-          "Strzeżymir Turek",
-          "Sergiusz Małolepszy",
-          "Przybysław Jankowiak"
+          "Kazimir Ławicki",
+          "Bogumił Dębski",
+          "Edward Jabłoński",
+          "Kazimir Świderski",
+          "Dionizy Majchrzak",
+          "Henryk Grzesiak"
         ]
       }
     },
     "generators/template-composed-tdc-pack-weighted": {
       "engine2": {
         "lines": [
-          "Tóth József",
-          "Nagy László",
-          "Varga Sándor",
-          "Kovács Zoltán",
-          "Horváth János",
-          "Szabó István"
+          "Báthori Csanád",
+          "Szepesi Loránd",
+          "Nyíri Áron",
+          "Lengyel Domonkos",
+          "Szendrei Tivadar",
+          "Aradi Lukács"
         ]
       },
       "engine3": {
         "lines": [
-          "Tóth József",
-          "Nagy László",
-          "Varga Sándor",
-          "Kovács Zoltán",
-          "Horváth János",
-          "Szabó István"
+          "Báthori Csanád",
+          "Szepesi Loránd",
+          "Nyíri Áron",
+          "Lengyel Domonkos",
+          "Szendrei Tivadar",
+          "Aradi Lukács"
         ]
       }
     },
     "generators/template-composed-tdc-pack-distinct": {
       "engine2": {
         "lines": [
-          "Lucrecia Constanza Bustamante Rueda",
-          "Eusebia Aída Prada Chacón",
-          "Piedad Maite Jáuregui Morán",
-          "Estela Felipa Cruz Alba",
-          "Matilde Margarita Cuevas Conde",
-          "Antonia Bibiana Toledano Gaviria",
-          "Gabriela Basilisa Anaya Tovar",
-          "Alicia Angelines Guerrero Ovalle"
+          "Judith Tatiana Balboa Naranjo",
+          "Soledad Alejandra Gordillo Mansilla",
+          "Sancha Fátima Paniagua Colmenares",
+          "Hilda Carmen Zaldívar Sáez",
+          "Encarnación Minerva Chacón Mendieta",
+          "Asunción Carmen Aparicio Armas",
+          "Silvana América Vela Aguilar",
+          "Valentina Abigail Carbajal Quezada"
         ]
       },
       "engine3": {
         "lines": [
-          "Lucrecia Constanza Bustamante Rueda",
-          "Eusebia Aída Prada Chacón",
-          "Piedad Maite Jáuregui Morán",
-          "Estela Felipa Cruz Alba",
-          "Matilde Margarita Cuevas Conde",
-          "Antonia Bibiana Toledano Gaviria",
-          "Gabriela Basilisa Anaya Tovar",
-          "Alicia Angelines Guerrero Ovalle"
+          "Judith Tatiana Balboa Naranjo",
+          "Soledad Alejandra Gordillo Mansilla",
+          "Sancha Fátima Paniagua Colmenares",
+          "Hilda Carmen Zaldívar Sáez",
+          "Encarnación Minerva Chacón Mendieta",
+          "Asunción Carmen Aparicio Armas",
+          "Silvana América Vela Aguilar",
+          "Valentina Abigail Carbajal Quezada"
         ]
       }
     },
     "generators/anomaly-flag-marks-what-happened-not-what-was-selected": {
       "engine2": {
         "lines": [
-          "Brown,false",
-          "Miller,false",
-          "Johnson,false",
-          "Jones,false",
-          "Davis,false",
-          "Williams,false",
-          "Garcia,false",
-          "Smith,false"
+          "Pitts,false",
+          "Klein,false",
+          "Rivera,false",
+          "Charles,false",
+          "Browning,false",
+          "Parker,false",
+          "Webb,false",
+          "Sherman,false"
         ]
       },
       "engine3": {
         "lines": [
-          "Brown,false",
-          "Miller,false",
-          "Johnson,false",
-          "Jones,false",
-          "Davis,false",
-          "Williams,false",
-          "Garcia,false",
-          "Smith,false"
+          "Pitts,false",
+          "Klein,false",
+          "Rivera,false",
+          "Charles,false",
+          "Browning,false",
+          "Parker,false",
+          "Webb,false",
+          "Sherman,false"
         ]
       }
     },
     "generators/an-anomaly-flag-survives-the-exact-quota-path": {
       "engine2": {
         "lines": [
-          "20,false",
-          "3000,true",
           "10,false",
-          "30,false",
           "2000,true",
-          "10,false",
+          "30,false",
+          "20,false",
+          "2000,true",
+          "30,false",
           "1000,true",
-          "30,false"
+          "10,false"
         ]
       },
       "engine3": {
         "lines": [
-          "20,false",
-          "3000,true",
           "10,false",
-          "30,false",
           "2000,true",
-          "10,false",
+          "30,false",
+          "20,false",
+          "2000,true",
+          "30,false",
           "1000,true",
-          "30,false"
+          "10,false"
         ]
       }
     },
@@ -3430,22 +4518,22 @@
       },
       "engine3": {
         "lines": [
-          "female-MS",
-          "male-MR",
-          "female-MS",
-          "female-MS",
-          "female-MS",
-          "male-MR",
-          "female-MS",
           "male-MR",
           "male-MR",
           "female-MS",
           "male-MR",
-          "male-MR",
+          "female-MS",
+          "female-MS",
           "male-MR",
           "female-MS",
           "female-MS",
-          "male-MR"
+          "male-MR",
+          "female-MS",
+          "male-MR",
+          "female-MS",
+          "male-MR",
+          "female-MS",
+          "female-MS"
         ]
       }
     },
@@ -3455,25 +4543,25 @@
       },
       "engine3": {
         "lines": [
-          "b-OTHER",
-          "b-OTHER",
-          "c-OTHER",
-          "b-OTHER",
-          "c-OTHER",
-          "b-OTHER",
-          "a-AAA",
           "a-AAA",
           "c-OTHER",
+          "c-OTHER",
           "b-OTHER",
-          "a-AAA",
+          "b-OTHER",
           "c-OTHER",
           "b-OTHER",
           "a-AAA",
           "a-AAA",
           "a-AAA",
-          "c-OTHER",
           "a-AAA",
+          "b-OTHER",
+          "a-AAA",
+          "b-OTHER",
           "c-OTHER",
+          "b-OTHER",
+          "a-AAA",
+          "a-AAA",
+          "b-OTHER",
           "b-OTHER"
         ]
       }
@@ -3484,26 +4572,26 @@
       },
       "engine3": {
         "lines": [
-          "ax-AX",
-          "by-B",
-          "bx-B",
-          "ay-AY",
           "by-B",
           "by-B",
+          "bx-B",
+          "ay-AY",
           "ax-AX",
+          "ax-AX",
+          "bx-B",
+          "by-B",
+          "by-B",
+          "ay-AY",
+          "ay-AY",
+          "ay-AY",
+          "ay-AY",
+          "ax-AX",
+          "ax-AX",
+          "bx-B",
           "by-B",
           "bx-B",
-          "ay-AY",
-          "ay-AY",
-          "ax-AX",
-          "bx-B",
-          "bx-B",
-          "ay-AY",
-          "ax-AX",
-          "ax-AX",
-          "bx-B",
-          "ay-AY",
-          "by-B"
+          "by-B",
+          "ay-AY"
         ]
       }
     },
@@ -3513,17 +4601,17 @@
       },
       "engine3": {
         "lines": [
-          "b-",
-          "b-",
-          "a-",
-          "b-",
-          "a-",
-          "b-",
           "a-",
           "a-",
           "a-",
           "a-",
           "b-",
+          "b-",
+          "a-",
+          "b-",
+          "b-",
+          "a-",
+          "a-",
           "b-"
         ]
       }
@@ -3536,80 +4624,15 @@
         "lines": [
           "RU-east",
           "RU-east",
-          "RU-east",
-          "RU-east",
-          "US-west",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "DE-west",
-          "RU-east",
-          "US-west",
-          "RU-east",
-          "RU-east",
-          "DE-west",
-          "DE-west",
-          "US-west",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "DE-west",
-          "DE-west",
-          "US-west",
-          "RU-east",
-          "RU-east",
-          "US-west",
-          "US-west",
-          "RU-east",
-          "US-west",
-          "RU-east",
-          "RU-east",
-          "US-west",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "DE-west",
-          "US-west",
-          "RU-east",
-          "RU-east",
-          "DE-west",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "US-west",
-          "RU-east",
           "US-west",
           "DE-west",
+          "US-west",
           "RU-east",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "RU-east",
+          "US-west",
           "RU-east",
           "US-west",
           "RU-east",
           "RU-east",
-          "DE-west",
-          "US-west",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "US-west",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "US-west",
-          "US-west",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "DE-west",
-          "US-west",
-          "US-west",
           "RU-east",
           "RU-east",
           "RU-east",
@@ -3618,12 +4641,31 @@
           "RU-east",
           "DE-west",
           "US-west",
+          "US-west",
           "RU-east",
+          "US-west",
           "DE-west",
+          "DE-west",
+          "RU-east",
+          "US-west",
+          "RU-east",
+          "US-west",
           "RU-east",
           "RU-east",
           "RU-east",
           "US-west",
+          "US-west",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "US-west",
+          "RU-east",
+          "RU-east",
           "RU-east",
           "RU-east",
           "RU-east",
@@ -3633,16 +4675,15 @@
           "RU-east",
           "DE-west",
           "US-west",
+          "DE-west",
+          "RU-east",
+          "RU-east",
+          "DE-west",
+          "RU-east",
+          "RU-east",
+          "DE-west",
+          "RU-east",
           "US-west",
-          "US-west",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "US-west",
-          "RU-east",
-          "RU-east",
-          "RU-east",
           "RU-east",
           "DE-west",
           "RU-east",
@@ -3653,7 +4694,35 @@
           "RU-east",
           "RU-east",
           "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
           "US-west",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "US-west",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "US-west",
+          "US-west",
+          "RU-east",
+          "RU-east",
+          "US-west",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "US-west",
+          "RU-east",
           "DE-west",
           "RU-east",
           "RU-east",
@@ -3662,70 +4731,89 @@
           "RU-east",
           "US-west",
           "RU-east",
-          "US-west",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "RU-east",
+          "DE-west",
+          "DE-west",
           "RU-east",
           "US-west",
           "RU-east",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "US-west",
           "RU-east",
           "DE-west",
           "RU-east",
           "RU-east",
           "RU-east",
           "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
           "US-west",
           "RU-east",
           "RU-east",
           "RU-east",
           "RU-east",
           "RU-east",
+          "RU-east",
+          "RU-east",
+          "US-west",
           "US-west",
           "RU-east",
           "RU-east",
           "RU-east",
-          "US-west",
           "RU-east",
           "RU-east",
           "RU-east",
-          "US-west",
           "RU-east",
           "RU-east",
-          "US-west",
+          "RU-east",
           "DE-west",
-          "RU-east",
-          "RU-east",
           "US-west",
-          "US-west",
-          "RU-east",
-          "US-west",
-          "RU-east",
-          "RU-east",
-          "RU-east",
-          "RU-east",
           "RU-east",
           "RU-east",
           "RU-east",
           "US-west",
           "DE-west",
+          "US-west",
+          "RU-east",
+          "RU-east",
+          "RU-east",
           "RU-east",
           "RU-east",
           "DE-west",
           "RU-east",
+          "RU-east",
+          "RU-east",
+          "DE-west",
           "US-west",
+          "US-west",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "US-west",
+          "RU-east",
+          "US-west",
+          "US-west",
+          "RU-east",
+          "RU-east",
+          "US-west",
+          "RU-east",
+          "US-west",
+          "DE-west",
+          "US-west",
+          "US-west",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "DE-west",
+          "US-west",
+          "RU-east",
+          "US-west",
+          "RU-east",
+          "RU-east",
+          "RU-east",
+          "RU-east",
           "RU-east",
           "RU-east",
           "RU-east",
@@ -3763,10 +4851,10 @@
     },
     "generators/number-length-groups-with-shares": {
       "engine2": {
-        "lines": ["60", "25", "91", "4200453965", "84", "78", "37", "50"]
+        "lines": ["60", "25", "210623503935", "24", "84", "78", "37", "50"]
       },
       "engine3": {
-        "lines": ["60", "25", "91", "4200453965", "84", "78", "37", "50"]
+        "lines": ["60", "25", "210623503935", "24", "84", "78", "37", "50"]
       }
     },
     "generators/advanced-regex-named-backreference": {
@@ -3806,53 +4894,53 @@
       "engine3": {
         "lines": [
           "AB-AB-first",
-          "CD-CD-second",
+          "AB-AB-first",
+          "AB-AB-first",
+          "AB-AB-first",
           "AB-AB-first",
           "CD-CD-second",
           "AB-AB-first",
-          "CD-CD-second",
-          "CD-CD-second",
           "AB-AB-first",
           "CD-CD-second",
-          "AB-AB-first",
           "CD-CD-second",
-          "AB-AB-first"
+          "CD-CD-second",
+          "CD-CD-second"
         ]
       }
     },
     "generators/a-repeat-over-a-plain-pack-is-laid-out-on-every-engine": {
       "engine2": {
         "lines": [
-          "Milk; Sesame",
-          "Soy; Latex",
-          "Pollen; Eggs",
-          "Dust Mites; Tree Nuts"
+          "Dust Mites; Dust Mites",
+          "Aspirin; Dust Mites",
+          "Dust Mites; Bee Stings",
+          "Shellfish; Penicillin"
         ]
       },
       "engine3": {
         "lines": [
-          "Milk; Sesame",
-          "Soy; Latex",
-          "Pollen; Eggs",
-          "Dust Mites; Tree Nuts"
+          "Dust Mites; Dust Mites",
+          "Aspirin; Dust Mites",
+          "Dust Mites; Bee Stings",
+          "Shellfish; Penicillin"
         ]
       }
     },
     "generators/a-repeat-over-a-generator-pack-draws-each-element-on-its-own-stream": {
       "engine2": {
         "lines": [
-          "ojf6q08u61@sandbox-nqbkov.invalid; hc72en_5y7@demo-w70vbn.test",
-          "qcnhqb6q3k@demo-fqx4u1.example; k_nnall5t5@fixture-yrb326.example",
-          "la52lgopxz@synthetic-plpxxe.example; h_ltx3ba5t@atlas-jj4zz9.test",
-          "qzovcn66ed@atlas-nw7trn.test; kk5afl88pf@atlas-a1a002.invalid"
+          "ojf6q08u61@test-qbkov9.example; hc72en_5y7@atlas-70vbnd.invalid",
+          "qcnhqb6q3k@sandbox-qx4u1w.test; k_nnall5t5@sample-rb3263.test",
+          "la52lgopxz@sandbox-lpxxe3.test; h_ltx3ba5t@sandbox-j4zz9m.invalid",
+          "qzovcn66ed@synthetic-w7trnj.example; kk5afl88pf@sandbox-1a0025.invalid"
         ]
       },
       "engine3": {
         "lines": [
-          "ojf6q08u61@sandbox-nqbkov.invalid; hc72en_5y7@demo-w70vbn.test",
-          "qcnhqb6q3k@demo-fqx4u1.example; k_nnall5t5@fixture-yrb326.example",
-          "la52lgopxz@synthetic-plpxxe.example; h_ltx3ba5t@atlas-jj4zz9.test",
-          "qzovcn66ed@atlas-nw7trn.test; kk5afl88pf@atlas-a1a002.invalid"
+          "ojf6q08u61@test-qbkov9.example; hc72en_5y7@atlas-70vbnd.invalid",
+          "qcnhqb6q3k@sandbox-qx4u1w.test; k_nnall5t5@sample-rb3263.test",
+          "la52lgopxz@sandbox-lpxxe3.test; h_ltx3ba5t@sandbox-j4zz9m.invalid",
+          "qzovcn66ed@synthetic-w7trnj.example; kk5afl88pf@sandbox-1a0025.invalid"
         ]
       }
     },
@@ -3860,21 +4948,21 @@
       "engine2": {
         "lines": [
           "1|3 0",
-          "400|396 383",
+          "50|48 44",
           "400|396 400",
           "50|44 53",
           "50|54 63",
-          "1|0 1"
+          "50|44 50"
         ]
       },
       "engine3": {
         "lines": [
           "1|3 0",
-          "400|396 383",
+          "50|48 44",
           "400|396 400",
           "50|44 53",
           "50|54 63",
-          "1|0 1"
+          "50|44 50"
         ]
       }
     },
@@ -3921,26 +5009,26 @@
     "group-pool/a-row-draws-one-member-of-its-days-table": {
       "engine2": {
         "lines": [
-          "Tue Dr Hesaq B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
-          "Tue Dr Hesaq B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
-          "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]",
-          "Tue Dr Dfsfw B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
-          "Mon Dr Humsw B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]",
-          "Tue Dr Hesaq B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
-          "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]",
-          "Mon Dr Humsw B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]"
+          "Tue Dr Xpljn B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,A,B]",
+          "Tue Dr Xpljn B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,A,B]",
+          "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,B,A]",
+          "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,B,A]",
+          "Tue Dr Xpljn B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,A,B]",
+          "Tue Dr Xpljn B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,A,B]",
+          "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,B,A]",
+          "Mon Dr Xpljn B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,B,A]"
         ]
       },
       "engine3": {
         "lines": [
-          "Tue Dr Hesaq B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
-          "Tue Dr Hesaq B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
-          "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]",
-          "Tue Dr Dfsfw B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
-          "Mon Dr Humsw B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]",
-          "Tue Dr Hesaq B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,B,A]",
-          "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]",
-          "Mon Dr Humsw B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,A,B]"
+          "Tue Dr Xpljn B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,A,B]",
+          "Tue Dr Xpljn B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,A,B]",
+          "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,B,A]",
+          "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,B,A]",
+          "Tue Dr Xpljn B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,A,B]",
+          "Tue Dr Xpljn B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,A,B]",
+          "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,B,A]",
+          "Mon Dr Xpljn B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,B,A]"
         ]
       }
     },
@@ -3995,30 +5083,30 @@
     "group-pool/renew-starts-a-table-on-every-row-where-the-condition-holds": {
       "engine2": {
         "lines": [
-          "1 sale 3 Acme | [SKU-049,SKU-842,SKU-740] from Acme,Acme,Acme | sold SKU-049 | new=true",
-          "2 restock 1 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=true",
-          "3 sale 3 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=false",
-          "4 sale 2 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=false",
-          "5 sale 2 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=false",
+          "1 restock 3 Zeta | [SKU-049,SKU-842,SKU-740] from Zeta,Zeta,Zeta | sold SKU-049 | new=true",
+          "2 sale 1 Zeta | [SKU-049,SKU-842,SKU-740] from Zeta,Zeta,Zeta | sold SKU-842 | new=false",
+          "3 sale 3 Acme | [SKU-049,SKU-842,SKU-740] from Zeta,Zeta,Zeta | sold SKU-842 | new=false",
+          "4 sale 2 Acme | [SKU-049,SKU-842,SKU-740] from Zeta,Zeta,Zeta | sold SKU-740 | new=false",
+          "5 sale 2 Acme | [SKU-049,SKU-842,SKU-740] from Zeta,Zeta,Zeta | sold SKU-842 | new=false",
           "6 restock 1 Acme | [SKU-829] from Acme | sold SKU-829 | new=true",
-          "7 sale 3 Acme | [SKU-829] from Acme | sold SKU-829 | new=false",
+          "7 sale 3 Zeta | [SKU-829] from Acme | sold SKU-829 | new=false",
           "8 sale 1 Zeta | [SKU-829] from Acme | sold SKU-829 | new=false",
-          "9 restock 3 Acme | [SKU-878,SKU-042,SKU-910] from Acme,Acme,Acme | sold SKU-878 | new=true",
-          "10 sale 1 Acme | [SKU-878,SKU-042,SKU-910] from Acme,Acme,Acme | sold SKU-910 | new=false"
+          "9 sale 3 Acme | [SKU-829] from Acme | sold SKU-829 | new=false",
+          "10 sale 1 Zeta | [SKU-829] from Acme | sold SKU-829 | new=false"
         ]
       },
       "engine3": {
         "lines": [
-          "1 sale 3 Acme | [SKU-049,SKU-842,SKU-740] from Acme,Acme,Acme | sold SKU-049 | new=true",
-          "2 restock 1 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=true",
-          "3 sale 3 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=false",
-          "4 sale 2 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=false",
-          "5 sale 2 Zeta | [SKU-698] from Zeta | sold SKU-698 | new=false",
+          "1 restock 3 Zeta | [SKU-049,SKU-842,SKU-740] from Zeta,Zeta,Zeta | sold SKU-049 | new=true",
+          "2 sale 1 Zeta | [SKU-049,SKU-842,SKU-740] from Zeta,Zeta,Zeta | sold SKU-842 | new=false",
+          "3 sale 3 Acme | [SKU-049,SKU-842,SKU-740] from Zeta,Zeta,Zeta | sold SKU-842 | new=false",
+          "4 sale 2 Acme | [SKU-049,SKU-842,SKU-740] from Zeta,Zeta,Zeta | sold SKU-740 | new=false",
+          "5 sale 2 Acme | [SKU-049,SKU-842,SKU-740] from Zeta,Zeta,Zeta | sold SKU-842 | new=false",
           "6 restock 1 Acme | [SKU-829] from Acme | sold SKU-829 | new=true",
-          "7 sale 3 Acme | [SKU-829] from Acme | sold SKU-829 | new=false",
+          "7 sale 3 Zeta | [SKU-829] from Acme | sold SKU-829 | new=false",
           "8 sale 1 Zeta | [SKU-829] from Acme | sold SKU-829 | new=false",
-          "9 restock 3 Acme | [SKU-878,SKU-042,SKU-910] from Acme,Acme,Acme | sold SKU-878 | new=true",
-          "10 sale 1 Acme | [SKU-878,SKU-042,SKU-910] from Acme,Acme,Acme | sold SKU-910 | new=false"
+          "9 sale 3 Acme | [SKU-829] from Acme | sold SKU-829 | new=false",
+          "10 sale 1 Zeta | [SKU-829] from Acme | sold SKU-829 | new=false"
         ]
       }
     },
@@ -4028,15 +5116,17 @@
           "  stock 1 SKU-405",
           "  stock 2 SKU-177",
           "1 restock",
-          "  stock 3 SKU-099",
-          "  stock 4 SKU-371",
-          "2 restock",
+          "2 sale",
           "  stock 5 SKU-182",
           "  stock 6 SKU-486",
           "3 restock",
           "4 sale",
-          "5 sale",
-          "6 sale"
+          "  stock 9 SKU-445",
+          "  stock 10 SKU-786",
+          "5 restock",
+          "  stock 11 SKU-626",
+          "  stock 12 SKU-100",
+          "6 restock"
         ]
       },
       "engine3": {
@@ -4044,15 +5134,17 @@
           "  stock 1 SKU-405",
           "  stock 2 SKU-177",
           "1 restock",
-          "  stock 3 SKU-099",
-          "  stock 4 SKU-371",
-          "2 restock",
+          "2 sale",
           "  stock 5 SKU-182",
           "  stock 6 SKU-486",
           "3 restock",
           "4 sale",
-          "5 sale",
-          "6 sale"
+          "  stock 9 SKU-445",
+          "  stock 10 SKU-786",
+          "5 restock",
+          "  stock 11 SKU-626",
+          "  stock 12 SKU-100",
+          "6 restock"
         ]
       }
     },
@@ -4218,12 +5310,12 @@
       },
       "engine3": {
         "lines": [
-          "Willie 76 Avon/OH 2025-10-12",
-          "Mary 68 Carlow/MI 2025-03-28",
-          "David 88 Carlow/MI 2025-03-26",
-          "Karen 48 Brent/IN 2025-07-07",
-          "Jerry 46 Brent/IN 2025-10-11",
-          "Effie 56 Carlow/MI 2025-09-19"
+          "Willie 76 Carlow/MI 2025-10-12",
+          "James 68 Avon/OH 2025-03-28",
+          "Sandra 88 Carlow/MI 2025-03-26",
+          "David 48 Carlow/MI 2025-07-07",
+          "Alexis 46 Brent/IN 2025-10-11",
+          "Effie 56 Brent/IN 2025-09-19"
         ]
       }
     },
@@ -4233,12 +5325,12 @@
       },
       "engine3": {
         "lines": [
-          "Willie 76 Avon/OH 2025-10-12",
-          "Mary 68 Carlow/MI 2025-03-28",
-          "David 88 Carlow/MI 2025-03-26",
-          "Karen 48 Brent/IN 2025-07-07",
-          "Jerry 46 Brent/IN 2025-10-11",
-          "Effie 56 Carlow/MI 2025-09-19"
+          "Willie 76 Carlow/MI 2025-10-12",
+          "James 68 Avon/OH 2025-03-28",
+          "Sandra 88 Carlow/MI 2025-03-26",
+          "David 48 Carlow/MI 2025-07-07",
+          "Alexis 46 Brent/IN 2025-10-11",
+          "Effie 56 Brent/IN 2025-09-19"
         ]
       }
     },
@@ -4266,99 +5358,99 @@
     },
     "mix-switch/mix-exact-percents": {
       "engine2": {
-        "lines": ["A", "B", "A", "B", "B", "B", "B", "A", "B", "B"]
+        "lines": ["A", "A", "B", "B", "A", "B", "B", "B", "B", "A"]
       },
       "engine3": {
-        "lines": ["A", "B", "A", "B", "B", "B", "B", "A", "B", "B"]
+        "lines": ["A", "A", "B", "B", "A", "B", "B", "B", "B", "A"]
       }
     },
     "mix-switch/mix-nested": {
       "engine2": {
         "lines": [
-          "B",
-          "AY",
-          "B",
-          "AX",
-          "B",
-          "AX",
-          "AY",
-          "AY",
-          "AY",
-          "B",
-          "AY",
-          "B",
-          "B",
-          "B",
-          "AY",
-          "AY",
-          "B",
-          "B",
-          "AY",
-          "B",
-          "B",
-          "B",
-          "B",
-          "B",
-          "B",
-          "AY",
-          "AY",
-          "AX",
-          "AY",
-          "AY",
-          "AX",
-          "AY",
-          "B",
-          "B",
           "AY",
           "B",
           "AY",
           "B",
           "AX",
-          "B"
+          "B",
+          "B",
+          "AY",
+          "AY",
+          "B",
+          "AX",
+          "B",
+          "B",
+          "B",
+          "B",
+          "AX",
+          "B",
+          "B",
+          "B",
+          "AY",
+          "AY",
+          "B",
+          "B",
+          "AY",
+          "AY",
+          "B",
+          "AY",
+          "B",
+          "AY",
+          "AY",
+          "B",
+          "AX",
+          "AY",
+          "AY",
+          "AY",
+          "AY",
+          "AY",
+          "AY",
+          "B",
+          "AY"
         ]
       },
       "engine3": {
         "lines": [
-          "B",
-          "AY",
-          "B",
-          "AX",
-          "B",
-          "AX",
-          "AY",
-          "AY",
-          "AY",
-          "B",
-          "AY",
-          "B",
-          "B",
-          "B",
-          "AY",
-          "AY",
-          "B",
-          "B",
-          "AY",
-          "B",
-          "B",
-          "B",
-          "B",
-          "B",
-          "B",
-          "AY",
-          "AY",
-          "AX",
-          "AY",
-          "AY",
-          "AX",
-          "AY",
-          "B",
-          "B",
           "AY",
           "B",
           "AY",
           "B",
           "AX",
-          "B"
+          "B",
+          "B",
+          "AY",
+          "AY",
+          "B",
+          "AX",
+          "B",
+          "B",
+          "B",
+          "B",
+          "AX",
+          "B",
+          "B",
+          "B",
+          "AY",
+          "AY",
+          "B",
+          "B",
+          "AY",
+          "AY",
+          "B",
+          "AY",
+          "B",
+          "AY",
+          "AY",
+          "B",
+          "AX",
+          "AY",
+          "AY",
+          "AY",
+          "AY",
+          "AY",
+          "AY",
+          "B",
+          "AY"
         ]
       }
     },
@@ -4367,48 +5459,48 @@
         "lines": [
           "B",
           "A-CI55",
-          "B",
+          "A-VM60",
           "A-HE48",
           "B",
           "A-FJ63",
+          "A-PS38",
+          "A-NG28",
           "B",
           "B",
-          "A-SG65",
-          "A-XE20",
           "B",
           "A-QD96",
-          "A-OF52",
           "B",
+          "A-XZ20",
           "A-LF39",
-          "B",
+          "A-VQ40",
           "A-LV98",
-          "A-AS97",
           "B",
-          "B"
+          "B",
+          "A-BX30"
         ]
       },
       "engine3": {
         "lines": [
           "B",
           "A-CI55",
-          "B",
+          "A-VM60",
           "A-HE48",
           "B",
           "A-FJ63",
+          "A-PS38",
+          "A-NG28",
           "B",
           "B",
-          "A-SG65",
-          "A-XE20",
           "B",
           "A-QD96",
-          "A-OF52",
           "B",
+          "A-XZ20",
           "A-LF39",
-          "B",
+          "A-VQ40",
           "A-LV98",
-          "A-AS97",
           "B",
-          "B"
+          "B",
+          "A-BX30"
         ]
       }
     },
@@ -4419,71 +5511,49 @@
       "engine3": {
         "lines": [
           "B",
+          "B",
+          "B",
           "A-Y",
+          "B",
           "A-Y",
           "A-Y",
           "A-Y",
           "B",
           "B",
+          "B",
           "A-Y",
-          "B",
-          "B",
           "A-X",
+          "A-Y",
+          "A-Y",
+          "A-Y",
           "B",
+          "A-Y",
           "A-X",
-          "B",
-          "A-Y",
-          "B",
-          "A-Y",
-          "B",
-          "A-Y",
           "B"
         ]
       }
     },
     "mix-switch/mix-respects-parent": {
       "engine2": {
-        "lines": [
-          "F:",
-          "F:",
-          "F:",
-          "M:Y",
-          "F:",
-          "M:Y",
-          "M:X",
-          "M:X",
-          "F:",
-          "M:Y"
-        ]
+        "lines": ["F:", "F:", "F:", "M:X", "M:Y", "F:", "F:", "F:", "F:", "F:"]
       },
       "engine3": {
-        "lines": [
-          "F:",
-          "F:",
-          "F:",
-          "M:Y",
-          "F:",
-          "M:Y",
-          "M:X",
-          "M:X",
-          "F:",
-          "M:Y"
-        ]
+        "lines": ["F:", "F:", "F:", "M:X", "M:Y", "F:", "F:", "F:", "F:", "F:"]
       }
     },
     "mix-switch/mix-flag-marks-the-branch": {
       "engine2": {
         "lines": [
           "56|false",
-          "121|true",
+          "50|false",
           "62|false",
           "64|false",
-          "50|false",
-          "118|true",
           "121|true",
+          "55|false",
+          "51|false",
           "51|false",
           "64|false",
-          "58|false",
+          "118|true",
           "59|false",
           "54|false",
           "52|false",
@@ -4491,23 +5561,23 @@
           "60|false",
           "65|false",
           "61|false",
-          "120|true",
-          "61|false",
-          "56|false"
+          "64|false",
+          "119|true",
+          "122|true"
         ]
       },
       "engine3": {
         "lines": [
           "56|false",
-          "121|true",
+          "50|false",
           "62|false",
           "64|false",
-          "50|false",
-          "118|true",
           "121|true",
+          "55|false",
+          "51|false",
           "51|false",
           "64|false",
-          "58|false",
+          "118|true",
           "59|false",
           "54|false",
           "52|false",
@@ -4515,9 +5585,9 @@
           "60|false",
           "65|false",
           "61|false",
-          "120|true",
-          "61|false",
-          "56|false"
+          "64|false",
+          "119|true",
+          "122|true"
         ]
       }
     },
@@ -4526,92 +5596,92 @@
         "lines": [
           "ZZ|OTHER",
           "US|USD",
-          "DE|EUR",
           "FR|EUR",
-          "DE|EUR",
-          "FR|EUR",
+          "ZZ|OTHER",
           "DE|EUR",
           "US|USD",
-          "ZZ|OTHER",
-          "ZZ|OTHER",
           "US|USD",
-          "DE|EUR",
+          "US|USD",
           "ZZ|OTHER",
           "JP|JPY",
           "US|USD",
-          "JP|JPY",
           "FR|EUR",
-          "JP|JPY",
+          "US|USD",
           "FR|EUR",
           "ZZ|OTHER",
-          "JP|JPY",
+          "DE|EUR",
+          "FR|EUR",
+          "US|USD",
+          "DE|EUR",
+          "DE|EUR",
+          "ZZ|OTHER",
+          "FR|EUR",
           "DE|EUR",
           "US|USD",
-          "JP|JPY",
-          "FR|EUR"
+          "US|USD"
         ]
       },
       "engine3": {
         "lines": [
           "ZZ|OTHER",
           "US|USD",
-          "DE|EUR",
           "FR|EUR",
-          "DE|EUR",
-          "FR|EUR",
+          "ZZ|OTHER",
           "DE|EUR",
           "US|USD",
-          "ZZ|OTHER",
-          "ZZ|OTHER",
           "US|USD",
-          "DE|EUR",
+          "US|USD",
           "ZZ|OTHER",
           "JP|JPY",
           "US|USD",
-          "JP|JPY",
           "FR|EUR",
-          "JP|JPY",
+          "US|USD",
           "FR|EUR",
           "ZZ|OTHER",
-          "JP|JPY",
+          "DE|EUR",
+          "FR|EUR",
+          "US|USD",
+          "DE|EUR",
+          "DE|EUR",
+          "ZZ|OTHER",
+          "FR|EUR",
           "DE|EUR",
           "US|USD",
-          "JP|JPY",
-          "FR|EUR"
+          "US|USD"
         ]
       }
     },
     "mix-switch/switch-multi-key-map": {
       "engine2": {
         "lines": [
-          "FR|EUR",
-          "CA|USD",
-          "CA|USD",
+          "MX|USD",
           "CA|USD",
           "FR|EUR",
-          "MX|USD",
-          "MX|USD",
-          "MX|USD",
-          "MX|USD",
+          "CA|USD",
           "FR|EUR",
           "FR|EUR",
-          "CA|USD"
+          "CA|USD",
+          "MX|USD",
+          "MX|USD",
+          "MX|USD",
+          "CA|USD",
+          "FR|EUR"
         ]
       },
       "engine3": {
         "lines": [
-          "FR|EUR",
-          "CA|USD",
-          "CA|USD",
+          "MX|USD",
           "CA|USD",
           "FR|EUR",
-          "MX|USD",
-          "MX|USD",
-          "MX|USD",
-          "MX|USD",
+          "CA|USD",
           "FR|EUR",
           "FR|EUR",
-          "CA|USD"
+          "CA|USD",
+          "MX|USD",
+          "MX|USD",
+          "MX|USD",
+          "CA|USD",
+          "FR|EUR"
         ]
       }
     },
@@ -4620,58 +5690,58 @@
         "lines": [
           "ZZ|",
           "US|USD",
-          "DE|",
           "FR|EUR",
-          "DE|",
-          "FR|EUR",
+          "ZZ|",
           "DE|",
           "US|USD",
-          "ZZ|",
-          "ZZ|",
           "US|USD",
-          "DE|",
+          "US|USD",
           "ZZ|",
           "JP|",
           "US|USD",
-          "JP|",
           "FR|EUR",
-          "JP|",
+          "US|USD",
           "FR|EUR",
           "ZZ|",
-          "JP|",
+          "DE|",
+          "FR|EUR",
+          "US|USD",
+          "DE|",
+          "DE|",
+          "ZZ|",
+          "FR|EUR",
           "DE|",
           "US|USD",
-          "JP|",
-          "FR|EUR"
+          "US|USD"
         ]
       },
       "engine3": {
         "lines": [
           "ZZ|",
           "US|USD",
-          "DE|",
           "FR|EUR",
-          "DE|",
-          "FR|EUR",
+          "ZZ|",
           "DE|",
           "US|USD",
-          "ZZ|",
-          "ZZ|",
           "US|USD",
-          "DE|",
+          "US|USD",
           "ZZ|",
           "JP|",
           "US|USD",
-          "JP|",
           "FR|EUR",
-          "JP|",
+          "US|USD",
           "FR|EUR",
           "ZZ|",
-          "JP|",
+          "DE|",
+          "FR|EUR",
+          "US|USD",
+          "DE|",
+          "DE|",
+          "ZZ|",
+          "FR|EUR",
           "DE|",
           "US|USD",
-          "JP|",
-          "FR|EUR"
+          "US|USD"
         ]
       }
     },
@@ -4680,58 +5750,58 @@
         "lines": [
           "ZZ|?",
           "US|FROM_MAP",
-          "DE|?",
           "FR|?",
-          "DE|?",
-          "FR|?",
+          "ZZ|?",
           "DE|?",
           "US|FROM_MAP",
-          "ZZ|?",
-          "ZZ|?",
           "US|FROM_MAP",
-          "DE|?",
+          "US|FROM_MAP",
           "ZZ|?",
           "JP|?",
           "US|FROM_MAP",
-          "JP|?",
           "FR|?",
-          "JP|?",
+          "US|FROM_MAP",
           "FR|?",
           "ZZ|?",
-          "JP|?",
+          "DE|?",
+          "FR|?",
+          "US|FROM_MAP",
+          "DE|?",
+          "DE|?",
+          "ZZ|?",
+          "FR|?",
           "DE|?",
           "US|FROM_MAP",
-          "JP|?",
-          "FR|?"
+          "US|FROM_MAP"
         ]
       },
       "engine3": {
         "lines": [
           "ZZ|?",
           "US|FROM_MAP",
-          "DE|?",
           "FR|?",
-          "DE|?",
-          "FR|?",
+          "ZZ|?",
           "DE|?",
           "US|FROM_MAP",
-          "ZZ|?",
-          "ZZ|?",
           "US|FROM_MAP",
-          "DE|?",
+          "US|FROM_MAP",
           "ZZ|?",
           "JP|?",
           "US|FROM_MAP",
-          "JP|?",
           "FR|?",
-          "JP|?",
+          "US|FROM_MAP",
           "FR|?",
           "ZZ|?",
-          "JP|?",
+          "DE|?",
+          "FR|?",
+          "US|FROM_MAP",
+          "DE|?",
+          "DE|?",
+          "ZZ|?",
+          "FR|?",
           "DE|?",
           "US|FROM_MAP",
-          "JP|?",
-          "FR|?"
+          "US|FROM_MAP"
         ]
       }
     },
@@ -4740,58 +5810,58 @@
         "lines": [
           "ZZ|?",
           "US|Test : Down",
-          "DE|?",
           "FR|?",
-          "DE|?",
-          "FR|?",
+          "ZZ|?",
           "DE|?",
           "US|Test : Down",
-          "ZZ|?",
-          "ZZ|?",
           "US|Test : Down",
-          "DE|?",
+          "US|Test : Down",
           "ZZ|?",
           "JP|?",
           "US|Test : Down",
-          "JP|?",
           "FR|?",
-          "JP|?",
+          "US|Test : Down",
           "FR|?",
           "ZZ|?",
-          "JP|?",
+          "DE|?",
+          "FR|?",
+          "US|Test : Down",
+          "DE|?",
+          "DE|?",
+          "ZZ|?",
+          "FR|?",
           "DE|?",
           "US|Test : Down",
-          "JP|?",
-          "FR|?"
+          "US|Test : Down"
         ]
       },
       "engine3": {
         "lines": [
           "ZZ|?",
           "US|Test : Down",
-          "DE|?",
           "FR|?",
-          "DE|?",
-          "FR|?",
+          "ZZ|?",
           "DE|?",
           "US|Test : Down",
-          "ZZ|?",
-          "ZZ|?",
           "US|Test : Down",
-          "DE|?",
+          "US|Test : Down",
           "ZZ|?",
           "JP|?",
           "US|Test : Down",
-          "JP|?",
           "FR|?",
-          "JP|?",
+          "US|Test : Down",
           "FR|?",
           "ZZ|?",
-          "JP|?",
+          "DE|?",
+          "FR|?",
+          "US|Test : Down",
+          "DE|?",
+          "DE|?",
+          "ZZ|?",
+          "FR|?",
           "DE|?",
           "US|Test : Down",
-          "JP|?",
-          "FR|?"
+          "US|Test : Down"
         ]
       }
     },
@@ -4800,58 +5870,58 @@
         "lines": [
           "ZZ|?",
           "US|WEST",
-          "DE|?",
           "FR|WEST",
-          "DE|?",
-          "FR|WEST",
+          "ZZ|?",
           "DE|?",
           "US|WEST",
-          "ZZ|?",
-          "ZZ|?",
           "US|WEST",
-          "DE|?",
+          "US|WEST",
           "ZZ|?",
           "JP|?",
           "US|WEST",
-          "JP|?",
           "FR|WEST",
-          "JP|?",
+          "US|WEST",
           "FR|WEST",
           "ZZ|?",
-          "JP|?",
+          "DE|?",
+          "FR|WEST",
+          "US|WEST",
+          "DE|?",
+          "DE|?",
+          "ZZ|?",
+          "FR|WEST",
           "DE|?",
           "US|WEST",
-          "JP|?",
-          "FR|WEST"
+          "US|WEST"
         ]
       },
       "engine3": {
         "lines": [
           "ZZ|?",
           "US|WEST",
-          "DE|?",
           "FR|WEST",
-          "DE|?",
-          "FR|WEST",
+          "ZZ|?",
           "DE|?",
           "US|WEST",
-          "ZZ|?",
-          "ZZ|?",
           "US|WEST",
-          "DE|?",
+          "US|WEST",
           "ZZ|?",
           "JP|?",
           "US|WEST",
-          "JP|?",
           "FR|WEST",
-          "JP|?",
+          "US|WEST",
           "FR|WEST",
           "ZZ|?",
-          "JP|?",
+          "DE|?",
+          "FR|WEST",
+          "US|WEST",
+          "DE|?",
+          "DE|?",
+          "ZZ|?",
+          "FR|WEST",
           "DE|?",
           "US|WEST",
-          "JP|?",
-          "FR|WEST"
+          "US|WEST"
         ]
       }
     },
@@ -4860,97 +5930,97 @@
         "lines": [
           "ZZ|X-030",
           "US|USD",
-          "DE|?",
           "FR|?",
+          "ZZ|X-847",
           "DE|?",
-          "FR|?",
-          "DE|?",
+          "US|USD",
+          "US|USD",
           "US|USD",
           "ZZ|X-125",
-          "ZZ|X-849",
+          "JP|?",
+          "US|USD",
+          "FR|?",
+          "US|USD",
+          "FR|?",
+          "ZZ|X-883",
+          "DE|?",
+          "FR|?",
           "US|USD",
           "DE|?",
-          "ZZ|X-706",
-          "JP|?",
-          "US|USD",
-          "JP|?",
+          "DE|?",
+          "ZZ|X-206",
           "FR|?",
-          "JP|?",
-          "FR|?",
-          "ZZ|X-986",
-          "JP|?",
           "DE|?",
           "US|USD",
-          "JP|?",
-          "FR|?"
+          "US|USD"
         ]
       },
       "engine3": {
         "lines": [
           "ZZ|X-030",
           "US|USD",
-          "DE|?",
           "FR|?",
+          "ZZ|X-847",
           "DE|?",
-          "FR|?",
-          "DE|?",
+          "US|USD",
+          "US|USD",
           "US|USD",
           "ZZ|X-125",
-          "ZZ|X-849",
+          "JP|?",
+          "US|USD",
+          "FR|?",
+          "US|USD",
+          "FR|?",
+          "ZZ|X-883",
+          "DE|?",
+          "FR|?",
           "US|USD",
           "DE|?",
-          "ZZ|X-706",
-          "JP|?",
-          "US|USD",
-          "JP|?",
+          "DE|?",
+          "ZZ|X-206",
           "FR|?",
-          "JP|?",
-          "FR|?",
-          "ZZ|X-986",
-          "JP|?",
           "DE|?",
           "US|USD",
-          "JP|?",
-          "FR|?"
+          "US|USD"
         ]
       }
     },
     "mix-switch/switch-branch-percent-is-over-the-branch": {
       "engine2": {
         "lines": [
-          "Male-ordinary",
-          "Male-SPECIAL",
-          "Male-ordinary",
           "Female-other",
-          "Male-ordinary",
           "Female-other",
           "Female-other",
           "Female-other",
           "Male-ordinary",
+          "Female-other",
+          "Male-ordinary",
+          "Female-other",
+          "Female-other",
           "Female-other"
         ]
       },
       "engine3": {
         "lines": [
-          "Male-ordinary",
-          "Male-SPECIAL",
-          "Male-ordinary",
           "Female-other",
-          "Male-ordinary",
           "Female-other",
           "Female-other",
           "Female-other",
           "Male-ordinary",
+          "Female-other",
+          "Male-ordinary",
+          "Female-other",
+          "Female-other",
           "Female-other"
         ]
       }
     },
     "mix-switch/switch-branch-draws-over-its-own-rows": {
       "engine2": {
-        "lines": ["F-x", "F-w", "M-b", "M-a", "F-z", "M-d", "F-y", "M-c"]
+        "lines": ["M-d", "F-w", "M-b", "F-w", "F-z", "M-a", "F-y", "F-z"]
       },
       "engine3": {
-        "lines": ["F-x", "F-w", "M-b", "M-a", "F-z", "M-d", "F-y", "M-c"]
+        "lines": ["M-d", "F-w", "M-b", "F-w", "F-z", "M-a", "F-y", "F-z"]
       }
     },
     "mix-switch/switch-multi-key-branch-percent-is-exact": {
@@ -4959,188 +6029,188 @@
       },
       "engine3": {
         "lines": [
-          "CA-far",
-          "US-far",
-          "CA-far",
-          "MX-far",
-          "CA-far",
-          "MX-near",
+          "DE-eu",
           "DE-eu",
           "MX-near",
+          "DE-eu",
+          "US-far",
           "DE-eu",
           "US-near",
+          "MX-far",
+          "CA-far",
           "DE-eu",
-          "US-far"
+          "MX-far",
+          "MX-far"
         ]
       }
     },
     "mix-switch/switch-nested-in-a-switch-branch": {
       "engine2": {
         "lines": [
+          "female/north=FN",
+          "female/north=FN",
+          "female/south=FS",
           "male/south=M",
           "female/north=FN",
           "male/south=M",
-          "female/north=FN",
-          "female/north=FN",
+          "male/south=M",
           "male/north=M",
           "male/south=M",
-          "male/south=M",
-          "male/north=M",
           "female/south=FS",
           "female/north=FN",
-          "female/south=FS"
+          "male/south=M"
         ]
       },
       "engine3": {
         "lines": [
+          "female/north=FN",
+          "female/north=FN",
+          "female/south=FS",
           "male/south=M",
           "female/north=FN",
           "male/south=M",
-          "female/north=FN",
-          "female/north=FN",
+          "male/south=M",
           "male/north=M",
           "male/south=M",
-          "male/south=M",
-          "male/north=M",
           "female/south=FS",
           "female/north=FN",
-          "female/south=FS"
+          "male/south=M"
         ]
       }
     },
     "mix-switch/switch-nested-in-a-mix-case": {
       "engine2": {
         "lines": [
+          "US|invoice-SalesTax",
           "US|receipt",
           "EU|invoice-VAT",
           "US|invoice-SalesTax",
           "EU|invoice-VAT",
+          "EU|invoice-VAT",
+          "US|invoice-SalesTax",
+          "US|receipt",
+          "US|receipt",
           "US|receipt",
           "EU|receipt",
-          "EU|receipt",
-          "US|invoice-SalesTax",
-          "EU|receipt",
-          "US|invoice-SalesTax",
-          "US|invoice-SalesTax",
-          "EU|receipt"
+          "US|invoice-SalesTax"
         ]
       },
       "engine3": {
         "lines": [
+          "US|invoice-SalesTax",
           "US|receipt",
           "EU|invoice-VAT",
           "US|invoice-SalesTax",
           "EU|invoice-VAT",
+          "EU|invoice-VAT",
+          "US|invoice-SalesTax",
+          "US|receipt",
+          "US|receipt",
           "US|receipt",
           "EU|receipt",
-          "EU|receipt",
-          "US|invoice-SalesTax",
-          "EU|receipt",
-          "US|invoice-SalesTax",
-          "US|invoice-SalesTax",
-          "EU|receipt"
+          "US|invoice-SalesTax"
         ]
       }
     },
     "mix-switch/a-case-body-reads-the-row-it-is-on": {
       "engine2": {
         "lines": [
-          "ALPHA South",
-          "Gamma North",
+          "Beta North",
+          "Beta North",
           "Gamma North",
           "Beta North",
-          "Alpha North",
-          "BETA South"
+          "ALPHA South",
+          "Gamma North"
         ]
       },
       "engine3": {
         "lines": [
-          "ALPHA South",
-          "Gamma North",
+          "Beta North",
+          "Beta North",
           "Gamma North",
           "Beta North",
-          "Alpha North",
-          "BETA South"
+          "ALPHA South",
+          "Gamma North"
         ]
       }
     },
     "mix-switch/a-switch-inside-a-case-on-the-in-memory-engine": {
       "engine2": {
         "lines": [
+          "lo:other",
+          "lo:other",
+          "lo:other",
           "hi:HIGH",
           "hi:HIGH",
-          "lo:other",
-          "lo:other",
-          "lo:other",
-          "hi:HIGH"
+          "lo:other"
         ]
       },
       "engine3": {
         "lines": [
+          "lo:other",
+          "lo:other",
+          "lo:other",
           "hi:HIGH",
           "hi:HIGH",
-          "lo:other",
-          "lo:other",
-          "lo:other",
-          "hi:HIGH"
+          "lo:other"
         ]
       }
     },
     "mix-switch/a-repeat-in-a-switch-branch-repeats-on-the-in-memory-engine": {
       "engine2": {
-        "lines": ["x d;b", "y s;r", "x c", "y p;p", "y s;q", "x c;e;d"]
+        "lines": ["x d", "x c;b;e", "y r;r", "y p;p", "y p;r", "y s;p"]
       },
       "engine3": {
-        "lines": ["x d;b", "y s;r", "x c", "y p;p", "y s;q", "x c;e;d"]
+        "lines": ["x d", "x c;b;e", "y r;r", "y p;p", "y p;r", "y s;p"]
       }
     },
     "mix-switch/a-repeat-in-a-mix-case-repeats-on-the-in-memory-engine": {
       "engine2": {
-        "lines": ["8;1;6", "c;a", "b;b", "c;a", "9;1"]
+        "lines": ["a;c", "6;4;6", "b;b", "c;a", "9"]
       },
       "engine3": {
-        "lines": ["8;1;6", "c;a", "b;b", "c;a", "9;1"]
+        "lines": ["a;c", "6;4;6", "b;b", "c;a", "9"]
       }
     },
     "mix-switch/a-repeat-in-a-switch-branch-inside-a-pool-repeats": {
       "engine2": {
-        "lines": ["x d;e;a", "y r;q", "y s;p", "y s;q"]
+        "lines": ["x d", "x e;d;a", "x b;a;c", "y p;r"]
       },
       "engine3": {
-        "lines": ["x d;e;a", "y r;q", "y s;p", "y s;q"]
+        "lines": ["x d", "x e;d;a", "x b;a;c", "y p;r"]
       }
     },
     "mix-switch/a-time-axis-inside-a-subset-reads-the-row": {
       "engine2": {
         "lines": [
-          "1,100.0,100.0,false,b,,0",
+          "1,100.0,100.0,false,a,0,0",
           "2,106.0,106.0,false,a,3,10",
           "3,110.4,110.4,false,b,,20",
-          "4,112.0,0,true,b,,30",
-          "5,110.4,110.4,false,a,5,x",
-          "6,106.0,106.0,false,b,,50",
+          "4,112.0,112.0,false,a,6,30",
+          "5,110.4,110.4,false,a,5,40",
+          "6,106.0,0,true,b,,50",
           "7,100.0,100.0,false,b,,60",
           "8,94.0,94.0,false,b,,70",
-          "9,89.6,89.6,false,a,-5,x",
-          "10,88.0,0,true,a,-6,90",
-          "11,89.6,0,true,a,-5,100",
-          "12,94.0,94.0,false,a,-3,110"
+          "9,89.6,0,true,a,-5,x",
+          "10,88.0,88.0,false,b,,90",
+          "11,89.6,89.6,false,a,-5,100",
+          "12,94.0,0,true,a,-3,110"
         ]
       },
       "engine3": {
         "lines": [
-          "1,100.0,100.0,false,b,,0",
+          "1,100.0,100.0,false,a,0,0",
           "2,106.0,106.0,false,a,3,10",
           "3,110.4,110.4,false,b,,20",
-          "4,112.0,0,true,b,,30",
-          "5,110.4,110.4,false,a,5,x",
-          "6,106.0,106.0,false,b,,50",
+          "4,112.0,112.0,false,a,6,30",
+          "5,110.4,110.4,false,a,5,40",
+          "6,106.0,0,true,b,,50",
           "7,100.0,100.0,false,b,,60",
           "8,94.0,94.0,false,b,,70",
-          "9,89.6,89.6,false,a,-5,x",
-          "10,88.0,0,true,a,-6,90",
-          "11,89.6,0,true,a,-5,100",
-          "12,94.0,94.0,false,a,-3,110"
+          "9,89.6,0,true,a,-5,x",
+          "10,88.0,88.0,false,b,,90",
+          "11,89.6,89.6,false,a,-5,100",
+          "12,94.0,0,true,a,-3,110"
         ]
       }
     },
@@ -5155,9 +6225,9 @@
           "88 true [check] 2 10",
           "22 false [] 2 10",
           "24 false [] 2 10",
-          "85 true [check] 2 10",
+          "22 false [] 2 10",
           "24 false [] 2 10",
-          "23 false [] 2 10",
+          "82 true [check] 2 10",
           "22 false [] 2 10",
           "23 false [] 2 10"
         ]
@@ -5211,115 +6281,115 @@
     },
     "one-row/a-mix-case-that-comes-to-one-row": {
       "engine2": {
-        "lines": ["d", "C", "M", "C", "A", "A"]
+        "lines": ["M", "A", "C", "C", "C", "d"]
       },
       "engine3": {
-        "lines": ["d", "C", "M", "C", "A", "A"]
+        "lines": ["M", "A", "C", "C", "C", "d"]
       }
     },
     "one-row/a-nested-mix-two-levels-down": {
       "engine2": {
         "lines": [
+          "74",
           "A",
+          "C",
+          "C",
+          "C",
+          "A",
+          "A",
+          "C",
+          "C",
+          "A",
+          "A",
+          "A",
+          "C",
           "C",
           "M",
-          "A",
-          "19",
-          "C",
-          "C",
-          "A",
-          "A",
-          "A",
-          "48",
-          "A",
-          "A",
-          "A",
-          "C",
-          "A",
-          "60",
           "M",
+          "A",
           "C",
+          "A",
           "A"
         ]
       },
       "engine3": {
         "lines": [
+          "74",
           "A",
+          "C",
+          "C",
+          "C",
+          "A",
+          "A",
+          "C",
+          "C",
+          "A",
+          "A",
+          "A",
+          "C",
           "C",
           "M",
-          "A",
-          "19",
-          "C",
-          "C",
-          "A",
-          "A",
-          "A",
-          "48",
-          "A",
-          "A",
-          "A",
-          "C",
-          "A",
-          "60",
           "M",
+          "A",
           "C",
+          "A",
           "A"
         ]
       }
     },
     "one-row/a-whole-column-pack-in-a-run-of-one-row": {
       "engine2": {
-        "lines": ["19753918362857186"]
+        "lines": ["19753998362857186"]
       },
       "engine3": {
-        "lines": ["19753918362857186"]
+        "lines": ["19753998362857186"]
       }
     },
     "one-row/a-whole-column-pack-is-the-same-run-at-any-count": {
       "engine2": {
-        "lines": ["19753998362857186", "19960218509279671", "19416014693894457"]
+        "lines": ["19753998362857186", "19960298509279671", "19416014693894457"]
       },
       "engine3": {
-        "lines": ["19753998362857186", "19960218509279671", "19416014693894457"]
+        "lines": ["19753998362857186", "19960298509279671", "19416014693894457"]
       }
     },
     "one-row/a-whole-column-pack-with-a-compound-body": {
       "engine2": {
-        "lines": ["កែប 1TI-0355"]
+        "lines": ["ត្បូងឃ្មុំ 3TI-0355"]
       },
       "engine3": {
-        "lines": ["កែប 1TI-0355"]
+        "lines": ["ត្បូងឃ្មុំ 3TI-0355"]
       }
     },
     "one-row/a-pack-that-names-another-pack": {
       "engine2": {
         "lines": [
-          "imafud2cvh@atlas-vouxo1.example",
-          "bxq99b35bv@synthetic-w4ouif.test",
-          "lzkbq624yi@demo-v5z96f.test"
+          "imafud2cvh@alpha-ouxo16.example",
+          "bxq99b35bv@atlas-4ouif9.test",
+          "lzkbq624yi@demo-5z96fy.example"
         ]
       },
       "engine3": {
         "lines": [
-          "imafud2cvh@atlas-vouxo1.example",
-          "bxq99b35bv@synthetic-w4ouif.test",
-          "lzkbq624yi@demo-v5z96f.test"
+          "imafud2cvh@alpha-ouxo16.example",
+          "bxq99b35bv@atlas-4ouif9.test",
+          "lzkbq624yi@demo-5z96fy.example"
         ]
       }
     },
     "one-row/a-pack-that-names-another-pack-with-a-parameter": {
       "engine2": {
         "lines": [
-          "imafud2cvh@example.test e7uhixew8f@sample-07urwg.test",
-          "bxq99b35bv@example.test yj7txz25i_@sample-3zpnva.invalid",
-          "lzkbq624yi@example.test x1lkrcqp1u@demo-grvfo3.example"
+          "imafud2cvh@example.test e7uhixew8f@alpha-7urwgs.example",
+          "bxq99b35bv@example.test yj7txz25i_@test-zpnva7.test",
+          "lzkbq624yi@example.test x1lkrcqp1u@sample-rvfo3p.test"
         ]
       },
       "engine3": {
         "lines": [
-          "imafud2cvh@example.test e7uhixew8f@sample-07urwg.test",
-          "bxq99b35bv@example.test yj7txz25i_@sample-3zpnva.invalid",
-          "lzkbq624yi@example.test x1lkrcqp1u@demo-grvfo3.example"
+          "imafud2cvh@example.test e7uhixew8f@alpha-7urwgs.example",
+          "bxq99b35bv@example.test yj7txz25i_@test-zpnva7.test",
+          "lzkbq624yi@example.test x1lkrcqp1u@sample-rvfo3p.test"
         ]
       }
     },
@@ -5983,10 +7053,10 @@
     },
     "pool/a-pool-hands-a-whole-member-to-a-row": {
       "engine2": {
-        "lines": ["z1", "z1", "y3", "x2", "y3", "x2"]
+        "lines": ["x3", "x3", "x1", "z1", "x1", "z1"]
       },
       "engine3": {
-        "lines": ["z1", "z1", "y3", "x2", "y3", "x2"]
+        "lines": ["x3", "x3", "x1", "z1", "x1", "z1"]
       }
     },
     "pool/a-pool-is-drawn-from-a-derived-seed": {
@@ -6000,35 +7070,35 @@
     "pool/a-pool-reference-filtered-by-a-column": {
       "engine2": {
         "lines": [
-          "S:Sp",
-          "S:Sp",
-          "S:Sq",
-          "S:Sp",
-          "N:Nu",
-          "N:Nu",
-          "N:Nt",
-          "N:Nt"
+          "N:Np",
+          "S:Sr",
+          "S:Sr",
+          "S:Sr",
+          "S:Sr",
+          "S:Sr",
+          "S:Sr",
+          "N:Ns"
         ]
       },
       "engine3": {
         "lines": [
-          "S:Sp",
-          "S:Sp",
-          "S:Sq",
-          "S:Sp",
-          "N:Nu",
-          "N:Nu",
-          "N:Nt",
-          "N:Nt"
+          "N:Np",
+          "S:Sr",
+          "S:Sr",
+          "S:Sr",
+          "S:Sr",
+          "S:Sr",
+          "S:Sr",
+          "N:Ns"
         ]
       }
     },
     "pool/a-pool-filter-is-an-expression-not-a-pair-of-names": {
       "engine2": {
-        "lines": ["N5", "N5", "N1", "N5", "N4", "N2", "N4", "N5"]
+        "lines": ["N8", "N7", "N1", "N8", "N6", "N4", "N7", "N8"]
       },
       "engine3": {
-        "lines": ["N5", "N5", "N1", "N5", "N4", "N2", "N4", "N5"]
+        "lines": ["N8", "N7", "N1", "N8", "N6", "N4", "N7", "N8"]
       }
     },
     "pool/uniq-inside-a-pool-makes-the-members-differ": {
@@ -6083,10 +7153,10 @@
     },
     "pool/a-pool-member-draws-from-another-pool": {
       "engine2": {
-        "lines": ["zs2", "zs2", "xn1", "yn1", "xn1", "yn1"]
+        "lines": ["zs1", "zs1", "xn1", "yn1", "xn1", "yn1"]
       },
       "engine3": {
-        "lines": ["zs2", "zs2", "xn1", "yn1", "xn1", "yn1"]
+        "lines": ["zs1", "zs1", "xn1", "yn1", "xn1", "yn1"]
       }
     },
     "pool/a-filter-compares-the-way-loose-equality-does": {
@@ -6126,26 +7196,26 @@
     "pool/distinct-over-references-composes-with-filter": {
       "engine2": {
         "lines": [
-          "cardio|Brooks|Chase",
+          "neuro|Frost|Dunn",
           "cardio|Adams|Brooks",
           "neuro|Dunn|Ellis",
-          "cardio|Chase|Adams",
+          "neuro|Dunn|Ellis",
           "neuro|Ellis|Dunn",
           "neuro|Dunn|Frost",
-          "neuro|Ellis|Dunn",
-          "cardio|Adams|Chase"
+          "cardio|Adams|Chase",
+          "neuro|Ellis|Dunn"
         ]
       },
       "engine3": {
         "lines": [
-          "cardio|Brooks|Chase",
+          "neuro|Frost|Dunn",
           "cardio|Adams|Brooks",
           "neuro|Dunn|Ellis",
-          "cardio|Chase|Adams",
+          "neuro|Dunn|Ellis",
           "neuro|Ellis|Dunn",
           "neuro|Dunn|Frost",
-          "neuro|Ellis|Dunn",
-          "cardio|Adams|Chase"
+          "cardio|Adams|Chase",
+          "neuro|Ellis|Dunn"
         ]
       }
     },
@@ -6169,18 +7239,18 @@
     "pool/a-distinct-template-list-inside-a-pool": {
       "engine2": {
         "lines": [
-          "1: Shellfish; Wheat; Pollen",
+          "1: Shellfish",
           "2: Pollen; Sulfa Drugs; Shellfish",
-          "3: Shellfish; Soy",
+          "3: Shellfish",
           "4: Peanuts; Penicillin; Iodine",
           "5: Wheat"
         ]
       },
       "engine3": {
         "lines": [
-          "1: Shellfish; Wheat; Pollen",
+          "1: Shellfish",
           "2: Pollen; Sulfa Drugs; Shellfish",
-          "3: Shellfish; Soy",
+          "3: Shellfish",
           "4: Peanuts; Penicillin; Iodine",
           "5: Wheat"
         ]
@@ -6205,18 +7275,18 @@
     "pool/a-date-offset-measures-from-a-field-of-a-pool-record": {
       "engine2": {
         "lines": [
-          "2024-01-01 2023-12-30",
-          "2024-01-04 2024-01-01",
-          "2024-01-03 2024-01-02",
-          "2024-01-05 2024-01-03"
+          "2024-01-04 2024-01-02",
+          "2024-01-01 2023-12-29",
+          "2024-01-01 2023-12-31",
+          "2024-01-02 2023-12-31"
         ]
       },
       "engine3": {
         "lines": [
-          "2024-01-01 2023-12-30",
-          "2024-01-04 2024-01-01",
-          "2024-01-03 2024-01-02",
-          "2024-01-05 2024-01-03"
+          "2024-01-04 2024-01-02",
+          "2024-01-01 2023-12-29",
+          "2024-01-01 2023-12-31",
+          "2024-01-02 2023-12-31"
         ]
       }
     },
@@ -6302,160 +7372,310 @@
     },
     "quantile-shape/the-sweep-at-count-equals-n-is-a-permutation-of-the-sample": {
       "engine2": {
-        "lines": ["38", "31", "25", "25", "12", "12", "19", "12", "47", "56"]
+        "lines": ["25", "12", "12", "12", "12", "56", "36", "56", "26", "12"]
       },
       "engine3": {
-        "lines": ["38", "31", "25", "25", "12", "12", "19", "12", "47", "56"]
+        "lines": ["25", "12", "12", "12", "12", "56", "36", "56", "26", "12"]
       }
     },
     "quantile-shape/between-observations-the-sweep-invents-the-middle": {
       "engine2": {
         "lines": [
-          "12",
-          "45",
-          "33",
-          "12",
           "25",
-          "49",
-          "14",
           "12",
           "12",
-          "54",
-          "21",
-          "36",
-          "40",
-          "24",
-          "30",
-          "27",
           "12",
-          "25",
+          "12",
           "56",
-          "17"
+          "36",
+          "56",
+          "26",
+          "12",
+          "29",
+          "52",
+          "21",
+          "38",
+          "12",
+          "12",
+          "17",
+          "12",
+          "20",
+          "54"
         ]
       },
       "engine3": {
         "lines": [
-          "12",
-          "45",
-          "33",
-          "12",
           "25",
-          "49",
-          "14",
           "12",
           "12",
-          "54",
-          "21",
-          "36",
-          "40",
-          "24",
-          "30",
-          "27",
           "12",
-          "25",
+          "12",
           "56",
-          "17"
+          "36",
+          "56",
+          "26",
+          "12",
+          "29",
+          "52",
+          "21",
+          "38",
+          "12",
+          "12",
+          "17",
+          "12",
+          "20",
+          "54"
         ]
       }
     },
     "quantile-shape/a-dense-value-keeps-its-share-an-isolated-one-dissolves": {
       "engine2": {
         "lines": [
-          "13",
-          "70",
-          "10",
-          "200",
-          "12",
-          "20",
-          "11",
-          "10",
-          "280",
-          "11",
-          "50",
-          "12",
-          "140",
+          "274",
           "320",
-          "100",
-          "33"
+          "11",
+          "179",
+          "267",
+          "228",
+          "60",
+          "10",
+          "320",
+          "306",
+          "22",
+          "10",
+          "11",
+          "118",
+          "11",
+          "13"
         ]
       },
       "engine3": {
         "lines": [
-          "13",
-          "70",
-          "10",
-          "200",
-          "12",
-          "20",
-          "11",
-          "10",
-          "280",
-          "11",
-          "50",
-          "12",
-          "140",
+          "274",
           "320",
-          "100",
-          "33"
+          "11",
+          "179",
+          "267",
+          "228",
+          "60",
+          "10",
+          "320",
+          "306",
+          "22",
+          "10",
+          "11",
+          "118",
+          "11",
+          "13"
         ]
       }
     },
     "quantile-shape/with-no-gaps-every-share-is-exact": {
       "engine2": {
         "lines": [
+          "2",
+          "5",
+          "4",
+          "1",
+          "3",
+          "4",
+          "4",
+          "2",
+          "1",
+          "3",
+          "2",
+          "2",
+          "5",
+          "4",
+          "2",
+          "3",
+          "1",
+          "4",
+          "4",
+          "5",
+          "4",
+          "3",
+          "1",
+          "2",
+          "2",
+          "1",
+          "5",
+          "1",
+          "4",
+          "5",
+          "4",
+          "5",
+          "5",
+          "3",
+          "3",
+          "4",
+          "5",
+          "5",
+          "2",
+          "5",
+          "1",
+          "4",
+          "2",
+          "5",
+          "4",
+          "2",
+          "2",
+          "4",
+          "1",
+          "4",
+          "2",
+          "4",
+          "4",
+          "2",
+          "1",
+          "5",
+          "2",
+          "3",
+          "2",
+          "1",
+          "1",
+          "3",
+          "1",
+          "3",
+          "3",
+          "2",
+          "5",
+          "3",
+          "5",
+          "1",
+          "3",
+          "2",
+          "5",
+          "1",
+          "3",
+          "5",
+          "5",
+          "4",
           "3",
           "1",
           "1",
-          "5",
+          "4",
           "2",
           "2",
           "1",
+          "1",
           "4",
+          "3",
+          "5",
+          "3",
+          "3",
+          "3",
           "2",
-          "3",
-          "4",
           "5",
-          "3",
-          "5",
-          "3",
           "1",
           "3",
+          "3",
           "5",
           "4",
-          "2",
-          "4",
-          "4",
-          "5",
-          "2",
           "1"
         ]
       },
       "engine3": {
         "lines": [
+          "2",
+          "5",
+          "4",
+          "1",
+          "3",
+          "4",
+          "4",
+          "2",
+          "1",
+          "3",
+          "2",
+          "2",
+          "5",
+          "4",
+          "2",
+          "3",
+          "1",
+          "4",
+          "4",
+          "5",
+          "4",
+          "3",
+          "1",
+          "2",
+          "2",
+          "1",
+          "5",
+          "1",
+          "4",
+          "5",
+          "4",
+          "5",
+          "5",
+          "3",
+          "3",
+          "4",
+          "5",
+          "5",
+          "2",
+          "5",
+          "1",
+          "4",
+          "2",
+          "5",
+          "4",
+          "2",
+          "2",
+          "4",
+          "1",
+          "4",
+          "2",
+          "4",
+          "4",
+          "2",
+          "1",
+          "5",
+          "2",
+          "3",
+          "2",
+          "1",
+          "1",
+          "3",
+          "1",
+          "3",
+          "3",
+          "2",
+          "5",
+          "3",
+          "5",
+          "1",
+          "3",
+          "2",
+          "5",
+          "1",
+          "3",
+          "5",
+          "5",
+          "4",
           "3",
           "1",
           "1",
-          "5",
+          "4",
           "2",
           "2",
           "1",
+          "1",
           "4",
+          "3",
+          "5",
+          "3",
+          "3",
+          "3",
           "2",
-          "3",
-          "4",
           "5",
-          "3",
-          "5",
-          "3",
           "1",
           "3",
+          "3",
           "5",
           "4",
-          "2",
-          "4",
-          "4",
-          "5",
-          "2",
           "1"
         ]
       }
@@ -6463,48 +7683,48 @@
     "quantile-shape/a-big-atom-survives-the-ramps-at-its-edges": {
       "engine2": {
         "lines": [
-          "12",
-          "9",
           "0",
           "0",
           "0",
           "0",
-          "17",
-          "2",
-          "5",
-          "51",
+          "10",
+          "0",
+          "0",
           "60",
-          "34",
-          "0",
-          "22",
           "0",
           "0",
           "0",
           "0",
+          "0",
+          "7",
+          "0",
+          "4",
+          "0",
+          "60",
           "0",
           "0"
         ]
       },
       "engine3": {
         "lines": [
-          "12",
-          "9",
           "0",
           "0",
           "0",
           "0",
-          "17",
-          "2",
-          "5",
-          "51",
+          "10",
+          "0",
+          "0",
           "60",
-          "34",
-          "0",
-          "22",
           "0",
           "0",
           "0",
           "0",
+          "0",
+          "7",
+          "0",
+          "4",
+          "0",
+          "60",
           "0",
           "0"
         ]
@@ -6622,35 +7842,35 @@
     },
     "quantile-source/the-exact-sweep-covers-the-distribution": {
       "engine2": {
-        "lines": ["41", "41", "41", "38", "29", "23", "34", "31", "47", "52"]
+        "lines": ["38", "28", "30", "29", "25", "52", "41", "52", "41", "23"]
       },
       "engine3": {
-        "lines": ["41", "41", "41", "38", "29", "23", "34", "31", "47", "52"]
+        "lines": ["38", "28", "30", "29", "25", "52", "41", "52", "41", "23"]
       }
     },
     "quantile-source/the-exact-sweep-over-money": {
       "engine2": {
         "lines": [
+          "15.92",
+          "7.05",
+          "7.31",
+          "7.05",
+          "7.05",
           "44.00",
-          "31.20",
-          "23.75",
-          "19.99",
-          "7.05",
-          "7.05",
-          "15.10",
-          "12.50"
+          "25.47",
+          "44.00"
         ]
       },
       "engine3": {
         "lines": [
+          "15.92",
+          "7.05",
+          "7.31",
+          "7.05",
+          "7.05",
           "44.00",
-          "31.20",
-          "23.75",
-          "19.99",
-          "7.05",
-          "7.05",
-          "15.10",
-          "12.50"
+          "25.47",
+          "44.00"
         ]
       }
     },
@@ -6658,81 +7878,81 @@
       "engine2": {
         "lines": [
           "41",
+          "23",
+          "29",
+          "29",
           "41",
-          "34",
+          "38",
+          "52",
+          "41",
+          "38",
           "31",
+          "41",
           "52",
-          "23",
-          "38",
-          "47",
-          "47",
-          "41",
-          "23",
-          "41",
-          "38",
           "52",
           "41",
-          "29"
+          "31",
+          "41"
         ]
       },
       "engine3": {
         "lines": [
           "41",
+          "23",
+          "29",
+          "29",
           "41",
-          "34",
+          "38",
+          "52",
+          "41",
+          "38",
           "31",
+          "41",
           "52",
-          "23",
-          "38",
-          "47",
-          "47",
-          "41",
-          "23",
-          "41",
-          "38",
           "52",
           "41",
-          "29"
+          "31",
+          "41"
         ]
       }
     },
     "rare-paths/pack-valid-memory": {
       "engine2": {
         "lines": [
-          "DIUJ9401997",
-          "VTYZ0736730",
-          "RHDZ5320641",
-          "LARJ8365005",
-          "PGRJ3110097",
-          "ZCIU1674907",
-          "ZWQZ2312771",
-          "SYWU2644162"
+          "DIUJ4019955",
+          "VTYU7367348",
+          "RHDJ3206449",
+          "GFJU7356987",
+          "PGRZ1100927",
+          "ZCIZ6749073",
+          "ZWQU3127748",
+          "SYWZ6441676"
         ]
       },
       "engine3": {
         "lines": [
-          "DIUJ9401997",
-          "VTYZ0736730",
-          "RHDZ5320641",
-          "LARJ8365005",
-          "PGRJ3110097",
-          "ZCIU1674907",
-          "ZWQZ2312771",
-          "SYWU2644162"
+          "DIUJ4019955",
+          "VTYU7367348",
+          "RHDJ3206449",
+          "GFJU7356987",
+          "PGRZ1100927",
+          "ZCIZ6749073",
+          "ZWQU3127748",
+          "SYWZ6441676"
         ]
       }
     },
     "rare-paths/weighted-pack-behind-an-interpolated-address": {
       "engine2": {
         "lines": [
-          "male Matthew",
-          "male Benjamin",
+          "female Amy",
+          "female Judy",
           "male Michael",
           "male Dean",
-          "male Donald",
-          "male Juan",
-          "female Elaine",
-          "female Alma",
+          "female Brenda",
+          "female Caroline",
+          "male Roy",
+          "male Edwin",
           "female Donna",
           "female Paula",
           "female Brenda",
@@ -6741,14 +7961,14 @@
       },
       "engine3": {
         "lines": [
-          "male Matthew",
-          "male Benjamin",
+          "female Amy",
+          "female Judy",
           "male Michael",
           "male Dean",
-          "male Donald",
-          "male Juan",
-          "female Elaine",
-          "female Alma",
+          "female Brenda",
+          "female Caroline",
+          "male Roy",
+          "male Edwin",
           "female Donna",
           "female Paula",
           "female Brenda",
@@ -6762,26 +7982,26 @@
       },
       "engine3": {
         "lines": [
-          "a4-b6",
           "a4-b4",
-          "a2-b6",
-          "a4-b1",
-          "a4-b7",
-          "a2-b4",
-          "a3-b5",
-          "a3-b2",
-          "a1-b7",
-          "a3-b6",
-          "a1-b8",
-          "a2-b1",
-          "a1-b3",
           "a1-b5",
+          "a3-b7",
+          "a1-b4",
+          "a4-b1",
+          "a3-b3",
+          "a1-b1",
+          "a4-b6",
+          "a2-b1",
+          "a2-b6",
+          "a2-b2",
+          "a3-b8",
+          "a3-b5",
           "a3-b4",
-          "a2-b7",
+          "a1-b6",
+          "a4-b7",
+          "a1-b2",
           "a4-b8",
-          "a2-b3",
-          "a3-b1",
-          "a1-b2"
+          "a2-b7",
+          "a2-b3"
         ]
       }
     },
@@ -6790,40 +8010,40 @@
         "refused": "stream mode: uniq (a whole-column rearrangement) (\"K\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
       },
       "engine3": {
-        "lines": ["qz", "ry", "rz", "qy", "rx", "py", "px", "qx", "pz"]
+        "lines": ["rx", "rz", "px", "qx", "ry", "pz", "qz", "py", "qy"]
       }
     },
     "rare-paths/pack-valid-redraws-a-text-base": {
       "engine2": {
         "lines": [
-          "6147",
-          "8264",
-          "2324",
-          "4034",
-          "2129",
-          "9070",
-          "6236",
-          "6214",
-          "2144",
-          "5129",
-          "9074",
-          "6223"
+          "9178",
+          "1349",
+          "5045",
+          "3041",
+          "3088",
+          "3009",
+          "9166",
+          "1256",
+          "5112",
+          "6026",
+          "4049",
+          "9237"
         ]
       },
       "engine3": {
         "lines": [
-          "6147",
-          "8264",
-          "2324",
-          "4034",
-          "2129",
-          "9070",
-          "6236",
-          "6214",
-          "2144",
-          "5129",
-          "9074",
-          "6223"
+          "9178",
+          "1349",
+          "5045",
+          "3041",
+          "3088",
+          "3009",
+          "9166",
+          "1256",
+          "5112",
+          "6026",
+          "4049",
+          "9237"
         ]
       }
     },
@@ -6831,33 +8051,33 @@
       "engine2": {
         "lines": [
           "0018324954669000",
-          "1871036405697812",
-          "3579022111848474",
-          "7107225403874988",
-          "0043598036188000",
-          "7210051508415475",
-          "0018162735621000",
-          "7314035805108304",
-          "6411105412910105",
-          "7314126002552098",
+          "1405036405698120",
+          "1208022111844739",
+          "1373221403879880",
+          "3319111703484358",
+          "0069587665251000",
+          "1804085001043846",
+          "3271031805103034",
+          "6212101412911045",
+          "7111122002550971",
           "0062957246102000",
-          "3207121703842977"
+          "0051484467087000"
         ]
       },
       "engine3": {
         "lines": [
           "0018324954669000",
-          "1871036405697812",
-          "3579022111848474",
-          "7107225403874988",
-          "0043598036188000",
-          "7210051508415475",
-          "0018162735621000",
-          "7314035805108304",
-          "6411105412910105",
-          "7314126002552098",
+          "1405036405698120",
+          "1208022111844739",
+          "1373221403879880",
+          "3319111703484358",
+          "0069587665251000",
+          "1804085001043846",
+          "3271031805103034",
+          "6212101412911045",
+          "7111122002550971",
           "0062957246102000",
-          "3207121703842977"
+          "0051484467087000"
         ]
       }
     },
@@ -6998,26 +8218,26 @@
     "repeat-distinct/a-distinct-group-whose-members-repeat": {
       "engine2": {
         "lines": [
-          "a,a / a,b",
-          "a,a / b,b",
+          "b,a / a,b",
           "a,b / b,b",
-          "b,b / a,a",
-          "a,b / b,b",
-          "a,b / b,b",
+          "b,a / a,b",
           "b,b / b,a",
-          "a,b / b,a"
+          "b,a / a,a",
+          "b,b / b,a",
+          "b,b / a,a",
+          "a,b / a,a"
         ]
       },
       "engine3": {
         "lines": [
-          "a,a / a,b",
-          "a,a / b,b",
+          "b,a / a,b",
           "a,b / b,b",
-          "b,b / a,a",
-          "a,b / b,b",
-          "a,b / b,b",
+          "b,a / a,b",
           "b,b / b,a",
-          "a,b / b,a"
+          "b,a / a,a",
+          "b,b / b,a",
+          "b,b / a,a",
+          "a,b / a,a"
         ]
       }
     },
@@ -7428,7 +8648,7 @@
         "refused": "a statistic (\"S\") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"
       },
       "engine3": {
-        "lines": ["blue 4", "red 4", "green 4", "red 4"]
+        "lines": ["blue 4", "red 4", "green 4", "green 4"]
       }
     },
     "stat/sum-min-max-skip-a-missing-last-cell": {
@@ -8396,10 +9616,10 @@
     },
     "structure/dotted-value-test": {
       "engine2": {
-        "lines": ["Male!", "Male!", "Female", "Female", "Male!", "Female"]
+        "lines": ["Male!", "Male!", "Male!", "Female", "Female", "Female"]
       },
       "engine3": {
-        "lines": ["Male!", "Male!", "Female", "Female", "Male!", "Female"]
+        "lines": ["Male!", "Male!", "Male!", "Female", "Female", "Female"]
       }
     },
     "structure/parent-filter": {
@@ -8407,9 +9627,9 @@
         "lines": [
           "Male,m,",
           "Male,m,",
-          "Female,,f",
-          "Female,,f",
           "Male,m,",
+          "Female,,f",
+          "Female,,f",
           "Female,,f"
         ]
       },
@@ -8417,9 +9637,9 @@
         "lines": [
           "Male,m,",
           "Male,m,",
-          "Female,,f",
-          "Female,,f",
           "Male,m,",
+          "Female,,f",
+          "Female,,f",
           "Female,,f"
         ]
       }
@@ -8461,28 +9681,20 @@
     "structure/repeat-and-each": {
       "engine2": {
         "lines": [
-          "card 1: c;b;c",
-          "  1/1 c",
-          "  2/2 b",
-          "  3/3 c",
+          "card 1: ",
           "card 2: ",
-          "card 3: b;a",
-          "  7/1 b",
-          "  8/2 a",
+          "card 3: a",
+          "  7/1 a",
           "card 4: a",
           "  10/1 a"
         ]
       },
       "engine3": {
         "lines": [
-          "card 1: c;b;c",
-          "  1/1 c",
-          "  2/2 b",
-          "  3/3 c",
+          "card 1: ",
           "card 2: ",
-          "card 3: b;a",
-          "  7/1 b",
-          "  8/2 a",
+          "card 3: a",
+          "  7/1 a",
           "card 4: a",
           "  10/1 a"
         ]
@@ -8547,10 +9759,10 @@
           "Female:51",
           "Male:76",
           "Male:42",
-          "Male:61",
-          "Male:31",
+          "Female:61",
+          "Female:31",
           "Male:14",
-          "Female:16"
+          "Male:16"
         ]
       },
       "engine3": {
@@ -8559,10 +9771,10 @@
           "Female:51",
           "Male:76",
           "Male:42",
-          "Male:61",
-          "Male:31",
+          "Female:61",
+          "Female:31",
           "Male:14",
-          "Female:16"
+          "Male:16"
         ]
       }
     },
@@ -8580,12 +9792,12 @@
       },
       "engine3": {
         "lines": [
-          "Honda Ridgeline",
-          "Toyota Tundra",
-          "Ford Explorer",
-          "Hyundai Palisade",
-          "Nissan Maxima",
-          "Chevrolet Corvette"
+          "Subaru Ascent",
+          "Chevrolet Corvette",
+          "Chevrolet Tahoe",
+          "Kia Telluride",
+          "BMW X5",
+          "Jeep Compass"
         ]
       }
     },
@@ -8617,37 +9829,37 @@
     },
     "structure/composed-sequence-joins-its-unnamed-gens": {
       "engine2": {
-        "lines": ["b-31", "b-26", "a-67", "a-41", "a-13", "b-49"]
+        "lines": ["b-31", "a-26", "a-67", "b-41", "b-13", "a-49"]
       },
       "engine3": {
-        "lines": ["b-31", "b-26", "a-67", "a-41", "a-13", "b-49"]
+        "lines": ["b-31", "a-26", "a-67", "b-41", "b-13", "a-49"]
       }
     },
     "structure/composed-sequence-keeps-named-gens-as-fields": {
       "engine2": {
-        "lines": ["b-31|y", "b-26|x", "a-67|x", "a-41|x", "a-13|y", "b-49|y"]
+        "lines": ["b-31|y", "a-26|x", "a-67|y", "b-41|y", "b-13|y", "a-49|y"]
       },
       "engine3": {
-        "lines": ["b-31|y", "b-26|x", "a-67|x", "a-41|x", "a-13|y", "b-49|y"]
+        "lines": ["b-31|y", "a-26|x", "a-67|y", "b-41|y", "b-13|y", "a-49|y"]
       }
     },
     "structure/named-data-is-a-constant-field": {
       "engine2": {
         "lines": [
-          "a/F/[${{V}}]",
-          "a/F/[${{V}}]",
-          "a/F/[${{V}}]",
           "b/F/[${{V}}]",
-          "b/F/[${{V}}]"
+          "b/F/[${{V}}]",
+          "b/F/[${{V}}]",
+          "b/F/[${{V}}]",
+          "a/F/[${{V}}]"
         ]
       },
       "engine3": {
         "lines": [
-          "a/F/[${{V}}]",
-          "a/F/[${{V}}]",
-          "a/F/[${{V}}]",
           "b/F/[${{V}}]",
-          "b/F/[${{V}}]"
+          "b/F/[${{V}}]",
+          "b/F/[${{V}}]",
+          "b/F/[${{V}}]",
+          "a/F/[${{V}}]"
         ]
       }
     },
@@ -8771,18 +9983,18 @@
     },
     "structure/composed-sequence-with-a-literal-at-each-end": {
       "engine2": {
-        "lines": ["b-d!", "b-d!", "a-d!", "a-c!", "a-c!"]
+        "lines": ["b-d!", "a-c!", "a-c!", "b-d!", "b-c!"]
       },
       "engine3": {
-        "lines": ["b-d!", "b-d!", "a-d!", "a-c!", "a-c!"]
+        "lines": ["b-d!", "a-c!", "a-c!", "b-d!", "b-c!"]
       }
     },
     "structure/composed-value-of-a-literals-only-body": {
       "engine2": {
-        "lines": ["-LIT-|b", "-LIT-|a", "-LIT-|a", "-LIT-|a", "-LIT-|b"]
+        "lines": ["-LIT-|b", "-LIT-|a", "-LIT-|b", "-LIT-|b", "-LIT-|b"]
       },
       "engine3": {
-        "lines": ["-LIT-|b", "-LIT-|a", "-LIT-|a", "-LIT-|a", "-LIT-|b"]
+        "lines": ["-LIT-|b", "-LIT-|a", "-LIT-|b", "-LIT-|b", "-LIT-|b"]
       }
     },
     "structure/fields-beside-a-literal-are-a-parent-by-that-literal": {
@@ -8796,20 +10008,20 @@
     "structure/a-literals-only-composed-value-still-obeys-its-parent": {
       "engine2": {
         "lines": [
-          "Male|[-LIT-]",
-          "Female|[]",
           "Female|[]",
           "Male|[-LIT-]",
+          "Male|[-LIT-]",
+          "Female|[]",
           "Female|[]",
           "Male|[-LIT-]"
         ]
       },
       "engine3": {
         "lines": [
-          "Male|[-LIT-]",
-          "Female|[]",
           "Female|[]",
           "Male|[-LIT-]",
+          "Male|[-LIT-]",
+          "Female|[]",
           "Female|[]",
           "Male|[-LIT-]"
         ]
@@ -8896,41 +10108,49 @@
     "structure/each-list-positions-and-element-conditions": {
       "engine2": {
         "lines": [
-          "card 1: a;b",
+          "card 1: b;a;a",
+          "  1:b (bee) first,",
+          "  2:a,",
+          "  3:a",
+          "card 2: a;b;a;c",
           "  1:a first,",
-          "  2:b (bee)",
-          "card 2: a;c;c",
-          "  1:a first",
-          "card 3: a;c;b;c",
+          "  2:b (bee),",
+          "  3:a",
+          "card 3: c;a;c;a",
           "  1:a first,",
-          "  2:b (bee)",
+          "  2:a",
           "card 4: b",
           "  1:b (bee) first",
-          "card 5: "
+          "card 5: c;b",
+          "  1:b (bee) first"
         ]
       },
       "engine3": {
         "lines": [
-          "card 1: a;b",
+          "card 1: b;a;a",
+          "  1:b (bee) first,",
+          "  2:a,",
+          "  3:a",
+          "card 2: a;b;a;c",
           "  1:a first,",
-          "  2:b (bee)",
-          "card 2: a;c;c",
-          "  1:a first",
-          "card 3: a;c;b;c",
+          "  2:b (bee),",
+          "  3:a",
+          "card 3: c;a;c;a",
           "  1:a first,",
-          "  2:b (bee)",
+          "  2:a",
           "card 4: b",
           "  1:b (bee) first",
-          "card 5: "
+          "card 5: c;b",
+          "  1:b (bee) first"
         ]
       }
     },
     "structure/each-in-a-fixture-splits-on-the-list-separator": {
       "engine2": {
-        "lines": ["head 1:c", "head 2:a", "row c;a", "row a;c;b"]
+        "lines": ["head 1:b", "head 2:c", "row b;c", "row b;b;b"]
       },
       "engine3": {
-        "lines": ["head 1:c", "head 2:a", "row c;a", "row a;c;b"]
+        "lines": ["head 1:b", "head 2:c", "row b;c", "row b;b;b"]
       }
     },
     "structure/group-each-nests-one-pool-inside-another": {
@@ -8945,11 +10165,11 @@
           "  ]},",
           "  {\"name\": \"Surgery\", \"doctors\": [",
           "    {\"id\": 1, \"name\": \"Adams\",",
-          "     \"langs\": [\"es\", \"pl\"], \"n\": 1},",
+          "     \"langs\": [\"es\"], \"n\": 1},",
           "    {\"id\": 3, \"name\": \"Clark\",",
-          "     \"langs\": [\"en\", \"pl\"], \"n\": 2},",
+          "     \"langs\": [\"en\"], \"n\": 2},",
           "    {\"id\": 4, \"name\": \"Davis\",",
-          "     \"langs\": [\"es\"], \"n\": 3},",
+          "     \"langs\": [\"es\", \"pl\"], \"n\": 3},",
           "    {\"id\": 5, \"name\": \"Evans\",",
           "     \"langs\": [\"pl\"], \"n\": 4}",
           "  ]}",
@@ -8967,11 +10187,11 @@
           "  ]},",
           "  {\"name\": \"Surgery\", \"doctors\": [",
           "    {\"id\": 1, \"name\": \"Adams\",",
-          "     \"langs\": [\"es\", \"pl\"], \"n\": 1},",
+          "     \"langs\": [\"es\"], \"n\": 1},",
           "    {\"id\": 3, \"name\": \"Clark\",",
-          "     \"langs\": [\"en\", \"pl\"], \"n\": 2},",
+          "     \"langs\": [\"en\"], \"n\": 2},",
           "    {\"id\": 4, \"name\": \"Davis\",",
-          "     \"langs\": [\"es\"], \"n\": 3},",
+          "     \"langs\": [\"es\", \"pl\"], \"n\": 3},",
           "    {\"id\": 5, \"name\": \"Evans\",",
           "     \"langs\": [\"pl\"], \"n\": 4}",
           "  ]}",
@@ -8983,76 +10203,94 @@
       "engine2": {
         "lines": [
           "card 1",
-          "  begin 1/1 a",
-          "  end a",
+          "  begin 1/1 b",
+          "  end b",
           "  begin 2/2 b",
-          "  end b (last)",
+          "  end b",
+          "  begin 3/3 c",
+          "  end c (last)",
           "card 2",
           "  begin 4/1 a",
-          "  end a",
-          "  begin 5/2 c",
-          "  end c",
-          "  begin 6/3 b",
-          "  end b (last)",
+          "  end a (last)",
           "card 3",
-          "  begin 7/1 c",
-          "  end c (last)",
-          "card 4"
+          "  begin 7/1 b",
+          "  end b",
+          "  begin 8/2 a",
+          "  end a",
+          "  begin 9/3 a",
+          "  end a (last)",
+          "card 4",
+          "  begin 10/1 c",
+          "  end c",
+          "  begin 11/2 a",
+          "  end a",
+          "  begin 12/3 c",
+          "  end c (last)"
         ]
       },
       "engine3": {
         "lines": [
           "card 1",
-          "  begin 1/1 a",
-          "  end a",
+          "  begin 1/1 b",
+          "  end b",
           "  begin 2/2 b",
-          "  end b (last)",
+          "  end b",
+          "  begin 3/3 c",
+          "  end c (last)",
           "card 2",
           "  begin 4/1 a",
-          "  end a",
-          "  begin 5/2 c",
-          "  end c",
-          "  begin 6/3 b",
-          "  end b (last)",
+          "  end a (last)",
           "card 3",
-          "  begin 7/1 c",
-          "  end c (last)",
-          "card 4"
+          "  begin 7/1 b",
+          "  end b",
+          "  begin 8/2 a",
+          "  end a",
+          "  begin 9/3 a",
+          "  end a (last)",
+          "card 4",
+          "  begin 10/1 c",
+          "  end c",
+          "  begin 11/2 a",
+          "  end a",
+          "  begin 12/3 c",
+          "  end c (last)"
         ]
       }
     },
     "structure/group-if-keeps-or-drops-its-lines-together": {
       "engine2": {
         "lines": [
-          "#1 call",
-          "#2 visit",
+          "#1 visit",
           "  room",
           "  doctor",
           "  tag y",
+          "#2 call",
+          "#3 visit",
+          "  room",
+          "  doctor",
           "  tag y",
-          "#3 call",
           "#4 call",
           "#5 visit",
           "  room",
           "  doctor",
-          "  tag y",
           "  late"
         ]
       },
       "engine3": {
         "lines": [
-          "#1 call",
-          "#2 visit",
+          "#1 visit",
           "  room",
           "  doctor",
           "  tag y",
+          "#2 call",
+          "#3 visit",
+          "  room",
+          "  doctor",
           "  tag y",
-          "#3 call",
           "#4 call",
           "#5 visit",
           "  room",
           "  doctor",
-          "  tag y",
           "  late"
         ]
       }
@@ -9130,24 +10368,6 @@
     "uniq-distinct/distinct-pair": {
       "engine2": {
         "lines": [
-          "Y|X",
-          "Y|X",
-          "X|Y",
-          "Y|X",
-          "X|Y",
-          "Y|X",
-          "X|Y",
-          "Y|X",
-          "Y|X",
-          "X|Y",
-          "Y|X",
-          "Y|X",
-          "X|Y",
-          "Y|X",
-          "X|Y",
-          "X|Y",
-          "X|Y",
-          "Y|X",
           "X|Y",
           "X|Y",
           "Y|X",
@@ -9158,40 +10378,40 @@
           "Y|X",
           "Y|X",
           "Y|X",
+          "X|Y",
+          "Y|X",
+          "X|Y",
+          "X|Y",
+          "Y|X",
+          "Y|X",
+          "Y|X",
+          "X|Y",
+          "Y|X",
+          "X|Y",
+          "Y|X",
+          "Y|X",
+          "Y|X",
+          "Y|X",
+          "X|Y",
+          "Y|X",
+          "Y|X",
+          "X|Y",
+          "Y|X",
           "Y|X",
           "X|Y",
           "X|Y",
           "Y|X",
           "X|Y",
+          "Y|X",
           "X|Y",
           "X|Y",
-          "X|Y",
-          "X|Y",
-          "X|Y",
-          "X|Y",
-          "Y|X"
+          "Y|X",
+          "Y|X",
+          "X|Y"
         ]
       },
       "engine3": {
         "lines": [
-          "Y|X",
-          "Y|X",
-          "X|Y",
-          "Y|X",
-          "X|Y",
-          "Y|X",
-          "X|Y",
-          "Y|X",
-          "Y|X",
-          "X|Y",
-          "Y|X",
-          "Y|X",
-          "X|Y",
-          "Y|X",
-          "X|Y",
-          "X|Y",
-          "X|Y",
-          "Y|X",
           "X|Y",
           "X|Y",
           "Y|X",
@@ -9202,77 +10422,95 @@
           "Y|X",
           "Y|X",
           "Y|X",
+          "X|Y",
+          "Y|X",
+          "X|Y",
+          "X|Y",
+          "Y|X",
+          "Y|X",
+          "Y|X",
+          "X|Y",
+          "Y|X",
+          "X|Y",
+          "Y|X",
+          "Y|X",
+          "Y|X",
+          "Y|X",
+          "X|Y",
+          "Y|X",
+          "Y|X",
+          "X|Y",
+          "Y|X",
           "Y|X",
           "X|Y",
           "X|Y",
           "Y|X",
           "X|Y",
+          "Y|X",
           "X|Y",
           "X|Y",
-          "X|Y",
-          "X|Y",
-          "X|Y",
-          "X|Y",
-          "Y|X"
+          "Y|X",
+          "Y|X",
+          "X|Y"
         ]
       }
     },
     "uniq-distinct/distinct-two-groups": {
       "engine2": {
         "lines": [
-          "qp mn",
-          "pq mn",
+          "qp nm",
+          "qp nm",
           "pq nm",
-          "qp nm",
           "pq mn",
           "pq mn",
-          "qp nm",
-          "qp nm",
-          "qp mn",
-          "pq mn",
-          "pq mn",
-          "pq mn",
-          "qp nm",
           "qp nm",
           "qp mn",
           "pq nm",
           "pq nm",
+          "pq mn",
+          "qp mn",
+          "pq mn",
+          "qp mn",
+          "pq nm",
+          "pq mn",
+          "pq mn",
           "pq nm",
           "qp nm",
           "pq nm",
-          "qp mn",
-          "pq mn",
           "pq nm",
           "qp mn",
+          "pq mn",
+          "qp mn",
+          "pq nm",
           "qp nm"
         ]
       },
       "engine3": {
         "lines": [
-          "qp mn",
-          "pq mn",
+          "qp nm",
+          "qp nm",
           "pq nm",
-          "qp nm",
           "pq mn",
           "pq mn",
-          "qp nm",
-          "qp nm",
-          "qp mn",
-          "pq mn",
-          "pq mn",
-          "pq mn",
-          "qp nm",
           "qp nm",
           "qp mn",
           "pq nm",
           "pq nm",
+          "pq mn",
+          "qp mn",
+          "pq mn",
+          "qp mn",
+          "pq nm",
+          "pq mn",
+          "pq mn",
           "pq nm",
           "qp nm",
           "pq nm",
-          "qp mn",
-          "pq mn",
           "pq nm",
           "qp mn",
+          "pq mn",
+          "qp mn",
+          "pq nm",
           "qp nm"
         ]
       }
@@ -9280,30 +10518,30 @@
     "uniq-distinct/distinct-leaves-outsiders-alone": {
       "engine2": {
         "lines": [
-          "XYX",
-          "XYY",
-          "YXX",
-          "XYX",
-          "YXY",
-          "XYY",
           "YXY",
           "YXX",
+          "XYY",
+          "YXY",
           "XYX",
-          "YXY"
+          "XYX",
+          "XYX",
+          "XYY",
+          "XYY",
+          "XYX"
         ]
       },
       "engine3": {
         "lines": [
-          "XYX",
-          "XYY",
-          "YXX",
-          "XYX",
-          "YXY",
-          "XYY",
           "YXY",
           "YXX",
+          "XYY",
+          "YXY",
           "XYX",
-          "YXY"
+          "XYX",
+          "XYX",
+          "XYY",
+          "XYY",
+          "XYX"
         ]
       }
     },
@@ -9313,26 +10551,26 @@
       },
       "engine3": {
         "lines": [
-          "a4-b6",
           "a4-b4",
-          "a2-b6",
-          "a4-b1",
-          "a4-b7",
-          "a2-b4",
-          "a3-b5",
-          "a3-b2",
-          "a1-b7",
-          "a3-b6",
-          "a1-b8",
-          "a2-b1",
-          "a1-b3",
           "a1-b5",
+          "a3-b7",
+          "a1-b4",
+          "a4-b1",
+          "a3-b3",
+          "a1-b1",
+          "a4-b6",
+          "a2-b1",
+          "a2-b6",
+          "a2-b2",
+          "a3-b8",
+          "a3-b5",
           "a3-b4",
-          "a2-b7",
+          "a1-b6",
+          "a4-b7",
+          "a1-b2",
           "a4-b8",
-          "a2-b3",
-          "a3-b1",
-          "a1-b2"
+          "a2-b7",
+          "a2-b3"
         ]
       }
     },
@@ -9342,87 +10580,87 @@
       },
       "engine3": {
         "lines": [
-          "a2-b5",
-          "a2-b8",
+          "a1-b3",
           "a2-b7",
-          "a2-b6",
-          "a1-b4",
+          "a2-b5",
           "a2-b1",
-          "a1-b2",
-          "a2-b3"
+          "a2-b4",
+          "a1-b8",
+          "a2-b2",
+          "a2-b6"
         ]
       }
     },
     "uniq-distinct/env-uniq-across-sequences": {
       "engine2": {
         "lines": [
-          "a6-b5",
-          "a5-b3",
-          "a3-b3",
-          "a1-b2",
-          "a2-b4",
-          "a4-b1",
+          "a2-b1",
           "a3-b6",
-          "a2-b1"
+          "a4-b2",
+          "a5-b3",
+          "a1-b5",
+          "a2-b3",
+          "a6-b4",
+          "a3-b1"
         ]
       },
       "engine3": {
         "lines": [
-          "a6-b5",
-          "a5-b3",
-          "a3-b3",
-          "a1-b2",
-          "a2-b4",
-          "a4-b1",
+          "a2-b1",
           "a3-b6",
-          "a2-b1"
+          "a4-b2",
+          "a5-b3",
+          "a1-b5",
+          "a2-b3",
+          "a6-b4",
+          "a3-b1"
         ]
       }
     },
     "uniq-distinct/env-uniq-leaves-outsiders-alone": {
       "engine2": {
-        "lines": ["yq|k2", "xr|k2", "ws|k1", "vo|k1", "zt|k1", "up|k2"]
+        "lines": ["zs|k2", "xp|k2", "vo|k2", "yt|k1", "wr|k2", "uq|k1"]
       },
       "engine3": {
-        "lines": ["yq|k2", "xr|k2", "ws|k1", "vo|k1", "zt|k1", "up|k2"]
+        "lines": ["zs|k2", "xp|k2", "vo|k2", "yt|k1", "wr|k2", "uq|k1"]
       }
     },
     "uniq-distinct/env-distinct-across-sequences": {
       "engine2": {
         "lines": [
           "Paris -> Lyon",
-          "Lyon -> Rome",
-          "Rome -> Paris",
-          "Lyon -> Paris",
           "Paris -> Rome",
-          "Rome -> Paris",
-          "Lyon -> Rome",
+          "Paris -> Lyon",
           "Lyon -> Rome",
           "Rome -> Lyon",
-          "Paris -> Rome"
+          "Paris -> Lyon",
+          "Lyon -> Rome",
+          "Lyon -> Paris",
+          "Lyon -> Paris",
+          "Rome -> Paris"
         ]
       },
       "engine3": {
         "lines": [
           "Paris -> Lyon",
-          "Lyon -> Rome",
-          "Rome -> Paris",
-          "Lyon -> Paris",
           "Paris -> Rome",
-          "Rome -> Paris",
-          "Lyon -> Rome",
+          "Paris -> Lyon",
           "Lyon -> Rome",
           "Rome -> Lyon",
-          "Paris -> Rome"
+          "Paris -> Lyon",
+          "Lyon -> Rome",
+          "Lyon -> Paris",
+          "Lyon -> Paris",
+          "Rome -> Paris"
         ]
       }
     },
     "uniq-distinct/env-distinct-three-members": {
       "engine2": {
-        "lines": ["243", "341", "124", "134", "421", "412", "231", "321"]
+        "lines": ["413", "143", "143", "412", "421", "412", "324", "124"]
       },
       "engine3": {
-        "lines": ["243", "341", "124", "134", "421", "412", "231", "321"]
+        "lines": ["413", "143", "143", "412", "421", "412", "324", "124"]
       }
     },
     "uniq-distinct/uniq-simple-list": {
@@ -9475,18 +10713,18 @@
     },
     "uniq-distinct/uniq-group-with-a-mix-member": {
       "engine2": {
-        "lines": ["A3", "B3", "A2", "B1"]
+        "lines": ["A3", "A2", "B3", "B1"]
       },
       "engine3": {
-        "lines": ["A3", "B3", "A2", "B1"]
+        "lines": ["A3", "A2", "B3", "B1"]
       }
     },
     "uniq-distinct/uniq-group-with-a-switch-member": {
       "engine2": {
-        "lines": ["M-bob-1", "M-ann-3", "F-cat-3", "F-dot-2"]
+        "lines": ["F-cat-1", "M-ann-3", "F-dot-3", "M-bob-2"]
       },
       "engine3": {
-        "lines": ["M-bob-1", "M-ann-3", "F-cat-3", "F-dot-2"]
+        "lines": ["F-cat-1", "M-ann-3", "F-dot-3", "M-bob-2"]
       }
     },
     "uniq-distinct/uniq-true-and-uniq-True-mean-the-same-thing": {
@@ -9503,161 +10741,203 @@
       },
       "engine3": {
         "lines": [
-          "q x [z]",
-          "q y [z]",
-          "p y [x]",
+          "q z [x]",
+          "p x [z]",
+          "p z [y]",
+          "q z [y]",
           "p z [x]",
-          "p y [z]",
-          "q x [z]",
-          "q x [z]",
-          "p z [y]"
+          "p z [y]",
+          "q z [y]",
+          "q z [x]"
         ]
       }
     },
     "uniq-distinct/a-uniq-group-a-switch-cuts-into-blocks": {
       "engine2": {
-        "refused": "uniq \"G × N × L\" is too tight to repair without holding the whole table (6 row(s) couldn't be placed) — run without mode=\"stream\" so the in-memory engine can arrange it."
+        "lines": [
+          "F|f1|e",
+          "F|f1|b",
+          "F|f1|a",
+          "M|m1|c",
+          "M|m1|a",
+          "F|f2|e",
+          "M|m1|b",
+          "M|m1|d",
+          "F|f2|b",
+          "F|f2|a",
+          "F|f2|d",
+          "M|m2|c",
+          "F|f3|e",
+          "M|m2|a",
+          "M|m2|b",
+          "F|f3|d",
+          "F|f3|c",
+          "M|m3|c",
+          "M|m3|e",
+          "M|m3|d"
+        ]
       },
       "engine3": {
-        "refused": "uniq \"G × N × L\" is too tight to repair without holding the whole table (6 row(s) couldn't be placed) — and engine 3 was asked for by name, so it refuses rather than quietly running another engine. Remove the engine choice to let a uniq this tight go to the in-memory engine, which is what has been happening here all along."
+        "lines": [
+          "F|f1|e",
+          "F|f1|b",
+          "F|f1|a",
+          "M|m1|c",
+          "M|m1|a",
+          "F|f2|e",
+          "M|m1|b",
+          "M|m1|d",
+          "F|f2|b",
+          "F|f2|a",
+          "F|f2|d",
+          "M|m2|c",
+          "F|f3|e",
+          "M|m2|a",
+          "M|m2|b",
+          "F|f3|d",
+          "F|f3|c",
+          "M|m3|c",
+          "M|m3|e",
+          "M|m3|d"
+        ]
       }
     },
     "uniq-distinct/the-block-order-is-the-order-the-subjects-appear": {
       "engine2": {
         "lines": [
-          "M|m2|d",
-          "M|m2|c",
-          "M|m1|d",
+          "F|f1|d",
+          "F|f2|b",
           "M|m1|a",
           "F|f1|b",
-          "F|f2|b",
-          "F|f1|a"
+          "M|m1|c",
+          "M|m2|a",
+          "M|m2|d"
         ]
       },
       "engine3": {
         "lines": [
-          "M|m2|d",
-          "M|m2|c",
-          "M|m1|d",
+          "F|f1|d",
+          "F|f2|b",
           "M|m1|a",
           "F|f1|b",
-          "F|f2|b",
-          "F|f1|a"
+          "M|m1|c",
+          "M|m2|a",
+          "M|m2|d"
         ]
       }
     },
     "uniq-distinct/a-switched-mix-inside-a-uniq-group": {
       "engine2": {
         "lines": [
-          "F|f1|b|df",
-          "M|m1|a|dm",
-          "F|f1|c|df",
+          "M|m2|b|dm",
+          "F|f2|b|df",
+          "F|f2|c|df",
+          "F|f2|a|g1",
           "M|m1|c|dm",
+          "F|f1|b|df",
+          "F|f1|a|g1",
           "M|m1|c|g1",
-          "M|m2|a|dm",
-          "F|f1|b|g1",
+          "M|m1|b|g1",
           "M|m2|a|g1",
-          "F|f2|a|df",
-          "F|f2|b|g1",
-          "M|m2|b|g1",
-          "F|f2|c|g1"
+          "M|m2|a|dm",
+          "F|f1|c|g1"
         ]
       },
       "engine3": {
         "lines": [
-          "F|f1|b|df",
-          "M|m1|a|dm",
-          "F|f1|c|df",
+          "M|m2|b|dm",
+          "F|f2|b|df",
+          "F|f2|c|df",
+          "F|f2|a|g1",
           "M|m1|c|dm",
+          "F|f1|b|df",
+          "F|f1|a|g1",
           "M|m1|c|g1",
-          "M|m2|a|dm",
-          "F|f1|b|g1",
+          "M|m1|b|g1",
           "M|m2|a|g1",
-          "F|f2|a|df",
-          "F|f2|b|g1",
-          "M|m2|b|g1",
-          "F|f2|c|g1"
+          "M|m2|a|dm",
+          "F|f1|c|g1"
         ]
       }
     },
     "uniq-distinct/every-seed-reaches-the-ceiling-the-data-holds": {
       "engine2": {
-        "refused": "uniq \"G × F × L\" is too tight to repair without holding the whole table (13 row(s) couldn't be placed) — run without mode=\"stream\" so the in-memory engine can arrange it."
+        "refused": "uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed) — run without mode=\"stream\" so the in-memory engine can arrange it."
       },
       "engine3": {
-        "refused": "uniq \"G × F × L\" is too tight to repair without holding the whole table (13 row(s) couldn't be placed) — and engine 3 was asked for by name, so it refuses rather than quietly running another engine. Remove the engine choice to let a uniq this tight go to the in-memory engine, which is what has been happening here all along."
+        "refused": "uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed) — and engine 3 was asked for by name, so it refuses rather than quietly running another engine. Remove the engine choice to let a uniq this tight go to the in-memory engine, which is what has been happening here all along."
       }
     },
     "uniq-distinct/a-plain-pack-is-laid-out-not-picked": {
       "engine2": {
         "lines": [
-          "West|1",
-          "North-Northeast|2",
-          "Northeast|1",
           "Northwest|2",
+          "Northeast|1",
+          "West-Southwest|2",
           "Southeast|1",
-          "South-Southwest|1",
-          "North-Northwest|1",
+          "North|1",
+          "North-Northeast|1",
+          "Southwest|1",
           "East-Northeast|2",
+          "West|2",
+          "South-Southwest|1",
           "South-Southeast|2",
-          "Southwest|2",
-          "West-Southwest|1",
-          "North|2"
+          "North-Northwest|2"
         ]
       },
       "engine3": {
         "lines": [
-          "West|1",
-          "North-Northeast|2",
-          "Northeast|1",
           "Northwest|2",
+          "Northeast|1",
+          "West-Southwest|2",
           "Southeast|1",
-          "South-Southwest|1",
-          "North-Northwest|1",
+          "North|1",
+          "North-Northeast|1",
+          "Southwest|1",
           "East-Northeast|2",
+          "West|2",
+          "South-Southwest|1",
           "South-Southeast|2",
-          "Southwest|2",
-          "West-Southwest|1",
-          "North|2"
+          "North-Northwest|2"
         ]
       }
     },
     "uniq-distinct/a-plain-file-list-is-laid-out-not-picked": {
       "engine2": {
         "lines": [
-          "fig|y",
-          "date|y",
+          "pear|x",
           "date|x",
+          "pear|y",
+          "apple|x",
+          "date|y",
+          "plum|x",
           "plum|y",
           "fig|x",
-          "apple|y",
-          "pear|y",
-          "plum|x",
-          "pear|x",
-          "apple|x"
+          "fig|y",
+          "apple|y"
         ]
       },
       "engine3": {
         "lines": [
-          "fig|y",
-          "date|y",
+          "pear|x",
           "date|x",
+          "pear|y",
+          "apple|x",
+          "date|y",
+          "plum|x",
           "plum|y",
           "fig|x",
-          "apple|y",
-          "pear|y",
-          "plum|x",
-          "pear|x",
-          "apple|x"
+          "fig|y",
+          "apple|y"
         ]
       }
     },
     "uniq-distinct/an-odd-count-near-the-ceiling-collects": {
       "engine2": {
-        "refused": "uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed) — run without mode=\"stream\" so the in-memory engine can arrange it."
+        "refused": "uniq \"G × F × L\" is too tight to repair without holding the whole table (5 row(s) couldn't be placed) — run without mode=\"stream\" so the in-memory engine can arrange it."
       },
       "engine3": {
-        "refused": "uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed) — and engine 3 was asked for by name, so it refuses rather than quietly running another engine. Remove the engine choice to let a uniq this tight go to the in-memory engine, which is what has been happening here all along."
+        "refused": "uniq \"G × F × L\" is too tight to repair without holding the whole table (5 row(s) couldn't be placed) — and engine 3 was asked for by name, so it refuses rather than quietly running another engine. Remove the engine choice to let a uniq this tight go to the in-memory engine, which is what has been happening here all along."
       }
     },
     "uniq-distinct/uniq-regex-plate": {
@@ -9911,136 +11191,136 @@
       },
       "engine3": {
         "lines": [
-          "RU-09",
-          "US-67",
-          "RU-63",
-          "RU-39",
-          "RU-95",
-          "US-88",
-          "US-30",
-          "RU-47",
-          "RU-93",
-          "RU-11",
-          "RU-77",
-          "RU-24",
-          "US-35",
-          "RU-46",
-          "RU-87",
-          "RU-30",
-          "RU-52",
-          "RU-44",
-          "RU-27",
-          "RU-16",
-          "RU-73",
-          "RU-23",
-          "US-44",
-          "RU-98",
-          "US-62",
-          "RU-19",
-          "RU-54",
-          "US-92",
-          "RU-74",
-          "US-72",
-          "RU-50",
-          "RU-21",
-          "RU-22",
-          "US-60",
-          "RU-76",
-          "RU-72",
-          "RU-82",
-          "RU-25",
-          "RU-31",
-          "RU-28",
-          "RU-00",
-          "RU-51",
-          "RU-10",
-          "RU-55",
-          "RU-14",
-          "RU-58",
-          "RU-85",
-          "US-77",
-          "RU-17",
-          "RU-97",
-          "US-55",
-          "RU-33",
-          "US-05",
-          "US-32",
-          "RU-68",
-          "RU-49",
-          "US-33",
-          "RU-36",
-          "RU-71",
-          "RU-64",
-          "RU-02",
-          "RU-65",
-          "RU-37",
           "RU-15",
-          "RU-60",
-          "US-38",
-          "RU-03",
-          "RU-32",
-          "US-43",
-          "US-82",
-          "US-41",
-          "RU-56",
-          "RU-13",
-          "US-83",
-          "US-07",
-          "RU-94",
-          "US-56",
-          "US-17",
-          "RU-12",
-          "US-27",
-          "RU-41",
-          "US-31",
-          "RU-84",
-          "US-53",
-          "RU-06",
-          "US-99",
-          "RU-45",
-          "US-51",
-          "RU-59",
-          "RU-26",
-          "RU-89",
-          "US-84",
-          "US-22",
-          "RU-08",
-          "RU-70",
-          "RU-99",
-          "RU-38",
-          "RU-92",
-          "RU-96",
-          "RU-07",
-          "RU-34",
-          "RU-57",
-          "RU-20",
-          "RU-91",
-          "US-89",
           "RU-29",
-          "RU-01",
-          "US-93",
+          "US-23",
+          "RU-19",
+          "US-67",
+          "RU-10",
+          "RU-70",
+          "RU-25",
           "RU-69",
-          "RU-05",
-          "US-97",
-          "US-66",
-          "RU-75",
+          "RU-27",
+          "RU-01",
+          "RU-14",
+          "RU-40",
+          "RU-99",
+          "RU-37",
+          "US-56",
+          "RU-20",
           "US-86",
-          "RU-66",
-          "RU-04",
-          "RU-88",
-          "RU-62",
-          "US-50",
-          "US-58",
-          "US-78",
-          "US-64",
+          "RU-55",
+          "RU-49",
+          "RU-58",
+          "US-44",
+          "RU-53",
+          "RU-77",
+          "US-70",
+          "RU-74",
+          "RU-31",
+          "RU-65",
+          "RU-44",
+          "RU-57",
+          "US-65",
+          "US-53",
+          "US-66",
+          "RU-39",
+          "RU-85",
+          "RU-89",
+          "RU-84",
+          "US-00",
+          "RU-46",
+          "RU-50",
+          "RU-80",
+          "RU-60",
           "RU-81",
-          "RU-48",
+          "US-79",
+          "US-88",
+          "RU-12",
+          "RU-08",
+          "US-97",
+          "RU-94",
+          "RU-92",
           "RU-61",
-          "RU-67",
+          "US-25",
+          "RU-30",
+          "RU-95",
+          "RU-11",
+          "RU-38",
+          "US-18",
+          "RU-18",
+          "RU-06",
+          "RU-26",
+          "US-12",
+          "RU-16",
+          "RU-93",
+          "US-83",
+          "US-75",
+          "RU-91",
+          "RU-72",
+          "US-49",
+          "RU-97",
+          "RU-28",
+          "US-01",
+          "RU-41",
+          "RU-98",
+          "US-46",
+          "RU-56",
+          "US-52",
+          "US-05",
+          "RU-51",
+          "RU-71",
+          "RU-03",
+          "RU-23",
+          "US-68",
           "RU-35",
-          "US-21",
+          "RU-79",
+          "RU-32",
+          "RU-88",
+          "RU-90",
+          "US-33",
+          "RU-75",
+          "RU-36",
+          "US-73",
+          "US-90",
+          "RU-78",
+          "US-80",
+          "US-51",
+          "RU-17",
+          "RU-52",
+          "RU-21",
+          "RU-82",
+          "US-15",
+          "US-94",
+          "US-20",
+          "RU-67",
+          "RU-96",
+          "RU-22",
+          "RU-09",
+          "US-99",
+          "US-34",
+          "RU-34",
           "RU-43",
-          "RU-86"
+          "RU-24",
+          "US-22",
+          "RU-64",
+          "US-81",
+          "RU-00",
+          "RU-86",
+          "RU-47",
+          "US-42",
+          "RU-66",
+          "RU-59",
+          "US-14",
+          "RU-33",
+          "US-82",
+          "RU-13",
+          "RU-04",
+          "RU-42",
+          "RU-45",
+          "RU-48",
+          "RU-83",
+          "RU-63"
         ]
       }
     },
@@ -10050,26 +11330,25 @@
       },
       "engine3": {
         "lines": [
-          "A7",
+          "B2",
+          "A1",
+          "A9",
+          "A8",
+          "A2",
+          "A0",
+          "A6",
+          "B4",
           "A4",
-          "B1",
-          "B5",
           "B3",
           "A5",
-          "A2",
-          "A8",
-          "B7",
-          "A1",
-          "B4",
-          "A6",
-          "B9",
+          "B1",
           "B0",
-          "A0",
-          "B2",
+          "B7",
+          "A7",
+          "A3",
           "B6",
           "B8",
-          "A3",
-          "A9"
+          "B5"
         ]
       }
     },
@@ -10079,66 +11358,62 @@
       },
       "engine3": {
         "lines": [
-          "M-b4",
-          "M-c0",
-          "M-b3",
-          "F-y7",
-          "M-c3",
-          "M-a2",
-          "M-b1",
-          "M-b2",
-          "F-x8",
-          "M-a1",
-          "M-b8",
-          "F-z8",
-          "M-a6",
-          "M-c5",
-          "F-x5",
           "F-y5",
-          "M-a0",
-          "M-c9",
           "F-z6",
-          "F-x9",
-          "M-a3",
-          "M-c8",
-          "F-z4",
-          "M-c6",
-          "F-y6",
-          "M-b7",
-          "F-x6",
-          "M-a4",
-          "F-z7",
-          "F-z1",
-          "F-y8",
-          "M-a9",
-          "F-z5",
-          "M-a5",
-          "F-z2",
-          "M-c7",
-          "M-c2",
-          "F-y9",
-          "M-a8",
-          "F-x7",
-          "F-y2",
-          "M-c4",
-          "F-y3",
-          "F-x4",
-          "F-x0",
-          "F-z9",
-          "F-z3",
-          "M-c1",
-          "F-y0",
-          "F-y4",
-          "M-a7",
-          "F-z0",
-          "M-b9",
-          "F-y1",
+          "F-x1",
           "M-b5",
           "F-x2",
-          "M-b6",
+          "F-z8",
+          "F-x4",
+          "F-x5",
+          "F-x9",
+          "M-b3",
+          "M-c6",
+          "M-a0",
+          "F-z0",
+          "F-z7",
+          "M-c0",
+          "M-a9",
+          "F-y3",
+          "M-a4",
+          "F-x0",
+          "M-b2",
+          "F-x3",
+          "M-b9",
+          "M-b4",
+          "M-c1",
           "M-b0",
-          "F-x1",
-          "F-x3"
+          "F-z4",
+          "F-z1",
+          "M-c4",
+          "F-z2",
+          "M-c2",
+          "M-b7",
+          "F-z3",
+          "M-b1",
+          "F-y1",
+          "F-y9",
+          "M-c8",
+          "F-y8",
+          "F-y0",
+          "F-z5",
+          "M-c7",
+          "M-c9",
+          "F-y7",
+          "M-a6",
+          "M-a2",
+          "M-a1",
+          "M-a7",
+          "M-a5",
+          "F-x8",
+          "F-y6",
+          "F-z9",
+          "M-a3",
+          "F-x6",
+          "F-y2",
+          "M-c5",
+          "F-x7",
+          "F-y4"
         ]
       }
     },
@@ -10148,26 +11423,26 @@
       },
       "engine3": {
         "lines": [
-          "b9",
-          "b1",
-          "a2",
+          "c5",
+          "a4",
+          "a0",
           "c3",
+          "b8",
+          "a1",
+          "a6",
           "c9",
+          "b6",
+          "c8",
+          "b0",
+          "c1",
+          "c6",
           "a5",
           "c0",
-          "c2",
-          "b4",
-          "c1",
-          "a4",
           "c4",
           "c7",
-          "c8",
-          "c6",
-          "a6",
-          "b3",
-          "c5",
-          "b5",
-          "a9"
+          "a7",
+          "c2",
+          "b1"
         ]
       }
     },
@@ -10177,36 +11452,36 @@
       },
       "engine3": {
         "lines": [
-          "bb6",
-          "bb9",
           "ab0",
           "ba7",
-          "aa3",
-          "ba0",
-          "ba6",
-          "aa7",
-          "aa4",
-          "bb4",
-          "ab4",
-          "aa8",
-          "ab2",
+          "bb6",
           "ba5",
+          "ab6",
           "ba9",
-          "aa9",
-          "aa5",
-          "ab8",
-          "bb8",
-          "bb7",
-          "bb3",
-          "bb1",
-          "ba2",
-          "ab5",
           "bb2",
-          "bb0",
+          "ba2",
           "aa1",
-          "aa0",
           "ab1",
-          "aa6"
+          "aa7",
+          "ba6",
+          "aa9",
+          "aa6",
+          "ab3",
+          "bb4",
+          "ba8",
+          "ab5",
+          "ab8",
+          "bb7",
+          "aa8",
+          "ba0",
+          "ab7",
+          "bb9",
+          "bb3",
+          "aa0",
+          "bb1",
+          "ba4",
+          "aa3",
+          "ba1"
         ]
       }
     },
@@ -10216,66 +11491,66 @@
       },
       "engine3": {
         "lines": [
-          "b42",
-          "b04",
-          "a77",
-          "x74",
-          "x95",
-          "x15",
-          "x85",
-          "b65",
-          "x22",
-          "x14",
-          "x27",
-          "x70",
-          "x79",
-          "x44",
-          "x43",
-          "a69",
-          "x53",
-          "a31",
-          "x60",
-          "x88",
-          "x49",
-          "a42",
-          "a91",
-          "b76",
-          "b31",
-          "a63",
-          "b09",
-          "b94",
-          "x13",
-          "x34",
-          "a70",
-          "b68",
-          "a80",
-          "a46",
-          "b93",
-          "b60",
-          "a54",
-          "b02",
-          "a24",
-          "a01",
-          "x62",
-          "x65",
-          "a32",
-          "a74",
-          "b69",
-          "a52",
-          "b56",
-          "x48",
-          "x59",
-          "b78",
-          "b33",
-          "x90",
-          "x58",
           "x73",
-          "x56",
-          "b25",
-          "x97",
+          "x47",
+          "x08",
+          "x53",
+          "a62",
+          "b13",
+          "x11",
+          "x76",
+          "x77",
+          "b04",
+          "x63",
+          "x24",
+          "x14",
+          "a84",
+          "x51",
+          "x52",
+          "x80",
+          "x12",
+          "b11",
+          "x02",
+          "x26",
+          "a58",
+          "a94",
+          "x82",
+          "a06",
+          "x00",
+          "x99",
+          "x22",
+          "x71",
+          "b30",
+          "x66",
+          "a19",
+          "x95",
+          "x20",
+          "a10",
+          "b10",
+          "b61",
+          "x86",
+          "x32",
+          "x74",
           "a08",
-          "x25",
-          "x92"
+          "b72",
+          "a43",
+          "x81",
+          "b81",
+          "b34",
+          "x38",
+          "x19",
+          "x05",
+          "x83",
+          "x97",
+          "a70",
+          "b07",
+          "b43",
+          "x61",
+          "a05",
+          "b50",
+          "x57",
+          "x58",
+          "b94"
         ]
       }
     },
@@ -10285,26 +11560,62 @@
       },
       "engine3": {
         "lines": [
-          "ya8",
-          "yb5",
-          "ya6",
-          "xb0",
-          "xa4",
-          "xb4",
-          "xa5",
-          "ya1",
-          "xb7",
-          "ya4",
-          "xb6",
-          "yb9",
+          "yb7",
           "ya7",
-          "yb3",
-          "xa2",
-          "yb2",
           "xa9",
+          "yb1",
+          "xb8",
+          "xb9",
           "yb6",
+          "xa1",
+          "yb8",
+          "yb0",
+          "xa5",
+          "xa6",
+          "xa2",
+          "xa8",
+          "yb2",
+          "yb5",
+          "xb1",
           "ya9",
-          "yb0"
+          "yb4",
+          "ya2"
+        ]
+      }
+    },
+    "uniq-distinct/a-parent-child-in-a-uniq-group-keeps-to-its-rows": {
+      "engine2": {
+        "lines": [
+          "M||5",
+          "F|eve|1",
+          "M||9",
+          "F|cat|4",
+          "F|eve|8",
+          "F|cat|5",
+          "M||1",
+          "F|dot|2",
+          "F|dot|8",
+          "F|cat|3",
+          "F|cat|7",
+          "M||9",
+          "M||6"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "M||5",
+          "F|eve|1",
+          "M||9",
+          "F|cat|4",
+          "F|eve|8",
+          "F|cat|5",
+          "M||1",
+          "F|dot|2",
+          "F|dot|8",
+          "F|cat|3",
+          "F|cat|7",
+          "M||9",
+          "M||6"
         ]
       }
     }

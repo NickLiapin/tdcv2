@@ -26,7 +26,15 @@ describe('textWithPercents generator', () => {
   it('matches golden vector for ([X,Y,Z], [30,50,20], count=10, seed=674teyer74yTRGY7)', () => {
     const gen = textWithPercents(['X', 'Y', 'Z'], [30, 50, 20]);
     const out = gen(10, createPrng('674teyer74yTRGY7'));
-    expect(out).toEqual(['Y', 'X', 'X', 'Z', 'Z', 'Y', 'Y', 'Y', 'X', 'Y']);
+    // The first ten cards of a deck keyed by one draw from the seed — a sample of the window,
+    // not a rounding of 3/5/2. Re-pinned when percents moved from Hamilton-over-count to decks.
+    expect(out).toEqual(['Y', 'Y', 'Y', 'Z', 'Y', 'Z', 'X', 'X', 'Y', 'Y']);
+  });
+
+  it('is the head of the longer run from the same seed', () => {
+    const short = textWithPercents(['X', 'Y', 'Z'], [30, 50, 20])(10, createPrng('prefix'));
+    const long = textWithPercents(['X', 'Y', 'Z'], [30, 50, 20])(250, createPrng('prefix'));
+    expect(long.slice(0, 10)).toEqual(short);
   });
 });
 

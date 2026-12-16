@@ -68,6 +68,26 @@ export interface SequenceBuildContext {
    */
   readonly rows?: readonly number[] | undefined;
   /**
+   * The POPULATION index of each drawn position, parallel to `rows`, when it is
+   * not the position itself — see `popIndex`.
+   *
+   * A subset's members are numbered by their rank in the deck that chose them,
+   * and that rank is what a layout deals from, a counter counts and a walk steps
+   * through, on every engine. The ranks are not 0, 1, 2 … in general: the last
+   * partial window of the parent's deck leaves gaps, and numbering by position
+   * instead would make a child's values depend on how long the run is.
+   */
+  readonly pops?: readonly number[] | undefined;
+  /**
+   * Set while building a column that takes part in a `uniq` — a field of a
+   * compound `uniq="true"`, or a member of a `<uniq>` group. Its layouts are then
+   * dealt WHOLE-RUN (`deckForWholeRun`) over the positions being built, numbered
+   * densely in population order, instead of in windows: uniq rearranges the run
+   * as a whole, and a small group is only feasible when each share is exact over
+   * it. See `layoutDeal`.
+   */
+  readonly wholeRun?: boolean | undefined;
+  /**
    * The rows of the whole run this column belongs to. A subset — a `parent=`
    * child, a `<mix>` case — is built over fewer, but a time axis (`timeseries`,
    * `pattern`) is the RUN's: its row 7 is row 7 of the file, whichever case
@@ -75,13 +95,13 @@ export interface SequenceBuildContext {
    */
   readonly total?: number | undefined;
   /**
-   * The exact layout each finished column got, by column name — written by
+   * The deck each finished column was dealt from, by column name — written by
    * `exactTextLayout`, read by a child that filters on one of them.
    *
-   * A child's position inside its parent's subset is its RANK in the parent's
-   * layout, not its ordinal among the matching rows, and the two are different
-   * orders. Shared by reference across every derived context, so a column
-   * declared later can see one built earlier.
+   * A child's population index inside its parent's subset is its RANK in the
+   * parent's deck, not its ordinal among the matching rows. Shared by reference
+   * across every derived context, so a column declared later can see one built
+   * earlier.
    */
   readonly layouts?: Map<string, ExactLayout> | undefined;
   /**

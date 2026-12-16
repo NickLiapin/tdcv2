@@ -14,16 +14,14 @@
 import { resolveExistingDataSourcePath } from '../data-source/index.js';
 import {
   csvColumnCell,
-  fileUniform,
   loadCsvColumnSource,
   resolveCsvColumnIndex,
   type CsvColumnSource,
 } from '../generators/file.js';
-import { distributeByPercent } from '../distribution/hamilton.js';
+import { categoryAt, decimalWeights, deckOf, equalWeights } from '../distribution/deck.js';
 import { WeightedFileError, loadWeightedValues, weightColumnOf } from '../generators/weighted.js';
 import { randomInt } from '../prng/random.js';
 import { openUnit, seekableInt } from '../prng/seekable.js';
-import { createPrng } from '../prng/prng.js';
 import {
   exactQuantileAt,
   quantileAt,
@@ -34,7 +32,7 @@ import { permuteKey } from '../prng/permute.js';
 import { loadFileValues } from '../generators/file.js';
 
 import type { SequenceBuildContext } from './context.js';
-import { exactTextLayout, keyedDraws, plainListLayout } from './per-row.js';
+import { exactTextLayout, keyedDraws, popIndex } from './per-row.js';
 import { normalizeRowLink } from './row-link.js';
 import type { GenSpec } from './types.js';
 
@@ -74,14 +72,13 @@ export function buildFileValues(
     const raw = (gen.attrs['decimals'] ?? '').trim();
     const decimals = raw === '' ? source.decimals : Number(raw);
     const out = new Array<string>(count);
-    // `sample="exact"` sweeps the distribution instead of drawing from it — see
-    // `exactQuantileAt`. It needs a seed and a column name to key the scatter by;
+    // `sample="exact"` deals the distribution's strata instead of drawing from it —
+    // see `exactQuantileAt`. It needs a seed and a column name to key the deck by;
     // an inline build has neither, and falls back to the drawn form.
     const keyed = exactSample(gen) ? keyedDraws(ctx) : undefined;
     if (keyed) {
-      const key = permuteKey(keyed.seed, keyed.streamId);
       for (let i = 0; i < count; i++) {
-        out[i] = exactQuantileAt(source, decimals, count, key, i);
+        out[i] = exactQuantileAt(source, decimals, keyed.seed, keyed.streamId, popIndex(ctx, i));
       }
       return out;
     }
@@ -92,33 +89,23 @@ export function buildFileValues(
   }
 
   // `weight=` takes the proportions from a column of the file and honours them
-  // EXACTLY — the same Hamilton path `percent=` uses, not a weighted coin flip.
+  // EXACTLY — dealt from the same deck `percent=` is, not a weighted coin flip.
   const weightColumn = weightColumnOf(gen.attrs);
   if (weightColumn !== undefined && !rowKey) {
-    const { values, percents } = loadWeightedValues(resolvedSrc, options, weightColumn);
-    // The streaming engine lays the same quota out over the column and permutes
-    // it; matching that here is what makes a weighted file column come out the
-    // same on every engine. Without a seed or a column name there is nothing to
-    // key the layout by, and the older draw stands.
-    return (
-      exactTextLayout(values, undefined, count, ctx, percents) ??
-      distributeByPercent({ count, values, percents, prng })
-    );
+    const { values, weights } = loadWeightedValues(resolvedSrc, options, weightColumn);
+    return exactTextLayout(values, weights, count, ctx, prng);
   }
 
   if (!rowKey) {
     // A plain file list takes the same road as a plain text list and a plain
-    // pack: laid out in equal shares over the column and permuted, not picked
-    // row by row. Same mechanism, same output on every engine — and inside a
-    // `<uniq>` the multiset stops depending on the seed.
+    // pack: dealt from a deck of equal weights, not picked row by row. Same
+    // mechanism, same output on every engine — and inside a `<uniq>` the multiset
+    // stops depending on the seed.
     const values = loadFileValues(resolvedSrc, options);
     if (values.length === 0) {
       throw new Error(`file generator: list at "${src}" is empty`);
     }
-    // One-row builds keep the keyed pick — the guard lives on `plainListLayout`.
-    return (
-      plainListLayout(values, count, ctx) ?? fileUniform(resolvedSrc, options)(count, prng).slice()
-    );
+    return exactTextLayout(values, equalWeights(values.length), count, ctx, prng);
   }
 
   if (!options.column || options.column.trim().length === 0) {
@@ -136,14 +123,15 @@ export function buildFileValues(
   const sourceKey = linkedFileSourceKey(resolvedSrc, source.delimiter, source.skipHeader);
   let plan = ctx.fileRowLinks.get(rowKey);
   if (!plan) {
-    // With `weight=` the shared rows are drawn to an EXACT quota by the weight
-    // column (every linked field then follows those same rows); without it the
-    // rows are uniform. Either way the plan is one row index per card.
+    // With `weight=` the shared rows are dealt from a deck of the weight column
+    // (every linked field then follows those same rows); without it the rows are
+    // uniform. Either way the plan is one row index per card.
     //
     // Neither draws from the stream the rest of the config shares. A plain link takes each
     // card's row from the link's own stream keyed by the card — the very draw the streaming
-    // engines make, so all three agree. A weighted one needs the whole column for its quota and
-    // takes a stream of its own, so the columns around it no longer move it.
+    // engines make, so all three agree. A weighted one deals card `k` of a deck keyed by a
+    // stream of its own, so the columns around it no longer move it and a longer run deals the
+    // same rows to the same cards.
     const stream = `filerowlink|${rowKey}`;
     const indexes =
       weightColumn !== undefined
@@ -151,7 +139,9 @@ export function buildFileValues(
             source,
             weightColumn,
             count,
-            ctx.seed === undefined ? prng : createPrng(`${ctx.seed}|${stream}|weight`),
+            ctx.seed === undefined
+              ? Math.floor(prng() * 2 ** 32)
+              : permuteKey(ctx.seed, `${stream}|weight`),
           )
         : Array.from({ length: count }, (_, card) =>
             ctx.seed === undefined
@@ -173,9 +163,10 @@ export function buildFileValues(
 }
 
 /**
- * Row INDICES drawn to the exact quota of a weight column — the row-linked
- * counterpart of `loadWeightedValues`. Returns `count` row indices (into
- * `source.rows`) so every field on the link follows the same weighted rows.
+ * Row INDICES dealt from a deck of a weight column — the row-linked counterpart
+ * of `loadWeightedValues`. Returns `count` row indices (into `source.rows`), card
+ * `k` dealt the `k`-th card, so every field on the link follows the same weighted
+ * rows. The cells are weights by the same decimal rule (`decimalWeights`).
  * Validation mirrors `loadWeightedValues`: an empty weight cell is an error (a
  * blank must not silently become weight 0 and delete the row), a negative or
  * non-numeric weight is an error, and a genuine 0 drops that row.
@@ -184,7 +175,7 @@ function weightedRowIndexes(
   source: CsvColumnSource,
   weightColumn: string,
   count: number,
-  prng: () => number,
+  key: number,
 ): number[] {
   const weightIndex = resolveCsvColumnIndex(source.headerRow, weightColumn);
   if (weightIndex === source.columnIndex) {
@@ -219,9 +210,8 @@ function weightedRowIndexes(
       `file generator: weight column "${weightColumn}" has no rows with a positive weight`,
     );
   }
-  const total = counts.reduce((sum, w) => sum + w, 0);
-  const percents = counts.map((w) => (w / total) * 100);
-  return distributeByPercent({ count, values: indices, percents, prng });
+  const deck = deckOf(decimalWeights(counts), key);
+  return Array.from({ length: count }, (_, card) => indices[categoryAt(deck, card)] ?? 0);
 }
 
 /** `sample="exact"`: cover the distribution evenly rather than draw from it. */

@@ -6,19 +6,19 @@
       "description": "A mod-10 check digit, from a composed pack",
       "config": "<tdc><env count=\"6\" seed=\"packs\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"template\" value=\"usa.finance.aba_routing\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
       "expected": [
-        "800254519",
-        "707413518",
-        "029164121",
-        "715748165",
-        "237756305",
-        "077868576"
+        "022545129",
+        "024135142",
+        "211641229",
+        "067481688",
+        "657563039",
+        "018685734"
       ]
     },
     {
       "name": "compute-ordinal-suffix",
       "description": "choose picks the right ordinal suffix, including the teens",
       "config": "<tdc><env count=\"6\" seed=\"packs\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"template\" value=\"usa.geo.streetName\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
-      "expected": ["Sunset", "109th", "145th", "Birch", "120th", "Hickory"]
+      "expected": ["School", "109th", "145th", "Circle", "120th", "Smith"]
     },
     {
       "name": "compute-uuid-pack",

@@ -32,10 +32,9 @@
  */
 
 import { applyEnvUniq } from './stream-uniq.js';
-import { computeCountsPerValue } from '../distribution/hamilton.js';
+import { categoryAt, deckForWholeRun, deckOf, percentWeights } from '../distribution/deck.js';
 import { interpolate } from '../processor/interpolate.js';
 import { evaluateIf } from '../expr/evaluate.js';
-import { expandPercentMask } from '../distribution/percent-mask.js';
 import { patternGenDraws, patternGenValue } from '../generators/pattern.js';
 import {
   formatTimeseries,
@@ -47,7 +46,7 @@ import {
   timeseriesValueAt,
 } from '../generators/timeseries.js';
 import { parseAnomaly } from '../generators/anomaly.js';
-import { permute, permuteKey } from '../prng/permute.js';
+import { permuteKey } from '../prng/permute.js';
 import { seekableUniforms } from '../prng/seekable.js';
 import { atRow, exactQuantileSweep, rowLinkedFileValue } from './stream-quantile.js';
 import { anomalyFlagSequence, missingAnomalyMod, type RawAt } from './stream-anomaly.js';
@@ -72,7 +71,6 @@ import { redrawUntilFresh, redrawUntilFreshAt } from './repeat-distinct.js';
 import { poolRefName } from './pool.js';
 import { poolGroupPicks } from './pool-member.js';
 import { lazyPoolRefColumns } from './pool-ref.js';
-import { createPrng } from '../prng/prng.js';
 
 import {
   patternGenForGen,
@@ -84,25 +82,22 @@ import { caseDataReader } from '../processor/interpolate.js';
 import { dateAxis } from '../generators/date.js';
 import { resolveGenAnomalyFlagTextAt, resolveGenValueAt } from './gen-resolve.js';
 import { weightColumnOf } from '../generators/weighted.js';
-import {
-  joinParts,
-  joinPartsOpt,
-  parseRepeat,
-  planRepeat,
-  drawDistinct,
-  repeatLengthPercents,
-  withoutRepeat,
-} from './repeat.js';
-import type { NumberLengthChoice } from '../generators/number.js';
+import { joinPartsOpt, parseRepeat, repeatDeal, withoutRepeat } from './repeat.js';
 import { paramOverrides } from './build.js';
-import { domainOf, type Domain, type ParentCapable } from './stream-domain.js';
+import {
+  denseDomain,
+  domainOf,
+  FULL_DOMAIN,
+  wholeRunDomainOf,
+  type Domain,
+  type ParentCapable,
+} from './stream-domain.js';
+import { listedColumn, streamListedValues } from './stream-listed.js';
 
 export type { Domain } from './stream-domain.js';
 import {
   numberLengthChoicesOf,
   pinLength,
-  plainListOf,
-  weightedListOf,
   weightedTemplatePack,
   wholeColumnPackBody,
 } from './stream-weighted.js';
@@ -234,6 +229,10 @@ export function buildLazyRegistry(
       continue;
     }
 
+    // A column that takes part in a `<uniq>` group is dealt whole-run over its
+    // rows, as the in-memory engine deals it — see `Domain.wholeRun`.
+    const uniqMember = envGroups.uniq.some((g) => g.includes(spec.name));
+
     if (spec.conditional) {
       const { sequence, columns } = buildConditionalSeq(
         spec,
@@ -244,6 +243,7 @@ export function buildLazyRegistry(
         now,
         options,
         registry,
+        uniqMember,
       );
       registry[spec.name] = sequence;
       for (const c of columns) registry[c.name] = c.sequence;
@@ -261,6 +261,7 @@ export function buildLazyRegistry(
         options,
         registry,
         parents,
+        uniqMember,
       );
       continue;
     }
@@ -285,7 +286,7 @@ export function buildLazyRegistry(
       continue;
     }
 
-    const domain = domainOf(spec, count, parents);
+    const domain = uniqMember ? wholeRunDomainOf(spec, parents, count) : domainOf(spec, parents);
 
     if (spec.mixSpec) {
       // NOTE: the `#switch` stream-id suffix is a stable historical PRNG key —
@@ -398,9 +399,11 @@ function buildConditionalSeq(
   now: number,
   options: SequenceBuildOptions,
   registry: SequenceRegistry,
+  wholeRun: boolean,
 ): { sequence: Sequence; columns: readonly { name: string; sequence: Sequence }[] } {
   const name = spec.name;
-  const fullDomain: Domain = { size: count, popIndexAt: (i) => i };
+  // Every branch draws over the whole run, so inside a uniq it is dealt whole-run over it.
+  const fullDomain: Domain = wholeRun ? { popIndexAt: (i) => i, wholeRun: count } : FULL_DOMAIN;
   const built = branches.map((b, k) => {
     const streamId = `${name}#if${String(k)}`;
     const { sequence, flag } = build(streamId, b.gen, fullDomain, seed, locale, now, options);
@@ -474,8 +477,9 @@ function buildSwitchSeq(
   options: SequenceBuildOptions,
   registry: SequenceRegistry,
   parents: Map<string, ParentCapable>,
+  wholeRun: boolean,
 ): Sequence {
-  const fullDomain: Domain = { size: count, popIndexAt: (i) => i };
+  const fullDomain: Domain = wholeRun ? { popIndexAt: (i) => i, wholeRun: count } : FULL_DOMAIN;
   const subjectParent = parents.get(switchSpec.on);
 
   /*
@@ -501,10 +505,17 @@ function buildSwitchSeq(
     if (keys.length !== 1) return undefined;
     const key = keys[0];
     if (key === undefined || !subjectParent?.hasValue(key)) return undefined;
-    return {
-      size: subjectParent.quotaOf(key),
-      popIndexAt: (i) => subjectParent.childRankAt(i, key),
-    };
+    const popIndexAt = (i: number): number | undefined => subjectParent.childRankAt(i, key);
+    if (!wholeRun) return { popIndexAt };
+    // Inside a uniq the branch is dealt whole-run over its rows, numbered densely.
+    const dense = subjectParent.denseOf?.(key);
+    if (dense === undefined) {
+      throw unsupported(
+        `a <uniq> member switched on "${switchSpec.on}", whose rows cannot be numbered a row at a time`,
+        name,
+      );
+    }
+    return denseDomain(popIndexAt, dense);
   };
 
   /** Does this branch declare a share that the domain has to be right for? */
@@ -598,15 +609,12 @@ function buildValueSequence(
   options: SequenceBuildOptions,
   raw: { at?: RawAt },
 ): BuildResult {
-  const { size, popIndexAt } = domain;
+  const { popIndexAt } = domain;
 
   // What the lazy path cannot answer a row at a time, refused while the column
   // is built so engine 3's catch can turn it into a fallback. See
   // `stream-refusals.ts`, which holds the reasoning and the rest of the group.
   refuseIfLazyImpossible(gen, streamId);
-
-  // Empty subset (a parent value with zero quota): always inactive.
-  if (size === 0) return { sequence: lazy(streamId, () => undefined) };
 
   // `missing`/`anomaly` for the inline-built types below (counters, timeseries,
   // pattern, text). The `else` branch reaches them via resolveGenValueAt →
@@ -632,26 +640,6 @@ function buildValueSequence(
   const genRepeat = parseRepeat(gen.attrs);
   const mod = missingAnomalyMod(gen, seed, streamId, genRepeat?.max ?? 1, options);
 
-  // Lengths are an exact quota decided before any value exists, so the row's
-  // slice of the slot space follows from its own position — never from a
-  // running total over its predecessors, which is what would break `--jobs`.
-  const repeatPlan = genRepeat
-    ? planRepeat(
-        genRepeat,
-        size,
-        computeCountsPerValue(
-          size,
-          repeatLengthPercents(genRepeat),
-          createPrng(`${seed}|${streamId}|replen`),
-        ),
-      )
-    : undefined;
-  const repeatKey = permuteKey(seed, `${streamId}#replen`);
-  /** The row's position in the length plan, or undefined when it is filtered out. */
-  const repeatPosAt = (i: number): number | undefined => {
-    const r = popIndexAt(i);
-    return r === undefined ? undefined : permute(r, size, repeatKey);
-  };
   const wrapLazy = (resolve: (i: number) => string | undefined): Sequence => {
     // Publish the untouched value so `anomaly_flag` can ask whether the row was
     // really spiked, rather than only whether it was selected.
@@ -665,21 +653,22 @@ function buildValueSequence(
    * engine even when the caller had named engine 3.
    *
    * It is not a special case; it is this builder called again. The body's own
-   * sequences get the same lazy treatment the top-level ones get, at the
-   * COLUMN's count — which is the whole point, because planned one row at a
-   * time a 50/30/20 body gives that row to the 50 and prints one value for the
-   * column: six rows of `hu.person.male.fullName` came out as six copies of
-   * "Nagy László". The seed is the one the in-memory builder gives the body, so
-   * the two engines assemble the same rows.
+   * sequences get the same lazy treatment the top-level ones get, read at the
+   * cell's POPULATION index — inside a subset its rank, the index the in-memory
+   * builder reads the body at too. The seed is the one the in-memory builder
+   * gives the body, so the two engines assemble the same rows.
    */
   const packBody = wholeColumnPackBody(gen, options.packs, locale);
   if (packBody) {
-    const inner = buildLazyRegistry(packBody.sequences, size, `${seed}|${streamId}`, locale, now, {
+    const total = options.total ?? 0;
+    const inner = buildLazyRegistry(packBody.sequences, total, `${seed}|${streamId}`, locale, now, {
       ...options,
       overrides: paramOverrides(gen.attrs),
     });
     return {
-      sequence: wrapLazy((i) => interpolate(packBody.output, packBody.inject, i, inner)),
+      sequence: wrapLazy((i) =>
+        atRow(popIndexAt(i), (r) => interpolate(packBody.output, packBody.inject, r, inner)),
+      ),
     };
   }
 
@@ -715,10 +704,9 @@ function buildValueSequence(
     };
   }
 
-  // `read="quantile" sample="exact"`: the row's point on the sorted sample comes
-  // from a scatter over the WHOLE run, so it cannot go down the generic per-row
-  // path (which is handed a count of one). See `stream-quantile.ts`.
-  const sweep = exactQuantileSweep(gen, options.dataSources ?? {}, seed, streamId, size);
+  // `read="quantile" sample="exact"`: the row's stratum is dealt from the column's
+  // deck, which the generic per-row path has no key for. See `stream-quantile.ts`.
+  const sweep = exactQuantileSweep(gen, options.dataSources ?? {}, seed, streamId);
   if (sweep) {
     return { sequence: wrapLazy((i) => atRow(popIndexAt(i), sweep)) };
   }
@@ -776,7 +764,7 @@ function buildValueSequence(
     // Index-dependent → special-cased.
     const pg = patternGenForGen(gen, options.dataSources ?? {});
     const draws = patternGenDraws(pg);
-    const span = options.total ?? size;
+    const span = options.total ?? 0;
     const denom = span > 1 ? span - 1 : 1;
     return {
       sequence: wrapLazy((i) => {
@@ -788,162 +776,36 @@ function buildValueSequence(
     };
   }
 
-  // A PLAIN pack and a PLAIN file list take the same exact-layout road as a
-  // plain text list: equal shares over the column, permuted. A quantile read
-  // is a distribution, not a bag, and keeps its own path; a file that cannot
-  // be read is NOT this plan's to report — the lazy contract says a missing
-  // source fails when a row first touches it, so the per-row path keeps it.
-  const plainList =
-    weightedPack === undefined
-      ? plainListOf(gen, options.packs, locale, weightColumn, options.dataSources ?? {})
-      : undefined;
-
-  if (
-    gen.type === 'text' ||
-    weightColumn !== undefined ||
-    weightedPack !== undefined ||
-    plainList !== undefined
-  ) {
-    const weighted = weightedListOf(gen, weightColumn, weightedPack, options.dataSources ?? {});
-    const values = weighted
-      ? weighted.values
-      : (plainList ?? (gen.attrs['value'] ?? '').split(',').map((s) => s.trim()));
-    const percentAttr = gen.attrs['percent'];
-    const percents = weighted
-      ? weighted.percents
-      : percentAttr !== undefined && percentAttr.length > 0
-        ? expandPercentMask(percentAttr, values.length)
-        : values.map(() => 100 / values.length);
-    // With `repeat` a row occupies `max` slots instead of one, so the exact
-    // quota is planned over ELEMENTS. When nothing is discarded (a fixed
-    // repeat, or none at all) the percentages stay exact; a variable repeat
-    // throws slots away, which downgrades them to approximate — the validator
-    // says so rather than letting it pass silently.
-    const slotCount = repeatPlan ? repeatPlan.totalSlots : size;
-    const counts = computeCountsPerValue(
-      slotCount,
-      percents,
-      createPrng(`${seed}|${streamId}|pct`),
-    );
-    const key = permuteKey(seed, streamId);
-    const cumLo: number[] = []; // value v owns slots [cumLo[v], cumHi[v])
-    const cumHi: number[] = [];
-    let acc = 0;
-    for (const c of counts) {
-      cumLo.push(acc);
-      acc += c;
-      cumHi.push(acc);
-    }
-    const slotAt = (i: number, k = 0): number | undefined => {
-      if (!repeatPlan) {
-        const pi = popIndexAt(i);
-        return pi === undefined ? undefined : permute(pi, slotCount, key);
-      }
-      const p = repeatPosAt(i);
-      return p === undefined ? undefined : permute(repeatPlan.slotStartAt(p) + k, slotCount, key);
-    };
-    // Binary search the cumulative bounds — O(log #values), not a linear scan;
-    // matters for WIDE columns (many values) so a render stays O(count·log).
-    const n = values.length;
-    const valueForSlot = (slot: number): string => {
-      let lo = 0;
-      let hi = n - 1;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (slot < (cumHi[mid] ?? 0)) hi = mid;
-        else lo = mid + 1;
-      }
-      return values[lo] ?? '';
-    };
-    const sequence = genRepeat
-      ? lazy(streamId, (i) => {
-          const p = repeatPosAt(i);
-          if (p === undefined || !repeatPlan) return undefined;
-          const keep = repeatPlan.lengthAt(p);
-          // `distinct` cannot read a pre-laid-out slot — a row that must not
-          // repeat itself has to CHOOSE. One uniform per pick off the row's own
-          // `#dist` stream, budgeted at the maximum length, so the row still
-          // resolves alone and the memory engine lands on the same values.
-          if (genRepeat.distinct) {
-            const draws = seekableUniforms(seed, `${streamId}#dist`, i, genRepeat.max);
-            let k = 0;
-            const picked = drawDistinct(
-              values,
-              percents,
-              keep,
-              () => draws[k++] ?? 1,
-              () => 'the value list',
-            );
-            return joinParts(
-              picked.map((raw, at) => (mod ? mod(i, raw, at) : raw) ?? ''),
-              genRepeat,
-            );
-          }
-          const parts: string[] = [];
-          for (let k = 0; k < keep; k++) {
-            const slot = slotAt(i, k);
-            const raw = slot === undefined ? '' : valueForSlot(slot);
-            parts.push((mod ? mod(i, raw, k) : raw) ?? '');
-          }
-          return joinParts(parts, genRepeat);
-        })
-      : wrapLazy((i) => {
-          const slot = slotAt(i);
-          return slot === undefined ? undefined : valueForSlot(slot);
-        });
-    // A repeating text column holds a LIST ("a,b,c"), so `parent="Name.value"`
-    // has nothing coherent to match against — do not advertise it as a parent.
-    const parentCapable: ParentCapable = {
-      hasValue: (v) => !genRepeat && values.includes(v),
-      quotaOf: (v) => counts[values.indexOf(v)] ?? 0,
-      childRankAt: (i, v) => {
-        const slot = slotAt(i);
-        const vi = values.indexOf(v);
-        if (slot === undefined || vi < 0) return undefined;
-        const lo = cumLo[vi] ?? 0;
-        const quota = counts[vi] ?? 0;
-        return slot >= lo && slot < lo + quota ? slot - lo : undefined;
-      },
-    };
-    return { sequence, parentCapable };
+  const listed = streamListedValues(
+    gen,
+    weightColumn,
+    weightedPack,
+    options.packs,
+    locale,
+    options.dataSources ?? {},
+  );
+  if (listed) {
+    return listedColumn(streamId, listed, genRepeat, popIndexAt, seed, mod ?? undefined, wrapLazy, {
+      wholeRun: domain.wholeRun,
+      ...(domain === FULL_DOMAIN ? { runCount: options.total } : {}),
+    });
   }
 
-  // `length="2,10-12" percent="85,15"`: which LENGTH GROUP a row gets is an
-  // exact quota over the whole column, so it cannot be decided from the row's
-  // own draw. The generic path below hands the builder count=1, and a Hamilton
-  // quota over a single cell always awards it to the largest share — which came
-  // out as winner-take-all (1000/0 instead of 850/150) rather than as a skew.
-  //
-  // Same shape as the weighted `text` path above: plan the counts once, map the
-  // row's population index to a slot through the permutation, and look the group
-  // up by cumulative bounds. Then hand the per-row builder a spec pinned to that
-  // one group, so the digits still come from the row's own seekable draw.
+  // `length="2,10-12" percent="85,15"`: the LENGTH GROUP is dealt from a deck on
+  // `#lenpct` at the row's population index; the digits still come from the row's
+  // own seekable draw, through the per-row builder handed a spec pinned to that
+  // one group. The in-memory engine deals it the same way (`numberLengthValues`).
   const lengthChoices = numberLengthChoicesOf(gen);
   if (lengthChoices && lengthChoices.length > 1) {
-    const percents = expandPercentMask(gen.attrs['percent'] ?? '', lengthChoices.length);
-    const counts = computeCountsPerValue(size, percents, createPrng(`${seed}|${streamId}|lenpct`));
-    const key = permuteKey(seed, `${streamId}#lenpct`);
-    const cumHi: number[] = [];
-    let acc = 0;
-    for (const c of counts) {
-      acc += c;
-      cumHi.push(acc);
-    }
-    const groupForSlot = (slot: number): NumberLengthChoice | undefined => {
-      let lo = 0;
-      let hi = lengthChoices.length - 1;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (slot < (cumHi[mid] ?? 0)) hi = mid;
-        else lo = mid + 1;
-      }
-      return lengthChoices[lo];
-    };
+    const weights = percentWeights(gen.attrs['percent'], lengthChoices.length);
+    const deck =
+      domain.wholeRun !== undefined
+        ? deckForWholeRun(domain.wholeRun, weights, seed, `${streamId}#lenpct`)
+        : deckOf(weights, permuteKey(seed, `${streamId}#lenpct`));
     return {
       sequence: wrapLazy((i) => {
         const r = popIndexAt(i);
-        if (r === undefined) return undefined;
-        const group = groupForSlot(permute(r, size, key));
+        const group = r === undefined ? undefined : lengthChoices[categoryAt(deck, r)];
         if (!group) return undefined;
         return resolveGenValueAt(pinLength(gen, group), i, seed, streamId, locale, now, options);
       }),
@@ -951,16 +813,17 @@ function buildValueSequence(
   }
 
   // Independent generator: draw per active row, reusing the existing generator.
-  if (genRepeat && repeatPlan) {
+  if (genRepeat) {
     // Each element gets its own seekable sub-stream, so the row still resolves
     // alone. `repeat` is stripped from the spec handed down — otherwise the
     // per-row builder would apply it a second time.
     const single = withoutRepeat(gen);
+    const deal = repeatDeal(genRepeat, seed, streamId);
     const perElement = <T>(i: number, read: (k: number) => T): T[] | undefined => {
-      const p = repeatPosAt(i);
-      if (p === undefined) return undefined;
+      const r = popIndexAt(i);
+      if (r === undefined) return undefined;
       const out: T[] = [];
-      for (let k = 0; k < repeatPlan.lengthAt(p); k++) out.push(read(k));
+      for (let k = 0; k < deal.at(r).keep; k++) out.push(read(k));
       return out;
     };
     const flagName = gen.attrs['anomaly_flag'];
@@ -1314,12 +1177,11 @@ function buildExactCompoundUniq(
     if (values.length === 0) {
       throw unsupported(`uniq field "${f.name}" with an empty value list`, spec.name);
     }
-    const percentAttr = f.gen.attrs['percent'];
-    const percents =
-      percentAttr !== undefined && percentAttr.length > 0
-        ? expandPercentMask(percentAttr, values.length)
-        : values.map(() => 100 / values.length);
-    return { id: `${spec.name}.${f.name}`, values, percents };
+    return {
+      id: `${spec.name}.${f.name}`,
+      values,
+      weights: percentWeights(f.gen.attrs['percent'], values.length),
+    };
   });
   /*
    * The same options the env-level groups get, and for the same three reasons.

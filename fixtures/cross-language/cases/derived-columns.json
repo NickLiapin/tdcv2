@@ -30,22 +30,22 @@
       "name": "a-formula-leaves-an-empty-source-empty",
       "description": "A cell a parent= filter switched off is not a zero, so the formula that reads it answers with nothing rather than with 0. Both engines, same rule.",
       "config": "<tdc><env count=\"8\" seed=\"mask\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"S\" parent=\"G.M\"><gen type=\"number\" value=\"7..7\"/></sequence><sequence name=\"OUT\"><gen type=\"formula\" expr=\"S * 2\"/></sequence></env><block><line><data>${{G}} ${{OUT}}</data></line></block></tdc>",
-      "expected": ["M 14", "M 14", "M 14", "F ", "F ", "F ", "F ", "M 14"]
+      "expected": ["M 14", "F ", "M 14", "F ", "M 14", "M 14", "M 14", "M 14"]
     },
     {
       "name": "a-fan-out-with-a-declared-shape",
-      "description": "lengths= is a whole-run quota over how many values each row gets: 50% of the rows one value, 30% two, 20% three. Not approximately — exactly, laid out by the same Hamilton arithmetic percent= uses.",
+      "description": "lengths= deals how many values each row gets from a deck: in every hundred rows exactly fifty get one value, thirty two, twenty three — the same deck percent= uses. Ten rows are the head of that deck, so the split here is what its first ten cards hold.",
       "config": "<tdc><env count=\"10\" seed=\"fan\" local=\"en\"><sequence name=\"OUT\"><gen type=\"number\" value=\"1..9\" repeat=\"1..3\" lengths=\"50,30,20\" separator=\";\"/></sequence></env><block><line><data>${{OUT}}</data></line></block></tdc>",
       "expected": [
-        "2;7;7",
+        "2",
         "1",
-        "4",
+        "4;5;1",
         "9;9",
-        "3;3",
-        "8;6",
         "3",
+        "8;6;2",
+        "3;6;4",
         "4",
-        "3;6;6",
+        "3",
         "9"
       ]
     },
@@ -83,23 +83,23 @@
       "name": "a-distribution-parameter-that-reads-an-empty-cell",
       "description": "Nothing to draw from, so nothing is drawn: the row comes out empty, the way a formula answers the same input. The skipped row still spends the uniforms a drawn row would, so blanking a cell cannot slide the rest of the column.",
       "config": "<tdc><env count=\"8\" seed=\"pfilter\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"H\" parent=\"G.M\"><gen type=\"number\" value=\"5..5\"/></sequence><sequence name=\"OUT\"><gen type=\"number\" distribution=\"poisson\" lambda=\"H\"/></sequence></env><block><line><data>${{G}} ${{OUT}}</data></line></block></tdc>",
-      "expected": ["F ", "F ", "M 6", "F ", "M 2", "F ", "M 4", "M 3"]
+      "expected": ["F ", "M 3", "F ", "M 3", "M 2", "F ", "F ", "F "]
     },
     {
       "name": "a-formula-under-parent-leaves-the-other-rows-empty",
       "description": "Reported by the article agent: parent=\"Status.paid\" on a formula was skipped, so the column came out on every row and stat count over it said 10 instead of 5, after a clean check. The formula now follows its parent like the number beside it: empty where Status is pending, and the count agrees with the number's.",
       "config": "<tdc><env count=\"10\" seed=\"api\" local=\"en\"><sequence name=\"Status\"><gen type=\"text\" value=\"paid,pending\" percent=\"50,50\"/></sequence><sequence name=\"Amount\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"F\" parent=\"Status.paid\"><gen type=\"formula\" expr=\"Amount\"/></sequence><sequence name=\"N\" parent=\"Status.paid\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"FC\"><gen type=\"stat\" of=\"F\" op=\"count\"/></sequence><sequence name=\"NC\"><gen type=\"stat\" of=\"N\" op=\"count\"/></sequence></env><block><line><data>${{Status}} F=${{F}} N=${{N}} FC=${{FC}} NC=${{NC}}</data></line></block></tdc>",
       "expected": [
+        "paid F=9 N=7 FC=5 NC=5",
         "pending F= N= FC=5 NC=5",
         "pending F= N= FC=5 NC=5",
-        "paid F=9 N=3 FC=5 NC=5",
         "paid F=2 N=7 FC=5 NC=5",
-        "paid F=9 N=1 FC=5 NC=5",
         "pending F= N= FC=5 NC=5",
-        "pending F= N= FC=5 NC=5",
+        "paid F=9 N=7 FC=5 NC=5",
+        "paid F=5 N=7 FC=5 NC=5",
         "pending F= N= FC=5 NC=5",
         "paid F=6 N=7 FC=5 NC=5",
-        "paid F=1 N=6 FC=5 NC=5"
+        "pending F= N= FC=5 NC=5"
       ]
     },
     {
@@ -107,12 +107,12 @@
       "description": "parent=\"Name\" with no value keeps the rows where the parent has any value. A formula under it is empty exactly where the parent is, which is where the parent's own parent left it empty.",
       "config": "<tdc><env count=\"8\" seed=\"api\" local=\"en\"><sequence name=\"Status\"><gen type=\"text\" value=\"paid,pending\" percent=\"50,50\"/></sequence><sequence name=\"Amount\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Tip\" parent=\"Status.paid\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"G\" parent=\"Tip\"><gen type=\"formula\" expr=\"Amount + 100\"/></sequence></env><block><line><data>${{Status}} ${{Tip}} ${{G}}</data></line></block></tdc>",
       "expected": [
+        "paid 1 109",
         "pending  ",
-        "paid 2 105",
         "pending  ",
         "paid 2 102",
-        "paid 3 109",
         "pending  ",
+        "paid 3 109",
         "paid 2 105",
         "pending  "
       ]
@@ -122,12 +122,12 @@
       "description": "A ranged date offset under parent= is empty on the rows the parent did not pick. It still draws on every row, so the picked rows' dates and the column after it are what they were before parent= was honoured.",
       "config": "<tdc><env count=\"8\" seed=\"api\" local=\"en\"><sequence name=\"Status\"><gen type=\"text\" value=\"paid,pending\" percent=\"50,50\"/></sequence><sequence name=\"Amount\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Day\"><gen type=\"date\" value=\"2026-01-01..2026-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Due\" parent=\"Status.paid\"><gen type=\"date\" of=\"Day\" plus=\"3..10d\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"After\"><gen type=\"number\" value=\"100..999\"/></sequence></env><block><line><data>${{Status}} ${{Day}} ${{Due}} ${{After}}</data></line></block></tdc>",
       "expected": [
-        "pending 2026-11-28  938",
-        "paid 2026-02-15 2026-02-20 622",
+        "paid 2026-11-28 2026-12-07 938",
+        "pending 2026-02-15  622",
         "pending 2026-03-27  785",
         "paid 2026-04-09 2026-04-19 552",
-        "paid 2026-01-04 2026-01-09 582",
-        "pending 2026-11-30  200",
+        "pending 2026-01-04  582",
+        "paid 2026-11-30 2026-12-10 200",
         "paid 2026-01-07 2026-01-17 780",
         "pending 2026-11-04  434"
       ]
@@ -137,12 +137,12 @@
       "description": "The same filter on the streaming path, where a formula is computed a row at a time: the row asks its parent, and the answer matches the in-memory engine's row for row.",
       "config": "<tdc><env count=\"8\" seed=\"api\" local=\"en\"><sequence name=\"Status\"><gen type=\"text\" value=\"paid,pending\" percent=\"50,50\"/></sequence><sequence name=\"Amount\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"F\" parent=\"Status.paid\"><gen type=\"formula\" expr=\"Amount * 2\"/></sequence></env><block><line><data>${{Status}} ${{Amount}} ${{F}}</data></line></block></tdc>",
       "expected": [
-        "pending 9 ",
-        "paid 5 10",
+        "paid 9 18",
+        "pending 5 ",
         "pending 9 ",
         "paid 2 4",
-        "paid 9 18",
         "pending 9 ",
+        "paid 9 18",
         "paid 5 10",
         "pending 4 "
       ]

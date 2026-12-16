@@ -273,7 +273,7 @@
       "name": "a parent= child is blank where the parent does not hold",
       "service": "upper",
       "config": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"In\"><gen type=\"text\" value=\"a,b,c,d,e,f\" order=\"sequential\"/></sequence><sequence name=\"Kind\"><gen type=\"text\" value=\"x,y\"/></sequence><sequence name=\"P\" parent=\"Kind.x\"><gen type=\"http\" src=\"{{SRC}}\" in=\"In\" batch=\"3\"/></sequence></env><block><line><data>${{Kind}} [${{P}}]</data></line></block></tdc>",
-      "output": "x [Ha]\nx [Hb]\ny []\nx [Hd]\ny []\ny []\n",
+      "output": "y []\nx [Hb]\ny []\nx [Hd]\ny []\ny []\n",
       "requests": [
         {
           "count": 3,
@@ -348,7 +348,7 @@
       "service": "upper",
       "note": "The way TDC314 points: the group arranges P and A, the service reads P after the arrangement, so each answer stays with its own input. The group's duplicate hunt never reads the http column, so each batch is requested once.",
       "config": "<tdc><env count=\"6\" seed=\"s\"><uniq><sequence name=\"P\"><gen type=\"text\" value=\"a,b,c\"/></sequence><sequence name=\"A\"><gen type=\"text\" value=\"x,y\"/></sequence></uniq><sequence name=\"H\"><gen type=\"http\" src=\"{{SRC}}\" in=\"P\" batch=\"2\"/></sequence></env><block><line><data>${{P}}${{A}} ${{H}}</data></line></block></tdc>",
-      "output": "ay Ha\nby Hb\nax Ha\ncy Hc\nbx Hb\ncx Hc\n",
+      "output": "cx Hc\nax Ha\nay Ha\ncy Hc\nbx Hb\nby Hb\n",
       "requests": [
         {
           "count": 2,

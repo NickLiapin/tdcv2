@@ -3,20 +3,20 @@
   "cases": [
     {
       "name": "a-formula-in-a-mix-case",
-      "description": "The case that was reported: a formula in one branch of a <mix>. Each row the branch holds is computed from that row — Y * 2 + X — and the mix split stays exact. It used to pass check and stop the run with `gen type \"formula\" not yet supported`.",
+      "description": "The case that was reported: a formula in one branch of a <mix>. Each row the branch holds is computed from that row — Y * 2 + X — and the mix split is the mix's own deal. It used to pass check and stop the run with `gen type \"formula\" not yet supported`.",
       "config": "<tdc><env count=\"12\" seed=\"br\" local=\"en\" mode=\"memory\"><sequence name=\"X\"><gen type=\"number\" value=\"0..3\"/></sequence><sequence name=\"Y\"><gen type=\"number\" value=\"10..20\"/></sequence><mix name=\"C\" percent=\"40,60\"><case><data>-</data></case><case><gen type=\"formula\" expr=\"Y * 2 + X\"/></case></mix></env><block><line><data>${{X}} ${{Y}} ${{C}}</data></line></block></tdc>",
       "expected": [
         "0 10 -",
         "3 13 29",
-        "0 18 -",
-        "2 12 26",
-        "2 15 -",
-        "3 19 41",
-        "0 16 32",
+        "0 18 36",
+        "2 12 -",
+        "2 15 32",
+        "3 19 -",
+        "0 16 -",
         "1 10 -",
-        "1 10 -",
+        "1 10 21",
         "2 17 36",
-        "3 16 35",
+        "3 16 -",
         "3 18 39"
       ]
     },
@@ -65,15 +65,15 @@
       "expected": [
         "0 none",
         "3 [4]",
-        "0 none",
-        "2 [6]",
+        "0 [zero]",
+        "2 none",
         "2 [6]",
         "3 [4]",
         "0 [zero]",
-        "1 none",
-        "1 none",
+        "1 [12]",
+        "1 [12]",
         "2 [6]",
-        "3 [4]",
+        "3 none",
         "3 [4]"
       ]
     },
@@ -100,7 +100,7 @@
       "name": "a-formula-in-a-branch-counts-the-row-it-lands-on",
       "description": "_count inside a branch is the row the value lands on, as it is everywhere else — not the value’s place among the rows the branch holds.",
       "config": "<tdc><env count=\"8\" seed=\"br\" local=\"en\" mode=\"memory\"><sequence name=\"X\"><gen type=\"number\" value=\"0..3\"/></sequence><mix name=\"C\"><case><data>-</data></case><case><gen type=\"formula\" expr=\"_count * 10\"/></case></mix></env><block><line><data>${{_count}} ${{C}}</data></line></block></tdc>",
-      "expected": ["1 -", "2 20", "3 -", "4 40", "5 50", "6 -", "7 70", "8 -"]
+      "expected": ["1 -", "2 20", "3 30", "4 -", "5 50", "6 -", "7 -", "8 -"]
     },
     {
       "name": "a-formula-in-a-branch-over-an-empty-cell",
@@ -124,11 +124,11 @@
       "expected": [
         "2026-03-12 -",
         "2026-10-01 2026-10-02",
-        "2026-05-16 -",
-        "2026-06-22 2026-06-23",
+        "2026-05-16 2026-05-17",
+        "2026-06-22 -",
         "2026-09-25 2026-09-26",
         "2026-04-19 -",
-        "2026-11-10 2026-11-11",
+        "2026-11-10 -",
         "2026-08-22 -"
       ]
     },
@@ -154,13 +154,13 @@
       "expected": [
         "2026-03-12 -",
         "2026-10-01 2026-10-05",
-        "2026-05-16 -",
-        "2026-06-22 2026-06-25",
+        "2026-05-16 2026-05-23",
+        "2026-06-22 -",
         "2026-09-25 2026-09-29",
-        "2026-04-19 2026-04-26",
-        "2026-11-10 2026-11-20",
+        "2026-04-19 -",
+        "2026-11-10 -",
         "2026-08-22 -",
-        "2026-08-22 -",
+        "2026-08-22 2026-08-25",
         "2026-06-30 2026-07-09"
       ]
     },
@@ -236,12 +236,12 @@
         "12.03.2026 0 -",
         "01.10.2026 3 2026-10-03",
         "16.05.2026 0 zero",
-        "22.06.2026 2 2026-06-24",
+        "22.06.2026 2 -",
         "25.09.2026 2 2026-09-27",
         "19.04.2026 3 2026-04-21",
         "10.11.2026 0 zero",
-        "22.08.2026 1 -",
-        "22.08.2026 1 -",
+        "22.08.2026 1 2026-08-24",
+        "22.08.2026 1 2026-08-24",
         "30.06.2026 2 2026-07-02"
       ]
     },
@@ -250,14 +250,14 @@
       "description": "The same column offset inside a <switch> branch: the branch reads the distance column on its own rows, and only there.",
       "config": "<tdc><env count=\"8\" seed=\"br-plus\" local=\"en\" mode=\"memory\"><sequence name=\"Kind\"><gen type=\"text\" value=\"visit,call\"/></sequence><sequence name=\"Start\"><gen type=\"date\" from=\"2026-03-02T08:00\" to=\"2026-03-02T17:00\" format=\"HH:mm\"/></sequence><sequence name=\"Dur\"><gen type=\"text\" value=\"10,20,40\"/></sequence><switch name=\"End\" on=\"Kind\"><case is=\"visit\"><gen type=\"date\" of=\"Start\" plus=\"Dur m\" format=\"HH:mm\"/></case><case is=\"call\"><data>-</data></case></switch></env><block><line><data>${{Kind}} ${{Start}} ${{Dur}} ${{End}}</data></line></block></tdc>",
       "expected": [
-        "visit 15:14 10 15:24",
+        "visit 15:14 20 15:34",
         "visit 15:30 10 15:40",
-        "call 14:14 20 -",
+        "call 14:14 40 -",
         "visit 13:03 40 13:43",
         "visit 14:41 20 15:01",
-        "call 15:17 20 -",
-        "call 14:29 40 -",
-        "call 12:17 40 -"
+        "visit 15:17 40 15:57",
+        "call 14:29 20 -",
+        "visit 12:17 40 12:57"
       ]
     },
     {

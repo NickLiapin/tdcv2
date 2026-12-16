@@ -135,6 +135,13 @@ export function plainFileList(
   }
 }
 
+/** A weighted value list: shares in percent for a per-row pick, integer weights for a deck. */
+export interface WeightedList {
+  readonly values: readonly string[];
+  readonly percents: readonly number[];
+  readonly weights: readonly number[];
+}
+
 /**
  * The weighted list a column lays out — the pack's own, or the file's when a
  * `weight=` column names one — or undefined for a plain list.
@@ -142,9 +149,9 @@ export function plainFileList(
 export function weightedListOf(
   gen: GenSpec,
   weightColumn: string | undefined,
-  weightedPack: { values: string[]; percents: number[] } | undefined,
+  weightedPack: WeightedList | undefined,
   dataSources: DataSourceOptions,
-): { values: string[]; percents: number[] } | undefined {
+): WeightedList | undefined {
   if (weightColumn === undefined) return weightedPack;
   return loadWeightedValues(
     resolveExistingDataSourcePath(gen.attrs['src'] ?? '', dataSources).path,
@@ -172,7 +179,7 @@ export function weightedTemplatePack(
   gen: GenSpec,
   packs: ReadonlyMap<string, PackEntry> | undefined,
   locale: string,
-): { values: string[]; percents: number[] } | undefined {
+): WeightedList | undefined {
   if (gen.type !== 'template') return undefined;
   const address = resolvePackAddress(gen.attrs['value'] ?? '', gen.attrs['local'] ?? locale, packs);
   return weightedPackValues(packs?.get(address));

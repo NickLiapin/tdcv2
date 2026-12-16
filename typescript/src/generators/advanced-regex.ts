@@ -13,7 +13,7 @@
  * caller materializes a known `count` in sequence context.
  */
 
-import { distributeByPercent } from '../distribution/hamilton.js';
+import { categoryAt, decimalWeights, deckOf } from '../distribution/deck.js';
 import { memoByText } from '../lib/memo.js';
 import { randomInt, randomPick } from '../prng/random.js';
 import { resolveAlphabetChars } from '../unicode/alphabets.js';
@@ -164,6 +164,13 @@ export interface Dealt {
   readonly branch: number;
 }
 
+/**
+ * Deals the branch of a weighted choice to the next row that reaches it. A column built row by
+ * row hands one in, keeping a deck per choice; without one, each bucket of rows is dealt from a
+ * deck of its own (see `generateWeightedChoice`).
+ */
+export type Dealer = (node: WeightedChoiceNode) => number;
+
 export class AdvancedRegexGeneratorError extends Error {
   public override readonly name = 'AdvancedRegexGeneratorError';
 }
@@ -178,9 +185,9 @@ export function parseAdvancedRegexProgram(
 /**
  * Does this pattern contain a weighted choice `(?%{…})`? Used by the engine
  * router (`needsExactEngine`) and the streaming builder to decide routing: a
- * weighted choice hits its exact percentages only over the WHOLE column
- * (Hamilton over `count`), so it can't be produced lazily row-by-row and must
- * run on an exact engine. Parses only the tree — no `regex_max_length` gate —
+ * weighted choice is dealt to the rows that REACH it, in row order, and which
+ * rows those are is only known by walking every row before — so it can't be
+ * produced lazily one row at a time and must run on an exact engine. Parses only the tree — no `regex_max_length` gate —
  * and reports a malformed pattern as `false`, letting the real parse error
  * surface when the generator actually runs.
  */
@@ -828,6 +835,7 @@ export function generateInto(
   node: AdvancedRegexNode,
   rows: readonly GenerateRow[],
   prng: () => number,
+  deal?: Dealer,
 ): void {
   if (rows.length === 0) return;
 
@@ -841,25 +849,25 @@ export function generateInto(
       for (const row of rows) row.out += randomPick(prng, node.chars);
       return;
     case 'sequence':
-      for (const part of node.parts) generateInto(part, rows, prng);
+      for (const part of node.parts) generateInto(part, rows, prng, deal);
       return;
     case 'alternation':
-      generateAlternation(node, rows, prng);
+      generateAlternation(node, rows, prng, deal);
       return;
     case 'repeat':
-      generateRepeat(node, rows, prng);
+      generateRepeat(node, rows, prng, deal);
       return;
     case 'capture':
-      generateCapture(node, rows, prng);
+      generateCapture(node, rows, prng, deal);
       return;
     case 'backref':
       for (const row of rows) row.out += row.captures[node.index] ?? '';
       return;
     case 'weightedChoice':
-      generateWeightedChoice(node, rows, prng);
+      generateWeightedChoice(node, rows, prng, deal);
       return;
     case 'conditional':
-      generateConditional(node, rows, prng);
+      generateConditional(node, rows, prng, deal);
   }
 }
 
@@ -867,6 +875,7 @@ function generateAlternation(
   node: AlternationNode,
   rows: readonly GenerateRow[],
   prng: () => number,
+  deal: Dealer | undefined,
 ): void {
   const buckets = node.choices.map((): GenerateRow[] => []);
   for (const row of rows) {
@@ -877,11 +886,16 @@ function generateAlternation(
   for (let i = 0; i < node.choices.length; i++) {
     const choice = node.choices[i];
     const bucket = buckets[i];
-    if (choice && bucket && bucket.length > 0) generateInto(choice, bucket, prng);
+    if (choice && bucket && bucket.length > 0) generateInto(choice, bucket, prng, deal);
   }
 }
 
-function generateRepeat(node: RepeatNode, rows: readonly GenerateRow[], prng: () => number): void {
+function generateRepeat(
+  node: RepeatNode,
+  rows: readonly GenerateRow[],
+  prng: () => number,
+  deal: Dealer | undefined,
+): void {
   const counts = rows.map(() => randomInt(prng, node.min, node.max + 1));
   for (let step = 0; step < node.max; step++) {
     const active: GenerateRow[] = [];
@@ -890,7 +904,7 @@ function generateRepeat(node: RepeatNode, rows: readonly GenerateRow[], prng: ()
       const count = counts[i];
       if (row && count !== undefined && count > step) active.push(row);
     }
-    generateInto(node.node, active, prng);
+    generateInto(node.node, active, prng, deal);
   }
 }
 
@@ -898,9 +912,10 @@ function generateCapture(
   node: CaptureNode,
   rows: readonly GenerateRow[],
   prng: () => number,
+  deal: Dealer | undefined,
 ): void {
   const starts = rows.map((row) => row.out.length);
-  generateInto(node.node, rows, prng);
+  generateInto(node.node, rows, prng, deal);
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     const start = starts[i];
@@ -910,34 +925,49 @@ function generateCapture(
   }
 }
 
+/**
+ * Deal each row a branch, then build the branches in the order they were written.
+ *
+ * Shares are a deck's (see `deck.ts`): exact in every full window of rows that reach the choice,
+ * and the same for a row whatever comes after it. Handed a dealer, the column is being built row
+ * by row and the dealer keeps the deck; without one, this bucket is dealt from a deck keyed by a
+ * draw, card `i` to the `i`-th row in it.
+ */
 function generateWeightedChoice(
   node: WeightedChoiceNode,
   rows: readonly GenerateRow[],
   prng: () => number,
+  deal: Dealer | undefined,
 ): void {
-  const branchIndexes = node.choices.map((_, index) => index);
-  const percents = node.choices.map((choice) => choice.percent);
-  const selected = distributeByPercent({
-    count: rows.length,
-    values: branchIndexes,
-    percents,
-    prng,
-  });
+  const deck = deal ? undefined : deckOf(weightedChoiceWeights(node), Math.floor(prng() * 2 ** 32));
   const buckets = node.choices.map((): GenerateRow[] => []);
-
-  for (let i = 0; i < selected.length; i++) {
-    const index = selected[i];
+  for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
-    if (index !== undefined && row !== undefined) {
-      buckets[index]?.push(row);
-      row.dealt?.push({ node, branch: index });
-    }
+    if (row === undefined) continue;
+    const index = deck ? categoryAt(deck, i) : (deal?.(node) ?? 0);
+    buckets[index]?.push(row);
+    row.dealt?.push({ node, branch: index });
   }
   for (let i = 0; i < node.choices.length; i++) {
     const choice = node.choices[i];
     const bucket = buckets[i];
-    if (choice && bucket && bucket.length > 0) generateInto(choice.node, bucket, prng);
+    if (choice && bucket && bucket.length > 0) generateInto(choice.node, bucket, prng, deal);
   }
+}
+
+const choiceWeights = new WeakMap<WeightedChoiceNode, readonly number[]>();
+
+/**
+ * A weighted choice's shares as a deck's integer weights — one array per node, so the deck's
+ * shape is worked out once however many buckets or rows deal from it.
+ */
+export function weightedChoiceWeights(node: WeightedChoiceNode): readonly number[] {
+  let weights = choiceWeights.get(node);
+  if (!weights) {
+    weights = decimalWeights(node.choices.map((choice) => choice.percent));
+    choiceWeights.set(node, weights);
+  }
+  return weights;
 }
 
 /**
@@ -956,6 +986,7 @@ function generateConditional(
   node: ConditionalNode,
   rows: readonly GenerateRow[],
   prng: () => number,
+  deal: Dealer | undefined,
 ): void {
   const buckets = node.branches.map((): GenerateRow[] => []);
   for (const row of rows) {
@@ -970,7 +1001,7 @@ function generateConditional(
   for (let i = 0; i < node.branches.length; i++) {
     const branch = node.branches[i];
     const bucket = buckets[i];
-    if (branch && bucket && bucket.length > 0) generateInto(branch.node, bucket, prng);
+    if (branch && bucket && bucket.length > 0) generateInto(branch.node, bucket, prng, deal);
   }
 }
 

@@ -1,43 +1,71 @@
 /**
- * A `<mix>` built in memory, arranged exactly as the streaming engine arranges it.
+ * A `<mix>` built in memory, dealt exactly as the streaming engine deals it.
  *
- * The mirror of `stream-mix.ts`, and deliberately so: a mix picks its case by an
- * exact percentage layout over the whole run, then assembles that case's body.
- * Both halves are keyed by `(seed, streamId)`, so the two engines put the same
- * case on the same row and draw the same body for it.
+ * The mirror of `stream-mix.ts`, and deliberately so: a mix deals its case from a
+ * deck keyed by the column (see `deck.ts`), then assembles that case's body. Both
+ * halves are keyed by `(seed, streamId)`, so the two engines put the same case on
+ * the same row and draw the same body for it.
  *
- * The one thing to keep straight is which index is which. A row has three
- * numbers here:
- *   - its POSITION in the mix's domain (0…size−1, after any parent mask),
- *   - its SLOT, `permute(position)`, which is what the case quotas are cut from,
+ * The one thing to keep straight is which index is which. A row has two numbers
+ * here:
+ *   - its POPULATION index in the mix's domain — the row itself for a mix over
+ *     the whole run, its rank in a parent's deck under a filter — which is what
+ *     the mix's own deck is dealt by;
  *   - its ROW, the absolute index in the run, which is what a per-row draw keys on.
- * A case's body sees a domain of its own, where position runs 0…quota−1 in slot
- * order — not in row order — and that is exactly what the streaming engine's
- * `popIndexAt` hands it.
+ * A case's body sees a domain of its own, where each row's population index is its
+ * rank among the rows dealt that case — exactly what the streaming engine's
+ * `popIndexAt` hands it — and the rows stay in row order.
  */
 
-import { computeCountsPerValue, distributeByPercent } from '../distribution/hamilton.js';
-import { expandPercentMask } from '../distribution/percent-mask.js';
-import { permute, permuteKey } from '../prng/permute.js';
-import { createPrng } from '../prng/prng.js';
+import { percentWeights, rankAt } from '../distribution/deck.js';
 
 import { caseDataReader } from '../processor/interpolate.js';
 import { buildGenValues } from './build.js';
 import type { SequenceBuildContext } from './context.js';
 
-import { absoluteRow, keyedDraws, withRows } from './per-row.js';
+import { absoluteRow, layoutDeal, layoutDraws, popIndex, withRows } from './per-row.js';
 import type { CaseSpec, MixSpec } from './types.js';
 import { buildNestedSwitchValues } from './switch-build.js';
 
-/** The rows a mix (or one of its cases) covers, in the order it builds them. */
+/** The rows a mix (or one of its cases) covers, in row order, with their population indices. */
 export interface MixDomain {
-  readonly size: number;
-  /** The absolute row of the domain's `local`-th position. */
-  readonly rowAt: (local: number) => number;
+  readonly rows: readonly number[];
+  readonly pops: readonly number[];
+}
+
+/**
+ * Deal each position of a domain a case. Returns, per case, the positions it was
+ * dealt and the rank each holds among them — its population index inside the case.
+ * Inside a uniq the deck is whole-run over the domain (see `layoutDeal`).
+ */
+function dealCases(
+  mixSpec: MixSpec,
+  pops: readonly number[],
+  draws: { seed: string; streamId: string },
+  ctx: SequenceBuildContext,
+  flagsOut: boolean[] | undefined,
+): { positions: number[]; ranks: number[] }[] {
+  const cases = mixSpec.cases;
+  const { deck, at } = layoutDeal(
+    { ...ctx, pops },
+    pops.length,
+    percentWeights(mixSpec.attrs['percent'], cases.length),
+    draws,
+  );
+  const dealt = cases.map(() => ({ positions: [] as number[], ranks: [] as number[] }));
+  for (let i = 0; i < pops.length; i++) {
+    const { v, r } = rankAt(deck, at(i));
+    dealt[v]?.positions.push(i);
+    dealt[v]?.ranks.push(r);
+    // The label reads the same deal the value did, so the two cannot disagree on
+    // a row — that is the point of a ground-truth column.
+    if (flagsOut) flagsOut[i] = cases[v]?.anomaly === true;
+  }
+  return dealt;
 }
 
 /** Build a mix over `domain`, returning one value per position in it. */
-export function buildKeyedMixValues(
+function buildKeyedMixValues(
   mixSpec: MixSpec,
   domain: MixDomain,
   seed: string,
@@ -48,56 +76,15 @@ export function buildKeyedMixValues(
   ctx: SequenceBuildContext,
   flagsOut?: boolean[],
 ): string[] {
-  const { size } = domain;
-  const cases = mixSpec.cases;
-  const out = new Array<string>(size).fill('');
-  if (size === 0) return out;
-  if (cases.length === 0) {
-    if (flagsOut) for (let i = 0; i < size; i++) flagsOut[i] = false;
-    return out;
-  }
-
-  const percentAttr = mixSpec.attrs['percent'];
-  const percents =
-    percentAttr !== undefined && percentAttr.length > 0
-      ? expandPercentMask(percentAttr, cases.length)
-      : cases.map(() => 100 / cases.length);
-  const counts = computeCountsPerValue(size, percents, createPrng(`${seed}|${streamId}|pct`));
-  const key = permuteKey(seed, streamId);
-
-  // Case c owns slots [cumLo[c], cumLo[c] + counts[c]).
-  const cumLo: number[] = [];
-  let acc = 0;
-  for (const c of counts) {
-    cumLo.push(acc);
-    acc += c;
-  }
-
-  // The permutation both ways. The streaming engine asks "which slot is this
-  // row?"; building a case's body needs the reverse, "which row holds slot s?".
-  const slotOf = new Array<number>(size);
-  const positionOfSlot = new Array<number>(size);
-  for (let i = 0; i < size; i++) {
-    const slot = permute(i, size, key);
-    slotOf[i] = slot;
-    positionOfSlot[slot] = i;
-  }
-  const caseOfSlot = (slot: number): number => {
-    for (let c = 0; c < counts.length; c++) {
-      if (slot < (cumLo[c] ?? 0) + (counts[c] ?? 0)) return c;
-    }
-    return counts.length - 1;
-  };
-
-  for (let c = 0; c < cases.length; c++) {
-    const quota = counts[c] ?? 0;
-    const caseSpec = cases[c];
-    if (quota === 0 || !caseSpec) continue;
-    const lo = cumLo[c] ?? 0;
-    const positionIn = (local: number): number => positionOfSlot[lo + local] ?? 0;
+  const out = new Array<string>(domain.rows.length).fill('');
+  const dealt = dealCases(mixSpec, domain.pops, { seed, streamId }, ctx, flagsOut);
+  mixSpec.cases.forEach((caseSpec, c) => {
+    const { positions, ranks } = dealt[c] ?? { positions: [], ranks: [] };
+    if (positions.length === 0) return;
+    const rows = positions.map((i) => domain.rows[i] ?? i);
     const values = buildKeyedCaseValues(
       caseSpec,
-      { size: quota, rowAt: (local) => domain.rowAt(positionIn(local)) },
+      { rows, pops: ranks },
       seed,
       `${streamId}#c${String(c)}`,
       prng,
@@ -105,16 +92,10 @@ export function buildKeyedMixValues(
       now,
       ctx,
     );
-    for (let local = 0; local < quota; local++) out[positionIn(local)] = values[local] ?? '';
-  }
-
-  if (flagsOut) {
-    // The label reads the same slot→case mapping the value did, so the two
-    // cannot disagree on a row — that is the point of a ground-truth column.
-    for (let i = 0; i < size; i++) {
-      flagsOut[i] = cases[caseOfSlot(slotOf[i] ?? 0)]?.anomaly === true;
-    }
-  }
+    positions.forEach((position, local) => {
+      out[position] = values[local] ?? '';
+    });
+  });
   return out;
 }
 
@@ -129,8 +110,9 @@ function buildKeyedCaseValues(
   now: number,
   ctx: SequenceBuildContext,
 ): string[] {
-  const out = new Array<string>(domain.size).fill('');
-  const rows = Array.from({ length: domain.size }, (_, local) => domain.rowAt(local));
+  const { rows, pops } = domain;
+  const size = rows.length;
+  const out = new Array<string>(size).fill('');
   // Parts are numbered among ALL of them, literals included — the streaming
   // engine numbers them off the same array, and a different count here would
   // key the same part under a different name.
@@ -138,9 +120,9 @@ function buildKeyedCaseValues(
     const id = `${streamId}#p${String(p)}`;
     let values: readonly string[];
     if (part.kind === 'data') {
-      values = dataPartValues(part.text, ctx, domain.size, (i) => rows[i] ?? i);
+      values = dataPartValues(part.text, ctx, size, (i) => rows[i] ?? i);
     } else if (part.kind === 'gen') {
-      values = buildGenValues(part.gen, domain.size, prng, locale, now, withRows(ctx, id, rows));
+      values = buildGenValues(part.gen, size, prng, locale, now, withRows(ctx, id, rows, pops));
     } else if (part.kind === 'mix') {
       values = buildKeyedMixValues(part.mixSpec, domain, seed, id, prng, locale, now, ctx);
     } else {
@@ -148,14 +130,14 @@ function buildKeyedCaseValues(
       // in, so it gets the same withRows context a gen part gets.
       values = buildNestedSwitchValues(
         part.switchSpec,
-        domain.size,
+        size,
         prng,
         locale,
         now,
-        withRows(ctx, id, rows),
+        withRows(ctx, id, rows, pops),
       );
     }
-    for (let i = 0; i < domain.size; i++) out[i] = `${out[i] ?? ''}${values[i] ?? ''}`;
+    for (let i = 0; i < size; i++) out[i] = `${out[i] ?? ''}${values[i] ?? ''}`;
   });
   return out;
 }
@@ -175,16 +157,26 @@ export function buildMixValues(
   flagsOut?: boolean[],
 ): string[] {
   if (count === 0) return [];
-  // Named and seeded, this mix is laid out exactly as the streaming engine lays
-  // it out. Without a name — an inline mix inside a pack generator body — there
-  // is nothing to key by, and the older arrangement below stands.
-  const keyed = keyedDraws(ctx);
-  if (keyed) {
+  const cases = mixSpec.cases;
+  if (cases.length === 0) {
+    if (flagsOut) for (let i = 0; i < count; i++) flagsOut[i] = false;
+    return new Array<string>(count).fill('');
+  }
+  const positions = Array.from({ length: count }, (_, i) => i);
+  // Named and seeded, this mix is dealt exactly as the streaming engine deals it.
+  // Without a name of its own — an inline mix inside a pack generator body — or
+  // building one row, the deck is keyed by a draw and the cases are built the way
+  // a nameless body is (see `layoutDraws`).
+  const draws = layoutDraws(ctx, count, prng);
+  if (draws.streamId === ctx.streamId) {
     return buildKeyedMixValues(
       mixSpec,
-      { size: count, rowAt: (local) => absoluteRow(ctx, local) },
-      keyed.seed,
-      keyed.streamId,
+      {
+        rows: positions.map((i) => absoluteRow(ctx, i)),
+        pops: positions.map((i) => popIndex(ctx, i)),
+      },
+      draws.seed,
+      draws.streamId,
       prng,
       locale,
       now,
@@ -192,38 +184,23 @@ export function buildMixValues(
       flagsOut,
     );
   }
-  const cases = mixSpec.cases;
-  if (cases.length === 0) {
-    if (flagsOut) for (let i = 0; i < count; i++) flagsOut[i] = false;
-    return new Array<string>(count).fill('');
-  }
 
-  const percentAttr = mixSpec.attrs['percent'];
-  const percents =
-    percentAttr === undefined
-      ? new Array<number>(cases.length).fill(100 / cases.length)
-      : expandPercentMask(percentAttr, cases.length);
-
-  const selectedCases = distributeByPercent({ count, values: cases, percents, prng });
-  const out: string[] = new Array<string>(count).fill('');
-  if (flagsOut) {
-    for (let i = 0; i < count; i++) flagsOut[i] = selectedCases[i]?.anomaly === true;
-  }
-
-  for (const currentCase of cases) {
-    const indexes: number[] = [];
-    for (let i = 0; i < selectedCases.length; i++) {
-      if (selectedCases[i] === currentCase) indexes.push(i);
-    }
-    if (indexes.length === 0) continue;
-
+  const out = new Array<string>(count).fill('');
+  const dealt = dealCases(
+    mixSpec,
+    positions.map((i) => popIndex(ctx, i)),
+    draws,
+    ctx,
+    flagsOut,
+  );
+  cases.forEach((currentCase, c) => {
+    const indexes = dealt[c]?.positions ?? [];
+    if (indexes.length === 0) return;
     const caseValues = buildCaseValues(currentCase, indexes.length, prng, locale, now, ctx);
-    for (let i = 0; i < indexes.length; i++) {
-      const targetIndex = indexes[i];
-      if (targetIndex !== undefined) out[targetIndex] = caseValues[i] ?? '';
-    }
-  }
-
+    indexes.forEach((targetIndex, i) => {
+      out[targetIndex] = caseValues[i] ?? '';
+    });
+  });
   return out;
 }
 

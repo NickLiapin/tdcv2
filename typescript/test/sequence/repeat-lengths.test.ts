@@ -71,12 +71,10 @@ describe('repeat + lengths=', () => {
     expect(counts.get(0)).toBe(600);
     expect(counts.get(5)).toBe(10);
     // The point of the feature, stated as a comparison: the flat version of the
-    // same config spreads those thousand rows evenly instead.
-    const flat = histogram(run('repeat="0..5" separator=";"', 1000, 1));
-    for (const n of [0, 1, 2, 3, 4, 5]) {
-      expect(flat.get(n)).toBeGreaterThan(160);
-      expect(flat.get(n)).toBeLessThan(170);
-    }
+    // same config spreads those rows evenly instead. Six equal lengths make a
+    // window of lcm(6, 100) = 300 rows, so 900 rows are three whole windows.
+    const flat = histogram(run('repeat="0..5" separator=";"', 900, 1));
+    for (const n of [0, 1, 2, 3, 4, 5]) expect(flat.get(n)).toBe(150);
   });
 
   it('is not a per-row draw: the streaming engine agrees row for row', () => {

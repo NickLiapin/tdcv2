@@ -5,11 +5,9 @@
  *
  * `read="quantile"` on its own needs nothing here: it is one uniform per row,
  * and the generic per-row path already answers it identically on every engine.
- * `sample="exact"` is different — it hands each row its own point on the sorted
- * sample, and which point follows from a scatter over the WHOLE run. The generic
- * path is handed a count of one and could not know how many rows there are, so
- * it would give every row the median. (Measured, before this existed: a hundred
- * thousand rows all came out 53.30.)
+ * `sample="exact"` is different — it hands each row its own stratum of the
+ * sorted sample, dealt from a deck keyed by the column. The generic path builds a
+ * row with no column of its own to key that deck by.
  *
  * Its own module because `stream-build.ts` is at the repo's ceiling on file
  * length, and because the arithmetic belongs beside the generator rather than
@@ -19,7 +17,6 @@
 import { resolveExistingDataSourcePath } from '../data-source/index.js';
 import { loadFileValues } from '../generators/file.js';
 import { exactQuantileAt, quantileSource } from '../generators/quantile.js';
-import { permuteKey } from '../prng/permute.js';
 import type { DataSourceOptions } from '../data-source/index.js';
 
 import { exactSample } from './file-values.js';
@@ -40,7 +37,6 @@ export function exactQuantileSweep(
   dataSources: DataSourceOptions,
   seed: string,
   streamId: string,
-  size: number,
 ): ((row: number) => string) | undefined {
   if (gen.type !== 'file') return undefined;
   if ((gen.attrs['read'] ?? '').trim() !== 'quantile') return undefined;
@@ -58,8 +54,7 @@ export function exactQuantileSweep(
   );
   const raw = (gen.attrs['decimals'] ?? '').trim();
   const decimals = raw === '' ? source.decimals : Number(raw);
-  const key = permuteKey(seed, streamId);
-  return (row) => exactQuantileAt(source, decimals, size, key, row);
+  return (row) => exactQuantileAt(source, decimals, seed, streamId, row);
 }
 
 /** Apply a row resolver to a population index that may be filtered out. */

@@ -24,7 +24,8 @@
  * src/sequence/build.ts.
  */
 
-import { distributeByPercent, expandPercentMask } from '../distribution/index.js';
+import { categoryAt, deckOf, maskWeights } from '../distribution/deck.js';
+import { expandPercentMask } from '../distribution/index.js';
 import { randomInt } from '../prng/random.js';
 
 import type { Generator } from './generator.js';
@@ -433,17 +434,19 @@ function materializeWidths(
   percent: string | undefined,
   prng: () => number,
 ): number[] {
-  if (choices.length === 0) return new Array<number>(count).fill(0);
+  const first = choices[0];
+  if (first === undefined) return new Array<number>(count).fill(0);
 
-  const selected =
-    percent === undefined
-      ? randomLengthChoices(count, choices, prng)
-      : distributeByPercent({
-          count,
-          values: choices,
-          percents: expandPercentMask(percent, choices.length),
-          prng,
-        });
+  // With `percent`, the length groups are dealt from a deck keyed by one draw —
+  // the shape a column with no name of its own gets; a named column deals them
+  // on its own `#lenpct` stream before it ever gets here.
+  let selected: readonly NumberLengthChoice[];
+  if (percent === undefined) {
+    selected = randomLengthChoices(count, choices, prng);
+  } else {
+    const deck = deckOf(maskWeights(percent, choices.length), Math.floor(prng() * 2 ** 32));
+    selected = Array.from({ length: count }, (_, i) => choices[categoryAt(deck, i)] ?? first);
+  }
 
   return selected.map((choice) =>
     choice.min === choice.max ? choice.min : randomInt(prng, choice.min, choice.max + 1),

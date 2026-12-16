@@ -3,7 +3,8 @@
   "fixedNow": "2026-04-23T12:00:00Z",
   "vectorFiles": {
     "prng": "prng-vectors.json",
-    "hamilton": "hamilton-vectors.json"
+    "hamilton": "hamilton-vectors.json",
+    "deck": "deck-vectors.json"
   },
   "runtimeFixtures": [
     {

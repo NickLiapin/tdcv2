@@ -121,13 +121,13 @@ describe('compound sequences — ${{Parent.Field}} access', () => {
     }
   });
 
-  it('Hamilton exact allocation still applies inside compound fields', () => {
-    // With count=10 and percent="60,40" on a text field, we expect
-    // exactly 6 "A" and 4 "B" across the 10 rows — regardless of the
+  it('exact shares still apply inside compound fields', () => {
+    // With count=100 — one full window of the deck — and percent="60,40" on a
+    // text field, we expect exactly 60 "A" and 40 "B" — regardless of the
     // fact that this field is one of many in a compound.
     const dsl = `
       <tdc>
-        <env count="10" seed="compound-5" inject="\${{%}}">
+        <env count="100" seed="compound-5" inject="\${{%}}">
           <sequence name="Person">
             <gen name="FirstName" type="text" value="x"/>
             <gen name="Class"     type="text" value="A,B" percent="60,40"/>
@@ -141,8 +141,8 @@ describe('compound sequences — ${{Parent.Field}} access', () => {
     const lines = out.split('\n').filter(Boolean);
     const countA = lines.filter((l) => l === 'A').length;
     const countB = lines.filter((l) => l === 'B').length;
-    expect(countA).toBe(6);
-    expect(countB).toBe(4);
+    expect(countA).toBe(60);
+    expect(countB).toBe(40);
   });
 
   it('a field does not depend on where it was declared', () => {

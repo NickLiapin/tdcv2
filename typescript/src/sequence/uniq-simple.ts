@@ -25,6 +25,7 @@ import { planAdvancedRegexColumn } from '../generators/advanced-regex-plan.js';
 import { regexGenerator, regexSpaceSize } from '../generators/regex.js';
 
 import type { SequenceBuildContext } from './context.js';
+import { dealAdvancedRegexRows } from './deck-columns.js';
 import type { GenSpec } from './types.js';
 
 /** A pool the sampler can draw from: distinct values with positive weights. */
@@ -239,8 +240,8 @@ function uniqueRegexValues(
  * Unique strings from an `advanced_regex` pattern — the plain pattern's redraw, with the one
  * thing this generator adds kept exactly: its weighted shares.
  *
- * `(?%{70:RU;30:US})` deals RU to exactly seven rows in ten, and that is a promise about the
- * column that uniqueness must not break. So the column is dealt first, exactly as it would be
+ * `(?%{70:RU;30:US})` deals RU to exactly seventy rows in every hundred, and that is a promise
+ * about the column that uniqueness must not break. So the column is dealt first, exactly as it would be
  * without `uniq`, and every value that repeats is redrawn ALONG THE BRANCHES ITS ROW WAS DEALT
  * (`PlannedAdvancedColumn.redraw`). Rows whose values were already different are left alone.
  *
@@ -264,6 +265,9 @@ function uniqueAdvancedRegexValues(
     { pattern, regexMaxLength: gen.attrs['regex_max_length'] ?? ctx.regexMaxLength },
     count,
     prng,
+    (root, rows) => {
+      dealAdvancedRegexRows(root, rows, prng, ctx);
+    },
   );
   if (column.totalSpace < count) {
     throw new Error(

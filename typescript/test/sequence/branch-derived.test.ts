@@ -61,7 +61,7 @@ describe('a formula in a branch', () => {
   it('in a <mix> case, computed from its own row on every engine', () => {
     const lines = everyEngine(
       tdc(
-        20,
+        100,
         `${X}${Y}<mix name="C" percent="40,60"><case><data>-</data></case>` +
           '<case><gen type="formula" expr="Y * 2 + X"/></case></mix>',
         '${{X}} ${{Y}} ${{C}}',
@@ -74,7 +74,7 @@ describe('a formula in a branch', () => {
       computed += 1;
       expect(c).toBe(String(Number(y) * 2 + Number(x)));
     }
-    expect(computed).toBe(12); // 60% of 20, exactly — the mix layout is untouched
+    expect(computed).toBe(60); // 60% of one full window, exactly — the mix layout is untouched
   });
 
   it('_count is the row it lands on, not its place in the branch', () => {

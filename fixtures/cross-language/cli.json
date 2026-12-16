@@ -547,7 +547,7 @@
       },
       "argv": ["{dir}/a.tdc"],
       "exit": 0,
-      "stdout": "1|a|N|2025-01-12||\n2|c|Y|2025-11-10|2025-11-16|4\n3|b|Y|2025-01-01|2025-01-02|6\n4|a|N|2025-08-26||\n5|a|N|2025-07-13||\n6|c|Y|2025-01-02|2025-01-11|12\n"
+      "stdout": "1|b|Y|2025-01-12|2025-01-14|2\n2|c|Y|2025-11-10|2025-11-16|4\n3|a|N|2025-01-01||\n4|b|Y|2025-08-26|2025-08-27|8\n5|a|N|2025-07-13||\n6|a|N|2025-01-02||\n"
     },
     {
       "name": "check still sends a listed child under a <switch> parent to the exact engine",
@@ -580,8 +580,8 @@
       },
       "argv": ["{dir}/tight.tdc"],
       "exit": 0,
-      "stdout": "F|f1|b\nM|m3|a\nF|f1|d\nM|m1|a\nM|m2|a\nF|f1|c\nF|f1|a\nM|m3|b\nM|m1|b\nM|m3|c\nM|m1|c\nM|m2|c\nF|f2|e\nF|f2|b\nF|f2|d\nF|f2|c\nF|f3|a\nF|f3|e\nM|m3|d\nM|m2|d\nM|m3|e\nM|m1|e\nM|m2|e\nF|f3|b\nF|f3|d\n",
-      "stderr": "tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count\n"
+      "stdout": "M|m3|a\nF|f1|e\nF|f1|c\nM|m2|a\nF|f1|b\nM|m1|a\nM|m3|b\nM|m2|b\nF|f1|d\nF|f2|a\nF|f2|e\nM|m1|b\nF|f2|c\nM|m3|c\nM|m2|c\nF|f2|b\nF|f3|d\nM|m3|d\nM|m2|d\nM|m1|d\nF|f3|a\nM|m1|e\nF|f3|e\nF|f3|c\nM|m3|e\n",
+      "stderr": "tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (5 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count\n"
     },
     {
       "name": "a named engine 3 refuses a uniq group too tight for it in the same words when writing Parquet",
@@ -592,7 +592,7 @@
       "argv": ["{dir}/tight.tdc", "--engine", "3", "-o", "{dir}/t.parquet"],
       "exit": 1,
       "stdout": "",
-      "stderr": "tdcv2: uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed) — and engine 3 was asked for by name, so it refuses rather than quietly running another engine. Remove the engine choice to let a uniq this tight go to the in-memory engine, which is what has been happening here all along.\n",
+      "stderr": "tdcv2: uniq \"G × F × L\" is too tight to repair without holding the whole table (5 row(s) couldn't be placed) — and engine 3 was asked for by name, so it refuses rather than quietly running another engine. Remove the engine choice to let a uniq this tight go to the in-memory engine, which is what has been happening here all along.\n",
       "absent": ["t.parquet"]
     },
     {
@@ -1182,9 +1182,9 @@
       "exit": 1,
       "stderrContains": [
         "the 50% (branch 2 of 2) share of the pattern",
-        "is 15 rows, and it can make at most 10 different strings"
+        "is 17 rows, and it can make at most 10 different strings"
       ],
-      "note": "30 strings in all, 30 asked for; the c share is half the rows, 15, from 10."
+      "note": "30 strings in all, 30 asked for; the c share is the head of a 50/50 deck — 17 of these 30 rows — from 10."
     },
     {
       "name": "uniq over an advanced_regex pattern refuses a count the whole pattern cannot hold",
@@ -1222,7 +1222,7 @@
       },
       "argv": ["{dir}/a.tdc", "--data-path", "{dir}/mypacks"],
       "exit": 0,
-      "stdout": "Toaster / Blender\nKettle / Grinder\nToaster / Grinder\n"
+      "stdout": "Toaster / Grinder\nKettle / Blender\nToaster / Blender\n"
     },
     {
       "name": "a pack file that lands at no address is named, not merely missed",
@@ -1292,7 +1292,7 @@
       },
       "argv": ["{dir}/envuniq.tdc", "--engine", "2"],
       "exit": 0,
-      "stdout": "a3-b3\na2-b2\na1-b4\na4-b1\n"
+      "stdout": "a1-b2\na3-b3\na4-b4\na2-b1\n"
     },
     {
       "name": "an env-level <uniq> too tight to repair says so, and says what to change",
@@ -1587,7 +1587,7 @@
       },
       "argv": ["{dir}/a.tdc"],
       "exit": 0,
-      "stdout": "Dmitri\nCara\nCara\nBob\nAnn\n"
+      "stdout": "Cara\nAnn\nAnn\nCara\nCara\n"
     },
     {
       "name": "a CSV column read by 1-based number, header skipped",
@@ -1597,7 +1597,7 @@
       },
       "argv": ["{dir}/a.tdc"],
       "exit": 0,
-      "stdout": "Kyiv\nOslo\nKyiv\nLima\nRiga\n"
+      "stdout": "Kyiv\nRiga\nOslo\nOslo\nLima\n"
     },
     {
       "name": "row= keeps three columns on the same source line",
@@ -1617,7 +1617,7 @@
       },
       "argv": ["{dir}/a.tdc"],
       "exit": 0,
-      "stdout": "Kyiv\nLima\nKyiv\nOslo\n"
+      "stdout": "Lima\nOslo\nLima\nKyiv\n"
     },
     {
       "name": "a CSV column that is not in the header row",
@@ -2406,7 +2406,7 @@
       },
       "argv": ["{dir}/split.tdc", "--jobs", "4"],
       "exit": 0,
-      "stdout": "id,g,n\n1,M,364\n2,M,660\n3,M,411\n4,M,995\n5,M,911\n6,F,254\n7,F,411\n8,F,956\n9,M,84\n10,M,936\n11,M,993\n12,F,248\n13,F,359\n14,M,258\n15,M,805\n16,M,607\n17,F,614\n18,F,387\n19,M,729\n20,M,619\n21,F,446\n22,M,593\n23,F,306\n24,M,654\n25,M,806\n26,M,172\n27,F,114\n28,M,126\n29,F,584\n30,F,208\n31,M,694\n32,M,960\n33,M,189\n34,M,740\n35,F,423\n36,F,162\n37,M,479\n38,M,852\n39,F,586\n40,F,226\n",
+      "stdout": "id,g,n\n1,F,364\n2,M,660\n3,F,411\n4,F,995\n5,M,911\n6,F,254\n7,F,411\n8,M,956\n9,F,84\n10,M,936\n11,M,993\n12,M,248\n13,F,359\n14,M,258\n15,M,805\n16,F,607\n17,M,614\n18,M,387\n19,F,729\n20,F,619\n21,M,446\n22,M,593\n23,M,306\n24,F,654\n25,F,806\n26,F,172\n27,F,114\n28,M,126\n29,M,584\n30,M,208\n31,F,694\n32,F,960\n33,F,189\n34,F,740\n35,M,423\n36,F,162\n37,F,479\n38,M,852\n39,M,586\n40,M,226\n",
       "stderr": ""
     }
   ],

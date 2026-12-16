@@ -4,9 +4,9 @@
  * Two flavours corresponding to the <gen type="text" ...> forms in the
  * TDC DSL:
  *
- *   - `textWithPercents(values, percents)` — Hamilton-distributes `count`
- *     cells across `values` according to exact `percents`, then shuffles.
- *     Corresponds to `<gen type="text" value="a,b" percent="30,70"/>`.
+ *   - `textWithPercents(values, percents)` — deals `count` cells from a deck
+ *     of `values` weighted by `percents` (see `distribution/deck.ts`), keyed
+ *     by one draw. Corresponds to `<gen type="text" value="a,b" percent="30,70"/>`.
  *
  *   - `textUniform(values)` — picks independently and uniformly from
  *     `values` for each of the `count` cells. Corresponds to
@@ -17,22 +17,26 @@
  * identical output across ports.
  */
 
-import { distributeByPercent } from '../distribution/hamilton.js';
+import { categoryAt, decimalWeights, deckOf } from '../distribution/deck.js';
 import { randomPick } from '../prng/random.js';
 
 import type { Generator } from './generator.js';
 
 /**
- * Build a Generator that distributes cells across `values` according
- * to `percents`, using Hamilton's largest-remainder method followed by
- * a shuffle. Values.length must match percents.length, and percents
- * must sum to 100 (modulo fp noise).
+ * Build a Generator that deals cells across `values` according to `percents`:
+ * the shares are exact in every full window of the deck (100 cells for
+ * whole-number percents), and cell `i` is the same whatever `count` is asked
+ * for. Values.length must match percents.length.
  */
 export function textWithPercents(
   values: readonly string[],
   percents: readonly number[],
 ): Generator {
-  return (count, prng) => distributeByPercent({ count, values, percents, prng });
+  const weights = decimalWeights(percents);
+  return (count, prng) => {
+    const deck = deckOf(weights, Math.floor(prng() * 2 ** 32));
+    return Array.from({ length: count }, (_, i) => values[categoryAt(deck, i)] ?? '');
+  };
 }
 
 /**

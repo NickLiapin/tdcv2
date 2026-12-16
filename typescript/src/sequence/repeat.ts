@@ -6,16 +6,18 @@
  * correct), which requires a FIXED number of PRNG draws per row. A variable
  * repeat count would break that.
  *
- * The answer is to decide the LENGTHS first, as an exact quota, before any
- * value exists. The total number of slots is then a known number, so nothing
- * is generated and thrown away — which is what keeps `<gen type="text">`
- * percentages exact even when the list length varies. Rows stay independent
- * because slots are grouped by length: a row finds its slice from its own
- * position, never from a running total over its predecessors.
+ * The answer is to decide the LENGTHS first, dealt from a deck, before any
+ * value exists. Every window of the lengths deck then holds a known number of
+ * slots, so nothing is generated and thrown away — which is what keeps `<gen
+ * type="text">` percentages exact even when the list length varies. Rows stay
+ * independent because a row finds its slice from its own population index in
+ * closed form, never from a running total over its predecessors (see
+ * `repeatDeal`).
  * Spec: docs/specs/2026-07-19-repeated-values-lists-and-mix-ground-truth.md §3.
  */
 
-import { distributeByPercent } from '../distribution/hamilton.js';
+import { decimalWeights, deckOf, equalWeights, rankAt } from '../distribution/deck.js';
+import { permuteKey } from '../prng/permute.js';
 import { accumulateParts, readAccumulate, type AccumulateOp } from './accumulate.js';
 
 /** Upper bound on `repeat`, so a big value cannot silently make a run 1000× slower. */
@@ -29,8 +31,8 @@ export interface RepeatSpec {
    * `lengths=`: the share of rows that get each possible length, `min` first.
    *
    * Without it every length is equally likely, and "equally" here is exact
-   * rather than approximate — the lengths are laid out as a Hamilton quota, so
-   * `repeat="0..5"` over 20,000 rows gives 16.66% to each of the six, with no
+   * rather than approximate — the lengths are dealt from a deck, so
+   * `repeat="0..5"` gives each of the six exactly 100 rows in every 600, with no
    * sampling noise at all. That is the wrong shape for every real one-to-many
    * relationship: orders per customer, visits per patient, transactions per
    * account are all heavy-tailed, most parents have one or two children and a
@@ -259,89 +261,51 @@ export function repeatCountFrom(uniform: number, spec: RepeatSpec): number {
 }
 
 /**
- * Lengths first, then filling — the plan that makes a VARIABLE repeat keep
- * exact percentages.
+ * Lengths first, then filling — the deal that makes a VARIABLE repeat keep exact
+ * percentages.
  *
  * The naive way gives every row `max` slots and throws away the ones past `N`.
- * The discarded slots already consumed quota, so the declared split stops
- * coming out exact. Deciding the lengths UP FRONT removes the waste entirely:
- * the total number of slots is then a known number, and the value quota is
- * planned over exactly that many.
+ * The discarded slots already consumed values, so the declared split stops
+ * coming out exact. Dealing the lengths first removes the waste: the lengths
+ * deck (stream `#replen`) gives every window of `W` rows exactly `q_j` rows of
+ * length `min + j`, so the window holds a known `L_W = Σ q_j · (min + j)` value
+ * slots, and the values deck is dealt over those slots.
  *
- * Row independence survives because slots are grouped BY LENGTH. All rows of
- * length L share one contiguous block, and the block sizes follow from the
- * length quota — which is computed once, before any row. So a row finds its
- * slots from its own position alone, never from a running total over its
- * predecessors (which would be the thing that breaks streaming and `--jobs`).
- * This is the same rank-within-a-subset trick `parent=` already uses.
+ * Row independence survives because slots are grouped BY LENGTH inside each
+ * window: all rows of length L in window `w` share one contiguous block, and a
+ * row's place in it is its rank `r` among the rows of that length — so the
+ * row's first slot is
+ *
+ *     w · L_W + Σ_{u<j} q_u · (min + u) + (r − w · q_j) · (min + j)
+ *
+ * from its own population index alone, and the same in a run of any length.
  */
-export interface RepeatPlan {
-  readonly spec: RepeatSpec;
-  /** Exact total number of value slots across all rows. */
-  readonly totalSlots: number;
-  /** How many values the row at permuted position `p` keeps. */
-  lengthAt(p: number): number;
-  /** First slot index owned by the row at permuted position `p`. */
-  slotStartAt(p: number): number;
+export interface RepeatDeal {
+  /** How many values the row at population index `p` keeps, and its first value slot. */
+  at(p: number): { keep: number; start: number };
 }
 
-/**
- * Build the plan. `prng` is consumed only for the length quota's rounding, so
- * it must be a dedicated stream — never the one producing values.
- */
-export function planRepeat(
-  spec: RepeatSpec,
-  rowCount: number,
-  counts: readonly number[],
-): RepeatPlan {
+/** The lengths deck of a repeat and the slot arithmetic over it. */
+export function repeatDeal(spec: RepeatSpec, seed: string, streamId: string): RepeatDeal {
   const groups = spec.max - spec.min + 1;
-  const rowCumLo: number[] = [];
-  const slotOffset: number[] = [];
-  let rowAcc = 0;
-  let slotAcc = 0;
+  const weights = spec.lengths ? decimalWeights(spec.lengths) : equalWeights(groups);
+  const deck = deckOf(weights, permuteKey(seed, `${streamId}#replen`));
+  // Where each length's block starts inside a window, and how many slots a window holds.
+  const blockStart: number[] = [];
+  let perWindow = 0;
   for (let j = 0; j < groups; j++) {
-    rowCumLo.push(rowAcc);
-    slotOffset.push(slotAcc);
-    const c = counts[j] ?? 0;
-    rowAcc += c;
-    slotAcc += c * (spec.min + j);
+    blockStart.push(perWindow);
+    perWindow += (deck.q[j] ?? 0) * (spec.min + j);
   }
-
-  const groupOf = (p: number): number => {
-    let lo = 0;
-    let hi = groups - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (p >= (rowCumLo[mid] ?? 0)) lo = mid;
-      else hi = mid - 1;
-    }
-    return lo;
-  };
-
   return {
-    spec,
-    totalSlots: slotAcc,
-    lengthAt: (p) => spec.min + groupOf(p),
-    slotStartAt: (p) => {
-      const j = groupOf(p);
-      const rank = p - (rowCumLo[j] ?? 0);
-      return (slotOffset[j] ?? 0) + rank * (spec.min + j);
+    at: (p) => {
+      const w = Math.floor(p / deck.W);
+      const { v, r } = rankAt(deck, p);
+      const keep = spec.min + v;
+      const inBlock = r - w * (deck.q[v] ?? 0);
+      return { keep, start: w * perWindow + (blockStart[v] ?? 0) + inBlock * keep };
     },
   };
-}
-
-/**
- * The shares `planRepeat` quotas by: `lengths=` when the config gave one, an
- * even split otherwise.
- *
- * Every caller — the in-memory builder, the keyed-draw layout and the streaming
- * builder — asks this one function, so a declared shape reaches all three
- * without any of them knowing it exists.
- */
-export function repeatLengthPercents(spec: RepeatSpec): number[] {
-  const groups = spec.max - spec.min + 1;
-  if (spec.lengths) return [...spec.lengths];
-  return new Array<number>(groups).fill(100 / groups);
 }
 
 /**
@@ -378,85 +342,6 @@ export function joinPartsOpt(
 export function joinParts(parts: readonly string[], spec: RepeatSpec): string {
   const running = spec.accumulate ? accumulateParts(parts, spec.accumulate) : parts;
   return running.join(spec.separator);
-}
-
-/**
- * Produce `count` rows of repeated values.
- *
- * `buildFlat` is the caller's ordinary "give me N values" builder — it already
- * applies `anomaly`/`missing`/formatting per value, which is precisely why
- * those modifiers come out per ELEMENT here with no extra work.
- *
- * The draw order is fixed and must not be rearranged: all `count` length draws
- * first, then the elements. Both engines rely on this being stable.
- *
- * `flagTextOut`, when given, receives the anomaly label per row — itself a list
- * parallel to the values, so it says WHICH element of a batch spiked rather
- * than merely that one did.
- */
-export function buildRepeatedValues(
-  spec: RepeatSpec,
-  count: number,
-  prng: () => number,
-  buildFlat: (n: number, flagsOut?: boolean[]) => string[],
-  flagTextOut?: string[],
-): string[] {
-  // Lengths first, as an exact quota — so the number of value slots is known
-  // before a single value exists, and nothing has to be thrown away later.
-  const groupCount = spec.max - spec.min + 1;
-  const groupIds = Array.from({ length: groupCount }, (_, j) => j);
-  const perRowGroup = distributeByPercent({
-    count,
-    values: groupIds,
-    percents: repeatLengthPercents(spec),
-    prng,
-  });
-
-  const counts = new Array<number>(groupCount).fill(0);
-  for (const j of perRowGroup) counts[j] = (counts[j] ?? 0) + 1;
-  const plan = planRepeat(spec, count, counts);
-
-  // Rank within a length group gives the row its slice of that group's block.
-  const nextRank = new Array<number>(groupCount).fill(0);
-  const starts: number[] = new Array<number>(count);
-  const keeps: number[] = new Array<number>(count);
-  const offsets = groupOffsets(spec, counts);
-  for (let i = 0; i < count; i++) {
-    const j = perRowGroup[i] ?? 0;
-    const length = spec.min + j;
-    starts[i] = (offsets[j] ?? 0) + (nextRank[j] ?? 0) * length;
-    nextRank[j] = (nextRank[j] ?? 0) + 1;
-    keeps[i] = length;
-  }
-
-  const elementFlags: boolean[] | undefined = flagTextOut ? [] : undefined;
-  const flat = buildFlat(plan.totalSlots, elementFlags);
-
-  const out: string[] = new Array<string>(count);
-  for (let i = 0; i < count; i++) {
-    const start = starts[i] ?? 0;
-    const keep = keeps[i] ?? 0;
-    const parts: string[] = [];
-    const marks: string[] = [];
-    for (let k = 0; k < keep; k++) {
-      parts.push(flat[start + k] ?? '');
-      if (elementFlags) marks.push(elementFlags[start + k] === true ? 'true' : 'false');
-    }
-    out[i] = joinParts(parts, spec);
-    if (flagTextOut) flagTextOut[i] = marks.join(spec.separator);
-  }
-  return out;
-}
-
-/** Slot-space offset where each length group's contiguous block begins. */
-function groupOffsets(spec: RepeatSpec, counts: readonly number[]): number[] {
-  const out: number[] = [];
-  let acc = 0;
-  for (let j = 0; j < counts.length; j++) {
-    out.push(acc);
-    acc += (counts[j] ?? 0) * (spec.min + j);
-  }
-  return out;
 }
 
 /**

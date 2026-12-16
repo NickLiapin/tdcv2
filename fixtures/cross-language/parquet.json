@@ -8,35 +8,35 @@
       "description": "each scalar kind, a NULL column from missing=, and a ground-truth flag",
       "config": "<tdc><env count=\"7\" seed=\"golden-flat\" inject=\"${{%}}\">\n<sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence>\n<sequence name=\"N\"><gen type=\"number\" value=\"10..99\" missing=\"0.3\"/></sequence>\n<sequence name=\"P\"><gen type=\"number\" value=\"1..999\" decimals=\"2\"/></sequence>\n<sequence name=\"C\"><gen type=\"text\" value=\"Moscow,Paris,Berlin\" percent=\"50,30,20\"/></sequence>\n<sequence name=\"D\"><gen type=\"date\" range=\"1990-01-01..2000-12-31\" format=\"YYYY-MM-DD\"/></sequence>\n<sequence name=\"K\"><gen type=\"template\" value=\"common.id.uuid\"/></sequence>\n<sequence name=\"R\"><gen type=\"number\" value=\"10..20\" anomaly=\"0.4\" anomaly_flag=\"F\"/></sequence>\n</env><block><line>\n<data name=\"id\">${{Id}}</data><data name=\"n\">${{N}}</data><data name=\"p\">${{P}}</data>\n<data name=\"city\">${{C}}</data><data name=\"born\">${{D}}</data><data name=\"key\">${{K}}</data>\n<data name=\"r\">${{R}}</data><data name=\"flag\">${{F}}</data>\n<data name=\"money\" type=\"decimal(18,2)\">${{P}}</data>\n</line></block></tdc>",
       "size": 1191,
-      "sha256": "180e8e790c6fb18c0058ff83faf3ff19ec71464f7666c034f642f57fd11f1404"
+      "sha256": "6779463547f90969d24dff38dd33903a806a380b4e7cf20748d16fca5c529f0b"
     },
     {
       "name": "variable-length-lists",
       "description": "repeat= makes a list column; the repetition levels carry the shape",
       "config": "<tdc><env count=\"12\" seed=\"pq-list\" inject=\"${{%}}\">\n<sequence name=\"T\"><gen type=\"number\" value=\"1..9\" repeat=\"1..3\"/></sequence>\n</env><block><line><data name=\"tags\">${{T}}</data></line></block></tdc>",
-      "size": 276,
-      "sha256": "6d8590088aba80a02ad508549c5f749abb51cff218b089e335bc41d0aa15b0aa"
+      "size": 271,
+      "sha256": "61c49b8dfd2a6e51b876e8dae86ac197a30992b0634e5d4ff568c3af3f2363f0"
     },
     {
       "name": "lists-with-null-elements",
       "description": "missing= on a repeating gen blanks ELEMENTS, not the list",
       "config": "<tdc><env count=\"10\" seed=\"pq-list-null\" inject=\"${{%}}\">\n<sequence name=\"T\"><gen type=\"number\" value=\"18..24\" repeat=\"0..3\" missing=\"0.4\"/></sequence>\n</env><block><line><data name=\"ages\">${{T}}</data></line></block></tdc>",
       "size": 259,
-      "sha256": "659b398914f1d56423d2d68b98f9f3f8b0c42fe83510da36830d91ad93be1bcc"
+      "sha256": "f698f120e0738e275145850f6d180168f973511bb936fb5f054854a9ee595c5c"
     },
     {
       "name": "declared-types",
       "description": "types written by hand rather than derived: uint, float16, enum, json, timestamp",
       "config": "<tdc><env count=\"9\" seed=\"pq-declared\" inject=\"${{%}}\">\n<sequence name=\"U\"><gen type=\"number\" value=\"0..250\"/></sequence>\n<sequence name=\"H\"><gen type=\"number\" value=\"1..99\" decimals=\"1\"/></sequence>\n<sequence name=\"E\"><gen type=\"text\" value=\"new,active,closed\"/></sequence>\n<sequence name=\"B\"><gen type=\"text\" value=\"true,false\"/></sequence>\n</env><block><line>\n<data name=\"small\" type=\"uint8\">${{U}}</data><data name=\"half\" type=\"float16\">${{H}}</data>\n<data name=\"state\" type=\"enum\">${{E}}</data><data name=\"ok\" type=\"bool\">${{B}}</data>\n<data name=\"wide\" type=\"uint64\">${{U}}</data>\n</line></block></tdc>",
       "size": 599,
-      "sha256": "91572362167dbf2cc313360c9d4a433c90b600322c123e46ecdc91b45cf36ace"
+      "sha256": "d1f361f3de14c661f70916d2b5b6e5aed458448314421d405172ccee2a6d27f8"
     },
     {
       "name": "repeated-categories-dictionary",
       "description": "a column of few distinct values, where a dictionary has to pay for itself",
       "config": "<tdc><env count=\"400\" seed=\"pq-dict\" inject=\"${{%}}\">\n<sequence name=\"C\"><gen type=\"text\" value=\"Moscow,Paris,Berlin,Rome\" percent=\"40,30,20,10\"/></sequence>\n</env><block><line><data name=\"city\">${{C}}</data></line></block></tdc>",
       "size": 292,
-      "sha256": "5f09c5715d1cb6aea6899fb468d60b981198553d7c71709b650c076278d8c1a3"
+      "sha256": "6d11d4345249f54592adbc07c04f2c92f3559dad291054490f8086e5f2537c76"
     },
     {
       "name": "inferred-derived-types",
@@ -50,8 +50,8 @@
       "description": "read=\"quantile\" is numeric by construction; an ordinary file read stays text",
       "config": "<tdc><env count=\"8\" seed=\"pq-quantile\" inject=\"${{%}}\">\n<sequence name=\"A\"><gen type=\"file\" src=\"sample-amounts.txt\" read=\"quantile\"/></sequence>\n<sequence name=\"G\"><gen type=\"file\" src=\"sample-ages.txt\" read=\"quantile\" decimals=\"0\"/></sequence>\n<sequence name=\"B\"><gen type=\"file\" src=\"sample-ages.txt\"/></sequence>\n</env><block><line>\n<data name=\"amount\">${{A}}</data><data name=\"age\">${{G}}</data><data name=\"raw\">${{B}}</data>\n</line></block></tdc>",
       "dataPath": "data",
-      "size": 433,
-      "sha256": "8cc4fd480db26a106dc63f4010f96b21865cccfc503503a8b92263c147226bbb"
+      "size": 432,
+      "sha256": "c73abb7fae2d5e8edb784dfdb9bab1f1346d37cb7c9e3fedc32fdffb0c1fcc60"
     },
     {
       "name": "two-row-groups",
@@ -72,35 +72,35 @@
       "description": "A typed column whose values come from a <mix>. The writer has to look INTO the branches to find a type, because a mix has no generator of its own — and every branch here is a number, so the column is int64 rather than a string of digits. No case had exercised that before; a port defaulting to string would produce a file that reads fine and sorts wrong.",
       "config": "<tdc><env count=\"6\" seed=\"unit-test\" local=\"en\" mode=\"memory\"><mix name=\"M\" percent=\"60\"><case><gen type=\"number\" value=\"1..9\"/></case><case><gen type=\"number\" value=\"90..99\"/></case></mix><sequence name=\"S\"><gen type=\"text\" value=\"a,b\"/></sequence></env><block><line><data name=\"M\">${{M}}</data><data name=\"S\">${{S}}</data></line></block></tdc>",
       "size": 249,
-      "sha256": "3693265e2681abf97f5a3509a193efbadd1350b658ec9457d6067f44b2942f4a"
+      "sha256": "d5c98aba3bc7d6efbaa71a3d233340707534ae0898ebc7fda56e36251f7cf55a"
     },
     {
       "name": "lists-of-text",
       "description": "A repeating TEXT gen. The element type cannot be read off the generator the way a number's can, so the list falls back to string rather than losing the list — and missing= on it makes the ELEMENT nullable, not the list. Both fallbacks were unreached by any case: every list column here was a list of numbers.",
       "config": "<tdc><env count=\"10\" seed=\"pq-list-text\" inject=\"${{%}}\">\n<sequence name=\"T\"><gen type=\"text\" value=\"red,green,blue\" repeat=\"1..3\"/></sequence>\n<sequence name=\"N\"><gen type=\"text\" value=\"alpha,beta\" repeat=\"1..2\" missing=\"0.4\"/></sequence>\n</env><block><line><data name=\"tags\">${{T}}</data><data name=\"notes\">${{N}}</data></line></block></tdc>",
-      "size": 455,
-      "sha256": "5eadc74e947e68be848c59c524f82a5de3fe83b4dc7a36d3cdb1e2629bb0e77b"
+      "size": 448,
+      "sha256": "57edc40b9a2eb1947445743beff9e3cdd32cb9e94b08616b11976be0703fbd88"
     },
     {
       "name": "the-types-no-case-declared",
       "description": "The writer converts 17 column types and the fixture declared eight. These are the other nine, and they are the ones where a wrong answer is invisible: uuid writes 16 raw bytes, date epoch DAYS as int32, timestamp epoch MILLIS as int64. The three timestamp spellings are pinned as constants on purpose — bare, Z, and an offset — because \"a bare local timestamp is read as UTC\" was a rule stated only in a comment, and the offset arithmetic had never run in any implementation.",
       "config": "<tdc><env count=\"6\" seed=\"pq-types\" inject=\"${{%}}\">\n<sequence name=\"N\"><gen type=\"number\" value=\"1..30000\"/></sequence>\n<sequence name=\"F\"><gen type=\"number\" value=\"1..999\" decimals=\"3\"/></sequence>\n<sequence name=\"D\"><gen type=\"date\" range=\"1990-01-01..2000-12-31\" format=\"YYYY-MM-DD\"/></sequence>\n<sequence name=\"U\"><gen type=\"template\" value=\"common.id.uuid\"/></sequence>\n<sequence name=\"T\"><gen type=\"text\" value=\"red,green\"/></sequence>\n</env><block><line>\n<data name=\"small\" type=\"int32\">${{N}}</data><data name=\"u16\" type=\"uint16\">${{N}}</data>\n<data name=\"u32\" type=\"uint32\">${{N}}</data>\n<data name=\"dbl\" type=\"double\">${{F}}</data><data name=\"flt\" type=\"float\">${{F}}</data>\n<data name=\"born\" type=\"date\">${{D}}</data><data name=\"key\" type=\"uuid\">${{U}}</data>\n<data name=\"tag\" type=\"string\">${{T}}</data>\n<data name=\"bare\" type=\"timestamp\">2026-04-23T12:00:00</data>\n<data name=\"zulu\" type=\"timestamp\">2026-04-23T12:00:00Z</data>\n<data name=\"ahead\" type=\"timestamp\">2026-04-23T15:00:00+03:00</data>\n<data name=\"dateonly\" type=\"timestamp\">2026-04-23</data>\n</line></block></tdc>",
       "size": 1517,
-      "sha256": "af6840cfb59363fb1e2387ee4eb7c87ca9ab8ad61820ac0ead17b99135660764"
+      "sha256": "15c7c8ce3f09ec64b2a9119673b302ad13037d628d196200cbd27728917c0784"
     },
     {
       "name": "a-field-reference-takes-the-type-of-the-field",
       "description": "`${{Dept.id}}` reads a pool member's field, `${{Dept.region.code}}` reads through two pools, `${{P.n}}` reads a compound sequence's named field. All three used to be typed as text, because the writer looked the dotted name up as a sequence and found none: dept_id, beds, region and pn were strings of digits. Expected: int64, double, int64, int64, string.",
       "config": "<tdc><env count=\"8\" seed=\"pq-refs\" local=\"en\" mode=\"memory\"><pool name=\"Regions\" count=\"2\"><sequence name=\"code\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><pool name=\"Depts\" count=\"3\"><sequence name=\"id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"beds\"><gen type=\"number\" value=\"10..40\" decimals=\"1\"/></sequence><sequence name=\"region\"><gen type=\"pool\" value=\"Regions\"/></sequence></pool><sequence name=\"Dept\"><gen type=\"pool\" value=\"Depts\"/></sequence><sequence name=\"P\"><gen name=\"n\" type=\"number\" value=\"1..9\"/><gen name=\"t\" type=\"text\" value=\"a,b\"/></sequence></env><block><line><data name=\"dept_id\">${{Dept.id}}</data><data name=\"beds\">${{Dept.beds}}</data><data name=\"region\">${{Dept.region.code}}</data><data name=\"pn\">${{P.n}}</data><data name=\"pt\">${{P.t}}</data></line></block></tdc>",
       "size": 636,
-      "sha256": "33ae3b70837851d3a908109185f00a47d34e906e2b084fdd4ea71203c7ecfd90"
+      "sha256": "5c9626510532a6baadc79845d7826e4ac4e020bc513241d6a2c5d3b2fda84fab"
     },
     {
       "name": "a-cell-the-config-may-leave-empty-is-a-null",
       "description": "Columns the CONFIG can leave empty: `parent=` on a number (score), an `if=` with no fallback on text (adult) and on a number (bonus), and `parent=` on a pool reference, which blanks its fields (room). Each was typed REQUIRED and the run died on the first empty row with \"empty value in a required column\" — on a config that prints perfectly well as text. They are now nullable; tier has a fallback branch, so it stays required. `missing_as=\"NULL\"` puts a WORD in the cell, so pay is text, not an int64 that refuses \"NULL\". Expected: int64|null, string|null, int64|null, int64|null, int64, string.",
       "config": "<tdc><env count=\"8\" seed=\"pq-blank\" local=\"en\" mode=\"memory\"><pool name=\"Docs\" count=\"3\"><sequence name=\"room\"><gen type=\"number\" value=\"100..199\"/></sequence></pool><sequence name=\"Age\"><gen type=\"number\" value=\"10..30\"/></sequence><sequence name=\"Gender\"><gen type=\"text\" value=\"Male,Female\"/></sequence><sequence name=\"Score\" parent=\"Gender.Male\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Adult\"><gen type=\"text\" value=\"yes\" if=\"Age >= 18\"/></sequence><sequence name=\"Seen\" parent=\"Adult\"><gen type=\"pool\" value=\"Docs\"/></sequence><sequence name=\"Bonus\"><gen type=\"number\" value=\"1..5\" if=\"Age >= 18\"/></sequence><sequence name=\"Tier\"><gen type=\"number\" value=\"1..3\" if=\"Age >= 25\"/><gen type=\"number\" value=\"7..9\"/></sequence><sequence name=\"Pay\"><gen type=\"number\" value=\"100..900\" missing=\"0.5\" missing_as=\"NULL\"/></sequence></env><block><line><data name=\"score\">${{Score}}</data><data name=\"adult\">${{Adult}}</data><data name=\"room\">${{Seen.room}}</data><data name=\"bonus\">${{Bonus}}</data><data name=\"tier\">${{Tier}}</data><data name=\"pay\">${{Pay}}</data></line></block></tdc>",
-      "size": 783,
-      "sha256": "f4ed9d17a0ff85c94ff4c617d250d097490c0a650f7d9670637d7369b17937bb"
+      "size": 790,
+      "sha256": "dda8d7b460fa43402c597345e903685e7d89455d647e5ae63f1b818d08ca27b2"
     },
     {
       "name": "per-row-pool-fields-are-lists",
