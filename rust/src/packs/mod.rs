@@ -18,6 +18,7 @@ pub mod store;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use source::{discover_root, DirectorySource, EmbeddedSource, LayeredSource, PackSource};
 
@@ -134,6 +135,10 @@ fn gens_of_case<'a>(case: &'a Case, found: &mut Vec<&'a Gen>) {
 pub struct Entry {
     pub values: Vec<String>,
     pub percents: Option<Vec<f64>>,
+    /// The same weights as exact integers, parallel to `values` — the line counts as written,
+    /// which is what a column is dealt from. Shared rather than copied, so the deck's shape is
+    /// worked out once per run and not once per row.
+    pub weights: Option<Arc<[u64]>>,
     pub generator: Option<String>,
 }
 
@@ -886,6 +891,7 @@ fn parse(lines: &[String], file: &str) -> EngineResult<Entry> {
         return Ok(Entry {
             values: Vec::new(),
             percents: None,
+            weights: None,
             generator: Some(body.join("\n")),
         });
     }
@@ -894,6 +900,7 @@ fn parse(lines: &[String], file: &str) -> EngineResult<Entry> {
         return Ok(Entry {
             values: body,
             percents: None,
+            weights: None,
             generator: None,
         });
     }
@@ -939,6 +946,9 @@ fn parse(lines: &[String], file: &str) -> EngineResult<Entry> {
     Ok(Entry {
         values,
         percents: Some(percents),
+        weights: Some(Arc::from(crate::distribution::deck::decimal_weights(
+            &counts,
+        ))),
         generator: None,
     })
 }

@@ -22,6 +22,7 @@ use crate::model::config::Gen;
 use crate::prng::Sfc32;
 
 use super::memory::Env;
+use super::per_row;
 
 struct Pool {
     values: Vec<String>,
@@ -35,6 +36,9 @@ pub fn build(
     count: usize,
     prng: &mut Sfc32,
     env: &Env,
+    // The column the values are built for: an `advanced_regex` plans from exactly the values the
+    // plain column would deal, which are keyed by it.
+    stream: &per_row::Stream,
 ) -> EngineResult<Vec<String>> {
     if gen.gen_type == "number" {
         return unique_numbers(name, gen, count, prng);
@@ -43,7 +47,7 @@ pub fn build(
         return unique_regex(name, gen, count, prng, env);
     }
     if gen.gen_type == "advanced_regex" {
-        return unique_advanced_regex(name, gen, count, prng, env);
+        return unique_advanced_regex(name, gen, count, prng, env, stream);
     }
     let pool = pool_of(name, gen, env)?;
     if pool.values.len() < count {
@@ -194,9 +198,22 @@ fn unique_advanced_regex(
     count: usize,
     prng: &mut Sfc32,
     env: &Env,
+    stream: &per_row::Stream,
 ) -> EngineResult<Vec<String>> {
     let pattern = gen.attrs.get("value").map(String::as_str).unwrap_or("");
-    let column = advanced_regex::plan(&gen.attrs, count, env.config.regex_max_length, prng)?;
+    let rows: Vec<usize> = (0..count).map(|i| stream.row_at(i)).collect();
+    let keys = (!(stream.one_row && count == 1)).then(|| advanced_regex::RowKeys {
+        seed: &stream.seed,
+        stream_id: &stream.id,
+        rows: &rows,
+    });
+    let column = advanced_regex::plan(
+        &gen.attrs,
+        count,
+        env.config.regex_max_length,
+        prng,
+        keys.as_ref(),
+    )?;
     if column.total_space < count as u64 {
         return invalid(&format!(
             "uniq: sequence \"{name}\" cannot produce {count} unique values — the pattern \

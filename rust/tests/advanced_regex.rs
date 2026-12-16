@@ -49,12 +49,12 @@ fn a_weighted_choice_is_an_exact_share_not_an_average() {
 
 #[test]
 fn the_seed_decides_which_rows_get_which_branch_not_how_many() {
-    // Same quotas, different arrangement. That is the shape of an apportionment:
-    // the counts are arithmetic, the order is random.
-    let one = gen("(?%{50:A;50:B})", 40, "one");
-    let two = gen("(?%{50:A;50:B})", 40, "two");
-    assert_eq!(count_of(&one, "A"), 20);
-    assert_eq!(count_of(&two, "A"), 20);
+    // Same shares, different arrangement. That is the shape of a deck: a whole window of a
+    // hundred rows holds each share exactly, and the seed only shuffles it.
+    let one = gen("(?%{50:A;50:B})", 100, "one");
+    let two = gen("(?%{50:A;50:B})", 100, "two");
+    assert_eq!(count_of(&one, "A"), 50);
+    assert_eq!(count_of(&two, "A"), 50);
     assert_ne!(one, two, "two seeds should not arrange the column the same");
 }
 
@@ -70,25 +70,26 @@ fn a_remainder_is_apportioned_rather_than_dropped() {
 
 #[test]
 fn a_branch_is_a_whole_pattern_and_may_hold_another_weighted_choice() {
-    // The recursion is the point: a share of a share is still exact. 60% of 100
-    // rows are +7, and 25% of those 60 read 495.
+    // The recursion is the point: a share of a share is still exact. The inner choice deals
+    // over the rows that reach it, so five hundred rows — 300 of them +7 — hand it three whole
+    // windows of a hundred, and 25% of those 300 read 495.
     let values = gen(
         "(?%{60:\\+7 (?%{25:495;75:701});40:\\+1 555})",
-        100,
+        500,
         "nested",
     );
-    assert_eq!(values.len(), 100);
+    assert_eq!(values.len(), 500);
     let sevens: Vec<&String> = values.iter().filter(|v| v.starts_with("+7 ")).collect();
-    assert_eq!(sevens.len(), 60);
-    assert_eq!(sevens.iter().filter(|v| v.ends_with("495")).count(), 15);
-    assert_eq!(count_of(&values, "+1 555"), 40);
+    assert_eq!(sevens.len(), 300);
+    assert_eq!(sevens.iter().filter(|v| v.ends_with("495")).count(), 75);
+    assert_eq!(count_of(&values, "+1 555"), 200);
 }
 
 #[test]
 fn a_weighted_branch_can_be_any_pattern_including_a_quantified_one() {
-    let values = gen("(?%{50:RU-[0-9]{4};50:US-[A-Z]{2}})", 20, "mixed");
+    let values = gen("(?%{50:RU-[0-9]{4};50:US-[A-Z]{2}})", 100, "mixed");
     let russian: Vec<&String> = values.iter().filter(|v| v.starts_with("RU-")).collect();
-    assert_eq!(russian.len(), 10);
+    assert_eq!(russian.len(), 50);
     for v in &russian {
         assert_eq!(v.len(), 7, "{v}");
         assert!(v[3..].bytes().all(|b| b.is_ascii_digit()), "{v}");

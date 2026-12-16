@@ -12,9 +12,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use super::rand;
 use crate::engine::{invalid, EngineResult};
-use crate::prng::Sfc32;
 
 /// The prefix that says "look in the configured data folders, not next to the
 /// config".
@@ -35,7 +33,11 @@ pub const DATA_ALIAS: &str = "@data/";
 #[derive(Clone, Debug)]
 pub struct Weighted {
     pub values: Vec<String>,
+    /// Share of the total, in percent — what a weighted per-row pick reads.
     pub percents: Vec<f64>,
+    /// The weights as exact integers, for the deck a column is dealt from: the cells themselves
+    /// when they are whole counts, scaled by one common power of ten when they are decimals.
+    pub weights: Vec<u64>,
 }
 
 /// A CSV read as whole rows, for `row="key"`.
@@ -51,17 +53,6 @@ pub struct RowSource {
     pub column_index: usize,
     /// Two sequences on one key must be reading one file; this identifies which.
     pub source_key: String,
-}
-
-pub fn generate(
-    attrs: &BTreeMap<String, String>,
-    count: usize,
-    base_dir: Option<&str>,
-    roots: &[String],
-    prng: &mut Sfc32,
-) -> EngineResult<Vec<String>> {
-    let values = load(attrs, base_dir, roots)?;
-    Ok((0..count).map(|_| rand::pick(prng, &values)).collect())
 }
 
 /// `None` when the generator is not weighted, which is the ordinary case.
@@ -121,6 +112,7 @@ pub fn load_weighted(
     Ok(Some(Weighted {
         values,
         percents: counts.iter().map(|c| c / total * 100.0).collect(),
+        weights: crate::distribution::deck::decimal_weights(&counts),
     }))
 }
 
@@ -224,6 +216,7 @@ pub fn weighted_rows(
     Ok(Some(Weighted {
         values: indexes,
         percents: counts.iter().map(|c| c / total * 100.0).collect(),
+        weights: crate::distribution::deck::decimal_weights(&counts),
     }))
 }
 

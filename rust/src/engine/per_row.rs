@@ -13,26 +13,21 @@
 //! so the column's identity travels beside it as a [`Stream`]. Absent, everything falls back
 //! to the sequential PRNG, which is what an inline generator or a nested pack body wants.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use crate::distribution::percent_mask;
+use super::EngineResult;
+use crate::distribution::deck::{self, Deck};
 use crate::model::Gen;
-use crate::prng::{permute, seekable, Sfc32};
-use crate::stats::hamilton;
+use crate::prng::{seekable, Sfc32};
 
-/// What a column's exact layout gave each row.
-///
-/// Kept so a child that filters on this column can be ordered the way the streaming engine
-/// orders it: a child's position inside its parent's subset is its RANK in the parent's
-/// layout, not its ordinal among the matching rows, and the two are different orders.
+/// What a column's deck gave each row — kept so a child can be numbered the way the streaming
+/// engine numbers it. See [`ordered_rows`].
 #[derive(Clone, Debug)]
 pub struct ExactLayout {
     pub values: Vec<String>,
-    pub counts: Vec<i32>,
-    /// Cumulative upper bound per value: value v owns slots `[cum_hi[v-1], cum_hi[v])`.
-    pub cum_hi: Vec<i32>,
-    pub slot_by_row: BTreeMap<usize, i32>,
+    /// Each row's rank among the rows dealt the same value: its child's population index.
+    pub rank_by_row: HashMap<usize, u64>,
 }
 
 /// The column a build belongs to: the seed it derives from, its name on the wire, and — when
@@ -60,6 +55,25 @@ pub struct Stream {
     /// refusal on a row nobody keeps is one the streaming engine never raises. So those two
     /// compute only these rows. Nothing else reads it.
     pub kept: Option<Arc<BTreeSet<usize>>>,
+    /// The POPULATION index of each drawn position, parallel to `rows`, when it is not the
+    /// position itself — see [`Stream::pop_index`].
+    ///
+    /// A subset's members are numbered by their rank in the deck that chose them, and that rank
+    /// is what a layout deals from, a counter counts and a walk steps through, on every engine.
+    /// The ranks are not 0, 1, 2 … in general: the last partial window of the parent's deck
+    /// leaves gaps, and numbering by position instead would make a child's values depend on how
+    /// long the run is.
+    pub pops: Option<Vec<u64>>,
+    /// Set while building a column that takes part in a uniq — a field of a compound
+    /// `uniq="true"`, or a member of a `<uniq>` group. Its layouts are then dealt WHOLE-RUN
+    /// ([`deck::deck_for_whole_run`]) over the positions being built, numbered densely in
+    /// population order, instead of in windows: uniq rearranges the run as a whole, and a small
+    /// group is only feasible when each share is exact over it. See [`layout_deal`].
+    pub whole_run: bool,
+    /// The rows of the whole run this column belongs to, when that is not the run the engine was
+    /// configured for — a sequence inside a pack body, whose run is the body's. A body built for
+    /// a column reports it as its `_total`.
+    pub total: Option<usize>,
 }
 
 impl Stream {
@@ -71,6 +85,9 @@ impl Stream {
             rows: None,
             one_row: false,
             kept: None,
+            pops: None,
+            whole_run: false,
+            total: None,
         }
     }
 
@@ -119,13 +136,16 @@ impl Stream {
             rows: self.rows.clone(),
             one_row: self.one_row,
             kept: self.kept.clone(),
+            pops: self.pops.clone(),
+            whole_run: self.whole_run,
+            total: self.total,
         }
     }
 
     /// A column whose drawn positions are known rows outright — a `<mix>` case, whose rows are
-    /// neither a contiguous run nor a mask over the whole set but whichever rows the
-    /// percentage layout gave it.
-    pub fn with_rows(seed: &str, id: &str, rows: Vec<usize>) -> Self {
+    /// neither a contiguous run nor a mask over the whole set but whichever rows the deck gave
+    /// it. `pops` are their population indices, when they are not simply the positions.
+    pub fn with_rows(seed: &str, id: &str, rows: Vec<usize>, pops: Option<Vec<u64>>) -> Self {
         Self {
             in_body: false,
             seed: seed.to_string(),
@@ -133,6 +153,76 @@ impl Stream {
             rows: Some(rows),
             one_row: false,
             kept: None,
+            pops,
+            whole_run: false,
+            total: None,
+        }
+    }
+
+    /// The same build over a subset of its rows under another name — a `<mix>` case, a
+    /// `<switch>` branch: everything else (one row or not, inside a body, whole-run, what it
+    /// keeps, the run it belongs to) carries over, as a derived context does in the reference.
+    pub fn with_subset(&self, id: &str, rows: Vec<usize>, pops: Option<Vec<u64>>) -> Self {
+        Self {
+            in_body: self.in_body,
+            seed: self.seed.clone(),
+            id: id.to_string(),
+            rows: Some(rows),
+            one_row: self.one_row,
+            kept: self.kept.clone(),
+            pops,
+            whole_run: self.whole_run,
+            total: self.total,
+        }
+    }
+
+    /// A one-row build of `row` under `(seed, id)` — one element of a repeat, one row of a
+    /// number's length group — with no column around it to inherit from.
+    pub fn for_row(seed: &str, id: &str, row: usize) -> Self {
+        Self::with_rows(seed, id, vec![row], None).for_one_row()
+    }
+
+    /// The same stream, belonging to a run of `total` rows (see [`Stream::total`]).
+    #[must_use]
+    pub fn in_run_of(mut self, total: Option<usize>) -> Self {
+        self.total = total;
+        self
+    }
+
+    /// The same stream, building ONE row of its column — `row` — the way a per-row build or one
+    /// element of a repeat does: no population index of its own, and marked as one row.
+    #[must_use]
+    pub fn at_row(&self, id: &str, row: usize) -> Self {
+        Self {
+            in_body: self.in_body,
+            seed: self.seed.clone(),
+            id: id.to_string(),
+            rows: Some(vec![row]),
+            one_row: true,
+            kept: self.kept.clone(),
+            pops: None,
+            whole_run: false,
+            total: self.total,
+        }
+    }
+
+    /// The same stream, dealing its layouts whole-run when `on` (see [`Stream::whole_run`]).
+    #[must_use]
+    pub fn dealt_whole_run(mut self, on: bool) -> Self {
+        self.whole_run = on;
+        self
+    }
+
+    /// The POPULATION index of a drawn position — what a layout deals from, what a counter
+    /// counts and what a walk steps through.
+    ///
+    /// For a column over every row it is the row's position. Inside a subset — a `parent=`
+    /// child, a `<mix>` case, a `<switch>` branch — it is the row's rank in the deck that chose
+    /// it, which is exactly what the streaming engine hands the same cell.
+    pub fn pop_index(&self, position: usize) -> u64 {
+        match &self.pops {
+            Some(pops) => pops.get(position).copied().unwrap_or(position as u64),
+            None => position as u64,
         }
     }
 
@@ -241,110 +331,190 @@ pub fn per_row_buildable(
     true
 }
 
-/// A list of values laid out exactly, the way the streaming engine lays it out.
+/// The population index of position `i` in a build that may have no column of its own.
+pub fn pop_index(stream: Option<&Stream>, position: usize) -> u64 {
+    stream.map_or(position as u64, |s| s.pop_index(position))
+}
+
+/// The seed and stream a layout is keyed by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Draws {
+    pub seed: String,
+    pub id: String,
+}
+
+/// The seed and stream a layout is keyed by.
 ///
-/// [`hamilton::counts_per_value`] turns the shares into a whole number of slots per value;
-/// [`permute::apply`] scatters those slots over the rows with a key derived from the column's
-/// name. Row i gets the value whose slot range contains `permute(i)`. Both halves are keyed by
-/// `(seed, stream_id)`, so the in-memory and the streaming engine land on the same arrangement.
+/// A column's own, when the build has one and covers more than a single row — the same pair the
+/// streaming engine keys the same column by, so both deal the same deck. A build that has no
+/// column of its own (an inline generator inside a pack body) or that is building ONE row draws
+/// a key from its own PRNG instead.
 ///
-/// The layout is recorded in `layouts` for any child that filters on this column.
-pub fn exact_text_layout(
-    values: &[String],
-    percents: &[f64],
-    count: usize,
-    stream: &Stream,
-    layouts: Option<&mut BTreeMap<String, ExactLayout>>,
-) -> Vec<String> {
-    let mut pct_prng = crate::prng::create(&format!("{}|{}|pct", stream.seed, stream.id));
-    let counts = hamilton::counts_per_value(count as i32, percents, &mut pct_prng);
-    let key = permute::key(&stream.seed, &stream.id);
-
-    let mut cum_hi: Vec<i32> = Vec::with_capacity(counts.len());
-    let mut acc = 0;
-    for c in &counts {
-        acc += c;
-        cum_hi.push(acc);
+/// The one-row case is the one that matters. A per-row build hands every row the column's
+/// identity and a count of one; keyed by the column, every row would read card 0 of the same
+/// window and get the same value. Drawn from the row's own stream, the key is the row's, and a
+/// deck dealt once is an exactly weighted pick.
+pub fn layout_draws(stream: Option<&Stream>, count: usize, prng: &mut Sfc32) -> Draws {
+    match stream {
+        Some(s) if !(s.one_row && count == 1) => Draws {
+            seed: s.seed.clone(),
+            id: s.id.clone(),
+        },
+        // An sfc32 draw is a 32-bit integer over 2^32, so this is that integer exactly.
+        _ => Draws {
+            seed: deck::drawn_key(prng.next()).to_string(),
+            id: "#drawn".to_string(),
+        },
     }
+}
 
-    let mut out = Vec::with_capacity(count);
-    let mut slot_by_row = BTreeMap::new();
-    for i in 0..count {
-        let slot = permute::apply(i as i32, count as i32, key);
-        slot_by_row.insert(stream.row_at(i), slot);
-        // Binary search rather than a linear scan: a wide column (many values) would otherwise
-        // make the render O(count x values).
-        let (mut lo, mut hi) = (0usize, cum_hi.len().saturating_sub(1));
-        while lo < hi {
-            let mid = (lo + hi) / 2;
-            if slot < cum_hi[mid] {
-                hi = mid;
-            } else {
-                lo = mid + 1;
-            }
-        }
-        out.push(values.get(lo).cloned().unwrap_or_default());
-    }
+/// Whether a layout over `count` positions of this build is dealt whole-run.
+///
+/// Only inside a uniq, and never for a ONE-ROW build: a row built on its own is a pick, and a
+/// whole-run deck of one card would hand every such row the largest share.
+pub fn deals_whole_run(stream: Option<&Stream>, count: usize) -> bool {
+    stream.is_some_and(|s| s.whole_run && !(s.one_row && count == 1))
+}
 
-    if let Some(store) = layouts {
-        store.insert(
-            stream.id.clone(),
-            ExactLayout {
-                values: values.to_vec(),
-                counts,
-                cum_hi,
-                slot_by_row,
-            },
-        );
+/// Each position's index in population ORDER, 0 … count − 1: the rank of its population index
+/// among all of them.
+///
+/// A whole-run deck has exactly `count` cards, so it is read at these rather than at the
+/// population indices themselves, which skip numbers wherever a windowed parent's last window
+/// was only partly dealt. The sort is stable, so equal indices keep their position order, as the
+/// reference's comparator does.
+pub fn dense_indexes(pops: &[u64]) -> Vec<u64> {
+    let mut order: Vec<usize> = (0..pops.len()).collect();
+    order.sort_by_key(|&i| pops[i]);
+    let mut out = vec![0u64; pops.len()];
+    for (rank, position) in order.into_iter().enumerate() {
+        out[position] = rank as u64;
     }
     out
 }
 
-/// The rows a sequence builds, in the order it builds them.
+/// The deck a layout over `count` positions deals from, and the index each position reads it at.
 ///
-/// For an unparented column that is simply every row. For a child it is the rows the parent
-/// selected, ordered by their RANK inside the parent's exact layout — which is not their row
-/// order. The streaming engine hands a child that rank as its position, so a parented column
-/// would otherwise arrange its own quota over a differently ordered subset and land every
-/// value on the wrong row.
+/// Windowed, at the population index, everywhere but inside a uniq; there, whole-run over the
+/// positions, at their dense index (see [`deals_whole_run`]). A listed column, a `<mix>` and a
+/// number's length groups take their deck from here, so each has one road whichever kind it
+/// gets.
+pub fn layout_deal(
+    stream: Option<&Stream>,
+    count: usize,
+    weights: &Arc<[u64]>,
+    draws: &Draws,
+) -> EngineResult<(Deck, Vec<u64>)> {
+    let pops: Vec<u64> = (0..count).map(|i| pop_index(stream, i)).collect();
+    let dense = stream.is_some_and(|s| s.pops.is_some());
+    deal_over(deals_whole_run(stream, count), &pops, dense, weights, draws)
+}
+
+/// [`layout_deal`] over explicit population indices — a `<mix>` deals its cases over the domain
+/// it was handed, which is not always the stream's own numbering.
 ///
-/// Falls back to row order when the parent kept no layout — a bare `parent="Name"` with no
-/// value, or a parent the streaming engine would refuse as a parent anyway.
+/// `dense` says the indices may skip numbers, so a whole-run deck reads them at their rank in
+/// population order; without it they are the positions themselves.
+pub fn deal_over(
+    whole_run: bool,
+    pops: &[u64],
+    dense: bool,
+    weights: &Arc<[u64]>,
+    draws: &Draws,
+) -> EngineResult<(Deck, Vec<u64>)> {
+    if !whole_run {
+        let deck = deck::deck_with(weights, deck::permute_key(&draws.seed, &draws.id))?;
+        return Ok((deck, pops.to_vec()));
+    }
+    let deck = deck::deck_for_whole_run(pops.len(), weights, &draws.seed, &draws.id)?;
+    let at = if dense {
+        dense_indexes(pops)
+    } else {
+        (0..pops.len() as u64).collect()
+    };
+    Ok((deck, at))
+}
+
+/// A list of values dealt from a deck, the way the streaming engine deals it.
+///
+/// `weights` are the deck's integer weights — a mask's ([`deck::percent_weights`]), a pack's line
+/// counts, equal ones for a plain list. Row `i` gets the value its population index is dealt, so
+/// nothing here reads `count` except to know how many positions to fill: a longer run deals the
+/// same cards to the same rows and more after them.
+///
+/// The rank each row got is remembered in `layouts` for any child that filters on this column:
+/// it is the child's population index, and the streaming engine hands a child exactly that
+/// number. Only a column's own deck is remembered — a key drawn from the PRNG names no column.
+pub fn exact_text_layout(
+    values: &[String],
+    weights: &Arc<[u64]>,
+    count: usize,
+    stream: Option<&Stream>,
+    layouts: Option<&mut BTreeMap<String, ExactLayout>>,
+    prng: &mut Sfc32,
+) -> EngineResult<Vec<String>> {
+    if count == 0 {
+        return Ok(Vec::new());
+    }
+    let draws = layout_draws(stream, count, prng);
+    let (deck, at) = layout_deal(stream, count, weights, &draws)?;
+    let keyed = stream.is_some_and(|s| s.id == draws.id);
+    let layouts = if keyed { layouts } else { None };
+    let mut rank_by_row = HashMap::new();
+    let mut out = Vec::with_capacity(count);
+    for (i, &idx) in at.iter().enumerate() {
+        let dealt = deck.rank_at(idx);
+        out.push(values.get(dealt.v).cloned().unwrap_or_default());
+        if layouts.is_some() {
+            rank_by_row.insert(stream.map_or(i, |s| s.row_at(i)), dealt.r);
+        }
+    }
+    if let Some(store) = layouts {
+        store.insert(
+            draws.id,
+            ExactLayout {
+                values: values.to_vec(),
+                rank_by_row,
+            },
+        );
+    }
+    Ok(out)
+}
+
+/// The rows a sequence builds, and the population index of each.
+///
+/// For an unparented column that is simply every row, each its own index. For a child it is the
+/// rows the parent selected, in row order, each numbered by its RANK in the parent's deck — the
+/// number the streaming engine hands the same cell, and one that does not move when the run
+/// grows.
+///
+/// The population indices are `None` when the parent kept no deck — a bare `parent="Name"` with
+/// no value, or a parent the streaming engine would refuse as a parent anyway — and the child is
+/// then numbered by its ordinal in row order, which a longer run only extends.
 pub fn ordered_rows(
     parent: Option<&str>,
     mask: &[bool],
     layouts: &BTreeMap<String, ExactLayout>,
-) -> Vec<usize> {
-    let applicable = rows_of(mask);
-    let Some(reference) = parent else {
-        return applicable;
-    };
-    let Some((name, value)) = reference.split_once('.') else {
-        return applicable;
+) -> (Vec<usize>, Option<Vec<u64>>) {
+    let rows = rows_of(mask);
+    let Some((name, value)) = parent.and_then(|p| p.split_once('.')) else {
+        return (rows, None);
     };
     let Some(plan) = layouts.get(name) else {
-        return applicable;
+        return (rows, None);
     };
-    let Some(vi) = plan.values.iter().position(|v| v == value) else {
-        return applicable;
-    };
-    let lo = plan.cum_hi[vi] - plan.counts[vi];
+    if !plan.values.iter().any(|v| v == value) {
+        return (rows, None);
+    }
+    let pops = subset_ranks(&rows, plan);
+    (rows, pops)
+}
 
-    let mut ordered = vec![usize::MAX; applicable.len()];
-    for &row in &applicable {
-        let Some(&slot) = plan.slot_by_row.get(&row) else {
-            return applicable;
-        };
-        let rank = slot - lo;
-        if rank < 0 || rank as usize >= ordered.len() {
-            return applicable;
-        }
-        ordered[rank as usize] = row;
-    }
-    if ordered.contains(&usize::MAX) {
-        return applicable;
-    }
-    ordered
+/// Each row's rank in a deck, or `None` when the deck never dealt one of them.
+pub fn subset_ranks(rows: &[usize], plan: &ExactLayout) -> Option<Vec<u64>> {
+    rows.iter()
+        .map(|row| plan.rank_by_row.get(row).copied())
+        .collect()
 }
 
 /// The uniform of row `i` on one of the column's own purpose streams (`#anom`, `#miss`).
@@ -360,13 +530,4 @@ pub fn purpose_draw(stream: &Stream, purpose: &str, row: usize) -> f64 {
 /// The generator a single row draws from.
 pub fn row_generator(stream: &Stream, row: usize) -> Sfc32 {
     seekable::generator(&stream.seed, &stream.id, row as i32)
-}
-
-/// The shares a `percent=` mask expands to, or equal shares when there is no mask.
-pub fn shares_of(percent: Option<&str>, value_count: usize) -> Vec<f64> {
-    match percent {
-        Some(mask) if !mask.is_empty() => percent_mask::expand(mask, value_count)
-            .unwrap_or_else(|_| vec![100.0 / value_count as f64; value_count]),
-        _ => vec![100.0 / value_count as f64; value_count],
-    }
 }

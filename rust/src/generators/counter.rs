@@ -9,21 +9,11 @@ use std::collections::BTreeMap;
 use crate::engine::{invalid, EngineResult};
 use crate::numbers;
 
-pub fn generate(
-    attrs: &BTreeMap<String, String>,
-    count: usize,
-    ascending: bool,
-) -> EngineResult<Vec<String>> {
-    (0..count)
-        .map(|i| value_at(attrs, i as i64, ascending))
-        .collect()
-}
-
 /// One row's value, for the engines that build a counter a row at a time.
 ///
-/// Shared with `generate` so the streaming and the in-memory answer cannot drift — a
-/// counter is position, not chance, and the two paths disagreeing about it would show
-/// in every row.
+/// Both engines count through it, so the streaming and the in-memory answer cannot drift —
+/// a counter is position, not chance, and the two paths disagreeing about it would show in
+/// every row.
 ///
 /// A whole counter stays on integer arithmetic, where it is exact however far it runs.
 /// A fractional one — `value="9.99" step="0.50"`, the shape the counters page teaches —

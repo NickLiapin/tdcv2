@@ -1,47 +1,42 @@
 //! `repeat=` built in memory the way the streaming engine builds it.
 //!
-//! A repeating column has two plans, not one. How MANY values a row keeps is an exact quota
-//! over the run — permuted by `#replen`, so a row's length follows from its own position and
-//! never from a running total over its predecessors. What those values ARE then depends on the
-//! generator: a list is laid out over the whole slot space and read at the row's slots, while
-//! anything drawn takes one seekable sub-stream per element, `#e0`, `#e1`, and so on.
+//! A repeating column has two deals, not one. How MANY values a row keeps is dealt from the
+//! lengths deck (`#replen`, see [`repeat::deal`]), by the row's own population index. What those
+//! values ARE then depends on the generator: a list is dealt from a values deck over the slot
+//! space and read at the row's slots, while anything drawn takes one seekable sub-stream per
+//! element, `#e0`, `#e1`, and so on.
 //!
-//! Both halves are keyed by `(seed, stream_id)` and mirror the reference's `repeat-keyed.ts`.
-//! The older sequential builder in `generators/repeat.rs` stays for the cases with nothing to
-//! key by — an inline generator inside a pack body.
+//! Both halves are keyed by `(seed, stream_id)` and mirror the reference's `repeat-keyed.ts`. A
+//! build with nothing to key by — an inline generator inside a pack body — is handed a key drawn
+//! from its PRNG (see [`per_row::layout_draws`]) and takes the same road.
 
+use std::sync::Arc;
+
+use super::per_row::{self, Draws, Stream};
 use super::EngineResult;
+use crate::distribution::deck;
 use crate::generators::repeat;
-use crate::prng::{permute, seekable, Sfc32};
-use crate::stats::hamilton;
-
-use super::per_row::Stream;
-
-/// How many values each position keeps, and where in the slot space they start.
-fn length_plan(spec: &repeat::Spec, count: usize, stream: &Stream) -> (repeat::Plan, i32) {
-    let mut pct = crate::prng::create(&format!("{}|{}|replen", stream.seed, stream.id));
-    let counts = hamilton::counts_per_value(count as i32, &repeat::length_percents(spec), &mut pct);
-    let key = permute::key(&stream.seed, &format!("{}#replen", stream.id));
-    (repeat::plan(spec, &counts), key)
-}
+use crate::prng::{seekable, Sfc32};
 
 /// A repeating column of DRAWN values.
 ///
 /// Element k of a row comes off the row's own `#e{k}` stream, so the row still resolves alone —
 /// which is also what lets a worker render a range of rows without seeing the rest.
+#[allow(clippy::too_many_arguments)]
 pub fn build_draws(
     spec: &repeat::Spec,
     count: usize,
-    stream: &Stream,
+    stream: Option<&Stream>,
+    draws: &Draws,
     gen_type: &str,
     mut one_element: impl FnMut(usize, &str, &mut Sfc32, &mut [bool]) -> EngineResult<String>,
     mut flag_text_out: Option<&mut Vec<String>>,
 ) -> EngineResult<Vec<String>> {
-    let (plan, key) = length_plan(spec, count, stream);
+    let deal = repeat::deal(spec, &draws.seed, &draws.id)?;
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
-        let row = stream.row_at(i);
-        let keep = plan.length_at(permute::apply(i as i32, count as i32, key) as usize);
+        let row = stream.map_or(i, |s| s.row_at(i));
+        let (keep, _) = deal.at(per_row::pop_index(stream, i));
         let mut parts = Vec::with_capacity(keep);
         let mut marks = Vec::with_capacity(keep);
         for k in 0..keep {
@@ -52,8 +47,8 @@ pub fn build_draws(
             // The element's stream travels with it, so whatever the element is built from can
             // key off it the way the streaming engine's one-row build does.
             let mut draw_at = |suffix: &str, flag: &mut [bool]| -> EngineResult<String> {
-                let element = format!("{}#e{k}{suffix}", stream.id);
-                let mut element_prng = seekable::generator(&stream.seed, &element, row as i32);
+                let element = format!("{}#e{k}{suffix}", draws.id);
+                let mut element_prng = seekable::generator(&draws.seed, &element, row as i32);
                 one_element(row, &element, &mut element_prng, flag)
             };
             let value = if spec.distinct {
@@ -76,66 +71,44 @@ pub fn build_draws(
 
 /// A repeating column of LISTED values.
 ///
-/// The slot space covers every element of every row at once, laid out exactly and permuted; a
-/// row reads the slots its length plan gave it.
+/// The values deck is dealt over the slot space, and a row reads the slots its length deal gave
+/// it.
 pub fn build_layout(
     spec: &repeat::Spec,
     values: &[String],
-    percents: &[f64],
+    weights: &Arc<[u64]>,
     count: usize,
-    stream: &Stream,
+    stream: Option<&Stream>,
+    draws: &Draws,
     mut modify: impl FnMut(usize, String, usize) -> String,
 ) -> EngineResult<Vec<String>> {
-    let (plan, len_key) = length_plan(spec, count, stream);
-    let slots = plan.total_slots;
-    let mut pct = crate::prng::create(&format!("{}|{}|pct", stream.seed, stream.id));
-    let counts = hamilton::counts_per_value(slots as i32, percents, &mut pct);
-    let key = permute::key(&stream.seed, &stream.id);
-
-    let mut cum_hi = Vec::with_capacity(counts.len());
-    let mut acc = 0;
-    for c in &counts {
-        acc += c;
-        cum_hi.push(acc);
-    }
-    let value_for_slot = |slot: i32| -> String {
-        let (mut lo, mut hi) = (0usize, cum_hi.len().saturating_sub(1));
-        while lo < hi {
-            let mid = (lo + hi) / 2;
-            if slot < cum_hi[mid] {
-                hi = mid;
-            } else {
-                lo = mid + 1;
-            }
-        }
-        values.get(lo).cloned().unwrap_or_default()
-    };
+    let deal = repeat::deal(spec, &draws.seed, &draws.id)?;
+    let values_deck = deck::deck_with(weights, deck::permute_key(&draws.seed, &draws.id))?;
+    // The pick below weighs by the deck's own integers, as the reference does.
+    let pick_weights: Vec<f64> = weights.iter().map(|&w| w as f64).collect();
 
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
-        let p = permute::apply(i as i32, count as i32, len_key) as usize;
-        let row = stream.row_at(i);
-        let start = plan.slot_start_at(p);
-        let keep = plan.length_at(p);
+        let row = stream.map_or(i, |s| s.row_at(i));
+        let (keep, start) = deal.at(per_row::pop_index(stream, i));
         let mut parts = Vec::with_capacity(keep);
-        // `distinct` leaves the whole-run layout behind: a row that must not repeat itself
-        // has to CHOOSE from the pool, and a choice cannot be read off a pre-laid-out slot.
-        // One uniform per pick off the row's own stream, budgeted at the maximum length, so
-        // the row still resolves alone.
+        // `distinct` leaves the deck behind: a row that must not repeat itself has to CHOOSE
+        // from the pool, and a choice cannot be read off a dealt slot. One uniform per pick off
+        // the row's own stream, budgeted at the maximum length, so the row still resolves alone.
         if spec.distinct {
-            let draws = seekable::uniforms(
-                &stream.seed,
-                &format!("{}#dist", stream.id),
+            let picks = seekable::uniforms(
+                &draws.seed,
+                &format!("{}#dist", draws.id),
                 row as i32,
                 spec.max as usize,
             );
             let mut at = 0usize;
             let picked = repeat::draw_distinct(
                 values,
-                percents,
+                &pick_weights,
                 keep,
                 || {
-                    let u = draws.get(at).copied().unwrap_or(1.0);
+                    let u = picks.get(at).copied().unwrap_or(1.0);
                     at += 1;
                     u
                 },
@@ -146,7 +119,8 @@ pub fn build_layout(
             }
         } else {
             for k in 0..keep {
-                let raw = value_for_slot(permute::apply((start + k) as i32, slots as i32, key));
+                let v = values_deck.category_at(start + k as u64);
+                let raw = values.get(v).cloned().unwrap_or_default();
                 parts.push(modify(row, raw, k));
             }
         }
@@ -160,17 +134,17 @@ pub fn build_layout(
 /// One draw per element, pulled a whole row at a time — the budget is the row's maximum
 /// length, so which uniform element k gets does not depend on how long its row turned out.
 pub fn element_uniforms<'a>(
-    stream: &'a Stream,
+    draws: &'a Draws,
     purpose: &str,
     budget: usize,
 ) -> impl FnMut(usize, usize) -> f64 + 'a {
-    let id = format!("{}{purpose}", stream.id);
+    let id = format!("{}{purpose}", draws.id);
     let mut cached: Option<(usize, Vec<f64>)> = None;
     move |row: usize, k: usize| -> f64 {
         if cached.as_ref().map(|(r, _)| *r) != Some(row) {
             cached = Some((
                 row,
-                seekable::uniforms(&stream.seed, &id, row as i32, budget),
+                seekable::uniforms(&draws.seed, &id, row as i32, budget),
             ));
         }
         cached

@@ -23,11 +23,12 @@ use std::rc::Rc;
 
 use super::rand;
 use super::regex::{self, distinct, inverse, printable_ascii, SPACES};
+use crate::distribution::deck::{self, Deck};
 use crate::engine::{invalid, EngineResult};
 use crate::memo::TextMemo;
 use crate::numbers;
+use crate::prng::seekable;
 use crate::prng::Sfc32;
-use crate::stats::hamilton;
 use crate::unicode;
 
 #[derive(Clone, Debug)]
@@ -100,8 +101,84 @@ pub fn generate(
 
     let mut rows: Vec<RowState> = (0..count).map(|_| RowState::default()).collect();
     let all: Vec<usize> = (0..count).collect();
-    generate_into(&root, &mut rows, &all, prng);
+    generate_into(&root, &mut rows, &all, prng, &mut None);
     Ok(rows.into_iter().map(|r| r.out).collect())
+}
+
+/// What a column walked row by row keys its draws by: the seed, the column's stream, and the
+/// absolute row of each position.
+pub struct RowKeys<'a> {
+    pub seed: &'a str,
+    pub stream_id: &'a str,
+    pub rows: &'a [usize],
+}
+
+/// An `advanced_regex` column, walked one row at a time in row order.
+///
+/// Every draw a row makes comes from its own seekable stream, and every weighted choice
+/// `(?%{70:RU;30:US})` keeps a deck of its own, keyed `{stream_id}#arx{k}` with `k` the choice's
+/// place in the pattern, and deals its next card to the next row that REACHES it. Which rows reach
+/// a choice nested under another, or under a repeat, is decided by the rows before them — never by
+/// the rows after — so a longer run deals the same branches to the same rows and its shares are
+/// exact in every full window of the rows that reached the choice.
+///
+/// Without `keys` — a one-row build, or one without a column of its own — the rows are walked as
+/// one bucket and each choice is dealt from a deck keyed by a draw.
+pub fn generate_column(
+    attrs: &BTreeMap<String, String>,
+    count: usize,
+    document_max_length: i32,
+    prng: &mut Sfc32,
+    keys: Option<&RowKeys>,
+) -> EngineResult<Vec<String>> {
+    let limit = match attrs.get("regex_max_length") {
+        Some(own) => regex::parse_max_length(Some(own))?,
+        None => document_max_length,
+    };
+    let root = compiled(attrs.get("value").map(String::as_str).unwrap_or(""), limit)?;
+    let mut rows: Vec<RowState> = (0..count).map(|_| RowState::default()).collect();
+    deal_rows(&root, &mut rows, prng, keys)?;
+    Ok(rows.into_iter().map(|r| r.out).collect())
+}
+
+/// Fills `rows` the way [`generate_column`] deals them, so a `uniq="true"` column plans from
+/// exactly the values the plain column would have written.
+fn deal_rows(
+    root: &Node,
+    rows: &mut [RowState],
+    prng: &mut Sfc32,
+    keys: Option<&RowKeys>,
+) -> EngineResult<()> {
+    let Some(keys) = keys else {
+        let all: Vec<usize> = (0..rows.len()).collect();
+        generate_into(root, rows, &all, prng, &mut None);
+        return Ok(());
+    };
+    let mut ids: HashMap<*const Node, usize> = HashMap::new();
+    let mut percents: HashMap<*const Node, Vec<f64>> = HashMap::new();
+    number_weighted(root, &mut ids, &mut percents);
+    let mut decks: HashMap<*const Node, (Deck, u64)> = HashMap::new();
+    for (node, id) in &ids {
+        let key = deck::permute_key(keys.seed, &format!("{}#arx{id}", keys.stream_id));
+        let weights = deck::decimal_weights(&percents[node]);
+        decks.insert(*node, (deck::deck_of(&weights, key)?, 0));
+    }
+    let mut dealer = |node: &Node| -> usize {
+        match decks.get_mut(&(node as *const Node)) {
+            Some((dealt, reached)) => {
+                let v = dealt.category_at(*reached);
+                *reached += 1;
+                v
+            }
+            None => 0,
+        }
+    };
+    for i in 0..rows.len() {
+        let row = keys.rows.get(i).copied().unwrap_or(i);
+        let mut draw = seekable::generator(keys.seed, keys.stream_id, row as i32);
+        generate_into(root, rows, &[i], &mut draw, &mut Some(&mut dealer));
+    }
+    Ok(())
 }
 
 thread_local! {
@@ -145,7 +222,18 @@ pub fn has_weighted_choice(pattern: &str) -> bool {
 
 // ── generating, a level at a time across every row ────────────────────────────
 
-fn generate_into(node: &Node, rows: &mut [RowState], at: &[usize], prng: &mut Sfc32) {
+/// Deals the branch of a weighted choice to the next row that reaches it. A column built row by
+/// row hands one in, keeping a deck per choice; without one, each bucket of rows is dealt from a
+/// deck of its own.
+type Dealer<'a> = Option<&'a mut dyn FnMut(&Node) -> usize>;
+
+fn generate_into(
+    node: &Node,
+    rows: &mut [RowState],
+    at: &[usize],
+    prng: &mut Sfc32,
+    deal: &mut Dealer,
+) {
     if at.is_empty() {
         return;
     }
@@ -164,7 +252,7 @@ fn generate_into(node: &Node, rows: &mut [RowState], at: &[usize], prng: &mut Sf
         }
         Node::Sequence(parts) => {
             for part in parts {
-                generate_into(part, rows, at, prng);
+                generate_into(part, rows, at, prng, deal);
             }
         }
         Node::Alternation(choices) => {
@@ -176,7 +264,7 @@ fn generate_into(node: &Node, rows: &mut [RowState], at: &[usize], prng: &mut Sf
                 buckets[(pick.max(0) as usize).min(choices.len() - 1)].push(i);
             }
             for (choice, bucket) in choices.iter().zip(&buckets) {
-                generate_into(choice, rows, bucket, prng);
+                generate_into(choice, rows, bucket, prng, deal);
             }
         }
         Node::Repeat(inner, min, max) => {
@@ -193,12 +281,12 @@ fn generate_into(node: &Node, rows: &mut [RowState], at: &[usize], prng: &mut Sf
                     .filter(|(_, &n)| n > step)
                     .map(|(&i, _)| i)
                     .collect();
-                generate_into(inner, rows, &active, prng);
+                generate_into(inner, rows, &active, prng, deal);
             }
         }
         Node::Capture(index, inner, _) => {
             let starts: Vec<usize> = at.iter().map(|&i| rows[i].out.len()).collect();
-            generate_into(inner, rows, at, prng);
+            generate_into(inner, rows, at, prng, deal);
             for (&i, &start) in at.iter().zip(&starts) {
                 let value = rows[i].out[start..].to_string();
                 rows[i].captures.insert(*index, value);
@@ -211,22 +299,35 @@ fn generate_into(node: &Node, rows: &mut [RowState], at: &[usize], prng: &mut Sf
             }
         }
         Node::Weighted(choices) => {
-            // The reason this generator exists: an exact apportionment over the
-            // column, the same Hamilton machinery percent= uses, rather than an
-            // independent draw per row.
-            let indexes: Vec<usize> = (0..choices.len()).collect();
-            let percents: Vec<f64> = choices.iter().map(|b| b.percent).collect();
-            let selected = hamilton::distribute(at.len() as i32, &indexes, &percents, prng);
-
+            // The reason this generator exists: shares dealt from a deck, exact in every full
+            // window of rows that reach the choice, rather than an independent draw per row.
+            // Handed a dealer, the column is being built row by row and the dealer keeps the
+            // deck; without one, this bucket is dealt from a deck keyed by a draw, card `i` to
+            // the `i`-th row in it.
+            let bucket_deck = if deal.is_some() {
+                None
+            } else {
+                let percents: Vec<f64> = choices.iter().map(|b| b.percent).collect();
+                deck::deck_of(
+                    &deck::decimal_weights(&percents),
+                    deck::drawn_key(prng.next()),
+                )
+                .ok()
+            };
             let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); choices.len()];
-            for (&i, &which) in at.iter().zip(&selected) {
+            for (k, &i) in at.iter().enumerate() {
+                let which = match (&bucket_deck, deal.as_deref_mut()) {
+                    (Some(dealt), _) => dealt.category_at(k as u64),
+                    (None, Some(dealer)) => dealer(node),
+                    (None, None) => 0,
+                };
                 buckets[which].push(i);
                 if let Some(dealt) = rows[i].dealt.as_mut() {
                     dealt.push((node as *const Node, which));
                 }
             }
             for (branch, bucket) in choices.iter().zip(&buckets) {
-                generate_into(&branch.inner, rows, bucket, prng);
+                generate_into(&branch.inner, rows, bucket, prng, deal);
             }
         }
         Node::Conditional(branches) => {
@@ -255,7 +356,7 @@ fn generate_into(node: &Node, rows: &mut [RowState], at: &[usize], prng: &mut Sf
                 }
             }
             for (branch, bucket) in branches.iter().zip(&buckets) {
-                generate_into(&branch.inner, rows, bucket, prng);
+                generate_into(&branch.inner, rows, bucket, prng, deal);
             }
         }
     }
@@ -292,6 +393,7 @@ pub fn plan(
     count: usize,
     document_max_length: i32,
     prng: &mut Sfc32,
+    keys: Option<&RowKeys>,
 ) -> EngineResult<Planned> {
     let limit = regex::limit_of(attrs, document_max_length)?;
     // Boxed BEFORE dealing: a row remembers each weighted choice by its address, and the address
@@ -306,8 +408,7 @@ pub fn plan(
             ..RowState::default()
         })
         .collect();
-    let all: Vec<usize> = (0..count).collect();
-    generate_into(&root, &mut rows, &all, prng);
+    deal_rows(&root, &mut rows, prng, keys)?;
 
     let mut ids: HashMap<*const Node, usize> = HashMap::new();
     let mut percents: HashMap<*const Node, Vec<f64>> = HashMap::new();

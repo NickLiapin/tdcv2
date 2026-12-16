@@ -15,6 +15,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use super::branch_derived;
 use super::per_row;
@@ -23,7 +24,7 @@ use super::{invalid, not_ported, EngineError, EngineResult, RowSource};
 use crate::compute;
 use crate::date;
 use crate::date::to_epoch_millis;
-use crate::distribution::percent_mask;
+use crate::distribution::deck;
 use crate::expr::evaluate;
 use crate::expr::evaluate as expr;
 use crate::expr::match_key::match_key;
@@ -47,7 +48,7 @@ use crate::pattern;
 use crate::prng::{self, seekable, Sfc32};
 use crate::sequence::pool::{self, PoolTable};
 use crate::sequence::uniq;
-use crate::stats::{dist_params, distribution, hamilton, timeseries};
+use crate::stats::{dist_params, distribution, timeseries};
 
 /// Every column already built; text is rendered on demand from those same values.
 pub struct MaterializedRows {
@@ -236,6 +237,9 @@ impl Siblings for Env<'_> {
         self.sibling_at(name, row)
     }
 }
+
+/// A listed column's values and the integer weights of the deck it is dealt from.
+pub(super) type Listed = (Vec<String>, Arc<[u64]>);
 
 /// Where a per-row expression reads the columns beside it.
 ///
@@ -1309,8 +1313,20 @@ fn build_columns_with(
         let mask = parent_mask(spec, &columns, count)?;
         // In the order the column BUILDS them, which for a child is its rank inside
         // the parent's exact layout rather than plain row order.
-        let rows = per_row::ordered_rows(spec.parent.as_deref(), &mask, &layouts);
+        let (rows, pops) = per_row::ordered_rows(spec.parent.as_deref(), &mask, &layouts);
         let applicable = rows.len();
+        // A column that takes part in a uniq is dealt over the whole run — see `whole_run` on
+        // the stream for why uniq keeps that guarantee.
+        let whole_run = env
+            .config
+            .env_uniq_groups
+            .iter()
+            .any(|group| group.contains(&spec.name))
+            || (spec.uniq && matches!(spec.source, Source::Fields(_)));
+        let column_stream = |id: &str| {
+            per_row::Stream::with_rows(&env.config.seed, id, rows.clone(), pops.clone())
+                .dealt_whole_run(whole_run)
+        };
 
         // A reference to a <pool>: this row gets one member, and every field of
         // that member is published under `Ref.field`. Resolved HERE, in
@@ -1438,6 +1454,7 @@ fn build_columns_with(
                         applicable,
                         &mut own_stream(&env.config.seed, &spec.name),
                         env,
+                        &column_stream(&spec.name),
                     )?
                 };
                 columns.insert(spec.name.clone(), spread(&rows, values, count));
@@ -1445,7 +1462,7 @@ fn build_columns_with(
 
             Source::Gen(gen) => {
                 let mut anomaly_flags = vec![false; applicable];
-                let stream = per_row::Stream::with_rows(&env.config.seed, &spec.name, rows.clone());
+                let stream = column_stream(&spec.name);
                 let flag_named = gen
                     .attr("anomaly_flag")
                     .map(str::trim)
@@ -1454,91 +1471,23 @@ fn build_columns_with(
                 // which ELEMENT spiked rather than merely that one did.
                 let mut repeat_flags: Option<Vec<String>> = None;
                 let values = match repeat::parse(&gen.attrs)? {
-                    // order="sequential" with a fixed repeat: the row's values are decided by
-                    // its position, so none of the layout below applies — there is nothing to
-                    // lay out and nothing to draw.
-                    Some(ref repeat_spec)
-                        if repeat_spec.min == repeat_spec.max
-                            && matches!(gen.gen_type.as_str(), "text" | "file")
-                            && gen.attr("order") == Some("sequential") =>
-                    {
-                        let list = if gen.gen_type == "file" {
-                            file::load(&gen.attrs, env.base_dir, env.packs.data_roots())?
-                        } else {
-                            split_text(gen.attr_or("value", ""))
-                        };
-                        let cycle = gen.attr("cycle") != Some("false");
-                        let mut built = Vec::with_capacity(applicable);
-                        for i in 0..applicable {
-                            let row = stream.row_at(i);
-                            let parts =
-                                sequential_row(&list, row, repeat_spec.max.max(0) as usize, cycle)?;
-                            built.push(repeat::join(&parts, repeat_spec)?);
-                        }
+                    // With `repeat` the anomaly label is a LIST parallel to the values, built
+                    // by the same road a repeat takes wherever it is written.
+                    Some(repeat_spec) => {
+                        let mut collected = flag_named.then(Vec::new);
+                        let built = repeat_values(
+                            gen,
+                            &repeat_spec,
+                            applicable,
+                            &mut prng,
+                            env,
+                            Some(&stream),
+                            collected.as_mut(),
+                            env,
+                        )?;
+                        repeat_flags = collected;
                         built
                     }
-                    // A listed column lays every element of every row out at once and reads
-                    // the slots the length plan gave the row; anything drawn takes one
-                    // sub-stream per element. Which of the two is the streaming engine's own
-                    // split.
-                    Some(repeat_spec) => match listed_values(gen, env)? {
-                        Some((values, percents)) => {
-                            let mut modify = element_modifier(gen, &repeat_spec, &stream)?;
-                            super::repeat_keyed::build_layout(
-                                &repeat_spec,
-                                &values,
-                                &percents,
-                                applicable,
-                                &stream,
-                                &mut modify,
-                            )?
-                        }
-                        None => {
-                            let element =
-                                Gen::new(gen.gen_type.clone(), repeat::without(&gen.attrs));
-                            let mut collected = flag_named.then(Vec::new);
-                            let built = super::repeat_keyed::build_draws(
-                                &repeat_spec,
-                                applicable,
-                                &stream,
-                                &gen.gen_type,
-                                |row, element_id, element_prng, flag| {
-                                    // One element of ONE row, told which row and which
-                                    // element stream it is, as the streaming engine's one-row
-                                    // build is: a pack body seeds itself from them, and a
-                                    // distribution reads its parameter off the row. Without
-                                    // them every element seeded a pack body alike — one
-                                    // e-mail address repeated down the column — and a
-                                    // parameter naming a sibling had no row to read.
-                                    let here = [row];
-                                    let scope = SiblingScope {
-                                        rows: &here,
-                                        siblings: env,
-                                    };
-                                    let drawn = generate_in_column(
-                                        &element,
-                                        1,
-                                        element_prng,
-                                        env,
-                                        None,
-                                        Some(&scope),
-                                        Some((stream.seed.as_str(), element_id, Some(row))),
-                                    )?;
-                                    let done = finish(
-                                        drawn,
-                                        &element.attrs,
-                                        element_prng,
-                                        Some(flag),
-                                        None,
-                                    )?;
-                                    Ok(done.into_iter().next().unwrap_or_default())
-                                },
-                                collected.as_mut(),
-                            )?;
-                            repeat_flags = collected;
-                            built
-                        }
-                    },
                     None => {
                         // A column some `<gen type="date" of="…">` measures from keeps the
                         // instant it generated beside the text it renders. Nothing else asks,
@@ -1605,11 +1554,7 @@ fn build_columns_with(
                 let mut flags = vec![false; applicable];
                 // The '#switch' suffix is a stable historical key: the streaming engine
                 // spells it that way so a <mix> keeps the values of the <switch> it replaced.
-                let stream = per_row::Stream::with_rows(
-                    &env.config.seed,
-                    &format!("{}#switch", spec.name),
-                    rows.clone(),
-                );
+                let stream = column_stream(&format!("{}#switch", spec.name));
                 let values = mix_values(
                     mix,
                     applicable,
@@ -1642,8 +1587,9 @@ fn build_columns_with(
             }
 
             Source::Switch(sw) => {
-                let values =
-                    switch_values(sw, count, &mut prng, &columns, env, &spec.name, &layouts)?;
+                let values = switch_values(
+                    sw, count, &mut prng, &columns, env, &spec.name, &layouts, whole_run,
+                )?;
                 columns.insert(spec.name.clone(), values);
             }
 
@@ -1690,11 +1636,7 @@ fn build_columns_with(
                             produced.push((name.clone(), vec![text.clone(); applicable]));
                         }
                         Item::Field(field) => {
-                            let part = per_row::Stream::with_rows(
-                                &env.config.seed,
-                                &format!("{}.{}", spec.name, field.name),
-                                rows.clone(),
-                            );
+                            let part = column_stream(&format!("{}.{}", spec.name, field.name));
                             produced.push((
                                 field.name.clone(),
                                 column_values(
@@ -1713,11 +1655,7 @@ fn build_columns_with(
                             ));
                         }
                         Item::Gen(gen) => {
-                            let part = per_row::Stream::with_rows(
-                                &env.config.seed,
-                                &format!("{}#p{unnamed}", spec.name),
-                                rows.clone(),
-                            );
+                            let part = column_stream(&format!("{}#p{unnamed}", spec.name));
                             unnamed += 1;
                             let values = if uniq_draw {
                                 super::uniq_simple::build(
@@ -1726,6 +1664,7 @@ fn build_columns_with(
                                     applicable,
                                     &mut own_stream(&env.config.seed, &spec.name),
                                     env,
+                                    &part,
                                 )?
                             } else {
                                 column_values(
@@ -1783,11 +1722,7 @@ fn build_columns_with(
                 // would still produce plausible values and pair the wrong ones.
                 let mut produced: Vec<(String, Vec<String>)> = Vec::with_capacity(fields.len());
                 for field in fields {
-                    let stream = per_row::Stream::with_rows(
-                        &env.config.seed,
-                        &format!("{}.{}", spec.name, field.name),
-                        rows.clone(),
-                    );
+                    let stream = column_stream(&format!("{}.{}", spec.name, field.name));
                     produced.push((
                         field.name.clone(),
                         column_values(
@@ -1830,8 +1765,9 @@ fn build_columns_with(
             }
 
             Source::Branches(branches, constants) => {
-                let (values, flag_columns) =
-                    conditional(&spec.name, branches, count, &mut prng, &columns, &mask, env)?;
+                let (values, flag_columns) = conditional(
+                    &spec.name, branches, count, &mut prng, &columns, &mask, env, whole_run,
+                )?;
                 columns.insert(spec.name.clone(), values);
                 for (flag_name, flag_values) in flag_columns {
                     columns.insert(flag_name, flag_values);
@@ -2874,11 +2810,12 @@ fn finish_with(
     format_values(values, attrs)
 }
 
-/// A `<gen type="template">` pointing at a pack that carries its own shares.
+/// A `<gen type="template">` pointing at a pack that carries its own weights, as its values and
+/// the pack's own integer weights.
 ///
 /// A synthetic address (`person.b_day` and its kind) is resolved inside the generator and has
 /// no pack file behind it, so asking the registry would fail rather than answer.
-fn weighted_template_pack(gen: &Gen, env: &Env) -> EngineResult<Option<(Vec<String>, Vec<f64>)>> {
+fn weighted_template_pack(gen: &Gen, env: &Env) -> EngineResult<Option<Listed>> {
     if gen.gen_type != "template" {
         return Ok(None);
     }
@@ -2891,8 +2828,8 @@ fn weighted_template_pack(gen: &Gen, env: &Env) -> EngineResult<Option<(Vec<Stri
         return Ok(None);
     }
     let entry = env.packs.load(path, locale)?;
-    Ok(match (entry.weighted(), entry.percents.clone()) {
-        (true, Some(percents)) => Some((entry.values.clone(), percents)),
+    Ok(match (entry.weighted(), entry.weights.clone()) {
+        (true, Some(weights)) => Some((entry.values.clone(), weights)),
         _ => None,
     })
 }
@@ -2914,11 +2851,11 @@ fn pack_needs_whole_column(gen: &Gen, env: &Env) -> bool {
     !path.is_empty() && env.packs.needs_whole_column(path, locale)
 }
 
-/// A weighted file column read as a value list and its shares.
-fn weighted_file_values(gen: &Gen, env: &Env) -> EngineResult<Option<(Vec<String>, Vec<f64>)>> {
+/// A weighted file column read as a value list and its deck weights.
+fn weighted_file_values(gen: &Gen, env: &Env) -> EngineResult<Option<Listed>> {
     let roots = env.packs.data_roots();
     Ok(file::load_weighted(&gen.attrs, env.base_dir, roots)?
-        .map(|w| (w.values.clone(), w.percents.clone())))
+        .map(|w| (w.values, Arc::from(w.weights))))
 }
 
 /// One generator's finished values for a whole column, keyed the way the streaming engine
@@ -3053,24 +2990,29 @@ fn expression_reads(config: &Config, name: &str) -> bool {
     config.sequences.iter().any(|spec| spec_reads(spec, name))
 }
 
-/// `column_values`, also keeping the instants behind a date column some offset reads.
-#[allow(clippy::too_many_arguments)]
 /// A repeating generator's cells — a LIST per row — wherever the generator is written.
 ///
 /// A `<gen>` inside a `<switch>` or `<mix>` branch repeats exactly as one at the top of a
 /// sequence. Only the sequence level used to reach the repeat code, so a branch's
 /// `repeat="1..3"` came out as one value a row on this engine — and on this engine alone, since
 /// the streaming one and the reference build the branch with the same code as any other column.
-fn repeat_values(
+///
+/// `siblings` is where an element reads the row's other columns from: this engine's own run, or
+/// the streaming engine's registry when that engine builds one cell through here.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn repeat_values(
     gen: &Gen,
     repeat_spec: &repeat::Spec,
     count: usize,
     prng: &mut Sfc32,
     env: &Env,
     stream: Option<&per_row::Stream>,
+    flag_text_out: Option<&mut Vec<String>>,
+    siblings: &dyn Siblings,
 ) -> EngineResult<Vec<String>> {
-    // order="sequential" with a fixed repeat: the row's values are decided by its position, so
-    // none of the layout below applies — there is nothing to lay out and nothing to draw.
+    // order="sequential" with a fixed repeat: the row's values are decided by its population
+    // index, so none of the layout below applies — there is nothing to lay out and nothing to
+    // draw.
     if repeat_spec.min == repeat_spec.max
         && matches!(gen.gen_type.as_str(), "text" | "file")
         && gen.attr("order") == Some("sequential")
@@ -3083,64 +3025,70 @@ fn repeat_values(
         let cycle = gen.attr("cycle") != Some("false");
         let mut built = Vec::with_capacity(count);
         for i in 0..count {
-            let row = stream.map_or(i, |s| s.row_at(i));
-            let parts = sequential_row(&list, row, repeat_spec.max.max(0) as usize, cycle)?;
+            let at = per_row::pop_index(stream, i) as usize;
+            let parts = sequential_row(&list, at, repeat_spec.max.max(0) as usize, cycle)?;
             built.push(repeat::join(&parts, repeat_spec)?);
         }
         return Ok(built);
     }
-    let element = Gen::new(gen.gen_type.clone(), repeat::without(&gen.attrs));
-    let Some(stream) = stream else {
-        // The per-value passes run inside, on the flat slot buffer, so anomaly, missing and
-        // formatting come out per element of the list rather than over the joined cell.
-        return repeat::build(repeat_spec, count, prng, |slots, prng| {
-            let drawn = generate(&element, slots, prng, env)?;
-            finish(drawn, &element.attrs, prng, None, None)
-        });
-    };
-    // A listed column lays every element of every row out at once and reads the slots the
-    // length plan gave the row; anything drawn takes one sub-stream per element. Which of the
-    // two is the streaming engine's own split.
+    // A listed column deals every element of every row from one deck and reads the slots the
+    // length deck gave the row; anything drawn takes one sub-stream per element. Which of the
+    // two is the streaming engine's own split. A build with no column of its own takes the same
+    // road under a key drawn from its PRNG.
+    let draws = per_row::layout_draws(stream, count, prng);
     match listed_values(gen, env)? {
-        Some((values, percents)) => {
-            let mut modify = element_modifier(gen, repeat_spec, stream)?;
+        Some((values, weights)) => {
+            let mut modify = element_modifier(gen, repeat_spec, &draws)?;
             super::repeat_keyed::build_layout(
                 repeat_spec,
                 &values,
-                &percents,
+                &weights,
                 count,
                 stream,
+                &draws,
                 &mut modify,
             )
         }
-        None => super::repeat_keyed::build_draws(
-            repeat_spec,
-            count,
-            stream,
-            &gen.gen_type,
-            |row, element_id, element_prng, flag| {
-                let here = [row];
-                let scope = SiblingScope {
-                    rows: &here,
-                    siblings: env,
-                };
-                let drawn = generate_in_column(
-                    &element,
-                    1,
-                    element_prng,
-                    env,
-                    None,
-                    Some(&scope),
-                    Some((stream.seed.as_str(), element_id, Some(row))),
-                )?;
-                let done = finish(drawn, &element.attrs, element_prng, Some(flag), None)?;
-                Ok(done.into_iter().next().unwrap_or_default())
-            },
-            None,
-        ),
+        None => {
+            let element = Gen::new(gen.gen_type.clone(), repeat::without(&gen.attrs));
+            super::repeat_keyed::build_draws(
+                repeat_spec,
+                count,
+                stream,
+                &draws,
+                &gen.gen_type,
+                |row, element_id, element_prng, flag| {
+                    // One element of ONE row, told which row and which element stream it is,
+                    // as the streaming engine's one-row build is: a pack body seeds itself from
+                    // them, and a distribution reads its parameter off the row. Without them
+                    // every element seeded a pack body alike — one e-mail address repeated down
+                    // the column — and a parameter naming a sibling had no row to read.
+                    let here = [row];
+                    let scope = SiblingScope {
+                        rows: &here,
+                        siblings,
+                    };
+                    let one = per_row::Stream::for_row(&draws.seed, element_id, row);
+                    let drawn = generate_in_column(
+                        &element,
+                        1,
+                        element_prng,
+                        env,
+                        None,
+                        Some(&scope),
+                        Some(&one),
+                    )?;
+                    let done = finish(drawn, &element.attrs, element_prng, Some(flag), None)?;
+                    Ok(done.into_iter().next().unwrap_or_default())
+                },
+                flag_text_out,
+            )
+        }
     }
 }
 
+/// `column_values`, also keeping the instants behind a date column some offset reads.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn column_values_into(
     gen: &Gen,
     count: usize,
@@ -3158,24 +3106,19 @@ pub(super) fn column_values_into(
         return branch_derived::values(gen, count, prng, env, stream, instants);
     }
     if let Some(repeat_spec) = repeat::parse(&gen.attrs)? {
-        return repeat_values(gen, &repeat_spec, count, prng, env, stream);
+        return repeat_values(gen, &repeat_spec, count, prng, env, stream, None, env);
+    }
+    if let Some(lengths) = number::weighted_length_choices(&gen.attrs) {
+        return number_length_values(gen, &lengths, count, prng, env, stream, anomaly_flags, cols);
     }
     let Some(stream) = stream else {
         let drawn = generate_into(gen, count, prng, env, instants.as_deref_mut(), None)?;
         return finish_into(drawn, &gen.attrs, prng, anomaly_flags, instants, cols);
     };
 
-    // A body's inner sequences get NO plain-list layout: the reference gives
-    // them no stream identity, so its layout never fires there, and a plain
-    // pack or file inside a body stays a per-row pick. Text and weighted lists
-    // keep their existing body behaviour — parity has always held for those.
-    let listed = if stream.in_body {
-        listed_values_weighted_or_text(gen, env)?
-    } else {
-        listed_values(gen, env)?
-    };
-    if let Some((values, percents)) = listed {
-        let laid = per_row::exact_text_layout(&values, &percents, count, stream, layouts);
+    if let Some((values, weights)) = listed_values(gen, env)? {
+        let laid =
+            per_row::exact_text_layout(&values, &weights, count, Some(stream), layouts, prng)?;
         return finish_keyed(laid, gen, prng, anomaly_flags, None, Some(stream), cols);
     }
 
@@ -3191,18 +3134,18 @@ pub(super) fn column_values_into(
         let src = gen.attrs.get("src").map(|s| s.trim()).unwrap_or_default();
         let source = quantile::source(&values, src)?;
         let decimals = quantile::decimals_for(&gen.attrs, &source);
-        let key = prng::permute::key(&stream.seed, &stream.id);
+        let strata = quantile::exact_strata(&stream.seed, &stream.id)?;
         let swept: Vec<String> = (0..count)
             .map(|i| {
-                // The POSITION inside this column, not the absolute row: the sweep spreads
-                // `count` points over the rows this column actually has, and a filtered
-                // column has fewer of them than the run does.
+                // The POPULATION index, not the absolute row: the strata are dealt to the
+                // rows this column actually has, numbered as the streaming engine numbers them.
                 quantile::exact_at(
                     &source,
                     decimals,
-                    count as i32,
-                    key,
-                    i32::try_from(i).unwrap_or(0),
+                    &strata,
+                    &stream.seed,
+                    &stream.id,
+                    stream.pop_index(i),
                 )
             })
             .collect();
@@ -3244,6 +3187,7 @@ pub(super) fn column_values_into(
                 rows: &here,
                 siblings: env,
             };
+            let one = stream.at_row(&stream.id, here[0]);
             let drawn = generate_in_column(
                 gen,
                 1,
@@ -3251,7 +3195,7 @@ pub(super) fn column_values_into(
                 env,
                 scratch.as_mut(),
                 Some(&scope),
-                Some((stream.seed.as_str(), stream.id.as_str(), Some(here[0]))),
+                Some(&one),
             )?;
             let mut one = [false];
             let done = finish_into(
@@ -3301,15 +3245,7 @@ pub(super) fn column_values_into(
         // whole-column packs. `one_row` is carried on the stream and INHERITED, because a pack
         // body built for one row runs its own sequences through this same path, and those are
         // still one row of the run: flattened away, every e-mail in a column got one domain.
-        Some((
-            stream.seed.as_str(),
-            stream.id.as_str(),
-            if stream.one_row && count == 1 {
-                Some(stream.row_at(0))
-            } else {
-                None
-            },
-        )),
+        Some(stream),
     )?;
     finish_keyed(
         drawn,
@@ -3322,6 +3258,81 @@ pub(super) fn column_values_into(
     )
 }
 
+/// `<gen type="number" length="2,10-12" percent="85,15">`: the length GROUP is dealt from a
+/// deck, the digits are the row's own draw.
+///
+/// The deck is keyed by `{stream_id}#lenpct` and read at the row's population index, exactly as
+/// the streaming engine reads it; the digits come from the row's seekable stream through the
+/// same one-row build the streaming engine runs on the gen pinned to that group. Without a column
+/// of its own (an inline build), the key comes from the PRNG and the digits follow it in order.
+#[allow(clippy::too_many_arguments)]
+fn number_length_values(
+    gen: &Gen,
+    lengths: &[number::LengthChoice],
+    count: usize,
+    prng: &mut Sfc32,
+    env: &Env,
+    stream: Option<&per_row::Stream>,
+    mut anomaly_flags: Option<&mut [bool]>,
+    cols: ColumnsView<'_>,
+) -> EngineResult<Vec<String>> {
+    let draws = per_row::layout_draws(stream, count, prng);
+    let weights = deck::percent_weights(gen.attr("percent"), lengths.len())?;
+    let (dealt, at) = per_row::layout_deal(
+        stream,
+        count,
+        &weights,
+        &per_row::Draws {
+            seed: draws.seed.clone(),
+            id: format!("{}#lenpct", draws.id),
+        },
+    )?;
+    let keyed = stream.is_some_and(|s| s.id == draws.id);
+    let mut out = Vec::with_capacity(count);
+    for (i, &idx) in at.iter().enumerate() {
+        let group = lengths[dealt.category_at(idx)];
+        let pinned = Gen::new(gen.gen_type.clone(), number::pin_length(&gen.attrs, group));
+        let row = stream.map_or(i, |s| s.row_at(i));
+        let here = [row];
+        let scope = SiblingScope {
+            rows: &here,
+            siblings: env,
+        };
+        let mut row_prng = keyed.then(|| seekable::generator(&draws.seed, &draws.id, row as i32));
+        let draw: &mut Sfc32 = match row_prng.as_mut() {
+            Some(own) => own,
+            None => &mut *prng,
+        };
+        let one = per_row::Stream::for_row(&draws.seed, &draws.id, row);
+        let drawn = generate_in_column(
+            &pinned,
+            1,
+            draw,
+            env,
+            None,
+            Some(&scope),
+            keyed.then_some(&one),
+        )?;
+        let mut one = [false];
+        let done = finish_into(
+            drawn,
+            &pinned.attrs,
+            draw,
+            Some(&mut one),
+            None,
+            cols.as_ref().map(|view| Neighbours {
+                siblings: view.siblings,
+                rows: &here,
+            }),
+        )?;
+        out.push(done.into_iter().next().unwrap_or_default());
+        if let Some(store) = anomaly_flags.as_deref_mut() {
+            store[i] = one[0];
+        }
+    }
+    Ok(out)
+}
+
 /// `anomaly=`, `missing=` and the formatting layer for ONE element of a repeating LISTED
 /// column.
 ///
@@ -3331,7 +3342,7 @@ pub(super) fn column_values_into(
 fn element_modifier<'a>(
     gen: &'a Gen,
     spec: &repeat::Spec,
-    stream: &'a per_row::Stream,
+    draws: &'a per_row::Draws,
 ) -> EngineResult<impl FnMut(usize, String, usize) -> String + 'a> {
     let anomaly = imperfections::parse_anomaly(&gen.attrs)?.filter(|a| a.probability > 0.0);
     let missing = imperfections::parse_missing(&gen.attrs)?.filter(|m| m.probability > 0.0);
@@ -3344,10 +3355,10 @@ fn element_modifier<'a>(
     let budget = spec.max.max(1) as usize;
     let mut anom_at = anomaly
         .as_ref()
-        .map(|_| super::repeat_keyed::element_uniforms(stream, "#anom", budget));
+        .map(|_| super::repeat_keyed::element_uniforms(draws, "#anom", budget));
     let mut miss_at = missing
         .as_ref()
-        .map(|_| super::repeat_keyed::element_uniforms(stream, "#miss", budget));
+        .map(|_| super::repeat_keyed::element_uniforms(draws, "#miss", budget));
 
     Ok(move |row: usize, value: String, k: usize| -> String {
         let mut out = value;
@@ -3472,16 +3483,21 @@ fn finish_keyed(
     }
 }
 
-/// The weighted-or-text half of [`listed_values`] — what a body may lay out.
-fn listed_values_weighted_or_text(
-    gen: &Gen,
-    env: &Env,
-) -> EngineResult<Option<(Vec<String>, Vec<f64>)>> {
+/// The value list and the deck weights a column lays out, when its values are LISTED rather than
+/// drawn: a `text` list, a weighted file column, a weighted pack, a plain pack or file list.
+///
+/// These are the ones the streaming engine sends down one path — it has no separate uniform
+/// case, so an unweighted `text` list arrives here too, with equal weights. Anything else returns
+/// `None` and is drawn per row.
+fn listed_values(gen: &Gen, env: &Env) -> EngineResult<Option<Listed>> {
+    // `order="sequential"` reads the position, so there is no layout to speak of.
     if gen.attr("order") == Some("sequential") {
         return Ok(None);
     }
+    let unlinked = gen.attr("row").map(str::trim).unwrap_or("").is_empty();
     if gen.attrs.contains_key("weight") {
-        if !gen.attr("row").map(str::trim).unwrap_or("").is_empty() {
+        // `row=` links whole rows of the file; the choice is not this column's.
+        if !unlinked {
             return Ok(None);
         }
         return weighted_file_values(gen, env);
@@ -3489,30 +3505,20 @@ fn listed_values_weighted_or_text(
     if let Some(pack) = weighted_template_pack(gen, env)? {
         return Ok(Some(pack));
     }
+    // A PLAIN pack and a PLAIN file list take the same road as a plain text list: dealt from a
+    // deck of equal weights, not picked row by row.
+    if unlinked {
+        if let Some(values) = plain_listed_values(gen, env)? {
+            let weights = deck::equal_weights(values.len());
+            return Ok(Some((values, weights)));
+        }
+    }
     if gen.gen_type != "text" {
         return Ok(None);
     }
     let values = split_text(gen.attr_or("value", ""));
-    let shares = per_row::shares_of(gen.attr("percent"), values.len());
-    Ok(Some((values, shares)))
-}
-
-/// The value list and the shares a column lays out, when its values are LISTED.
-fn listed_values(gen: &Gen, env: &Env) -> EngineResult<Option<(Vec<String>, Vec<f64>)>> {
-    if let Some(listed) = listed_values_weighted_or_text(gen, env)? {
-        return Ok(Some(listed));
-    }
-    // A PLAIN pack and a PLAIN file list take the same road as a plain text
-    // list: laid out in equal shares over the column and permuted, not picked
-    // row by row. A per-row pick leaves every value's count to chance, and
-    // inside a <uniq> that chance decided whether the run collects. One-row
-    // builds never reach this path — they go through generate_in_column and
-    // keep the uniform pick, the same escape the reference takes.
-    if let Some(values) = plain_listed_values(gen, env)? {
-        let shares = per_row::shares_of(None, values.len());
-        return Ok(Some((values, shares)));
-    }
-    Ok(None)
+    let weights = deck::percent_weights(gen.attr("percent"), values.len())?;
+    Ok(Some((values, weights)))
 }
 
 /// The value list of a PLAIN pack or a PLAIN file — one that declares no
@@ -3591,7 +3597,10 @@ pub(super) fn generate_in_column(
     env: &Env,
     instants: Option<&mut Vec<Option<i64>>>,
     scope: Option<&SiblingScope>,
-    column: Option<(&str, &str, Option<usize>)>,
+    // The column this build belongs to, when it has one: what a layout is keyed by, what a
+    // counter or a walk numbers its rows by, and — on a one-row build — the row a pack body is
+    // salted with.
+    stream: Option<&per_row::Stream>,
 ) -> EngineResult<Vec<String>> {
     // Attributes that change what a generator produces are refused before the
     // generator runs, so a column never silently ignores one it was given.
@@ -3612,7 +3621,7 @@ pub(super) fn generate_in_column(
     }
 
     match gen.gen_type.as_str() {
-        "text" => text(gen, count, prng),
+        "text" => text(gen, count, prng, stream),
         "number" if gen.attrs.contains_key("distribution") => {
             distributed(&gen.attrs, count, prng, scope)
         }
@@ -3624,11 +3633,13 @@ pub(super) fn generate_in_column(
             let axis =
                 date::gen::date_axis(&gen.attrs, env.config.locale.as_deref(), env.now_millis)?;
             let cycle = gen.attrs.get("cycle").map(String::as_str) != Some("false");
-            // An OPEN axis has no size and never wraps: row i is simply the i-th step.
+            // An OPEN axis has no size and never wraps: row i is simply the i-th step. The step
+            // is the row's population index, which a longer run never renumbers.
             let step_at = |i: usize| -> EngineResult<i64> {
+                let at = per_row::pop_index(stream, i) as usize;
                 Ok(match axis.size {
-                    None => i as i64,
-                    Some(size) => sequential_index(size as usize, i, cycle)? as i64,
+                    None => at as i64,
+                    Some(size) => sequential_index(size as usize, at, cycle)? as i64,
                 })
             };
             // A WALKED date keeps its instant too. It is the pairing a real record asks for
@@ -3651,10 +3662,8 @@ pub(super) fn generate_in_column(
             instants,
         ),
         "regex" => regex::generate(&gen.attrs, count, env.config.regex_max_length, prng),
-        "advanced_regex" => {
-            advanced_regex::generate(&gen.attrs, count, env.config.regex_max_length, prng)
-        }
-        "file" => file_values(gen, count, prng, env),
+        "advanced_regex" => advanced_regex_column(gen, count, prng, env, stream),
+        "file" => file_values(gen, count, prng, env, stream),
         "pattern" => pattern::generate(
             &gen.attrs,
             count,
@@ -3664,7 +3673,7 @@ pub(super) fn generate_in_column(
         ),
         "symbol" => symbol::generate(&gen.attrs, count, prng),
         "timeseries" => timeseries::generate(&gen.attrs, count, prng),
-        "template" => template_values(gen, count, prng, env, column),
+        "template" => template_values(gen, count, prng, env, stream),
         // The build waits here for the service, exactly where the column is built,
         // so everything declared below — an if= that reads the answer, a second
         // http with in= on it, a case that prints it — sees the real value. Row i
@@ -3676,8 +3685,8 @@ pub(super) fn generate_in_column(
             // Keyed by the COLUMN the reader wrote — `Name`, or `Name.field` — not by the
             // stream a branch draws from (`Name#if0`): X-TDC-Seed is derived from it, and an
             // internal stream name would change a service's answers whenever one was renamed.
-            let sequence = column
-                .map_or("", |(_, id, _)| id)
+            let sequence = stream
+                .map_or("", |s| s.id.as_str())
                 .split('#')
                 .next()
                 .unwrap_or("");
@@ -3714,8 +3723,17 @@ pub(super) fn generate_in_column(
             };
             values
         }
-        "increment" => counter::generate(&gen.attrs, count, true),
-        "decrement" => counter::generate(&gen.attrs, count, false),
+        // Counted by population index, as the streaming engine counts: inside a subset that is
+        // the row's rank, which a longer run never renumbers.
+        "increment" | "decrement" => (0..count)
+            .map(|i| {
+                counter::value_at(
+                    &gen.attrs,
+                    per_row::pop_index(stream, i) as i64,
+                    gen.gen_type == "increment",
+                )
+            })
+            .collect(),
         // Whole columns by nature. The validator keeps them out of every place that reaches
         // here — a <case>, an if= branch, a part or a field (TDC295, TDC268).
         other @ ("running" | "stat" | "pool") => invalid(&format!(
@@ -3723,6 +3741,35 @@ pub(super) fn generate_in_column(
         )),
         other => not_ported(&format!("<gen type=\"{other}\">")),
     }
+}
+
+/// An `advanced_regex` column: walked row by row with a deck per weighted choice when the build
+/// has a column of its own and more than one row, as one bucket off `prng` otherwise. See
+/// [`advanced_regex::generate_column`].
+fn advanced_regex_column(
+    gen: &Gen,
+    count: usize,
+    prng: &mut Sfc32,
+    env: &Env,
+    stream: Option<&per_row::Stream>,
+) -> EngineResult<Vec<String>> {
+    let rows: Vec<usize> = (0..count)
+        .map(|i| stream.map_or(i, |s| s.row_at(i)))
+        .collect();
+    let keys = stream
+        .filter(|s| !(s.one_row && count == 1))
+        .map(|s| advanced_regex::RowKeys {
+            seed: &s.seed,
+            stream_id: &s.id,
+            rows: &rows,
+        });
+    advanced_regex::generate_column(
+        &gen.attrs,
+        count,
+        env.config.regex_max_length,
+        prng,
+        keys.as_ref(),
+    )
 }
 
 /// Whether a composed body builds a value of its own.
@@ -3761,7 +3808,13 @@ fn quantile_values(
         .collect())
 }
 
-fn file_values(gen: &Gen, count: usize, prng: &mut Sfc32, env: &Env) -> EngineResult<Vec<String>> {
+fn file_values(
+    gen: &Gen,
+    count: usize,
+    prng: &mut Sfc32,
+    env: &Env,
+    stream: Option<&per_row::Stream>,
+) -> EngineResult<Vec<String>> {
     let attrs = &gen.attrs;
     let roots = env.packs.data_roots();
 
@@ -3769,7 +3822,7 @@ fn file_values(gen: &Gen, count: usize, prng: &mut Sfc32, env: &Env) -> EngineRe
         let rows = file::load(attrs, env.base_dir, roots)?;
         let cycle = attrs.get("cycle").map(String::as_str) != Some("false");
         return (0..count)
-            .map(|i| pick_sequential(&rows, i, cycle))
+            .map(|i| pick_sequential(&rows, per_row::pop_index(stream, i) as usize, cycle))
             .collect();
     }
 
@@ -3788,18 +3841,18 @@ fn file_values(gen: &Gen, count: usize, prng: &mut Sfc32, env: &Env) -> EngineRe
         return quantile_values(attrs, count, prng, env);
     }
 
+    // A weight is a raw count, honoured exactly: dealt from the same deck `percent=` is, not a
+    // weighted coin flip.
     if let Some(weighted) = file::load_weighted(attrs, env.base_dir, roots)? {
-        // A weight is a raw count, honoured exactly: 20000 and 10000 over 30000
-        // rows give precisely those, not "about twice as many".
-        return Ok(hamilton::distribute(
-            count as i32,
-            &weighted.values,
-            &weighted.percents,
-            prng,
-        ));
+        let weights: Arc<[u64]> = Arc::from(weighted.weights);
+        return per_row::exact_text_layout(&weighted.values, &weights, count, stream, None, prng);
     }
 
-    file::generate(attrs, count, env.base_dir, roots, prng)
+    // A plain file list takes the same road as a plain text list and a plain pack: dealt from a
+    // deck of equal weights, not picked row by row.
+    let values = file::load(attrs, env.base_dir, roots)?;
+    let weights = deck::equal_weights(values.len());
+    per_row::exact_text_layout(&values, &weights, count, stream, None, prng)
 }
 
 /// `row="key"` — every sequence on the same key reads the same row of the file.
@@ -3838,23 +3891,25 @@ fn linked_file_values(
         None => {
             // Neither draws from the stream the rest of the config shares. A plain link takes
             // each card's row from the link's own stream keyed by the card — the very draw the
-            // streaming engines make, so all three agree. A weighted one needs the whole column
-            // for its quota and takes a stream of its own, so the columns around it no longer
-            // move it.
+            // streaming engines make, so all three agree. A weighted one deals card `k` of a deck
+            // keyed by a stream of its own, so the columns around it no longer move it and a
+            // longer run deals the same rows to the same cards.
             let seed = env.config.seed.as_str();
             let stream = format!("filerowlink|{row_key}");
             let indexes = match file::weighted_rows(attrs, &source)? {
-                // With weight=, the shared rows follow the file's counts exactly;
+                // With weight=, the shared rows are dealt from a deck of the weight column;
                 // every linked field then reads those same rows.
-                Some(weighted) => hamilton::distribute(
-                    count as i32,
-                    &weighted.values,
-                    &weighted.percents,
-                    &mut prng::create(&format!("{seed}|{stream}|weight")),
-                )
-                .iter()
-                .map(|i| i.parse().unwrap_or(0))
-                .collect(),
+                Some(weighted) => {
+                    let key = deck::permute_key(seed, &format!("{stream}|weight"));
+                    let dealt = deck::deck_of(&weighted.weights, key)?;
+                    (0..count as u64)
+                        .map(|card| {
+                            weighted.values[dealt.category_at(card)]
+                                .parse()
+                                .unwrap_or(0)
+                        })
+                        .collect()
+                }
                 None => (0..count)
                     .map(|card| {
                         seekable::next_int(
@@ -3950,9 +4005,9 @@ fn case_values(
     Ok(parts)
 }
 
-/// `<mix percent="80,20">` — several ways to build one value, apportioned exactly.
+/// `<mix percent="80,20">` — several ways to build one value, in exact shares.
 ///
-/// The apportionment happens first, over the whole column; then each case is
+/// The cases are dealt first, from a deck at each row's population index; then each case is
 /// generated for exactly the rows it won, in declaration order. Generating every
 /// case for every row and throwing most away would produce the same column and a
 /// different stream — so the count handed to each case is what makes this agree.
@@ -3965,99 +4020,105 @@ fn mix_values(
     stream: Option<&per_row::Stream>,
     columns: &BTreeMap<String, Vec<Option<String>>>,
 ) -> EngineResult<Vec<String>> {
+    if count == 0 {
+        return Ok(Vec::new());
+    }
     if mix.cases.is_empty() {
+        if let Some(flags) = flags {
+            flags.iter_mut().take(count).for_each(|f| *f = false);
+        }
         return Ok(vec![String::new(); count]);
     }
-
-    let percents = match mix.percent.as_deref().map(str::trim) {
-        None | Some("") => vec![100.0 / mix.cases.len() as f64; mix.cases.len()],
-        Some(mask) => percent_mask::expand(mask, mix.cases.len())
-            .map_err(|e| EngineError::Invalid(e.message))?,
-    };
-
-    // An inline mix inside a pack generator body has nothing to key by, so the older
-    // arrangement stands there.
-    let Some(stream) = stream else {
-        let indices: Vec<usize> = (0..mix.cases.len()).collect();
-        let selected = hamilton::distribute(count as i32, &indices, &percents, prng);
-        let mut result = vec![String::new(); count];
-        if let Some(flags) = flags {
-            for (i, chosen) in selected.iter().enumerate() {
-                flags[i] = mix.cases[*chosen].anomaly;
-            }
-        }
-        for (c, case) in mix.cases.iter().enumerate() {
-            let rows: Vec<usize> = (0..count).filter(|i| selected[*i] == c).collect();
-            if rows.is_empty() {
-                continue;
-            }
-            let values = case_values(case, rows.len(), prng, env, None, columns)?;
-            for (row, value) in rows.into_iter().zip(values) {
-                result[row] = value;
-            }
-        }
-        return Ok(result);
-    };
-
-    // Which case a row takes is the same exact layout a weighted list gets: a quota per case,
-    // permuted over the rows. So the choice follows from the row alone, and the shares still
-    // come out to the digit over the whole run.
-    let mut pct_prng = prng::create(&format!("{}|{}|pct", stream.seed, stream.id));
-    let counts = hamilton::counts_per_value(count as i32, &percents, &mut pct_prng);
-    let layout_key = crate::prng::permute::key(&stream.seed, &stream.id);
-
-    // Case c owns slots [cum_lo[c], cum_lo[c] + counts[c]).
-    let mut cum_lo = Vec::with_capacity(counts.len());
-    let mut acc = 0;
-    for c in &counts {
-        cum_lo.push(acc);
-        acc += c;
+    let pops: Vec<u64> = (0..count).map(|i| per_row::pop_index(stream, i)).collect();
+    // Named and seeded, this mix is dealt exactly as the streaming engine deals it. Without a
+    // name of its own — an inline mix inside a pack generator body — or building one row, the
+    // deck is keyed by a draw and the cases are built the way a nameless body is.
+    let draws = per_row::layout_draws(stream, count, prng);
+    if let Some(own) = stream.filter(|s| s.id == draws.id) {
+        let rows: Vec<usize> = (0..count).map(|i| own.row_at(i)).collect();
+        return keyed_mix_values(mix, &rows, &pops, own, prng, flags, env, columns);
     }
 
-    // The permutation both ways. The streaming engine asks "which slot is this row?"; building
-    // a case's body needs the reverse, "which row holds slot s?".
-    let mut slot_of = vec![0i32; count];
-    let mut position_of_slot = vec![0usize; count];
-    for (i, at) in slot_of.iter_mut().enumerate() {
-        let slot = crate::prng::permute::apply(i as i32, count as i32, layout_key);
-        *at = slot;
-        position_of_slot[slot as usize] = i;
-    }
-    let case_of_slot = |slot: i32| -> usize {
-        for c in 0..counts.len() {
-            if slot < cum_lo[c] + counts[c] {
-                return c;
-            }
-        }
-        counts.len() - 1
-    };
-
+    let dense = stream.is_some_and(|s| s.pops.is_some());
+    let whole_run = per_row::deals_whole_run(stream, count);
+    let dealt = deal_cases(mix, &pops, dense, whole_run, &draws, flags)?;
     let mut result = vec![String::new(); count];
     for (c, case) in mix.cases.iter().enumerate() {
-        let quota = counts[c];
-        if quota == 0 {
+        let positions = &dealt[c].0;
+        if positions.is_empty() {
             continue;
         }
-        let positions: Vec<usize> = (0..quota)
-            .map(|local| position_of_slot[(cum_lo[c] + local) as usize])
-            .collect();
-        let rows: Vec<usize> = positions.iter().map(|&p| stream.row_at(p)).collect();
-        let sub = per_row::Stream::with_rows(&stream.seed, &format!("{}#c{c}", stream.id), rows)
-            .inside(Some(stream));
-        let values = case_values(case, quota as usize, prng, env, Some(&sub), columns)?;
-        for (local, &position) in positions.iter().enumerate() {
-            result[position] = values[local].clone();
+        let values = case_values(case, positions.len(), prng, env, stream, columns)?;
+        for (&position, value) in positions.iter().zip(values) {
+            result[position] = value;
         }
     }
+    Ok(result)
+}
 
-    if let Some(flags) = flags {
-        // The label reads the same slot-to-case mapping the value did, so the two cannot
-        // disagree on a row — which is the whole point of a ground-truth column.
-        for i in 0..count {
-            flags[i] = mix.cases[case_of_slot(slot_of[i])].anomaly;
+/// Deal each position of a domain a case: per case, the positions it was dealt and the rank each
+/// holds among them — its population index inside the case. Inside a uniq the deck is whole-run
+/// over the domain (see `per_row::layout_deal`).
+fn deal_cases(
+    mix: &Mix,
+    pops: &[u64],
+    dense: bool,
+    whole_run: bool,
+    draws: &per_row::Draws,
+    mut flags: Option<&mut Vec<bool>>,
+) -> EngineResult<Vec<(Vec<usize>, Vec<u64>)>> {
+    let weights = deck::percent_weights(mix.percent.as_deref(), mix.cases.len())?;
+    let (dealt_deck, at) = per_row::deal_over(whole_run, pops, dense, &weights, draws)?;
+    let mut dealt: Vec<(Vec<usize>, Vec<u64>)> = vec![(Vec::new(), Vec::new()); mix.cases.len()];
+    for (i, &idx) in at.iter().enumerate() {
+        let card = dealt_deck.rank_at(idx);
+        dealt[card.v].0.push(i);
+        dealt[card.v].1.push(card.r);
+        // The label reads the same deal the value did, so the two cannot disagree on a row —
+        // that is the point of a ground-truth column.
+        if let Some(store) = flags.as_deref_mut() {
+            if let Some(slot) = store.get_mut(i) {
+                *slot = mix.cases[card.v].anomaly;
+            }
         }
     }
+    Ok(dealt)
+}
 
+/// A mix keyed by its column, over a domain of rows and their population indices.
+///
+/// Each case's body sees a domain of its own: the rows dealt that case, in row order, each
+/// numbered by its rank among them — exactly what the streaming engine hands the same cell.
+#[allow(clippy::too_many_arguments)]
+fn keyed_mix_values(
+    mix: &Mix,
+    rows: &[usize],
+    pops: &[u64],
+    own: &per_row::Stream,
+    prng: &mut Sfc32,
+    flags: Option<&mut Vec<bool>>,
+    env: &Env,
+    columns: &BTreeMap<String, Vec<Option<String>>>,
+) -> EngineResult<Vec<String>> {
+    let draws = per_row::Draws {
+        seed: own.seed.clone(),
+        id: own.id.clone(),
+    };
+    let whole_run = own.whole_run && !(own.one_row && rows.len() == 1);
+    let dealt = deal_cases(mix, pops, true, whole_run, &draws, flags)?;
+    let mut result = vec![String::new(); rows.len()];
+    for (c, case) in mix.cases.iter().enumerate() {
+        let (positions, ranks) = &dealt[c];
+        if positions.is_empty() {
+            continue;
+        }
+        let case_rows: Vec<usize> = positions.iter().map(|&i| rows[i]).collect();
+        let sub = own.with_subset(&format!("{}#c{c}", own.id), case_rows, Some(ranks.clone()));
+        let values = case_values(case, positions.len(), prng, env, Some(&sub), columns)?;
+        for (&position, value) in positions.iter().zip(values) {
+            result[position] = value;
+        }
+    }
     Ok(result)
 }
 
@@ -4074,6 +4135,7 @@ fn mix_values(
 /// A row with no match and no `<default>` is EMPTY rather than a failure — a
 /// country with no entry in a currency table has no currency, and `None` is how
 /// that is said. Writing `""` would claim it had one that happened to be blank.
+#[allow(clippy::too_many_arguments)]
 fn switch_values(
     sw: &Switch,
     count: usize,
@@ -4082,6 +4144,7 @@ fn switch_values(
     env: &Env,
     name: &str,
     layouts: &BTreeMap<String, per_row::ExactLayout>,
+    whole_run: bool,
 ) -> EngineResult<Vec<Option<String>>> {
     // Group the rows by branch BEFORE generating: the subject's whole column is already here.
     let subject = columns.get(&sw.on);
@@ -4102,28 +4165,28 @@ fn switch_values(
         }
     }
 
-    /// One branch over its own rows. A branch no row chose draws nothing: a quota over zero
-    /// rows is not a quota.
+    /// One branch over its own rows. A branch no row chose draws nothing at all.
     ///
-    /// `ranked` is the rows in the order the STREAMING engine numbers them; `None` when they
-    /// cannot be numbered, and then the branch is built over the whole run and read at the row
-    /// — which is what the streaming engine does with such a branch, and the two must agree.
+    /// `pops` is each row's population index as the STREAMING engine numbers it; `None` when it
+    /// cannot number them, and then the branch is built over the whole run and read at the row —
+    /// which is what the streaming engine does with such a branch, and the two must agree.
     #[allow(clippy::too_many_arguments)]
     fn place(
         case: &Case,
         rows: &[usize],
-        ranked: Option<Vec<usize>>,
+        pops: Option<Vec<u64>>,
         stream_id: String,
         count: usize,
         prng: &mut Sfc32,
         env: &Env,
         out: &mut [Option<String>],
         columns: &BTreeMap<String, Vec<Option<String>>>,
+        whole_run: bool,
     ) -> EngineResult<()> {
         if rows.is_empty() {
             return Ok(());
         }
-        let Some(ranked) = ranked else {
+        let Some(pops) = pops else {
             if !case_carries_percent(case) {
                 // The streaming engines cannot number the rows of a multi-key branch or of
                 // <default>, so they build those over the whole run and read the row they want.
@@ -4131,6 +4194,7 @@ fn switch_values(
                 // config neither of them refuses.
                 // A formula or a date offset in it computes only the rows picked.
                 let stream = per_row::Stream::new(&env.config.seed, &stream_id)
+                    .dealt_whole_run(whole_run)
                     .keeping(rows.iter().copied());
                 let whole = case_values(case, count, prng, env, Some(&stream), columns)?;
                 for &row in rows {
@@ -4140,17 +4204,22 @@ fn switch_values(
             }
             // It declares a share, so the streaming engines refuse it and the router sends the
             // whole config here: no other engine will ever produce this column, and it is free
-            // to be exact. The quota goes over the branch's OWN rows, in row order.
-            let stream = per_row::Stream::with_rows(&env.config.seed, &stream_id, rows.to_vec());
+            // to be exact. The deck is dealt over the branch's OWN rows, numbered in row order —
+            // an order a longer run only extends.
+            let stream =
+                per_row::Stream::with_rows(&env.config.seed, &stream_id, rows.to_vec(), None)
+                    .dealt_whole_run(whole_run);
             let values = case_values(case, rows.len(), prng, env, Some(&stream), columns)?;
             for (local, &row) in rows.iter().enumerate() {
                 out[row] = Some(values[local].clone());
             }
             return Ok(());
         };
-        let stream = per_row::Stream::with_rows(&env.config.seed, &stream_id, ranked.clone());
-        let values = case_values(case, ranked.len(), prng, env, Some(&stream), columns)?;
-        for (local, &row) in ranked.iter().enumerate() {
+        let stream =
+            per_row::Stream::with_rows(&env.config.seed, &stream_id, rows.to_vec(), Some(pops))
+                .dealt_whole_run(whole_run);
+        let values = case_values(case, rows.len(), prng, env, Some(&stream), columns)?;
+        for (local, &row) in rows.iter().enumerate() {
             out[row] = Some(values[local].clone());
         }
         Ok(())
@@ -4158,21 +4227,22 @@ fn switch_values(
 
     let mut result = vec![None; count];
     for (e, entry) in sw.entries.iter().enumerate() {
-        let ranked = ranked_branch_rows(&sw.on, &entry.keys, &entry_rows[e], layouts);
+        let pops = branch_ranks(&sw.on, &entry.keys, &entry_rows[e], layouts);
         place(
             &entry.value,
             &entry_rows[e],
-            ranked,
+            pops,
             format!("{name}#sw{e}"),
             count,
             prng,
             env,
             &mut result,
             columns,
+            whole_run,
         )?;
     }
     if let Some(case) = &sw.fallback {
-        // <default> holds the rows no entry matched — a complement, which no layout enumerates.
+        // <default> holds the rows no entry matched — a complement, which no deck enumerates.
         place(
             case,
             &fallback_rows,
@@ -4183,6 +4253,7 @@ fn switch_values(
             env,
             &mut result,
             columns,
+            whole_run,
         )?;
     }
     Ok(result)
@@ -4251,16 +4322,13 @@ fn nested_switch_values(
             return Ok(());
         }
         if !case_carries_percent(case) {
-            let sub = per_row::Stream {
-                in_body: stream.is_some_and(|s| s.in_body),
-                seed: env.config.seed.clone(),
-                id: id.clone(),
-                rows: stream.and_then(|s| s.rows.clone()),
-                one_row: stream.is_some_and(|s| s.one_row),
-                kept: stream.and_then(|s| s.kept.clone()),
-            }
-            // A formula or a date offset in it computes only the rows picked.
-            .keeping(positions.iter().map(|&i| row_of(i)));
+            let sub = stream
+                .map_or_else(
+                    || per_row::Stream::new(&env.config.seed, &id),
+                    |s| s.named(&id),
+                )
+                // A formula or a date offset in it computes only the rows picked.
+                .keeping(positions.iter().map(|&i| row_of(i)));
             let whole = case_values(case, count, prng, env, Some(&sub), columns)?;
             for &i in positions {
                 out[i] = whole[i].clone();
@@ -4268,7 +4336,10 @@ fn nested_switch_values(
             return Ok(());
         }
         let rows: Vec<usize> = positions.iter().map(|&i| row_of(i)).collect();
-        let sub = per_row::Stream::with_rows(&env.config.seed, &id, rows).inside(stream);
+        let sub = match stream {
+            Some(s) => s.with_subset(&id, rows, None),
+            None => per_row::Stream::with_rows(&env.config.seed, &id, rows, None),
+        };
         let values = case_values(case, positions.len(), prng, env, Some(&sub), columns)?;
         for (local, &position) in positions.iter().enumerate() {
             out[position] = values[local].clone();
@@ -4297,43 +4368,30 @@ fn nested_switch_values(
     Ok(out)
 }
 
-/// A switch branch's rows in the order the STREAMING engine numbers them, or `None` when it
-/// cannot number them at all.
+/// The population index of each of a switch branch's rows, as the STREAMING engine numbers
+/// them, or `None` when it cannot number them at all.
 ///
 /// A branch keyed `Male` of `<switch on="Gender">` is the same subset as `parent="Gender.Male"`,
-/// and both engines must lay a quota over it the same way. That order is NOT row order: it is
-/// the rank inside the subject's exact layout, which is what `ordered_rows` computes for a child
-/// and what the streaming engine's `child_rank_at` hands out. Ordering by row instead put the
-/// right COUNT of values on the wrong rows, and the two engines disagreed on a config neither of
-/// them refused.
+/// and both engines must deal a deck over it the same way: by each row's rank in the subject's
+/// deck, which is what `ordered_rows` computes for a child and what the streaming engine's
+/// `child_rank_at` hands out.
 ///
 /// `None` for a multi-key entry (`US|CA|MX`): its rows are a union of subsets, and ranks across a
 /// union do not compose from the per-value ranks.
-fn ranked_branch_rows(
+fn branch_ranks(
     on: &str,
     keys: &[String],
     rows: &[usize],
     layouts: &BTreeMap<String, per_row::ExactLayout>,
-) -> Option<Vec<usize>> {
+) -> Option<Vec<u64>> {
     if keys.len() != 1 {
         return None;
     }
     let plan = layouts.get(on)?;
-    let vi = plan.values.iter().position(|v| v == &keys[0])?;
-    let lo = plan.cum_hi[vi] - plan.counts[vi];
-
-    let mut ordered = vec![usize::MAX; rows.len()];
-    for &row in rows {
-        let rank = plan.slot_by_row.get(&row)? - lo;
-        if rank < 0 || rank as usize >= ordered.len() {
-            return None;
-        }
-        ordered[rank as usize] = row;
-    }
-    if ordered.contains(&usize::MAX) {
+    if !plan.values.iter().any(|v| v == &keys[0]) {
         return None;
     }
-    Some(ordered)
+    per_row::subset_ranks(rows, plan)
 }
 
 /// `<gen type="number" distribution="normal" …/>` — a column shaped like real data.
@@ -4432,6 +4490,12 @@ pub(super) fn dynamic_template_at(
     if let Some((values, percents)) = dynamic_weighted_values(&address, &locale, env) {
         return Ok(weighted_pick(&mut prng, &values, &percents));
     }
+    // A PLAIN list pack is one uniform pick off the row's own draw, as the reference makes it.
+    // The column-wide road deals a list from a deck, which a single row with an address of its
+    // own has no column to deal over.
+    if let Some(values) = dynamic_plain_values(&address, &locale, env) {
+        return Ok(crate::generators::rand::pick(&mut prng, &values));
+    }
 
     let mut attrs = gen.attrs.clone();
     attrs.insert("value".to_string(), address);
@@ -4467,6 +4531,18 @@ fn dynamic_weighted_values(
         .percents
         .clone()
         .map(|percents| (entry.values.clone(), percents))
+}
+
+/// The values of a PLAIN list pack — no generator, no weights — or `None` when this is not one.
+fn dynamic_plain_values(address: &str, locale: &str, env: &Env) -> Option<Vec<String>> {
+    if address.is_empty() || !env.packs.exists(address, locale) {
+        return None;
+    }
+    let entry = env.packs.load(address, locale).ok()?;
+    if entry.generator.is_some() || entry.weighted() || entry.values.is_empty() {
+        return None;
+    }
+    Some(entry.values.clone())
 }
 
 /// One value from a weighted list, on ONE draw.
@@ -4567,6 +4643,7 @@ fn spread(rows: &[usize], produced: Vec<String>, count: usize) -> Vec<Option<Str
 /// outside the parent's rows (`mask`) takes no branch, so its value and flags stay
 /// empty, as every child's do. Each branch still draws over the whole run, so a row
 /// inside keeps the value it has without a parent.
+#[allow(clippy::too_many_arguments)]
 fn conditional(
     name: &str,
     branches: &[Branch],
@@ -4575,6 +4652,7 @@ fn conditional(
     columns: &BTreeMap<String, Vec<Option<String>>>,
     mask: &[bool],
     env: &Env,
+    whole_run: bool,
 ) -> EngineResult<(Vec<Option<String>>, Vec<(String, Vec<Option<String>>)>)> {
     if count == 0 {
         return Ok((Vec::new(), Vec::new()));
@@ -4612,7 +4690,8 @@ fn conditional(
     }
     let mut built = Vec::with_capacity(branches.len());
     for (k, branch) in branches.iter().enumerate() {
-        let mut stream = per_row::Stream::new(&env.config.seed, &format!("{name}#if{k}"));
+        let mut stream = per_row::Stream::new(&env.config.seed, &format!("{name}#if{k}"))
+            .dealt_whole_run(whole_run);
         if branch_derived::is_row_local(&branch.gen) {
             stream = stream.keeping(won[k].iter().copied());
         }
@@ -4852,18 +4931,54 @@ fn pack_generator(
     // folded into `body_seed`; a body that ALSO planned per row would draw from a stream the
     // salt never meant.
     one_row: bool,
+    // The pack apportions a share over the whole column, so a lone `<gen>` body is built as the
+    // one-sequence body the streaming engine builds from it, keyed the same.
+    whole_column: bool,
+    // The rows of the run the body speaks for in `_total` and `_last`.
+    run_total: usize,
 ) -> EngineResult<Vec<String>> {
     // A body holding <sequence> or <data> is composed; anything else is a lone
     // <gen>.
     if !body.contains("<sequence") && !body.contains("<data") {
         let gen =
             config_builder::parse_gen_tag(body).map_err(|e| EngineError::Invalid(e.message))?;
-        return generate(&gen, count, prng, env);
+        if !whole_column {
+            return generate(&gen, count, prng, env);
+        }
+        // The one sequence is named `value` and the gen is its first unnamed part, so its
+        // stream is `value#p0` under the body's seed.
+        let mut stream = per_row::Stream::new(body_seed, "value#p0")
+            .for_body()
+            .in_run_of(Some(run_total));
+        if one_row {
+            stream = stream.for_one_row();
+        }
+        return column_values(&gen, count, prng, env, Some(&stream), None, None, None);
     }
 
     let pack =
         config_builder::parse_pack_body(body).map_err(|e| EngineError::Invalid(e.message))?;
     let mut local: BTreeMap<String, Vec<Option<String>>> = BTreeMap::new();
+    // The body's built-ins, as a config's: positional, and `_last`/`_total` answering for the
+    // run the body speaks for rather than the span it is built over.
+    local.insert(
+        "_count".to_string(),
+        (0..count).map(|i| Some((i + 1).to_string())).collect(),
+    );
+    local.insert(
+        "_first".to_string(),
+        (0..count).map(|i| Some((i == 0).to_string())).collect(),
+    );
+    local.insert(
+        "_last".to_string(),
+        (0..count)
+            .map(|i| Some((i + 1 == run_total).to_string()))
+            .collect(),
+    );
+    local.insert(
+        "_total".to_string(),
+        vec![Some(run_total.to_string()); count],
+    );
     let mut pinned: BTreeMap<String, String> = BTreeMap::new();
     for spec in &pack.sequences {
         // A caller attribute whose name matches this local sequence replaces it
@@ -4880,8 +4995,9 @@ fn pack_generator(
             pinned.insert(spec.name.clone(), value);
             continue;
         }
-        for (name, values) in materialize_local(spec, count, prng, env, &local, body_seed, one_row)?
-        {
+        for (name, values) in materialize_local(
+            spec, count, prng, env, &local, body_seed, one_row, run_total,
+        )? {
             local.insert(name, values);
         }
     }
@@ -4921,11 +5037,15 @@ fn materialize_local(
     local: &BTreeMap<String, Vec<Option<String>>>,
     body_seed: &str,
     one_row: bool,
+    run_total: usize,
 ) -> EngineResult<Vec<(String, Vec<Option<String>>)>> {
-    /// Every stream a body sequence opens inherits whether the body is one row.
+    /// Every stream a body sequence opens inherits whether the body is one row, and the run it
+    /// belongs to.
     macro_rules! body_stream {
         ($id:expr) => {{
-            let s = per_row::Stream::new(body_seed, &$id).for_body();
+            let s = per_row::Stream::new(body_seed, &$id)
+                .for_body()
+                .in_run_of(Some(run_total));
             if one_row {
                 s.for_one_row()
             } else {
@@ -5113,15 +5233,15 @@ fn holds(
 
 /// `<gen type="template" value="person.lastName"/>` — a value out of a pack.
 ///
-/// A weighted pack goes through the SAME apportionment `percent=` uses, not a
-/// biased draw: a run of 30,000 rows from a census file contains precisely as
-/// many Jameses as the census says, rather than approximately that many.
+/// A weighted pack is dealt from the SAME kind of deck `percent=` uses, not a
+/// biased draw: every whole window of rows from a census file contains precisely
+/// as many Jameses as the census says, rather than approximately that many.
 fn template_values(
     gen: &Gen,
     count: usize,
     prng: &mut Sfc32,
     env: &Env,
-    column: Option<(&str, &str, Option<usize>)>,
+    stream: Option<&per_row::Stream>,
 ) -> EngineResult<Vec<String>> {
     let path = gen.attr_or("value", "");
 
@@ -5179,42 +5299,107 @@ fn template_values(
         // another pack seeded the inner body from the run — so it drew the same value on every
         // row while the parent's own draws moved, and a column of e-mail addresses came out
         // with one domain repeated behind varying tokens.
-        let (column_seed, column_id, column_row) =
-            column.unwrap_or((env.config.seed.as_str(), "", None));
+        let (column_seed, column_id) = stream.map_or((env.config.seed.as_str(), ""), |s| {
+            (s.seed.as_str(), s.id.as_str())
+        });
+        let column_row = stream
+            .filter(|s| s.one_row && count == 1)
+            .map(|s| s.row_at(0));
         let body_seed = match column_row {
-            Some(row) if count == 1 => format!("{column_seed}|{column_id}|{row}"),
-            _ => format!("{column_seed}|{column_id}"),
+            Some(row) => format!("{column_seed}|{column_id}|{row}"),
+            None => format!("{column_seed}|{column_id}"),
         };
-        return pack_generator(
+        return pack_body_values(
+            gen,
             body,
             count,
             prng,
             env,
-            Some(gen),
+            stream,
             &body_seed,
-            column_row.is_some() && count == 1,
+            column_row.is_some(),
+            env.packs.needs_whole_column(path, locale),
         );
     }
 
-    if let Some(percents) = &entry.percents {
-        return Ok(hamilton::distribute(
-            count as i32,
-            &entry.values,
-            percents,
-            prng,
-        ));
-    }
+    // A weighted pack is dealt from a deck of its own line counts, as written; a plain one from
+    // a deck of equal weights, exactly as `<gen type="text">` without `percent=` is. A one-row
+    // build is keyed by its own row — see `per_row::layout_draws`.
+    let weights = entry
+        .weights
+        .clone()
+        .unwrap_or_else(|| deck::equal_weights(entry.values.len()));
+    per_row::exact_text_layout(&entry.values, &weights, count, stream, None, prng)
+}
 
-    Ok((0..count)
-        .map(|_| {
-            let at = (prng.next() * entry.values.len() as f64).floor() as usize;
-            entry.values[at.min(entry.values.len() - 1)].clone()
-        })
-        .collect())
+/// A pack generator's BODY, built for a column: one value per position, read at the position's
+/// population index.
+///
+/// The streaming engine resolves a body's own sequences at the population index of the cell it
+/// is asked for, so this builds the body over every index up to the largest one the column
+/// reaches and reads each position's own. For a column over the whole run that is just the run;
+/// under a filter it is the parent's ranks, which is what keeps a body inside a `parent=` child
+/// or a `<mix>` case identical on both engines and stable as the run grows. The body's `_total`
+/// and `_last` speak for the run, whatever span it is built over.
+#[allow(clippy::too_many_arguments)]
+fn pack_body_values(
+    gen: &Gen,
+    body: &str,
+    count: usize,
+    prng: &mut Sfc32,
+    env: &Env,
+    stream: Option<&per_row::Stream>,
+    body_seed: &str,
+    one_row: bool,
+    whole_column: bool,
+) -> EngineResult<Vec<String>> {
+    let pops = stream.and_then(|s| s.pops.as_deref());
+    let span = match pops {
+        Some(pops) => pops
+            .iter()
+            .take(count)
+            .map(|&p| p as usize + 1)
+            .max()
+            .unwrap_or(0),
+        None => count,
+    };
+    let run_total = match stream {
+        Some(s) => s.total.unwrap_or(env.config.count.max(0) as usize),
+        None => count,
+    };
+    let built = pack_generator(
+        body,
+        span,
+        prng,
+        env,
+        Some(gen),
+        body_seed,
+        one_row,
+        whole_column,
+        run_total,
+    )?;
+    Ok(match pops {
+        Some(pops) => (0..count)
+            .map(|i| {
+                let at = pops.get(i).map_or(i, |&p| p as usize);
+                built.get(at).cloned().unwrap_or_default()
+            })
+            .collect(),
+        None => built,
+    })
 }
 
 /// `<gen type="text" value="a,b,c"/>` — one of a written-down list.
-fn text(gen: &Gen, count: usize, prng: &mut Sfc32) -> EngineResult<Vec<String>> {
+///
+/// There is no separate uniform path: no `percent=` simply means equal weights, and either way
+/// the values are dealt from a deck — keyed by the column when the build has one, by a draw
+/// otherwise (see [`per_row::layout_draws`]).
+fn text(
+    gen: &Gen,
+    count: usize,
+    prng: &mut Sfc32,
+    stream: Option<&per_row::Stream>,
+) -> EngineResult<Vec<String>> {
     let list = split_text(gen.attr_or("value", ""));
 
     if gen.attr("order") == Some("sequential") {
@@ -5222,25 +5407,12 @@ fn text(gen: &Gen, count: usize, prng: &mut Sfc32) -> EngineResult<Vec<String>> 
         // than running out. Only the literal "false" turns it off.
         let cycle = gen.attr("cycle") != Some("false");
         return (0..count)
-            .map(|i| pick_sequential(&list, i, cycle))
+            .map(|i| pick_sequential(&list, per_row::pop_index(stream, i) as usize, cycle))
             .collect();
     }
 
-    let percent = gen.attr_or("percent", "");
-    if !percent.is_empty() {
-        // Through the shared mask reader, so a partial mask like percent="50"
-        // over three values splits the remainder instead of refusing the blanks.
-        let shares = percent_mask::expand(percent, list.len())
-            .map_err(|e| EngineError::Invalid(e.message))?;
-        return Ok(hamilton::distribute(count as i32, &list, &shares, prng));
-    }
-
-    Ok((0..count)
-        .map(|_| {
-            let at = (prng.next() * list.len() as f64).floor() as usize;
-            list[at.min(list.len().saturating_sub(1))].clone()
-        })
-        .collect())
+    let weights = deck::percent_weights(gen.attr("percent"), list.len())?;
+    per_row::exact_text_layout(&list, &weights, count, stream, None, prng)
 }
 
 /// `value="a, b ,c"` — commas separate, and the space around one does not count.

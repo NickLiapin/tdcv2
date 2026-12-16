@@ -20,9 +20,10 @@
 
 use std::collections::BTreeMap;
 
+use crate::distribution::deck::{self, Deck};
 use crate::engine::{EngineError, EngineResult};
 use crate::numbers;
-use crate::prng::permute;
+use crate::prng::seekable;
 
 /// A source read as a quantile function: sorted values, and how they were written.
 #[derive(Clone, Debug)]
@@ -115,22 +116,39 @@ pub fn render(value: f64, decimals: usize) -> String {
     numbers::to_fixed(value, decimals)
 }
 
-/// The EXACT sweep: every row takes its own point on the ruler, no dice at all.
-///
-/// Row `i` is sent to slot `permute(i, count, key)` and reads probability
-/// `(slot + 0.5) / count`. Over the whole run the slots are the numbers `0 … count-1`
-/// exactly once each, so the generated column reproduces the sample's distribution with
-/// no sampling noise whatever.
-///
-/// The permutation is what keeps it usable: without it the column would come out sorted.
-/// It is the same seekable, seeded permutation `uniq` and the exact `percent=` quota
-/// already use, so a row still costs nothing to compute on its own.
-pub fn exact_at(source: &Source, decimals: usize, count: i32, key: i32, position: i32) -> String {
-    let slot = permute::apply(position, count, key);
-    render(
-        at(&source.sorted, (f64::from(slot) + 0.5) / f64::from(count)),
-        decimals,
+/// How many strata of equal probability the exact sweep cuts the ruler into.
+const STRATA: usize = 100;
+
+/// The deck of strata a column's exact sweep is dealt from, keyed by the column.
+pub fn exact_strata(seed: &str, stream_id: &str) -> EngineResult<Deck> {
+    deck::deck_with(
+        &deck::equal_weights(STRATA),
+        deck::permute_key(seed, stream_id),
     )
+}
+
+/// The EXACT sweep: rows are spread evenly over the ruler rather than thrown at it.
+///
+/// The ruler is cut into a hundred strata of equal probability, and the strata are a deck
+/// ([`exact_strata`]): every window of a hundred rows takes each stratum once, in a fresh keyed
+/// order, and row `idx` reads the stratum `s` it was dealt. Inside the stratum the row lands at a
+/// jitter `U` drawn from its own `#qj` stream, so the point is `(s + U) / 100` — without the
+/// jitter a column would only ever hold a hundred distinct values.
+///
+/// Nothing here reads the run's length: row `idx` reads the same point in a run of a hundred rows
+/// and in a run of ten million. `idx` is the row's population index — inside a `parent=` filter,
+/// its rank in the parent's deck — which both engines hand in alike.
+pub fn exact_at(
+    source: &Source,
+    decimals: usize,
+    strata: &Deck,
+    seed: &str,
+    stream_id: &str,
+    idx: u64,
+) -> String {
+    let jitter = seekable::next(seed, &format!("{stream_id}#qj"), idx as i32);
+    let u = (strata.slot_at(idx) as f64 + jitter) / STRATA as f64;
+    render(at(&source.sorted, u), decimals)
 }
 
 /// `read="quantile"`: the file is a distribution, not a bag of values.

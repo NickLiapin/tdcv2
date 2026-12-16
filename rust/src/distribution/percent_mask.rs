@@ -134,6 +134,13 @@ pub fn inferred_zeros(mask: &str, value_count: usize) -> Vec<usize> {
     }
 }
 
+/// The mask's parts, one per value, padded with empty parts where the mask is shorter than the
+/// list — on the right, or on the left when it starts with a comma. Shared by the share
+/// arithmetic and by the deck's integer weights, so both read the same mask the same way.
+pub fn normalize_parts(mask: &str, value_count: usize) -> Result<Vec<String>, MaskError> {
+    normalize(mask, value_count)
+}
+
 fn normalize(mask: &str, value_count: usize) -> Result<Vec<String>, MaskError> {
     let parts: Vec<String> = mask.split(',').map(|s| s.trim().to_string()).collect();
     if parts.len() > value_count {

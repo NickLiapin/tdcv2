@@ -17,11 +17,10 @@ use std::rc::Rc;
 
 use super::rand;
 use super::scan;
-use crate::distribution::percent_mask;
+use crate::distribution::{deck, percent_mask};
 use crate::engine::{invalid, EngineError, EngineResult};
 use crate::memo::TextMemo;
 use crate::prng::Sfc32;
-use crate::stats::hamilton;
 
 /// An inclusive integer range; `width` is the zero-padding the source implied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -267,12 +266,17 @@ fn materialize_widths(
         return Ok(vec![0; count]);
     }
 
+    // With `percent`, the length groups are dealt from a deck keyed by one draw — the shape a
+    // column with no name of its own gets; a named column deals them on its own `#lenpct`
+    // stream before it ever gets here.
     let selected: Vec<LengthChoice> = match percent {
         None => random_length_choices(count, choices, prng),
         Some(mask) => {
-            let shares = percent_mask::expand(mask, choices.len())
-                .map_err(|e| EngineError::Invalid(e.message))?;
-            hamilton::distribute(count as i32, choices, &shares, prng)
+            let weights = deck::mask_weights(mask, choices.len())?;
+            let dealt = deck::deck_of(&weights, deck::drawn_key(prng.next()))?;
+            (0..count as u64)
+                .map(|i| choices[dealt.category_at(i)])
+                .collect()
         }
     };
 

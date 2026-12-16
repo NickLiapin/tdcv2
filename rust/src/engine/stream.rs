@@ -7,12 +7,12 @@
 //! the row number, so memory is proportional to the width of one row and a file
 //! of any length costs the same.
 //!
-//! Two things make that possible, and both live in [`crate::prng`]: draws keyed
-//! by `seed | stream | index` instead of taken in order, and a permutation that
-//! can be evaluated at one position. The second is what keeps an exact
-//! `percent=` exact — the quota is laid out and then shuffled by a bijection
-//! nobody has to materialise. The same trick carries everything that divides a
-//! column into shares.
+//! Two things make that possible: draws keyed by `seed | stream | index` instead
+//! of taken in order ([`crate::prng`]), and decks ([`crate::distribution::deck`]).
+//! A deck is what keeps an exact `percent=` exact — a fixed window of cards holding
+//! each share exactly, shuffled per window by a bijection nobody has to
+//! materialise, so row `i` reads its card from `i` alone and never from the run's
+//! length. The same trick carries everything that divides a column into shares.
 //!
 //! Columns here are DATA rather than closures. The reference builds a closure
 //! per column that captures the engine; a Rust closure cannot borrow the engine
@@ -28,13 +28,15 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use super::memory::{self, Env};
+use super::per_row;
 use super::row_pool;
 use super::{invalid, unsupported, EngineError, EngineResult, RowSource};
 use crate::compute;
 use crate::date;
-use crate::distribution::percent_mask;
+use crate::distribution::deck::{self, Deck};
 use crate::engine::exact_uniq;
 use crate::expr::evaluate;
 use crate::expr::match_key::match_key;
@@ -48,9 +50,9 @@ use crate::numbers;
 use crate::packs::DataPacks;
 use crate::parser::ast::Element;
 use crate::pattern::PatternGen;
-use crate::prng::{self, permute, seekable};
+use crate::prng::{self, seekable};
 use crate::sequence::pool::{self, PoolTable};
-use crate::stats::{hamilton, timeseries};
+use crate::stats::timeseries;
 
 /// Types whose value is built here and whose modifiers therefore apply here too.
 const INLINE_TYPES: [&str; 4] = ["text", "increment", "decrement", "timeseries"];
@@ -62,46 +64,136 @@ const INLINE_TYPES: [&str; 4] = ["text", "increment", "decrement", "timeseries"]
 /// than the impossible request it is.
 const DISTINCT_FUSE: usize = 64;
 
+/// What an env-level `<uniq>` hands a row that is not in the group: a control character no
+/// generated value can hold, so the row's tuple and block are its own.
+const PRIVATE: char = '\u{0}';
+
 // ── the pieces a column is made of ───────────────────────────────────────────
 
-/// The rows a sequence covers.
+/// The rows a sequence covers, and where each row's POPULATION index comes from.
 ///
-/// A child of `parent="Gender.Male"` exists only on the male rows, and its own
-/// draws are numbered within that subset — otherwise the values it produces
-/// would depend on how many rows the parent happened to give it, which is not
-/// knowable one row at a time.
+/// A child of `parent="Gender.Male"` exists only on the male rows, and its own draws are numbered
+/// by each row's rank in the parent's deck — the number the in-memory engine hands the same cell,
+/// and one that does not move when the run grows. There is deliberately no size here: a deck has
+/// no use for the number of rows it will be asked about, and a layout that read it would move
+/// every row the moment the run grew.
 #[derive(Clone, Debug)]
 struct Domain {
-    size: i32,
     of: DomainOf,
+    /// Set when the column takes part in a uniq: its layouts are dealt whole-run
+    /// ([`deck::deck_for_whole_run`]) over this many rows, and the population indices are exactly
+    /// `0 … whole_run − 1`. The one place a size is a layout input.
+    whole_run: Option<u64>,
 }
 
 #[derive(Clone, Debug)]
 enum DomainOf {
     /// Every row of the run.
     All,
-    /// A child of `parent="Gender.Male"`: the parent sequence and the value it
-    /// filters on.
+    /// A child of `parent="Gender.Male"`, or a `<switch>` branch keyed `Male`: the parent
+    /// sequence and the value it filters on. A row's index is its rank in the parent's deck.
     Child(String, String),
-    /// The rows one case of a `<mix>` won.
+    /// The rows one case of a `<mix>` was dealt: a row's index is its rank among them.
     ///
-    /// A case gets a domain of its own so a generator inside it is numbered
-    /// within the rows that chose that case. Without it, two cases drawing from
-    /// the same pack would take the same values in the same order.
+    /// A case gets a domain of its own so a generator inside it is numbered within the rows that
+    /// chose that case. Without it, two cases drawing from the same pack would take the same
+    /// values in the same order.
     MixCase {
         outer: Box<Domain>,
-        key: i32,
-        lo: i32,
-        hi: i32,
+        deck: Deck,
+        case: usize,
+    },
+    /// The same rows as `inner`, renumbered `0 … size − 1` so a whole-run deck can be dealt over
+    /// them.
+    Dense {
+        inner: Box<Domain>,
+        dense: std::rc::Rc<DenseRanks>,
     },
 }
 
 impl Domain {
-    fn all(size: i32) -> Self {
+    /// The whole run, every row its own population index.
+    fn all() -> Self {
+        Self {
+            of: DomainOf::All,
+            whole_run: None,
+        }
+    }
+
+    /// The whole run of `count` rows, dealt whole-run when `whole_run` is set.
+    fn full(count: i32, whole_run: bool) -> Self {
+        Self {
+            of: DomainOf::All,
+            whole_run: whole_run.then_some(count.max(0) as u64),
+        }
+    }
+
+    /// Is this the whole run, dealt in windows — the domain a windowed parent can number its
+    /// values' rows densely over?
+    fn is_full(&self) -> bool {
+        matches!(self.of, DomainOf::All) && self.whole_run.is_none()
+    }
+}
+
+/// A value's rows numbered `0 … size − 1`, from the ranks the parent deals them.
+///
+/// A parent dealt whole-run ranks them so already. A windowed one deals every full window all
+/// `q_v` of its ranks, so a rank there keeps its number; the last, partial window holds whichever
+/// of its ranks its rows were dealt, and those are numbered after the full windows in rank order —
+/// the order the in-memory engine numbers the same rows in.
+#[derive(Debug)]
+struct DenseRanks {
+    size: u64,
+    /// Ranks below this keep their number.
+    base: u64,
+    /// The ranks of the last, partial window, ascending.
+    tail: Vec<u64>,
+}
+
+impl DenseRanks {
+    fn identity(size: u64) -> Self {
         Self {
             size,
-            of: DomainOf::All,
+            base: size,
+            tail: Vec::new(),
         }
+    }
+
+    /// The rows of a windowed column over `[0, n)` that hold value `v`, numbered densely.
+    fn windowed(dealt: &Deck, v: usize, n: u64) -> Self {
+        let window = dealt.window();
+        let full = n / window;
+        let base = full * dealt.quota(v);
+        let mut tail: Vec<u64> = (full * window..n)
+            .map(|idx| dealt.rank_at(idx))
+            .filter(|card| card.v == v)
+            .map(|card| card.r)
+            .collect();
+        tail.sort_unstable();
+        Self {
+            size: base + tail.len() as u64,
+            base,
+            tail,
+        }
+    }
+
+    fn at(&self, r: u64) -> u64 {
+        if r < self.base {
+            return r;
+        }
+        self.base + self.tail.partition_point(|&t| t < r) as u64
+    }
+}
+
+/// A subset's rows renumbered `0 … size − 1` and dealt whole-run over them.
+fn dense_domain(inner: Domain, dense: std::rc::Rc<DenseRanks>) -> Domain {
+    let size = dense.size;
+    Domain {
+        of: DomainOf::Dense {
+            inner: Box::new(inner),
+            dense,
+        },
+        whole_run: Some(size),
     }
 }
 
@@ -117,68 +209,57 @@ struct Modifier {
     case: Option<String>,
 }
 
-/// The lengths of a repeating cell, planned before any value exists.
-#[derive(Clone, Debug)]
-struct RepeatPlan {
-    min: i32,
-    total_slots: i32,
-    row_cum_lo: Vec<i32>,
-    slot_offset: Vec<i32>,
-}
-
-impl RepeatPlan {
-    /// How many values the row at permuted position `p` keeps.
-    fn length_at(&self, p: i32) -> i32 {
-        self.min + self.group_of(p)
-    }
-
-    /// The first slot the row at permuted position `p` owns.
-    fn slot_start_at(&self, p: i32) -> i32 {
-        let j = self.group_of(p);
-        self.slot_offset[j as usize] + (p - self.row_cum_lo[j as usize]) * (self.min + j)
-    }
-
-    fn group_of(&self, p: i32) -> i32 {
-        let (mut lo, mut hi) = (0usize, self.row_cum_lo.len() - 1);
-        while lo < hi {
-            // Rounds UP, unlike the search in `run_for`: this one converges on
-            // the LAST group whose lower bound the position has passed.
-            let mid = (lo + hi).div_ceil(2);
-            if p >= self.row_cum_lo[mid] {
-                lo = mid;
-            } else {
-                hi = mid - 1;
-            }
-        }
-        lo as i32
-    }
-}
-
-/// A column whose values are apportioned exactly, resolved one row at a time.
+/// A LISTED column — a `text` list, a weighted or plain pack, a weighted or plain file — dealt
+/// from a deck, resolved one row at a time.
 ///
-/// The counts are computed once — the same apportionment the in-memory engine
-/// uses — and laid out as contiguous runs of slots. A row asks the permutation
-/// which slot it owns and looks up the run that contains it. No row needs to
-/// know about any other, and the totals still come out exactly as declared.
+/// Row `i` is dealt the card at its population index; nothing about the run's length enters it,
+/// so the first N rows of a longer run are the rows of a run of N. It is also the one column that
+/// is both a value and a parent: the rank a row holds in its value's sub-population is the
+/// population index a `parent=` child, a `<switch>` branch and a `<mix>` case are numbered by.
 #[derive(Clone, Debug)]
 struct Quota {
     /// Needed by `distinct`, whose per-row draw comes off a `#dist` sub-stream of this id —
     /// the same one the in-memory engine uses, which is what makes the two agree.
     stream_id: String,
     values: Vec<String>,
-    /// The declared shares. `counts` is their Hamilton apportionment over the slots; the two
-    /// are not interchangeable, because rounding moves a count by one and a `distinct` draw
-    /// weighted by counts would then diverge from the reference near a boundary.
-    percents: Vec<f64>,
-    counts: Vec<i32>,
-    cum_hi: Vec<i32>,
-    key: i32,
-    slot_count: i32,
+    /// The deck's integer weights, which a `distinct` row also draws by, exactly as the
+    /// in-memory engine does.
+    weights: Arc<[u64]>,
+    deck: Deck,
     domain: Domain,
     repeat: Option<repeat::Spec>,
-    plan: Option<RepeatPlan>,
-    repeat_key: i32,
+    /// The lengths of a repeating column, dealt in windows of their own.
+    deal: Option<repeat::Deal>,
     modifier: Option<Modifier>,
+    /// Set when the column is over every row of a run this long and dealt in windows, which is
+    /// what lets it number a value's rows densely for a uniq member under it.
+    run_count: Option<u64>,
+    /// Each value's rows numbered densely, worked out once on first use.
+    dense: RefCell<HashMap<usize, std::rc::Rc<DenseRanks>>>,
+}
+
+impl Quota {
+    /// The rows dealt `value`, numbered densely, or `None` when they cannot be numbered a row
+    /// at a time — the in-memory engine then runs the config.
+    fn dense_of(&self, value: &str) -> Option<std::rc::Rc<DenseRanks>> {
+        let at = self.values.iter().position(|v| v == value)?;
+        // A value listed twice is two values' worth of ranks, which never number its rows
+        // densely.
+        if self.values.iter().rposition(|v| v == value) != Some(at) {
+            return None;
+        }
+        if self.domain.whole_run.is_some() {
+            return Some(std::rc::Rc::new(DenseRanks::identity(self.deck.quota(at))));
+        }
+        let n = self.run_count?;
+        let mut cache = self.dense.borrow_mut();
+        Some(
+            cache
+                .entry(at)
+                .or_insert_with(|| std::rc::Rc::new(DenseRanks::windowed(&self.deck, at, n)))
+                .clone(),
+        )
+    }
 }
 
 /// Draw one of `candidates` for `row`, on the reference's own stream.
@@ -222,8 +303,6 @@ enum Column {
     First,
     Last,
     Total,
-    /// A parent value with no rows of its own: always inactive.
-    Absent,
     /// One field of the member a `<gen type="pool">` hands this row.
     ///
     /// A pool is small and computed before the run starts, so it never threatens
@@ -249,7 +328,8 @@ enum Column {
         domain: Domain,
         source: std::rc::Rc<quantile::Source>,
         decimals: usize,
-        key: i32,
+        strata: Deck,
+        stream: String,
         modifier: Option<Modifier>,
     },
     /// `order="sequential"` — row r takes element r mod N, so it needs no draw.
@@ -309,8 +389,7 @@ enum Column {
         domain: Domain,
         gen: Gen,
         choices: Vec<number::LengthChoice>,
-        cum_hi: Vec<i32>,
-        key: i32,
+        deck: Deck,
         stream: String,
         modifier: Option<Modifier>,
     },
@@ -323,8 +402,7 @@ enum Column {
         /// `accumulate=`, or `None`. Never applied to the flag list below: a
         /// running total of true/false would mean nothing.
         accumulate: Option<String>,
-        plan: RepeatPlan,
-        repeat_key: i32,
+        deal: repeat::Deal,
         stream: String,
         /// `distinct="true"`: the row's values are drawn without replacement. A drawn
         /// generator has no pool to draw down, so this is bounded rejection sampling.
@@ -398,6 +476,8 @@ enum Column {
     /// all — a nested engine cannot be kept alive beside its parent here, but the
     /// columns it built can be taken from it and evaluated by this one.
     PackBody {
+        /// The rows the column covers: the body is read at each one's population index.
+        domain: Domain,
         columns: BTreeMap<String, Column>,
         output: String,
         inject: Option<String>,
@@ -431,12 +511,11 @@ enum Column {
     /// `<mix percent="80,20">` — several ways to build one value, in stated
     /// proportions.
     ///
-    /// The same shape as a weighted text column: the shares are apportioned over
-    /// the run and the row's slot decides its case.
+    /// The same shape as a weighted text column: the cases are dealt from a deck
+    /// and the card at the row's population index decides its case.
     Mix {
         domain: Domain,
-        cum_hi: Vec<i32>,
-        key: i32,
+        deck: Deck,
         cases: Vec<Vec<Column>>,
         /// Which cases declared themselves anomalous — this column is the flag
         /// rather than the value.
@@ -923,6 +1002,12 @@ impl<'a> StreamEngine<'a> {
                 self.build_uniq(spec)?;
                 continue;
             }
+            // A column that takes part in a `<uniq>` group is dealt whole-run over its rows, as
+            // the in-memory engine deals it — see `Domain::whole_run`.
+            let uniq_member = config
+                .env_uniq_groups
+                .iter()
+                .any(|g| g.contains(&spec.name));
             // A reference to a <pool>. A reference under a parent needs the
             // parent's materialised column to know which rows exist at all, so
             // that one goes to the in-memory engine rather than being guessed at.
@@ -936,11 +1021,7 @@ impl<'a> StreamEngine<'a> {
                     // time — it needs the whole column. `<distinct>` is settled
                     // per row and streams fine; this one goes to memory, the
                     // same way a running total does.
-                    if config
-                        .env_uniq_groups
-                        .iter()
-                        .any(|g| g.contains(&spec.name))
-                    {
+                    if uniq_member {
                         return here("a pool reference inside a config-level <uniq>", &spec.name);
                     }
                     self.build_pool_reference(spec, gen, config)?;
@@ -1006,7 +1087,7 @@ impl<'a> StreamEngine<'a> {
                             stream: spec.name.clone(),
                             gen: gen.clone(),
                             parent,
-                            domain: Domain::all(self.count),
+                            domain: Domain::all(),
                             last: RefCell::new(None),
                         })),
                     );
@@ -1030,7 +1111,7 @@ impl<'a> StreamEngine<'a> {
                     // "#switch" is what the reference keys a top-level mix by —
                     // the construct was named that before it was named <mix>,
                     // and the stream id is part of the seed contract.
-                    let domain = self.domain_of(spec)?;
+                    let domain = self.column_domain(spec, uniq_member)?;
                     let built = self.build_mix(&format!("{}#switch", spec.name), mix, domain)?;
                     self.put(&spec.name, built.column);
                     if let (Some(name), Some(flag)) = (built.flag_name, built.flag) {
@@ -1038,7 +1119,7 @@ impl<'a> StreamEngine<'a> {
                     }
                 }
                 Source::Switch(sw) => {
-                    let column = self.build_switch(&spec.name, sw)?;
+                    let column = self.build_switch(&spec.name, sw, uniq_member)?;
                     self.put(&spec.name, column);
                 }
                 Source::Branches(branches, constants) => {
@@ -1047,7 +1128,9 @@ impl<'a> StreamEngine<'a> {
                     // it has without one. `parent=` is asked of the row instead, before
                     // any branch, so a row outside takes none, as the in-memory engine's
                     // mask leaves it.
-                    let full = Domain::all(self.count);
+                    // Every branch draws over the whole run, so inside a uniq it is dealt
+                    // whole-run over it.
+                    let full = Domain::full(self.count, uniq_member);
                     let parent = trim_to_none(spec.parent.as_deref()).map(|p| match p.find('.') {
                         Some(dot) => (p[..dot].to_string(), Some(p[dot + 1..].to_string())),
                         None => (p.to_string(), None),
@@ -1132,7 +1215,7 @@ impl<'a> StreamEngine<'a> {
                     // its own so the row stays a function of its index. Parts
                     // are numbered among the UNNAMED ones, so adding a literal
                     // between two gens moves nothing.
-                    let domain = self.domain_of(spec)?;
+                    let domain = self.column_domain(spec, uniq_member)?;
                     let mut parts: Vec<Part> = Vec::new();
                     let mut unnamed = 0usize;
                     let mut witness: Option<Box<Column>> = None;
@@ -1174,7 +1257,7 @@ impl<'a> StreamEngine<'a> {
                 }
 
                 Source::Fields(fields) => {
-                    let domain = self.domain_of(spec)?;
+                    let domain = self.column_domain(spec, uniq_member)?;
                     for field in fields {
                         // A field's column only: the fields of a compound are
                         // parts of one thing, and a `parent=` or an
@@ -1192,7 +1275,7 @@ impl<'a> StreamEngine<'a> {
                 Source::Gen(gen)
                     if gen.gen_type == "template" && gen.attr_or("value", "").contains("${{") =>
                 {
-                    let domain = self.domain_of(spec)?;
+                    let domain = self.column_domain(spec, uniq_member)?;
                     self.put(
                         &spec.name,
                         Column::DynamicTemplate {
@@ -1203,7 +1286,7 @@ impl<'a> StreamEngine<'a> {
                     );
                 }
                 Source::Gen(gen) => {
-                    let domain = self.domain_of(spec)?;
+                    let domain = self.column_domain(spec, uniq_member)?;
                     let built = self.build_gen(&spec.name, gen, domain)?;
                     self.put(&spec.name, built.column);
                     if let Some(parent) = built.parent {
@@ -1369,9 +1452,18 @@ impl<'a> StreamEngine<'a> {
         Some(row_pool::split_cell(&cell, separator))
     }
 
+    /// The domain a top-level column is built over: dealt whole-run inside a uniq.
+    fn column_domain(&self, spec: &SequenceSpec, uniq_member: bool) -> EngineResult<Domain> {
+        if uniq_member {
+            self.whole_run_domain_of(spec)
+        } else {
+            self.domain_of(spec)
+        }
+    }
+
     fn domain_of(&self, spec: &SequenceSpec) -> EngineResult<Domain> {
         let Some(reference) = trim_to_none(spec.parent.as_deref()) else {
-            return Ok(Domain::all(self.count));
+            return Ok(Domain::all());
         };
 
         let Some(dot) = reference.find('.') else {
@@ -1391,23 +1483,47 @@ impl<'a> StreamEngine<'a> {
                 &spec.name,
             );
         };
-        if parent.repeat.is_some() || !parent.values.iter().any(|v| v == parent_value) {
+        if !parent.values.iter().any(|v| v == parent_value) {
             return invalid(&format!(
                 "sequence \"{}\" filters on parent value \"{reference}\", which the parent never \
                  produces.",
                 spec.name
             ));
         }
-
-        let at = parent
-            .values
-            .iter()
-            .position(|v| v == parent_value)
-            .expect("just checked");
         Ok(Domain {
-            size: parent.counts[at],
             of: DomainOf::Child(parent_name.to_string(), parent_value.to_string()),
+            whole_run: None,
         })
+    }
+
+    /// The domain of a column that takes part in a uniq: the same rows, dealt whole-run.
+    ///
+    /// Over the whole run that is every row; under `parent="P.v"` it is the rows dealt `v`,
+    /// numbered densely by the parent. A parent that cannot number them a row at a time is
+    /// refused rather than dealt from a deck of the wrong size, and the in-memory engine runs
+    /// the config.
+    fn whole_run_domain_of(&self, spec: &SequenceSpec) -> EngineResult<Domain> {
+        let Some(reference) = trim_to_none(spec.parent.as_deref()) else {
+            return Ok(Domain::full(self.count, true));
+        };
+        let domain = self.domain_of(spec)?;
+        let DomainOf::Child(parent_name, parent_value) = &domain.of else {
+            unreachable!("a parent= domain is a child domain");
+        };
+        match self
+            .parents
+            .get(parent_name)
+            .and_then(|p| p.dense_of(parent_value))
+        {
+            Some(dense) => Ok(dense_domain(domain, dense)),
+            None => here(
+                &format!(
+                    "a uniq member under parent=\"{reference}\", whose rows cannot be numbered a \
+                     row at a time"
+                ),
+                &spec.name,
+            ),
+        }
     }
 
     /// Where a row sits among the rows its sequence covers, or `None` when the
@@ -1417,57 +1533,29 @@ impl<'a> StreamEngine<'a> {
             DomainOf::All => Ok(Some(row)),
             DomainOf::Child(name, value) => {
                 let parent = self.parents.get(name).expect("checked when built");
-                let Some(slot) = self.slot_at(parent, row, 0)? else {
+                self.child_rank_at(parent, value, row)
+            }
+            DomainOf::MixCase { outer, deck, case } => {
+                let Some(r) = self.pop_index_at(outer, row)? else {
                     return Ok(None);
                 };
-                let at = parent
-                    .values
-                    .iter()
-                    .position(|v| v == value)
-                    .expect("checked when built");
-                let lo = if at == 0 { 0 } else { parent.cum_hi[at - 1] };
-                // Its rank inside the run is its position among the rows that
-                // share this value.
-                Ok((slot >= lo && slot < parent.cum_hi[at]).then_some(slot - lo))
+                let dealt = deck.rank_at(r as u64);
+                Ok((dealt.v == *case).then_some(dealt.r as i32))
             }
-            DomainOf::MixCase { outer, key, lo, hi } => {
-                let Some(slot) = self.mix_slot_at(outer, *key, row)? else {
-                    return Ok(None);
-                };
-                Ok((slot >= *lo && slot < *hi).then_some(slot - *lo))
-            }
+            DomainOf::Dense { inner, dense } => Ok(self
+                .pop_index_at(inner, row)?
+                .map(|r| dense.at(r as u64) as i32)),
         }
     }
 
-    /// The slot a row owns in a `<mix>`'s apportionment.
-    fn mix_slot_at(&self, domain: &Domain, key: i32, row: i32) -> EngineResult<Option<i32>> {
-        Ok(self
-            .pop_index_at(domain, row)?
-            .map(|r| permute::apply(r, domain.size, key)))
-    }
-
-    /// The slot a row's k-th element owns.
-    fn slot_at(&self, quota: &Quota, row: i32, k: i32) -> EngineResult<Option<i32>> {
-        let Some(plan) = &quota.plan else {
-            let Some(r) = self.pop_index_at(&quota.domain, row)? else {
-                return Ok(None);
-            };
-            return Ok(Some(permute::apply(r, quota.slot_count, quota.key)));
-        };
-        let Some(p) = self.repeat_pos_at(&quota.domain, quota.repeat_key, row)? else {
+    /// Row `row`'s rank within `value`'s sub-population of `parent` — its rank in the parent's
+    /// deck — or `None` when the row is not in it.
+    fn child_rank_at(&self, parent: &Quota, value: &str, row: i32) -> EngineResult<Option<i32>> {
+        let Some(r) = self.pop_index_at(&parent.domain, row)? else {
             return Ok(None);
         };
-        Ok(Some(permute::apply(
-            plan.slot_start_at(p) + k,
-            quota.slot_count,
-            quota.key,
-        )))
-    }
-
-    fn repeat_pos_at(&self, domain: &Domain, key: i32, row: i32) -> EngineResult<Option<i32>> {
-        Ok(self
-            .pop_index_at(domain, row)?
-            .map(|r| permute::apply(r, domain.size, key)))
+        let dealt = parent.deck.rank_at(r as u64);
+        Ok((parent.values[dealt.v] == value).then_some(dealt.r as i32))
     }
 }
 
@@ -1595,11 +1683,10 @@ impl StreamEngine<'_> {
                     .needs_whole_column(address, self.locale_of(attrs))
             {
                 // …unless this engine can plan the body over the column itself,
-                // which it now can: the body's own sequences are built at the
-                // COLUMN's count, so the share is apportioned over the column and
-                // each row mapped into it, exactly as a top-level `percent=`
-                // sequence has always been.
-                if let Some(built) = self.whole_column_pack_body(gen, stream_id)? {
+                // which it now can: the body's own sequences are built over the
+                // run and dealt from decks, and each cell reads the body at its
+                // population index, exactly as a top-level `percent=` sequence is.
+                if let Some(built) = self.whole_column_pack_body(gen, stream_id, &domain)? {
                     return Ok(built);
                 }
                 return unsupported(&format!(
@@ -1612,18 +1699,8 @@ impl StreamEngine<'_> {
             }
         }
 
-        // An empty subset — a parent value with no rows of its own.
-        if domain.size == 0 {
-            return Ok(Built::plain(Column::Absent));
-        }
-
         let repeat = repeat::parse(attrs)?;
         let modifier = self.modifier_for(stream_id, attrs, repeat.as_ref().map_or(1, |r| r.max))?;
-        let plan = match &repeat {
-            Some(spec) => Some(self.plan_repeat(spec, domain.size, stream_id)),
-            None => None,
-        };
-        let repeat_key = permute::key(&self.seed, &format!("{stream_id}#replen"));
 
         let weight_column = if gen_type == "file" {
             trim_to_none(attrs.get("weight").map(String::as_str))
@@ -1783,11 +1860,13 @@ impl StreamEngine<'_> {
             let src = attrs.get("src").map(|s| s.trim()).unwrap_or_default();
             let source = quantile::source(&values, src)?;
             let decimals = quantile::decimals_for(attrs, &source);
+            // The row's stratum is dealt from the column's deck at its population index.
             return Ok(Built::plain(Column::QuantileSweep {
                 domain,
                 source: std::rc::Rc::new(source),
                 decimals,
-                key: prng::permute::key(&self.env.config.seed, &stream_id),
+                strata: quantile::exact_strata(&self.seed, stream_id)?,
+                stream: stream_id.to_string(),
                 modifier,
             }));
         }
@@ -1805,92 +1884,61 @@ impl StreamEngine<'_> {
             }
         }
 
-        // An exact quota: text, a weighted file column, a weighted pack — and now
-        // a PLAIN pack or a PLAIN file list, in equal shares, exactly as a plain
-        // text list. A per-row pick left every value's count to chance, and
-        // inside a <uniq> that chance decided whether the run collects. A
-        // quantile read is a distribution, not a bag, and keeps its own path;
-        // an unreadable file is the row's failure to report, not the plan's.
-        let weighted_pack = self.weighted_template_pack(gen)?;
-        let plain_list = self.plain_list(gen, weight_column.is_some())?;
-        if gen_type == "text"
-            || weight_column.is_some()
-            || weighted_pack.is_some()
-            || plain_list.is_some()
-        {
-            let (values, percents) = match weighted_pack {
-                Some(pack) => pack,
-                None if weight_column.is_some() => {
-                    let weighted =
-                        file::load_weighted(attrs, self.env.base_dir, self.env.packs.data_roots())?
-                            .expect("weight= was just read from the same attributes");
-                    (weighted.values, weighted.percents)
-                }
-                None if plain_list.is_some() => {
-                    let values = plain_list.unwrap_or_default();
-                    let percents = evenly(values.len());
-                    (values, percents)
-                }
-                None => {
-                    let values = memory::split_text(gen.attr_or("value", ""));
-                    let percents = match trim_to_none(attrs.get("percent").map(String::as_str)) {
-                        Some(mask) => percent_mask::expand(mask, values.len())
-                            .map_err(|e| EngineError::Invalid(e.message))?,
-                        None => evenly(values.len()),
-                    };
-                    (values, percents)
-                }
-            };
-            return Ok(self.quota_column(
+        // A LISTED column — text, a weighted file column, a weighted pack, and a PLAIN pack or a
+        // PLAIN file list in equal weights — dealt from a deck. A quantile read is a
+        // distribution, not a bag, and keeps its own path; an unreadable file is the row's
+        // failure to report, not the plan's.
+        if let Some((values, weights)) = self.listed_values(gen, weight_column.is_some())? {
+            // Over every row of the run and dealt in windows, the column can number a value's
+            // rows densely for a uniq member under it.
+            let run_count = domain.is_full().then_some(self.count.max(0) as u64);
+            return self.quota_column(
                 stream_id,
                 values,
-                &percents,
+                weights,
                 domain,
                 repeat,
-                plan,
-                repeat_key,
                 modifier,
+                run_count,
                 attrs
                     .get("anomaly_flag")
                     .map(|n| n.trim().to_string())
                     .filter(|n| !n.is_empty()),
-            ));
+            );
         }
 
-        // `length="2,10-12" percent="85,15"`: which length group a row gets is an
-        // exact quota over the column, so it cannot come from the row's own draw
-        // — an apportionment over a single cell always awards it to the largest
-        // share, turning 85/15 into 100/0. Plan the groups, map the row into one,
-        // and let the digits still come from its own seekable draw.
+        // `length="2,10-12" percent="85,15"`: the LENGTH GROUP is dealt from a deck on
+        // `#lenpct` at the row's population index; the digits still come from the row's own
+        // seekable draw, through the per-row builder handed a spec pinned to that one group.
+        // The in-memory engine deals it the same way.
         if let Some(choices) = number::weighted_length_choices(attrs) {
-            let percents = percent_mask::expand(gen.attr_or("percent", ""), choices.len())
-                .map_err(|e| EngineError::Invalid(e.message))?;
-            let mut prng = prng::create(&format!("{}|{stream_id}|lenpct", self.seed));
-            let cum_hi = cumulative(&hamilton::counts_per_value(
-                domain.size,
-                &percents,
-                &mut prng,
-            ));
+            let weights =
+                deck::percent_weights(attrs.get("percent").map(String::as_str), choices.len())?;
+            let lengths_id = format!("{stream_id}#lenpct");
+            let dealt = match domain.whole_run {
+                Some(n) => deck::deck_for_whole_run(n as usize, &weights, &self.seed, &lengths_id)?,
+                None => deck::deck_with(&weights, deck::permute_key(&self.seed, &lengths_id))?,
+            };
             return Ok(Built::plain(Column::LengthGroups {
                 domain,
                 gen: gen.clone(),
                 choices,
-                cum_hi,
-                key: permute::key(&self.seed, &format!("{stream_id}#lenpct")),
+                deck: dealt,
                 stream: stream_id.to_string(),
                 modifier,
             }));
         }
 
         if let Some(spec) = repeat {
-            let plan = plan.expect("built beside the spec");
+            // Each element gets its own seekable sub-stream, so the row still resolves alone;
+            // how many it holds is dealt at its population index.
+            let deal = repeat::deal(&spec, &self.seed, stream_id)?;
             let column = Column::Repeated {
                 domain: domain.clone(),
                 gen: Gen::new(gen_type, repeat::without(attrs)),
                 separator: spec.separator.clone(),
                 accumulate: spec.accumulate.clone(),
-                plan: plan.clone(),
-                repeat_key,
+                deal: deal.clone(),
                 stream: stream_id.to_string(),
                 distinct: spec.distinct,
                 flags: false,
@@ -1903,8 +1951,7 @@ impl StreamEngine<'_> {
                 gen: Gen::new(gen_type, repeat::without(attrs)),
                 separator: spec.separator,
                 accumulate: None,
-                plan,
-                repeat_key,
+                deal,
                 stream: stream_id.to_string(),
                 distinct: spec.distinct,
                 flags: true,
@@ -1954,7 +2001,7 @@ impl StreamEngine<'_> {
     fn build_mix(&self, stream_id: &str, mix: &Mix, domain: Domain) -> EngineResult<Built> {
         let flag_name = trim_to_none(mix.flag.as_deref()).map(str::to_string);
 
-        if domain.size == 0 || mix.cases.is_empty() {
+        if mix.cases.is_empty() {
             let flag = flag_name.as_ref().map(|_| Column::Constant {
                 domain: domain.clone(),
                 text: "false".to_string(),
@@ -1970,43 +2017,39 @@ impl StreamEngine<'_> {
             });
         }
 
-        let percents = match trim_to_none(mix.percent.as_deref()) {
-            Some(spec) => percent_mask::expand(spec, mix.cases.len())
-                .map_err(|e| EngineError::Invalid(e.message))?,
-            None => evenly(mix.cases.len()),
+        let weights = deck::percent_weights(mix.percent.as_deref(), mix.cases.len())?;
+        // Inside a uniq the cases are dealt whole-run, and each case's rows are then numbered
+        // 0 … q_c − 1 — the whole-run domain its own body deals over.
+        let dealt = match domain.whole_run {
+            Some(n) => deck::deck_for_whole_run(n as usize, &weights, &self.seed, stream_id)?,
+            None => deck::deck_with(&weights, deck::permute_key(&self.seed, stream_id))?,
         };
-        let mut prng = prng::create(&format!("{}|{stream_id}|pct", self.seed));
-        let counts = hamilton::counts_per_value(domain.size, &percents, &mut prng);
-        let cum_hi = cumulative(&counts);
-        let key = permute::key(&self.seed, stream_id);
 
         let mut cases = Vec::with_capacity(mix.cases.len());
         for (c, case) in mix.cases.iter().enumerate() {
-            let lo = if c == 0 { 0 } else { cum_hi[c - 1] };
             let case_domain = Domain {
-                size: counts[c],
                 of: DomainOf::MixCase {
                     outer: Box::new(domain.clone()),
-                    key,
-                    lo,
-                    hi: cum_hi[c],
+                    deck: dealt.clone(),
+                    case: c,
                 },
+                whole_run: domain.whole_run.map(|_| dealt.quota(c)),
             };
             cases.push(self.case_parts(case, &format!("{stream_id}#c{c}"), case_domain)?);
         }
 
+        // The label reads the SAME deal the value does, so the two cannot disagree on any row —
+        // that is the point of a ground-truth column.
         let flag = flag_name.as_ref().map(|_| Column::Mix {
             domain: domain.clone(),
-            cum_hi: cum_hi.clone(),
-            key,
+            deck: dealt.clone(),
             cases: Vec::new(),
             anomaly: Some(mix.cases.iter().map(|c| c.anomaly).collect()),
         });
         Ok(Built {
             column: Column::Mix {
                 domain,
-                cum_hi,
-                key,
+                deck: dealt,
                 cases,
                 anomaly: None,
             },
@@ -2104,19 +2147,40 @@ impl StreamEngine<'_> {
     /// One key only. A multi-key entry (`US|CA|MX`) is the union of subsets, and
     /// ranks across a union do not compose from the per-value ranks — the
     /// interleaving is what decides them. Refused rather than approximated.
-    fn branch_domain(&self, on: &str, keys: &[String]) -> Option<Domain> {
+    fn branch_domain(
+        &self,
+        name: &str,
+        on: &str,
+        keys: &[String],
+        whole_run: bool,
+    ) -> EngineResult<Option<Domain>> {
         if keys.len() != 1 {
-            return None;
+            return Ok(None);
         }
-        let parent = self.parents.get(on)?;
-        if parent.repeat.is_some() {
-            return None;
+        let Some(parent) = self.parents.get(on) else {
+            return Ok(None);
+        };
+        if !parent.values.contains(&keys[0]) {
+            return Ok(None);
         }
-        let at = parent.values.iter().position(|v| v == &keys[0])?;
-        Some(Domain {
-            size: parent.counts[at],
+        let domain = Domain {
             of: DomainOf::Child(on.to_string(), keys[0].clone()),
-        })
+            whole_run: None,
+        };
+        if !whole_run {
+            return Ok(Some(domain));
+        }
+        // Inside a uniq the branch is dealt whole-run over its rows, numbered densely.
+        match parent.dense_of(&keys[0]) {
+            Some(dense) => Ok(Some(dense_domain(domain, dense))),
+            None => here(
+                &format!(
+                    "a <uniq> member switched on \"{on}\", whose rows cannot be numbered a row at \
+                     a time"
+                ),
+                name,
+            ),
+        }
     }
 
     /// Does this branch declare a share that the domain has to be right for?
@@ -2132,11 +2196,11 @@ impl StreamEngine<'_> {
         })
     }
 
-    fn build_switch(&self, name: &str, sw: &Switch) -> EngineResult<Column> {
-        let full = Domain::all(self.count);
+    fn build_switch(&self, name: &str, sw: &Switch, whole_run: bool) -> EngineResult<Column> {
+        let full = Domain::full(self.count, whole_run);
         let mut entries = Vec::with_capacity(sw.entries.len());
         for (e, entry) in sw.entries.iter().enumerate() {
-            let domain = self.branch_domain(&sw.on, &entry.keys);
+            let domain = self.branch_domain(name, &sw.on, &entry.keys, whole_run)?;
             if domain.is_none() && Self::carries_percent(Some(&entry.value)) {
                 // Cannot be resolved lazily over the right subset, and resolving it over the
                 // wrong one is what this change exists to stop. Refuse, and the run falls back
@@ -2255,18 +2319,12 @@ impl StreamEngine<'_> {
                 );
             }
 
-            let percent = gen.attr_or("percent", "");
-            let percents = if percent.is_empty() {
-                vec![100.0 / values.len() as f64; values.len()]
-            } else {
-                percent_mask::expand(percent, values.len())
-                    .map_err(|e| EngineError::Invalid(e.message))?
-            };
-
+            let weights =
+                deck::percent_weights(gen.attrs.get("percent").map(String::as_str), values.len())?;
             built.push(exact_uniq::Field {
                 id: format!("{}.{}", spec.name, field.name),
                 values,
-                percents,
+                weights,
             });
         }
 
@@ -2337,6 +2395,35 @@ impl StreamEngine<'_> {
             }
         }
 
+        // A row where some member has no value — outside a `parent=` child's rows, or where no
+        // branch fired — is not in the group at all, exactly as the in-memory engine leaves it
+        // (it takes only the rows every member fills). Such a row is given a tuple of its own,
+        // so it never repeats, and a block of its own, so it is never taken to donate a value:
+        // without both, an empty child cell counted as a value and the repair moved a child's
+        // value onto a row its parent never chose. Only a group with a member that can be empty
+        // pays for it.
+        //
+        // The private tuple rides on one member that can be empty — never on a switch subject,
+        // because a switch reads its subject back from the registry while the row is being
+        // asked about, and the subject would then ask about the row again.
+        let can_be_empty = |name: &str| -> bool {
+            by_name.get(name).is_some_and(|spec| {
+                spec.parent.is_some()
+                    || matches!(spec.source, Source::Branches(..) | Source::Switch(_))
+            })
+        };
+        let carrier: Option<String> = members
+            .iter()
+            .find(|name| can_be_empty(name) && !subjects.contains(name))
+            .cloned();
+        // The members that can be empty, as drawn — read before the repaired columns replace
+        // them.
+        let drawn: Vec<String> = members
+            .iter()
+            .filter(|name| can_be_empty(name))
+            .cloned()
+            .collect();
+
         // The run's own folder when there is one, so a temp file lands beside
         // the work rather than wherever the shell happens to point.
         let tmp = self
@@ -2357,25 +2444,44 @@ impl StreamEngine<'_> {
             let engine: &StreamEngine<'_> = self;
             let held = &failure;
             let keyed = &subjects;
+            let drawn = &drawn;
+            let carrier = carrier.as_deref();
+            let outside = move |row: i32| -> bool {
+                drawn
+                    .iter()
+                    .any(|name| engine.value_or_absent(name, row, held).is_none())
+            };
             let sources: Vec<exact_uniq::Source<'_>> = members
                 .iter()
                 .map(|name| {
-                    Box::new(move |row: i32| engine.value_or_note(name, row, held))
-                        as exact_uniq::Source<'_>
+                    let carries = carrier == Some(name.as_str());
+                    Box::new(move |row: i32| {
+                        if carries && outside(row) {
+                            format!("{PRIVATE}{row}")
+                        } else {
+                            engine.value_or_note(name, row, held)
+                        }
+                    }) as exact_uniq::Source<'_>
                 })
                 .collect();
-            let block: Option<Box<dyn Fn(i32) -> String + '_>> = if keyed.is_empty() {
-                None
-            } else {
-                // Any injective key groups the same rows; the separator cannot
-                // appear in a value.
-                Some(Box::new(move |row: i32| {
-                    keyed
-                        .iter()
-                        .map(|name| engine.value_or_note(name, row, held))
-                        .collect::<Vec<String>>()
-                        .join(&exact_uniq::JOIN.to_string())
-                }))
+            // Any injective key groups the same rows; the separator cannot appear in a value.
+            let subject_of = move |row: i32| -> String {
+                keyed
+                    .iter()
+                    .map(|name| engine.value_or_note(name, row, held))
+                    .collect::<Vec<String>>()
+                    .join(&exact_uniq::JOIN.to_string())
+            };
+            let block: Option<Box<dyn Fn(i32) -> String + '_>> = match (carrier, keyed.is_empty()) {
+                (None, true) => None,
+                (None, false) => Some(Box::new(subject_of)),
+                (Some(_), _) => Some(Box::new(move |row: i32| {
+                    if outside(row) {
+                        PRIVATE.to_string()
+                    } else {
+                        subject_of(row)
+                    }
+                })),
             };
             exact_uniq::repair(
                 &sources,
@@ -2397,6 +2503,11 @@ impl StreamEngine<'_> {
         for (j, name) in members.iter().enumerate() {
             let mut moved: BTreeMap<i32, String> = BTreeMap::new();
             for (row, values) in &overrides {
+                // The carrier hands an outside row its own value back in place of the private
+                // tuple — the only rows that hold one, since a unique tuple is never moved.
+                if values[j].starts_with(PRIVATE) {
+                    continue;
+                }
                 moved.insert(*row, values[j].clone());
             }
             let base = self.columns[name].clone();
@@ -2409,6 +2520,26 @@ impl StreamEngine<'_> {
             );
         }
         Ok(())
+    }
+
+    /// A column's value as drawn, `None` where the row has none, with the first failure put
+    /// aside for the caller to raise.
+    fn value_or_absent(
+        &self,
+        name: &str,
+        row: i32,
+        failure: &std::cell::RefCell<Option<EngineError>>,
+    ) -> Option<String> {
+        match self.value_at(name, row) {
+            Ok(value) => value,
+            Err(error) => {
+                let mut held = failure.borrow_mut();
+                if held.is_none() {
+                    *held = Some(error);
+                }
+                None
+            }
+        }
     }
 
     /// A column's value as the repair wants it: a string, with the first failure
@@ -2575,46 +2706,54 @@ impl StreamEngine<'_> {
     }
 
     #[allow(clippy::too_many_arguments)]
+    /// The column of a listed value list: its deck, and — without `repeat=` — a parent a child
+    /// may filter on.
+    #[allow(clippy::too_many_arguments)]
     fn quota_column(
         &self,
         stream_id: &str,
         values: Vec<String>,
-        percents: &[f64],
+        weights: Arc<[u64]>,
         domain: Domain,
         repeat: Option<repeat::Spec>,
-        plan: Option<RepeatPlan>,
-        repeat_key: i32,
         modifier: Option<Modifier>,
+        run_count: Option<u64>,
         flag_name: Option<String>,
-    ) -> Built {
-        // With `repeat=` the quota is planned over ELEMENTS rather than rows,
-        // because a row holding three values consumes three of them.
-        let slot_count = plan.as_ref().map_or(domain.size, |p| p.total_slots);
-        let mut prng = prng::create(&format!("{}|{stream_id}|pct", self.seed));
-        let counts = hamilton::counts_per_value(slot_count, percents, &mut prng);
+    ) -> EngineResult<Built> {
+        // A repeating column deals its slots in windows on either engine, uniq or not: its rows
+        // read a variable number of slots each, which no whole-run deck of rows describes.
+        let dealt = match domain.whole_run {
+            Some(n) if repeat.is_none() => {
+                deck::deck_for_whole_run(n as usize, &weights, &self.seed, stream_id)?
+            }
+            _ => deck::deck_with(&weights, deck::permute_key(&self.seed, stream_id))?,
+        };
+        let deal = match &repeat {
+            Some(spec) => Some(repeat::deal(spec, &self.seed, stream_id)?),
+            None => None,
+        };
         let quota = Quota {
             stream_id: stream_id.to_string(),
-            cum_hi: cumulative(&counts),
             values,
-            percents: percents.to_vec(),
-            counts,
-            key: permute::key(&self.seed, stream_id),
-            slot_count,
+            weights,
+            deck: dealt,
             domain,
-            repeat,
-            plan,
-            repeat_key,
+            deal,
             modifier,
+            run_count: if repeat.is_none() { run_count } else { None },
+            repeat,
+            dense: RefCell::new(HashMap::new()),
         };
-        Built {
+        let parent = quota.repeat.is_none().then(|| quota.clone());
+        Ok(Built {
             column: Column::Quota(Box::new(quota.clone())),
-            // A finite set of values with known quotas is exactly what a child
-            // can filter on — unless the cell holds a LIST, in which case
-            // parent="Name.value" has nothing coherent to match.
-            parent: Some(quota.clone()),
+            // A finite set of values dealt from a deck is exactly what a child can filter on —
+            // unless the cell holds a LIST, in which case parent="Name.value" has nothing
+            // coherent to match.
+            parent,
             flag_name: flag_name.clone(),
             flag: flag_name.map(|_| Column::QuotaFlag(Box::new(quota))),
-        }
+        })
     }
 
     fn modifier_for(
@@ -2644,75 +2783,60 @@ impl StreamEngine<'_> {
         }))
     }
 
-    fn plan_repeat(&self, spec: &repeat::Spec, row_count: i32, stream_id: &str) -> RepeatPlan {
-        let groups = (spec.max - spec.min + 1).max(1) as usize;
-        // The DECLARED shares when `lengths=` gave any, an even split otherwise — the
-        // same call the in-memory engine makes, so the two agree on how many rows get
-        // one value and how many get five.
-        let percents = repeat::length_percents(spec);
-        let mut prng = prng::create(&format!("{}|{stream_id}|replen", self.seed));
-        let counts = hamilton::counts_per_value(row_count, &percents, &mut prng);
-
-        let mut row_cum_lo = vec![0; groups];
-        let mut slot_offset = vec![0; groups];
-        let (mut row_acc, mut slot_acc) = (0, 0);
-        for j in 0..groups {
-            row_cum_lo[j] = row_acc;
-            slot_offset[j] = slot_acc;
-            let c = counts.get(j).copied().unwrap_or(0);
-            row_acc += c;
-            slot_acc += c * (spec.min + j as i32);
-        }
-        RepeatPlan {
-            min: spec.min,
-            total_slots: slot_acc,
-            row_cum_lo,
-            slot_offset,
-        }
-    }
-
-    /// A `<gen type="template">` pointing at a pack that carries its own shares.
-    /// The value list of a PLAIN pack or a PLAIN file — no weights, no linked
-    /// rows, no quantile read — or `None` when the gen is not that.
-    fn plain_list(&self, gen: &Gen, has_weight: bool) -> EngineResult<Option<Vec<String>>> {
+    /// The values a listed column deals and their deck weights, or `None` when the gen is not
+    /// one: a `text` list, a weighted file column, a weighted pack, or the value list of a PLAIN
+    /// pack or a PLAIN file — no weights, no linked rows, no quantile read — in equal weights.
+    fn listed_values(&self, gen: &Gen, has_weight: bool) -> EngineResult<Option<memory::Listed>> {
+        let attrs = &gen.attrs;
         if gen.gen_type == "template" {
             let address = gen.attr_or("value", "");
-            if address.is_empty() || !self.env.packs.exists(address, self.locale_of(&gen.attrs)) {
+            // A synthetic address (person.b_day and its kind) is resolved inside the generator
+            // and has no pack file behind it, so asking the registry for it would fail rather
+            // than answer.
+            if address.is_empty() || !self.env.packs.exists(address, self.locale_of(attrs)) {
                 return Ok(None);
             }
-            let entry = self.env.packs.load(address, self.locale_of(&gen.attrs))?;
-            if entry.generator.is_some() || entry.weighted() || entry.values.is_empty() {
+            let entry = self.env.packs.load(address, self.locale_of(attrs))?;
+            if let Some(weights) = &entry.weights {
+                return Ok(Some((entry.values.clone(), weights.clone())));
+            }
+            if entry.generator.is_some() || entry.values.is_empty() {
                 return Ok(None);
             }
-            return Ok(Some(entry.values.clone()));
+            return Ok(Some((
+                entry.values.clone(),
+                deck::equal_weights(entry.values.len()),
+            )));
         }
-        if gen.gen_type == "file"
-            && !has_weight
-            && gen.attr("row").map(str::trim).unwrap_or("").is_empty()
-            && gen.attr("read").map(str::trim) != Some("quantile")
-            && gen.attr("order") != Some("sequential")
-        {
-            return Ok(file::load(&gen.attrs, self.env.base_dir, self.env.packs.data_roots()).ok());
+        if gen.gen_type == "file" {
+            if has_weight {
+                let weighted =
+                    file::load_weighted(attrs, self.env.base_dir, self.env.packs.data_roots())?
+                        .expect("weight= was just read from the same attributes");
+                return Ok(Some((weighted.values, Arc::from(weighted.weights))));
+            }
+            if gen.attr("row").map(str::trim).unwrap_or("").is_empty()
+                && gen.attr("read").map(str::trim) != Some("quantile")
+                && gen.attr("order") != Some("sequential")
+            {
+                return Ok(
+                    file::load(attrs, self.env.base_dir, self.env.packs.data_roots())
+                        .ok()
+                        .map(|values| {
+                            let weights = deck::equal_weights(values.len());
+                            (values, weights)
+                        }),
+                );
+            }
+            return Ok(None);
+        }
+        if gen.gen_type == "text" {
+            let values = memory::split_text(gen.attr_or("value", ""));
+            let weights =
+                deck::percent_weights(attrs.get("percent").map(String::as_str), values.len())?;
+            return Ok(Some((values, weights)));
         }
         Ok(None)
-    }
-
-    fn weighted_template_pack(&self, gen: &Gen) -> EngineResult<Option<(Vec<String>, Vec<f64>)>> {
-        if gen.gen_type != "template" {
-            return Ok(None);
-        }
-        let address = gen.attr_or("value", "");
-        // A synthetic address (person.b_day and its kind) is resolved inside the
-        // generator and has no pack file behind it, so asking the registry for it
-        // would fail rather than answer.
-        if address.is_empty() || !self.env.packs.exists(address, self.locale_of(&gen.attrs)) {
-            return Ok(None);
-        }
-        let entry = self.env.packs.load(address, self.locale_of(&gen.attrs))?;
-        Ok(entry
-            .percents
-            .clone()
-            .map(|percents| (entry.values.clone(), percents)))
     }
 
     fn locale_of<'b>(&'b self, attrs: &'b BTreeMap<String, String>) -> &'b str {
@@ -2769,9 +2893,10 @@ impl StreamEngine<'_> {
 
     /// A share-declaring pack body, built here over the column rather than refused.
     ///
-    /// A nested engine over the body's own sequences, at this column's count and
+    /// A nested engine over the body's own sequences, over the whole run and
     /// under a seed salted with this column's name — the same seed the in-memory
-    /// engine gives the body, so the two assemble the same rows. The nested
+    /// engine gives the body, so the two assemble the same rows. Each cell reads
+    /// the body at its population index (see `Column::PackBody`). The nested
     /// engine is dropped as soon as its columns are taken from it: a `Column` is
     /// owned data, so the parent can evaluate them without keeping a borrow of a
     /// config that only lived for this call.
@@ -2779,7 +2904,12 @@ impl StreamEngine<'_> {
     /// `None` for the shapes still left to the in-memory engine: a body carrying
     /// its own `<valid>`, where rejecting a row and redrawing it is a
     /// whole-column decision with no lazy form yet.
-    fn whole_column_pack_body(&self, gen: &Gen, stream_id: &str) -> EngineResult<Option<Built>> {
+    fn whole_column_pack_body(
+        &self,
+        gen: &Gen,
+        stream_id: &str,
+        domain: &Domain,
+    ) -> EngineResult<Option<Built>> {
         let address = gen.attr_or("value", "");
         let Ok(entry) = self.env.packs.load(address, self.locale_of(&gen.attrs)) else {
             return Ok(None);
@@ -2810,6 +2940,7 @@ impl StreamEngine<'_> {
         )?;
         let columns = inner.columns.clone();
         Ok(Some(Built::plain(Column::PackBody {
+            domain: domain.clone(),
             columns,
             output: body.output.clone(),
             inject: self.env.config.inject.clone(),
@@ -3201,26 +3332,27 @@ impl StreamEngine<'_> {
             Column::First => Ok(Some(bool_text(row == 0))),
             Column::Last => Ok(Some(bool_text(row == self.count - 1))),
             Column::Total => Ok(Some(self.count.to_string())),
-            Column::Absent => Ok(None),
 
             Column::QuantileSweep {
                 domain,
                 source,
                 decimals,
-                key,
+                strata,
+                stream,
                 modifier,
             } => {
                 let Some(r) = self.pop_index_at(domain, row)? else {
                     return Ok(None);
                 };
-                // Over the rows this column HAS, which for a filtered one is its domain
-                // rather than the run — the same count the in-memory engine sweeps.
+                // At the row's population index, which for a filtered column is its rank in the
+                // parent's deck — the index the in-memory engine reads the same cell at.
                 let value = quantile::exact_at(
                     source,
                     *decimals,
-                    i32::try_from(domain.size).unwrap_or(i32::MAX),
-                    *key,
-                    i32::try_from(r).unwrap_or(0),
+                    strata,
+                    &self.drawing_seed(),
+                    stream,
+                    r as u64,
                 );
                 self.modify(modifier, row, Some(value), 0)
             }
@@ -3371,15 +3503,14 @@ impl StreamEngine<'_> {
                 domain,
                 gen,
                 choices,
-                cum_hi,
-                key,
+                deck: dealt,
                 stream,
                 modifier,
             } => {
                 let Some(r) = self.pop_index_at(domain, row)? else {
                     return Ok(None);
                 };
-                let group = choices[run_for(cum_hi, permute::apply(r, domain.size, *key))];
+                let group = choices[dealt.category_at(r as u64)];
                 let pinned = Gen::new(gen.gen_type.clone(), number::pin_length(&gen.attrs, group));
                 let value = self.one_value(&pinned, stream, row, None)?;
                 self.modify(modifier, row, Some(value), 0)
@@ -3390,22 +3521,22 @@ impl StreamEngine<'_> {
                 gen,
                 separator,
                 accumulate,
-                plan,
-                repeat_key,
+                deal,
                 stream,
                 distinct,
                 flags,
             } => {
-                let Some(p) = self.repeat_pos_at(domain, *repeat_key, row)? else {
+                let Some(r) = self.pop_index_at(domain, row)? else {
                     return Ok(None);
                 };
+                let (keep, _) = deal.at(r as u64);
                 let mut parts = Vec::new();
                 // Under `distinct` the surviving value may have come off `#e{k}r3` rather
                 // than the first attempt, so the FLAG has to be resolved on the same
                 // sub-stream. Replaying the draw is what finds out which one won; asking
                 // the first attempt would flag a value that was thrown away.
                 let mut seen: Vec<String> = Vec::new();
-                for k in 0..plan.length_at(p) {
+                for k in 0..keep {
                     // A drawn generator has no pool to draw down, so `distinct` is
                     // rejection sampling on fresh sub-streams — the same ids the reference
                     // uses, so the two agree value for value.
@@ -3528,15 +3659,14 @@ impl StreamEngine<'_> {
 
             Column::Mix {
                 domain,
-                cum_hi,
-                key,
+                deck: dealt,
                 cases,
                 anomaly,
             } => {
-                let Some(slot) = self.mix_slot_at(domain, *key, row)? else {
+                let Some(r) = self.pop_index_at(domain, row)? else {
                     return Ok(None);
                 };
-                let at = run_for(cum_hi, slot);
+                let at = dealt.category_at(r as u64);
                 match anomaly {
                     Some(flags) => Ok(Some(bool_text(flags[at]))),
                     None => self.join_parts(&cases[at], row).map(Some),
@@ -3628,11 +3758,18 @@ impl StreamEngine<'_> {
             }
 
             Column::PackBody {
+                domain,
                 columns,
                 output,
                 inject,
                 seed,
             } => {
+                // Read at the cell's POPULATION index — inside a subset its rank, the index the
+                // in-memory engine reads the body at too — so the body's own built-ins
+                // (`_count`, `_last`) describe the row's place in the whole run.
+                let Some(r) = self.pop_index_at(domain, row)? else {
+                    return Ok(None);
+                };
                 // The body's own seed for as long as its columns are being read, then off again:
                 // everything inside was keyed by it when the nested engine planned it, and the
                 // draws it left until value time have to agree with that.
@@ -3640,7 +3777,7 @@ impl StreamEngine<'_> {
                 let lookup = BodyLookup {
                     engine: self,
                     columns,
-                    row,
+                    row: r,
                 };
                 let result = interpolate::apply(output, inject.as_deref(), &lookup).map(Some);
                 self.body_seeds.borrow_mut().pop();
@@ -3802,7 +3939,6 @@ impl StreamEngine<'_> {
                 }
                 Ok(Some(self.drawn_instant(gen, stream, row)?))
             }
-            Column::Absent => Ok(Some(None)),
             _ => Ok(None),
         }
     }
@@ -3821,6 +3957,7 @@ impl StreamEngine<'_> {
             siblings: self,
         };
         let mut instants: Vec<Option<i64>> = Vec::new();
+        let one = per_row::Stream::for_row(&seed, stream_id, here[0]);
         let drawn = memory::generate_in_column(
             gen,
             1,
@@ -3828,7 +3965,7 @@ impl StreamEngine<'_> {
             &self.env,
             Some(&mut instants),
             Some(&scope),
-            Some((&seed, stream_id, Some(here[0]))),
+            Some(&one),
         )?;
         let mut spiked = [false];
         memory::finish_into(
@@ -3903,6 +4040,33 @@ impl StreamEngine<'_> {
     /// The flag beside a quota column: what HAPPENED on this row, not what was
     /// selected. `anomaly` multiplies a number and leaves anything else alone, so
     /// a selected word is not an outlier and must not be marked.
+    /// The value dealt the k-th element of `row`, or `None` when the row is not in the column.
+    ///
+    /// Without `repeat` the row is dealt the card at its population index; with it, the row
+    /// reads the value slots its length deal gave it, `start + k`.
+    fn quota_raw<'q>(&self, quota: &'q Quota, row: i32, k: usize) -> EngineResult<Option<&'q str>> {
+        let Some(r) = self.pop_index_at(&quota.domain, row)? else {
+            return Ok(None);
+        };
+        let idx = match &quota.deal {
+            Some(deal) => deal.at(r as u64).1 + k as u64,
+            None => r as u64,
+        };
+        Ok(Some(quota.values[quota.deck.category_at(idx)].as_str()))
+    }
+
+    /// How many values a repeating row holds, or `None` when the row is not in the column.
+    fn quota_keep(
+        &self,
+        quota: &Quota,
+        deal: &repeat::Deal,
+        row: i32,
+    ) -> EngineResult<Option<usize>> {
+        Ok(self
+            .pop_index_at(&quota.domain, row)?
+            .map(|r| deal.at(r as u64).0))
+    }
+
     fn quota_flag(&self, quota: &Quota, row: i32) -> EngineResult<Option<String>> {
         let Some(modifier) = &quota.modifier else {
             return Ok(None);
@@ -3910,58 +4074,54 @@ impl StreamEngine<'_> {
         let Some(anomaly) = &modifier.anomaly else {
             return Ok(None);
         };
-        let spiked_at = |row: i32, k: i32| -> EngineResult<bool> {
-            let Some(slot) = self.slot_at(quota, row, k)? else {
+        let spiked_at = |row: i32, k: usize| -> EngineResult<bool> {
+            let Some(raw) = self.quota_raw(quota, row, k)? else {
                 return Ok(false);
             };
-            let raw = &quota.values[run_for(&quota.cum_hi, slot)];
             let draws = seekable::uniforms(
                 &self.drawing_seed(),
                 &format!("{}#anom", modifier.stream),
                 row,
                 modifier.element_draws,
             );
-            let drawn = draws.get(k as usize).copied().unwrap_or(1.0);
+            let drawn = draws.get(k).copied().unwrap_or(1.0);
             Ok(drawn < anomaly.probability && imperfections::is_spikeable(raw))
         };
-        let Some(spec) = &quota.repeat else {
-            if self.slot_at(quota, row, 0)?.is_none() {
+        let (Some(spec), Some(deal)) = (&quota.repeat, &quota.deal) else {
+            if self.pop_index_at(&quota.domain, row)?.is_none() {
                 return Ok(None);
             }
             return Ok(Some(spiked_at(row, 0)?.to_string()));
         };
-        let plan = quota.plan.as_ref().expect("built beside the spec");
-        let Some(p) = self.repeat_pos_at(&quota.domain, quota.repeat_key, row)? else {
+        let Some(keep) = self.quota_keep(quota, deal, row)? else {
             return Ok(None);
         };
         // With `repeat` the flag is a LIST parallel to the values: one boolean
         // could not say which element of the batch was the one that spiked.
         let mut parts = Vec::new();
-        for k in 0..plan.length_at(p) {
+        for k in 0..keep {
             parts.push(spiked_at(row, k)?.to_string());
         }
         Ok(Some(repeat::join(&parts, spec)?))
     }
 
     fn quota_value(&self, quota: &Quota, row: i32) -> EngineResult<Option<String>> {
-        let Some(spec) = &quota.repeat else {
-            let Some(slot) = self.slot_at(quota, row, 0)? else {
+        let (Some(spec), Some(deal)) = (&quota.repeat, &quota.deal) else {
+            let Some(raw) = self.quota_raw(quota, row, 0)? else {
                 return Ok(None);
             };
-            let raw = quota.values[run_for(&quota.cum_hi, slot)].clone();
+            let raw = raw.to_string();
             return self.modify(&quota.modifier, row, Some(raw), 0);
         };
 
-        let plan = quota.plan.as_ref().expect("built beside the spec");
-        let Some(p) = self.repeat_pos_at(&quota.domain, quota.repeat_key, row)? else {
+        let Some(keep) = self.quota_keep(quota, deal, row)? else {
             return Ok(None);
         };
-        let keep = plan.length_at(p);
         let mut parts = Vec::new();
-        // `distinct` cannot read a pre-laid-out slot — a row that must not repeat itself has
-        // to CHOOSE. One uniform per pick off the row's own `#dist` stream, budgeted at the
+        // `distinct` cannot read a dealt slot — a row that must not repeat itself has to
+        // CHOOSE. One uniform per pick off the row's own `#dist` stream, budgeted at the
         // maximum length, so the row still resolves alone and the in-memory engine lands on
-        // the same values.
+        // the same values. It chooses by the deck's integer weights, as that engine does.
         if spec.distinct {
             let draws = seekable::uniforms(
                 &self.drawing_seed(),
@@ -3969,11 +4129,12 @@ impl StreamEngine<'_> {
                 row,
                 spec.max as usize,
             );
+            let weights: Vec<f64> = quota.weights.iter().map(|&w| w as f64).collect();
             let mut at = 0usize;
             let picked = repeat::draw_distinct(
                 &quota.values,
-                &quota.percents,
-                keep as usize,
+                &weights,
+                keep,
                 || {
                     let u = draws.get(at).copied().unwrap_or(1.0);
                     at += 1;
@@ -3988,11 +4149,11 @@ impl StreamEngine<'_> {
             return Ok(Some(repeat::join(&parts, spec)?));
         }
         for k in 0..keep {
-            let raw = match self.slot_at(quota, row, k)? {
-                Some(slot) => quota.values[run_for(&quota.cum_hi, slot)].clone(),
-                None => String::new(),
-            };
-            let dressed = self.modify(&quota.modifier, row, Some(raw), k as usize)?;
+            let raw = self
+                .quota_raw(quota, row, k)?
+                .unwrap_or_default()
+                .to_string();
+            let dressed = self.modify(&quota.modifier, row, Some(raw), k)?;
             parts.push(dressed.unwrap_or_default());
         }
         Ok(Some(repeat::join(&parts, spec)?))
@@ -4039,6 +4200,7 @@ impl StreamEngine<'_> {
             // in-memory engine's own one-row path carries them and anything derived
             // from them has to come out the same on both engines. A pack generator is
             // the case that showed it: its body is seeded from the column's identity.
+            let one = per_row::Stream::for_row(&seed, stream_id, here[0]);
             let drawn = memory::generate_in_column(
                 gen,
                 slots,
@@ -4046,7 +4208,7 @@ impl StreamEngine<'_> {
                 &self.env,
                 None,
                 Some(&scope),
-                Some((&seed, stream_id, Some(here[0]))),
+                Some(&one),
             )?;
             let mut spiked = vec![false; slots.max(1)];
             let finished = memory::finish(
@@ -4066,7 +4228,27 @@ impl StreamEngine<'_> {
 
         let cell = match repeat::parse(&gen.attrs)? {
             None => build_cell(1, &mut prng)?,
-            Some(spec) => repeat::build(&spec, 1, &mut prng, build_cell)?,
+            // The cell is built as the in-memory engine builds a repeating cell of one row:
+            // lengths and elements dealt under a key drawn from the row's own generator.
+            Some(spec) => {
+                let one = per_row::Stream::for_row(&seed, stream_id, here[0]);
+                let mut labels: Vec<String> = Vec::new();
+                let built = memory::repeat_values(
+                    gen,
+                    &spec,
+                    1,
+                    &mut prng,
+                    &self.env,
+                    Some(&one),
+                    Some(&mut labels),
+                    self,
+                )?;
+                // One boolean cannot say which element spiked; it says whether the first did.
+                own[0] = labels
+                    .first()
+                    .is_some_and(|l| l.split(',').next() == Some("true"));
+                built
+            }
         };
         if let Some(out) = flags {
             if let Some(slot) = out.first_mut() {
@@ -4496,36 +4678,6 @@ impl compute::Fields for StreamFields<'_, '_> {
 }
 
 // ── small helpers ────────────────────────────────────────────────────────────
-
-/// Which run of the cumulative bounds holds this slot — binary search, for wide
-/// columns.
-fn run_for(cum_hi: &[i32], slot: i32) -> usize {
-    let (mut lo, mut hi) = (0usize, cum_hi.len() - 1);
-    while lo < hi {
-        let mid = (lo + hi) / 2;
-        if slot < cum_hi[mid] {
-            hi = mid;
-        } else {
-            lo = mid + 1;
-        }
-    }
-    lo
-}
-
-fn cumulative(counts: &[i32]) -> Vec<i32> {
-    let mut acc = 0;
-    counts
-        .iter()
-        .map(|c| {
-            acc += c;
-            acc
-        })
-        .collect()
-}
-
-fn evenly(n: usize) -> Vec<f64> {
-    vec![100.0 / n as f64; n]
-}
 
 fn bool_text(value: bool) -> String {
     if value { "true" } else { "false" }.to_string()

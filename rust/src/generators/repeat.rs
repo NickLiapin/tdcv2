@@ -5,22 +5,22 @@
 //!
 //! The whole difficulty is that a row has to be computable without computing the
 //! rows before it. A variable number of values would mean a variable number of
-//! draws, which breaks that. The way out is to decide the **lengths first**, as
-//! an exact quota over the whole run: once the lengths are known the total
-//! number of value slots is a fixed number, so nothing is generated and
-//! discarded, and a row finds its slice from its own position rather than from a
-//! running total over its predecessors.
+//! draws, which breaks that. The way out is to decide the **lengths first**,
+//! dealt from a deck: every window of the lengths deck then holds a known number
+//! of value slots, so nothing is generated and discarded, and a row finds its
+//! slice from its own population index in closed form rather than from a
+//! running total over its predecessors (see [`deal`]).
 //!
 //! Deciding lengths first also keeps `percent=` exact. The obvious alternative —
 //! give every row `max` slots and throw away the extras — spends quota on the
 //! discarded slots, and a declared 50/50 split quietly stops coming out 50/50.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
+use crate::distribution::deck::{self, Deck};
 use crate::engine::{invalid, EngineError, EngineResult};
 use crate::numbers;
-use crate::prng::Sfc32;
-use crate::stats::hamilton;
 
 /// A ceiling, so one careless attribute cannot make a run a thousand times slower.
 pub const MAX_REPEAT: i32 = 64;
@@ -37,8 +37,8 @@ pub struct Spec {
     pub separator: String,
     /// `lengths=`: the share of rows that get each possible length, `min` first.
     ///
-    /// Without it every length is equally likely, and exactly so — the lengths are laid
-    /// out as a Hamilton quota, which is the wrong shape for every real one-to-many
+    /// Without it every length is equally likely, and exactly so — the lengths are dealt
+    /// from a deck, which is the wrong shape for every real one-to-many
     /// relationship. The shares live HERE, in the spec, rather than in a per-row draw:
     /// a per-row count would make a row's draws depend on the rows before it.
     pub lengths: Option<Vec<f64>>,
@@ -151,134 +151,72 @@ pub fn without(attrs: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     result
 }
 
-/// Produce `count` rows of joined values.
+/// Lengths first, then filling — the deal that makes a VARIABLE repeat keep exact percentages.
 ///
-/// `build_flat` is the caller's ordinary "give me N values" builder, already
-/// applying anomaly, missing and formatting per value — which is exactly why
-/// those come out per element here with no extra work. The draw order is fixed:
-/// all the length draws first, then the values. Both engines depend on it
-/// staying that way.
-/// Where each row's values sit in one flat run of slots.
+/// The naive way gives every row `max` slots and throws away the ones past `N`. The discarded
+/// slots already consumed values, so the declared split stops coming out exact. Dealing the
+/// lengths first removes the waste: the lengths deck (stream `#replen`) gives every window of `W`
+/// rows exactly `q_j` rows of length `min + j`, so the window holds a known
+/// `L_W = Σ q_j · (min + j)` value slots, and the values deck is dealt over those slots.
 ///
-/// The lengths are decided before any value exists, so a row's slice follows from its own
-/// position rather than from a running total over the rows before it. That is what lets the
-/// streaming engine answer row nine million without having built the first eight.
+/// Row independence survives because slots are grouped BY LENGTH inside each window: all rows of
+/// length L in window `w` share one contiguous block, and a row's place in it is its rank `r`
+/// among the rows of that length — so the row's first slot is
+///
+/// ```text
+/// w · L_W + Σ_{u<j} q_u · (min + u) + (r − w · q_j) · (min + j)
+/// ```
+///
+/// from its own population index alone, and the same in a run of any length.
 #[derive(Clone, Debug)]
-pub struct Plan {
-    pub min: i32,
-    pub total_slots: usize,
-    row_cum_lo: Vec<usize>,
-    slot_offset: Vec<usize>,
+pub struct Deal {
+    min: u64,
+    lengths: Deck,
+    /// Where each length's block starts inside a window.
+    block_start: Vec<u64>,
+    /// How many value slots one window of the lengths deck holds.
+    per_window: u64,
 }
 
-impl Plan {
-    /// How many values the row at permuted position `p` keeps.
-    pub fn length_at(&self, p: usize) -> usize {
-        self.min as usize + self.group_of(p)
-    }
-
-    /// The first slot the row at permuted position `p` owns.
-    pub fn slot_start_at(&self, p: usize) -> usize {
-        let j = self.group_of(p);
-        self.slot_offset[j] + (p - self.row_cum_lo[j]) * (self.min as usize + j)
-    }
-
-    fn group_of(&self, p: usize) -> usize {
-        let (mut lo, mut hi) = (0usize, self.row_cum_lo.len() - 1);
-        while lo < hi {
-            let mid = (lo + hi).div_ceil(2);
-            if p >= self.row_cum_lo[mid] {
-                lo = mid;
-            } else {
-                hi = mid - 1;
-            }
-        }
-        lo
+impl Deal {
+    /// How many values the row at population index `p` keeps, and its first value slot.
+    pub fn at(&self, p: u64) -> (usize, u64) {
+        let w = p / self.lengths.window();
+        let dealt = self.lengths.rank_at(p);
+        let keep = self.min + dealt.v as u64;
+        let in_block = dealt.r - w * self.lengths.quota(dealt.v);
+        let start = w * self.per_window
+            + self.block_start.get(dealt.v).copied().unwrap_or(0)
+            + in_block * keep;
+        (keep as usize, start)
     }
 }
 
-/// Lay out `row_count` rows whose lengths were apportioned as `counts`.
-pub fn plan(spec: &Spec, counts: &[i32]) -> Plan {
+/// The lengths deck of a repeat and the slot arithmetic over it — `lengths=` read as integer
+/// weights by the decimal rule, equal weights without it.
+pub fn deal(spec: &Spec, seed: &str, stream_id: &str) -> EngineResult<Deal> {
     let groups = (spec.max - spec.min + 1).max(1) as usize;
-    let mut row_cum_lo = vec![0usize; groups];
-    let mut slot_offset = vec![0usize; groups];
-    let mut row_acc = 0usize;
-    let mut slot_acc = 0usize;
+    let weights: Arc<[u64]> = match &spec.lengths {
+        Some(lengths) => Arc::from(deck::decimal_weights(lengths)),
+        None => deck::equal_weights(groups),
+    };
+    let lengths = deck::deck_with(
+        &weights,
+        deck::permute_key(seed, &format!("{stream_id}#replen")),
+    )?;
+    let min = spec.min.max(0) as u64;
+    let mut block_start = Vec::with_capacity(groups);
+    let mut per_window = 0u64;
     for j in 0..groups {
-        row_cum_lo[j] = row_acc;
-        slot_offset[j] = slot_acc;
-        let c = counts.get(j).copied().unwrap_or(0).max(0) as usize;
-        row_acc += c;
-        slot_acc += c * (spec.min as usize + j);
+        block_start.push(per_window);
+        per_window += lengths.quota(j) * (min + j as u64);
     }
-    Plan {
-        min: spec.min,
-        total_slots: slot_acc,
-        row_cum_lo,
-        slot_offset,
-    }
-}
-
-/// An even split across the possible lengths — the shares `plan` quotas by.
-pub fn length_percents(spec: &Spec) -> Vec<f64> {
-    if let Some(declared) = &spec.lengths {
-        return declared.clone();
-    }
-    let groups = (spec.max - spec.min + 1).max(1) as usize;
-    vec![100.0 / groups as f64; groups]
-}
-
-pub fn build(
-    spec: &Spec,
-    count: usize,
-    prng: &mut Sfc32,
-    build_flat: impl FnOnce(usize, &mut Sfc32) -> EngineResult<Vec<String>>,
-) -> EngineResult<Vec<String>> {
-    let groups = (spec.max - spec.min + 1).max(1) as usize;
-
-    // The lengths, as an exact quota rather than a per-row coin flip — and by the
-    // DECLARED shares when `lengths=` gave any, which is the one place that decides how
-    // many rows get one value and how many get five.
-    let group_ids: Vec<usize> = (0..groups).collect();
-    let percents = length_percents(spec);
-    let per_row_group = hamilton::distribute(count as i32, &group_ids, &percents, prng);
-
-    let mut counts = vec![0usize; groups];
-    for j in &per_row_group {
-        counts[*j] += 1;
-    }
-
-    // Each length group owns one contiguous block of slots, so a row's slice
-    // follows from its rank inside its own group and from nothing else.
-    let mut offsets = vec![0usize; groups];
-    let mut acc = 0usize;
-    for (j, offset) in offsets.iter_mut().enumerate() {
-        *offset = acc;
-        acc += counts[j] * (spec.min as usize + j);
-    }
-    let total_slots = acc;
-
-    let mut next_rank = vec![0usize; groups];
-    let mut starts = vec![0usize; count];
-    let mut keeps = vec![0usize; count];
-    for i in 0..count {
-        let j = per_row_group[i];
-        let length = spec.min as usize + j;
-        starts[i] = offsets[j] + next_rank[j] * length;
-        next_rank[j] += 1;
-        keeps[i] = length;
-    }
-
-    let flat = build_flat(total_slots, prng)?;
-
-    (0..count)
-        .map(|i| {
-            let parts: Vec<String> = (0..keeps[i])
-                .map(|k| flat.get(starts[i] + k).cloned().unwrap_or_default())
-                .collect();
-            join(&parts, spec)
-        })
-        .collect()
+    Ok(Deal {
+        min,
+        lengths,
+        block_start,
+        per_window,
+    })
 }
 
 /// The last step every repeat list goes through: accumulate, then join.

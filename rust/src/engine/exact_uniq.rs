@@ -23,12 +23,12 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use super::{external_sort, fingerprint};
+use crate::distribution::deck::{self, Deck};
 use crate::engine::{invalid, EngineError, EngineResult};
-use crate::prng::{self, permute};
 use crate::sequence::uniq;
-use crate::stats::hamilton;
 
 /// Separates a tuple's columns. Control characters cannot appear in a generated
 /// value.
@@ -77,27 +77,23 @@ fn max_repair_rows_for(count: i32) -> usize {
 /// rather than fast.
 pub const IN_MEMORY_FALLBACK_MAX_ROWS: i32 = 20_000_000;
 
-/// One uniq column: where it lands in the registry, its values, and their
-/// shares.
+/// One uniq column: where it lands in the registry, its values, and the weights
+/// of its deck.
 pub struct Field {
     pub id: String,
     pub values: Vec<String>,
-    pub percents: Vec<f64>,
+    pub weights: Arc<[u64]>,
 }
 
 /// A column of the finished arrangement.
 ///
-/// A quota walk for the rows the construction left alone, plus the handful the
-/// repair moved. Kept as data rather than as a closure so the stream engine can
-/// hold it in its `Column` enum like any other.
+/// A whole-run deck for the rows the construction left alone, plus the handful
+/// the repair moved. Kept as data rather than as a closure so the stream engine
+/// can hold it in its `Column` enum like any other.
 #[derive(Clone, Debug)]
 pub struct Resolver {
     values: Vec<String>,
-    /// The running totals of the value quotas — which value a permuted slot
-    /// lands in.
-    cum_hi: Vec<i32>,
-    count: i32,
-    key: i32,
+    dealt: Deck,
     /// Rows the repair rearranged, and what they hold now.
     overrides: BTreeMap<i32, String>,
 }
@@ -107,8 +103,7 @@ impl Resolver {
         if let Some(replaced) = self.overrides.get(&row) {
             return replaced.clone();
         }
-        let slot = permute::apply(row, self.count, self.key);
-        self.values[run_for(&self.cum_hi, slot)].clone()
+        self.values[self.dealt.category_at(row.max(0) as u64)].clone()
     }
 }
 
@@ -168,19 +163,21 @@ pub fn arrange(
     tmp_dir: &Path,
     on_progress: crate::engine::Watch<'_>,
 ) -> EngineResult<Vec<(String, Resolver)>> {
-    let mut counts: Vec<Vec<i32>> = Vec::with_capacity(fields.len());
+    // Whole-run, as every column of a uniq is dealt (see `deck_for_whole_run`): each share
+    // exact over the run, the same columns the in-memory engine builds.
+    let mut decks: Vec<Deck> = Vec::with_capacity(fields.len());
     for field in fields {
-        let mut prng = prng::create(&format!("{seed}|{}|pct", field.id));
-        counts.push(hamilton::counts_per_value(
-            count,
-            &field.percents,
-            &mut prng,
-        ));
+        decks.push(deck::deck_for_whole_run(
+            count.max(0) as usize,
+            &field.weights,
+            seed,
+            &field.id,
+        )?);
     }
 
-    let as_usize: Vec<Vec<usize>> = counts
+    let as_usize: Vec<Vec<usize>> = decks
         .iter()
-        .map(|c| c.iter().map(|v| (*v).max(0) as usize).collect())
+        .map(|d| d.shape.q.iter().map(|&v| v as usize).collect())
         .collect();
     let upper = uniq::upper_bound(&as_usize);
     if count as usize > upper {
@@ -191,12 +188,10 @@ pub fn arrange(
     }
 
     let mut resolvers: Vec<Resolver> = Vec::with_capacity(fields.len());
-    for (j, field) in fields.iter().enumerate() {
+    for (field, dealt) in fields.iter().zip(decks) {
         resolvers.push(Resolver {
             values: field.values.clone(),
-            cum_hi: cumulative(&counts[j]),
-            count,
-            key: permute::key(seed, &field.id),
+            dealt,
             overrides: BTreeMap::new(),
         });
     }
@@ -205,7 +200,7 @@ pub fn arrange(
     // that column alone. Worth checking: it turns the whole verification pass
     // into an inspection of a handful of integers, and a serial-number column
     // makes it true.
-    if counts.iter().any(|c| c.iter().all(|v| *v <= 1)) {
+    if as_usize.iter().any(|c| c.iter().all(|v| *v <= 1)) {
         return Ok(named(fields, resolvers));
     }
 
@@ -866,30 +861,6 @@ fn is_bad_after(
 
 fn key_of(row: &[String]) -> String {
     row.join(&JOIN.to_string())
-}
-
-fn cumulative(counts: &[i32]) -> Vec<i32> {
-    let mut result = Vec::with_capacity(counts.len());
-    let mut acc = 0;
-    for c in counts {
-        acc += c;
-        result.push(acc);
-    }
-    result
-}
-
-fn run_for(cum_hi: &[i32], slot: i32) -> usize {
-    let mut lo = 0usize;
-    let mut hi = cum_hi.len() - 1;
-    while lo < hi {
-        let mid = (lo + hi) >> 1;
-        if slot < cum_hi[mid] {
-            hi = mid;
-        } else {
-            lo = mid + 1;
-        }
-    }
-    lo
 }
 
 #[cfg(test)]
