@@ -30,7 +30,9 @@ use crate::distribution::percent_mask;
 use crate::errors::Diagnostic;
 use crate::expr;
 use crate::format::{mask, transforms};
-use crate::generators::{accumulate, advanced_regex, file, number, regex, repeat, stat};
+use crate::generators::{
+    accumulate, advanced_regex, file, imperfections, number, regex, repeat, stat,
+};
 use crate::numbers;
 use crate::output::column_type::ColumnType;
 use crate::packs::DataPacks;
@@ -4913,7 +4915,13 @@ impl Validator {
         let Some(listed) = trim_to_none(attrs.get("value")) else {
             return;
         };
-        if listed.split(',').any(|piece| is_number(piece.trim())) {
+        // The engine's own question, not a host parser's: `0x10`, `1e3` and `+7` read as
+        // numbers to `parse::<f64>` but an anomaly leaves them alone, so a list of them has
+        // nothing to perturb either.
+        if listed
+            .split(',')
+            .any(|piece| imperfections::is_spikeable(piece.trim()))
+        {
             return;
         }
         self.error(
@@ -10286,11 +10294,6 @@ fn is_plain_name(text: &str) -> bool {
         _ => return false,
     }
     chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
-}
-
-/// True when the text is a finite number — the same test the generators apply.
-fn is_number(raw: &str) -> bool {
-    raw.parse::<f64>().map(f64::is_finite).unwrap_or(false)
 }
 
 /// True when the text is a probability the generators will accept.

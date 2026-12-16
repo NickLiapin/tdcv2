@@ -168,23 +168,42 @@ pub fn apply_anomaly(
     }
 }
 
-/// One value made an outlier, or returned untouched when it is not a number.
-///
-/// Shared with the streaming engine, which decides row by row rather than over a
-/// column but has to spike a selected value in exactly the same way.
-/// Whether `spike` would actually change this value: it is a finite number.
+/// Whether `spike` would actually change this value: it is a plain decimal.
 ///
 /// Split out so the flag can be computed WITHOUT comparing before and after.
 /// That comparison looks equivalent and is not — `0` times any factor is still
 /// `0`, and a row that really was spiked would come back unflagged.
+///
+/// Only a plain decimal counts — an optional minus, ASCII digits, an optional
+/// fraction, the reference's `^-?\d+(?:\.\d+)?$` — because that is the shape
+/// [`keep_shape`] knows how to keep. Each host's own number parser says yes to a
+/// different set, and every extra yes was a wrong answer: Rust's `parse::<f64>`
+/// reads `1e3`, `+7`, `inf` and `NaN` (and the old trim let ` 5` in), JavaScript's
+/// `Number` read an empty cell as 0 and `0x10` as hexadecimal, Python's `float`
+/// reads `1_000`. One pattern, spelled the same in all five, is the only answer
+/// they can share. Hand-written because the crate takes no dependencies.
 pub fn is_spikeable(value: &str) -> bool {
-    matches!(value.trim().parse::<f64>(), Ok(n) if n.is_finite())
+    let bare = value.strip_prefix('-').unwrap_or(value);
+    let (whole, fraction) = match bare.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (bare, None),
+    };
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    digits(whole) && fraction.is_none_or(digits)
 }
 
+/// One value made an outlier, or returned untouched when it is not a plain decimal.
+///
+/// Shared with the streaming engine, which decides row by row rather than over a
+/// column but has to spike a selected value in exactly the same way.
 pub fn spike(value: &str, factor: f64) -> String {
-    match value.trim().parse::<f64>() {
+    if !is_spikeable(value) {
+        // Not a number an anomaly may touch, so there is no outlier to make. Left
+        // exactly as it was.
+        return value.to_string();
+    }
+    match value.parse::<f64>() {
         Ok(n) if n.is_finite() => keep_shape(value, n * factor),
-        // Not a number, so there is no outlier to make. Left exactly as it was.
         _ => value.to_string(),
     }
 }
@@ -260,5 +279,26 @@ fn probability(raw: &str, label: &str) -> EngineResult<f64> {
         _ => invalid(&format!(
             "{label}: probability \"{raw}\" must be a number in [0, 1]"
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_spikeable, spike};
+
+    #[test]
+    fn only_a_plain_decimal_is_spikeable() {
+        for yes in ["12", "-3.50", "0", "007", "-0.5"] {
+            assert!(is_spikeable(yes), "{yes:?} is a plain decimal");
+        }
+        // Each of these is a number to some host parser, and each spiked into something wrong.
+        for no in [
+            "", " 5", "5 ", "+7", "1e3", "0x10", "1_000", "Infinity", "inf", "NaN", "1.", ".5",
+            "-", "1d", "١٢",
+        ] {
+            assert!(!is_spikeable(no), "{no:?} is not a plain decimal");
+            assert_eq!(spike(no, 10.0), no, "{no:?} comes back unchanged");
+        }
+        assert_eq!(spike("-3.50", 10.0), "-35.00");
     }
 }
