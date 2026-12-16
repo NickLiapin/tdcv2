@@ -15,6 +15,8 @@ page — is tracked in that implementation's own changelog:
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-16
+
 ### Changed (breaking)
 
 - **A row's value no longer depends on `count`.** An exact share — `percent=`, the equal

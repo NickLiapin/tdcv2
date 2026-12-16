@@ -7,7 +7,7 @@
  * rejected so older binaries do not silently process newer DSL dialects.
  */
 
-export const VERSION = '0.5.3';
+export const VERSION = '0.6.0';
 
 /**
  * The newest DSL dialect this runtime understands — deliberately NOT `VERSION`.

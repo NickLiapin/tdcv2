@@ -19,7 +19,7 @@ Un solo crate: biblioteca y línea de comandos a la vez.
 ## Cómo obtenerlo
 
 > [!TIP]
-> **En crates.io — versión 0.5.3**
+> **En crates.io — versión 0.6.0**
 >
 >
 > ```bash
