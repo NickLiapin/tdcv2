@@ -1978,10 +1978,9 @@ public sealed partial class StreamEngine
                 // left exactly as it was. `raw` is the value BEFORE the modifiers ran, because
                 // once `missing=` has blanked a cell a word and a spiked number look alike.
                 string before = raw?.Invoke(row) ?? "";
-                bool numeric = double.TryParse(
-                        before.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture,
-                        out double v)
-                    && !double.IsNaN(v) && !double.IsInfinity(v);
+                // The one rule every road asks (a plain decimal), so the label agrees with the
+                // spike `mod` made; a host parser here read `1e3` and ` 5` as numbers.
+                bool numeric = Imperfections.IsSpikeable(before);
                 bool spikedHere =
                     Seekable.Uniforms(_seed, streamId + "#anom", row, 1)[0] < p && numeric;
                 if (missing is { } m)

@@ -153,38 +153,46 @@ public static class Imperfections
         }
     }
 
-    /// <summary>Whether <see cref="Spike"/> would actually change this value: it is a finite number.</summary>
+    /// <summary>A plain decimal: an optional minus, digits, an optional fraction.</summary>
+    /// <remarks>
+    /// <c>[0-9]</c> rather than <c>\d</c>, which in .NET also matches every other script's
+    /// digits, and <c>\z</c> rather than <c>$</c>, which in .NET also matches before a final
+    /// newline: the pattern has to say yes to exactly the texts the other four say yes to.
+    /// </remarks>
+    private static readonly System.Text.RegularExpressions.Regex PlainDecimal =
+        new(@"^-?[0-9]+(?:\.[0-9]+)?\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>The number an anomaly may spike this text as, or null when it is not one.</summary>
+    /// <remarks>
+    /// Only a plain decimal counts, because that is the shape <see cref="KeepShape"/> knows how to
+    /// keep. Each host's own number parser says yes to a different set, and every extra yes was a
+    /// wrong answer: .NET's <c>double.TryParse</c> read <c>1e3</c>, <c>+7</c> and a padded
+    /// <c> 5</c>; JavaScript's <c>Number</c> read an empty cell as 0 and <c>0x10</c> as
+    /// hexadecimal; Python's <c>float</c> reads <c>1_000</c>, Java's <c>parseDouble</c> reads
+    /// <c>1d</c>. One pattern, spelled the same in all five, is the only answer they can share.
+    /// </remarks>
+    public static double? Spikeable(string? text) =>
+        text is not null && PlainDecimal.IsMatch(text)
+            ? double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture)
+            : null;
+
+    /// <summary>Whether <see cref="Spike"/> would actually change this value: it is a plain decimal.</summary>
     /// <remarks>
     /// Split out so the flag can be computed WITHOUT comparing before and after. That comparison
     /// looks equivalent and is not — <c>0</c> times any factor is still <c>0</c>, and a row that
     /// really was spiked would come back unflagged.
     /// </remarks>
-    public static bool IsSpikeable(string value) =>
-        double.TryParse(
-            value.Trim(), System.Globalization.NumberStyles.Float,
-            System.Globalization.CultureInfo.InvariantCulture, out double n)
-        && double.IsFinite(n);
+    public static bool IsSpikeable(string value) => Spikeable(value) is not null;
 
     /// <summary>
-    /// One value made an outlier, or returned untouched when it is not a number.
+    /// One value made an outlier, or returned untouched when it is not a plain decimal.
     /// </summary>
     /// <remarks>
     /// Shared with the streaming engine, which decides row by row rather than over a column but has
     /// to spike a selected value in exactly the same way.
     /// </remarks>
-    public static string Spike(string value, double factor)
-    {
-        if (value is null
-            || !double.TryParse(
-                value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double n)
-            || !double.IsFinite(n))
-        {
-            // Not a number, so there is no outlier to make. Left exactly as it was.
-            return value ?? "";
-        }
-
-        return KeepShape(value, n * factor);
-    }
+    public static string Spike(string value, double factor) =>
+        Spikeable(value) is double n ? KeepShape(value, n * factor) : value ?? "";
 
     /// <summary>The spike keeps the SHAPE of the value it replaced.</summary>
     /// <remarks>

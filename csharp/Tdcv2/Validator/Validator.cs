@@ -6255,7 +6255,10 @@ public sealed class Validator
             return;
         }
 
-        if (listed.Split(',').Any(piece => IsNumber(piece.Trim())))
+        // The very rule the generators spike by — a plain decimal — rather than a host number
+        // parser, which counted `0x10`, `1e3` and `+7` as something to perturb that the run then
+        // leaves untouched.
+        if (listed.Split(',').Any(piece => Imperfections.IsSpikeable(piece.Trim())))
         {
             return;
         }
@@ -6276,8 +6279,6 @@ public sealed class Validator
             System.Globalization.CultureInfo.InvariantCulture, out double value)
             ? value
             : double.NaN;
-
-    private static bool IsNumber(string raw) => double.IsFinite(AsNumber(raw));
 
     /// <summary>True when the text is a probability the generators will accept.</summary>
     private static bool IsProbability(string raw)
