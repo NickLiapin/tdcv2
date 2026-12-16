@@ -3163,7 +3163,11 @@ public final class MemoryEngine {
           stream,
           draws.seed(),
           draws.id(),
-          elementModifier(gen, repeat, draws.seed(), draws.id()));
+          elementModifier(gen, repeat, draws.seed(), draws.id()),
+          flagTextOut == null
+              ? null
+              : RepeatKeyed.elementFlag(gen.attrs(), repeat, draws.seed(), draws.id()),
+          flagTextOut);
     }
     return RepeatKeyed.buildDraws(
         repeat,
@@ -3220,9 +3224,14 @@ public final class MemoryEngine {
     List<NumberGen.LengthChoice> lengths =
         "number".equals(gen.type()) ? NumberGen.weightedLengthChoices(gen.attrs()) : null;
     if (lengths != null) {
-      return numberLengthValues(
-          gen, lengths, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream,
-          anomalyFlags, siblings);
+      // The digits come back bare and the modifiers are applied ONCE, over the column, keyed the
+      // way the streaming engines key them.
+      return finishKeyed(
+          numberLengthValues(
+              gen, lengths, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream,
+              siblings),
+          gen, prng, anomalyFlags, stream,
+          siblings == null ? null : new Neighbours(siblings, null));
     }
     if (stream == null) {
       return finish(
@@ -3329,16 +3338,16 @@ public final class MemoryEngine {
             // half of every generated e-mail moved.
             stream::rowAt, stream.id(), stream.oneRow(), stream);
     Neighbours neighbours = siblings == null ? null : new Neighbours(siblings, null);
-    // A date is not one of the inline types, so its modifiers are the in-order ones — and the
-    // instant behind any cell `missing=` blanks is cleared with it.
-    return instants != null && !PerRow.INLINE_ANOMALY_TYPES.contains(gen.type())
-        ? finish(whole, gen.attrs(), prng, anomalyFlags, instants, neighbours)
-        : finishKeyed(whole, gen, prng, anomalyFlags, stream, neighbours);
+    // The instant behind any cell `missing=` blanks is cleared with it, keyed or not: a walked
+    // date is laid out over the column like any other, so its modifiers come off the keyed
+    // streams too.
+    return finishKeyed(whole, gen, prng, anomalyFlags, stream, neighbours, instants);
   }
 
   /**
    * {@link #finish}, with the two modifier draws taken from the column's own {@code #anom} and
-   * {@code #miss} streams when the type is one the streaming engine builds inline.
+   * {@code #miss} streams whenever the streaming engines take them from there — see {@link
+   * PerRow#keysModifierDraws}.
    */
   private static List<String> finishKeyed(
       List<String> values,
@@ -3347,19 +3356,33 @@ public final class MemoryEngine {
       boolean[] anomalyFlags,
       PerRow.Stream stream,
       Neighbours cols) {
-    return PerRow.INLINE_ANOMALY_TYPES.contains(gen.type())
-        ? finishWith(values, gen.attrs(), prng, anomalyFlags, stream, cols)
-        : finish(values, gen.attrs(), prng, anomalyFlags, cols);
+    return finishKeyed(values, gen, prng, anomalyFlags, stream, cols, null);
   }
 
-  /** {@link #finish}, with the anomaly and missing draws taken from a stream rather than in order. */
-  private static List<String> finishWith(
+  private static List<String> finishKeyed(
       List<String> values,
-      Map<String, String> attrs,
+      Config.Gen gen,
       Prng.Sfc32 prng,
       boolean[] anomalyFlags,
       PerRow.Stream stream,
-      Neighbours cols) {
+      Neighbours cols,
+      List<Long> instants) {
+    return PerRow.keysModifierDraws(gen, stream)
+        ? finishWith(values, gen.attrs(), anomalyFlags, stream, cols, instants)
+        : finish(values, gen.attrs(), prng, anomalyFlags, instants, cols);
+  }
+
+  /**
+   * {@link #finish}, with the anomaly and missing draws taken from a stream rather than in order,
+   * also clearing the instant behind any cell {@code missing=} blanked.
+   */
+  private static List<String> finishWith(
+      List<String> values,
+      Map<String, String> attrs,
+      boolean[] anomalyFlags,
+      PerRow.Stream stream,
+      Neighbours cols,
+      List<Long> instants) {
     List<String> out = new ArrayList<>(values);
 
     Imperfections.Anomaly anomaly = Imperfections.parseAnomaly(attrs);
@@ -3393,6 +3416,10 @@ public final class MemoryEngine {
           if (anomalyFlags != null && i < anomalyFlags.length) {
             anomalyFlags[i] = false;
           }
+          // Nor a date for an offset to measure from.
+          if (instants != null && i < instants.size()) {
+            instants.set(i, null);
+          }
         }
       }
     }
@@ -3409,6 +3436,9 @@ public final class MemoryEngine {
    * through the same one-row build the streaming engine runs on the gen pinned to that group.
    * Without a column of its own (an inline build), the key comes from the PRNG and the digits
    * follow it in order.
+   *
+   * <p>The digits come back bare: {@code anomaly=}, {@code missing=}, {@code mask=} and {@code
+   * case=} are the caller's, applied once over the column ({@link NumberGen#pinLength} drops them).
    */
   private static List<String> numberLengthValues(
       Config.Gen gen,
@@ -3421,7 +3451,6 @@ public final class MemoryEngine {
       Path baseDir,
       Map<String, RowLinkPlan> rowLinks,
       PerRow.Stream stream,
-      boolean[] anomalyFlags,
       Siblings siblings) {
     PerRow.Draws draws = PerRow.layoutDraws(stream, count, prng);
     PerRow.Deal deal =
@@ -3438,21 +3467,11 @@ public final class MemoryEngine {
       Config.Gen pinned = new Config.Gen(gen.type(), NumberGen.pinLength(gen.attrs(), group));
       final int row = stream == null ? i : stream.rowAt(i);
       Prng.Sfc32 draw = keyed ? Seekable.generator(draws.seed(), draws.id(), row) : prng;
-      boolean[] one = new boolean[1];
       List<String> done =
-          finish(
-              generate(
-                  pinned, 1, draw, packs, config, nowMillis, baseDir, rowLinks, null, siblings,
-                  position -> row, stream == null ? "" : stream.id(), true),
-              pinned.attrs(),
-              draw,
-              one,
-              null,
-              siblings == null ? null : new Neighbours(siblings, position -> row));
+          generate(
+              pinned, 1, draw, packs, config, nowMillis, baseDir, rowLinks, null, siblings,
+              position -> row, stream == null ? "" : stream.id(), true);
       out.add(done.isEmpty() ? "" : done.get(0));
-      if (anomalyFlags != null && i < anomalyFlags.length) {
-        anomalyFlags[i] = one[0];
-      }
     }
     return out;
   }
@@ -3814,8 +3833,20 @@ public final class MemoryEngine {
   }
 
 
-  /** One row link's plan: which row of the file each record reads. */
-  private record RowLinkPlan(String sourceKey, List<Integer> indexes) {}
+  /**
+   * One row link's plan: which line of the file each output row reads.
+   *
+   * <p>{@code lineAt} is asked by the ABSOLUTE row. A field under {@code parent=} or in a {@code
+   * <mix>} case is still on that output row, so it reads the line its siblings read there. {@code
+   * position} is the field's own index, read only by a plan drawn off a PRNG; {@code drawn} is set
+   * then, to the number of positions every field on the link must hold.
+   */
+  private record RowLinkPlan(String sourceKey, LineAt lineAt, Integer drawn) {}
+
+  /** The file line of an output row, given the row and the field's own position. */
+  private interface LineAt {
+    int at(int row, int position);
+  }
 
   /**
    * What {@code missing_when=} reads when it names another column, and which row of the run
@@ -3951,10 +3982,9 @@ public final class MemoryEngine {
   /**
    * {@code row="key"} — every sequence on the same key reads the same row of the file.
    *
-   * <p>The first sequence to use a key draws the plan — one row index per record — and every
-   * later one follows it. That is the whole point: a city and its postcode taken from one real
-   * record are consistent, where two independent draws produce a pairing no validator would
-   * accept.
+   * <p>The first sequence to use a key draws the plan — one line per output row — and every later
+   * one follows it. That is the whole point: a city and its postcode taken from one real record
+   * are consistent, where two independent draws produce a pairing no validator would accept.
    *
    * <p>Because only the first draws, adding a second field to an existing link consumes no
    * further randomness and leaves every other column exactly where it was.
@@ -3967,54 +3997,83 @@ public final class MemoryEngine {
       List<Path> roots,
       String seed,
       Map<String, RowLinkPlan> rowLinks,
-      Prng.Sfc32 prng) {
+      Prng.Sfc32 prng,
+      java.util.function.IntUnaryOperator rowAt) {
     FileGen.RowSource source = FileGen.loadRows(attrs, baseDir, roots);
     RowLinkPlan plan = rowLinks.get(rowKey);
 
     if (plan == null) {
-      // Neither draws from the stream the rest of the config shares. A plain link takes each
-      // card's row from the link's own stream keyed by the card — the very draw the streaming
-      // engines make, so all three agree. A weighted one deals card k of a deck keyed by a stream
-      // of its own, so the columns around it no longer move it and a longer run deals the same
-      // rows to the same cards.
-      String stream = "filerowlink|" + rowKey;
-      List<Integer> indexes = new ArrayList<>(count);
-      FileGen.Weighted weighted = FileGen.weightedRows(attrs, source);
-      if (weighted != null) {
-        // With weight=, the shared rows are dealt from a deck of the weight column; every linked
-        // field then reads those same rows. Without a seed the key is one draw of the PRNG.
-        Deck deck =
-            Deck.of(
-                weighted.weights(),
-                seed == null
-                    ? (int) PerRow.drawnKey(prng)
-                    : Permute.key(seed, stream + "|weight"));
-        for (int card = 0; card < count; card++) {
-          indexes.add(Integer.parseInt(weighted.values().get(deck.categoryAt(card))));
-        }
-      } else {
-        for (int card = 0; card < count; card++) {
-          indexes.add(Seekable.nextInt(seed, stream, card, source.rows().size()));
-        }
-      }
-      plan = new RowLinkPlan(source.sourceKey(), indexes);
+      plan = linkedRowPlan(source, rowKey, attrs, count, prng, seed);
       rowLinks.put(rowKey, plan);
     } else {
       if (!plan.sourceKey().equals(source.sourceKey())) {
         throw new IllegalStateException(
             "sequence: row link \"" + rowKey + "\" cannot mix different file sources");
       }
-      if (plan.indexes().size() != count) {
+      if (plan.drawn() != null && plan.drawn() != count) {
         throw new IllegalStateException(
             "sequence: row link \"" + rowKey + "\" cannot be reused with a different row count");
       }
     }
 
     List<String> out = new ArrayList<>(count);
-    for (int index : plan.indexes()) {
-      out.add(FileGen.cellAt(source, index));
+    for (int i = 0; i < count; i++) {
+      int row = rowAt == null ? i : rowAt.applyAsInt(i);
+      out.add(FileGen.cellAt(source, plan.lineAt().at(row, i)));
     }
     return out;
+  }
+
+  /**
+   * Which line of the file each output row of a {@code row="K"} link reads.
+   *
+   * <p>With {@code weight=} the lines are dealt from a deck of the weight column (every linked
+   * field then follows those same lines); without it they are uniform. Neither draws from the
+   * stream the rest of the config shares. A plain link takes each row's line from the link's own
+   * stream keyed by the row — the very draw the streaming engines make, so all three agree. A
+   * weighted one deals card {@code row} of a deck keyed by a stream of its own, so the columns
+   * around it do not move it and a longer run deals the same lines to the same rows.
+   *
+   * <p>Keyed by the ABSOLUTE row, never by a field's position in its subset: a field under {@code
+   * parent=} is on the same output row as its unfiltered siblings and must read the same line they
+   * do. Keyed by position it read other lines than the streaming engines, and could not share a
+   * link with an unfiltered field at all, because the two held different numbers of positions.
+   *
+   * <p>A build with no seed has nothing to key by and draws the lines off its PRNG, one per
+   * position.
+   */
+  private static RowLinkPlan linkedRowPlan(
+      FileGen.RowSource source,
+      String rowKey,
+      Map<String, String> attrs,
+      int count,
+      Prng.Sfc32 prng,
+      String seed) {
+    String stream = "filerowlink|" + rowKey;
+    FileGen.Weighted weighted = FileGen.weightedRows(attrs, source);
+    if (weighted != null) {
+      Deck deck =
+          Deck.of(
+              weighted.weights(),
+              seed == null ? (int) PerRow.drawnKey(prng) : Permute.key(seed, stream + "|weight"));
+      List<String> lines = weighted.values();
+      return new RowLinkPlan(
+          source.sourceKey(), (row, position) -> Integer.parseInt(lines.get(deck.categoryAt(row))),
+          null);
+    }
+    int size = source.rows().size();
+    if (seed == null) {
+      int[] lines = new int[count];
+      for (int i = 0; i < count; i++) {
+        lines[i] = io.github.nickliapin.tdc.prng.Random.nextInt(prng, 0, size);
+      }
+      return new RowLinkPlan(
+          source.sourceKey(),
+          (row, position) -> position < lines.length ? lines[position] : 0,
+          count);
+    }
+    return new RowLinkPlan(
+        source.sourceKey(), (row, position) -> Seekable.nextInt(seed, stream, row, size), null);
   }
 
   private static String trimToNull(String value) {
@@ -4920,7 +4979,8 @@ public final class MemoryEngine {
         String rowKey = trimToNull(gen.attrs().get("row"));
         if (rowKey != null) {
           return linkedFileValues(
-              rowKey, gen.attrs(), count, baseDir, packs.dataRoots(), config.seed(), rowLinks, prng);
+              rowKey, gen.attrs(), count, baseDir, packs.dataRoots(), config.seed(), rowLinks, prng,
+              rowAt);
         }
         // `weight=` takes the proportions from a column of the file and honours them exactly —
         // dealt from the same deck percent= is, not a weighted coin flip.

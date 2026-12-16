@@ -141,11 +141,29 @@ public final class NumberGen {
     }
   }
 
-  /** The same attributes pinned to one length group, with {@code percent} dropped. */
+  /**
+   * What a value is TURNED INTO after it is drawn: spiked, blanked, re-spelled. A length group's
+   * column applies these once, over the column, on the keyed {@code #anom}/{@code #miss} streams.
+   */
+  private static final java.util.Set<String> VALUE_MODIFIERS =
+      java.util.Set.of(
+          "anomaly", "anomaly_factor", "missing", "missing_as", "missing_when", "mask", "case");
+
+  /**
+   * The same attributes pinned to one length group, with {@code percent} dropped so the per-row
+   * build cannot re-run the split it has already lost the context for.
+   *
+   * <p>The modifiers are dropped too. The column applies them to the digits this build returns,
+   * and a build that applied them as well blanked and spiked twice: the streaming engine did, off
+   * two different streams — a mask printed its separator twice, {@code 32--42}, and {@code
+   * missing=} blanked about half the rows instead of the share asked for.
+   */
   public static Map<String, String> pinLength(Map<String, String> attrs, LengthChoice group) {
     Map<String, String> out = new java.util.LinkedHashMap<>();
     for (Map.Entry<String, String> entry : attrs.entrySet()) {
-      if (!"percent".equals(entry.getKey()) && !"length".equals(entry.getKey())) {
+      if (!"percent".equals(entry.getKey())
+          && !"length".equals(entry.getKey())
+          && !VALUE_MODIFIERS.contains(entry.getKey())) {
         out.put(entry.getKey(), entry.getValue());
       }
     }

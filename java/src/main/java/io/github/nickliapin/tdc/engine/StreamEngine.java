@@ -1664,7 +1664,11 @@ public final class StreamEngine {
     // buildColumns() runs inside StreamEngine.rows(), which is what DiskEngine wraps in its
     // try/catch — so engine 3 falls back to memory for this the way it already does for the other
     // refusals, instead of handing the error to the caller after the fallback had finished.
-    if (wholeColumnTemplatePack(gen)) {
+    //
+    // With `repeat=` the body is not built over the column: each element is drawn off the row's
+    // own `#e{k}` stream below, as on any other generator pack. Taking this road with it dropped
+    // the attribute without a word — one value a row, where the in-memory engine printed the list.
+    if (Repeat.parse(attrs) == null && wholeColumnTemplatePack(gen)) {
       // …unless this engine can plan the body over the column itself, which it now can: the
       // body's own sequences are built by a nested engine over the run and read at the cell's
       // population index, so the share is dealt from the body's own decks exactly as a
@@ -1672,13 +1676,7 @@ public final class StreamEngine {
       // The cell then takes `missing=`, `anomaly=`, `mask=` and `case=` exactly as any other
       // column built here does: on the row's own `#anom` and `#miss` streams, over the value
       // the body assembled.
-      Repeat.Spec bodyRepeat = Repeat.parse(attrs);
-      Built planned =
-          wholeColumnPackBody(
-              gen,
-              streamId,
-              domain,
-              modifierFor(streamId, attrs, bodyRepeat == null ? 1 : bodyRepeat.max()));
+      Built planned = wholeColumnPackBody(gen, streamId, domain, modifierFor(streamId, attrs, 1));
       if (planned != null) {
         return planned;
       }
@@ -1910,14 +1908,18 @@ public final class StreamEngine {
         values = splitText(attrs.getOrDefault("value", ""));
         weights = Deck.percentWeights(attrs.get("percent"), values.size());
       }
-      return listedColumn(streamId, values, weights, domain, repeat, repeatDeal, mod, attrs);
+      return listedColumn(streamId, values, weights, domain, repeat, repeatDeal, mod, gen);
     }
 
     // `length="2,10-12" percent="85,15"`: the LENGTH GROUP is dealt from a deck on `#lenpct` at
     // the row's population index; the digits still come from the row's own seekable draw,
     // through the per-row builder handed a spec pinned to that one group. The in-memory engine
     // deals it the same way.
-    List<NumberGen.LengthChoice> lengthChoices = NumberGen.weightedLengthChoices(attrs);
+    // With `repeat=` each element is drawn on its own stream below, as for any number. Taken here,
+    // the attribute rode into the one-row build of the digits, and every element of a row came
+    // out of the one length group the row was dealt.
+    List<NumberGen.LengthChoice> lengthChoices =
+        repeat == null ? NumberGen.weightedLengthChoices(attrs) : null;
     if (lengthChoices != null) {
       long[] lengthWeights = Deck.percentWeights(attrs.get("percent"), lengthChoices.size());
       Deck lengthDeck =
@@ -2060,7 +2062,12 @@ public final class StreamEngine {
     if (anomaly == null || trimToNull(gen.attrs().get("anomaly_flag")) == null) {
       return null;
     }
-    boolean inline = INLINE_TYPES.contains(gen.type());
+    // A column whose value went through the modifier here — every one that hands over its raw
+    // value, not only the inline types — was spiked on the keyed `#anom` stream, so its flag is
+    // decided off that same draw. Asking the one-row build instead read the generator's own
+    // stream, which is not the draw that spiked the value: a pack body, a file or a length group
+    // flagged rows its value never moved on, and left real spikes unflagged.
+    boolean inline = INLINE_TYPES.contains(gen.type()) || raw != null;
     double p = anomaly.probability();
     // `missing_when=` narrows WHICH rows can be blanked, so the flag has to read the same
     // condition or it goes back to disagreeing with the value on every row the condition
@@ -2241,18 +2248,38 @@ public final class StreamEngine {
       return null;
     }
     String source = entry.generator();
-    if (source == null || (!source.contains("<sequence") && !source.contains("<data"))) {
+    if (source == null) {
       return null;
     }
-    io.github.nickliapin.tdc.parser.ConfigBuilder.PackGenerator body =
-        io.github.nickliapin.tdc.parser.ConfigBuilder.parsePackBody(source);
-    if (body.validate() != null) {
-      return null;
+    List<Config.SequenceSpec> sequences;
+    String output;
+    String inject;
+    if (source.contains("<sequence") || source.contains("<data")) {
+      io.github.nickliapin.tdc.parser.ConfigBuilder.PackGenerator body =
+          io.github.nickliapin.tdc.parser.ConfigBuilder.parsePackBody(source);
+      if (body.validate() != null) {
+        return null;
+      }
+      sequences = body.sequences();
+      output = body.output();
+      inject = config.inject();
+    } else {
+      // A body that is ONE `<gen percent="…">` is built as one unnamed part of a sequence called
+      // `value` — stream `value#p0`, the stream the in-memory engine deals the same share on — and
+      // the cell is that sequence's own value. Refused here before, so engines 2 and 3 never
+      // printed it while engine 1 did.
+      Config.Gen lone = io.github.nickliapin.tdc.parser.ConfigBuilder.parseGenTag(source);
+      sequences =
+          List.of(
+              Config.SequenceSpec.composed(
+                  "value", null, List.of(Config.Item.ofGen(lone)), null, false));
+      output = "${{value}}";
+      inject = io.github.nickliapin.tdc.parser.ConfigBuilder.DEFAULT_INJECT;
     }
 
     StreamEngine inner =
         new StreamEngine(
-            bodyConfig(config.override(null, seed + "|" + streamId, null), body.sequences()),
+            bodyConfig(config.override(null, seed + "|" + streamId, null), sequences),
             packs,
             nowMillis,
             baseDir,
@@ -2261,8 +2288,6 @@ public final class StreamEngine {
             null,
             null);
     inner.buildColumns();
-    String output = body.output();
-    String inject = config.inject();
     Column raw =
         row -> {
           Integer r = domain.popIndexAt().apply(row);
@@ -2386,69 +2411,25 @@ public final class StreamEngine {
       Repeat.Spec repeat,
       Repeat.Deal repeatDeal,
       Modifier mod,
-      Map<String, String> attrs) {
+      Config.Gen gen) {
     Deck deck =
         domain.wholeRun() != null && repeat == null
             ? Deck.forWholeRun(domain.wholeRun(), weights, seed, streamId)
             : Deck.of(weights, Permute.key(seed, streamId));
 
-    // The value a row's k-th element was dealt, or null when the row is filtered out.
-    java.util.function.BiFunction<Integer, Integer, String> rawAt =
-        (row, k) -> {
-          Integer r = domain.popIndexAt().apply(row);
-          if (r == null) {
-            return null;
-          }
-          long card = repeat == null ? r : repeatDeal.at(r).start() + k;
-          return values.get(deck.categoryAt(card));
-        };
-
-    Column column;
-    ParentCapable parent = null;
-    if (repeat != null) {
-      column =
+    if (repeat == null) {
+      // The value a row was dealt, or null when the row is filtered out.
+      Column raw =
           row -> {
             Integer r = domain.popIndexAt().apply(row);
-            if (r == null) {
-              return null;
-            }
-            Repeat.Slots slots = repeatDeal.at(r);
-            List<String> parts = new ArrayList<>();
-            // `distinct`: one uniform per pick off the row's own `#dist` stream, budgeted at the
-            // maximum length, so the row still resolves alone and the in-memory engine lands on
-            // the same values.
-            if (repeat.distinct()) {
-              double[] draws = Seekable.uniforms(seed, streamId + "#dist", row, repeat.max());
-              int[] at = {0};
-              List<String> picked =
-                  Repeat.drawDistinct(
-                      values,
-                      RepeatKeyed.asDoubles(weights),
-                      slots.keep(),
-                      () -> at[0] < draws.length ? draws[at[0]++] : 1.0,
-                      "the value list");
-              for (int k = 0; k < picked.size(); k++) {
-                String raw = picked.get(k);
-                parts.add(mod == null ? raw : nullToEmpty(mod.apply(row, raw, k)));
-              }
-              return Repeat.join(parts, repeat);
-            }
-            for (int k = 0; k < slots.keep(); k++) {
-              String raw = values.get(deck.categoryAt(slots.start() + k));
-              parts.add(mod == null ? raw : nullToEmpty(mod.apply(row, raw, k)));
-            }
-            return Repeat.join(parts, repeat);
+            return r == null ? null : values.get(deck.categoryAt(r));
           };
-      // A repeating column holds a LIST ("a,b,c"), so parent="Name.value" has nothing coherent
-      // to match against — it is not published as a parent.
-    } else {
-      column = wrap(mod, row -> rawAt.apply(row, 0));
       Integer wholeRun = domain.wholeRun();
       // Only a column over every row of the run can number a value's rows densely from a
       // windowed deck: a filtered one does not know which population indexes it is asked about.
       Integer runCount = domain == FULL_DOMAIN ? count : null;
       Map<Integer, DenseRanks> denseCache = new java.util.HashMap<>();
-      parent =
+      ParentCapable parent =
           new ParentCapable() {
             @Override
             public boolean hasValue(String value) {
@@ -2482,51 +2463,85 @@ public final class StreamEngine {
               return denseCache.computeIfAbsent(at, v -> windowedDense(deck, v, runCount));
             }
           };
+      // The anomaly_flag beside it is decided off the raw value and the same keyed draws the
+      // modifier spent, as for every column built here — so a cell `missing=` blanked is never
+      // labelled a spike, and a spiked one never left unlabelled.
+      return new Built(
+          wrap(mod, raw),
+          parent,
+          anomalyFlagName(gen.attrs()),
+          anomalyFlagColumn(streamId, gen, domain, raw));
     }
 
-    // The anomaly_flag beside a listed column. The value and the anomaly draw are both functions
-    // of the row, so the flag is computable one row at a time — and without it a declared
-    // anomaly_flag="Bad" would register nothing and ${{Bad}} would reach the output as text.
-    String flagName = anomalyFlagName(attrs);
-    Imperfections.Anomaly anomaly = Imperfections.parseAnomaly(attrs);
-    if (flagName == null || anomaly == null) {
-      return new Built(column, parent, null, null);
-    }
-
-    int elementDraws = repeat != null ? Math.max(repeat.max(), 1) : 1;
-
-    // What HAPPENED, not what was selected: anomaly multiplies a number and leaves anything else
-    // alone, so a selected word is not an outlier and must not be marked.
-    java.util.function.BiFunction<Integer, Integer, Boolean> spikedAt =
-        (row, k) -> {
-          String raw = rawAt.apply(row, k);
-          if (raw == null) {
-            return false;
-          }
-          double[] draws = Seekable.uniforms(seed, streamId + "#anom", row, elementDraws);
-          double drawn = k < draws.length ? draws[k] : 1.0;
-          return drawn < anomaly.probability() && Imperfections.isSpikeable(raw);
-        };
-    Column flag =
+    // A repeating column holds a LIST ("a,b,c"), so parent="Name.value" has nothing coherent to
+    // match against — it is not published as a parent.
+    //
+    // The elements a row was dealt, before any modifier touched them, or null when the row is
+    // filtered out.
+    java.util.function.IntFunction<List<String>> rawsAt =
         row -> {
           Integer r = domain.popIndexAt().apply(row);
           if (r == null) {
             return null;
           }
-          if (repeat == null) {
-            return String.valueOf(spikedAt.apply(row, 0));
+          Repeat.Slots slots = repeatDeal.at(r);
+          // `distinct`: one uniform per pick off the row's own `#dist` stream, budgeted at the
+          // maximum length, so the row still resolves alone and the in-memory engine lands on the
+          // same values.
+          if (repeat.distinct()) {
+            double[] draws = Seekable.uniforms(seed, streamId + "#dist", row, repeat.max());
+            int[] at = {0};
+            return Repeat.drawDistinct(
+                values,
+                RepeatKeyed.asDoubles(weights),
+                slots.keep(),
+                () -> at[0] < draws.length ? draws[at[0]++] : 1.0,
+                "the value list");
           }
-          // With repeat the flag is a LIST parallel to the values: one boolean could not say
-          // which element of the batch was the one that spiked.
-          List<String> parts = new ArrayList<>();
-          int keep = repeatDeal.at(r).keep();
-          for (int k = 0; k < keep; k++) {
-            parts.add(String.valueOf(spikedAt.apply(row, k)));
+          List<String> raws = new ArrayList<>(slots.keep());
+          for (int k = 0; k < slots.keep(); k++) {
+            raws.add(values.get(deck.categoryAt(slots.start() + k)));
+          }
+          return raws;
+        };
+    Column column =
+        row -> {
+          List<String> raws = rawsAt.apply(row);
+          if (raws == null) {
+            return null;
+          }
+          List<String> parts = new ArrayList<>(raws.size());
+          for (int k = 0; k < raws.size(); k++) {
+            parts.add(mod == null ? raws.get(k) : nullToEmpty(mod.apply(row, raws.get(k), k)));
           }
           return Repeat.join(parts, repeat);
         };
 
-    return new Built(column, parent, flagName, flag);
+    // The label of each element, parallel to the values, as a drawn repeat labels its own and off
+    // the same draws the in-memory engine reads. Without it the flag was decided for the element's
+    // slot alone and came out `true` beside an element `missing=` had blanked.
+    RepeatKeyed.ElementFlag flag = RepeatKeyed.elementFlag(gen.attrs(), repeat, seed, streamId);
+    if (flag == null) {
+      return new Built(column, null, null, null);
+    }
+    String flagName = gen.attrs().get("anomaly_flag").trim();
+    return new Built(
+        column,
+        null,
+        flagName,
+        row -> {
+          List<String> raws = rawsAt.apply(row);
+          if (raws == null) {
+            return null;
+          }
+          // A parallel list of true/false, never a running total, so it joins with the separator
+          // alone.
+          List<String> marks = new ArrayList<>(raws.size());
+          for (int k = 0; k < raws.size(); k++) {
+            marks.add(String.valueOf(flag.at(row, raws.get(k), k)));
+          }
+          return String.join(repeat.separator(), marks);
+        });
   }
 
   /**

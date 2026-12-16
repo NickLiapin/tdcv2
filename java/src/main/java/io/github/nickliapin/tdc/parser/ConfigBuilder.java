@@ -16,7 +16,8 @@ public final class ConfigBuilder {
 
   private static final int DEFAULT_COUNT = 10;
   private static final String DEFAULT_LOCALE = "en";
-  private static final String DEFAULT_INJECT = "${{%}}";
+  /** The marker a config uses to name a sequence inside text when it names no other. */
+  public static final String DEFAULT_INJECT = "${{%}}";
 
   private ConfigBuilder() {}
 

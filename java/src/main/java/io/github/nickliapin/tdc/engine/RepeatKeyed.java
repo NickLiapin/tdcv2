@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.engine;
 
 import io.github.nickliapin.tdc.distribution.Deck;
+import io.github.nickliapin.tdc.generators.Imperfections;
 import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.prng.Permute;
 import io.github.nickliapin.tdc.prng.Prng;
@@ -106,7 +107,9 @@ final class RepeatKeyed {
       PerRow.Stream stream,
       String seed,
       String streamId,
-      Modifier modify) {
+      Modifier modify,
+      ElementFlag flag,
+      List<String> flagTextOut) {
     Repeat.Deal deal = Repeat.deal(spec, seed, streamId);
     Deck deck = Deck.of(weights, Permute.key(seed, streamId));
     // `distinct` leaves the deck behind: a row that must not repeat itself has to CHOOSE from the
@@ -120,30 +123,74 @@ final class RepeatKeyed {
       int row = stream == null ? i : stream.rowAt(i);
       Repeat.Slots slots = deal.at(stream == null ? i : stream.popAt(i));
       int keep = slots.keep();
-      List<String> parts = new ArrayList<>(keep);
+      List<String> raws;
       if (distinctAt != null) {
         int[] at = {0};
-        List<String> picked =
+        raws =
             Repeat.drawDistinct(
                 values,
                 distinctWeights,
                 keep,
                 () -> distinctAt.at(row, at[0]++),
                 "the value list");
-        for (int k = 0; k < picked.size(); k++) {
-          String raw = picked.get(k);
-          parts.add(modify == null ? raw : modify.apply(row, raw, k));
-        }
       } else {
+        raws = new ArrayList<>(keep);
         for (int k = 0; k < keep; k++) {
           int v = deck.categoryAt(slots.start() + k);
-          String raw = v < values.size() ? values.get(v) : "";
-          parts.add(modify == null ? raw : modify.apply(row, raw, k));
+          raws.add(v < values.size() ? values.get(v) : "");
         }
       }
+      List<String> parts = new ArrayList<>(raws.size());
+      for (int k = 0; k < raws.size(); k++) {
+        parts.add(modify == null ? raws.get(k) : modify.apply(row, raws.get(k), k));
+      }
       out.add(Repeat.join(parts, spec));
+      // The label of each element, parallel to the values, exactly as a drawn repeat labels its
+      // own. This path used to leave the flag column empty.
+      if (flag != null && flagTextOut != null) {
+        List<String> marks = new ArrayList<>(raws.size());
+        for (int k = 0; k < raws.size(); k++) {
+          marks.add(String.valueOf(flag.at(row, raws.get(k), k)));
+        }
+        flagTextOut.add(String.join(spec.separator(), marks));
+      }
     }
     return out;
+  }
+
+  /** Whether element {@code k} of {@code row}, dealt {@code raw}, was spiked and kept. */
+  interface ElementFlag {
+    boolean at(int row, String raw, int k);
+  }
+
+  /**
+   * The {@code anomaly_flag} label of ONE element of a repeating listed column, or {@code null}
+   * when the generator asks for no flag.
+   *
+   * <p>Element k reads {@code true} when that element was really spiked and then not blanked —
+   * off the very {@code #anom} and {@code #miss} draws the element modifier makes, so the label and
+   * the value never disagree. Shared by both engines, which is the point: a listed repeat used to
+   * print no label at all on the in-memory engine and a single {@code false} on the streaming one,
+   * even beside a spiked element.
+   */
+  static ElementFlag elementFlag(
+      Map<String, String> attrs, Repeat.Spec spec, String seed, String streamId) {
+    String name = attrs.get("anomaly_flag");
+    Imperfections.Anomaly anomaly = Imperfections.parseAnomaly(attrs);
+    if (name == null || name.trim().isEmpty() || anomaly == null) {
+      return null;
+    }
+    Imperfections.Missing missing = Imperfections.parseMissing(attrs);
+    ElementDraw anomalyAt = elementUniforms(seed, streamId, "#anom", spec.max());
+    ElementDraw missingAt =
+        missing != null && missing.probability() > 0
+            ? elementUniforms(seed, streamId, "#miss", spec.max())
+            : null;
+    return (row, raw, k) ->
+        anomaly.probability() > 0
+            && anomalyAt.at(row, k) < anomaly.probability()
+            && Imperfections.isSpikeable(raw)
+            && !(missingAt != null && missingAt.at(row, k) < missing.probability());
   }
 
   /** Integer deck weights as the doubles a weighted pick without replacement reads. */

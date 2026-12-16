@@ -50,6 +50,30 @@ final class PerRow {
   private PerRow() {}
 
   /**
+   * Whether a build takes its {@code anomaly=}/{@code missing=} draws off the column's {@code
+   * #anom} and {@code #miss} streams, keyed by the row, rather than off the PRNG it was handed.
+   *
+   * <p>The inline types always do. So does every column built WHOLE — a pack, a file, a share
+   * declared inside a pack body, a number's length groups, a walk in order — because the streaming
+   * engines lay those out and then apply both modifiers on the keyed streams, a row at a time.
+   * Drawn off the running PRNG here instead, one seed blanked and spiked different rows depending
+   * on the engine. Only a one-row build draws them off its own PRNG: that PRNG is the row's
+   * seekable stream, which is exactly what the streaming engines hand the same build.
+   *
+   * <p>An http column is the exception that is not laid out: the streaming engines resolve it a
+   * row at a time through the one-row build, so its modifiers follow that build's stream.
+   */
+  static boolean keysModifierDraws(Config.Gen gen, Stream stream) {
+    if (stream == null || stream.seed() == null || stream.id() == null) {
+      return false;
+    }
+    if (INLINE_ANOMALY_TYPES.contains(gen.type())) {
+      return true;
+    }
+    return !stream.oneRow() && !"http".equals(gen.type());
+  }
+
+  /**
    * What a column's deck gave each row — kept so a child can be numbered the way the streaming
    * engine numbers it: a child's population index inside its parent's subset is its RANK among the
    * rows dealt the same value, not its ordinal among the matching rows.

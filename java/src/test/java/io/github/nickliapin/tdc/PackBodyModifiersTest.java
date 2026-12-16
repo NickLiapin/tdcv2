@@ -19,24 +19,26 @@ import org.junit.jupiter.params.provider.ValueSource;
  * <p>The streaming engines build such a body over the run and read it at the cell's population
  * index. They used to hand that value out untouched, so every one of these attributes was dropped
  * there without a word, while the reference applies them on the row's own {@code #miss} and
- * {@code #anom} streams. The rows below are the reference's own bytes for this config on engines
- * 2 and 3. It cannot be a shared case: it needs packs of its own on disk.
+ * {@code #anom} streams. The rows below are the reference's own bytes for this config, the same
+ * on all three engines since the in-memory one keys those two draws per row too, and since the
+ * flag is read off the very {@code #anom} draw that spiked the value. It cannot be a shared case:
+ * it needs packs of its own on disk.
  */
 class PackBodyModifiersTest {
 
   @TempDir static Path root;
 
-  /** What the reference prints for {@link #CONFIG} on its streaming engines. */
+  /** What the reference prints for {@link #CONFIG} on every engine. */
   private static final List<String> REFERENCE =
       List.of(
           "10-charlie Delta|30|false|(o) 10-Alpha brav|20-CHARLIE DELTA|",
           "NULL|20|false|(o) 30-Alpha brav|10-ALPHA BRAVO|",
           "10-Alpha bravo|200|true|(a) 10-charlie Delt|10-CHARLIE DELTA|10-charlie delta",
-          "10-Alpha bravo|30|true|(a) 10-charlie Delt|10-ALPHA BRAVO|",
-          "NULL|200|false|(o) 10-Alpha brav|30-ALPHA BRAVO|",
+          "10-Alpha bravo|30|false|(a) 10-charlie Delt|10-ALPHA BRAVO|",
+          "NULL|200|true|(o) 10-Alpha brav|30-ALPHA BRAVO|",
           "20-Alpha bravo|20|false|(o) 30-Alpha brav|10-ALPHA BRAVO|10-charlie delta",
-          "10-Alpha bravo|30|true|(a) 10-charlie Delt|20-ALPHA BRAVO|",
-          "20-Alpha bravo|100|false|(o) 20-Alpha brav|20-CHARLIE DELTA|",
+          "10-Alpha bravo|30|false|(a) 10-charlie Delt|20-ALPHA BRAVO|",
+          "20-Alpha bravo|100|true|(o) 20-Alpha brav|20-CHARLIE DELTA|",
           "NULL|100|true|(o) 10-Alpha brav|30-CHARLIE DELTA|",
           "10-Alpha bravo|10|false|(o) 20-Alpha brav|10-CHARLIE DELTA|10-charlie delta",
           "10-charlie Delta|20|false|(o) 30-Alpha brav|30-ALPHA BRAVO|",
@@ -92,8 +94,8 @@ class PackBodyModifiersTest {
   }
 
   @ParameterizedTest(name = "{0}")
-  @ValueSource(strings = {"mode=\"stream\"", "engine=\"3\""})
-  @DisplayName("a streaming engine applies the cell's modifiers to a whole-column pack body")
+  @ValueSource(strings = {"mode=\"memory\"", "mode=\"stream\"", "engine=\"3\""})
+  @DisplayName("every engine applies the cell's modifiers to a whole-column pack body")
   void streamingEnginesMatchTheReference(String engine) throws IOException {
     writePacks();
     String text =

@@ -3945,6 +3945,51 @@ public final class Validator {
   }
 
   /**
+   * TDC328: {@code repeat=} beside a reading of the file that hands each row exactly ONE value.
+   *
+   * <p>{@code read="quantile" sample="exact"} deals each row one stratum of the distribution,
+   * which is how the column comes to cover it evenly; {@code row="K"} gives each row one line of
+   * the file, and every field on the link reads that same line. A repeating cell asks for several
+   * values, and neither reading has a second one to give. Left to the engines, the in-memory one
+   * repeated the single answer (or stopped on a link with an internal error) while the streaming
+   * one dropped {@code repeat=} — different columns from one config. Pointing at {@code repeat=}
+   * because the reading is the part the author chose the file for; the drawn quantile and an
+   * unlinked file both repeat.
+   */
+  private void checkOneValueReadingRepeat(
+      TDCParser.SelfClosingElementContext gen, Map<String, String> attrs, String type) {
+    if (!"file".equals(type)) {
+      return;
+    }
+    String repeat = attrs.getOrDefault("repeat", "").trim();
+    if (repeat.isEmpty() || !attrs.containsKey("repeat")) {
+      return;
+    }
+    int[] at = at(gen, "repeat");
+    boolean exact =
+        "quantile".equals(attrs.getOrDefault("read", "").trim())
+            && "exact".equals(attrs.getOrDefault("sample", "").trim());
+    if (exact) {
+      error(
+          "TDC328",
+          "repeat=\"" + repeat + "\" cannot be combined with read=\"quantile\" sample=\"exact\"",
+          "sample=\"exact\" deals each row one stratum of the distribution, so the column covers it "
+              + "evenly; a row holding several values has no stratum of its own for each. Drop "
+              + "sample=\"exact\" to draw every value from the distribution, or drop repeat=.",
+          at[0], at[1]);
+    }
+    if (!attrs.getOrDefault("row", "").trim().isEmpty()) {
+      error(
+          "TDC328",
+          "repeat=\"" + repeat + "\" cannot be combined with row=",
+          "row= gives each row one line of the file, and every field on the link reads that same "
+              + "line; a cell holding several values has no single line to share. Drop repeat= to "
+              + "keep the record together, or drop row= to repeat this column on its own.",
+          at[0], at[1]);
+    }
+  }
+
+  /**
    * A {@code <compute>} sequence's tree, checked against everything declared so far.
    *
    * <p>Its {@code <field>} references can only name a sequence that already exists — the value
@@ -4851,6 +4896,7 @@ public final class Validator {
     // Before the source path is resolved: a file read the wrong way is a mistake about the
     // READING, and hearing "no such file" first would send the reader looking in the wrong place.
     checkQuantileRead(gen, attrs, type);
+    checkOneValueReadingRepeat(gen, attrs, type);
     checkSource(gen, attrs, type);
     checkHttp(gen, attrs, type);
     checkRunning(gen, attrs, type);
