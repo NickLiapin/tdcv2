@@ -72,12 +72,29 @@ export function applyAnomaly(
     // would give different values to every row after the first one.
     const selected = spec.p > 0 && draw(i) < spec.p;
     const original = values[i] ?? '';
-    const n = selected ? Number(original) : Number.NaN;
-    const spiked = selected && Number.isFinite(n);
+    const n = selected ? spikeable(original) : undefined;
+    const spiked = n !== undefined;
     if (flagsOut) flagsOut[i] = spiked;
     if (spiked) values[i] = keepShape(original, n * spec.factor);
   }
   return values;
+}
+
+/** A plain decimal: an optional minus, digits, an optional fraction. */
+const PLAIN_DECIMAL = /^-?\d+(?:\.\d+)?$/;
+
+/**
+ * The number an anomaly may spike this text as, or undefined when it is not one.
+ *
+ * Only a plain decimal counts, because that is the shape `keepShape` knows how to keep. Each
+ * host's own number parser says yes to a different set, and every extra yes was a wrong answer:
+ * JavaScript's `Number` read an empty cell as 0 (a flagged outlier where the column had nothing),
+ * read `0x10` as hexadecimal and padded its spike to `0160`, and dropped the sign of `+7` and
+ * the exponent of `1e3`; Python's `float` reads `1_000`, Java's `parseDouble` reads `1d`. One
+ * pattern, spelled the same in all five, is the only answer they can share.
+ */
+export function spikeable(text: string): number | undefined {
+  return PLAIN_DECIMAL.test(text) ? Number(text) : undefined;
 }
 
 /**

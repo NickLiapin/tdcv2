@@ -310,6 +310,34 @@
         "10|false|380;29;41|true;false;false|6410,662|true,false",
         "300,|true,false|230;47;41|true;false;false|6010,4790|true,true"
       ]
+    },
+    {
+      "name": "only-a-plain-decimal-is-spiked",
+      "description": "anomaly=\"1\" selects every row, so the case shows which texts count as a number. Only a plain decimal does — an optional minus, digits, an optional fraction — because that is the shape keepShape knows how to keep. Each host's own number parser said yes to a different set: JavaScript read the empty cell as 0 and printed a flagged outlier where the column had nothing, read 0x10 as hexadecimal and padded it to 0160, and read 1e3 and +7; Python reads 1_000, Java reads 1d. Everything that is not a plain decimal comes back unchanged and unflagged.",
+      "config": "<tdc><env count=\"10\" seed=\"spike-shape\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"12,abc, 5,0x10,1e3,-3.50,1_000,Infinity,+7,,\" order=\"sequential\" anomaly=\"1\" anomaly_factor=\"10\" anomaly_flag=\"F\"/></sequence></env><block><line><data>[${{V}}] ${{F}}</data></line></block></tdc>",
+      "expected": [
+        "[120] true",
+        "[abc] false",
+        "[50] true",
+        "[0x10] false",
+        "[1e3] false",
+        "[-35.00] true",
+        "[1_000] false",
+        "[Infinity] false",
+        "[+7] false",
+        "[] false"
+      ]
+    },
+    {
+      "name": "a-repeating-column-spikes-only-plain-decimals",
+      "description": "The repeat= road spikes and labels each element on its own, and must ask the same question the plain road asks: 0x10, 1e3 and the empty element stay as they are and are labelled false.",
+      "config": "<tdc><env count=\"4\" seed=\"spike-shape\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"12,0x10,1e3,,\" repeat=\"3\" anomaly=\"1\" anomaly_factor=\"10\" anomaly_flag=\"F\"/></sequence></env><block><line><data>[${{V}}] ${{F}}</data></line></block></tdc>",
+      "expected": [
+        "[0x10,0x10,] false,false,false",
+        "[,,1e3] false,false,false",
+        "[,,] false,false,false",
+        "[120,,] true,false,false"
+      ]
     }
   ]
 }

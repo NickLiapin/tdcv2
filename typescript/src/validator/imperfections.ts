@@ -25,6 +25,7 @@ import type {
   SelfClosingElementContext,
 } from '../generated/TDCParser.js';
 import { extractAttrs } from '../processor/walk.js';
+import { spikeable } from '../generators/anomaly.js';
 
 function findAttr(attrs: readonly AttrContext[], name: string): AttrContext | undefined {
   for (const a of attrs) {
@@ -73,7 +74,7 @@ export function checkGenImperfections(
   const list = attrMap['value'];
   if (list === undefined || list.trim() === '') return;
   const values = list.split(',').map((v) => v.trim());
-  if (values.some((v) => v !== '' && Number.isFinite(Number(v)))) return;
+  if (values.some((v) => spikeable(v) !== undefined)) return;
 
   diagnostics.push({
     severity: 'error',

@@ -84,6 +84,13 @@
       "description": "A repeated cell holds several values on one row and the condition asks about one. Both readings are defensible — test each element, or test the row — so the combination is refused rather than guessed at. It was accepted and ignored: every element was blanked at the plain rate, from a config check had called valid.",
       "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen type=\"number\" value=\"1..99\" repeat=\"2\" missing=\"0.4\" missing_when=\"_value > 50\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>",
       "expected": ["error TDC303 1:131"]
+    },
+    {
+      "name": "an-anomaly-on-a-list-whose-only-numbers-are-not-plain-decimals",
+      "demonstrates": "TDC243",
+      "description": "0x10, 1e3 and +7 are numbers to a host parser but not to an anomaly, which spikes only a plain decimal; a list of them has nothing to perturb, the same as a list of words.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen type=\"text\" value=\"0x10,1e3,+7\" anomaly=\"0.3\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>",
+      "expected": ["error TDC243 1:105"]
     }
   ]
 }

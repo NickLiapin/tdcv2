@@ -614,6 +614,54 @@
         ]
       }
     },
+    "anomaly-flag/only-a-plain-decimal-is-spiked": {
+      "engine2": {
+        "lines": [
+          "[120] true",
+          "[abc] false",
+          "[50] true",
+          "[0160] true",
+          "[10000] true",
+          "[-35.00] true",
+          "[1_000] false",
+          "[Infinity] false",
+          "[70] true",
+          "[0] true"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "[120] true",
+          "[abc] false",
+          "[50] true",
+          "[0160] true",
+          "[10000] true",
+          "[-35.00] true",
+          "[1_000] false",
+          "[Infinity] false",
+          "[70] true",
+          "[0] true"
+        ]
+      }
+    },
+    "anomaly-flag/a-repeating-column-spikes-only-plain-decimals": {
+      "engine2": {
+        "lines": [
+          "[0160,0160,0] false,false,false",
+          "[0,0,10000] false,false,false",
+          "[0,0,0] false,false,false",
+          "[120,0,0] true,false,false"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "[0160,0160,0] false,false,false",
+          "[0,0,10000] false,false,false",
+          "[0,0,0] false,false,false",
+          "[120,0,0] true,false,false"
+        ]
+      }
+    },
     "assert/an-assertion-that-holds-changes-nothing": {
       "engine2": {
         "refused": "a statistic (\"Rows\") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"
