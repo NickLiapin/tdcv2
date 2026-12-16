@@ -141,6 +141,15 @@ public final class PercentMask {
     return (100 - written) / blanks.size() > TOLERANCE ? List.of() : blanks;
   }
 
+  /**
+   * The mask's parts, one per value, padded with empty parts where the mask is shorter than the
+   * list — on the right, or on the left when it starts with a comma. Shared by the share
+   * arithmetic and by the deck's integer weights, so both read the same mask the same way.
+   */
+  public static List<String> parts(String mask, int valueCount) {
+    return normalize(mask, valueCount);
+  }
+
   private static List<String> normalize(String mask, int valueCount) {
     List<String> parts = new ArrayList<>();
     for (String s : mask.split(",", -1)) {

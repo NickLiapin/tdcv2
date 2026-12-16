@@ -1,6 +1,6 @@
 package io.github.nickliapin.tdc.engine;
 
-import io.github.nickliapin.tdc.distribution.Hamilton;
+import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.prng.Permute;
 import io.github.nickliapin.tdc.prng.Prng;
@@ -13,15 +13,15 @@ import java.util.Map;
 /**
  * {@code repeat=} built in memory the way the streaming engine builds it.
  *
- * <p>A repeating column has two plans, not one. How MANY values a row keeps is an exact quota over
- * the run — permuted by {@code #replen}, so a row's length follows from its own position and never
- * from a running total over its predecessors. What those values ARE then depends on the generator:
- * a list is laid out over the whole slot space and read at the row's slots, while anything drawn
- * takes one seekable sub-stream per element, {@code #e0}, {@code #e1}, and so on.
+ * <p>A repeating column has two deals, not one. How MANY values a row keeps is dealt from the
+ * lengths deck ({@code #replen}, see {@link Repeat#deal}), by the row's own population index. What
+ * those values ARE then depends on the generator: a list is dealt from a values deck over the slot
+ * space and read at the row's slots, while anything drawn takes one seekable sub-stream per
+ * element, {@code #e0}, {@code #e1}, and so on.
  *
  * <p>Both halves are keyed by {@code (seed, streamId)} and mirror the reference's {@code
- * repeat-keyed.ts}. The older sequential builder in {@link Repeat#build} stays for the cases with
- * nothing to key by — an inline generator inside a pack body.
+ * repeat-keyed.ts}. A build with nothing to key by — an inline generator inside a pack body — is
+ * handed a key drawn from its PRNG (see {@link PerRow#layoutDraws}) and takes the same road.
  */
 final class RepeatKeyed {
 
@@ -50,15 +50,16 @@ final class RepeatKeyed {
       Repeat.Spec spec,
       int count,
       PerRow.Stream stream,
+      String seed,
+      String streamId,
       String genType,
       Element element,
       List<String> flagTextOut) {
-    Repeat.Plan plan = lengthPlan(spec, count, stream);
-    int key = Permute.key(stream.seed(), stream.id() + "#replen");
+    Repeat.Deal deal = Repeat.deal(spec, seed, streamId);
     List<String> out = new ArrayList<>(count);
     for (int i = 0; i < count; i++) {
-      int row = stream.rowAt(i);
-      int keep = plan.lengthAt(Permute.permute(i, count, key));
+      int row = stream == null ? i : stream.rowAt(i);
+      int keep = deal.at(stream == null ? i : stream.popAt(i)).keep();
       List<String> parts = new ArrayList<>(keep);
       List<String> marks = new ArrayList<>(keep);
       for (int k = 0; k < keep; k++) {
@@ -71,9 +72,8 @@ final class RepeatKeyed {
         // off it the way the streaming engine's one-row build does.
         java.util.function.Function<String, String> drawAt =
             suffix -> {
-              String elementId = stream.id() + "#e" + at + suffix;
-              return element.build(
-                  atRow, elementId, Seekable.generator(stream.seed(), elementId, atRow), flag);
+              String elementId = streamId + "#e" + at + suffix;
+              return element.build(atRow, elementId, Seekable.generator(seed, elementId, atRow), flag);
             };
         parts.add(
             spec.distinct()
@@ -94,51 +94,41 @@ final class RepeatKeyed {
   /**
    * A repeating column of LISTED values.
    *
-   * <p>The slot space covers every element of every row at once, laid out exactly and permuted; a
-   * row reads the slots its length plan gave it.
+   * <p>The values deck is dealt over the slot space — every element of every row — and a row reads
+   * the slots its length deal gave it. Both decks are read by population index, so a longer run
+   * deals the same slots to the same rows.
    */
   static List<String> buildLayout(
       Repeat.Spec spec,
       List<String> values,
-      double[] percents,
+      long[] weights,
       int count,
       PerRow.Stream stream,
+      String seed,
+      String streamId,
       Modifier modify) {
-    Repeat.Plan plan = lengthPlan(spec, count, stream);
-    int lengthKey = Permute.key(stream.seed(), stream.id() + "#replen");
-    int slots = plan.totalSlots();
-    int[] counts =
-        Hamilton.countsPerValue(
-            slots, percents, Prng.create(stream.seed() + "|" + stream.id() + "|pct"));
-    int key = Permute.key(stream.seed(), stream.id());
-
-    int[] cumHi = new int[counts.length];
-    int acc = 0;
-    for (int i = 0; i < counts.length; i++) {
-      acc += counts[i];
-      cumHi[i] = acc;
-    }
+    Repeat.Deal deal = Repeat.deal(spec, seed, streamId);
+    Deck deck = Deck.of(weights, Permute.key(seed, streamId));
+    // `distinct` leaves the deck behind: a row that must not repeat itself has to CHOOSE from the
+    // pool, and a choice cannot be read off a dealt slot. One uniform per pick off the row's own
+    // stream, budgeted at the maximum length, so the row still resolves alone.
+    ElementDraw distinctAt = spec.distinct() ? elementUniforms(seed, streamId, "#dist", spec.max()) : null;
+    double[] distinctWeights = spec.distinct() ? asDoubles(weights) : null;
 
     List<String> out = new ArrayList<>(count);
     for (int i = 0; i < count; i++) {
-      int p = Permute.permute(i, count, lengthKey);
-      int row = stream.rowAt(i);
-      int start = plan.slotStartAt(p);
-      int keep = plan.lengthAt(p);
+      int row = stream == null ? i : stream.rowAt(i);
+      Repeat.Slots slots = deal.at(stream == null ? i : stream.popAt(i));
+      int keep = slots.keep();
       List<String> parts = new ArrayList<>(keep);
-      // `distinct` leaves the whole-run layout behind: a row that must not repeat itself has to
-      // CHOOSE from the pool, and a choice cannot be read off a pre-laid-out slot. One uniform
-      // per pick off the row's own stream, budgeted at the maximum length, so the row still
-      // resolves alone.
-      if (spec.distinct()) {
-        double[] draws = Seekable.uniforms(stream.seed(), stream.id() + "#dist", row, spec.max());
+      if (distinctAt != null) {
         int[] at = {0};
         List<String> picked =
             Repeat.drawDistinct(
                 values,
-                percents,
+                distinctWeights,
                 keep,
-                () -> at[0] < draws.length ? draws[at[0]++] : 1.0,
+                () -> distinctAt.at(row, at[0]++),
                 "the value list");
         for (int k = 0; k < picked.size(); k++) {
           String raw = picked.get(k);
@@ -146,11 +136,21 @@ final class RepeatKeyed {
         }
       } else {
         for (int k = 0; k < keep; k++) {
-          String raw = valueForSlot(values, cumHi, Permute.permute(start + k, slots, key));
+          int v = deck.categoryAt(slots.start() + k);
+          String raw = v < values.size() ? values.get(v) : "";
           parts.add(modify == null ? raw : modify.apply(row, raw, k));
         }
       }
       out.add(Repeat.join(parts, spec));
+    }
+    return out;
+  }
+
+  /** Integer deck weights as the doubles a weighted pick without replacement reads. */
+  static double[] asDoubles(long[] weights) {
+    double[] out = new double[weights.length];
+    for (int i = 0; i < weights.length; i++) {
+      out[i] = weights[i];
     }
     return out;
   }
@@ -161,13 +161,13 @@ final class RepeatKeyed {
    * <p>One draw per element, pulled a whole row at a time — the budget is the row's maximum length,
    * so which uniform element k gets does not depend on how long its row turned out.
    */
-  static ElementDraw elementUniforms(PerRow.Stream stream, String purpose, int budget) {
-    String id = stream.id() + purpose;
+  static ElementDraw elementUniforms(String seed, String streamId, String purpose, int budget) {
+    String id = streamId + purpose;
     Map<Integer, double[]> cache = new HashMap<>(1);
     return (row, k) -> {
       double[] drawn = cache.get(row);
       if (drawn == null) {
-        drawn = Seekable.uniforms(stream.seed(), id, row, budget);
+        drawn = Seekable.uniforms(seed, id, row, budget);
         cache.clear();
         cache.put(row, drawn);
       }
@@ -178,29 +178,5 @@ final class RepeatKeyed {
   /** The uniform element {@code k} of {@code row} gets. */
   interface ElementDraw {
     double at(int row, int k);
-  }
-
-  /** How many values each position keeps, and where in the slot space they start. */
-  private static Repeat.Plan lengthPlan(Repeat.Spec spec, int count, PerRow.Stream stream) {
-    int[] counts =
-        Hamilton.countsPerValue(
-            count,
-            Repeat.lengthPercents(spec),
-            Prng.create(stream.seed() + "|" + stream.id() + "|replen"));
-    return Repeat.plan(spec, count, counts);
-  }
-
-  private static String valueForSlot(List<String> values, int[] cumHi, int slot) {
-    int lo = 0;
-    int hi = cumHi.length - 1;
-    while (lo < hi) {
-      int mid = (lo + hi) / 2;
-      if (slot < cumHi[mid]) {
-        hi = mid;
-      } else {
-        lo = mid + 1;
-      }
-    }
-    return lo < values.size() ? values.get(lo) : "";
   }
 }

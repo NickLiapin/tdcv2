@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.generators;
 
+import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Random;
 import java.io.IOException;
@@ -51,12 +52,17 @@ public final class FileGen {
    * of a population and the tail is vanishingly rare — and flattening that is the first thing
    * anyone looking at the data notices.
    *
-   * <p>The shares are honoured exactly, through the same apportionment {@code percent=} uses:
-   * weights of 20000 and 10000 over 30000 rows give precisely 20000 and 10000, not "about twice
+   * <p>The shares are honoured exactly, through the same deck {@code percent=} deals from: weights
+   * of 20000 and 10000 give precisely 200 and 100 in every window of 300 rows, not "about twice
    * as many". A weight is a raw count, not a percentage, because census and registry files
    * publish counts and normalising them by hand is a pointless invitation to arithmetic errors.
    */
-  public record Weighted(List<String> values, double[] percents) {}
+  /**
+   * A weighted value list. {@code weights} are the weights as exact integers for the deck a column
+   * is dealt from — the cells themselves when they are whole counts, scaled by one common power of
+   * ten when they are decimals; {@code percents} are the shares a weighted per-row pick reads.
+   */
+  public record Weighted(List<String> values, double[] percents, long[] weights) {}
 
   /** {@code null} when the generator is not weighted, which is the ordinary case. */
   public static Weighted loadWeighted(Map<String, String> attrs, Path baseDir) {
@@ -153,10 +159,12 @@ public final class FileGen {
     }
 
     double[] percents = new double[counts.size()];
+    double[] raw = new double[counts.size()];
     for (int i = 0; i < counts.size(); i++) {
       percents[i] = counts.get(i) / total * 100;
+      raw[i] = counts.get(i);
     }
-    return new Weighted(values, percents);
+    return new Weighted(values, percents, Deck.decimalWeights(raw));
   }
 
   /**
@@ -292,10 +300,12 @@ public final class FileGen {
           "file generator: weight column \"" + weightColumn + "\" has no rows with a positive weight");
     }
     double[] percents = new double[counts.size()];
+    double[] raw = new double[counts.size()];
     for (int i = 0; i < counts.size(); i++) {
       percents[i] = counts.get(i) / total * 100;
+      raw[i] = counts.get(i);
     }
-    return new Weighted(indexes, percents);
+    return new Weighted(indexes, percents, Deck.decimalWeights(raw));
   }
 
   /** The file's values in file order — what {@code order="sequential"} reads. */

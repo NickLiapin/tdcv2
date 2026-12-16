@@ -5,8 +5,7 @@ import io.github.nickliapin.tdc.date.DateFormatter;
 import io.github.nickliapin.tdc.date.DateGen;
 import io.github.nickliapin.tdc.date.DateStep;
 import io.github.nickliapin.tdc.date.PlainDateTime;
-import io.github.nickliapin.tdc.distribution.Hamilton;
-import io.github.nickliapin.tdc.distribution.PercentMask;
+import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.expr.Evaluate;
 import io.github.nickliapin.tdc.format.Interpolate;
 import io.github.nickliapin.tdc.format.Mask;
@@ -69,18 +68,49 @@ public final class StreamEngine {
     String valueAt(int row);
   }
 
-  /** What a column has to expose to be a parent: its values, their quotas, and a child's rank. */
+  /** What a column has to expose to be a parent: its values and a child's rank. */
   private interface ParentCapable {
     boolean hasValue(String value);
 
-    int quotaOf(String value);
-
-    /** The child's position among the rows this parent value selected, or {@code null}. */
+    /**
+     * Row {@code row}'s rank within {@code value}'s sub-population — its rank in the parent's
+     * deck — or {@code null} if the row is not in it.
+     */
     Integer childRankAt(int row, String value);
+
+    /**
+     * The rows dealt {@code value}, numbered densely: how many there are, and a rank's place among
+     * them. A uniq member under this parent is dealt whole-run over exactly those rows, so it
+     * needs both. {@code null} where neither can be answered a row at a time — the in-memory
+     * engine then runs the config.
+     */
+    default DenseRanks denseOf(String value) {
+      return null;
+    }
   }
 
-  /** The rows a sequence applies to: how many, and where a given row sits among them. */
-  private record Domain(int size, IntFunction<Integer> popIndexAt) {}
+  /** A value's rows numbered {@code 0 … size − 1}, from the ranks the parent deals them. */
+  private record DenseRanks(int size, java.util.function.IntUnaryOperator at) {}
+
+  /**
+   * Where a sequence's population index for a row comes from.
+   *
+   * <p>There is deliberately no size here. A layout dealt over a domain reads the population
+   * index and nothing else — a deck has no use for the number of rows it will be asked about, and
+   * a layout that read it would move every row the moment the run grew.
+   *
+   * <p>{@code wholeRun} is set when the column takes part in a uniq: its layouts are then dealt
+   * whole-run over this many rows, and {@code popIndexAt} hands out exactly {@code 0 … wholeRun −
+   * 1}. The one place a size is a layout input.
+   */
+  private record Domain(IntFunction<Integer> popIndexAt, Integer wholeRun) {
+    Domain(IntFunction<Integer> popIndexAt) {
+      this(popIndexAt, null);
+    }
+  }
+
+  /** The whole run: every row is its own population index. */
+  private static final Domain FULL_DOMAIN = new Domain(row -> row);
 
   /** One generator's contribution: its column, whether a child may filter on it, and its flag. */
   private record Built(Column column, ParentCapable parent, String flagName, Column flag) {
@@ -561,7 +591,7 @@ public final class StreamEngine {
       if (spec.isMix()) {
         // "#switch" is what the reference keys a top-level mix by — the construct was named
         // that before it was named <mix>, and the stream id is part of the seed contract.
-        register(spec.name(), buildMix(spec.name() + "#switch", spec.mix(), domainOf(spec)));
+        register(spec.name(), buildMix(spec.name() + "#switch", spec.mix(), domainFor(spec)));
         continue;
       }
       if (spec.isComposed()) {
@@ -576,7 +606,7 @@ public final class StreamEngine {
       // draws from the stream keyed by the row — the call the in-memory engine makes for the
       // same row. A row its parent filter leaves out has no value.
       if (MemoryEngine.isDynamicTemplate(spec.gen())) {
-        Domain domain = domainOf(spec);
+        Domain domain = domainFor(spec);
         Config.Gen gen = spec.gen();
         String name = spec.name();
         columns.put(
@@ -589,7 +619,7 @@ public final class StreamEngine {
                         nowMillis, baseDir));
         continue;
       }
-      Domain domain = domainOf(spec);
+      Domain domain = domainFor(spec);
       register(spec.name(), buildGen(spec.name(), spec.gen(), domain));
       keepInstants(spec, domain);
     }
@@ -651,11 +681,55 @@ public final class StreamEngine {
     }
     String label = String.join(" × ", members);
 
+    // A row where some member has no value — outside a parent= child's rows, or where no branch
+    // fired — is not in the group at all, exactly as the in-memory engine leaves it (it takes only
+    // the rows every member fills). Such a row is given a tuple of its own, so it never repeats,
+    // and a block of its own, so it is never taken to donate a value: without both, an empty child
+    // cell counted as a value and the repair moved a child's value onto a row its parent never
+    // chose. Only a group with a member that can be empty pays for it.
+    //
+    // The private tuple rides on one member that can be empty — never on a switch subject,
+    // because a switch reads its subject back from the registry while the row is being asked
+    // about, and the subject would then ask about the row again.
+    Set<String> subjectNames = new LinkedHashSet<>();
+    for (String name : members) {
+      Config.SequenceSpec spec = byName.get(name);
+      if (spec != null && spec.switchSpec() != null) {
+        subjectNames.add(spec.switchSpec().on());
+      }
+    }
+    String carrier = null;
+    // The columns as drawn, captured before the repaired ones replace them.
+    List<Column> drawn = new ArrayList<>();
+    for (String name : members) {
+      if (canBeEmpty(byName.get(name))) {
+        drawn.add(columns.get(name));
+        if (carrier == null && !subjectNames.contains(name)) {
+          carrier = name;
+        }
+      }
+    }
+    java.util.function.IntPredicate outside =
+        carrier == null
+            ? null
+            : row -> {
+              for (Column column : drawn) {
+                if (column == null || column.valueAt(row) == null) {
+                  return true;
+                }
+              }
+              return false;
+            };
+
     List<ExactUniq.Resolver> resolvers = new ArrayList<>(members.size());
     for (String name : members) {
       Column column = columns.get(name);
+      boolean carries = name.equals(carrier);
       resolvers.add(
           row -> {
+            if (carries && outside.test(row)) {
+              return PRIVATE + row;
+            }
             String value = column.valueAt(row);
             return value == null ? "" : value;
           });
@@ -691,6 +765,16 @@ public final class StreamEngine {
             return key.toString();
           };
     }
+    if (outside != null) {
+      IntFunction<String> subjectOf = blockOf;
+      blockOf =
+          row -> {
+            if (outside.test(row)) {
+              return PRIVATE;
+            }
+            return subjectOf == null ? "" : subjectOf.apply(row);
+          };
+    }
 
     // Told rather than worked out, when a coordinator already did it — and told back when
     // this IS the coordinator. The label is the key on both sides.
@@ -705,8 +789,29 @@ public final class StreamEngine {
             members, resolvers, count, "\"" + label + "\"", baseDir, blockOf, onProgress, plan);
     for (String name : members) {
       ExactUniq.Resolver resolver = repaired.get(name);
-      columns.put(name, resolver::valueAt);
+      Column original = columns.get(name);
+      if (name.equals(carrier) && original != null) {
+        // The carrier hands an outside row its own value back in place of the private tuple —
+        // the only rows that hold one, since a unique tuple is never moved.
+        columns.put(
+            name,
+            row -> {
+              String value = resolver.valueAt(row);
+              return value != null && value.startsWith(PRIVATE) ? original.valueAt(row) : value;
+            });
+      } else {
+        columns.put(name, resolver::valueAt);
+      }
     }
+  }
+
+  /** The prefix of a tuple no generated value can take: a row outside a uniq group carries it. */
+  private static final String PRIVATE = "\u0000";
+
+  /** Can this member of a uniq group have no value on a row? */
+  private boolean canBeEmpty(Config.SequenceSpec spec) {
+    return spec != null
+        && (!parentOf(spec).isEmpty() || spec.isConditional() || spec.switchSpec() != null);
   }
 
   /**
@@ -1188,7 +1293,7 @@ public final class StreamEngine {
    * part, and the composed cell is absent rather than a string of bare literals.
    */
   private void buildComposed(Config.SequenceSpec spec) {
-    Domain domain = domainOf(spec);
+    Domain domain = domainFor(spec);
     List<Object> parts = new ArrayList<>();
     Map<String, Column> fields = new LinkedHashMap<>();
     int unnamed = 0;
@@ -1261,7 +1366,7 @@ public final class StreamEngine {
   }
 
   private void buildCompound(Config.SequenceSpec spec) {
-    Domain domain = domainOf(spec);
+    Domain domain = domainFor(spec);
     Map<String, Column> fields = new LinkedHashMap<>();
     for (Config.Field field : spec.fields()) {
       // A field's column only: the fields of a compound are parts of one thing, and a `parent=`
@@ -1283,7 +1388,7 @@ public final class StreamEngine {
   private Domain domainOf(Config.SequenceSpec spec) {
     String reference = parentOf(spec);
     if (reference.isEmpty()) {
-      return new Domain(count, row -> row);
+      return FULL_DOMAIN;
     }
     int dot = reference.indexOf('.');
     if (dot < 0) {
@@ -1307,7 +1412,60 @@ public final class StreamEngine {
               + reference
               + "\", which the parent never produces.");
     }
-    return new Domain(parent.quotaOf(parentValue), row -> parent.childRankAt(row, parentValue));
+    return new Domain(row -> parent.childRankAt(row, parentValue));
+  }
+
+  /** Does this sequence take part in a config-level {@code <uniq>}? */
+  private boolean uniqMember(String name) {
+    for (List<String> group : config.envUniqGroups()) {
+      if (group.contains(name)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * The domain a sequence is dealt over: its ordinary one, or — for a member of a {@code <uniq>}
+   * group — the same rows dealt whole-run, as the in-memory engine deals them.
+   */
+  private Domain domainFor(Config.SequenceSpec spec) {
+    return uniqMember(spec.name()) ? wholeRunDomainOf(spec) : domainOf(spec);
+  }
+
+  /**
+   * The domain of a column that takes part in a uniq: the same rows, dealt whole-run. Over the
+   * whole run that is every row; under {@code parent="P.v"} it is the rows dealt {@code v},
+   * numbered densely by the parent. A parent that cannot number them a row at a time is refused
+   * rather than dealt from a deck of the wrong size, and the in-memory engine runs the config.
+   */
+  private Domain wholeRunDomainOf(Config.SequenceSpec spec) {
+    String reference = parentOf(spec);
+    if (reference.isEmpty()) {
+      return new Domain(row -> row, count);
+    }
+    Domain domain = domainOf(spec);
+    int dot = reference.indexOf('.');
+    ParentCapable parent = parents.get(reference.substring(0, dot));
+    DenseRanks dense = parent == null ? null : parent.denseOf(reference.substring(dot + 1));
+    if (dense == null) {
+      throw unsupported(
+          "a uniq member under parent=\""
+              + reference
+              + "\", whose rows cannot be numbered a row at a time",
+          spec.name());
+    }
+    return denseDomain(domain.popIndexAt(), dense);
+  }
+
+  /** A subset's rows renumbered {@code 0 … size − 1} and dealt whole-run over them. */
+  private static Domain denseDomain(IntFunction<Integer> rankAt, DenseRanks dense) {
+    return new Domain(
+        row -> {
+          Integer r = rankAt.apply(row);
+          return r == null ? null : dense.at().applyAsInt(r);
+        },
+        dense.size());
   }
 
   // ── date offsets ─────────────────────────────────────────────────────────────────────────
@@ -1508,10 +1666,10 @@ public final class StreamEngine {
     // refusals, instead of handing the error to the caller after the fallback had finished.
     if (wholeColumnTemplatePack(gen)) {
       // …unless this engine can plan the body over the column itself, which it now can: the
-      // body's own sequences are built by a nested engine at the COLUMN's count, so the share
-      // is apportioned over the column and each row mapped into it, exactly as a top-level
-      // `percent=` sequence has always been.
-      Built planned = wholeColumnPackBody(gen, streamId);
+      // body's own sequences are built by a nested engine over the run and read at the cell's
+      // population index, so the share is dealt from the body's own decks exactly as a
+      // top-level `percent=` sequence is.
+      Built planned = wholeColumnPackBody(gen, streamId, domain);
       if (planned != null) {
         return planned;
       }
@@ -1526,11 +1684,6 @@ public final class StreamEngine {
               + "engine)");
     }
 
-    // An empty subset — a parent value with no rows of its own. Always inactive.
-    if (domain.size() == 0) {
-      return new Built(row -> null);
-    }
-
     String weightColumn = "file".equals(type) ? trimToNull(attrs.get("weight")) : null;
     if (weightColumn != null && trimToNull(attrs.get("row")) != null) {
       throw new Unsupported(
@@ -1542,24 +1695,9 @@ public final class StreamEngine {
     Repeat.Spec repeat = Repeat.parse(attrs);
     Modifier mod = modifierFor(streamId, attrs, repeat == null ? 1 : repeat.max());
 
-    // The lengths of a repeating cell are themselves an exact quota, planned before any value
-    // exists so a row's slice follows from its own position rather than from its predecessors.
-    Repeat.Plan repeatPlan =
-        repeat == null
-            ? null
-            : Repeat.plan(
-                repeat,
-                domain.size(),
-                Hamilton.countsPerValue(
-                    domain.size(),
-                    Repeat.lengthPercents(repeat),
-                    Prng.create(seed + "|" + streamId + "|replen")));
-    int repeatKey = Permute.key(seed, streamId + "#replen");
-    IntFunction<Integer> repeatPosAt =
-        row -> {
-          Integer r = domain.popIndexAt().apply(row);
-          return r == null ? null : Permute.permute(r, domain.size(), repeatKey);
-        };
+    // The lengths of a repeating cell are dealt from a deck of their own, before any value
+    // exists, so a row's slice follows from its own population index and nothing else.
+    Repeat.Deal repeatDeal = repeat == null ? null : Repeat.deal(repeat, seed, streamId);
 
     // order="sequential": row r takes element r mod N. Index-based, so it needs no draw.
     if (("text".equals(type) || "file".equals(type))
@@ -1693,10 +1831,9 @@ public final class StreamEngine {
           domain);
     }
 
-    // `sample="exact"` on a quantile read: the row's point on the sorted sample comes from a
-    // scatter over the WHOLE column, so it cannot go down the generic per-row path, which is
-    // handed a count of one and would give every row the median. The file is read and sorted
-    // ONCE, here, so a run of any length costs the sample and nothing more.
+    // `sample="exact"` on a quantile read: the row's stratum is dealt from the column's deck,
+    // which the generic per-row path has no key for. The file is read and sorted ONCE, here, so
+    // a run of any length costs the sample and nothing more.
     if ("file".equals(type)
         && Quantile.isQuantile(attrs)
         && Quantile.isExactSample(attrs)) {
@@ -1705,18 +1842,15 @@ public final class StreamEngine {
               FileGen.load(attrs, baseDir, packs.dataRoots()),
               attrs.getOrDefault("src", "").trim());
       int quantileDecimals = Quantile.decimalsFor(attrs, quantileSource);
-      int sweepKey = Permute.key(seed, streamId);
-      int sweepCount = domain.size();
       return inlineBuilt(
           mod,
               row -> {
                 Integer r = domain.popIndexAt().apply(row);
-                // Over the rows this column HAS, which for a filtered one is its domain rather
-                // than the run — the same count the in-memory engine sweeps.
+                // Read at the population index, which for a filtered column is its rank among
+                // the rows it has — the index the in-memory engine reads the deck at.
                 return r == null
                     ? null
-                    : Quantile.exactAt(
-                        quantileSource, quantileDecimals, sweepCount, sweepKey, r);
+                    : Quantile.exactAt(quantileSource, quantileDecimals, seed, streamId, r);
               },
           streamId,
           gen,
@@ -1745,49 +1879,42 @@ public final class StreamEngine {
           domain);
     }
 
-    // An exact quota: text, a weighted file column, a weighted pack — and now a PLAIN pack or
-    // a PLAIN file list, in equal shares, exactly as a plain text list. A per-row pick left
-    // every value's count to chance, and inside a <uniq> that chance decided whether the run
-    // collects. A quantile read is a distribution, not a bag, and keeps its own path.
+    // A listed column: text, a weighted file column, a weighted pack, a PLAIN pack or a PLAIN
+    // file list (equal weights, exactly as a plain text list). Each is dealt from a deck at the
+    // row's population index. A quantile read is a distribution, not a bag, and keeps its own
+    // path.
     List<String> plainList = plainList(gen, weightColumn != null);
     if ("text".equals(type) || weightColumn != null || weightedPack != null || plainList != null) {
       List<String> values;
-      double[] percents;
+      long[] weights;
       if (weightColumn != null) {
         FileGen.Weighted weighted = FileGen.loadWeighted(attrs, baseDir, packs.dataRoots());
         values = weighted.values();
-        percents = weighted.percents();
+        weights = weighted.weights();
       } else if (weightedPack != null) {
         values = weightedPack.values();
-        percents = weightedPack.percents();
+        weights = weightedPack.weights();
       } else if (plainList != null) {
         values = plainList;
-        percents = evenly(plainList.size());
+        weights = Deck.equalWeights(plainList.size());
       } else {
         values = splitText(attrs.getOrDefault("value", ""));
-        String percentAttr = attrs.get("percent");
-        percents =
-            percentAttr != null && !percentAttr.isEmpty()
-                ? PercentMask.expand(percentAttr, values.size())
-                : evenly(values.size());
+        weights = Deck.percentWeights(attrs.get("percent"), values.size());
       }
-      return quotaColumn(
-          streamId, values, percents, domain, repeat, repeatPlan, repeatPosAt, mod, attrs);
+      return listedColumn(streamId, values, weights, domain, repeat, repeatDeal, mod, attrs);
     }
 
-    // `length="2,10-12" percent="85,15"`: which length group a row gets is an exact quota over
-    // the column, so it cannot come from the row's own draw — an apportionment over a single
-    // cell always awards it to the largest share, turning 85/15 into 100/0. Plan the groups,
-    // map the row into one, and let the digits still come from its own seekable draw.
+    // `length="2,10-12" percent="85,15"`: the LENGTH GROUP is dealt from a deck on `#lenpct` at
+    // the row's population index; the digits still come from the row's own seekable draw,
+    // through the per-row builder handed a spec pinned to that one group. The in-memory engine
+    // deals it the same way.
     List<NumberGen.LengthChoice> lengthChoices = NumberGen.weightedLengthChoices(attrs);
     if (lengthChoices != null) {
-      double[] percents =
-          PercentMask.expand(attrs.getOrDefault("percent", ""), lengthChoices.size());
-      int[] cumHi =
-          cumulative(
-              Hamilton.countsPerValue(
-                  domain.size(), percents, Prng.create(seed + "|" + streamId + "|lenpct")));
-      int key = Permute.key(seed, streamId + "#lenpct");
+      long[] lengthWeights = Deck.percentWeights(attrs.get("percent"), lengthChoices.size());
+      Deck lengthDeck =
+          domain.wholeRun() != null
+              ? Deck.forWholeRun(domain.wholeRun(), lengthWeights, seed, streamId + "#lenpct")
+              : Deck.of(lengthWeights, Permute.key(seed, streamId + "#lenpct"));
       return inlineBuilt(
           mod,
               row -> {
@@ -1795,8 +1922,7 @@ public final class StreamEngine {
                 if (r == null) {
                   return null;
                 }
-                NumberGen.LengthChoice group =
-                    lengthChoices.get(runFor(cumHi, Permute.permute(r, domain.size(), key)));
+                NumberGen.LengthChoice group = lengthChoices.get(lengthDeck.categoryAt(r));
                 Config.Gen pinned = new Config.Gen(type, NumberGen.pinLength(attrs, group));
                 return first(genValues(pinned, Seekable.generator(seed, streamId, row), null, row, streamId));
               },
@@ -1809,15 +1935,15 @@ public final class StreamEngine {
     // the cell is reproducible without the row ever knowing what its neighbours produced.
     if (repeat != null) {
       Config.Gen single = new Config.Gen(type, Repeat.without(attrs));
-      Repeat.Plan plan = repeatPlan;
       Column column =
           row -> {
-            Integer p = repeatPosAt.apply(row);
-            if (p == null) {
+            Integer r = domain.popIndexAt().apply(row);
+            if (r == null) {
               return null;
             }
+            int keep = repeatDeal.at(r).keep();
             List<String> parts = new ArrayList<>();
-            for (int k = 0; k < plan.lengthAt(p); k++) {
+            for (int k = 0; k < keep; k++) {
               final int at = k;
               // A drawn generator has no pool to draw down, so `distinct` is rejection sampling
               // on fresh sub-streams — the same ids the reference uses, so the two agree value
@@ -1849,8 +1975,8 @@ public final class StreamEngine {
           null,
           flagName,
           row -> {
-            Integer p = repeatPosAt.apply(row);
-            if (p == null) {
+            Integer r = domain.popIndexAt().apply(row);
+            if (r == null) {
               return null;
             }
             // Under `distinct` the surviving value may have come off `#e{k}r3` rather than
@@ -1859,7 +1985,8 @@ public final class StreamEngine {
             // would flag a value that was thrown away.
             List<String> flags = new ArrayList<>();
             List<String> seen = new ArrayList<>();
-            for (int k = 0; k < plan.lengthAt(p); k++) {
+            int keep = repeatDeal.at(r).keep();
+            for (int k = 0; k < keep; k++) {
               String suffix = "";
               if (repeat.distinct()) {
                 final int at = k;
@@ -2061,19 +2188,22 @@ public final class StreamEngine {
           // One value, on THIS row — what `missing_when=` needs to read a sibling.
           new MemoryEngine.Neighbours(siblings, position -> row));
     }
-    return Repeat.build(
+    // One row on its own: the in-memory engine's repeat path over a one-row stream, which keys
+    // both decks by a draw (a one-row build has no column of its own to key them by) and still
+    // seeds each element at the row it belongs to.
+    return MemoryEngine.repeatValues(
+        gen,
         repeat,
         1,
         prng,
-        slots ->
-            MemoryEngine.finish(
-                MemoryEngine.generate(
-                    gen, slots, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>(),
-                    null, siblings, position -> row, streamId, true),
-                gen.attrs(),
-                prng,
-                new boolean[slots],
-                new MemoryEngine.Neighbours(siblings, position -> row)));
+        packs,
+        config,
+        nowMillis,
+        baseDir,
+        new LinkedHashMap<>(),
+        new PerRow.Stream(null, null, List.of(row), true),
+        siblings,
+        null);
   }
 
   /**
@@ -2084,13 +2214,15 @@ public final class StreamEngine {
   /**
    * A share-declaring pack body, built here over the column rather than refused.
    *
-   * <p>A nested engine over the body's own sequences, at this column's count and under a seed
+   * <p>A nested engine over the body's own sequences, over the run's count and under a seed
    * salted with this column's name — the same seed the in-memory engine gives the body, so the
-   * two assemble the same rows. Returns null for the one shape still left to memory: a body
-   * carrying its own {@code <valid>}, where rejecting a row and redrawing it is a whole-column
-   * decision with no lazy form yet.
+   * two assemble the same rows. The body is read at the cell's POPULATION index: inside a subset
+   * its rank, the index the in-memory engine reads the body at too, so {@code _total} and {@code
+   * _last} inside the body describe the whole run on both. Returns null for the one shape still
+   * left to memory: a body carrying its own {@code <valid>}, where rejecting a row and redrawing it
+   * is a whole-column decision with no lazy form yet.
    */
-  private Built wholeColumnPackBody(Config.Gen gen, String streamId) {
+  private Built wholeColumnPackBody(Config.Gen gen, String streamId, Domain domain) {
     String address = gen.attrs().getOrDefault("value", "");
     DataPacks.Entry entry;
     try {
@@ -2122,22 +2254,28 @@ public final class StreamEngine {
     String output = body.output();
     String inject = config.inject();
     return new Built(
-        row ->
-            Interpolate.apply(
-                output,
-                inject,
-                new Interpolate.Lookup() {
-                  @Override
-                  public boolean has(String name) {
-                    return inner.columns.containsKey(name);
-                  }
+        row -> {
+          Integer r = domain.popIndexAt().apply(row);
+          if (r == null) {
+            return null;
+          }
+          int at = r;
+          return Interpolate.apply(
+              output,
+              inject,
+              new Interpolate.Lookup() {
+                @Override
+                public boolean has(String name) {
+                  return inner.columns.containsKey(name);
+                }
 
-                  @Override
-                  public String value(String name) {
-                    Column column = inner.columns.get(name);
-                    return column == null ? null : column.valueAt(row);
-                  }
-                }));
+                @Override
+                public String value(String name) {
+                  Column column = inner.columns.get(name);
+                  return column == null ? null : column.valueAt(at);
+                }
+              });
+        });
   }
 
   /** The same config with the pack body's sequences in place of the run's own. */
@@ -2210,69 +2348,72 @@ public final class StreamEngine {
       return null;
     }
     DataPacks.Entry entry = packs.load(address, locale);
-    return entry.weighted() ? new FileGen.Weighted(entry.values(), entry.percents()) : null;
+    return entry.weighted()
+        ? new FileGen.Weighted(entry.values(), entry.percents(), entry.weights())
+        : null;
   }
 
   /**
-   * A column whose values are apportioned exactly, resolved one row at a time.
+   * A LISTED column — a {@code text} list, a weighted or plain pack, a weighted or plain file —
+   * dealt from a deck, with or without {@code repeat=}.
    *
-   * <p>The counts are computed once — the same apportionment the in-memory engine uses — and laid
-   * out as contiguous runs of slots. A row asks the permutation which slot it owns and looks up
-   * the run that contains it. No row needs to know about any other, and the totals still come out
-   * exactly as declared.
+   * <p>Without {@code repeat}, a row is dealt the card at its population index, and the column is
+   * published as a parent: what it deals a row is also the rank that row holds inside its value's
+   * sub-population, which is the population index a {@code parent=} child, a {@code <switch>}
+   * branch and a {@code <mix>} case are numbered by. With {@code repeat}, the row reads the value
+   * slots its length deal gave it — or, under {@code distinct}, chooses from the list off its own
+   * stream, since a row that must not repeat itself cannot read a dealt slot.
    *
-   * <p>With {@code repeat=} the quota is planned over ELEMENTS rather than rows, because a row
-   * holding three values consumes three of them.
+   * <p>Inside a uniq the deck is dealt whole-run over the domain's rows; a repeating column deals
+   * its slots in windows either way.
    */
-  private Built quotaColumn(
+  private Built listedColumn(
       String streamId,
       List<String> values,
-      double[] percents,
+      long[] weights,
       Domain domain,
       Repeat.Spec repeat,
-      Repeat.Plan repeatPlan,
-      IntFunction<Integer> repeatPosAt,
+      Repeat.Deal repeatDeal,
       Modifier mod,
       Map<String, String> attrs) {
-    int slotCount = repeatPlan != null ? repeatPlan.totalSlots() : domain.size();
-    int[] counts =
-        Hamilton.countsPerValue(slotCount, percents, Prng.create(seed + "|" + streamId + "|pct"));
-    int[] cumHi = cumulative(counts);
-    int key = Permute.key(seed, streamId);
+    Deck deck =
+        domain.wholeRun() != null && repeat == null
+            ? Deck.forWholeRun(domain.wholeRun(), weights, seed, streamId)
+            : Deck.of(weights, Permute.key(seed, streamId));
 
-    // The slot a row's k-th element owns, or null when the row is filtered out.
-    java.util.function.BiFunction<Integer, Integer, Integer> slotAt =
+    // The value a row's k-th element was dealt, or null when the row is filtered out.
+    java.util.function.BiFunction<Integer, Integer, String> rawAt =
         (row, k) -> {
-          if (repeatPlan == null) {
-            Integer r = domain.popIndexAt().apply(row);
-            return r == null ? null : Permute.permute(r, slotCount, key);
+          Integer r = domain.popIndexAt().apply(row);
+          if (r == null) {
+            return null;
           }
-          Integer p = repeatPosAt.apply(row);
-          return p == null ? null : Permute.permute(repeatPlan.slotStartAt(p) + k, slotCount, key);
+          long card = repeat == null ? r : repeatDeal.at(r).start() + k;
+          return values.get(deck.categoryAt(card));
         };
 
     Column column;
+    ParentCapable parent = null;
     if (repeat != null) {
       column =
           row -> {
-            Integer p = repeatPosAt.apply(row);
-            if (p == null) {
+            Integer r = domain.popIndexAt().apply(row);
+            if (r == null) {
               return null;
             }
-            int keep = repeatPlan.lengthAt(p);
+            Repeat.Slots slots = repeatDeal.at(r);
             List<String> parts = new ArrayList<>();
-            // `distinct` cannot read a pre-laid-out slot — a row that must not repeat itself
-            // has to CHOOSE. One uniform per pick off the row's own `#dist` stream, budgeted
-            // at the maximum length, so the row still resolves alone and the in-memory engine
-            // lands on the same values.
+            // `distinct`: one uniform per pick off the row's own `#dist` stream, budgeted at the
+            // maximum length, so the row still resolves alone and the in-memory engine lands on
+            // the same values.
             if (repeat.distinct()) {
               double[] draws = Seekable.uniforms(seed, streamId + "#dist", row, repeat.max());
               int[] at = {0};
               List<String> picked =
                   Repeat.drawDistinct(
                       values,
-                      percents,
-                      keep,
+                      RepeatKeyed.asDoubles(weights),
+                      slots.keep(),
                       () -> at[0] < draws.length ? draws[at[0]++] : 1.0,
                       "the value list");
               for (int k = 0; k < picked.size(); k++) {
@@ -2281,57 +2422,60 @@ public final class StreamEngine {
               }
               return Repeat.join(parts, repeat);
             }
-            for (int k = 0; k < keep; k++) {
-              Integer slot = slotAt.apply(row, k);
-              String raw = slot == null ? "" : values.get(runFor(cumHi, slot));
+            for (int k = 0; k < slots.keep(); k++) {
+              String raw = values.get(deck.categoryAt(slots.start() + k));
               parts.add(mod == null ? raw : nullToEmpty(mod.apply(row, raw, k)));
             }
             return Repeat.join(parts, repeat);
           };
+      // A repeating column holds a LIST ("a,b,c"), so parent="Name.value" has nothing coherent
+      // to match against — it is not published as a parent.
     } else {
-      column =
-          wrap(
-              mod,
-              row -> {
-                Integer slot = slotAt.apply(row, 0);
-                return slot == null ? null : values.get(runFor(cumHi, slot));
-              });
+      column = wrap(mod, row -> rawAt.apply(row, 0));
+      Integer wholeRun = domain.wholeRun();
+      // Only a column over every row of the run can number a value's rows densely from a
+      // windowed deck: a filtered one does not know which population indexes it is asked about.
+      Integer runCount = domain == FULL_DOMAIN ? count : null;
+      Map<Integer, DenseRanks> denseCache = new java.util.HashMap<>();
+      parent =
+          new ParentCapable() {
+            @Override
+            public boolean hasValue(String value) {
+              return values.contains(value);
+            }
+
+            @Override
+            public Integer childRankAt(int row, String value) {
+              Integer r = domain.popIndexAt().apply(row);
+              if (r == null) {
+                return null;
+              }
+              Deck.Dealt dealt = deck.rankAt(r);
+              return values.get(dealt.v()).equals(value) ? (int) dealt.r() : null;
+            }
+
+            @Override
+            public DenseRanks denseOf(String value) {
+              int at = values.indexOf(value);
+              // A value listed twice is two values' worth of ranks, which never number its rows
+              // densely.
+              if (at < 0 || values.lastIndexOf(value) != at) {
+                return null;
+              }
+              if (wholeRun != null) {
+                return new DenseRanks(deck.q()[at], r -> r);
+              }
+              if (runCount == null) {
+                return null;
+              }
+              return denseCache.computeIfAbsent(at, v -> windowedDense(deck, v, runCount));
+            }
+          };
     }
 
-    // A finite set of values with known quotas is exactly what a child can filter on — unless
-    // the cell holds a LIST, in which case parent="Name.value" has nothing coherent to match.
-    boolean repeating = repeat != null;
-    ParentCapable parent =
-        new ParentCapable() {
-          @Override
-          public boolean hasValue(String value) {
-            return !repeating && values.contains(value);
-          }
-
-          @Override
-          public int quotaOf(String value) {
-            int i = values.indexOf(value);
-            return i < 0 ? 0 : counts[i];
-          }
-
-          @Override
-          public Integer childRankAt(int row, String value) {
-            Integer slot = slotAt.apply(row, 0);
-            int i = values.indexOf(value);
-            if (slot == null || i < 0) {
-              return null;
-            }
-            int lo = i == 0 ? 0 : cumHi[i - 1];
-            // Its rank inside the run is its position among the rows that share this value.
-            return slot >= lo && slot < cumHi[i] ? slot - lo : null;
-          }
-        };
-
-    // The anomaly_flag beside an exactly-apportioned column. This path used to publish no flag
-    // at all, so a declared anomaly_flag="Bad" registered nothing and ${{Bad}} reached the output
-    // as its own literal text — a column of ${{Bad}} in the data, from a config the in-memory
-    // engine renders correctly. The value and the anomaly draw are both functions of the row
-    // here, so the flag is computable one row at a time.
+    // The anomaly_flag beside a listed column. The value and the anomaly draw are both functions
+    // of the row, so the flag is computable one row at a time — and without it a declared
+    // anomaly_flag="Bad" would register nothing and ${{Bad}} would reach the output as text.
     String flagName = anomalyFlagName(attrs);
     Imperfections.Anomaly anomaly = Imperfections.parseAnomaly(attrs);
     if (flagName == null || anomaly == null) {
@@ -2344,29 +2488,28 @@ public final class StreamEngine {
     // alone, so a selected word is not an outlier and must not be marked.
     java.util.function.BiFunction<Integer, Integer, Boolean> spikedAt =
         (row, k) -> {
-          Integer slot = slotAt.apply(row, k);
-          if (slot == null) {
+          String raw = rawAt.apply(row, k);
+          if (raw == null) {
             return false;
           }
-          String raw = values.get(runFor(cumHi, slot));
           double[] draws = Seekable.uniforms(seed, streamId + "#anom", row, elementDraws);
           double drawn = k < draws.length ? draws[k] : 1.0;
           return drawn < anomaly.probability() && Imperfections.isSpikeable(raw);
         };
-
     Column flag =
         row -> {
-          if (repeat == null) {
-            return slotAt.apply(row, 0) == null ? null : String.valueOf(spikedAt.apply(row, 0));
-          }
-          Integer p = repeatPosAt.apply(row);
-          if (p == null) {
+          Integer r = domain.popIndexAt().apply(row);
+          if (r == null) {
             return null;
+          }
+          if (repeat == null) {
+            return String.valueOf(spikedAt.apply(row, 0));
           }
           // With repeat the flag is a LIST parallel to the values: one boolean could not say
           // which element of the batch was the one that spiked.
           List<String> parts = new ArrayList<>();
-          for (int k = 0; k < repeatPlan.lengthAt(p); k++) {
+          int keep = repeatDeal.at(r).keep();
+          for (int k = 0; k < keep; k++) {
             parts.add(String.valueOf(spikedAt.apply(row, k)));
           }
           return Repeat.join(parts, repeat);
@@ -2375,70 +2518,112 @@ public final class StreamEngine {
     return new Built(column, parent, flagName, flag);
   }
 
+  /**
+   * The rows of a windowed column over {@code [0, n)} that hold value {@code v}, numbered densely.
+   * Every full window holds all {@code q_v} of its ranks, so a rank there keeps its number; the
+   * last, partial window holds whichever of its ranks its rows were dealt, and those are counted
+   * once — at most one window's rows — and numbered after the full windows in rank order, which
+   * is the order the in-memory engine numbers the same rows in.
+   */
+  private static DenseRanks windowedDense(Deck deck, int v, int n) {
+    long full = n / deck.window();
+    long base = full * deck.q()[v];
+    List<Long> tailList = new ArrayList<>();
+    for (long idx = full * deck.window(); idx < n; idx++) {
+      Deck.Dealt dealt = deck.rankAt(idx);
+      if (dealt.v() == v) {
+        tailList.add(dealt.r());
+      }
+    }
+    long[] tail = new long[tailList.size()];
+    for (int i = 0; i < tail.length; i++) {
+      tail[i] = tailList.get(i);
+    }
+    Arrays.sort(tail);
+    return new DenseRanks(
+        (int) (base + tail.length),
+        r -> {
+          if (r < base) {
+            return r;
+          }
+          int lo = 0;
+          int hi = tail.length;
+          while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (tail[mid] < r) {
+              lo = mid + 1;
+            } else {
+              hi = mid;
+            }
+          }
+          return (int) (base + lo);
+        });
+  }
+
   // ── mix, switch, conditional ─────────────────────────────────────────────────────────────
 
   /**
    * {@code <mix>}: several ways to build one value, in stated proportions.
    *
-   * <p>The same shape as a weighted text column — the shares are apportioned over the run and the
-   * row's slot decides its case — with one addition: each case gets a domain of its own, so a
-   * generator inside it is numbered within the rows that chose that case. Without that, two cases
-   * drawing from the same pack would take the same values in the same order.
+   * <p>The same shape as a weighted text column — a case is dealt to the row from a deck at its
+   * population index — with one addition: each case gets a domain of its own, numbering its rows
+   * by their rank among the rows dealt that case, so a generator inside it is numbered within
+   * them. Without that, two cases drawing from the same pack would take the same values in the
+   * same order.
    */
   private Built buildMix(String streamId, Config.Mix mix, Domain domain) {
     List<Config.Case> cases = mix.cases();
     String flagName = trimToNull(mix.flag());
 
-    if (domain.size() == 0 || cases.isEmpty()) {
+    if (cases.isEmpty()) {
       Column empty = row -> domain.popIndexAt().apply(row) == null ? null : "";
       Column flag = row -> domain.popIndexAt().apply(row) == null ? null : "false";
       return new Built(empty, null, flagName, flagName == null ? null : flag);
     }
 
-    double[] percents =
-        mix.percent() != null && !mix.percent().isEmpty()
-            ? PercentMask.expand(mix.percent(), cases.size())
-            : evenly(cases.size());
-    int[] counts =
-        Hamilton.countsPerValue(domain.size(), percents, Prng.create(seed + "|" + streamId + "|pct"));
-    int[] cumHi = cumulative(counts);
-    int key = Permute.key(seed, streamId);
-
-    IntFunction<Integer> slotAt =
+    long[] weights = Deck.percentWeights(mix.percent(), cases.size());
+    // Inside a uniq the cases are dealt whole-run, and each case's rows are then numbered
+    // 0 … q_c − 1 — the whole-run domain its own body deals over.
+    Deck deck =
+        domain.wholeRun() != null
+            ? Deck.forWholeRun(domain.wholeRun(), weights, seed, streamId)
+            : Deck.of(weights, Permute.key(seed, streamId));
+    IntFunction<Deck.Dealt> dealtAt =
         row -> {
           Integer r = domain.popIndexAt().apply(row);
-          return r == null ? null : Permute.permute(r, domain.size(), key);
+          return r == null ? null : deck.rankAt(r);
         };
 
     List<CaseResolver> resolvers = new ArrayList<>();
     for (int c = 0; c < cases.size(); c++) {
       int index = c;
-      int lo = index == 0 ? 0 : cumHi[index - 1];
       Domain caseDomain =
           new Domain(
-              counts[index],
               row -> {
-                Integer slot = slotAt.apply(row);
-                return slot != null && slot >= lo && slot < cumHi[index] ? slot - lo : null;
-              });
+                Deck.Dealt dealt = dealtAt.apply(row);
+                return dealt != null && dealt.v() == index ? (int) dealt.r() : null;
+              },
+              domain.wholeRun() == null ? null : deck.q()[index]);
       resolvers.add(caseResolver(cases.get(c), streamId + "#c" + c, caseDomain));
     }
 
     Column column =
         row -> {
-          Integer slot = slotAt.apply(row);
-          return slot == null ? null : resolvers.get(runFor(cumHi, slot)).valueAt(row);
+          Deck.Dealt dealt = dealtAt.apply(row);
+          return dealt == null ? null : resolvers.get(dealt.v()).valueAt(row);
         };
     if (flagName == null) {
       return new Built(column);
     }
+    // The label reads the SAME deal the value does, so the two cannot disagree on any row — that
+    // is the point of a ground-truth column.
     return new Built(
         column,
         null,
         flagName,
         row -> {
-          Integer slot = slotAt.apply(row);
-          return slot == null ? null : String.valueOf(cases.get(runFor(cumHi, slot)).anomaly());
+          Deck.Dealt dealt = dealtAt.apply(row);
+          return dealt == null ? null : String.valueOf(cases.get(dealt.v()).anomaly());
         });
   }
 
@@ -2475,8 +2660,9 @@ public final class StreamEngine {
   }
 
   private void buildConditional(Config.SequenceSpec spec) {
-    // Every branch draws over every row, as in the reference — never over the parent's subset.
-    Domain full = new Domain(count, row -> row);
+    // Every branch draws over every row, as in the reference — never over the parent's subset —
+    // so inside a uniq it is dealt whole-run over the run.
+    Domain full = uniqMember(spec.name()) ? new Domain(row -> row, count) : FULL_DOMAIN;
     // `parent=` is asked first, as MemoryEngine#conditional asks it: a question about the row, put
     // to the lazy registry. Outside the parent's rows no branch fires, and the flags and the
     // constant fields are empty too.
@@ -2617,7 +2803,7 @@ public final class StreamEngine {
    * across a union do not compose from the per-value ranks — the interleaving is what decides
    * them. Refused rather than approximated.
    */
-  private Domain branchDomain(String on, List<String> keys) {
+  private Domain branchDomain(String name, String on, List<String> keys, boolean wholeRun) {
     if (keys.size() != 1) {
       return null;
     }
@@ -2626,7 +2812,18 @@ public final class StreamEngine {
     if (parent == null || !parent.hasValue(key)) {
       return null;
     }
-    return new Domain(parent.quotaOf(key), row -> parent.childRankAt(row, key));
+    IntFunction<Integer> popIndexAt = row -> parent.childRankAt(row, key);
+    if (!wholeRun) {
+      return new Domain(popIndexAt);
+    }
+    // Inside a uniq the branch is dealt whole-run over its rows, numbered densely.
+    DenseRanks dense = parent.denseOf(key);
+    if (dense == null) {
+      throw unsupported(
+          "a <uniq> member switched on \"" + on + "\", whose rows cannot be numbered a row at a time",
+          name);
+    }
+    return denseDomain(popIndexAt, dense);
   }
 
   /** Does this branch declare a share that the domain has to be right for? */
@@ -2651,11 +2848,12 @@ public final class StreamEngine {
 
   private void buildSwitch(Config.SequenceSpec spec) {
     Config.Switch sw = spec.switchSpec();
-    Domain full = new Domain(count, row -> row);
+    boolean wholeRun = uniqMember(spec.name());
+    Domain full = wholeRun ? new Domain(row -> row, count) : FULL_DOMAIN;
     List<CaseResolver> entries = new ArrayList<>();
     for (int e = 0; e < sw.entries().size(); e++) {
       Config.SwitchEntry entry = sw.entries().get(e);
-      Domain domain = branchDomain(sw.on(), entry.keys());
+      Domain domain = branchDomain(spec.name(), sw.on(), entry.keys(), wholeRun);
       if (domain == null && carriesPercent(entry.value())) {
         // Cannot be resolved lazily over the right subset, and resolving it over the wrong one
         // is what this change exists to stop. Refuse, and the run falls back to the in-memory
@@ -2850,12 +3048,11 @@ public final class StreamEngine {
       if (values.isEmpty()) {
         throw unsupported("uniq field \"" + field.name() + "\" with an empty value list", spec.name());
       }
-      String percentAttr = gen.attrs().get("percent");
-      double[] percents =
-          percentAttr != null && !percentAttr.isEmpty()
-              ? PercentMask.expand(percentAttr, values.size())
-              : evenly(values.size());
-      fields.add(new ExactUniq.Field(spec.name() + "." + field.name(), values, percents));
+      fields.add(
+          new ExactUniq.Field(
+              spec.name() + "." + field.name(),
+              values,
+              Deck.percentWeights(gen.attrs().get("percent"), values.size())));
     }
 
     Map<String, ExactUniq.Resolver> built =
@@ -3147,31 +3344,6 @@ public final class StreamEngine {
 
   // ── small helpers ────────────────────────────────────────────────────────────────────────
 
-  /** Which run of the cumulative bounds holds this slot — binary search, for wide columns. */
-  private static int runFor(int[] cumHi, int slot) {
-    int lo = 0;
-    int hi = cumHi.length - 1;
-    while (lo < hi) {
-      int mid = (lo + hi) >>> 1;
-      if (slot < cumHi[mid]) {
-        hi = mid;
-      } else {
-        lo = mid + 1;
-      }
-    }
-    return lo;
-  }
-
-  private static int[] cumulative(int[] counts) {
-    int[] out = new int[counts.length];
-    int acc = 0;
-    for (int i = 0; i < counts.length; i++) {
-      acc += counts[i];
-      out[i] = acc;
-    }
-    return out;
-  }
-
   private String localeOf(Map<String, String> attrs) {
     String local = attrs.get("local");
     return local == null || local.isBlank() ? config.locale() : local;
@@ -3183,12 +3355,6 @@ public final class StreamEngine {
       parts.add(part.trim());
     }
     return parts;
-  }
-
-  private static double[] evenly(int n) {
-    double[] out = new double[n];
-    Arrays.fill(out, 100.0 / n);
-    return out;
   }
 
   private static String first(List<String> values) {

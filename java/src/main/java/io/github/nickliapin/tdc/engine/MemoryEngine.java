@@ -3,8 +3,7 @@ package io.github.nickliapin.tdc.engine;
 import io.github.nickliapin.tdc.expr.MatchKey;
 import io.github.nickliapin.tdc.compute.Compute;
 import io.github.nickliapin.tdc.date.DateGen;
-import io.github.nickliapin.tdc.distribution.Hamilton;
-import io.github.nickliapin.tdc.distribution.PercentMask;
+import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.expr.Evaluate;
 import io.github.nickliapin.tdc.format.Interpolate;
 import io.github.nickliapin.tdc.format.Mask;
@@ -40,7 +39,6 @@ import io.github.nickliapin.tdc.stats.Timeseries;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -1195,13 +1193,22 @@ public final class MemoryEngine {
     // Both draw from keyed streams, so settling earlier moves no other column.
     PendingGroups groups = new PendingGroups(config);
     List<Config.SequenceSpec> specs = config.sequences();
+    // A column that takes part in a uniq is dealt over the whole run: one window of n cards with
+    // exact Hamilton quotas, so a group fills exactly where it would without the windows. Every
+    // other column is dealt in windows and is the prefix of any longer run.
+    Set<String> uniqMembers = new HashSet<>();
+    for (List<String> group : config.envUniqGroups()) {
+      uniqMembers.addAll(group);
+    }
     for (int index = 0; index < specs.size(); index++) {
       groups.settle(index, config, columns, count, prng, packs, nowMillis, baseDir);
       Config.SequenceSpec spec = specs.get(index);
       boolean[] mask = parentMask(spec, columns, count);
-      // In the order the column BUILDS them, which for a child is its rank inside the parent's
-      // exact layout rather than plain row order.
-      List<Integer> rows = PerRow.orderedRows(spec.parent(), mask, layouts);
+      // In row order, and for a child each row's population index: its rank in the parent's deck,
+      // which is what the streaming engine numbers the same cell by.
+      PerRow.Ordered ordered = PerRow.orderedRows(spec.parent(), mask, layouts);
+      List<Integer> rows = ordered.rows();
+      boolean wholeRun = uniqMembers.contains(spec.name()) || (spec.uniq() && spec.isCompound());
       int applicable = rows.size();
       // A pool built again for every row, standing among the sequences: it reads the columns
       // above it and the ones below read it, by its fields.
@@ -1325,7 +1332,7 @@ public final class MemoryEngine {
               item.field() != null
                   ? spec.name() + "." + item.field().name()
                   : spec.name() + "#p" + unnamed++;
-          PerRow.Stream part = new PerRow.Stream(config.seed(), partId, rows);
+          PerRow.Stream part = PerRow.Stream.of(config.seed(), partId, ordered, wholeRun);
           List<String> values;
           if (applicable == 0) {
             values = new ArrayList<>();
@@ -1334,7 +1341,7 @@ public final class MemoryEngine {
                 new ArrayList<>(
                     UniqSimple.build(
                         spec.name(), gen, applicable, ownStream(config, spec.name()), packs,
-                        config.locale(), baseDir, config.regexMaxLength()));
+                        config.locale(), baseDir, config.regexMaxLength(), part));
           } else {
             values =
                 new ArrayList<>(
@@ -1384,8 +1391,8 @@ public final class MemoryEngine {
                       columnValues(
                           field.gen(), applicable, prng, packs, config, nowMillis, baseDir,
                           rowLinks,
-                          new PerRow.Stream(
-                              config.seed(), spec.name() + "." + field.name(), rows),
+                          PerRow.Stream.of(
+                              config.seed(), spec.name() + "." + field.name(), ordered, wholeRun),
                           null,
                           layouts,
                           Siblings.of(columns))));
@@ -1419,7 +1426,7 @@ public final class MemoryEngine {
                     flags,
                     // The '#switch' suffix is a stable historical key: the streaming engine
                     // spells it that way so a <mix> keeps the values of the <switch> it replaced.
-                    new PerRow.Stream(config.seed(), spec.name() + "#switch", rows)
+                    PerRow.Stream.of(config.seed(), spec.name() + "#switch", ordered, wholeRun)
                         .withInstants(instants),
                     columns);
         columns.put(spec.name(), spread(rows, produced, count));
@@ -1442,7 +1449,7 @@ public final class MemoryEngine {
             spec.name(),
             switchValues(
                 spec.switchSpec(), count, prng, packs, config, nowMillis, baseDir, rowLinks,
-                columns, spec.name(), layouts, instants));
+                columns, spec.name(), layouts, instants, wholeRun));
         continue;
       }
 
@@ -1474,7 +1481,7 @@ public final class MemoryEngine {
             spec.name(),
             conditional(
                     spec, count, prng, packs, config, nowMillis, baseDir, rowLinks, columns,
-                    instants, mask)
+                    instants, mask, wholeRun)
                 .toArray(new String[0]));
         continue;
       }
@@ -1519,14 +1526,15 @@ public final class MemoryEngine {
                 ? List.of()
                 : UniqSimple.build(
                     spec.name(), spec.gen(), applicable, ownStream(config, spec.name()), packs,
-                    config.locale(), baseDir, config.regexMaxLength());
+                    config.locale(), baseDir, config.regexMaxLength(),
+                    PerRow.Stream.of(config.seed(), spec.name(), ordered, wholeRun));
         columns.put(spec.name(), spread(rows, unique, count));
         continue;
       }
 
       boolean[] anomalyFlags = new boolean[applicable];
       Repeat.Spec repeat = Repeat.parse(spec.gen().attrs());
-      PerRow.Stream stream = new PerRow.Stream(config.seed(), spec.name(), rows);
+      PerRow.Stream stream = PerRow.Stream.of(config.seed(), spec.name(), ordered, wholeRun);
       String flagName = spec.gen().attrs().get("anomaly_flag");
       boolean flagNamed = flagName != null && !flagName.isBlank();
 
@@ -1536,66 +1544,12 @@ public final class MemoryEngine {
       List<String> produced;
       if (applicable == 0) {
         produced = List.of();
-      } else if (repeat != null
-          && repeat.min() == repeat.max()
-          && ("text".equals(spec.gen().type()) || "file".equals(spec.gen().type()))
-          && "sequential".equals(spec.gen().attrs().get("order"))) {
-        // order="sequential" with a fixed repeat: the row's values are decided by its position,
-        // so none of the layout below applies — there is nothing to lay out and nothing to draw.
-        List<String> walkList =
-            "file".equals(spec.gen().type())
-                ? FileGen.load(spec.gen().attrs(), baseDir, packs.dataRoots())
-                : splitText(spec.gen().attrs().getOrDefault("value", ""));
-        boolean walkCycle = !"false".equals(spec.gen().attrs().get("cycle"));
-        produced = new ArrayList<>(applicable);
-        for (int i = 0; i < applicable; i++) {
-          produced.add(
-              Repeat.join(
-                  sequentialRow(walkList, stream.rowAt(i), repeat.max(), walkCycle), repeat));
-        }
       } else if (repeat != null) {
-        // A listed column lays every element of every row out at once and reads the slots the
-        // length plan gave the row; anything drawn takes one sub-stream per element. Which of
-        // the two is the streaming engine's own split.
-        Listed listed = listedValues(spec.gen(), packs, config, baseDir);
-        if (listed != null) {
-          produced =
-              RepeatKeyed.buildLayout(
-                  repeat,
-                  listed.values(),
-                  listed.percents(),
-                  applicable,
-                  stream,
-                  elementModifier(spec.gen(), repeat, stream));
-        } else {
-          Config.Gen element =
-              new Config.Gen(spec.gen().type(), Repeat.without(spec.gen().attrs()));
-          repeatFlags = flagNamed ? new ArrayList<>() : null;
-          produced =
-              RepeatKeyed.buildDraws(
-                  repeat,
-                  applicable,
-                  stream,
-                  spec.gen().type(),
-                  // One element of ONE row, told which row and which element stream it is, as
-                  // the streaming engine's one-row build is: a pack body seeds itself from them,
-                  // and a distribution reads its parameter off the row. Without them every
-                  // element seeded a pack body alike — one e-mail address repeated down the
-                  // column — and a parameter naming a sibling had no row to read.
-                  (row, elementId, elementPrng, flag) -> {
-                    List<String> done =
-                        finish(
-                            generate(
-                                element, 1, elementPrng, packs, config, nowMillis, baseDir,
-                                rowLinks, null, Siblings.of(columns), position -> row, elementId,
-                                true),
-                            element.attrs(),
-                            elementPrng,
-                            flag);
-                    return done.isEmpty() ? "" : done.get(0);
-                  },
-                  repeatFlags);
-        }
+        repeatFlags = flagNamed ? new ArrayList<>() : null;
+        produced =
+            repeatValues(
+                spec.gen(), repeat, applicable, prng, packs, config, nowMillis, baseDir, rowLinks,
+                stream, Siblings.of(columns), repeatFlags);
       } else {
         // A column some `<gen type="date" of="…">` measures from keeps the instant it generated
         // beside the text it renders. Nothing else asks, so nothing else allocates.
@@ -2546,7 +2500,7 @@ public final class MemoryEngine {
   }
 
   /**
-   * A mix: the cases are apportioned exactly over the rows, then each case fills its own.
+   * A mix: the cases are dealt to the rows from a deck, then each case fills its own.
    *
    * <p>Grouping the rows by case before generating is what makes a nested mix mean what it
    * says. The inner percentages then apply to the subset the outer case selected, so "20% of
@@ -2574,118 +2528,65 @@ public final class MemoryEngine {
       return out;
     }
 
-    double[] percents;
-    if (mix.percent() == null || mix.percent().isBlank()) {
-      percents = new double[cases.size()];
-      Arrays.fill(percents, 100.0 / cases.size());
-    } else {
-      percents = PercentMask.expand(mix.percent(), cases.size());
-    }
-
     List<String> out = new ArrayList<>(count);
     for (int i = 0; i < count; i++) {
       out.add("");
     }
 
-    // An inline mix inside a pack generator body has nothing to key by, so the older arrangement
-    // stands there.
-    if (stream == null) {
-      List<Integer> indexes = new ArrayList<>(cases.size());
-      for (int i = 0; i < cases.size(); i++) {
-        indexes.add(i);
-      }
-      List<Integer> selected = Hamilton.distribute(count, indexes, percents, prng);
-      if (flags != null) {
-        for (int i = 0; i < count; i++) {
-          flags[i] = cases.get(selected.get(i)).anomaly();
-        }
-      }
-      for (int c = 0; c < cases.size(); c++) {
-        List<Integer> taken = new ArrayList<>();
-        for (int i = 0; i < count; i++) {
-          if (selected.get(i) == c) {
-            taken.add(i);
-          }
-        }
-        if (taken.isEmpty()) {
-          continue;
-        }
-        List<String> values =
-            caseValues(
-                cases.get(c), taken.size(), prng, packs, config, nowMillis, baseDir, rowLinks,
-                null, columns);
-        for (int i = 0; i < taken.size(); i++) {
-          out.set(taken.get(i), values.get(i));
-        }
-      }
-      return out;
+    // Named and seeded, this mix is dealt exactly as the streaming engine deals it: the case from a
+    // deck keyed by the column, read at each row's population index. Without a name of its own —
+    // an inline mix inside a pack generator body — or building one row, the deck is keyed by a
+    // draw (see PerRow#layoutDraws).
+    PerRow.Draws draws = PerRow.layoutDraws(stream, count, prng);
+    boolean keyed = stream != null && draws.id().equals(stream.id());
+    PerRow.Deal deal =
+        PerRow.layoutDeal(
+            stream, count, Deck.percentWeights(mix.percent(), cases.size()), draws);
+    List<List<Integer>> positions = new ArrayList<>(cases.size());
+    List<List<Integer>> ranks = new ArrayList<>(cases.size());
+    for (int c = 0; c < cases.size(); c++) {
+      positions.add(new ArrayList<>());
+      ranks.add(new ArrayList<>());
     }
-
-    // Which case a row takes is the same exact layout a weighted list gets: a quota per case,
-    // permuted over the rows. So the choice follows from the row alone, and the shares still come
-    // out to the digit over the whole run.
-    int[] counts =
-        Hamilton.countsPerValue(
-            count, percents, Prng.create(stream.seed() + "|" + stream.id() + "|pct"));
-    int layoutKey = Permute.key(stream.seed(), stream.id());
-
-    // Case c owns slots [cumLo[c], cumLo[c] + counts[c]).
-    int[] cumLo = new int[counts.length];
-    int acc = 0;
-    for (int c = 0; c < counts.length; c++) {
-      cumLo[c] = acc;
-      acc += counts[c];
-    }
-
-    // The permutation both ways. The streaming engine asks "which slot is this row?"; building a
-    // case's body needs the reverse, "which row holds slot s?".
-    int[] slotOf = new int[count];
-    int[] positionOfSlot = new int[count];
     for (int i = 0; i < count; i++) {
-      int slot = Permute.permute(i, count, layoutKey);
-      slotOf[i] = slot;
-      positionOfSlot[slot] = i;
+      Deck.Dealt dealt = deal.deck().rankAt(deal.at().applyAsLong(i));
+      positions.get(dealt.v()).add(i);
+      ranks.get(dealt.v()).add((int) dealt.r());
+      // The label reads the same deal the value did, so the two cannot disagree on a row — which
+      // is the whole point of a ground-truth column.
+      if (flags != null && i < flags.length) {
+        flags[i] = cases.get(dealt.v()).anomaly();
+      }
     }
 
     for (int c = 0; c < cases.size(); c++) {
-      int quota = counts[c];
-      if (quota == 0) {
+      List<Integer> taken = positions.get(c);
+      if (taken.isEmpty()) {
         continue;
       }
-      int[] positions = new int[quota];
-      List<Integer> caseRows = new ArrayList<>(quota);
-      for (int local = 0; local < quota; local++) {
-        positions[local] = positionOfSlot[cumLo[c] + local];
-        caseRows.add(stream.rowAt(positions[local]));
+      PerRow.Stream caseStream;
+      if (keyed) {
+        // A case's body sees a domain of its own: its rows in row order, each numbered by its
+        // rank among the rows dealt this case — exactly what the streaming engine hands it.
+        List<Integer> caseRows = new ArrayList<>(taken.size());
+        for (int position : taken) {
+          caseRows.add(stream.rowAt(position));
+        }
+        caseStream = stream.over(stream.id() + "#c" + c, caseRows, ranks.get(c));
+      } else {
+        // No column of its own to key the case by: the case is built the way a nameless body is,
+        // under the context the mix was handed.
+        caseStream = stream;
       }
       List<String> values =
           caseValues(
-              cases.get(c), quota, prng, packs, config, nowMillis, baseDir, rowLinks,
-              new PerRow.Stream(stream.seed(), stream.id() + "#c" + c, caseRows).inside(stream),
-              columns);
-      for (int local = 0; local < quota; local++) {
-        out.set(positions[local], values.get(local));
-      }
-    }
-
-    if (flags != null) {
-      // The label reads the same slot-to-case mapping the value did, so the two cannot disagree
-      // on a row — which is the whole point of a ground-truth column.
-      for (int i = 0; i < count; i++) {
-        flags[i] = cases.get(caseOfSlot(counts, cumLo, slotOf[i])).anomaly();
+              cases.get(c), taken.size(), prng, packs, config, nowMillis, baseDir, rowLinks,
+              caseStream, columns);
+      for (int local = 0; local < taken.size(); local++) {
+        out.set(taken.get(local), values.get(local));
       }
     }
     return out;
-  }
-
-  /** Which case owns a slot, read off the same cumulative quotas the values were placed by. */
-  private static int caseOfSlot(int[] counts, int[] cumLo, int slot) {
-    for (int c = 0; c < counts.length; c++) {
-      if (slot < cumLo[c] + counts[c]) {
-        return c;
-      }
-    }
-    return counts.length - 1;
   }
 
   /** A case body: its pieces concatenated, each built for the rows that chose this case. */
@@ -2772,7 +2673,8 @@ public final class MemoryEngine {
       Map<String, String[]> columns,
       String name,
       Map<String, PerRow.ExactLayout> layouts,
-      Map<String, Long[]> instants) {
+      Map<String, Long[]> instants,
+      boolean wholeRun) {
     // Group the rows by branch BEFORE generating: the subject's whole column is already here.
     String[] subject = columns.get(spec.on());
     List<List<Integer>> entryRows = new ArrayList<>(spec.entries().size());
@@ -2797,15 +2699,15 @@ public final class MemoryEngine {
       Config.SwitchEntry entry = spec.entries().get(e);
       place(
           entry.value(), entryRows.get(e),
-          rankedBranchRows(spec.on(), entry.keys(), entryRows.get(e), layouts),
+          branchRanks(spec.on(), entry.keys(), entryRows.get(e), layouts),
           name + "#sw" + e, count, prng, packs, config, nowMillis, baseDir, rowLinks, out,
-          columns, instants);
+          columns, instants, wholeRun);
     }
     if (spec.fallback() != null) {
       // <default> holds the rows no entry matched — a complement, which no layout enumerates.
       place(
           spec.fallback(), fallbackRows, null, name + "#swdef", count, prng, packs, config,
-          nowMillis, baseDir, rowLinks, out, columns, instants);
+          nowMillis, baseDir, rowLinks, out, columns, instants, wholeRun);
     }
     return out;
   }
@@ -2894,9 +2796,11 @@ public final class MemoryEngine {
       List<String> whole =
           caseValues(
               body, count, prng, packs, config, nowMillis, baseDir, rowLinks,
-              // A formula or a date offset in it computes only the rows picked.
-              new PerRow.Stream(config.seed(), streamId, stream == null ? null : stream.rows())
-                  .inside(stream)
+              // A formula or a date offset in it computes only the rows picked. The enclosing
+              // case's rows and population indices stay: the branch is that case, renamed.
+              (stream == null
+                      ? new PerRow.Stream(config.seed(), streamId, null)
+                      : stream.named(streamId))
                   .keeping(keptRows(positions, stream)),
               columns);
       for (int i : positions) {
@@ -2911,7 +2815,10 @@ public final class MemoryEngine {
     List<String> values =
         caseValues(
             body, positions.size(), prng, packs, config, nowMillis, baseDir, rowLinks,
-            new PerRow.Stream(config.seed(), streamId, rows).inside(stream), columns);
+            stream == null
+                ? new PerRow.Stream(config.seed(), streamId, rows)
+                : stream.over(streamId, rows, null),
+            columns);
     for (int local = 0; local < positions.size(); local++) {
       out[positions.get(local)] = values.get(local);
     }
@@ -2922,15 +2829,15 @@ public final class MemoryEngine {
    *
    * <p>A branch no row chose draws nothing: a quota over zero rows is not a quota.
    *
-   * <p>{@code ranked} is the rows in the order the STREAMING engine numbers them; {@code null}
-   * when they cannot be numbered, and then the branch is built over the whole run and read at
-   * the row — which is what the streaming engine does with such a branch, and the two must
-   * agree.
+   * <p>{@code pops} is each row's population index as the STREAMING engine numbers it — its rank
+   * in the subject's deck — and the rows stay in row order. {@code null} when they cannot be
+   * numbered, and then the branch is built over the whole run and read at the row — which is what
+   * the streaming engine does with such a branch, and the two must agree.
    */
   private static void place(
       Config.Case body,
       List<Integer> rows,
-      List<Integer> ranked,
+      List<Integer> pops,
       String streamId,
       int count,
       Prng.Sfc32 prng,
@@ -2941,11 +2848,14 @@ public final class MemoryEngine {
       Map<String, RowLinkPlan> rowLinks,
       String[] out,
       Map<String, String[]> columns,
-      Map<String, Long[]> instants) {
+      Map<String, Long[]> instants,
+      boolean wholeRun) {
     if (rows.isEmpty()) {
       return;
     }
-    if (ranked == null) {
+    PerRow.Stream base =
+        new PerRow.Stream(config.seed(), streamId, null, false, null, null, null, wholeRun);
+    if (pops == null) {
       if (!caseCarriesPercent(body)) {
         // The streaming engines cannot number the rows of a multi-key branch or of <default>, so
         // they build those over the whole run and read the row they want. This engine has to do
@@ -2954,9 +2864,7 @@ public final class MemoryEngine {
             caseValues(
                 body, count, prng, packs, config, nowMillis, baseDir, rowLinks,
                 // A formula or a date offset in it computes only the rows picked.
-                new PerRow.Stream(config.seed(), streamId, null)
-                    .withInstants(instants)
-                    .keeping(rows),
+                base.withInstants(instants).keeping(rows),
                 columns);
         for (int row : rows) {
           out[row] = whole.get(row);
@@ -2969,7 +2877,7 @@ public final class MemoryEngine {
       List<String> exact =
           caseValues(
               body, rows.size(), prng, packs, config, nowMillis, baseDir, rowLinks,
-              new PerRow.Stream(config.seed(), streamId, rows).withInstants(instants), columns);
+              base.over(streamId, rows, null).withInstants(instants), columns);
       for (int local = 0; local < rows.size(); local++) {
         out[rows.get(local)] = exact.get(local);
       }
@@ -2977,27 +2885,13 @@ public final class MemoryEngine {
     }
     List<String> values =
         caseValues(
-            body, ranked.size(), prng, packs, config, nowMillis, baseDir, rowLinks,
-            new PerRow.Stream(config.seed(), streamId, ranked).withInstants(instants), columns);
-    for (int local = 0; local < ranked.size(); local++) {
-      out[ranked.get(local)] = values.get(local);
+            body, rows.size(), prng, packs, config, nowMillis, baseDir, rowLinks,
+            base.over(streamId, rows, pops).withInstants(instants), columns);
+    for (int local = 0; local < rows.size(); local++) {
+      out[rows.get(local)] = values.get(local);
     }
   }
 
-  /**
-   * A switch branch's rows in the order the STREAMING engine numbers them, or {@code null} when
-   * it cannot number them at all.
-   *
-   * <p>A branch keyed {@code Male} of {@code <switch on="Gender">} is the same subset as
-   * {@code parent="Gender.Male"}, and both engines must lay a quota over it the same way. That
-   * order is NOT row order: it is the rank inside the subject's exact layout, which is what
-   * {@code orderedRows} computes for a child and what the streaming engine's
-   * {@code childRankAt} hands out. Ordering by row instead put the right COUNT of values on the
-   * wrong rows, and the two engines disagreed on a config neither of them refused.
-   *
-   * <p>{@code null} for a multi-key entry ({@code US|CA|MX}): its rows are a union of subsets,
-   * and ranks across a union do not compose from the per-value ranks.
-   */
   /** Does this {@code <case>} body declare a share that the denominator has to be right for? */
   /** The absolute rows behind {@code positions} of a build over {@code stream}. */
   private static List<Integer> keptRows(List<Integer> positions, PerRow.Stream stream) {
@@ -3023,34 +2917,28 @@ public final class MemoryEngine {
     return false;
   }
 
-  private static List<Integer> rankedBranchRows(
+  /**
+   * The population index of each of a switch branch's rows, as the STREAMING engine numbers them,
+   * or {@code null} when it cannot number them at all.
+   *
+   * <p>A branch keyed {@code Male} of {@code <switch on="Gender">} is the same subset as {@code
+   * parent="Gender.Male"}, and both engines must deal a deck over it the same way: by each row's
+   * rank in the subject's deck, which is what {@code orderedRows} computes for a child and what the
+   * streaming engine's {@code childRankAt} hands out.
+   *
+   * <p>{@code null} for a multi-key entry ({@code US|CA|MX}): its rows are a union of subsets, and
+   * ranks across a union do not compose from the per-value ranks.
+   */
+  private static List<Integer> branchRanks(
       String on, List<String> keys, List<Integer> rows, Map<String, PerRow.ExactLayout> layouts) {
     if (keys.size() != 1) {
       return null;
     }
     PerRow.ExactLayout plan = layouts.get(on);
-    if (plan == null) {
+    if (plan == null || !plan.values().contains(keys.get(0))) {
       return null;
     }
-    int vi = plan.values().indexOf(keys.get(0));
-    if (vi < 0) {
-      return null;
-    }
-    int lo = plan.cumHi()[vi] - plan.counts()[vi];
-
-    List<Integer> ordered = new ArrayList<>(Collections.nCopies(rows.size(), -1));
-    for (int row : rows) {
-      Integer slot = plan.slotByRow().get(row);
-      if (slot == null) {
-        return null;
-      }
-      int rank = slot - lo;
-      if (rank < 0 || rank >= ordered.size()) {
-        return null;
-      }
-      ordered.set(rank, row);
-    }
-    return ordered.contains(-1) ? null : ordered;
+    return PerRow.subsetRanks(rows, plan);
   }
 
   /**
@@ -3072,7 +2960,8 @@ public final class MemoryEngine {
       Map<String, RowLinkPlan> rowLinks,
       Map<String, String[]> columns,
       Map<String, Long[]> instants,
-      boolean[] parentMask) {
+      boolean[] parentMask,
+      boolean wholeRun) {
     if (count == 0) {
       return List.of();
     }
@@ -3114,7 +3003,9 @@ public final class MemoryEngine {
       Config.Gen gen = spec.branches().get(b).gen();
       boolean[] spiked = new boolean[count];
       PerRow.Stream branchStream =
-          new PerRow.Stream(config.seed(), spec.name() + "#if" + b, null).withInstants(instants);
+          new PerRow.Stream(
+                  config.seed(), spec.name() + "#if" + b, null, false, null, null, null, wholeRun)
+              .withInstants(instants);
       if (BranchDerived.isRowLocal(gen)) {
         branchStream = branchStream.keeping(won.get(b));
       }
@@ -3226,7 +3117,7 @@ public final class MemoryEngine {
    * alone, since the streaming one and the reference build the branch with the same code as any
    * other column.
    */
-  private static List<String> repeatValues(
+  static List<String> repeatValues(
       Config.Gen gen,
       Repeat.Spec repeat,
       int count,
@@ -3237,9 +3128,10 @@ public final class MemoryEngine {
       Path baseDir,
       Map<String, RowLinkPlan> rowLinks,
       PerRow.Stream stream,
-      Siblings siblings) {
-    // order="sequential" with a fixed repeat: the row's values are decided by its position, so
-    // none of the layout below applies — there is nothing to lay out and nothing to draw.
+      Siblings siblings,
+      List<String> flagTextOut) {
+    // order="sequential" with a fixed repeat: the row's values are decided by its position — its
+    // population index — so none of the deals below apply: nothing to deal and nothing to draw.
     if (repeat.min() == repeat.max()
         && ("text".equals(gen.type()) || "file".equals(gen.type()))
         && "sequential".equals(gen.attrs().get("order"))) {
@@ -3250,44 +3142,41 @@ public final class MemoryEngine {
       boolean walkCycle = !"false".equals(gen.attrs().get("cycle"));
       List<String> out = new ArrayList<>(count);
       for (int i = 0; i < count; i++) {
-        int row = stream == null ? i : stream.rowAt(i);
-        out.add(Repeat.join(sequentialRow(walkList, row, repeat.max(), walkCycle), repeat));
+        int at = stream == null ? i : stream.popAt(i);
+        out.add(Repeat.join(sequentialRow(walkList, at, repeat.max(), walkCycle), repeat));
       }
       return out;
     }
     Config.Gen element = new Config.Gen(gen.type(), Repeat.without(gen.attrs()));
-    if (stream == null) {
-      // The per-value passes run inside, on the flat slot buffer, so anomaly, missing and
-      // formatting come out per element of the list rather than over the joined cell.
-      return Repeat.build(
-          repeat,
-          count,
-          prng,
-          slots ->
-              finish(
-                  generate(element, slots, prng, packs, config, nowMillis, baseDir, rowLinks),
-                  element.attrs(),
-                  prng,
-                  new boolean[slots]));
-    }
-    // A listed column lays every element of every row out at once and reads the slots the length
-    // plan gave the row; anything drawn takes one sub-stream per element. Which of the two is the
-    // streaming engine's own split.
+    // A listed column deals every element of every row from one deck and reads the slots the
+    // length deck gave the row; anything drawn takes one sub-stream per element. Which of the two
+    // is the streaming engine's own split. A build with no column of its own — an inline generator
+    // inside a pack body — keys both decks by a draw and takes the same road.
+    PerRow.Draws draws = PerRow.layoutDraws(stream, count, prng);
     Listed listed = listedValues(gen, packs, config, baseDir);
     if (listed != null) {
       return RepeatKeyed.buildLayout(
           repeat,
           listed.values(),
-          listed.percents(),
+          listed.weights(),
           count,
           stream,
-          elementModifier(gen, repeat, stream));
+          draws.seed(),
+          draws.id(),
+          elementModifier(gen, repeat, draws.seed(), draws.id()));
     }
     return RepeatKeyed.buildDraws(
         repeat,
         count,
         stream,
+        draws.seed(),
+        draws.id(),
         gen.type(),
+        // One element of ONE row, told which row and which element stream it is, as the streaming
+        // engine's one-row build is: a pack body seeds itself from them, and a distribution reads
+        // its parameter off the row. Without them every element seeded a pack body alike — one
+        // e-mail address repeated down the column — and a parameter naming a sibling had no row to
+        // read.
         (row, elementId, elementPrng, flag) -> {
           List<String> done =
               finish(
@@ -3299,7 +3188,7 @@ public final class MemoryEngine {
                   flag);
           return done.isEmpty() ? "" : done.get(0);
         },
-        null);
+        flagTextOut);
   }
 
   /** {@link #columnValues}, also keeping the instants behind a date column some offset reads. */
@@ -3325,7 +3214,15 @@ public final class MemoryEngine {
     Repeat.Spec repeat = Repeat.parse(gen.attrs());
     if (repeat != null) {
       return repeatValues(
-          gen, repeat, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream, siblings);
+          gen, repeat, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream, siblings,
+          null);
+    }
+    List<NumberGen.LengthChoice> lengths =
+        "number".equals(gen.type()) ? NumberGen.weightedLengthChoices(gen.attrs()) : null;
+    if (lengths != null) {
+      return numberLengthValues(
+          gen, lengths, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream,
+          anomalyFlags, siblings);
     }
     if (stream == null) {
       return finish(
@@ -3339,16 +3236,10 @@ public final class MemoryEngine {
           siblings == null ? null : new Neighbours(siblings, null));
     }
 
-    // A body's inner sequences get NO plain-list layout: the reference gives them no stream
-    // identity, so its layout never fires there, and a plain pack or file inside a body stays a
-    // per-row pick. Text and weighted lists keep their existing body behaviour.
-    Listed listed =
-        stream.inBody()
-            ? listedWeightedOrText(gen, packs, config, baseDir)
-            : listedValues(gen, packs, config, baseDir);
+    Listed listed = listedValues(gen, packs, config, baseDir);
     if (listed != null) {
       return finishKeyed(
-          PerRow.exactTextLayout(listed.values(), listed.percents(), count, stream, layouts),
+          PerRow.exactTextLayout(listed.values(), listed.weights(), count, stream, layouts, prng),
           gen,
           prng,
           anomalyFlags,
@@ -3357,25 +3248,16 @@ public final class MemoryEngine {
     }
 
     // `sample="exact"` on a quantile read is a PLAN, like the layout above: every row takes its
-    // own point on the sorted sample, and which point follows from a scatter over the whole
-    // column. Built a row at a time it would see a count of one and hand every row the median.
+    // own stratum of the sorted sample, dealt from a deck keyed by the column. Built a row at a
+    // time it would have no column to key the deck by.
     if ("file".equals(gen.type())
         && Quantile.isQuantile(gen.attrs())
         && Quantile.isExactSample(gen.attrs())) {
-      Quantile.Source source =
-          Quantile.read(
-              FileGen.load(gen.attrs(), baseDir, packs.dataRoots()), gen.attr("src", "").trim());
-      int sweepDecimals = Quantile.decimalsFor(gen.attrs(), source);
-      int sweepKey = Permute.key(stream.seed(), stream.id());
-      List<String> swept = new ArrayList<>(count);
-      for (int i = 0; i < count; i++) {
-        // The POSITION inside this column, not the absolute row: the sweep spreads `count`
-        // points over the rows this column actually has, and a filtered column has fewer of
-        // them than the run does.
-        swept.add(Quantile.exactAt(source, sweepDecimals, count, sweepKey, i));
-      }
       return finishKeyed(
-          swept, gen, prng, anomalyFlags, stream,
+          generate(
+              gen, count, prng, packs, config, nowMillis, baseDir, rowLinks, null, siblings,
+              stream::rowAt, stream.id(), stream.oneRow(), stream),
+          gen, prng, anomalyFlags, stream,
           siblings == null ? null : new Neighbours(siblings, null));
     }
 
@@ -3445,7 +3327,7 @@ public final class MemoryEngine {
             // one row runs its own sequences through it, and those are still one row of the run.
             // Flattened to false, a nested pack body lost the row from its seed — the domain
             // half of every generated e-mail moved.
-            stream::rowAt, stream.id(), stream.oneRow());
+            stream::rowAt, stream.id(), stream.oneRow(), stream);
     Neighbours neighbours = siblings == null ? null : new Neighbours(siblings, null);
     // A date is not one of the inline types, so its modifiers are the in-order ones — and the
     // instant behind any cell `missing=` blanks is cleared with it.
@@ -3518,8 +3400,65 @@ public final class MemoryEngine {
     return formatValues(out, attrs);
   }
 
-  /** A value list and the shares it is laid out by. */
-  private record Listed(List<String> values, double[] percents) {}
+  /**
+   * {@code <gen type="number" length="2,10-12" percent="85,15">}: the length GROUP is dealt from
+   * a deck, the digits are the row's own draw.
+   *
+   * <p>The deck is keyed by {@code <streamId>#lenpct} and read at the row's population index,
+   * exactly as the streaming engine reads it; the digits come from the row's seekable stream
+   * through the same one-row build the streaming engine runs on the gen pinned to that group.
+   * Without a column of its own (an inline build), the key comes from the PRNG and the digits
+   * follow it in order.
+   */
+  private static List<String> numberLengthValues(
+      Config.Gen gen,
+      List<NumberGen.LengthChoice> lengths,
+      int count,
+      Prng.Sfc32 prng,
+      DataPacks packs,
+      Config config,
+      long nowMillis,
+      Path baseDir,
+      Map<String, RowLinkPlan> rowLinks,
+      PerRow.Stream stream,
+      boolean[] anomalyFlags,
+      Siblings siblings) {
+    PerRow.Draws draws = PerRow.layoutDraws(stream, count, prng);
+    PerRow.Deal deal =
+        PerRow.layoutDeal(
+            stream,
+            count,
+            Deck.percentWeights(gen.attrs().get("percent"), lengths.size()),
+            new PerRow.Draws(draws.seed(), draws.id() + "#lenpct"));
+    boolean keyed = stream != null && draws.id().equals(stream.id()) && stream.seed() != null;
+    List<String> out = new ArrayList<>(count);
+    for (int i = 0; i < count; i++) {
+      NumberGen.LengthChoice group =
+          lengths.get(deal.deck().categoryAt(deal.at().applyAsLong(i)));
+      Config.Gen pinned = new Config.Gen(gen.type(), NumberGen.pinLength(gen.attrs(), group));
+      final int row = stream == null ? i : stream.rowAt(i);
+      Prng.Sfc32 draw = keyed ? Seekable.generator(draws.seed(), draws.id(), row) : prng;
+      boolean[] one = new boolean[1];
+      List<String> done =
+          finish(
+              generate(
+                  pinned, 1, draw, packs, config, nowMillis, baseDir, rowLinks, null, siblings,
+                  position -> row, stream == null ? "" : stream.id(), true),
+              pinned.attrs(),
+              draw,
+              one,
+              null,
+              siblings == null ? null : new Neighbours(siblings, position -> row));
+      out.add(done.isEmpty() ? "" : done.get(0));
+      if (anomalyFlags != null && i < anomalyFlags.length) {
+        anomalyFlags[i] = one[0];
+      }
+    }
+    return out;
+  }
+
+  /** A value list and the integer weights of the deck it is dealt from. */
+  private record Listed(List<String> values, long[] weights) {}
 
   /** The value list and the shares a column lays out, when its values are LISTED. */
   private static Listed listedValues(
@@ -3533,10 +3472,10 @@ public final class MemoryEngine {
     // every value's count to chance, and inside a <uniq> that chance decided whether the run
     // collects.
     List<String> plain = plainListedValues(gen, packs, config, baseDir);
-    return plain == null ? null : new Listed(plain, PerRow.sharesOf("", plain.size()));
+    return plain == null ? null : new Listed(plain, Deck.equalWeights(plain.size()));
   }
 
-  /** The weighted-or-text half of {@link #listedValues} — what a pack body may lay out. */
+  /** The weighted-or-text half of {@link #listedValues}. */
   private static Listed listedWeightedOrText(
       Config.Gen gen, DataPacks packs, Config config, Path baseDir) {
     if ("sequential".equals(gen.attrs().get("order"))) {
@@ -3548,7 +3487,7 @@ public final class MemoryEngine {
         return null;
       }
       FileGen.Weighted weighted = FileGen.loadWeighted(gen.attrs(), baseDir, packs.dataRoots());
-      return weighted == null ? null : new Listed(weighted.values(), weighted.percents());
+      return weighted == null ? null : new Listed(weighted.values(), weighted.weights());
     }
     Listed pack = weightedTemplatePack(gen, packs, config);
     if (pack != null) {
@@ -3558,7 +3497,7 @@ public final class MemoryEngine {
       return null;
     }
     List<String> values = splitText(gen.attr("value", ""));
-    return new Listed(values, PerRow.sharesOf(gen.attr("percent", ""), values.size()));
+    return new Listed(values, Deck.percentWeights(gen.attr("percent", ""), values.size()));
   }
 
   /** The value list of a PLAIN pack or a PLAIN file — no weights, no rows, no quantile. */
@@ -3623,7 +3562,7 @@ public final class MemoryEngine {
       return null;
     }
     DataPacks.Entry entry = packs.load(path, locale);
-    return entry.weighted() ? new Listed(entry.values(), entry.percents()) : null;
+    return entry.weighted() ? new Listed(entry.values(), entry.weights()) : null;
   }
 
   /**
@@ -3710,7 +3649,7 @@ public final class MemoryEngine {
    * row turned out to be.
    */
   private static RepeatKeyed.Modifier elementModifier(
-      Config.Gen gen, Repeat.Spec spec, PerRow.Stream stream) {
+      Config.Gen gen, Repeat.Spec spec, String seed, String streamId) {
     Imperfections.Anomaly anomaly = Imperfections.parseAnomaly(gen.attrs());
     Imperfections.Missing missing = Imperfections.parseMissing(gen.attrs());
     String mask = gen.attrs().get("mask");
@@ -3724,9 +3663,9 @@ public final class MemoryEngine {
 
     int budget = Math.max(1, spec.max());
     RepeatKeyed.ElementDraw anomalyAt =
-        hasAnomaly ? RepeatKeyed.elementUniforms(stream, "#anom", budget) : null;
+        hasAnomaly ? RepeatKeyed.elementUniforms(seed, streamId, "#anom", budget) : null;
     RepeatKeyed.ElementDraw missingAt =
-        hasMissing ? RepeatKeyed.elementUniforms(stream, "#miss", budget) : null;
+        hasMissing ? RepeatKeyed.elementUniforms(seed, streamId, "#miss", budget) : null;
 
     return (row, value, k) -> {
       String out = value;
@@ -4027,25 +3966,31 @@ public final class MemoryEngine {
       Path baseDir,
       List<Path> roots,
       String seed,
-      Map<String, RowLinkPlan> rowLinks) {
+      Map<String, RowLinkPlan> rowLinks,
+      Prng.Sfc32 prng) {
     FileGen.RowSource source = FileGen.loadRows(attrs, baseDir, roots);
     RowLinkPlan plan = rowLinks.get(rowKey);
 
     if (plan == null) {
       // Neither draws from the stream the rest of the config shares. A plain link takes each
       // card's row from the link's own stream keyed by the card — the very draw the streaming
-      // engines make, so all three agree. A weighted one needs the whole column for its quota and
-      // takes a stream of its own, so the columns around it no longer move it.
+      // engines make, so all three agree. A weighted one deals card k of a deck keyed by a stream
+      // of its own, so the columns around it no longer move it and a longer run deals the same
+      // rows to the same cards.
       String stream = "filerowlink|" + rowKey;
       List<Integer> indexes = new ArrayList<>(count);
       FileGen.Weighted weighted = FileGen.weightedRows(attrs, source);
       if (weighted != null) {
-        // With weight=, the shared rows follow the file's counts exactly; every linked field
-        // then reads those same rows.
-        Prng.Sfc32 own = Prng.create(seed + "|" + stream + "|weight");
-        for (String index :
-            Hamilton.distribute(count, weighted.values(), weighted.percents(), own)) {
-          indexes.add(Integer.parseInt(index));
+        // With weight=, the shared rows are dealt from a deck of the weight column; every linked
+        // field then reads those same rows. Without a seed the key is one draw of the PRNG.
+        Deck deck =
+            Deck.of(
+                weighted.weights(),
+                seed == null
+                    ? (int) PerRow.drawnKey(prng)
+                    : Permute.key(seed, stream + "|weight"));
+        for (int card = 0; card < count; card++) {
+          indexes.add(Integer.parseInt(weighted.values().get(deck.categoryAt(card))));
         }
       } else {
         for (int card = 0; card < count; card++) {
@@ -4166,7 +4111,13 @@ public final class MemoryEngine {
     return out;
   }
 
-  /** Pack bodies parse once per address and are then reused; a pack does not change mid-run. */
+  /**
+   * Pack bodies parse once per body text and are then reused; a pack does not change mid-run.
+   *
+   * <p>Keyed by the text rather than the address: one relative address names a different pack
+   * under every locale, so {@code person.male.fullName} read under {@code hu} and then under
+   * {@code es} in the same process handed the Spanish column the Hungarian body.
+   */
   private static final Map<String, Object> PACK_BODIES = new java.util.concurrent.ConcurrentHashMap<>();
 
   /** How many redraws a {@code <valid>} constraint gets before the generator is called impossible. */
@@ -4180,6 +4131,56 @@ public final class MemoryEngine {
       java.util.Set.of(
           "type", "value", "local", "name", "if", "comment", "anomaly", "anomaly_factor",
           "anomaly_flag", "missing", "missing_as", "mask", "case", "order", "cycle");
+
+  /**
+   * A pack generator's BODY, built for a column: one value per position, read at the position's
+   * population index.
+   *
+   * <p>The streaming engine resolves a body's own sequences at the population index of the cell it
+   * is asked for, so this builds the body over every index up to the largest one the column
+   * reaches and reads each position's own. For a column over the whole run that is just the run;
+   * under a filter it is the parent's ranks, which is what keeps a body inside a {@code parent=}
+   * child or a {@code <mix>} case identical on every engine and stable as the run grows.
+   *
+   * <p>{@code runTotal} is the run's row count: the body's {@code _total} and {@code _last} speak
+   * for the run, whatever span the body is built over.
+   */
+  private static List<String> packBodyValues(
+      DataPacks.Entry entry,
+      String path,
+      int count,
+      Prng.Sfc32 prng,
+      DataPacks packs,
+      Config config,
+      long nowMillis,
+      Path baseDir,
+      Map<String, RowLinkPlan> rowLinks,
+      Map<String, String> callerAttrs,
+      boolean oneRow,
+      PerRow.Stream stream,
+      int runTotal) {
+    boolean ranked = stream != null && stream.pops() != null;
+    int span = count;
+    if (ranked) {
+      span = 0;
+      for (int i = 0; i < count; i++) {
+        span = Math.max(span, stream.popAt(i) + 1);
+      }
+    }
+    List<String> built =
+        runPackGenerator(
+            entry, path, span, prng, packs, config, nowMillis, baseDir, rowLinks, callerAttrs,
+            oneRow, runTotal);
+    if (!ranked) {
+      return built;
+    }
+    List<String> out = new ArrayList<>(count);
+    for (int i = 0; i < count; i++) {
+      int at = stream.popAt(i);
+      out.add(at < built.size() ? built.get(at) : "");
+    }
+    return out;
+  }
 
   private static List<String> runPackGenerator(
       DataPacks.Entry entry,
@@ -4195,25 +4196,50 @@ public final class MemoryEngine {
       // The body is being built for ONE row of the column that named it. The row is already
       // folded into the body seed; a body that ALSO planned per row would draw from a stream
       // the salt never meant.
-      boolean oneRow) {
+      boolean oneRow,
+      int runTotal) {
     Object body =
         PACK_BODIES.computeIfAbsent(
-            path,
-            ignored -> {
-              String source = entry.generator();
-              // A body holding <sequence> or <data> is composed; anything else is a lone <gen>.
-              return source.contains("<sequence") || source.contains("<data")
-                  ? ConfigBuilder.parsePackBody(source)
-                  : ConfigBuilder.parseGenTag(source);
-            });
+            entry.generator(),
+            source ->
+                // A body holding <sequence> or <data> is composed; anything else is a lone <gen>.
+                source.contains("<sequence") || source.contains("<data")
+                    ? ConfigBuilder.parsePackBody(source)
+                    : ConfigBuilder.parseGenTag(source));
 
     if (body instanceof Config.Gen gen) {
+      if (entry.generator() != null && packs.needsWholeColumn(path, packLocaleOf(callerAttrs, config))) {
+        // A lone <gen> that apportions a share is built as the one-sequence body the streaming
+        // engine builds from it — one unnamed part of a sequence called `value` — so its deck is
+        // keyed the same on every engine.
+        return columnValues(
+            gen, count, prng, packs, config, nowMillis, baseDir, rowLinks,
+            bodyStream(config.seed(), "value#p0", count, oneRow), new boolean[count],
+            new LinkedHashMap<>(), null);
+      }
       return generate(gen, count, prng, packs, config, nowMillis, baseDir, rowLinks);
     }
 
     ConfigBuilder.PackGenerator pack = (ConfigBuilder.PackGenerator) body;
     Map<String, String[]> local = new LinkedHashMap<>();
     Map<String, String> pinned = new LinkedHashMap<>();
+    // The built-in positional columns, as every sequence build has them. `_total` and `_last`
+    // describe the RUN: a body built over a subset's span still says how many rows the run has
+    // and which of them is its last.
+    String[] counts = new String[count];
+    String[] first = new String[count];
+    String[] last = new String[count];
+    String[] total = new String[count];
+    for (int i = 0; i < count; i++) {
+      counts[i] = String.valueOf(i + 1);
+      first[i] = i == 0 ? "true" : "false";
+      last[i] = i == runTotal - 1 ? "true" : "false";
+      total[i] = String.valueOf(runTotal);
+    }
+    local.put("_count", counts);
+    local.put("_first", first);
+    local.put("_last", last);
+    local.put("_total", total);
     for (Config.SequenceSpec spec : pack.sequences()) {
       // A caller attribute whose name matches this local sequence replaces it with a constant
       // column: `<gen type="template" value="common.internet.email" domain="example.test"/>` is
@@ -4249,8 +4275,14 @@ public final class MemoryEngine {
 
   /** A stream for one sequence of a pack body, carrying whether the body is a single row. */
   private static PerRow.Stream bodyStream(String seed, String id, int count, boolean oneRow) {
-    PerRow.Stream stream = new PerRow.Stream(seed, id, allRows(count)).forBody();
+    PerRow.Stream stream = new PerRow.Stream(seed, id, allRows(count));
     return oneRow ? stream.forOneRow() : stream;
+  }
+
+  /** The locale a pack named by a caller's attributes resolves in — see {@link #packLocale}. */
+  private static String packLocaleOf(Map<String, String> attrs, Config config) {
+    String local = attrs == null ? null : attrs.get("local");
+    return local == null || local.isBlank() ? config.locale() : local;
   }
 
   /**
@@ -4548,9 +4580,15 @@ public final class MemoryEngine {
                 return v == null ? "" : v;
               }
             });
-    DataPacks.Entry weighted = dynamicWeightedEntry(address, locale, packs);
-    if (weighted != null) {
-      return weightedPick(prng, weighted.values(), weighted.percents());
+    DataPacks.Entry listed = dynamicListedEntry(address, locale, packs);
+    if (listed != null && listed.weighted()) {
+      return weightedPick(prng, listed.values(), listed.percents());
+    }
+    // A plain pack is ONE uniform pick here. The address is not known until the row is, so there
+    // is no column to deal a deck over — and a deck keyed by this one draw would be a pick with
+    // extra steps that no other implementation takes.
+    if (listed != null) {
+      return listed.values().get((int) Math.floor(prng.next() * listed.values().size()));
     }
     Config.Gen resolved = new Config.Gen("template", withValue(gen.attrs(), address));
     List<String> built =
@@ -4569,7 +4607,8 @@ public final class MemoryEngine {
   }
 
   /**
-   * A WEIGHTED list pack behind an interpolated address, or {@code null} when this is not one.
+   * A list pack — weighted or plain — behind an interpolated address, or {@code null} when this
+   * is not one.
    *
    * <p>A weighted pack keeps its weights here. The address is not known until the row is, so
    * there is no column to lay an exact quota over — but the shares are still the shares, and a
@@ -4579,7 +4618,7 @@ public final class MemoryEngine {
    * on 389 shipped packs that declare {@code weighted: true}, while the SAME file read by a
    * FIXED address was exact to the row.
    */
-  private static DataPacks.Entry dynamicWeightedEntry(
+  private static DataPacks.Entry dynamicListedEntry(
       String address, String locale, DataPacks packs) {
     if (address.isEmpty() || packs == null || !packs.exists(address, locale)) {
       return null;
@@ -4590,7 +4629,7 @@ public final class MemoryEngine {
     } catch (RuntimeException e) {
       return null;
     }
-    return entry.isGenerator() || !entry.weighted() ? null : entry;
+    return entry.isGenerator() || entry.values().isEmpty() ? null : entry;
   }
 
   /**
@@ -4725,7 +4764,37 @@ public final class MemoryEngine {
       // happens to hold a single row, and salting its body's seed with that row made engine 1
       // answer differently from engines 2 and 3.
       boolean perRow) {
+    return generate(
+        gen, count, prng, packs, config, nowMillis, baseDir, rowLinks, instants, siblings, rowAt,
+        streamId, perRow, null);
+  }
+
+  /**
+   * The same, over a column's own {@code stream} when it has one.
+   *
+   * <p>The stream is what a value DEALT rather than drawn reads: a counter, a walk and a pack body
+   * read each position's population index, and an advanced_regex keys its weighted choices by the
+   * column. {@code null} is a build with no column of its own — an inline generator, one row of a
+   * bigger build — and every deal below is then keyed by a draw of {@code prng}.
+   */
+  static List<String> generate(
+      Config.Gen gen,
+      int count,
+      Prng.Sfc32 prng,
+      DataPacks packs,
+      Config config,
+      long nowMillis,
+      Path baseDir,
+      Map<String, RowLinkPlan> rowLinks,
+      List<Long> instants,
+      Siblings siblings,
+      java.util.function.IntUnaryOperator rowAt,
+      String streamId,
+      boolean perRow,
+      PerRow.Stream stream) {
     String locale = config.locale();
+    // The population index of a position: what a walk, a counter and a pack body read.
+    java.util.function.IntUnaryOperator popAt = stream == null ? i -> i : stream::popAt;
 
     // order="sequential" comes before everything else: it replaces the draw entirely, so the
     // percent= and the random pick below never happen. Row i is element i mod N.
@@ -4741,7 +4810,7 @@ public final class MemoryEngine {
       boolean cycle = !"false".equals(gen.attrs().get("cycle"));
       List<String> out = new ArrayList<>(count);
       for (int i = 0; i < count; i++) {
-        out.add(pickSequential(list, i, cycle));
+        out.add(pickSequential(list, popAt.applyAsInt(i), cycle));
       }
       return out;
     }
@@ -4754,7 +4823,8 @@ public final class MemoryEngine {
       List<String> out = new ArrayList<>(count);
       for (int i = 0; i < count; i++) {
         // An OPEN axis has no size and never wraps: row i is simply the i-th step.
-        long k = axis.size() == null ? i : sequentialIndex(axis.size(), i, cycle);
+        int at = popAt.applyAsInt(i);
+        long k = axis.size() == null ? at : sequentialIndex(axis.size(), at, cycle);
         // A WALKED date keeps its instant too. It is the pairing a real record asks for most —
         // orders march down the calendar, delivery is a few days after its own order — and this
         // branch returns before the drawn-date one, so without this the sink stayed empty and
@@ -4768,19 +4838,41 @@ public final class MemoryEngine {
       return out;
     }
 
-    List<String> values;
-    String percent;
     switch (gen.type()) {
-      case "increment" -> {
-        return Counter.generate(gen.attrs(), count, true);
-      }
-      case "decrement" -> {
-        return Counter.generate(gen.attrs(), count, false);
+      case "increment", "decrement" -> {
+        // Counted by population index: inside a subset that is the row's rank in the parent's
+        // deck, which is what the streaming engine counts by too. A child's counter can skip a
+        // number where the parent's last window is only partly dealt; it never renumbers a row
+        // that was already written when the run grows.
+        boolean ascending = "increment".equals(gen.type());
+        List<String> out = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+          out.add(Counter.valueAt(gen.attrs(), popAt.applyAsInt(i), ascending));
+        }
+        return out;
       }
       case "number" -> {
         String distribution = gen.attrs().get("distribution");
         if (distribution != null && !distribution.isBlank()) {
           return distribute(gen.attrs(), count, prng, siblings, rowAt);
+        }
+        List<NumberGen.LengthChoice> lengths = NumberGen.weightedLengthChoices(gen.attrs());
+        if (lengths != null) {
+          // A build with no column of its own deals the length groups from a deck keyed by a
+          // draw, as a named column deals them on its own `#lenpct` stream (see columnValues),
+          // and builds each value pinned to its group.
+          PerRow.Draws draws = PerRow.layoutDraws(null, count, prng);
+          Deck deck =
+              Deck.of(
+                  Deck.percentWeights(gen.attrs().get("percent"), lengths.size()),
+                  Permute.key(draws.seed(), draws.id() + "#lenpct"));
+          List<String> out = new ArrayList<>(count);
+          for (int i = 0; i < count; i++) {
+            NumberGen.LengthChoice group = lengths.get(deck.categoryAt(i));
+            out.add(
+                NumberGen.generate(NumberGen.pinLength(gen.attrs(), group), 1, prng).get(0));
+          }
+          return out;
         }
         return NumberGen.generate(gen.attrs(), count, prng);
       }
@@ -4793,6 +4885,23 @@ public final class MemoryEngine {
         // own. One uniform per row and nothing shared, so this needs no branch of its own on the
         // streaming engine — it arrives here a row at a time and answers the same way. The EXACT
         // sweep is a plan over the whole column and lives where the stream is.
+        if (Quantile.isQuantile(gen.attrs()) && Quantile.isExactSample(gen.attrs()) && stream != null) {
+          // `sample="exact"` deals the distribution's strata instead of drawing from it, keyed by
+          // the column and read at each position's population index. An inline build has no
+          // column to key the deck by, and draws as below.
+          Quantile.Source source =
+              Quantile.read(
+                  FileGen.load(gen.attrs(), baseDir, packs.dataRoots()),
+                  gen.attr("src", "").trim());
+          int sweepDecimals = Quantile.decimalsFor(gen.attrs(), source);
+          List<String> swept = new ArrayList<>(count);
+          for (int i = 0; i < count; i++) {
+            swept.add(
+                Quantile.exactAt(
+                    source, sweepDecimals, stream.seed(), stream.id(), popAt.applyAsInt(i)));
+          }
+          return swept;
+        }
         if (Quantile.isQuantile(gen.attrs())) {
           Quantile.Source source =
               Quantile.read(
@@ -4811,15 +4920,20 @@ public final class MemoryEngine {
         String rowKey = trimToNull(gen.attrs().get("row"));
         if (rowKey != null) {
           return linkedFileValues(
-              rowKey, gen.attrs(), count, baseDir, packs.dataRoots(), config.seed(), rowLinks);
+              rowKey, gen.attrs(), count, baseDir, packs.dataRoots(), config.seed(), rowLinks, prng);
         }
+        // `weight=` takes the proportions from a column of the file and honours them exactly —
+        // dealt from the same deck percent= is, not a weighted coin flip.
         FileGen.Weighted weighted = FileGen.loadWeighted(gen.attrs(), baseDir, packs.dataRoots());
         if (weighted != null) {
-          // The same apportionment percent= uses, so the file's counts come out exact rather
-          // than approximate.
-          return Hamilton.distribute(count, weighted.values(), weighted.percents(), prng);
+          return PerRow.exactTextLayout(
+              weighted.values(), weighted.weights(), count, stream, null, prng);
         }
-        return FileGen.generate(gen.attrs(), count, baseDir, prng, packs.dataRoots());
+        // A plain file list takes the same road as a plain text list and a plain pack: dealt
+        // from a deck of equal weights, not picked row by row.
+        List<String> plain = FileGen.load(gen.attrs(), baseDir, packs.dataRoots());
+        return PerRow.exactTextLayout(
+            plain, Deck.equalWeights(plain.size()), count, stream, null, prng);
       }
       case "pattern" -> {
         return PatternGen.generate(gen.attrs(), count, baseDir, prng);
@@ -4873,6 +4987,18 @@ public final class MemoryEngine {
         return RegexGen.generate(gen.attrs(), count, config.regexMaxLength(), prng);
       }
       case "advanced_regex" -> {
+        // A column of its own is walked one row at a time, each row off its own stream and each
+        // weighted choice dealing from a deck keyed by the column. One row, or no column, is one
+        // bucket drawn from the PRNG.
+        if (stream != null && !(stream.oneRow() && count == 1)) {
+          return AdvancedRegexGen.generateDealt(
+              gen.attrs(),
+              count,
+              config.regexMaxLength(),
+              stream.seed(),
+              stream.id(),
+              i -> Seekable.generator(stream.seed(), stream.id(), stream.rowAt(i)));
+        }
         return AdvancedRegexGen.generate(gen.attrs(), count, config.regexMaxLength(), prng);
       }
       case "symbol" -> {
@@ -4882,8 +5008,16 @@ public final class MemoryEngine {
         return DateGen.generate(gen.attrs(), locale, nowMillis, count, prng, instants);
       }
       case "text" -> {
-        values = splitText(gen.attr("value", ""));
-        percent = gen.attr("percent", "");
+        // No `percent=` simply means equal weights, and either way the values are dealt from a
+        // deck — the streaming engine has no separate uniform path, and neither does this.
+        List<String> values = splitText(gen.attr("value", ""));
+        return PerRow.exactTextLayout(
+            values,
+            Deck.percentWeights(gen.attr("percent", ""), values.size()),
+            count,
+            stream,
+            null,
+            prng);
       }
       case "template" -> {
         String path = gen.attr("value", "");
@@ -4923,7 +5057,7 @@ public final class MemoryEngine {
                   + "|"
                   + streamId
                   + (perRow && count == 1 && rowAt != null ? "|" + rowAt.applyAsInt(0) : "");
-          return runPackGenerator(
+          return packBodyValues(
               entry,
               path,
               count,
@@ -4934,15 +5068,20 @@ public final class MemoryEngine {
               baseDir,
               rowLinks,
               gen.attrs(),
-              perRow && count == 1 && rowAt != null);
+              perRow && count == 1 && rowAt != null,
+              stream,
+              config.count());
         }
-        if (entry.weighted()) {
-          // A weighted pack is laid out exactly, not sampled: the counts in the file are
-          // proportions the run has to hit, which is the same path percent= takes.
-          return Hamilton.distribute(count, entry.values(), entry.percents(), prng);
-        }
-        values = entry.values();
-        percent = "";
+        // A weighted pack is dealt from a deck of its line counts as written; a plain one from a
+        // deck of equal weights, exactly as a text list without percent= is. One mechanism for
+        // both kinds of pack, one output on every engine, and the seed decides order, never fate.
+        return PerRow.exactTextLayout(
+            entry.values(),
+            entry.weighted() ? entry.weights() : Deck.equalWeights(entry.values().size()),
+            count,
+            stream,
+            null,
+            prng);
       }
       // Whole columns by nature. The validator keeps them out of every place that reaches here —
       // a <case>, an if= branch, a part or a field (TDC295, TDC268).
@@ -4952,16 +5091,6 @@ public final class MemoryEngine {
       default -> throw new UnsupportedOperationException(
           "generator type \"" + gen.type() + "\" is not ported yet");
     }
-    if (percent.isEmpty()) {
-      List<String> out = new ArrayList<>(count);
-      for (int i = 0; i < count; i++) {
-        out.add(values.get((int) Math.floor(prng.next() * values.size())));
-      }
-      return out;
-    }
-    // Through the shared mask reader, so a partial mask like percent="50" over three values
-    // splits the remainder instead of throwing on the blanks.
-    return Hamilton.distribute(count, values, PercentMask.expand(percent, values.size()), prng);
   }
 
   /**

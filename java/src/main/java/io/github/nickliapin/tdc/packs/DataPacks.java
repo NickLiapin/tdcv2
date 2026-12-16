@@ -66,7 +66,16 @@ public final class DataPacks {
     }
   }
 
-  public record Entry(List<String> values, double[] percents, String generator) {
+  /**
+   * The integer form of a weighted pack's shares lives beside its percents.
+   *
+   * <p>{@code weights} are the same shares as exact integers, parallel to {@code values}: the
+   * line counts as written. A column is dealt from a deck of them, and a deck reads integers —
+   * the percents are kept for a weighted pick made one row at a time. Present exactly when
+   * {@code percents} is.
+   */
+  public record Entry(List<String> values, double[] percents, long[] weights, String generator) {
+
     public boolean weighted() {
       return percents != null;
     }
@@ -417,9 +426,9 @@ public final class DataPacks {
    * <gen>}, on a compound field — makes its quota a property of the run rather than of a row.
    *
    * <p>And a body that DRAWS from a weighted list, which the body does not say. A weighted list is
-   * laid out to an exact Hamilton quota over the run, so each value takes its measured share of the
-   * rows; asked for one row, that plan is computed over a column of one and the row goes to the
-   * largest share, every time, for every seed. Twelve shipped full-name packs were in that state —
+   * dealt from a deck of its line counts, so each value takes its measured share of the rows; a
+   * plan that knows only one row could not deal that column, and before the deck it gave the row
+   * the largest share, every time, for every seed. Twelve shipped full-name packs were in that state —
    * eight rows of {@code hu.person.male.fullName} were eight copies of {@code Nagy László} —
    * because the body says {@code value="hu.person.lastName"} and nothing in that line says the list
    * on the other end carries weights. German and Polish were fine, and the only difference is that
@@ -955,11 +964,11 @@ public final class DataPacks {
     // `generator: tdc` marks a pack whose body is a <gen> tag rather than a list of values.
     // Some things cannot be listed — a UUID, an account number — so the pack ships the rule.
     if ("tdc".equals(header.get("generator"))) {
-      return new Entry(List.of(), null, String.join("\n", body));
+      return new Entry(List.of(), null, null, String.join("\n", body));
     }
 
     if (!"true".equals(header.get("weighted"))) {
-      return new Entry(List.copyOf(body), null, null);
+      return new Entry(List.copyOf(body), null, null, null);
     }
 
     String delimiter = header.getOrDefault("delimiter", ",");
@@ -987,12 +996,19 @@ public final class DataPacks {
     }
 
     double[] percents = new double[counts.size()];
+    double[] raw = new double[counts.size()];
     for (int i = 0; i < counts.size(); i++) {
       // Written exactly as the reference computes it. Reordering these operations changes
-      // the last bits of the double, which changes a Hamilton remainder, which changes which
-      // row gets a leftover — and the output stops matching.
+      // the last bits of the double, and a weighted pick made one row at a time reads them.
       percents[i] = (counts.get(i) / total) * 100;
+      raw[i] = counts.get(i);
     }
-    return new Entry(List.copyOf(values), percents, null);
+    // The deck deals the counts AS WRITTEN, not the percents: a percent is a rounded quotient,
+    // and its integer form would change the window a pack's shares are exact in.
+    return new Entry(
+        List.copyOf(values),
+        percents,
+        io.github.nickliapin.tdc.distribution.Deck.decimalWeights(raw),
+        null);
   }
 }

@@ -38,14 +38,10 @@ class RepeatEachTest {
     // This one baseline pins the length quota, the element values and the key arithmetic.
     assertEquals(
         """
-        customer 1 tags=c;b;c
-          item 1 pos=1 of 1: c
-          item 2 pos=2 of 1: b
-          item 3 pos=3 of 1: c
+        customer 1 tags=
         customer 2 tags=
-        customer 3 tags=b;a
-          item 7 pos=1 of 3: b
-          item 8 pos=2 of 3: a
+        customer 3 tags=a
+          item 7 pos=1 of 3: a
         customer 4 tags=a
           item 10 pos=1 of 4: a
         """,
@@ -55,8 +51,8 @@ class RepeatEachTest {
   @Test
   @DisplayName("an empty list emits no line at all")
   void emptyListEmitsNothing() {
-    // Record 2 above has no tags and contributes no item line. Splitting an empty cell would
-    // invent a phantom element and emit an order row for a customer who placed none.
+    // Records 1 and 2 above have no tags and contribute no item line. Splitting an empty cell
+    // would invent a phantom element and emit an order row for a customer who placed none.
     String out =
         TDC.options()
             .configString(
@@ -69,7 +65,7 @@ class RepeatEachTest {
                 """)
             .build()
             .toString();
-    assertEquals(6, out.lines().count(), out);
+    assertEquals(2, out.lines().count(), out);
   }
 
   @Test

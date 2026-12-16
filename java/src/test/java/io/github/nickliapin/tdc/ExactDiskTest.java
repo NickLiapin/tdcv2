@@ -133,7 +133,7 @@ class ExactDiskTest {
       <block><line><data>${{G}}|${{F}}|${{L}}</data></line></block></tdc>""";
 
   private static final String TIGHT_NOTE =
-      "uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s)"
+      "uniq \"G × F × L\" is too tight to repair without holding the whole table (5 row(s)"
           + " couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the"
           + " row count";
 

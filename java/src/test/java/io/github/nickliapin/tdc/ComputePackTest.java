@@ -34,7 +34,7 @@ class ComputePackTest {
   @DisplayName("a mod-10 check digit matches the reference value for value")
   void abaRouting() {
     assertEquals(
-        List.of("800254519", "707413518", "029164121", "715748165", "237756305", "077868576"),
+        List.of("022545129", "024135142", "211641229", "067481688", "657563039", "018685734"),
         values("usa.finance.aba_routing", 6));
   }
 
@@ -58,7 +58,7 @@ class ComputePackTest {
   @DisplayName("choose picks the right ordinal suffix, including the teens")
   void ordinalSuffixes() {
     assertEquals(
-        List.of("Sunset", "109th", "145th", "Birch", "120th", "Hickory"),
+        List.of("School", "109th", "145th", "Circle", "120th", "Smith"),
         values("usa.geo.streetName", 6));
   }
 

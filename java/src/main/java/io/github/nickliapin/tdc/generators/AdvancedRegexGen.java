@@ -1,6 +1,6 @@
 package io.github.nickliapin.tdc.generators;
 
-import io.github.nickliapin.tdc.distribution.Hamilton;
+import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Random;
@@ -58,7 +58,12 @@ public final class AdvancedRegexGen {
 
   record Branch(double percent, Node node) {}
 
-  record Weighted(List<Branch> choices) implements Node {}
+  /**
+   * {@code weights} are the branches' shares as a deck's integer weights, worked out once per node
+   * at parse time — a deck's shape is cached by its weights array, and a choice dealt in many
+   * buckets or rows must not work it out again for each.
+   */
+  public record Weighted(List<Branch> choices, long[] weights) implements Node {}
 
   /**
    * One branch of {@code (?if{…})}.
@@ -113,6 +118,15 @@ public final class AdvancedRegexGen {
 
   private AdvancedRegexGen() {}
 
+  /**
+   * Deals the branch of a weighted choice to the next row that reaches it. A column built row by
+   * row hands one in, keeping a deck per choice; without one, each bucket of rows is dealt from a
+   * deck of its own, keyed by a draw.
+   */
+  public interface Dealer {
+    int deal(Weighted node);
+  }
+
   public static List<String> generate(
       Map<String, String> attrs, int count, int documentMaxLength, Prng.Sfc32 prng) {
     int limit =
@@ -125,13 +139,76 @@ public final class AdvancedRegexGen {
     for (int i = 0; i < count; i++) {
       rows.add(new RowState());
     }
-    generateInto(root, rows, prng);
+    generateInto(root, rows, prng, null);
 
     List<String> out = new ArrayList<>(count);
     for (RowState row : rows) {
       out.add(row.out.toString());
     }
     return out;
+  }
+
+  /**
+   * An {@code advanced_regex} column walked one row at a time in row order — the way a named
+   * column is built on every engine.
+   *
+   * <p>Every draw a row makes comes from {@code rowDraw} (its own seekable stream), and every
+   * weighted choice keeps a deck of its own, keyed {@code <streamId>#arx<k>} with {@code k} the
+   * choice's place in the pattern, and deals its next card to the next row that REACHES it. Which
+   * rows reach a choice nested under another, or under a repeat, is decided by the rows before
+   * them — never by the rows after — so a longer run deals the same branches to the same rows.
+   */
+  public static List<String> generateDealt(
+      Map<String, String> attrs,
+      int count,
+      int documentMaxLength,
+      String seed,
+      String streamId,
+      java.util.function.IntFunction<Prng.Sfc32> rowDraw) {
+    int limit =
+        attrs.get("regex_max_length") != null
+            ? RegexGen.parseMaxLength(attrs.get("regex_max_length"))
+            : documentMaxLength;
+    Node root = compiled(attrs.getOrDefault("value", ""), limit);
+    List<RowState> rows = new ArrayList<>(count);
+    for (int i = 0; i < count; i++) {
+      rows.add(new RowState());
+    }
+    dealRows(root, rows, seed, streamId, rowDraw);
+    List<String> out = new ArrayList<>(count);
+    for (RowState row : rows) {
+      out.add(row.out.toString());
+    }
+    return out;
+  }
+
+  /** Fills {@code rows} one at a time, each choice dealing from its own keyed deck. */
+  private static void dealRows(
+      Node root,
+      List<RowState> rows,
+      String seed,
+      String streamId,
+      java.util.function.IntFunction<Prng.Sfc32> rowDraw) {
+    Map<Weighted, Integer> ids = new IdentityHashMap<>();
+    numberWeighted(root, ids);
+    Map<Weighted, Deck> decks = new IdentityHashMap<>();
+    Map<Weighted, long[]> reached = new IdentityHashMap<>();
+    Dealer dealer =
+        node -> {
+          Deck deck =
+              decks.computeIfAbsent(
+                  node,
+                  n ->
+                      Deck.of(
+                          n.weights(),
+                          io.github.nickliapin.tdc.prng.Permute.key(
+                              seed, streamId + "#arx" + ids.getOrDefault(n, 0))));
+          long[] at = reached.computeIfAbsent(node, n -> new long[1]);
+          return deck.categoryAt(at[0]++);
+        };
+    for (int i = 0; i < rows.size(); i++) {
+      generateInto(root, List.of(rows.get(i)), rowDraw.apply(i), dealer);
+    }
   }
 
   // Keyed the way RegexGen keys its own parse: limit, colon, pattern. Only for drawing; a planned
@@ -176,7 +253,8 @@ public final class AdvancedRegexGen {
 
   // ── generating, a level at a time across every row ───────────────────────────────────────
 
-  private static void generateInto(Node node, List<RowState> rows, Prng.Sfc32 prng) {
+  private static void generateInto(
+      Node node, List<RowState> rows, Prng.Sfc32 prng, Dealer deal) {
     if (rows.isEmpty()) {
       return;
     }
@@ -197,7 +275,7 @@ public final class AdvancedRegexGen {
     }
     if (node instanceof Sequence s) {
       for (Node part : s.parts()) {
-        generateInto(part, rows, prng);
+        generateInto(part, rows, prng, deal);
       }
       return;
     }
@@ -209,7 +287,7 @@ public final class AdvancedRegexGen {
       }
       for (int i = 0; i < a.choices().size(); i++) {
         if (!buckets.get(i).isEmpty()) {
-          generateInto(a.choices().get(i), buckets.get(i), prng);
+          generateInto(a.choices().get(i), buckets.get(i), prng, deal);
         }
       }
       return;
@@ -228,7 +306,7 @@ public final class AdvancedRegexGen {
             active.add(rows.get(i));
           }
         }
-        generateInto(r.node(), active, prng);
+        generateInto(r.node(), active, prng, deal);
       }
       return;
     }
@@ -237,7 +315,7 @@ public final class AdvancedRegexGen {
       for (int i = 0; i < rows.size(); i++) {
         starts[i] = rows.get(i).out.length();
       }
-      generateInto(c.node(), rows, prng);
+      generateInto(c.node(), rows, prng, deal);
       for (int i = 0; i < rows.size(); i++) {
         rows.get(i).captures.put(c.index(), rows.get(i).out.substring(starts[i]));
       }
@@ -250,25 +328,27 @@ public final class AdvancedRegexGen {
       return;
     }
     if (node instanceof Weighted w) {
-      // The reason this generator exists: an exact apportionment over the column, the same
-      // Hamilton machinery percent= uses, rather than an independent draw per row.
-      List<Integer> indexes = new ArrayList<>();
-      double[] percents = new double[w.choices().size()];
-      for (int i = 0; i < w.choices().size(); i++) {
-        indexes.add(i);
-        percents[i] = w.choices().get(i).percent();
-      }
-      List<Integer> selected = Hamilton.distribute(rows.size(), indexes, percents, prng);
+      // Deal each row a branch, then build the branches in the order they were written. Shares
+      // are a deck's: exact in every full window of rows that reach the choice, and the same for a
+      // row whatever comes after it. Handed a dealer, the column is being built row by row and
+      // the dealer keeps the deck; without one, this bucket is dealt from a deck keyed by a draw,
+      // card i to the i-th row in it. An sfc32 draw is a 32-bit integer over 2^32, so the key is
+      // that integer exactly.
+      Deck deck =
+          deal != null
+              ? null
+              : Deck.of(w.weights(), (int) (long) Math.floor(prng.next() * 4294967296.0));
       List<List<RowState>> buckets = buckets(w.choices().size());
       for (int i = 0; i < rows.size(); i++) {
-        buckets.get(selected.get(i)).add(rows.get(i));
+        int index = deck != null ? deck.categoryAt(i) : deal.deal(w);
+        buckets.get(index).add(rows.get(i));
         if (rows.get(i).dealt != null) {
-          rows.get(i).dealt.add(new Dealt(w, selected.get(i)));
+          rows.get(i).dealt.add(new Dealt(w, index));
         }
       }
       for (int i = 0; i < w.choices().size(); i++) {
         if (!buckets.get(i).isEmpty()) {
-          generateInto(w.choices().get(i).node(), buckets.get(i), prng);
+          generateInto(w.choices().get(i).node(), buckets.get(i), prng, deal);
         }
       }
       return;
@@ -290,7 +370,7 @@ public final class AdvancedRegexGen {
       }
       for (int i = 0; i < c.branches().size(); i++) {
         if (!buckets.get(i).isEmpty()) {
-          generateInto(c.branches().get(i).node(), buckets.get(i), prng);
+          generateInto(c.branches().get(i).node(), buckets.get(i), prng, deal);
         }
       }
       return;
@@ -310,16 +390,30 @@ public final class AdvancedRegexGen {
     return space(compile(pattern, regexMaxLength), null);
   }
 
-  /** Deal a column exactly as {@link #generate} would, remembering each row's weighted branches. */
+  /**
+   * Deal a column exactly as the plain column would be dealt, remembering each row's weighted
+   * branches. With a {@code seed} and {@code streamId} the rows are walked one at a time as {@link
+   * #generateDealt} walks them; without, as one bucket from {@code prng}.
+   */
   public static Planned plan(
-      Map<String, String> attrs, int count, int documentMaxLength, Prng.Sfc32 prng) {
+      Map<String, String> attrs,
+      int count,
+      int documentMaxLength,
+      Prng.Sfc32 prng,
+      String seed,
+      String streamId,
+      java.util.function.IntFunction<Prng.Sfc32> rowDraw) {
     int limit = RegexGen.limitOf(attrs, documentMaxLength);
     Node root = compile(attrs.getOrDefault("value", ""), limit);
     List<RowState> rows = new ArrayList<>(count);
     for (int i = 0; i < count; i++) {
       rows.add(new RowState(new ArrayList<>()));
     }
-    generateInto(root, rows, prng);
+    if (seed != null && streamId != null) {
+      dealRows(root, rows, seed, streamId, rowDraw);
+    } else {
+      generateInto(root, rows, prng, null);
+    }
     return new Planned(root, rows);
   }
 
@@ -1019,7 +1113,11 @@ public final class AdvancedRegexGen {
                     + ", expected 100");
           }
           weightedChoiceCount++;
-          return new Weighted(List.copyOf(choices));
+          double[] percents = new double[choices.size()];
+          for (int i = 0; i < percents.length; i++) {
+            percents[i] = choices.get(i).percent();
+          }
+          return new Weighted(List.copyOf(choices), Deck.decimalWeights(percents));
         }
         throw error("expected \";\" or \"}\" in weighted choice");
       }

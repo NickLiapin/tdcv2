@@ -1,8 +1,6 @@
 package io.github.nickliapin.tdc.engine;
 
-import io.github.nickliapin.tdc.distribution.Hamilton;
-import io.github.nickliapin.tdc.prng.Permute;
-import io.github.nickliapin.tdc.prng.Prng;
+import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.sequence.Uniq;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -120,8 +118,8 @@ final class ExactUniq {
     }
   }
 
-  /** One uniq column: where it lands in the registry, its values, and their shares. */
-  record Field(String id, List<String> values, double[] percents) {}
+  /** One uniq column: where it lands in the registry, its values, and the weights of its deck. */
+  record Field(String id, List<String> values, long[] weights) {}
 
   /**
    * How an arrangement travels between the thread that works it out and the ones that do not.
@@ -166,12 +164,15 @@ final class ExactUniq {
       Path tmpDir,
       Progress onProgress,
       Plan plan) {
+    // Whole-run, as every column of a uniq is dealt: each share exact over the run, the same
+    // columns the in-memory engine builds.
     List<List<Integer>> columnCounts = new ArrayList<>();
     List<int[]> counts = new ArrayList<>();
+    List<Deck> decks = new ArrayList<>();
     for (Field field : fields) {
-      int[] c =
-          Hamilton.countsPerValue(
-              count, field.percents(), Prng.create(seed + "|" + field.id() + "|pct"));
+      Deck deck = Deck.forWholeRun(count, field.weights(), seed, field.id());
+      decks.add(deck);
+      int[] c = deck.q();
       counts.add(c);
       List<Integer> boxed = new ArrayList<>(c.length);
       for (int value : c) {
@@ -194,11 +195,9 @@ final class ExactUniq {
 
     List<Resolver> resolvers = new ArrayList<>();
     for (int j = 0; j < fields.size(); j++) {
-      Field field = fields.get(j);
-      int[] cumHi = cumulative(counts.get(j));
-      int key = Permute.key(seed, field.id());
-      List<String> values = field.values();
-      resolvers.add(row -> values.get(runFor(cumHi, Permute.permute(row, count, key))));
+      Deck deck = decks.get(j);
+      List<String> values = fields.get(j).values();
+      resolvers.add(row -> values.get(deck.categoryAt(row)));
     }
 
     // If any column uses each of its values at most once, the tuple is unique by that column
@@ -910,27 +909,4 @@ final class ExactUniq {
     return String.join(String.valueOf(JOIN), row);
   }
 
-  private static int[] cumulative(int[] counts) {
-    int[] out = new int[counts.length];
-    int acc = 0;
-    for (int i = 0; i < counts.length; i++) {
-      acc += counts[i];
-      out[i] = acc;
-    }
-    return out;
-  }
-
-  private static int runFor(int[] cumHi, int slot) {
-    int lo = 0;
-    int hi = cumHi.length - 1;
-    while (lo < hi) {
-      int mid = (lo + hi) >>> 1;
-      if (slot < cumHi[mid]) {
-        hi = mid;
-      } else {
-        lo = mid + 1;
-      }
-    }
-    return lo;
-  }
 }

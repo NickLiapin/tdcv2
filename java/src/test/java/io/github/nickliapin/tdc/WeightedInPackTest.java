@@ -179,6 +179,32 @@ class WeightedInPackTest {
     assertTrue(head > tail, "head=" + head + " tail=" + tail);
   }
 
+  /**
+   * One relative address names a different pack under every locale, and a body read under one
+   * locale must not answer for the same address under another later in the same process. A
+   * Hungarian full name is two words, family name first; a Spanish one is four.
+   */
+  @Test
+  @DisplayName("a relative address keeps its own body under each locale")
+  void relativeAddressFollowsTheLocale() {
+    for (String name : drawInMemory("hu", "person.male.fullName", 5)) {
+      assertEquals(2, name.split(" ").length, "not a Hungarian full name: " + name);
+    }
+    for (String name : drawInMemory("es", "person.male.fullName", 5)) {
+      assertEquals(4, name.split(" ").length, "not a Spanish full name: " + name);
+    }
+  }
+
+  /** {@link #draw} on the in-memory engine, which is the one that keeps parsed pack bodies. */
+  private static List<String> drawInMemory(String locale, String address, int count) {
+    String config =
+        ("<tdc><env count=\"%d\" seed=\"weighted-in-pack\" local=\"%s\">"
+                + "<sequence name=\"P\"><gen type=\"template\" value=\"%s\"/></sequence>"
+                + "</env><block><line><data>${{P}}</data></line></block></tdc>")
+            .formatted(count, locale, address);
+    return TDC.options().configString(config).engine(1).build().toString().lines().toList();
+  }
+
   private static final String FORCED =
       "<tdc><env count=\"40\" seed=\"stream\" local=\"hu\">"
           + "<sequence name=\"P\"><gen type=\"template\" value=\"hu.person.male.fullName\"/></sequence>"

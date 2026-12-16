@@ -6,6 +6,7 @@ import io.github.nickliapin.tdc.generators.RegexGen;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
 import io.github.nickliapin.tdc.prng.Prng;
+import io.github.nickliapin.tdc.prng.Seekable;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -34,8 +35,14 @@ public final class UniqSimple {
 
   private UniqSimple() {}
 
-  /** {@code count} pairwise-different values, or a refusal that names both numbers. */
-  public static List<String> build(
+  /**
+   * {@code count} pairwise-different values, or a refusal that names both numbers.
+   *
+   * <p>{@code stream} is the column the values are built for: an {@code advanced_regex} deals its
+   * weighted choices row by row from decks keyed by it, exactly as the same column without {@code
+   * uniq} would, so its shares are the plain column's. {@code null} deals them from {@code prng}.
+   */
+  static List<String> build(
       String name,
       Config.Gen gen,
       int count,
@@ -43,7 +50,8 @@ public final class UniqSimple {
       DataPacks packs,
       String locale,
       Path baseDir,
-      int regexMaxLength) {
+      int regexMaxLength,
+      PerRow.Stream stream) {
     if ("number".equals(gen.type())) {
       return uniqueNumbers(name, gen, count, prng);
     }
@@ -51,7 +59,7 @@ public final class UniqSimple {
       return uniqueRegex(name, gen, count, prng, regexMaxLength);
     }
     if ("advanced_regex".equals(gen.type())) {
-      return uniqueAdvancedRegex(name, gen, count, prng, regexMaxLength);
+      return uniqueAdvancedRegex(name, gen, count, prng, regexMaxLength, stream);
     }
     Pool pool = poolOf(name, gen, packs, locale, baseDir);
     if (pool.values.size() < count) {
@@ -188,10 +196,23 @@ public final class UniqSimple {
    * reference, {@code uniqueAdvancedRegexValues}, for the why.
    */
   private static List<String> uniqueAdvancedRegex(
-      String name, Config.Gen gen, int count, Prng.Sfc32 prng, int regexMaxLength) {
+      String name,
+      Config.Gen gen,
+      int count,
+      Prng.Sfc32 prng,
+      int regexMaxLength,
+      PerRow.Stream stream) {
     String pattern = gen.attrs().getOrDefault("value", "");
+    boolean keyed = stream != null && !(stream.oneRow() && count == 1);
     AdvancedRegexGen.Planned column =
-        AdvancedRegexGen.plan(gen.attrs(), count, regexMaxLength, prng);
+        AdvancedRegexGen.plan(
+            gen.attrs(),
+            count,
+            regexMaxLength,
+            prng,
+            keyed ? stream.seed() : null,
+            keyed ? stream.id() : null,
+            keyed ? i -> Seekable.generator(stream.seed(), stream.id(), stream.rowAt(i)) : null);
     if (column.totalSpace < count) {
       throw new IllegalStateException(
           "uniq: sequence \"" + name + "\" cannot produce " + count

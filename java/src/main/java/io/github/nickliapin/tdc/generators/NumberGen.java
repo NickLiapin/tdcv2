@@ -1,6 +1,6 @@
 package io.github.nickliapin.tdc.generators;
 
-import io.github.nickliapin.tdc.distribution.Hamilton;
+import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.distribution.PercentMask;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Random;
@@ -396,7 +396,18 @@ public final class NumberGen {
     if (percent == null) {
       selected = randomLengthChoices(count, choices, prng);
     } else {
-      selected = Hamilton.distribute(count, choices, PercentMask.expand(percent, choices.size()), prng);
+      // With `percent`, the length groups are dealt from a deck keyed by one draw — the shape a
+      // column with no name of its own gets; a named column deals them on its own `#lenpct`
+      // stream before it ever gets here. An sfc32 draw is a 32-bit integer over 2^32, so the key
+      // is that integer exactly.
+      Deck deck =
+          Deck.of(
+              Deck.maskWeights(percent, choices.size()),
+              (int) (long) Math.floor(prng.next() * 4294967296.0));
+      selected = new ArrayList<>(count);
+      for (int i = 0; i < count; i++) {
+        selected.add(choices.get(deck.categoryAt(i)));
+      }
     }
     for (int i = 0; i < count; i++) {
       LengthChoice c = selected.get(i);

@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
  * <p>The values are pinned to the TypeScript implementation's, not merely to themselves. That is
  * the point of the feature existing here at all — a name in a Java unit test and a name in a
  * TypeScript fixture should come from the same list, in the same order, under the same seed. The
- * constants below were read out of the published npm package.
+ * constants below were read out of the TypeScript reference, and change only when it does.
  */
 class QuickTest {
 
@@ -39,9 +39,9 @@ class QuickTest {
   @DisplayName("agrees with the TypeScript implementation, value for value")
   void agreesWithTheReference() {
     Quick tdc = demo();
-    assertEquals("Jones", tdc.get("person.lastName"));
-    assertEquals("Robert", tdc.get("person.male.firstName"));
-    assertEquals("Mining", tdc.get("company.industry"));
+    assertEquals("Price", tdc.get("person.lastName"));
+    assertEquals("Mark", tdc.get("person.male.firstName"));
+    assertEquals("Healthcare", tdc.get("company.industry"));
     assertEquals("3ff6ff76-6ea7-4fad-8b99-3075a14cc7e9", tdc.get("common.id.uuid"));
     assertEquals("DE62299399441396459682", tdc.get("common.finance.iban"));
     assertEquals("699209702", tdc.get("usa.docs.ssn"));
@@ -57,14 +57,14 @@ class QuickTest {
     for (int i = 0; i < 5; i++) {
       drawn.add(tdc.get("person.lastName"));
     }
-    assertEquals(List.of("Jones", "Bush", "Armstrong", "Andrews", "Jimenez"), drawn);
+    assertEquals(List.of("Price", "Vargas", "Jones", "Waller", "Martinez"), drawn);
   }
 
   @Test
   @DisplayName("many() is the same stream as repeated calls")
   void manyIsTheSameStream() {
     assertEquals(
-        List.of("Jones", "Bush", "Armstrong", "Andrews", "Jimenez"),
+        List.of("Price", "Vargas", "Jones", "Waller", "Martinez"),
         demo().many("person.lastName", 5));
   }
 
@@ -74,7 +74,7 @@ class QuickTest {
     Quick tdc = demo();
     tdc.get("company.industry");
     tdc.get("company.industry");
-    assertEquals("Jones", tdc.get("person.lastName"));
+    assertEquals("Price", tdc.get("person.lastName"));
   }
 
   @Test
@@ -85,7 +85,7 @@ class QuickTest {
     List<String> many =
         Quick.tdc().seed("batch").locale("en").many("person.lastName", Quick.BATCH_ROWS + 88);
     assertEquals(Quick.BATCH_ROWS + 88, many.size());
-    assertEquals(List.of("Nguyen", "Miller", "Gilbert", "Reyes"), many.subList(510, 514));
+    assertEquals(List.of("Johnson", "Garcia", "Kim", "Delacruz"), many.subList(510, 514));
   }
 
   @Test

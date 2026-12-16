@@ -1,11 +1,10 @@
 package io.github.nickliapin.tdc.generators;
 
-import io.github.nickliapin.tdc.distribution.Hamilton;
-import io.github.nickliapin.tdc.prng.Prng;
+import io.github.nickliapin.tdc.distribution.Deck;
+import io.github.nickliapin.tdc.prng.Permute;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.IntFunction;
 
 /**
  * {@code repeat="N"} or {@code repeat="A..B"} — several values in one cell instead of one.
@@ -37,16 +36,16 @@ public final class Repeat {
   /**
    * @param distinct {@code distinct=}: the row's values are drawn WITHOUT replacement.
    *     <p>This changes the regime the column is built in, which is why {@code percent} is
-   *     refused beside it. Ordinarily a listed column lays its values out over the whole run as
-   *     an exact quota; under {@code distinct} it draws per row instead, because holding an
-   *     exact whole-run quota AND a per-row guarantee at once costs either streaming or the
+   *     refused beside it. Ordinarily a listed column deals its values from a deck, exact in
+   *     every window; under {@code distinct} it draws per row instead, because holding an
+   *     exact quota AND a per-row guarantee at once costs either streaming or the
    *     randomness of the sample. Frequencies stay approximate, rows stay independent.
    */
   /**
    * @param lengths {@code lengths=}: the share of rows that get each possible length, {@code min}
    *     first, or {@code null} for an even split.
-   *     <p>Without it every length is equally likely, and exactly so — the lengths are laid out as
-   *     a Hamilton quota, which is the wrong shape for every real one-to-many relationship. The
+   *     <p>Without it every length is equally likely, and exactly so — the lengths are dealt from
+   *     a deck of equal weights, which is the wrong shape for every real one-to-many relationship. The
    *     shares live HERE, in the spec, rather than in a per-row draw: a per-row count would make a
    *     row's draws depend on the rows before it.
    */
@@ -156,139 +155,57 @@ public final class Repeat {
     return values;
   }
 
-  /**
-   * Produce {@code count} rows of joined values.
-   *
-   * <p>{@code buildFlat} is the caller's ordinary "give me N values" builder, already applying
-   * anomaly, missing and formatting per value — which is exactly why those come out per element
-   * here with no extra work.
-   *
-   * <p>The draw order is fixed: all the length draws first, then the values. Both engines depend
-   * on it staying that way.
-   */
-  /**
-   * Where each row's values sit in one flat run of slots.
-   *
-   * <p>The lengths are an exact quota decided before any value exists, so a row's slice follows
-   * from its own position rather than from a running total over the rows before it. That is what
-   * lets the streaming engine answer row nine million without having built the first eight.
-   */
-  public record Plan(Spec spec, int totalSlots, int[] rowCumLo, int[] slotOffset) {
+  /** How many values a row keeps, and the first value slot it reads. */
+  public record Slots(int keep, long start) {}
 
-    /** How many values the row at permuted position {@code p} keeps. */
-    public int lengthAt(int p) {
-      return spec.min() + groupOf(p);
-    }
-
-    /** The first slot the row at permuted position {@code p} owns. */
-    public int slotStartAt(int p) {
-      int j = groupOf(p);
-      return slotOffset[j] + (p - rowCumLo[j]) * (spec.min() + j);
-    }
-
-    private int groupOf(int p) {
-      int lo = 0;
-      int hi = rowCumLo.length - 1;
-      while (lo < hi) {
-        int mid = (lo + hi + 1) >>> 1;
-        if (p >= rowCumLo[mid]) {
-          lo = mid;
-        } else {
-          hi = mid - 1;
-        }
-      }
-      return lo;
-    }
+  /** The lengths deck of a repeat and the slot arithmetic over it. */
+  public interface Deal {
+    /** The row at population index {@code p}: how many values it keeps, and its first slot. */
+    Slots at(long p);
   }
 
-  /** Lay out {@code rowCount} rows whose lengths were apportioned as {@code counts}. */
-  public static Plan plan(Spec spec, int rowCount, int[] counts) {
+  /**
+   * Lengths first, then filling — the deal that makes a VARIABLE repeat keep exact percentages.
+   *
+   * <p>The naive way gives every row {@code max} slots and throws away the ones past {@code N}.
+   * The discarded slots already consumed values, so the declared split stops coming out exact.
+   * Dealing the lengths first removes the waste: the lengths deck (stream {@code #replen}) gives
+   * every window of {@code W} rows exactly {@code q_j} rows of length {@code min + j}, so the
+   * window holds a known {@code L_W = Σ q_j · (min + j)} value slots, and the values deck is dealt
+   * over those slots.
+   *
+   * <p>Row independence survives because slots are grouped BY LENGTH inside each window: all rows
+   * of length L in window {@code w} share one contiguous block, and a row's place in it is its rank
+   * {@code r} among the rows of that length — so the row's first slot is {@code w · L_W + Σ_{u<j}
+   * q_u · (min + u) + (r − w · q_j) · (min + j)}, from its own population index alone, and the
+   * same in a run of any length.
+   */
+  public static Deal deal(Spec spec, String seed, String streamId) {
     int groups = spec.max() - spec.min() + 1;
-    int[] rowCumLo = new int[groups];
-    int[] slotOffset = new int[groups];
-    int rowAcc = 0;
-    int slotAcc = 0;
+    long[] weights =
+        spec.lengths() != null ? Deck.decimalWeights(spec.lengths()) : Deck.equalWeights(groups);
+    Deck deck = Deck.of(weights, Permute.key(seed, streamId + "#replen"));
+    // Where each length's block starts inside a window, and how many slots a window holds.
+    long[] blockStart = new long[groups];
+    long perWindow = 0;
     for (int j = 0; j < groups; j++) {
-      rowCumLo[j] = rowAcc;
-      slotOffset[j] = slotAcc;
-      int c = j < counts.length ? counts[j] : 0;
-      rowAcc += c;
-      slotAcc += c * (spec.min() + j);
+      blockStart[j] = perWindow;
+      perWindow += (long) deck.q()[j] * (spec.min() + j);
     }
-    return new Plan(spec, slotAcc, rowCumLo, slotOffset);
-  }
-
-  /**
-   * The shares {@link #plan} quotas by: {@code lengths=} when the config gave one, an even split
-   * otherwise.
-   */
-  public static double[] lengthPercents(Spec spec) {
-    if (spec.lengths() != null) {
-      return spec.lengths();
-    }
-    int groups = spec.max() - spec.min() + 1;
-    double[] out = new double[groups];
-    java.util.Arrays.fill(out, 100.0 / groups);
-    return out;
+    long slotsPerWindow = perWindow;
+    return p -> {
+      long w = p / deck.window();
+      Deck.Dealt dealt = deck.rankAt(p);
+      int keep = spec.min() + dealt.v();
+      long inBlock = dealt.r() - w * deck.q()[dealt.v()];
+      return new Slots(keep, w * slotsPerWindow + blockStart[dealt.v()] + inBlock * keep);
+    };
   }
 
   /** The same attributes without {@code repeat}, for building one element at a time. */
   public static Map<String, String> without(Map<String, String> attrs) {
     Map<String, String> out = new java.util.LinkedHashMap<>(attrs);
     out.remove("repeat");
-    return out;
-  }
-
-  public static List<String> build(
-      Spec spec, int count, Prng.Sfc32 prng, IntFunction<List<String>> buildFlat) {
-    int groups = spec.max() - spec.min() + 1;
-
-    // The lengths, as an exact quota rather than a per-row coin flip — `lengths=` when the config
-    // declared a shape, an even split otherwise.
-    List<Integer> groupIds = new ArrayList<>(groups);
-    double[] percents = lengthPercents(spec);
-    for (int j = 0; j < groups; j++) {
-      groupIds.add(j);
-    }
-    List<Integer> perRowGroup = Hamilton.distribute(count, groupIds, percents, prng);
-
-    int[] counts = new int[groups];
-    for (int j : perRowGroup) {
-      counts[j]++;
-    }
-
-    // Each length group owns one contiguous block of slots, so a row's slice follows from its
-    // rank inside its own group and from nothing else.
-    int[] offsets = new int[groups];
-    int acc = 0;
-    for (int j = 0; j < groups; j++) {
-      offsets[j] = acc;
-      acc += counts[j] * (spec.min() + j);
-    }
-    int totalSlots = acc;
-
-    int[] nextRank = new int[groups];
-    int[] starts = new int[count];
-    int[] keeps = new int[count];
-    for (int i = 0; i < count; i++) {
-      int j = perRowGroup.get(i);
-      int length = spec.min() + j;
-      starts[i] = offsets[j] + nextRank[j] * length;
-      nextRank[j]++;
-      keeps[i] = length;
-    }
-
-    List<String> flat = buildFlat.apply(totalSlots);
-
-    List<String> out = new ArrayList<>(count);
-    for (int i = 0; i < count; i++) {
-      List<String> parts = new ArrayList<>(keeps[i]);
-      for (int k = 0; k < keeps[i]; k++) {
-        int at = starts[i] + k;
-        parts.add(at < flat.size() ? flat.get(at) : "");
-      }
-      out.add(join(parts, spec));
-    }
     return out;
   }
 

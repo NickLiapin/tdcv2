@@ -25,7 +25,7 @@ class AdvancedRegexTest {
   @DisplayName("a weighted choice matches the reference value for value")
   void weightedChoice() {
     assertEquals(
-        List.of("RU", "RU", "DE", "RU", "US", "RU", "RU", "RU", "US", "RU"),
+        List.of("US", "RU", "RU", "RU", "RU", "RU", "RU", "RU", "US", "US"),
         gen("(?%{70:RU;20:US;10:DE})", 10));
   }
 
@@ -46,10 +46,10 @@ class AdvancedRegexTest {
   @DisplayName("weighted choices compose, side by side and nested")
   void composedChoices() {
     assertEquals(
-        List.of("ay", "ay", "bx", "ax", "bx", "ay", "by", "ax", "by", "bx"),
+        List.of("by", "bx", "bx", "ay", "ax", "bx", "ax", "ay", "by", "by"),
         gen("(?%{50:a;50:b})(?%{50:x;50:y})", 10));
     assertEquals(
-        List.of("aa", "ab", "b", "ab", "b", "aa", "ab", "aa", "b", "b"),
+        List.of("b", "b", "b", "ab", "aa", "b", "aa", "ab", "b", "b"),
         gen("(?%{60:(?%{50:aa;50:ab});40:b})", 10));
   }
 
@@ -57,7 +57,7 @@ class AdvancedRegexTest {
   @DisplayName("a branch is a full pattern, not just a literal")
   void branchesArePatterns() {
     assertEquals(
-        List.of("58", "02", "OU", "49", "NE", "13", "CL", "78", "ZZ", "EE"),
+        List.of("WY", "GW", "XU", "93", "36", "JU", "05", "56", "VO", "RN"),
         gen("(?%{50:[0-9]{2};50:[A-Z]{2}})", 10));
   }
 
@@ -110,7 +110,7 @@ class AdvancedRegexTest {
             .configString(
                 """
                 <tdc regex_max_length="40">
-                  <env mode="memory" count="10" seed="adv" local="en">
+                  <env mode="memory" count="100" seed="adv" local="en">
                     <sequence name="Country">
                       <gen type="advanced_regex" value="(?%{70:RU;20:US;10:DE})"/>
                     </sequence>
@@ -123,9 +123,10 @@ class AdvancedRegexTest {
     for (TDC.Row row : tdc.iterate()) {
       counts.merge(row.get("Country"), 1, Integer::sum);
     }
-    assertEquals(7, counts.get("RU"));
-    assertEquals(2, counts.get("US"));
-    assertEquals(1, counts.get("DE"));
+    // A whole window of a hundred rows holds every share exactly.
+    assertEquals(70, counts.get("RU"));
+    assertEquals(20, counts.get("US"));
+    assertEquals(10, counts.get("DE"));
   }
 
   // ── named groups and conditionals ──────────────────────────────────────────────────────

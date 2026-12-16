@@ -135,7 +135,7 @@ class CliTest {
   void writesToStdout(@TempDir Path dir) {
     Path config = writeConfig(dir, CONFIG);
     assertEquals(0, Main.run(List.of(config.toString())));
-    assertEquals(List.of("1,James", "2,Robert", "3,John"), stdout().lines().toList());
+    assertEquals(List.of("1,George", "2,Michael", "3,Tim"), stdout().lines().toList());
   }
 
   @Test
@@ -143,7 +143,7 @@ class CliTest {
     Path config = writeConfig(dir, CONFIG);
     Path target = dir.resolve("out.csv");
     assertEquals(0, Main.run(List.of(config.toString(), "-o", target.toString())));
-    assertEquals(List.of("1,James", "2,Robert", "3,John"), Files.readAllLines(target));
+    assertEquals(List.of("1,George", "2,Michael", "3,Tim"), Files.readAllLines(target));
     assertEquals("", stdout());
   }
 
@@ -151,7 +151,7 @@ class CliTest {
   void countOverridesTheConfig(@TempDir Path dir) {
     Path config = writeConfig(dir, CONFIG);
     assertEquals(0, Main.run(List.of(config.toString(), "--count", "1")));
-    assertEquals("1,James", stdout().strip());
+    assertEquals("1,George", stdout().strip());
   }
 
   @Test

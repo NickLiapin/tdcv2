@@ -1,7 +1,9 @@
 package io.github.nickliapin.tdc.generators;
 
+import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.lib.Fixed;
 import io.github.nickliapin.tdc.prng.Permute;
+import io.github.nickliapin.tdc.prng.Seekable;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -123,21 +125,30 @@ public final class Quantile {
     return Fixed.toFixed(value, decimals);
   }
 
+  /** The hundred equal strata of the exact sweep — one array, so its deck shape is worked out once. */
+  private static final long[] STRATA = Deck.equalWeights(100);
+
   /**
-   * The EXACT sweep: every row takes its own point on the ruler, no dice at all.
+   * The EXACT sweep: rows are spread evenly over the ruler rather than thrown at it.
    *
-   * <p>Row {@code i} is sent to slot {@code permute(i, count, key)} and reads probability
-   * {@code (slot + 0.5) / count}. Over the whole run the slots are the numbers {@code 0 … count-1}
-   * exactly once each, so the generated column reproduces the sample's distribution with no
-   * sampling noise whatever.
+   * <p>The ruler is cut into a hundred strata of equal probability, and the strata are a deck (see
+   * {@link Deck}): every window of a hundred rows takes each stratum once, in a fresh keyed order,
+   * and row {@code idx} reads the stratum {@code s} it was dealt. Inside the stratum the row lands
+   * at a jitter {@code U} drawn from its own stream, so the point is {@code (s + U) / 100} — without
+   * the jitter a column would only ever hold a hundred distinct values.
    *
-   * <p>The permutation is what keeps it usable: without it the column would come out sorted. It is
-   * the same seekable, seeded permutation {@code uniq} and the exact {@code percent=} quota already
-   * use, so a row still costs nothing to compute on its own.
+   * <p>Nothing here reads the run's length: row {@code idx} reads the same point in a run of a
+   * hundred rows and in a run of ten million, and every full hundred covers the distribution once
+   * over. A sweep over the whole run moved every row whenever the run grew.
+   *
+   * <p>{@code idx} is the row's population index — inside a {@code parent=} filter, its rank in the
+   * parent's deck — which every engine hands in alike.
    */
-  public static String exactAt(Source source, int decimals, int count, int key, int position) {
-    int slot = Permute.permute(position, count, key);
-    return render(at(source.sorted(), (slot + 0.5) / count), decimals);
+  public static String exactAt(Source source, int decimals, String seed, String streamId, int idx) {
+    Deck deck = Deck.of(STRATA, Permute.key(seed, streamId));
+    double u =
+        (deck.slotAt(idx) + Seekable.next(seed, streamId + "#qj", idx)) / STRATA.length;
+    return render(at(source.sorted(), u), decimals);
   }
 
   /** {@code read="quantile"}: the file is a distribution, not a bag of values. */
