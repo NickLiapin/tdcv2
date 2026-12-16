@@ -1669,7 +1669,16 @@ public final class StreamEngine {
       // body's own sequences are built by a nested engine over the run and read at the cell's
       // population index, so the share is dealt from the body's own decks exactly as a
       // top-level `percent=` sequence is.
-      Built planned = wholeColumnPackBody(gen, streamId, domain);
+      // The cell then takes `missing=`, `anomaly=`, `mask=` and `case=` exactly as any other
+      // column built here does: on the row's own `#anom` and `#miss` streams, over the value
+      // the body assembled.
+      Repeat.Spec bodyRepeat = Repeat.parse(attrs);
+      Built planned =
+          wholeColumnPackBody(
+              gen,
+              streamId,
+              domain,
+              modifierFor(streamId, attrs, bodyRepeat == null ? 1 : bodyRepeat.max()));
       if (planned != null) {
         return planned;
       }
@@ -2222,7 +2231,8 @@ public final class StreamEngine {
    * left to memory: a body carrying its own {@code <valid>}, where rejecting a row and redrawing it
    * is a whole-column decision with no lazy form yet.
    */
-  private Built wholeColumnPackBody(Config.Gen gen, String streamId, Domain domain) {
+  private Built wholeColumnPackBody(
+      Config.Gen gen, String streamId, Domain domain, Modifier mod) {
     String address = gen.attrs().getOrDefault("value", "");
     DataPacks.Entry entry;
     try {
@@ -2253,7 +2263,7 @@ public final class StreamEngine {
     inner.buildColumns();
     String output = body.output();
     String inject = config.inject();
-    return new Built(
+    Column raw =
         row -> {
           Integer r = domain.popIndexAt().apply(row);
           if (r == null) {
@@ -2275,7 +2285,8 @@ public final class StreamEngine {
                   return column == null ? null : column.valueAt(at);
                 }
               });
-        });
+        };
+    return inlineBuilt(mod, raw, streamId, gen, domain);
   }
 
   /** The same config with the pack body's sequences in place of the run's own. */

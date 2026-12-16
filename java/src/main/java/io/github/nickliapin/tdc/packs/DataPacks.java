@@ -624,12 +624,24 @@ public final class DataPacks {
                 + ")");
       }
       Entry placedEntry =
-          checked(parse(source.readLines(placed), placed), dottedPath, locale, placed);
+          checked(
+              parse(
+                  source.readLines(placed),
+                  absoluteAddress(dottedPath, locale),
+                  locateOr(placed)),
+              dottedPath,
+              locale,
+              placed);
       cache.put(key, placedEntry);
       return placedEntry;
     }
 
-    Entry entry = checked(parse(source.readLines(file), file), dottedPath, locale, file);
+    Entry entry =
+        checked(
+            parse(source.readLines(file), absoluteAddress(dottedPath, locale), locateOr(file)),
+            dottedPath,
+            locale,
+            file);
     cache.put(key, entry);
     return entry;
   }
@@ -937,7 +949,13 @@ public final class DataPacks {
     return header;
   }
 
-  private static Entry parse(List<String> lines, String file) {
+  /**
+   * One pack file, read.
+   *
+   * @param address the absolute address the file answers for, as a refusal names it
+   * @param file where the file is, as a refusal names it
+   */
+  private static Entry parse(List<String> lines, String address, String file) {
     Map<String, String> header = new HashMap<>();
     int start = 0;
     if (!lines.isEmpty() && "---".equals(lines.get(0).trim())) {
@@ -971,44 +989,137 @@ public final class DataPacks {
       return new Entry(List.copyOf(body), null, null, null);
     }
 
-    String delimiter = header.getOrDefault("delimiter", ",");
+    // Each line of a weighted body is `value<delimiter>count`, split on the LAST delimiter so a
+    // value keeps any of its own. Every refusal below is worded as the reference words it, so a
+    // malformed pack reads the same whichever implementation found it — and each is an EmptyPack,
+    // because the address resolves: `check` then names the file (TDC170) rather than reporting
+    // the address as misspelled.
+    char delimiter;
+    try {
+      delimiter =
+          io.github.nickliapin.tdc.generators.FileGen.parseDelimiter(header.get("delimiter"));
+    } catch (IllegalArgumentException e) {
+      throw new EmptyPack(
+          "weighted pack \""
+              + address
+              + "\" ("
+              + file
+              + "): delimiter \""
+              + header.getOrDefault("delimiter", "")
+              + "\" must be one character or an alias (comma, semicolon, tab, pipe)");
+    }
+    String shown = delimiter == '\t' ? "tab" : String.valueOf(delimiter);
     List<String> values = new ArrayList<>(body.size());
-    List<Double> counts = new ArrayList<>(body.size());
+    List<Long> counts = new ArrayList<>(body.size());
     double total = 0;
     for (String line : body) {
       int at = line.lastIndexOf(delimiter);
       if (at < 0) {
-        throw new IllegalArgumentException(
-            "weighted pack " + file + ": line \"" + line + "\" has no count");
+        throw new EmptyPack(
+            "weighted pack \""
+                + address
+                + "\" ("
+                + file
+                + "): line \""
+                + line
+                + "\" has no \""
+                + shown
+                + "count\" — each line of a weighted pack is \"value"
+                + shown
+                + "count\"");
       }
-      double weight = Double.parseDouble(line.substring(at + delimiter.length()).trim());
+      String value = line.substring(0, at).trim();
+      String raw = line.substring(at + 1).trim();
+      if (value.isEmpty()) {
+        continue;
+      }
+      if (raw.isEmpty()) {
+        throw new EmptyPack(
+            "weighted pack \""
+                + address
+                + "\" ("
+                + file
+                + "): value \""
+                + value
+                + "\" has an empty count — write 0 to exclude it, or give a number");
+      }
+      // A count is a number of seats in the deck the pack is dealt from, so it is a whole
+      // number: 2.5 has no seat to give, and rounding it somewhere would deal a share the file
+      // never wrote.
+      double weight = jsNumber(raw);
+      if (!Double.isFinite(weight) || weight < 0 || weight != Math.rint(weight)) {
+        throw new EmptyPack(
+            "weighted pack \""
+                + address
+                + "\" ("
+                + file
+                + "): count \""
+                + raw
+                + "\" for \""
+                + value
+                + "\" is not a non-negative integer");
+      }
       // A zero weight means "never drawn". Dropping it rather than carrying it at zero
       // probability is what the reference does, and census files are full of them.
       if (weight == 0) {
         continue;
       }
-      values.add(line.substring(0, at));
-      counts.add(weight);
+      values.add(value);
+      counts.add((long) weight);
       total += weight;
     }
     if (values.isEmpty()) {
-      throw new IllegalArgumentException("weighted pack " + file + " has no positive counts");
+      throw new EmptyPack(
+          "weighted pack \"" + address + "\" (" + file + ") has no values with a positive count");
     }
 
     double[] percents = new double[counts.size()];
-    double[] raw = new double[counts.size()];
+    long[] weights = new long[counts.size()];
     for (int i = 0; i < counts.size(); i++) {
       // Written exactly as the reference computes it. Reordering these operations changes
       // the last bits of the double, and a weighted pick made one row at a time reads them.
       percents[i] = (counts.get(i) / total) * 100;
-      raw[i] = counts.get(i);
+      weights[i] = counts.get(i);
     }
     // The deck deals the counts AS WRITTEN, not the percents: a percent is a rounded quotient,
     // and its integer form would change the window a pack's shares are exact in.
-    return new Entry(
-        List.copyOf(values),
-        percents,
-        io.github.nickliapin.tdc.distribution.Deck.decimalWeights(raw),
-        null);
+    return new Entry(List.copyOf(values), percents, weights, null);
+  }
+
+  /**
+   * {@code Number(text)} as JavaScript reads it, which is how the reference reads a count: a hex,
+   * binary or octal literal is a number, and a trailing {@code d} or {@code f} — which Java's
+   * parser would accept — is not.
+   */
+  private static double jsNumber(String text) {
+    String s = text.trim();
+    if (s.isEmpty()) {
+      return 0;
+    }
+    try {
+      if (s.length() > 2 && s.charAt(0) == '0') {
+        char radix = Character.toLowerCase(s.charAt(1));
+        // A sign after the prefix is not part of a literal JavaScript reads.
+        if ("xbo".indexOf(radix) >= 0 && (s.charAt(2) == '+' || s.charAt(2) == '-')) {
+          return Double.NaN;
+        }
+        if (radix == 'x') {
+          return Long.parseLong(s.substring(2), 16);
+        }
+        if (radix == 'b') {
+          return Long.parseLong(s.substring(2), 2);
+        }
+        if (radix == 'o') {
+          return Long.parseLong(s.substring(2), 8);
+        }
+      }
+      char last = Character.toLowerCase(s.charAt(s.length() - 1));
+      if (last == 'd' || last == 'f') {
+        return Double.NaN;
+      }
+      return Double.parseDouble(s);
+    } catch (NumberFormatException e) {
+      return Double.NaN;
+    }
   }
 }

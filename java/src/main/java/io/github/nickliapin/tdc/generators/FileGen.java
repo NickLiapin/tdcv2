@@ -629,7 +629,8 @@ public final class FileGen {
     return rows;
   }
 
-  static char parseDelimiter(String value) {
+  /** A {@code delimiter=} value: one character as written, or an alias (comma, tab, …). */
+  public static char parseDelimiter(String value) {
     if (value == null) {
       return ',';
     }

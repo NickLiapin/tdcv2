@@ -162,6 +162,63 @@ class WeightedInPackTest {
   }
 
   /**
+   * A weighted pack's counts are whole numbers. A deck deals the counts as written, so a count of
+   * 2.5 has no seat to give; the reference refuses the file rather than rounding it somewhere,
+   * and so does this port — the same code and the same words, wherever the address is asked for.
+   */
+  @Test
+  @DisplayName("a weighted pack with a decimal count is refused as the reference refuses it")
+  void decimalCountIsRefused(@TempDir Path root) throws IOException {
+    Path dir = root.resolve("en");
+    Files.createDirectories(dir);
+    Path file = dir.resolve("dec.txt");
+    Files.writeString(file, "---\nweighted: true\nlocale: en\n---\nalpha,2.5\nbeta,1\n");
+    DataPacks packs = new DataPacks(root);
+    String expected =
+        "weighted pack \"en.dec\" ("
+            + file
+            + "): count \"2.5\" for \"alpha\" is not a non-negative integer";
+
+    IllegalArgumentException refused =
+        assertThrows(IllegalArgumentException.class, () -> packs.load("dec", "en"));
+    assertEquals(expected, refused.getMessage());
+
+    String config =
+        "<tdc><env count=\"4\" seed=\"w\" local=\"en\">"
+            + "<sequence name=\"V\"><gen type=\"template\" value=\"dec\"/></sequence>"
+            + "</env><block><line><data>${{V}}</data></line></block></tdc>";
+    List<String> found = new java.util.ArrayList<>();
+    for (io.github.nickliapin.tdc.errors.Diagnostic d :
+        io.github.nickliapin.tdc.validator.Validator.validate(
+            io.github.nickliapin.tdc.parser.TdcParserFacade.parse(config).tree(), root, packs)) {
+      found.add(d.code() + " " + d.message());
+    }
+    assertTrue(found.contains("TDC170 " + expected), found.toString());
+  }
+
+  /**
+   * A negative count and an empty one are refused the same way, each in the reference's words.
+   */
+  @ParameterizedTest(name = "{0}")
+  @CsvSource(
+      delimiter = '|',
+      value = {
+        "alpha,-1 | count \"-1\" for \"alpha\" is not a non-negative integer",
+        "alpha,abc | count \"abc\" for \"alpha\" is not a non-negative integer",
+        "'alpha, ' | value \"alpha\" has an empty count — write 0 to exclude it, or give a number",
+      })
+  @DisplayName("a count that is not a whole number of draws is refused")
+  void badCountsAreRefused(String line, String tail, @TempDir Path root) throws IOException {
+    Path dir = root.resolve("en");
+    Files.createDirectories(dir);
+    Path file = dir.resolve("bad.txt");
+    Files.writeString(file, "---\nweighted: true\nlocale: en\n---\n" + line + "\nbeta,1\n");
+    IllegalArgumentException refused =
+        assertThrows(IllegalArgumentException.class, () -> new DataPacks(root).load("bad", "en"));
+    assertEquals("weighted pack \"en.bad\" (" + file + "): " + tail, refused.getMessage());
+  }
+
+  /**
    * And the ORDER the weights describe is honoured, not merely varied — a fix that shuffled the
    * values would pass every assertion above and still be wrong.
    *
