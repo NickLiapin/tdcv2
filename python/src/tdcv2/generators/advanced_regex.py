@@ -5,23 +5,27 @@ matching language, and the two constructs added here would mean nothing to a mat
 weighted choice, ``(?%{70:RU;20:US;10:DE})``, says how OFTEN a branch appears, which is a question
 only a generator can be asked.
 
-"Exact" is the whole point, and it costs something. Seventy percent is settled over the entire
-column by the same apportionment the rest of the library uses, not by a coin flip per row — which
-means a weighted choice cannot be answered for row nine million on its own, and a config that
-contains one is routed to an engine that builds the column whole.
+"Exact" is the whole point, and it costs something. Seventy percent is dealt from a deck (see
+``distribution/deck.py``) to the rows that REACH the choice, in row order, not by a coin flip per
+row — and which rows those are is only known by walking every row before. So a weighted choice
+cannot be answered for row nine million on its own, and a config that contains one is routed to
+an engine that builds the column whole.
 
-That is also why generation walks the tree once for ALL rows instead of once per row: at a
-weighted choice the rows are split into branch buckets and each bucket continues together. The
-draw order follows from that shape, so it is part of the contract, not an implementation detail.
+Without a column of its own, generation walks the tree once for ALL rows instead of once per row:
+at a weighted choice the rows are split into branch buckets and each bucket continues together.
+The draw order follows from that shape, so it is part of the contract, not an implementation
+detail.
 """
 
 from __future__ import annotations
 
 import functools
+import math
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
-from ..distribution import hamilton
+from ..distribution import deck
 from ..lib import numbers
 from ..prng import rand
 from ..prng.prng import Sfc32
@@ -159,13 +163,19 @@ class _Row:
         self.dealt = dealt
 
 
+#: Deals the branch of a weighted choice to the next row that reaches it. A column built row by
+#: row hands one in, keeping a deck per choice; without one, each bucket of rows is dealt from a
+#: deck of its own (see ``_generate_weighted``).
+Dealer = Callable[[WeightedChoice], int]
+
+
 def _generate_rows(root: Node, count: int, prng: Sfc32) -> list[str]:
     rows = [_Row() for _ in range(count)]
-    _generate_into(root, rows, prng)
+    generate_into(root, rows, prng)
     return [row.out for row in rows]
 
 
-def _generate_into(node: Node, rows: list[_Row], prng: Sfc32) -> None:
+def generate_into(node: Node, rows: list[_Row], prng: Sfc32, deal: Dealer | None = None) -> None:
     if not rows:
         return
 
@@ -181,71 +191,101 @@ def _generate_into(node: Node, rows: list[_Row], prng: Sfc32) -> None:
         return
     if isinstance(node, Sequence):
         for part in node.parts:
-            _generate_into(part, rows, prng)
+            generate_into(part, rows, prng, deal)
         return
     if isinstance(node, Alternation):
-        _generate_alternation(node, rows, prng)
+        _generate_alternation(node, rows, prng, deal)
         return
     if isinstance(node, Repeat):
-        _generate_repeat(node, rows, prng)
+        _generate_repeat(node, rows, prng, deal)
         return
     if isinstance(node, Capture):
-        _generate_capture(node, rows, prng)
+        _generate_capture(node, rows, prng, deal)
         return
     if isinstance(node, Backref):
         for row in rows:
             row.out += row.captures.get(node.index, "")
         return
     if isinstance(node, WeightedChoice):
-        _generate_weighted(node, rows, prng)
+        _generate_weighted(node, rows, prng, deal)
         return
     if isinstance(node, Conditional):
-        _generate_conditional(node, rows, prng)
+        _generate_conditional(node, rows, prng, deal)
         return
     raise AssertionError(f"advanced_regex: unhandled node {node}")
 
 
-def _generate_alternation(node: Alternation, rows: list[_Row], prng: Sfc32) -> None:
+def _generate_alternation(
+    node: Alternation, rows: list[_Row], prng: Sfc32, deal: Dealer | None
+) -> None:
     buckets: list[list[_Row]] = [[] for _ in node.choices]
     for row in rows:
         buckets[rand.next_int(prng, 0, len(node.choices))].append(row)
     for choice, bucket in zip(node.choices, buckets, strict=True):
         if bucket:
-            _generate_into(choice, bucket, prng)
+            generate_into(choice, bucket, prng, deal)
 
 
-def _generate_repeat(node: Repeat, rows: list[_Row], prng: Sfc32) -> None:
+def _generate_repeat(node: Repeat, rows: list[_Row], prng: Sfc32, deal: Dealer | None) -> None:
     # Every row's count is drawn first, then one pass per step over the rows still repeating.
     counts = [rand.next_int(prng, node.min, node.max + 1) for _ in rows]
     for step in range(node.max):
         active = [row for row, times in zip(rows, counts, strict=True) if times > step]
-        _generate_into(node.node, active, prng)
+        generate_into(node.node, active, prng, deal)
 
 
-def _generate_capture(node: Capture, rows: list[_Row], prng: Sfc32) -> None:
+def _generate_capture(node: Capture, rows: list[_Row], prng: Sfc32, deal: Dealer | None) -> None:
     starts = [len(row.out) for row in rows]
-    _generate_into(node.node, rows, prng)
+    generate_into(node.node, rows, prng, deal)
     for row, start in zip(rows, starts, strict=True):
         row.captures[node.index] = row.out[start:]
 
 
-def _generate_weighted(node: WeightedChoice, rows: list[_Row], prng: Sfc32) -> None:
-    """The branches as an exact quota over these rows, then each bucket carries on together."""
-    indexes = list(range(len(node.choices)))
-    percents = [choice.percent for choice in node.choices]
-    selected = hamilton.distribute(len(rows), indexes, percents, prng)
+def _generate_weighted(
+    node: WeightedChoice, rows: list[_Row], prng: Sfc32, deal: Dealer | None
+) -> None:
+    """Deal each row a branch, then build the branches in the order they were written.
 
+    Shares are a deck's (see ``distribution/deck.py``): exact in every full window of rows that
+    reach the choice, and the same for a row whatever comes after it. Handed a dealer, the column
+    is being built row by row and the dealer keeps the deck; without one, this bucket is dealt
+    from a deck keyed by a draw, card ``i`` to the ``i``-th row in it.
+    """
+    dealt = (
+        None
+        if deal is not None
+        else deck.deck_of(weighted_choice_weights(node), math.floor(prng.next() * 2**32))
+    )
     buckets: list[list[_Row]] = [[] for _ in node.choices]
-    for row, index in zip(rows, selected, strict=True):
+    for i, row in enumerate(rows):
+        index = deck.category_at(dealt, i) if dealt is not None else deal(node)  # type: ignore[misc]
         buckets[index].append(row)
         if row.dealt is not None:
             row.dealt.append((node, index))
     for choice, bucket in zip(node.choices, buckets, strict=True):
         if bucket:
-            _generate_into(choice.node, bucket, prng)
+            generate_into(choice.node, bucket, prng, deal)
 
 
-def _generate_conditional(node: Conditional, rows: list[_Row], prng: Sfc32) -> None:
+# A weighted choice's integer weights, by node identity. The node is held beside them so its id
+# cannot be reused while the entry stands; patterns are parsed once and memoised, so the table
+# stays as small as the set of patterns a process has seen.
+_CHOICE_WEIGHTS: dict[int, tuple[WeightedChoice, tuple[int, ...]]] = {}
+
+
+def weighted_choice_weights(node: WeightedChoice) -> tuple[int, ...]:
+    """A weighted choice's shares as a deck's integer weights — one tuple per node, so the deck's
+    shape is worked out once however many buckets or rows deal from it."""
+    held = _CHOICE_WEIGHTS.get(id(node))
+    if held is None or held[0] is not node:
+        held = (node, deck.decimal_weights([choice.percent for choice in node.choices]))
+        _CHOICE_WEIGHTS[id(node)] = held
+    return held[1]
+
+
+def _generate_conditional(
+    node: Conditional, rows: list[_Row], prng: Sfc32, deal: Dealer | None
+) -> None:
     """Each row to the FIRST branch it passes, then the branches in the order written.
 
     Rows that pass no branch are left untouched — nothing is appended — which is the only
@@ -263,7 +303,7 @@ def _generate_conditional(node: Conditional, rows: list[_Row], prng: Sfc32) -> N
                 break
     for branch, bucket in zip(node.branches, buckets, strict=True):
         if bucket:
-            _generate_into(branch.node, bucket, prng)
+            generate_into(branch.node, bucket, prng, deal)
 
 
 # ── uniq="true" over a pattern ──────────────────────────────────────────────────────────────
@@ -292,7 +332,7 @@ class PlannedColumn:
         self.values = [row.out for row in rows]
         self.total_space = _space(root, None)
         ids: dict[int, int] = {}
-        _number_weighted(root, ids)
+        number_weighted(root, ids)
         self._spine = _on_spine(root, False)
 
         def key_of(dealt: list[tuple[WeightedChoice, int]]) -> str:
@@ -340,9 +380,19 @@ class PlannedColumn:
 
 
 def plan_column(
-    attrs: dict[str, str], count: int, document_max_length: int, prng: Sfc32
+    attrs: dict[str, str],
+    count: int,
+    document_max_length: int,
+    prng: Sfc32,
+    deal: Callable[[Node, list[_Row]], None] | None = None,
 ) -> PlannedColumn:
-    """Deal a column exactly as :func:`generate` would, remembering each row's weighted branches."""
+    """Deal a column exactly as the plain column would, remembering each row's weighted branches.
+
+    ``deal`` fills the rows with the column as the plain generator would write it: in a sequence
+    that is the row-by-row walk with a deck per weighted choice, handed in by the caller because
+    that walk needs the sequence's keys. Without one, the rows are walked as one bucket from
+    ``prng``.
+    """
     limit = (
         parse_max_length(attrs["regex_max_length"])
         if attrs.get("regex_max_length") is not None
@@ -350,7 +400,10 @@ def plan_column(
     )
     root = compile_pattern(attrs.get("value", ""), limit).root
     rows = [_Row([]) for _ in range(count)]
-    _generate_into(root, rows, prng)
+    if deal is None:
+        generate_into(root, rows, prng)
+    else:
+        deal(root, rows)
     return PlannedColumn(root, rows)
 
 
@@ -361,7 +414,7 @@ def _draw_along(
     cursor: list[int],
     prng: Sfc32,
 ) -> bool:
-    """One row walked as :func:`_generate_into` walks a bucket of one — except that a weighted
+    """One row walked as :func:`generate_into` walks a bucket of one — except that a weighted
     choice takes the branch the row was dealt. ``False`` as soon as it meets a weighted choice the
     row did not meet at this point the first time."""
     if isinstance(node, Empty):
@@ -403,22 +456,23 @@ def _draw_along(
     raise AssertionError(f"advanced_regex: unhandled node {node}")
 
 
-def _number_weighted(node: Node, ids: dict[int, int]) -> None:
+def number_weighted(node: Node, ids: dict[int, int]) -> None:
+    """Number every weighted choice in the order it is written — a name that is not identity."""
     if isinstance(node, Sequence):
         for part in node.parts:
-            _number_weighted(part, ids)
+            number_weighted(part, ids)
     elif isinstance(node, Alternation):
         for choice in node.choices:
-            _number_weighted(choice, ids)
+            number_weighted(choice, ids)
     elif isinstance(node, (Repeat, Capture)):
-        _number_weighted(node.node, ids)
+        number_weighted(node.node, ids)
     elif isinstance(node, WeightedChoice):
         ids[id(node)] = len(ids)
         for choice in node.choices:
-            _number_weighted(choice.node, ids)
+            number_weighted(choice.node, ids)
     elif isinstance(node, Conditional):
         for branch in node.branches:
-            _number_weighted(branch.node, ids)
+            number_weighted(branch.node, ids)
 
 
 def _on_spine(node: Node, under_draw: bool) -> bool:

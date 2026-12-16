@@ -39,7 +39,7 @@ def expand(mask: str, value_count: int) -> list[float]:
     if value_count <= 0:
         raise MaskError("percent mask requires at least one value", Kind.LENGTH)
 
-    parts = _normalize(mask, value_count)
+    parts = normalize_parts(mask, value_count)
     fixed = [0.0] * len(parts)
     blanks: list[int] = []
     fixed_sum = 0.0
@@ -86,7 +86,7 @@ def inferred_zeros(mask: str, value_count: int) -> list[int]:
 
     Call it after :func:`expand` has succeeded — it assumes the parts parse.
     """
-    parts = _normalize(mask, value_count)
+    parts = normalize_parts(mask, value_count)
     blanks = [i for i, part in enumerate(parts) if part == ""]
     if not blanks:
         return []
@@ -94,8 +94,12 @@ def inferred_zeros(mask: str, value_count: int) -> list[int]:
     return [] if (100 - written) / len(blanks) > _TOLERANCE else blanks
 
 
-def _normalize(mask: str, value_count: int) -> list[str]:
-    """Pad a short mask out to one entry per value."""
+def normalize_parts(mask: str, value_count: int) -> list[str]:
+    """The mask's parts, one per value, padded with empty parts where the mask is shorter.
+
+    On the right, or on the left when it starts with a comma. Shared by the share arithmetic and
+    by a deck's integer weights (``deck.mask_weights``), so both read the same mask the same way.
+    """
     parts = [s.strip() for s in mask.split(",")]
     if len(parts) > value_count:
         raise MaskError(

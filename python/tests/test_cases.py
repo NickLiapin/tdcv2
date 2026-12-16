@@ -70,14 +70,17 @@ def test_a_shared_case_renders_what_the_reference_rendered(case: dict) -> None:
     data_path = case.get("dataPath")
     base_dir = CASES / data_path if data_path else None
 
+    # A case may override the count its <env> declares, as `--count` does: the prefix cases
+    # render one config at two counts.
+    count = case.get("count")
     refusals = [
         d
-        for d in validate(parsed.tree, base_dir=base_dir, packs=_PACKS)
+        for d in validate(parsed.tree, base_dir=base_dir, packs=_PACKS, count=count)
         if d.severity is Severity.ERROR
     ]
     assert not refusals, f"the validator refuses a shared case: {[d.signature() for d in refusals]}"
 
-    config = config_builder.build(parsed.tree)
+    config = config_builder.build(parsed.tree).override(count)
     now = now_millis(case)
 
     produced = engine.render(config, _PACKS, now, base_dir)

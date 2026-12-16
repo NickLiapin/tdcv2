@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..date import locales as date_locales
+from ..distribution import deck
 from ..errors import Diagnostic
 from . import project_config, source
 
@@ -50,11 +51,16 @@ class Entry:
     ``percents`` is absent unless the pack is weighted. ``generator`` is absent unless the pack
     describes how to BUILD a value instead of listing values — listing every UUID is not a thing
     anyone can do.
+
+    ``weights`` are the same weights as exact integers, parallel to ``values`` — the line counts
+    as written. They are what the deck a column is dealt from reads, and they are present exactly
+    when ``percents`` is.
     """
 
     values: list[str]
     percents: list[float] | None = None
     generator: str | None = None
+    weights: list[int] | None = None
 
     @property
     def weighted(self) -> bool:
@@ -587,4 +593,9 @@ def _parse(lines: list[str], file: str) -> Entry:
     # Written exactly as the reference computes it. Reordering these operations changes the last
     # bits of the double, which changes a Hamilton remainder, which changes which row gets a
     # leftover — and the output stops matching.
-    return Entry(values, [count / total * 100 for count in counts])
+    return Entry(
+        values,
+        [count / total * 100 for count in counts],
+        None,
+        deck.decimal_weights(counts),
+    )

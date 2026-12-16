@@ -1,42 +1,30 @@
 """``repeat=`` built in memory the way the streaming engine builds it.
 
-A repeating column has two plans, not one. How MANY values a row keeps is an exact quota over
-the run — permuted by ``#replen``, so a row's length follows from its own position and never
-from a running total over its predecessors. What those values ARE then depends on the
-generator: a list is laid out over the whole slot space and read at the row's slots, while
-anything drawn takes one seekable sub-stream per element, ``#e0``, ``#e1``, and so on.
+A repeating column has two deals, not one. How MANY values a row keeps is dealt from the lengths
+deck (``#replen``, see ``generators/repeat.repeat_deal``), by the row's own population index.
+What those values ARE then depends on the generator: a list is dealt from a values deck over the
+slot space and read at the row's slots, while anything drawn takes one seekable sub-stream per
+element, ``#e0``, ``#e1``, and so on.
 
-Both halves are keyed by ``(seed, stream_id)`` and mirror the reference's ``repeat-keyed.ts``.
-The older sequential builder in ``generators/repeat.py`` stays for the cases with nothing to
-key by — an inline generator inside a pack body.
+Both halves are keyed by ``(seed, stream_id)`` and mirror the reference's ``repeat-keyed.ts``. A
+build with nothing to key by — an inline generator inside a pack body — is handed a key drawn
+from its PRNG (see ``per_row.layout_draws``) and takes the same road.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from ..distribution import hamilton
+from ..distribution import deck
 from ..generators import repeat as repeat_gen
 from ..prng import permute, seekable
-from ..prng.prng import create
 from . import per_row
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ..model import Gen
     from .memory import _Run
-
-
-def _length_plan(
-    spec: repeat_gen.Spec, count: int, seed: str, stream_id: str
-) -> tuple[repeat_gen.Plan, Callable[[int], int]]:
-    """How many values each position keeps, and where in the slot space they start."""
-    counts = hamilton.counts_per_value(
-        count, repeat_gen.length_percents(spec), create(f"{seed}|{stream_id}|replen")
-    )
-    key = permute.key(seed, f"{stream_id}#replen")
-    plan = repeat_gen.plan(spec, count, counts)
-    return plan, lambda i: permute.permute(i, count, key)
 
 
 def build_draws(
@@ -45,8 +33,7 @@ def build_draws(
     run: _Run,
     seed: str,
     stream_id: str,
-    generate: Callable[[Gen, int, _Run], list[str]],
-    finish: Callable[..., list[str]],
+    one: Callable[[Gen, _Run, list[bool]], str],
     flag_text_out: list[str] | None = None,
     *,
     gen: Gen,
@@ -55,15 +42,14 @@ def build_draws(
 
     Element k of a row comes off the row's own ``#e{k}`` stream, so the row still resolves
     alone — which is also what lets a worker render a range of rows without seeing the rest.
+    ``one`` builds and finishes one value for a one-row build, as the column builder does.
     """
-    from dataclasses import replace
-
-    plan, position_at = _length_plan(spec, count, seed, stream_id)
+    deal = repeat_gen.repeat_deal(spec, seed, stream_id)
     single = _without_repeat(gen)
     out: list[str] = []
     for i in range(count):
         row = per_row.absolute_row(run, i)
-        keep = plan.length_at(position_at(i))
+        keep, _ = deal(per_row.pop_index(run, i))
         parts: list[str] = []
         marks: list[str] = []
         for k in range(keep):
@@ -73,9 +59,10 @@ def build_draws(
             # sampling on fresh sub-streams — the same ids the reference uses, so the two
             # agree value for value.
             def draw_at(suffix: str, k: int = k, flags: list[bool] = flags, row: int = row) -> str:
-                one = replace(
+                element = f"{stream_id}#e{k}{suffix}"
+                one_run = replace(
                     run,
-                    prng=seekable.generator(seed, f"{stream_id}#e{k}{suffix}", row),
+                    prng=seekable.generator(seed, element, row),
                     # One element of one row, off the element's own stream. Without this the
                     # build would take the whole-column per-row path and redraw from the
                     # COLUMN's stream, losing the `#e{k}` the streaming engine uses.
@@ -86,10 +73,10 @@ def build_draws(
                     # list inside the pack, laid out over its one row, gave the same value
                     # each time: `common.internet.email` repeated on one domain word.
                     rows=[row],
-                    column_stream_id=f"{stream_id}#e{k}{suffix}",
+                    column_seed=seed,
+                    column_stream_id=element,
                 )
-                value = finish(generate(single, 1, one), single.attrs, one.prng, flags)
-                return value[0] if value else ""
+                return one(single, one_run, flags)
 
             chosen = (
                 repeat_gen.redraw_until_fresh(parts, gen.type, draw_at)
@@ -109,7 +96,7 @@ def build_draws(
 def build_layout(
     spec: repeat_gen.Spec,
     values: list[str],
-    percents: list[float],
+    weights: Sequence[int],
     count: int,
     run: _Run,
     seed: str,
@@ -118,41 +105,21 @@ def build_layout(
 ) -> list[str]:
     """A repeating column of LISTED values.
 
-    The slot space covers every element of every row at once, laid out exactly and permuted;
-    a row reads the slots its length plan gave it.
+    The values deck is dealt over the slot space, and a row reads the slots its length deal gave
+    it.
     """
-    plan, position_at = _length_plan(spec, count, seed, stream_id)
-    slot_count = plan.total_slots
-    counts = hamilton.counts_per_value(slot_count, percents, create(f"{seed}|{stream_id}|pct"))
-    key = permute.key(seed, stream_id)
-    cum_hi: list[int] = []
-    acc = 0
-    for c in counts:
-        acc += c
-        cum_hi.append(acc)
+    deal = repeat_gen.repeat_deal(spec, seed, stream_id)
+    values_deck = deck.deck_of(weights, permute.key(seed, stream_id))
 
-    def value_for_slot(slot: int) -> str:
-        lo, hi = 0, len(cum_hi) - 1
-        while lo < hi:
-            mid = (lo + hi) // 2
-            if slot < cum_hi[mid]:
-                hi = mid
-            else:
-                lo = mid + 1
-        return values[lo]
-
-    # `distinct` leaves the whole-run layout behind: a row that must not repeat itself has
-    # to CHOOSE from the pool, and a choice cannot be read off a pre-laid-out slot. One
-    # uniform per pick off the row's own stream, budgeted at the maximum length, so the row
-    # still resolves alone.
+    # `distinct` leaves the deck behind: a row that must not repeat itself has to CHOOSE from
+    # the pool, and a choice cannot be read off a dealt slot. One uniform per pick off the row's
+    # own stream, budgeted at the maximum length, so the row still resolves alone.
     distinct_at = element_uniforms(seed, stream_id, "#dist", spec.max) if spec.distinct else None
 
     out: list[str] = []
     for i in range(count):
-        p = position_at(i)
         row = per_row.absolute_row(run, i)
-        start = plan.slot_start_at(p)
-        keep = plan.length_at(p)
+        keep, start = deal(per_row.pop_index(run, i))
         parts = []
         if distinct_at is not None:
             counter = [0]
@@ -164,14 +131,14 @@ def build_layout(
                 return value
 
             picked = repeat_gen.draw_distinct(
-                values, percents, keep, next_uniform, lambda: "the value list"
+                values, weights, keep, next_uniform, lambda: "the value list"
             )
             parts = [
                 modify(row, raw, at) if modify is not None else raw for at, raw in enumerate(picked)
             ]
         else:
             for k in range(keep):
-                raw = value_for_slot(permute.permute(start + k, slot_count, key))
+                raw = values[deck.category_at(values_deck, start + k)]
                 parts.append(modify(row, raw, k) if modify is not None else raw)
         out.append(repeat_gen.join(parts, spec))
     return out

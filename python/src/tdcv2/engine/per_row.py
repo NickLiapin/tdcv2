@@ -14,14 +14,16 @@ called on the wire, and the exact layout a list of values gets.
 
 from __future__ import annotations
 
+import math
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from ..distribution import hamilton, percent_mask
+from ..distribution import deck
 from ..generators import advanced_regex
 from ..generators import file as file_gen
 from ..prng import permute
-from ..prng.prng import create
+from ..prng.prng import Sfc32
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ..model import Gen
@@ -30,18 +32,16 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 @dataclass(frozen=True, slots=True)
 class ExactLayout:
-    """What a column's exact layout gave each row.
+    """What a column's deck gave each row.
 
-    Kept so a child that filters on this column can be ordered the way the streaming engine
-    orders it: a child's position inside its parent's subset is its RANK in the parent's
-    layout, not its ordinal among the matching rows, and the two are different orders.
+    Kept so a child that filters on this column can be numbered the way the streaming engine
+    numbers it: a child's population index inside its parent's subset is its RANK in the
+    parent's deck, not its ordinal among the matching rows.
     """
 
     values: list[str]
-    counts: list[int]
-    #: Cumulative upper bound per value: value v owns slots [cum_hi[v-1], cum_hi[v]).
-    cum_hi: list[int]
-    slot_by_row: dict[int, int]
+    #: Each row's rank among the rows dealt the same value: its child's population index.
+    rank_by_row: dict[int, int]
 
 
 def for_stream(run: _Run, stream_id: str, mask: list[bool] | None = None) -> _Run:
@@ -56,16 +56,17 @@ def for_stream(run: _Run, stream_id: str, mask: list[bool] | None = None) -> _Ru
     streaming engine derives it at the row's real index.
     """
     rows = rows_of(mask) if mask is not None and not all(mask) else None
-    return replace(run, stream_id=stream_id, rows=rows)
+    return replace(run, stream_id=stream_id, rows=rows, pops=None)
 
 
-def with_rows(run: _Run, stream_id: str, rows: list[int]) -> _Run:
+def with_rows(run: _Run, stream_id: str, rows: list[int], pops: list[int] | None = None) -> _Run:
     """The run for a column whose drawn positions are known rows outright.
 
     A ``<mix>`` case is the reason this exists: its rows are not a contiguous run and not a
-    mask over the whole set either — they are whichever rows the percentage layout gave it.
+    mask over the whole set either — they are whichever rows the deck dealt that case. ``pops``
+    are their population indices, when they are not simply the positions.
     """
-    return replace(run, stream_id=stream_id, rows=list(rows))
+    return replace(run, stream_id=stream_id, rows=list(rows), pops=pops)
 
 
 def redraw(run: _Run) -> _Run:
@@ -76,7 +77,7 @@ def redraw(run: _Run) -> _Run:
     hand back the same value it was trying to replace. The caller supplies the stream through
     the PRNG it passes.
     """
-    return replace(run, stream_id=None, rows=None, layouts=None, per_row=True)
+    return replace(run, stream_id=None, rows=None, pops=None, layouts=None, per_row=True)
 
 
 def rows_of(mask: list[bool]) -> list[int]:
@@ -108,6 +109,22 @@ def absolute_row(run: _Run, position: int) -> int:
     return run.rows[position] if position < len(run.rows) else position
 
 
+def pop_index(run: _Run, position: int) -> int:
+    """The POPULATION index of a drawn position — what a deck deals from, what a counter counts
+    and what a walk steps through.
+
+    For a column over every row it is the row. Inside a subset — a ``parent=`` child, a
+    ``<mix>`` case, a ``<switch>`` branch — it is the row's rank in the deck that chose it, which
+    is exactly the number the streaming engine hands the same cell. Ranks are not the positions
+    0, 1, 2 … of a compacted subset: the last partial window of the parent's deck leaves gaps,
+    and reading the position instead would make a child's values move whenever the run grew.
+    """
+    pops = run.pops
+    if pops is None:
+        return position
+    return pops[position] if position < len(pops) else position
+
+
 #: Generators whose value for a row depends on nothing but that row. The streaming engine
 #: already builds these one row at a time; this list is what lets the in-memory engine do the
 #: same. A generator is off it when its column is a PLAN rather than a series of draws —
@@ -124,13 +141,15 @@ PER_ROW_TYPES = frozenset(
 INLINE_ANOMALY_TYPES = frozenset({"text", "increment", "decrement", "timeseries", "pattern"})
 
 
-def weighted_template_pack(gen: Gen, run: _Run) -> tuple[list[str], list[float]] | None:
-    """A ``<gen type="template">`` pointing at a pack that carries its own shares.
+def weighted_template_pack(gen: Gen, run: _Run) -> tuple[list[str], list[int]] | None:
+    """A ``<gen type="template">`` pointing at a pack that carries its own weights, as the values
+    and the deck weights — its line counts, as written.
 
-    The same resolution the streaming engine does, so both draw the same pack by the same
-    quota. A synthetic address (``person.b_day`` and its kind) is resolved inside the
-    generator and has no pack file behind it, so asking the registry would throw rather
-    than answer.
+    The same resolution the streaming engine does, so both deal the same pack from the same
+    deck. A synthetic address (``person.b_day`` and its kind) is resolved inside the generator
+    and has no pack file behind it, so asking the registry would throw rather than answer. The
+    lists are the pack's own, not copies: a deck's shape is cached by its weights, and a pack's
+    must be worked out once per run, not once per row.
     """
     if gen.type != "template":
         return None
@@ -139,7 +158,7 @@ def weighted_template_pack(gen: Gen, run: _Run) -> tuple[list[str], list[float]]
     if not address or not run.packs.exists(address, locale):
         return None
     entry = run.packs.load(address, locale)
-    return (entry.values, entry.percents) if entry.weighted and entry.percents else None
+    return (entry.values, entry.weights) if entry.weighted and entry.weights else None
 
 
 def per_row_buildable(gen: Gen, count: int, run: _Run) -> bool:
@@ -255,12 +274,12 @@ def _pack_needs_whole_column(gen: Gen, run: _Run) -> bool:
         return False
 
 
-def listed_values(gen: Gen, run: _Run) -> tuple[list[str], list[float]] | None:
-    """The value list and the shares a column lays out, when its values are LISTED.
+def listed_values(gen: Gen, run: _Run) -> tuple[list[str], Sequence[int]] | None:
+    """The value list and the deck weights a column lays out, when its values are LISTED.
 
     Three of them, and the streaming engine sends all three down one path: a ``text`` list, a
     weighted file column, a weighted pack. It has no separate uniform case, so an unweighted
-    ``text`` list arrives here too, with equal shares. Anything else returns ``None`` and is
+    ``text`` list arrives here too, with equal weights. Anything else returns ``None`` and is
     drawn per row.
     """
     attrs = gen.attrs
@@ -271,119 +290,152 @@ def listed_values(gen: Gen, run: _Run) -> tuple[list[str], list[float]] | None:
         if (attrs.get("row") or "").strip():
             return None
         weighted = file_gen.load_weighted(attrs, run.base_dir, run.packs.data_roots)
-        return (weighted.values, weighted.percents) if weighted is not None else None
+        return (weighted.values, weighted.weights) if weighted is not None else None
     pack = weighted_template_pack(gen, run)
     if pack is not None:
         return pack
-    # A PLAIN pack or a PLAIN file list is laid out like a plain text list, in equal shares — the
-    # streaming engine's road, so a repeat over one lands on the same values on every engine. This
-    # engine drew each element instead, and disagreed with engines 2 and 3 of the reference.
+    # A PLAIN pack or a PLAIN file list is dealt like a plain text list, from equal weights — the
+    # streaming engine's road, so a repeat over one lands on the same values on every engine.
     plain = _plain_list_values(gen, run)
     if plain is not None:
-        return (plain, [100.0 / len(plain)] * len(plain))
+        return (plain, deck.equal_weights(len(plain)))
     if gen.type != "text":
         return None
     values = [v.strip() for v in (attrs.get("value") or "").split(",")]
-    mask = attrs.get("percent")
-    percents = (
-        percent_mask.expand(mask, len(values))
-        if mask is not None and mask != ""
-        else [100.0 / len(values)] * len(values)
-    )
-    return (values, percents)
+    return (values, deck.percent_weights(attrs.get("percent"), len(values)))
 
 
-def exact_text_layout(
-    values: list[str],
-    percent_attr: str | None,
-    count: int,
-    run: _Run,
-    percents: list[float] | None = None,
-) -> list[str] | None:
-    """A list of values laid out exactly, the way the streaming engine lays it out.
+def layout_draws(run: _Run, count: int, prng: Sfc32) -> tuple[str, str]:
+    """The seed and stream a layout is keyed by.
 
-    ``counts_per_value`` turns the shares into a whole number of slots per value; ``permute``
-    scatters those slots over the rows with a key derived from the column's name. Row i gets
-    the value whose slot range contains ``permute(i)``. Both halves are keyed by ``(seed,
-    stream_id)``, so the in-memory and the streaming engine land on the same arrangement.
+    A column's own, when the build has one and covers more than a single row — the same pair the
+    streaming engine keys the same column by, so both deal the same deck. A build that has no
+    column of its own (an inline generator inside a pack body) or that is building ONE row draws
+    a key from its own PRNG instead.
 
-    Returns ``None`` when this run cannot do it — no column name (an inline generator, or a
-    nested build) — and the caller keeps the older draw.
+    The one-row case is the one that matters. A per-row build hands every row the column's
+    identity and a count of one; keyed by the column, every row would read card 0 of the same
+    window and get the same value. Drawn from the row's own stream, the key is the row's, and a
+    deck dealt once is an exactly weighted pick.
     """
-    key_pair = keyed(run)
-    if key_pair is None or not values or count <= 0:
-        return None
-    seed, stream_id = key_pair
-    shares = percents
-    if shares is None:
-        shares = (
-            percent_mask.expand(percent_attr, len(values))
-            if percent_attr is not None and percent_attr != ""
-            else [100.0 / len(values)] * len(values)
-        )
+    pair = None if run.per_row and count == 1 else keyed(run)
+    if pair is not None:
+        return pair
+    # An sfc32 draw is a 32-bit integer over 2^32, so this is that integer exactly.
+    return (str(math.floor(prng.next() * 2**32)), "#drawn")
 
-    counts = hamilton.counts_per_value(count, shares, create(f"{seed}|{stream_id}|pct"))
-    layout_key = permute.key(seed, stream_id)
-    cum_hi: list[int] = []
-    acc = 0
-    for c in counts:
-        acc += c
-        cum_hi.append(acc)
 
-    out: list[str] = []
-    slot_by_row: dict[int, int] = {}
-    for i in range(count):
-        slot = permute.permute(i, count, layout_key)
-        slot_by_row[absolute_row(run, i)] = slot
-        # Binary search rather than a linear scan: a wide column (many values) would
-        # otherwise make the render O(count x values).
-        lo, hi = 0, len(cum_hi) - 1
-        while lo < hi:
-            mid = (lo + hi) // 2
-            if slot < cum_hi[mid]:
-                hi = mid
-            else:
-                lo = mid + 1
-        out.append(values[lo])
+def deals_whole_run(run: _Run, count: int) -> bool:
+    """Whether a layout over ``count`` positions of this build is dealt whole-run.
 
-    # Remembered for any child that filters on this column: which slot a row got is what
-    # decides its RANK inside the parent's subset, and the streaming engine hands a child
-    # exactly that rank as its position.
-    if run.layouts is not None and run.stream_id is not None:
-        run.layouts[run.stream_id] = ExactLayout(list(values), counts, cum_hi, slot_by_row)
+    Only inside a uniq (``run.whole_run``), and never for a ONE-ROW build: a row built on its
+    own — a keyed ``<mix>`` branch, a redraw — is a pick, and a whole-run deck of one card would
+    hand every such row the largest share.
+    """
+    return run.whole_run and not (run.per_row and count == 1)
+
+
+def dense_indexes(pops: list[int]) -> list[int]:
+    """Each position's index in population ORDER, 0 … count − 1: the rank of its population
+    index among all of them.
+
+    A whole-run deck has exactly ``count`` cards, so it is read at these rather than at the
+    population indices themselves, which skip numbers wherever a windowed parent's last window
+    was only partly dealt. Under a whole-run parent the population indices already are
+    0 … count − 1, and this returns them unchanged — the numbers the streaming engine reads.
+    """
+    order = sorted(range(len(pops)), key=lambda i: (pops[i], i))
+    out = [0] * len(pops)
+    for rank, position in enumerate(order):
+        out[position] = rank
     return out
 
 
-def ordered_rows(spec, mask: list[bool], layouts: dict[str, ExactLayout] | None) -> list[int]:
-    """The rows a sequence builds, in the order it builds them.
+def layout_deal(
+    run: _Run, count: int, weights: Sequence[int], draws: tuple[str, str]
+) -> tuple[deck.Deck, Callable[[int], int]]:
+    """The deck a layout over ``count`` positions deals from, and the index each position reads.
 
-    For an unparented column that is simply every row. For a child it is the rows the parent
-    selected, ordered by their RANK inside the parent's exact layout — which is not their row
-    order. The streaming engine hands a child that rank as its position, so a parented column
-    would otherwise arrange its own quota over a differently ordered subset and land every
+    Windowed, at the population index, everywhere but inside a uniq; there, whole-run over the
+    positions, at their dense index (see :func:`deals_whole_run`). A listed column, a ``<mix>``
+    and a number's length groups take their deck from here, so each has one road whichever kind
+    it gets.
+    """
+    seed, stream_id = draws
+    if not deals_whole_run(run, count):
+        return deck.deck_of(weights, permute.key(seed, stream_id)), lambda i: pop_index(run, i)
+    whole = deck.deck_for_whole_run(count, weights, seed, stream_id)
+    if run.pops is None:
+        return whole, lambda i: i
+    dense = dense_indexes(run.pops)
+    return whole, lambda i: dense[i] if i < len(dense) else i
+
+
+def exact_text_layout(
+    values: list[str], weights: Sequence[int], count: int, run: _Run, prng: Sfc32
+) -> list[str]:
+    """A list of values dealt from a deck, the way the streaming engine deals it.
+
+    ``weights`` are the deck's integer weights — a mask's, a pack's line counts, equal ones for a
+    plain list. Row ``i`` gets the value its population index is dealt (see
+    ``distribution/deck.py``), so nothing here reads ``count`` except to know how many positions
+    to fill: a longer run deals the same cards to the same rows and more after them.
+
+    The rank each row got is remembered for any child that filters on this column: it is the
+    child's population index, and the streaming engine hands a child exactly that number.
+    """
+    if count <= 0:
+        return []
+    draws = layout_draws(run, count, prng)
+    dealt, at = layout_deal(run, count, weights, draws)
+    # Only a column's own deck is remembered: a key drawn from the PRNG names no column.
+    remember = run.layouts is not None and draws[1] == run.stream_id
+    rank_by_row: dict[int, int] = {}
+    out: list[str] = []
+    for i in range(count):
+        v, r = deck.rank_at(dealt, at(i))
+        out.append(values[v])
+        if remember:
+            rank_by_row[absolute_row(run, i)] = r
+    if remember:
+        assert run.layouts is not None
+        run.layouts[draws[1]] = ExactLayout(list(values), rank_by_row)
+    return out
+
+
+def ordered_rows(
+    spec, mask: list[bool], layouts: dict[str, ExactLayout] | None
+) -> tuple[list[int], list[int] | None]:
+    """The rows a sequence builds, and the population index of each.
+
+    For an unparented column that is simply every row, each its own index. For a child it is the
+    rows the parent selected, in row order, each numbered by its RANK in the parent's deck — the
+    number the streaming engine hands the same cell, and one that does not move when the run
+    grows. Numbering a child by its ordinal among the matching rows instead would agree with
+    nothing: a parented column would deal its own deck over a different numbering and land every
     value on the wrong row.
 
-    Falls back to row order when the parent kept no layout — a bare ``parent="Name"`` with no
-    value, or a parent the streaming engine would refuse as a parent anyway.
+    The population indices are ``None`` when the parent kept no deck — a bare ``parent="Name"``
+    with no value, or a parent the streaming engine would refuse as a parent anyway — and the
+    child is then numbered by its ordinal in row order, which a longer run only extends.
     """
-    applicable = rows_of(mask)
+    rows = rows_of(mask)
     parent = getattr(spec, "parent", None)
     if not parent or "." not in parent:
-        return applicable
+        return rows, None
     name, _, value = parent.partition(".")
     plan = layouts.get(name) if layouts is not None else None
     if plan is None or value not in plan.values:
-        return applicable
-    vi = plan.values.index(value)
-    lo = plan.cum_hi[vi] - plan.counts[vi]
+        return rows, None
+    return rows, subset_ranks(rows, plan)
 
-    ordered: list[int | None] = [None] * len(applicable)
-    for row in applicable:
-        slot = plan.slot_by_row.get(row)
-        if slot is None:
-            return applicable
-        rank = slot - lo
-        if rank < 0 or rank >= len(ordered):
-            return applicable
-        ordered[rank] = row
-    return [r for r in ordered if r is not None]
+
+def subset_ranks(rows: list[int], plan: ExactLayout) -> list[int] | None:
+    """Each row's rank in a deck, or ``None`` when the deck never dealt one of them."""
+    pops: list[int] = []
+    for row in rows:
+        rank = plan.rank_by_row.get(row)
+        if rank is None:
+            return None
+        pops.append(rank)
+    return pops

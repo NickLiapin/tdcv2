@@ -27,10 +27,10 @@ def test_the_page_example_runs(tmp_path: Path) -> None:
     data = TDC(config_string=CONFIG)
 
     # print(data)
-    assert str(data).splitlines() == ["female", "male", "male"]
+    assert str(data).splitlines() == ["male", "female", "female"]
 
     # for row in data: print(row["Gender"])
-    assert [row["Gender"] for row in data] == ["female", "male", "male"]
+    assert [row["Gender"] for row in data] == ["male", "female", "female"]
 
     # data.write_file("users.csv")
     target = tmp_path / "users.csv"
@@ -42,8 +42,8 @@ def test_one_row_and_a_count_without_materialising_the_prose() -> None:
     """`data[3]` and `len(data)`, the two the page names beside the loop."""
     data = TDC(config_string=CONFIG)
     assert len(data) == 3
-    assert data[1]["Gender"] == "male"
-    assert [row["Gender"] for row in data.to_list()] == ["female", "male", "male"]
+    assert data[1]["Gender"] == "female"
+    assert [row["Gender"] for row in data.to_list()] == ["male", "female", "female"]
 
 
 def test_the_snake_case_names_the_page_lists_are_all_there() -> None:

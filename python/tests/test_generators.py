@@ -72,22 +72,48 @@ def test_a_named_alphabet_carries_the_letters_a_range_would_lose() -> None:
 
 
 @pytest.mark.parametrize(
-    ("pattern", "expected"),
+    ("pattern", "count", "head", "shares"),
     [
-        ("(?%{70:RU;20:US;10:DE})", ["RU", "RU", "DE", "RU", "US", "RU", "RU", "RU", "US", "RU"]),
+        (
+            "(?%{70:RU;20:US;10:DE})",
+            100,
+            ["US", "RU", "RU", "RU", "RU", "RU", "RU", "RU", "US", "US"],
+            {"RU": 70, "US": 20, "DE": 10},
+        ),
+        # The inner choice deals over the rows that reach it: a thousand rows send six whole
+        # windows of a hundred to it.
         (
             "(?%{60:(?%{50:aa;50:ab});40:b})",
-            ["aa", "ab", "b", "ab", "b", "aa", "ab", "aa", "b", "b"],
+            1000,
+            ["b", "b", "b", "ab", "aa", "b", "aa", "ab", "b", "b"],
+            {"aa": 300, "ab": 300, "b": 400},
         ),
         (
             "(?%{50:[0-9]{2};50:[A-Z]{2}})",
-            ["58", "02", "OU", "49", "NE", "13", "CL", "78", "ZZ", "EE"],
+            100,
+            ["XZ", "XY", "AQ", "99", "30", "VV", "03", "33", "HZ", "UR"],
+            {"digits": 50, "letters": 50},
         ),
     ],
 )
-def test_a_weighted_choice_hits_its_shares_exactly(pattern: str, expected: list[str]) -> None:
-    produced = advanced_regex.generate({"value": pattern}, 10, MAX_LENGTH, create("unit-test"))
-    assert produced == expected
+def test_a_weighted_choice_hits_its_shares_exactly(
+    pattern: str, count: int, head: list[str], shares: dict[str, int]
+) -> None:
+    # A weighted choice is dealt from a deck, so its shares are exact over every whole window
+    # (a hundred rows for whole-number percents) rather than over whatever count was asked for.
+    # The first values are the TypeScript implementation's for the same seed.
+    produced = advanced_regex.generate({"value": pattern}, count, MAX_LENGTH, create("unit-test"))
+    assert produced[:10] == head
+
+    def kind(value: str) -> str:
+        if "digits" in shares:
+            return "digits" if value.isdigit() else "letters"
+        return value
+
+    tally: dict[str, int] = {}
+    for value in produced:
+        tally[kind(value)] = tally.get(kind(value), 0) + 1
+    assert tally == shares
 
 
 def test_weights_that_do_not_add_up_are_refused() -> None:
@@ -118,12 +144,17 @@ def test_symbols_come_from_the_named_set() -> None:
 # ── repeat ──────────────────────────────────────────────────────────────────────────────────
 
 
-def test_repeat_groups_a_flat_run_of_values_into_cells() -> None:
+def test_repeat_deals_lengths_from_a_deck_and_slots_past_each_other() -> None:
+    # Equal shares over the three lengths give a window of lcm(3, 100) = 300 rows holding each
+    # length a hundred times. The rows' value slots tile the window's 600 slots exactly: no slot
+    # is dealt twice and none is skipped, whatever order the rows were dealt in.
     spec = repeat.parse({"repeat": "1..3", "separator": "-"})
     assert spec is not None
-    produced = repeat.build(spec, 6, create("unit-test"), lambda n: [str(i) for i in range(n)])
-    assert len(produced) == 6
-    assert sum(len(cell.split("-")) for cell in produced) == 6 * 2  # 1+2+3 over three groups
+    deal = repeat.repeat_deal(spec, "unit-test", "R")
+    cells = [deal(p) for p in range(300)]
+    assert sorted(keep for keep, _ in cells) == [1] * 100 + [2] * 100 + [3] * 100
+    taken = sorted(slot for keep, start in cells for slot in range(start, start + keep))
+    assert taken == list(range(600))
 
 
 def test_a_repeat_above_the_ceiling_is_refused() -> None:

@@ -29,9 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from ..distribution import hamilton
-from ..prng import permute
-from ..prng.prng import create
+from ..distribution import deck as deck_mod
 from ..sequence import uniq as uniq_lib
 from . import external_sort, fingerprint
 
@@ -114,11 +112,11 @@ class Plan:
 
 @dataclass(frozen=True, slots=True)
 class Field:
-    """One uniq column: where it lands in the registry, its values, and their shares."""
+    """One uniq column: where it lands in the registry, its values, and its deck's weights."""
 
     id: str
     values: list[str]
-    percents: list[float]
+    weights: list[int]
 
 
 Resolver = Callable[[int], str]
@@ -133,10 +131,13 @@ def arrange(
     on_progress=None,
     plan: Plan | None = None,
 ) -> dict[str, Resolver]:
-    """The uniq columns built with exact shares, and their tuples verified really distinct."""
-    counts = [
-        hamilton.counts_per_value(count, f.percents, create(f"{seed}|{f.id}|pct")) for f in fields
-    ]
+    """The uniq columns, each dealt from a whole-run deck, and their tuples verified distinct.
+
+    Whole-run, as every column of a uniq is dealt (see ``deck.deck_for_whole_run``): each share
+    exact over the run, the same columns the in-memory engine builds.
+    """
+    decks = [deck_mod.deck_for_whole_run(count, f.weights, seed, f.id) for f in fields]
+    counts = [list(d.q) for d in decks]
 
     upper = uniq_lib.upper_bound(counts)
     if count > upper:
@@ -147,13 +148,8 @@ def arrange(
 
     resolvers: list[Resolver] = []
     for j, f in enumerate(fields):
-        cum_hi = _cumulative(counts[j])
-        key = permute.key(seed, f.id)
-        values = f.values
         resolvers.append(
-            lambda row, cum_hi=cum_hi, key=key, values=values: values[
-                _run_for(cum_hi, permute.permute(row, count, key))
-            ]
+            lambda row, d=decks[j], values=f.values: values[deck_mod.category_at(d, row)]
         )
 
     # If any column uses each of its values at most once, the tuple is unique by that column
@@ -629,23 +625,3 @@ def _is_bad_after(tally, forbidden, key, old_i, old_j, new_i, new_j) -> bool:
         - (1 if key == old_j else 0)
     )
     return after > 1 or forbidden.has(key)
-
-
-def _cumulative(counts: list[int]) -> list[int]:
-    out = []
-    acc = 0
-    for c in counts:
-        acc += c
-        out.append(acc)
-    return out
-
-
-def _run_for(cum_hi: list[int], slot: int) -> int:
-    lo, hi = 0, len(cum_hi) - 1
-    while lo < hi:
-        mid = (lo + hi) >> 1
-        if slot < cum_hi[mid]:
-            hi = mid
-        else:
-            lo = mid + 1
-    return lo

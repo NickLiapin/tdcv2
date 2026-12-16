@@ -28,9 +28,9 @@ def demo():
 
 class TestValues:
     def test_agrees_with_the_typescript_implementation(self, demo) -> None:
-        assert demo.person.lastName() == "Jones"
-        assert demo.person.male.firstName() == "Robert"
-        assert demo.company.industry() == "Mining"
+        assert demo.person.lastName() == "Price"
+        assert demo.person.male.firstName() == "Mark"
+        assert demo.company.industry() == "Healthcare"
         assert demo.common.id.uuid() == "3ff6ff76-6ea7-4fad-8b99-3075a14cc7e9"
         assert demo.common.finance.iban() == "DE62299399441396459682"
         assert demo.country.usa.docs.ssn() == "699209702"
@@ -39,22 +39,22 @@ class TestValues:
         # The bug this prevents: a call that means "render one row" returns the
         # same value forever, so a loop of calls produces one name repeated.
         first = [demo.person.lastName() for _ in range(5)]
-        assert first == ["Jones", "Bush", "Armstrong", "Andrews", "Jimenez"]
+        assert first == ["Price", "Vargas", "Jones", "Waller", "Martinez"]
 
     def test_many_is_the_same_stream_as_repeated_calls(self) -> None:
         assert tdc.seed("demo").locale("en").person.lastName.many(5) == [
+            "Price",
+            "Vargas",
             "Jones",
-            "Bush",
-            "Armstrong",
-            "Andrews",
-            "Jimenez",
+            "Waller",
+            "Martinez",
         ]
 
     def test_addresses_draw_independently_of_each_other(self, demo) -> None:
         # Two addresses are two streams: reading one must not advance the other.
         demo.company.industry()
         demo.company.industry()
-        assert demo.person.lastName() == "Jones"
+        assert demo.person.lastName() == "Price"
 
     def test_the_stream_continues_past_one_batch(self) -> None:
         # BATCH_ROWS values come from one underlying run; the next batch reopens
@@ -62,10 +62,10 @@ class TestValues:
         # so these four straddle it and are pinned to the TypeScript output.
         many = tdc.seed("batch").locale("en").person.lastName.many(BATCH_ROWS + 88)
         assert len(many) == BATCH_ROWS + 88
-        assert many[510:514] == ["Nguyen", "Miller", "Gilbert", "Reyes"]
+        assert many[510:514] == ["Johnson", "Garcia", "Kim", "Delacruz"]
 
     def test_a_different_seed_gives_different_values(self) -> None:
-        assert tdc.seed("other").locale("en").person.lastName() != "Jones"
+        assert tdc.seed("other").locale("en").person.lastName() != "Price"
 
     def test_seed_and_locale_return_a_new_object(self) -> None:
         # Two tests must be able to hold two seeds at once without either leaking

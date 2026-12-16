@@ -162,7 +162,17 @@ def _unique_advanced_regex(name: str, gen, count: int, run) -> list[str]:
     ``uniqueAdvancedRegexValues``, for the why.
     """
     pattern = gen.attrs.get("value", "")
-    column = advanced_gen.plan_column(gen.attrs, count, run.config.regex_max_length, run.prng)
+    # Planned from exactly the values the plain column would have written: the row-by-row walk
+    # with a deck per weighted choice, keyed by the column (see `engine/deck_columns.py`).
+    from ..engine import deck_columns
+
+    column = advanced_gen.plan_column(
+        gen.attrs,
+        count,
+        run.config.regex_max_length,
+        run.prng,
+        lambda root, rows: deck_columns.deal_advanced_regex_rows(root, rows, run.prng, run),
+    )
     if column.total_space < count:
         raise UniqSimpleError(
             f'uniq: sequence "{name}" cannot produce {count} unique values — the pattern '

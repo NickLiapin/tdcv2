@@ -3,21 +3,21 @@
 An order has line items, a person has phone numbers. Without this a config has to invent a fixed
 number of columns and leave most of them empty, which is not what the data looks like.
 
-The lengths are an exact quota rather than a per-row coin flip, and each length group owns one
-contiguous block of slots. That is what lets a row's slice follow from its own rank instead of
-from a running total over its predecessors — the same property that makes the streaming engine
-possible.
+The lengths are dealt from a deck rather than flipped per row, and each length group owns one
+contiguous block of slots in every window of that deck. That is what lets a row's slice follow
+from its own rank instead of from a running total over its predecessors — the same property that
+makes the streaming engine possible (see ``repeat_deal``).
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from ..distribution import hamilton
+from ..distribution import deck
 from ..lib import numbers
-from ..prng.prng import Sfc32
+from ..prng import permute
 from . import accumulate as accumulate_gen
 
 # A ceiling, so one careless attribute cannot make a run a thousand times slower.
@@ -35,8 +35,9 @@ class Spec:
     separator: str
     #: ``lengths=``: the share of rows that get each possible length, ``min`` first.
     #:
-    #: Without it every length is equally likely, and exactly so — the lengths are laid out as
-    #: a Hamilton quota, which is the wrong shape for every real one-to-many relationship.
+    #: Without it every length is equally likely, and exactly so — the lengths are dealt from a
+    #: deck, so ``repeat="0..5"`` gives each of the six exactly 100 rows in every 600 — which is
+    #: the wrong shape for every real one-to-many relationship.
     #: The shares live HERE, in the spec, rather than in a per-row draw: a per-row count would
     #: make a row's draws depend on the rows before it.
     lengths: tuple[float, ...] | None = None
@@ -50,40 +51,6 @@ class Spec:
     #: whole-run quota AND a per-row guarantee at once costs either streaming or the
     #: randomness of the sample. Frequencies stay approximate, rows stay independent.
     distinct: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class Plan:
-    """Where each row's values sit in one flat run of slots.
-
-    The lengths are decided before any value exists, so a row's slice follows from its own
-    position rather than from a running total over the rows before it. That is what lets the
-    streaming engine answer row nine million without having built the first eight.
-    """
-
-    spec: Spec
-    total_slots: int
-    row_cum_lo: list[int]
-    slot_offset: list[int]
-
-    def length_at(self, p: int) -> int:
-        """How many values the row at permuted position ``p`` keeps."""
-        return self.spec.min + self._group_of(p)
-
-    def slot_start_at(self, p: int) -> int:
-        """The first slot the row at permuted position ``p`` owns."""
-        j = self._group_of(p)
-        return self.slot_offset[j] + (p - self.row_cum_lo[j]) * (self.spec.min + j)
-
-    def _group_of(self, p: int) -> int:
-        lo, hi = 0, len(self.row_cum_lo) - 1
-        while lo < hi:
-            mid = (lo + hi + 1) >> 1
-            if p >= self.row_cum_lo[mid]:
-                lo = mid
-            else:
-                hi = mid - 1
-        return lo
 
 
 def parse(attrs: dict[str, str]) -> Spec | None:
@@ -158,7 +125,7 @@ def read_distinct(attrs: dict[str, str]) -> bool:
 
 def draw_distinct(
     values: list[str],
-    weights: list[float],
+    weights: Sequence[float],
     keep: int,
     next_uniform: Callable[[], float],
     describe_pool: Callable[[], str],
@@ -255,52 +222,6 @@ def redraw_until_fresh_at(
     return value, suffix
 
 
-def build(spec: Spec, count: int, prng: Sfc32, build_flat: Callable[[int], list[str]]) -> list[str]:
-    """One cell per row, each holding its own number of values.
-
-    ``build_flat`` produces every value the run needs as one flat list. Building them together
-    rather than per row is what keeps the draws in the same order they would have been in without
-    ``repeat`` — the values are the same, only their grouping differs.
-    """
-    groups = spec.max - spec.min + 1
-
-    # The lengths, as an exact quota rather than a per-row coin flip.
-    group_ids = list(range(groups))
-    percents = [100.0 / groups] * groups
-    per_row_group = hamilton.distribute(count, group_ids, percents, prng)
-
-    counts = [0] * groups
-    for j in per_row_group:
-        counts[j] += 1
-
-    # Each length group owns one contiguous block of slots, so a row's slice follows from its
-    # rank inside its own group and from nothing else.
-    offsets = [0] * groups
-    acc = 0
-    for j in range(groups):
-        offsets[j] = acc
-        acc += counts[j] * (spec.min + j)
-    total_slots = acc
-
-    next_rank = [0] * groups
-    starts = [0] * count
-    keeps = [0] * count
-    for i in range(count):
-        j = per_row_group[i]
-        length = spec.min + j
-        starts[i] = offsets[j] + next_rank[j] * length
-        next_rank[j] += 1
-        keeps[i] = length
-
-    flat = build_flat(total_slots)
-
-    out: list[str] = []
-    for i in range(count):
-        parts = [flat[starts[i] + k] if starts[i] + k < len(flat) else "" for k in range(keeps[i])]
-        out.append(join(parts, spec))
-    return out
-
-
 def join(parts: list[str], spec: Spec) -> str:
     """The last step every repeat list goes through: accumulate, then join.
 
@@ -313,28 +234,48 @@ def join(parts: list[str], spec: Spec) -> str:
     return spec.separator.join(running)
 
 
-def plan(spec: Spec, row_count: int, counts: list[int]) -> Plan:
-    """Lay out ``row_count`` rows whose lengths were apportioned as ``counts``."""
+def repeat_deal(spec: Spec, seed: str, stream_id: str) -> Callable[[int], tuple[int, int]]:
+    """Lengths first, then filling — the deal that makes a VARIABLE repeat keep exact shares.
+
+    The naive way gives every row ``max`` slots and throws away the ones past its length. The
+    discarded slots already consumed values, so the declared split stops coming out exact.
+    Dealing the lengths first removes the waste: the lengths deck (stream ``<stream>#replen``)
+    gives every window of ``W`` rows exactly ``q_j`` rows of length ``min + j``, so the window
+    holds a known ``L_W = sum(q_j * (min + j))`` value slots, and the values deck is dealt over
+    those slots.
+
+    Row independence survives because slots are grouped BY LENGTH inside each window: all rows of
+    length L in window ``w`` share one contiguous block, and a row's place in it is its rank ``r``
+    among the rows of that length — so the row's first slot is
+
+        w * L_W + sum(q_u * (min + u) for u < j) + (r - w * q_j) * (min + j)
+
+    from its own population index alone, and the same in a run of any length.
+
+    Returns ``at(p) -> (keep, start)``: how many values the row at population index ``p`` keeps,
+    and its first value slot.
+    """
     groups = spec.max - spec.min + 1
-    row_cum_lo = [0] * groups
-    slot_offset = [0] * groups
-    row_acc = 0
-    slot_acc = 0
+    weights = (
+        deck.decimal_weights(spec.lengths)
+        if spec.lengths is not None
+        else deck.equal_weights(groups)
+    )
+    lengths = deck.deck_of(weights, permute.key(seed, f"{stream_id}#replen"))
+    # Where each length's block starts inside a window, and how many slots a window holds.
+    block_start: list[int] = []
+    per_window = 0
     for j in range(groups):
-        row_cum_lo[j] = row_acc
-        slot_offset[j] = slot_acc
-        c = counts[j] if j < len(counts) else 0
-        row_acc += c
-        slot_acc += c * (spec.min + j)
-    return Plan(spec, slot_acc, row_cum_lo, slot_offset)
+        block_start.append(per_window)
+        per_window += lengths.q[j] * (spec.min + j)
 
+    def at(p: int) -> tuple[int, int]:
+        w = p // lengths.W
+        v, r = deck.rank_at(lengths, p)
+        keep = spec.min + v
+        return keep, w * per_window + block_start[v] + (r - w * lengths.q[v]) * keep
 
-def length_percents(spec: Spec) -> list[float]:
-    """The declared shares, or an even split — what ``plan`` quotas the lengths by."""
-    if spec.lengths is not None:
-        return list(spec.lengths)
-    groups = spec.max - spec.min + 1
-    return [100.0 / groups] * groups
+    return at
 
 
 def without(attrs: dict[str, str]) -> dict[str, str]:

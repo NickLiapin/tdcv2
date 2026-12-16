@@ -18,6 +18,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
+from ..distribution import deck
 from ..prng import rand
 from ..prng.prng import Sfc32
 
@@ -38,14 +39,19 @@ class Weighted:
     the tail is vanishingly rare — and flattening that is the first thing anyone looking at the
     data notices.
 
-    The shares are honoured exactly, through the same apportionment ``percent=`` uses: weights of
-    20000 and 10000 over 30000 rows give precisely 20000 and 10000, not "about twice as many". A
-    weight is a raw count, not a percentage, because census and registry files publish counts and
-    normalising them by hand is a pointless invitation to arithmetic errors.
+    The shares are honoured exactly, dealt from the same deck ``percent=`` is: weights of 20000
+    and 10000 give precisely two of the first to one of the second in every 30000 rows, not
+    "about twice as many". A weight is a raw count, not a percentage, because census and registry
+    files publish counts and normalising them by hand is a pointless invitation to arithmetic
+    errors.
     """
 
     values: list[str]
+    #: Share of the total, in percent — what a weighted per-row pick reads.
     percents: list[float]
+    #: The weights as exact integers, for the deck a column is dealt from: the cells themselves
+    #: when they are whole counts, scaled by one common power of ten when they are decimals.
+    weights: list[int]
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,7 +148,7 @@ def load_weighted(
         raise ValueError(
             f'file generator: no values with a positive weight in column "{weight_column}"'
         )
-    return Weighted(values, _as_percents(counts))
+    return Weighted(values, _as_percents(counts), deck.decimal_weights(counts))
 
 
 def load_rows(
@@ -181,10 +187,10 @@ def cell_at(source: RowSource, row_index: int) -> str:
 
 
 def weighted_rows(attrs: dict[str, str], source: RowSource) -> Weighted | None:
-    """Row indexes drawn to the exact quota of a weight column.
+    """Row indexes weighted by a weight column, for a deck to deal.
 
     The row-linked counterpart of :func:`load_weighted`, so every field on the link follows the
-    same weighted rows.
+    same weighted rows. The cells are weights by the same decimal rule.
     """
     weight_column = _trim_to_none(attrs.get("weight"))
     if weight_column is None:
@@ -211,7 +217,7 @@ def weighted_rows(attrs: dict[str, str], source: RowSource) -> Weighted | None:
         raise ValueError(
             f'file generator: weight column "{weight_column}" has no rows with a positive weight'
         )
-    return Weighted(indexes, _as_percents(counts))
+    return Weighted(indexes, _as_percents(counts), deck.decimal_weights(counts))
 
 
 #: The prefix that says "look in the configured data folders, not next to the config".

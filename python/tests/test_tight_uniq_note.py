@@ -35,7 +35,7 @@ TIGHT = (
 
 NOTE = (
     'uniq "G × F × L" is too tight to repair without holding the whole table '
-    "(8 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with "
+    "(5 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with "
     "the row count"
 )
 

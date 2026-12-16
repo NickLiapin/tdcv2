@@ -20,16 +20,17 @@ from ..compute import evaluate_predicate
 from ..compute import evaluate_row as compute_row
 from ..date import gen as date_gen
 from ..date.plain import to_epoch_millis
-from ..distribution import hamilton, percent_mask
+from ..distribution import deck
 from ..expr import as_condition
 from ..expr.match_key import match_key
 from ..format import interpolate
 from ..format.mask import apply_mask
 from ..format.transforms import apply_case, is_case_transform
 from ..generators import accumulate as accumulate_gen
+from ..generators import date_offset as date_offset_gen
+from ..generators import file as file_gen
+from ..generators import formula as formula_gen
 from ..generators import (
-    advanced_regex,
-    counter,
     http_column,
     imperfections,
     number,
@@ -37,9 +38,6 @@ from ..generators import (
     regex,
     symbol,
 )
-from ..generators import date_offset as date_offset_gen
-from ..generators import file as file_gen
-from ..generators import formula as formula_gen
 from ..generators import repeat as repeat_gen
 from ..generators import stat as stat_gen
 from ..model.config import Config, Gen, Group, Item, Line, SequenceSpec
@@ -54,7 +52,7 @@ from ..sequence import pool as pool_mod
 from ..sequence import uniq as uniq_lib
 from ..stats import dist_params, timeseries
 from ..stats import distribution as dist
-from . import branch_derived, each, http_uniq, per_row, repeat_keyed
+from . import branch_derived, deck_columns, each, http_uniq, per_row, repeat_keyed
 from . import group_pool as group_pool_mod
 from . import row_pool as row_pool_mod
 
@@ -67,7 +65,9 @@ UNIQ_REDRAW_ATTEMPTS = 8
 # How many redraws a <valid> constraint gets before the generator is called impossible.
 VALID_FUSE = 100
 
-# Pack bodies parse once per address and are then reused; a pack does not change mid-run.
+# Pack bodies parse once and are then reused, keyed by the body's own TEXT. Not by the address:
+# `person.male.fullName` names a different file under every locale (and under every set of data
+# roots), and keyed by address the first locale a process loaded answered for all of them.
 _PACK_BODIES: dict[str, object] = {}
 
 
@@ -145,8 +145,28 @@ class _Run:
     # The ABSOLUTE row each drawn position belongs to, when the column does not cover every row.
     # See `per_row.for_stream` for why a parented column needs it.
     rows: list[int] | None = None
-    # The exact layout each finished column got, by column name. Shared by reference across every
-    # derived run, so a column declared later can see one built earlier.
+    #: The POPULATION index of each drawn position, parallel to ``rows``, when it is not the
+    #: position itself — see ``per_row.pop_index``. A subset's members are numbered by their rank
+    #: in the deck that chose them, and that rank is what a deck deals from, a counter counts and
+    #: a walk steps through, on every engine. The ranks are not 0, 1, 2 … in general: the last
+    #: partial window of the parent's deck leaves gaps, and numbering by position instead would
+    #: make a child's values depend on how long the run is.
+    pops: list[int] | None = None
+    #: Set while building a column that takes part in a uniq — a field of a compound
+    #: ``uniq="true"``, or a member of a ``<uniq>`` group. Its decks are then dealt WHOLE-RUN
+    #: over the positions being built, numbered densely in population order, instead of in
+    #: windows: uniq rearranges the run as a whole, and a small group is only feasible when each
+    #: share is exact over it. See ``per_row.layout_deal``.
+    whole_run: bool = False
+    #: The seed a pack body inside a one-element build is seeded from, when it is not the run's:
+    #: one element of a repeat keyed by a DRAWN key hands that key down, as the reference does.
+    column_seed: str | None = None
+    #: The rows of the whole run this build belongs to, when the build has a run of its own: what
+    #: a pack body's ``_total`` and ``_last`` answer for. ``None`` on a one-row build lent by the
+    #: streaming engine, which has no run to speak for and answers for its own rows.
+    total: int | None = None
+    # The deck each finished column was dealt from, by column name. Shared by reference across
+    # every derived run, so a column declared later can see one built earlier.
     layouts: dict[str, per_row.ExactLayout] | None = None
     # A finished column's value at an ABSOLUTE row — what a `<switch>` inside a `<case>` looks
     # its subject up in. A nested switch is not a column and never reaches the registry, so it
@@ -884,6 +904,7 @@ def _build_columns(
         base_dir,
         create(config.seed),
         layouts={},
+        total=count,
         value_at=_column_value_at,
         has_column=lambda name: name in columns,
         instants_of=instants.get,
@@ -908,8 +929,16 @@ def _build_columns(
     # only what is declared above it, so "after the last member" is early enough for every
     # reader. Both draw from keyed streams, so settling earlier moves no other column.
     settle = _group_settler(config, columns, count, run)
+    uniq_members = {name for group in config.env_uniq_groups for name in group}
     for index, spec in enumerate(config.sequences):
         settle(index)
+        # A column that takes part in a uniq is dealt over the whole run — see `whole_run` on
+        # the run for why uniq keeps that guarantee.
+        spec_run = (
+            replace(run, whole_run=True)
+            if (spec.name in uniq_members or (spec.uniq and spec.is_compound))
+            else run
+        )
         # A per-row pool, built again for every row from the columns above it.
         if spec.row_pool is not None:
             _register_row_pool(
@@ -927,9 +956,9 @@ def _build_columns(
             )
             continue
         mask = _parent_mask(spec, columns, count)
-        # In the order the column BUILDS them, which for a child is its rank inside the
-        # parent's exact layout rather than plain row order.
-        rows = per_row.ordered_rows(spec, mask, run.layouts)
+        # In row order, each numbered by its population index — for a child, its rank in the
+        # parent's deck rather than its ordinal among the matching rows.
+        rows, pops = per_row.ordered_rows(spec, mask, run.layouts)
         applicable = len(rows)
 
         # A reference to a <pool>: this row gets one member, and every field of that member is
@@ -996,18 +1025,18 @@ def _build_columns(
             continue
 
         if spec.is_composed:
-            _composed(spec, columns, rows, applicable, count, run)
+            _composed(spec, columns, rows, pops, applicable, count, spec_run)
             continue
 
         if spec.is_compound:
-            _compound(spec, columns, rows, applicable, count, run)
+            _compound(spec, columns, rows, pops, applicable, count, spec_run)
             continue
         if spec.is_mix:
-            _mix_column(spec, columns, rows, applicable, count, run)
+            _mix_column(spec, columns, rows, pops, applicable, count, spec_run)
             continue
         if spec.is_switch:
             columns[spec.name or ""] = _switch_values(
-                spec.switch_spec, count, run, columns, spec.name or ""
+                spec.switch_spec, count, spec_run, columns, spec.name or ""
             )
             continue
         if spec.is_computed:
@@ -1023,7 +1052,7 @@ def _build_columns(
         if spec.is_conditional:
             # Each branch draws over every row; parent= only decides which rows take a branch at
             # all (see `_conditional`).
-            columns[spec.name or ""] = _conditional(spec, count, run, columns)
+            columns[spec.name or ""] = _conditional(spec, count, spec_run, columns)
             continue
 
         assert spec.gen is not None
@@ -1033,7 +1062,7 @@ def _build_columns(
             # generator, because this is the only place the sibling columns exist.
             name = spec.name or ""
             produced = _dynamic_template(
-                spec.gen, name, rows, lambda row: _row_lookup(columns, row), run
+                spec.gen, name, rows, lambda row: _row_lookup(columns, row), spec_run
             )
             columns[name] = _spread(rows, produced, count)
             continue
@@ -1044,11 +1073,15 @@ def _build_columns(
             # A single column cannot be both proportional and unique, so — unlike
             # the compound path, which only rearranges — uniq changes the draw:
             # without replacement, one PRNG draw per pick (sequence/uniq_simple.py).
+            name = spec.name or ""
             produced = (
                 []
                 if applicable == 0
                 else uniq_simple.build_unique_values(
-                    spec.name or "", spec.gen, applicable, _own_stream(run, spec.name or "")
+                    name,
+                    spec.gen,
+                    applicable,
+                    _own_stream(per_row.with_rows(spec_run, name, rows, pops), name),
                 )
             )
             columns[spec.name or ""] = _spread(rows, produced, count)
@@ -1059,9 +1092,10 @@ def _build_columns(
             spec,
             columns,
             rows,
+            pops,
             applicable,
             count,
-            run,
+            spec_run,
             instants,
             (spec.name or "") in wants_instant,
         )
@@ -1115,6 +1149,7 @@ def _composed(
     spec: SequenceSpec,
     columns,
     rows: list[int],
+    pops: list[int] | None,
     applicable: int,
     count: int,
     run: _Run,
@@ -1157,12 +1192,12 @@ def _composed(
         else:
             part_id = f"{spec.name}#p{unnamed}"
             unnamed += 1
-        part_run = per_row.with_rows(run, part_id, rows)
+        part_run = per_row.with_rows(run, part_id, rows, pops)
         if applicable == 0:
             values: list[str] = []
         elif item is uniq_part:
             values = uniq_simple.build_unique_values(
-                spec.name or "", gen, applicable, _own_stream(run, spec.name or "")
+                spec.name or "", gen, applicable, _own_stream(part_run, spec.name or "")
             )
         else:
             values = _column_values(gen, applicable, part_run)
@@ -1188,6 +1223,7 @@ def _compound(
     spec: SequenceSpec,
     columns,
     rows: list[int],
+    pops: list[int] | None,
     applicable: int,
     count: int,
     run: _Run,
@@ -1200,7 +1236,7 @@ def _compound(
     assert spec.fields is not None
     produced: dict[str, list[str]] = {}
     for f in spec.fields:
-        field_run = per_row.with_rows(run, f"{spec.name}.{f.name}", rows)
+        field_run = per_row.with_rows(run, f"{spec.name}.{f.name}", rows, pops)
         produced[f.name] = [] if applicable == 0 else _column_values(f.gen, applicable, field_run)
 
     if applicable > 0 and spec.distinct_groups is not None:
@@ -1216,6 +1252,7 @@ def _mix_column(
     spec: SequenceSpec,
     columns,
     rows: list[int],
+    pops: list[int] | None,
     applicable: int,
     count: int,
     run: _Run,
@@ -1225,7 +1262,7 @@ def _mix_column(
     # The '#switch' suffix is a stable historical PRNG key — the streaming engine uses it
     # verbatim so a <mix> keeps the values of the <switch> it replaced. Both must spell it the
     # same way.
-    mix_run = per_row.with_rows(run, f"{spec.name}#switch", rows)
+    mix_run = per_row.with_rows(run, f"{spec.name}#switch", rows, pops)
     produced = [] if applicable == 0 else _mix_values(spec.mix, applicable, mix_run, flags)
     columns[spec.name or ""] = _spread(rows, produced, count)
 
@@ -1250,14 +1287,13 @@ def _repeat_values(
     out as one value a row on this engine — and on this engine alone, since the streaming ones
     and the reference build the branch with the same code as any other column.
     """
-    key_pair = per_row.keyed(run)
     if (
         repeat.min == repeat.max
         and gen.type in ("text", "file")
         and gen.attrs.get("order") == "sequential"
     ):
         # order="sequential" with a fixed repeat: the row's values are decided by its position,
-        # so none of the layout below applies — there is nothing to lay out and nothing to draw.
+        # so none of the deal below applies — there is nothing to deal and nothing to draw.
         seq_values = (
             file_gen.load(gen.attrs, run.base_dir, run.packs.data_roots)
             if gen.type == "file"
@@ -1266,54 +1302,52 @@ def _repeat_values(
         seq_cycle = gen.attrs.get("cycle") != "false"
         return [
             repeat_gen.join(
-                sequential_row(seq_values, per_row.absolute_row(run, i), repeat.max, seq_cycle),
+                sequential_row(seq_values, per_row.pop_index(run, i), repeat.max, seq_cycle),
                 repeat,
             )
             for i in range(count)
         ]
-    if key_pair is not None:
-        seed, stream_id = key_pair
-        # A listed column lays every element of every row out at once and reads the slots the
-        # length plan gave the row; anything drawn takes one sub-stream per element. Which of
-        # the two is the streaming engine's own split.
-        listed = per_row.listed_values(gen, run)
-        if listed is not None:
-            values, percents = listed
-            return repeat_keyed.build_layout(
-                repeat,
-                values,
-                percents,
-                count,
-                run,
-                seed,
-                stream_id,
-                _element_modifier(gen, repeat, seed, stream_id),
-            )
-        return repeat_keyed.build_draws(
+    # A listed column deals every element of every row from one deck and reads the slots the
+    # length deck gave the row; anything drawn takes one sub-stream per element. Which of the two
+    # is the streaming engine's own split. A build with no column of its own is keyed by a draw.
+    seed, stream_id = per_row.layout_draws(run, count, run.prng)
+    listed = per_row.listed_values(gen, run)
+    if listed is not None:
+        values, weights = listed
+        return repeat_keyed.build_layout(
             repeat,
+            values,
+            weights,
             count,
             run,
             seed,
             stream_id,
-            _generate,
-            _finish,
-            repeat_flags,
-            gen=gen,
+            _element_modifier(gen, repeat, seed, stream_id),
         )
-    # The per-value passes run inside, on the flat slot buffer, so anomaly, missing and
-    # formatting come out per element of the list rather than over the joined cell.
-    return repeat_gen.build(
+    return repeat_keyed.build_draws(
         repeat,
         count,
-        run.prng,
-        lambda slots: _finish(_generate(gen, slots, run), gen.attrs, run.prng, [False] * slots),
+        run,
+        seed,
+        stream_id,
+        _one_value,
+        repeat_flags,
+        gen=gen,
     )
+
+
+def _one_value(gen: Gen, run: _Run, flags: list[bool]) -> str:
+    """One finished value of ``gen`` for the one-row build ``run`` — what the reference's
+    ``buildGenValues(gen, 1, …)`` answers, its modifiers applied with the row's own stream."""
+    built = _column_values(gen, 1, run, flags)
+    return built[0] if built else ""
 
 
 def _plain_column(
     spec: SequenceSpec,
     columns,
     rows: list[int],
+    pops: list[int] | None,
     applicable: int,
     count: int,
     run: _Run,
@@ -1328,7 +1362,7 @@ def _plain_column(
         [] if keep_instants and instants is not None and spec.gen.type == "date" else None
     )
     repeat = repeat_gen.parse(spec.gen.attrs)
-    run = per_row.with_rows(run, spec.name or "", rows)
+    run = per_row.with_rows(run, spec.name or "", rows, pops)
 
     flag_name = spec.gen.attrs.get("anomaly_flag")
     repeat_flags: list[str] | None = (
@@ -1467,10 +1501,29 @@ def _dynamic_template(
         if weighted is not None:
             out.append(_weighted_pick(prng, *weighted))
             continue
+        # A PLAIN list is one uniform pick off the row's stream. Through the generic build it
+        # would be a deck dealt once — a different draw from the one every other engine makes.
+        plain = _dynamic_plain_values(address, locale, run)
+        if plain is not None:
+            out.append(plain[math.floor(prng.next() * len(plain))])
+            continue
         resolved = Gen("template", {**gen.attrs, "value": address, "local": locale})
         built = _generate(resolved, 1, replace(run, prng=prng, per_row=True))
         out.append(built[0] if built else "")
     return out
+
+
+def _dynamic_plain_values(address: str, locale: str, run: _Run) -> list[str] | None:
+    """The values of a PLAIN list pack — no weights, no generator — or ``None``."""
+    try:
+        if not run.packs.exists(address, locale):
+            return None
+        entry = run.packs.load(address, locale)
+    except (ValueError, OSError):
+        return None
+    if entry.is_generator or entry.weighted or not entry.values:
+        return None
+    return entry.values
 
 
 def _dynamic_weighted_values(
@@ -1666,94 +1719,82 @@ def _finish(
 
 
 def _mix_values(mix, count: int, run: _Run, flags: list[bool] | None) -> list[str]:
-    """A mix: the case chosen by an exact percentage layout, then that case's body assembled.
+    """A mix: the case dealt from a deck keyed by the column, then that case's body assembled.
 
     The mirror of the streaming engine's, and deliberately so — both halves are keyed by
     ``(seed, stream_id)``, so the two engines put the same case on the same row and draw the
     same body for it.
 
-    The thing to keep straight is which index is which. A row has three numbers here: its
-    POSITION in the mix's domain, its SLOT (``permute(position)``, which the case quotas are
-    cut from), and its ROW, the absolute index a per-row draw keys on. A case's body sees a
-    domain of its own where position runs 0..quota-1 in SLOT order, not in row order — which
-    is exactly what the streaming engine hands it.
+    The thing to keep straight is which index is which. A row has two numbers here: its
+    POPULATION index in the mix's domain — the row itself for a mix over the whole run, its rank
+    in a parent's deck under a filter — which is what the mix's own deck is dealt by; and its
+    ROW, the absolute index a per-row draw keys on. A case's body sees a domain of its own, where
+    each row's population index is its rank among the rows dealt that case — exactly what the
+    streaming engine hands it — and the rows stay in row order.
 
     Grouping the rows by case BEFORE generating is what makes a nested mix mean what it says.
     The inner percentages then apply to the subset the outer case selected, so "20% of the
     readings are faulty, and half of those are out of range" comes out as ten per cent of
     everything rather than as two independent coin flips.
     """
+    if count == 0:
+        return []
     cases = mix.cases
     if not cases:
-        return [""] * count
-
-    if mix.percent is None or not mix.percent.strip():
-        percents = [100.0 / len(cases)] * len(cases)
-    else:
-        percents = percent_mask.expand(mix.percent, len(cases))
-
-    key_pair = per_row.keyed(run)
-    if key_pair is None:
-        # An inline mix inside a pack generator body: nothing to key by, so the older
-        # arrangement stands.
-        selected = hamilton.distribute(count, list(range(len(cases))), percents, run.prng)
-        out = [""] * count
         if flags is not None:
             for i in range(count):
-                flags[i] = cases[selected[i]].anomaly
-        for c, case in enumerate(cases):
-            rows = [i for i in range(count) if selected[i] == c]
-            if not rows:
-                continue
-            values = _case_values(case, len(rows), run)
-            for i, row in enumerate(rows):
-                out[row] = values[i]
-        return out
+                flags[i] = False
+        return [""] * count
 
-    seed, stream_id = key_pair
-    counts = hamilton.counts_per_value(count, percents, create(f"{seed}|{stream_id}|pct"))
-    layout_key = permute.key(seed, stream_id)
-
-    # Case c owns slots [cum_lo[c], cum_lo[c] + counts[c]).
-    cum_lo: list[int] = []
-    acc = 0
-    for c in counts:
-        cum_lo.append(acc)
-        acc += c
-
-    # The permutation both ways. The streaming engine asks "which slot is this row?"; building a
-    # case's body needs the reverse, "which row holds slot s?".
-    slot_of = [0] * count
-    position_of_slot = [0] * count
-    for i in range(count):
-        slot = permute.permute(i, count, layout_key)
-        slot_of[i] = slot
-        position_of_slot[slot] = i
-
-    def case_of_slot(slot: int) -> int:
-        for c in range(len(counts)):
-            if slot < cum_lo[c] + counts[c]:
-                return c
-        return len(counts) - 1
-
+    # Named and seeded, this mix is dealt exactly as the streaming engine deals it. Without a
+    # name of its own — an inline mix inside a pack generator body — or building one row, the
+    # deck is keyed by a draw and the cases are built the way a nameless body is.
+    seed, stream_id = per_row.layout_draws(run, count, run.prng)
+    pops = [per_row.pop_index(run, i) for i in range(count)]
+    dealt = _deal_cases(mix, pops, (seed, stream_id), run, flags)
     out = [""] * count
+    keyed = stream_id == run.stream_id
     for c, case in enumerate(cases):
-        quota = counts[c]
-        if quota == 0:
+        positions, ranks = dealt[c]
+        if not positions:
             continue
-        lo = cum_lo[c]
-        positions = [position_of_slot[lo + local] for local in range(quota)]
-        rows = [per_row.absolute_row(run, p) for p in positions]
-        values = _case_values(case, quota, per_row.with_rows(run, f"{stream_id}#c{c}", rows))
+        if keyed:
+            rows = [per_row.absolute_row(run, p) for p in positions]
+            case_run = per_row.with_rows(run, f"{stream_id}#c{c}", rows, ranks)
+        else:
+            case_run = run
+        values = _case_values(case, len(positions), case_run)
         for local, position in enumerate(positions):
             out[position] = values[local]
-
-    if flags is not None:
-        # The label reads the same slot->case mapping the value did, so the two cannot disagree
-        # on a row — that is the point of a ground-truth column.
-        for i in range(count):
-            flags[i] = cases[case_of_slot(slot_of[i])].anomaly
     return out
+
+
+def _deal_cases(
+    mix, pops: list[int], draws: tuple[str, str], run: _Run, flags: list[bool] | None
+) -> list[tuple[list[int], list[int]]]:
+    """Deal each position of a domain a case.
+
+    Returns, per case, the positions it was dealt and the rank each holds among them — its
+    population index inside the case. Inside a uniq the deck is whole-run over the domain (see
+    ``per_row.layout_deal``).
+    """
+    cases = mix.cases
+    dealt_deck, at = per_row.layout_deal(
+        replace(run, pops=pops),
+        len(pops),
+        deck.percent_weights(mix.percent, len(cases)),
+        draws,
+    )
+    dealt: list[tuple[list[int], list[int]]] = [([], []) for _ in cases]
+    for i in range(len(pops)):
+        v, r = deck.rank_at(dealt_deck, at(i))
+        dealt[v][0].append(i)
+        dealt[v][1].append(r)
+        # The label reads the same deal the value did, so the two cannot disagree on a row —
+        # that is the point of a ground-truth column.
+        if flags is not None:
+            flags[i] = cases[v].anomaly
+    return dealt
 
 
 def _case_values(case, count: int, run: _Run) -> list[str]:
@@ -1895,8 +1936,8 @@ def _switch_values(spec, count: int, run: _Run, columns, name: str) -> list[str 
         if not positions:
             return
         rows = [per_row.absolute_row(run, p) for p in positions]
-        order = None if keys is None else _branch_order(spec.on, keys, rows, run.layouts)
-        if order is None:
+        ranks = None if keys is None else _branch_ranks(spec.on, keys, rows, run.layouts)
+        if ranks is None:
             if not _case_carries_percent(case):
                 # The streaming engines cannot number the rows of a multi-key branch or of
                 # <default>, so they build those over the whole run and read the row they
@@ -1910,15 +1951,14 @@ def _switch_values(spec, count: int, run: _Run, columns, name: str) -> list[str 
                 return
             # It declares a share, so the streaming engines refuse it and the router sends the
             # whole config here: no other engine will ever produce this column, and it is free
-            # to be exact. The quota goes over the branch's OWN rows, in row order.
+            # to be exact. The deck is dealt over the branch's OWN rows, numbered in row order —
+            # an order a longer run only extends.
             values = _case_values(case, len(positions), per_row.with_rows(run, stream_id, rows))
             for local, position in enumerate(positions):
                 out[position] = values[local]
             return
-        ordered = [positions[j] for j in order]
-        ordered_rows = [rows[j] for j in order]
-        values = _case_values(case, len(ordered), per_row.with_rows(run, stream_id, ordered_rows))
-        for local, position in enumerate(ordered):
+        values = _case_values(case, len(positions), per_row.with_rows(run, stream_id, rows, ranks))
+        for local, position in enumerate(positions):
             out[position] = values[local]
 
     for e, entry in enumerate(spec.entries):
@@ -1937,15 +1977,14 @@ def _case_carries_percent(case) -> bool:
     )
 
 
-def _branch_order(on: str, keys: list[str], rows: list[int], layouts) -> list[int] | None:
-    """Where each of a branch's rows sits in the order the STREAMING engine numbers them.
+def _branch_ranks(on: str, keys: list[str], rows: list[int], layouts) -> list[int] | None:
+    """The population index of each of a switch branch's rows, as the STREAMING engine numbers
+    them, or ``None`` when it cannot number them at all.
 
     A branch keyed ``Male`` of ``<switch on="Gender">`` is the same subset as
-    ``parent="Gender.Male"``, and both engines must lay a quota over it the same way. That
-    order is NOT row order: it is the rank inside the subject's exact layout, which is what
-    ``ordered_rows`` computes for a child and what the streaming engine's ``child_rank_at``
-    hands out. Ordering by row instead put the right COUNT of values on the wrong rows, and the
-    two engines disagreed on a config neither of them refused.
+    ``parent="Gender.Male"``, and both engines must deal a deck over it the same way: by each
+    row's rank in the subject's deck, which is what ``ordered_rows`` computes for a child and what
+    the streaming engine's ``child_rank_at`` hands out.
 
     ``None`` for a multi-key entry (``US|CA|MX``): its rows are a union of subsets, and ranks
     across a union do not compose from the per-value ranks.
@@ -1953,22 +1992,9 @@ def _branch_order(on: str, keys: list[str], rows: list[int], layouts) -> list[in
     if len(keys) != 1 or layouts is None:
         return None
     plan = layouts.get(on)
-    key = keys[0]
-    if plan is None or key not in plan.values:
+    if plan is None or keys[0] not in plan.values:
         return None
-    vi = plan.values.index(key)
-    lo = plan.cum_hi[vi] - plan.counts[vi]
-
-    order: list[int] = [-1] * len(rows)
-    for local, row in enumerate(rows):
-        slot = plan.slot_by_row.get(row)
-        if slot is None:
-            return None
-        rank = slot - lo
-        if rank < 0 or rank >= len(order):
-            return None
-        order[rank] = local
-    return None if any(o < 0 for o in order) else order
+    return per_row.subset_ranks(rows, plan)
 
 
 def _conditional(spec: SequenceSpec, count: int, run: _Run, columns) -> list[str | None]:
@@ -2661,6 +2687,11 @@ def _column_values(
     # out and nothing of the per-row draw below to share.
     if branch_derived.is_row_local_derived(gen):
         return branch_derived.values(gen, count, run, instants_out)
+    # `length="2,10-12" percent="85,15"`: the length group is dealt from a deck, the digits are
+    # each row's own one-row build — see `deck_columns.number_length_values`.
+    lengths = deck_columns.number_length_choices_of(gen)
+    if lengths is not None and len(lengths) > 1:
+        return deck_columns.number_length_values(gen, lengths, count, run, _one_value, flags)
     if not per_row.per_row_buildable(gen, count, run):
         return _finish(
             _generate(gen, count, run, instants_out),
@@ -2680,7 +2711,13 @@ def _column_values(
         # own one-row path does. Anything derived from the row inside — a pack body's seed, a
         # distribution parameter written as an expression — otherwise reads position 0 and
         # answers for the first row on every row.
-        one = replace(run, prng=seekable.generator(seed, stream_id, row), rows=[row], per_row=True)
+        one = replace(
+            run,
+            prng=seekable.generator(seed, stream_id, row),
+            rows=[row],
+            pops=None,
+            per_row=True,
+        )
         single = [False]
         # One row's instant lands in its own scratch list: the inner call knows nothing of `i`,
         # and handing it `instants_out` would append rows that a later `missing=` pass could no
@@ -2735,7 +2772,7 @@ def _generate(
             else _split_text(gen.attr("value"))
         )
         cycle = attrs.get("cycle") != "false"
-        return [_pick_sequential(values, i, cycle) for i in range(count)]
+        return [_pick_sequential(values, per_row.pop_index(run, i), cycle) for i in range(count)]
 
     # The same rule over a date range: row i is the i-th step from the start. The axis is
     # arithmetic rather than a list, so a long range costs nothing to walk.
@@ -2745,7 +2782,8 @@ def _generate(
 
         # An OPEN axis has no size and never wraps: row i is simply the i-th step.
         def step_at(i: int) -> int:
-            return i if axis.size is None else sequential_index(axis.size, i, cycle)
+            at = per_row.pop_index(run, i)
+            return at if axis.size is None else sequential_index(axis.size, at, cycle)
 
         # A WALKED date keeps its instant too. It is the pairing a real record asks for most —
         # orders march down the calendar, delivery is a few days after its own order — and this
@@ -2757,10 +2795,10 @@ def _generate(
                 instants_out.append(to_epoch_millis(axis.value_at(step_at(i))))
         return [axis.at(step_at(i)) for i in range(count)]
 
-    if gen.type == "increment":
-        return counter.generate(attrs, count, True)
-    if gen.type == "decrement":
-        return counter.generate(attrs, count, False)
+    if gen.type in ("increment", "decrement"):
+        # Counted by population index, as the streaming engine counts: inside a subset that is
+        # the row's rank, which a longer run never renumbers.
+        return deck_columns.counter_values(gen, count, run)
     if gen.type == "number":
         distribution = attrs.get("distribution")
         if distribution is not None and distribution.strip():
@@ -2778,22 +2816,15 @@ def _generate(
             return _quantile_values(attrs, count, prng, run)
         weighted = file_gen.load_weighted(attrs, run.base_dir, run.packs.data_roots)
         if weighted is not None:
-            # The same apportionment percent= uses, so the file's counts come out exact rather
-            # than approximate — and laid out the way the streaming engine lays it out, so a
-            # weighted file column reads the same on every engine.
-            exact = per_row.exact_text_layout(weighted.values, None, count, run, weighted.percents)
-            if exact is not None:
-                return exact
-            return hamilton.distribute(count, weighted.values, weighted.percents, prng)
-        # A plain file list takes the same road as a plain text list and a plain pack: laid
-        # out in equal shares over the column and permuted, not picked row by row. Same guard
-        # as the pack path — one row of a run keeps the uniform pick.
-        if not (run.per_row and count == 1):
-            plain = file_gen.load(attrs, run.base_dir, run.packs.data_roots)
-            exact = per_row.exact_text_layout(plain, None, count, run)
-            if exact is not None:
-                return exact
-        return file_gen.generate(attrs, count, run.base_dir, prng, run.packs.data_roots)
+            # Dealt from the same deck percent= is, so the file's counts come out exact rather
+            # than approximate — and dealt the way the streaming engine deals it, so a weighted
+            # file column reads the same on every engine.
+            return per_row.exact_text_layout(weighted.values, weighted.weights, count, run, prng)
+        # A plain file list takes the same road as a plain text list and a plain pack: dealt
+        # from a deck of equal weights, not picked row by row. A one-row build is keyed by its
+        # own row — see `per_row.layout_draws`.
+        plain = file_gen.load(attrs, run.base_dir, run.packs.data_roots)
+        return per_row.exact_text_layout(plain, deck.equal_weights(len(plain)), count, run, prng)
     if gen.type == "pattern":
         return _pattern(attrs, count, run)
     if gen.type == "http":
@@ -2832,7 +2863,7 @@ def _generate(
     if gen.type == "regex":
         return regex.generate(attrs, count, config.regex_max_length, prng)
     if gen.type == "advanced_regex":
-        return advanced_regex.generate(attrs, count, config.regex_max_length, prng)
+        return deck_columns.advanced_regex_column(gen, count, run)
     if gen.type == "symbol":
         return symbol.generate(attrs, count, prng)
     if gen.type == "date":
@@ -2868,29 +2899,15 @@ def _generate(
             # The pack ships a rule rather than a list. Two shapes: a lone <gen>, or local
             # sequences feeding an output template — which is how an identifier with a check
             # digit is expressed as editable data instead of as engine code.
-            return _run_pack_generator(entry, path, count, run, attrs)
-        if entry.weighted:
-            # A weighted pack is laid out exactly, not sampled: the counts in the file are
-            # proportions the run has to hit, which is the same path percent= takes — and laid
-            # out the way the streaming engine lays it out, so `Smith` gets its Census share on
-            # the same rows on every engine.
-            exact = per_row.exact_text_layout(entry.values, None, count, run, entry.percents or [])
-            if exact is not None:
-                return exact
-            return hamilton.distribute(count, entry.values, entry.percents or [], prng)
-        # A PLAIN pack takes the same road as a plain text list: laid out in equal shares over
-        # the column and permuted, not picked row by row. A per-row pick leaves every value's
-        # count to chance, and inside a <uniq> that chance decided whether the run collects.
-        #
-        # EXCEPT a one-row build — the same `per_row and count == 1` test the pack-generator
-        # body uses for its row salt. A layout planned over one row hands its single slot to
-        # one value — `usa.geo.streetNamed` came out as "Woodland" on all six rows when this
-        # fired inside a body — so one row of a run keeps the uniform pick.
-        if not (run.per_row and count == 1):
-            exact = per_row.exact_text_layout(list(entry.values), None, count, run)
-            if exact is not None:
-                return exact
-        return [entry.values[math.floor(prng.next() * len(entry.values))] for _ in range(count)]
+            return _run_pack_generator(entry, path, count, run, attrs, locale)
+        # A WEIGHTED pack is dealt from a deck of its own line counts — the same road percent=
+        # takes — so `Smith` gets its Census share on the same rows on every engine. A PLAIN
+        # pack takes it too, with equal weights, exactly as a plain text list does: a per-row
+        # pick leaves every value's count to chance, and inside a <uniq> that chance decided
+        # whether the run collects. A one-row build is keyed by its own row — see
+        # `per_row.layout_draws`.
+        weights = entry.weights if entry.weights else deck.equal_weights(len(entry.values))
+        return per_row.exact_text_layout(entry.values, weights, count, run, prng)
     else:
         if gen.type in ("running", "stat", "pool"):
             # Whole columns by nature. The validator keeps them out of every place that reaches
@@ -2902,17 +2919,12 @@ def _generate(
         raise EngineError(f'generator type "{gen.type}" is not ported yet')
 
     # The streaming engine has NO separate uniform path: no `percent=` simply means equal
-    # shares, and either way it lays the values out exactly over the column and then permutes.
-    # Doing the same here is what makes a listed column come out the same on every engine — one
-    # mechanism, not a random pick plus a quota plan.
-    exact = per_row.exact_text_layout(values, percent or None, count, run)
-    if exact is not None:
-        return exact
-    if not percent:
-        return [values[math.floor(prng.next() * len(values))] for _ in range(count)]
-    # Through the shared mask reader, so a partial mask like percent="50" over three values
-    # splits the remainder instead of throwing on the blanks.
-    return hamilton.distribute(count, values, percent_mask.expand(percent, len(values)), prng)
+    # weights, and either way the values are dealt from a deck. Doing the same here is what makes
+    # a listed column come out the same on every engine — one mechanism, not a random pick plus
+    # a quota. The mask reader splits a partial mask like percent="50" over three values.
+    return per_row.exact_text_layout(
+        values, deck.percent_weights(percent, len(values)), count, run, prng
+    )
 
 
 def _distribute(attrs: dict[str, str], count: int, prng: Sfc32, run: _Run) -> list[str]:
@@ -3062,15 +3074,18 @@ def _quantile_values(attrs: dict[str, str], count: int, prng: Sfc32, run: _Run) 
     """One `read="quantile"` column.
 
     The drawn form is one uniform per row, so it needs nothing from the run but its PRNG. The
-    exact sweep needs a seed and a column name to key its scatter by; an inline build has
-    neither, and falls back to the drawn form.
+    exact sweep deals the distribution's strata from a deck keyed by a seed and a column name;
+    an inline build has neither, and falls back to the drawn form.
     """
     values = file_gen.load(attrs, run.base_dir, run.packs.data_roots)
     src = quantile.source(values, (attrs.get("src") or "").strip())
     decimals = quantile.decimals_for(attrs, src)
     if quantile.is_exact_sample(attrs) and run.stream_id is not None:
-        key = permute.key(run.config.seed, run.stream_id)
-        return [quantile.exact_at(src, decimals, count, key, i) for i in range(count)]
+        seed, stream_id = run.config.seed, run.stream_id
+        return [
+            quantile.exact_at(src, decimals, seed, stream_id, per_row.pop_index(run, i))
+            for i in range(count)
+        ]
     return [
         quantile.render(quantile.at(src.sorted_values, open_unit(prng.next())), decimals)
         for _ in range(count)
@@ -3093,17 +3108,18 @@ def _linked_file_values(row_key: str, attrs: dict[str, str], count: int, run: _R
     if plan is None:
         # Neither draws from the stream the rest of the config shares. A plain link takes each
         # card's row from the link's own stream keyed by the card — the very draw the streaming
-        # engines make, so all three agree. A weighted one needs the whole column for its quota
-        # and takes a stream of its own, so the columns around it no longer move it.
+        # engines make, so all three agree. A weighted one deals card `k` of a deck keyed by a
+        # stream of its own, so the columns around it no longer move it and a longer run deals
+        # the same rows to the same cards.
         seed = run.config.seed
         stream = f"filerowlink|{row_key}"
         weighted = file_gen.weighted_rows(attrs, source)
         if weighted is not None:
-            # With weight=, the shared rows follow the file's counts exactly; every linked field
-            # then reads those same rows.
-            own = create(f"{seed}|{stream}|weight")
+            # With weight=, the shared rows are dealt from a deck of the weight column; every
+            # linked field then reads those same rows.
+            rows_deck = deck.deck_of(weighted.weights, permute.key(seed, f"{stream}|weight"))
             indexes = [
-                int(i) for i in hamilton.distribute(count, weighted.values, weighted.percents, own)
+                int(weighted.values[deck.category_at(rows_deck, card)]) for card in range(count)
             ]
         else:
             indexes = [
@@ -3228,7 +3244,12 @@ def param_overrides(attrs: dict[str, str]) -> dict[str, str]:
 
 
 def _run_pack_generator(
-    entry, path: str, count: int, run: _Run, attrs: dict[str, str] | None = None
+    entry,
+    path: str,
+    count: int,
+    run: _Run,
+    attrs: dict[str, str] | None = None,
+    locale: str | None = None,
 ) -> list[str]:
     # The body gets a SEED and a stream identity, like every other sequence.
     #
@@ -3251,9 +3272,24 @@ def _run_pack_generator(
     # without the row on its seed. The reference's inner body is seeded `…|domain|0`; this one
     # was seeded `…|domain`, and a column of e-mail addresses came out with one domain repeated.
     body_row = per_row.absolute_row(run, 0) if run.per_row and count == 1 else None
-    body_seed = f"{run.config.seed}|{run.column_stream_id or run.stream_id or ''}" + (
+    # A repeat element keyed by a DRAWN key hands that key down as the column's seed.
+    column_seed = run.column_seed if run.column_seed is not None else run.config.seed
+    body_seed = f"{column_seed}|{run.column_stream_id or run.stream_id or ''}" + (
         "" if body_row is None else f"|{body_row}"
     )
+    # The body is built over every population index the column reaches and read at each
+    # position's own, exactly as the streaming engine resolves a body at the population index of
+    # the cell it is asked for. Over the whole run that is just the run; under a filter it is the
+    # parent's ranks, which keeps a body inside a `parent=` child or a `<mix>` case identical on
+    # every engine and stable as the run grows.
+    outer_pops = run.pops
+    span = (
+        count
+        if outer_pops is None
+        else max((per_row.pop_index(run, i) + 1 for i in range(count)), default=0)
+    )
+    # The body's `_total` and `_last` speak for the run, whatever span it is built over.
+    run_total = run.total if run.total is not None else count
     # The body inherits whether it is inside a one-row build. The row is already folded into
     # `body_seed` above; a body that ALSO planned per row would draw from a stream the salt
     # never meant. The caller's column identity is folded in there too and stops at the body:
@@ -3263,23 +3299,67 @@ def _run_pack_generator(
         config=replace(run.config, seed=body_seed),
         per_row=run.per_row,
         column_stream_id=None,
+        column_seed=None,
+        whole_run=False,
+        total=run_total,
     )
-    body = _PACK_BODIES.get(path)
+    source = entry.generator
+    body = _PACK_BODIES.get(source)
     if body is None:
-        source = entry.generator
         # A body holding <sequence> or <data> is composed; anything else is a lone <gen>.
         body = (
             config_builder.parse_pack_body(source)
             if "<sequence" in source or "<data" in source
             else config_builder.parse_gen_tag(source)
         )
-        _PACK_BODIES[path] = body
+        _PACK_BODIES[source] = body
 
     if isinstance(body, Gen):
-        return _generate(body, count, run)
+        built = (
+            _whole_column_single_body(body, span, run)
+            if _body_needs_whole_column(run.packs, path, locale or run.config.locale)
+            else _generate(body, span, run)
+        )
+    else:
+        built = _run_pack_body(body, span, run, attrs)
+    if outer_pops is None:
+        return built
+    return [built[p] if p < len(built) else "" for p in outer_pops[:count]]
 
+
+def _body_needs_whole_column(packs: DataPacks, path: str, locale: str) -> bool:
+    """Whether a pack generator apportions a share over the whole column (see the router)."""
+    from . import router
+
+    try:
+        return router._needs_whole_column(packs, path, locale)
+    except (ValueError, OSError):
+        return False
+
+
+def _whole_column_single_body(body: Gen, span: int, run: _Run) -> list[str]:
+    """A lone ``<gen>`` body that apportions a share, built as the one-sequence body the
+    streaming engine builds from it — one unnamed part of a sequence named ``value`` — so its
+    deck is keyed the same (``value#p0``).
+
+    The reference also hands that body an EMPTY inject, which leaves its ``${{value}}`` output
+    unreplaced on every engine; this builds the value itself, which is what the pack asked for.
+    """
+    return _column_values(body, span, per_row.with_rows(run, "value#p0", list(range(span))))
+
+
+def _run_pack_body(body, count: int, run: _Run, attrs: dict[str, str] | None) -> list[str]:
+    """A composed pack body: its local sequences, then its output template, over ``count``."""
     overrides = param_overrides(attrs or {})
-    local: dict[str, list[str | None]] = {}
+    total = run.total if run.total is not None else count
+    # The built-ins first, as in any build: `_count` follows the body's own positions, `_total`
+    # and `_last` speak for the run the body is part of.
+    local: dict[str, list[str | None]] = {
+        "_count": [str(i + 1) for i in range(count)],
+        "_first": ["true" if i == 0 else "false" for i in range(count)],
+        "_last": ["true" if i == total - 1 else "false" for i in range(count)],
+        "_total": [str(total)] * count,
+    }
     for spec in body.sequences:
         name = spec.name or ""
         # A caller attribute whose name matches this local sequence replaces it with a

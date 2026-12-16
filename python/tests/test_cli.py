@@ -83,17 +83,17 @@ class TestArgs:
 class TestGenerate:
     def test_writes_to_stdout(self, config: Path, capsys) -> None:
         assert main([str(config)]) == 0
-        assert capsys.readouterr().out.splitlines() == ["1,James", "2,Robert", "3,John"]
+        assert capsys.readouterr().out.splitlines() == ["1,George", "2,Michael", "3,Tim"]
 
     def test_writes_to_a_file(self, config: Path, tmp_path: Path, capsys) -> None:
         target = tmp_path / "out.csv"
         assert main([str(config), "-o", str(target)]) == 0
-        assert target.read_text().splitlines() == ["1,James", "2,Robert", "3,John"]
+        assert target.read_text().splitlines() == ["1,George", "2,Michael", "3,Tim"]
         assert capsys.readouterr().out == ""
 
     def test_count_overrides_the_config(self, config: Path, capsys) -> None:
         assert main([str(config), "--count", "1"]) == 0
-        assert capsys.readouterr().out.strip() == "1,James"
+        assert capsys.readouterr().out.strip() == "1,George"
 
     def test_seed_changes_the_data_and_nothing_else(self, config: Path, capsys) -> None:
         main([str(config), "--seed", "other"])

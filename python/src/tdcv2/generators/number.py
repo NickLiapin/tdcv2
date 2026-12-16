@@ -18,7 +18,7 @@ import re
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
-from ..distribution import hamilton, percent_mask
+from ..distribution import deck, percent_mask
 from ..prng import rand
 from ..prng.prng import Sfc32
 
@@ -112,9 +112,9 @@ def generate(attrs: dict[str, str], count: int, prng: Sfc32) -> list[str]:
 def weighted_length_choices(attrs: dict[str, str]) -> list[LengthChoice] | None:
     """The length groups ``percent=`` apportions between, or ``None`` when there is no split.
 
-    Which group a row lands in is an exact quota over the whole column, so the streaming engine
-    has to plan it rather than draw it — with one row to apportion, the largest share takes
-    everything and an 85/15 split silently becomes 100/0.
+    Which group a row lands in is dealt from a deck keyed by the column, so every engine reads it
+    at the row's population index rather than drawing it — with one row to apportion, the largest
+    share would take everything and an 85/15 split would silently become 100/0.
     """
     length = attrs.get("length")
     percent = attrs.get("percent")
@@ -327,9 +327,13 @@ def _materialize_widths(
     if percent is None:
         selected = _random_length_choices(count, choices, prng)
     else:
-        selected = hamilton.distribute(
-            count, choices, percent_mask.expand(percent, len(choices)), prng
+        # With `percent`, the length groups are dealt from a deck keyed by one draw — the shape
+        # a column with no name of its own gets. A named column deals them on its own `#lenpct`
+        # stream before it ever gets here.
+        dealt = deck.deck_of(
+            deck.mask_weights(percent, len(choices)), math.floor(prng.next() * 2**32)
         )
+        selected = [choices[deck.category_at(dealt, i)] for i in range(count)]
 
     for i in range(count):
         c = selected[i]

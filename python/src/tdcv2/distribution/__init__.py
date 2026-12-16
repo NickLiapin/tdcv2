@@ -1,5 +1,5 @@
 """Turning stated shares into whole rows."""
 
-from . import hamilton, percent_mask
+from . import deck, hamilton, percent_mask
 
-__all__ = ["hamilton", "percent_mask"]
+__all__ = ["deck", "hamilton", "percent_mask"]

@@ -42,7 +42,8 @@ ALL = _cases()
 def _run(case: dict, engine: int) -> str:
     parsed = facade.parse(case["config"])
     assert parsed.ok, f"syntax errors: {[str(p) for p in parsed.problems]}"
-    config = config_builder.build(parsed.tree)
+    # A case may override the count its <env> declares, as `--count` does.
+    config = config_builder.build(parsed.tree).override(case.get("count"))
     now = now_millis(case)
     # A `type="file"` case names the folder its samples live in, relative to the cases directory —
     # the same field the render runner reads.

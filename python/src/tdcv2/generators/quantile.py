@@ -20,8 +20,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from ..distribution import deck
 from ..lib import numbers
 from ..prng import permute as permute_mod
+from ..prng import seekable
 
 _EXPONENT = re.compile(r"[eE]")
 
@@ -92,9 +94,6 @@ def at(sorted_values: list[float], u: float) -> float:
     half the weight they should have, because there is nothing on the far side of them to ramp
     from. Measured on the reference before it was fixed, over a hundred distinct values that each
     owe 1.000%: first 0.505%, middle 1.010%, last 0.505%.
-
-    It is also the convention the ROW axis already uses, where row ``i`` reads
-    ``(slot + 0.5) / count``. One rule on both axes.
     """
     n = len(sorted_values)
     if n == 1:
@@ -121,22 +120,33 @@ def render(value: float, decimals: int) -> str:
     return numbers.to_fixed(value, decimals)
 
 
+#: The hundred equal strata of the exact sweep — one tuple, so its deck shape is worked out once.
+_STRATA = deck.equal_weights(100)
+
+
 def exact_at(
-    quantile_source: QuantileSource, decimals: int, count: int, key: int, position: int
+    quantile_source: QuantileSource, decimals: int, seed: str, stream_id: str, idx: int
 ) -> str:
-    """The EXACT sweep: every row takes its own point on the ruler, no dice at all.
+    """The EXACT sweep: rows are spread evenly over the ruler rather than thrown at it.
 
-    Row ``i`` is sent to slot ``permute(i, count, key)`` and reads probability
-    ``(slot + 0.5) / count``. Over the whole run the slots are the numbers ``0 … count-1`` exactly
-    once each, so the generated column reproduces the sample's distribution with no sampling
-    noise whatever.
+    The ruler is cut into a hundred strata of equal probability, and the strata are a deck (see
+    ``distribution/deck.py``): every window of a hundred rows takes each stratum once, in a fresh
+    keyed order, and row ``idx`` reads the stratum ``s`` it was dealt. Inside the stratum the row
+    lands at a jitter ``U`` drawn from its own stream, so the point is ``(s + U) / 100`` — without
+    the jitter a column would only ever hold a hundred distinct values.
 
-    The permutation is what keeps it usable: without it the column would come out sorted. It is
-    the same seekable, seeded permutation ``uniq`` and the exact ``percent=`` quota already use,
-    so a row still costs nothing to compute on its own and ``--jobs`` keeps working.
+    Nothing here reads the run's length: row ``idx`` reads the same point in a run of a hundred
+    rows and in a run of ten million, and every full hundred covers the distribution once over.
+    What used to be an exact sweep over the whole run (``(slot + 0.5) / count``) moved every row
+    whenever the run grew.
+
+    ``idx`` is the row's population index — inside a ``parent=`` filter, its rank in the parent's
+    deck — which every engine hands in alike.
     """
-    slot = permute_mod.permute(position, count, key)
-    return render(at(quantile_source.sorted_values, (slot + 0.5) / count), decimals)
+    strata = deck.deck_of(_STRATA, permute_mod.key(seed, stream_id))
+    jitter = seekable.next_value(seed, f"{stream_id}#qj", idx)
+    u = (deck.slot_at(strata, idx) + jitter) / len(_STRATA)
+    return render(at(quantile_source.sorted_values, u), decimals)
 
 
 def is_quantile(attrs: dict[str, str]) -> bool:

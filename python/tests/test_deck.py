@@ -1,0 +1,109 @@
+"""The shared deck vectors, read the way every port reads them.
+
+A deck is the one layout every exact share is dealt from — ``percent=``, weighted packs and files,
+``<mix>``, repeat lengths, number length groups — so it is the one piece of arithmetic that has to
+agree bit for bit before any config can. Every key, weight source, shape, rescale, deal and repeat
+slot is recomputed here from what the file states and compared with what it pins.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from tdcv2.distribution import deck
+from tdcv2.generators import repeat as repeat_gen
+from tdcv2.prng import permute
+
+FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "cross-language"
+_MANIFEST = json.loads((FIXTURES / "manifest.json").read_text(encoding="utf-8"))
+VECTORS = json.loads(
+    (FIXTURES / _MANIFEST["vectorFiles"]["deck"]).read_text(encoding="utf-8"),
+)
+
+
+def _shape(weights: list[int]) -> dict:
+    shape = deck.deck_shape(weights)
+    return {"a": list(shape.a), "S": shape.S, "W": shape.W, "q": list(shape.q)}
+
+
+def test_the_file_uses_schema_1_and_pins_every_section() -> None:
+    assert VECTORS["schemaVersion"] == 1
+    for section in ("windowKey", "permuteKey", "weights", "rescale", "deals", "repeats"):
+        assert VECTORS[section], section
+    assert VECTORS["wholeRun"]
+
+
+@pytest.mark.parametrize("v", VECTORS["windowKey"], ids=lambda v: f"{v['key']}-{v['w']}")
+def test_window_key(v: dict) -> None:
+    assert deck.window_key(v["key"], v["w"]) == v["expected"]
+
+
+@pytest.mark.parametrize("v", VECTORS["permuteKey"], ids=lambda v: f"{v['seed']}|{v['stream']}")
+def test_permute_key(v: dict) -> None:
+    assert permute.key(v["seed"], v["stream"]) == v["expected"]
+
+
+@pytest.mark.parametrize("v", VECTORS["weights"], ids=lambda v: json.dumps(v, sort_keys=True))
+def test_a_weight_source_becomes_the_pinned_integers_and_shape(v: dict) -> None:
+    source = v["source"]
+    if source == "mask":
+        weights = deck.mask_weights(v["mask"], v["valueCount"])
+    elif source == "equal":
+        weights = list(deck.equal_weights(v["valueCount"]))
+    elif source == "decimal":
+        weights = deck.decimal_weights(v["values"])
+    else:
+        weights = v["weights"]
+    assert list(weights) == v["weights"]
+    assert _shape(weights) == v["shape"]
+
+
+@pytest.mark.parametrize("v", VECTORS["rescale"], ids=lambda v: json.dumps(v["weights"]))
+def test_a_deck_heavier_than_2_30_seats_rescales_to_the_pinned_shape(v: dict) -> None:
+    assert _shape(v["weights"]) == v["shape"]
+    assert v["shape"]["S"] <= 2**30
+
+
+@pytest.mark.parametrize("v", VECTORS["deals"], ids=lambda v: f"{v['seed']}|{v['stream']}")
+def test_a_deck_deals_the_pinned_slot_category_and_rank(v: dict) -> None:
+    key = permute.key(v["seed"], v["stream"])
+    assert key == v["key"]
+    dealt = deck.deck_of(v["weights"], key)
+    assert v["W"] == dealt.W
+    for row in v["rows"]:
+        assert deck.slot_at(dealt, row["idx"]) == row["slot"], row
+        assert deck.category_at(dealt, row["idx"]) == row["category"], row
+        assert deck.rank_at(dealt, row["idx"]) == (row["category"], row["rank"]), row
+
+
+@pytest.mark.parametrize("v", VECTORS["wholeRun"], ids=lambda v: f"{v['n']}-{v['stream']}")
+def test_a_uniq_member_is_dealt_from_one_window_the_size_of_its_population(v: dict) -> None:
+    dealt = deck.deck_for_whole_run(v["n"], v["weights"], v["seed"], v["stream"])
+    assert dealt.key == v["key"]
+    assert v["n"] == dealt.W
+    assert list(dealt.q) == v["q"]
+    assert sum(v["q"]) == v["n"]
+    for row in v["rows"]:
+        assert deck.slot_at(dealt, row["idx"]) == row["slot"], row
+        assert deck.rank_at(dealt, row["idx"]) == (row["category"], row["rank"]), row
+
+
+@pytest.mark.parametrize("v", VECTORS["repeats"], ids=lambda v: json.dumps(v["repeat"]))
+def test_repeat_slots_follow_the_lengths_deck(v: dict) -> None:
+    spec = v["repeat"]
+    lengths = spec.get("lengths")
+    deal = repeat_gen.repeat_deal(
+        repeat_gen.Spec(
+            spec["min"],
+            spec["max"],
+            ",",
+            None if lengths is None else tuple(float(x) for x in lengths),
+        ),
+        v["seed"],
+        v["stream"],
+    )
+    for row in v["rows"]:
+        assert deal(row["p"]) == (row["keep"], row["start"]), row
