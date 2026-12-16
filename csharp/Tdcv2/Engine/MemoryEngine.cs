@@ -1545,9 +1545,15 @@ public static class MemoryEngine
                     ListedValues(spec.Gen, ctx);
                 if (listed is { } l)
                 {
+                    repeatFlags = flagNamed ? new List<string>() : null;
                     values = RepeatKeyed.BuildLayout(
                         r, l.Values, l.Weights, applicable, stream,
-                        ElementModifier(spec.Gen, r, stream));
+                        ElementModifier(spec.Gen, r, stream), spec.Gen.Attrs, repeatFlags);
+                    // No anomaly= to label: the flag column stays the plain `false` per row.
+                    if (repeatFlags is { Count: 0 } && applicable > 0)
+                    {
+                        repeatFlags = null;
+                    }
                 }
                 else
                 {
@@ -1741,6 +1747,16 @@ public static class MemoryEngine
             }
 
             case "number":
+                // `length="2,10-12" percent="85,15"`: the length GROUP is dealt from a deck, the
+                // digits are the row's own draw — the way the streaming engine resolves the same
+                // cell. Here rather than in ColumnValues so every build of the generator takes
+                // it: an element of a repeat, built alone, used to pick its group off a percent
+                // mask instead and landed on other lengths than the streaming engines.
+                if (NumberGen.WeightedLengthChoices(gen.Attrs) is { Count: > 1 } lengths)
+                {
+                    return NumberLengthValues(gen, lengths, count, prng, ctx, stream);
+                }
+
                 return gen.Attrs.ContainsKey("distribution")
                     ? Distribute(gen.Attrs, count, prng, ctx, rowAt)
                     : NumberGen.Generate(gen.Attrs, count, prng);
@@ -1878,7 +1894,9 @@ public static class MemoryEngine
                 string? rowKey = gen.Attrs.GetValueOrDefault("row")?.Trim();
                 if (!string.IsNullOrEmpty(rowKey))
                 {
-                    return LinkedFileValues(rowKey, gen.Attrs, count, prng, ctx);
+                    return LinkedFileValues(
+                        rowKey, gen.Attrs, count, ctx,
+                        i => stream?.RowAt(i) ?? rowAt?.Invoke(i) ?? i);
                 }
 
                 // `weight=` takes the proportions from a column of the file and honours them
@@ -1992,8 +2010,13 @@ public static class MemoryEngine
 
     // ── row-linked files ─────────────────────────────────────────────────────────────────────
 
-    /// <summary>One row link's plan: which row of the file each record reads.</summary>
-    internal sealed record RowLinkPlan(string SourceKey, IReadOnlyList<int> Indexes);
+    /// <summary>One row link's plan: which line of the file each output row reads.</summary>
+    /// <remarks>
+    /// The line is asked for by the ABSOLUTE row. A field under <c>parent=</c> or in a
+    /// <c>&lt;mix&gt;</c> case is still on that output row, so it reads the line its unfiltered
+    /// siblings read there.
+    /// </remarks>
+    internal sealed record RowLinkPlan(string SourceKey, Func<int, int> LineAt);
 
     /// <summary>
     /// <c>row="key"</c> — every sequence on the same key reads the same row of the file.
@@ -2030,59 +2053,70 @@ public static class MemoryEngine
         Prng.Prng.Create(seed + "|" + column + "|uniq");
 
     private static IReadOnlyList<string> LinkedFileValues(
-        string rowKey, IReadOnlyDictionary<string, string> attrs, int count, Sfc32 prng, Ctx ctx)
+        string rowKey, IReadOnlyDictionary<string, string> attrs, int count, Ctx ctx,
+        Func<int, int> rowAt)
     {
         FileGen.RowSource source = FileGen.LoadRows(attrs, ctx.BaseDir, ctx.Packs.DataRoots);
 
         if (!ctx.RowLinks.TryGetValue(rowKey, out RowLinkPlan? plan))
         {
-            var indexes = new List<int>(count);
-            FileGen.Weighted? weighted = FileGen.WeightedRows(attrs, source);
-            // Neither draws from the stream the rest of the config shares. A plain link takes each
-            // card's row from the link's own stream keyed by the card — the very draw the streaming
-            // engines make, so all three agree. A weighted one deals card k of a deck keyed by a
-            // stream of its own, so the columns around it no longer move it and a longer run deals
-            // the same rows to the same cards.
-            string seed = ctx.Config.Seed;
-            string linkStream = "filerowlink|" + rowKey;
-            if (weighted is not null)
-            {
-                // With weight=, the shared rows are dealt from a deck of the weight column; every
-                // linked field then reads those same rows.
-                Deck deck = Deck.Of(weighted.Weights, Permute.Key(seed, linkStream + "|weight"));
-                for (int card = 0; card < count; card++)
-                {
-                    indexes.Add(int.Parse(
-                        weighted.Values[deck.CategoryAt(card)], CultureInfo.InvariantCulture));
-                }
-            }
-            else
-            {
-                for (int card = 0; card < count; card++)
-                {
-                    indexes.Add(Seekable.NextInt(seed, linkStream, card, source.Rows.Count));
-                }
-            }
-
-            plan = new RowLinkPlan(source.SourceKey, indexes);
+            plan = LinkedRowPlan(rowKey, attrs, source, ctx.Config.Seed);
             ctx.RowLinks[rowKey] = plan;
         }
-        else
+        else if (plan.SourceKey != source.SourceKey)
         {
-            if (plan.SourceKey != source.SourceKey)
-            {
-                throw new InvalidOperationException(
-                    $"sequence: row link \"{rowKey}\" cannot mix different file sources");
-            }
-
-            if (plan.Indexes.Count != count)
-            {
-                throw new InvalidOperationException(
-                    $"sequence: row link \"{rowKey}\" cannot be reused with a different row count");
-            }
+            throw new InvalidOperationException(
+                $"sequence: row link \"{rowKey}\" cannot mix different file sources");
         }
 
-        return plan.Indexes.Select(index => FileGen.CellAt(source, index)).ToArray();
+        // No "same row count" rule any more: the plan answers for any row, so a filtered field
+        // holding fewer positions than its sibling reads the very lines the sibling reads on
+        // those rows.
+        var cells = new string[count];
+        for (int i = 0; i < count; i++)
+        {
+            cells[i] = FileGen.CellAt(source, plan.LineAt(rowAt(i)));
+        }
+
+        return cells;
+    }
+
+    /// <summary>Which line of the file each output row of a <c>row="K"</c> link reads.</summary>
+    /// <remarks>
+    /// <para>
+    /// With <c>weight=</c> the lines are dealt from a deck of the weight column (every linked
+    /// field then follows those same lines); without it they are uniform. Neither draws from the
+    /// stream the rest of the config shares. A plain link takes each row's line from the link's
+    /// own stream keyed by the row — the very draw the streaming engines make, so all three agree.
+    /// A weighted one deals card <c>row</c> of a deck keyed by a stream of its own, so the columns
+    /// around it do not move it and a longer run deals the same lines to the same rows.
+    /// </para>
+    /// <para>
+    /// Keyed by the ABSOLUTE row, never by a field's position in its subset: a field under
+    /// <c>parent=</c> is on the same output row as its unfiltered siblings and must read the same
+    /// line they do. Keyed by position it read other lines than the streaming engines, and could
+    /// not share a link with an unfiltered field at all, because the two held different numbers
+    /// of positions.
+    /// </para>
+    /// </remarks>
+    private static RowLinkPlan LinkedRowPlan(
+        string rowKey, IReadOnlyDictionary<string, string> attrs, FileGen.RowSource source,
+        string seed)
+    {
+        string linkStream = "filerowlink|" + rowKey;
+        FileGen.Weighted? weighted = FileGen.WeightedRows(attrs, source);
+        if (weighted is not null)
+        {
+            Deck deck = Deck.Of(weighted.Weights, Permute.Key(seed, linkStream + "|weight"));
+            int[] lines = weighted.Values
+                .Select(v => int.Parse(v, CultureInfo.InvariantCulture))
+                .ToArray();
+            return new RowLinkPlan(source.SourceKey, row => lines[deck.CategoryAt(row)]);
+        }
+
+        int size = source.Rows.Count;
+        return new RowLinkPlan(
+            source.SourceKey, row => Seekable.NextInt(seed, linkStream, row, size));
     }
 
     // ── parent= ──────────────────────────────────────────────────────────────────────────────
@@ -3312,14 +3346,15 @@ public static class MemoryEngine
             }
 
             // One that apportions a share over the whole column is the one-sequence body the
-            // streaming engine builds from it: a sequence named `value`, keyed by that name.
+            // streaming engine builds from it: a sequence named `value` whose one unnamed part
+            // composes its value, so the part is keyed `value#p0` as any first part is.
             return ColumnValues(
                 packGen,
                 count,
                 prng,
                 ctx,
-                new PerRow.Stream(ctx.Config.Seed, "value", null),
-                new bool[count],
+                new PerRow.Stream(ctx.Config.Seed, "value#p0", null),
+                null,
                 new Dictionary<string, PerRow.ExactLayout>(StringComparer.Ordinal));
         }
 
@@ -4409,14 +4444,9 @@ public static class MemoryEngine
             return RepeatValues(gen, repeat, count, prng, ctx, stream);
         }
 
-        // `length="2,10-12" percent="85,15"`: the length GROUP is dealt from a deck, the digits
-        // are the row's own draw — the way the streaming engine resolves the same cell.
-        if (gen.Type == "number"
-            && NumberGen.WeightedLengthChoices(gen.Attrs) is { Count: > 1 } lengths)
-        {
-            return NumberLengthValues(gen, lengths, count, prng, ctx, stream, anomalyFlags);
-        }
-
+        // A number's length groups are laid out inside `Generate` (see NumberLengthValues) and
+        // come back bare, so they take the whole-column road below like any other layout and
+        // get their modifiers once, keyed.
         if (stream is null)
         {
             return Finish(
@@ -4559,8 +4589,11 @@ public static class MemoryEngine
     /// The deck is keyed by <c>{streamId}#lenpct</c> and read at the row's population index,
     /// exactly as the streaming engine reads it; the digits come from the row's seekable stream
     /// through the same one-row build the streaming engine runs on the gen pinned to that group.
-    /// Without a column of its own (an inline build), the key comes from the PRNG and the digits
-    /// follow it in order.
+    /// Without a column of its own (an inline build, a one-row build), the key comes from the PRNG
+    /// and the digits follow it in order.
+    /// <para>The digits come back BARE. <c>anomaly=</c>, <c>missing=</c>, <c>mask=</c> and
+    /// <c>case=</c> belong to the caller, applied once over the column — see
+    /// <see cref="NumberGen.PinLength"/>, which drops them from the pinned gen.</para>
     /// </remarks>
     private static IReadOnlyList<string> NumberLengthValues(
         Gen gen,
@@ -4568,8 +4601,7 @@ public static class MemoryEngine
         int count,
         Sfc32 prng,
         Ctx ctx,
-        PerRow.Stream? stream,
-        bool[]? anomalyFlags)
+        PerRow.Stream? stream)
     {
         (string seed, string id, bool keyed) = PerRow.LayoutDraws(stream, ctx.OneRow, count, prng);
         (Deck deck, Func<int, long> at) = PerRow.LayoutDeal(
@@ -4584,37 +4616,27 @@ public static class MemoryEngine
         for (int i = 0; i < count; i++)
         {
             Gen pinned = new(gen.Type, NumberGen.PinLength(gen.Attrs, lengths[deck.CategoryAt(at(i))]));
-            var one = new bool[1];
             IReadOnlyList<string> done;
             if (keyed)
             {
                 int row = stream!.RowAt(i);
-                Sfc32 rowPrng = Seekable.Generator(seed, id, row);
-                done = Finish(
-                    Generate(
-                        pinned,
-                        1,
-                        rowPrng,
-                        ctx with { ColumnStreamId = id, ColumnRow = row, OneRow = true },
-                        null,
-                        _ => row),
-                    pinned.Attrs, rowPrng, one, null, ctx, _ => row);
+                done = Generate(
+                    pinned,
+                    1,
+                    Seekable.Generator(seed, id, row),
+                    ctx with { ColumnStreamId = id, ColumnRow = row, OneRow = true },
+                    null,
+                    _ => row);
             }
             else
             {
                 // Unkeyed with a stream means a one-row build, so the one position is the
                 // stream's one row.
                 int row = stream?.RowAt(i) ?? i;
-                done = Finish(
-                    Generate(pinned, 1, prng, ctx with { OneRow = true }),
-                    pinned.Attrs, prng, one, null, ctx, stream is null ? null : _ => row);
+                done = Generate(pinned, 1, prng, ctx with { OneRow = true }, null, _ => row);
             }
 
             result[i] = done.Count > 0 ? done[0] : "";
-            if (anomalyFlags is not null && i < anomalyFlags.Length)
-            {
-                anomalyFlags[i] = one[0];
-            }
         }
 
         return result;
@@ -4622,9 +4644,19 @@ public static class MemoryEngine
 
     /// <summary>
     /// <see cref="Finish"/>, with the two modifier draws taken from the column's own
-    /// <c>#anom</c> and <c>#miss</c> streams when the type is one the streaming engine builds
-    /// inline.
+    /// <c>#anom</c> and <c>#miss</c> streams, keyed by the row, wherever the streaming engines
+    /// take them from there.
     /// </summary>
+    /// <remarks>
+    /// That is every column built WHOLE — an inline type, a pack, a file, a body's share, a
+    /// number's length groups, a walk in order, an exact quantile sweep, a row link — because the
+    /// streaming engines lay those out and then apply both modifiers on the keyed streams, a row
+    /// at a time. Only a one-row build draws them off its own PRNG: that PRNG is the row's seekable
+    /// stream, which is exactly what the streaming engines hand the same build. An http column is
+    /// the exception that is not laid out: the streaming engines resolve it a row at a time, so its
+    /// modifiers follow that build's stream. This engine used to key only the inline types, and
+    /// blanked and spiked different rows of a pack or a file than the streaming engines did.
+    /// </remarks>
     private static IReadOnlyList<string> FinishKeyed(
         IReadOnlyList<string> values,
         Gen gen,
@@ -4633,9 +4665,14 @@ public static class MemoryEngine
         PerRow.Stream stream,
         Ctx? cols = null,
         List<long?>? instants = null) =>
-        PerRow.InlineAnomalyTypes.Contains(gen.Type)
-            ? FinishWith(values, gen.Attrs, prng, anomalyFlags, stream, cols)
+        KeysModifierDraws(gen, cols)
+            ? FinishWith(values, gen.Attrs, anomalyFlags, stream, cols, instants)
             : Finish(values, gen.Attrs, prng, anomalyFlags, instants, cols);
+
+    /// <summary>Whether a build with a column of its own keys its modifier draws by the row.</summary>
+    private static bool KeysModifierDraws(Gen gen, Ctx? ctx) =>
+        PerRow.InlineAnomalyTypes.Contains(gen.Type)
+        || (ctx?.OneRow != true && gen.Type != "http");
 
     /// <summary>
     /// <see cref="Finish"/>, with the anomaly and missing draws taken from a stream rather than
@@ -4644,10 +4681,10 @@ public static class MemoryEngine
     private static IReadOnlyList<string> FinishWith(
         IReadOnlyList<string> values,
         IReadOnlyDictionary<string, string> attrs,
-        Sfc32 prng,
         bool[]? anomalyFlags,
         PerRow.Stream stream,
-        Ctx? cols = null)
+        Ctx? cols = null,
+        List<long?>? instants = null)
     {
         var result = new List<string>(values);
 
@@ -4658,12 +4695,15 @@ public static class MemoryEngine
             {
                 bool selected = a.Probability > 0
                     && PerRow.PurposeDraw(stream, "#anom", stream.RowAt(i)) < a.Probability;
+                // The flag says what happened off the very draw that did it: a selected word is
+                // left alone, so it is not an outlier.
+                bool spiked = selected && Imperfections.IsSpikeable(result[i]);
                 if (anomalyFlags is not null && i < anomalyFlags.Length)
                 {
-                    anomalyFlags[i] = selected;
+                    anomalyFlags[i] = spiked;
                 }
 
-                if (selected)
+                if (spiked)
                 {
                     result[i] = Imperfections.Spike(result[i], a.Factor);
                 }
@@ -4691,6 +4731,12 @@ public static class MemoryEngine
                     if (anomalyFlags is not null && i < anomalyFlags.Length)
                     {
                         anomalyFlags[i] = false;
+                    }
+
+                    // Nor a date for a column measuring from this one to start at.
+                    if (instants is not null && i < instants.Count)
+                    {
+                        instants[i] = null;
                     }
                 }
             }

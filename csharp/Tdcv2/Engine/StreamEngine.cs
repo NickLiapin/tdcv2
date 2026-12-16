@@ -1559,13 +1559,20 @@ public sealed partial class StreamEngine
         // constructed, rather than inside the per-row resolver below — engine 3 catches this to
         // fall back to the in-memory engine, and a refusal raised when a row is READ arrives long
         // after that catch has gone.
-        if (type == "template" && WholeColumnPack(gen))
+        //
+        // With `repeat=` none of this applies: each element is drawn off the row's own `#e{k}`
+        // stream below, as on any other generator pack, and a one-row build of a body plans
+        // nothing over the column. Taking this road with it dropped the attribute without a
+        // word — one value a row, where the in-memory engine printed the list.
+        Repeat.Spec? repeat = Repeat.Parse(attrs);
+        Modifier? mod = ModifierFor(streamId, attrs, repeat is { } rs ? rs.Max : 1);
+        if (type == "template" && repeat is null && WholeColumnPack(gen))
         {
             // …unless this engine can plan the body over the column itself, which it now can:
             // the body's own sequences are built by a nested engine over the RUN's rows, so the
             // shares are dealt as a top-level `percent=` sequence deals them and each row reads
             // the body at its population index.
-            Built? planned = WholeColumnPackBody(gen, streamId, domain);
+            Built? planned = WholeColumnPackBody(gen, streamId, domain, mod);
             if (planned is not null)
             {
                 return planned;
@@ -1586,9 +1593,6 @@ public sealed partial class StreamEngine
         }
 
         FileGen.Weighted? weightedPack = WeightedTemplatePack(gen);
-
-        Repeat.Spec? repeat = Repeat.Parse(attrs);
-        Modifier? mod = ModifierFor(streamId, attrs, repeat is { } rs ? rs.Max : 1);
 
         // order="sequential": row r takes element r mod N. Index-based, so it needs no draw.
         if ((type == "text" || type == "file")
@@ -1788,15 +1792,21 @@ public sealed partial class StreamEngine
                 weights = Deck.PercentWeights(attrs.GetValueOrDefault("percent"), values.Count);
             }
 
-            return ListedColumn(streamId, values, weights, domain, repeat, mod, attrs);
+            return ListedColumn(streamId, values, weights, domain, repeat, mod, gen);
         }
 
         // `length="2,10-12" percent="85,15"`: the LENGTH GROUP is dealt from a deck on `#lenpct`
         // at the row's population index; the digits still come from the row's own seekable draw,
-        // through the per-row builder handed a spec pinned to that one group. The in-memory engine
-        // deals it the same way.
+        // through the per-row builder handed a spec pinned to that one group — and stripped of the
+        // modifiers, which `mod` applies once over the column (they used to be applied twice: a
+        // mask printed its separator twice and missing= blanked about half the rows). The
+        // in-memory engine deals it the same way.
+        //
+        // With `repeat=` each element is drawn on its own stream below, as for any number. Taken
+        // here, the attribute rode into the one-row build of the digits, and every element of a
+        // row came out of the one length group the row was dealt.
         IReadOnlyList<NumberGen.LengthChoice>? lengthChoices =
-            NumberGen.WeightedLengthChoices(attrs);
+            type == "number" && repeat is null ? NumberGen.WeightedLengthChoices(attrs) : null;
         if (lengthChoices is not null)
         {
             double[] weights =
@@ -1943,7 +1953,12 @@ public sealed partial class StreamEngine
             return null;
         }
 
-        bool inline = InlineTypes.Contains(gen.Type);
+        // A column whose value went through `mod` — every one that hands its raw value here, not
+        // only the inline types — was spiked on the keyed `#anom` stream, so its flag is decided
+        // off that same draw. Asking the one-row build instead read the generator's own stream,
+        // which is not the draw that spiked the value: a pack body, a file or a length group
+        // flagged rows its value never moved on, and left real spikes unflagged.
+        bool inline = InlineTypes.Contains(gen.Type) || raw is not null;
         double p = anomaly.Value.Probability;
         // `missing_when=` narrows WHICH rows can be blanked, so the flag has to read the same
         // condition or it goes back to disagreeing with the value on every row the condition
@@ -2130,6 +2145,7 @@ public sealed partial class StreamEngine
 
     /// <summary>A share-declaring pack body, built here over the column rather than refused.</summary>
     /// <remarks>
+    /// <para>
     /// A nested engine over the body's own sequences, over the RUN's rows and under a seed salted
     /// with this column's name — the same seed the in-memory engine gives the body, so the two
     /// assemble the same rows. A cell reads the body at its POPULATION index — inside a subset its
@@ -2137,8 +2153,20 @@ public sealed partial class StreamEngine
     /// and <c>_last</c> describe the run. Null for the one shape still left to memory: a body
     /// carrying its own <c>&lt;valid&gt;</c>, where rejecting a row and redrawing it is a
     /// whole-column decision with no lazy form yet.
+    /// </para>
+    /// <para>
+    /// A body that is one <c>&lt;gen percent="…"&gt;</c> is built as a sequence named
+    /// <c>value</c> whose one unnamed part composes its value (stream <c>value#p0</c>), printed
+    /// through the default markers. It used to be left to the in-memory engine, which keyed the
+    /// gen as the whole sequence.
+    /// </para>
+    /// <para>
+    /// The column's own <c>missing=</c>/<c>anomaly=</c>/<c>mask=</c>/<c>case=</c> apply to the
+    /// assembled value on the keyed streams, and the flag is decided off the same draws: the
+    /// body used to come back with them dropped.
+    /// </para>
     /// </remarks>
-    private Built? WholeColumnPackBody(Gen gen, string streamId, Domain domain)
+    private Built? WholeColumnPackBody(Gen gen, string streamId, Domain domain, Modifier? mod)
     {
         string address = gen.Attrs.GetValueOrDefault("value", "");
         DataPacks.Entry entry;
@@ -2152,32 +2180,53 @@ public sealed partial class StreamEngine
         }
 
         string? source = entry.Generator;
-        if (source is null || (!source.Contains("<sequence") && !source.Contains("<data")))
+        if (source is null)
         {
             return null;
         }
 
-        Parser.ConfigBuilder.PackGenerator body = Parser.ConfigBuilder.ParsePackBody(source);
-        if (body.Validate is not null)
+        IReadOnlyList<SequenceSpec> sequences;
+        string output;
+        string? inject;
+        if (source.Contains("<sequence") || source.Contains("<data"))
         {
-            return null;
+            Parser.ConfigBuilder.PackGenerator body = Parser.ConfigBuilder.ParsePackBody(source);
+            if (body.Validate is not null)
+            {
+                return null;
+            }
+
+            sequences = body.Sequences;
+            output = body.Output;
+            inject = _config.Inject;
+        }
+        else
+        {
+            const string name = "value";
+            Gen single = Parser.ConfigBuilder.ParseGenTag(source);
+            sequences = new[]
+            {
+                new SequenceSpec(name, null, null, Items: new[] { new Item(Gen: single) }),
+            };
+            output = "${{" + name + "}}";
+            // The default markers, whatever the outer config injects with: this output is the
+            // engine's own text, never the config author's.
+            inject = null;
         }
 
         var inner = new StreamEngine(
-            _config.WithSeed(_seed + "|" + streamId).WithSequences(body.Sequences),
+            _config.WithSeed(_seed + "|" + streamId).WithSequences(sequences),
             _packs,
             _nowMillis,
             _baseDir,
             false,
             null);
         inner.BuildColumns();
-        string output = body.Output;
-        string inject = _config.Inject;
-        return new Built(row =>
+        return InlineBuilt(mod, row =>
         {
             int? r = domain.PopIndexAt(row);
             return r is null ? null : Interpolate.Apply(output, inject, new BodyLookup(inner, r.Value));
-        });
+        }, streamId, gen, domain);
     }
 
     /// <summary>One row of a pack body's nested columns, as the interpolator reads them.</summary>
@@ -2230,121 +2279,44 @@ public sealed partial class StreamEngine
     /// </remarks>
     private Built ListedColumn(
         string streamId, IReadOnlyList<string> values, double[] weights, Domain domain,
-        Repeat.Spec? repeat, Modifier? mod, IReadOnlyDictionary<string, string> attrs)
+        Repeat.Spec? repeat, Modifier? mod, Gen gen)
     {
         // A repeating column deals its slots in windows on either engine, uniq or not.
         Deck deck = domain.WholeRun is int span && repeat is null
             ? Deck.ForWholeRun(span, weights, _seed, streamId)
             : Deck.Of(weights, Permute.Key(_seed, streamId));
-        Repeat.Deal? deal = repeat is { } spec ? Repeat.DealOf(spec, _seed, streamId) : null;
 
-        // The value element k of a row was dealt, or null when the row is filtered out.
-        string? RawAt(int row, int k)
+        if (repeat is not { } r2)
         {
-            int? r = domain.PopIndexAt(row);
-            if (r is null)
-            {
-                return null;
-            }
-
-            if (deal is null)
-            {
-                return values[deck.CategoryAt(r.Value)];
-            }
-
-            return values[deck.CategoryAt(deal.At(r.Value).Start + k)];
-        }
-
-        Column column;
-        if (repeat is { } r2)
-        {
-            column = row =>
+            // The value the row was dealt, or null when the row is filtered out.
+            Column raw = row =>
             {
                 int? r = domain.PopIndexAt(row);
-                if (r is null)
-                {
-                    return null;
-                }
-
-                (int keep, long start) = deal!.At(r.Value);
-                var parts = new List<string>();
-
-                // `distinct` cannot read a dealt slot — a row that must not repeat itself has to
-                // CHOOSE. One uniform per pick off the row's own `#dist` stream, budgeted at the
-                // maximum length, so the row still resolves alone and the in-memory engine lands
-                // on the same values.
-                if (r2.Distinct)
-                {
-                    double[] draws =
-                        Seekable.Uniforms(_seed, streamId + "#dist", row, r2.Max);
-                    int at = 0;
-                    List<string> picked = Repeat.DrawDistinct(
-                        values,
-                        weights,
-                        keep,
-                        () => at < draws.Length ? draws[at++] : 1.0,
-                        "the value list");
-                    for (int k = 0; k < picked.Count; k++)
-                    {
-                        string raw = picked[k];
-                        parts.Add(mod is null ? raw : NullToEmpty(mod(row, raw, k)));
-                    }
-
-                    return Repeat.Join(parts, r2);
-                }
-
-                for (int k = 0; k < keep; k++)
-                {
-                    string raw = values[deck.CategoryAt(start + k)];
-                    parts.Add(mod is null ? raw : NullToEmpty(mod(row, raw, k)));
-                }
-
-                return Repeat.Join(parts, r2);
+                return r is null ? null : values[deck.CategoryAt(r.Value)];
             };
-        }
-        else
-        {
-            column = Wrap(mod, row => RawAt(row, 0));
-        }
 
-        DeckParent? parent = repeat is null
-            ? new DeckParent(
+            // What it deals a row is also the rank that row holds inside its value's
+            // sub-population, which is what a child of this column is numbered by.
+            var parent = new DeckParent(
                 values,
                 deck,
                 domain.PopIndexAt,
                 domain.WholeRun is not null,
-                domain.Full ? _count : null)
-            : null;
+                domain.Full ? _count : null);
 
-        // The anomaly_flag beside a dealt column. This path used to publish no flag at all, so a
-        // declared anomaly_flag="Bad" registered nothing and ${{Bad}} reached the output as its
-        // own literal text. The value and the anomaly draw are both functions of the row here,
-        // so the flag is computable one row at a time.
-        string? flagName = AnomalyFlagName(attrs);
-        Imperfections.Anomaly? parsed = Imperfections.ParseAnomaly(attrs);
-        if (flagName is null || parsed is not { } anomaly)
-        {
-            return new Built(column, parent, null, null);
+            // The flag is decided off the raw value and the very `#anom`/`#miss` draws `mod`
+            // makes, so a cell `missing=` blanked carries no label. It used to read the spike
+            // alone and said `true` beside a blanked cell.
+            return new Built(
+                Wrap(mod, raw), parent, AnomalyFlagName(gen.Attrs),
+                AnomalyFlagColumn(streamId, gen, domain, raw));
         }
 
-        int elementDraws = repeat is { } rs ? Math.Max(rs.Max, 1) : 1;
+        Repeat.Deal deal = Repeat.DealOf(r2, _seed, streamId);
 
-        // What HAPPENED, not what was selected: anomaly multiplies a number and leaves anything
-        // else alone, so a selected word is not an outlier and must not be marked.
-        bool SpikedAt(int row, int k)
-        {
-            string? raw = RawAt(row, k);
-            if (raw is null)
-            {
-                return false;
-            }
-
-            double[] draws = Seekable.Uniforms(_seed, streamId + "#anom", row, elementDraws);
-            double drawn = k < draws.Length ? draws[k] : 1.0;
-            return drawn < anomaly.Probability && Imperfections.IsSpikeable(raw);
-        }
-
-        string? Flag(int row)
+        // The elements a row was dealt, before any modifier touched them, or null when the row is
+        // filtered out.
+        List<string>? RawsAt(int row)
         {
             int? r = domain.PopIndexAt(row);
             if (r is null)
@@ -2352,24 +2324,79 @@ public sealed partial class StreamEngine
                 return null;
             }
 
-            if (repeat is not { } r3)
+            (int keep, long start) = deal.At(r.Value);
+
+            // `distinct` cannot read a dealt slot — a row that must not repeat itself has to
+            // CHOOSE. One uniform per pick off the row's own `#dist` stream, budgeted at the
+            // maximum length, so the row still resolves alone and the in-memory engine lands on
+            // the same values.
+            if (r2.Distinct)
             {
-                return SpikedAt(row, 0) ? "true" : "false";
+                double[] draws = Seekable.Uniforms(_seed, streamId + "#dist", row, r2.Max);
+                int at = 0;
+                return Repeat.DrawDistinct(
+                    values,
+                    weights,
+                    keep,
+                    () => at < draws.Length ? draws[at++] : 1.0,
+                    "the value list");
             }
 
-            // With repeat the flag is a LIST parallel to the values: one boolean could not say
-            // which element of the batch was the one that spiked.
-            var parts = new List<string>();
-            int keep = deal!.At(r.Value).Keep;
+            var raws = new List<string>(keep);
             for (int k = 0; k < keep; k++)
             {
-                parts.Add(SpikedAt(row, k) ? "true" : "false");
+                raws.Add(values[deck.CategoryAt(start + k)]);
             }
 
-            return Repeat.Join(parts, r3);
+            return raws;
         }
 
-        return new Built(column, parent, flagName, Flag);
+        // A repeating column holds a LIST ("a,b,c"), so `parent="Name.value"` has nothing
+        // coherent to match against — it is not advertised as a parent.
+        Column column = row =>
+        {
+            List<string>? raws = RawsAt(row);
+            if (raws is null)
+            {
+                return null;
+            }
+
+            var parts = new List<string>(raws.Count);
+            for (int k = 0; k < raws.Count; k++)
+            {
+                parts.Add(mod is null ? raws[k] : NullToEmpty(mod(row, raws[k], k)));
+            }
+
+            return Repeat.Join(parts, r2);
+        };
+
+        // With repeat the flag is a LIST parallel to the values, decided per element off the
+        // same draws the in-memory engine reads (see RepeatKeyed.ElementFlag): one boolean could
+        // not say which element of the batch was the one that spiked, and a blanked element has
+        // no spike left to label.
+        Func<int, string, int, bool>? flag =
+            RepeatKeyed.ElementFlag(gen.Attrs, r2, new PerRow.Stream(_seed, streamId, null));
+        if (flag is null)
+        {
+            return new Built(column, null, null, null);
+        }
+
+        return new Built(column, null, AnomalyFlagName(gen.Attrs), row =>
+        {
+            List<string>? raws = RawsAt(row);
+            if (raws is null)
+            {
+                return null;
+            }
+
+            var marks = new List<string>(raws.Count);
+            for (int k = 0; k < raws.Count; k++)
+            {
+                marks.Add(flag(row, raws[k], k) ? "true" : "false");
+            }
+
+            return string.Join(r2.Separator, marks);
+        });
     }
 
     /// <summary>A dealt column as a parent: a child's rank is the rank its row was dealt.</summary>

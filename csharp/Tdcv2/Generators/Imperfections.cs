@@ -131,8 +131,8 @@ public static class Imperfections
     /// <remarks>
     /// A non-numeric value is selected but left alone: an outlier is a numeric idea, and there is
     /// nothing sensible to do to the word "Tuesday". <paramref name="flags"/>, when supplied,
-    /// records the selection rather than the change, so a ground-truth column marks the rows the run
-    /// chose.
+    /// records the spike rather than the selection: a ground-truth column that marked a selected
+    /// word would say "outlier" beside a value nothing touched.
     /// </remarks>
     public static void ApplyAnomaly(IList<string> values, Anomaly spec, Sfc32 prng, bool[]? flags)
     {
@@ -141,7 +141,9 @@ public static class Imperfections
             bool selected = spec.Probability > 0 && prng.Next() < spec.Probability;
             if (flags is not null && i < flags.Length)
             {
-                flags[i] = selected;
+                // What HAPPENED, as the reference records it: a selected word is left alone, so
+                // it is no outlier and must not be labelled one.
+                flags[i] = selected && IsSpikeable(values[i]);
             }
 
             if (selected)

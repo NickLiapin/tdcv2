@@ -139,14 +139,29 @@ public static class NumberGen
         }
     }
 
+    /// <summary>
+    /// What a value is TURNED INTO after it is drawn: spiked, blanked, re-spelled. A length
+    /// group's column applies these once, over the column, on the keyed <c>#anom</c>/<c>#miss</c>
+    /// streams.
+    /// </summary>
+    private static readonly HashSet<string> ValueModifiers = new(StringComparer.Ordinal)
+    {
+        "anomaly", "anomaly_factor", "missing", "missing_as", "missing_when", "mask", "case",
+    };
+
     /// <summary>The same attributes with one length group pinned, for a row already assigned to it.</summary>
+    /// <remarks>
+    /// <c>percent</c> goes because the per-row build cannot re-run a split it has lost the context
+    /// for. The modifiers go too: the column applies them to the digits this build returns, and a
+    /// build that applied them as well blanked and spiked twice.
+    /// </remarks>
     public static IReadOnlyDictionary<string, string> PinLength(
         IReadOnlyDictionary<string, string> attrs, LengthChoice group)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (KeyValuePair<string, string> entry in attrs)
         {
-            if (entry.Key != "percent" && entry.Key != "length")
+            if (entry.Key != "percent" && entry.Key != "length" && !ValueModifiers.Contains(entry.Key))
             {
                 result[entry.Key] = entry.Value;
             }

@@ -4381,6 +4381,62 @@ public sealed class Validator
             _ => false,
         };
 
+    /// <summary>
+    /// TDC328: <c>repeat=</c> beside a reading of the file that hands each row exactly ONE value.
+    /// </summary>
+    /// <remarks>
+    /// <c>read="quantile" sample="exact"</c> deals each row one stratum of the distribution, which
+    /// is how the column comes to cover it evenly; <c>row="K"</c> gives each row one line of the
+    /// file, and every field on the link reads that same line. A repeating cell asks for several
+    /// values, and neither reading has a second one to give. Left to the engines, the in-memory
+    /// one repeated the single answer (or stopped on a link with an internal error) while the
+    /// streaming ones dropped <c>repeat=</c> — three different columns from one config. It points
+    /// at <c>repeat=</c> because the reading is the part the author chose the file for; the drawn
+    /// quantile and an unlinked file both repeat.
+    /// </remarks>
+    private void CheckOneValueReadingRepeat(
+        TDCParser.SelfClosingElementContext gen,
+        IReadOnlyDictionary<string, string> attrs,
+        string? type)
+    {
+        if (type != "file")
+        {
+            return;
+        }
+
+        string repeat = (attrs.GetValueOrDefault("repeat") ?? "").Trim();
+        if (repeat.Length == 0)
+        {
+            return;
+        }
+
+        (int line, int column) = At(gen, "repeat");
+        if ((attrs.GetValueOrDefault("read") ?? "").Trim() == "quantile"
+            && (attrs.GetValueOrDefault("sample") ?? "").Trim() == "exact")
+        {
+            Error(
+                "TDC328",
+                $"repeat=\"{repeat}\" cannot be combined with read=\"quantile\" sample=\"exact\"",
+                "sample=\"exact\" deals each row one stratum of the distribution, so the column "
+                + "covers it evenly; a row holding several values has no stratum of its own for "
+                + "each. Drop sample=\"exact\" to draw every value from the distribution, or drop "
+                + "repeat=.",
+                line, column);
+        }
+
+        if ((attrs.GetValueOrDefault("row") ?? "").Trim().Length > 0)
+        {
+            Error(
+                "TDC328",
+                $"repeat=\"{repeat}\" cannot be combined with row=",
+                "row= gives each row one line of the file, and every field on the link reads that "
+                + "same line; a cell holding several values has no single line to share. Drop "
+                + "repeat= to keep the record together, or drop row= to repeat this column on its "
+                + "own.",
+                line, column);
+        }
+    }
+
     /// <summary><c>read="quantile"</c> — the file as a sorted sample rather than a bag of values.</summary>
     /// <remarks>
     /// Everything refused here asks for TWO readings of one file at once. <c>weight=</c> says the
@@ -5711,6 +5767,7 @@ public sealed class Validator
         // such file" first would send the reader looking in the wrong place.
         CheckSequentialDropsPercent(gen, attrs, type);
         CheckQuantileRead(gen, attrs, type);
+        CheckOneValueReadingRepeat(gen, attrs, type);
         CheckRequiredValue(gen, attrs, type);
         CheckTextPercent(gen, attrs, type);
         CheckNumber(gen, attrs, type);
