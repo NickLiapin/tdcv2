@@ -1154,14 +1154,15 @@ impl Validator {
         self.warn(
             "TDC251",
             format!(
-                "percent=\"{}\" over {} rows asks for {} records — the result is 0 or 1, and \
-                 the seed decides which",
+                "percent=\"{}\" over {} rows asks for {} records — fewer than one, so the \
+                 seed decides how many appear",
                 two_places(worst),
                 two_places(rows),
                 two_places(worst / 100.0 * rows)
             ),
-            "A share below one whole row cannot be emitted, so the branch fires once or not at \
-             all. Raise the share, or raise count= until the share covers a whole row.",
+            "Shares are exact in every full window of rows — 100 for whole-number percents — \
+             and a shorter run holds a sample of that window, so a share below one row may come \
+             out zero times or more than once. Raise the share, or raise count= to a whole window.",
             el.pos,
         );
     }

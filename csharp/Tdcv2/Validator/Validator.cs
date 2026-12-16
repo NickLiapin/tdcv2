@@ -1744,10 +1744,11 @@ public sealed class Validator
         this.Warn(
             "TDC251",
             $"percent=\"{TwoPlaces(worst.Value)}\" over {TwoPlaces(rows.Value)} rows asks for "
-            + $"{TwoPlaces(worst.Value / 100 * rows.Value)} records — the result is 0 or 1, and "
-            + "the seed decides which",
-            "A share below one whole row cannot be emitted, so the branch fires once or not at "
-            + "all. Raise the share, or raise count= until the share covers a whole row.",
+            + $"{TwoPlaces(worst.Value / 100 * rows.Value)} records — fewer than one, so the "
+            + "seed decides how many appear",
+            "Shares are exact in every full window of rows — 100 for whole-number percents — "
+            + "and a shorter run holds a sample of that window, so a share below one row may come "
+            + "out zero times or more than once. Raise the share, or raise count= to a whole window.",
             el.Start.Line, el.Start.Column);
     }
 

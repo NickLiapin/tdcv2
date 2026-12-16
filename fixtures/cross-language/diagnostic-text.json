@@ -3274,8 +3274,8 @@
     "mix.json/a-mix-flag-is-declared-for-parent-and-stat": [
       {
         "code": "TDC251",
-        "message": "percent=\"20\" over 3 rows asks for 0.6 records — the result is 0 or 1, and the seed decides which",
-        "hint": "A share below one whole row cannot be emitted, so the branch fires once or not at all. Raise the share, or raise count= until the share covers a whole row."
+        "message": "percent=\"20\" over 3 rows asks for 0.6 records — fewer than one, so the seed decides how many appear",
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
       }
     ],
     "mutations.json/accumulate--accumulate-without-a-list--misspell-tag": [
@@ -8382,8 +8382,8 @@
     "mutations.json/mix--a-mix-flag-is-declared-for-parent-and-stat--double-sequence": [
       {
         "code": "TDC251",
-        "message": "percent=\"20\" over 3 rows asks for 0.6 records — the result is 0 or 1, and the seed decides which",
-        "hint": "A share below one whole row cannot be emitted, so the branch fires once or not at all. Raise the share, or raise count= until the share covers a whole row."
+        "message": "percent=\"20\" over 3 rows asks for 0.6 records — fewer than one, so the seed decides how many appear",
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
       },
       {
         "code": "TDC032",
@@ -9669,15 +9669,15 @@
       },
       {
         "code": "TDC251",
-        "message": "percent=\"1\" over 50 rows asks for 0.5 records — the result is 0 or 1, and the seed decides which",
-        "hint": "A share below one whole row cannot be emitted, so the branch fires once or not at all. Raise the share, or raise count= until the share covers a whole row."
+        "message": "percent=\"1\" over 50 rows asks for 0.5 records — fewer than one, so the seed decides how many appear",
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
       }
     ],
     "mutations.json/shares--share-below-one-row-on-a-text-generator--misspell-tag": [
       {
         "code": "TDC251",
-        "message": "percent=\"2\" over 10 rows asks for 0.2 records — the result is 0 or 1, and the seed decides which",
-        "hint": "A share below one whole row cannot be emitted, so the branch fires once or not at all. Raise the share, or raise count= until the share covers a whole row."
+        "message": "percent=\"2\" over 10 rows asks for 0.2 records — fewer than one, so the seed decides how many appear",
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
       },
       {
         "code": "TDC013",
@@ -9694,8 +9694,8 @@
       },
       {
         "code": "TDC251",
-        "message": "percent=\"2\" over 30 rows asks for 0.6 records — the result is 0 or 1, and the seed decides which",
-        "hint": "A share below one whole row cannot be emitted, so the branch fires once or not at all. Raise the share, or raise count= until the share covers a whole row."
+        "message": "percent=\"2\" over 30 rows asks for 0.6 records — fewer than one, so the seed decides how many appear",
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
       },
       {
         "code": "TDC030",
@@ -16704,8 +16704,8 @@
     "mutations.json/mix--a-mix-flag-is-declared-for-parent-and-stat--move-sequence-last--2": [
       {
         "code": "TDC251",
-        "message": "percent=\"20\" over 3 rows asks for 0.6 records — the result is 0 or 1, and the seed decides which",
-        "hint": "A share below one whole row cannot be emitted, so the branch fires once or not at all. Raise the share, or raise count= until the share covers a whole row."
+        "message": "percent=\"20\" over 3 rows asks for 0.6 records — fewer than one, so the seed decides how many appear",
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
       }
     ],
     "mutations.json/names--underscore-name--misspell-tag--2": [
@@ -18062,8 +18062,8 @@
       },
       {
         "code": "TDC251",
-        "message": "percent=\"2\" over 10 rows asks for 0.2 records — the result is 0 or 1, and the seed decides which",
-        "hint": "A share below one whole row cannot be emitted, so the branch fires once or not at all. Raise the share, or raise count= until the share covers a whole row."
+        "message": "percent=\"2\" over 10 rows asks for 0.2 records — fewer than one, so the seed decides how many appear",
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
       }
     ],
     "mutations.json/shares--share-below-one-row-inside-a-parent-subset--drop-gen--2": [
@@ -20410,8 +20410,8 @@
     "shares.json/share-below-one-row-in-a-switch-branch": [
       {
         "code": "TDC251",
-        "message": "percent=\"10\" over 5 rows asks for 0.5 records — the result is 0 or 1, and the seed decides which",
-        "hint": "A share below one whole row cannot be emitted, so the branch fires once or not at all. Raise the share, or raise count= until the share covers a whole row."
+        "message": "percent=\"10\" over 5 rows asks for 0.5 records — fewer than one, so the seed decides how many appear",
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
       }
     ],
     "shares.json/share-that-covers-a-whole-row": [],
@@ -20419,22 +20419,22 @@
     "shares.json/share-below-one-row-at-env-level": [
       {
         "code": "TDC251",
-        "message": "percent=\"1\" over 50 rows asks for 0.5 records — the result is 0 or 1, and the seed decides which",
-        "hint": "A share below one whole row cannot be emitted, so the branch fires once or not at all. Raise the share, or raise count= until the share covers a whole row."
+        "message": "percent=\"1\" over 50 rows asks for 0.5 records — fewer than one, so the seed decides how many appear",
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
       }
     ],
     "shares.json/share-below-one-row-on-a-text-generator": [
       {
         "code": "TDC251",
-        "message": "percent=\"2\" over 10 rows asks for 0.2 records — the result is 0 or 1, and the seed decides which",
-        "hint": "A share below one whole row cannot be emitted, so the branch fires once or not at all. Raise the share, or raise count= until the share covers a whole row."
+        "message": "percent=\"2\" over 10 rows asks for 0.2 records — fewer than one, so the seed decides how many appear",
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
       }
     ],
     "shares.json/share-below-one-row-inside-a-parent-subset": [
       {
         "code": "TDC251",
-        "message": "percent=\"2\" over 30 rows asks for 0.6 records — the result is 0 or 1, and the seed decides which",
-        "hint": "A share below one whole row cannot be emitted, so the branch fires once or not at all. Raise the share, or raise count= until the share covers a whole row."
+        "message": "percent=\"2\" over 30 rows asks for 0.6 records — fewer than one, so the seed decides how many appear",
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
       }
     ],
     "shares.json/multi-key-branch-adds-the-shares-it-matches": [],
