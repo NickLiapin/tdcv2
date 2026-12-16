@@ -1710,30 +1710,18 @@ public final class StreamEngine {
     if (("text".equals(type) || "file".equals(type))
         && "sequential".equals(attrs.get("order"))
         && weightColumn == null) {
+      // A fixed `repeat="N"` walks N values per row, element k of row r taking source index
+      // r*N+k. Only a fixed one is walked; a ranged repeat has no stride and the validator
+      // refuses it.
+      Built walked = walkedColumn(streamId, gen, repeat, domain, mod);
+      if (walked != null) {
+        return walked;
+      }
       List<String> list =
           "file".equals(type)
               ? FileGen.load(attrs, baseDir, packs.dataRoots())
               : splitText(attrs.getOrDefault("value", ""));
       boolean cycle = !"false".equals(attrs.get("cycle"));
-      // A fixed `repeat="N"` walks N values per row, element k of row r taking source index
-      // r*N+k. Only a fixed one reaches here; a ranged repeat has no stride and the validator
-      // refuses it.
-      Repeat.Spec walk = Repeat.parse(attrs);
-      if (walk != null && walk.min() == walk.max()) {
-        Repeat.Spec fixed = walk;
-        return inlineBuilt(
-            mod,
-            row -> {
-              Integer r = domain.popIndexAt().apply(row);
-              return r == null
-                  ? null
-                  : Repeat.join(
-                      MemoryEngine.sequentialRow(list, r, fixed.max(), cycle), fixed);
-            },
-            streamId,
-            gen,
-            domain);
-      }
       return inlineBuilt(
           mod,
               row -> {
@@ -2378,6 +2366,62 @@ public final class StreamEngine {
     return entry.weighted()
         ? new FileGen.Weighted(entry.values(), entry.percents(), entry.weights())
         : null;
+  }
+
+  /**
+   * A fixed {@code repeat="N"} riding {@code order="sequential"}, on the streaming engines, or
+   * {@code null} when this is not that column.
+   *
+   * <p>Each element takes the column's modifier and its own {@code anomaly_flag} label, as the
+   * in-memory walk does. The modifier used to be applied to the joined cell, so a blank emptied the
+   * whole cell and a spike never landed.
+   */
+  private Built walkedColumn(
+      String streamId, Config.Gen gen, Repeat.Spec repeat, Domain domain, Modifier mod) {
+    java.util.function.IntFunction<List<String>> elementsAt =
+        MemoryEngine.walkedElements(gen, repeat, baseDir, packs);
+    if (elementsAt == null) {
+      return null;
+    }
+    // The elements a row walked to, before any modifier touched them, or null when the row is
+    // filtered out.
+    java.util.function.IntFunction<List<String>> rawsAt =
+        row -> {
+          Integer r = domain.popIndexAt().apply(row);
+          return r == null ? null : elementsAt.apply(r);
+        };
+    Column column =
+        row -> {
+          List<String> raws = rawsAt.apply(row);
+          if (raws == null) {
+            return null;
+          }
+          List<String> parts = new ArrayList<>(raws.size());
+          for (int k = 0; k < raws.size(); k++) {
+            parts.add(mod == null ? raws.get(k) : nullToEmpty(mod.apply(row, raws.get(k), k)));
+          }
+          return Repeat.join(parts, repeat);
+        };
+    RepeatKeyed.ElementFlag flag = RepeatKeyed.elementFlag(gen.attrs(), repeat, seed, streamId);
+    if (flag == null) {
+      return new Built(column, null, null, null);
+    }
+    String flagName = gen.attrs().get("anomaly_flag").trim();
+    return new Built(
+        column,
+        null,
+        flagName,
+        row -> {
+          List<String> raws = rawsAt.apply(row);
+          if (raws == null) {
+            return null;
+          }
+          List<String> marks = new ArrayList<>(raws.size());
+          for (int k = 0; k < raws.size(); k++) {
+            marks.add(String.valueOf(flag.at(row, raws.get(k), k)));
+          }
+          return String.join(repeat.separator(), marks);
+        });
   }
 
   /**

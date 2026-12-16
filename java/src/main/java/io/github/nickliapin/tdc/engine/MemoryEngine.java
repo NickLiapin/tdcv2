@@ -3132,20 +3132,10 @@ public final class MemoryEngine {
       List<String> flagTextOut) {
     // order="sequential" with a fixed repeat: the row's values are decided by its position — its
     // population index — so none of the deals below apply: nothing to deal and nothing to draw.
-    if (repeat.min() == repeat.max()
-        && ("text".equals(gen.type()) || "file".equals(gen.type()))
-        && "sequential".equals(gen.attrs().get("order"))) {
-      List<String> walkList =
-          "file".equals(gen.type())
-              ? FileGen.load(gen.attrs(), baseDir, packs.dataRoots())
-              : splitText(gen.attrs().getOrDefault("value", ""));
-      boolean walkCycle = !"false".equals(gen.attrs().get("cycle"));
-      List<String> out = new ArrayList<>(count);
-      for (int i = 0; i < count; i++) {
-        int at = stream == null ? i : stream.popAt(i);
-        out.add(Repeat.join(sequentialRow(walkList, at, repeat.max(), walkCycle), repeat));
-      }
-      return out;
+    List<String> walked =
+        walkedRepeat(gen, repeat, count, prng, packs, baseDir, stream, flagTextOut);
+    if (walked != null) {
+      return walked;
     }
     Config.Gen element = new Config.Gen(gen.type(), Repeat.without(gen.attrs()));
     // A listed column deals every element of every row from one deck and reads the slots the
@@ -3193,6 +3183,96 @@ public final class MemoryEngine {
           return done.isEmpty() ? "" : done.get(0);
         },
         flagTextOut);
+  }
+
+  /**
+   * The elements of a row of the walk a fixed {@code repeat="N"} rides, or {@code null} when this
+   * is not that column.
+   *
+   * <p>Both engines ask the same question here, so neither spells the condition out and they
+   * cannot drift apart on which configs are walked; and both apply {@code missing=}, {@code
+   * anomaly=} and the formatting layer to these elements one by one, as every other repeating
+   * column does. The function takes the row's population index.
+   */
+  static java.util.function.IntFunction<List<String>> walkedElements(
+      Config.Gen gen, Repeat.Spec spec, Path baseDir, DataPacks packs) {
+    if (spec == null || spec.min() != spec.max()) {
+      return null;
+    }
+    if (!"text".equals(gen.type()) && !"file".equals(gen.type())) {
+      return null;
+    }
+    if (!"sequential".equals(gen.attrs().get("order"))) {
+      return null;
+    }
+    List<String> list =
+        "file".equals(gen.type())
+            ? FileGen.load(gen.attrs(), baseDir, packs.dataRoots())
+            : splitText(gen.attrs().getOrDefault("value", ""));
+    boolean cycle = !"false".equals(gen.attrs().get("cycle"));
+    int n = spec.max();
+    return at -> sequentialRow(list, at, n, cycle);
+  }
+
+  /**
+   * A fixed {@code repeat="N"} riding {@code order="sequential"}, on the in-memory engine, or
+   * {@code null} when this is not that column.
+   *
+   * <p>Each element takes {@code missing=}, {@code anomaly=} and the formatting layer on its own
+   * and is labelled on its own, off the same {@code #miss}/{@code #anom} draws the streaming engine
+   * reads. The walk used to be returned joined and untouched: every modifier was ignored here,
+   * while the streaming engine blanked or re-cased the whole cell and never spiked it.
+   */
+  private static List<String> walkedRepeat(
+      Config.Gen gen,
+      Repeat.Spec spec,
+      int count,
+      Prng.Sfc32 prng,
+      DataPacks packs,
+      Path baseDir,
+      PerRow.Stream stream,
+      List<String> flagTextOut) {
+    java.util.function.IntFunction<List<String>> elementsAt =
+        walkedElements(gen, spec, baseDir, packs);
+    if (elementsAt == null) {
+      return null;
+    }
+    java.util.function.IntFunction<List<String>> plain =
+        i -> elementsAt.apply(stream == null ? i : stream.popAt(i));
+    boolean wantsModifier = elementModifier(gen, spec, "", "") != null;
+    boolean wantsFlag =
+        flagTextOut != null && RepeatKeyed.elementFlag(gen.attrs(), spec, "", "") != null;
+    List<String> out = new ArrayList<>(count);
+    // Nothing to apply: no draw is taken, so a walk without modifiers is exactly what it was.
+    if (!wantsModifier && !wantsFlag) {
+      for (int i = 0; i < count; i++) {
+        out.add(Repeat.join(plain.apply(i), spec));
+      }
+      return out;
+    }
+    PerRow.Draws draws = PerRow.layoutDraws(stream, count, prng);
+    RepeatKeyed.Modifier modify = elementModifier(gen, spec, draws.seed(), draws.id());
+    RepeatKeyed.ElementFlag flag =
+        flagTextOut == null
+            ? null
+            : RepeatKeyed.elementFlag(gen.attrs(), spec, draws.seed(), draws.id());
+    for (int i = 0; i < count; i++) {
+      int row = stream == null ? i : stream.rowAt(i);
+      List<String> raws = plain.apply(i);
+      List<String> parts = new ArrayList<>(raws.size());
+      for (int k = 0; k < raws.size(); k++) {
+        parts.add(modify == null ? raws.get(k) : modify.apply(row, raws.get(k), k));
+      }
+      out.add(Repeat.join(parts, spec));
+      if (flag != null) {
+        List<String> marks = new ArrayList<>(raws.size());
+        for (int k = 0; k < raws.size(); k++) {
+          marks.add(String.valueOf(flag.at(row, raws.get(k), k)));
+        }
+        flagTextOut.add(String.join(spec.separator(), marks));
+      }
+    }
+    return out;
   }
 
   /** {@link #columnValues}, also keeping the instants behind a date column some offset reads. */
