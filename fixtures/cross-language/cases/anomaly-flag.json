@@ -338,6 +338,12 @@
         "[,,] false,false,false",
         "[120,,] true,false,false"
       ]
+    },
+    {
+      "name": "a-digit-from-another-script-is-not-a-plain-decimal",
+      "description": "A plain decimal is written in ASCII digits. Python's float and a regex \\d outside JavaScript accept the digits of every script, so ١٢ (twelve in Arabic-Indic digits) would have been spiked there and left alone here.",
+      "config": "<tdc><env count=\"2\" seed=\"spike-shape\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"١٢,7\" order=\"sequential\" anomaly=\"1\" anomaly_factor=\"10\" anomaly_flag=\"F\"/></sequence></env><block><line><data>[${{V}}] ${{F}}</data></line></block></tdc>",
+      "expected": ["[١٢] false", "[70] true"]
     }
   ]
 }
