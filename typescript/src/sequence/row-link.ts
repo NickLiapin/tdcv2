@@ -39,14 +39,13 @@ export interface RowLinkedFileSource {
 /**
  * Resolve a row-linked file gen for the STREAMING engines.
  *
- * Engine 1's `buildFileValues` builds a shared plan of `count` row indexes (one
- * per card) from the sequential PRNG — right there, because it materializes the
- * whole column at once. The streaming engines resolve ONE card at a time, so
- * that path degenerates: `count` is 1, the single-index plan is cached under the
- * row key on the first card, and then broadcast to every other card (the whole
- * dataset collapses to one CSV row). Streaming instead re-derives each card's
- * row index from a SEEKABLE stream keyed by the LINK, giving both properties the
- * plan gives Engine 1:
+ * Engine 1's `buildFileValues` keeps one shared plan per link, built by the first
+ * field that asks and read by the rest. The streaming engines resolve ONE card at
+ * a time, and a plan built per card would be cached on the first card and
+ * broadcast to every other one (the whole dataset collapsing to one CSV row).
+ * Streaming instead re-derives each card's row index from a SEEKABLE stream keyed
+ * by the LINK and read at the absolute row — the same draw engine 1's plan makes
+ * for a plain link — giving both properties the plan gives Engine 1:
  *   - every field sharing `row="K"` lands on the SAME row for a given card
  *     (intra-card column coherence), because they share this `streamId`, and
  *   - the row varies per card, because the draw is keyed by the card index.

@@ -18,6 +18,7 @@ import { permuteKey } from '../prng/permute.js';
 import { seekableGen, seekableUniforms } from '../prng/seekable.js';
 
 import { buildGenValues } from './build.js';
+import { elementFlag, elementModifier } from './build-elements.js';
 import type { SequenceBuildContext } from './context.js';
 import { absoluteRow, popIndex } from './per-row.js';
 import { redrawUntilFresh } from './repeat-distinct.js';
@@ -102,14 +103,19 @@ export function buildKeyedRepeatDraws(
  */
 export function buildKeyedRepeatLayout(
   spec: RepeatSpec,
-  values: readonly string[],
-  weights: readonly number[],
+  listed: { readonly values: readonly string[]; readonly weights: readonly number[] },
   count: number,
   ctx: SequenceBuildContext,
   seed: string,
   streamId: string,
-  modify?: (row: number, value: string, k: number) => string,
+  gen: GenSpec,
+  flagTextOut?: string[],
 ): string[] {
+  const { values, weights } = listed;
+  const modify = elementModifier(gen, spec, seed, streamId);
+  // The label of each element, parallel to the values, exactly as a drawn repeat labels its
+  // own: this path used to leave the flag column empty.
+  const flag = flagTextOut ? elementFlag(gen, spec, seed, streamId) : undefined;
   const deal = repeatDeal(spec, seed, streamId);
   const deck = deckOf(weights, permuteKey(seed, streamId));
 
@@ -125,25 +131,24 @@ export function buildKeyedRepeatLayout(
   for (let i = 0; i < count; i++) {
     const row = absoluteRow(ctx, i);
     const { keep, start } = deal.at(popIndex(ctx, i));
-    let parts: string[];
+    let raws: string[];
     if (distinctAt) {
       let k = 0;
-      parts = drawDistinct(
+      raws = drawDistinct(
         values,
         weights,
         keep,
         () => distinctAt(row, k++),
         () => 'the value list',
       );
-      if (modify) parts = parts.map((raw, at) => modify(row, raw, at));
     } else {
-      parts = [];
-      for (let k = 0; k < keep; k++) {
-        const raw = values[categoryAt(deck, start + k)] ?? '';
-        parts.push(modify ? modify(row, raw, k) : raw);
-      }
+      raws = [];
+      for (let k = 0; k < keep; k++) raws.push(values[categoryAt(deck, start + k)] ?? '');
     }
-    out[i] = joinParts(parts, spec);
+    out[i] = joinParts(modify ? raws.map((raw, k) => modify(row, raw, k)) : raws, spec);
+    if (flagTextOut && flag) {
+      flagTextOut[i] = raws.map((raw, k) => String(flag.at(row, raw, k))).join(spec.separator);
+    }
   }
   return out;
 }

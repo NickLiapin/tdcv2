@@ -150,6 +150,66 @@
         "5210;47;8447",
         "87;14"
       ]
+    },
+    {
+      "name": "a-row-link-under-parent-reads-the-line-of-the-output-row",
+      "description": "A field under parent= sits on the same output row as its unfiltered sibling, so a row= link they share hands both the same line of the file: the state beside each city is that city's own. The line is keyed by the absolute row, never by the field's position inside its subset — keyed by position, the filtered field read other lines, and could not share the link at all because it held fewer positions.",
+      "config": "<tdc><env count=\"12\" seed=\"link-parent\" local=\"en\" mode=\"memory\"><sequence name=\"C\"><gen type=\"text\" value=\"a,b\"/></sequence><sequence name=\"S\"><gen type=\"file\" src=\"weighted-cities.csv\" column=\"state\" row=\"K\"/></sequence><sequence name=\"City\" parent=\"C.a\"><gen type=\"file\" src=\"weighted-cities.csv\" column=\"city\" row=\"K\"/></sequence></env><block><line><data>${{C}}|${{S}}|${{City}}</data></line></block></tdc>",
+      "dataPath": "data",
+      "expected": [
+        "a|IN|Brent",
+        "b|MI|",
+        "a|IN|Brent",
+        "b|OH|",
+        "a|MI|Carlow",
+        "b|MI|",
+        "b|MI|",
+        "b|MI|",
+        "b|MI|",
+        "b|OH|",
+        "b|MI|",
+        "a|MI|Carlow"
+      ]
+    },
+    {
+      "name": "a-weighted-row-link-under-parent-reads-the-line-of-the-output-row",
+      "description": "The same pairing when the link is dealt by a weight column. The deck is dealt by the absolute row too, so the filtered field reads the card its row was dealt. Runs on the in-memory engine only: the streaming engines refuse weight= beside row=.",
+      "config": "<tdc><env count=\"12\" seed=\"link-weight\" local=\"en\" mode=\"memory\"><sequence name=\"C\"><gen type=\"text\" value=\"a,b\"/></sequence><sequence name=\"S\"><gen type=\"file\" src=\"weighted-cities.csv\" column=\"state\" row=\"K\" weight=\"pop\"/></sequence><sequence name=\"City\" parent=\"C.a\"><gen type=\"file\" src=\"weighted-cities.csv\" column=\"city\" row=\"K\"/></sequence></env><block><line><data>${{C}}|${{S}}|${{City}}</data></line></block></tdc>",
+      "dataPath": "data",
+      "expected": [
+        "a|IN|Brent",
+        "b|IN|",
+        "a|MI|Carlow",
+        "b|IN|",
+        "a|IN|Brent",
+        "b|MI|",
+        "b|MI|",
+        "b|OH|",
+        "a|MI|Carlow",
+        "b|IN|",
+        "b|MI|",
+        "a|MI|Carlow"
+      ]
+    },
+    {
+      "name": "a-row-link-inside-a-mix-case-reads-the-line-of-the-output-row",
+      "description": "A <mix> case is a subset of the rows as well. The city its case draws is the line the unfiltered state column reads on that row.",
+      "config": "<tdc><env count=\"12\" seed=\"link-mix\" local=\"en\" mode=\"memory\"><sequence name=\"S\"><gen type=\"file\" src=\"weighted-cities.csv\" column=\"state\" row=\"K\"/></sequence><mix name=\"V\" percent=\"60,40\"><case><gen type=\"file\" src=\"weighted-cities.csv\" column=\"city\" row=\"K\"/></case><case><gen type=\"text\" value=\"none\"/></case></mix></env><block><line><data>${{S}}|${{V}}</data></line></block></tdc>",
+      "dataPath": "data",
+      "expected": [
+        "IN|Brent",
+        "OH|none",
+        "OH|none",
+        "MI|none",
+        "IN|none",
+        "OH|none",
+        "OH|Avon",
+        "IN|Brent",
+        "IN|Brent",
+        "IN|none",
+        "OH|none",
+        "OH|none"
+      ]
     }
   ]
 }

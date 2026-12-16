@@ -292,6 +292,24 @@
         "a||false",
         "a|3610|true"
       ]
+    },
+    {
+      "name": "a-repeating-listed-column-labels-each-element",
+      "description": "A text list, a file list and a pack, each repeating. The flag is a list parallel to the values, as a drawn repeat's is: element k reads true when element k was spiked and kept, false when it was not spiked or was blanked by missing=. Before, the in-memory engine left the flag empty and the streaming engines printed one false even beside a spike.",
+      "config": "<tdc><env count=\"10\" seed=\"listed-flag\" local=\"en\" mode=\"memory\"><sequence name=\"T\"><gen type=\"text\" value=\"10,20,30\" repeat=\"1..3\" anomaly=\"0.4\" anomaly_factor=\"10\" anomaly_flag=\"TF\" missing=\"0.2\"/></sequence><sequence name=\"F\"><gen type=\"file\" src=\"sample-ages.txt\" repeat=\"1..3\" separator=\";\" anomaly=\"0.4\" anomaly_factor=\"10\" anomaly_flag=\"FF\"/></sequence><sequence name=\"P\"><gen type=\"template\" value=\"usa.phoneAreaCode\" repeat=\"2\" anomaly=\"0.4\" anomaly_factor=\"10\" anomaly_flag=\"PF\"/></sequence></env><block><line><data>${{T}}|${{TF}}|${{F}}|${{FF}}|${{P}}|${{PF}}</data></line></block></tdc>",
+      "dataPath": "data",
+      "expected": [
+        "30|false|41|false|332,3460|false,true",
+        "200,20,10|true,false,false|310|true|984,4230|false,true",
+        "20,30|false,false|41;47;47|false;false;false|771,808|false,false",
+        "10,200,20|false,true,false|31;34|false;false|580,8600|false,true",
+        "|false|23|false|909,6310|false,true",
+        "30,,|false,false,false|230;410|true;true|7850,772|true,false",
+        "200,10,|true,false,false|410|true|219,843|false,false",
+        "300,10|true,false|31;41|false;false|938,6120|false,true",
+        "10|false|380;29;41|true;false;false|6410,662|true,false",
+        "300,|true,false|230;47;41|true;false;false|6010,4790|true,true"
+      ]
     }
   ]
 }

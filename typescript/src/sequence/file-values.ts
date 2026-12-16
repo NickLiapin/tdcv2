@@ -31,8 +31,8 @@ import {
 import { permuteKey } from '../prng/permute.js';
 import { loadFileValues } from '../generators/file.js';
 
-import type { SequenceBuildContext } from './context.js';
-import { exactTextLayout, keyedDraws, popIndex } from './per-row.js';
+import type { LinkedFileRowPlan, SequenceBuildContext } from './context.js';
+import { absoluteRow, exactTextLayout, keyedDraws, popIndex } from './per-row.js';
 import { normalizeRowLink } from './row-link.js';
 import type { GenSpec } from './types.js';
 
@@ -123,60 +123,77 @@ export function buildFileValues(
   const sourceKey = linkedFileSourceKey(resolvedSrc, source.delimiter, source.skipHeader);
   let plan = ctx.fileRowLinks.get(rowKey);
   if (!plan) {
-    // With `weight=` the shared rows are dealt from a deck of the weight column
-    // (every linked field then follows those same rows); without it the rows are
-    // uniform. Either way the plan is one row index per card.
-    //
-    // Neither draws from the stream the rest of the config shares. A plain link takes each
-    // card's row from the link's own stream keyed by the card — the very draw the streaming
-    // engines make, so all three agree. A weighted one deals card `k` of a deck keyed by a
-    // stream of its own, so the columns around it no longer move it and a longer run deals the
-    // same rows to the same cards.
-    const stream = `filerowlink|${rowKey}`;
-    const indexes =
-      weightColumn !== undefined
-        ? weightedRowIndexes(
-            source,
-            weightColumn,
-            count,
-            ctx.seed === undefined
-              ? Math.floor(prng() * 2 ** 32)
-              : permuteKey(ctx.seed, `${stream}|weight`),
-          )
-        : Array.from({ length: count }, (_, card) =>
-            ctx.seed === undefined
-              ? randomInt(prng, 0, source.rows.length)
-              : seekableInt(ctx.seed, stream, card, source.rows.length),
-          );
-    plan = { sourceKey, indexes };
+    plan = linkedRowPlan(source, sourceKey, rowKey, weightColumn, count, prng, ctx.seed);
     ctx.fileRowLinks.set(rowKey, plan);
   } else {
     if (plan.sourceKey !== sourceKey) {
       throw new Error(`sequence: row link "${rowKey}" cannot mix different file sources`);
     }
-    if (plan.indexes.length !== count) {
+    if (plan.drawn !== undefined && plan.drawn !== count) {
       throw new Error(`sequence: row link "${rowKey}" cannot be reused with a different row count`);
     }
   }
 
-  return plan.indexes.map((index) => csvColumnCell(source.rows[index] ?? [], source.columnIndex));
+  const { lineAt } = plan;
+  return Array.from({ length: count }, (_, i) =>
+    csvColumnCell(source.rows[lineAt(absoluteRow(ctx, i), i)] ?? [], source.columnIndex),
+  );
+}
+
+/**
+ * Which line of the file each output row of a `row="K"` link reads.
+ *
+ * With `weight=` the lines are dealt from a deck of the weight column (every linked field then
+ * follows those same lines); without it they are uniform. Neither draws from the stream the rest
+ * of the config shares. A plain link takes each row's line from the link's own stream keyed by
+ * the row — the very draw the streaming engines make, so all three agree. A weighted one deals
+ * card `row` of a deck keyed by a stream of its own, so the columns around it do not move it and
+ * a longer run deals the same lines to the same rows.
+ *
+ * Keyed by the ABSOLUTE row, never by a field's position in its subset: a field under `parent=`
+ * is on the same output row as its unfiltered siblings and must read the same line they do.
+ * Keyed by position it read other lines than the streaming engines, and could not share a link
+ * with an unfiltered field at all, because the two held different numbers of positions.
+ *
+ * A build with no seed has nothing to key by and draws the lines off its PRNG, one per position.
+ */
+function linkedRowPlan(
+  source: CsvColumnSource,
+  sourceKey: string,
+  rowKey: string,
+  weightColumn: string | undefined,
+  count: number,
+  prng: () => number,
+  seed: string | undefined,
+): LinkedFileRowPlan {
+  const stream = `filerowlink|${rowKey}`;
+  if (weightColumn !== undefined) {
+    const key =
+      seed === undefined ? Math.floor(prng() * 2 ** 32) : permuteKey(seed, `${stream}|weight`);
+    return { sourceKey, lineAt: weightedRowLines(source, weightColumn, key) };
+  }
+  const size = source.rows.length;
+  if (seed === undefined) {
+    const lines = Array.from({ length: count }, () => randomInt(prng, 0, size));
+    return { sourceKey, lineAt: (_row, position) => lines[position] ?? 0, drawn: count };
+  }
+  return { sourceKey, lineAt: (row) => seekableInt(seed, stream, row, size) };
 }
 
 /**
  * Row INDICES dealt from a deck of a weight column — the row-linked counterpart
- * of `loadWeightedValues`. Returns `count` row indices (into `source.rows`), card
- * `k` dealt the `k`-th card, so every field on the link follows the same weighted
- * rows. The cells are weights by the same decimal rule (`decimalWeights`).
- * Validation mirrors `loadWeightedValues`: an empty weight cell is an error (a
- * blank must not silently become weight 0 and delete the row), a negative or
- * non-numeric weight is an error, and a genuine 0 drops that row.
+ * of `loadWeightedValues`. Returns the line (an index into `source.rows`) for an
+ * output row: row `k` is dealt the `k`-th card, so every field on the link follows
+ * the same weighted lines. The cells are weights by the same decimal rule
+ * (`decimalWeights`). Validation mirrors `loadWeightedValues`: an empty weight
+ * cell is an error (a blank must not silently become weight 0 and delete the
+ * row), a negative or non-numeric weight is an error, and a genuine 0 drops that row.
  */
-function weightedRowIndexes(
+function weightedRowLines(
   source: CsvColumnSource,
   weightColumn: string,
-  count: number,
   key: number,
-): number[] {
+): (row: number) => number {
   const weightIndex = resolveCsvColumnIndex(source.headerRow, weightColumn);
   if (weightIndex === source.columnIndex) {
     throw new WeightedFileError(
@@ -211,7 +228,7 @@ function weightedRowIndexes(
     );
   }
   const deck = deckOf(decimalWeights(counts), key);
-  return Array.from({ length: count }, (_, card) => indices[categoryAt(deck, card)] ?? 0);
+  return (row) => indices[categoryAt(deck, row)] ?? 0;
 }
 
 /** `sample="exact"`: cover the distribution evenly rather than draw from it. */

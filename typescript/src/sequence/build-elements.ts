@@ -62,6 +62,39 @@ export function elementModifier(
 }
 
 /**
+ * The `anomaly_flag` label of ONE element of a repeating listed column, or undefined when the
+ * gen asks for no flag. The flag is a list parallel to the values, as it is for a drawn repeat:
+ * element k is `true` when that element was really spiked and then not blanked — off the very
+ * `#anom` and `#miss` draws `elementModifier` makes, so the label and the value never disagree.
+ * Shared by every engine, which is the point: a listed repeat used to print no label at all on
+ * the in-memory engine and a single `false` on the streaming ones.
+ */
+export function elementFlag(
+  gen: GenSpec,
+  repeat: RepeatSpec,
+  seed: string,
+  streamId: string,
+): { name: string; at: (row: number, raw: string, k: number) => boolean } | undefined {
+  const name = (gen.attrs['anomaly_flag'] ?? '').trim();
+  const anomaly = parseAnomaly(gen.attrs);
+  if (name === '' || anomaly === undefined) return undefined;
+  const missing = parseMissing(gen.attrs);
+  const anomAt = keyedElementUniforms(seed, streamId, '#anom', repeat.max);
+  const missAt =
+    missing !== undefined && missing.p > 0
+      ? keyedElementUniforms(seed, streamId, '#miss', repeat.max)
+      : undefined;
+  return {
+    name,
+    at: (row, raw, k) =>
+      anomaly.p > 0 &&
+      anomAt(row, k) < anomaly.p &&
+      Number.isFinite(Number(raw)) &&
+      !(missing !== undefined && missAt !== undefined && missAt(row, k) < missing.p),
+  };
+}
+
+/**
  * The stream a WHOLE-COLUMN draw takes — `uniq="true"` without replacement — when the run has a
  * seed: its own, named after the column. It used to be the stream the in-memory engine threads
  * through the whole config, so a ranged date offset declared above moved every value of it.

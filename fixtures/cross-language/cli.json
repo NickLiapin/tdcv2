@@ -1448,6 +1448,22 @@
       ]
     },
     {
+      "name": "repeat= beside a row link is refused before a row is written",
+      "note": "row= gives each row ONE line of the file, shared by every field on the link, and a repeating cell has no single line to share. The in-memory engine used to stop on this with an internal error about the link's row count, and the streaming engines dropped repeat= and printed one city per row. Now the validator refuses it with TDC328, pointing at repeat=, so no engine gets to decide.",
+      "files": {
+        "people.csv": "name,city\nann,Rome\nbob,Oslo\n",
+        "link.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\">\n  <sequence name=\"N\"><gen type=\"file\" src=\"people.csv\" column=\"name\" row=\"P\"/></sequence>\n  <sequence name=\"C\"><gen type=\"file\" src=\"people.csv\" column=\"city\" row=\"P\" repeat=\"2\"/></sequence>\n</env><block><line><data>${{N}},${{C}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/link.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC328]",
+        "repeat=\"2\" cannot be combined with row=",
+        "aborted: 1 error"
+      ]
+    },
+    {
       "name": "a pack that declares uniq= is refused, not silently ignored",
       "note": "uniq= spans the whole column and a pack is asked for one value per row, so a pack cannot honour it. It used to be accepted and ignored, which costs a pack author more time than any error: the file says what they meant and the output does not do it.",
       "files": {

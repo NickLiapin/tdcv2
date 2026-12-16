@@ -584,6 +584,36 @@
         ]
       }
     },
+    "anomaly-flag/a-repeating-listed-column-labels-each-element": {
+      "engine2": {
+        "lines": [
+          "30|false|41|false|332,3460|false,true",
+          "200,20,10|true,false,false|310|true|984,4230|false,true",
+          "20,30|false,false|41;47;47|false;false;false|771,808|false,false",
+          "10,200,20|false,true,false|31;34|false;false|580,8600|false,true",
+          "|false|23|false|909,6310|false,true",
+          "30,,|false,false,false|230;410|true;true|7850,772|true,false",
+          "200,10,|true,false,false|410|true|219,843|false,false",
+          "300,10|true,false|31;41|false;false|938,6120|false,true",
+          "10|false|380;29;41|true;false;false|6410,662|true,false",
+          "300,|true,false|230;47;41|true;false;false|6010,4790|true,true"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "30|false|41|false|332,3460|false,true",
+          "200,20,10|true,false,false|310|true|984,4230|false,true",
+          "20,30|false,false|41;47;47|false;false;false|771,808|false,false",
+          "10,200,20|false,true,false|31;34|false;false|580,8600|false,true",
+          "|false|23|false|909,6310|false,true",
+          "30,,|false,false,false|230;410|true;true|7850,772|true,false",
+          "200,10,|true,false,false|410|true|219,843|false,false",
+          "300,10|true,false|31;41|false;false|938,6120|false,true",
+          "10|false|380;29;41|true;false;false|6410,662|true,false",
+          "300,|true,false|230;47;41|true;false;false|6010,4790|true,true"
+        ]
+      }
+    },
     "assert/an-assertion-that-holds-changes-nothing": {
       "engine2": {
         "refused": "a statistic (\"Rows\") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"
@@ -5673,6 +5703,95 @@
           "35;1955",
           "5210;47;8447",
           "87;14"
+        ]
+      }
+    },
+    "laid-out-columns/a-row-link-under-parent-reads-the-line-of-the-output-row": {
+      "engine2": {
+        "lines": [
+          "a|IN|Brent",
+          "b|MI|",
+          "a|IN|Brent",
+          "b|OH|",
+          "a|MI|Carlow",
+          "b|MI|",
+          "b|MI|",
+          "b|MI|",
+          "b|MI|",
+          "b|OH|",
+          "b|MI|",
+          "a|MI|Carlow"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "a|IN|Brent",
+          "b|MI|",
+          "a|IN|Brent",
+          "b|OH|",
+          "a|MI|Carlow",
+          "b|MI|",
+          "b|MI|",
+          "b|MI|",
+          "b|MI|",
+          "b|OH|",
+          "b|MI|",
+          "a|MI|Carlow"
+        ]
+      }
+    },
+    "laid-out-columns/a-weighted-row-link-under-parent-reads-the-line-of-the-output-row": {
+      "engine2": {
+        "refused": "weight= combined with row= needs an exact quota over the whole file; the in-memory engine handles it (run without a forced streaming engine)"
+      },
+      "engine3": {
+        "lines": [
+          "a|IN|Brent",
+          "b|IN|",
+          "a|MI|Carlow",
+          "b|IN|",
+          "a|IN|Brent",
+          "b|MI|",
+          "b|MI|",
+          "b|OH|",
+          "a|MI|Carlow",
+          "b|IN|",
+          "b|MI|",
+          "a|MI|Carlow"
+        ]
+      }
+    },
+    "laid-out-columns/a-row-link-inside-a-mix-case-reads-the-line-of-the-output-row": {
+      "engine2": {
+        "lines": [
+          "IN|Brent",
+          "OH|none",
+          "OH|none",
+          "MI|none",
+          "IN|none",
+          "OH|none",
+          "OH|Avon",
+          "IN|Brent",
+          "IN|Brent",
+          "IN|none",
+          "OH|none",
+          "OH|none"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "IN|Brent",
+          "OH|none",
+          "OH|none",
+          "MI|none",
+          "IN|none",
+          "OH|none",
+          "OH|Avon",
+          "IN|Brent",
+          "IN|Brent",
+          "IN|none",
+          "OH|none",
+          "OH|none"
         ]
       }
     },

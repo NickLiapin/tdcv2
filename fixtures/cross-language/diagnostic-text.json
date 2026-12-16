@@ -20161,6 +20161,20 @@
       }
     ],
     "repeat-distinct.json/a-longer-symbol-is-not-guessed-at": [],
+    "repeat-distinct.json/repeat-beside-an-exact-quantile-read": [
+      {
+        "code": "TDC328",
+        "message": "repeat=\"1..3\" cannot be combined with read=\"quantile\" sample=\"exact\"",
+        "hint": "sample=\"exact\" deals each row one stratum of the distribution, so the column covers it evenly; a row holding several values has no stratum of its own for each. Drop sample=\"exact\" to draw every value from the distribution, or drop repeat=."
+      }
+    ],
+    "repeat-distinct.json/repeat-beside-a-row-link": [
+      {
+        "code": "TDC328",
+        "message": "repeat=\"2\" cannot be combined with row=",
+        "hint": "row= gives each row one line of the file, and every field on the link reads that same line; a cell holding several values has no single line to share. Drop repeat= to keep the record together, or drop row= to repeat this column on its own."
+      }
+    ],
     "row-pool.json/a-per-row-pool-sized-by-a-column-is-valid": [],
     "row-pool.json/a-per-row-pool-sized-by-a-range-is-valid": [],
     "row-pool.json/a-member-may-read-a-column-of-its-row": [],

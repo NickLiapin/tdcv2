@@ -89,7 +89,7 @@ import { buildUniqueValues } from './uniq-simple.js';
 import { buildFileValues } from './file-values.js';
 import { parseRepeat } from './repeat.js';
 import { buildKeyedRepeatDraws, buildKeyedRepeatLayout } from './repeat-keyed.js';
-import { elementModifier, ownStream, spreadInstants } from './build-elements.js';
+import { ownStream, spreadInstants } from './build-elements.js';
 import { registerLivedPool } from './group-pool.js';
 import { withListItems } from './list-items.js';
 import { enforceUniqRedrawing } from './enforce-uniq.js';
@@ -1092,13 +1092,13 @@ export function buildGenValues(
   return listed
     ? buildKeyedRepeatLayout(
         repeat,
-        listed.values,
-        listed.weights,
+        listed,
         count,
         ctx,
         keyed.seed,
         keyed.streamId,
-        elementModifier(gen, repeat, keyed.seed, keyed.streamId),
+        gen,
+        flagTextOut,
       )
     : buildKeyedRepeatDraws(
         gen,

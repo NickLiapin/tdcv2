@@ -780,18 +780,12 @@ function buildValueSequence(
     };
   }
 
-  const listed = streamListedValues(
-    gen,
-    weightColumn,
-    weightedPack,
-    options.packs,
-    locale,
-    options.dataSources ?? {},
-  );
+  const listed = streamListedValues(gen, weightColumn, weightedPack, options, locale);
   if (listed) {
     return listedColumn(streamId, listed, genRepeat, popIndexAt, seed, mod ?? undefined, wrapLazy, {
       wholeRun: domain.wholeRun,
       ...(domain === FULL_DOMAIN ? { runCount: options.total } : {}),
+      gen,
     });
   }
 

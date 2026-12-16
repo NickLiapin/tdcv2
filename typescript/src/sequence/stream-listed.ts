@@ -22,6 +22,7 @@ import { permuteKey } from '../prng/permute.js';
 import { seekableUniforms } from '../prng/seekable.js';
 import type { DataSourceOptions } from '../data-source/index.js';
 import type { PackEntry } from '../data-pack/load.js';
+import { elementFlag } from './build-elements.js';
 import { drawDistinct, joinParts, repeatDeal, type RepeatSpec } from './repeat.js';
 import type { DenseRanks, ParentCapable } from './stream-domain.js';
 import { lazy } from './stream-lazy.js';
@@ -33,10 +34,14 @@ export function streamListedValues(
   gen: GenSpec,
   weightColumn: string | undefined,
   weightedPack: WeightedList | undefined,
-  packs: ReadonlyMap<string, PackEntry> | undefined,
+  sources: {
+    readonly packs?: ReadonlyMap<string, PackEntry> | undefined;
+    readonly dataSources?: DataSourceOptions | undefined;
+  },
   locale: string,
-  dataSources: DataSourceOptions,
 ): { values: readonly string[]; weights: readonly number[] } | undefined {
+  const { packs } = sources;
+  const dataSources = sources.dataSources ?? {};
   // A PLAIN pack and a PLAIN file list take the same road as a plain text list:
   // equal weights. A quantile read is a distribution, not a bag, and keeps its
   // own path; a file that cannot be read is NOT this plan's to report — the lazy
@@ -79,10 +84,19 @@ export function listedColumn(
   /**
    * `wholeRun`: inside a uniq, the deck is dealt whole-run over this many rows
    * (see `Domain`). `runCount`: the column is over every row of a run this long,
-   * which is what lets a windowed deck number a value's rows densely.
+   * which is what lets a windowed deck number a value's rows densely. `gen`: the
+   * generator itself, read for the `anomaly_flag` a repeating column labels.
    */
-  span: { readonly wholeRun?: number | undefined; readonly runCount?: number | undefined } = {},
-): { sequence: Sequence; parentCapable?: ParentCapable } {
+  span: {
+    readonly wholeRun?: number | undefined;
+    readonly runCount?: number | undefined;
+    readonly gen?: GenSpec | undefined;
+  } = {},
+): {
+  sequence: Sequence;
+  parentCapable?: ParentCapable;
+  flag?: { name: string; sequence: Sequence };
+} {
   const { values, weights } = listed;
   const { wholeRun, runCount } = span;
   // A repeating column deals its slots in windows on either engine, uniq or not.
@@ -127,36 +141,52 @@ export function listedColumn(
   // A repeating column holds a LIST ("a,b,c"), so `parent="Name.value"` has
   // nothing coherent to match against — it is not advertised as a parent.
   const deal = repeatDeal(repeat, seed, streamId);
+  // The elements a row was dealt, before any modifier touched them.
+  const rawsAt = (i: number): string[] | undefined => {
+    const r = popIndexAt(i);
+    if (r === undefined) return undefined;
+    const { keep, start } = deal.at(r);
+    // `distinct`: one uniform per pick off the row's own `#dist` stream,
+    // budgeted at the maximum length, so the row still resolves alone and the
+    // memory engine lands on the same values.
+    if (repeat.distinct) {
+      const draws = seekableUniforms(seed, `${streamId}#dist`, i, repeat.max);
+      let k = 0;
+      return drawDistinct(
+        values,
+        weights,
+        keep,
+        () => draws[k++] ?? 1,
+        () => 'the value list',
+      );
+    }
+    const raws: string[] = [];
+    for (let k = 0; k < keep; k++) raws.push(values[categoryAt(deck, start + k)] ?? '');
+    return raws;
+  };
+  const sequence = lazy(streamId, (i) => {
+    const raws = rawsAt(i);
+    if (raws === undefined) return undefined;
+    return joinParts(
+      raws.map((raw, k) => (mod ? mod(i, raw, k) : raw) ?? ''),
+      repeat,
+    );
+  });
+  // The label of each element, parallel to the values, as a drawn repeat labels its own and
+  // off the same draws the in-memory engine reads (`elementFlag`). Without it the flag was
+  // decided for the row as a whole and came out `false` beside a spiked element.
+  const flag = span.gen ? elementFlag(span.gen, repeat, seed, streamId) : undefined;
+  if (!flag) return { sequence };
   return {
-    sequence: lazy(streamId, (i) => {
-      const r = popIndexAt(i);
-      if (r === undefined) return undefined;
-      const { keep, start } = deal.at(r);
-      // `distinct`: one uniform per pick off the row's own `#dist` stream,
-      // budgeted at the maximum length, so the row still resolves alone and the
-      // memory engine lands on the same values.
-      if (repeat.distinct) {
-        const draws = seekableUniforms(seed, `${streamId}#dist`, i, repeat.max);
-        let k = 0;
-        const picked = drawDistinct(
-          values,
-          weights,
-          keep,
-          () => draws[k++] ?? 1,
-          () => 'the value list',
-        );
-        return joinParts(
-          picked.map((raw, at) => (mod ? mod(i, raw, at) : raw) ?? ''),
-          repeat,
-        );
-      }
-      const parts: string[] = [];
-      for (let k = 0; k < keep; k++) {
-        const raw = values[categoryAt(deck, start + k)] ?? '';
-        parts.push((mod ? mod(i, raw, k) : raw) ?? '');
-      }
-      return joinParts(parts, repeat);
-    }),
+    sequence,
+    flag: {
+      name: flag.name,
+      sequence: lazy(flag.name, (i) =>
+        rawsAt(i)
+          ?.map((raw, k) => String(flag.at(i, raw, k)))
+          .join(repeat.separator),
+      ),
+    },
   };
 }
 

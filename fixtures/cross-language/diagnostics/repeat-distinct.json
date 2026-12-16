@@ -49,6 +49,22 @@
       "description": "length=\"3\" draws a three-character string, so the pool is no longer the set size. Refusing here on a guess would reject a config that works, so this one falls to the run-time arm.",
       "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"symbol\" value=\"ABCDE\" length=\"3\" repeat=\"9\" distinct=\"true\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
       "expected": []
+    },
+    {
+      "name": "repeat-beside-an-exact-quantile-read",
+      "demonstrates": "TDC328",
+      "description": "sample=\"exact\" deals each row ONE stratum of the distribution; a repeating cell asks for several values and has no stratum for each. Before the refusal the in-memory engine repeated the row's one answer and the streaming engines dropped repeat=, so the same config gave different columns. Points at repeat=, because the drawn quantile read repeats fine.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"people.csv\" column=\"id\" read=\"quantile\" sample=\"exact\" repeat=\"1..3\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC328 1:144"],
+      "dataPath": "data"
+    },
+    {
+      "name": "repeat-beside-a-row-link",
+      "demonstrates": "TDC328",
+      "description": "row= gives each row one line of the file, shared by every field on the link; a cell holding several values has no single line to share. Before the refusal the in-memory engine stopped with an internal error and the streaming engines dropped repeat=. The linked field WITHOUT repeat= is fine and is not named.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"P\"><gen name=\"Name\" type=\"file\" src=\"people.csv\" column=\"name\" row=\"K\"/><gen name=\"City\" type=\"file\" src=\"people.csv\" column=\"city\" row=\"K\" repeat=\"2\"/></sequence></env><block><line><data>${{P.Name}} ${{P.City}}</data></line></block></tdc>",
+      "expected": ["error TDC328 1:204"],
+      "dataPath": "data"
     }
   ]
 }

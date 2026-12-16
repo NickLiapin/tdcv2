@@ -35,6 +35,7 @@ export function checkGenFile(
   const attrMap = extractAttrs(attrs);
   checkSequentialDropsPercent(gen, ctx.diagnostics);
   checkQuantileRead(gen, attrMap, ctx.diagnostics);
+  checkOneValueReadingRepeat(attrs, attrMap, ctx.diagnostics);
   const srcAttr = findAttr(attrs, 'src');
   if (!srcAttr) {
     ctx.diagnostics.push({
@@ -213,6 +214,55 @@ function checkDrawingValues(
         code: 'TDC285',
       });
     }
+  }
+}
+
+/**
+ * `repeat=` beside a reading of the file that hands each row exactly ONE value.
+ *
+ * `read="quantile" sample="exact"` deals each row one stratum of the distribution, which is how
+ * the column comes to cover it evenly; `row="K"` gives each row one line of the file, and every
+ * field on the link reads that same line. A repeating cell asks for several values, and neither
+ * reading has a second one to give. Left to the engines, the in-memory one repeated the single
+ * answer (or stopped on a link with an internal error) while the streaming ones dropped
+ * `repeat=` — three different columns from one config. Pointing at `repeat=` because the reading
+ * is the part the author chose the file for; the drawn quantile and an unlinked file both repeat.
+ */
+function checkOneValueReadingRepeat(
+  attrs: readonly AttrContext[],
+  attrMap: Record<string, string>,
+  diagnostics: Diagnostic[],
+): void {
+  const repeat = (attrMap['repeat'] ?? '').trim();
+  const repeatAttr = findAttr(attrs, 'repeat');
+  if (repeat === '' || !repeatAttr) return;
+  const exact =
+    (attrMap['read'] ?? '').trim() === 'quantile' && (attrMap['sample'] ?? '').trim() === 'exact';
+  if (exact) {
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...attrValueRange(repeatAttr),
+      message: `repeat="${repeat}" cannot be combined with read="quantile" sample="exact"`,
+      hint:
+        'sample="exact" deals each row one stratum of the distribution, so the column covers it ' +
+        'evenly; a row holding several values has no stratum of its own for each. Drop ' +
+        'sample="exact" to draw every value from the distribution, or drop repeat=.',
+      code: 'TDC328',
+    });
+  }
+  if ((attrMap['row'] ?? '').trim() !== '') {
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...attrValueRange(repeatAttr),
+      message: `repeat="${repeat}" cannot be combined with row=`,
+      hint:
+        'row= gives each row one line of the file, and every field on the link reads that same ' +
+        'line; a cell holding several values has no single line to share. Drop repeat= to keep ' +
+        'the record together, or drop row= to repeat this column on its own.',
+      code: 'TDC328',
+    });
   }
 }
 

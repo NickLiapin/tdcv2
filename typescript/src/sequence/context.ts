@@ -12,13 +12,23 @@ import type { ExactLayout } from './per-row.js';
 import type { PackRegistry } from '../data-pack/index.js';
 
 /**
- * The row choices behind one `row="K"` link: which CSV rows this card series
- * uses, and the exact file reading they were drawn from, so a second field
- * claiming the same key can be checked rather than silently disagree.
+ * The row choices behind one `row="K"` link: which CSV line each output row reads,
+ * and the exact file reading they were drawn from, so a second field claiming the
+ * same key can be checked rather than silently disagree.
  */
 export interface LinkedFileRowPlan {
   readonly sourceKey: string;
-  readonly indexes: readonly number[];
+  /**
+   * The line for an output row, asked by its ABSOLUTE row. A field under `parent=` or in a
+   * `<mix>` case is still on that output row, so it reads the line its siblings read there.
+   * `position` is the field's own index, read only by a plan drawn off a PRNG (see `drawn`).
+   */
+  readonly lineAt: (row: number, position: number) => number;
+  /**
+   * Set when the build had no seed to key the lines by: they were drawn off the PRNG, one
+   * per position, so every field on the link must hold this many positions.
+   */
+  readonly drawn?: number | undefined;
 }
 
 export interface SequenceBuildContext {

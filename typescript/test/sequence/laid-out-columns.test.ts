@@ -141,3 +141,49 @@ describe('repeat= on number length groups', () => {
     expect([...lengths].sort()).toEqual([1, 2, 3]);
   });
 });
+
+describe('anomaly_flag on a repeating listed column', () => {
+  // A drawn repeat has always labelled each element: the flag is a list parallel to the
+  // values, so it says WHICH element was spiked. A listed one — a text list, a pack, a
+  // file — had no such list: the in-memory engine printed nothing and the streaming
+  // engines printed one `false`, even beside a spiked element.
+  const LISTED: Readonly<Record<string, { gen: string; spikes: (value: string) => boolean }>> = {
+    'a text list': {
+      gen: 'type="text" value="10,20,30"',
+      spikes: (v) => ['100', '200', '300'].includes(v),
+    },
+    'a plain file': {
+      gen: 'type="file" src="codes.txt"',
+      spikes: (v) => v.length === 4,
+    },
+    'a plain pack': {
+      gen: 'type="template" value="usa.phoneAreaCode"',
+      spikes: (v) => v.length === 4,
+    },
+  };
+
+  for (const [shape, { gen, spikes }] of Object.entries(LISTED)) {
+    it(`labels each element the same way on every engine: ${shape}`, () => {
+      const config =
+        `<tdc><env count="60" seed="listed-flag" local="en">` +
+        `<sequence name="V"><gen ${gen} repeat="1..3" separator=";" anomaly="0.3" anomaly_factor="10" anomaly_flag="F" missing="0.2"/></sequence>` +
+        `</env><block><line><data>\${{V}}|\${{F}}</data></line></block></tdc>`;
+      const [one, two, three] = onEveryEngine(config);
+      expect(two, 'engine 2').toBe(one);
+      expect(three, 'engine 3').toBe(one);
+      let flagged = 0;
+      for (const [values, flags] of rowsOf(one ?? '')) {
+        const vs = (values ?? '').split(';');
+        const fs = (flags ?? '').split(';');
+        expect(fs).toHaveLength(vs.length);
+        vs.forEach((v, k) => {
+          expect(fs[k], `element ${String(k)} of "${values ?? ''}"`).toBe(
+            spikes(v) ? 'true' : 'false',
+          );
+          if (fs[k] === 'true') flagged += 1;
+        });
+      }
+      expect(flagged).toBeGreaterThan(0);
+    });
+  }
+});
