@@ -88,15 +88,16 @@ Pase la carpeta de datos al ejecutar, con `--data-path`:
 tdcv2 example.tdc --data-path ./data
 ```
 
-**Resultado.** Las líneas se eligen de forma uniforme al azar (con repeticiones —
-`Tijuana` salió dos veces):
+**Resultado.** Cada línea recibe una parte igual: cinco líneas salen 20 veces cada una
+en cada 100 filas, en orden barajado. Una ejecución corta es una muestra de eso, así que
+una línea puede repetirse (`Monterrey` salió dos veces):
 
-<Terminal title="tdcv2 example.tdc --data-path ./data">
-{`Puebla
-Mérida
-Tijuana
-Tijuana
-Monterrey`}
+<Terminal title="tdcv2 example.tdc --data-path ./data --seed s">
+{`Guadalajara
+Monterrey
+Monterrey
+Puebla
+Tijuana`}
 </Terminal>
 
 Las líneas vacías se omiten en modo lista. Una CELDA vacía en modo columna es otra cosa y se rechaza: omitirla sacaría la fila entera del conjunto, así que las proporciones del propio archivo dejarían de ser las de la corrida. Rellénela, quite la fila o apunte `column=` a una columna completa. Para respetar el orden estricto del archivo
@@ -445,6 +446,13 @@ Café | Bebidas | 4.50
 Bolígrafo | Oficina | 1.10`}
 </Terminal>
 
+La cuota es exacta en una ventana de filas cuya longitud deciden los pesos. Reducidos a
+sus menores números enteros, `500,1200,80` quedan en `25,60,4`, que suman 89, así que la
+ventana es de 8 900 filas: cada 8 900 filas contienen exactamente 2 500 `Bolígrafo`,
+6 000 `Café` y 400 `Mochila`. Los recuentos reales suelen hacer la ventana mucho más
+larga que la ejecución, y entonces cada fila se comporta como una elección aleatoria
+ponderada.
+
 **Nota sobre el motor.** Sin `weight`, un grupo ligado corre en cualquier motor. **Con
 `weight`**, la configuración siempre corre en el motor en memoria: un motor de streaming
 no puede ponderar la elección de la fila sin conocer primero los totales del archivo. Si
@@ -463,6 +471,16 @@ relacionales](../guides/coherent-data.mdx)**.
 - La misma clave `row` con fuentes **distintas** no las liga: TDC mantiene un grupo de
   filas aparte para cada combinación de fuente, delimitador y modo de encabezado. No es
   un error, solo algo que conviene tener presente.
+- `row` no se combina con [`repeat`](../reference/attributes.mdx)
+  ([`TDC328`](../reference/errors.mdx)). Un vínculo da a cada fila una línea del archivo,
+  y una celda con varios valores no tiene una sola línea que compartir. Quite `repeat=`
+  para mantener el registro unido, o quite `row=` para repetir la columna por su cuenta.
+- **La línea pertenece a la fila de salida.** Un campo de un vínculo lee la línea elegida
+  para su fila aunque esté bajo [`parent=`](../core-concepts/sequences.mdx) o dentro de
+  un caso de `<mix>`. Los campos que comparten un vínculo siempre caen en la misma línea
+  en la misma fila, estén filtrados algunos de ellos o no. Antes de 0.6.0, el motor en
+  memoria numeraba las líneas de un campo filtrado por su lugar dentro del subconjunto,
+  así que los motores podían elegir líneas distintas para la misma fila.
 
 ## `read="quantile"` — una muestra medida como distribución
 
@@ -561,9 +579,11 @@ es para cuando la muestra representa algo continuo.
 ### `sample="exact"` — reproducir la muestra sin ruido de muestreo
 
 Por defecto cada fila tira sus propios dados, así que las proporciones oscilan lo
-que oscila cualquier muestra. Con `sample="exact"` no se tiran dados en absoluto:
-la fila `i` toma su propio punto de la regla y, a lo largo de la ejecución, los
-puntos la cubren de forma uniforme.
+que oscila cualquier muestra. Con `sample="exact"` la regla se corta en cien franjas
+de igual probabilidad. Cada 100 filas toman cada franja exactamente una vez, en orden
+barajado, y cada fila cae en un punto aleatorio dentro de su franja. Así, cada centena
+completa de filas cubre la distribución una vez, y el valor de una fila no depende de
+`count`.
 
 ```xml
 <sequence name="Amount">
@@ -571,19 +591,32 @@ puntos la cubren de forma uniforme.
 </sequence>
 ```
 
-El mismo archivo y las mismas 100 000 filas, peor error entre 99 percentiles:
+Medido sobre una muestra de 951 importes, 100 000 filas: cuánto se aleja, en el peor
+caso, la proporción de filas por debajo de cada uno de los 99 percentiles del propio
+percentil:
 
 | | peor error |
 | :-- | --: |
-| sorteado (por defecto) | 0.600% |
-| `sample="exact"` | **0.024%** |
+| sorteado (por defecto) | 0.21 puntos porcentuales |
+| `sample="exact"` | **0.00** |
 
-y ese 0.024% restante es el redondeo al céntimo, no muestreo.
+Las cifras son para valores con precisión completa. Escritos al centavo, como la muestra,
+los valores cruzan los percentiles al redondearse, y `sample="exact"` se desvía unos 0.05
+puntos: es redondeo, no muestreo. Con precisión completa, el `0.00` se mantiene en cada
+múltiplo de 100 filas. Una ejecución que se detiene a
+mitad de una centena cubre las franjas a las que llegó, así que sus proporciones son
+cercanas, no exactas.
 
-La columna **no** sale ordenada — los puntos se dispersan con la misma permutación
-sembrada que usa [`uniq`](../constructs/unique-values.mdx) — y la ejecución sigue
-siendo reproducible, transmisible y paralela: los tres motores producen los mismos
-bytes y `--jobs 7` equivale a `--jobs 1`.
+La columna **no** sale ordenada — las franjas se reparten en un orden barajado con la
+semilla — y la ejecución sigue siendo reproducible, transmisible y paralela: los tres
+motores producen los mismos bytes y `--jobs 7` equivale a `--jobs 1`. Antes de 0.6.0,
+el barrido repartía los puntos sobre toda la ejecución, así que cambiar `count` movía
+cada fila.
+
+`sample="exact"` no se combina con [`repeat`](../reference/attributes.mdx)
+([`TDC328`](../reference/errors.mdx)): cada fila recibe una franja, y una fila con
+varios valores no tiene una franja propia para cada uno. Quite `sample="exact"` para
+sortear cada valor de la distribución, o quite `repeat=`.
 
 ### Qué lectura usar
 

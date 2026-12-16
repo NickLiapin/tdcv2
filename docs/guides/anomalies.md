@@ -54,9 +54,10 @@ values (0 to 1) that become outliers. The size of each spike is `anomaly_factor`
 
 About 15% of the values get multiplied by 8 — normal readings sit near `50`, the
 outliers land near `400`. An outlier is exactly the base value **multiplied** by the
-factor. It works on **numbers only**; non-numeric values in a mixed list pass through
-untouched, and a list with no numbers at all is refused outright (`TDC243`) rather than
-decorated with an attribute that could never fire (see
+factor. It works on **plain decimals only**: an optional minus sign, the digits `0`–`9`,
+and an optional fraction, such as `48`, `-12` or `3.50`. Every other value passes
+through unchanged, and a list with no plain decimal at all is refused outright
+(`TDC243`) rather than decorated with an attribute that could never fire (see
 [Details](#details)).
 
 A spike keeps the **shape** of the value it replaced: the same number of decimal places,
@@ -257,6 +258,31 @@ flag is `false`. A label saying "outlier" beside an empty cell would teach a det
 something untrue on every such row, and blanking is not something the anomaly draw knows
 about.
 
+On a **repeating column** the flag is a list parallel to the values: element _k_ of the
+flag says whether element _k_ of the value was spiked.
+
+```xml
+<env count="4" seed="demo">
+  <sequence name="Amounts"><gen type="text" value="200,20,10" repeat="3" anomaly="0.3" anomaly_flag="Spiked"/></sequence>
+</env>
+<block><line><data>${{Amounts}} | ${{Spiked}}</data></line></block>
+```
+
+`tdcv2 amounts.tdc`
+
+```
+200,200,100 | false,false,true
+200,100,20 | false,true,false
+200,200,20 | true,false,false
+10,100,200 | false,true,true
+```
+
+The first `200` on row 3 is a spiked `20`; the `200` values on row 1 were drawn as they
+are. Only the flag tells them apart. The list form holds for every repeating column: a
+text list, a pack, a file, or a drawn value. Before 0.6.0, a repeating text, pack, or file
+column printed no flag on the in-memory engine and a single `false` on the streaming
+engines, even beside a spike.
+
 **The flag is an ordinary column**, so you can filter on it with
 [`if`](../core-concepts/output-formatting.md#top). Keep only the outliers with
 `if="IsOutlier"` (it reads the row's truthiness, like the `_first`/`_last`
@@ -322,17 +348,17 @@ Columns are `id`, `temp`, `bad`:
 4,21,false
 5,24,false
 6,23,false
-7,21,false
-8,92,true
-9,20,false
+7,93,true
+8,20,false
+9,90,true
 10,97,true
-11,21,false
-12,98,true
+11,95,true
+12,24,false
 ```
 
-Three of twelve rows — exactly 25%, just as [`percent`](../generators/text.md#top) asked
-for — and `bad` is `true` on every one of them. The label comes from the **same
-choice** that picked the branch, so it can't drift away from the value.
+Four of twelve rows take the outlier branch, and `bad` is `true` on every one of them. The
+label comes from the **same choice** that picked the branch, so it can't drift away from
+the value.
 
 **Why/when.** `anomaly="true"` on a `<case>` is **only a label** — it injects
 nothing and changes nothing; the outlier is produced entirely by the branch's own
@@ -395,14 +421,46 @@ TDC never guesses a type it isn't sure of. See **[Output formats](output-formats
   [Determinism & proportions](../core-concepts/determinism.md#top).
 - **Any engine, any volume.** Outliers are decided by row number, so in-memory and
   on-disk runs agree exactly.
-- **Numbers only, and it's the value that decides — not the `type=`.** In the examples
-  above the list is written as `type="text"`, but the values _are_ numbers, so `anomaly`
-  multiplies them. Put it on a column of names and the values pass through unchanged.
-  `check` names that when the whole list is written in the config (`TDC243`) — it can read
-  every candidate there. When the values come from a **pack, a file or a regex** it cannot,
-  so `anomaly=` on a column of names from those passes through silently. If a column that
-  should have spikes comes out clean, this is the first thing to check.
+- **Plain decimals only, and it's the value that decides — not the `type=`.** In the
+  examples above the list is written as `type="text"`, but the values _are_ plain
+  decimals, so `anomaly` multiplies them. Put it on a column of names and the values pass
+  through unchanged. `check` names that when the whole list is written in the config
+  (`TDC243`) — it can read every candidate there. When the values come from a **pack, a
+  file or a regex** it cannot, so `anomaly=` on a column of names from those passes
+  through silently. If a column that should have spikes comes out clean, this is the
+  first thing to check.
 - **`anomaly="0"`** means no outliers.
+
+**What counts as a plain decimal.** An optional minus sign, then the digits `0`–`9`,
+then optionally a point and more digits. An empty cell, `0x10`, `1e3`, `+7`, `1_000` and
+digits from another script are not plain decimals: they come out unchanged, and their
+flag is `false`. The flag is `true` only where a value really was spiked, never beside a
+word. `TDC243` counts the same way, so `value="0x10,1e3,+7"` is refused as a list with
+nothing to perturb. With `anomaly="1"`, every eligible value spikes:
+
+```xml
+<env count="6" seed="demo">
+  <sequence name="V"><gen type="text" value="48,,0x10,1e3,-12,3.50" order="sequential" anomaly="1" anomaly_flag="Spiked"/></sequence>
+</env>
+<block><line><data>[${{V}}] ${{Spiked}}</data></line></block>
+```
+
+`tdcv2 plain.tdc`
+
+```
+[480] true
+[] false
+[0x10] false
+[1e3] false
+[-120] true
+[35.00] true
+```
+
+Before 0.6.0, each language read numbers with its own parser, so the same config could
+spike different values: an empty cell could come out as a spiked `0`, `0x10` as `0160`,
+and `1e3` and `+7` lost their exponent and sign. In some languages the flag could also
+read `true` beside a word that nothing had changed. Now one rule holds in all five
+languages and on every engine.
 
 ## See also
 

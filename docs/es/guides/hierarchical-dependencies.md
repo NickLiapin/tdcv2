@@ -52,17 +52,17 @@ declaradas de forma independiente:
 
 ```
 Russia: Moscow
-Russia: Moscow
+France: Moscow
+France: Paris
 France: Paris
 France: Paris
 Russia: Moscow
 France: Paris
 Russia: Paris
-France: Moscow
 ```
 
-Cada campo tira su propio dado. Las dos últimas filas son el problema: **Russia: Paris
-y France: Moscow** — París en Rusia, Moscú en Francia. Para una prueba que verifica que
+Cada campo tira su propio dado. Las filas 2 y 8 son el problema: **France: Moscow
+y Russia: Paris** — Moscú en Francia, París en Rusia. Para una prueba que verifica que
 «la ciudad pertenece al país», esos datos son basura, y entre más filas, más pares
 imposibles.
 
@@ -85,13 +85,13 @@ corresponde:
 
 ```
 Russia: Moscow
+France: Lyon
+France: Paris
+France: Paris
+France: Paris
 Russia: Moscow
 France: Lyon
-France: Lyon
-Russia: Kazan
-France: Paris
-Russia: Kazan
-France: Paris
+Russia: Moscow
 ```
 
 La columna `Country` es la misma (mismo [`seed`](../core-concepts/determinism.md#top)),
@@ -144,19 +144,20 @@ género de la fila. Dos generadores de nombres, cada uno bajo su propio `parent`
 `tdcv2 demo.tdc`
 
 ```
-Mujer: Elizabeth
-Hombre: William
-Hombre: James
-Hombre: John
-Hombre: Michael
-Hombre: Robert
-Mujer: Patricia
-Mujer: Mary
+Mujer: Eleanor
+Hombre: Milo
+Mujer: London
+Hombre: Perry
+Mujer: Clare
+Hombre: Daniel
+Hombre: Dale
+Hombre: Jeffrey
 ```
 
-- `Gender` con `count="8"` produce 5 `Hombre` + 3 `Mujer` (60/40 de ocho, redondeado con
-  el método del resto mayor — vea [`percent`](../core-concepts/determinism.md#top)). Con
-  `count="100"` serían exactamente 60 + 40.
+- `Gender` con `count="8"` produce 5 `Hombre` + 3 `Mujer`. Ocho filas son el comienzo de
+  una ventana de 100 que contiene exactamente 60 + 40, así que una ejecución corta sale
+  cerca de 60/40 en vez de exacta — vea [`percent`](../core-concepts/determinism.md#top).
+  Con `count="100"` son exactamente 60 + 40.
 - `MaleName` se llena **solo** en las filas masculinas (la plantilla
   `person.male.firstName` toma valores del diccionario masculino); en las filas
   femeninas queda vacío.
@@ -172,7 +173,7 @@ rusos se reduce a la mitad. Ponga el [`percent`](../generators/text.md#top) en e
 aplicará a las filas filtradas:
 
 ```xml
-<env count="100" seed="demo">
+<env count="200" seed="demo">
     <sequence name="Country"><gen type="text" value="RU,US" percent="50,50"/></sequence>
     <sequence name="FootballFan" parent="Country.RU"><gen type="text" value="Yes,No" percent="30,70"/></sequence>
 </env>
@@ -182,29 +183,31 @@ aplicará a las filas filtradas:
 `tdcv2 demo.tdc  (first 10 rows)`
 
 ```
+RU -> [No]
+US -> []
+US -> []
+US -> []
+US -> []
+RU -> [No]
+US -> []
 RU -> [Yes]
+US -> []
 RU -> [Yes]
-US -> []
-RU -> [No]
-RU -> [No]
-US -> []
-US -> []
-RU -> [No]
-RU -> [No]
-RU -> [No]
 ```
 
 En las filas US, `FootballFan` queda vacío — el generador nunca se dispara ahí.
-Contando las 100 filas, columna por columna:
+Contando las 200 filas, columna por columna:
 
 | Qué                                  | Resultado          |
 | :----------------------------------- | :----------------- |
-| `Country`                            | 50 RU + 50 US      |
-| `FootballFan` entre las filas **RU** | 15 `Yes` + 35 `No` |
-| `FootballFan` entre las filas **US** | 50 vacías          |
+| `Country`                            | 100 RU + 100 US    |
+| `FootballFan` entre las filas **RU** | 30 `Yes` + 70 `No` |
+| `FootballFan` entre las filas **US** | 100 vacías         |
 
-El reparto 30/70 se midió contra las **50** filas RU — «el 30 % de los rusos son
-aficionados», no «30 de las 100 filas» (lo cual daría 30 `Yes`).
+El reparto 30/70 se midió contra las **100** filas RU — «el 30 % de los rusos son
+aficionados», no «el 30 % de las 200 filas» (lo cual daría 60 `Yes`). El reparto es
+exacto en cada 100 filas RU. Con `count="100"` hay 50 filas RU, la mitad de una ventana
+así, y salen cercanas en vez de exactas: 17 `Yes` + 33 `No`.
 
 ### Variación — otro reparto, el mismo subconjunto
 
@@ -214,14 +217,14 @@ No se cambia nada salvo la máscara del hijo, que pasa a `percent="50,50"`:
 <sequence name="FootballFan" parent="Country.RU"><gen type="text" value="Yes,No" percent="50,50"/></sequence>
 ```
 
-`tdcv2 demo.tdc  (counts over 100 rows)`
+`tdcv2 demo.tdc  (counts over 200 rows)`
 
 ```
-FootballFan entre las filas RU:  25 Yes + 25 No
-FootballFan entre las filas US:  50 vacías
+FootballFan entre las filas RU:  50 Yes + 50 No
+FootballFan entre las filas US:  100 vacías
 ```
 
-Ahora se obtienen exactamente **25 `Yes` + 25 `No`** entre esas mismas 50 filas RU — la
+Ahora se obtienen exactamente **50 `Yes` + 50 `No`** entre esas mismas 100 filas RU — la
 mitad del subconjunto, no la mitad de `count`. Las filas US siguen vacías. Por eso el
 porcentaje vive en el hijo: siempre se escala al segmento filtrado por el padre.
 
@@ -277,14 +280,14 @@ usa la forma sin valor:
 `tdcv2 demo.tdc`
 
 ```
-US | Chicago 78249
-US | New York 90094
+US | New York 78249
 UK |
 UK |
-US | Chicago 17025
 UK |
-US | New York 41341
 UK |
+US | Chicago 53976
+UK |
+US | Chicago 19038
 ```
 
 `USZip` se dispara en cada fila US y en ninguna otra — `parent="USCity.New York"` lo
@@ -335,14 +338,14 @@ explícita del padre:
 `tdcv2 demo.tdc`
 
 ```
+RU No
+US
+US
+US
+US
+RU No
+US
 RU Yes BUY
-RU No
-US
-US
-RU No
-US
-RU No
-US
 ```
 
 `Ticket` se renderiza solo donde `FootballFan == Yes`. Las filas US tienen un
@@ -370,11 +373,11 @@ padre no toma ninguna rama, ni siquiera la que no tiene condición:
 
 ```
 RU South
+US
+US
+US
+US
 RU North
-US
-US
-RU South
-US
 ```
 
 ## Un árbol en los datos, no en la configuración
@@ -420,16 +423,16 @@ menor que el suyo**:
 `tdcv2 tree.tdc`
 
 ```
-1,0,Smith
-2,1,Jones
-3,1,Miller
-4,1,Garcia
-5,3,Davis
-6,5,Williams
-7,5,Brown
-8,7,Johnson
-9,7,Martinez
-10,7,Rodriguez
+1,0,Hernandez
+2,1,Burgess
+3,1,Logan
+4,1,Lee
+5,3,Garrett
+6,5,Davenport
+7,5,Crawford
+8,7,Harris
+9,7,Davila
+10,7,Knight
 ```
 
 Se lee como `id, parent_id, autor`. `Back` es cuántas filas hacia arriba se engancha este
@@ -455,8 +458,8 @@ que formar una conversación coherente para que el árbol sea un árbol válido.
 - **[Secuencias](../core-concepts/sequences.md#top)** y
   [`parent`](../reference/attributes.md#top) — la mecánica detrás del filtro.
 - **[Determinismo y proporciones](../core-concepts/determinism.md#top)** — cómo
-  [`seed`](../core-concepts/determinism.md#top) y
-  [`percent`](../core-concepts/determinism.md#top) se mantienen exactos.
+  [`seed`](../core-concepts/determinism.md#top) vuelve reproducible una ejecución, y dónde
+  [`percent`](../core-concepts/determinism.md#top) es exacto.
 - **[Datos coherentes y relacionales](coherent-data.md#top)** — padre → hijo mediante
   búsqueda por nombre.
 

@@ -144,18 +144,20 @@ list, depending on the gender the row landed on. That is what the `parent` attri
 `tdcv2 people.tdc`
 
 ```
-1. Male — John, age 72
-2. Male — James, age 18
-3. Female — Elizabeth, age 64
-4. Female — Mary, age 26
-5. Male — Robert, age 32
+1. Female — Clare, age 72
+2. Male — Milo, age 18
+3. Female — June, age 64
+4. Male — Perry, age 26
+5. Female — Sandra, age 32
 ```
 
 Two things are new here:
 
 - [`percent="50,50"`](../generators/text.md#top) makes the [`text`](../generators/text.md#top)
-  generator split the rows between `Male` and `Female` in that exact ratio, instead of
-  picking uniformly at random. Over five rows that is three and two.
+  generator split the rows between `Male` and `Female` exactly in half in every 100
+  rows, instead of picking at random. Five rows are a sample of that: here, three and
+  two. A small run is the beginning of a big one, so `--count 1000` opens with these
+  same five rows.
 - [`type="template"`](../generators/template.md#top) with `value="person.male.firstName"`
   pulls a real first name from the built-in `person.*` data, resolved for the
   active locale — so English names under the default `en`.

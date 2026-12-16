@@ -60,10 +60,10 @@ last digit so the total lands on a multiple of ten.
 `tdcv2 routing.tdc`
 
 ```
-107718758
-096763296
-073800334
-052259744
+057718756
+116763299
+013800336
+102259746
 ```
 
 Every one of those four passes the real check: weight the first eight digits by
@@ -133,21 +133,21 @@ Inside `<do>`, read outward from the middle:
 3. `<multiply>` multiplies the digit in hand by that weight.
 4. `<add>` adds the product to what is already in the jar, `<acc/>`.
 
-Walking `07718758`'s first eight digits `0 7 7 1 8 7 5 8` against the weights
+Walking `057718756`'s first eight digits `0 5 7 7 1 8 7 5` against the weights
 3, 7, 1, 3, 7, 1, 3, 7:
 
 | Step | `<current/>` | weight | product | jar after |
 | ---: | -----------: | -----: | ------: | --------: |
 |    1 |            0 |      3 |       0 |         0 |
-|    2 |            7 |      7 |      49 |        49 |
-|    3 |            7 |      1 |       7 |        56 |
-|    4 |            1 |      3 |       3 |        59 |
-|    5 |            8 |      7 |      56 |       115 |
-|    6 |            7 |      1 |       7 |       122 |
-|    7 |            5 |      3 |      15 |       137 |
-|    8 |            8 |      7 |      56 |       193 |
+|    2 |            5 |      7 |      35 |        35 |
+|    3 |            7 |      1 |       7 |        42 |
+|    4 |            7 |      3 |      21 |        63 |
+|    5 |            1 |      7 |       7 |        70 |
+|    6 |            8 |      1 |       8 |        78 |
+|    7 |            7 |      3 |      21 |        99 |
+|    8 |            5 |      7 |      35 |       134 |
 
-So `weighted` is 193 for that record.
+So `weighted` is 134 for that record.
 
 ### The check digit: what is missing to reach a round ten
 
@@ -155,8 +155,8 @@ So `weighted` is 193 for that record.
 <mod><subtract><int v="10"/><mod><use name="weighted"/><int v="10"/></mod></subtract><int v="10"/></mod>
 ```
 
-Read it inside out. `193 mod 10` is 3 — how far past a multiple of ten the sum already
-is. `10 - 3` is 7 — how much more it needs. The outer `<mod>` handles the one case where
+Read it inside out. `134 mod 10` is 4 — how far past a multiple of ten the sum already
+is. `10 - 4` is 6 — how much more it needs. The outer `<mod>` handles the one case where
 that arithmetic misbehaves: when the sum already ends in 0, `10 - 0` is 10, and a check
 digit has to be a single digit, so `10 mod 10` brings it back to 0.
 

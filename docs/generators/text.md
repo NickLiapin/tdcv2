@@ -57,24 +57,25 @@ options to draw from; the generator picks one at random for each row.
 `tdcv2 color.tdc (count=6)`
 
 ```
-blue
 red
 green
 green
-red
 blue
+red
+red
 ```
 
-With no `percent`, the options are shared out **evenly** — and evenly means an exact
-quota over the whole run, not a die rolled per row. Three values over 300 rows come out
-100 / 100 / 100 to the row, and over 301 rows one value takes the extra one. The same
-`seed` always reproduces the same sequence. Values may repeat
-freely from row to row (`green` twice above); if you need every row to differ,
-see [Unique values](../constructs/unique-values.md#top).
+With no `percent`, the options are shared out **evenly**, and evenly means exact counts,
+not a die rolled for each row. TDC deals the values in **windows**: with three options,
+every 300 rows hold each value exactly 100 times, in an order shuffled by the `seed`. The
+same `seed` always reproduces the same sequence. Values may repeat freely from row to row
+(`green` twice above); if you need every row to differ, see
+[Unique values](../constructs/unique-values.md#top).
 
-Because it is a quota, the column is laid out against the **total** — so it is recomputed
-when `count` changes, and a short run is not a prefix of a long one. See
-[Determinism](../core-concepts/determinism.md#top).
+A row's value never depends on `count`. With the same `seed`, a 6-row run is exactly the
+first six rows of a 6,000-row run, so a short trial shows you how the long run begins. The
+cost is in the last window: a run that stops partway through one comes out close to even,
+not exactly even. See [Determinism](../core-concepts/determinism.md#top).
 
 For strict list order instead of random picks, add
 `order="sequential"` — see [Generators overview](overview.md#top).
@@ -90,12 +91,11 @@ For strict list order instead of random picks, add
 
 ## Exact proportions with `percent`
 
-This is what sets `text` apart from a plain random picker. Add `percent` and TDC
-lays the values out to **exact** counts using the Hamilton (largest-remainder)
-method — the number of times each value appears is guaranteed to match the
-percentages. The randomness is only in the _order_ — which is why `percent` and
-`order="sequential"` exclude each other (`TDC271`): walking the list in order already
-fixes which value each row gets, leaving no share to apportion.
+This is what sets `text` apart from a plain random picker. Add `percent` and every
+100 rows hold the values in exactly those proportions. The randomness is only in the
+_order_ inside each hundred — which is why `percent` and `order="sequential"` exclude each
+other (`TDC271`): walking the list in order already fixes which value each row gets,
+leaving no share to apportion.
 
 ```xml
 <sequence name="Gender">
@@ -108,15 +108,15 @@ The rows come out shuffled:
 `tdcv2 gender.tdc (first 6 rows)`
 
 ```
-Female
 Male
 Female
 Male
+Female
 Male
-Male
+Female
 ```
 
-…but count **all** of them and the split is exact. Over `count="100"`:
+…but count a whole hundred of them and the split is exact. Over `count="100"`:
 
 `tdcv2 gender.tdc (count=100, tallied)`
 
@@ -125,14 +125,24 @@ Male     60
 Female   40
 ```
 
-Exactly 60 `Male` and 40 `Female` — not "about 60%", but 60. That's the whole
-point of Hamilton: the totals are exact; only the order depends on the seed.
+Exactly 60 `Male` and 40 `Female` — not "about 60%", but 60. Every full hundred holds the
+same split, so 1,000 rows give 600 and 400, and 1,000,000 rows give 600,000 and 400,000.
+Only the order depends on the seed.
+
+Between two full hundreds the split is close, not exact: 250 rows give 149 `Male` and
+101 `Female`. The first 200 rows hold 120 and 80, and the last 50 rows are half of the
+next hundred.
+
+Before 0.6.0, the split was exact at any `count`, because the shares were laid out over
+the whole run. That made every row depend on `count`: changing it reshuffled the column
+from the first row. Now a short run is the start of a long one, and the split is exact in
+every full hundred.
 
 ### Shares that don't divide evenly
 
-Three equal shares over 100 rows works out to 33.33% each, which is not a whole
-number of rows. Hamilton gives the extra row to the largest remainder, so the total
-is still exactly 100:
+Three equal shares are 33.33% each, and no block of 100 rows can hold that exactly. So
+the window grows until every share fits as a whole number of rows. For three equal
+shares the window is 300 rows, and each value takes exactly 100 of them:
 
 ```xml
 <sequence name="Grade">
@@ -140,16 +150,29 @@ is still exactly 100:
 </sequence>
 ```
 
-`tdcv2 grade.tdc (count=100, tallied)`
+`tdcv2 grade.tdc (count=300, tallied)`
 
 ```
-A   34
-B   33
-C   33
+A   100
+B   100
+C   100
 ```
 
-`34 + 33 + 33 = 100` — no row is lost or double-counted. Explicit shares are taken
-just as literally:
+The same config over 100 rows gives 38 / 32 / 30, because 100 rows are a third of a
+window. If you need an exact split in every hundred, write the shares as whole
+percentages: `percent="34,33,33"` gives exactly 34 / 33 / 33 over 100 rows.
+
+> [!NOTE]
+> **How long a window is**
+>
+> Reduce the shares to the smallest whole numbers with the same ratio, and add them up:
+> `60,40` becomes `3,2` (sum 5), three equal shares become `1,1,1` (sum 3). If the sum is
+> 100 or less, the window is the smallest multiple of 100 that the sum divides: 100 rows for
+> `60,40`, 300 for three equal shares. If the sum is more than 100, the window is the sum
+> itself: `percent="46,"` over five values means `46` and four shares of `13.5`, and the
+> window is 200 rows.
+
+Explicit shares are taken just as literally:
 
 ```xml
 <sequence name="Tier">
@@ -167,12 +190,9 @@ bronze   20
 
 ### Small counts
 
-The guarantee is "the totals sum to `count`", which only lands on the exact
-percentages when `count` can be split that way. With `count="100"` and
-`percent="50,50"` you get exactly 50 and 50. With `count="3"` and the same split
-you can't have two-and-a-half of each, so Hamilton rounds to either `2 + 1` or
-`1 + 2` — which value gets the extra row depends on the seed — but the two counts
-**always sum to 3**. No row is ever dropped or duplicated.
+A run shorter than one window is a sample of that window, and a sample can be lopsided.
+With `percent="50,50"` and `count="3"`, the three rows are the first three of a shuffled
+hundred that holds 50 of each value:
 
 `tdcv2 coin.tdc (value=Heads,Tails percent=50,50 count=3)`
 
@@ -182,11 +202,14 @@ Tails
 Heads
 ```
 
-The rounding matters most when a share is **small**. `percent="10"` over 5 rows
-asks for half a row, and half a row cannot be emitted — so the value appears once
-or not at all, decided by the seed. A rare option can vanish from a short run
-entirely while the config looks correct. Multiply the share by the number of rows
-before you trust it, and see
+Here the split is `2 + 1`. Under other seeds it is `1 + 2`, and in about one run in five
+all three rows carry the same value.
+
+The sample matters most when a share is **small**. `percent="10"` over 5 rows asks for
+half a row. Across 2,000 seeds, the rare value was missing from 57% of the runs, appeared
+once in 34%, and twice or more in the rest. A rare option can vanish from a short run
+entirely while the config looks correct. Multiply the share by the number of rows before
+you trust it, and see
 [A share smaller than one record](../constructs/mix.md#a-share-smaller-than-one-record)
 for the worked example.
 
@@ -227,14 +250,14 @@ filled numbers must sum to **at most** 100.
 ## Proportions inside a subset
 
 When the sequence has a [`parent`](../core-concepts/sequences.md#top), the percentages
-are computed against the size of the **filtered subset**, not the whole `count`.
-That's the key to hierarchical dependencies — a "70% Private / 30% Captain" split
-that applies only to the men, for example. See
+are counted among the rows of the **filtered subset**, not the whole run: every 100 rows
+of the subset hold the shares exactly. That's the key to hierarchical dependencies — a
+"70% Private / 30% Captain" split that applies only to the men, for example. See
 **[Hierarchical dependencies](../guides/hierarchical-dependencies.md#top)**.
 
 ## `percent` beyond `text`
 
-The same grammar and the same Hamilton layout drive the branch shares of a `<mix>`
+The same grammar and the same windows drive the branch shares of a `<mix>`
 block. There the list is matched against the number of nested `<case>` branches, and
 leaving `percent` off spreads the cases evenly. Learn `percent` here and you know it
 everywhere it appears.

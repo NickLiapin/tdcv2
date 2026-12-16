@@ -18,7 +18,7 @@ ejemplo, exactamente 70% de los códigos empiezan con `RU`, 20% con `US` y 10% c
 El [`regex`](regex.md#top) normal elige una alternativa `(RU|US|DE)` **al azar**, así que
 el reparto solo sale bien en promedio. `advanced_regex` agrega la **elección
 ponderada** (en inglés, _weighted choice_), que acomoda las variantes hasta cantidades
-**exactas**.
+**exactas** en cada 100 filas.
 
 ```xml
 <gen type="advanced_regex" value="(?%{70:RU;20:US;10:DE})-[0-9]{6}"/>
@@ -81,13 +81,20 @@ Las reglas:
 ## Proporciones exactas, por omisión
 
 Esto es lo principal: la elección ponderada promete porcentajes **exactos**
-(exactamente 70 de 100, no «alrededor de 70»), y TDC los entrega **de fábrica** — no
-hay que activar nada.
+(exactamente 70 de cada 100 filas, no «alrededor de 70»), y TDC los entrega **de
+fábrica** — no hay que activar nada.
 
-Para medir el reparto con exactitud, el motor construye **toda la columna de una vez**
-y reparte las ramas con el método de Hamilton (mayor resto). Lo hace automáticamente
-en cuanto aparece un `(?%{…})` en el patrón, incluso bajo el modo `disk` por omisión.
-Usted solo pone el patrón; las participaciones salen parejas.
+Las ramas se reparten en ventanas de filas, igual que
+[`percent` en `text`](text.md#proporciones-exactas-con-percent): cada 100 filas que
+llegan a la elección contienen exactamente 70 / 20 / 10, en orden revuelto. La rama de una
+fila nunca depende de `count`, así que una ejecución de 10 filas es exactamente el
+comienzo de una de 1 000. Una ejecución que se detiene a mitad de una centena sale cerca
+de las proporciones, no exacta: 250 filas dan 173 / 48 / 29.
+
+Para contar las filas que llegan a cada elección, el motor recorre la columna en orden de
+filas y construye **toda la columna de una vez**. Lo hace automáticamente en cuanto
+aparece un `(?%{…})` en el patrón, incluso bajo el modo `disk` por omisión. Usted solo
+pone el patrón.
 
 ```xml
 <env count="100" seed="countries">
@@ -177,7 +184,7 @@ WT831899
 ```
 
 `advanced_regex` mantiene el mismo tipo de código pero fija las participaciones del
-prefijo: 70% `RU`, 20% `US`, 10% `DE` a lo largo de toda la corrida:
+prefijo: 70% `RU`, 20% `US`, 10% `DE` en cada 100 filas:
 
 ```xml
 <gen type="advanced_regex" value="(?%{70:RU;20:US;10:DE})-[0-9]{6}"/>
@@ -214,21 +221,22 @@ simple sobre códigos latinos:
 `tdcv2 mixed.tdc`
 
 ```
-QY-3500
-ZT-3381
-GSK-1914
-VO-5921
-DW-7570
-SO-1660
-MSE-2247
+FZ-3994
+YHZ-8189
+LR-5860
+YA-9009
+WTR-3189
+BB-9487
+DB-6071
 ```
 
 **Demostración con Unicode.** Como las ramas aceptan
 [alfabetos con nombre](symbol.md#alfabetos-con-nombre-mediante-alphabet), se pueden mantener
-participaciones exactas entre distintas escrituras. Aquí 7 de cada 10 códigos toman un
-prefijo cirílico y 3 toman uno latino — un ejemplo deliberado de
+participaciones exactas entre distintas escrituras. Aquí el 70% de los códigos toma un
+prefijo cirílico y el 30% uno latino — un ejemplo deliberado de
 Unicode/localización, que muestra que la maquinaria de porcentajes exactos es
-independiente de la escritura:
+independiente de la escritura. Diez filas son el comienzo de una centena, así que muestran
+una muestra del reparto: 8 y 2 con esta semilla:
 
 ```xml
 <gen type="advanced_regex" value="(?%{70:\a{cyrillic.ru.upper}{2};30:\a{latin.upper}{2}})-[0-9]{4}"/>
@@ -237,16 +245,16 @@ independiente de la escritura:
 `tdcv2 unicode.tdc (count=10)`
 
 ```
-ЭЗ-2477
-WJ-0170
-ЧП-8026
-СЦ-1020
-ЫЦ-2747
-FJ-7879
-РЛ-6827
-ЩЕ-4485
-ПВ-0297
-UD-1550
+ЁЯ-3994
+YH-4818
+НФ-5860
+ЮА-9009
+WT-8318
+ВВ-9487
+ДБ-6071
+КЗ-0379
+ЕЦ-1956
+ЮН-7712
 ```
 
 ## Elecciones ponderadas anidadas
@@ -258,17 +266,19 @@ reparto interior se calcula **dentro del subconjunto** que llegó a la rama exte
 <gen type="advanced_regex" value="(?%{50:A(?%{80:X;20:Y});50:B})"/>
 ```
 
-Con `count="100"`:
+Con `count="200"`:
 
-`tdcv2 nested.tdc (100 filas)`
+`tdcv2 nested.tdc (200 filas)`
 
 ```
-AX   40
-AY   10
-B    50
+AX   80
+AY   20
+B   100
 ```
 
-El 80% de las 50 filas `A` son 40 `AX`; el 20% son 10 `AY`. Este comportamiento de
+El 80% de las 100 filas `A` son 80 `AX`; el 20% son 20 `AY`. El reparto interno es exacto
+en cada 100 filas que llegan a él. Con `count="100"` solo llegan 50, y se reparten
+35 / 15. Este comportamiento de
 «porcentajes dentro de un subconjunto» coincide exactamente con la filosofía de
 [jerarquía de secuencias](../core-concepts/sequences.md#top) de TDC.
 
@@ -278,19 +288,19 @@ El 80% de las 50 filas `A` son 40 `AX`; el 20% son 10 `AY`. Este comportamiento 
 <gen type="advanced_regex" value="(?%{60:M;40:F})-(?%{25:00;75:99})"/>
 ```
 
-Cada distribución se mide con exactitud sobre las filas actuales. Con `count="100"`:
+Cada elección lleva su propia cuenta, sobre las mismas filas. Con `count="100"`:
 
 `tdcv2 two.tdc (100 filas)`
 
 ```
-M-99   44
-F-99   31
-M-00   16
-F-00    9
+M-99   45
+F-99   30
+M-00   15
+F-00   10
 ```
 
-Sume cada parte y las dos son exactas: `M` = 44 + 16 = 60 y `F` = 31 + 9 = 40
-(60/40); `99` = 44 + 31 = 75 y `00` = 16 + 9 = 25 (75/25). Dos elecciones
+Sume cada parte y las dos son exactas: `M` = 45 + 15 = 60 y `F` = 30 + 10 = 40
+(60/40); `99` = 45 + 30 = 75 y `00` = 15 + 10 = 25 (75/25). Dos elecciones
 independientes, cada una acomodada por el mismo método de porcentajes exactos.
 
 ## Con un filtro `parent`
@@ -310,18 +320,18 @@ cuentan **solo dentro del subconjunto filtrado**:
 </sequence>
 ```
 
-Con `count="100"` (50 hombres):
+Con `count="200"` (100 hombres):
 
-`tdcv2 parent.tdc (100 filas)`
+`tdcv2 parent.tdc (200 filas)`
 
 ```
-F      50    (MaleCode vacío)
-M-A    20
-M-B    30
+F     100    (MaleCode vacío)
+M-A    40
+M-B    60
 ```
 
-El reparto 40/60 se mide contra las **50 filas filtradas**, no contra las 100
-completas.
+El reparto 40/60 se mide contra las **100 filas filtradas**, no contra las 200
+completas, y es exacto en cada centena de ellas.
 
 ## Capturas y retrorreferencias
 
@@ -359,7 +369,7 @@ CD-CD   30
 El par capturado se repite literalmente, y el reparto 25/75 sobrevive.
 
 **Una captura hecha antes de una elección ponderada** se puede usar dentro de una
-rama. Aquí la mitad de las filas repite las dos letras capturadas y la otra mitad
+rama. Aquí una elección 50/50 repite las dos letras capturadas o bien
 imprime el fijo `XX` (`count="8"`):
 
 ```xml
@@ -369,14 +379,14 @@ imprime el fijo `XX` (`count="8"`):
 `tdcv2 capture-in-branch.tdc`
 
 ```
-TV-XX
-GR-GR
-RN-XX
-OU-OU
-WM-WM
-SS-XX
-CL-XX
-QG-QG
+EW-XX
+VG-XX
+KP-KP
+WA-XX
+TR-XX
+BB-BB
+DA-DA
+HG-XX
 ```
 
 **Una retrorreferencia puede vivir dentro de una rama.** Donde se tomó la rama
@@ -390,13 +400,13 @@ QG-QG
 `tdcv2 optional-capture.tdc`
 
 ```
-A2-A2
 B-
-B-
-A1-A1
 B-
 A8-A8
 B-
+B-
+A4-A4
+A1-A1
 ```
 
 No es un `if` completo, pero ya es un vínculo lógico útil: una parte del string puede
@@ -414,26 +424,25 @@ como texto literal en una rama, hay que escaparlos (`count="6"`):
 `tdcv2 escape.tdc`
 
 ```
-A;}:
-A;}:
 B
 B
 A;}:
 B
+B
+A;}:
 ```
 
 La rama `A\;\}\:` imprime el literal `A;}:`, y la rama `B` imprime solo `B`.
 
 ## Dónde funciona la elección ponderada
 
-La elección ponderada fija un reparto porcentual exacto, así que el runtime tiene que
-saber cuántas filas le tocan a cada rama. Eso se conoce en todos los lugares donde
-puede aparecer un `<gen>`:
+La elección ponderada reparte sus ramas entre las filas que llegan a ella, en orden de
+filas, así que funciona en todos los lugares donde puede aparecer un `<gen>`:
 
-- dentro de una [`<sequence>`](../core-concepts/sequences.md#top) — por `count`, o por un
-  subconjunto `parent`;
+- dentro de una [`<sequence>`](../core-concepts/sequences.md#top) — sobre todas las filas, o
+  sobre un subconjunto `parent`;
 - dentro de un `<case>` de un
-  [`<mix>`](../reference/tags.md#distribuciones-y-selección) — por el tamaño de ese
+  [`<mix>`](../reference/tags.md#distribuciones-y-selección) — sobre las filas de ese
   caso.
 
 Los dos son válidos:
@@ -467,21 +476,21 @@ interpólela con `${{Nombre}}`:
 </tdc>
 ```
 
-Primeras filas, con la corrida repartida exactamente en 70 `A` / 30 `B`:
+Primeras filas, con la corrida de 100 filas repartida exactamente en 70 `A` / 30 `B`:
 
 `tdcv2 code.tdc (primeras filas de 100)`
 
 ```
-code=A-8870
-code=B-2495
-code=B-1961
-code=A-8865
-code=A-9221
-code=A-3234
+code=B-1270
+code=B-3982
+code=B-7621
+code=A-1633
+code=A-3561
+code=A-4173
 ```
 
-El orden de las filas se baraja de forma determinista según el `seed`; los totales
-siguen siendo exactos.
+El orden de las filas se baraja de forma determinista según el `seed`; los totales son
+exactos en cada centena completa.
 
 ## Ejemplos prácticos
 

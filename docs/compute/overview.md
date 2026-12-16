@@ -108,9 +108,9 @@ name:
 `tdcv2 login.tdc`
 
 ```
-James Williams → jwilliams
-Robert Johnson → rjohnson
-John Smith → jsmith
+Andrew West → awest
+James Dyer → jdyer
+Colin Espinosa → cespinosa
 ```
 
 Three operations, evaluated inside out: `<slice>` takes the first letter, `<concat>`

@@ -43,14 +43,14 @@
 `tdcv2 clinic.tdc`
 
 ```
-Barbara -> Dr. James Johnson, room 100
-Mary -> Dr. Michael Smith, room 186
-Margaret -> Dr. Robert Brown, room 148
-Jennifer -> Dr. John Williams, room 154
-Elizabeth -> Dr. Michael Smith, room 186
-Patricia -> Dr. Michael Smith, room 186
-Susan -> Dr. John Williams, room 154
-Linda -> Dr. James Johnson, room 100
+Blanca -> Dr. Travis Stewart, room 100
+Alison -> Dr. Thomas Lin, room 186
+Lora -> Dr. Abraham Mitchell, room 148
+Phyllis -> Dr. Wesley Henderson, room 154
+Hannah -> Dr. Thomas Lin, room 186
+Linda -> Dr. Thomas Lin, room 186
+Helene -> Dr. Wesley Henderson, room 154
+Cynthia -> Dr. Travis Stewart, room 100
 ```
 
 > [!NOTE]
@@ -61,8 +61,8 @@ Linda -> Dr. James Johnson, room 100
 > гарантию.
 
 Четыре врача обслуживают восемь пациентов, и три поля каждого врача держатся вместе.
-Джеймс Смит сидит в кабинете 197 в каждой строке, где он появляется, потому что строка
-выбрала **Смита**, а не «имя, фамилию и кабинет».
+Thomas Lin сидит в кабинете 186 в каждой строке, где он появляется, потому что строка
+выбрала врача **Lin**, а не «имя, фамилию и кабинет».
 
 ![](../../img/constructs/pool-member.svg)
 

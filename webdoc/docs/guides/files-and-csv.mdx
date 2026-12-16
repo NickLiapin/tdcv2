@@ -253,9 +253,11 @@ number of rows).
 **Use it when** the linked line should be picked by a real frequency rather than
 uniformly — an item at its actual sales rate, with its own price and category coming
 along for the ride. Add [`weight="column"`](../generators/file.mdx) to one field of the
-group and the line is drawn by a weighted quota from that column (exact, like a
-[`percent`](../generators/text.mdx) split), while the other fields still read from the
-same chosen line. Say `data/catalog.csv` looks like this:
+group and the line is drawn by a weighted quota from that column, while the other fields
+still read from the same chosen line. Like a [`percent`](../generators/text.mdx) split, the
+quota is exact over a window of rows; with real-world counts that window is usually longer
+than the run, and each row then behaves like a weighted draw
+([how long the window is](../generators/file.mdx#weighted-rows--row--weight)). Say `data/catalog.csv` looks like this:
 
 ```text
 name,category,price,sales

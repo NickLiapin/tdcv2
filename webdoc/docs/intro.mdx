@@ -93,11 +93,11 @@ once, and `<block>` lays out every row: `${{First}}` inserts a column, and
 
 <Terminal title="tdcv2 customers.tdc (the first 5 of 1,000 rows)">
 {`id,name,email,gender,plan
-1,John Fox,john.fox@example.com,Male,free
-2,Jason Maldonado,jason.maldonado@example.com,Male,free
-3,Grace Luna,grace.luna@example.com,Female,free
-4,Nancy Young,nancy.young@example.com,Female,pro
-5,Rachel Welch,rachel.welch@example.com,Female,free`}
+1,Carter Butler,carter.butler@example.com,Male,pro
+2,Kay James,kay.james@example.com,Female,free
+3,Randolph Foley,randolph.foley@example.com,Male,free
+4,Tina Miranda,tina.miranda@example.com,Female,free
+5,William Henry,william.henry@example.com,Male,free`}
 </Terminal>
 
 Every first name matches its row's gender, and every email is built from that row's name.
@@ -113,8 +113,8 @@ cut -d, -f4 customers.csv | tail -n +2 | sort | uniq -c
  400 Male
 ```
 
-`percent="60,40"` over 1,000 rows gives 600 and 400 on every run: TDC sizes the groups in
-whole rows with the Hamilton method instead of relying on independent random draws. Replace
+`percent="60,40"` over 1,000 rows gives 600 and 400 on every run: TDC deals exactly 60 and
+40 in every 100 rows instead of relying on independent random draws. Replace
 the `<block>`, and the same rows come out as [CSV, JSON, SQL, or another
 format](guides/output-formats.mdx).
 
@@ -127,7 +127,7 @@ every value is text. From Python:
 from tdcv2 import TDC
 
 rows = list(TDC("customers.tdc"))
-rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'John', 'Last': 'Fox', 'Plan': 'free'}
+rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'Carter', 'Last': 'Butler', 'Plan': 'pro'}
 ```
 
 From TypeScript:
@@ -136,7 +136,7 @@ From TypeScript:
 import { TDC } from "tdcv2";
 
 const rows = new TDC({ configFile: "customers.tdc" }).toArray();
-rows[0]; // { Id: '1', Gender: 'Male', First: 'John', Last: 'Fox', Plan: 'free' }
+rows[0]; // { Id: '1', Gender: 'Male', First: 'Carter', Last: 'Butler', Plan: 'pro' }
 ```
 
 <details>
@@ -144,17 +144,17 @@ rows[0]; // { Id: '1', Gender: 'Male', First: 'John', Last: 'Fox', Plan: 'free' 
 
 ```java
 List<TDC.Row> rows = new TDC("customers.tdc").toArray();
-rows.get(0); // {Id=1, Gender=Male, First=John, Last=Fox, Plan=free}
+rows.get(0); // {Id=1, Gender=Male, First=Carter, Last=Butler, Plan=pro}
 ```
 
 ```csharp
 var rows = new Tdc("customers.tdc").ToArray();
-Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=John, Last=Fox, Plan=free}
+Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=Carter, Last=Butler, Plan=pro}
 ```
 
 ```rust
 let data = tdcv2::Tdc::from_file("customers.tdc")?;
-data.get_at(0).unwrap().get("First"); // Some("John")
+data.get_at(0).unwrap().get("First"); // Some("Carter")
 ```
 
 </details>
@@ -180,10 +180,10 @@ const users = new TDC({
 });
 
 users.toArray();
-// [ { Gender: 'Female', Name: 'Mary',      Age: '59' },
-//   { Gender: 'Male',   Name: 'James',     Age: '18' },
-//   { Gender: 'Male',   Name: 'John',      Age: '53' },
-//   { Gender: 'Female', Name: 'Elizabeth', Age: '24' } ]
+// [ { Gender: 'Female', Name: 'Cassandra', Age: '59' },
+//   { Gender: 'Male',   Name: 'George',    Age: '18' },
+//   { Gender: 'Female', Name: 'Barbara',   Age: '53' },
+//   { Gender: 'Male',   Name: 'Frank',     Age: '24' } ]
 ```
 
 Inside a JavaScript template literal, write `\${{` rather than `${{`. Otherwise JavaScript
@@ -287,9 +287,9 @@ results afterward. Those lists are never reachable from the selected branch.
     ["B", "the branch it lands in"],
     [
       "C",
-      "the list only that branch reaches: 26 conditions specific to women, 20 to men",
+      "the list only that branch reaches: 36 conditions specific to women, 30 to men",
     ],
-    ["D", "the list both branches share: 78 conditions anyone can have"],
+    ["D", "the list both branches share: 180 conditions anyone can have"],
     [
       "E",
       "the edge that cannot exist, because a record never leaves its branch",
@@ -323,7 +323,7 @@ exactly what lets a config emit JSON, SQL or HTML without fighting an escaping l
 
 :::note[Why the examples say `xml`]
 
-The code blocks on this site are tagged `xml` so your browser colours the tags and
+The code blocks on this site are tagged `xml` so your browser colors the tags and
 attributes — a syntax highlighter's best guess, not a statement about the format.
 
 In your own editor you get the real thing: a TDC grammar and a language server with live
@@ -334,9 +334,9 @@ error checking, completion and navigation. See
 
 ## What TDC does
 
-- **Deterministic allocation.** [`percent="60,40"`](reference/attributes.mdx) calculates
-  whole-row group sizes using the Hamilton method instead of relying on independent random
-  draws.
+- **Deterministic allocation.** [`percent="60,40"`](reference/attributes.mdx) deals
+  exactly 60 and 40 in every 100 rows instead of relying on independent random draws, and
+  a short run is the beginning of a long one.
 
 - **[Hierarchical dependencies](guides/hierarchical-dependencies.mdx).** A field can
   depend on its parent's value, with dependencies nested to any required depth.

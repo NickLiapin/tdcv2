@@ -51,23 +51,26 @@ Tres consecuencias que conviene conocer de antemano:
 ```
 
 <Terminal title="tdcv2 color.tdc (count=6)">
-{`blue
-red
+{`red
 green
 green
+blue
 red
-blue`}
+red`}
 </Terminal>
 
-Sin `percent`, las opciones se reparten **por partes iguales** — y por partes iguales
-significa una cuota exacta sobre toda la ejecución, no un dado por fila. Tres valores en
-300 filas salen 100 / 100 / 100 fila a fila, y en 301 filas uno se lleva la extra. El
-mismo `seed` siempre reproduce la misma secuencia. Los valores pueden
-repetirse libremente de una fila a otra (`green` dos veces arriba); si necesita que
-cada fila sea distinta, vea [Valores únicos](../constructs/unique-values.mdx).
+Sin `percent`, las opciones se reparten **por partes iguales**, y por partes iguales
+significa cantidades exactas, no un dado por fila. TDC reparte los valores en
+**ventanas**: con tres opciones, cada 300 filas contienen cada valor exactamente 100 veces,
+en un orden revuelto según el `seed`. El mismo `seed` siempre reproduce la misma
+secuencia. Los valores pueden repetirse libremente de una fila a otra (`green` dos veces
+arriba); si necesita que cada fila sea distinta, vea
+[Valores únicos](../constructs/unique-values.mdx).
 
-Al ser una cuota, la columna se acomoda contra el **total**: se recalcula cuando `count`
-cambia, y una corrida corta no es prefijo de una larga. Vea
+El valor de una fila nunca depende de `count`. Con la misma semilla, una ejecución de 6
+filas es exactamente las primeras seis filas de una de 6 000, así que una prueba corta le
+muestra cómo empieza la ejecución larga. El costo está en la última ventana: una ejecución
+que se detiene a mitad de una sale cerca de partes iguales, no exactamente igual. Vea
 [Determinismo](../core-concepts/determinism.mdx).
 
 ¿Quiere las opciones en el orden estricto de la lista en vez de al azar? Agregue
@@ -84,12 +87,11 @@ patrón. Mismo atributo, gramática distinta — esta página cubre solo la lect
 
 ## Proporciones exactas con `percent`
 
-Esto es lo que distingue a `text` de un simple selector aleatorio. Agregue `percent`
-y TDC acomoda los valores en cantidades **exactas** usando el método de Hamilton (del
-resto mayor): el número de veces que aparece cada valor coincide, garantizado, con
-los porcentajes. Lo aleatorio es solo el _orden_ — por eso `percent` y
-`order="sequential"` se excluyen (`TDC271`): recorrer la lista en orden ya fija qué valor
-recibe cada fila, y no queda proporción que repartir.
+Esto es lo que distingue a `text` de un simple selector aleatorio. Agregue `percent` y
+cada 100 filas contienen los valores exactamente en esas proporciones. Lo aleatorio es
+solo el _orden_ dentro de cada centena — por eso `percent` y `order="sequential"` se
+excluyen (`TDC271`): recorrer la lista en orden ya fija qué valor recibe cada fila, y no
+queda proporción que repartir.
 
 ```xml
 <sequence name="Gender">
@@ -100,29 +102,40 @@ recibe cada fila, y no queda proporción que repartir.
 Las filas salen revueltas:
 
 <Terminal title="tdcv2 gender.tdc (first 6 rows)">
-{`Mujer
+{`Hombre
+Mujer
 Hombre
 Mujer
 Hombre
-Hombre
-Hombre`}
+Mujer`}
 </Terminal>
 
-…pero cuente **todas** y el reparto es exacto. Sobre `count="100"`:
+…pero cuente una centena completa y el reparto es exacto. Sobre `count="100"`:
 
 <Terminal title="tdcv2 gender.tdc (count=100, tallied)">
 {`Hombre   60
 Mujer    40`}
 </Terminal>
 
-Exactamente 60 `Hombre` y 40 `Mujer` — no «como 60 %», sino 60. Ese es todo el punto
-de Hamilton: los totales son exactos; solo el orden depende de la semilla.
+Exactamente 60 `Hombre` y 40 `Mujer` — no «como 60 %», sino 60. Cada centena completa
+contiene el mismo reparto, así que 1 000 filas dan 600 y 400, y 1 000 000 de filas dan
+600 000 y 400 000. Solo el orden depende de la semilla.
+
+Entre dos centenas completas el reparto es cercano, no exacto: 250 filas dan 149 `Hombre`
+y 101 `Mujer`. Las primeras 200 filas contienen 120 y 80, y las últimas 50 son la mitad de
+la centena siguiente.
+
+Antes de 0.6.0, el reparto era exacto con cualquier `count`, porque las proporciones se
+acomodaban sobre toda la ejecución. Eso hacía que cada fila dependiera de `count`:
+cambiarlo revolvía la columna desde la primera fila. Ahora una ejecución corta es el
+comienzo de una larga, y el reparto es exacto en cada centena completa.
 
 ### Proporciones que no dividen parejo
 
-Tres proporciones iguales sobre 100 filas son 33.33 % cada una, lo cual no puede ser
-entero. Hamilton le da la fila sobrante al resto más grande, así que el total sigue
-siendo exactamente 100:
+Tres proporciones iguales son 33.33 % cada una, y ningún bloque de 100 filas puede
+contener eso exactamente. Así que la ventana crece hasta que cada proporción cabe en un
+número entero de filas. Para tres proporciones iguales la ventana es de 300 filas, y cada
+valor ocupa exactamente 100 de ellas:
 
 ```xml
 <sequence name="Grade">
@@ -130,14 +143,26 @@ siendo exactamente 100:
 </sequence>
 ```
 
-<Terminal title="tdcv2 grade.tdc (count=100, tallied)">
-{`A   34
-B   33
-C   33`}
+<Terminal title="tdcv2 grade.tdc (count=300, tallied)">
+{`A   100
+B   100
+C   100`}
 </Terminal>
 
-`34 + 33 + 33 = 100` — no se pierde ni se cuenta doble ninguna fila. Las proporciones
-explícitas se comportan igual de literalmente:
+La misma configuración sobre 100 filas da 38 / 32 / 30, porque 100 filas son un tercio de
+la ventana. Si necesita un reparto exacto en cada centena, escriba las proporciones como
+porcentajes enteros: `percent="34,33,33"` da exactamente 34 / 33 / 33 sobre 100 filas.
+
+:::note[Cuánto mide una ventana]
+Reduzca las proporciones a los enteros más pequeños con la misma razón y súmelos: `60,40`
+se vuelve `3,2` (suma 5), tres proporciones iguales se vuelven `1,1,1` (suma 3). Si la suma
+es 100 o menos, la ventana es el múltiplo de 100 más pequeño que la suma divide: 100 filas
+para `60,40`, 300 para tres proporciones iguales. Si la suma pasa de 100, la ventana es la
+suma misma: `percent="46,"` sobre cinco valores significa `46` y cuatro proporciones de
+`13.5`, y la ventana es de 200 filas.
+:::
+
+Las proporciones explícitas se comportan igual de literalmente:
 
 ```xml
 <sequence name="Tier">
@@ -153,12 +178,9 @@ bronze   20`}
 
 ### Cantidades pequeñas
 
-La garantía es «los totales suman `count`», lo cual solo cae en los porcentajes
-exactos cuando `count` se puede repartir así. Con `count="100"` y `percent="50,50"`
-obtiene exactamente 50 y 50. Con `count="3"` y la misma máscara no puede haber dos y
-medio de cada uno, así que Hamilton redondea a `2 + 1` o a `1 + 2` —cuál valor se
-lleva la fila sobrante depende de la semilla—, pero las dos cantidades **siempre suman 3**.
-Nunca se descarta ni se duplica una fila.
+Una ejecución más corta que una ventana es una muestra de esa ventana, y una muestra puede
+salir desbalanceada. Con `percent="50,50"` y `count="3"`, las tres filas son las primeras
+tres de una centena revuelta que contiene 50 de cada valor:
 
 <Terminal title="tdcv2 coin.tdc (value=Heads,Tails percent=50,50 count=3)">
 {`Heads
@@ -166,12 +188,15 @@ Tails
 Heads`}
 </Terminal>
 
-El redondeo importa sobre todo cuando la proporción es **pequeña**.
-`percent="10"` sobre 5 filas pide media fila, y media fila no se puede emitir —
-así que el valor aparece una vez o no aparece, y lo decide el seed. Una opción
-rara puede desaparecer por completo de una ejecución corta mientras la
-configuración se ve correcta. Multiplique la proporción por la cantidad de filas
-antes de confiar en ella; el ejemplo resuelto está en
+Aquí el reparto es `2 + 1`. Con otras semillas es `1 + 2`, y en más o menos una ejecución
+de cada cinco las tres filas llevan el mismo valor.
+
+La muestra importa sobre todo cuando la proporción es **pequeña**. `percent="10"` sobre 5
+filas pide media fila. En 2 000 semillas, el valor raro faltó en el 57 % de las
+ejecuciones, apareció una vez en el 34 %, y dos veces o más en el resto. Una opción rara
+puede desaparecer por completo de una ejecución corta mientras la configuración se ve
+correcta. Multiplique la proporción por la cantidad de filas antes de confiar en ella; el
+ejemplo resuelto está en
 [Una proporción menor que un registro](../constructs/mix.mdx#una-proporción-menor-que-un-registro).
 
 ### Máscaras `percent` cortas
@@ -212,14 +237,15 @@ vacías, los números que sí están deben sumar **a lo más** 100.
 ## Proporciones dentro de un subconjunto
 
 Cuando la secuencia tiene un [`parent`](../core-concepts/sequences.mdx), los
-porcentajes se calculan contra el tamaño del **subconjunto filtrado**, no contra el
-`count` completo. Esa es la clave de las dependencias jerárquicas — un reparto de
-«70 % Soldado / 30 % Capitán» que aplica solo a los hombres, por ejemplo. Vea
+porcentajes se cuentan entre las filas del **subconjunto filtrado**, no de toda la
+ejecución: cada 100 filas del subconjunto contienen las proporciones exactas. Esa es la
+clave de las dependencias jerárquicas — un reparto de «70 % Soldado / 30 % Capitán» que
+aplica solo a los hombres, por ejemplo. Vea
 **[Dependencias jerárquicas](../guides/hierarchical-dependencies.mdx)**.
 
 ## `percent` más allá de `text`
 
-La misma gramática de máscara y el mismo acomodo de Hamilton mueven también las
+La misma gramática de máscara y las mismas ventanas mueven también las
 proporciones de las ramas de un bloque `<mix>`: ahí el largo de la máscara se compara
 contra el número de ramas `<case>` anidadas, y un `percent` omitido reparte los casos
 de manera uniforme. Así que una vez que entendió `percent` aquí, lo entendió en todos

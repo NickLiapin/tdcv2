@@ -51,11 +51,11 @@ elegida) y la interpola en la dirección de la
 `tdcv2 showroom.tdc`
 
 ```
-Honda Ridgeline
-Toyota Tundra
-Ford Explorer
-Chevrolet Suburban
-Nissan Maxima
+Subaru Ascent
+Chevrolet Corvette
+Chevrolet Tahoe
+Kia Telluride
+BMW X5
 ```
 
 Cada modelo pertenece a su marca. Y `common.vehicle.brand` es un pack **ponderado**

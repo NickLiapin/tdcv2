@@ -156,18 +156,20 @@ el nombre se toma de una lista masculina o femenina según el género (el atribu
 `tdcv2 people.tdc`
 
 ```
-1. Hombre — John, edad 72
-2. Hombre — James, edad 18
-3. Mujer — Elizabeth, edad 64
-4. Mujer — Mary, edad 26
-5. Hombre — Robert, edad 32
+1. Mujer — Clare, edad 72
+2. Hombre — Milo, edad 18
+3. Mujer — June, edad 64
+4. Hombre — Perry, edad 26
+5. Mujer — Sandra, edad 32
 ```
 
 Aquí hay dos cosas nuevas:
 
 - [`percent="50,50"`](../generators/text.md#top) hace que el generador
-  [`text`](../generators/text.md#top) reparta más o menos mitad y mitad entre `Hombre`
-  y `Mujer`, en lugar de elegir de manera uniforme.
+  [`text`](../generators/text.md#top) reparta las filas entre `Hombre` y `Mujer`
+  exactamente mitad y mitad en cada 100 filas, en lugar de elegir al azar. Cinco filas
+  son una muestra de ese reparto: aquí, tres y dos. Una ejecución pequeña es el comienzo
+  de una grande, así que `--count 1000` empieza con estas mismas cinco filas.
 - [`type="template"`](../generators/template.md#top) con `value="person.male.firstName"`
   saca un nombre de pila real de los datos integrados `person.*`, resueltos según el
   locale activo, de modo que serán nombres en inglés con el `en` por

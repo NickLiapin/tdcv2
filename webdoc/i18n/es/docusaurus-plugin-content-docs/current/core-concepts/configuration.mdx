@@ -204,10 +204,11 @@ id=2
 id=3`}
 </Terminal>
 
-Para la mayoría de los generadores, una ejecución corta es un prefijo honesto de una
-larga: las tres primeras filas de `count="3"` coinciden con las tres primeras de
-`count="1000"`. Las excepciones (los diseños de proporción exacta y de unicidad) se cubren
-en [Determinismo y proporciones](determinism.mdx).
+Una ejecución corta es el comienzo de una larga: las tres primeras filas de `count="3"`
+coinciden con las tres primeras de `count="1000"`, partes de `percent` incluidas. Solo
+`uniq` y los nombres integrados que describen toda la ejecución, como `_total`, cambian
+con `count`; el porqué está en
+[Determinismo y proporciones](determinism.mdx#una-ejecución-larga-empieza-por-la-corta).
 
 ### `seed`
 
@@ -228,9 +229,9 @@ semilla que se entrega a otra persona no le dará los datos que usted vio.
 Ejecútelo dos veces: idéntico byte por byte.
 
 <Terminal title="tdcv2 names.tdc   (run 1  |  run 2)">
-{`Robert     Robert
-John       John
-James      James`}
+{`Michael    Michael
+Marcus     Marcus
+Phillip    Phillip`}
 </Terminal>
 
 Cambie la semilla para obtener un conjunto distinto pero igual de estable. La historia
@@ -250,9 +251,9 @@ anteriores producen nombres en inglés sin configuración adicional.
 ```
 
 <Terminal title="tdcv2 names.tdc  (local=en)">
-{`Robert
-John
-James`}
+{`Michael
+Marcus
+Phillip`}
 </Terminal>
 
 Cambiar el locale es lo que hace que el mismo diseño produzca datos en otro idioma: una
@@ -260,9 +261,9 @@ demostración de localización. Con `local="es"` la configuración idéntica tom
 del paquete de nombres en español:
 
 <Terminal title="tdcv2 names.tdc  (local=es)">
-{`Raimundo
-Marcial
-Aurelio`}
+{`Telmo
+Ambrosio
+Humberto`}
 </Terminal>
 
 Solo cambian los _datos_: la estructura, el comportamiento de la semilla y todo lo demás siguen

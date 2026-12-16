@@ -92,11 +92,11 @@ demo.person.lastName.many(3); // [ 'Bush', 'Armstrong', 'Andrews' ]
 
 <Terminal title="tdcv2 customers.tdc (первые 5 из 1 000 строк)">
 {`id,name,email,gender,plan
-1,John Fox,john.fox@example.com,Male,free
-2,Jason Maldonado,jason.maldonado@example.com,Male,free
-3,Grace Luna,grace.luna@example.com,Female,free
-4,Nancy Young,nancy.young@example.com,Female,pro
-5,Rachel Welch,rachel.welch@example.com,Female,free`}
+1,Carter Butler,carter.butler@example.com,Male,pro
+2,Kay James,kay.james@example.com,Female,free
+3,Randolph Foley,randolph.foley@example.com,Male,free
+4,Tina Miranda,tina.miranda@example.com,Female,free
+5,William Henry,william.henry@example.com,Male,free`}
 </Terminal>
 
 Каждое имя совпадает с полом своей строки, каждая почта собрана из имени этой строки. Доли
@@ -112,8 +112,8 @@ cut -d, -f4 customers.csv | tail -n +2 | sort | uniq -c
  400 Male
 ```
 
-`percent="60,40"` на 1 000 строк даёт 600 и 400 на каждом запуске: TDC считает размеры групп
-в целых строках методом Гамильтона, а не полагается на независимые случайные броски.
+`percent="60,40"` на 1 000 строк даёт 600 и 400 на каждом запуске: TDC раздаёт ровно 60 и
+40 в каждых 100 строках, а не полагается на независимые случайные броски.
 Замените `<block>`, и те же строки выйдут как [CSV, JSON, SQL или другой
 формат](guides/output-formats.mdx).
 
@@ -126,7 +126,7 @@ cut -d, -f4 customers.csv | tail -n +2 | sort | uniq -c
 from tdcv2 import TDC
 
 rows = list(TDC("customers.tdc"))
-rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'John', 'Last': 'Fox', 'Plan': 'free'}
+rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'Carter', 'Last': 'Butler', 'Plan': 'pro'}
 ```
 
 Из TypeScript:
@@ -135,7 +135,7 @@ rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'John', 'Last': 'Fox', 'Plan':
 import { TDC } from "tdcv2";
 
 const rows = new TDC({ configFile: "customers.tdc" }).toArray();
-rows[0]; // { Id: '1', Gender: 'Male', First: 'John', Last: 'Fox', Plan: 'free' }
+rows[0]; // { Id: '1', Gender: 'Male', First: 'Carter', Last: 'Butler', Plan: 'pro' }
 ```
 
 <details>
@@ -143,17 +143,17 @@ rows[0]; // { Id: '1', Gender: 'Male', First: 'John', Last: 'Fox', Plan: 'free' 
 
 ```java
 List<TDC.Row> rows = new TDC("customers.tdc").toArray();
-rows.get(0); // {Id=1, Gender=Male, First=John, Last=Fox, Plan=free}
+rows.get(0); // {Id=1, Gender=Male, First=Carter, Last=Butler, Plan=pro}
 ```
 
 ```csharp
 var rows = new Tdc("customers.tdc").ToArray();
-Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=John, Last=Fox, Plan=free}
+Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=Carter, Last=Butler, Plan=pro}
 ```
 
 ```rust
 let data = tdcv2::Tdc::from_file("customers.tdc")?;
-data.get_at(0).unwrap().get("First"); // Some("John")
+data.get_at(0).unwrap().get("First"); // Some("Carter")
 ```
 
 </details>
@@ -179,10 +179,10 @@ const users = new TDC({
 });
 
 users.toArray();
-// [ { Gender: 'Female', Name: 'Mary',      Age: '59' },
-//   { Gender: 'Male',   Name: 'James',     Age: '18' },
-//   { Gender: 'Male',   Name: 'John',      Age: '53' },
-//   { Gender: 'Female', Name: 'Elizabeth', Age: '24' } ]
+// [ { Gender: 'Female', Name: 'Cassandra', Age: '59' },
+//   { Gender: 'Male',   Name: 'George',    Age: '18' },
+//   { Gender: 'Female', Name: 'Barbara',   Age: '53' },
+//   { Gender: 'Male',   Name: 'Frank',     Age: '24' } ]
 ```
 
 В шаблонной строке JavaScript пишите `\${{`, а не `${{`. Иначе JavaScript прочитает
@@ -286,11 +286,11 @@ cut -d, -f4,6 customers.csv | tail -n +2 | sort | uniq -c
     ["B", "ветка, в которую она попала"],
     [
       "C",
-      "список, доступный только этой ветке: 26 состояний, специфичных для женщин, 20 — для мужчин",
+      "список, доступный только этой ветке: 36 состояний, специфичных для женщин, 30 — для мужчин",
     ],
     [
       "D",
-      "список, общий для обеих веток: 78 состояний, которые могут быть у любого",
+      "список, общий для обеих веток: 180 состояний, которые могут быть у любого",
     ],
     [
       "E",
@@ -337,8 +337,8 @@ cut -d, -f4,6 customers.csv | tail -n +2 | sort | uniq -c
 ## Что TDC умеет
 
 - **Детерминированное распределение.** [`percent="60,40"`](reference/attributes.mdx)
-  считает размеры групп в целых строках методом Гамильтона, а не полагается на
-  независимые случайные броски.
+  раздаёт ровно 60 и 40 в каждых 100 строках, а не полагается на независимые случайные
+  броски, и короткий прогон — это начало длинного.
 
 - **[Иерархические зависимости](guides/hierarchical-dependencies.mdx).** Поле может
   зависеть от значения родителя, а зависимости — вкладываться на любую нужную глубину.

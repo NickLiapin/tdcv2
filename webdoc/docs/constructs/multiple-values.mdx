@@ -43,16 +43,16 @@ The upper bound is **64**. `separator` without `repeat` is an error — there's
 nothing to join.
 
 :::note[A range is a quota, not a coin flip]
-`repeat="1..4"` does **not** roll a die per row. TDC hands each length an exact
-share of the run, the same way [`percent`](../generators/text.mdx) does — 200 rows
-come out 50 / 50 / 50 / 50. When the count does not divide evenly the remainder goes
-to one length and the [seed](../core-concepts/determinism.mdx) decides which, so 201 rows come out
-51 / 50 / 50 / 50 in some order. The lengths always sum to the count, which is what
-keeps the value proportions exact too ([below](#word-lists-and-exact-proportions)).
+`repeat="1..4"` does **not** roll a die per row. TDC deals the lengths the same way
+[`percent`](../generators/text.mdx) deals values: in windows of 100 rows, each length 25
+times per window. So 200 rows come out 50 / 50 / 50 / 50. Row 201 opens the next window,
+and the [seed](../core-concepts/determinism.mdx) decides which length it gets, so 201 rows
+come out 51 / 50 / 50 / 50 in some order. Because the lengths are dealt, the value
+proportions stay exact too ([below](#word-lists-and-exact-proportions)).
 
-The price is the one every whole-run layout pays: **change `count` and the lengths
-are laid out again**, so a short run is not the beginning of a long one. See
-[the whole-run exceptions](../core-concepts/determinism.mdx#the-exception-whole-run-layouts).
+A short run is the beginning of a long one: the first 200 rows of a 1,000-row run are
+the 200-row run, lengths included. See
+[Determinism & proportions](../core-concepts/determinism.mdx#a-long-run-starts-with-the-short-one).
 :::
 
 ## `repeat="1..5"` — a varying count per row
@@ -74,13 +74,13 @@ spaces:
 ```
 
 <Terminal title="tdcv2 basket.tdc (count=8)">
-{`order 1: SKU-5365 SKU-2241 SKU-0758 SKU-9382
+{`order 1: SKU-5365 SKU-2241
 order 2: SKU-2033 SKU-3412 SKU-3799
 order 3: SKU-3278
-order 4: SKU-3984 SKU-4578
-order 5: SKU-5351 SKU-5903
-order 6: SKU-3412
-order 7: SKU-0258 SKU-3326 SKU-1157
+order 4: SKU-3984
+order 5: SKU-5351 SKU-5903 SKU-8925
+order 6: SKU-3412 SKU-7443 SKU-6282
+order 7: SKU-0258
 order 8: SKU-3205 SKU-4821 SKU-3618 SKU-2450`}
 </Terminal>
 
@@ -313,10 +313,9 @@ Here's the subtle part. [`text`](../generators/text.mdx) lays its values out to
 approximate ones — and that guarantee **survives** `repeat`, for both a fixed
 count and a range.
 
-It works because TDC **decides all the lengths first** (also by an exact quota),
-and only then fills the resulting slots. Since the lengths are known up front, so
-is the total number of slots — nothing gets generated and thrown away, and no
-quota is lost.
+It works because the **lengths are dealt too**, window by window, and the values fill
+the slots those lengths leave. Every row knows where its slots start from its own row
+number, so nothing gets generated and thrown away, and no share is lost.
 
 Checked on 120,000 rows with `repeat="1..4"` and `percent="40,30,20,10"`:
 
@@ -379,19 +378,18 @@ sport, sport, tech   |   travel, news, food`}
 `distinct` is not free, and the price is worth understanding before you reach
 for it.
 
-Without it, a listed column lays its values out across the **whole run** as an
-exact quota — that is what makes `percent` land on the nose. A row that must not
+Without it, a listed column deals its values in **exact shares**, window by window —
+that is what makes `percent` land on the nose. A row that must not
 repeat itself cannot read a pre-decided slot; it has to **choose**. So under
 `distinct` the column draws per row instead, and its overall frequencies become
 **approximate rather than exact**.
 
 A weighted [data pack](../data-packs/overview.mdx) still works and still
-leans on its frequent values — common first names stay common. It simply no
-longer lands on an exact count over the run.
+leans on its frequent values — common first names stay common.
 
 That is why `percent` and `distinct` cannot both sit on one generator: `percent`
 promises exactness the column can no longer deliver, so TDC refuses the pair
-([`TDC291`](../reference/errors.mdx)) instead of quietly honouring one and
+([`TDC291`](../reference/errors.mdx)) instead of quietly honoring one and
 dropping the other. If you want proportions over list **lengths**, put them on a
 [`<mix>`](./mix.mdx) or `<switch>` outside, with `repeat`
 on the generator inside.
@@ -446,6 +444,7 @@ error (`TDC204`) rather than silently doing the wrong thing.
 | `repeat="1..65"`                     | `TDC195` — the upper bound is 64                              |
 | `separator=";"` without `repeat`     | `TDC198` — nothing to join                                    |
 | `repeat` or `separator` on a `<mix>` | `TDC196` — a mix picks one branch; it doesn't build a list    |
+| `repeat` beside `row=`, or beside `read="quantile" sample="exact"` | `TDC328` — a linked row gives each row one line of the file, and an exact quantile read gives each row one stratum; a list of values has no single one to share |
 
 On that last one: a `<mix>` **chooses** among branches, so "repeat it" has no
 well-defined meaning. If you want a list inside a branch, put `repeat` on the
@@ -457,8 +456,8 @@ well-defined meaning. If you want a list inside a branch, put `repeat` on the
 independently of its neighbors. Two separate things make that work, and they are
 easy to mix up:
 
-- **The length** of each row's list comes from the whole-run quota above. A row can
-  look its length up from its own row number — no neighbour needed.
+- **The length** of each row's list is dealt in the windows above. A row can look its
+  length up from its own row number — no neighbor needed.
 - **The values** are then drawn for the **maximum** (five, in the case of
   `repeat="1..5"`) and the extras discarded, so the draw position depends only on the
   row number and never on how long the previous rows turned out.

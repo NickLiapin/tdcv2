@@ -269,9 +269,9 @@ FIGURES['compute'] = () => {
             </reduce>
           </let>
           <let name="check">
-            <mod><subtract><int v="10"/><mod><var name="sum"/><int v="10"/></mod></subtract><int v="10"/></mod>
+            <mod><subtract><int v="10"/><mod><use name="sum"/><int v="10"/></mod></subtract><int v="10"/></mod>
           </let>
-          <result><concat><field name="Base"/><var name="check"/></concat></result>
+          <result><concat><field name="Base"/><use name="check"/></concat></result>
         </compute>
       </sequence>
     </env><block><line><data>\${{Card}}</data></line></block></tdc>`,

@@ -256,6 +256,23 @@ of each there are. So a [`percent`](../generators/text.mdx) list stays exact —
 uniqueness and an exact distribution can coexist. `percent="70,30"` still splits
 70/30 even while every combination stays unique.
 
+### `uniq` changes with `count`
+
+Everywhere else in TDC a short run is the beginning of a long one: the first 100 rows of
+a 1,000-row run are the 100-row run. `uniq` is the exception, by definition. Whether a
+combination may appear depends on every other row, so TDC lays the unique columns out
+across the whole run at once, and a different `count` gives a different arrangement. Here
+is the `P` sequence from above with a third first name and a third last name (`Cid`,
+`Ray`), on `seed="demo"`:
+
+<Terminal title="tdcv2 u.tdc  —  count=4 and count=8">
+{`count=4:   Ann Ray | Cid Ray | Bob Lee | Bob Fox
+count=8:   Bob Lee | Cid Lee | Ann Lee | Cid Ray | Bob Ray | Ann Ray | Bob Fox | Cid Fox`}
+</Terminal>
+
+Debug the format and the fields on a small run; do not expect its rows to open the big
+one. See [Determinism & proportions](../core-concepts/determinism.mdx#a-long-run-starts-with-the-short-one).
+
 ### The feasibility check — before generation
 
 Before rendering, TDC works out whether `count` unique combinations are even
@@ -308,8 +325,8 @@ every column.
 
 The other members are free to move anywhere, and they are **dealt across the
 blocks in proportion to their sizes** before anything is arranged inside them. That matters
-more than it sounds. A `text` list is laid out in exact shares over the whole
-column; the cut then hands one block whichever values happened to fall there. On
+more than it sounds. Inside a group, a `text` list is laid out in exact shares over the
+whole column; the cut then hands one block whichever values happened to fall there. On
 one shape the male block came out with seven of one value, three of another and
 four of a third, where an even deal is five, five and four — and that was the
 difference between refusing a run and rendering it.
@@ -320,9 +337,9 @@ is, and so does the subject the blocks were cut by.
 
 #### How far a group reaches
 
-A group rearranges the values it drew; it does not draw again to fit. The lists
-themselves are laid out in exact shares — a plain text list always was, and a
-plain pack or file list now takes the same road — and the deal that spreads a
+A group rearranges the values it drew; it does not draw again to fit. Inside a group the
+lists are laid out in exact shares over the whole run — a text, pack or file list
+alike — and the deal that spreads a
 free column across a `<switch>`'s blocks hands its leftover units out globally,
 so no block can be starved of a value. The result is a clean edge: measured on
 one shape — two subjects, three names each, five shared values — **every count
@@ -411,5 +428,5 @@ too — exact, but bounded by RAM. See **[Large outputs](../guides/large-outputs
 
 - **[Sequences](../core-concepts/sequences.mdx)** — compound sequences and fields,
   the structures `uniq` and `<distinct>` operate on.
-- **[Determinism & proportions](../core-concepts/determinism.mdx)** — why `uniq`
-  recomputes when `count` changes.
+- **[Determinism & proportions](../core-concepts/determinism.mdx)** — why a short run is
+  the beginning of a long one, and why `uniq` is the exception.

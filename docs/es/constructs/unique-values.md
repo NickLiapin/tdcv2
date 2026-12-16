@@ -272,6 +272,25 @@ hay de cada uno. Por eso una máscara [`percent`](../generators/text.md#top) sig
 exacta — la unicidad y una distribución exacta conviven. `percent="70,30"` sigue
 repartiendo 70/30 incluso mientras cada combinación se mantiene única.
 
+### `uniq` cambia con `count`
+
+En el resto de TDC, una ejecución corta es el comienzo de una larga: las primeras 100
+filas de una ejecución de 1000 son la ejecución de 100. `uniq` es la excepción, por
+definición. Que una combinación pueda aparecer depende de todas las demás filas, así
+que TDC acomoda las columnas con `uniq` a lo largo de toda la ejecución de una vez, y otro
+`count` da otro acomodo. Esta es la secuencia `P` de arriba con un tercer nombre y un
+tercer apellido (`Cid`, `Ray`), con `seed="demo"`:
+
+`tdcv2 u.tdc  —  count=4 y count=8`
+
+```
+count=4:   Ann Ray | Cid Ray | Bob Lee | Bob Fox
+count=8:   Bob Lee | Cid Lee | Ann Lee | Cid Ray | Bob Ray | Ann Ray | Bob Fox | Cid Fox
+```
+
+Depure el formato y los campos con una ejecución pequeña, pero no espere que sus filas
+abran la grande. Vea [Determinismo y proporciones](../core-concepts/determinism.md#una-ejecución-larga-empieza-por-la-corta).
+
 ### La verificación de viabilidad — antes de generar
 
 Antes de renderizar, TDC calcula si siquiera es posible formar `count` combinaciones
@@ -329,8 +348,8 @@ cabe en cada bloque, no el producto de todas las columnas.
 
 Los demás miembros se mueven libremente, y ahora se **reparten entre los bloques
 en proporción a su tamaño** antes de ordenar nada dentro de ellos. Importa más de lo que
-parece. Una lista `text` se dispone en partes exactas sobre la columna entera; el
-corte le entrega luego a un bloque los valores que allí cayeron. En una forma el
+parece. Dentro de un grupo, una lista `text` se dispone en partes exactas sobre la
+columna entera; el corte le entrega luego a un bloque los valores que allí cayeron. En una forma el
 bloque masculino salió con siete de un valor, tres de otro y cuatro de un tercero
 donde un reparto parejo es cinco, cinco y cuatro, y esa fue la diferencia entre
 rechazar una corrida y generarla.
@@ -342,9 +361,8 @@ donde está, y el sujeto por el que se cortaron los bloques también.
 #### Hasta dónde llega un grupo
 
 Un grupo reordena los valores que sacó; no vuelve a sacarlos para que encajen.
-Las listas mismas se disponen en partes exactas — una lista `text` siempre fue
-así, y un pack simple o una lista de archivo ahora toman el mismo camino —, y el
-reparto que divide una columna libre entre los bloques del `<switch>` entrega
+Dentro de un grupo, las listas se disponen en partes exactas sobre toda la ejecución
+—una lista `text`, de pack o de archivo por igual—, y el reparto que divide una columna libre entre los bloques del `<switch>` entrega
 sus unidades sobrantes por una lista global de reclamos, de modo que ningún
 bloque se queda sin un valor. El resultado es un borde limpio: medido sobre una
 forma —dos sujetos, tres nombres cada uno, cinco valores compartidos— **todo
@@ -442,8 +460,8 @@ las formas de `uniq` — exacto, pero acotado por la RAM. Vea **[Salidas grandes
 
 - **[Secuencias](../core-concepts/sequences.md#top)** — las secuencias compuestas y los
   campos, las estructuras sobre las que operan `uniq` y `<distinct>`.
-- **[Determinismo y proporciones](../core-concepts/determinism.md#top)** — por qué `uniq`
-  recalcula cuando cambia el `count`.
+- **[Determinismo y proporciones](../core-concepts/determinism.md#top)** — por qué una
+  ejecución corta es el comienzo de una larga, y por qué `uniq` es la excepción.
 
 ---
 

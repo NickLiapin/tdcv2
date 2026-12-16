@@ -113,7 +113,8 @@ goes on, and [`_count`](../reference/builtins.md#top) is the row number:
 > parameters, so a parameter that changes per row leaves the row computable on its own —
 > the property the [streaming engines](large-outputs.md#top) are built on. A per-row
 > [`repeat=`](../constructs/multiple-values.md#top) count would change the number of draws,
-> which is why the shape of a fan-out is declared as a whole-run quota instead.
+> which is why the shape of a fan-out is declared as shares dealt in windows of rows
+> instead.
 
 ## Uniform vs. "like real life" — visible on a histogram
 

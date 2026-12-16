@@ -51,17 +51,17 @@ import Terminal from '@site/src/components/Terminal';
 
 <Terminal title="tdcv2 demo.tdc">
 {`Russia: Moscow
+France: Moscow
+France: Paris
+France: Paris
+France: Paris
 Russia: Moscow
 France: Paris
-France: Paris
-Russia: Moscow
-France: Paris
-Russia: Paris
-France: Moscow`}
+Russia: Paris`}
 </Terminal>
 
-Каждое поле «бросает свой кубик». Проблема — в последних двух строках: **Russia: Paris
-и France: Moscow** — Париж в России, Москва во Франции. Для теста, который проверяет,
+Каждое поле «бросает свой кубик». Проблема — во второй и восьмой строках: **France: Moscow
+и Russia: Paris** — Москва во Франции, Париж в России. Для теста, который проверяет,
 что «город принадлежит стране», такие данные — мусор, и чем больше строк, тем больше
 невозможных пар.
 
@@ -82,13 +82,13 @@ France: Moscow`}
 
 <Terminal title="tdcv2 demo.tdc">
 {`Russia: Moscow
+France: Lyon
+France: Paris
+France: Paris
+France: Paris
 Russia: Moscow
 France: Lyon
-France: Lyon
-Russia: Kazan
-France: Paris
-Russia: Kazan
-France: Paris`}
+Russia: Moscow`}
 </Terminal>
 
 Столбец `Country` тот же самый (одинаковый [`seed`](../core-concepts/determinism.mdx)),
@@ -137,19 +137,20 @@ never produces_. То же самое верно для `mask=`.
 ```
 
 <Terminal title="tdcv2 demo.tdc">
-{`Женщина: Ольга
-Мужчина: Алексей
-Мужчина: Александр
+{`Женщина: Марина
+Мужчина: Максим
+Женщина: Алина
+Мужчина: Илья
+Женщина: Анастасия
+Мужчина: Антон
 Мужчина: Сергей
-Мужчина: Андрей
-Мужчина: Владимир
-Женщина: Наталья
-Женщина: Елена`}
+Мужчина: Михаил`}
 </Terminal>
 
-- `Gender` при `count="8"` даёт 5 `Мужчина` + 3 `Женщина` (60/40 от восьми, округление
-  методом наибольшего остатка — см. [`percent`](../core-concepts/determinism.mdx)). При
-  `count="100"` вышло бы ровно 60 + 40.
+- `Gender` при `count="8"` даёт 5 `Мужчина` + 3 `Женщина`. Восемь строк — это начало
+  окна из 100, в котором ровно 60 + 40, поэтому короткий прогон выходит близким к 60/40,
+  но не точным — см. [`percent`](../core-concepts/determinism.mdx). При `count="100"`
+  выходит ровно 60 + 40.
 - `MaleName` заполняется **только** на мужских строках (шаблон `person.male.firstName`
   берёт имя из мужского справочника); на женских строках он пуст.
 - `FemaleName` симметрично заполняется только на женских строках.
@@ -164,7 +165,7 @@ never produces_. То же самое верно для `mask=`.
 строкам:
 
 ```xml
-<env count="100" seed="demo">
+<env count="200" seed="demo">
     <sequence name="Country"><gen type="text" value="RU,US" percent="50,50"/></sequence>
     <sequence name="FootballFan" parent="Country.RU"><gen type="text" value="Yes,No" percent="30,70"/></sequence>
 </env>
@@ -172,29 +173,31 @@ never produces_. То же самое верно для `mask=`.
 ```
 
 <Terminal title="tdcv2 demo.tdc  (первые 10 строк)">
-{`RU -> [Yes]
+{`RU -> [No]
+US -> []
+US -> []
+US -> []
+US -> []
+RU -> [No]
+US -> []
 RU -> [Yes]
 US -> []
-RU -> [No]
-RU -> [No]
-US -> []
-US -> []
-RU -> [No]
-RU -> [No]
-RU -> [No]`}
+RU -> [Yes]`}
 </Terminal>
 
-На US-строках `FootballFan` пуст — генератор там не срабатывает. Подсчёт по всем 100
+На US-строках `FootballFan` пуст — генератор там не срабатывает. Подсчёт по всем 200
 строкам, столбец за столбцом:
 
 | Что считаем                      | Результат          |
 | :------------------------------- | :----------------- |
-| `Country`                        | 50 RU + 50 US      |
-| `FootballFan` среди **RU**-строк | 15 `Yes` + 35 `No` |
-| `FootballFan` среди **US**-строк | 50 пустых          |
+| `Country`                        | 100 RU + 100 US    |
+| `FootballFan` среди **RU**-строк | 30 `Yes` + 70 `No` |
+| `FootballFan` среди **US**-строк | 100 пустых         |
 
-Распределение 30/70 посчиталось от **50** RU-строк — «30 % россиян болеют за футбол»,
-а не «30 из всех 100» (это дало бы 30 `Yes`).
+Распределение 30/70 посчиталось от **100** RU-строк — «30 % россиян болеют за футбол»,
+а не «30 % от всех 200 строк» (это дало бы 60 `Yes`). Разбивка точна в каждых 100
+RU-строках. При `count="100"` RU-строк 50, половина такого окна, и они выходят близкими,
+а не точными: 17 `Yes` + 33 `No`.
 
 ### Вариация — другой процент, то же подмножество
 
@@ -204,12 +207,12 @@ RU -> [No]`}
 <sequence name="FootballFan" parent="Country.RU"><gen type="text" value="Yes,No" percent="50,50"/></sequence>
 ```
 
-<Terminal title="tdcv2 demo.tdc  (подсчёт по 100 строкам)">
-{`FootballFan среди RU-строк:  25 Yes + 25 No
-FootballFan среди US-строк:  50 пустых`}
+<Terminal title="tdcv2 demo.tdc  (подсчёт по 200 строкам)">
+{`FootballFan среди RU-строк:  50 Yes + 50 No
+FootballFan среди US-строк:  100 пустых`}
 </Terminal>
 
-Теперь среди тех же 50 RU-строк получается ровно **25 `Yes` + 25 `No`** — половина
+Теперь среди тех же 100 RU-строк получается ровно **50 `Yes` + 50 `No`** — половина
 подмножества, а не половина `count`. US-строки остаются пустыми. Вот почему процент
 живёт на потомке: он всегда масштабируется к срезу, отфильтрованному родителем.
 
@@ -261,14 +264,14 @@ note: Parent sequences must be declared earlier in the same <env>. Forward refer
 ```
 
 <Terminal title="tdcv2 demo.tdc">
-{`US | Chicago 78249
-US | New York 90094
+{`US | New York 78249
 UK |
 UK |
-US | Chicago 17025
 UK |
-US | New York 41341
-UK |`}
+UK |
+US | Chicago 53976
+UK |
+US | Chicago 19038`}
 </Terminal>
 
 `USZip` срабатывает на каждой US-строке и больше нигде — `parent="USCity.New York"`
@@ -313,14 +316,14 @@ P=[]  C=[child]
 ```
 
 <Terminal title="tdcv2 demo.tdc">
-{`RU Yes BUY
-RU No
+{`RU No
+US
+US
 US
 US
 RU No
 US
-RU No
-US`}
+RU Yes BUY`}
 </Terminal>
 
 `Ticket` рендерится только там, где `FootballFan == Yes`. У US-строк `FootballFan`
@@ -346,11 +349,11 @@ US`}
 
 <Terminal title="tdcv2 demo.tdc">
 {`RU South
-RU North
 US
 US
-RU South
-US`}
+US
+US
+RU North`}
 </Terminal>
 
 ## Дерево в данных, а не в конфиге
@@ -393,16 +396,16 @@ US`}
 ```
 
 <Terminal title="tdcv2 tree.tdc">
-{`1,0,Smith
-2,1,Jones
-3,1,Miller
-4,1,Garcia
-5,3,Davis
-6,5,Williams
-7,5,Brown
-8,7,Johnson
-9,7,Martinez
-10,7,Rodriguez`}
+{`1,0,Hernandez
+2,1,Burgess
+3,1,Logan
+4,1,Lee
+5,3,Garrett
+6,5,Davenport
+7,5,Crawford
+8,7,Harris
+9,7,Davila
+10,7,Knight`}
 </Terminal>
 
 Читается как `id, parent_id, автор`. `Back` — на сколько строк вверх цепляется запись, от
@@ -428,7 +431,7 @@ US`}
 - **[Последовательности](../core-concepts/sequences.mdx)** и
   [`parent`](../reference/attributes.mdx) — механика, стоящая за фильтром.
 - **[Детерминизм и пропорции](../core-concepts/determinism.mdx)** — как
-  [`seed`](../core-concepts/determinism.mdx) и
-  [`percent`](../core-concepts/determinism.mdx) остаются точными.
+  [`seed`](../core-concepts/determinism.mdx) делает прогон воспроизводимым и где
+  [`percent`](../core-concepts/determinism.mdx) точен.
 - **[Связные и реляционные данные](coherent-data.mdx)** — родитель → потомок через
   поиск по имени.

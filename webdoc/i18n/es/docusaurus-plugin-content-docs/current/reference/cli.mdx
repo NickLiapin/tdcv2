@@ -63,16 +63,16 @@ En los ejemplos de abajo se usa este `demo.tdc`:
 
 <Terminal title="tdcv2 demo.tdc">
   {`Id,City,Status
-1,Moscow,closed
-2,Berlin,new
+1,Moscow,new
+2,Berlin,closed
 3,Paris,closed
-4,Moscow,new
-5,Berlin,closed
-6,Paris,new
-7,Moscow,new
-8,Berlin,active
-9,Paris,active
-10,Moscow,active`}
+4,Moscow,active
+5,Berlin,active
+6,Paris,closed
+7,Moscow,closed
+8,Berlin,new
+9,Paris,new
+10,Moscow,new`}
 </Terminal>
 
 ## `--seed` — cambiar la aleatoriedad
@@ -83,10 +83,12 @@ archivo. `--seed` lo sobrescribe: las columnas de contador (`Id`) y de recorrido
 
 ## `--count` — cuántas filas
 
-`--count 4` renderiza cuatro filas. Las columnas posicionales (contador, texto cíclico)
-son un prefijo; las columnas de proporción exacta (`percent`, `<mix>`) y las de `uniq`
-se recalculan a partir del nuevo total.
-Vea [Determinismo y proporciones](../core-concepts/determinism.mdx).
+`--count 4` renderiza cuatro filas, y son las cuatro primeras de las diez de arriba:
+cada columna, `Status` incluida, continúa la misma serie sea cual sea el conteo. Las
+partes como `percent` son exactas en cada ventana completa de filas, 100 para porcentajes
+enteros. Solo `uniq` y los nombres integrados que describen toda la ejecución, como
+`_total`, cambian con el conteo. Vea
+[Determinismo y proporciones](../core-concepts/determinism.mdx#una-ejecución-larga-empieza-por-la-corta).
 
 ## `--output` — escribir en un archivo
 

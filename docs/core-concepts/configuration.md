@@ -220,9 +220,11 @@ id=2
 id=3
 ```
 
-For most generators a short run is a prefix of a long one: the three rows you get from
-`count="3"` are the first three rows of `count="1000"`. Exact-proportion and uniqueness
-layouts are the exception, and [Determinism & proportions](determinism.md#top) explains why.
+A short run is the beginning of a long one: the three rows you get from `count="3"` are
+the first three rows of `count="1000"`, shares from `percent` included. Only `uniq` and
+the built-ins that describe the whole run, such as `_total`, change with `count`;
+[Determinism & proportions](determinism.md#a-long-run-starts-with-the-short-one)
+explains why.
 
 ### `seed`
 
@@ -244,9 +246,9 @@ Run it twice — byte for byte identical:
 `tdcv2 names.tdc   (run 1  |  run 2)`
 
 ```
-Robert     Robert
-John       John
-James      James
+Michael    Michael
+Marcus     Marcus
+Phillip    Phillip
 ```
 
 Change the seed and you get a different set that's just as stable. The full story,
@@ -268,9 +270,9 @@ the examples above produce English names with no extra configuration.
 `tdcv2 names.tdc  (local=en)`
 
 ```
-Robert
-John
-James
+Michael
+Marcus
+Phillip
 ```
 
 Switching the locale is how you get the same layout in another language, which makes it
@@ -282,7 +284,7 @@ Russian name pack instead:
 ```
 Владимир
 Сергей
-Александр
+Степан
 ```
 
 Only the _data_ changes — the structure, the seed behavior, and everything else stay

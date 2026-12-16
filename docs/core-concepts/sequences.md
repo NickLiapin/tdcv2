@@ -72,9 +72,9 @@ the layout. Declare it once in `<env>`, then read it with `${{City}}`:
 ```
 Denver
 Austin
-Boston
 Denver
-Boston
+Austin
+Denver
 ```
 
 By default the values are picked **randomly** from the list, and the
@@ -97,7 +97,7 @@ exact proportions:
 ```
 
 Over `count=100` that gives you exactly 60 `Male` and 40 `Female` — `percent` is an
-exact split across the run, not a per-row probability. See
+exact split in every 100 rows, not a per-row probability. See
 [Determinism & proportions](determinism.md#top) for how it's enforced.
 
 `tdcv2 gender.tdc (count=100)`
@@ -333,12 +333,12 @@ gets its own grouped entity, and the male subset carries an extra `Rank` field:
 `tdcv2 ranks.tdc (count=6, seed=demo)`
 
 ```
-F: Mary Johnson
-M: John Williams (Private)
-F: Patricia Williams
-F: Elizabeth Smith
-M: James Johnson (Captain)
-M: Robert Smith (Private)
+F: Joanna Truong
+M: John Farley (Private)
+F: Deborah Wells
+M: Vincent Mathis (Private)
+F: Cara Nunez
+M: Owen Hart (Private)
 ```
 
 What this guarantees:
@@ -346,7 +346,9 @@ What this guarantees:
 - All three `Male.*` fields materialize **only** on the male rows and stay empty on the
   female ones (and vice versa).
 - `Male.Rank` is split `70% Private, 30% Captain` **within the male subset** — the
-  percentages are measured against the number of men, not the total `count`.
+  percentages are measured against the number of men, not the total `count`. The split
+  is exact in every 100 men; the three men above are a sample of it, and at
+  `count="200"` the 100 men hold exactly 70 `Private` and 30 `Captain`.
 
 ## Determinism & field order
 

@@ -40,17 +40,17 @@ prints the whole table as it does a per-row pool's.
 `tdcv2 duty.tdc`
 
 ```
-1 Mon: on duty Johnson,Jones, seen by Jones
-2 Tue: on duty Williams,Jones, seen by Jones
-3 Wed: on duty Garcia,Brown, seen by Brown
-4 Mon: on duty Johnson,Jones, seen by Jones
-5 Tue: on duty Williams,Jones, seen by Williams
-6 Wed: on duty Garcia,Brown, seen by Brown
+1 Mon: on duty Sandoval,Myers, seen by Myers
+2 Tue: on duty Santiago,Myers, seen by Myers
+3 Wed: on duty Smith,Harris, seen by Harris
+4 Mon: on duty Sandoval,Myers, seen by Myers
+5 Tue: on duty Santiago,Myers, seen by Santiago
+6 Wed: on duty Smith,Harris, seen by Harris
 ```
 
 `per="Day"` names a column declared above the pool. Every row that holds the same Day gets the
-same table, wherever the row is in the run: rows 1 and 4 are both Monday, and both have Johnson
-and Jones on duty. `SeenBy` takes one of the row's own day's doctors.
+same table, wherever the row is in the run: rows 1 and 4 are both Monday, and both have Sandoval
+and Myers on duty. `SeenBy` takes one of the row's own day's doctors.
 
 A row whose Day is blank, which [`missing=`](../guides/missing-data.md#top) or `parent=` can
 leave, belongs to no group: it reads nothing from the pool.

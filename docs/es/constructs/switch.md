@@ -42,13 +42,13 @@ Eso es `<switch>`. Para cada fila toma el valor de una
 
 ```
 US -> USD
-US -> USD
 FR -> EUR
 DE -> EUR
-US -> USD
-JP -> JPY
-FR -> EUR
 DE -> EUR
+FR -> EUR
+US -> USD
+FR -> EUR
+US -> USD
 ```
 
 > [!NOTE]
@@ -336,8 +336,8 @@ huecos. Si el respaldo es apenas un literal, póngalo en `<data>`:
 
 ## Una proporción dentro de una rama
 
-Un `<case>` puede contener un [`<mix>`](./mix.md#top), y sus porcentajes son una cuota
-sobre las filas **de esa rama**, no sobre la ejecución completa. El veinte por ciento de
+Un `<case>` puede contener un [`<mix>`](./mix.md#top), y sus porcentajes se cuentan entre
+las filas **de esa rama**, no sobre la ejecución completa. El veinte por ciento de
 los registros masculinos sigue siendo el veinte por ciento de los registros masculinos,
 sea cual sea la proporción de la ejecución que resulte masculina.
 
@@ -365,50 +365,54 @@ sea cual sea la proporción de la ejecución que resulte masculina.
 `tdcv2 clinic.tdc`
 
 ```
+female -> influenza
 male -> influenza
 female -> influenza
 male -> influenza
-male -> influenza
-male -> influenza
 female -> influenza
-male -> prostatitis
+female -> influenza
+male -> influenza
 female -> influenza
 female -> influenza
 female -> influenza
 ```
 
-Cinco registros son masculinos, y uno de ellos lleva el diagnóstico masculino. Suba el
-`count` y la proporción se mantiene: el 20% de los registros masculinos, sea cual sea el
-tamaño de la ejecución.
+Tres registros son masculinos, y ninguno de ellos lleva el diagnóstico masculino. La
+proporción es exacta en cada centena de registros masculinos, y tres registros son solo
+el comienzo de esa centena. Suba el `count` hasta que la rama capture centenas completas
+y la proporción es exacta: el 20% de los registros masculinos, sea cual sea el tamaño de
+la ejecución.
 
-`tdcv2 clinic.tdc (count=100, recuento)`
+`tdcv2 clinic.tdc (count=200, recuento)`
 
 ```
-female -> influenza    50
-male -> influenza      40
-male -> prostatitis    10
+female -> influenza   100
+male -> influenza      80
+male -> prostatitis    20
 ```
 
-No «unos diez» — el recuento es el mismo con cualquier `seed`.
+No «unos veinte» — el recuento es el mismo con cualquier semilla, porque 200 filas
+contienen exactamente 100 registros masculinos.
 
 > [!CAUTION]
-> **El denominador es pequeño, así que una proporción chica puede redondearse a nada**
+> **El denominador es pequeño, así que una proporción chica puede desaparecer**
 >
-> El ejemplo de arriba usa `20` por una razón. Solo cinco registros son masculinos,
-> así que `20 %` pide exactamente un registro. Escriba `10 %` en su lugar y la rama
-> pide **medio** registro, que no se puede emitir. Entonces `prostatitis` aparece
-> una vez o no aparece, lo decide el seed, y la ejecución se ve como si la
-> configuración nunca hubiera funcionado.
+> Con `count="10"` la rama captura solo un puñado de registros, y esos registros son el
+> comienzo de una centena revuelta. Pueden no llevar ninguno de sus veinte valores
+> `prostatitis`, o llevar varios. En 1 000 semillas de la configuración de arriba,
+> `prostatitis` faltó en el 37 % de las ejecuciones. Escriba `10 %` en su lugar y falta en
+> el 61 %, y la ejecución se ve como si la configuración nunca hubiera funcionado.
 >
 > Multiplique la proporción por la cantidad de filas que capturará esa rama. Por
-> debajo de 1, la columna es un volado — y esa multiplicación la hace `check` por
+> debajo de 1, la columna es una lotería — y esa multiplicación la hace `check` por
 > usted, avisando con [`TDC251`](../reference/errors.md#top) antes de la corrida. El
 > ejemplo resuelto está en
 > [Una proporción menor que un registro](./mix.md#una-proporción-menor-que-un-registro).
 
 **Por qué importa:** el denominador es la rama. Una proporción medida sobre la ejecución
-completa repartiría 20 valores `prostatitis` entre cien registros y luego descartaría los
-que cayeran en un registro femenino. Obtendría algo cercano a diez, y nunca diez exactos.
+completa repartiría 40 valores `prostatitis` entre 200 registros y luego descartaría los
+que cayeran en un registro femenino. Obtendría algo cercano a veinte, y nunca veinte
+exactos.
 
 ### Ramas con varias claves y `<default>`
 
@@ -432,16 +436,16 @@ exprés:
 </switch>
 ```
 
-`tdcv2 shipping.tdc (count=120, recuento)`
+`tdcv2 shipping.tdc (count=400, recuento)`
 
 ```
-express          27
-standard         63
-international    30
+express          90
+standard        210
+international   100
 ```
 
-Noventa registros coinciden con `US|CA|MX`, y `27 + 63 = 90` — el 30% de la rama, al
-registro. Una proporción dentro de una rama le cuesta el motor de flujo en dos casos; vea
+Trescientos registros coinciden con `US|CA|MX`, y `90 + 210 = 300` — el 30% de la rama,
+al registro. Una proporción dentro de una rama le cuesta el motor de flujo en dos casos; vea
 [Determinista en todos los motores](#determinista-en-todos-los-motores).
 
 ## Un `<switch>` dentro de un `<case>`
@@ -473,14 +477,14 @@ cuya forma depende del sexo y, para un sexo solamente, de la región.
 `tdcv2 ids.tdc`
 
 ```
-male/south -> M-156
-male/north -> M-118
+male/north -> M-156
+female/south -> FS-340
 male/north -> M-177
 male/north -> M-129
 female/south -> FS-371
-female/north -> FN-212
-female/south -> FS-358
-female/south -> FS-353
+male/south -> M-148
+male/south -> M-176
+female/north -> FN-257
 ```
 
 Un registro masculino nunca llega al switch interior. Uno femenino lee `Region` y toma la rama
@@ -592,9 +596,9 @@ una rama:
   que las filas.
 
 En ambos casos esas filas son un subconjunto que el motor de flujo no puede numerar fila
-a fila — que es justo lo que necesita una proporción exacta. TDC dirige esa configuración
-al motor en memoria por su cuenta: obtiene la proporción exacta y paga con la memoria que
-exige mantener la ejecución. Una rama con una **sola** clave sobre una lista `value=`
+a fila, y una proporción dentro de la rama necesita justo esa numeración. TDC dirige esa
+configuración al motor en memoria por su cuenta: obtiene la proporción tal como la
+escribió y paga con la memoria que exige mantener la ejecución. Una rama con una **sola** clave sobre una lista `value=`
 simple sigue en flujo con normalidad.
 
 Forzar el motor de flujo en una de esas configuraciones lo dice en vez de aproximar:

@@ -13,11 +13,11 @@
 <path d="M484,148 L559,203" fill="none" stroke="#e0662b" stroke-width="1.6" marker-end="url(#mm)"/>
 <path d="M484,148 L366,203" fill="none" stroke="#e0662b" stroke-width="1.6" marker-end="url(#mm)"/>
 <rect x="62" y="206" width="118" height="46" rx="6" fill="#8b5cf628" stroke="#8b5cf6" stroke-width="1.4"/>
-<text x="121.0" y="235.8" text-anchor="middle" font-size="19" font-weight="700" fill="#8b5cf6">26</text>
+<text x="121.0" y="235.8" text-anchor="middle" font-size="19" font-weight="700" fill="#8b5cf6">36</text>
 <rect x="281" y="206" width="118" height="46" rx="6" fill="#2f9e6328" stroke="#2f9e63" stroke-width="1.4"/>
-<text x="340.0" y="235.8" text-anchor="middle" font-size="19" font-weight="700" fill="#2f9e63">78</text>
+<text x="340.0" y="235.8" text-anchor="middle" font-size="19" font-weight="700" fill="#2f9e63">180</text>
 <rect x="500" y="206" width="118" height="46" rx="6" fill="#e0662b28" stroke="#e0662b" stroke-width="1.4"/>
-<text x="559.0" y="235.8" text-anchor="middle" font-size="19" font-weight="700" fill="#e0662b">20</text>
+<text x="559.0" y="235.8" text-anchor="middle" font-size="19" font-weight="700" fill="#e0662b">30</text>
 <path d="M242.0,130.0 Q298.4,119.6 354.8,129.0" fill="none" stroke="#b0b0b4" stroke-width="1.6" stroke-dasharray="6 5"/><path d="M411.2,143.4 Q467.6,162.8 524.0,202.0" fill="none" stroke="#b0b0b4" stroke-width="1.6" stroke-dasharray="6 5"/><path d="M375.0,127.0 L391.0,143.0 M391.0,127.0 L375.0,143.0" stroke="#b0b0b4" stroke-width="2.6" stroke-linecap="round" fill="none"/>
 <circle cx="264.0" cy="41.0" r="9.5" fill="#3b82f6"/><text x="264.0" y="45.0" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">A</text>
 <circle cx="124.0" cy="128.0" r="9.5" fill="#3b82f6"/><text x="124.0" y="132.0" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">B</text>

@@ -16,7 +16,7 @@ of the codes start with `RU`, 20% with `US`, 10% with `DE`.
 
 Plain [`regex`](regex.md#top) picks an alternation `(RU|US|DE)` **randomly**, so the
 split only comes out right on average. `advanced_regex` adds **weighted choice**,
-which lays the variants out in **exact** counts.
+which lays the variants out in **exact** counts in every 100 rows.
 
 ```xml
 <gen type="advanced_regex" value="(?%{70:RU;20:US;10:DE})-[0-9]{6}"/>
@@ -77,13 +77,20 @@ The rules:
 ## Exact proportions, by default
 
 This is the headline: weighted choice promises **exact** percentages (exactly 70 of
-100, not "about 70"), and TDC delivers them **out of the box** — you switch nothing
-on.
+every 100 rows, not "about 70"), and TDC delivers them **out of the box** — you switch
+nothing on.
 
-To measure the split exactly, the engine builds the **whole column at once** and
-hands out branches with the Hamilton (largest-remainder) method. It does this
-automatically the moment a `(?%{…})` appears in the pattern — even under the default
-`disk` mode. All you supply is the pattern; the shares come out exact.
+The branches are dealt in windows of rows, the same way as
+[`percent` on `text`](text.md#exact-proportions-with-percent): every 100 rows that
+reach the choice hold exactly 70 / 20 / 10, in shuffled order. A row's branch never
+depends on `count`, so a 10-row run is exactly the start of a 1,000-row run. A run that
+stops partway through a hundred comes out close to the shares rather than exact: 250
+rows give 173 / 48 / 29.
+
+To count the rows that reach each choice, the engine works through the column in row
+order and builds the **whole column at once**. It does this automatically the moment a
+`(?%{…})` appears in the pattern — even under the default `disk` mode. All you supply is
+the pattern.
 
 ```xml
 <env count="100" seed="countries">
@@ -171,7 +178,7 @@ WT831899
 ```
 
 `advanced_regex` keeps the same kind of code but pins the prefix shares — 70% `RU`,
-20% `US`, 10% `DE` over the full run:
+20% `US`, 10% `DE` in every 100 rows:
 
 ```xml
 <gen type="advanced_regex" value="(?%{70:RU;20:US;10:DE})-[0-9]{6}"/>
@@ -208,20 +215,21 @@ plain Latin codes:
 `tdcv2 mixed.tdc`
 
 ```
-QY-3500
-ZT-3381
-GSK-1914
-VO-5921
-DW-7570
-SO-1660
-MSE-2247
+FZ-3994
+YHZ-8189
+LR-5860
+YA-9009
+WTR-3189
+BB-9487
+DB-6071
 ```
 
 **Unicode demo.** Because the branches accept
 [named alphabets](symbol.md#named-alphabets-with-alphabet), you can hold exact
-shares across scripts. Here 7 of 10 codes take a Cyrillic prefix and 3 take a Latin
-one — a deliberate Unicode/localization example, showing that the exact-percentage
-machinery is script-agnostic:
+shares across scripts. Here 70% of the codes take a Cyrillic prefix and 30% take a
+Latin one — a deliberate Unicode/localization example, showing that the exact-percentage
+machinery is script-agnostic. Ten rows are the start of a hundred, so they show a
+sample of the split, 8 and 2 under this seed:
 
 ```xml
 <gen type="advanced_regex" value="(?%{70:\a{cyrillic.ru.upper}{2};30:\a{latin.upper}{2}})-[0-9]{4}"/>
@@ -230,16 +238,16 @@ machinery is script-agnostic:
 `tdcv2 unicode.tdc (count=10)`
 
 ```
-ЭЗ-2477
-WJ-0170
-ЧП-8026
-СЦ-1020
-ЫЦ-2747
-FJ-7879
-РЛ-6827
-ЩЕ-4485
-ПВ-0297
-UD-1550
+ЁЯ-3994
+YH-4818
+НФ-5860
+ЮА-9009
+WT-8318
+ВВ-9487
+ДБ-6071
+КЗ-0379
+ЕЦ-1956
+ЮН-7712
 ```
 
 ## Nested weighted choice
@@ -251,17 +259,19 @@ is computed **inside the subset** that reached the outer branch:
 <gen type="advanced_regex" value="(?%{50:A(?%{80:X;20:Y});50:B})"/>
 ```
 
-At `count="100"`:
+At `count="200"`:
 
-`tdcv2 nested.tdc (100 rows)`
+`tdcv2 nested.tdc (200 rows)`
 
 ```
-AX   40
-AY   10
-B    50
+AX   80
+AY   20
+B   100
 ```
 
-80% of the 50 `A` rows gives 40 `AX`; the other 20% gives 10 `AY`. This
+80% of the 100 `A` rows gives 80 `AX`; the other 20% gives 20 `AY`. The inner split is
+exact in every 100 rows that reach it. At `count="100"` only 50 rows do, and they split
+35 / 15. This
 "percentages within a subset" behavior matches TDC's
 [sequence-hierarchy](../core-concepts/sequences.md#top) philosophy exactly.
 
@@ -271,19 +281,19 @@ B    50
 <gen type="advanced_regex" value="(?%{60:M;40:F})-(?%{25:00;75:99})"/>
 ```
 
-Each distribution is worked out exactly, over the same set of rows. At `count="100"`:
+Each choice keeps its own count, over the same set of rows. At `count="100"`:
 
 `tdcv2 two.tdc (100 rows)`
 
 ```
-M-99   44
-F-99   31
-M-00   16
-F-00    9
+M-99   45
+F-99   30
+M-00   15
+F-00   10
 ```
 
-Add up each part and both are exact: `M` = 44 + 16 = 60 and `F` = 31 + 9 = 40
-(60/40); `99` = 44 + 31 = 75 and `00` = 16 + 9 = 25 (75/25). Two independent picks,
+Add up each part and both are exact: `M` = 45 + 15 = 60 and `F` = 30 + 10 = 40
+(60/40); `99` = 45 + 30 = 75 and `00` = 15 + 10 = 25 (75/25). Two independent picks,
 each laid out by the same exact-percentage method.
 
 ## With a `parent` filter
@@ -302,17 +312,18 @@ percentages count **only within the filtered subset**:
 </sequence>
 ```
 
-At `count="100"` (50 men):
+At `count="200"` (100 men):
 
-`tdcv2 parent.tdc (100 rows)`
+`tdcv2 parent.tdc (200 rows)`
 
 ```
-F      50    (MaleCode empty)
-M-A    20
-M-B    30
+F     100    (MaleCode empty)
+M-A    40
+M-B    60
 ```
 
-The 40/60 split is measured against the **50 filtered rows**, not the full 100.
+The 40/60 split is measured against the **100 filtered rows**, not the full 200, and it
+is exact in every 100 of them.
 
 ## Captures and backreferences
 
@@ -349,8 +360,8 @@ CD-CD   30
 
 The captured pair is repeated literally, and the 25/75 split survives.
 
-**A capture made before a weighted choice** can be used inside a branch. Here half
-the rows repeat the captured two letters, half print the fixed `XX` (`count="8"`):
+**A capture made before a weighted choice** can be used inside a branch. Here a 50/50
+choice either repeats the captured two letters or prints the fixed `XX` (`count="8"`):
 
 ```xml
 <gen type="advanced_regex" value="([A-W]{2})-(?%{50:\1;50:XX})"/>
@@ -359,14 +370,14 @@ the rows repeat the captured two letters, half print the fixed `XX` (`count="8"`
 `tdcv2 capture-in-branch.tdc`
 
 ```
-TV-XX
-GR-GR
-RN-XX
-OU-OU
-WM-WM
-SS-XX
-CL-XX
-QG-QG
+EW-XX
+VG-XX
+KP-KP
+WA-XX
+TR-XX
+BB-BB
+DA-DA
+HG-XX
 ```
 
 **A backreference can live inside a branch.** Where the `(A[0-9])` branch was taken,
@@ -380,13 +391,13 @@ QG-QG
 `tdcv2 optional-capture.tdc`
 
 ```
-A2-A2
 B-
-B-
-A1-A1
 B-
 A8-A8
 B-
+B-
+A4-A4
+A1-A1
 ```
 
 It isn't a full `if`, but it's already a useful logical link: one part of a string
@@ -404,25 +415,25 @@ literal text in a branch, escape them (`count="6"`):
 `tdcv2 escape.tdc`
 
 ```
-A;}:
-A;}:
 B
 B
 A;}:
 B
+B
+A;}:
 ```
 
 The branch `A\;\}\:` prints the literal `A;}:`, and the branch `B` prints just `B`.
 
 ## Where weighted choice works
 
-Weighted choice sets an exact percentage split, so the runtime has to know how many
-rows fall into each branch. That count is known everywhere a `<gen>` can appear:
+Weighted choice deals its branches over the rows that reach it, in row order, so it
+works everywhere a `<gen>` can appear:
 
-- inside a [`<sequence>`](../core-concepts/sequences.md#top) — from `count`, or from a
+- inside a [`<sequence>`](../core-concepts/sequences.md#top) — over every row, or over a
   `parent` subset
 - inside a `<case>` of a [`<mix>`](../reference/tags.md#distributions-and-choice) —
-  from the size of that case
+  over the rows of that case
 
 Both are valid:
 
@@ -455,20 +466,21 @@ never lands there. To print one, declare it as a sequence and interpolate it wit
 </tdc>
 ```
 
-The first few rows, with the run splitting exactly 70 `A` / 30 `B`:
+The first few rows, with the 100-row run splitting exactly 70 `A` / 30 `B`:
 
 `tdcv2 code.tdc (first rows of 100)`
 
 ```
-code=A-8870
-code=B-2495
-code=B-1961
-code=A-8865
-code=A-9221
-code=A-3234
+code=B-1270
+code=B-3982
+code=B-7621
+code=A-1633
+code=A-3561
+code=A-4173
 ```
 
-The row order is shuffled deterministically by `seed`; the totals stay exact.
+The row order is shuffled deterministically by `seed`; the totals are exact in every
+full hundred.
 
 ## Practical examples
 

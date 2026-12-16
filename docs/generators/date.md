@@ -675,9 +675,9 @@ sequence's `<gen if="…">` branches. Each row the branch holds is measured from
 March 23 | courier | March 27
 March 6 | courier | March 11
 March 13 | pickup | same day, at the counter
-March 21 | pickup | same day, at the counter
-March 7 | pickup | same day, at the counter
-March 17 | courier | March 19
+March 21 | courier | March 23
+March 7 | courier | March 10
+March 17 | pickup | same day, at the counter
 ```
 
 A ranged `plus=` in a branch draws each row's step from that row's own stream, so a row keeps

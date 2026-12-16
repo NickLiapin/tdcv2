@@ -69,16 +69,16 @@ tdcv2 <input.tdc> [options]
 
 ```
 Id,City,Status
-1,Moscow,closed
-2,Berlin,new
+1,Moscow,new
+2,Berlin,closed
 3,Paris,closed
-4,Moscow,new
-5,Berlin,closed
-6,Paris,new
-7,Moscow,new
-8,Berlin,active
-9,Paris,active
-10,Moscow,active
+4,Moscow,active
+5,Berlin,active
+6,Paris,closed
+7,Moscow,closed
+8,Berlin,new
+9,Paris,new
+10,Moscow,new
 ```
 
 ## `--seed` — переопределить случайность
@@ -89,10 +89,12 @@ Id,City,Status
 
 ## `--count` — сколько строк
 
-`--count 4` отрисует четыре строки. Позиционные столбцы (счётчик, текст по кругу) —
-это префикс; столбцы с точными долями (`percent`, `<mix>`) и с уникальностью (`uniq`)
-пересчитываются от нового общего количества.
-См. [Детерминизм и пропорции](../core-concepts/determinism.md#top).
+`--count 4` отрисует четыре строки, и это первые четыре строки из десяти выше: каждый
+столбец, включая `Status`, продолжает тот же ряд при любом количестве. Доли вроде
+`percent` точны в каждом полном окне строк — 100 строк для целых процентов. С количеством
+меняются только `uniq` и встроенные последовательности, описывающие весь прогон, например
+`_total`. См.
+[Детерминизм и пропорции](../core-concepts/determinism.md#длинный-прогон-начинается-с-короткого).
 
 ## `--output` — записать в файл
 

@@ -39,13 +39,13 @@ returns the value stored under that key. Unlike
 
 <Terminal title="tdcv2 currency.tdc">
 {`US -> USD
-US -> USD
 FR -> EUR
 DE -> EUR
-US -> USD
-JP -> JPY
+DE -> EUR
 FR -> EUR
-DE -> EUR`}
+US -> USD
+FR -> EUR
+US -> USD`}
 </Terminal>
 
 :::note[Outputs are illustrative]
@@ -308,7 +308,7 @@ fallback is just a literal, put it in `<data>`: `<default><data>Other</data></de
 
 ## A share inside a branch
 
-A `<case>` can hold a [`<mix>`](./mix.mdx), and its percentages are a quota over **that
+A `<case>` can hold a [`<mix>`](./mix.mdx), and its percentages are counted among **that
 branch's rows** — not over the run. Twenty percent of the male records is twenty percent
 of the male records, whatever share of the run turns out to be male.
 
@@ -334,44 +334,48 @@ of the male records, whatever share of the run turns out to be male.
 ```
 
 <Terminal title="tdcv2 clinic.tdc">
-{`male -> influenza
-female -> influenza
-male -> influenza
-male -> influenza
+{`female -> influenza
 male -> influenza
 female -> influenza
-male -> prostatitis
+male -> influenza
+female -> influenza
+female -> influenza
+male -> influenza
 female -> influenza
 female -> influenza
 female -> influenza`}
 </Terminal>
 
-Five records are male, and one of them carries the male-specific diagnosis. Raise the
-count and the ratio holds — 20% of the male records, whatever the run size:
+Three records are male, and none of them carries the male-specific diagnosis. The share is
+exact in every 100 male records, and three records are only the start of that hundred.
+Raise the count until the branch matches whole hundreds, and the ratio is exact — 20% of
+the male records, whatever the run size:
 
-<Terminal title="tdcv2 clinic.tdc (count=100, tallied)">
-{`female -> influenza    50
-male -> influenza      40
-male -> prostatitis    10`}
+<Terminal title="tdcv2 clinic.tdc (count=200, tallied)">
+{`female -> influenza   100
+male -> influenza      80
+male -> prostatitis    20`}
 </Terminal>
 
-Not "about ten" — the count is the same on every seed.
+Not "about twenty" — the count is the same on every seed, because 200 rows hold exactly
+100 male records.
 
-:::danger[The denominator is small, so a small share can round away to nothing]
-The example above uses `20` for a reason. Only five records are male, so `20%`
-asks for exactly one record. Write `10%` instead and the branch asks for **half**
-a record, which cannot be emitted — `prostatitis` then appears once or not at all,
-decided by the seed, and the run looks like the config never worked.
+:::danger[The denominator is small, so a small share can vanish]
+At `count="10"` the branch matches only a handful of records, and those records are the
+start of a shuffled hundred. They can carry none of its twenty `prostatitis` values, or
+several. Across 1,000 seeds of the config above, `prostatitis` was missing from 37% of
+the runs. Write `10%` instead and it is missing from 61%, and the run looks like the
+config never worked.
 
-Multiply the share by the number of rows the branch will match. Below 1, the
-column is a coin flip — and `check` does that multiplication for you, warning
-with [`TDC251`](../reference/errors.mdx) before the run. The worked example is
+Multiply the share by the number of rows the branch will match. Below 1, the column is
+a lottery — and `check` does that multiplication for you, warning with
+[`TDC251`](../reference/errors.mdx) before the run. The worked example is
 [A share smaller than one record](./mix.mdx#a-share-smaller-than-one-record).
 :::
 
 **Why it matters:** the denominator is the branch. A share measured against the whole run
-would hand out 20 prostatitis values over 100 records, then drop the ones that landed on a
-female record. You would get somewhere near ten, and never reliably ten.
+would hand out 40 prostatitis values over 200 records, then drop the ones that landed on a
+female record. You would get somewhere near twenty, and never reliably twenty.
 
 ### Multi-key branches and `<default>`
 
@@ -394,13 +398,14 @@ The rule is the same for a share inside a branch that matches several keys, and 
 </switch>
 ```
 
-<Terminal title="tdcv2 shipping.tdc (count=120, tallied)">
-{`express          27
-standard         63
-international    30`}
+<Terminal title="tdcv2 shipping.tdc (count=400, tallied)">
+{`express          90
+standard        210
+international   100`}
 </Terminal>
 
-Ninety records match `US|CA|MX`, and `27 + 63 = 90` — 30% of the branch, to the record.
+Three hundred records match `US|CA|MX`, and `90 + 210 = 300` — 30% of the branch, to the
+record.
 A share inside a branch costs you the streaming engine in two cases; see
 [Deterministic across engines](#deterministic-across-engines).
 
@@ -431,14 +436,14 @@ the sex, and for one sex only, on the region.
 ```
 
 <Terminal title="tdcv2 ids.tdc">
-{`male/south -> M-156
-male/north -> M-118
+{`male/north -> M-156
+female/south -> FS-340
 male/north -> M-177
 male/north -> M-129
 female/south -> FS-371
-female/north -> FN-212
-female/south -> FS-358
-female/south -> FS-353`}
+male/south -> M-148
+male/south -> M-176
+female/north -> FN-257`}
 </Terminal>
 
 A male record never reaches the inner switch. A female one reads `Region` and takes the
@@ -542,8 +547,9 @@ Two shapes give up the streaming engine, and both are about a **share** inside a
   loses it, because the engine cannot enumerate the subject's values ahead of the rows.
 
 Either way those rows are a subset the streaming engine cannot number one row at a time,
-which is what an exact share needs. TDC routes such a config to the in-memory engine on
-its own: you get the exact share, and the memory cost of holding the run. A branch keyed
+and a share inside the branch needs that numbering. TDC routes such a config to the
+in-memory engine on its own: you get the share as written, and the memory cost of
+holding the run. A branch keyed
 on a **single** value over a plain `value=` list streams normally.
 
 Forcing the streaming engine on one of those configs says so rather than approximating:

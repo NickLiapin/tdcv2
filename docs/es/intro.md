@@ -97,11 +97,11 @@ una columna y `${{First|lower}}` la inserta en minúsculas.
 
 ```
 id,name,email,gender,plan
-1,John Fox,john.fox@example.com,Male,free
-2,Jason Maldonado,jason.maldonado@example.com,Male,free
-3,Grace Luna,grace.luna@example.com,Female,free
-4,Nancy Young,nancy.young@example.com,Female,pro
-5,Rachel Welch,rachel.welch@example.com,Female,free
+1,Carter Butler,carter.butler@example.com,Male,pro
+2,Kay James,kay.james@example.com,Female,free
+3,Randolph Foley,randolph.foley@example.com,Male,free
+4,Tina Miranda,tina.miranda@example.com,Female,free
+5,William Henry,william.henry@example.com,Male,free
 ```
 
 Cada nombre coincide con el sexo de su fila, y cada correo se forma con el nombre de esa
@@ -117,9 +117,8 @@ cut -d, -f4 customers.csv | tail -n +2 | sort | uniq -c
  400 Male
 ```
 
-`percent="60,40"` sobre 1000 filas da 600 y 400 en cada ejecución: TDC calcula el tamaño de
-los grupos en filas enteras con el método de Hamilton, en lugar de depender de sorteos
-aleatorios independientes. Cambie el `<block>`, y las mismas filas salen como [CSV, JSON, SQL
+`percent="60,40"` sobre 1000 filas da 600 y 400 en cada ejecución: TDC reparte exactamente
+60 y 40 en cada 100 filas, en lugar de depender de sorteos aleatorios independientes. Cambie el `<block>`, y las mismas filas salen como [CSV, JSON, SQL
 u otro formato](guides/output-formats.md#top).
 
 ### 3. La misma configuración desde el código
@@ -131,7 +130,7 @@ cada valor es texto. Desde Python:
 from tdcv2 import TDC
 
 rows = list(TDC("customers.tdc"))
-rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'John', 'Last': 'Fox', 'Plan': 'free'}
+rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'Carter', 'Last': 'Butler', 'Plan': 'pro'}
 ```
 
 Desde TypeScript:
@@ -140,7 +139,7 @@ Desde TypeScript:
 import { TDC } from "tdcv2";
 
 const rows = new TDC({ configFile: "customers.tdc" }).toArray();
-rows[0]; // { Id: '1', Gender: 'Male', First: 'John', Last: 'Fox', Plan: 'free' }
+rows[0]; // { Id: '1', Gender: 'Male', First: 'Carter', Last: 'Butler', Plan: 'pro' }
 ```
 
 <details>
@@ -148,17 +147,17 @@ rows[0]; // { Id: '1', Gender: 'Male', First: 'John', Last: 'Fox', Plan: 'free' 
 
 ```java
 List<TDC.Row> rows = new TDC("customers.tdc").toArray();
-rows.get(0); // {Id=1, Gender=Male, First=John, Last=Fox, Plan=free}
+rows.get(0); // {Id=1, Gender=Male, First=Carter, Last=Butler, Plan=pro}
 ```
 
 ```csharp
 var rows = new Tdc("customers.tdc").ToArray();
-Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=John, Last=Fox, Plan=free}
+Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=Carter, Last=Butler, Plan=pro}
 ```
 
 ```rust
 let data = tdcv2::Tdc::from_file("customers.tdc")?;
-data.get_at(0).unwrap().get("First"); // Some("John")
+data.get_at(0).unwrap().get("First"); // Some("Carter")
 ```
 
 </details>
@@ -185,10 +184,10 @@ const users = new TDC({
 });
 
 users.toArray();
-// [ { Gender: 'Female', Name: 'Mary',      Age: '59' },
-//   { Gender: 'Male',   Name: 'James',     Age: '18' },
-//   { Gender: 'Male',   Name: 'John',      Age: '53' },
-//   { Gender: 'Female', Name: 'Elizabeth', Age: '24' } ]
+// [ { Gender: 'Female', Name: 'Cassandra', Age: '59' },
+//   { Gender: 'Male',   Name: 'George',    Age: '18' },
+//   { Gender: 'Female', Name: 'Barbara',   Age: '53' },
+//   { Gender: 'Male',   Name: 'Frank',     Age: '24' } ]
 ```
 
 Dentro de una plantilla literal de JavaScript, escriba `\${{` en lugar de `${{`. Si no,
@@ -274,8 +273,8 @@ filtrar el resultado después. Esas listas son inalcanzables desde la rama elegi
 
 - **A** — un registro en construcción
 - **B** — la rama en la que cae
-- **C** — la lista que solo esa rama alcanza: 26 cuadros específicos de mujeres, 20 de hombres
-- **D** — la lista que comparten ambas ramas: 78 cuadros que puede tener cualquiera
+- **C** — la lista que solo esa rama alcanza: 36 cuadros específicos de mujeres, 30 de hombres
+- **D** — la lista que comparten ambas ramas: 180 cuadros que puede tener cualquiera
 - **E** — la arista que no puede existir, porque un registro nunca sale de su rama
 
 Todo lo demás en esta documentación se apoya en este mecanismo.
@@ -318,9 +317,9 @@ una capa de escapado.
 
 ## Qué hace TDC
 
-- **Reparto determinista.** [`percent="60,40"`](reference/attributes.md#top) calcula los
-  tamaños de grupo en filas enteras con el método de Hamilton, en lugar de depender de
-  sorteos independientes.
+- **Reparto determinista.** [`percent="60,40"`](reference/attributes.md#top) reparte
+  exactamente 60 y 40 en cada 100 filas, en lugar de depender de sorteos independientes,
+  y una ejecución corta es el comienzo de una larga.
 
 - **[Dependencias jerárquicas](guides/hierarchical-dependencies.md#top).** Un campo puede
   depender del valor de su padre, con dependencias anidadas a la profundidad que haga

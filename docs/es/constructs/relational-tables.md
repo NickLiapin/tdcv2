@@ -88,23 +88,22 @@ ponga `each` en la línea del pedido para que se dispare una vez por pedido:
 `tdcv2 each-demo.tdc`
 
 ```
-INSERT INTO customers VALUES (1, 'Carlos', 'normal');
+INSERT INTO customers VALUES (1, 'Isidoro', 'normal');
 INSERT INTO orders VALUES (4, 1, 433);
 INSERT INTO orders VALUES (5, 1, 474);
-INSERT INTO customers VALUES (2, 'Delfín', 'normal');
-INSERT INTO customers VALUES (3, 'Salvador', 'VIP');
+INSERT INTO customers VALUES (2, 'Eloy', 'normal');
+INSERT INTO orders VALUES (9, 2, 947);
+INSERT INTO customers VALUES (3, 'Noé', 'VIP');
 INSERT INTO orders VALUES (11, 3, 2460);
 INSERT INTO orders VALUES (12, 3, 5137);
 INSERT INTO orders VALUES (13, 3, 7717);
-INSERT INTO customers VALUES (4, 'Ulises', 'VIP');
-INSERT INTO orders VALUES (16, 4, 5249);
-INSERT INTO orders VALUES (17, 4, 2324);
+INSERT INTO customers VALUES (4, 'Camilo', 'normal');
 ```
 
 La línea del pedido está escrita **una sola vez** en la configuración, y sin embargo se
-imprime tantas veces como pedidos tenga el cliente. El cliente 2 (`Rafael`) sacó **cero**
+imprime tantas veces como pedidos tenga el cliente. El cliente 4 (`Camilo`) sacó **cero**
 pedidos, así que no hay ninguna fila de pedido para él, y tampoco queda un hueco vacío de
-relleno. Dos clientes `VIP` sacan de `VipOrders` y los clientes `normal` de `StdOrders`,
+relleno. El cliente `VIP` saca de `VipOrders` y los clientes `normal` de `StdOrders`,
 y en cada fila se recorre la lista correcta porque
 [`parent`](../guides/hierarchical-dependencies.md#top) ya decidió cuál lista está activa.
 
@@ -150,7 +149,7 @@ línea que de verdad se imprime.
 
 ## Sobre los números de pedido
 
-Mire las llaves primarias: `4, 5`, luego `11, 12, 13`, luego `16, 17`. **Suben**, pero
+Mire las llaves primarias: `4, 5`, luego `9`, luego `11, 12, 13`. **Suben**, pero
 con brincos.
 
 Es a propósito. `_item_id` se calcula a partir del número de la tarjeta, de modo que una
@@ -161,8 +160,8 @@ Para una llave primaria eso está perfectamente bien: las bases de datos reales 
 suelen tener ids sin brincos.
 
 La unicidad sigue siendo a prueba de balas, incluso entre **varias** listas: `StdOrders`
-usa `4, 5` mientras `VipOrders` usa `11, 12, 13`, y los dos espacios nunca chocan. En una
-verificación más grande, 2000 tarjetas produjeron 3501 pedidos con 3501 llaves distintas,
+usa `4, 5` y `9` mientras `VipOrders` usa `11, 12, 13`, y los dos espacios nunca chocan. En una
+verificación más grande, 2000 tarjetas produjeron 3490 pedidos con 3490 llaves distintas,
 y cero pedidos apuntando a un cliente inexistente.
 
 **Por qué/cuándo:** confíe en `_item_id` como llave sustituta estable, única y segura en
@@ -197,9 +196,9 @@ filas:
 `tdcv2 visits.tdc`
 
 ```
-INSERT INTO doctors VALUES (1, 'Smith');
-INSERT INTO doctors VALUES (2, 'Johnson');
-INSERT INTO doctors VALUES (3, 'Williams');
+INSERT INTO doctors VALUES (1, 'Bennett');
+INSERT INTO doctors VALUES (2, 'White');
+INSERT INTO doctors VALUES (3, 'Harris');
 INSERT INTO visits VALUES (1, 1);
 INSERT INTO visits VALUES (2, 3);
 INSERT INTO visits VALUES (3, 2);
@@ -361,24 +360,25 @@ emiten las líneas del camino elegido:
 1000,4,delivered
 1001,1,created
 1001,2,paid
-1001,3,refunded
+1001,3,shipped
+1001,4,delivered
 1002,1,created
 1002,2,paid
-1002,3,shipped
-1002,4,delivered
+1002,3,refunded
 1003,1,created
-1003,2,paid
-1003,3,shipped
-1003,4,delivered
+1003,2,cancelled
 1004,1,created
 1004,2,paid
-1004,3,refunded
+1004,3,shipped
+1004,4,delivered
+1005,1,created
 ```
 
 Cada pedido toma un camino **legal** — uno enviado se pagó primero, uno cancelado nunca se
-envió — y los desenlaces caen en las proporciones exactas que declaró `<mix>`. El número de
-paso se escribe en la línea en vez de contarse, porque las líneas de un camino ya se
-conocen cuando se escribe el config.
+envió. Cada 100 pedidos contienen los desenlaces exactamente en las proporciones que
+declaró `<mix>`; los 20 pedidos de aquí son el comienzo de una centena así, por lo que
+salen cercanos (14 / 4 / 2). El número de paso se escribe en la línea en vez de contarse,
+porque las líneas de un camino ya se conocen cuando se escribe el config.
 
 > [!NOTE]
 > **La forma corta, y cuándo es la correcta**

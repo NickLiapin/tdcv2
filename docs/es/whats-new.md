@@ -16,6 +16,42 @@ donde la documentación lo explica ahora. Los cambios dentro del motor que no al
 que usted escribe o lee quedan fuera; todos los cambios están en el
 [registro de cambios](https://github.com/NickLiapin/tdcv2/blob/main/CHANGELOG.md).
 
+## 16 de diciembre de 2026 — versión 0.6.0
+
+Una ejecución corta es ahora el principio de una larga, y `--jobs` va en flujo, sin archivos
+temporales. **Los valores de casi todas las configuraciones cambian una vez en esta versión**:
+la misma configuración con la misma semilla imprime filas distintas que en 0.5.3.
+
+- **Una fila ya no depende de `count`.** Antes, un reparto exacto — `percent=`, una lista
+  simple, un paquete ponderado, `<mix>` — se distribuía sobre toda la ejecución, y al cambiar
+  `count` cambiaba cada fila. Ahora, con la misma semilla, 1 000 filas son exactamente las
+  primeras 1 000 de un millón. Los repartos son exactos en cada 100 filas para porcentajes
+  enteros; una ejecución más corta es una muestra de ellas. `uniq` sigue dependiendo de
+  `count`, porque se distribuye sobre toda la ejecución.
+  → [Una ejecución larga empieza por la corta](./core-concepts/determinism.md#una-ejecución-larga-empieza-por-la-corta)
+- **`--jobs` no escribe archivos temporales.** Antes cada hilo escribía su parte en disco y
+  las partes se unían al final. Ahora las filas salen en orden en cuanto están listas, con los
+  mismos bytes, y Python, Java y C# también dividen una ejecución que imprime en stdout.
+  → [Paralelismo — automático](./guides/large-outputs.md#paralelismo--automático)
+- **Una anomalía solo altera un decimal simple.** Antes una celda vacía podía volverse un `0`
+  marcado y `0x10` salía como `0160`. Ahora solo se altera un número como `12` o `-3.50`; lo
+  demás queda igual, con `anomaly_flag` en false.
+  → [Cómo activarlo](./guides/anomalies.md#cómo-activarlo)
+- **`anomaly_flag` en una columna que se repite marca cada elemento** (`true,false,false`),
+  para listas de texto, paquetes y archivos, como ya hacía con los números.
+  → [Los valores faltantes, las anomalías y el formato actúan por elemento](./constructs/multiple-values.md#los-valores-faltantes-las-anomalías-y-el-formato-actúan-por-elemento)
+- **Un enlace `row=` bajo `parent=` o en un caso de `<mix>` lee la línea del archivo según la
+  fila de salida**, así que todos los campos de un enlace vienen de la misma línea en
+  cualquier motor.
+  → [Mantener un registro unido — la clave `row`](./guides/files-and-csv.md#mantener-un-registro-unido--la-clave-row)
+- **`repeat=` junto a `read="quantile" sample="exact"`, o junto a `row=`, se rechaza
+  (`TDC328`).** Antes la ejecución se detenía a mitad o ignoraba `repeat=`, según el motor.
+  → [Errores](./reference/errors.md#top)
+- **Corregido:** un paquete cuyo cuerpo entero es un `<gen>` con repartos imprimía
+  `${{value}}`; un `repeat=` fijo con `order="sequential"` ignoraba `missing=`, `anomaly=` y
+  `case=`; en Java, C# y Python un paquete leído con una segunda configuración regional daba
+  los valores de la primera.
+
 ## 6 de diciembre de 2026 — versión 0.5.3
 
 Las configuraciones que se comprueban a sí mismas y las ejecuciones grandes en npm corren más

@@ -73,9 +73,9 @@ cualquier parte del diseño. Se declara una vez en `<env>` y se lee con `${{City
 ```
 Monterrey
 Guadalajara
-Puebla
 Monterrey
-Puebla
+Guadalajara
+Monterrey
 ```
 
 Por omisión los valores se eligen **al azar** de la lista, y el
@@ -99,7 +99,7 @@ proporciones exactas:
 ```
 
 Con `count=100` esto produce exactamente 60 `Hombre` y 40 `Mujer`: `percent` es un
-reparto exacto a lo largo de toda la ejecución, no una probabilidad por fila. Vea
+reparto exacto en cada 100 filas, no una probabilidad por fila. Vea
 [Determinismo y proporciones](determinism.md#top) para saber cómo se hace valer `percent`.
 
 `tdcv2 gender.tdc (count=100)`
@@ -339,12 +339,12 @@ entidad agrupada, y el subconjunto masculino lleva un campo `Rank` adicional:
 `tdcv2 ranks.tdc (count=6, seed=demo, local=es)`
 
 ```
-M: Teodora Cifuentes
-H: Fermín Ordóñez (Soldado)
-M: Andrea Guerra
-M: Eugenia Mesa
-H: Quintín Posada (Capitán)
-H: Eleuterio Uribe (Soldado)
+M: Enriqueta Salcedo
+H: Mariano Llamas (Soldado)
+M: Libertad Amaya
+H: Samuel Gaviria (Soldado)
+M: Rita Lagos
+H: Luis Vergara (Soldado)
 ```
 
 Lo que esto garantiza:
@@ -352,7 +352,9 @@ Lo que esto garantiza:
 - Los tres campos `Male.*` se materializan **solo** en las filas masculinas; en las
   femeninas quedan vacíos (y viceversa).
 - `Male.Rank` se reparte `70% Soldado, 30% Capitán` **dentro del subconjunto masculino**:
-  los porcentajes se cuentan contra el número de hombres, no contra el `count` total.
+  los porcentajes se cuentan contra el número de hombres, no contra el `count` total. El
+  reparto es exacto en cada 100 hombres; los tres hombres de arriba son una muestra de él,
+  y con `count="200"` los 100 hombres tienen exactamente 70 `Soldado` y 30 `Capitán`.
 
 ## Determinismo y orden de los campos
 

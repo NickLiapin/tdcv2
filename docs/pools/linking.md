@@ -51,14 +51,14 @@ A member of one pool can hold a whole member of another. Doctors belong to clini
 `tdcv2 clinics.tdc`
 
 ```
-Dr. Johnson @ East (tel 825)
-Dr. Johnson @ East (tel 825)
-Dr. Williams @ North (tel 997)
-Dr. Brown @ South (tel 415)
-Dr. Brown @ South (tel 415)
-Dr. Williams @ North (tel 997)
-Dr. Smith @ North (tel 997)
-Dr. Williams @ North (tel 997)
+Dr. Watson @ East (tel 825)
+Dr. Watson @ East (tel 825)
+Dr. Lewis @ North (tel 997)
+Dr. Johnson @ South (tel 415)
+Dr. Johnson @ South (tel 415)
+Dr. Lewis @ North (tel 997)
+Dr. Myers @ North (tel 997)
+Dr. Lewis @ North (tel 997)
 ```
 
 > [!NOTE]
@@ -72,7 +72,7 @@ Three facts to read off that output:
 - **The dot goes one level deeper.** `at` names a whole clinic, so it has no value of
   its own; its fields are `${{Seen.at.city}}` and `${{Seen.at.phone}}`. Writing
   `${{Seen.at}}` is refused for the same reason `${{Seen}}` is.
-- **The link is fixed per member, not per row.** Dr. Johnson is at the East clinic on
+- **The link is fixed per member, not per row.** Dr. Watson is at the East clinic on
   every row that draws that doctor, because the clinic was decided when the _doctor_ was
   built.
 - **The clinic's own fields travel together.** East is always 825 — the phone belongs to
@@ -142,14 +142,14 @@ nurse can be filtered to the clinic the row's doctor works at:
 `tdcv2 team.tdc`
 
 ```
-Dr. Smith (East) + nurse Mary (East)
-Dr. Garcia (North) + nurse Barbara (North)
-Dr. Williams (East) + nurse Mary (East)
-Dr. Brown (South) + nurse Margaret (South)
-Dr. Garcia (North) + nurse Barbara (North)
-Dr. Garcia (North) + nurse Barbara (North)
-Dr. Jones (North) + nurse Elizabeth (North)
-Dr. Smith (East) + nurse Linda (East)
+Dr. Malone (East) + nurse Virginia (East)
+Dr. Smith (North) + nurse Nancy (North)
+Dr. Santiago (East) + nurse Mildred (East)
+Dr. Harris (South) + nurse Victoria (South)
+Dr. Smith (North) + nurse Nancy (North)
+Dr. Smith (North) + nurse Nancy (North)
+Dr. Myers (North) + nurse Andrea (North)
+Dr. Malone (East) + nurse Savannah (East)
 ```
 
 The filter reaches through two links in one expression: `Seen.at.city` is the row's
@@ -199,28 +199,37 @@ doctor who has it.
 `tdcv2 clinic.tdc`
 
 ```
-Barbara needs a therapist -> Dr. Jones, East clinic, tel 233
-Mary needs a therapist -> Dr. Garcia, North clinic, tel 255
-Dorothy needs a therapist -> Dr. Davis, East clinic, tel 233
-Jennifer needs a therapist -> Dr. Brown, South clinic, tel 233
-Elizabeth needs a surgeon -> Dr. Williams, East clinic, tel 233
-Patricia needs a surgeon -> Dr. Williams, East clinic, tel 233
-Susan needs a therapist -> Dr. Miller, North clinic, tel 255
-Sarah needs a surgeon -> Dr. Williams, East clinic, tel 233
-Margaret needs a therapist -> Dr. Davis, East clinic, tel 233
-Linda needs a therapist -> Dr. Brown, South clinic, tel 233
+Blanca needs a therapist -> Dr. Lang, East clinic, tel 233
+Alison needs a therapist -> Dr. Malone, East clinic, tel 233
+Lora needs a therapist -> Dr. Santiago, East clinic, tel 233
+Phyllis needs a therapist -> Dr. Smith, North clinic, tel 255
+Hannah needs a surgeon -> Dr. Sandoval, South clinic, tel 233
+Linda needs a therapist -> Dr. Malone, East clinic, tel 233
+Helene needs a surgeon -> Dr. Myers, North clinic, tel 255
+Cynthia needs a therapist -> Dr. Lang, East clinic, tel 233
+Lynn needs a therapist -> Dr. Santiago, East clinic, tel 233
+Doris needs a therapist -> Dr. Smith, North clinic, tel 255
 ```
 
 Every constraint in that config holds in every row, and none of them was written twice:
 
 - Two of the eight doctors are surgeons, because `percent="25,75"` applies to the
   **members**.
-- Thirty percent of the patients need a surgeon, because `percent="30,70"` applies to
-  the **rows**. Those are different populations and both are exact.
+- Two of the ten patients need a surgeon, because `percent="30,70"` applies to the
+  **rows**. Those are different populations, and each share is exact in every 100 of
+  its own: 100 members, 100 rows. Eight members and ten rows are only the start of such
+  a hundred, so both shares here are samples: two in eight is the share, two in ten is
+  close to it.
 - A patient who needs a surgeon gets one, because `filter="role == Needs"` narrows the
   candidates.
 - The phone number always belongs to the named city, because the clinic is a record the
   doctor holds.
+
+A small pool is a sample of its window, so another seed can make one doctor a surgeon,
+or three, or none. With none, the first patient who needs a surgeon has no candidate,
+and the run stops with an error naming that row. Under `seed="s5"` this config stops at
+row 3: _pool "Doctors": no member satisfies filter="role == Needs" for row 3_. A pool of
+100 doctors holds exactly 25 surgeons under every seed.
 
 Add a fourth layer — a region each clinic belongs to — and nothing about the config's
 shape changes. That is the point of the construct.
@@ -234,7 +243,7 @@ shape changes. That is the point of the construct.
 - **A pool drawing from a pool below it, or from itself.** Refused (`TDC236`), as above.
 - **Weights on members.** A pool has no per-member weight. Use a
   [`<mix>`](../constructs/mix.md#top) inside the pool — that is the same thing said in the
-  language the pool already speaks, and it is exact rather than approximate.
+  language the pool already speaks, and it is exact in every 100 members.
 - **A reference with `parent=` on a streaming engine.** Not refused: the config is
   routed to the in-memory engine, which needs the whole parent column to know which rows
   exist at all.

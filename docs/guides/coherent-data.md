@@ -51,11 +51,11 @@ with `${{Brand}}`:
 `tdcv2 showroom.tdc`
 
 ```
-Honda Ridgeline
-Toyota Tundra
-Ford Explorer
-Chevrolet Suburban
-Nissan Maxima
+Subaru Ascent
+Chevrolet Corvette
+Chevrolet Tahoe
+Kia Telluride
+BMW X5
 ```
 
 Every model belongs to its brand. And `common.vehicle.brand` is a **weighted** pack

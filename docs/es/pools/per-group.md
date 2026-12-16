@@ -40,17 +40,17 @@ entera como la de un pool por fila.
 `tdcv2 duty.tdc`
 
 ```
-1 Mon: on duty Johnson,Jones, seen by Jones
-2 Tue: on duty Williams,Jones, seen by Jones
-3 Wed: on duty Garcia,Brown, seen by Brown
-4 Mon: on duty Johnson,Jones, seen by Jones
-5 Tue: on duty Williams,Jones, seen by Williams
-6 Wed: on duty Garcia,Brown, seen by Brown
+1 Mon: on duty Sandoval,Myers, seen by Myers
+2 Tue: on duty Santiago,Myers, seen by Myers
+3 Wed: on duty Smith,Harris, seen by Harris
+4 Mon: on duty Sandoval,Myers, seen by Myers
+5 Tue: on duty Santiago,Myers, seen by Santiago
+6 Wed: on duty Smith,Harris, seen by Harris
 ```
 
 `per="Day"` nombra una columna declarada encima del pool. Todas las filas con el mismo Day
 reciben la misma tabla, estén donde estén en la ejecución: las filas 1 y 4 son lunes, y en ambas
-están de guardia Johnson y Jones. `SeenBy` toma uno de los médicos del día de su fila.
+están de guardia Sandoval y Myers. `SeenBy` toma uno de los médicos del día de su fila.
 
 Una fila con Day en blanco, que [`missing=`](../guides/missing-data.md#top) o `parent=` pueden
 dejar, no pertenece a ningún grupo: no lee nada del pool.

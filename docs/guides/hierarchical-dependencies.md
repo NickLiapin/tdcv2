@@ -49,17 +49,17 @@ declared independently:
 
 ```
 Russia: Moscow
-Russia: Moscow
+France: Moscow
+France: Paris
 France: Paris
 France: Paris
 Russia: Moscow
 France: Paris
 Russia: Paris
-France: Moscow
 ```
 
-Each field rolls its own dice. The last two rows are the problem: **Russia: Paris
-and France: Moscow** — Paris in Russia, Moscow in France. For a test that checks that
+Each field rolls its own dice. Rows 2 and 8 are the problem: **France: Moscow
+and Russia: Paris** — Moscow in France, Paris in Russia. For a test that checks that
 the city belongs to its country, that data is garbage, and the more rows you generate,
 the more impossible pairs you get.
 
@@ -81,13 +81,13 @@ Now a city is chosen **only** on the rows where the country matches:
 
 ```
 Russia: Moscow
+France: Lyon
+France: Paris
+France: Paris
+France: Paris
 Russia: Moscow
 France: Lyon
-France: Lyon
-Russia: Kazan
-France: Paris
-Russia: Kazan
-France: Paris
+Russia: Moscow
 ```
 
 The `Country` column is unchanged (same [`seed`](../core-concepts/determinism.md#top)),
@@ -140,19 +140,20 @@ under its own `parent`, can:
 `tdcv2 demo.tdc`
 
 ```
-Female: Elizabeth
-Male: William
-Male: James
-Male: John
-Male: Michael
-Male: Robert
-Female: Patricia
-Female: Mary
+Female: Eleanor
+Male: Milo
+Female: London
+Male: Perry
+Female: Clare
+Male: Daniel
+Male: Dale
+Male: Jeffrey
 ```
 
-- `Gender` at `count="8"` yields 5 `Male` + 3 `Female` (60/40 of eight, rounded by the
-  largest-remainder method — see [`percent`](../core-concepts/determinism.md#top)). At
-  `count="100"` it would be exactly 60 + 40.
+- `Gender` at `count="8"` yields 5 `Male` + 3 `Female`. Eight rows are the start of a
+  window of 100 that holds exactly 60 + 40, so a short run comes out close to 60/40
+  rather than exact — see [`percent`](../core-concepts/determinism.md#top). At
+  `count="100"` it is exactly 60 + 40.
 - `MaleName` is filled **only** on male rows (the `person.male.firstName` template
   draws from the male dictionary); on female rows it's empty.
 - `FemaleName` works symmetrically: it's filled only on female rows.
@@ -166,7 +167,7 @@ Female: Mary
 [`percent`](../generators/text.md#top) on the child and it applies to the filtered rows:
 
 ```xml
-<env count="100" seed="demo">
+<env count="200" seed="demo">
     <sequence name="Country"><gen type="text" value="RU,US" percent="50,50"/></sequence>
     <sequence name="FootballFan" parent="Country.RU"><gen type="text" value="Yes,No" percent="30,70"/></sequence>
 </env>
@@ -176,29 +177,31 @@ Female: Mary
 `tdcv2 demo.tdc  (first 10 rows)`
 
 ```
+RU -> [No]
+US -> []
+US -> []
+US -> []
+US -> []
+RU -> [No]
+US -> []
 RU -> [Yes]
+US -> []
 RU -> [Yes]
-US -> []
-RU -> [No]
-RU -> [No]
-US -> []
-US -> []
-RU -> [No]
-RU -> [No]
-RU -> [No]
 ```
 
-On US rows `FootballFan` is empty — the generator never fires there. Counting all 100
+On US rows `FootballFan` is empty — the generator never fires there. Counting all 200
 rows, column by column:
 
 | What                            | Result             |
 | :------------------------------ | :----------------- |
-| `Country`                       | 50 RU + 50 US      |
-| `FootballFan` among **RU** rows | 15 `Yes` + 35 `No` |
-| `FootballFan` among **US** rows | 50 empty           |
+| `Country`                       | 100 RU + 100 US    |
+| `FootballFan` among **RU** rows | 30 `Yes` + 70 `No` |
+| `FootballFan` among **US** rows | 100 empty          |
 
-The 30/70 split was measured against the **50** RU rows — "30% of Russians are fans",
-not "30 of all 100" (which would be 30 `Yes`).
+The 30/70 split was measured against the **100** RU rows — "30% of Russians are fans",
+not "30% of all 200 rows" (which would be 60 `Yes`). The split is exact in every 100 RU
+rows. At `count="100"` there are 50 RU rows, half of such a window, and they come out
+close instead: 17 `Yes` + 33 `No`.
 
 ### Variation — a different split, same subset
 
@@ -208,14 +211,14 @@ Change nothing but the child's percentages, to `percent="50,50"`:
 <sequence name="FootballFan" parent="Country.RU"><gen type="text" value="Yes,No" percent="50,50"/></sequence>
 ```
 
-`tdcv2 demo.tdc  (counts over 100 rows)`
+`tdcv2 demo.tdc  (counts over 200 rows)`
 
 ```
-FootballFan among RU rows:  25 Yes + 25 No
-FootballFan among US rows:  50 empty
+FootballFan among RU rows:  50 Yes + 50 No
+FootballFan among US rows:  100 empty
 ```
 
-You now get exactly **25 `Yes` + 25 `No`** among the same 50 RU rows — half of the
+You now get exactly **50 `Yes` + 50 `No`** among the same 100 RU rows — half of the
 subset, not half of `count`. The US rows stay empty. This is why the percentage lives
 on the child: it always scales to the parent-filtered slice.
 
@@ -271,14 +274,14 @@ form:
 `tdcv2 demo.tdc`
 
 ```
-US | Chicago 78249
-US | New York 90094
+US | New York 78249
 UK |
 UK |
-US | Chicago 17025
 UK |
-US | New York 41341
 UK |
+US | Chicago 53976
+UK |
+US | Chicago 19038
 ```
 
 `USZip` fires on every US row and nowhere else — `parent="USCity.New York"` would have
@@ -327,14 +330,14 @@ where that child never fired, without an explicit parent check:
 `tdcv2 demo.tdc`
 
 ```
+RU No
+US
+US
+US
+US
+RU No
+US
 RU Yes BUY
-RU No
-US
-US
-RU No
-US
-RU No
-US
 ```
 
 The ` BUY` tag is printed only where `FootballFan == Yes`. US rows have an empty
@@ -362,11 +365,11 @@ outside the parent's rows takes no branch, not even the one without a condition:
 
 ```
 RU South
+US
+US
+US
+US
 RU North
-US
-US
-RU South
-US
 ```
 
 ## A tree in the data, not in the config
@@ -410,16 +413,16 @@ its own**:
 `tdcv2 tree.tdc`
 
 ```
-1,0,Smith
-2,1,Jones
-3,1,Miller
-4,1,Garcia
-5,3,Davis
-6,5,Williams
-7,5,Brown
-8,7,Johnson
-9,7,Martinez
-10,7,Rodriguez
+1,0,Hernandez
+2,1,Burgess
+3,1,Logan
+4,1,Lee
+5,3,Garrett
+6,5,Davenport
+7,5,Crawford
+8,7,Harris
+9,7,Davila
+10,7,Knight
 ```
 
 Read it as `id, parent_id, author`. `Back` is how far up the tree this record attaches —
@@ -445,8 +448,8 @@ sense for the tree to be a valid tree.
 - **[Sequences](../core-concepts/sequences.md#top)** and
   [`parent`](../reference/attributes.md#top) — the mechanics behind the filter.
 - **[Determinism & proportions](../core-concepts/determinism.md#top)** — how
-  [`seed`](../core-concepts/determinism.md#top) and
-  [`percent`](../core-concepts/determinism.md#top) stay exact.
+  [`seed`](../core-concepts/determinism.md#top) keeps a run reproducible, and where
+  [`percent`](../core-concepts/determinism.md#top) is exact.
 - **[Coherent & relational data](coherent-data.md#top)** — parent → child by name lookup.
 
 ---

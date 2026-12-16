@@ -273,9 +273,12 @@ streaming, así que la memoria no crece con la cantidad de filas).
 **Conviene usarlo cuando** la línea enlazada debe elegirse por una frecuencia real y no
 de forma uniforme — un artículo según su tasa real de ventas, arrastrando consigo su
 propio precio y categoría. Agregue [`weight="column"`](../generators/file.md#top) a uno de
-los campos del grupo y la línea se saca por una cuota ponderada de esa columna (exacta,
-como un reparto con [`percent`](../generators/text.md#top)), mientras los demás campos
-siguen leyendo de la misma línea elegida. Sea `data/catalog.csv`:
+los campos del grupo y la línea se saca por una cuota ponderada de esa columna, mientras
+los demás campos siguen leyendo de la misma línea elegida. Como en un reparto con
+[`percent`](../generators/text.md#top), la cuota es exacta en una ventana de filas; con
+frecuencias reales esa ventana suele ser más larga que la ejecución, y cada fila se
+comporta entonces como un sorteo ponderado
+([qué largo tiene la ventana](../generators/file.md#filas-ponderadas--row--weight)). Sea `data/catalog.csv`:
 
 ```text
 name,category,price,sales

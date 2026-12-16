@@ -282,10 +282,10 @@ Llame a una dirección como a cualquier generador
 `tdcv2 people.tdc (4 filas)`
 
 ```
-Michael Johnson
-Robert Brown
-James Smith
-John Williams
+Justin Reyes
+David Pratt
+Chase Wheeler
+Cayden Campbell
 ```
 
 La dirección `person.lastName` es simplemente el archivo `en/person/lastName.txt` dentro
@@ -312,14 +312,14 @@ mismo tipo de paquete:
 `tdcv2 es-people.tdc (4 filas)`
 
 ```
-Sergio Rendón Revilla
-Servando Galindo Cortés
-Ubaldo Escobar Mejía
-Pablo Soto Bueno
+Moisés Acosta Abad
+Cristóbal Riquelme Fajardo
+Javier Sepúlveda Ruano
+Eustaquio Paredes Luján
 ```
 
-La última fila saca **el mismo** apellido dos veces (`Cárdenas Cárdenas`): `Last1` y
-`Last2` son dos extracciones independientes de una sola lista, sin ninguna prohibición
+Ninguna de estas cuatro filas saca **el mismo** apellido dos veces, pero cualquiera podría:
+`Last1` y `Last2` son dos extracciones independientes de una sola lista, sin ninguna prohibición
 integrada contra la coincidencia. Cuando dos campos de una fila tienen que diferir,
 envuélvalos en [`<distinct>`](../constructs/unique-values.md#top); la mecánica se explica en
 [Cree su propio paquete](writing-your-own.md#top).
@@ -328,8 +328,10 @@ envuélvalos en [`<distinct>`](../constructs/unique-values.md#top); la mecánica
 
 Un paquete no se limita a una lista plana. También puede ser:
 
-- una lista **ponderada** — la frecuencia real de un valor, repartida con exactitud por
-  el mismo método de Hamilton que usa [`percent`](../generators/text.md#top);
+- una lista **ponderada** — cada valor sale tan a menudo como dice su frecuencia real,
+  repartido por ventanas de filas como con [`percent`](../generators/text.md#top). Con pesos
+  del tamaño de un censo la ventana es tan larga que en la práctica es una elección
+  aleatoria por peso;
 - un pequeño **generador** en el DSL — una plantilla de
   [`regex`](../generators/regex.md#top), un nombre armado a partir de listas vecinas, o un
   [`<mix>`](../reference/tags.md#top) que reparte por porcentaje exacto.

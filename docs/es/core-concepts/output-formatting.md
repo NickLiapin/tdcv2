@@ -67,7 +67,7 @@ Un registro puede ocupar varias líneas; usted las describe una vez y el bloque 
 ```
 name=Carlos
 age=30
-name=Ana
+name=Carlos
 age=28
 ```
 
@@ -246,8 +246,8 @@ CREATE TABLE customers (
   name  TEXT NOT NULL,
   city  TEXT NOT NULL
 );
-INSERT INTO customers VALUES (1, 'James', 'Berlin');
-INSERT INTO customers VALUES (2, 'John', 'Paris');
+INSERT INTO customers VALUES (1, 'Douglas', 'Berlin');
+INSERT INTO customers VALUES (2, 'Jeremy', 'Paris');
 ```
 
 Los espacios de más tras `id` y `name` hacen el trabajo de alineación: nadie los alinea

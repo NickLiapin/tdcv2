@@ -58,10 +58,10 @@ productos y elija el último dígito para que el total caiga en un múltiplo de 
 ```
 
 <Terminal title="tdcv2 routing.tdc">
-{`107718758
-096763296
-073800334
-052259744`}
+{`057718756
+116763299
+013800336
+102259746`}
 </Terminal>
 
 Los cuatro pasan la comprobación real: pondere los primeros ocho dígitos con
@@ -142,21 +142,21 @@ Dentro de `<do>`, lea del centro hacia fuera:
 3. `<multiply>` multiplica el dígito que tiene en la mano por ese peso.
 4. `<add>` suma el producto a lo que ya hay en el bote, `<acc/>`.
 
-Recorriendo los ocho primeros dígitos de `07718758` — `0 7 7 1 8 7 5 8` — contra los pesos
+Recorriendo los ocho primeros dígitos de `057718756` — `0 5 7 7 1 8 7 5` — contra los pesos
 3, 7, 1, 3, 7, 1, 3, 7:
 
 | Paso | `<current/>` | peso | producto | bote después |
 | ---: | -----------: | ---: | -------: | -----------: |
 |    1 |            0 |    3 |        0 |            0 |
-|    2 |            7 |    7 |       49 |           49 |
-|    3 |            7 |    1 |        7 |           56 |
-|    4 |            1 |    3 |        3 |           59 |
-|    5 |            8 |    7 |       56 |          115 |
-|    6 |            7 |    1 |        7 |          122 |
-|    7 |            5 |    3 |       15 |          137 |
-|    8 |            8 |    7 |       56 |          193 |
+|    2 |            5 |    7 |       35 |           35 |
+|    3 |            7 |    1 |        7 |           42 |
+|    4 |            7 |    3 |       21 |           63 |
+|    5 |            1 |    7 |        7 |           70 |
+|    6 |            8 |    1 |        8 |           78 |
+|    7 |            7 |    3 |       21 |           99 |
+|    8 |            5 |    7 |       35 |          134 |
 
-Así que `weighted` vale 193 para ese registro.
+Así que `weighted` vale 134 para ese registro.
 
 ### El dígito de control: lo que falta para un diez redondo
 
@@ -164,8 +164,8 @@ Así que `weighted` vale 193 para ese registro.
 <mod><subtract><int v="10"/><mod><use name="weighted"/><int v="10"/></mod></subtract><int v="10"/></mod>
 ```
 
-Léalo de dentro hacia fuera. `193 mod 10` es 3: cuánto ha pasado ya la suma de un múltiplo
-de diez. `10 - 3` es 7: cuánto le falta. El `<mod>` exterior cubre el único caso en que esa
+Léalo de dentro hacia fuera. `134 mod 10` es 4: cuánto ha pasado ya la suma de un múltiplo
+de diez. `10 - 4` es 6: cuánto le falta. El `<mod>` exterior cubre el único caso en que esa
 aritmética falla: si la suma ya termina en 0, `10 - 0` da 10, y un dígito de control tiene
 que ser un solo dígito, así que `10 mod 10` lo devuelve a 0.
 

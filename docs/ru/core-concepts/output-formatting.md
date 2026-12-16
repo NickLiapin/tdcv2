@@ -65,7 +65,7 @@
 ```
 name=Пётр
 age=30
-name=Анна
+name=Пётр
 age=28
 ```
 
@@ -239,8 +239,8 @@ CREATE TABLE customers (
   name  TEXT NOT NULL,
   city  TEXT NOT NULL
 );
-INSERT INTO customers VALUES (1, 'James', 'Berlin');
-INSERT INTO customers VALUES (2, 'John', 'Paris');
+INSERT INTO customers VALUES (1, 'Douglas', 'Berlin');
+INSERT INTO customers VALUES (2, 'Jeremy', 'Paris');
 ```
 
 Лишние пробелы после `id` и `name` работают на выравнивание — никто не выровняет за

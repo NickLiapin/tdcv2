@@ -44,19 +44,17 @@ cada forma (cuántos valores caen en una celda, y cómo se unen) no cambia.
 El límite superior es **64**. `separator` sin `repeat` es un error — no hay nada que unir.
 
 :::note[Un rango es una cuota, no un volado]
-`repeat="1..4"` **no** tira un dado por fila. TDC le da a cada longitud una parte exacta
-de la corrida, igual que [`percent`](../generators/text.mdx): 200 filas salen
-50 / 50 / 50 / 50. Cuando el count no divide exacto, el resto va a una de las longitudes y
-la [semilla](../core-concepts/determinism.mdx) decide a cuál, así que 201 filas salen
-51 / 50 / 50 / 50 en algún orden. Las longitudes siempre suman el count, que es lo que
-mantiene exactas
-también las proporciones de los valores (vea «Listas de palabras y proporciones exactas»
-más abajo).
+`repeat="1..4"` **no** tira un dado por fila. TDC reparte las longitudes igual que
+[`percent`](../generators/text.mdx) reparte los valores: por ventanas de 100 filas, cada
+longitud 25 veces por ventana. Así que 200 filas salen 50 / 50 / 50 / 50. La fila 201 abre
+la ventana siguiente, y la [semilla](../core-concepts/determinism.mdx) decide qué longitud
+le toca, así que 201 filas salen 51 / 50 / 50 / 50 en algún orden. Como las longitudes se
+reparten, también las proporciones de los valores se mantienen exactas (vea «Listas de
+palabras y proporciones exactas» más abajo).
 
-El precio es el mismo que paga todo diseño que abarca la corrida entera: **cambie
-`count` y las longitudes se reparten de nuevo**, así que una corrida corta no es el
-comienzo de una larga. Vea
-[Determinismo y proporciones](../core-concepts/determinism.mdx).
+Una corrida corta es el comienzo de una larga: las primeras 200 filas de una corrida de
+1000 son la corrida de 200, longitudes incluidas. Vea
+[Determinismo y proporciones](../core-concepts/determinism.mdx#una-ejecución-larga-empieza-por-la-corta).
 :::
 
 ## `repeat="1..5"` — una cantidad que varía por fila
@@ -78,13 +76,13 @@ por espacios:
 ```
 
 <Terminal title="tdcv2 basket.tdc (count=8)">
-{`order 1: SKU-5365 SKU-2241 SKU-0758 SKU-9382
+{`order 1: SKU-5365 SKU-2241
 order 2: SKU-2033 SKU-3412 SKU-3799
 order 3: SKU-3278
-order 4: SKU-3984 SKU-4578
-order 5: SKU-5351 SKU-5903
-order 6: SKU-3412
-order 7: SKU-0258 SKU-3326 SKU-1157
+order 4: SKU-3984
+order 5: SKU-5351 SKU-5903 SKU-8925
+order 6: SKU-3412 SKU-7443 SKU-6282
+order 7: SKU-0258
 order 8: SKU-3205 SKU-4821 SKU-3618 SKU-2450`}
 </Terminal>
 
@@ -322,10 +320,9 @@ proporciones **exactas** mediante una máscara [`percent`](../generators/text.md
 aproximadas — y esa garantía **sobrevive** a `repeat`, tanto con una cantidad fija como con
 un rango.
 
-Funciona porque TDC **decide primero todas las longitudes** (también por una cuota exacta)
-y solo después llena las ranuras resultantes. Como las longitudes se conocen de antemano,
-también se conoce la cantidad total de ranuras — no se genera nada en vano y no se pierde
-ninguna cuota.
+Funciona porque **las longitudes también se reparten**, ventana por ventana, y los valores
+llenan las ranuras que esas longitudes dejan. Cada fila sabe dónde empiezan sus ranuras a
+partir de su propio número, así que no se genera nada en vano y no se pierde ninguna parte.
 
 Comprobado sobre 120 000 filas con `repeat="1..4"` y `percent="40,30,20,10"`:
 
@@ -388,15 +385,14 @@ sport, sport, tech   |   travel, news, food`}
 
 `distinct` no es gratis, y conviene entender el precio antes de recurrir a él.
 
-Sin él, una columna de valores listados se acomoda a lo largo de **toda la ejecución** como
-una cuota exacta — eso es lo que hace que `percent` caiga justo. Una fila que no puede
+Sin él, una columna de valores listados reparte sus valores en **partes exactas**, ventana
+por ventana — eso es lo que hace que `percent` caiga justo. Una fila que no puede
 repetirse no puede leer una ranura decidida de antemano: tiene que **elegir**. Así que bajo
 `distinct` la columna sortea fila por fila, y sus frecuencias globales pasan a ser
 **aproximadas en lugar de exactas**.
 
 Un [pack de datos](../data-packs/overview.mdx) ponderado sigue funcionando y sigue
-apoyándose en sus valores frecuentes — los nombres comunes siguen siendo comunes. Solo que
-ya no caen en un recuento exacto sobre la ejecución.
+apoyándose en sus valores frecuentes — los nombres comunes siguen siendo comunes.
 
 Por eso `percent` y `distinct` no pueden estar en el mismo generador: `percent` promete una
 exactitud que la columna ya no puede dar, y TDC rechaza el par
@@ -455,8 +451,9 @@ vez de hacer lo incorrecto en silencio.
 | `repeat="1..65"`                     | `TDC195` — el límite superior es 64                               |
 | `separator=";"` sin `repeat`         | `TDC198` — no hay nada que unir                                   |
 | `repeat` o `separator` en un `<mix>` | `TDC196` — un mix elige una rama, no construye una lista          |
+| `repeat` junto a `row=`, o junto a `read="quantile" sample="exact"` | `TDC328` — una fila enlazada da a cada fila una línea del archivo, y una lectura de cuantiles exacta le da un estrato; una lista de valores no tiene uno solo que compartir |
 
-Sobre esa última: un `<mix>` **elige** entre ramas, así que «repítelo» no tiene un
+Sobre esa última: un `<mix>` **elige** entre ramas, así que «repetirlo» no tiene un
 significado bien definido. Si quiere una lista dentro de una rama, ponga `repeat` en el
 [`<gen>`](../generators/overview.mdx) que está dentro del `<case>`.
 
@@ -466,8 +463,8 @@ significado bien definido. Si quiere una lista dentro de una rama, ponga `repeat
 independiente de sus vecinas. Dos cosas distintas lo hacen posible, y es fácil
 confundirlas:
 
-- **La longitud** de la lista de cada fila viene de la cuota sobre la corrida entera
-  (arriba). Una fila puede deducirla de su propio número — no necesita a sus vecinas.
+- **La longitud** de la lista de cada fila se reparte por las ventanas de arriba. Una
+  fila puede deducirla de su propio número — no necesita a sus vecinas.
 - **Los valores** se sacan luego para el **máximo** (para `repeat="1..5"`, cinco) y los
   sobrantes se descartan, de modo que la posición en el flujo aleatorio depende solo del
   número de fila y nunca de qué longitud tuvieron las filas anteriores.

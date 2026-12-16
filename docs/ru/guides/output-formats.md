@@ -188,7 +188,7 @@ JSONDecodeError: Expecting value: line 17 column 1
 [
   {"id": 1, "name": "Владимир"},
   {"id": 2, "name": "Сергей"},
-  {"id": 3, "name": "Александр"}
+  {"id": 3, "name": "Степан"}
 ]
 ```
 
@@ -301,8 +301,8 @@ JSONDecodeError: Expecting value: line 1 column 20
 разные.)
 
 **Инструмент.** Напишите слово `null` явно, как одну из веток [`<mix>`](../reference/tags.md#top),
-которая заодно делает долю **точной** — на 50 000 строк вы получите ровно 10 000 `null`, а не
-«примерно 20%»:
+которая заодно делает долю **точной**: каждые 100 строк содержат ровно 20 `null`, поэтому на
+50 000 строк вы получите ровно 10 000, а не «примерно 20%»:
 
 ```xml
 <mix name="Score" percent="80,20">
@@ -423,20 +423,20 @@ JSONDecodeError: Expecting ',' delimiter
 [
   { "order": 5001, "lines": [
     { "sku": "SKU-3547", "qty": 1 },
-    { "sku": "SKU-8121", "qty": 2 },
-    { "sku": "SKU-7610", "qty": 3 }
+    { "sku": "SKU-8121", "qty": 2 }
   ] }
   ,
   { "order": 5002, "lines": [
     { "sku": "SKU-4917", "qty": 1 },
-    { "sku": "SKU-8482", "qty": 2 }
+    { "sku": "SKU-8482", "qty": 2 },
+    { "sku": "SKU-6624", "qty": 3 }
   ] }
 ]
 ```
 
 `repeat="1..3"` даёт каждой записи своё количество элементов, и запятые идут следом — их всегда
-на одну меньше, чем строк, включая запись, где элемент один. В строке с `each` `${{Sku}}` — это
-текущий элемент, поэтому `| json` берёт его без разделителя. Если запятая должна стоять на
+на одну меньше, чем строк, а у записи с одним элементом их нет вовсе. В строке с `each`
+`${{Sku}}` — это текущий элемент, поэтому `| json` берёт его без разделителя. Если запятая должна стоять на
 отдельной строке, используйте [`<delimiter_line>`](../core-concepts/output-formatting.md#top): она
 печатается между строками, которые даёт `each`.
 
@@ -491,9 +491,9 @@ JSON-документ со справочниками — отделения и 
     {"id": 2, "name": "Neurology"}
   ],
   "doctors": [
-    {"id": 1, "name": "Smith", "dept": 2, "languages": ["English"]},
-    {"id": 2, "name": "Johnson", "dept": 2, "languages": ["English"]},
-    {"id": 3, "name": "Williams", "dept": 1, "languages": ["English", "Polish"]}
+    {"id": 1, "name": "Gilbert", "dept": 2, "languages": ["English", "Polish"]},
+    {"id": 2, "name": "Villalobos", "dept": 2, "languages": ["English", "Polish"]},
+    {"id": 3, "name": "Jones", "dept": 1, "languages": ["English", "Polish"]}
   ]
 }
 ```
@@ -623,9 +623,9 @@ CREATE TABLE customers (
   name  TEXT NOT NULL,
   city  TEXT NOT NULL
 );
-INSERT INTO customers VALUES (1, 'Александр Иванов', 'Берлин');
-INSERT INTO customers VALUES (2, 'Владимир Кузнецов', 'Париж');
-INSERT INTO customers VALUES (3, 'Сергей Смирнов', 'Москва');
+INSERT INTO customers VALUES (1, 'Владимир Киселёв', 'Москва');
+INSERT INTO customers VALUES (2, 'Николай Дмитриев', 'Берлин');
+INSERT INTO customers VALUES (3, 'Валерий Васильев', 'Берлин');
 ```
 
 ### Обернуть в одну транзакцию

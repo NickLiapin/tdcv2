@@ -124,8 +124,8 @@ import { TDC } from "tdcv2";
 
 const rows = new TDC({ configFile: "customers.tdc" }).toArray();
 
-rows[0];       // { Id: '1', Gender: 'Male', First: 'John', Last: 'Fox', Plan: 'free' }
-rows[0].First; // 'John'
+rows[0];       // { Id: '1', Gender: 'Male', First: 'Carter', Last: 'Butler', Plan: 'pro' }
+rows[0].First; // 'Carter'
 ```
 
 #### Python
@@ -135,8 +135,8 @@ from tdcv2 import TDC
 
 rows = list(TDC("customers.tdc"))
 
-rows[0]           # {'Id': '1', 'Gender': 'Male', 'First': 'John', 'Last': 'Fox', 'Plan': 'free'}
-rows[0]["First"]  # 'John'
+rows[0]           # {'Id': '1', 'Gender': 'Male', 'First': 'Carter', 'Last': 'Butler', 'Plan': 'pro'}
+rows[0]["First"]  # 'Carter'
 ```
 
 #### Java
@@ -147,8 +147,8 @@ import java.util.List;
 
 List<TDC.Row> rows = new TDC("customers.tdc").toArray();
 
-rows.get(0);               // {Id=1, Gender=Male, First=John, Last=Fox, Plan=free}
-rows.get(0).get("First");  // "John"
+rows.get(0);               // {Id=1, Gender=Male, First=Carter, Last=Butler, Plan=pro}
+rows.get(0).get("First");  // "Carter"
 ```
 
 #### C#
@@ -158,8 +158,8 @@ using Tdcv2;
 
 var rows = new Tdc("customers.tdc").ToArray();
 
-Console.WriteLine(rows[0]);           // {Id=1, Gender=Male, First=John, Last=Fox, Plan=free}
-Console.WriteLine(rows[0]["First"]);  // John
+Console.WriteLine(rows[0]);           // {Id=1, Gender=Male, First=Carter, Last=Butler, Plan=pro}
+Console.WriteLine(rows[0]["First"]);  // Carter
 ```
 
 #### Rust
@@ -170,7 +170,7 @@ use tdcv2::Tdc;
 let data = Tdc::from_file("customers.tdc")?;
 let rows = data.to_array();
 
-rows[0].get("First");  // Some("John")
+rows[0].get("First");  // Some("Carter")
 ```
 
 Колонка, которая к строке не относится (например, объявленная с `parent=`), не имеет
@@ -203,10 +203,10 @@ const users = new TDC({
 });
 
 users.toArray();
-// [ { Gender: 'Female', Name: 'Mary',      Age: '59' },
-//   { Gender: 'Male',   Name: 'James',     Age: '18' },
-//   { Gender: 'Male',   Name: 'John',      Age: '53' },
-//   { Gender: 'Female', Name: 'Elizabeth', Age: '24' } ]
+// [ { Gender: 'Female', Name: 'Cassandra', Age: '59' },
+//   { Gender: 'Male',   Name: 'George',    Age: '18' },
+//   { Gender: 'Female', Name: 'Barbara',   Age: '53' },
+//   { Gender: 'Male',   Name: 'Frank',     Age: '24' } ]
 ```
 
 В шаблонной строке JavaScript пишите `\${{`, а не `${{`. Иначе JavaScript прочитает
@@ -232,10 +232,10 @@ config = """
 """
 
 TDC(config_string=config).to_array()
-# [{'Gender': 'Female', 'Name': 'Mary', 'Age': '59'},
-#  {'Gender': 'Male', 'Name': 'James', 'Age': '18'},
-#  {'Gender': 'Male', 'Name': 'John', 'Age': '53'},
-#  {'Gender': 'Female', 'Name': 'Elizabeth', 'Age': '24'}]
+# [{'Gender': 'Female', 'Name': 'Cassandra', 'Age': '59'},
+#  {'Gender': 'Male', 'Name': 'George', 'Age': '18'},
+#  {'Gender': 'Female', 'Name': 'Barbara', 'Age': '53'},
+#  {'Gender': 'Male', 'Name': 'Frank', 'Age': '24'}]
 ```
 
 #### Java
@@ -258,8 +258,8 @@ String config = """
     """;
 
 TDC.options().configString(config).build().toArray();
-// [{Gender=Female, Name=Mary, Age=59}, {Gender=Male, Name=James, Age=18},
-//  {Gender=Male, Name=John, Age=53}, {Gender=Female, Name=Elizabeth, Age=24}]
+// [{Gender=Female, Name=Cassandra, Age=59}, {Gender=Male, Name=George, Age=18},
+//  {Gender=Female, Name=Barbara, Age=53}, {Gender=Male, Name=Frank, Age=24}]
 ```
 
 #### C#
@@ -282,8 +282,8 @@ var config = """
     """;
 
 new Tdc(new Tdc.Options { ConfigString = config }).ToArray();
-// {Gender=Female, Name=Mary, Age=59}, {Gender=Male, Name=James, Age=18},
-// {Gender=Male, Name=John, Age=53}, {Gender=Female, Name=Elizabeth, Age=24}
+// {Gender=Female, Name=Cassandra, Age=59}, {Gender=Male, Name=George, Age=18},
+// {Gender=Female, Name=Barbara, Age=53}, {Gender=Male, Name=Frank, Age=24}
 ```
 
 Сырая строка `"""` требует C# 11 — он включён по умолчанию начиная с .NET 7 SDK.
@@ -307,7 +307,7 @@ let config = r#"
 </tdc>"#;
 
 let users = Tdc::from_string(config)?;
-users.get_at(0).unwrap().get("Name");  // Some("Mary")
+users.get_at(0).unwrap().get("Name");  // Some("Cassandra")
 ```
 
 Относительный `src=` в файле конфига читается из папки этого файла. У конфига,

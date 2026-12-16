@@ -88,15 +88,16 @@ Pass the data folder at run time with `--data-path`:
 tdcv2 example.tdc --data-path ./data
 ```
 
-**Result.** Lines are chosen uniformly at random (with repeats — `Denver` came up
-twice):
+**Result.** Every line gets an equal share: five lines come out 20 times each in every
+100 rows, in shuffled order. A short run is a sample of that, so a line can repeat
+(`Austin` came up twice):
 
-<Terminal title="tdcv2 example.tdc --data-path ./data">
-{`Denver
-Chicago
-Boston
+<Terminal title="tdcv2 example.tdc --data-path ./data --seed s">
+{`Chicago
+Austin
+Austin
 Denver
-Austin`}
+Seattle`}
 </Terminal>
 
 Empty lines are skipped in list mode. A blank CELL in column mode is a different thing and is refused: skipping it would take the whole row out of the pool, so the file's own proportions would stop being the run's. Fill it in, remove the row, or point `column=` at a column that is complete. For strict file order instead of random
@@ -438,6 +439,12 @@ Pen | Office | 1.10
 Coffee | Drinks | 4.50`}
 </Terminal>
 
+The quota is exact over a window of rows that the weights decide. Reduced to their
+smallest whole numbers, `500,1200,80` become `25,60,4`, which add up to 89, so the window
+is 8,900 rows: every 8,900 rows hold exactly 2,500 `Pen`, 6,000 `Coffee` and 400
+`Backpack`. Real-world counts usually make the window far longer than the run, and then
+each row behaves like a weighted draw.
+
 **Engine note.** Without `weight`, a linked group runs on any engine. **With
 `weight`**, the config always runs on the in-memory engine: a streaming engine can't
 weight the row choice without first knowing the file's totals. If you force
@@ -456,6 +463,16 @@ data](../guides/coherent-data.mdx)**.
 - The same `row` key with **different** sources does not link them: TDC keeps a
   separate row group for each combination of source, delimiter, and header mode.
   This is not an error, just something to be aware of.
+- `row` cannot be combined with [`repeat`](../reference/attributes.mdx)
+  ([`TDC328`](../reference/errors.mdx)). A link gives each row one line of the file,
+  and a cell holding several values has no single line to share. Drop `repeat=` to keep
+  the record together, or drop `row=` to repeat the column on its own.
+- **The line belongs to the output row.** A field on a link reads the line chosen for
+  its row even when it sits under [`parent=`](../core-concepts/sequences.mdx) or inside
+  a `<mix>` case. Fields that share one link always land on the same line of the same
+  row, whether or not some of them are filtered. Before 0.6.0, the in-memory engine
+  numbered a filtered field's lines by its place inside the subset, so the engines
+  could pick different lines for the same row.
 
 ## `read="quantile"` — a measured sample as a distribution
 
@@ -553,8 +570,10 @@ for the case where the sample stands for something continuous.
 ### `sample="exact"` — reproduce the sample, without sampling noise
 
 By default each row throws its own dice, so the shares wobble by the ordinary
-amount any sample does. Add `sample="exact"` and no dice are thrown at all: row
-`i` takes its own point on the ruler, and over the run the points cover it evenly.
+amount any sample does. Add `sample="exact"` and the ruler is cut into a hundred bands
+of equal probability. Every 100 rows take each band exactly once, in shuffled order,
+and each row lands at a random point inside its band. So every full hundred rows
+covers the distribution once over, and a row's value does not depend on `count`.
 
 ```xml
 <sequence name="Amount">
@@ -562,19 +581,29 @@ amount any sample does. Add `sample="exact"` and no dice are thrown at all: row
 </sequence>
 ```
 
-The same file and the same 100,000 rows, worst error across 99 percentiles:
+Measured on a sample of 951 amounts, 100,000 rows: how far the share of rows below
+each of the 99 percentiles strays from the percentile itself, at worst:
 
 | | worst error |
 | :-- | --: |
-| drawn (default) | 0.600% |
-| `sample="exact"` | **0.024%** |
+| drawn (default) | 0.21 percentage points |
+| `sample="exact"` | **0.00** |
 
-and the remaining 0.024% is rounding to the cent, not sampling.
+The figures are for values kept at full precision. Written to the cent, as the sample is,
+values round across the percentiles, and `sample="exact"` strays by about 0.05 points:
+that is rounding, not sampling. At full precision the `0.00` holds at every multiple of
+100 rows. A run that stops partway through a
+hundred covers the bands it reached, so its shares are close rather than exact.
 
-The column does **not** come out sorted — the points are scattered by the same
-seeded permutation [`uniq`](../constructs/unique-values.mdx) uses — and the run
-stays reproducible, streamable and parallel: all three engines produce the same
-bytes, and `--jobs 7` equals `--jobs 1`.
+The column does **not** come out sorted — the bands are dealt in a seeded, shuffled
+order — and the run stays reproducible, streamable and parallel: all three engines
+produce the same bytes, and `--jobs 7` equals `--jobs 1`. Before 0.6.0, the sweep
+spread the points over the whole run, so changing `count` moved every row.
+
+`sample="exact"` cannot be combined with [`repeat`](../reference/attributes.mdx)
+([`TDC328`](../reference/errors.mdx)): each row is dealt one band, and a row holding
+several values has no band of its own for each. Drop `sample="exact"` to draw every
+value from the distribution, or drop `repeat=`.
 
 ### Which reading to use
 

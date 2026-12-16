@@ -12,6 +12,38 @@ now works differently — newest first, each with a link to where the docs expla
 Changes inside the engine that alter nothing you write or read are left out; every change is
 in the [changelog](https://github.com/NickLiapin/tdcv2/blob/main/CHANGELOG.md).
 
+## 16 December 2026 — version 0.6.0
+
+A short run is now the start of a long one, and `--jobs` streams instead of writing temp
+files. **The values of almost every config change once, in this version**: the same config and
+seed print different rows than they did in 0.5.3.
+
+- **A row no longer depends on `count`.** Before, an exact share — `percent=`, a plain list, a
+  weighted pack, `<mix>` — was laid out over the whole run, so changing `count` changed every
+  row. Now, with the same seed, 1,000 rows are exactly the first 1,000 rows of a million.
+  Shares are exact in every 100 rows for whole-number percents; a shorter run is a sample of
+  them. `uniq` still depends on `count`, because it is laid out over the whole run.
+  → [A long run starts with the short one](./core-concepts/determinism.mdx#a-long-run-starts-with-the-short-one)
+- **`--jobs` writes no temp files.** Before, each worker wrote its share to disk and the parts
+  were joined at the end. Now the rows come out in order as soon as they are made, with the same
+  bytes, and Python, Java and C# split a run that prints to stdout too.
+  → [Parallelism — automatic](./guides/large-outputs.mdx#parallelism--automatic)
+- **An anomaly spikes only a plain decimal.** Before, an empty cell could become a flagged `0`
+  and `0x10` came out as `0160`. Now only a number like `12` or `-3.50` is spiked; anything else
+  stays as it is, with `anomaly_flag` false. → [How to enable](./guides/anomalies.mdx#how-to-enable)
+- **`anomaly_flag` on a repeating column labels every element** (`true,false,false`), for text,
+  pack and file lists as it already did for numbers.
+  → [Missing, anomalies, and formatting act per element](./constructs/multiple-values.mdx#missing-anomalies-and-formatting-act-per-element)
+- **A `row=` link under `parent=` or in a `<mix>` case reads the line of the output row**, so
+  every field on the link comes from the same line on every engine.
+  → [Keep a record together — the `row` key](./guides/files-and-csv.mdx#keep-a-record-together--the-row-key)
+- **`repeat=` beside `read="quantile" sample="exact"`, or beside `row=`, is refused
+  (`TDC328`).** Before, the run stopped halfway or ignored `repeat=`, depending on the engine.
+  → [Errors](./reference/errors.mdx)
+- **Fixed:** a pack whose whole body is one `<gen>` with shares printed `${{value}}`; a fixed
+  `repeat=` with `order="sequential"` ignored `missing=`, `anomaly=` and `case=`; in Java, C#
+  and Python a pack read under a second locale gave the first locale's values.
+
 ## 6 December 2026 — version 0.5.3
 
 Faster runs for configs that check themselves and for large runs on npm, and a check that

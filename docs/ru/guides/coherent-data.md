@@ -51,11 +51,11 @@ value="common.vehicle.model.${{Brand}}"
 `tdcv2 showroom.tdc`
 
 ```
-Honda Ridgeline
-Toyota Tundra
-Ford Explorer
-Chevrolet Suburban
-Nissan Maxima
+Subaru Ascent
+Chevrolet Corvette
+Chevrolet Tahoe
+Kia Telluride
+BMW X5
 ```
 
 Каждая модель принадлежит своему бренду. Причём `common.vehicle.brand` — **взвешенный**

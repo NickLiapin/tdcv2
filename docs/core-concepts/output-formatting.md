@@ -66,7 +66,7 @@ A record can span several lines. You describe them once and the block repeats:
 ```
 name=Bob
 age=30
-name=Alice
+name=Bob
 age=28
 ```
 
@@ -243,8 +243,8 @@ CREATE TABLE customers (
   name  TEXT NOT NULL,
   city  TEXT NOT NULL
 );
-INSERT INTO customers VALUES (1, 'James', 'Berlin');
-INSERT INTO customers VALUES (2, 'John', 'Paris');
+INSERT INTO customers VALUES (1, 'Douglas', 'Berlin');
+INSERT INTO customers VALUES (2, 'Jeremy', 'Paris');
 ```
 
 The extra spaces after `id` and `name` are doing alignment work — nothing lines the

@@ -43,10 +43,12 @@ Cada uno de estos se explica abajo, con una configuración y su salida.
 
 Un paquete plano se elige de manera **uniforme**: `Smith` tan seguido como `Zabrowski`.
 La vida real no es así: más de 2,4 millones de estadounidenses se apellidan `Smith`. Un
-paquete ponderado arregla esto, y lo hace **con exactitud**, repartiendo las frecuencias
-con el método de Hamilton (el del resto mayor), la misma garantía que
-[`percent`](../generators/text.md#proporciones-exactas-con-percent). Hay dos maneras de
-suministrar los pesos.
+paquete ponderado arregla esto: cada valor sale en proporción a su peso, repartido por
+ventanas de filas igual que
+[`percent`](../generators/text.md#proporciones-exactas-con-percent). Con los conteos de
+un censo la ventana es tan larga como la suma de los pesos, así que en la práctica es una
+elección aleatoria por peso. Pesos pequeños como `60` y `40` se repiten exactos
+cada 100 filas. Hay dos maneras de suministrar los pesos.
 
 ### Cuerpo integrado — `weighted: true`
 
@@ -77,11 +79,11 @@ Se llama igual que cualquier paquete: nada cambia en la configuración.
 A lo largo de 100 000 filas, cada apellido aparece en proporción a su conteo: `Smith`
 unas 2000 veces, el 2,02 % que su peso representa entre esas mil:
 
-`tdcv2 surnames.tdc (100 000 filas)`
+`tdcv2 surnames.tdc --seed beta (100 000 filas)`
 
 ```
-Smith      2022
-Johnson    1599
+Smith      1999
+Johnson    1573
 Williams   1345
 ```
 
@@ -111,8 +113,8 @@ para la configuración.
 Use esta forma para referirse a un CSV grande de censo o de catálogo sin copiarlo dentro
 del paquete.
 
-Las proporciones son exactas en **ambos** motores: tanto en el de streaming, que es el de
-por omisión, como en `mode="memory"`. Un peso es un **entero no negativo** (un conteo
+**Ambos** motores reparten las mismas filas: tanto el de streaming, que es el de por
+omisión, como `mode="memory"`. Un peso es un **entero no negativo** (un conteo
 crudo, no un porcentaje); una celda de peso vacía (`Smith,`) es un error, no un cero
 silencioso; un `0` deliberado excluye el valor.
 
@@ -235,7 +237,7 @@ Este no es un ejemplo inventado: es el paquete que trae TDC en
 ### Porcentajes exactos dentro de un generador — `<mix>` + `percent`
 
 Un [`<mix>`](../reference/tags.md#distribuciones-y-selección) con `percent` funciona
-dentro de un generador, y el reparto es **exacto** por conteo de filas. Por ejemplo, el
+dentro de un generador, y el reparto es **exacto** en cada 100 filas. Por ejemplo, el
 60 % de las personas recibe **dos** apellidos y el 40 % recibe **uno**:
 
 ```text
@@ -267,12 +269,13 @@ Ruiz
 ```
 
 A lo largo de 100 filas, exactamente 60 llevan dos apellidos y 40 llevan uno: la
-proporción se reparte con Hamilton sobre todo el `count`, no al azar.
+proporción se reparte por ventanas de 100 filas, como cualquier `percent`, no al azar.
 
-**Nota sobre el motor.** Esa proporción es una cuota sobre la columna entera, y ningún
-motor de streaming puede repartirla de a una fila, así que una configuración que use este
-paquete corre en el motor en memoria y su memoria crece con `count`. Un paquete sin
-`percent=` no cuesta nada. Vea [Qué motor corre su
+**Nota sobre el motor.** El motor de streaming reparte esa proporción fila a fila como
+cualquier otra, así que una configuración que use este paquete corre en streaming. La
+excepción es un cuerpo de paquete con su propio `<valid>`: descartar una fila sorteada y
+volver a sortear no tiene forma fila a fila, así que esa configuración corre en el motor
+en memoria y su memoria crece con `count`. Vea [Qué motor corre su
 configuración](../guides/large-outputs.md#qué-motor-corre-su-configuración).
 
 Dentro de un [`<case>`](../reference/tags.md#distribuciones-y-selección), arme el valor

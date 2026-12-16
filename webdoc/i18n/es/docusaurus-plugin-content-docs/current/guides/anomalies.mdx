@@ -56,10 +56,11 @@ omisión `10`):
 
 Cerca del 15% de los valores se multiplican por 8 — las lecturas normales quedan cerca
 de `50` y los valores atípicos aterrizan cerca de `400`. Un valor atípico es
-exactamente el valor base **multiplicado** por el factor. Funciona **solo con
-números**; los valores no numéricos de una lista mixta pasan intactos, y una lista sin
-ningún número se rechaza de plano (`TDC243`) en vez de llevar un atributo que nunca podría
-dispararse (vea [Detalles](#detalles)).
+exactamente el valor base **multiplicado** por el factor. Funciona **solo con decimales
+simples**: un signo menos opcional, los dígitos `0`–`9` y una parte fraccionaria opcional,
+como `48`, `-12` o `3.50`. Cualquier otro valor pasa sin cambios, y una lista sin ningún
+decimal simple se rechaza de plano (`TDC243`) en vez de llevar un atributo que nunca
+podría dispararse (vea [Detalles](#detalles)).
 
 Un pico conserva la **forma** del valor al que sustituye: los mismos decimales y el mismo
 ancho donde [`length=`](../generators/number.mdx) lo rellenaba con ceros. Un valor atípico
@@ -254,6 +255,30 @@ que su bandera es `false`. Una etiqueta que dijera «atípico» junto a una celd
 enseñaría algo falso al detector en cada una de esas filas, y el sorteo de la anomalía no
 sabe nada del blanqueo.
 
+En una **columna que se repite** la bandera es una lista paralela a los valores: el
+elemento _k_ de la bandera dice si el elemento _k_ del valor recibió un pico.
+
+```xml
+<env count="4" seed="demo">
+  <sequence name="Amounts"><gen type="text" value="200,20,10" repeat="3" anomaly="0.3" anomaly_flag="Spiked"/></sequence>
+</env>
+<block><line><data>${{Amounts}} | ${{Spiked}}</data></line></block>
+```
+
+<Terminal title="tdcv2 amounts.tdc">
+{`200,200,100 | false,false,true
+200,100,20 | false,true,false
+200,200,20 | true,false,false
+10,100,200 | false,true,true`}
+</Terminal>
+
+El primer `200` de la fila 3 es un `20` con pico; los valores `200` de la fila 1 se
+sortearon tal cual. Solo la bandera los distingue. La forma de lista vale para toda
+columna que se repite: una lista de texto, un pack, un archivo o un valor sorteado. Antes
+de 0.6.0, una columna repetida de lista de texto, pack o archivo no imprimía bandera en el
+motor en memoria e imprimía un solo `false` en los motores de streaming, incluso junto a
+un pico.
+
 **La bandera es una columna común y corriente**, así que puede filtrar por ella con
 [`if`](../core-concepts/output-formatting.mdx). Quédese solo con los valores atípicos
 usando `if="IsOutlier"` (lee la veracidad de la fila, igual que los integrados
@@ -311,17 +336,17 @@ Las columnas son `id`, `temp`, `bad`:
 4,21,false
 5,24,false
 6,23,false
-7,21,false
-8,92,true
-9,20,false
+7,93,true
+8,20,false
+9,90,true
 10,97,true
-11,21,false
-12,98,true`}
+11,95,true
+12,24,false`}
 </Terminal>
 
-Tres de doce filas — exactamente el 25% que pidió [`percent`](../generators/text.mdx) —
-y `bad` está en `true` en todas ellas. La etiqueta viene de **la misma elección** que
-escogió la rama, así que no puede desviarse del valor.
+Cuatro de doce filas toman la rama del valor atípico, y `bad` está en `true` en todas
+ellas. La etiqueta viene de **la misma elección** que escogió la rama, así que no puede
+desviarse del valor.
 
 **Por qué/cuándo.** `anomaly="true"` en un `<case>` es **solo una etiqueta**: no inyecta
 nada y no cambia nada; el valor atípico lo produce enteramente el generador de la rama
@@ -386,15 +411,44 @@ salida](output-formats.mdx)**.
   Vea [Determinismo y proporciones](../core-concepts/determinism.mdx).
 - **Cualquier motor, cualquier volumen.** Los valores atípicos se deciden por número de
   fila, así que las corridas en memoria y en disco coinciden exactamente.
-- **Solo números, y decide el valor — no el `type=`.** En los ejemplos de arriba la
-  lista está escrita como `type="text"`, pero los valores _son_ números, así que
-  `anomaly` los multiplica. Póngalo en una columna de nombres y los valores pasan sin
+- **Solo decimales simples, y decide el valor — no el `type=`.** En los ejemplos de
+  arriba la lista está escrita como `type="text"`, pero los valores _son_ decimales
+  simples, así que `anomaly` los multiplica. Póngalo en una columna de nombres y los valores pasan sin
   cambios. `check` lo señala cuando la lista entera está escrita en la configuración
   (`TDC243`): allí ve todos los candidatos. Cuando los valores vienen de un **pack, un
   archivo o una regex** no puede verlos, así que ahí `anomaly=` sobre una columna de
   nombres pasa en silencio. Si una columna que debería tener picos sale limpia, esto es lo
   primero que hay que mirar.
 - **`anomaly="0"`** significa que no hay valores atípicos.
+
+**Qué cuenta como decimal simple.** Un signo menos opcional, luego los dígitos `0`–`9`, y
+opcionalmente un punto y más dígitos. Una celda vacía, `0x10`, `1e3`, `+7`, `1_000` y los
+dígitos de otra escritura no son decimales simples: salen sin cambios, y su bandera es
+`false`. La bandera es `true` solo donde un valor de verdad recibió un pico, nunca junto a
+una palabra. `TDC243` cuenta igual, así que `value="0x10,1e3,+7"` se rechaza como una
+lista sin nada que perturbar. Con `anomaly="1"`, cada valor apto recibe un pico:
+
+```xml
+<env count="6" seed="demo">
+  <sequence name="V"><gen type="text" value="48,,0x10,1e3,-12,3.50" order="sequential" anomaly="1" anomaly_flag="Spiked"/></sequence>
+</env>
+<block><line><data>[${{V}}] ${{Spiked}}</data></line></block>
+```
+
+<Terminal title="tdcv2 plain.tdc">
+{`[480] true
+[] false
+[0x10] false
+[1e3] false
+[-120] true
+[35.00] true`}
+</Terminal>
+
+Antes de 0.6.0, cada lenguaje leía los números con su propio parser, así que la misma
+configuración podía dar picos a valores distintos: una celda vacía podía salir como un `0`
+con pico, `0x10` como `0160`, y `1e3` y `+7` perdían su exponente y su signo. En algunos
+lenguajes la bandera también podía marcar `true` junto a una palabra que nada había
+cambiado. Ahora una sola regla vale en los cinco lenguajes y en todos los motores.
 
 ## Vea también
 

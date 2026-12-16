@@ -249,32 +249,31 @@ Here are the first eight rows of that run:
 
 <Terminal title="tdcv2 big.tdc   (first 8 rows of the billion)">
 {`M,1
-F,2
+M,2
 M,3
 M,4
 M,5
 F,6
-M,7
+F,7
 M,8`}
 </Terminal>
 
-:::warning[Don't shrink `count` to preview a run that uses `percent`]
-Change `count="1000000000"` to `count="8"` to see it quickly and you get **different
-rows** — `M M M M M M F F`, not the eight above. `percent` is an exact quota laid out
-over the **whole** `count`, so shrinking the run re-lays the whole column; the small run
-is not the beginning of the big one. Six M and two F is exactly 70/30 of eight, and that
-is the point — the quota is honoured at every size, which is precisely why it cannot also
-be a prefix. Same for `uniq` and a weighted pack; see
-[the whole-run exceptions](../core-concepts/determinism.mdx#the-exception-whole-run-layouts).
-So a small `count` is the right way to check the **shape** — the format, the proportions,
-that the fields agree — and the wrong way to predict which value lands on row 5 of the
-real run.
+:::note[A small `count` previews the real run]
+Change `count="1000000000"` to `count="8"` to see it quickly, and you get exactly the
+eight rows above: with the same seed, a short run is the beginning of a long one. The
+shares are exact in every 100 rows, so eight rows are only a sample of 70/30 — here six
+`M` and two `F`. A small `count` checks the format, that the fields agree, and which value
+lands on row 5 of the real run. Only `uniq` and the built-ins that describe the whole
+run, such as `_total`, change with the count; see
+[Determinism & proportions](../core-concepts/determinism.mdx#a-long-run-starts-with-the-short-one).
+Before 0.6.0, a smaller `count` laid the `percent` column out again and gave different
+rows.
 :::
 
 TDC uses the fast streaming engine here (no heavy uniq). It does **not** materialize a
 registry — each row's value is computed from its number, so memory is **O(fields)**, not
-O(rows), and the percentages stay **exact** (precisely 70/30, with no array held
-anywhere). The result is deterministic.
+O(rows), and the percentages stay **exact** (precisely 70/30 in every 100 rows, with no
+array held anywhere). The result is deterministic.
 
 **The fast engine handles almost everything:** simple and compound
 [`<sequence>`](../core-concepts/sequences.mdx), independent generators
@@ -492,10 +491,12 @@ core had finished. Python, Java and C# split a run only with `-o` then; now they
 that goes to stdout too.
 
 The automatic count is also cut to fit memory, and this is the usual answer to "why is
-this not faster?". Each worker is charged 120 MB plus **50×** the on-disk size of every
-`src=` file it will parse, and the total may not exceed half of physical RAM — so a
-config reading a large CSV gets far fewer workers than there are cores. The reduction is
-announced only when `--jobs` was passed explicitly; an automatic run makes it in
+this not faster?". Each worker is charged a fixed amount — 600 MB in TypeScript, 100 MB
+in Python — plus **50×** the on-disk size of every `src=` file it will parse, and the
+total may not exceed half of physical RAM. So a config reading a large CSV gets far fewer
+workers than there are cores. Java and C# do not cut the count for memory: their workers
+are threads of one process and share the pack data rather than copying it. The reduction
+is announced only when `--jobs` was passed explicitly; an automatic run makes it in
 silence.
 
 **Rust is the exception: it always runs on one thread.** It accepts `--jobs`, so the same

@@ -44,14 +44,14 @@ existen antes de que exista el primer paciente. `<pool>` es esa tabla.
 `tdcv2 clinic.tdc`
 
 ```
-Barbara -> Dr. James Johnson, room 100
-Mary -> Dr. Michael Smith, room 186
-Margaret -> Dr. Robert Brown, room 148
-Jennifer -> Dr. John Williams, room 154
-Elizabeth -> Dr. Michael Smith, room 186
-Patricia -> Dr. Michael Smith, room 186
-Susan -> Dr. John Williams, room 154
-Linda -> Dr. James Johnson, room 100
+Blanca -> Dr. Travis Stewart, room 100
+Alison -> Dr. Thomas Lin, room 186
+Lora -> Dr. Abraham Mitchell, room 148
+Phyllis -> Dr. Wesley Henderson, room 154
+Hannah -> Dr. Thomas Lin, room 186
+Linda -> Dr. Thomas Lin, room 186
+Helene -> Dr. Wesley Henderson, room 154
+Cynthia -> Dr. Travis Stewart, room 100
 ```
 
 > [!NOTE]
@@ -62,8 +62,8 @@ Linda -> Dr. James Johnson, room 100
 > garantía.
 
 Cuatro médicos atienden a ocho pacientes, y los tres campos de cada médico se mantienen
-juntos. James Smith está en el consultorio 197 en todas las filas donde aparece, porque la
-fila eligió a **Smith** — no «un nombre, un apellido y un consultorio».
+juntos. Thomas Lin está en el consultorio 186 en todas las filas donde aparece, porque la
+fila eligió a **Lin** — no «un nombre, un apellido y un consultorio».
 
 ![](../../img/constructs/pool-member.svg)
 

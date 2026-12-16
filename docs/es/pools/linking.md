@@ -52,14 +52,14 @@ clínicas:
 `tdcv2 clinics.tdc`
 
 ```
-Dr. Johnson @ East (tel 825)
-Dr. Johnson @ East (tel 825)
-Dr. Williams @ North (tel 997)
-Dr. Brown @ South (tel 415)
-Dr. Brown @ South (tel 415)
-Dr. Williams @ North (tel 997)
-Dr. Smith @ North (tel 997)
-Dr. Williams @ North (tel 997)
+Dr. Watson @ East (tel 825)
+Dr. Watson @ East (tel 825)
+Dr. Lewis @ North (tel 997)
+Dr. Johnson @ South (tel 415)
+Dr. Johnson @ South (tel 415)
+Dr. Lewis @ North (tel 997)
+Dr. Myers @ North (tel 997)
+Dr. Lewis @ North (tel 997)
 ```
 
 > [!NOTE]
@@ -74,7 +74,7 @@ Tres hechos que se leen en esa salida:
 - **El punto baja un nivel más.** `at` nombra una clínica entera, así que no tiene valor
   propio; sus campos son `${{Seen.at.city}}` y `${{Seen.at.phone}}`. Escribir
   `${{Seen.at}}` se rechaza por la misma razón que `${{Seen}}`.
-- **El enlace queda fijado por miembro, no por fila.** El Dr. Johnson está en la clínica East
+- **El enlace queda fijado por miembro, no por fila.** El Dr. Watson está en la clínica East
   en todas las filas que sortean a ese médico, porque la clínica se decidió cuando se
   construyó el _médico_.
 - **Los campos de la clínica viajan juntos.** East siempre es 825 — el teléfono pertenece
@@ -147,14 +147,14 @@ de la fila:
 `tdcv2 team.tdc`
 
 ```
-Dr. Smith (East) + nurse Mary (East)
-Dr. Garcia (North) + nurse Barbara (North)
-Dr. Williams (East) + nurse Mary (East)
-Dr. Brown (South) + nurse Margaret (South)
-Dr. Garcia (North) + nurse Barbara (North)
-Dr. Garcia (North) + nurse Barbara (North)
-Dr. Jones (North) + nurse Elizabeth (North)
-Dr. Smith (East) + nurse Linda (East)
+Dr. Malone (East) + nurse Virginia (East)
+Dr. Smith (North) + nurse Nancy (North)
+Dr. Santiago (East) + nurse Mildred (East)
+Dr. Harris (South) + nurse Victoria (South)
+Dr. Smith (North) + nurse Nancy (North)
+Dr. Smith (North) + nurse Nancy (North)
+Dr. Myers (North) + nurse Andrea (North)
+Dr. Malone (East) + nurse Savannah (East)
 ```
 
 El filtro atraviesa dos enlaces en una sola expresión: `Seen.at.city` es la ciudad de la
@@ -204,16 +204,16 @@ necesita una especialidad y le atiende un médico que la tiene.
 `tdcv2 clinic.tdc`
 
 ```
-Barbara needs a therapist -> Dr. Jones, East clinic, tel 233
-Mary needs a therapist -> Dr. Garcia, North clinic, tel 255
-Dorothy needs a therapist -> Dr. Davis, East clinic, tel 233
-Jennifer needs a therapist -> Dr. Brown, South clinic, tel 233
-Elizabeth needs a surgeon -> Dr. Williams, East clinic, tel 233
-Patricia needs a surgeon -> Dr. Williams, East clinic, tel 233
-Susan needs a therapist -> Dr. Miller, North clinic, tel 255
-Sarah needs a surgeon -> Dr. Williams, East clinic, tel 233
-Margaret needs a therapist -> Dr. Davis, East clinic, tel 233
-Linda needs a therapist -> Dr. Brown, South clinic, tel 233
+Blanca needs a therapist -> Dr. Lang, East clinic, tel 233
+Alison needs a therapist -> Dr. Malone, East clinic, tel 233
+Lora needs a therapist -> Dr. Santiago, East clinic, tel 233
+Phyllis needs a therapist -> Dr. Smith, North clinic, tel 255
+Hannah needs a surgeon -> Dr. Sandoval, South clinic, tel 233
+Linda needs a therapist -> Dr. Malone, East clinic, tel 233
+Helene needs a surgeon -> Dr. Myers, North clinic, tel 255
+Cynthia needs a therapist -> Dr. Lang, East clinic, tel 233
+Lynn needs a therapist -> Dr. Santiago, East clinic, tel 233
+Doris needs a therapist -> Dr. Smith, North clinic, tel 255
 ```
 
 Cada restricción de esa configuración se cumple en todas las filas, y ninguna se escribió
@@ -221,12 +221,22 @@ dos veces:
 
 - Dos de los ocho médicos son cirujanos, porque `percent="25,75"` se aplica a los
   **miembros**.
-- El treinta por ciento de los pacientes necesita un cirujano, porque `percent="30,70"` se
-  aplica a las **filas**. Son poblaciones distintas y las dos son exactas.
+- Dos de los diez pacientes necesitan un cirujano, porque `percent="30,70"` se aplica a
+  las **filas**. Son poblaciones distintas, y cada proporción es exacta en cada centena
+  propia: 100 miembros, 100 filas. Ocho miembros y diez filas son solo el comienzo de una
+  centena así, por lo que las dos proporciones aquí son muestras: dos de ocho es la
+  proporción, dos de diez se acerca a ella.
 - Un paciente que necesita un cirujano recibe uno, porque `filter="role == Needs"` acota
   los candidatos.
 - El teléfono siempre pertenece a la ciudad nombrada, porque la clínica es un registro que
   el médico lleva consigo.
+
+Un pool pequeño es una muestra de su ventana, así que otra semilla puede volver cirujano
+a un médico, a tres o a ninguno. Si es a ninguno, el primer paciente que necesita un
+cirujano no tiene candidato, y la ejecución se detiene con un error que nombra esa fila.
+Con `seed="s5"` esta configuración se detiene en la fila 3: _pool "Doctors": no member
+satisfies filter="role == Needs" for row 3_. Un pool de 100 médicos contiene exactamente
+25 cirujanos con cualquier semilla.
 
 Añada un cuarto nivel — una región a la que pertenece cada clínica — y la forma de la
 configuración no cambia. De eso trata la construcción.
@@ -241,7 +251,7 @@ configuración no cambia. De eso trata la construcción.
   arriba.
 - **Pesos en los miembros.** Un pool no tiene peso por miembro. Use un
   [`<mix>`](../constructs/mix.md#top) dentro del pool — es lo mismo dicho en el idioma que el
-  pool ya habla, y es exacto en vez de aproximado.
+  pool ya habla, y es exacto en cada centena de miembros.
 - **Una referencia con `parent=` en un motor de streaming.** No se rechaza: la
   configuración se encamina al motor en memoria, que necesita la columna entera del padre
   para saber qué filas existen.

@@ -106,8 +106,9 @@ Two kinds of generator sit side by side in that table, and they answer "how ofte
 each value appear?" differently. It is worth knowing which one you are holding.
 
 **You declared the shares — you get them exactly.** Where the values are written out in
-the config, TDC lays the quota across the rows and then shuffles it. `percent="30,70"`
-is 30 and 70, not "about". Left unset, the shares are equal, and equal is exact too:
+the config, TDC deals the shares in windows of rows and shuffles the order inside each
+window. `percent="30,70"` is 30 and 70 in every 100 rows, not "about". Left unset, the
+shares are equal, and equal is exact too:
 
 `10 values over 1000 rows`
 
@@ -115,15 +116,18 @@ is 30 and 70, not "about". Left unset, the shares are equal, and equal is exact 
 text:  100 100 100 100 100 100 100 100 100 100
 ```
 
-That covers [`text`](text.md#top) and [`<mix>`](../constructs/mix.md#top), and
+That covers [`text`](text.md#top) and [`<mix>`](../constructs/mix.md#top),
 [`number`](number.md#top) **when its `percent` splits `length` groups** — `length="2,3"
-percent="70,30"` over a thousand rows is 700 and 300 exactly.
+percent="70,30"` over a thousand rows is 700 and 300 exactly — and a plain
+[`file`](file.md#top) list, whose lines count as equal shares. A run that stops partway
+through a window gets approximate shares in that last window; see
+[Determinism & proportions](../core-concepts/determinism.md#a-long-run-starts-with-the-short-one).
 
 > [!CAUTION]
 > **`missing=` on the same generator changes the counts**
 >
-> The quota is laid over the whole column first, and `missing=` then blanks cells without
-> regard to which value they hold. So `percent="90,10" missing="0.5"` over a thousand rows
+> The shares are dealt first, and `missing=` then blanks cells without regard to which
+> value they hold. So `percent="90,10" missing="0.5"` over a thousand rows
 > gives about 450 / 50 / 500 blank: the RATIO of the surviving values is still 90:10, and
 > the absolute counts are not what `percent` alone would give.
 >
@@ -133,30 +137,31 @@ percent="70,30"` over a thousand rows is 700 and 300 exactly.
 > finished file, keep `missing=` off that generator.
 
 A plain numeric range is the other kind. `value="1..10"` draws, and over a thousand rows
-the ten values come out `97 84 106 112 107 102 90 95 86 121` — the spread of a draw, not
-a quota. The rule is what the config wrote down: shares written out are honoured exactly,
+the ten values come out `108 93 110 90 83 95 110 101 101 109` — the spread of a draw, not
+a quota. The rule is what the config wrote down: shares written out are honored exactly,
 a range is reached into.
 
-**You pointed at a source — you get a draw.** A [file](file.md#top) or a
-[pool](../pools/overview.md#top) is a set you reach into, once per row, independently. Over
-the same 1000 rows the counts land where chance puts them:
+**You pointed at a pool — you get a draw.** A [pool](../pools/overview.md#top) is a set you
+reach into, once per row, independently. Over the same 1000 rows the counts land where
+chance puts them:
 
-`the same 10 values, read from a source`
+`the same 10 values, read from a pool`
 
 ```
-file:   81  88  93  97  98 102 103 105 111 122
-pool:   90  92  95  97 100 102 104 105 106 109
+pool:   82  82  90  94 104 105 106 110 111 116
 ```
 
 This is not a weaker version of the first. Nobody declared a proportion, so there is
-none to honour — a source behaves the way drawing from a hat behaves, which is what
-makes it look like real usage rather than a rota.
+none to honor — a pool behaves the way drawing from a hat behaves, which is what makes
+it look like real usage rather than a rota.
 
-**When a source needs proportions, it takes them from the data.** A CSV that knows how
+**When a file needs proportions, it takes them from the data.** A CSV that knows how
 often each item sells says so in a column, and
-[`weight="sales"`](../guides/coherent-data.md#top) makes the draw follow it — exactly, like
-`percent`. That is the honest place for the numbers: a catalog of 3,000 items has its
-frequencies in the file, not in your config.
+[`weight="sales"`](../guides/coherent-data.md#top) makes the rows follow it, dealt in
+windows like `percent`. That is the honest place for the numbers: a catalog of 3,000
+items has its frequencies in the file, not in your config. When the weights add up to a
+large number, the window is that long too, and in practice the result is a weighted random
+choice.
 
 ## Formatting on any generator
 
@@ -211,7 +216,7 @@ values should be a failure, not a silent repeat.
 Both are read by the three generators that have an **order to walk**: `text` (its
 comma-separated list), `file` (its lines or CSV column) and `date` (its `range=`, walked
 in `step=` units). On any other type there is nothing to walk — a draw never runs out —
-so the engine refuses them (TDC015) rather than accepting a request it cannot honour.
+so the engine refuses them (TDC015) rather than accepting a request it cannot honor.
 
 ```xml
 <sequence name="Rand"><gen type="text" value="Jan,Feb,Mar"/></sequence>

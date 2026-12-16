@@ -103,7 +103,8 @@ How many random draws a row consumes depends on WHICH distribution and never on 
 parameters, so a parameter that changes per row leaves the row computable on its own —
 the property the [streaming engines](large-outputs.mdx) are built on. A per-row
 [`repeat=`](../constructs/multiple-values.mdx) count would change the number of draws,
-which is why the shape of a fan-out is declared as a whole-run quota instead.
+which is why the shape of a fan-out is declared as shares dealt in windows of rows
+instead.
 :::
 
 ## Uniform vs. "like real life" — visible on a histogram

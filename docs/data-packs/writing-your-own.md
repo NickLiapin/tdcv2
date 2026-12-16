@@ -43,10 +43,12 @@ Each of these is covered below, with a config and its output.
 
 A plain pack is drawn from **uniformly**: `Smith` comes up as often as `Zabrowski`.
 Real life isn't like that — over 2.4 million Americans are named `Smith`. A weighted
-pack fixes that, and it's **exact**, laying the frequencies out with the Hamilton
-(largest-remainder) method — the same guarantee as
-[`percent`](../generators/text.md#exact-proportions-with-percent). There are two ways
-to supply the weights.
+pack fixes that: each value comes up in proportion to its weight, dealt in windows of
+rows the same way as
+[`percent`](../generators/text.md#exact-proportions-with-percent). With census counts
+the window is as long as the sum of the weights, so in practice this is a random choice
+by weight. Small weights such as `60` and `40` repeat exactly every 100
+rows. There are two ways to supply the weights.
 
 ### Inline body — `weighted: true`
 
@@ -77,11 +79,11 @@ You call it like any other pack — nothing changes in the config:
 Across 100,000 rows, each surname shows up in proportion to its weight — `Smith` about
 2,000 times, matching the 2.02% share its count holds among those thousand names:
 
-`tdcv2 surnames.tdc (100,000 rows)`
+`tdcv2 surnames.tdc --seed beta (100,000 rows)`
 
 ```
-Smith      2022
-Johnson    1599
+Smith      1999
+Johnson    1573
 Williams   1345
 ```
 
@@ -109,8 +111,8 @@ The call is identical; the header change is invisible from the config's side:
 
 Use this form to point at a big census or catalog CSV without copying it into the pack.
 
-The proportions are exact in **both** engines — the streaming default and
-`mode="memory"` alike. A weight is a **non-negative integer** (a raw count, not a
+**Both** engines deal the same rows — the streaming default and `mode="memory"` alike.
+A weight is a **non-negative integer** (a raw count, not a
 percentage). An empty weight cell (`Smith,`) is an error, not a silent zero, and a
 deliberate `0` excludes the value.
 
@@ -223,7 +225,7 @@ collide and hand you `Juan Juan`.
 ### Exact percentages inside a generator — `<mix>` + `percent`
 
 A [`<mix>`](../reference/tags.md#distributions-and-choice) with `percent` works inside
-a generator, and the split is **exact** by row count. Say 60% of people get **two**
+a generator, and the split is **exact** in every 100 rows. Say 60% of people get **two**
 surnames and 40% get **one**:
 
 ```text
@@ -254,13 +256,14 @@ Martín Romero
 Ruiz
 ```
 
-Over 100 rows, exactly 60 carry two surnames and 40 carry one — the split is laid out
-with Hamilton over the whole `count` rather than left to chance.
+Over 100 rows, exactly 60 carry two surnames and 40 carry one: the split is dealt in
+windows of 100 rows, like any `percent`, rather than left to chance.
 
-**Engine note.** That share is a quota over the whole column, which no streaming engine
-can apportion a row at a time, so a config using this pack runs on the in-memory engine
-and its memory grows with `count`. A pack without `percent=` costs nothing. See [Which
-engine runs your config](../guides/large-outputs.md#which-engine-runs-your-config).
+**Engine note.** The streaming engine deals that share row by row like any other, so a
+config using this pack streams. A pack body carrying its own `<valid>` is the exception:
+rejecting a drawn row and drawing again has no row-at-a-time form, so such a config runs
+on the in-memory engine, and its memory grows with `count`. See [Which engine runs your
+config](../guides/large-outputs.md#which-engine-runs-your-config).
 
 Inside a [`<case>`](../reference/tags.md#distributions-and-choice), build the value out
 of the tags themselves — [`<gen>`](../generators/overview.md#top), plus

@@ -264,33 +264,31 @@ Estas son las primeras ocho filas de esa corrida:
 
 <Terminal title="tdcv2 big.tdc   (primeras 8 filas de los mil millones)">
 {`M,1
-F,2
+M,2
 M,3
 M,4
 M,5
 F,6
-M,7
+F,7
 M,8`}
 </Terminal>
 
-:::warning[No reduzca `count` para previsualizar una corrida que usa `percent`]
-Cambie `count="1000000000"` por `count="8"` para verlo rápido y obtendrá **filas
-distintas**: `M M M M M M F F`, no las ocho de arriba. `percent` es una cuota exacta
-repartida sobre el `count` **completo**, así que reducir la corrida vuelve a repartir la
-columna entera; la corrida pequeña no es el comienzo de la grande. Seis M y dos F son
-exactamente 70/30 de ocho, y ese es el punto: la cuota se respeta en cualquier tamaño, y
-por eso mismo no puede ser además un prefijo. Lo mismo con `uniq` y con un pack
-ponderado — vea [Determinismo y proporciones](../core-concepts/determinism.mdx), la
-sección sobre los diseños que abarcan toda la ejecución. Un `count` pequeño es la forma
-correcta de comprobar la **forma** (el formato, las proporciones, que los campos
-concuerden) y la forma incorrecta de predecir qué valor caerá en la fila 5 de la corrida
-real.
+:::note[Un `count` pequeño muestra la corrida real]
+Cambie `count="1000000000"` por `count="8"` para verlo rápido y obtendrá exactamente las
+ocho filas de arriba: con la misma semilla, una corrida corta es el comienzo de una larga.
+Las partes son exactas en cada 100 filas, así que ocho filas son solo una muestra de
+70/30: aquí, seis `M` y dos `F`. Un `count` pequeño comprueba el formato, que los campos
+concuerden y qué valor caerá en la fila 5 de la corrida real. Solo `uniq` y los nombres
+integrados que describen toda la ejecución, como `_total`, cambian con el conteo; vea
+[Determinismo y proporciones](../core-concepts/determinism.mdx#una-ejecución-larga-empieza-por-la-corta).
+Antes de la 0.6.0, un `count` más pequeño volvía a repartir la columna con `percent` y
+daba filas distintas.
 :::
 
 Aquí TDC usa el motor rápido de streaming (no hay uniq pesado). **No** materializa un
 registro — el valor de cada fila se calcula a partir de su número, así que la memoria es
 **O(campos)**, no O(filas), y los porcentajes se mantienen **exactos** (precisamente
-70/30, sin ningún arreglo guardado). El resultado es determinista.
+70/30 en cada 100 filas, sin ningún arreglo guardado). El resultado es determinista.
 
 **El motor rápido resuelve casi todo:** [`<sequence>`](../core-concepts/sequences.mdx)
 simples y compuestas, generadores independientes
@@ -514,10 +512,12 @@ la tubería no llegaba nada hasta que terminaba el último núcleo. Python, Java
 dividían entonces una ejecución con `-o`; ahora dividen también la que va a stdout.
 
 La cantidad automática también se recorta para caber en memoria, y esa suele ser la
-respuesta a «¿por qué no va más rápido?». A cada worker se le cobran 120 MB más **50×** el
-tamaño en disco de cada archivo `src=` que vaya a analizar, y el total no puede pasar de
-la mitad de la RAM física — así que una configuración que lee un CSV grande recibe muchos
-menos workers que núcleos hay. El recorte se anuncia solo cuando `--jobs` se pasó de forma
+respuesta a «¿por qué no va más rápido?». A cada worker se le cobra una cantidad fija
+—600 MB en TypeScript, 100 MB en Python— más **50×** el tamaño en disco de cada archivo
+`src=` que vaya a analizar, y el total no puede pasar de la mitad de la RAM física. Así
+que una configuración que lee un CSV grande recibe muchos menos workers que núcleos hay.
+Java y C# no recortan la cantidad por memoria: sus workers son hilos de un mismo proceso
+y comparten los datos de los packs en lugar de copiarlos. El recorte se anuncia solo cuando `--jobs` se pasó de forma
 explícita; una corrida automática lo hace en silencio.
 
 **Rust es la excepción: siempre corre en un solo hilo.** Acepta `--jobs`, para que el mismo

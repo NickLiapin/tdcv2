@@ -503,12 +503,12 @@ Combine `==`, `&&`, `>=` y `!(…)` en una sola línea:
 `tdcv2 combined.tdc (6 filas)`
 
 ```
-Elena (Mujer, 36) — no es hombre
-Guillermo (Hombre, 10)
-Elvira (Mujer, 32) — no es hombre
-Librada (Mujer, 14) — no es hombre
-Daniel (Hombre, 16)
-Isidro (Hombre, 20) — hombre adulto
+Candelaria (Mujer, 36) — no es hombre
+Efrén (Hombre, 10)
+Isaura (Mujer, 32) — no es hombre
+Amador (Hombre, 14)
+Maricela (Mujer, 16) — no es hombre
+Inocencio (Hombre, 20) — hombre adulto
 ```
 
 La marca `hombre adulto` se muestra solo cuando ambas condiciones son verdaderas

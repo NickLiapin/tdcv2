@@ -275,10 +275,10 @@ generator. Pull the parts you want into named
 `tdcv2 people.tdc (4 rows)`
 
 ```
-Michael Johnson
-Robert Brown
-James Smith
-John Williams
+Justin Reyes
+David Pratt
+Chase Wheeler
+Cayden Campbell
 ```
 
 The address `person.lastName` is just the file `en/person/lastName.txt` in the data
@@ -304,13 +304,13 @@ arrangements of the same kind of pack:
 `tdcv2 es-people.tdc (4 rows)`
 
 ```
-Eduardo Restrepo Rosario
-Ángel Suárez Vázquez
-Cruz Salas Vásquez
-Gilberto Ponce Barrios
+Gervasio Morán Castañeda
+Leonardo Restrepo Cano
+Alberto Morales Ceballos
+Honorio Gallardo Jara
 ```
 
-The last row draws the **same** surname twice (`Rodriguez Rodriguez`): `Last1` and
+None of these four rows draws the **same** surname twice, but any row could: `Last1` and
 `Last2` are two independent draws from one list, and nothing stops them from
 colliding. When two fields in a row have to differ, wrap them in
 [`<distinct>`](../constructs/unique-values.md#top) — the mechanics are covered in
@@ -320,8 +320,9 @@ colliding. When two fields in a row have to differ, wrap them in
 
 A pack isn't limited to a flat list. It can also be:
 
-- a **weighted** list — each value's real-world frequency, laid out exactly, with the
-  same Hamilton method as [`percent`](../generators/text.md#top);
+- a **weighted** list — each value comes up as often as its real-world frequency says,
+  dealt in windows of rows like [`percent`](../generators/text.md#top). With census-sized
+  weights the window is so long that in practice it is a random choice by weight;
 - a small **generator** written in the DSL — a [`regex`](../generators/regex.md#top)
   pattern, a name assembled from neighboring lists, or a
   [`<mix>`](../reference/tags.md#top) that splits by exact percentage.

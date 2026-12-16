@@ -107,9 +107,9 @@ En esa tabla conviven generadores de dos clases, y responden de forma distinta a
 frecuencia aparece cada valor?». Vale la pena saber cuál tiene en la mano.
 
 **Declaró las proporciones — las obtiene exactas.** Donde los valores están escritos
-en la propia configuración, TDC reparte la cuota entre las filas y luego la baraja.
-`percent="30,70"` es 30 y 70, no «más o menos». Si no las indica, son iguales, y iguales
-también es exacto:
+en la propia configuración, TDC reparte las partes por ventanas de filas y baraja el orden
+dentro de cada ventana. `percent="30,70"` es 30 y 70 en cada 100 filas, no «más o menos».
+Si no las indica, son iguales, y iguales también es exacto:
 
 `10 valores sobre 1000 filas`
 
@@ -117,15 +117,18 @@ también es exacto:
 text:  100 100 100 100 100 100 100 100 100 100
 ```
 
-Eso cubre [`text`](text.md#top) y [`<mix>`](../constructs/mix.md#top), y
-[`number`](number.md#top) **cuando su `percent` reparte grupos de `length`**: `length="2,3"
-percent="70,30"` sobre mil filas da exactamente 700 y 300.
+Eso cubre [`text`](text.md#top) y [`<mix>`](../constructs/mix.md#top),
+[`number`](number.md#top) **cuando su `percent` reparte grupos de `length`** —`length="2,3"
+percent="70,30"` sobre mil filas da exactamente 700 y 300— y una lista simple de
+[`file`](file.md#top), cuyas líneas cuentan como partes iguales. Una ejecución que se corta a
+mitad de una ventana obtiene partes aproximadas en esa última ventana; vea
+[Determinismo y proporciones](../core-concepts/determinism.md#una-ejecución-larga-empieza-por-la-corta).
 
 > [!CAUTION]
 > **`missing=` en el mismo generador cambia los conteos**
 >
-> La cuota se reparte primero sobre toda la columna, y `missing=` vacía celdas después sin
-> mirar qué valor tienen. Así que `percent="90,10" missing="0.5"` sobre mil filas da unos
+> Primero se reparten las partes, y `missing=` vacía celdas después sin mirar qué valor
+> tienen. Así que `percent="90,10" missing="0.5"` sobre mil filas da unos
 > 450 / 50 / 500 vacías: la PROPORCIÓN de los valores que sobreviven sigue siendo 90:10, y
 > los conteos absolutos no son los que daría `percent` por sí solo.
 >
@@ -135,31 +138,31 @@ percent="70,30"` sobre mil filas da exactamente 700 y 300.
 > número exacto de un valor en el archivo terminado, no ponga `missing=` en ese generador.
 
 Un rango numérico simple es de la otra clase. `value="1..10"` sortea, y sobre mil filas
-los diez valores salen `97 84 106 112 107 102 90 95 86 121` — la dispersión de un sorteo,
+los diez valores salen `108 93 110 90 83 95 110 101 101 109` — la dispersión de un sorteo,
 no una cuota. La regla es lo que escribió el config: las proporciones escritas se cumplen
 exactamente, en un rango se mete la mano.
 
-**Apuntó a una fuente — obtiene un sorteo.** Un [archivo](file.md#top) o un
-[pool](../pools/overview.md#top) es un conjunto en el que mete la mano una vez por fila, de
-forma independiente. Sobre esas mismas 1000 filas los recuentos caen donde los deja el
-azar:
+**Apuntó a un pool — obtiene un sorteo.** Un [pool](../pools/overview.md#top) es un conjunto
+en el que mete la mano una vez por fila, de forma independiente. Sobre esas mismas 1000
+filas los recuentos caen donde los deja el azar:
 
-`los mismos 10 valores, leídos de una fuente`
+`los mismos 10 valores, leídos de un pool`
 
 ```
-file:   81  88  93  97  98 102 103 105 111 122
-pool:   90  92  95  97 100 102 104 105 106 109
+pool:   82  82  90  94 104 105 106 110 111 116
 ```
 
 Esto no es una versión débil de lo primero. Nadie declaró una proporción, así que no hay
-ninguna que respetar: una fuente se comporta como sacar de un sombrero, y por eso parece
+ninguna que respetar: un pool se comporta como sacar de un sombrero, y por eso parece
 uso real y no un cuadrante de turnos.
 
-**Cuando una fuente necesita proporciones, las toma de los datos.** Un CSV que sabe con
+**Cuando un archivo necesita proporciones, las toma de los datos.** Un CSV que sabe con
 qué frecuencia se vende cada artículo lo dice en una columna, y
-[`weight="sales"`](../guides/coherent-data.md#top) hace que el sorteo la siga — exacto, como
-`percent`. Ese es el lugar honesto para los números: un catálogo de 3.000 artículos tiene
-sus frecuencias en el archivo, no en su configuración.
+[`weight="sales"`](../guides/coherent-data.md#top) hace que las filas la sigan, repartidas
+por ventanas como con `percent`. Ese es el lugar honesto para los números: un catálogo de
+3.000 artículos tiene sus frecuencias en el archivo, no en su configuración. Cuando los
+pesos suman un número grande, la ventana es igual de larga, y en la práctica el resultado
+es una elección aleatoria por peso.
 
 ## Formato en cualquier generador
 

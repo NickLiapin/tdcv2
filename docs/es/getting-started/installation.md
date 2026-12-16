@@ -247,9 +247,9 @@ Desde la raíz del repositorio, `./run demo.tdc` es el más corto de todos.
 `tdcv2 demo.tdc`
 
 ```
-Elena, edad 59
+Diego, edad 59
 Diego, edad 18
-Carlos, edad 53
+Ana, edad 53
 ```
 
 > [!IMPORTANT]

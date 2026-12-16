@@ -193,9 +193,9 @@ así que el JSON cierra bien:
 
 ```
 [
-  {"id": 1, "name": "Amadeo"},
-  {"id": 2, "name": "Vidal"},
-  {"id": 3, "name": "Casimiro"}
+  {"id": 1, "name": "Telmo"},
+  {"id": 2, "name": "Ambrosio"},
+  {"id": 3, "name": "Humberto"}
 ]
 ```
 
@@ -313,8 +313,9 @@ JSONDecodeError: Expecting value: line 1 column 20
 formatos difieren.)
 
 **Herramienta.** Escriba la palabra literal `null` como una rama de un
-[`<mix>`](../reference/tags.md#top), lo cual además hace que la proporción sea **exacta** —
-en 50 000 filas se obtienen precisamente 10 000 nulls, no «como un 20 %»:
+[`<mix>`](../reference/tags.md#top), lo cual además hace que la proporción sea **exacta**:
+cada 100 filas contienen exactamente 20 nulls, así que en 50 000 filas se obtienen
+precisamente 10 000, no «como un 20 %»:
 
 ```xml
 <mix name="Score" percent="80,20">
@@ -437,19 +438,19 @@ en cada elemento menos el último, y la propia lista recorrida dice cuál es: `S
 [
   { "order": 5001, "lines": [
     { "sku": "SKU-3547", "qty": 1 },
-    { "sku": "SKU-8121", "qty": 2 },
-    { "sku": "SKU-7610", "qty": 3 }
+    { "sku": "SKU-8121", "qty": 2 }
   ] }
   ,
   { "order": 5002, "lines": [
     { "sku": "SKU-4917", "qty": 1 },
-    { "sku": "SKU-8482", "qty": 2 }
+    { "sku": "SKU-8482", "qty": 2 },
+    { "sku": "SKU-6624", "qty": 3 }
   ] }
 ]
 ```
 
 `repeat="1..3"` da a cada registro un número distinto de elementos, y las comas lo siguen: una
-menos que líneas, siempre, incluido el registro que solo tiene una. En una línea con `each`,
+menos que líneas, siempre, y ninguna en un registro que solo tiene una. En una línea con `each`,
 `${{Sku}}` es el elemento actual, así que `| json` lo toma sin separador. Para poner la coma en
 una línea propia, use [`<delimiter_line>`](../core-concepts/output-formatting.md#top): se imprime
 entre las líneas que produce un `each`.
@@ -505,9 +506,9 @@ se lee un nivel más abajo: `${{Doctors.dept.id}}`.
     {"id": 2, "name": "Neurology"}
   ],
   "doctors": [
-    {"id": 1, "name": "Smith", "dept": 2, "languages": ["English"]},
-    {"id": 2, "name": "Johnson", "dept": 2, "languages": ["English"]},
-    {"id": 3, "name": "Williams", "dept": 1, "languages": ["English", "Polish"]}
+    {"id": 1, "name": "Gilbert", "dept": 2, "languages": ["English", "Polish"]},
+    {"id": 2, "name": "Villalobos", "dept": 2, "languages": ["English", "Polish"]},
+    {"id": 3, "name": "Jones", "dept": 1, "languages": ["English", "Polish"]}
   ]
 }
 ```
@@ -641,9 +642,9 @@ CREATE TABLE customers (
   name  TEXT NOT NULL,
   city  TEXT NOT NULL
 );
-INSERT INTO customers VALUES (1, 'Salvador Oviedo', 'Mérida');
-INSERT INTO customers VALUES (2, 'Justino Salvador', 'Monterrey');
-INSERT INTO customers VALUES (3, 'Celso Medrano', 'Guadalajara');
+INSERT INTO customers VALUES (1, 'Sabino Quintero', 'Guadalajara');
+INSERT INTO customers VALUES (2, 'Elías Vidal', 'Mérida');
+INSERT INTO customers VALUES (3, 'Pancracio Gallardo', 'Mérida');
 ```
 
 ### Envuélvalo en una sola transacción
