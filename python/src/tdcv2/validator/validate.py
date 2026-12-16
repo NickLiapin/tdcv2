@@ -5304,6 +5304,7 @@ class _Validator:
             # asked before the source itself, in the reference's order.
             self._check_sequential_drops_percent(gen, attrs)
             self._check_quantile_read(gen, attrs, type_)
+            self._check_one_value_reading_repeat(gen, attrs)
             src = attrs.get("src")
             if src is None or not src.strip():
                 self._error(
@@ -6813,6 +6814,49 @@ class _Validator:
                 "is printed: <data>ID-${{Total}}</data>."
             )
         self._error("TDC295", message, hint, line, column)
+
+    def _check_one_value_reading_repeat(self, gen, attrs: dict[str, str]) -> None:
+        """TDC328: ``repeat=`` beside a reading of the file that hands each row ONE value.
+
+        ``read="quantile" sample="exact"`` deals each row one stratum of the distribution, which
+        is how the column comes to cover it evenly; ``row="K"`` gives each row one line of the
+        file, and every field on the link reads that same line. A repeating cell asks for
+        several values, and neither reading has a second one to give. Left to the engines, the
+        in-memory one repeated the single answer (or stopped on a link) while the streaming ones
+        dropped ``repeat=``. It points at ``repeat=``: the reading is what the author chose the
+        file for, and the drawn quantile and an unlinked file both repeat fine.
+        """
+        if "repeat" not in attrs:
+            return
+        repeat = attrs["repeat"].strip()
+        if repeat == "":
+            return
+        line, column = _at(gen, "repeat")
+        exact = (attrs.get("read") or "").strip() == "quantile" and (
+            attrs.get("sample") or ""
+        ).strip() == "exact"
+        if exact:
+            self._error(
+                "TDC328",
+                f'repeat="{repeat}" cannot be combined with read="quantile" sample="exact"',
+                'sample="exact" deals each row one stratum of the distribution, so the column '
+                "covers it evenly; a row holding several values has no stratum of its own for "
+                'each. Drop sample="exact" to draw every value from the distribution, or drop '
+                "repeat=.",
+                line,
+                column,
+            )
+        if (attrs.get("row") or "").strip():
+            self._error(
+                "TDC328",
+                f'repeat="{repeat}" cannot be combined with row=',
+                "row= gives each row one line of the file, and every field on the link reads "
+                "that same line; a cell holding several values has no single line to share. "
+                "Drop repeat= to keep the record together, or drop row= to repeat this column "
+                "on its own.",
+                line,
+                column,
+            )
 
     def _check_quantile_read(self, gen, attrs: dict[str, str], type_: str | None) -> None:
         """`read="quantile"` — the file as a sorted sample rather than a bag of values.

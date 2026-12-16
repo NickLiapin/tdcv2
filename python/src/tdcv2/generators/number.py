@@ -127,9 +127,25 @@ def weighted_length_choices(attrs: dict[str, str]) -> list[LengthChoice] | None:
     return choices if len(choices) > 1 else None
 
 
+#: What a value is TURNED INTO after it is drawn: spiked, blanked, re-spelled. A length group's
+#: column applies these once, over the column, on the keyed ``#anom``/``#miss`` streams.
+_VALUE_MODIFIERS = frozenset(
+    {"anomaly", "anomaly_factor", "missing", "missing_as", "missing_when", "mask", "case"}
+)
+
+
 def pin_length(attrs: dict[str, str], group: LengthChoice) -> dict[str, str]:
-    """The same attributes pinned to one length group, with ``percent`` dropped."""
-    out = {k: v for k, v in attrs.items() if k not in ("percent", "length")}
+    """The same attributes pinned to one length group, with ``percent`` dropped.
+
+    The modifiers are dropped too. The column applies them to the digits this build returns, and
+    a build that applied them as well blanked and spiked twice: the streaming engines did, off
+    two different streams, while the in-memory engine did it once off the row's own.
+    """
+    out = {
+        k: v
+        for k, v in attrs.items()
+        if k not in ("percent", "length") and k not in _VALUE_MODIFIERS
+    }
     out["length"] = str(group.min) if group.min == group.max else f"{group.min}-{group.max}"
     return out
 

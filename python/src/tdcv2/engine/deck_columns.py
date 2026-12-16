@@ -57,7 +57,6 @@ def number_length_values(
     count: int,
     run: _Run,
     one: OneValue,
-    flags: list[bool],
 ) -> list[str]:
     """``<gen type="number" length="2,10-12" percent="85,15">``: the length GROUP is dealt from a
     deck, the digits are the row's own draw.
@@ -67,6 +66,9 @@ def number_length_values(
     same one-row build the streaming engine runs on the gen pinned to that group. Without a
     column of its own (an inline build), the key comes from the PRNG and the digits follow it in
     order.
+
+    The digits come back bare: ``anomaly=``, ``missing=``, ``mask=`` and ``case=`` are the
+    caller's, applied once over the column (see ``number.pin_length``).
     """
     from ..model import Gen as GenType
 
@@ -82,7 +84,6 @@ def number_length_values(
     for i in range(count):
         group = lengths[deck.category_at(dealt, at(i))]
         pinned = GenType(gen.type, number.pin_length(gen.attrs, group))
-        single = [False]
         if keyed:
             row = per_row.absolute_row(run, i)
             one_run = replace(
@@ -94,9 +95,8 @@ def number_length_values(
             )
         else:
             one_run = replace(run, per_row=True)
-        out.append(one(pinned, one_run, single))
-        if i < len(flags):
-            flags[i] = single[0]
+        # The pinned gen carries no modifiers, so this build has no flag to report.
+        out.append(one(pinned, one_run, [False]))
     return out
 
 

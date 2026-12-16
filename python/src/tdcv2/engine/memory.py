@@ -130,8 +130,9 @@ class _Run:
     base_dir: Path | None
     prng: Sfc32
     # Row links are shared across the whole render: two sequences naming one key must land on the
-    # same rows, whichever sequence reaches it first.
-    row_links: dict[str, tuple[str, list[int]]] = field(default_factory=dict)
+    # same rows, whichever sequence reaches it first. Each is the file it reads and the line an
+    # output row reads, asked by the ABSOLUTE row.
+    row_links: dict[str, tuple[str, Callable[[int], int]]] = field(default_factory=dict)
     # The column being built, as the registry keys it — `Name`, or `Name.field` for a compound
     # field. It is the stream name the per-row derivation hashes, and it must be the SAME string
     # the streaming engine passes, or the two key their randomness differently.
@@ -1323,6 +1324,10 @@ def _repeat_values(
             seed,
             stream_id,
             _element_modifier(gen, repeat, seed, stream_id),
+            repeat_keyed.element_flag(gen, repeat, seed, stream_id)
+            if repeat_flags is not None
+            else None,
+            repeat_flags,
         )
     return repeat_keyed.build_draws(
         repeat,
@@ -1633,15 +1638,15 @@ def _finish(
     Spiking after blanking would multiply an empty string, and formatting before either would
     format a value that is about to be replaced.
 
-    The INLINE types never reach the per-row path — their value follows the position — so their
-    two modifier draws are keyed here, on the same `#anom` and `#miss` streams the streaming
-    engine uses. Every other type got there through a seekable generator already and must keep
-    drawing off it in order.
+    A column built whole — an inline type, a pack, a file, a body's share, a number's length
+    groups — keys its two modifier draws here, on the same `#anom` and `#miss` streams the
+    streaming engines use (see `per_row.keys_modifier_draws`). A one-row build got its PRNG from
+    a seekable generator already and keeps drawing off it in order.
     """
     out = list(values)
 
-    keyed_inline = run is not None and gen_type in per_row.INLINE_ANOMALY_TYPES
-    key_pair = per_row.keyed(run) if keyed_inline else None
+    keyed_whole = run is not None and per_row.keys_modifier_draws(gen_type, run)
+    key_pair = per_row.keyed(run) if keyed_whole else None
 
     def draw_on(purpose: str):
         if key_pair is None:
@@ -2687,11 +2692,6 @@ def _column_values(
     # out and nothing of the per-row draw below to share.
     if branch_derived.is_row_local_derived(gen):
         return branch_derived.values(gen, count, run, instants_out)
-    # `length="2,10-12" percent="85,15"`: the length group is dealt from a deck, the digits are
-    # each row's own one-row build — see `deck_columns.number_length_values`.
-    lengths = deck_columns.number_length_choices_of(gen)
-    if lengths is not None and len(lengths) > 1:
-        return deck_columns.number_length_values(gen, lengths, count, run, _one_value, flags)
     if not per_row.per_row_buildable(gen, count, run):
         return _finish(
             _generate(gen, count, run, instants_out),
@@ -2800,6 +2800,13 @@ def _generate(
         # the row's rank, which a longer run never renumbers.
         return deck_columns.counter_values(gen, count, run)
     if gen.type == "number":
+        # `length="2,10-12" percent="85,15"`: the length group is dealt from a deck, the digits
+        # are each row's own one-row build — see `deck_columns.number_length_values`. They come
+        # back bare: `_finish` applies the modifiers once over the column, keyed the way the
+        # streaming engines key them.
+        lengths = deck_columns.number_length_choices_of(gen)
+        if lengths is not None and len(lengths) > 1:
+            return deck_columns.number_length_values(gen, lengths, count, run, _one_value)
         distribution = attrs.get("distribution")
         if distribution is not None and distribution.strip():
             return _distribute(attrs, count, prng, run)
@@ -3095,47 +3102,52 @@ def _quantile_values(attrs: dict[str, str], count: int, prng: Sfc32, run: _Run) 
 def _linked_file_values(row_key: str, attrs: dict[str, str], count: int, run: _Run) -> list[str]:
     """``row="key"`` — every sequence on the same key reads the same row of the file.
 
-    The first sequence to use a key draws the plan — one row index per record — and every later
-    one follows it. That is the whole point: a city and its postcode taken from one real record
-    are consistent, where two independent draws produce a pairing no validator would accept.
+    The first sequence to use a key fixes the plan — which line each output row reads — and every
+    later one follows it. That is the whole point: a city and its postcode taken from one real
+    record are consistent, where two independent draws produce a pairing no validator would
+    accept.
 
     Because only the first draws, adding a second field to an existing link consumes no further
     randomness and leaves every other column exactly where it was.
+
+    The line is asked by the ABSOLUTE row, never by a field's position in its subset: a field
+    under ``parent=`` or in a ``<mix>`` case is on the same output row as its unfiltered siblings
+    and must read the line they read there. Keyed by position it read other lines than the
+    streaming engines, and could not share a link with an unfiltered field at all, because the
+    two held different numbers of positions.
     """
     source = file_gen.load_rows(attrs, run.base_dir, run.packs.data_roots)
     plan = run.row_links.get(row_key)
 
     if plan is None:
-        # Neither draws from the stream the rest of the config shares. A plain link takes each
-        # card's row from the link's own stream keyed by the card — the very draw the streaming
-        # engines make, so all three agree. A weighted one deals card `k` of a deck keyed by a
-        # stream of its own, so the columns around it no longer move it and a longer run deals
-        # the same rows to the same cards.
-        seed = run.config.seed
-        stream = f"filerowlink|{row_key}"
-        weighted = file_gen.weighted_rows(attrs, source)
-        if weighted is not None:
-            # With weight=, the shared rows are dealt from a deck of the weight column; every
-            # linked field then reads those same rows.
-            rows_deck = deck.deck_of(weighted.weights, permute.key(seed, f"{stream}|weight"))
-            indexes = [
-                int(weighted.values[deck.category_at(rows_deck, card)]) for card in range(count)
-            ]
-        else:
-            indexes = [
-                seekable.next_int(seed, stream, card, len(source.rows)) for card in range(count)
-            ]
-        plan = (source.source_key, indexes)
+        plan = (source.source_key, _linked_row_lines(row_key, attrs, source, run.config.seed))
         run.row_links[row_key] = plan
-    else:
-        if plan[0] != source.source_key:
-            raise EngineError(f'sequence: row link "{row_key}" cannot mix different file sources')
-        if len(plan[1]) != count:
-            raise EngineError(
-                f'sequence: row link "{row_key}" cannot be reused with a different row count'
-            )
+    elif plan[0] != source.source_key:
+        raise EngineError(f'sequence: row link "{row_key}" cannot mix different file sources')
 
-    return [file_gen.cell_at(source, index) for index in plan[1]]
+    line_at = plan[1]
+    return [file_gen.cell_at(source, line_at(per_row.absolute_row(run, i))) for i in range(count)]
+
+
+def _linked_row_lines(row_key: str, attrs: dict[str, str], source, seed: str):
+    """Which line of the file each output row of a ``row="K"`` link reads.
+
+    Neither form draws from the stream the rest of the config shares. A plain link takes each
+    row's line from the link's own stream keyed by the row — the very draw the streaming engines
+    make, so all three agree. A weighted one deals card ``row`` of a deck keyed by a stream of its
+    own, so the columns around it do not move it and a longer run deals the same lines to the same
+    rows.
+    """
+    stream = f"filerowlink|{row_key}"
+    weighted = file_gen.weighted_rows(attrs, source)
+    if weighted is not None:
+        # With weight=, the shared lines are dealt from a deck of the weight column; every
+        # linked field then reads those same lines.
+        rows_deck = deck.deck_of(weighted.weights, permute.key(seed, f"{stream}|weight"))
+        lines = weighted.values
+        return lambda row: int(lines[deck.category_at(rows_deck, row)])
+    size = len(source.rows)
+    return lambda row: seekable.next_int(seed, stream, row, size)
 
 
 def _split_text(value: str) -> list[str]:
