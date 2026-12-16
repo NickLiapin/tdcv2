@@ -3044,25 +3044,13 @@ pub(super) fn repeat_values(
     siblings: &dyn Siblings,
 ) -> EngineResult<Vec<String>> {
     // order="sequential" with a fixed repeat: the row's values are decided by its population
-    // index, so none of the layout below applies — there is nothing to lay out and nothing to
-    // draw.
+    // index, so none of the layout below applies — there is nothing to lay out, and nothing to
+    // draw beyond what the modifiers ask for.
     if repeat_spec.min == repeat_spec.max
         && matches!(gen.gen_type.as_str(), "text" | "file")
         && gen.attr("order") == Some("sequential")
     {
-        let list = if gen.gen_type == "file" {
-            file::load(&gen.attrs, env.base_dir, env.packs.data_roots())?
-        } else {
-            split_text(gen.attr_or("value", ""))
-        };
-        let cycle = gen.attr("cycle") != Some("false");
-        let mut built = Vec::with_capacity(count);
-        for i in 0..count {
-            let at = per_row::pop_index(stream, i) as usize;
-            let parts = sequential_row(&list, at, repeat_spec.max.max(0) as usize, cycle)?;
-            built.push(repeat::join(&parts, repeat_spec)?);
-        }
-        return Ok(built);
+        return walked_repeat_values(gen, repeat_spec, count, prng, env, stream, flag_text_out);
     }
     // A listed column deals every element of every row from one deck and reads the slots the
     // length deck gave the row; anything drawn takes one sub-stream per element. Which of the
@@ -3125,6 +3113,73 @@ pub(super) fn repeat_values(
             )
         }
     }
+}
+
+/// A fixed `repeat="N"` riding `order="sequential"`: each row walks N values on from where the
+/// row before it left off.
+///
+/// Each element takes `missing=`, `anomaly=` and the formatting layer on its own and is labelled
+/// on its own, off the same `#miss`/`#anom` draws the streaming engine reads. The walk used to
+/// come back joined and untouched: every modifier was ignored here, while the streaming engine
+/// blanked or re-cased the whole cell and never spiked it.
+fn walked_repeat_values(
+    gen: &Gen,
+    spec: &repeat::Spec,
+    count: usize,
+    prng: &mut Sfc32,
+    env: &Env,
+    stream: Option<&per_row::Stream>,
+    flag_text_out: Option<&mut Vec<String>>,
+) -> EngineResult<Vec<String>> {
+    let list = if gen.gen_type == "file" {
+        file::load(&gen.attrs, env.base_dir, env.packs.data_roots())?
+    } else {
+        split_text(gen.attr_or("value", ""))
+    };
+    let cycle = gen.attr("cycle") != Some("false");
+    let n = spec.max.max(0) as usize;
+    let raws_at =
+        |i: usize| sequential_row(&list, per_row::pop_index(stream, i) as usize, n, cycle);
+
+    // Nothing to apply: no draw is taken, so a walk without modifiers is exactly what it was.
+    let probe = per_row::Draws {
+        seed: String::new(),
+        id: String::new(),
+    };
+    let wants_flag = flag_text_out.is_some() && element_flag(gen, spec, &probe)?.is_some();
+    if !element_modifies(gen)? && !wants_flag {
+        return (0..count)
+            .map(|i| repeat::join(&raws_at(i)?, spec))
+            .collect();
+    }
+
+    let draws = per_row::layout_draws(stream, count, prng);
+    let mut modify = element_modifier(gen, spec, &draws)?;
+    let mut flag = match flag_text_out {
+        Some(out) => element_flag(gen, spec, &draws)?.map(|at| (at, out)),
+        None => None,
+    };
+    let mut built = Vec::with_capacity(count);
+    for i in 0..count {
+        let row = stream.map_or(i, |s| s.row_at(i));
+        let raws = raws_at(i)?;
+        // Labelled off the RAW values, before a modifier touched them, as a listed repeat is.
+        if let Some((label, labels)) = flag.as_mut() {
+            let marks: Vec<String> = raws
+                .iter()
+                .enumerate()
+                .map(|(k, raw)| label(row, raw, k).to_string())
+                .collect();
+            labels.push(marks.join(&spec.separator));
+        }
+        let parts: Vec<String> = raws
+            .into_iter()
+            .enumerate()
+            .map(|(k, raw)| modify(row, raw, k))
+            .collect();
+        built.push(repeat::join(&parts, spec)?);
+    }
+    Ok(built)
 }
 
 /// `column_values`, also keeping the instants behind a date column some offset reads.
@@ -3359,6 +3414,17 @@ fn number_length_values(
         out.push(drawn.into_iter().next().unwrap_or_default());
     }
     Ok(out)
+}
+
+/// Whether [`element_modifier`] would change anything: an `anomaly=` or `missing=` that can
+/// fire, a `mask=`, or a `case=` that is a case transform.
+fn element_modifies(gen: &Gen) -> EngineResult<bool> {
+    Ok(
+        imperfections::parse_anomaly(&gen.attrs)?.is_some_and(|a| a.probability > 0.0)
+            || imperfections::parse_missing(&gen.attrs)?.is_some_and(|m| m.probability > 0.0)
+            || gen.attr("mask").is_some()
+            || gen.attr("case").is_some_and(transforms::is_case_transform),
+    )
 }
 
 /// `anomaly=`, `missing=` and the formatting layer for ONE element of a repeating LISTED

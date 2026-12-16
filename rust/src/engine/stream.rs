@@ -347,6 +347,17 @@ enum Column {
         /// row. Only a fixed repeat reaches here — a ranged one has no stride,
         /// and the validator refuses it.
         walk: Option<crate::generators::repeat::Spec>,
+        /// Applied to each element of a walked row on its own, as on any repeating column.
+        modifier: Option<Modifier>,
+    },
+    /// The `anomaly_flag` beside a walked repeat: a list of labels parallel to the row's
+    /// elements, decided off the same `#anom`/`#miss` draws the value's modifier takes (see
+    /// `element_labels`). A single keyed flag could not say which element spiked.
+    WalkFlag {
+        domain: Domain,
+        list: Vec<String>,
+        cycle: bool,
+        walk: repeat::Spec,
         modifier: Option<Modifier>,
     },
     /// The same rule over a date range. The axis is arithmetic rather than a
@@ -1750,11 +1761,38 @@ impl StreamEngine<'_> {
             };
             let cycle = attrs.get("cycle").map(String::as_str) != Some("false");
             let walk = crate::generators::repeat::parse(attrs)?.filter(|spec| spec.min == spec.max);
+            // A walked repeat: each element takes the modifier and its own label, as the
+            // in-memory engine's walk does. Modified as one joined cell, a blank emptied the
+            // whole row and a spike never landed on a number.
+            if let Some(spec) = walk {
+                let flag_name = trim_to_none(attrs.get("anomaly_flag").map(String::as_str))
+                    .filter(|_| matches!(imperfections::parse_anomaly(attrs), Ok(Some(_))))
+                    .map(str::to_string);
+                let flag = flag_name.as_ref().map(|_| Column::WalkFlag {
+                    domain: domain.clone(),
+                    list: list.clone(),
+                    cycle,
+                    walk: spec.clone(),
+                    modifier: modifier.clone(),
+                });
+                return Ok(Built {
+                    column: Column::Sequential {
+                        domain,
+                        list,
+                        cycle,
+                        walk: Some(spec),
+                        modifier,
+                    },
+                    parent: None,
+                    flag_name,
+                    flag,
+                });
+            }
             let raw = Column::Sequential {
                 domain: domain.clone(),
                 list: list.clone(),
                 cycle,
-                walk: walk.clone(),
+                walk: None,
                 modifier: None,
             };
             return self.keyed_built(
@@ -1762,7 +1800,7 @@ impl StreamEngine<'_> {
                     domain: domain.clone(),
                     list,
                     cycle,
-                    walk,
+                    walk: None,
                     modifier,
                 },
                 raw,
@@ -3449,19 +3487,40 @@ impl StreamEngine<'_> {
                 let Some(r) = self.pop_index_at(domain, row)? else {
                     return Ok(None);
                 };
-                let value = match walk {
-                    Some(spec) => {
-                        let parts = memory::sequential_row(
-                            list,
-                            r as usize,
-                            spec.max.max(0) as usize,
-                            *cycle,
-                        )?;
-                        crate::generators::repeat::join(&parts, spec)?
-                    }
-                    None => memory::pick_sequential(list, r as usize, *cycle)?,
+                let Some(spec) = walk else {
+                    let value = memory::pick_sequential(list, r as usize, *cycle)?;
+                    return self.modify(modifier, row, Some(value), 0);
                 };
-                self.modify(modifier, row, Some(value), 0)
+                let raws =
+                    memory::sequential_row(list, r as usize, spec.max.max(0) as usize, *cycle)?;
+                let mut parts = Vec::with_capacity(raws.len());
+                for (k, raw) in raws.into_iter().enumerate() {
+                    parts.push(
+                        self.modify(modifier, row, Some(raw), k)?
+                            .unwrap_or_default(),
+                    );
+                }
+                Ok(Some(repeat::join(&parts, spec)?))
+            }
+
+            Column::WalkFlag {
+                domain,
+                list,
+                cycle,
+                walk,
+                modifier,
+            } => {
+                let Some(r) = self.pop_index_at(domain, row)? else {
+                    return Ok(None);
+                };
+                let raws =
+                    memory::sequential_row(list, r as usize, walk.max.max(0) as usize, *cycle)?;
+                Ok(Some(self.element_labels(
+                    modifier.as_ref(),
+                    row,
+                    &raws,
+                    &walk.separator,
+                )))
             }
 
             Column::WalkedDate {
@@ -4202,14 +4261,32 @@ impl StreamEngine<'_> {
         let Some(raws) = self.quota_raws(quota, spec, deal, row)? else {
             return Ok(None);
         };
+        Ok(Some(self.element_labels(
+            quota.modifier.as_ref(),
+            row,
+            &raws,
+            &spec.separator,
+        )))
+    }
+
+    /// One row's `anomaly_flag` labels for a repeating column, one per element of `raws` — the
+    /// row's values before any modifier touched them.
+    ///
+    /// Element k reads `true` when it was really spiked — selected on `#anom` and a number — and
+    /// not then blanked on `#miss`: the very draws `modify` takes for that element. Joined by the
+    /// separator alone, never accumulated: a running total of true/false would mean nothing.
+    fn element_labels(
+        &self,
+        modifier: Option<&Modifier>,
+        row: i32,
+        raws: &[String],
+        separator: &str,
+    ) -> String {
         // `anomaly="0"` leaves no modifier behind; every element is then simply not an outlier.
-        let Some((modifier, anomaly)) = quota
-            .modifier
-            .as_ref()
-            .and_then(|m| m.anomaly.as_ref().map(|a| (m, a)))
+        let Some((modifier, anomaly)) = modifier.and_then(|m| m.anomaly.as_ref().map(|a| (m, a)))
         else {
             let labels = vec![bool_text(false); raws.len()];
-            return Ok(Some(labels.join(&spec.separator)));
+            return labels.join(separator);
         };
         let seed = self.drawing_seed();
         let anom = seekable::uniforms(
@@ -4241,9 +4318,7 @@ impl StreamEngine<'_> {
                 bool_text(spiked && !blanked)
             })
             .collect();
-        // Joined by the separator alone, never accumulated: a running total of true/false
-        // would mean nothing.
-        Ok(Some(labels.join(&spec.separator)))
+        labels.join(separator)
     }
 
     fn quota_value(&self, quota: &Quota, row: i32) -> EngineResult<Option<String>> {
