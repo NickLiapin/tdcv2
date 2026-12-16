@@ -2103,21 +2103,12 @@ public final class StreamEngine {
     };
   }
 
-  /** Whether a spike could have landed on this row — only a number can be multiplied. */
+  /**
+   * Whether a spike could have landed on this row: only a plain decimal can be multiplied, by the
+   * one rule every engine and implementation asks ({@link Imperfections#spikeable}).
+   */
   private static boolean isNumber(Column raw, int row) {
-    if (raw == null) {
-      return false;
-    }
-    String text = raw.valueAt(row);
-    if (text == null) {
-      return false;
-    }
-    try {
-      double value = Double.parseDouble(text.trim());
-      return !Double.isNaN(value) && !Double.isInfinite(value);
-    } catch (NumberFormatException e) {
-      return false;
-    }
+    return raw != null && Imperfections.spikeable(raw.valueAt(row)) != null;
   }
 
   /**

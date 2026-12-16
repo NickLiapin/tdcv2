@@ -126,53 +126,57 @@ public final class Imperfections {
    * Multiply selected values out of their normal range, for testing detectors and pipelines
    * against spikes.
    *
-   * <p>A non-numeric value is selected but left alone: an outlier is a numeric idea, and there
-   * is nothing sensible to do to the word "Tuesday". {@code flags}, when supplied, records the
-   * selection rather than the change, so a ground-truth column marks the rows the run chose.
+   * <p>A value that is not a plain decimal is selected but left alone: an outlier is a numeric
+   * idea, and there is nothing sensible to do to the word "Tuesday". {@code flags}, when supplied,
+   * records what HAPPENED — selected and actually spiked — because the flag is the label a
+   * detector is scored against, and {@code true} beside an untouched word teaches it something
+   * false. Recording the selection did exactly that on this engine alone.
    */
   public static void applyAnomaly(
       List<String> values, Anomaly spec, Prng.Sfc32 prng, boolean[] flags) {
     for (int i = 0; i < values.size(); i++) {
+      // The draw is taken on every row whether or not it is used, so the stream stays aligned.
       boolean selected = spec.probability() > 0 && prng.next() < spec.probability();
+      boolean spiked = selected && spikeable(values.get(i)) != null;
       if (flags != null) {
-        flags[i] = selected;
+        flags[i] = spiked;
       }
-      if (!selected) {
-        continue;
+      if (spiked) {
+        values.set(i, spike(values.get(i), spec.factor()));
       }
-      values.set(i, spike(values.get(i), spec.factor()));
     }
   }
 
+  /** A plain decimal: an optional minus, ASCII digits, an optional fraction. */
+  private static final java.util.regex.Pattern PLAIN_DECIMAL =
+      java.util.regex.Pattern.compile("-?[0-9]+(?:\\.[0-9]+)?");
+
   /**
-   * Whether {@link #spike} would actually change this value: it is a finite number.
+   * The number an anomaly may spike this text as, or {@code null} when it is not one.
    *
-   * <p>Split out so the flag can be computed WITHOUT comparing before and after. That comparison
-   * looks equivalent and is not — {@code 0} times any factor is still {@code 0}, and a row that
-   * really was spiked would come back unflagged.
+   * <p>Only a plain decimal counts, because that is the shape {@link #keepShape} knows how to
+   * keep. Each host's own number parser says yes to a different set, and every extra yes was a
+   * wrong answer: Java's {@code parseDouble} read {@code 1e3}, {@code +7}, {@code 1d} and a
+   * padded {@code " 5"}, JavaScript's {@code Number} an empty cell and {@code 0x10}, Python's
+   * {@code float} {@code 1_000}. One pattern, spelled the same in all five implementations, is
+   * the only answer they can share. Whole-string match, no trimming.
    */
-  public static boolean isSpikeable(String value) {
-    try {
-      return Double.isFinite(Double.parseDouble(value.trim()));
-    } catch (NumberFormatException notANumber) {
-      return false;
-    }
+  public static Double spikeable(String text) {
+    return text != null && PLAIN_DECIMAL.matcher(text).matches()
+        ? Double.parseDouble(text)
+        : null;
   }
 
   /**
-   * One value made an outlier, or returned untouched when it is not a number.
+   * One value made an outlier, or returned untouched when it is not a plain decimal.
    *
    * <p>Shared with the streaming engine, which decides row by row rather than over a column but
    * has to spike a selected value in exactly the same way.
    */
   public static String spike(String value, double factor) {
-    try {
-      double n = Double.parseDouble(value.trim());
-      return Double.isFinite(n) ? keepShape(value, n * factor) : value;
-    } catch (NumberFormatException | NullPointerException e) {
-      // Not a number, so there is no outlier to make. Left exactly as it was.
-      return value;
-    }
+    Double n = spikeable(value);
+    // Not a plain decimal, so there is no outlier to make. Left exactly as it was.
+    return n == null ? value : keepShape(value, n * factor);
   }
 
   /**

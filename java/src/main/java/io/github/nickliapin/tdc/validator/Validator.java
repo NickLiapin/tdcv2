@@ -5241,8 +5241,10 @@ public final class Validator {
     if (listed == null || listed.isBlank()) {
       return;
     }
+    // The rule the engines spike by — a plain decimal — so a list of 0x10, 1e3 and +7 is as
+    // inert here as it is at run time.
     for (String piece : listed.split(",", -1)) {
-      if (isNumber(piece.trim())) {
+      if (io.github.nickliapin.tdc.generators.Imperfections.spikeable(piece.trim()) != null) {
         return;
       }
     }

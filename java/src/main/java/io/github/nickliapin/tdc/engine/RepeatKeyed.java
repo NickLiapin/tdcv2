@@ -189,7 +189,7 @@ final class RepeatKeyed {
     return (row, raw, k) ->
         anomaly.probability() > 0
             && anomalyAt.at(row, k) < anomaly.probability()
-            && Imperfections.isSpikeable(raw)
+            && Imperfections.spikeable(raw) != null
             && !(missingAt != null && missingAt.at(row, k) < missing.probability());
   }
 

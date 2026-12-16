@@ -174,7 +174,7 @@ class StatisticalVectorTest {
   }
 
   @Test
-  @DisplayName("anomaly spikes the numbers it selects and flags every row it selected")
+  @DisplayName("anomaly spikes the numbers it selects and flags every row it spiked")
   void anomalies() {
     List<String> values = new ArrayList<>(List.of("1", "2", "3", "4", "5", "x"));
     boolean[] flags = new boolean[6];
