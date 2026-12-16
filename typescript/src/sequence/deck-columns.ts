@@ -50,12 +50,7 @@ export function counterValues(gen: GenSpec, count: number, ctx: SequenceBuildCon
  * Builds one value of a gen for one row — the caller's own `buildGenValues`,
  * handed in so this module does not import the builder it is part of.
  */
-export type OneValue = (
-  gen: GenSpec,
-  prng: () => number,
-  ctx: SequenceBuildContext,
-  flagsOut?: string[],
-) => string;
+export type OneValue = (gen: GenSpec, prng: () => number, ctx: SequenceBuildContext) => string;
 
 /**
  * `<gen type="number" length="2,10-12" percent="85,15">`: the length GROUP is
@@ -66,6 +61,9 @@ export type OneValue = (
  * seekable stream through the same one-row build the streaming engine runs on
  * the gen pinned to that group. Without a column of its own (an inline build), the
  * key comes from the PRNG and the digits follow it in order.
+ *
+ * The digits come back bare: `anomaly=`, `missing=`, `mask=` and `case=` are the caller's,
+ * applied once over the column (see `pinLength`).
  */
 export function numberLengthValues(
   gen: GenSpec,
@@ -74,7 +72,6 @@ export function numberLengthValues(
   prng: () => number,
   ctx: SequenceBuildContext,
   one: OneValue,
-  flagTextOut?: string[],
 ): string[] {
   const draws = layoutDraws(ctx, count, prng);
   const { deck, at } = layoutDeal(
@@ -92,16 +89,14 @@ export function numberLengthValues(
     const group = lengths[categoryAt(deck, at(i))];
     if (!group) continue;
     const row = absoluteRow(ctx, i);
-    const flags: string[] | undefined = flagTextOut ? [] : undefined;
     out[i] = keyed
-      ? one(
-          pinLength(gen, group),
-          seekableGen(draws.seed, draws.streamId, row),
-          { ...ctx, rows: [row], pops: undefined, perRow: true },
-          flags,
-        )
-      : one(pinLength(gen, group), prng, { ...ctx, perRow: true }, flags);
-    if (flagTextOut && flags) flagTextOut[i] = flags[0] ?? 'false';
+      ? one(pinLength(gen, group), seekableGen(draws.seed, draws.streamId, row), {
+          ...ctx,
+          rows: [row],
+          pops: undefined,
+          perRow: true,
+        })
+      : one(pinLength(gen, group), prng, { ...ctx, perRow: true });
   }
   return out;
 }

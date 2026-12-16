@@ -657,8 +657,12 @@ function buildValueSequence(
    * cell's POPULATION index — inside a subset its rank, the index the in-memory
    * builder reads the body at too. The seed is the one the in-memory builder
    * gives the body, so the two engines assemble the same rows.
+   *
+   * With `repeat=` the body is not built over the column: each element is drawn off the
+   * row's own `#e{k}` stream below, as on any other generator pack. Taking this road with
+   * it dropped the attribute without a word — one value a row, where engine 1 printed the list.
    */
-  const packBody = wholeColumnPackBody(gen, options.packs, locale);
+  const packBody = genRepeat ? undefined : wholeColumnPackBody(gen, options.packs, locale);
   if (packBody) {
     const total = options.total ?? 0;
     const inner = buildLazyRegistry(packBody.sequences, total, `${seed}|${streamId}`, locale, now, {
@@ -795,7 +799,10 @@ function buildValueSequence(
   // `#lenpct` at the row's population index; the digits still come from the row's
   // own seekable draw, through the per-row builder handed a spec pinned to that
   // one group. The in-memory engine deals it the same way (`numberLengthValues`).
-  const lengthChoices = numberLengthChoicesOf(gen);
+  // With `repeat=` each element is drawn on its own stream below, as for any number. Taken
+  // here, the attribute rode into the one-row build of the digits, and every element of a
+  // row came out of the one length group the row was dealt.
+  const lengthChoices = genRepeat ? undefined : numberLengthChoicesOf(gen);
   if (lengthChoices && lengthChoices.length > 1) {
     const weights = percentWeights(gen.attrs['percent'], lengthChoices.length);
     const deck =

@@ -247,6 +247,24 @@ export const INLINE_ANOMALY_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Whether this build takes its `anomaly=`/`missing=` draws off the column's `#anom` and
+ * `#miss` streams, keyed by the row, rather than off the PRNG it was handed.
+ *
+ * The inline types always do. So does every column built WHOLE — a pack, a file, a share
+ * declared inside a pack body, a number's length groups, a walk in order — because the
+ * streaming engines lay those out and then apply both modifiers on the keyed streams, a row
+ * at a time. Only a one-row build draws them off its own PRNG: that PRNG is the row's
+ * seekable stream, which is exactly what the streaming engines hand the same build.
+ *
+ * An http column is the exception that is not laid out: the streaming engines resolve it a
+ * row at a time through the one-row build, so its modifiers follow that build's stream.
+ */
+export function keysModifierDraws(gen: GenSpec, ctx: SequenceBuildContext): boolean {
+  if (INLINE_ANOMALY_TYPES.has(gen.type)) return true;
+  return ctx.perRow !== true && gen.type !== 'http';
+}
+
+/**
  * The value list and the deck weights a column lays out, when its values are
  * LISTED rather than drawn: a `text` list, a weighted file column, a weighted pack.
  *

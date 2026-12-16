@@ -265,6 +265,33 @@
         "50,NA,false",
         "34,111,false"
       ]
+    },
+    {
+      "name": "missing-when-and-anomaly-flag-on-a-drawn-generator",
+      "description": "anomaly_flag beside a missing_when= that reads ANOTHER column, on a generator that is drawn row by row. The streaming engines decide that flag in a one-row build of its own, which was not told its row: the condition read row 0 for every row, so the flag said true beside cells the value had blanked and false beside spikes the condition never reached. Every engine now runs the flag in the very build that made the value.",
+      "config": "<tdc><env count=\"20\" seed=\"flag-when\" local=\"en\" mode=\"memory\"><sequence name=\"C\"><gen type=\"text\" value=\"a,b\"/></sequence><sequence name=\"V\"><gen type=\"regex\" value=\"[1-9][0-9]{2}\" anomaly=\"0.4\" anomaly_factor=\"10\" anomaly_flag=\"F\" missing=\"0.5\" missing_when=\"C == a\"/></sequence></env><block><line><data>${{C}}|${{V}}|${{F}}</data></line></block></tdc>",
+      "expected": [
+        "a||false",
+        "a||false",
+        "b|106|false",
+        "b|700|false",
+        "b|693|false",
+        "a||false",
+        "a||false",
+        "a|8650|true",
+        "b|108|false",
+        "a|8130|true",
+        "b|172|false",
+        "a|570|false",
+        "a|926|false",
+        "b|3680|true",
+        "b|832|false",
+        "b|931|false",
+        "b|949|false",
+        "a||false",
+        "a||false",
+        "a|3610|true"
+      ]
     }
   ]
 }

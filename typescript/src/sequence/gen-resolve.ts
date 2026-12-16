@@ -6,7 +6,34 @@
 
 import { seekableGen } from '../prng/seekable.js';
 import { buildGenValues, streamCtx, type SequenceBuildOptions } from './build.js';
+import type { SequenceBuildContext } from './context.js';
 import type { GenSpec } from './types.js';
+
+/**
+ * The context of the one-row build behind row `i` of a column — one definition, because the
+ * value, its anomaly flag and its instant must all come out of the SAME build.
+ *
+ * `rows: [i]` tells the build which ABSOLUTE row it is, so anything that reads a sibling
+ * column — a distribution parameter written as an expression, a `missing_when=` condition —
+ * asks for the right row rather than for row 0 every time.
+ *
+ * The column's identity travels beside it, under its OWN names. A pack generator seeds its
+ * body from the column it is building, and the in-memory engine's one-row path has
+ * `seed`/`streamId` to hand while this one does not — so without this the two engines
+ * seeded the body differently.
+ *
+ * Not as `seed`/`streamId`, deliberately: setting those switches on every whole-column
+ * layout inside a one-row build, which is not what a one-row build means. Measured — it
+ * changed what a `<distinct>` redraw answered, and `<distinct>` has nothing to do with packs.
+ */
+function oneRowCtx(
+  options: SequenceBuildOptions,
+  i: number,
+  seed: string,
+  streamId: string,
+): SequenceBuildContext {
+  return { ...streamCtx(options), rows: [i], columnSeed: seed, columnStreamId: streamId };
+}
 
 /**
  * Resolve one value of an independent gen at row `i` off a seekable per-row
@@ -23,20 +50,7 @@ export function resolveGenValueAt(
   now: number,
   options: SequenceBuildOptions = {},
 ): string {
-  // `rows: [i]` tells the one-row build which ABSOLUTE row it is, so anything
-  // that reads a sibling column — a distribution parameter written as an
-  // expression — asks for the right row rather than for row 0 every time.
-  //
-  // The column's identity travels beside it, under its OWN names. A pack
-  // generator seeds its body from the column it is building, and the in-memory
-  // engine's one-row path has `seed`/`streamId` to hand while this one does not
-  // — so without this the two engines seeded the body differently.
-  //
-  // Not as `seed`/`streamId`, deliberately: setting those switches on every
-  // whole-column layout inside a one-row build, which is not what a one-row
-  // build means. Measured — it changed what a `<distinct>` redraw answered, and
-  // `<distinct>` has nothing to do with packs.
-  const ctx = { ...streamCtx(options), rows: [i], columnSeed: seed, columnStreamId: streamId };
+  const ctx = oneRowCtx(options, i, seed, streamId);
   return buildGenValues(gen, 1, seekableGen(seed, streamId, i), locale, now, ctx)[0] ?? '';
 }
 
@@ -73,8 +87,12 @@ export function resolveGenAnomalyFlagTextAt(
   now: number,
   options: SequenceBuildOptions = {},
 ): string {
+  // The very build `resolveGenValueAt` makes for the row. This one used to run without the
+  // row, so a `missing_when=` that reads another column read row 0's: the flag said `true`
+  // beside a cell the value build had blanked, wherever the two rows' conditions differed.
   const flags: string[] = [];
-  buildGenValues(gen, 1, seekableGen(seed, streamId, i), locale, now, streamCtx(options), flags);
+  const ctx = oneRowCtx(options, i, seed, streamId);
+  buildGenValues(gen, 1, seekableGen(seed, streamId, i), locale, now, ctx, flags);
   return flags[0] ?? 'false';
 }
 
@@ -92,7 +110,7 @@ export function resolveGenInstantAt(
   now: number,
   options: SequenceBuildOptions = {},
 ): number | undefined {
-  const ctx = { ...streamCtx(options), rows: [i], columnSeed: seed, columnStreamId: streamId };
+  const ctx = oneRowCtx(options, i, seed, streamId);
   const instants: (number | undefined)[] = [];
   buildGenValues(gen, 1, seekableGen(seed, streamId, i), locale, now, ctx, undefined, instants);
   return instants[0];

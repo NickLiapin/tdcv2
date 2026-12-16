@@ -2408,6 +2408,29 @@
       "exit": 0,
       "stdout": "id,g,n\n1,F,364\n2,M,660\n3,F,411\n4,F,995\n5,M,911\n6,F,254\n7,F,411\n8,M,956\n9,F,84\n10,M,936\n11,M,993\n12,M,248\n13,F,359\n14,M,258\n15,M,805\n16,F,607\n17,M,614\n18,M,387\n19,F,729\n20,F,619\n21,M,446\n22,M,593\n23,M,306\n24,F,654\n25,F,806\n26,F,172\n27,F,114\n28,M,126\n29,M,584\n30,M,208\n31,F,694\n32,F,960\n33,F,189\n34,F,740\n35,M,423\n36,F,162\n37,F,479\n38,M,852\n39,M,586\n40,M,226\n",
       "stderr": ""
+    },
+    {
+      "name": "a pack whose whole body is one <gen> declaring a share prints its values",
+      "note": "A generator pack whose body is a single <gen> with percent= is laid out over the whole column like any other share. Its body has no sequence name of its own, so the column is built from one unnamed part that composes its own value; every implementation once printed the literal ${{value}} marker on every row instead.",
+      "files": {
+        "tdcv2.config.json": "{\n  \"dataPaths\": [\"./packs\"]\n}\n",
+        "packs/es/_locale.json": "{ \"code\": \"es\", \"direction\": \"ltr\" }\n",
+        "packs/es/person/single.txt": "---\naddress: es.person.single\ngenerator: tdc\nlocale: es\n---\n<gen type=\"text\" value=\"AAA,BBB\" percent=\"70,30\"/>\n",
+        "single.tdc": "<tdc>\n  <env count=\"10\" seed=\"single-body\" local=\"es\">\n    <sequence name=\"V\"><gen type=\"template\" value=\"es.person.single\"/></sequence>\n  </env>\n  <block><line><data>${{V}}</data></line></block>\n</tdc>\n"
+      },
+      "argv": ["{dir}/single.tdc"],
+      "exit": 0,
+      "stdout": "AAA\nBBB\nAAA\nBBB\nAAA\nAAA\nAAA\nBBB\nBBB\nAAA\n"
+    },
+    {
+      "name": "a pack body is resolved under the locale each column names",
+      "note": "Two columns name the same address, person.male.fullName, under different locales. A pack body cached by its address alone hands the second column the first one's pack: Spanish names come out Hungarian. The body belongs to the resolved pack, so the cache, where there is one, is keyed by locale as well.",
+      "files": {
+        "locales.tdc": "<tdc>\n  <env count=\"3\" seed=\"body-locale\" local=\"en\">\n    <sequence name=\"H\"><gen type=\"template\" value=\"person.male.fullName\" local=\"hu\"/></sequence>\n    <sequence name=\"E\"><gen type=\"template\" value=\"person.male.fullName\" local=\"es\"/></sequence>\n  </env>\n  <block><line><data>${{H}} | ${{E}}</data></line></block>\n</tdc>\n"
+      },
+      "argv": ["{dir}/locales.tdc"],
+      "exit": 0,
+      "stdout": "Meggyesi Gábor | Lisandro Amadeo Nieto Holguín\nWesselényi Gyula | Arnaldo Alejandro Sosa Quezada\nKomáromi Tibor | Epifanio Marcelo Vicario Zaldívar\n"
     }
   ],
   "gaps": {

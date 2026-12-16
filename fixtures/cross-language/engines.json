@@ -534,6 +534,56 @@
         ]
       }
     },
+    "anomaly-flag/missing-when-and-anomaly-flag-on-a-drawn-generator": {
+      "engine2": {
+        "lines": [
+          "a||false",
+          "a||false",
+          "b|106|false",
+          "b|700|false",
+          "b|693|false",
+          "a||false",
+          "a||false",
+          "a|8650|true",
+          "b|108|false",
+          "a|8130|true",
+          "b|172|false",
+          "a|570|false",
+          "a|926|false",
+          "b|3680|true",
+          "b|832|false",
+          "b|931|false",
+          "b|949|false",
+          "a||false",
+          "a||false",
+          "a|3610|true"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "a||false",
+          "a||false",
+          "b|106|false",
+          "b|700|false",
+          "b|693|false",
+          "a||false",
+          "a||false",
+          "a|8650|true",
+          "b|108|false",
+          "a|8130|true",
+          "b|172|false",
+          "a|570|false",
+          "a|926|false",
+          "b|3680|true",
+          "b|832|false",
+          "b|931|false",
+          "b|949|false",
+          "a||false",
+          "a||false",
+          "a|3610|true"
+        ]
+      }
+    },
     "assert/an-assertion-that-holds-changes-nothing": {
       "engine2": {
         "refused": "a statistic (\"Rows\") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"
@@ -5353,6 +5403,276 @@
           "Brent/IN",
           "Carlow/MI",
           "Carlow/MI"
+        ]
+      }
+    },
+    "laid-out-columns/missing-and-anomaly-on-a-pack-body": {
+      "engine2": {
+        "lines": [
+          "5350|true|",
+          "22310|true|",
+          "1770|true|",
+          "|false|",
+          "0189|false|Малин Антонов Вазов",
+          "0377|false|",
+          "5220|true|Филип Данаилов Яворски",
+          "0119|false|Станислав Даскалов Христов",
+          "0159|false|",
+          "0356|false|Тервел Иванчов Денев",
+          "0585|false|",
+          "0354|false|",
+          "1430|true|Николай Первазов Шарков",
+          "0199|false|",
+          "0118|false|",
+          "|false|Лазар Еленков Дишков"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "5350|true|",
+          "22310|true|",
+          "1770|true|",
+          "|false|",
+          "0189|false|Малин Антонов Вазов",
+          "0377|false|",
+          "5220|true|Филип Данаилов Яворски",
+          "0119|false|Станислав Даскалов Христов",
+          "0159|false|",
+          "0356|false|Тервел Иванчов Денев",
+          "0585|false|",
+          "0354|false|",
+          "1430|true|Николай Первазов Шарков",
+          "0199|false|",
+          "0118|false|",
+          "|false|Лазар Еленков Дишков"
+        ]
+      }
+    },
+    "laid-out-columns/missing-and-anomaly-on-a-plain-and-a-weighted-pack": {
+      "engine2": {
+        "lines": [
+          "6070|true|Puerto Rico",
+          "804|false|Florida",
+          "|false|",
+          "|false|",
+          "|false|",
+          "2140|true|Oregon",
+          "304|false|Hawaii",
+          "624|false|Arkansas",
+          "|false|",
+          "|false|Delaware",
+          "|false|Wisconsin",
+          "3190|true|District of Columbia",
+          "7320|true|West Virginia",
+          "972|false|Alabama",
+          "224|false|West Virginia",
+          "|false|Guam"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "6070|true|Puerto Rico",
+          "804|false|Florida",
+          "|false|",
+          "|false|",
+          "|false|",
+          "2140|true|Oregon",
+          "304|false|Hawaii",
+          "624|false|Arkansas",
+          "|false|",
+          "|false|Delaware",
+          "|false|Wisconsin",
+          "3190|true|District of Columbia",
+          "7320|true|West Virginia",
+          "972|false|Alabama",
+          "224|false|West Virginia",
+          "|false|Guam"
+        ]
+      }
+    },
+    "laid-out-columns/length-groups-take-each-modifier-once": {
+      "engine2": {
+        "lines": [
+          "|false|81-735",
+          "330|true|29-91",
+          "|false|72-72",
+          "970|true|92-94",
+          "|false|37-670",
+          "7477|false|19-799",
+          "70410|true|68-17",
+          "71|false|75-609",
+          "320|true|26-28",
+          "5552|false|76-15",
+          "|false|69-07",
+          "18|false|11-94",
+          "8337|false|38-672",
+          "|false|44-56",
+          "8747|false|76-662",
+          "|false|92-222"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "|false|81-735",
+          "330|true|29-91",
+          "|false|72-72",
+          "970|true|92-94",
+          "|false|37-670",
+          "7477|false|19-799",
+          "70410|true|68-17",
+          "71|false|75-609",
+          "320|true|26-28",
+          "5552|false|76-15",
+          "|false|69-07",
+          "18|false|11-94",
+          "8337|false|38-672",
+          "|false|44-56",
+          "8747|false|76-662",
+          "|false|92-222"
+        ]
+      }
+    },
+    "laid-out-columns/missing-and-anomaly-on-files-and-a-walked-date": {
+      "engine2": {
+        "lines": [
+          "apple||380|true||||false",
+          "pear|||false|30||20200102|false",
+          "|Carlow|44|false||IN|20200103|false",
+          "||410|true||IN||false",
+          "pear|Carlow|410|true||MI||false",
+          "date|Carlow|450|true|600|MI||false",
+          "|||false|10||20200107|false",
+          "|Carlow|510|true||IN|202001080|true",
+          "pear|Carlow|39|false|30|IN|20200109|false",
+          "apple|Brent||false|10|OH|20200110|false",
+          "|Brent||false|30|IN|20200111|false",
+          "pear||52|false|||20200112|false",
+          "fig||29|false|100||202001130|true",
+          "|Carlow||false||OH||false",
+          "|Carlow|29|false|60|MI|20200115|false",
+          "||36|false|60|MI|20200116|false"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "apple||380|true||||false",
+          "pear|||false|30||20200102|false",
+          "|Carlow|44|false||IN|20200103|false",
+          "||410|true||IN||false",
+          "pear|Carlow|410|true||MI||false",
+          "date|Carlow|450|true|600|MI||false",
+          "|||false|10||20200107|false",
+          "|Carlow|510|true||IN|202001080|true",
+          "pear|Carlow|39|false|30|IN|20200109|false",
+          "apple|Brent||false|10|OH|20200110|false",
+          "|Brent||false|30|IN|20200111|false",
+          "pear||52|false|||20200112|false",
+          "fig||29|false|100||202001130|true",
+          "|Carlow||false||OH||false",
+          "|Carlow|29|false|60|MI|20200115|false",
+          "||36|false|60|MI|20200116|false"
+        ]
+      }
+    },
+    "laid-out-columns/repeat-on-a-pack-body-repeats": {
+      "engine2": {
+        "lines": [
+          "0747;0509;0177",
+          "0340",
+          "1128",
+          "1165;0550",
+          "0516;0334;0379",
+          "0311;0504",
+          "0142;0509;0372",
+          "0308;0314",
+          "0329",
+          "0351",
+          "0313;0343",
+          "0589"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "0747;0509;0177",
+          "0340",
+          "1128",
+          "1165;0550",
+          "0516;0334;0379",
+          "0311;0504",
+          "0142;0509;0372",
+          "0308;0314",
+          "0329",
+          "0351",
+          "0313;0343",
+          "0589"
+        ]
+      }
+    },
+    "laid-out-columns/repeat-on-a-pack-body-under-parent": {
+      "engine2": {
+        "lines": [
+          "x|0552",
+          "x|0151;0136",
+          "y|",
+          "y|",
+          "x|0593",
+          "x|0548;0174;1101",
+          "y|",
+          "x|0547;2256;0548",
+          "y|",
+          "x|0106;0300;0130",
+          "y|",
+          "y|"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "x|0552",
+          "x|0151;0136",
+          "y|",
+          "y|",
+          "x|0593",
+          "x|0548;0174;1101",
+          "y|",
+          "x|0547;2256;0548",
+          "y|",
+          "x|0106;0300;0130",
+          "y|",
+          "y|"
+        ]
+      }
+    },
+    "laid-out-columns/repeat-on-length-groups-repeats": {
+      "engine2": {
+        "lines": [
+          "5968;7920;78",
+          "53;9909",
+          "89",
+          "64;60",
+          "65;74;86",
+          "5088;2728;8530",
+          "20",
+          "1322;94",
+          "98;78;8843",
+          "35;1955",
+          "5210;47;8447",
+          "87;14"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "5968;7920;78",
+          "53;9909",
+          "89",
+          "64;60",
+          "65;74;86",
+          "5088;2728;8530",
+          "20",
+          "1322;94",
+          "98;78;8843",
+          "35;1955",
+          "5210;47;8447",
+          "87;14"
         ]
       }
     },

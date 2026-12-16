@@ -155,27 +155,34 @@ export function anomalyFlagSequence(
     missing.p > 0 &&
     (eligible === undefined || eligible(i, value)) &&
     (seekableUniforms(seed, `${streamId}#miss`, i, 1)[0] ?? 1) < missing.p;
-  const decide = INLINE_ANOMALY_TYPES.has(gen.type)
-    ? (i: number): string => {
-        const raw = rawAt ? rawAt(i) : undefined;
-        const n = Number(raw ?? Number.NaN);
-        const spiked =
-          (seekableUniforms(seed, `${streamId}#anom`, i, 1)[0] ?? 1) < p && Number.isFinite(n);
-        // What the row would hold going into the blanking pass, which is what
-        // `_value` means there.
-        const value = spiked ? keepShape(raw ?? '', n * anomaly.factor) : (raw ?? '');
-        return spiked && !blanked(i, value) ? 'true' : 'false';
-      }
-    : (i: number): string =>
-        resolveGenAnomalyFlagTextAt(gen, i, seed, streamId, locale, now, options);
+  // A column whose value went through `missingAnomalyMod` — every one that published its raw
+  // value, not only the inline types — was spiked on the keyed `#anom` stream, so its flag
+  // is decided off that same draw. Asking the one-row build instead read the generator's own
+  // stream, which is not the draw that spiked the value: a pack body, a file or a length
+  // group flagged rows its value never moved on, and left real spikes unflagged.
+  const decide =
+    INLINE_ANOMALY_TYPES.has(gen.type) || rawAt !== undefined
+      ? (i: number): string => {
+          const raw = rawAt ? rawAt(i) : undefined;
+          const n = Number(raw ?? Number.NaN);
+          const spiked =
+            (seekableUniforms(seed, `${streamId}#anom`, i, 1)[0] ?? 1) < p && Number.isFinite(n);
+          // What the row would hold going into the blanking pass, which is what
+          // `_value` means there.
+          const value = spiked ? keepShape(raw ?? '', n * anomaly.factor) : (raw ?? '');
+          return spiked && !blanked(i, value) ? 'true' : 'false';
+        }
+      : (i: number): string =>
+          resolveGenAnomalyFlagTextAt(gen, i, seed, streamId, locale, now, options);
   const sequence = lazy(name, (i) => (popIndexAt(i) === undefined ? undefined : decide(i)));
   return { name, sequence };
 }
 
 /**
  * The value a gen produced for row `i` BEFORE `anomaly=`/`missing=`/`mask=`
- * touched it. Only the inline types publish one, and only `anomaly_flag` reads
- * it — to answer "was this row actually spiked?", which needs the raw value:
- * after the fact a blanked cell and a text cell look alike.
+ * touched it. Every column the streaming builder wraps in `missingAnomalyMod`
+ * publishes one, and only `anomaly_flag` reads it — to answer "was this row
+ * actually spiked?", which needs the raw value: after the fact a blanked cell
+ * and a text cell look alike.
  */
 export type RawAt = (i: number) => string | undefined;

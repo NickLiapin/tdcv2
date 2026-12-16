@@ -11,6 +11,7 @@
 import { type NumberLengthChoice, parseNumberLengthChoices } from '../generators/number.js';
 import { loadWeightedValues, weightedPackValues } from '../generators/weighted.js';
 import { resolvePackAddress } from '../data-pack/locales.js';
+import { DEFAULT_INJECT } from '../processor/interpolate.js';
 import type { PackEntry } from '../data-pack/load.js';
 
 import type { GenSpec, SequenceSpec } from './types.js';
@@ -37,13 +38,31 @@ export function numberLengthChoicesOf(gen: GenSpec): readonly NumberLengthChoice
 }
 
 /**
+ * What a value is TURNED INTO after it is drawn: spiked, blanked, re-spelled. A length
+ * group's column applies these once, over the column, on the keyed `#anom`/`#miss` streams.
+ */
+const VALUE_MODIFIERS: ReadonlySet<string> = new Set([
+  'anomaly',
+  'anomaly_factor',
+  'missing',
+  'missing_as',
+  'missing_when',
+  'mask',
+  'case',
+]);
+
+/**
  * The same gen pinned to ONE length group, with `percent` dropped so the
  * per-row builder cannot re-run the split it has already lost the context for.
+ *
+ * The modifiers are dropped too. The column applies them to the digits this build returns,
+ * and a build that applied them as well blanked and spiked twice: the streaming engines did,
+ * off two different streams, while the in-memory engine did it once off the row's own.
  */
 export function pinLength(gen: GenSpec, group: NumberLengthChoice): GenSpec {
   const attrs: Record<string, string> = {};
   for (const [k, v] of Object.entries(gen.attrs)) {
-    if (k !== 'percent' && k !== 'length') attrs[k] = v;
+    if (k !== 'percent' && k !== 'length' && !VALUE_MODIFIERS.has(k)) attrs[k] = v;
   }
   attrs['length'] =
     group.min === group.max ? String(group.min) : `${String(group.min)}-${String(group.max)}`;
@@ -83,9 +102,12 @@ export function wholeColumnPackBody(
   }
   const name = 'value';
   return {
-    sequences: [{ name, items: [{ kind: 'anon', gen: body.gen }] } as unknown as SequenceSpec],
+    // One unnamed `gen` part, so the body composes its own value (part 0, stream
+    // `value#p0`). The kind written here was one no code knew, hidden by a cast, and with no
+    // inject the output had no markers: every engine printed the literal `${{value}}`.
+    sequences: [{ name, items: [{ kind: 'gen', gen: body.gen }] } as unknown as SequenceSpec],
     output: `\${{${name}}}`,
-    inject: '',
+    inject: DEFAULT_INJECT,
   };
 }
 

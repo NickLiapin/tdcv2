@@ -68,12 +68,16 @@ export function buildKeyedRepeatDraws(
       // them. Without them every element of every row seeded the body alike, and
       // a list inside the pack — laid out over its one row — gave the same value
       // each time: `common.internet.email` repeated on one domain word.
+      // `pops` goes for the same reason `rows` is narrowed: under `parent=` the subset's
+      // population indices rode along, and a pack body built for this one row read the
+      // FIRST of them — every element answered for the subset's first row.
       const drawAt = (suffix: string): string => {
         const element = `${streamId}#e${String(k)}${suffix}`;
         const oneRow = {
           ...ctx,
           perRow: true,
           rows: [row],
+          pops: undefined,
           columnSeed: seed,
           columnStreamId: element,
         };

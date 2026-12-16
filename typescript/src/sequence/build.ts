@@ -53,7 +53,7 @@ import {
   absoluteRow,
   exactTextLayout,
   redrawCtx,
-  INLINE_ANOMALY_TYPES,
+  keysModifierDraws,
   keyedDraws,
   layoutDraws,
   listedValues,
@@ -1070,12 +1070,6 @@ export function buildGenValues(
   }
 
   const repeat = parseRepeat(gen.attrs);
-  const lengths = repeat ? undefined : numberLengthChoicesOf(gen);
-  if (lengths && lengths.length > 1) {
-    const again = (g: GenSpec, draw: () => number, one: SequenceBuildContext, out?: string[]) =>
-      buildGenValues(g, 1, draw, locale, now, one, out)[0] ?? '';
-    return numberLengthValues(gen, lengths, count, prng, ctx, again, flagTextOut);
-  }
   if (!repeat) {
     const flags: boolean[] | undefined = flagTextOut ? [] : undefined;
     const out = buildGenValuesOnce(gen, count, prng, locale, now, ctx, flags, true, instantsOut);
@@ -1131,11 +1125,10 @@ function buildGenValuesOnce(
   instantsOut?: (number | undefined)[],
 ): string[] {
   const values = buildGenValuesRaw(gen, count, prng, locale, now, ctx, instantsOut);
-  // The inline-built types never reach the per-row path — their value follows
-  // the position — so their two modifier draws are keyed here, on the same
-  // `#anom` and `#miss` streams the streaming engine uses. Every other type got
-  // there through `seekableGen` already and must keep drawing off it in order.
-  const keyed = rowKeyed && INLINE_ANOMALY_TYPES.has(gen.type) ? keyedDraws(ctx) : undefined;
+  // A column built whole — an inline type, a pack, a file, a body's share — keys its two
+  // modifier draws on the `#anom` and `#miss` streams the streaming engines use. A one-row
+  // build got its PRNG from `seekableGen` already and keeps drawing off it in order.
+  const keyed = rowKeyed && keysModifierDraws(gen, ctx) ? keyedDraws(ctx) : undefined;
   const drawOn = (purpose: string): ((i: number) => number) =>
     keyed
       ? (i) =>
@@ -1368,6 +1361,14 @@ function buildGenValuesRaw(
       return out;
     }
     case 'number': {
+      // Length groups are dealt and their digits drawn bare; `buildGenValuesOnce` applies the
+      // modifiers to the column once, keyed the way the streaming engines key them.
+      const lengths = numberLengthChoicesOf(gen);
+      if (lengths && lengths.length > 1) {
+        const again = (g: GenSpec, draw: () => number, one: SequenceBuildContext) =>
+          buildGenValues(g, 1, draw, locale, now, one)[0] ?? '';
+        return numberLengthValues(gen, lengths, count, prng, ctx, again);
+      }
       const distAttr = gen.attrs['distribution'];
       if (distAttr !== undefined && distAttr.trim() !== '') {
         // Distribution mode: each row draws a FIXED number of uniforms from the
