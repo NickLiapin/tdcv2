@@ -34,6 +34,26 @@ export const DIAGNOSTICS_DIR = join(SHARED_DIR, 'diagnostics');
 /** The engines the fixture covers. Engine 1 is already covered by the cases' own `expected`. */
 export const ENGINES = [2, 3] as const satisfies readonly NonNullable<TdcOptions['engine']>[];
 
+/**
+ * Configs whose engines arrange a `<uniq>` group differently, both correctly — named, not
+ * inferred, so a new difference cannot hide among them. The in-memory engine settles the group
+ * over the whole table; the disk engines repair only the rows that need it. Every column keeps
+ * the multiset it was dealt and every tuple stays distinct either way. `engines.json` pins the
+ * first three line for line; the last two are invisible there because their default engine is
+ * 2, so engine 1 is never asked.
+ *
+ * Since every share is dealt from a deck, no exact share layout differs between the engines any
+ * more, so nothing but a uniq group belongs here. A uniq member is dealt over its whole
+ * population on every engine, so the columns agree; only the arrangement may not.
+ */
+export const ARRANGED_DIFFERENTLY: ReadonlySet<string> = new Set([
+  'uniq-distinct/a-uniq-group-a-switch-cuts-into-blocks',
+  'uniq-distinct/the-block-order-is-the-order-the-subjects-appear',
+  'uniq-distinct/a-switched-mix-inside-a-uniq-group',
+  'uniq-distinct/a-plain-pack-is-laid-out-not-picked',
+  'uniq-distinct/a-parent-child-in-a-uniq-group-keeps-to-its-rows',
+]);
+
 /** One case, as much of it as running the case needs. */
 export interface FixtureCase {
   readonly name: string;

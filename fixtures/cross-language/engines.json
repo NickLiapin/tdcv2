@@ -620,13 +620,13 @@
           "[120] true",
           "[abc] false",
           "[50] true",
-          "[0160] true",
-          "[10000] true",
+          "[0x10] false",
+          "[1e3] false",
           "[-35.00] true",
           "[1_000] false",
           "[Infinity] false",
-          "[70] true",
-          "[0] true"
+          "[+7] false",
+          "[] false"
         ]
       },
       "engine3": {
@@ -634,31 +634,31 @@
           "[120] true",
           "[abc] false",
           "[50] true",
-          "[0160] true",
-          "[10000] true",
+          "[0x10] false",
+          "[1e3] false",
           "[-35.00] true",
           "[1_000] false",
           "[Infinity] false",
-          "[70] true",
-          "[0] true"
+          "[+7] false",
+          "[] false"
         ]
       }
     },
     "anomaly-flag/a-repeating-column-spikes-only-plain-decimals": {
       "engine2": {
         "lines": [
-          "[0160,0160,0] false,false,false",
-          "[0,0,10000] false,false,false",
-          "[0,0,0] false,false,false",
-          "[120,0,0] true,false,false"
+          "[0x10,0x10,] false,false,false",
+          "[,,1e3] false,false,false",
+          "[,,] false,false,false",
+          "[120,,] true,false,false"
         ]
       },
       "engine3": {
         "lines": [
-          "[0160,0160,0] false,false,false",
-          "[0,0,10000] false,false,false",
-          "[0,0,0] false,false,false",
-          "[120,0,0] true,false,false"
+          "[0x10,0x10,] false,false,false",
+          "[,,1e3] false,false,false",
+          "[,,] false,false,false",
+          "[120,,] true,false,false"
         ]
       }
     },

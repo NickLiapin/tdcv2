@@ -24,7 +24,14 @@ import { join } from 'node:path';
 
 // How a case is RUN, and on which engines, lives in one module now — shared with the cases
 // harness and with the suite. See `shared-fixtures.mjs`.
-import { CASES_DIR, ENGINES, SHARED_DIR, renderCase, toLines } from './shared-fixtures.ts';
+import {
+  ARRANGED_DIFFERENTLY,
+  CASES_DIR,
+  ENGINES,
+  SHARED_DIR,
+  renderCase,
+  toLines,
+} from './shared-fixtures.ts';
 
 const OUT = join(SHARED_DIR, 'engines.json');
 
@@ -88,10 +95,23 @@ const document = {
   cases: results,
 };
 
+// Only the uniq groups named in ARRANGED_DIFFERENTLY may differ from the in-memory engine. Any
+// other difference was reported here as one of them and the run still said every case equals the
+// in-memory engine: a streaming engine spiking 0x10 into 0160 beside engine 1's 0x10 went into
+// engines.json as the contract, and only the sweep noticed.
+const unexpected = [...new Set(disagreed)].filter((key) => !ARRANGED_DIFFERENTLY.has(key));
+if (unexpected.length > 0) {
+  console.error(
+    `${String(unexpected.length)} case(s) where a disk engine prints something the in-memory ` +
+      `engine does not, and no uniq group explains it:\n${unexpected.map((k) => `  ${k}`).join('\n')}`,
+  );
+  process.exit(1);
+}
 if (disagreed.length > 0) {
   console.log(
-    `${String(disagreed.length)} case(s) where a disk engine arranges a uniq group differently ` +
-      'from the in-memory engine — expected, and pinned by `lines` in all five.',
+    `${String(new Set(disagreed).size)} case(s) where a disk engine arranges a uniq group ` +
+      'differently from the in-memory engine — named in ARRANGED_DIFFERENTLY, and pinned by ' +
+      '`lines` in all five.',
   );
 }
 const text = `${JSON.stringify(document, null, 2)}\n`;
@@ -120,5 +140,5 @@ if (JSON.stringify(current) !== JSON.stringify(document)) {
 }
 console.log(
   `engines.json: ${produced} rendered, ${refused} refused — all match, ` +
-    'and every rendered case equals the in-memory engine byte for byte',
+    'and every rendered case outside ARRANGED_DIFFERENTLY equals the in-memory engine byte for byte',
 );

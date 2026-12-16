@@ -22,31 +22,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { TDC, type TdcOptions } from '../src/index.js';
-import { CASES_DIR, readFixtureFiles, renderCase } from './shared-fixtures.js';
+import {
+  ARRANGED_DIFFERENTLY,
+  CASES_DIR,
+  readFixtureFiles,
+  renderCase,
+} from './shared-fixtures.js';
 import { DOC_NOW, allExamples } from '../../scripts/doc-examples.mjs';
 
 type Engine = NonNullable<TdcOptions['engine']>;
 const ENGINES: readonly Engine[] = [1, 2, 3];
-
-/**
- * Configs whose engines arrange a `<uniq>` group differently, both correctly — named, not
- * inferred, so a new difference cannot hide among them. The in-memory engine settles the group
- * over the whole table; the disk engines repair only the rows that need it. Every column keeps
- * the multiset it was dealt and every tuple stays distinct either way. `engines.json` pins the
- * first three line for line; the last two are invisible there because their default engine is
- * 2, so engine 1 is never asked.
- *
- * Since every share is dealt from a deck, no exact share layout differs between the engines any
- * more, so nothing but a uniq group belongs here. A uniq member is dealt over its whole
- * population on every engine, so the columns agree; only the arrangement may not.
- */
-const ARRANGED_DIFFERENTLY = new Set([
-  'case uniq-distinct/a-uniq-group-a-switch-cuts-into-blocks',
-  'case uniq-distinct/the-block-order-is-the-order-the-subjects-appear',
-  'case uniq-distinct/a-switched-mix-inside-a-uniq-group',
-  'case uniq-distinct/a-plain-pack-is-laid-out-not-picked',
-  'case uniq-distinct/a-parent-child-in-a-uniq-group-keeps-to-its-rows',
-]);
 
 interface Outcome {
   readonly output?: string;
@@ -122,7 +107,7 @@ for (const subject of all) {
   const assertSplit = [...outcomes.values()].some((o) => o.refused?.includes('assert failed'));
   if (outputsAgree && !assertSplit) {
     agreed += 1;
-  } else if (!assertSplit && ARRANGED_DIFFERENTLY.has(subject.label)) {
+  } else if (!assertSplit && ARRANGED_DIFFERENTLY.has(subject.label.replace(/^case /, ''))) {
     arranged += 1;
   } else {
     disagreements.push({ label: subject.label, outcomes });

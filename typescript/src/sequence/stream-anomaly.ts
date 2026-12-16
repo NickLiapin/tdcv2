@@ -9,7 +9,7 @@
  * by side is the point rather than an accident of size.
  */
 
-import { keepShape, parseAnomaly } from '../generators/anomaly.js';
+import { keepShape, parseAnomaly, spikeable } from '../generators/anomaly.js';
 import { missingEligibility, parseMissing } from '../generators/missing.js';
 import { genFormatter } from '../format/transforms.js';
 import { seekableUniforms } from '../prng/seekable.js';
@@ -74,13 +74,13 @@ export function missingAnomalyMod(
     drawsFor(i);
     let out = v;
     if (anomaly && hasAnomaly && (anomDraws[k] ?? 1) < anomaly.p) {
-      const n = Number(out);
+      const n = spikeable(out);
       // `keepShape`, not `String(...)`: the spike keeps the decimal places and
       // the zero padding of the value it replaced. Without it the outlier rows
       // were the only ones in the file with a different shape — `00042` spiking
       // to `294`, `19.99` to `199.89999999999998` — and the in-memory engine,
       // which has always shared this helper, disagreed with the streaming one.
-      if (Number.isFinite(n)) out = keepShape(out, n * anomaly.factor);
+      if (n !== undefined) out = keepShape(out, n * anomaly.factor);
     }
     // The eligibility test comes BEFORE the draw and reads the SPIKED value, both
     // exactly as the in-memory pass does — see `applyMissing`.
@@ -164,9 +164,9 @@ export function anomalyFlagSequence(
     INLINE_ANOMALY_TYPES.has(gen.type) || rawAt !== undefined
       ? (i: number): string => {
           const raw = rawAt ? rawAt(i) : undefined;
-          const n = Number(raw ?? Number.NaN);
+          const n = raw === undefined ? undefined : spikeable(raw);
           const spiked =
-            (seekableUniforms(seed, `${streamId}#anom`, i, 1)[0] ?? 1) < p && Number.isFinite(n);
+            (seekableUniforms(seed, `${streamId}#anom`, i, 1)[0] ?? 1) < p && n !== undefined;
           // What the row would hold going into the blanking pass, which is what
           // `_value` means there.
           const value = spiked ? keepShape(raw ?? '', n * anomaly.factor) : (raw ?? '');
