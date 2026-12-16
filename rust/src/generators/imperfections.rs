@@ -139,9 +139,11 @@ pub fn apply_missing(
 ///
 /// A non-numeric value is selected but left alone: an outlier is a numeric idea,
 /// and there is nothing sensible to do to the word "Tuesday". `flags`, when
-/// supplied, records the **selection** rather than the change — so a ground-truth
-/// column marks the rows the run chose, including the ones where the spike was a
-/// no-op.
+/// supplied, records what HAPPENED — selected AND a number — as the reference
+/// records it and as the streaming engines decide it a row at a time. Recording the
+/// selection labelled a surname `true` beside the unchanged surname, which is
+/// training data for a detector that teaches it something false, and it made this
+/// engine disagree with the streaming ones on the same row.
 ///
 /// Note that the draw happens on every row even when the probability is zero,
 /// unlike [`apply_missing`]. That asymmetry is the reference's and is kept: the
@@ -157,7 +159,7 @@ pub fn apply_anomaly(
         let selected = spec.probability > 0.0 && prng.next() < spec.probability;
         if let Some(flags) = flags.as_deref_mut() {
             if let Some(flag) = flags.get_mut(i) {
-                *flag = selected;
+                *flag = selected && is_spikeable(value);
             }
         }
         if selected {

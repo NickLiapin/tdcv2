@@ -24,7 +24,7 @@ use super::{invalid, not_ported, EngineError, EngineResult, RowSource};
 use crate::compute;
 use crate::date;
 use crate::date::to_epoch_millis;
-use crate::distribution::deck;
+use crate::distribution::deck::{self, Deck};
 use crate::expr::evaluate;
 use crate::expr::evaluate as expr;
 use crate::expr::match_key::match_key;
@@ -268,11 +268,42 @@ impl SiblingScope<'_> {
     }
 }
 
-/// One row link's plan: which row of the file each record reads.
+/// One row link's plan: which line of the file each OUTPUT row reads.
+///
+/// Asked by the absolute row, never by a field's position in its subset: a field under `parent=`
+/// or in a `<mix>` case sits on the same output row as its unfiltered siblings and has to read
+/// the line they read there. Kept as a rule rather than a list of lines for the same reason —
+/// fields of one link may cover different rows, so no one list of positions fits them all.
 #[derive(Clone, Debug)]
 struct RowLinkPlan {
     source_key: String,
-    indexes: Vec<usize>,
+    lines: RowLinkLines,
+}
+
+#[derive(Clone, Debug)]
+enum RowLinkLines {
+    /// Uniform: row `r` reads the line its own draw on the link's stream picks.
+    Plain { stream: String, size: usize },
+    /// `weight=`: row `r` reads the line the weight deck deals card `r`.
+    Weighted { deck: Deck, lines: Vec<usize> },
+}
+
+impl RowLinkPlan {
+    fn line_at(&self, seed: &str, row: usize) -> usize {
+        match &self.lines {
+            RowLinkLines::Plain { stream, size } => seekable::next_int(
+                seed,
+                stream,
+                i32::try_from(row).unwrap_or(i32::MAX),
+                *size as i32,
+            )
+            .max(0) as usize,
+            RowLinkLines::Weighted { deck, lines } => lines
+                .get(deck.category_at(row as u64))
+                .copied()
+                .unwrap_or(0),
+        }
+    }
 }
 
 /// Run a config and hold the result.
@@ -2743,8 +2774,10 @@ fn finish_with(
                 for i in 0..values.len() {
                     let selected = anomaly.probability > 0.0
                         && per_row::purpose_draw(s, "#anom", s.row_at(i)) < anomaly.probability;
+                    // What happened, as `apply_anomaly` records it: a selected word is left
+                    // as it was and is no outlier.
                     if let Some(flags) = anomaly_flags.as_deref_mut() {
-                        flags[i] = selected;
+                        flags[i] = selected && imperfections::is_spikeable(&values[i]);
                     }
                     if selected {
                         values[i] = imperfections::spike(&values[i], anomaly.factor);
@@ -3039,6 +3072,12 @@ pub(super) fn repeat_values(
     match listed_values(gen, env)? {
         Some((values, weights)) => {
             let mut modify = element_modifier(gen, repeat_spec, &draws)?;
+            // The label of each element, parallel to the values, as a drawn repeat labels its
+            // own. This path used to fill no label at all, so the flag column came out empty.
+            let flag = match flag_text_out {
+                Some(out) => element_flag(gen, repeat_spec, &draws)?.map(|at| (at, out)),
+                None => None,
+            };
             super::repeat_keyed::build_layout(
                 repeat_spec,
                 &values,
@@ -3047,6 +3086,7 @@ pub(super) fn repeat_values(
                 stream,
                 &draws,
                 &mut modify,
+                flag,
             )
         }
         None => {
@@ -3107,9 +3147,6 @@ pub(super) fn column_values_into(
     }
     if let Some(repeat_spec) = repeat::parse(&gen.attrs)? {
         return repeat_values(gen, &repeat_spec, count, prng, env, stream, None, env);
-    }
-    if let Some(lengths) = number::weighted_length_choices(&gen.attrs) {
-        return number_length_values(gen, &lengths, count, prng, env, stream, anomaly_flags, cols);
     }
     let Some(stream) = stream else {
         let drawn = generate_into(gen, count, prng, env, instants.as_deref_mut(), None)?;
@@ -3265,7 +3302,11 @@ pub(super) fn column_values_into(
 /// the streaming engine reads it; the digits come from the row's seekable stream through the
 /// same one-row build the streaming engine runs on the gen pinned to that group. Without a column
 /// of its own (an inline build), the key comes from the PRNG and the digits follow it in order.
-#[allow(clippy::too_many_arguments)]
+///
+/// The digits come back bare. `anomaly=`, `missing=`, `mask=` and `case=` belong to whoever asked
+/// for the column, which applies them once over it ([`number::pin_length`] drops them from the
+/// pinned gen). Applied here as well, the streaming engines spiked and blanked twice, off two
+/// different streams: a mask printed its separator twice and `missing=` blanked half the rows.
 fn number_length_values(
     gen: &Gen,
     lengths: &[number::LengthChoice],
@@ -3273,8 +3314,7 @@ fn number_length_values(
     prng: &mut Sfc32,
     env: &Env,
     stream: Option<&per_row::Stream>,
-    mut anomaly_flags: Option<&mut [bool]>,
-    cols: ColumnsView<'_>,
+    scope: Option<&SiblingScope>,
 ) -> EngineResult<Vec<String>> {
     let draws = per_row::layout_draws(stream, count, prng);
     let weights = deck::percent_weights(gen.attr("percent"), lengths.len())?;
@@ -3288,15 +3328,18 @@ fn number_length_values(
         },
     )?;
     let keyed = stream.is_some_and(|s| s.id == draws.id);
+    // Where the row's siblings are read from: the caller's registry when it handed one — the
+    // streaming engine's, for a cell it builds through here — and this run's otherwise.
+    let siblings: &dyn Siblings = scope.map_or(env as &dyn Siblings, |s| s.siblings);
     let mut out = Vec::with_capacity(count);
     for (i, &idx) in at.iter().enumerate() {
         let group = lengths[dealt.category_at(idx)];
         let pinned = Gen::new(gen.gen_type.clone(), number::pin_length(&gen.attrs, group));
-        let row = stream.map_or(i, |s| s.row_at(i));
+        let row = stream.map_or_else(|| scope.map_or(i, |s| s.row_at(i)), |s| s.row_at(i));
         let here = [row];
-        let scope = SiblingScope {
+        let one_scope = SiblingScope {
             rows: &here,
-            siblings: env,
+            siblings,
         };
         let mut row_prng = keyed.then(|| seekable::generator(&draws.seed, &draws.id, row as i32));
         let draw: &mut Sfc32 = match row_prng.as_mut() {
@@ -3310,25 +3353,10 @@ fn number_length_values(
             draw,
             env,
             None,
-            Some(&scope),
+            Some(&one_scope),
             keyed.then_some(&one),
         )?;
-        let mut one = [false];
-        let done = finish_into(
-            drawn,
-            &pinned.attrs,
-            draw,
-            Some(&mut one),
-            None,
-            cols.as_ref().map(|view| Neighbours {
-                siblings: view.siblings,
-                rows: &here,
-            }),
-        )?;
-        out.push(done.into_iter().next().unwrap_or_default());
-        if let Some(store) = anomaly_flags.as_deref_mut() {
-            store[i] = one[0];
-        }
+        out.push(drawn.into_iter().next().unwrap_or_default());
     }
     Ok(out)
 }
@@ -3380,6 +3408,41 @@ fn element_modifier<'a>(
         }
         out
     })
+}
+
+/// The `anomaly_flag` label of ONE element of a repeating LISTED column, or `None` when the gen
+/// asks for no flag.
+///
+/// Element k is `true` when that element was really spiked — selected on `#anom` and a number —
+/// and not then blanked on `#miss`: the very draws [`element_modifier`] makes, so the label and
+/// the value never disagree. The streaming engines label the same element off the same draws.
+fn element_flag<'a>(
+    gen: &Gen,
+    spec: &repeat::Spec,
+    draws: &'a per_row::Draws,
+) -> EngineResult<Option<impl FnMut(usize, &str, usize) -> bool + 'a>> {
+    let named = gen
+        .attr("anomaly_flag")
+        .is_some_and(|name| !name.trim().is_empty());
+    let Some(anomaly) = imperfections::parse_anomaly(&gen.attrs)?.filter(|_| named) else {
+        return Ok(None);
+    };
+    let missing = imperfections::parse_missing(&gen.attrs)?.filter(|m| m.probability > 0.0);
+    let budget = spec.max.max(1) as usize;
+    let mut anom_at = super::repeat_keyed::element_uniforms(draws, "#anom", budget);
+    let mut miss_at = missing
+        .as_ref()
+        .map(|_| super::repeat_keyed::element_uniforms(draws, "#miss", budget));
+    Ok(Some(move |row: usize, raw: &str, k: usize| -> bool {
+        let spiked = anomaly.probability > 0.0
+            && anom_at(row, k) < anomaly.probability
+            && imperfections::is_spikeable(raw);
+        let blanked = match (missing.as_ref(), miss_at.as_mut()) {
+            (Some(m), Some(draw)) => draw(row, k) < m.probability,
+            _ => false,
+        };
+        spiked && !blanked
+    }))
 }
 
 /// `<gen type="timeseries" noise=…>` keyed by the row.
@@ -3459,7 +3522,8 @@ fn pattern_keyed(
 }
 
 /// `finish`, with the two modifier draws taken from the column's own `#anom` and `#miss`
-/// streams when the type is one the streaming engine builds inline.
+/// streams, keyed by the row, whenever the column was built WHOLE (see
+/// [`per_row::keys_modifier_draws`]) — the draws the streaming engines make for the same cell.
 fn finish_keyed(
     values: Vec<String>,
     gen: &Gen,
@@ -3469,7 +3533,7 @@ fn finish_keyed(
     stream: Option<&per_row::Stream>,
     cols: ColumnsView<'_>,
 ) -> EngineResult<Vec<String>> {
-    match stream.filter(|_| per_row::is_inline_anomaly(&gen.gen_type)) {
+    match stream.filter(|s| per_row::keys_modifier_draws(&gen.gen_type, s)) {
         Some(s) => finish_with(
             values,
             &gen.attrs,
@@ -3617,6 +3681,15 @@ pub(super) fn generate_in_column(
             if gen.attrs.contains_key(gate) {
                 return not_ported(&format!("{gate}= on <gen>"));
             }
+        }
+    }
+
+    // A number's length groups first, wherever it is built — a column, one element of a repeat,
+    // a pack body — so every build deals the group and draws the digits the same way. The
+    // digits come back bare: the modifiers are the caller's, applied once over what it built.
+    if gen.gen_type == "number" {
+        if let Some(lengths) = number::weighted_length_choices(&gen.attrs) {
+            return number_length_values(gen, &lengths, count, prng, env, stream, scope);
         }
     }
 
@@ -3831,7 +3904,7 @@ fn file_values(
         .map(|r| r.trim().to_string())
         .filter(|r| !r.is_empty())
     {
-        return linked_file_values(&row_key, attrs, count, env);
+        return linked_file_values(&row_key, attrs, count, env, stream);
     }
 
     // `read="quantile"` reads the SAME file as a distribution rather than a bag: sorted
@@ -3857,21 +3930,27 @@ fn file_values(
 
 /// `row="key"` — every sequence on the same key reads the same row of the file.
 ///
-/// The first sequence to use a key draws the plan — one row index per record —
-/// and every later one follows it. That is the whole point: a city and its
-/// postcode taken from one real record are consistent, where two independent
-/// draws produce a pairing no validator would accept.
+/// The first sequence to use a key draws the plan and every later one follows it. That is the
+/// whole point: a city and its postcode taken from one real record are consistent, where two
+/// independent draws produce a pairing no validator would accept.
 ///
-/// Because only the first draws, adding a second field to an existing link
-/// consumes no further randomness and leaves every other column exactly where it
-/// was.
+/// Because only the first draws, adding a second field to an existing link consumes no further
+/// randomness and leaves every other column exactly where it was.
+///
+/// Each position reads the line of its ABSOLUTE output row. A field under `parent=` or inside a
+/// `<mix>` case is still on that row, so it lands on the line its unfiltered siblings read there
+/// — the line the streaming engines read too. Keyed by position, the filtered field read other
+/// lines, and was refused outright beside an unfiltered one because the two held different
+/// numbers of positions.
 fn linked_file_values(
     row_key: &str,
     attrs: &BTreeMap<String, String>,
     count: usize,
     env: &Env,
+    stream: Option<&per_row::Stream>,
 ) -> EngineResult<Vec<String>> {
     let source = file::load_rows(attrs, env.base_dir, env.packs.data_roots())?;
+    let seed = env.config.seed.as_str();
 
     let existing = env.row_links.borrow().get(row_key).cloned();
     let plan = match existing {
@@ -3881,50 +3960,37 @@ fn linked_file_values(
                     "sequence: row link \"{row_key}\" cannot mix different file sources"
                 ));
             }
-            if plan.indexes.len() != count {
-                return invalid(&format!(
-                    "sequence: row link \"{row_key}\" cannot be reused with a different row count"
-                ));
-            }
             plan
         }
         None => {
             // Neither draws from the stream the rest of the config shares. A plain link takes
-            // each card's row from the link's own stream keyed by the card — the very draw the
-            // streaming engines make, so all three agree. A weighted one deals card `k` of a deck
-            // keyed by a stream of its own, so the columns around it no longer move it and a
-            // longer run deals the same rows to the same cards.
-            let seed = env.config.seed.as_str();
-            let stream = format!("filerowlink|{row_key}");
-            let indexes = match file::weighted_rows(attrs, &source)? {
-                // With weight=, the shared rows are dealt from a deck of the weight column;
-                // every linked field then reads those same rows.
-                Some(weighted) => {
-                    let key = deck::permute_key(seed, &format!("{stream}|weight"));
-                    let dealt = deck::deck_of(&weighted.weights, key)?;
-                    (0..count as u64)
-                        .map(|card| {
-                            weighted.values[dealt.category_at(card)]
-                                .parse()
-                                .unwrap_or(0)
-                        })
-                        .collect()
-                }
-                None => (0..count)
-                    .map(|card| {
-                        seekable::next_int(
-                            seed,
-                            &stream,
-                            i32::try_from(card).unwrap_or(i32::MAX),
-                            source.rows.len() as i32,
-                        )
-                        .max(0) as usize
-                    })
-                    .collect(),
+            // each row's line from the link's own stream keyed by the row — the very draw the
+            // streaming engines make, so all three agree. A weighted one deals card `r` of a deck
+            // keyed by a stream of its own, so the columns around it do not move it and a longer
+            // run deals the same lines to the same rows.
+            let link = format!("filerowlink|{row_key}");
+            let lines = match file::weighted_rows(attrs, &source)? {
+                // With weight=, the shared lines are dealt from a deck of the weight column;
+                // every linked field then reads those same lines.
+                Some(weighted) => RowLinkLines::Weighted {
+                    deck: deck::deck_of(
+                        &weighted.weights,
+                        deck::permute_key(seed, &format!("{link}|weight")),
+                    )?,
+                    lines: weighted
+                        .values
+                        .iter()
+                        .map(|line| line.parse().unwrap_or(0))
+                        .collect(),
+                },
+                None => RowLinkLines::Plain {
+                    stream: link,
+                    size: source.rows.len(),
+                },
             };
             let plan = RowLinkPlan {
                 source_key: source.source_key.clone(),
-                indexes,
+                lines,
             };
             env.row_links
                 .borrow_mut()
@@ -3933,10 +3999,11 @@ fn linked_file_values(
         }
     };
 
-    Ok(plan
-        .indexes
-        .iter()
-        .map(|i| file::cell_at(&source, *i))
+    Ok((0..count)
+        .map(|i| {
+            let row = stream.map_or(i, |s| s.row_at(i));
+            file::cell_at(&source, plan.line_at(seed, row))
+        })
         .collect())
 }
 

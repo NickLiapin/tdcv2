@@ -54,9 +54,6 @@ use crate::prng::{self, seekable};
 use crate::sequence::pool::{self, PoolTable};
 use crate::stats::timeseries;
 
-/// Types whose value is built here and whose modifiers therefore apply here too.
-const INLINE_TYPES: [&str; 4] = ["text", "increment", "decrement", "timeseries"];
-
 /// How many redraws `<distinct>` gets before it gives up.
 ///
 /// A fuse, not a tuning knob. Without one, three fields over a pool of two
@@ -207,6 +204,14 @@ struct Modifier {
     missing: Option<imperfections::Missing>,
     mask: Option<String>,
     case: Option<String>,
+}
+
+/// What a share-declaring pack body is planned from: its sequences, and the text they are
+/// assembled into under `inject` (`None` for the default markers).
+struct PackBodyPlan {
+    sequences: Vec<SequenceSpec>,
+    output: String,
+    inject: Option<String>,
 }
 
 /// A LISTED column — a `text` list, a weighted or plain pack, a weighted or plain file — dealt
@@ -374,7 +379,8 @@ enum Column {
         modifier: Option<Modifier>,
     },
     Quota(Box<Quota>),
-    /// The `anomaly_flag` beside an exactly-apportioned column.
+    /// The `anomaly_flag` beside an exactly-apportioned column that REPEATS: a list of labels
+    /// parallel to its elements. Without `repeat=` the column takes the keyed `AnomalyFlag`.
     ///
     /// This path used to publish no flag at all, so a declared
     /// `anomaly_flag="Bad"` registered nothing and `${{Bad}}` reached the output
@@ -428,12 +434,15 @@ enum Column {
         domain: Domain,
         gen: Gen,
         stream: String,
-        inline: bool,
         probability: f64,
-        /// The inline column with its modifiers stripped, so the flag can ask what the
-        /// generator produced BEFORE `anomaly=`/`missing=` touched it. A spike replaces a
-        /// NUMBER, so a selected word is left exactly as it was, and once `missing=` has
-        /// blanked a cell a word and a spiked number look alike.
+        /// The column with its modifiers stripped, so the flag can ask what the generator
+        /// produced BEFORE `anomaly=`/`missing=` touched it. A spike replaces a NUMBER, so a
+        /// selected word is left exactly as it was, and once `missing=` has blanked a cell a
+        /// word and a spiked number look alike.
+        ///
+        /// Present exactly when THIS engine applied the modifiers — on the column's keyed
+        /// `#anom` and `#miss` streams — so the flag is decided off those same draws. `None` is
+        /// a value drawn whole by the one-row build, whose flag that build decides.
         raw: Option<Box<Column>>,
         /// How much a spike multiplies by, so the flag can work out what the row would
         /// hold going INTO the blanking pass — which is what `missing_when="_value …"`
@@ -484,6 +493,9 @@ enum Column {
         /// The seed the nested engine BUILT these columns with. Carried because they are
         /// evaluated by the outer engine, which has a different one — see `body_seeds`.
         seed: std::rc::Rc<str>,
+        /// The naming `<gen>`'s own `missing=`/`anomaly=`/`mask=`/`case=`, applied to the
+        /// assembled value under the OUTER seed, as for any column this engine lays out.
+        modifier: Option<Modifier>,
     },
     /// A literal piece of a `<case>` body.
     Text(String),
@@ -1580,22 +1592,24 @@ impl Built {
 }
 
 impl StreamEngine<'_> {
-    /// An inline column, plus the `anomaly_flag` column beside it when one is declared.
+    /// A column this engine lays out and modifies itself, plus the `anomaly_flag` column beside
+    /// it when one is declared.
     ///
-    /// The types built here never route through the per-row builder, so the flag they would
-    /// otherwise inherit from it has to be attached explicitly. Leaving it off did not fail
-    /// loudly: the column simply did not exist, and `${{IsOut}}` reached the output as its
-    /// own literal text.
+    /// Counters, walks, a time axis, an exact quantile sweep, a row link, length groups, a pack
+    /// body: none of them routes through the per-row builder, so the flag they would otherwise
+    /// inherit from it has to be attached explicitly. Leaving it off did not fail loudly: the
+    /// column simply did not exist, and `${{IsOut}}` reached the output as its own literal text.
     ///
     /// `raw` is the same column with its modifiers stripped — what the generator produced
     /// before `anomaly=` and `missing=` ran, which is the only thing that can say whether a
-    /// spike could have landed on this row.
-    fn inline_built(
+    /// spike could have landed on this row. The flag decides off the keyed `#anom` draw that
+    /// spiked the value; asking the one-row build instead read the generator's own stream,
+    /// which is not the draw that moved the value, and flagged rows nothing had touched.
+    fn keyed_built(
         &self,
         column: Column,
         raw: Column,
         gen: &Gen,
-        gen_type: &str,
         stream_id: &str,
         domain: &Domain,
     ) -> EngineResult<Built> {
@@ -1610,7 +1624,6 @@ impl StreamEngine<'_> {
                 domain: domain.clone(),
                 gen: gen.clone(),
                 stream: stream_id.to_string(),
-                inline: INLINE_TYPES.contains(&gen_type),
                 probability: a.probability,
                 raw: Some(Box::new(raw)),
                 factor: a.factor,
@@ -1666,6 +1679,9 @@ impl StreamEngine<'_> {
                 parent: None,
             }));
         }
+        let repeat = repeat::parse(attrs)?;
+        let modifier = self.modifier_for(stream_id, attrs, repeat.as_ref().map_or(1, |r| r.max))?;
+
         if gen_type == "template" {
             // A pack GENERATOR whose quota spans the column — its own `percent=`,
             // or the weighted list its body draws from. This path asks such a
@@ -1686,21 +1702,28 @@ impl StreamEngine<'_> {
                 // which it now can: the body's own sequences are built over the
                 // run and dealt from decks, and each cell reads the body at its
                 // population index, exactly as a top-level `percent=` sequence is.
-                if let Some(built) = self.whole_column_pack_body(gen, stream_id, &domain)? {
-                    return Ok(built);
+                //
+                // With `repeat=` the body is not planned over the column at all: each
+                // element is built alone off the row's own `#e{k}` stream below, as on any
+                // other generator pack. Planned here, the attribute was dropped without a
+                // word — one value a row, where the in-memory engine printed the list.
+                match self.pack_body_plan(gen) {
+                    Some(plan) if repeat.is_none() => {
+                        return self.whole_column_pack_body(plan, gen, stream_id, domain, modifier);
+                    }
+                    Some(_) => {}
+                    None => {
+                        return unsupported(&format!(
+                            "a pack generator (\"{stream_id}\") whose value is apportioned across \
+                             the whole column — by its own percent=, or by the weighted list its \
+                             body draws from — cannot be resolved one row at a time: every row \
+                             would take the largest share; the in-memory engine handles it (run \
+                             without a forced streaming engine)"
+                        ));
+                    }
                 }
-                return unsupported(&format!(
-                    "a pack generator (\"{stream_id}\") whose value is apportioned across the \
-                     whole column — by its own percent=, or by the weighted list its body draws \
-                     from — cannot be resolved one row at a time: every row would take the \
-                     largest share; the in-memory engine handles it (run without a forced \
-                     streaming engine)"
-                ));
             }
         }
-
-        let repeat = repeat::parse(attrs)?;
-        let modifier = self.modifier_for(stream_id, attrs, repeat.as_ref().map_or(1, |r| r.max))?;
 
         let weight_column = if gen_type == "file" {
             trim_to_none(attrs.get("weight").map(String::as_str))
@@ -1734,7 +1757,7 @@ impl StreamEngine<'_> {
                 walk: walk.clone(),
                 modifier: None,
             };
-            return self.inline_built(
+            return self.keyed_built(
                 Column::Sequential {
                     domain: domain.clone(),
                     list,
@@ -1744,7 +1767,6 @@ impl StreamEngine<'_> {
                 },
                 raw,
                 gen,
-                gen_type,
                 stream_id,
                 &domain,
             );
@@ -1767,7 +1789,7 @@ impl StreamEngine<'_> {
                 cycle,
                 modifier: None,
             };
-            return self.inline_built(
+            return self.keyed_built(
                 Column::WalkedDate {
                     domain: domain.clone(),
                     axis,
@@ -1776,7 +1798,6 @@ impl StreamEngine<'_> {
                 },
                 raw,
                 gen,
-                gen_type,
                 stream_id,
                 &domain,
             );
@@ -1790,7 +1811,7 @@ impl StreamEngine<'_> {
                 up,
                 modifier: None,
             };
-            return self.inline_built(
+            return self.keyed_built(
                 Column::Counter {
                     domain: domain.clone(),
                     attrs: attrs.clone(),
@@ -1799,7 +1820,6 @@ impl StreamEngine<'_> {
                 },
                 raw,
                 gen,
-                gen_type,
                 stream_id,
                 &domain,
             );
@@ -1813,7 +1833,7 @@ impl StreamEngine<'_> {
                 stream: stream_id.to_string(),
                 modifier: None,
             };
-            return self.inline_built(
+            return self.keyed_built(
                 Column::Timeseries {
                     domain: domain.clone(),
                     spec,
@@ -1822,7 +1842,6 @@ impl StreamEngine<'_> {
                 },
                 raw,
                 gen,
-                gen_type,
                 stream_id,
                 &domain,
             );
@@ -1836,7 +1855,7 @@ impl StreamEngine<'_> {
                 stream: stream_id.to_string(),
                 modifier: None,
             };
-            return self.inline_built(
+            return self.keyed_built(
                 Column::Pattern {
                     domain: domain.clone(),
                     drawing: Box::new(drawing),
@@ -1845,7 +1864,6 @@ impl StreamEngine<'_> {
                 },
                 raw,
                 gen,
-                gen_type,
                 stream_id,
                 &domain,
             );
@@ -1861,26 +1879,30 @@ impl StreamEngine<'_> {
             let source = quantile::source(&values, src)?;
             let decimals = quantile::decimals_for(attrs, &source);
             // The row's stratum is dealt from the column's deck at its population index.
-            return Ok(Built::plain(Column::QuantileSweep {
-                domain,
-                source: std::rc::Rc::new(source),
+            let source = std::rc::Rc::new(source);
+            let strata = quantile::exact_strata(&self.seed, stream_id)?;
+            let sweep = |modifier: Option<Modifier>| Column::QuantileSweep {
+                domain: domain.clone(),
+                source: source.clone(),
                 decimals,
-                strata: quantile::exact_strata(&self.seed, stream_id)?,
+                strata: strata.clone(),
                 stream: stream_id.to_string(),
                 modifier,
-            }));
+            };
+            return self.keyed_built(sweep(modifier), sweep(None), gen, stream_id, &domain);
         }
 
         if gen_type == "file" && weight_column.is_none() {
             if let Some(row_key) = trim_to_none(attrs.get("row").map(String::as_str)) {
                 let source =
                     file::load_rows(attrs, self.env.base_dir, self.env.packs.data_roots())?;
-                return Ok(Built::plain(Column::LinkedFile {
-                    domain,
-                    source: Box::new(source),
+                let linked = |modifier: Option<Modifier>| Column::LinkedFile {
+                    domain: domain.clone(),
+                    source: Box::new(source.clone()),
                     stream: format!("filerowlink|{row_key}"),
                     modifier,
-                }));
+                };
+                return self.keyed_built(linked(modifier), linked(None), gen, stream_id, &domain);
             }
         }
 
@@ -1893,25 +1915,24 @@ impl StreamEngine<'_> {
             // rows densely for a uniq member under it.
             let run_count = domain.is_full().then_some(self.count.max(0) as u64);
             return self.quota_column(
-                stream_id,
-                values,
-                weights,
-                domain,
-                repeat,
-                modifier,
-                run_count,
-                attrs
-                    .get("anomaly_flag")
-                    .map(|n| n.trim().to_string())
-                    .filter(|n| !n.is_empty()),
+                stream_id, gen, values, weights, domain, repeat, modifier, run_count,
             );
         }
 
         // `length="2,10-12" percent="85,15"`: the LENGTH GROUP is dealt from a deck on
         // `#lenpct` at the row's population index; the digits still come from the row's own
-        // seekable draw, through the per-row builder handed a spec pinned to that one group.
-        // The in-memory engine deals it the same way.
-        if let Some(choices) = number::weighted_length_choices(attrs) {
+        // seekable draw, through the per-row builder handed a spec pinned to that one group —
+        // bare, so the modifiers below are applied once. The in-memory engine deals it the same
+        // way.
+        //
+        // With `repeat=` each element is drawn on its own stream below, as for any number. Taken
+        // here, the attribute rode into the one-row build of the digits, and every element of a
+        // row came out of the one length group the row was dealt.
+        let length_choices = repeat
+            .is_none()
+            .then(|| number::weighted_length_choices(attrs))
+            .flatten();
+        if let Some(choices) = length_choices {
             let weights =
                 deck::percent_weights(attrs.get("percent").map(String::as_str), choices.len())?;
             let lengths_id = format!("{stream_id}#lenpct");
@@ -1919,14 +1940,15 @@ impl StreamEngine<'_> {
                 Some(n) => deck::deck_for_whole_run(n as usize, &weights, &self.seed, &lengths_id)?,
                 None => deck::deck_with(&weights, deck::permute_key(&self.seed, &lengths_id))?,
             };
-            return Ok(Built::plain(Column::LengthGroups {
-                domain,
+            let groups = |modifier: Option<Modifier>| Column::LengthGroups {
+                domain: domain.clone(),
                 gen: gen.clone(),
-                choices,
-                deck: dealt,
+                choices: choices.clone(),
+                deck: dealt.clone(),
                 stream: stream_id.to_string(),
                 modifier,
-            }));
+            };
+            return self.keyed_built(groups(modifier), groups(None), gen, stream_id, &domain);
         }
 
         if let Some(spec) = repeat {
@@ -1977,7 +1999,6 @@ impl StreamEngine<'_> {
                 domain: domain.clone(),
                 gen: gen.clone(),
                 stream: stream_id.to_string(),
-                inline: INLINE_TYPES.contains(&gen_type),
                 probability: a.probability,
                 raw: None,
                 factor: a.factor,
@@ -2705,20 +2726,23 @@ impl StreamEngine<'_> {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     /// The column of a listed value list: its deck, and — without `repeat=` — a parent a child
     /// may filter on.
+    ///
+    /// Its `anomaly_flag`: without `repeat=`, the keyed flag every laid-out column takes, decided
+    /// off the raw card and the same `#anom`/`#miss` draws (and `missing_when=`) as the value;
+    /// with it, a list of labels parallel to the elements (see `quota_flag`).
     #[allow(clippy::too_many_arguments)]
     fn quota_column(
         &self,
         stream_id: &str,
+        gen: &Gen,
         values: Vec<String>,
         weights: Arc<[u64]>,
         domain: Domain,
         repeat: Option<repeat::Spec>,
         modifier: Option<Modifier>,
         run_count: Option<u64>,
-        flag_name: Option<String>,
     ) -> EngineResult<Built> {
         // A repeating column deals its slots in windows on either engine, uniq or not: its rows
         // read a variable number of slots each, which no whole-run deck of rows describes.
@@ -2744,15 +2768,41 @@ impl StreamEngine<'_> {
             repeat,
             dense: RefCell::new(HashMap::new()),
         };
-        let parent = quota.repeat.is_none().then(|| quota.clone());
+        if quota.repeat.is_none() {
+            let raw = Quota {
+                modifier: None,
+                ..quota.clone()
+            };
+            let built = self.keyed_built(
+                Column::Quota(Box::new(quota.clone())),
+                Column::Quota(Box::new(raw)),
+                gen,
+                stream_id,
+                &quota.domain,
+            )?;
+            // A finite set of values dealt from a deck is exactly what a child can filter on.
+            return Ok(Built {
+                parent: Some(quota),
+                ..built
+            });
+        }
+        // A repeating cell holds a LIST, so parent="Name.value" has nothing coherent to match
+        // and the column is no parent.
+        let flag_name = trim_to_none(gen.attrs.get("anomaly_flag").map(String::as_str))
+            .filter(|_| {
+                imperfections::parse_anomaly(&gen.attrs)
+                    .ok()
+                    .flatten()
+                    .is_some()
+            })
+            .map(str::to_string);
         Ok(Built {
             column: Column::Quota(Box::new(quota.clone())),
-            // A finite set of values dealt from a deck is exactly what a child can filter on —
-            // unless the cell holds a LIST, in which case parent="Name.value" has nothing
-            // coherent to match.
-            parent,
-            flag_name: flag_name.clone(),
-            flag: flag_name.map(|_| Column::QuotaFlag(Box::new(quota))),
+            parent: None,
+            flag: flag_name
+                .as_ref()
+                .map(|_| Column::QuotaFlag(Box::new(quota))),
+            flag_name,
         })
     }
 
@@ -2891,6 +2941,51 @@ impl StreamEngine<'_> {
         Ok(Some(table.columns.get(field).cloned().unwrap_or_default()))
     }
 
+    /// The parts a share-declaring pack body is planned from: its own sequences and the text
+    /// they are assembled into, or `None` for the shapes still left to the in-memory engine.
+    ///
+    /// A body of one `<gen percent=…>` comes back as a one-sequence body named `value` whose
+    /// only part is that gen — part 0, stream `value#p0` — so both shapes take one road from
+    /// here, the road the in-memory engine builds the same body on. This shape used to come back
+    /// as nothing, and a config naming this engine was refused where the reference streams it.
+    ///
+    /// A body carrying its own `<valid>` comes back as nothing: rejecting a row and redrawing it
+    /// is a whole-column decision with no lazy form yet.
+    fn pack_body_plan(&self, gen: &Gen) -> Option<PackBodyPlan> {
+        let address = gen.attr_or("value", "");
+        let entry = self
+            .env
+            .packs
+            .load(address, self.locale_of(&gen.attrs))
+            .ok()?;
+        let source = entry.generator.as_deref()?;
+        if !source.contains("<sequence") && !source.contains("<data") {
+            let body = crate::parser::config_builder::parse_gen_tag(source).ok()?;
+            return Some(PackBodyPlan {
+                sequences: vec![SequenceSpec {
+                    name: "value".to_string(),
+                    parent: None,
+                    source: Source::Items(vec![Item::Gen(body)]),
+                    distinct_groups: Vec::new(),
+                    uniq: false,
+                }],
+                // Written with the default markers, so it is read with them too — the
+                // config's own `inject=` has nothing to say about a text no author wrote.
+                output: "${{value}}".to_string(),
+                inject: None,
+            });
+        }
+        let body = crate::parser::config_builder::parse_pack_body(source).ok()?;
+        if body.validate.is_some() {
+            return None;
+        }
+        Some(PackBodyPlan {
+            sequences: body.sequences,
+            output: body.output,
+            inject: self.env.config.inject.clone(),
+        })
+    }
+
     /// A share-declaring pack body, built here over the column rather than refused.
     ///
     /// A nested engine over the body's own sequences, over the whole run and
@@ -2901,35 +2996,21 @@ impl StreamEngine<'_> {
     /// owned data, so the parent can evaluate them without keeping a borrow of a
     /// config that only lived for this call.
     ///
-    /// `None` for the shapes still left to the in-memory engine: a body carrying
-    /// its own `<valid>`, where rejecting a row and redrawing it is a
-    /// whole-column decision with no lazy form yet.
+    /// `missing=`, `anomaly=`, `mask=` and `case=` on the naming `<gen>` are applied to the
+    /// assembled value on the column's keyed streams, and `anomaly_flag` is decided off the same
+    /// `#anom` draw. This column used to take none of them: the body printed whole beside a
+    /// literal `${{Flag}}`.
     fn whole_column_pack_body(
         &self,
+        plan: PackBodyPlan,
         gen: &Gen,
         stream_id: &str,
-        domain: &Domain,
-    ) -> EngineResult<Option<Built>> {
-        let address = gen.attr_or("value", "");
-        let Ok(entry) = self.env.packs.load(address, self.locale_of(&gen.attrs)) else {
-            return Ok(None);
-        };
-        let Some(source) = entry.generator.as_deref() else {
-            return Ok(None);
-        };
-        if !source.contains("<sequence") && !source.contains("<data") {
-            return Ok(None);
-        }
-        let Ok(body) = crate::parser::config_builder::parse_pack_body(source) else {
-            return Ok(None);
-        };
-        if body.validate.is_some() {
-            return Ok(None);
-        }
-
+        domain: Domain,
+        modifier: Option<Modifier>,
+    ) -> EngineResult<Built> {
         let mut inner_config = self.env.config.clone();
         inner_config.seed = format!("{}|{stream_id}", self.seed);
-        inner_config.sequences = body.sequences.clone();
+        inner_config.sequences = plan.sequences;
         let inner = StreamEngine::build_with(
             &inner_config,
             self.env.packs,
@@ -2938,14 +3019,15 @@ impl StreamEngine<'_> {
             false,
             None,
         )?;
-        let columns = inner.columns.clone();
-        Ok(Some(Built::plain(Column::PackBody {
+        let body = |modifier: Option<Modifier>| Column::PackBody {
             domain: domain.clone(),
-            columns,
-            output: body.output.clone(),
-            inject: self.env.config.inject.clone(),
+            columns: inner.columns.clone(),
+            output: plan.output.clone(),
+            inject: plan.inject.clone(),
             seed: std::rc::Rc::from(inner_config.seed.as_str()),
-        })))
+            modifier,
+        };
+        self.keyed_built(body(modifier), body(None), gen, stream_id, &domain)
     }
 
     fn value_at(&self, name: &str, row: i32) -> EngineResult<Option<String>> {
@@ -3591,7 +3673,6 @@ impl StreamEngine<'_> {
                 domain,
                 gen,
                 stream,
-                inline,
                 probability,
                 raw,
                 factor,
@@ -3600,11 +3681,8 @@ impl StreamEngine<'_> {
                 if self.pop_index_at(domain, row)?.is_none() {
                     return Ok(None);
                 }
-                if *inline {
-                    let before = match raw {
-                        None => String::new(),
-                        Some(column) => self.value_of(column, row)?.unwrap_or_default(),
-                    };
+                if let Some(raw) = raw {
+                    let before = self.value_of(raw, row)?.unwrap_or_default();
                     let numeric = imperfections::is_spikeable(&before);
                     let u =
                         seekable::uniforms(&self.drawing_seed(), &format!("{stream}#anom"), row, 1)
@@ -3763,6 +3841,7 @@ impl StreamEngine<'_> {
                 output,
                 inject,
                 seed,
+                modifier,
             } => {
                 // Read at the cell's POPULATION index — inside a subset its rank, the index the
                 // in-memory engine reads the body at too — so the body's own built-ins
@@ -3779,9 +3858,11 @@ impl StreamEngine<'_> {
                     columns,
                     row: r,
                 };
-                let result = interpolate::apply(output, inject.as_deref(), &lookup).map(Some);
+                let result = interpolate::apply(output, inject.as_deref(), &lookup);
                 self.body_seeds.borrow_mut().pop();
-                result
+                // Only now, with the body's seed off again: the modifier belongs to the column
+                // that NAMED the pack, and draws on that column's keyed streams.
+                self.modify(modifier, row, Some(result?), 0)
             }
 
             Column::DateOffset(offset) => {
@@ -4037,9 +4118,6 @@ impl StreamEngine<'_> {
         Ok(text)
     }
 
-    /// The flag beside a quota column: what HAPPENED on this row, not what was
-    /// selected. `anomaly` multiplies a number and leaves anything else alone, so
-    /// a selected word is not an outlier and must not be marked.
     /// The value dealt the k-th element of `row`, or `None` when the row is not in the column.
     ///
     /// Without `repeat` the row is dealt the card at its population index; with it, the row
@@ -4055,73 +4133,25 @@ impl StreamEngine<'_> {
         Ok(Some(quota.values[quota.deck.category_at(idx)].as_str()))
     }
 
-    /// How many values a repeating row holds, or `None` when the row is not in the column.
-    fn quota_keep(
+    /// The elements a repeating row was dealt, before any modifier touched them, or `None` when
+    /// the row is not in the column.
+    ///
+    /// `distinct` cannot read a dealt slot — a row that must not repeat itself has to CHOOSE.
+    /// One uniform per pick off the row's own `#dist` stream, budgeted at the maximum length, so
+    /// the row still resolves alone and the in-memory engine lands on the same values. It
+    /// chooses by the deck's integer weights, as that engine does. The value and its label both
+    /// read this, so a label always describes the element that was actually chosen.
+    fn quota_raws(
         &self,
         quota: &Quota,
+        spec: &repeat::Spec,
         deal: &repeat::Deal,
         row: i32,
-    ) -> EngineResult<Option<usize>> {
-        Ok(self
-            .pop_index_at(&quota.domain, row)?
-            .map(|r| deal.at(r as u64).0))
-    }
-
-    fn quota_flag(&self, quota: &Quota, row: i32) -> EngineResult<Option<String>> {
-        let Some(modifier) = &quota.modifier else {
+    ) -> EngineResult<Option<Vec<String>>> {
+        let Some(r) = self.pop_index_at(&quota.domain, row)? else {
             return Ok(None);
         };
-        let Some(anomaly) = &modifier.anomaly else {
-            return Ok(None);
-        };
-        let spiked_at = |row: i32, k: usize| -> EngineResult<bool> {
-            let Some(raw) = self.quota_raw(quota, row, k)? else {
-                return Ok(false);
-            };
-            let draws = seekable::uniforms(
-                &self.drawing_seed(),
-                &format!("{}#anom", modifier.stream),
-                row,
-                modifier.element_draws,
-            );
-            let drawn = draws.get(k).copied().unwrap_or(1.0);
-            Ok(drawn < anomaly.probability && imperfections::is_spikeable(raw))
-        };
-        let (Some(spec), Some(deal)) = (&quota.repeat, &quota.deal) else {
-            if self.pop_index_at(&quota.domain, row)?.is_none() {
-                return Ok(None);
-            }
-            return Ok(Some(spiked_at(row, 0)?.to_string()));
-        };
-        let Some(keep) = self.quota_keep(quota, deal, row)? else {
-            return Ok(None);
-        };
-        // With `repeat` the flag is a LIST parallel to the values: one boolean
-        // could not say which element of the batch was the one that spiked.
-        let mut parts = Vec::new();
-        for k in 0..keep {
-            parts.push(spiked_at(row, k)?.to_string());
-        }
-        Ok(Some(repeat::join(&parts, spec)?))
-    }
-
-    fn quota_value(&self, quota: &Quota, row: i32) -> EngineResult<Option<String>> {
-        let (Some(spec), Some(deal)) = (&quota.repeat, &quota.deal) else {
-            let Some(raw) = self.quota_raw(quota, row, 0)? else {
-                return Ok(None);
-            };
-            let raw = raw.to_string();
-            return self.modify(&quota.modifier, row, Some(raw), 0);
-        };
-
-        let Some(keep) = self.quota_keep(quota, deal, row)? else {
-            return Ok(None);
-        };
-        let mut parts = Vec::new();
-        // `distinct` cannot read a dealt slot — a row that must not repeat itself has to
-        // CHOOSE. One uniform per pick off the row's own `#dist` stream, budgeted at the
-        // maximum length, so the row still resolves alone and the in-memory engine lands on
-        // the same values. It chooses by the deck's integer weights, as that engine does.
+        let keep = deal.at(r as u64).0;
         if spec.distinct {
             let draws = seekable::uniforms(
                 &self.drawing_seed(),
@@ -4142,17 +4172,93 @@ impl StreamEngine<'_> {
                 },
                 "the value list",
             )?;
-            for (k, raw) in picked.into_iter().enumerate() {
-                let dressed = self.modify(&quota.modifier, row, Some(raw), k)?;
-                parts.push(dressed.unwrap_or_default());
-            }
-            return Ok(Some(repeat::join(&parts, spec)?));
+            return Ok(Some(picked));
         }
+        let mut raws = Vec::with_capacity(keep);
         for k in 0..keep {
-            let raw = self
-                .quota_raw(quota, row, k)?
-                .unwrap_or_default()
-                .to_string();
+            raws.push(
+                self.quota_raw(quota, row, k)?
+                    .unwrap_or_default()
+                    .to_string(),
+            );
+        }
+        Ok(Some(raws))
+    }
+
+    /// The flag beside a REPEATING quota column: a list parallel to the values, one label per
+    /// element, because one boolean could not say which element of the batch spiked.
+    ///
+    /// Element k reads `true` when it was really spiked — selected on `#anom` and a number,
+    /// since `anomaly` multiplies a number and leaves a word alone — and not then blanked on
+    /// `#miss`. Those are the very draws `modify` takes for the element, and the in-memory engine
+    /// labels the same element off the same ones. Without the blanking test a cell `missing=`
+    /// had emptied was labelled an outlier.
+    ///
+    /// A column without `repeat` takes the keyed `AnomalyFlag` instead (see `quota_column`).
+    fn quota_flag(&self, quota: &Quota, row: i32) -> EngineResult<Option<String>> {
+        let (Some(spec), Some(deal)) = (&quota.repeat, &quota.deal) else {
+            return Ok(None);
+        };
+        let Some(raws) = self.quota_raws(quota, spec, deal, row)? else {
+            return Ok(None);
+        };
+        // `anomaly="0"` leaves no modifier behind; every element is then simply not an outlier.
+        let Some((modifier, anomaly)) = quota
+            .modifier
+            .as_ref()
+            .and_then(|m| m.anomaly.as_ref().map(|a| (m, a)))
+        else {
+            let labels = vec![bool_text(false); raws.len()];
+            return Ok(Some(labels.join(&spec.separator)));
+        };
+        let seed = self.drawing_seed();
+        let anom = seekable::uniforms(
+            &seed,
+            &format!("{}#anom", modifier.stream),
+            row,
+            modifier.element_draws,
+        );
+        let miss = modifier.missing.as_ref().map(|m| {
+            (
+                m.probability,
+                seekable::uniforms(
+                    &seed,
+                    &format!("{}#miss", modifier.stream),
+                    row,
+                    modifier.element_draws,
+                ),
+            )
+        });
+        let labels: Vec<String> = raws
+            .iter()
+            .enumerate()
+            .map(|(k, raw)| {
+                let spiked = anom.get(k).copied().unwrap_or(1.0) < anomaly.probability
+                    && imperfections::is_spikeable(raw);
+                let blanked = miss
+                    .as_ref()
+                    .is_some_and(|(p, drawn)| drawn.get(k).copied().unwrap_or(1.0) < *p);
+                bool_text(spiked && !blanked)
+            })
+            .collect();
+        // Joined by the separator alone, never accumulated: a running total of true/false
+        // would mean nothing.
+        Ok(Some(labels.join(&spec.separator)))
+    }
+
+    fn quota_value(&self, quota: &Quota, row: i32) -> EngineResult<Option<String>> {
+        let (Some(spec), Some(deal)) = (&quota.repeat, &quota.deal) else {
+            let Some(raw) = self.quota_raw(quota, row, 0)? else {
+                return Ok(None);
+            };
+            let raw = raw.to_string();
+            return self.modify(&quota.modifier, row, Some(raw), 0);
+        };
+        let Some(raws) = self.quota_raws(quota, spec, deal, row)? else {
+            return Ok(None);
+        };
+        let mut parts = Vec::with_capacity(raws.len());
+        for (k, raw) in raws.into_iter().enumerate() {
             let dressed = self.modify(&quota.modifier, row, Some(raw), k)?;
             parts.push(dressed.unwrap_or_default());
         }

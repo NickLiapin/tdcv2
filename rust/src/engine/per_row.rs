@@ -275,6 +275,22 @@ pub fn is_inline_anomaly(gen_type: &str) -> bool {
     INLINE_ANOMALY_TYPES.contains(&gen_type)
 }
 
+/// Whether a build over `stream` takes its `anomaly=`/`missing=` draws off the column's `#anom`
+/// and `#miss` streams, keyed by the row, rather than off the PRNG it was handed.
+///
+/// The inline types always do. So does every column built WHOLE — a pack, a file, a share a pack
+/// body declares, a number's length groups, a walk in order — because the streaming engines lay
+/// those out and then apply both modifiers on the keyed streams, a row at a time. Drawn off the
+/// column's running PRNG instead, this engine blanked and spiked other rows than they did. Only a
+/// ONE-ROW build draws them off its own PRNG: that PRNG is the row's seekable stream, which is
+/// exactly what the streaming engines hand the same build.
+///
+/// An http column is the exception that is not laid out: the streaming engines resolve it a row
+/// at a time through the one-row build, so its modifiers follow that build's stream.
+pub fn keys_modifier_draws(gen_type: &str, stream: &Stream) -> bool {
+    is_inline_anomaly(gen_type) || (!stream.one_row && gen_type != "http")
+}
+
 /// Can this generator be built row by row?
 ///
 /// A one-row build is refused, and only that: `one_row` says we are ALREADY inside one, not

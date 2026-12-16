@@ -609,15 +609,35 @@ pub fn weighted_length_choices(attrs: &BTreeMap<String, String>) -> Option<Vec<L
     (choices.len() > 1).then_some(choices)
 }
 
+/// What a value is TURNED INTO after it is drawn: spiked, blanked, re-spelled.
+const VALUE_MODIFIERS: [&str; 7] = [
+    "anomaly",
+    "anomaly_factor",
+    "missing",
+    "missing_as",
+    "missing_when",
+    "mask",
+    "case",
+];
+
 /// The same attributes with one length group pinned, for a row already assigned
 /// to it.
+///
+/// The modifiers are dropped too. The column applies them once to the digits this
+/// build returns, and a build that applied them as well blanked and spiked twice — the
+/// streaming engines did, off two different streams — so `mask="xx-xx*"` printed
+/// `32--42` and `missing="0.3"` blanked about half the rows.
 pub fn pin_length(
     attrs: &BTreeMap<String, String>,
     group: LengthChoice,
 ) -> BTreeMap<String, String> {
     let mut result: BTreeMap<String, String> = attrs
         .iter()
-        .filter(|(k, _)| k.as_str() != "percent" && k.as_str() != "length")
+        .filter(|(k, _)| {
+            k.as_str() != "percent"
+                && k.as_str() != "length"
+                && !VALUE_MODIFIERS.contains(&k.as_str())
+        })
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
     result.insert(

@@ -3170,6 +3170,55 @@ impl Validator {
         }
     }
 
+    /// TDC328: `repeat=` beside a reading of the file that hands each row exactly ONE value.
+    ///
+    /// `read="quantile" sample="exact"` deals each row one stratum of the distribution, which is
+    /// how the column comes to cover it evenly; `row=` gives each row one line of the file, and
+    /// every field on the link reads that same line. A repeating cell asks for several values,
+    /// and neither reading has a second one to give. Left to the engines, the in-memory one
+    /// repeated the single answer (or stopped on a link with an internal error) while the
+    /// streaming ones dropped `repeat=` — three different columns from one config. It points at
+    /// `repeat=` because the reading is what the author chose the file for; a drawn quantile and
+    /// an unlinked file both repeat fine.
+    fn check_one_value_reading_repeat(
+        &mut self,
+        gen: &Element,
+        attrs: &Attrs,
+        gen_type: Option<&str>,
+    ) {
+        if gen_type != Some("file") {
+            return;
+        }
+        let repeat = attrs.get("repeat").map(|s| s.trim()).unwrap_or("");
+        if repeat.is_empty() {
+            return;
+        }
+        let exact = attrs.get("read").map(|s| s.trim()) == Some("quantile")
+            && attrs.get("sample").map(|s| s.trim()) == Some("exact");
+        if exact {
+            self.error(
+                "TDC328",
+                format!("repeat=\"{repeat}\" cannot be combined with read=\"quantile\" sample=\"exact\""),
+                "sample=\"exact\" deals each row one stratum of the distribution, so the column \
+                 covers it evenly; a row holding several values has no stratum of its own for \
+                 each. Drop sample=\"exact\" to draw every value from the distribution, or drop \
+                 repeat=.",
+                gen.at("repeat"),
+            );
+        }
+        if !attrs.get("row").map(|s| s.trim()).unwrap_or("").is_empty() {
+            self.error(
+                "TDC328",
+                format!("repeat=\"{repeat}\" cannot be combined with row="),
+                "row= gives each row one line of the file, and every field on the link reads \
+                 that same line; a cell holding several values has no single line to share. Drop \
+                 repeat= to keep the record together, or drop row= to repeat this column on its \
+                 own.",
+                gen.at("repeat"),
+            );
+        }
+    }
+
     /// Register `Name.Field` for every field, wherever in the sequence body it
     /// sits.
     ///
@@ -4165,6 +4214,7 @@ impl Validator {
         // source path is resolved: "no such file" first would send the reader the wrong way.
         self.check_sequential_drops_percent(gen, &attrs, gen_type);
         self.check_quantile_read(gen, &attrs, gen_type);
+        self.check_one_value_reading_repeat(gen, &attrs, gen_type);
         self.check_required_value(gen, &attrs, gen_type);
         self.check_number(gen, &attrs, gen_type);
         self.check_regexes(gen, &attrs, gen_type);

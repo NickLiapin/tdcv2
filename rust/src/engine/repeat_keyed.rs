@@ -73,6 +73,11 @@ pub fn build_draws(
 ///
 /// The values deck is dealt over the slot space, and a row reads the slots its length deal gave
 /// it.
+///
+/// `flag`, when the column names an `anomaly_flag`, labels each element from its raw value and
+/// collects one label list per row — parallel to the values and joined by the separator alone,
+/// as a drawn repeat's labels are.
+#[allow(clippy::too_many_arguments)]
 pub fn build_layout(
     spec: &repeat::Spec,
     values: &[String],
@@ -81,6 +86,7 @@ pub fn build_layout(
     stream: Option<&Stream>,
     draws: &Draws,
     mut modify: impl FnMut(usize, String, usize) -> String,
+    mut flag: Option<(impl FnMut(usize, &str, usize) -> bool, &mut Vec<String>)>,
 ) -> EngineResult<Vec<String>> {
     let deal = repeat::deal(spec, &draws.seed, &draws.id)?;
     let values_deck = deck::deck_with(weights, deck::permute_key(&draws.seed, &draws.id))?;
@@ -91,11 +97,10 @@ pub fn build_layout(
     for i in 0..count {
         let row = stream.map_or(i, |s| s.row_at(i));
         let (keep, start) = deal.at(per_row::pop_index(stream, i));
-        let mut parts = Vec::with_capacity(keep);
         // `distinct` leaves the deck behind: a row that must not repeat itself has to CHOOSE
         // from the pool, and a choice cannot be read off a dealt slot. One uniform per pick off
         // the row's own stream, budgeted at the maximum length, so the row still resolves alone.
-        if spec.distinct {
+        let raws: Vec<String> = if spec.distinct {
             let picks = seekable::uniforms(
                 &draws.seed,
                 &format!("{}#dist", draws.id),
@@ -103,7 +108,7 @@ pub fn build_layout(
                 spec.max as usize,
             );
             let mut at = 0usize;
-            let picked = repeat::draw_distinct(
+            repeat::draw_distinct(
                 values,
                 &pick_weights,
                 keep,
@@ -113,17 +118,30 @@ pub fn build_layout(
                     u
                 },
                 "the value list",
-            )?;
-            for (k, raw) in picked.into_iter().enumerate() {
-                parts.push(modify(row, raw, k));
-            }
+            )?
         } else {
-            for k in 0..keep {
-                let v = values_deck.category_at(start + k as u64);
-                let raw = values.get(v).cloned().unwrap_or_default();
-                parts.push(modify(row, raw, k));
-            }
+            (0..keep)
+                .map(|k| {
+                    let v = values_deck.category_at(start + k as u64);
+                    values.get(v).cloned().unwrap_or_default()
+                })
+                .collect()
+        };
+        // Labelled off the RAW values, before a modifier touched them: once `missing=` has
+        // blanked an element, a word and a spiked number look alike.
+        if let Some((label, labels)) = flag.as_mut() {
+            let marks: Vec<String> = raws
+                .iter()
+                .enumerate()
+                .map(|(k, raw)| label(row, raw, k).to_string())
+                .collect();
+            labels.push(marks.join(&spec.separator));
         }
+        let parts: Vec<String> = raws
+            .into_iter()
+            .enumerate()
+            .map(|(k, raw)| modify(row, raw, k))
+            .collect();
         out.push(repeat::join(&parts, spec)?);
     }
     Ok(out)
