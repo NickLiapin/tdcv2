@@ -1288,26 +1288,11 @@ def _repeat_values(
     out as one value a row on this engine — and on this engine alone, since the streaming ones
     and the reference build the branch with the same code as any other column.
     """
-    if (
-        repeat.min == repeat.max
-        and gen.type in ("text", "file")
-        and gen.attrs.get("order") == "sequential"
-    ):
-        # order="sequential" with a fixed repeat: the row's values are decided by its position,
-        # so none of the deal below applies — there is nothing to deal and nothing to draw.
-        seq_values = (
-            file_gen.load(gen.attrs, run.base_dir, run.packs.data_roots)
-            if gen.type == "file"
-            else _split_text(gen.attr("value"))
-        )
-        seq_cycle = gen.attrs.get("cycle") != "false"
-        return [
-            repeat_gen.join(
-                sequential_row(seq_values, per_row.pop_index(run, i), repeat.max, seq_cycle),
-                repeat,
-            )
-            for i in range(count)
-        ]
+    # order="sequential" with a fixed repeat: the row's values are decided by its position, so
+    # none of the deal below applies — there is nothing to deal.
+    walked = _walked_repeat_values(gen, repeat, count, run, repeat_flags)
+    if walked is not None:
+        return walked
     # A listed column deals every element of every row from one deck and reads the slots the
     # length deck gave the row; anything drawn takes one sub-stream per element. Which of the two
     # is the streaming engine's own split. A build with no column of its own is keyed by a draw.
@@ -1339,6 +1324,54 @@ def _repeat_values(
         repeat_flags,
         gen=gen,
     )
+
+
+def _walked_repeat_values(
+    gen: Gen,
+    repeat: repeat_gen.Spec,
+    count: int,
+    run: _Run,
+    repeat_flags: list[str] | None,
+) -> list[str] | None:
+    """A fixed ``repeat="N"`` riding ``order="sequential"``, or ``None`` when this is not that
+    column.
+
+    Each element takes ``missing=``, ``anomaly=`` and the formatting layer on its own and is
+    labelled on its own, off the same ``#miss``/``#anom`` draws the streaming engines read. The
+    walk used to be returned joined and untouched: every modifier was ignored here, while the
+    streaming engines blanked or re-cased the whole cell and never spiked it.
+    """
+    elements_at = walked_elements(gen, repeat, run.base_dir, run.packs.data_roots)
+    if elements_at is None:
+        return None
+    probe = _element_modifier(gen, repeat, "", "")
+    wants_flag = (
+        repeat_flags is not None and repeat_keyed.element_flag(gen, repeat, "", "") is not None
+    )
+    # Nothing to apply: no draw is taken, so a walk without modifiers is exactly what it was.
+    if probe is None and not wants_flag:
+        return [
+            repeat_gen.join(elements_at(per_row.pop_index(run, i)), repeat) for i in range(count)
+        ]
+    seed, stream_id = per_row.layout_draws(run, count, run.prng)
+    modify = _element_modifier(gen, repeat, seed, stream_id)
+    flag = (
+        repeat_keyed.element_flag(gen, repeat, seed, stream_id)
+        if repeat_flags is not None
+        else None
+    )
+    out: list[str] = []
+    for i in range(count):
+        row = per_row.absolute_row(run, i)
+        raws = elements_at(per_row.pop_index(run, i))
+        parts = raws if modify is None else [modify(row, raw, k) for k, raw in enumerate(raws)]
+        out.append(repeat_gen.join(parts, repeat))
+        # Decided off the RAW elements, as a listed repeat decides its own.
+        if repeat_flags is not None and flag is not None:
+            repeat_flags.append(
+                repeat.separator.join(str(flag(row, raw, k)).lower() for k, raw in enumerate(raws))
+            )
+    return out
 
 
 def _one_value(gen: Gen, run: _Run, flags: list[bool]) -> str:
@@ -3212,6 +3245,33 @@ def sequential_row(values: list[str], row: int, n: int, cycle: bool) -> list[str
             )
         out.append(_pick_sequential(values, at, True))
     return out
+
+
+def walked_elements(
+    gen: Gen,
+    spec: repeat_gen.Spec | None,
+    base_dir: Path | None,
+    data_roots: list[Path] | None,
+) -> Callable[[int], list[str]] | None:
+    """The elements of a row of the walk a fixed ``repeat="N"`` rides, or ``None`` when this is
+    not that column.
+
+    Both engines ask the same question here, so neither spells the condition out and they cannot
+    drift apart on which configs are walked; and both apply ``missing=``, ``anomaly=`` and the
+    formatting layer to these elements one by one, as every other repeating column does.
+    """
+    if spec is None or spec.min != spec.max:
+        return None
+    if gen.type not in ("text", "file") or gen.attrs.get("order") != "sequential":
+        return None
+    values = (
+        file_gen.load(gen.attrs, base_dir, data_roots)
+        if gen.type == "file"
+        else _split_text(gen.attr("value"))
+    )
+    cycle = gen.attrs.get("cycle") != "false"
+    n = spec.max
+    return lambda row: sequential_row(values, row, n, cycle)
 
 
 def _trim_to_none(value: str | None) -> str | None:

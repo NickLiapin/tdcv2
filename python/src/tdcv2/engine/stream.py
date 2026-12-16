@@ -1096,26 +1096,18 @@ class StreamEngine:
 
         # order="sequential": row r takes element r mod N. Index-based, so it needs no draw.
         if type_ in ("text", "file") and attrs.get("order") == "sequential" and not weight_column:
+            # A fixed ``repeat="N"`` walks N values per row, element k of row r taking source
+            # index r*N+k. Only a fixed one reaches here; a ranged repeat has no stride and the
+            # validator refuses it.
+            walked = self._walked_column(stream_id, gen, repeat, domain, mod)
+            if walked is not None:
+                return walked
             values = (
                 file_gen.load(attrs, self.base_dir, self.packs.data_roots)
                 if type_ == "file"
                 else _split_text(attrs.get("value", ""))
             )
             cycle = attrs.get("cycle") != "false"
-            # A fixed ``repeat="N"`` walks N values per row, element k of row r taking source
-            # index r*N+k. Only a fixed one reaches here; a ranged repeat has no stride and the
-            # validator refuses it.
-            walk = repeat_gen.parse(attrs)
-
-            if walk is not None and walk.min == walk.max:
-
-                def sequential_repeated(row: int, spec=walk) -> str | None:
-                    r = domain.pop_index_at(row)
-                    if r is None:
-                        return None
-                    return repeat_gen.join(memory.sequential_row(values, r, spec.max, cycle), spec)
-
-                return self._inline_built(mod, sequential_repeated, stream_id, gen, domain)
 
             def sequential(row: int) -> str | None:
                 r = domain.pop_index_at(row)
@@ -1676,6 +1668,51 @@ class StreamEngine:
         if not entry.weighted or not entry.percents or entry.weights is None:
             return None
         return entry.values, entry.weights
+
+    def _walked_column(
+        self, stream_id: str, gen: Gen, repeat: repeat_gen.Spec | None, domain: Domain, mod
+    ) -> Built | None:
+        """A fixed ``repeat="N"`` riding ``order="sequential"``, or ``None`` when this is not that
+        column.
+
+        Each element takes the column's modifier and its own ``anomaly_flag`` label, as the
+        in-memory engine's walked repeat does. The modifier used to wrap the JOINED cell, so a
+        blank emptied the whole row and a spike never landed on a number.
+        """
+        elements_at = memory.walked_elements(gen, repeat, self.base_dir, self.packs.data_roots)
+        if elements_at is None or repeat is None:
+            return None
+
+        def raws_at(row: int) -> list[str] | None:
+            r = domain.pop_index_at(row)
+            return None if r is None else elements_at(r)
+
+        def column(row: int) -> str | None:
+            raws = raws_at(row)
+            if raws is None:
+                return None
+            return repeat_gen.join(
+                [
+                    raw if mod is None else _none_to_empty(mod(row, raw, k))
+                    for k, raw in enumerate(raws)
+                ],
+                repeat,
+            )
+
+        flag_name = _anomaly_flag_name(gen.attrs)
+        element_flag = repeat_keyed.element_flag(gen, repeat, self.seed, stream_id)
+        if flag_name is None or element_flag is None:
+            return Built(column)
+
+        def flag(row: int) -> str | None:
+            raws = raws_at(row)
+            if raws is None:
+                return None
+            return repeat.separator.join(
+                str(element_flag(row, raw, k)).lower() for k, raw in enumerate(raws)
+            )
+
+        return Built(column, None, flag_name, flag)
 
     def _listed_column(self, stream_id, values, weights, domain, repeat, mod, gen: Gen) -> Built:
         """A LISTED column dealt from a deck, resolved one row at a time.
