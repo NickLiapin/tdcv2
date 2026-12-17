@@ -138,20 +138,45 @@ function checkedCountries() {
  * Falls back to today when git cannot answer — a source tarball, a shallow
  * checkout — because a date that is roughly right beats a page with a hole in it.
  *
+ * Pages edited but not yet committed are dated TODAY: that is the date the commit
+ * carrying them will have. Reading only the newest commit stamped the PREVIOUS
+ * page commit's date whenever `docs:export` ran before the commit, and CI's drift
+ * check then failed on a docs/ tree that was one day stale.
+ *
  *   %%TDC_UPDATED%%   ->  2026-08-09
  */
 function lastUpdated() {
+  const git = (args) =>
+    execFileSync('git', args, {
+      cwd: join(HERE, '..', '..'),
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  const pages = ['--', 'webdoc/docs', 'webdoc/i18n'];
+  let committed = '';
+  let dirty = false;
   try {
-    const out = execFileSync(
-      'git',
-      ['log', '-1', '--format=%cs', '--', 'webdoc/docs', 'webdoc/i18n'],
-      { cwd: join(HERE, '..', '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
-    ).trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(out)) return out;
+    committed = git(['log', '-1', '--format=%cs', ...pages]);
+    dirty = git(['status', '--porcelain', ...pages]) !== '';
   } catch {
-    // git absent, or not a checkout: fall through.
+    // git absent, or not a checkout: fall through to today.
   }
-  return new Date().toISOString().slice(0, 10);
+  return pagesDate(committed, dirty);
+}
+
+/**
+ * The date rule on its own, so it can be tested without a repository. `today` is
+ * the LOCAL day because a commit's `%cs` is written in the committer's own zone.
+ */
+export function pagesDate(committed, dirty, now = new Date()) {
+  const today = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+  ].join('-');
+  if (dirty) return today;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(committed)) return committed;
+  return today;
 }
 
 /**
