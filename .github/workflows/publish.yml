@@ -332,3 +332,31 @@ jobs:
               --source https://api.nuget.org/v3/index.json \
               --skip-duplicate
           done
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # The release page on GitHub, once every registry has the version. Its text is
+  # the version's entry on the docs site's "What's new" page, made by
+  # scripts/release-notes.mjs, so it is written once and read in both places.
+  # `npm run release` renders the same notes before the tag is pushed, so a dead
+  # link stops the release there rather than here, after the uploads.
+  release-page:
+    needs: [npm, pypi, crates, maven, nuget]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: Notes from What's new
+        run: |
+          version=$(node -p "require('./typescript/package.json').version")
+          node scripts/release-notes.mjs "$version" > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+      - name: Create the release page
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
+            --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"

@@ -41,6 +41,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { releaseNotes } from './release-notes.mjs';
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
 const push = process.argv.includes('--tag');
@@ -189,6 +191,14 @@ function whatsNewCovers(version) {
     fail(`no "## … ${version}" entry on the What's new page in: ${missing.join(', ')}`);
   } else {
     ok(`What's new has a ${version} entry in all ${String(files.length)} languages`);
+  }
+  // The publish workflow turns the English entry into the GitHub release page after the
+  // registries accept the tag. Render it now, so a dead link stops the tag, not the page.
+  try {
+    releaseNotes(version);
+    ok(`the ${version} release page renders from What's new`);
+  } catch (error) {
+    fail(`the GitHub release page cannot be made: ${error.message}`);
   }
 }
 
