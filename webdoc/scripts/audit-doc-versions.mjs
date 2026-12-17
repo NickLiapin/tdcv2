@@ -69,8 +69,12 @@ const NAMES_OUR_PACKAGE =
 /** `<tdc version="0.1.0">` is the DSL DOCUMENT version — a different number. */
 const DSL_VERSION = /<tdc\s+version=|TDC document version|newer than this runtime/;
 
-/** Pages whose version numbers are a record of the past, not an instruction. */
-const HISTORICAL = /guides[/\\]performance\.mdx$/;
+/**
+ * Pages whose version numbers are a record of the past, not an instruction: the
+ * performance page's measurements, and What's new, which names the version each
+ * change shipped in.
+ */
+const HISTORICAL = /guides[/\\]performance\.mdx$|whats-new\.mdx$/;
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {

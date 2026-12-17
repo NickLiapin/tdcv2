@@ -134,7 +134,9 @@ function changelogAnchor(version) {
 export function releaseNotes(version) {
   const { date, body } = entry(version);
   const notes = unwrap(absoluteLinks(body));
-  const leftover = /^:::|^import |<[A-Z]/m.exec(notes);
+  // Code is shown as written, so `MAP<STRING, INT64>` in backticks is not a component.
+  const prose = notes.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '');
+  const leftover = /^:::|^import |<[A-Z]/m.exec(prose);
   if (leftover) {
     throw new Error(
       `What's new ${version} holds MDX that GitHub cannot show: "${leftover[0]}"`,
