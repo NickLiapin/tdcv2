@@ -42,6 +42,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { releaseNotes } from './release-notes.mjs';
+import { entryMentions, issuesFixedBetween } from './release-issues.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -199,6 +200,43 @@ function whatsNewCovers(version) {
     ok(`the ${version} release page renders from What's new`);
   } catch (error) {
     fail(`the GitHub release page cannot be made: ${error.message}`);
+  }
+}
+
+/**
+ * Every issue a commit since the last tag closed (`Fixes #N`) is named as `#N` in the What's
+ * new entry, in all three languages. The release page is made from that entry, and after
+ * publishing each of those issues is told which release ships its fix
+ * (`scripts/release-issues.mjs`); an entry that skips one leaves a reader of the release
+ * page unable to find it.
+ */
+function whatsNewNamesFixedIssues(version, lastTag) {
+  const issues = issuesFixedBetween(lastTag, 'HEAD');
+  if (issues.length === 0) {
+    ok(`no issue closed since ${lastTag}`);
+    return;
+  }
+  const files = [
+    'webdoc/docs/whats-new.mdx',
+    'webdoc/i18n/ru/docusaurus-plugin-content-docs/current/whats-new.mdx',
+    'webdoc/i18n/es/docusaurus-plugin-content-docs/current/whats-new.mdx',
+  ];
+  const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const heading = new RegExp(`^## .*\\b${escaped}\\b.*$`, 'm');
+  const gaps = [];
+  for (const file of files) {
+    const text = read(file);
+    const start = heading.exec(text);
+    if (!start) continue; // whatsNewCovers already reports a missing entry
+    const rest = text.slice(start.index + start[0].length);
+    const next = rest.search(/^## /m);
+    const entry = next === -1 ? rest : rest.slice(0, next);
+    for (const n of issues) if (!entryMentions(entry, n)) gaps.push(`#${String(n)} in ${file}`);
+  }
+  if (gaps.length > 0) {
+    fail(`the What's new entry for ${version} does not name every issue it fixes: ${gaps.join(', ')}`);
+  } else {
+    ok(`What's new names ${issues.map((n) => `#${String(n)}`).join(', ')} in all ${String(files.length)} languages`);
   }
 }
 
@@ -569,6 +607,7 @@ if (version) {
   const section = changelogSection(version);
   packageChangelogs(version);
   whatsNewCovers(version);
+  whatsNewNamesFixedIssues(version, lastTag);
   if (section) await changelogCoversTheSurface(section, lastTag);
   treeIsReleasable(version);
   centralBudget();
