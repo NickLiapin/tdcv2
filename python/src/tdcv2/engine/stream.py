@@ -892,6 +892,7 @@ class StreamEngine:
         assert spec.items is not None
         parts: list[str | Column] = []
         fields: dict[str, Column] = {}
+        field_parents: dict[str, Parent] = {}
         unnamed = 0
         # A named field that draws, read only when no unnamed part does. It answers the one
         # question the literals cannot — whether this row is inside the parent's filter — so the
@@ -908,9 +909,12 @@ class StreamEngine:
                 parts.append(item.text)
                 continue
             if item.field is not None:
-                built = self._build_gen(f"{spec.name}.{item.field.name}", item.field.gen, domain)
-                self.columns[f"{spec.name}.{item.field.name}"] = built.column
+                field_id = f"{spec.name}.{item.field.name}"
+                built = self._build_gen(field_id, item.field.gen, domain)
+                self.columns[field_id] = built.column
                 fields[item.field.name] = built.column
+                if built.parent is not None:
+                    field_parents[field_id] = built.parent
                 if witness is None:
                     witness = built.column
                 continue
@@ -919,6 +923,7 @@ class StreamEngine:
             parts.append(built.column)
 
         self._apply_distinct(spec, fields)
+        _advertise_fields(spec, field_parents, self.parents)
 
         if not composes_own_value(spec.items):
             return
@@ -951,13 +956,19 @@ class StreamEngine:
     def _build_compound(self, spec: SequenceSpec, domain: Domain) -> None:
         assert spec.fields is not None
         fields: dict[str, Column] = {}
+        field_parents: dict[str, Parent] = {}
         for f in spec.fields:
-            # A field's column only: the fields of a compound are parts of one thing, and a
-            # parent= or an anomaly_flag= pointing at one is not something the reference offers.
-            built = self._build_gen(f"{spec.name}.{f.name}", f.gen, domain)
-            self.columns[f"{spec.name}.{f.name}"] = built.column
+            # A field's column, and its deck under the dotted name for a `<switch on="P.g">` (see
+            # `_advertise_fields`). A parent= or an anomaly_flag= pointing at a field is still not
+            # something the reference offers.
+            field_id = f"{spec.name}.{f.name}"
+            built = self._build_gen(field_id, f.gen, domain)
+            self.columns[field_id] = built.column
             fields[f.name] = built.column
+            if built.parent is not None:
+                field_parents[field_id] = built.parent
         self._apply_distinct(spec, fields)
+        _advertise_fields(spec, field_parents, self.parents)
 
     def _parent_row_filter(self, spec: SequenceSpec) -> Callable[[int], bool]:
         """``parent=`` as a question about one row: the parent produced exactly this value, or,
@@ -2734,6 +2745,21 @@ def _trim_to_none(value: str | None) -> str | None:
         return None
     trimmed = value.strip()
     return trimmed or None
+
+
+def _advertise_fields(
+    spec: SequenceSpec, fields: dict[str, Parent], parents: dict[str, Parent]
+) -> None:
+    """Advertise a compound's fields as parents under their dotted names (``P.g``), so a
+    ``<switch on="P.g">`` or an ``if="P.g == 'M'"`` branch is numbered by the field's deck — the
+    same ranks the in-memory engine keeps for the field. A compound with ``<distinct>`` or
+    ``uniq="true"`` rearranges its fields after the draw, so the deck no longer says which row
+    holds which value, and none of its fields is advertised. The in-memory engine forgets the same
+    decks (``per_row.forget_field_layouts``).
+    """
+    if spec.distinct_groups is not None or spec.uniq is True:
+        return
+    parents.update(fields)
 
 
 def _constant_column(domain: Domain, text: str) -> Column:

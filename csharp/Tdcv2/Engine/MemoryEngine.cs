@@ -1423,6 +1423,8 @@ public static class MemoryEngine
                         ctx, rows);
                 }
 
+                PerRow.ForgetFieldLayouts(spec, built.Keys, layouts);
+
                 // Only when something unnamed actually composed it. A body of nothing but named
                 // items has no value of its own, and ${{Name}} stays the literal marker that says
                 // you meant a field.
@@ -1464,6 +1466,8 @@ public static class MemoryEngine
                 {
                     EnforceUniqRedrawing(spec, produced, applicable, prng, ctx);
                 }
+
+                PerRow.ForgetFieldLayouts(spec, produced.Keys, layouts);
 
                 foreach (Field field in spec.Fields!)
                 {

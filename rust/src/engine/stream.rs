@@ -1246,6 +1246,7 @@ impl<'a> StreamEngine<'a> {
                     let mut parts: Vec<Part> = Vec::new();
                     let mut unnamed = 0usize;
                     let mut witness: Option<Box<Column>> = None;
+                    let mut field_parents: Vec<(String, Quota)> = Vec::new();
                     for item in items {
                         match item {
                             Item::Text(text) => parts.push(Part::Text(text.clone())),
@@ -1264,6 +1265,9 @@ impl<'a> StreamEngine<'a> {
                                 if witness.is_none() {
                                     witness = Some(Box::new(built.column.clone()));
                                 }
+                                if let Some(parent) = built.parent {
+                                    field_parents.push((stream.clone(), parent));
+                                }
                                 self.put(&stream, built.column);
                             }
                             Item::Gen(gen) => {
@@ -1275,6 +1279,7 @@ impl<'a> StreamEngine<'a> {
                             }
                         }
                     }
+                    self.advertise_fields(spec, field_parents);
                     if memory::composes_own_value(items) {
                         // The witness is kept only when nothing unnamed draws;
                         // otherwise the unnamed parts already answer for the row.
@@ -1285,16 +1290,22 @@ impl<'a> StreamEngine<'a> {
 
                 Source::Fields(fields) => {
                     let domain = self.column_domain(spec, uniq_member)?;
+                    let mut field_parents: Vec<(String, Quota)> = Vec::new();
                     for field in fields {
-                        // A field's column only: the fields of a compound are
-                        // parts of one thing, and a `parent=` or an
-                        // `anomaly_flag=` pointing at one is not something the
-                        // reference offers.
+                        // A field's column, and — for a listed value — the parent a
+                        // `<switch on="P.g">` or an `if=` branch is numbered by (see
+                        // `advertise_fields`). The fields of a compound are parts of one
+                        // thing: a `parent=` or an `anomaly_flag=` pointing at one is not
+                        // something the reference offers.
                         let name = format!("{}.{}", spec.name, field.name);
                         let built = self.build_gen(&name, &field.gen, domain.clone())?;
+                        if let Some(parent) = built.parent {
+                            field_parents.push((name.clone(), parent));
+                        }
                         self.put(&name, built.column);
                     }
                     self.apply_distinct(spec, fields)?;
+                    self.advertise_fields(spec, field_parents);
                 }
                 // A template whose address interpolates a field, as a whole column: each row
                 // resolves its own address. Inside a `<case>` or a compound it is still refused
@@ -1583,6 +1594,21 @@ impl<'a> StreamEngine<'a> {
         };
         let dealt = parent.deck.rank_at(r as u64);
         Ok((parent.values[dealt.v] == value).then_some(dealt.r as i32))
+    }
+
+    /// Advertise a compound's fields as parents under their dotted names (`P.g`), so a
+    /// `<switch on="P.g">` or an `if="P.g == 'M'"` branch is numbered by the field's deck — the
+    /// same ranks the in-memory engine keeps for the field. A compound with `<distinct>` or
+    /// `uniq="true"` rearranges its fields after the draw, so the deck no longer says which row
+    /// holds which value, and none of its fields is advertised. The in-memory engine forgets the
+    /// same decks (`per_row::forget_field_layouts`).
+    fn advertise_fields(&mut self, spec: &SequenceSpec, fields: Vec<(String, Quota)>) {
+        if !spec.distinct_groups.is_empty() || spec.uniq {
+            return;
+        }
+        for (name, parent) in fields {
+            self.parents.insert(name, parent);
+        }
     }
 }
 

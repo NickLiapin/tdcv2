@@ -434,6 +434,22 @@ final class PerRow {
     return new Ordered(rows, subsetRanks(rows, plan));
   }
 
+  /**
+   * Drop the decks a compound's fields were dealt from once {@code <distinct>} or {@code
+   * uniq="true"} has rearranged them: a deck no longer says which row holds which value, so a
+   * {@code <switch on="P.g">} must not be numbered by it. The streaming engine never advertises
+   * such a field as a parent either ({@code StreamEngine#advertiseFields}).
+   */
+  static void forgetFieldLayouts(
+      Config.SequenceSpec spec, Iterable<String> fieldNames, Map<String, ExactLayout> layouts) {
+    if (layouts == null || (spec.distinctGroups() == null && !spec.uniq())) {
+      return;
+    }
+    for (String name : fieldNames) {
+      layouts.remove(spec.name() + "." + name);
+    }
+  }
+
   /** Each row's rank in a deck, or {@code null} when the deck never dealt one of them. */
   static List<Integer> subsetRanks(List<Integer> rows, ExactLayout plan) {
     List<Integer> pops = new ArrayList<>(rows.size());

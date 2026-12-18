@@ -1214,6 +1214,7 @@ def _composed(
         # constraint is checked against a spec that spells them out.
         fields = [item.field for item in spec.items if item.field is not None]
         _enforce_distinct(replace(spec, fields=fields), produced, applicable, run, rows)
+    per_row.forget_field_layouts(spec, produced.keys(), run.layouts)
 
     if composes_own_value(spec.items):
         columns[spec.name] = _spread(rows, composed, count)
@@ -1245,6 +1246,7 @@ def _compound(
         _enforce_distinct(spec, produced, applicable, run, rows)
     if applicable > 0 and spec.uniq:
         _enforce_uniq(spec, produced, applicable, run)
+    per_row.forget_field_layouts(spec, produced.keys(), run.layouts)
 
     for f in spec.fields:
         columns[f"{spec.name}.{f.name}"] = _spread(rows, produced[f.name], count)

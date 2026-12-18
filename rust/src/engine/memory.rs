@@ -1730,6 +1730,11 @@ fn build_columns_with(
                         .collect();
                     enforce_distinct(spec, &fields, &mut produced, applicable, env, &rows, None)?;
                 }
+                per_row::forget_field_layouts(
+                    spec,
+                    produced.iter().map(|(name, _)| name.as_str()),
+                    &mut layouts,
+                );
 
                 // Only when something unnamed actually composed it. A body of
                 // nothing but named items has no value of its own, and
@@ -1787,6 +1792,11 @@ fn build_columns_with(
                         env,
                     )?;
                 }
+                per_row::forget_field_layouts(
+                    spec,
+                    produced.iter().map(|(name, _)| name.as_str()),
+                    &mut layouts,
+                );
 
                 for (name, values) in produced {
                     columns.insert(

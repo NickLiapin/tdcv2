@@ -133,6 +133,46 @@ public class IfBranchQuotaTest
         }
     }
 
+    // ── a branch keyed on a compound's field ────────────────────────────────────────────────────
+
+    // A compound's field is dealt from its own deck, and both engines number a branch by it — the
+    // in-memory engine from the field's layout, the streaming engine from the field advertised as
+    // a parent. 200 rows: P.g is M on exactly 100, and the branch deals a,b,c,d over those hundred
+    // ranks, 25 each.
+    private const string Compound =
+        "<sequence name=\"P\"><gen name=\"g\" type=\"text\" value=\"M,F\"/>"
+        + "<gen name=\"h\" type=\"number\" value=\"1..9\"/></sequence>";
+
+    private static string OnAField(string body, string seed, string? engine = null) =>
+        $"<tdc><env count=\"200\" seed=\"{seed}\" local=\"en\"{EngineAttr(engine)}>{Compound}{body}</env>"
+        + "<block><line><data>${{P.g}} ${{D}}</data></line></block></tdc>";
+
+    [Theory]
+    [InlineData("<sequence name=\"D\"><gen type=\"text\" value=\"a,b,c,d\" if=\"P.g == 'M'\"/></sequence>")]
+    [InlineData("<switch name=\"D\" on=\"P.g\"><case is=\"M\"><gen type=\"text\" value=\"a,b,c,d\"/></case></switch>")]
+    public void ABranchKeyedOnACompoundsFieldIsExactAndTheSameOnBothEngines(string body)
+    {
+        List<string[]> memory = PerSeedRows(s => OnAField(body, s, "1"), 5);
+        SameRuns(memory, PerSeedRows(s => OnAField(body, s, "2"), 5));
+        foreach (string v in new[] { "a", "b", "c", "d" })
+        {
+            Assert.Equal(new[] { 25 }, Tallies(memory, "M " + v));
+        }
+    }
+
+    [Fact]
+    public void AFieldDistinctRearrangedNumbersNoBranchOnEitherEngine()
+    {
+        // After <distinct> the field's deck no longer says which row holds which value.
+        const string body =
+            "<sequence name=\"Q\"><distinct><gen name=\"g\" type=\"text\" value=\"X,Y\"/>"
+            + "<gen name=\"h\" type=\"text\" value=\"X,Y\"/></distinct></sequence>"
+            + "<switch name=\"D\" on=\"Q.g\"><case is=\"X\"><gen type=\"text\" value=\"a,b,c,d\"/></case></switch>";
+        string Distinct(string seed, string engine) =>
+            OnAField(body, seed, engine).Replace("${{P.g}}", "${{Q.g}}");
+        SameRuns(PerSeedRows(s => Distinct(s, "1"), 5), PerSeedRows(s => Distinct(s, "2"), 5));
+    }
+
     // ── a branch the streaming engines cannot number ────────────────────────────────────────────
 
     /// <summary>Four values a quarter each; the branch takes two of them — a hundred rows of 200.</summary>

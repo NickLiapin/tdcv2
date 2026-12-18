@@ -61,10 +61,7 @@ final class IfBranchKey {
       }
       on = subject;
     }
-    // A compound's field (`P.g`) is not a parent the streaming engines can rank by, while the
-    // in-memory engine keeps a layout for it: ranking it here would make the two engines deal the
-    // branch differently. It stays a whole-run branch.
-    if (on == null || on.contains(".")) {
+    if (on == null) {
       return null;
     }
     List<String> values = valuesOf.apply(on);

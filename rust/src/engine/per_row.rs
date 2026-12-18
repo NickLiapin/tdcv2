@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use super::EngineResult;
 use crate::distribution::deck::{self, Deck};
-use crate::model::Gen;
+use crate::model::{Gen, SequenceSpec};
 use crate::prng::{seekable, Sfc32};
 
 /// What a column's deck gave each row — kept so a child can be numbered the way the streaming
@@ -524,6 +524,23 @@ pub fn ordered_rows(
     }
     let pops = subset_ranks(&rows, plan);
     (rows, pops)
+}
+
+/// Drop the decks a compound's fields were dealt from once `<distinct>` or `uniq="true"` has
+/// rearranged them: a deck no longer says which row holds which value, so a `<switch on="P.g">`
+/// must not be numbered by it. The streaming engine never advertises such a field as a parent
+/// either (`advertise_fields`).
+pub fn forget_field_layouts<'a>(
+    spec: &SequenceSpec,
+    field_names: impl IntoIterator<Item = &'a str>,
+    layouts: &mut BTreeMap<String, ExactLayout>,
+) {
+    if spec.distinct_groups.is_empty() && !spec.uniq {
+        return;
+    }
+    for name in field_names {
+        layouts.remove(&format!("{}.{name}", spec.name));
+    }
 }
 
 /// Each row's rank in a deck, or `None` when the deck never dealt one of them.

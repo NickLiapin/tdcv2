@@ -46,6 +46,21 @@ export function orderedRows(
   return pops ? { rows, pops } : { rows };
 }
 
+/**
+ * Drop the decks a compound's fields were dealt from once `<distinct>` or
+ * `uniq="true"` has rearranged them: a deck no longer says which row holds which
+ * value, so a `<switch on="P.g">` must not be numbered by it. The streaming
+ * engines never advertise such a field as a parent either (`advertiseFields`).
+ */
+export function forgetFieldLayouts(
+  spec: SequenceSpec,
+  fieldNames: Iterable<string>,
+  layouts: Map<string, ExactLayout> | undefined,
+): void {
+  if (!layouts || (!spec.distinctGroups && spec.uniq !== true)) return;
+  for (const name of fieldNames) layouts.delete(`${spec.name}.${name}`);
+}
+
 /** Each row's rank in a deck, or undefined when the deck never dealt one of them. */
 export function subsetRanks(rows: readonly number[], plan: ExactLayout): number[] | undefined {
   const pops = new Array<number>(rows.length);

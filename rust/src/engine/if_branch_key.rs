@@ -50,12 +50,6 @@ pub fn if_branch_key(
         on = Some(subject);
     }
     let column = on?;
-    // A compound's field (`P.g`) is not a parent the streaming engine can rank by,
-    // while the in-memory engine keeps a layout for it: ranking it here would make
-    // the two engines deal the branch differently. It stays a whole-run branch.
-    if column.contains('.') {
-        return None;
-    }
     let values = values_of(&column)?;
 
     let mut taken: BTreeSet<&str> = BTreeSet::new();

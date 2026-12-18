@@ -371,6 +371,29 @@ internal static class PerRow
         return (rows, SubsetRanks(rows, plan));
     }
 
+    /// <summary>
+    /// Drop the decks a compound's fields were dealt from once <c>&lt;distinct&gt;</c> or
+    /// <c>uniq="true"</c> has rearranged them.
+    /// </summary>
+    /// <remarks>
+    /// A deck then no longer says which row holds which value, so a <c>&lt;switch on="P.g"&gt;</c>
+    /// must not be numbered by it. The streaming engine never advertises such a field as a parent
+    /// either (<c>AdvertiseFields</c>).
+    /// </remarks>
+    internal static void ForgetFieldLayouts(
+        SequenceSpec spec, IEnumerable<string> fieldNames, Dictionary<string, ExactLayout> layouts)
+    {
+        if (spec.DistinctGroups is null && !spec.Uniq)
+        {
+            return;
+        }
+
+        foreach (string name in fieldNames)
+        {
+            layouts.Remove(spec.Name + "." + name);
+        }
+    }
+
     /// <summary>Each row's rank in a deck, or null when the deck never dealt one of them.</summary>
     internal static int[]? SubsetRanks(IReadOnlyList<int> rows, ExactLayout plan)
     {

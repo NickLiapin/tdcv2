@@ -43,6 +43,14 @@ page — is tracked in that implementation's own changelog:
   `if=`, is counted in row order and routes the run to engine 1. The same held for a weighted
   choice in `advanced_regex` inside a multi-key `<case>` or `<default>`, which is now exact
   too. Values change in branches keyed on one value and in branches carrying a share.
+- **A `<switch>` on a compound's field printed different rows on different engines.** With
+  `on="P.g"`, where `g` is a field of `P`, engine 1 dealt a single-key `<case>` over the rows
+  `P.g`'s deck gave that value, and engines 2 and 3 dealt it over the whole run. Every engine
+  now deals it over that value's rows, as on a plain column, so engine 2 is exact too and a
+  share in such a case no longer stops it. The same holds for an `if=` branch on `P.g`. A
+  field of a compound with `<distinct>` or `uniq="true"` is rearranged after the draw, so no
+  engine numbers a case by it. Values change on engines 2 and 3 for a case on a compound's
+  field, and on engine 1 when the compound has `<distinct>` or `uniq="true"`.
 
 ### Added
 

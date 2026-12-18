@@ -119,3 +119,20 @@ export function domainOf(spec: SequenceSpec, parents: Map<string, ParentCapable>
   }
   return { popIndexAt: (i) => parent.childRankAt(i, parentValue) };
 }
+
+/**
+ * Advertise a compound's fields as parents under their dotted names (`P.g`), so a
+ * `<switch on="P.g">` or an `if="P.g == 'M'"` branch is numbered by the field's
+ * deck — the same ranks the in-memory engine keeps for the field. A compound with
+ * `<distinct>` or `uniq="true"` rearranges its fields after the draw, so the deck
+ * no longer says which row holds which value, and none of its fields is advertised.
+ * The in-memory engine forgets the same decks (`forgetFieldLayouts`).
+ */
+export function advertiseFields(
+  spec: SequenceSpec,
+  fields: ReadonlyMap<string, ParentCapable>,
+  parents: Map<string, ParentCapable>,
+): void {
+  if (spec.distinctGroups || spec.uniq === true) return;
+  for (const [name, parent] of fields) parents.set(name, parent);
+}

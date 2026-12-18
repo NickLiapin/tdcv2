@@ -15,7 +15,7 @@ called on the wire, and the exact layout a list of values gets.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -446,6 +446,20 @@ def ordered_rows(
     if plan is None or value not in plan.values:
         return rows, None
     return rows, subset_ranks(rows, plan)
+
+
+def forget_field_layouts(
+    spec, field_names: Iterable[str], layouts: dict[str, ExactLayout] | None
+) -> None:
+    """Drop the decks a compound's fields were dealt from once ``<distinct>`` or ``uniq="true"``
+    has rearranged them: a deck no longer says which row holds which value, so a
+    ``<switch on="P.g">`` must not be numbered by it. The streaming engines never advertise such
+    a field as a parent either (``stream._advertise_fields``).
+    """
+    if layouts is None or (spec.distinct_groups is None and spec.uniq is not True):
+        return
+    for name in field_names:
+        layouts.pop(f"{spec.name}.{name}", None)
 
 
 def subset_ranks(rows: list[int], plan: ExactLayout) -> list[int] | None:

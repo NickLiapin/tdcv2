@@ -61,10 +61,7 @@ internal static class IfBranchKey
             on = subject;
         }
 
-        // A compound's field (`P.g`) is not a parent the streaming engine can rank by,
-        // while the in-memory engine keeps a layout for it: ranking it here would make
-        // the two engines deal the branch differently. It stays a whole-run branch.
-        if (on is null || on.Contains('.'))
+        if (on is null)
         {
             return null;
         }

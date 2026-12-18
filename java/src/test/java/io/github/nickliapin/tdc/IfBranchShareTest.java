@@ -147,6 +147,62 @@ class IfBranchShareTest {
   }
 
   @Nested
+  @DisplayName("a branch keyed on a compound's field")
+  class CompoundField {
+
+    // A compound's field is dealt from its own deck, and both engines number a branch by it — the
+    // in-memory engine from the field's layout, the streaming engine from the field advertised as
+    // a parent. 200 rows: P.g is M on exactly 100, and the branch deals a,b,c,d over those hundred
+    // ranks, 25 each.
+    private static final String P =
+        "<sequence name=\"P\"><gen name=\"g\" type=\"text\" value=\"M,F\"/>"
+            + "<gen name=\"h\" type=\"number\" value=\"1..9\"/></sequence>";
+
+    private static String config(String body, String seed, String engine) {
+      return "<tdc><env count=\"200\" seed=\"" + seed + "\" local=\"en\"" + engineAttr(engine)
+          + ">" + P + body + "</env><block><line><data>${{P.g}} ${{D}}</data></line></block></tdc>";
+    }
+
+    private void exactAndSameOnBothEngines(String body) {
+      List<List<String>> memory = perSeedRows(s -> config(body, s, "1"), 5);
+      assertEquals(memory, perSeedRows(s -> config(body, s, "2"), 5));
+      for (String v : List.of("a", "b", "c", "d")) {
+        assertEquals(Set.of(25L), tallies(memory, "M " + v), v);
+      }
+    }
+
+    @Test
+    @DisplayName("an if= branch is exact and the same on both engines")
+    void ifBranch() {
+      exactAndSameOnBothEngines(
+          "<sequence name=\"D\"><gen type=\"text\" value=\"a,b,c,d\" if=\"P.g == 'M'\"/>"
+              + "</sequence>");
+    }
+
+    @Test
+    @DisplayName("a single-key <case> is exact and the same on both engines")
+    void singleKeyCase() {
+      exactAndSameOnBothEngines(
+          "<switch name=\"D\" on=\"P.g\"><case is=\"M\"><gen type=\"text\" value=\"a,b,c,d\"/>"
+              + "</case></switch>");
+    }
+
+    @Test
+    @DisplayName("is not numbered by a field <distinct> rearranged, on either engine")
+    void distinctCompound() {
+      // After <distinct> the field's deck no longer says which row holds which value.
+      String body =
+          "<sequence name=\"Q\"><distinct><gen name=\"g\" type=\"text\" value=\"X,Y\"/>"
+              + "<gen name=\"h\" type=\"text\" value=\"X,Y\"/></distinct></sequence>"
+              + "<switch name=\"D\" on=\"Q.g\"><case is=\"X\"><gen type=\"text\""
+              + " value=\"a,b,c,d\"/></case></switch>";
+      Function<String, Function<String, String>> distinct =
+          engine -> seed -> config(body, seed, engine).replace("${{P.g}}", "${{Q.g}}");
+      assertEquals(perSeedRows(distinct.apply("1"), 5), perSeedRows(distinct.apply("2"), 5));
+    }
+  }
+
+  @Nested
   @DisplayName("a share inside an if= branch the streaming engines cannot number")
   class NotNumberable {
 
@@ -172,23 +228,6 @@ class IfBranchShareTest {
       assertTrue(
           e.getMessage().contains("a percentage inside the if= branch if=\"X == 'a' || X == 'b'\""),
           e.getMessage());
-    }
-
-    @Test
-    @DisplayName("a branch keyed on a field of a compound gives the same rows on both engines")
-    void compoundFieldAgrees() {
-      // The in-memory engine keeps a layout for P.g; no streaming engine ranks by it. Ranked on
-      // one engine and not the other, the same seed made two datasets.
-      Function<String, Function<String, String>> config =
-          engine ->
-              seed ->
-                  "<tdc><env count=\"40\" seed=\"" + seed + "\" local=\"en\" engine=\"" + engine
-                      + "\"><sequence name=\"P\"><gen name=\"g\" type=\"text\" value=\"M,F\"/>"
-                      + "<gen name=\"h\" type=\"number\" value=\"1..9\"/></sequence>"
-                      + "<sequence name=\"D\"><gen type=\"text\" value=\"a,b,c,d\""
-                      + " if=\"P.g == 'M'\"/></sequence></env><block><line>"
-                      + "<data>${{P.g}} ${{D}}</data></line></block></tdc>";
-      assertEquals(perSeedRows(config.apply("1"), 10), perSeedRows(config.apply("2"), 10));
     }
 
     @Test
@@ -336,7 +375,7 @@ class IfBranchShareTest {
     }
 
     @Test
-    @DisplayName("a field of a compound — in-memory: no streaming engine ranks by it")
+    @DisplayName("a field of a compound — in-memory: the router reads plain columns only")
     void compoundField() {
       assertEquals(
           1,

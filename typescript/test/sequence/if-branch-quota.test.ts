@@ -119,19 +119,45 @@ describe('a share inside an if= branch keyed on one value', () => {
   });
 });
 
-describe('a branch keyed on a field of a compound', () => {
-  it('is dealt over the whole run on both engines, as before', () => {
-    // The in-memory engine keeps a layout for `P.g`; the streaming engines do not
-    // rank by a compound's field. Ranking it on one engine only made the two
-    // disagree, so neither does.
-    const config = (seed: string, engine: string): string => `<tdc>
-  <env count="200" seed="${seed}" local="en" engine="${engine}">
-    <sequence name="P"><gen name="g" type="text" value="M,F"/><gen name="h" type="number" value="1..9"/></sequence>
-    <sequence name="D"><gen type="text" value="a,b,c,d" if="P.g == 'M'"/></sequence>
-  </env>
+describe("a branch keyed on a compound's field", () => {
+  // A compound's field is dealt from its own deck, and both engines number a branch
+  // by it — the in-memory engine from the field's layout, the streaming engines
+  // from the field advertised as a parent. 200 rows: P.g is M on exactly 100, and
+  // the branch deals a,b,c,d over those hundred ranks, 25 each.
+  const P =
+    '<sequence name="P"><gen name="g" type="text" value="M,F"/><gen name="h" type="number" value="1..9"/></sequence>';
+  const config =
+    (body: string) =>
+    (seed: string, engine?: string): string => `<tdc>
+  <env count="200" seed="${seed}" local="en"${engineAttr(engine)}>${P}${body}</env>
   <block><line><data>\${{P.g}} \${{D}}</data></line></block>
 </tdc>`;
-    expect(perSeedRows((s) => config(s, '1'), 5)).toEqual(perSeedRows((s) => config(s, '2'), 5));
+
+  it.each([
+    [
+      'an if= branch',
+      `<sequence name="D"><gen type="text" value="a,b,c,d" if="P.g == 'M'"/></sequence>`,
+    ],
+    [
+      'a single-key <case>',
+      '<switch name="D" on="P.g"><case is="M"><gen type="text" value="a,b,c,d"/></case></switch>',
+    ],
+  ])('%s is exact and the same on both engines', (_label, body) => {
+    const memory = perSeedRows((s) => config(body)(s, '1'), 5);
+    expect(perSeedRows((s) => config(body)(s, '2'), 5)).toEqual(memory);
+    for (const v of ['a', 'b', 'c', 'd']) expect(tallies(memory, `M ${v}`)).toEqual(new Set([25]));
+  });
+
+  it('is not numbered by a field <distinct> rearranged, on either engine', () => {
+    // After <distinct> the field's deck no longer says which row holds which value.
+    const body =
+      '<sequence name="Q"><distinct><gen name="g" type="text" value="X,Y"/><gen name="h" type="text" value="X,Y"/></distinct></sequence>' +
+      '<switch name="D" on="Q.g"><case is="X"><gen type="text" value="a,b,c,d"/></case></switch>';
+    const distinct = (seed: string, engine: string): string =>
+      config(body)(seed, engine).replace('${{P.g}}', '${{Q.g}}');
+    expect(perSeedRows((s) => distinct(s, '1'), 5)).toEqual(
+      perSeedRows((s) => distinct(s, '2'), 5),
+    );
   });
 });
 

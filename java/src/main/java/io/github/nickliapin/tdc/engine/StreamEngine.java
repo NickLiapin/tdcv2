@@ -1310,6 +1310,8 @@ public final class StreamEngine {
     // the literals cannot — whether this row is inside the parent's filter — so the ordinary path
     // costs nothing.
     Column witness = null;
+    // Every named field that can number a child, by its dotted name — see advertiseFields.
+    Map<String, ParentCapable> fieldParents = new LinkedHashMap<>();
 
     for (Config.Item item : spec.items()) {
       if (item.constantName() != null) {
@@ -1328,15 +1330,21 @@ public final class StreamEngine {
         Built built = buildGen(fieldId, item.field().gen(), domain);
         columns.put(fieldId, built.column());
         fields.put(item.field().name(), built.column());
+        if (built.parent() != null) {
+          fieldParents.put(fieldId, built.parent());
+        }
         if (witness == null) {
           witness = built.column();
         }
         continue;
       }
-      parts.add(buildGen(spec.name() + "#p" + unnamed++, item.gen(), domain).column());
+      String partId = spec.name() + "#p" + unnamed++;
+      Built built = buildGen(partId, item.gen(), domain);
+      parts.add(built.column());
     }
 
     applyDistinct(MemoryEngine.withFieldsOf(spec), fields);
+    advertiseFields(spec, fieldParents);
 
     if (!MemoryEngine.composesOwnValue(spec.items())) {
       return;
@@ -1377,14 +1385,36 @@ public final class StreamEngine {
   private void buildCompound(Config.SequenceSpec spec) {
     Domain domain = domainFor(spec);
     Map<String, Column> fields = new LinkedHashMap<>();
+    Map<String, ParentCapable> fieldParents = new LinkedHashMap<>();
     for (Config.Field field : spec.fields()) {
-      // A field's column only: the fields of a compound are parts of one thing, and a `parent=`
-      // or an `anomaly_flag=` pointing at one is not something the reference offers.
-      Built built = buildGen(spec.name() + "." + field.name(), field.gen(), domain);
-      columns.put(spec.name() + "." + field.name(), built.column());
+      // A field's column, and the deck it was dealt from for a branch keyed on it (see
+      // advertiseFields). A `parent=` or an `anomaly_flag=` pointing at a field is not something
+      // the reference offers.
+      String fieldId = spec.name() + "." + field.name();
+      Built built = buildGen(fieldId, field.gen(), domain);
+      columns.put(fieldId, built.column());
       fields.put(field.name(), built.column());
+      if (built.parent() != null) {
+        fieldParents.put(fieldId, built.parent());
+      }
     }
     applyDistinct(spec, fields);
+    advertiseFields(spec, fieldParents);
+  }
+
+  /**
+   * Advertise a compound's fields as parents under their dotted names ({@code P.g}), so a {@code
+   * <switch on="P.g">} or an {@code if="P.g == 'M'"} branch is numbered by the field's deck — the
+   * same ranks the in-memory engine keeps for the field. A compound with {@code <distinct>} or
+   * {@code uniq="true"} rearranges its fields after the draw, so the deck no longer says which row
+   * holds which value, and none of its fields is advertised. The in-memory engine forgets the same
+   * decks ({@code PerRow#forgetFieldLayouts}).
+   */
+  private void advertiseFields(Config.SequenceSpec spec, Map<String, ParentCapable> fields) {
+    if (spec.distinctGroups() != null || spec.uniq()) {
+      return;
+    }
+    parents.putAll(fields);
   }
 
   /**

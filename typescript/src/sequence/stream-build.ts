@@ -89,6 +89,7 @@ import {
   domainOf,
   FULL_DOMAIN,
   wholeRunDomainOf,
+  advertiseFields,
   type Domain,
   type ParentCapable,
 } from './stream-domain.js';
@@ -311,32 +312,36 @@ export function buildLazyRegistry(
     if (spec.items) {
       // Composed sequence: the body in declaration order, each part on a stream
       // of its own so the row stays a function of its index.
-      const { sequence, fields: base } = buildComposedStream(
-        spec.name,
-        spec.items,
-        (id, item) => build(id, item.gen, domain, seed, locale, now, options).sequence,
-      );
+      const fieldParents = new Map<string, ParentCapable>();
+      const { sequence, fields: base } = buildComposedStream(spec.name, spec.items, (id, item) => {
+        const built = build(id, item.gen, domain, seed, locale, now, options);
+        // Only a named field has a name a `<switch on=…>` can give.
+        if (item.kind === 'field' && built.parentCapable) fieldParents.set(id, built.parentCapable);
+        return built.sequence;
+      });
       const fields = spec.distinctGroups
         ? applyDistinct(spec, base, seed, locale, now, options)
         : base;
       for (const [fieldName, seq] of fields) registry[`${spec.name}.${fieldName}`] = seq;
+      advertiseFields(spec, fieldParents, parents);
       if (composesOwnValue(spec.items)) registry[spec.name] = sequence;
       continue;
     }
 
     if (spec.gens) {
       const base = new Map<string, Sequence>();
+      const fieldParents = new Map<string, ParentCapable>();
       for (const field of spec.gens) {
-        base.set(
-          field.name,
-          build(`${spec.name}.${field.name}`, field.gen, domain, seed, locale, now, options)
-            .sequence,
-        );
+        const id = `${spec.name}.${field.name}`;
+        const built = build(id, field.gen, domain, seed, locale, now, options);
+        base.set(field.name, built.sequence);
+        if (built.parentCapable) fieldParents.set(id, built.parentCapable);
       }
       const fields = spec.distinctGroups
         ? applyDistinct(spec, base, seed, locale, now, options)
         : base;
       for (const [name, seq] of fields) registry[`${spec.name}.${name}`] = seq;
+      advertiseFields(spec, fieldParents, parents);
     } else if (spec.gen && isDynamicTemplateGen(spec.gen)) {
       registry[spec.name] = lazyDynamicTemplate(spec, registry, domain, seed, locale, now, options);
     } else if (spec.gen) {

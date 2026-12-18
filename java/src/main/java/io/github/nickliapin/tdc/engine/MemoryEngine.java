@@ -1365,6 +1365,7 @@ public final class MemoryEngine {
               withFieldsOf(spec), built, applicable, prng, packs, config, nowMillis, baseDir,
               rowLinks, rows, false);
         }
+        PerRow.forgetFieldLayouts(spec, built.keySet(), layouts);
 
         // Only when something unnamed actually composed it. A body of nothing but named items has
         // no value of its own, and ${{Name}} stays the literal marker that says you meant a field.
@@ -1407,6 +1408,7 @@ public final class MemoryEngine {
           enforceUniqRedrawing(
               spec, produced, applicable, prng, packs, config, nowMillis, baseDir, rowLinks);
         }
+        PerRow.forgetFieldLayouts(spec, produced.keySet(), layouts);
 
         for (Config.Field field : spec.fields()) {
           columns.put(

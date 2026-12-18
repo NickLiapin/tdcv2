@@ -58,10 +58,7 @@ export function ifBranchKey(
     if (subject === undefined || (on !== undefined && subject !== on)) return undefined;
     on = subject;
   }
-  // A compound's field (`P.g`) is not a parent the streaming engines can rank by,
-  // while the in-memory engine keeps a layout for it: ranking it here would make
-  // the two engines deal the branch differently. It stays a whole-run branch.
-  if (on === undefined || on.includes('.')) return undefined;
+  if (on === undefined) return undefined;
   const values = valuesOf(on);
   if (values === undefined) return undefined;
 

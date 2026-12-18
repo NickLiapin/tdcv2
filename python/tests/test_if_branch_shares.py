@@ -118,6 +118,64 @@ class TestABranchKeyedOnOneValue:
                 assert rows.count(f"M-{v}") == 25
 
 
+COMPOUND = (
+    '<sequence name="P"><gen name="g" type="text" value="M,F"/>'
+    '<gen name="h" type="number" value="1..9"/></sequence>'
+)
+
+
+def compound(body: str, seed: str, engine: str | None = None) -> str:
+    return f"""<tdc>
+  <env count="200" seed="{seed}" local="en"{engine_attr(engine)}>{COMPOUND}{body}</env>
+  <block><line><data>${{{{P.g}}}} ${{{{D}}}}</data></line></block>
+</tdc>"""
+
+
+class TestABranchKeyedOnACompoundsField:
+    """A compound's field is dealt from its own deck, and both engines number a branch by it —
+    the in-memory engine from the field's layout, the streaming engines from the field advertised
+    as a parent. 200 rows: P.g is M on exactly 100, and the branch deals a,b,c,d over those hundred
+    ranks, 25 each.
+    """
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            pytest.param(
+                '<sequence name="D"><gen type="text" value="a,b,c,d" if="P.g == \'M\'"/>'
+                "</sequence>",
+                id="an if= branch",
+            ),
+            pytest.param(
+                '<switch name="D" on="P.g"><case is="M"><gen type="text" value="a,b,c,d"/>'
+                "</case></switch>",
+                id="a single-key case",
+            ),
+        ],
+    )
+    def test_is_exact_and_the_same_on_both_engines(self, body: str) -> None:
+        memory = per_seed_rows(lambda s: compound(body, s, "1"), 5)
+        assert per_seed_rows(lambda s: compound(body, s, "2"), 5) == memory
+        for v in "abcd":
+            assert tallies(memory, f"M {v}") == {25}
+
+    def test_is_not_numbered_by_a_field_distinct_rearranged_on_either_engine(self) -> None:
+        # After <distinct> the field's deck no longer says which row holds which value.
+        body = (
+            '<sequence name="Q"><distinct><gen name="g" type="text" value="X,Y"/>'
+            '<gen name="h" type="text" value="X,Y"/></distinct></sequence>'
+            '<switch name="D" on="Q.g"><case is="X"><gen type="text" value="a,b,c,d"/>'
+            "</case></switch>"
+        )
+
+        def distinct(seed: str, engine: str) -> str:
+            return compound(body, seed, engine).replace("${{P.g}}", "${{Q.g}}")
+
+        assert per_seed_rows(lambda s: distinct(s, "1"), 5) == per_seed_rows(
+            lambda s: distinct(s, "2"), 5
+        )
+
+
 def union(seed: str, engine: str | None = None) -> str:
     """Four values a quarter each; the branch takes two of them — a hundred rows of 200."""
     return f"""<tdc>

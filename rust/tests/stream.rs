@@ -469,3 +469,77 @@ mod a_share_inside_an_if_branch {
         }
     }
 }
+
+/// A branch keyed on a compound's field (`P.g`).
+///
+/// The field is dealt from its own deck, and both engines number a branch by it — the in-memory
+/// engine from the field's layout, the streaming engine from the field advertised as a parent.
+/// 200 rows: P.g is M on exactly 100, and the branch deals a,b,c,d over those hundred ranks, 25
+/// each.
+mod a_branch_keyed_on_a_compounds_field {
+    use tdcv2::engine;
+    use tdcv2::parser::{self, config_builder};
+
+    const P: &str = "<sequence name=\"P\"><gen name=\"g\" type=\"text\" value=\"M,F\"/>\
+                     <gen name=\"h\" type=\"number\" value=\"1..9\"/></sequence>";
+
+    fn rows_of(text: &str, engine: &str) -> Vec<String> {
+        let parsed = parser::parse(text);
+        assert!(parsed.ok(), "did not parse: {text}");
+        let config = config_builder::build(&parsed.tree, None)
+            .expect("builds")
+            .with_engine(engine);
+        engine::render(&config, 0)
+            .unwrap_or_else(|e| panic!("{e}"))
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// 200 rows, `body` declared after P, each row `${{<field>}} ${{D}}`.
+    fn config(seed: usize, body: &str, field: &str) -> String {
+        format!(
+            "<tdc><env count=\"200\" seed=\"s{seed}\" local=\"en\">{P}{body}</env>\
+             <block><line><data>${{{{{field}}}}} ${{{{D}}}}</data></line></block></tdc>"
+        )
+    }
+
+    fn count(rows: &[String], value: &str) -> usize {
+        rows.iter().filter(|r| *r == value).count()
+    }
+
+    #[test]
+    fn an_if_branch_and_a_single_key_case_are_exact_and_the_same_on_both_engines() {
+        for body in [
+            "<sequence name=\"D\"><gen type=\"text\" value=\"a,b,c,d\" if=\"P.g == 'M'\"/></sequence>",
+            "<switch name=\"D\" on=\"P.g\"><case is=\"M\"><gen type=\"text\" value=\"a,b,c,d\"/>\
+             </case></switch>",
+        ] {
+            for seed in 0..5 {
+                let text = config(seed, body, "P.g");
+                let memory = rows_of(&text, "1");
+                assert_eq!(memory, rows_of(&text, "2"), "{body}, seed {seed}");
+                for v in ["a", "b", "c", "d"] {
+                    assert_eq!(
+                        count(&memory, &format!("M {v}")),
+                        25,
+                        "{body}, seed {seed}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_field_distinct_rearranged_numbers_it_on_neither_engine() {
+        // After <distinct> the field's deck no longer says which row holds which value.
+        let body = "<sequence name=\"Q\"><distinct><gen name=\"g\" type=\"text\" value=\"X,Y\"/>\
+                    <gen name=\"h\" type=\"text\" value=\"X,Y\"/></distinct></sequence>\
+                    <switch name=\"D\" on=\"Q.g\"><case is=\"X\">\
+                    <gen type=\"text\" value=\"a,b,c,d\"/></case></switch>";
+        for seed in 0..5 {
+            let text = config(seed, body, "Q.g");
+            assert_eq!(rows_of(&text, "1"), rows_of(&text, "2"), "seed {seed}");
+        }
+    }
+}

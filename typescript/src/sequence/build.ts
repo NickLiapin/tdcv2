@@ -83,7 +83,7 @@ import { buildMixValues } from './mix-values.js';
 import { materializeCompute } from './compute-sequence.js';
 import { materializeSwitch } from './switch-build.js';
 import { materializeConditional } from './conditional-build.js';
-import { assembleAt, computeParentMask, orderedRows } from './assemble.js';
+import { assembleAt, computeParentMask, forgetFieldLayouts, orderedRows } from './assemble.js';
 import type { LinkedFileRowPlan, SequenceBuildContext } from './context.js';
 import { buildUniqueValues } from './uniq-simple.js';
 import { buildFileValues } from './file-values.js';
@@ -561,6 +561,7 @@ export function buildSequences(
       if (spec.distinctGroups && applicableCount > 0) {
         enforceDistinct(spec, produced, rows, prng, locale, now, specCtx);
       }
+      forgetFieldLayouts(spec, produced.keys(), specCtx.layouts);
 
       if (composesOwnValue(spec.items)) {
         registry[spec.name] = assembleAt(spec.name, rows, composed, count);
@@ -611,6 +612,7 @@ export function buildSequences(
           buildGenValues(gen, n, prng, locale, now, specCtx),
         );
       }
+      forgetFieldLayouts(spec, produced.keys(), specCtx.layouts);
       for (const field of spec.gens) {
         registry[`${spec.name}.${field.name}`] = assembleAt(
           `${spec.name}.${field.name}`,

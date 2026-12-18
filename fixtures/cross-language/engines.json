@@ -1639,6 +1639,464 @@
         "lines": ["flags: lit1 col0"]
       }
     },
+    "compound-field-subjects/a-switch-on-a-field-of-a-compound-memory": {
+      "engine2": {
+        "lines": [
+          "M b",
+          "M a",
+          "F z",
+          "M b",
+          "F z",
+          "M c",
+          "F z",
+          "F z",
+          "M b",
+          "F z",
+          "M a",
+          "M c",
+          "M a",
+          "M c",
+          "M a",
+          "M b",
+          "M a",
+          "F z",
+          "F z",
+          "F z"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "M b",
+          "M a",
+          "F z",
+          "M b",
+          "F z",
+          "M c",
+          "F z",
+          "F z",
+          "M b",
+          "F z",
+          "M a",
+          "M c",
+          "M a",
+          "M c",
+          "M a",
+          "M b",
+          "M a",
+          "F z",
+          "F z",
+          "F z"
+        ]
+      }
+    },
+    "compound-field-subjects/a-switch-on-a-field-of-a-compound-disk": {
+      "engine2": {
+        "lines": [
+          "M b",
+          "M a",
+          "F z",
+          "M b",
+          "F z",
+          "M c",
+          "F z",
+          "F z",
+          "M b",
+          "F z",
+          "M a",
+          "M c",
+          "M a",
+          "M c",
+          "M a",
+          "M b",
+          "M a",
+          "F z",
+          "F z",
+          "F z"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "M b",
+          "M a",
+          "F z",
+          "M b",
+          "F z",
+          "M c",
+          "F z",
+          "F z",
+          "M b",
+          "F z",
+          "M a",
+          "M c",
+          "M a",
+          "M c",
+          "M a",
+          "M b",
+          "M a",
+          "F z",
+          "F z",
+          "F z"
+        ]
+      }
+    },
+    "compound-field-subjects/a-switch-on-a-field-of-a-composed-value-memory": {
+      "engine2": {
+        "lines": [
+          "-6 M ",
+          "-9 F c",
+          "-8 F a",
+          "-4 F a",
+          "-5 F b",
+          "-3 F c",
+          "-8 M ",
+          "-5 M ",
+          "-2 F d",
+          "-3 M ",
+          "-3 M ",
+          "-2 F a",
+          "-5 F a",
+          "-5 F a",
+          "-6 F b",
+          "-3 M ",
+          "-3 F c",
+          "-5 M ",
+          "-3 F a",
+          "-5 F b"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "-6 M ",
+          "-9 F c",
+          "-8 F a",
+          "-4 F a",
+          "-5 F b",
+          "-3 F c",
+          "-8 M ",
+          "-5 M ",
+          "-2 F d",
+          "-3 M ",
+          "-3 M ",
+          "-2 F a",
+          "-5 F a",
+          "-5 F a",
+          "-6 F b",
+          "-3 M ",
+          "-3 F c",
+          "-5 M ",
+          "-3 F a",
+          "-5 F b"
+        ]
+      }
+    },
+    "compound-field-subjects/a-switch-on-a-field-of-a-composed-value-disk": {
+      "engine2": {
+        "lines": [
+          "-6 M ",
+          "-9 F c",
+          "-8 F a",
+          "-4 F a",
+          "-5 F b",
+          "-3 F c",
+          "-8 M ",
+          "-5 M ",
+          "-2 F d",
+          "-3 M ",
+          "-3 M ",
+          "-2 F a",
+          "-5 F a",
+          "-5 F a",
+          "-6 F b",
+          "-3 M ",
+          "-3 F c",
+          "-5 M ",
+          "-3 F a",
+          "-5 F b"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "-6 M ",
+          "-9 F c",
+          "-8 F a",
+          "-4 F a",
+          "-5 F b",
+          "-3 F c",
+          "-8 M ",
+          "-5 M ",
+          "-2 F d",
+          "-3 M ",
+          "-3 M ",
+          "-2 F a",
+          "-5 F a",
+          "-5 F a",
+          "-6 F b",
+          "-3 M ",
+          "-3 F c",
+          "-5 M ",
+          "-3 F a",
+          "-5 F b"
+        ]
+      }
+    },
+    "compound-field-subjects/a-share-in-a-switch-case-on-a-field-memory": {
+      "engine2": {
+        "lines": [
+          "F z",
+          "F z",
+          "M b",
+          "M b",
+          "M a",
+          "F z",
+          "M b",
+          "F z",
+          "M b",
+          "M a",
+          "M a",
+          "F z",
+          "M a",
+          "M b",
+          "F z",
+          "F z",
+          "M a",
+          "F z",
+          "M b",
+          "M a"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "F z",
+          "F z",
+          "M b",
+          "M b",
+          "M a",
+          "F z",
+          "M b",
+          "F z",
+          "M b",
+          "M a",
+          "M a",
+          "F z",
+          "M a",
+          "M b",
+          "F z",
+          "F z",
+          "M a",
+          "F z",
+          "M b",
+          "M a"
+        ]
+      }
+    },
+    "compound-field-subjects/a-share-in-a-switch-case-on-a-field-disk": {
+      "engine2": {
+        "lines": [
+          "F z",
+          "F z",
+          "M b",
+          "M b",
+          "M a",
+          "F z",
+          "M b",
+          "F z",
+          "M b",
+          "M a",
+          "M a",
+          "F z",
+          "M a",
+          "M b",
+          "F z",
+          "F z",
+          "M a",
+          "F z",
+          "M b",
+          "M a"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "F z",
+          "F z",
+          "M b",
+          "M b",
+          "M a",
+          "F z",
+          "M b",
+          "F z",
+          "M b",
+          "M a",
+          "M a",
+          "F z",
+          "M a",
+          "M b",
+          "F z",
+          "F z",
+          "M a",
+          "F z",
+          "M b",
+          "M a"
+        ]
+      }
+    },
+    "compound-field-subjects/a-switch-on-a-field-of-a-distinct-compound-memory": {
+      "engine2": {
+        "lines": [
+          "X Y b",
+          "X Y a",
+          "Y X ",
+          "Y X ",
+          "X Y d",
+          "X Y b",
+          "Y X ",
+          "X Y d",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "X Y b",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "X Y c",
+          "X Y d"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "X Y b",
+          "X Y a",
+          "Y X ",
+          "Y X ",
+          "X Y d",
+          "X Y b",
+          "Y X ",
+          "X Y d",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "X Y b",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "X Y c",
+          "X Y d"
+        ]
+      }
+    },
+    "compound-field-subjects/a-switch-on-a-field-of-a-distinct-compound-disk": {
+      "engine2": {
+        "lines": [
+          "X Y b",
+          "X Y a",
+          "Y X ",
+          "Y X ",
+          "X Y d",
+          "X Y b",
+          "Y X ",
+          "X Y d",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "X Y b",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "X Y c",
+          "X Y d"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "X Y b",
+          "X Y a",
+          "Y X ",
+          "Y X ",
+          "X Y d",
+          "X Y b",
+          "Y X ",
+          "X Y d",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "X Y b",
+          "Y X ",
+          "Y X ",
+          "Y X ",
+          "X Y c",
+          "X Y d"
+        ]
+      }
+    },
+    "compound-field-subjects/a-switch-on-a-field-of-a-uniq-compound-memory": {
+      "engine2": {
+        "refused": "stream mode: uniq (a whole-column rearrangement) (\"P\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "M 1553 a",
+          "M 665 a",
+          "F 1534 ",
+          "M 367 d",
+          "M 1647 c",
+          "F 1069 ",
+          "M 1987 c",
+          "F 1667 ",
+          "F 3 ",
+          "F 1107 ",
+          "F 1999 ",
+          "M 1387 d",
+          "F 1801 ",
+          "M 1736 b",
+          "F 90 ",
+          "M 996 d",
+          "F 1395 ",
+          "F 1868 ",
+          "M 1384 b",
+          "M 549 c"
+        ]
+      }
+    },
+    "compound-field-subjects/a-switch-on-a-field-of-a-uniq-compound-disk": {
+      "engine2": {
+        "refused": "stream mode: uniq (a whole-column rearrangement) (\"P\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "M 1553 a",
+          "M 665 a",
+          "F 1534 ",
+          "M 367 d",
+          "M 1647 c",
+          "F 1069 ",
+          "M 1987 c",
+          "F 1667 ",
+          "F 3 ",
+          "F 1107 ",
+          "F 1999 ",
+          "M 1387 d",
+          "F 1801 ",
+          "M 1736 b",
+          "F 90 ",
+          "M 996 d",
+          "F 1395 ",
+          "F 1868 ",
+          "M 1384 b",
+          "M 549 c"
+        ]
+      }
+    },
     "compute/compute-aba-routing": {
       "engine2": {
         "lines": [
@@ -5963,20 +6421,20 @@
           "F ",
           "F ",
           "F ",
+          "M a",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
           "M d",
           "F ",
           "F ",
-          "F ",
-          "F ",
-          "F ",
-          "F ",
-          "M c",
-          "F ",
-          "F ",
           "M a",
-          "M b",
-          "M b",
-          "M c"
+          "M c",
+          "M d",
+          "M b"
         ]
       },
       "engine3": {
@@ -5987,20 +6445,20 @@
           "F ",
           "F ",
           "F ",
+          "M a",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
           "M d",
           "F ",
           "F ",
-          "F ",
-          "F ",
-          "F ",
-          "F ",
-          "M c",
-          "F ",
-          "F ",
           "M a",
-          "M b",
-          "M b",
-          "M c"
+          "M c",
+          "M d",
+          "M b"
         ]
       }
     },
@@ -6013,20 +6471,20 @@
           "F ",
           "F ",
           "F ",
+          "M a",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
           "M d",
           "F ",
           "F ",
-          "F ",
-          "F ",
-          "F ",
-          "F ",
-          "M c",
-          "F ",
-          "F ",
           "M a",
-          "M b",
-          "M b",
-          "M c"
+          "M c",
+          "M d",
+          "M b"
         ]
       },
       "engine3": {
@@ -6037,20 +6495,20 @@
           "F ",
           "F ",
           "F ",
+          "M a",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
           "M d",
           "F ",
           "F ",
-          "F ",
-          "F ",
-          "F ",
-          "F ",
-          "M c",
-          "F ",
-          "F ",
           "M a",
-          "M b",
-          "M b",
-          "M c"
+          "M c",
+          "M d",
+          "M b"
         ]
       }
     },

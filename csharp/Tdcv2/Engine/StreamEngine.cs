@@ -1351,6 +1351,9 @@ public sealed partial class StreamEngine
         // ordinary path costs nothing.
         Column? witness = null;
 
+        // A named field that can be a parent, for a <switch on="P.g"> or an if="P.g == 'M'".
+        var fieldParents = new Dictionary<string, IParentCapable>(StringComparer.Ordinal);
+
         foreach (Item item in spec.Items!)
         {
             if (item.ConstantName is not null)
@@ -1371,14 +1374,22 @@ public sealed partial class StreamEngine
             if (item.Field is not null)
             {
                 string fieldId = spec.Name + "." + item.Field.Name;
-                Column field = BuildGen(fieldId, item.Field.Gen, domain).Column;
+                Built built = BuildGen(fieldId, item.Field.Gen, domain);
+                Column field = built.Column;
                 Put(fieldId, field);
+                if (built.Parent is not null)
+                {
+                    fieldParents[fieldId] = built.Parent;
+                }
+
                 witness ??= field;
                 continue;
             }
 
             parts.Add(BuildGen($"{spec.Name}#p{unnamed++}", item.Gen!, domain).Column);
         }
+
+        AdvertiseFields(spec, fieldParents);
 
         if (!MemoryEngine.ComposesOwnValue(spec.Items!))
         {
@@ -1425,16 +1436,47 @@ public sealed partial class StreamEngine
     {
         Domain domain = DomainOf(spec);
         var fields = new Dictionary<string, Column>(StringComparer.Ordinal);
+        var fieldParents = new Dictionary<string, IParentCapable>(StringComparer.Ordinal);
         foreach (Field field in spec.Fields!)
         {
-            // A field's column only: the fields of a compound are parts of one thing, and a
-            // `parent=` or an `anomaly_flag=` pointing at one is not something the reference offers.
-            Built built = BuildGen(spec.Name + "." + field.Name, field.Gen, domain);
-            Put(spec.Name + "." + field.Name, built.Column);
+            // A field's column, and its deck as a parent under the dotted name — what a
+            // <switch on="P.g"> numbers a case by. A `parent=` or an `anomaly_flag=` pointing at
+            // a field is not something the reference offers.
+            string fieldId = spec.Name + "." + field.Name;
+            Built built = BuildGen(fieldId, field.Gen, domain);
+            Put(fieldId, built.Column);
             fields[field.Name] = built.Column;
+            if (built.Parent is not null)
+            {
+                fieldParents[fieldId] = built.Parent;
+            }
         }
 
         ApplyDistinct(spec, fields);
+        AdvertiseFields(spec, fieldParents);
+    }
+
+    /// <summary>
+    /// Advertise a compound's fields as parents under their dotted names (<c>P.g</c>).
+    /// </summary>
+    /// <remarks>
+    /// A <c>&lt;switch on="P.g"&gt;</c> or an <c>if="P.g == 'M'"</c> branch is then numbered by the
+    /// field's deck — the same ranks the in-memory engine keeps for the field. A compound with
+    /// <c>&lt;distinct&gt;</c> or <c>uniq="true"</c> rearranges its fields after the draw, so the
+    /// deck no longer says which row holds which value, and none of its fields is advertised. The
+    /// in-memory engine forgets the same decks (<c>PerRow.ForgetFieldLayouts</c>).
+    /// </remarks>
+    private void AdvertiseFields(SequenceSpec spec, IReadOnlyDictionary<string, IParentCapable> fields)
+    {
+        if (spec.DistinctGroups is not null || spec.Uniq)
+        {
+            return;
+        }
+
+        foreach (KeyValuePair<string, IParentCapable> field in fields)
+        {
+            _parents[field.Key] = field.Value;
+        }
     }
 
     /// <summary>
