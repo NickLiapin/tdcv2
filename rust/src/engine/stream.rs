@@ -455,9 +455,10 @@ enum Column {
         /// `#anom` and `#miss` streams — so the flag is decided off those same draws. `None` is
         /// a value drawn whole by the one-row build, whose flag that build decides.
         raw: Option<Box<Column>>,
-        /// How much a spike multiplies by, so the flag can work out what the row would
-        /// hold going INTO the blanking pass — which is what `missing_when="_value …"`
-        /// asks about.
+        /// How much a spike multiplies by, so the flag can tell whether the spike changed
+        /// the printed value at all — `0` times anything is still `0`, and a factor of 1
+        /// moves nothing — and work out what the row would hold going INTO the blanking
+        /// pass, which is what `missing_when="_value …"` asks about.
         factor: f64,
         /// `missing=` as written, or `None` when nothing can go missing. A blanked cell
         /// has no spike to label, and `missing_when=` narrows which cells those are.
@@ -3742,19 +3743,21 @@ impl StreamEngine<'_> {
                 }
                 if let Some(raw) = raw {
                     let before = self.value_of(raw, row)?.unwrap_or_default();
-                    let numeric = imperfections::is_spikeable(&before);
                     let u =
                         seekable::uniforms(&self.drawing_seed(), &format!("{stream}#anom"), row, 1)
                             [0];
-                    let spiked = u < *probability && numeric;
+                    // Spiked means the printed value changed, not merely that the row was
+                    // selected: `0` times any factor is still `0`, and is no outlier.
+                    let outlier = if u < *probability {
+                        imperfections::spike_of(&before, *factor)
+                    } else {
+                        None
+                    };
+                    let spiked = outlier.is_some();
                     if let Some(missing) = missing {
                         // The condition reads the value the blanking pass would see — after
                         // the spike, exactly as the in-memory pass does.
-                        let value = if spiked {
-                            imperfections::spike(&before, *factor)
-                        } else {
-                            before
-                        };
+                        let value = outlier.unwrap_or(before);
                         let here = [row.max(0) as usize];
                         let eligible = memory::missing_row_eligible(
                             missing.when.as_deref(),
@@ -4247,11 +4250,11 @@ impl StreamEngine<'_> {
     /// The flag beside a REPEATING quota column: a list parallel to the values, one label per
     /// element, because one boolean could not say which element of the batch spiked.
     ///
-    /// Element k reads `true` when it was really spiked — selected on `#anom` and a number,
-    /// since `anomaly` multiplies a number and leaves a word alone — and not then blanked on
-    /// `#miss`. Those are the very draws `modify` takes for the element, and the in-memory engine
-    /// labels the same element off the same ones. Without the blanking test a cell `missing=`
-    /// had emptied was labelled an outlier.
+    /// Element k reads `true` when it was really spiked — selected on `#anom` and its printed
+    /// value changed, since `anomaly` multiplies a number and leaves a word (and a `0`) as it
+    /// was — and not then blanked on `#miss`. Those are the very draws `modify` takes for the
+    /// element, and the in-memory engine labels the same element off the same ones. Without the
+    /// blanking test a cell `missing=` had emptied was labelled an outlier.
     ///
     /// A column without `repeat` takes the keyed `AnomalyFlag` instead (see `quota_column`).
     fn quota_flag(&self, quota: &Quota, row: i32) -> EngineResult<Option<String>> {
@@ -4272,9 +4275,10 @@ impl StreamEngine<'_> {
     /// One row's `anomaly_flag` labels for a repeating column, one per element of `raws` — the
     /// row's values before any modifier touched them.
     ///
-    /// Element k reads `true` when it was really spiked — selected on `#anom` and a number — and
-    /// not then blanked on `#miss`: the very draws `modify` takes for that element. Joined by the
-    /// separator alone, never accumulated: a running total of true/false would mean nothing.
+    /// Element k reads `true` when it was really spiked — selected on `#anom` and its printed
+    /// value changed (`imperfections::spike_of`) — and not then blanked on `#miss`: the very
+    /// draws `modify` takes for that element. Joined by the separator alone, never accumulated:
+    /// a running total of true/false would mean nothing.
     fn element_labels(
         &self,
         modifier: Option<&Modifier>,
@@ -4311,7 +4315,7 @@ impl StreamEngine<'_> {
             .enumerate()
             .map(|(k, raw)| {
                 let spiked = anom.get(k).copied().unwrap_or(1.0) < anomaly.probability
-                    && imperfections::is_spikeable(raw);
+                    && imperfections::spike_of(raw, anomaly.factor).is_some();
                 let blanked = miss
                     .as_ref()
                     .is_some_and(|(p, drawn)| drawn.get(k).copied().unwrap_or(1.0) < *p);
@@ -4463,7 +4467,9 @@ impl StreamEngine<'_> {
                 modifier.element_draws,
             );
             if u[element] < anomaly.probability {
-                result = imperfections::spike(&result, anomaly.factor);
+                if let Some(outlier) = imperfections::spike_of(&result, anomaly.factor) {
+                    result = outlier;
+                }
             }
         }
         if let Some(missing) = &modifier.missing {

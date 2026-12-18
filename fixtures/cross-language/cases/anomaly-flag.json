@@ -344,6 +344,100 @@
       "description": "A plain decimal is written in ASCII digits. Python's float and a regex \\d outside JavaScript accept the digits of every script, so ١٢ (twelve in Arabic-Indic digits) would have been spiked there and left alone here.",
       "config": "<tdc><env count=\"2\" seed=\"spike-shape\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"١٢,7\" order=\"sequential\" anomaly=\"1\" anomaly_factor=\"10\" anomaly_flag=\"F\"/></sequence></env><block><line><data>[${{V}}] ${{F}}</data></line></block></tdc>",
       "expected": ["[١٢] false", "[70] true"]
+    },
+    {
+      "name": "a-factor-of-one-flags-nothing-memory",
+      "description": "anomaly_factor=\"1\" multiplies every selected value by one, so nothing is changed and nothing is flagged. The flag used to say true on every selected row beside the value it had not moved.",
+      "config": "<tdc><env count=\"4\" seed=\"f68\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"3,40,0.5,7\" order=\"sequential\" anomaly=\"1\" anomaly_factor=\"1\" anomaly_flag=\"F\"/></sequence></env><block><line><data>${{V}} ${{F}}</data></line></block></tdc>",
+      "expected": ["3 false", "40 false", "0.5 false", "7 false"]
+    },
+    {
+      "name": "a-zero-spiked-is-still-zero-memory",
+      "description": "0 × 10 prints 0 and 0.00 × 10 prints 0.00, so those rows are unchanged and flagged false; 5 and -12 move and are flagged true. The flag says whether the printed value changed, not whether the row was selected.",
+      "config": "<tdc><env count=\"4\" seed=\"f68\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"0,5,0.00,-12\" order=\"sequential\" anomaly=\"1\" anomaly_flag=\"F\"/></sequence></env><block><line><data>${{V}} ${{F}}</data></line></block></tdc>",
+      "expected": ["0 false", "50 true", "0.00 false", "-120 true"]
+    },
+    {
+      "name": "a-factor-of-zero-flags-what-it-changed-memory",
+      "description": "anomaly_factor=\"0\" turns 5 into 0, a change, so that row is flagged; a 0 stays 0 and is not.",
+      "config": "<tdc><env count=\"2\" seed=\"f68\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"0,5\" order=\"sequential\" anomaly=\"1\" anomaly_factor=\"0\" anomaly_flag=\"F\"/></sequence></env><block><line><data>${{V}} ${{F}}</data></line></block></tdc>",
+      "expected": ["0 false", "0 true"]
+    },
+    {
+      "name": "a-drawn-zero-is-not-flagged-memory",
+      "description": "A number generator drawing 0 or 1 with every row selected: a 0 stays 0 and is flagged false, a 1 becomes 10 and is flagged true.",
+      "config": "<tdc><env count=\"6\" seed=\"f68\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"number\" value=\"0..1\" anomaly=\"1\" anomaly_flag=\"F\"/></sequence></env><block><line><data>${{V}} ${{F}}</data></line></block></tdc>",
+      "expected": [
+        "10 true",
+        "10 true",
+        "0 false",
+        "10 true",
+        "10 true",
+        "0 false"
+      ]
+    },
+    {
+      "name": "a-repeated-zero-is-not-flagged-memory",
+      "description": "Each element of a repeating column is flagged on its own: an element 0 stays 0 and its flag is false, an element 5 becomes 50 and its flag is true.",
+      "config": "<tdc><env count=\"3\" seed=\"f68\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"0,5\" repeat=\"3\" anomaly=\"1\" anomaly_flag=\"F\"/></sequence></env><block><line><data>${{V}} ${{F}}</data></line></block></tdc>",
+      "expected": [
+        "50,50,0 true,true,false",
+        "0,0,0 false,false,false",
+        "0,50,0 false,true,false"
+      ]
+    },
+    {
+      "name": "a-factor-of-one-flags-nothing-disk",
+      "description": "anomaly_factor=\"1\" multiplies every selected value by one, so nothing is changed and nothing is flagged. The flag used to say true on every selected row beside the value it had not moved.",
+      "config": "<tdc><env count=\"4\" seed=\"f68\" local=\"en\" mode=\"disk\"><sequence name=\"V\"><gen type=\"text\" value=\"3,40,0.5,7\" order=\"sequential\" anomaly=\"1\" anomaly_factor=\"1\" anomaly_flag=\"F\"/></sequence></env><block><line><data>${{V}} ${{F}}</data></line></block></tdc>",
+      "expected": ["3 false", "40 false", "0.5 false", "7 false"]
+    },
+    {
+      "name": "a-zero-spiked-is-still-zero-disk",
+      "description": "0 × 10 prints 0 and 0.00 × 10 prints 0.00, so those rows are unchanged and flagged false; 5 and -12 move and are flagged true. The flag says whether the printed value changed, not whether the row was selected.",
+      "config": "<tdc><env count=\"4\" seed=\"f68\" local=\"en\" mode=\"disk\"><sequence name=\"V\"><gen type=\"text\" value=\"0,5,0.00,-12\" order=\"sequential\" anomaly=\"1\" anomaly_flag=\"F\"/></sequence></env><block><line><data>${{V}} ${{F}}</data></line></block></tdc>",
+      "expected": ["0 false", "50 true", "0.00 false", "-120 true"]
+    },
+    {
+      "name": "a-factor-of-zero-flags-what-it-changed-disk",
+      "description": "anomaly_factor=\"0\" turns 5 into 0, a change, so that row is flagged; a 0 stays 0 and is not.",
+      "config": "<tdc><env count=\"2\" seed=\"f68\" local=\"en\" mode=\"disk\"><sequence name=\"V\"><gen type=\"text\" value=\"0,5\" order=\"sequential\" anomaly=\"1\" anomaly_factor=\"0\" anomaly_flag=\"F\"/></sequence></env><block><line><data>${{V}} ${{F}}</data></line></block></tdc>",
+      "expected": ["0 false", "0 true"]
+    },
+    {
+      "name": "a-drawn-zero-is-not-flagged-disk",
+      "description": "A number generator drawing 0 or 1 with every row selected: a 0 stays 0 and is flagged false, a 1 becomes 10 and is flagged true.",
+      "config": "<tdc><env count=\"6\" seed=\"f68\" local=\"en\" mode=\"disk\"><sequence name=\"V\"><gen type=\"number\" value=\"0..1\" anomaly=\"1\" anomaly_flag=\"F\"/></sequence></env><block><line><data>${{V}} ${{F}}</data></line></block></tdc>",
+      "expected": [
+        "10 true",
+        "10 true",
+        "0 false",
+        "10 true",
+        "10 true",
+        "0 false"
+      ]
+    },
+    {
+      "name": "a-repeated-zero-is-not-flagged-disk",
+      "description": "Each element of a repeating column is flagged on its own: an element 0 stays 0 and its flag is false, an element 5 becomes 50 and its flag is true.",
+      "config": "<tdc><env count=\"3\" seed=\"f68\" local=\"en\" mode=\"disk\"><sequence name=\"V\"><gen type=\"text\" value=\"0,5\" repeat=\"3\" anomaly=\"1\" anomaly_flag=\"F\"/></sequence></env><block><line><data>${{V}} ${{F}}</data></line></block></tdc>",
+      "expected": [
+        "50,50,0 true,true,false",
+        "0,0,0 false,false,false",
+        "0,50,0 false,true,false"
+      ]
+    },
+    {
+      "name": "a-spike-that-rounds-to-zero-has-no-sign-memory",
+      "description": "-3 × 0.1 is -0.3, which rounds to 0 at the original's no decimal places. A zero prints without a sign, as decimals= prints it everywhere else; Java, C# and Rust printed -0, -0.0 and -0.00 here while TypeScript and Python printed 0. Each row moved, so each is flagged.",
+      "config": "<tdc><env count=\"4\" seed=\"z\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"-3,-0.4,-0.04,3\" order=\"sequential\" anomaly=\"1\" anomaly_factor=\"0.1\" anomaly_flag=\"F\"/></sequence></env><block><line><data>${{V}} ${{F}}</data></line></block></tdc>",
+      "expected": ["0 true", "0.0 true", "0.00 true", "0 true"]
+    },
+    {
+      "name": "a-spike-that-rounds-to-zero-has-no-sign-disk",
+      "description": "-3 × 0.1 is -0.3, which rounds to 0 at the original's no decimal places. A zero prints without a sign, as decimals= prints it everywhere else; Java, C# and Rust printed -0, -0.0 and -0.00 here while TypeScript and Python printed 0. Each row moved, so each is flagged.",
+      "config": "<tdc><env count=\"4\" seed=\"z\" local=\"en\" mode=\"disk\"><sequence name=\"V\"><gen type=\"text\" value=\"-3,-0.4,-0.04,3\" order=\"sequential\" anomaly=\"1\" anomaly_factor=\"0.1\" anomaly_flag=\"F\"/></sequence></env><block><line><data>${{V}} ${{F}}</data></line></block></tdc>",
+      "expected": ["0 true", "0.0 true", "0.00 true", "0 true"]
     }
   ]
 }

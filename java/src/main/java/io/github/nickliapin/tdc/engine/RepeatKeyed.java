@@ -167,11 +167,12 @@ final class RepeatKeyed {
    * The {@code anomaly_flag} label of ONE element of a repeating listed column, or {@code null}
    * when the generator asks for no flag.
    *
-   * <p>Element k reads {@code true} when that element was really spiked and then not blanked —
-   * off the very {@code #anom} and {@code #miss} draws the element modifier makes, so the label and
-   * the value never disagree. Shared by both engines, which is the point: a listed repeat used to
-   * print no label at all on the in-memory engine and a single {@code false} on the streaming one,
-   * even beside a spiked element.
+   * <p>Element k reads {@code true} when that element was really spiked (its printed value moved,
+   * which a 0 or a factor of 1 never does) and then not blanked — off the very {@code #anom} and
+   * {@code #miss} draws the element modifier makes, so the label and the value never disagree.
+   * Shared by both engines, which is the point: a listed repeat used to print no label at all on
+   * the in-memory engine and a single {@code false} on the streaming one, even beside a spiked
+   * element.
    */
   static ElementFlag elementFlag(
       Map<String, String> attrs, Repeat.Spec spec, String seed, String streamId) {
@@ -189,7 +190,7 @@ final class RepeatKeyed {
     return (row, raw, k) ->
         anomaly.probability() > 0
             && anomalyAt.at(row, k) < anomaly.probability()
-            && Imperfections.spikeable(raw) != null
+            && Imperfections.spikeOf(raw, anomaly.factor()) != null
             && !(missingAt != null && missingAt.at(row, k) < missing.probability());
   }
 

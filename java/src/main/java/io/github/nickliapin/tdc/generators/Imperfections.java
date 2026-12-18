@@ -128,23 +128,43 @@ public final class Imperfections {
    *
    * <p>A value that is not a plain decimal is selected but left alone: an outlier is a numeric
    * idea, and there is nothing sensible to do to the word "Tuesday". {@code flags}, when supplied,
-   * records what HAPPENED — selected and actually spiked — because the flag is the label a
-   * detector is scored against, and {@code true} beside an untouched word teaches it something
-   * false. Recording the selection did exactly that on this engine alone.
+   * records what HAPPENED — selected and the printed value actually moved — because the flag is
+   * the label a detector is scored against, and {@code true} beside an untouched word teaches it
+   * something false. Recording the selection did exactly that on this engine alone.
    */
   public static void applyAnomaly(
       List<String> values, Anomaly spec, Prng.Sfc32 prng, boolean[] flags) {
     for (int i = 0; i < values.size(); i++) {
       // The draw is taken on every row whether or not it is used, so the stream stays aligned.
       boolean selected = spec.probability() > 0 && prng.next() < spec.probability();
-      boolean spiked = selected && spikeable(values.get(i)) != null;
+      String outlier = selected ? spikeOf(values.get(i), spec.factor()) : null;
       if (flags != null) {
-        flags[i] = spiked;
+        flags[i] = outlier != null;
       }
-      if (spiked) {
-        values.set(i, spike(values.get(i), spec.factor()));
+      if (outlier != null) {
+        values.set(i, outlier);
       }
     }
+  }
+
+  /**
+   * The outlier {@code text} becomes at {@code factor}, or {@code null} when the spike leaves it
+   * as it was: not a plain decimal, or a product that prints the same — {@code 0 × 10} is {@code
+   * 0}, and a factor of 1 moves nothing at all.
+   *
+   * <p>{@code anomaly_flag} is true exactly where this answers, because the flag is the ground
+   * truth a detector is graded on, and a row whose printed value did not move is not an outlier
+   * however it was selected. The flag used to record the selection, so {@code 0} sat beside
+   * {@code true} and {@code anomaly_factor="1"} flagged every selected row of a column nothing had
+   * touched.
+   */
+  public static String spikeOf(String text, double factor) {
+    Double n = spikeable(text);
+    if (n == null) {
+      return null;
+    }
+    String outlier = keepShape(text, n * factor);
+    return outlier.equals(text) ? null : outlier;
   }
 
   /** A plain decimal: an optional minus, ASCII digits, an optional fraction. */
@@ -168,15 +188,15 @@ public final class Imperfections {
   }
 
   /**
-   * One value made an outlier, or returned untouched when it is not a plain decimal.
+   * One value made an outlier, or returned untouched when the spike leaves it as it was.
    *
    * <p>Shared with the streaming engine, which decides row by row rather than over a column but
-   * has to spike a selected value in exactly the same way.
+   * has to spike a selected value in exactly the same way. Built on {@link #spikeOf} so the value
+   * a modifier prints and the flag beside it are answered by one rule.
    */
   public static String spike(String value, double factor) {
-    Double n = spikeable(value);
-    // Not a plain decimal, so there is no outlier to make. Left exactly as it was.
-    return n == null ? value : keepShape(value, n * factor);
+    String outlier = spikeOf(value, factor);
+    return outlier == null ? value : outlier;
   }
 
   /**
@@ -202,6 +222,11 @@ public final class Imperfections {
     double scaled = spiked * scale;
     double rounded = scaled < 0 ? -Math.floor(-scaled + 0.5) : Math.floor(scaled + 0.5);
     String text = String.format(java.util.Locale.ROOT, "%." + places + "f", rounded / scale);
+    // A spike that rounds to zero prints as zero, without a sign, as `decimals=` prints it
+    // everywhere else: `-3 × 0.1` is `0`, not `-0`, in all five.
+    if (text.matches("-0(\\.0+)?")) {
+      text = text.substring(1);
+    }
 
     // Only a value that was ZERO-PADDED has a width to preserve. `12.89` is five characters
     // wide because the number is, not because the column asked for five.

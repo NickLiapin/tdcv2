@@ -5231,6 +5231,8 @@ public final class Validator {
           at(gen, key)[0], at(gen, key)[1]);
     }
 
+    checkFactorOfOne(gen, attrs);
+
     String raw = attrs.get("anomaly");
     if (raw == null || !isProbability(raw) || Double.parseDouble(raw) == 0.0) {
       return;
@@ -5255,6 +5257,32 @@ public final class Validator {
         "An anomaly multiplies a numeric value by anomaly_factor, so a list of words comes back "
             + "unchanged. Put the anomaly on a numeric generator, or drop it.",
         at(gen, "anomaly")[0], at(gen, "anomaly")[1]);
+  }
+
+  /**
+   * {@code anomaly_factor="1"} multiplies every spiked value by one, so no value moves and the
+   * {@code anomaly_flag} column is {@code false} on every row: a column that looks dirtied and is
+   * not. A warning, not an error — the config runs, it just does nothing. Only 1 is named. Zero
+   * and a negative factor move every value but 0, so they are real anomalies however odd they
+   * look. The factor is read as a plain decimal, the one number shape all five implementations
+   * agree on, so {@code 1}, {@code 1.0} and {@code 01} are named and nothing that only one host's
+   * parser calls 1 is.
+   */
+  private void checkFactorOfOne(
+      TDCParser.SelfClosingElementContext gen, Map<String, String> attrs) {
+    String raw = attrs.get("anomaly_factor");
+    if (raw == null) {
+      return;
+    }
+    Double factor = io.github.nickliapin.tdc.generators.Imperfections.spikeable(raw.trim());
+    if (factor == null || factor != 1.0) {
+      return;
+    }
+    warn("TDC329",
+        "anomaly_factor=\"" + raw + "\" leaves every value as it was",
+        "A spike multiplies the value by anomaly_factor, so a factor of 1 changes nothing and "
+            + "anomaly_flag is false on every row. Use a factor other than 1, or drop anomaly=.",
+        at(gen, "anomaly_factor")[0], at(gen, "anomaly_factor")[1]);
   }
 
   /** True when the text is a finite number — the same test the generators apply. */

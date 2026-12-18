@@ -129,23 +129,39 @@ def apply_anomaly(
         # aligned: a column that skipped it would give different values to every row after
         # the first one.
         selected = spec.probability > 0 and draw(i) < spec.probability
-        spiked = selected and spikeable(values[i]) is not None
+        outlier = spike_of(values[i], spec.factor) if selected else None
         if flags is not None:
             # What HAPPENED, not what was selected. Recording the selection was right only
             # for the gens whose output is numeric by construction; a template column of
             # surnames is selected like any other and then left alone, and came out flagged
             # true beside an ordinary name — while the docs promise the flag and the spike
             # can never disagree.
-            flags[i] = spiked
-        if spiked:
-            values[i] = spike(values[i], spec.factor)
+            flags[i] = outlier is not None
+        if outlier is not None:
+            values[i] = outlier
 
 
 def spike(value: str, factor: float) -> str:
-    """One value made an outlier, or returned untouched when it is not a plain decimal."""
-    n = spikeable(value)
-    # Not a number an anomaly may spike, so there is no outlier to make. Left exactly as it was.
-    return value if n is None else _keep_shape(value, n * factor)
+    """One value made an outlier, or returned untouched when the spike leaves it as it was."""
+    outlier = spike_of(value, factor)
+    return value if outlier is None else outlier
+
+
+def spike_of(text: str, factor: float) -> str | None:
+    """The outlier ``text`` becomes at ``factor``, or ``None`` when the spike leaves it as it was.
+
+    ``None`` for anything that is not a plain decimal, and for a product that prints the same —
+    ``0 × 10`` is ``0``, and a factor of 1 moves nothing at all. ``anomaly_flag`` is true exactly
+    where this answers, because the flag is the ground truth a detector is graded on, and a row
+    whose printed value did not move is not an outlier however it was selected. The flag used to
+    record the selection, so ``0`` sat beside ``true`` and ``anomaly_factor="1"`` flagged every
+    selected row of a column nothing had touched.
+    """
+    n = spikeable(text)
+    if n is None:
+        return None
+    outlier = _keep_shape(text, n * factor)
+    return None if outlier == text else outlier
 
 
 #: A plain decimal: an optional minus, digits, an optional fraction. ASCII digits only, as the
@@ -162,8 +178,9 @@ def spikeable(text: str) -> float | None:
     empty cell as 0 and ``0x10`` as hexadecimal, Java's ``parseDouble`` reads ``1d``. One pattern,
     spelled the same in all five, is the only answer they can share.
 
-    Asked by every road that decides a spike or its flag — the plain pass, a ``repeat=`` element,
-    the streaming modifier and flag — and by the TDC243 check, so none of them can disagree.
+    Asked through ``spike_of`` by every road that decides a spike or its flag — the plain pass, a
+    ``repeat=`` element, the streaming modifier and flag — and directly by the TDC243 and TDC329
+    checks, so none of them can disagree.
     """
     return float(text) if _PLAIN_DECIMAL.fullmatch(text) else None
 

@@ -71,13 +71,26 @@ export function applyAnomaly(
     // stream stays aligned: a column that skipped the draw on its text rows
     // would give different values to every row after the first one.
     const selected = spec.p > 0 && draw(i) < spec.p;
-    const original = values[i] ?? '';
-    const n = selected ? spikeable(original) : undefined;
-    const spiked = n !== undefined;
-    if (flagsOut) flagsOut[i] = spiked;
-    if (spiked) values[i] = keepShape(original, n * spec.factor);
+    const outlier = selected ? spikeOf(values[i] ?? '', spec.factor) : undefined;
+    if (flagsOut) flagsOut[i] = outlier !== undefined;
+    if (outlier !== undefined) values[i] = outlier;
   }
   return values;
+}
+
+/**
+ * The outlier `text` becomes at `factor`, or undefined when the spike leaves it as it was: not a
+ * plain decimal, or a product that prints the same — `0 × 10` is `0`, and a factor of 1 moves
+ * nothing at all. `anomaly_flag` is true exactly where this answers, because the flag is the
+ * ground truth a detector is graded on, and a row whose printed value did not move is not an
+ * outlier however it was selected. The flag used to record the selection, so `0` sat beside
+ * `true` and `anomaly_factor="1"` flagged every selected row of a column nothing had touched.
+ */
+export function spikeOf(text: string, factor: number): string | undefined {
+  const n = spikeable(text);
+  if (n === undefined) return undefined;
+  const outlier = keepShape(text, n * factor);
+  return outlier === text ? undefined : outlier;
 }
 
 /** A plain decimal: an optional minus, digits, an optional fraction. */

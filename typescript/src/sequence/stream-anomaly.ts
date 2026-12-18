@@ -9,7 +9,7 @@
  * by side is the point rather than an accident of size.
  */
 
-import { keepShape, parseAnomaly, spikeable } from '../generators/anomaly.js';
+import { parseAnomaly, spikeOf } from '../generators/anomaly.js';
 import { missingEligibility, parseMissing } from '../generators/missing.js';
 import { genFormatter } from '../format/transforms.js';
 import { seekableUniforms } from '../prng/seekable.js';
@@ -74,13 +74,12 @@ export function missingAnomalyMod(
     drawsFor(i);
     let out = v;
     if (anomaly && hasAnomaly && (anomDraws[k] ?? 1) < anomaly.p) {
-      const n = spikeable(out);
-      // `keepShape`, not `String(...)`: the spike keeps the decimal places and
-      // the zero padding of the value it replaced. Without it the outlier rows
-      // were the only ones in the file with a different shape — `00042` spiking
-      // to `294`, `19.99` to `199.89999999999998` — and the in-memory engine,
-      // which has always shared this helper, disagreed with the streaming one.
-      if (n !== undefined) out = keepShape(out, n * anomaly.factor);
+      // `spikeOf` keeps the shape, not `String(...)`: the spike keeps the decimal
+      // places and the zero padding of the value it replaced. Without it the
+      // outlier rows were the only ones in the file with a different shape —
+      // `00042` spiking to `294`, `19.99` to `199.89999999999998` — and the
+      // in-memory engine, which has always shared this helper, disagreed.
+      out = spikeOf(out, anomaly.factor) ?? out;
     }
     // The eligibility test comes BEFORE the draw and reads the SPIKED value, both
     // exactly as the in-memory pass does — see `applyMissing`.
@@ -164,13 +163,14 @@ export function anomalyFlagSequence(
     INLINE_ANOMALY_TYPES.has(gen.type) || rawAt !== undefined
       ? (i: number): string => {
           const raw = rawAt ? rawAt(i) : undefined;
-          const n = raw === undefined ? undefined : spikeable(raw);
-          const spiked =
-            (seekableUniforms(seed, `${streamId}#anom`, i, 1)[0] ?? 1) < p && n !== undefined;
+          const outlier =
+            raw !== undefined && (seekableUniforms(seed, `${streamId}#anom`, i, 1)[0] ?? 1) < p
+              ? spikeOf(raw, anomaly.factor)
+              : undefined;
           // What the row would hold going into the blanking pass, which is what
           // `_value` means there.
-          const value = spiked ? keepShape(raw ?? '', n * anomaly.factor) : (raw ?? '');
-          return spiked && !blanked(i, value) ? 'true' : 'false';
+          const value = outlier ?? raw ?? '';
+          return outlier !== undefined && !blanked(i, value) ? 'true' : 'false';
         }
       : (i: number): string =>
           resolveGenAnomalyFlagTextAt(gen, i, seed, streamId, locale, now, options);

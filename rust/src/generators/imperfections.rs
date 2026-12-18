@@ -139,11 +139,11 @@ pub fn apply_missing(
 ///
 /// A non-numeric value is selected but left alone: an outlier is a numeric idea,
 /// and there is nothing sensible to do to the word "Tuesday". `flags`, when
-/// supplied, records what HAPPENED — selected AND a number — as the reference
-/// records it and as the streaming engines decide it a row at a time. Recording the
-/// selection labelled a surname `true` beside the unchanged surname, which is
-/// training data for a detector that teaches it something false, and it made this
-/// engine disagree with the streaming ones on the same row.
+/// supplied, records what HAPPENED — the printed value changed, see [`spike_of`] —
+/// as the reference records it and as the streaming engines decide it a row at a
+/// time. Recording the selection labelled a surname `true` beside the unchanged
+/// surname, which is training data for a detector that teaches it something false,
+/// and it made this engine disagree with the streaming ones on the same row.
 ///
 /// Note that the draw happens on every row even when the probability is zero,
 /// unlike [`apply_missing`]. That asymmetry is the reference's and is kept: the
@@ -157,22 +157,23 @@ pub fn apply_anomaly(
 ) {
     for (i, value) in values.iter_mut().enumerate() {
         let selected = spec.probability > 0.0 && prng.next() < spec.probability;
+        let outlier = if selected {
+            spike_of(value, spec.factor)
+        } else {
+            None
+        };
         if let Some(flags) = flags.as_deref_mut() {
             if let Some(flag) = flags.get_mut(i) {
-                *flag = selected && is_spikeable(value);
+                *flag = outlier.is_some();
             }
         }
-        if selected {
-            *value = spike(value, spec.factor);
+        if let Some(outlier) = outlier {
+            *value = outlier;
         }
     }
 }
 
-/// Whether `spike` would actually change this value: it is a plain decimal.
-///
-/// Split out so the flag can be computed WITHOUT comparing before and after.
-/// That comparison looks equivalent and is not — `0` times any factor is still
-/// `0`, and a row that really was spiked would come back unflagged.
+/// Whether an anomaly may spike this value at all: it is a plain decimal.
 ///
 /// Only a plain decimal counts — an optional minus, ASCII digits, an optional
 /// fraction, the reference's `^-?\d+(?:\.\d+)?$` — because that is the shape
@@ -192,20 +193,27 @@ pub fn is_spikeable(value: &str) -> bool {
     digits(whole) && fraction.is_none_or(digits)
 }
 
-/// One value made an outlier, or returned untouched when it is not a plain decimal.
+/// The outlier `value` becomes at `factor`, or `None` when the spike leaves it as it was: not
+/// a plain decimal, or a product that prints the same — `0 × 10` is `0`, `0.00` stays `0.00`,
+/// and a factor of 1 moves nothing at all.
 ///
-/// Shared with the streaming engine, which decides row by row rather than over a
-/// column but has to spike a selected value in exactly the same way.
-pub fn spike(value: &str, factor: f64) -> String {
+/// `anomaly_flag` is true exactly where this answers, because the flag is the ground truth a
+/// detector is graded on, and a row whose printed value did not move is not an outlier however
+/// it was selected. The flag used to record the selection, so `0` sat beside `true` and
+/// `anomaly_factor="1"` flagged every selected row of a column nothing had touched. Comparing
+/// the TEXT rather than the number is the point: a factor of 0 turns `5` into `0` and is
+/// flagged, while `0` itself is not.
+///
+/// Shared by every engine and every path that spikes — a column, a row at a time, one element
+/// of a repeated cell — so the value and its flag are decided by the same answer everywhere.
+pub fn spike_of(value: &str, factor: f64) -> Option<String> {
     if !is_spikeable(value) {
-        // Not a number an anomaly may touch, so there is no outlier to make. Left
-        // exactly as it was.
-        return value.to_string();
+        // Not a number an anomaly may touch, so there is no outlier to make.
+        return None;
     }
-    match value.parse::<f64>() {
-        Ok(n) if n.is_finite() => keep_shape(value, n * factor),
-        _ => value.to_string(),
-    }
+    let n = value.parse::<f64>().ok().filter(|n| n.is_finite())?;
+    let outlier = keep_shape(value, n * factor);
+    (outlier != value).then_some(outlier)
 }
 
 /// The spike keeps the SHAPE of the value it replaced.
@@ -245,6 +253,12 @@ fn keep_shape(original: &str, spiked: f64) -> String {
         (scaled + 0.5).floor()
     };
     let text = format!("{:.*}", places, rounded / scale);
+    // A spike that rounds to zero prints as zero, without a sign, as `decimals=` prints it
+    // everywhere else: `-3 × 0.1` is `0`, not `-0`, in all five.
+    let text = match text.strip_prefix('-') {
+        Some(rest) if rest.bytes().all(|b| b == b'0' || b == b'.') => rest.to_string(),
+        _ => text,
+    };
 
     // Only a value that was ZERO-PADDED has a width to preserve. `12.89` is five
     // characters wide because the number is, not because the column asked for five.
@@ -284,7 +298,7 @@ fn probability(raw: &str, label: &str) -> EngineResult<f64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_spikeable, spike};
+    use super::{is_spikeable, spike_of};
 
     #[test]
     fn only_a_plain_decimal_is_spikeable() {
@@ -297,8 +311,19 @@ mod tests {
             "-", "1d", "١٢",
         ] {
             assert!(!is_spikeable(no), "{no:?} is not a plain decimal");
-            assert_eq!(spike(no, 10.0), no, "{no:?} comes back unchanged");
+            assert_eq!(spike_of(no, 10.0), None, "{no:?} has no outlier");
         }
-        assert_eq!(spike("-3.50", 10.0), "-35.00");
+        assert_eq!(spike_of("-3.50", 10.0).as_deref(), Some("-35.00"));
+    }
+
+    #[test]
+    fn a_spike_that_prints_the_same_is_no_outlier() {
+        // The printed value did not move, so there is nothing for the flag to mark.
+        for (value, factor) in [("0", 10.0), ("0.00", 10.0), ("007", 1.0), ("-2.5", 1.0)] {
+            assert_eq!(spike_of(value, factor), None, "{value:?} x {factor}");
+        }
+        // Zero is a real spike for everything that was not already zero.
+        assert_eq!(spike_of("5", 0.0).as_deref(), Some("0"));
+        assert_eq!(spike_of("0", 0.0), None);
     }
 }

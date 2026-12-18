@@ -2068,35 +2068,29 @@ public final class StreamEngine {
       }
       if (inline) {
         // Selection is only half of it: a spike replaces a NUMBER, so a selected word is left
-        // exactly as it was. `raw` is the value BEFORE the modifiers ran, because once
-        // `missing=` has blanked a cell a word and a spiked number look alike.
-        boolean spiked =
-            Seekable.uniforms(seed, streamId + "#anom", row, 1)[0] < p && isNumber(raw, row);
+        // exactly as it was, and so is a 0 or anything at a factor of 1 — the printed value did
+        // not move, so there is no outlier to label. `raw` is the value BEFORE the modifiers ran,
+        // because once `missing=` has blanked a cell a word and a spiked number look alike.
+        String outlier =
+            raw != null && Seekable.uniforms(seed, streamId + "#anom", row, 1)[0] < p
+                ? Imperfections.spikeOf(raw.valueAt(row), anomaly.factor())
+                : null;
         if (missing != null) {
           // The condition reads the value the blanking pass would see — after the spike,
           // exactly as the in-memory pass does. A cell `missing=` blanked has no spike to label.
           String before = raw == null ? "" : raw.valueAt(row);
-          before = before == null ? "" : before;
-          String value = spiked ? Imperfections.spike(before, anomaly.factor()) : before;
+          String value = outlier != null ? outlier : before == null ? "" : before;
           if (missingEligible(missing, row, value)
               && Seekable.uniforms(seed, streamId + "#miss", row, 1)[0] < missing.probability()) {
             return "false";
           }
         }
-        return String.valueOf(spiked);
+        return String.valueOf(outlier != null);
       }
       boolean[] spiked = new boolean[1];
       genValues(gen, Seekable.generator(seed, streamId, row), spiked, row, streamId);
       return String.valueOf(spiked[0]);
     };
-  }
-
-  /**
-   * Whether a spike could have landed on this row: only a plain decimal can be multiplied, by the
-   * one rule every engine and implementation asks ({@link Imperfections#spikeable}).
-   */
-  private static boolean isNumber(Column raw, int row) {
-    return raw != null && Imperfections.spikeable(raw.valueAt(row)) != null;
   }
 
   /**

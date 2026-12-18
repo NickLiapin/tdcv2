@@ -131,24 +131,24 @@ public static class Imperfections
     /// <remarks>
     /// A non-numeric value is selected but left alone: an outlier is a numeric idea, and there is
     /// nothing sensible to do to the word "Tuesday". <paramref name="flags"/>, when supplied,
-    /// records the spike rather than the selection: a ground-truth column that marked a selected
-    /// word would say "outlier" beside a value nothing touched.
+    /// records what the spike CHANGED rather than the selection: a ground-truth column that marked
+    /// a selected word, or a <c>0</c> that came back <c>0</c>, would say "outlier" beside a value
+    /// nothing moved.
     /// </remarks>
     public static void ApplyAnomaly(IList<string> values, Anomaly spec, Sfc32 prng, bool[]? flags)
     {
         for (int i = 0; i < values.Count; i++)
         {
             bool selected = spec.Probability > 0 && prng.Next() < spec.Probability;
+            string? outlier = selected ? SpikeOf(values[i], spec.Factor) : null;
             if (flags is not null && i < flags.Length)
             {
-                // What HAPPENED, as the reference records it: a selected word is left alone, so
-                // it is no outlier and must not be labelled one.
-                flags[i] = selected && IsSpikeable(values[i]);
+                flags[i] = outlier is not null;
             }
 
-            if (selected)
+            if (outlier is not null)
             {
-                values[i] = Spike(values[i], spec.Factor);
+                values[i] = outlier;
             }
         }
     }
@@ -176,23 +176,42 @@ public static class Imperfections
             ? double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture)
             : null;
 
-    /// <summary>Whether <see cref="Spike"/> would actually change this value: it is a plain decimal.</summary>
+    /// <summary>Whether this value is one a spike reads as a number: a plain decimal.</summary>
     /// <remarks>
-    /// Split out so the flag can be computed WITHOUT comparing before and after. That comparison
-    /// looks equivalent and is not — <c>0</c> times any factor is still <c>0</c>, and a row that
-    /// really was spiked would come back unflagged.
+    /// The question the validator asks of a <c>value=</c> list — is there anything here to
+    /// perturb. Whether a spike MOVED a value is a different question, and
+    /// <see cref="SpikeOf"/> answers it.
     /// </remarks>
     public static bool IsSpikeable(string value) => Spikeable(value) is not null;
 
     /// <summary>
-    /// One value made an outlier, or returned untouched when it is not a plain decimal.
+    /// The outlier <paramref name="text"/> becomes at <paramref name="factor"/>, or null when the
+    /// spike leaves it as it was: not a plain decimal, or a product that prints the same.
     /// </summary>
     /// <remarks>
-    /// Shared with the streaming engine, which decides row by row rather than over a column but has
-    /// to spike a selected value in exactly the same way.
+    /// <para>
+    /// <c>0 × 10</c> is <c>0</c>, <c>0.00</c> stays <c>0.00</c>, and a factor of 1 moves nothing
+    /// at all. <c>anomaly_flag</c> is true exactly where this answers, because the flag is the
+    /// ground truth a detector is graded on, and a row whose printed value did not move is not an
+    /// outlier however it was selected. The flag used to record the selection, so <c>0</c> sat
+    /// beside <c>true</c> and <c>anomaly_factor="1"</c> flagged every selected row of a column
+    /// nothing had touched.
+    /// </para>
+    /// <para>
+    /// Shared by every engine and every road — a column, a repeated element, a streamed row — so
+    /// the value and its label are decided by one comparison and cannot disagree.
+    /// </para>
     /// </remarks>
-    public static string Spike(string value, double factor) =>
-        Spikeable(value) is double n ? KeepShape(value, n * factor) : value ?? "";
+    public static string? SpikeOf(string? text, double factor)
+    {
+        if (text is null || Spikeable(text) is not double n)
+        {
+            return null;
+        }
+
+        string outlier = KeepShape(text, n * factor);
+        return outlier == text ? null : outlier;
+    }
 
     /// <summary>The spike keeps the SHAPE of the value it replaced.</summary>
     /// <remarks>
@@ -218,6 +237,12 @@ public static class Imperfections
         double rounded = scaled < 0 ? -Math.Floor(-scaled + 0.5) : Math.Floor(scaled + 0.5);
         string text = (rounded / scale).ToString(
             "F" + places.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+        // A spike that rounds to zero prints as zero, without a sign, as `decimals=` prints it
+        // everywhere else: `-3 × 0.1` is `0`, not `-0`, in all five.
+        if (text.StartsWith('-') && text.AsSpan(1).TrimStart('0').TrimStart('.').TrimStart('0').IsEmpty)
+        {
+            text = text[1..];
+        }
 
         // Only a value that was ZERO-PADDED has a width to preserve. `12.89` is five
         // characters wide because the number is, not because the column asked for five.

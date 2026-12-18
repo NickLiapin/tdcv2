@@ -91,6 +91,34 @@
       "description": "0x10, 1e3 and +7 are numbers to a host parser but not to an anomaly, which spikes only a plain decimal; a list of them has nothing to perturb, the same as a list of words.",
       "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen type=\"text\" value=\"0x10,1e3,+7\" anomaly=\"0.3\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>",
       "expected": ["error TDC243 1:105"]
+    },
+    {
+      "name": "a-factor-of-one-changes-nothing",
+      "demonstrates": "TDC329",
+      "description": "A spike multiplies the value by anomaly_factor, so a factor of 1 leaves every value as it was and anomaly_flag is false on every row. The column looks dirtied and is not. A warning, not an error: the config runs, it just does nothing.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.1\" anomaly_factor=\"1\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>",
+      "expected": ["warning TDC329 1:121"]
+    },
+    {
+      "name": "a-factor-of-one-written-with-a-fraction",
+      "demonstrates": "TDC329",
+      "description": "1.0 is the same factor written another way; the check reads it as the plain decimal every implementation reads.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.1\" anomaly_factor=\"1.0\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>",
+      "expected": ["warning TDC329 1:121"]
+    },
+    {
+      "name": "a-factor-of-zero-is-not-warned",
+      "demonstrates": "",
+      "description": "Zero turns every spiked value into 0. That changes most of them, so it is a real anomaly, and the flag marks the rows it moved.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.1\" anomaly_factor=\"0\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-negative-factor-is-not-warned",
+      "demonstrates": "",
+      "description": "-1 flips the sign. That moves every value but 0, so it is a real anomaly too.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.1\" anomaly_factor=\"-1\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>",
+      "expected": []
     }
   ]
 }

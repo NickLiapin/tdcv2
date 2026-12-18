@@ -25,6 +25,18 @@ page — is tracked in that implementation's own changelog:
   while engine 1 always built it. A weighted choice anywhere in a sequence now routes to
   engine 1 in all five, `check` says so, and `--jobs` prints the rows one thread prints. No
   value changes.
+- **`anomaly_flag` said `true` beside a value the spike had not moved**
+  ([#68](https://github.com/NickLiapin/tdcv2/issues/68)): a `0` (0 × 10 is 0), a `0.00`, and
+  every selected row under `anomaly_factor="1"`. The flag recorded the selection; it now
+  records whether the printed value changed, on every engine and in all five. Values are
+  unchanged. `anomaly_factor="1"` gets a warning, `TDC329`.
+- **A spike that rounded to zero printed `-0`, `-0.0` or `-0.00` in Java, C# and Rust**
+  (`-3` at `anomaly_factor="0.1"`), where TypeScript and Python printed `0`. A zero prints
+  without a sign in all five, as `decimals=` already prints it.
+
+### Added
+
+- **`TDC329`** (warning): `anomaly_factor="1"` leaves every value as it was.
 
 ## [0.6.0] — 2026-12-16
 

@@ -7221,6 +7221,8 @@ class _Validator:
                 column,
             )
 
+        self._check_factor_of_one(gen, attrs)
+
         raw = attrs.get("anomaly")
         if raw is None or not _is_probability(raw) or float(raw) == 0.0:
             return
@@ -7239,6 +7241,29 @@ class _Validator:
             f'anomaly="{raw}" has nothing to perturb — no value in "{listed}" is a number',
             "An anomaly multiplies a numeric value by anomaly_factor, so a list of words comes "
             "back unchanged. Put the anomaly on a numeric generator, or drop it.",
+            line,
+            column,
+        )
+
+    def _check_factor_of_one(self, gen, attrs: dict[str, str]) -> None:
+        """TDC329: ``anomaly_factor="1"`` multiplies every spiked value by one.
+
+        No value moves, so the ``anomaly_flag`` column is ``false`` on every row: a column that
+        looks dirtied and is not. A warning, not an error — the config runs, it just does nothing.
+        Only 1 is named. Zero and a negative factor move every value but 0, so they are real
+        anomalies however odd they look. The factor is read as a plain decimal, the one number
+        shape all five implementations agree on, so ``1``, ``1.0`` and ``01`` are named and
+        nothing that only one host's parser calls 1 is.
+        """
+        raw = attrs.get("anomaly_factor")
+        if raw is None or imperfections.spikeable(raw.strip()) != 1:
+            return
+        line, column = _at(gen, "anomaly_factor")
+        self._warn(
+            "TDC329",
+            f'anomaly_factor="{raw}" leaves every value as it was',
+            "A spike multiplies the value by anomaly_factor, so a factor of 1 changes nothing and "
+            "anomaly_flag is false on every row. Use a factor other than 1, or drop anomaly=.",
             line,
             column,
         )

@@ -1969,19 +1969,18 @@ public sealed partial class StreamEngine
                 // left exactly as it was. `raw` is the value BEFORE the modifiers ran, because
                 // once `missing=` has blanked a cell a word and a spiked number look alike.
                 string before = raw?.Invoke(row) ?? "";
-                // The one rule every road asks (a plain decimal), so the label agrees with the
-                // spike `mod` made; a host parser here read `1e3` and ` 5` as numbers.
-                bool numeric = Imperfections.IsSpikeable(before);
-                bool spikedHere =
-                    Seekable.Uniforms(_seed, streamId + "#anom", row, 1)[0] < p && numeric;
+                // The one helper every road spikes by, so the label agrees with the spike `mod`
+                // made: a host parser here read `1e3` and ` 5` as numbers, and a selected `0`
+                // that printed `0` again was labelled an outlier.
+                string? outlier = Seekable.Uniforms(_seed, streamId + "#anom", row, 1)[0] < p
+                    ? Imperfections.SpikeOf(before, anomaly.Value.Factor)
+                    : null;
                 if (missing is { } m)
                 {
                     // The condition reads the value the blanking pass would see — after the
                     // spike, exactly as the in-memory pass does. A cell `missing=` blanked has
                     // no spike left to label.
-                    string value = spikedHere
-                        ? Imperfections.Spike(before, anomaly.Value.Factor)
-                        : before;
+                    string value = outlier ?? before;
                     if (MissingEligible(m, row, value)
                         && Seekable.Uniforms(_seed, streamId + "#miss", row, 1)[0] < m.Probability)
                     {
@@ -1989,7 +1988,7 @@ public sealed partial class StreamEngine
                     }
                 }
 
-                return spikedHere ? "true" : "false";
+                return outlier is not null ? "true" : "false";
             }
 
             var spiked = new bool[1];
@@ -3477,7 +3476,7 @@ public sealed partial class StreamEngine
                 && Seekable.Uniforms(_seed, streamId + "#anom", row, elementDraws)[element]
                     < anomaly!.Value.Probability)
             {
-                result = Imperfections.Spike(result, anomaly.Value.Factor);
+                result = Imperfections.SpikeOf(result, anomaly.Value.Factor) ?? result;
             }
 
             // The eligibility test comes BEFORE the draw and reads the SPIKED value, both

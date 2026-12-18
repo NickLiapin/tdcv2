@@ -3,7 +3,7 @@
  * stays under its line ceiling. Neither reads anything of the builder's own state.
  */
 
-import { keepShape, parseAnomaly, spikeable } from '../generators/anomaly.js';
+import { parseAnomaly, spikeOf } from '../generators/anomaly.js';
 import { parseMissing } from '../generators/missing.js';
 import { genFormatter } from '../format/transforms.js';
 import { keyedElementUniforms } from './repeat-keyed.js';
@@ -50,11 +50,10 @@ export function elementModifier(
   return (row, value, k) => {
     let out = value;
     if (anomaly && anomAt && anomAt(row, k) < anomaly.p) {
-      const n = spikeable(out);
       // The `repeat=` path spikes each ELEMENT here rather than through
       // `applyAnomaly`, and used to re-stringify — so a repeated column lost the
       // shape the plain one kept: `rep=[73.5,73.5]` beside a plain `73.50`.
-      if (n !== undefined) out = keepShape(out, n * anomaly.factor);
+      out = spikeOf(out, anomaly.factor) ?? out;
     }
     if (missing && missAt && missAt(row, k) < missing.p) out = missing.token;
     return fmt ? fmt(out) : out;
@@ -89,7 +88,7 @@ export function elementFlag(
     at: (row, raw, k) =>
       anomaly.p > 0 &&
       anomAt(row, k) < anomaly.p &&
-      spikeable(raw) !== undefined &&
+      spikeOf(raw, anomaly.factor) !== undefined &&
       !(missing !== undefined && missAt !== undefined && missAt(row, k) < missing.p),
   };
 }

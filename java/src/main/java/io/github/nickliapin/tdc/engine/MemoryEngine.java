@@ -3471,14 +3471,15 @@ public final class MemoryEngine {
         boolean selected =
             anomaly.probability() > 0
                 && PerRow.purposeDraw(stream, "#anom", stream.rowAt(i)) < anomaly.probability();
-        // What happened, not what was selected: a selected word is left as it was, and a flag
-        // beside it would label a spike that never landed — see `Imperfections.applyAnomaly`.
-        boolean spiked = selected && Imperfections.spikeable(out.get(i)) != null;
+        // What happened, not what was selected: a selected word, or a 0 the factor leaves at 0,
+        // prints as it was, and a flag beside it would label a spike that never landed — see
+        // `Imperfections.spikeOf`.
+        String outlier = selected ? Imperfections.spikeOf(out.get(i), anomaly.factor()) : null;
         if (anomalyFlags != null && i < anomalyFlags.length) {
-          anomalyFlags[i] = spiked;
+          anomalyFlags[i] = outlier != null;
         }
-        if (spiked) {
-          out.set(i, Imperfections.spike(out.get(i), anomaly.factor()));
+        if (outlier != null) {
+          out.set(i, outlier);
         }
       }
     }

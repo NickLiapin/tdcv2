@@ -183,7 +183,9 @@ def element_flag(
     def at(row: int, raw: str, k: int) -> bool:
         if not (anomaly.probability > 0 and anom_at(row, k) < anomaly.probability):
             return False
-        if imperfections.spikeable(raw) is None:
+        # The same question the element modifier answers: an element whose printed value the
+        # spike did not move (a word, `0`, any value at factor 1) is not an outlier.
+        if imperfections.spike_of(raw, anomaly.factor) is None:
             return False
         return not (
             missing is not None and miss_at is not None and miss_at(row, k) < missing.probability

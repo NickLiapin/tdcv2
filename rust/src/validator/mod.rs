@@ -4904,6 +4904,8 @@ impl Validator {
             );
         }
 
+        self.check_factor_of_one(gen, attrs);
+
         if gen_type != Some("text") {
             return;
         }
@@ -4933,6 +4935,30 @@ impl Validator {
             "An anomaly multiplies a numeric value by anomaly_factor, so a list of words comes \
              back unchanged. Put the anomaly on a numeric generator, or drop it.",
             gen.at("anomaly"),
+        );
+    }
+
+    /// `anomaly_factor="1"` multiplies every spiked value by one, so no value moves and the
+    /// `anomaly_flag` column is `false` on every row: a column that looks dirtied and is not. A
+    /// warning, not an error — the config runs, it just does nothing. Only 1 is named. Zero and a
+    /// negative factor move every value but 0, so they are real anomalies however odd they look.
+    /// The factor is read as a plain decimal, the one number shape all five implementations
+    /// agree on, so `1`, `1.0` and `01` are named and nothing that only one host's parser calls 1
+    /// is. Checked whether or not `anomaly=` is there, as the reference checks it.
+    fn check_factor_of_one(&mut self, gen: &Element, attrs: &Attrs) {
+        let Some(raw) = attrs.get("anomaly_factor") else {
+            return;
+        };
+        let factor = raw.trim();
+        if !imperfections::is_spikeable(factor) || factor.parse::<f64>() != Ok(1.0) {
+            return;
+        }
+        self.warn(
+            "TDC329",
+            format!("anomaly_factor=\"{raw}\" leaves every value as it was"),
+            "A spike multiplies the value by anomaly_factor, so a factor of 1 changes nothing \
+             and anomaly_flag is false on every row. Use a factor other than 1, or drop anomaly=.",
+            gen.at("anomaly_factor"),
         );
     }
 

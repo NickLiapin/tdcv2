@@ -2774,13 +2774,18 @@ fn finish_with(
                 for i in 0..values.len() {
                     let selected = anomaly.probability > 0.0
                         && per_row::purpose_draw(s, "#anom", s.row_at(i)) < anomaly.probability;
-                    // What happened, as `apply_anomaly` records it: a selected word is left
-                    // as it was and is no outlier.
+                    let outlier = if selected {
+                        imperfections::spike_of(&values[i], anomaly.factor)
+                    } else {
+                        None
+                    };
+                    // What happened, as `apply_anomaly` records it: a selected word, or a
+                    // value the spike prints the same, is left as it was and is no outlier.
                     if let Some(flags) = anomaly_flags.as_deref_mut() {
-                        flags[i] = selected && imperfections::is_spikeable(&values[i]);
+                        flags[i] = outlier.is_some();
                     }
-                    if selected {
-                        values[i] = imperfections::spike(&values[i], anomaly.factor);
+                    if let Some(outlier) = outlier {
+                        values[i] = outlier;
                     }
                 }
             }
@@ -3458,7 +3463,9 @@ fn element_modifier<'a>(
         let mut out = value;
         if let (Some(a), Some(draw)) = (anomaly.as_ref(), anom_at.as_mut()) {
             if draw(row, k) < a.probability {
-                out = imperfections::spike(&out, a.factor);
+                if let Some(outlier) = imperfections::spike_of(&out, a.factor) {
+                    out = outlier;
+                }
             }
         }
         if let (Some(m), Some(draw)) = (missing.as_ref(), miss_at.as_mut()) {
@@ -3479,9 +3486,10 @@ fn element_modifier<'a>(
 /// The `anomaly_flag` label of ONE element of a repeating LISTED column, or `None` when the gen
 /// asks for no flag.
 ///
-/// Element k is `true` when that element was really spiked — selected on `#anom` and a number —
-/// and not then blanked on `#miss`: the very draws [`element_modifier`] makes, so the label and
-/// the value never disagree. The streaming engines label the same element off the same draws.
+/// Element k is `true` when that element was really spiked — selected on `#anom` and its printed
+/// value changed ([`imperfections::spike_of`]) — and not then blanked on `#miss`: the very draws
+/// [`element_modifier`] makes, so the label and the value never disagree. The streaming engines
+/// label the same element off the same draws.
 fn element_flag<'a>(
     gen: &Gen,
     spec: &repeat::Spec,
@@ -3502,7 +3510,7 @@ fn element_flag<'a>(
     Ok(Some(move |row: usize, raw: &str, k: usize| -> bool {
         let spiked = anomaly.probability > 0.0
             && anom_at(row, k) < anomaly.probability
-            && imperfections::is_spikeable(raw);
+            && imperfections::spike_of(raw, anomaly.factor).is_some();
         let blanked = match (missing.as_ref(), miss_at.as_mut()) {
             (Some(m), Some(draw)) => draw(row, k) < m.probability,
             _ => false,

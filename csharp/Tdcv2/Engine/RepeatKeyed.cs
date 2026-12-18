@@ -168,10 +168,10 @@ internal static class RepeatKeyed
     /// </summary>
     /// <remarks>
     /// Element k is <c>true</c> when that element was really spiked — selected on the
-    /// <c>#anom</c> draw and a number — and then not blanked on the <c>#miss</c> draw: the very
-    /// draws the element modifier makes, so the label and the value never disagree. Shared by
-    /// every engine, which is the point: a listed repeat used to print no real label on the
-    /// in-memory engine and ignore <c>missing=</c> on the streaming ones.
+    /// <c>#anom</c> draw and a number the spike printed differently — and then not blanked on the
+    /// <c>#miss</c> draw: the very draws the element modifier makes, so the label and the value
+    /// never disagree. Shared by every engine, which is the point: a listed repeat used to print
+    /// no real label on the in-memory engine and ignore <c>missing=</c> on the streaming ones.
     /// </remarks>
     internal static Func<int, string, int, bool>? ElementFlag(
         IReadOnlyDictionary<string, string> attrs, Repeat.Spec spec, PerRow.Stream stream)
@@ -192,7 +192,7 @@ internal static class RepeatKeyed
         return (row, raw, k) =>
             anomaly.Probability > 0
             && anomAt(row, k) < anomaly.Probability
-            && Imperfections.IsSpikeable(raw)
+            && Imperfections.SpikeOf(raw, anomaly.Factor) is not null
             && !(missAt is not null && missAt(row, k) < missing!.Value.Probability);
     }
 

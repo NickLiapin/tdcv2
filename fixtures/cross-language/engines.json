@@ -670,6 +670,146 @@
         "lines": ["[١٢] false", "[70] true"]
       }
     },
+    "anomaly-flag/a-factor-of-one-flags-nothing-memory": {
+      "engine2": {
+        "lines": ["3 false", "40 false", "0.5 false", "7 false"]
+      },
+      "engine3": {
+        "lines": ["3 false", "40 false", "0.5 false", "7 false"]
+      }
+    },
+    "anomaly-flag/a-zero-spiked-is-still-zero-memory": {
+      "engine2": {
+        "lines": ["0 false", "50 true", "0.00 false", "-120 true"]
+      },
+      "engine3": {
+        "lines": ["0 false", "50 true", "0.00 false", "-120 true"]
+      }
+    },
+    "anomaly-flag/a-factor-of-zero-flags-what-it-changed-memory": {
+      "engine2": {
+        "lines": ["0 false", "0 true"]
+      },
+      "engine3": {
+        "lines": ["0 false", "0 true"]
+      }
+    },
+    "anomaly-flag/a-drawn-zero-is-not-flagged-memory": {
+      "engine2": {
+        "lines": [
+          "10 true",
+          "10 true",
+          "0 false",
+          "10 true",
+          "10 true",
+          "0 false"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "10 true",
+          "10 true",
+          "0 false",
+          "10 true",
+          "10 true",
+          "0 false"
+        ]
+      }
+    },
+    "anomaly-flag/a-repeated-zero-is-not-flagged-memory": {
+      "engine2": {
+        "lines": [
+          "50,50,0 true,true,false",
+          "0,0,0 false,false,false",
+          "0,50,0 false,true,false"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "50,50,0 true,true,false",
+          "0,0,0 false,false,false",
+          "0,50,0 false,true,false"
+        ]
+      }
+    },
+    "anomaly-flag/a-factor-of-one-flags-nothing-disk": {
+      "engine2": {
+        "lines": ["3 false", "40 false", "0.5 false", "7 false"]
+      },
+      "engine3": {
+        "lines": ["3 false", "40 false", "0.5 false", "7 false"]
+      }
+    },
+    "anomaly-flag/a-zero-spiked-is-still-zero-disk": {
+      "engine2": {
+        "lines": ["0 false", "50 true", "0.00 false", "-120 true"]
+      },
+      "engine3": {
+        "lines": ["0 false", "50 true", "0.00 false", "-120 true"]
+      }
+    },
+    "anomaly-flag/a-factor-of-zero-flags-what-it-changed-disk": {
+      "engine2": {
+        "lines": ["0 false", "0 true"]
+      },
+      "engine3": {
+        "lines": ["0 false", "0 true"]
+      }
+    },
+    "anomaly-flag/a-drawn-zero-is-not-flagged-disk": {
+      "engine2": {
+        "lines": [
+          "10 true",
+          "10 true",
+          "0 false",
+          "10 true",
+          "10 true",
+          "0 false"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "10 true",
+          "10 true",
+          "0 false",
+          "10 true",
+          "10 true",
+          "0 false"
+        ]
+      }
+    },
+    "anomaly-flag/a-repeated-zero-is-not-flagged-disk": {
+      "engine2": {
+        "lines": [
+          "50,50,0 true,true,false",
+          "0,0,0 false,false,false",
+          "0,50,0 false,true,false"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "50,50,0 true,true,false",
+          "0,0,0 false,false,false",
+          "0,50,0 false,true,false"
+        ]
+      }
+    },
+    "anomaly-flag/a-spike-that-rounds-to-zero-has-no-sign-memory": {
+      "engine2": {
+        "lines": ["0 true", "0.0 true", "0.00 true", "0 true"]
+      },
+      "engine3": {
+        "lines": ["0 true", "0.0 true", "0.00 true", "0 true"]
+      }
+    },
+    "anomaly-flag/a-spike-that-rounds-to-zero-has-no-sign-disk": {
+      "engine2": {
+        "lines": ["0 true", "0.0 true", "0.00 true", "0 true"]
+      },
+      "engine3": {
+        "lines": ["0 true", "0.0 true", "0.00 true", "0 true"]
+      }
+    },
     "assert/an-assertion-that-holds-changes-nothing": {
       "engine2": {
         "refused": "a statistic (\"Rows\") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"

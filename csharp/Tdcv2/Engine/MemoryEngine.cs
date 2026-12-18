@@ -4675,17 +4675,17 @@ public static class MemoryEngine
             {
                 bool selected = a.Probability > 0
                     && PerRow.PurposeDraw(stream, "#anom", stream.RowAt(i)) < a.Probability;
-                // The flag says what happened off the very draw that did it: a selected word is
-                // left alone, so it is not an outlier.
-                bool spiked = selected && Imperfections.IsSpikeable(result[i]);
+                // The flag says what happened off the very draw that did it: a selected word, or
+                // a number the spike printed the same, is left as it was, so it is not an outlier.
+                string? outlier = selected ? Imperfections.SpikeOf(result[i], a.Factor) : null;
                 if (anomalyFlags is not null && i < anomalyFlags.Length)
                 {
-                    anomalyFlags[i] = spiked;
+                    anomalyFlags[i] = outlier is not null;
                 }
 
-                if (spiked)
+                if (outlier is not null)
                 {
-                    result[i] = Imperfections.Spike(result[i], a.Factor);
+                    result[i] = outlier;
                 }
             }
         }
@@ -4987,7 +4987,7 @@ public static class MemoryEngine
             string result = value;
             if (anomalyAt is not null && anomalyAt(row, k) < anomaly!.Value.Probability)
             {
-                result = Imperfections.Spike(result, anomaly.Value.Factor);
+                result = Imperfections.SpikeOf(result, anomaly.Value.Factor) ?? result;
             }
 
             if (missingAt is not null && missingAt(row, k) < missing!.Value.Probability)

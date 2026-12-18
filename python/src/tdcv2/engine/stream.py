@@ -1459,17 +1459,21 @@ class StreamEngine:
                 return None
             if inline:
                 drawn = seekable.uniforms(self.seed, f"{stream_id}#anom", row, 1)[0]
-                # Selection is only half of it: a spike replaces a NUMBER, so a selected word is
-                # left exactly as it was. ``raw_at`` is the value BEFORE the modifiers ran — it
-                # has to be the raw one, because once ``missing=`` has blanked a cell a word and
-                # a spiked number look alike.
+                # Selection is only half of it: a spike that leaves the printed value as it was
+                # — a word, `0`, anything at factor 1 — made no outlier. ``raw_at`` is the value
+                # BEFORE the modifiers ran — it has to be the raw one, because once ``missing=``
+                # has blanked a cell a word and a spiked number look alike.
                 raw = None if raw_at is None else raw_at(row)
-                spiked = drawn < p and raw is not None and imperfections.spikeable(raw) is not None
+                outlier = (
+                    imperfections.spike_of(raw, anomaly.factor)
+                    if drawn < p and raw is not None
+                    else None
+                )
+                spiked = outlier is not None
                 if missing is not None:
                     # The condition reads the value the blanking pass would see — after the
                     # spike, exactly as the in-memory pass does.
-                    before = raw or ""
-                    value = imperfections.spike(before, anomaly.factor) if spiked else before
+                    value = outlier if outlier is not None else (raw or "")
                     if self._missing_eligible(missing, row, value) and (
                         seekable.uniforms(self.seed, f"{stream_id}#miss", row, 1)[0]
                         < missing.probability

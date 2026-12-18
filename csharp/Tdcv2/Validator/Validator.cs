@@ -6239,6 +6239,8 @@ public sealed class Validator
                 line, column);
         }
 
+        this.CheckFactorOfOne(gen, attrs);
+
         string? raw = attrs.GetValueOrDefault("anomaly");
         if (raw is null || !IsProbability(raw) || AsNumber(raw) == 0.0)
         {
@@ -6271,6 +6273,34 @@ public sealed class Validator
             "An anomaly multiplies a numeric value by anomaly_factor, so a list of words comes "
             + "back unchanged. Put the anomaly on a numeric generator, or drop it.",
             anomalyLine, anomalyColumn);
+    }
+
+    /// <summary><c>anomaly_factor="1"</c>: a spike that moves nothing.</summary>
+    /// <remarks>
+    /// A factor of 1 multiplies every spiked value by one, so no value moves and the
+    /// <c>anomaly_flag</c> column is <c>false</c> on every row: a column that looks dirtied and is
+    /// not. A warning, not an error — the config runs, it just does nothing. Only 1 is named. Zero
+    /// and a negative factor move every value but 0, so they are real anomalies however odd they
+    /// look. The factor is read as a plain decimal, the one number shape all five implementations
+    /// agree on, so <c>1</c>, <c>1.0</c> and <c>01</c> are named and nothing that only one host's
+    /// parser calls 1 is.
+    /// </remarks>
+    private void CheckFactorOfOne(
+        TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
+    {
+        string? raw = attrs.GetValueOrDefault("anomaly_factor");
+        if (raw is null || Imperfections.Spikeable(raw.Trim()) != 1.0)
+        {
+            return;
+        }
+
+        (int line, int column) = At(gen, "anomaly_factor");
+        Warn(
+            "TDC329",
+            $"anomaly_factor=\"{raw}\" leaves every value as it was",
+            "A spike multiplies the value by anomaly_factor, so a factor of 1 changes nothing and "
+            + "anomaly_flag is false on every row. Use a factor other than 1, or drop anomaly=.",
+            line, column);
     }
 
     /// <summary>The text as a number, or NaN — the same reading the generators apply.</summary>

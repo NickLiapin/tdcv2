@@ -66,6 +66,8 @@ export function checkGenImperfections(
     });
   }
 
+  checkFactorOfOne(attrs, attrMap, diagnostics);
+
   const anomalyAttr = findAttr(attrs, 'anomaly');
   if (!anomalyAttr) return;
   const raw = attrMap['anomaly'] ?? '';
@@ -83,6 +85,33 @@ export function checkGenImperfections(
     message: `anomaly="${raw}" has nothing to perturb — no value in "${list}" is a number`,
     hint: 'An anomaly multiplies a numeric value by anomaly_factor, so a list of words comes back unchanged. Put the anomaly on a numeric generator, or drop it.',
     code: 'TDC243',
+  });
+}
+
+/**
+ * `anomaly_factor="1"` multiplies every spiked value by one, so no value moves and the
+ * `anomaly_flag` column is `false` on every row: a column that looks dirtied and is not. A
+ * warning, not an error — the config runs, it just does nothing. Only 1 is named. Zero and a
+ * negative factor move every value but 0, so they are real anomalies however odd they look.
+ * The factor is read as a plain decimal, the one number shape all five implementations agree on,
+ * so `1`, `1.0` and `01` are named and nothing that only one host's parser calls 1 is.
+ */
+function checkFactorOfOne(
+  attrs: readonly AttrContext[],
+  attrMap: Record<string, string>,
+  diagnostics: Diagnostic[],
+): void {
+  const attr = findAttr(attrs, 'anomaly_factor');
+  if (!attr) return;
+  const raw = attrMap['anomaly_factor'] ?? '';
+  if (spikeable(raw.trim()) !== 1) return;
+  diagnostics.push({
+    severity: 'warning',
+    source: 'validator',
+    ...attrValueRange(attr),
+    message: `anomaly_factor="${raw}" leaves every value as it was`,
+    hint: 'A spike multiplies the value by anomaly_factor, so a factor of 1 changes nothing and anomaly_flag is false on every row. Use a factor other than 1, or drop anomaly=.',
+    code: 'TDC329',
   });
 }
 
