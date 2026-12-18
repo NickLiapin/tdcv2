@@ -176,11 +176,14 @@ public final class EngineRouter {
     }
     // A `type="http"` column streams: the session fetches it batch by batch as the rows are
     // written, so it stays out of this list — the column is never held whole.
-    // A <switch> branch that declares a share the streaming engines cannot lay over the right
-    // rows. They refuse such a branch rather than apportion it over the wrong denominator, and a
-    // refusal reached at build time is not a fallback for every caller. Decide it here,
+    // A <switch> or if= branch that declares a share the streaming engines cannot lay over the
+    // right rows. They refuse such a branch rather than apportion it over the wrong denominator,
+    // and a refusal reached at build time is not a fallback for every caller. Decide it here,
     // statically, where every path sees the same answer.
     String switchShare = unstreamableSwitchPercent(config);
+    if (switchShare == null) {
+      switchShare = unstreamableIfPercent(config);
+    }
     if (switchShare != null) {
       return new Choice(1, "a share inside \"" + switchShare + "\" needs the whole column");
     }
@@ -318,6 +321,44 @@ public final class EngineRouter {
           continue;
         }
         if (entry.keys().size() != 1 || values == null || !values.contains(entry.keys().get(0))) {
+          return spec.name();
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * An {@code if=} branch whose share the streaming engines cannot honour — the {@code <switch>}
+   * question above, asked of a conditional sequence (#74).
+   *
+   * <p>A branch keyed on ONE value of a plain list ({@code if="G == 'M'"}, every branch before it
+   * a test of the same column) is that value's rows, and streams. Any other condition, the
+   * fallback branch, and a branch under {@code parent=} take rows only counting can number, so a
+   * share there goes to engine 1.
+   */
+  private static String unstreamableIfPercent(Config config) {
+    List<Config.SequenceSpec> specs = config.sequences();
+    for (int at = 0; at < specs.size(); at++) {
+      Config.SequenceSpec spec = specs.get(at);
+      if (!spec.isConditional()) {
+        continue;
+      }
+      // The columns a condition can read are the ones declared above it.
+      java.util.Set<String> above = new java.util.HashSet<>();
+      for (Config.SequenceSpec earlier : specs.subList(0, at)) {
+        above.add(earlier.name());
+      }
+      boolean underParent = spec.parent() != null && !spec.parent().isEmpty();
+      List<Config.Branch> branches = spec.branches();
+      for (int k = 0; k < branches.size(); k++) {
+        Config.Gen gen = branches.get(k).gen();
+        if (!IfBranchKey.genCarriesPercent(gen) || BranchDerived.isRowLocal(gen)) {
+          continue;
+        }
+        if (underParent
+            || IfBranchKey.of(branches, k, name -> plainListValues(config, name), above::contains)
+                == null) {
           return spec.name();
         }
       }

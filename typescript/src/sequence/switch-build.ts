@@ -13,6 +13,7 @@ import { absoluteRow, withRows } from './per-row.js';
 import { keepingOnly } from './branch-derived.js';
 import type { SequenceBuildContext } from './context.js';
 import { computeParentMask, orderedRows, subsetRanks } from './assemble.js';
+import { genHasWeightedChoice } from './if-branch-key.js';
 import { buildCaseValues } from './mix-values.js';
 import type { CaseSpec, Sequence, SequenceRegistry, SequenceSpec, SwitchSpec } from './types.js';
 import { sequenceValueAt } from './types.js';
@@ -154,7 +155,7 @@ function unrankedBranchValues(
   ctx: SequenceBuildContext,
   wholeRunCtx: SequenceBuildContext,
 ): string[] {
-  if (!caseCarriesPercent(body)) {
+  if (!caseCarriesShare(body)) {
     // Built over the whole run and picked from; a formula or a date offset in the
     // body computes only the rows picked (see `keptRows`).
     const whole = buildCaseValues(body, count, prng, locale, now, keepingOnly(wholeRunCtx, rows));
@@ -167,6 +168,18 @@ function unrankedBranchValues(
     locale,
     now,
     withRows(ctx, wholeRunCtx.streamId ?? '', rows),
+  );
+}
+
+/**
+ * A share the in-memory engine deals over the branch's own rows: a percentage, or
+ * a weighted choice in an advanced_regex. The streaming engines refuse the latter
+ * wherever it stands, so only this engine needs to know about it.
+ */
+function caseCarriesShare(body: CaseSpec | undefined): boolean {
+  return (
+    caseCarriesPercent(body) ||
+    (body?.parts ?? []).some((part) => part.kind === 'gen' && genHasWeightedChoice(part.gen))
   );
 }
 
@@ -244,7 +257,7 @@ export function buildNestedSwitchValues(
   const out = new Array<string>(count).fill('');
   const place = (positions: readonly number[], body: CaseSpec, id: string): void => {
     if (positions.length === 0) return;
-    if (!caseCarriesPercent(body)) {
+    if (!caseCarriesShare(body)) {
       const kept = keepingOnly(
         { ...ctx, streamId: id },
         positions.map((i) => absoluteRow(ctx, i)),

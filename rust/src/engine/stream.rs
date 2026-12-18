@@ -33,6 +33,7 @@ use std::sync::Arc;
 use super::memory::{self, Env};
 use super::per_row;
 use super::row_pool;
+use super::{branch_derived, if_branch_key};
 use super::{invalid, unsupported, EngineError, EngineResult, RowSource};
 use crate::compute;
 use crate::date;
@@ -44,7 +45,8 @@ use crate::format::interpolate::{self, Lookup};
 use crate::format::{mask, transforms};
 use crate::generators::{date_offset, file, formula, imperfections, number, quantile, repeat};
 use crate::model::{
-    Case, CasePart, Config, Field, Gen, Item, Line, Mix, RowPoolSpec, SequenceSpec, Source, Switch,
+    Branch, Case, CasePart, Config, Field, Gen, Item, Line, Mix, RowPoolSpec, SequenceSpec, Source,
+    Switch,
 };
 use crate::numbers;
 use crate::packs::DataPacks;
@@ -1147,13 +1149,12 @@ impl<'a> StreamEngine<'a> {
                     self.put(&spec.name, column);
                 }
                 Source::Branches(branches, constants) => {
-                    // Every branch over every row, and without the parent's domain —
-                    // matching the reference: a row inside the parent keeps the value
-                    // it has without one. `parent=` is asked of the row instead, before
-                    // any branch, so a row outside takes none, as the in-memory engine's
-                    // mask leaves it.
-                    // Every branch draws over the whole run, so inside a uniq it is dealt
-                    // whole-run over it.
+                    // Without the parent's domain — matching the reference: a row inside the
+                    // parent keeps the value it has without one. `parent=` is asked of the row
+                    // instead, before any branch, so a row outside takes none, as the in-memory
+                    // engine's mask leaves it.
+                    // A branch with no subset of its own draws over the whole run, so inside a
+                    // uniq it is dealt whole-run over it.
                     let full = Domain::full(self.count, uniq_member);
                     let parent = trim_to_none(spec.parent.as_deref()).map(|p| match p.find('.') {
                         Some(dot) => (p[..dot].to_string(), Some(p[dot + 1..].to_string())),
@@ -1164,7 +1165,9 @@ impl<'a> StreamEngine<'a> {
                         Vec::with_capacity(branches.len());
                     for (b, branch) in branches.iter().enumerate() {
                         let stream = format!("{}#if{b}", spec.name);
-                        let made = self.build_gen(&stream, &branch.gen, full.clone())?;
+                        let domain =
+                            self.if_branch_domain(spec, branches, b, &full, uniq_member)?;
+                        let made = self.build_gen(&stream, &branch.gen, domain)?;
                         built.push((branch.if_expr.clone(), Box::new(made.column)));
                         flags.push((made.flag_name, made.flag));
                     }
@@ -2241,6 +2244,66 @@ impl StreamEngine<'_> {
                 name,
             ),
         }
+    }
+
+    /// The rows branch `k` of a conditional sequence draws over.
+    ///
+    /// A branch keyed on ONE value of a plain list takes that value's rows — the subset
+    /// `parent="G.Male"` names — and draws over them, numbered by their rank in the subject's
+    /// deck, as the in-memory engine numbers them. A share in any other branch needs the branch's
+    /// rows counted in row order, which no engine can do a row at a time: refused, and the router
+    /// sends it to memory. Every other branch draws over the whole run.
+    fn if_branch_domain(
+        &self,
+        spec: &SequenceSpec,
+        branches: &[Branch],
+        k: usize,
+        full: &Domain,
+        whole_run: bool,
+    ) -> EngineResult<Domain> {
+        let branch = &branches[k];
+        if branch_derived::is_row_local(&branch.gen) {
+            return Ok(full.clone());
+        }
+        let key = if spec.parent.as_deref().is_some_and(|p| !p.is_empty()) {
+            None
+        } else {
+            if_branch_key::if_branch_key(
+                branches,
+                k,
+                |n| self.parents.get(n).map(|q| q.values.clone()),
+                |n| self.columns.contains_key(n),
+            )
+        };
+        if let Some(key) = key.filter(|key| self.parents.contains_key(&key.on)) {
+            let domain = Domain {
+                of: DomainOf::Child(key.on.clone(), key.key.clone()),
+                whole_run: None,
+            };
+            if !whole_run {
+                return Ok(domain);
+            }
+            // Inside a uniq the branch is dealt whole-run over its rows, numbered densely.
+            return match self.parents.get(&key.on).and_then(|q| q.dense_of(&key.key)) {
+                Some(dense) => Ok(dense_domain(domain, dense)),
+                None => here(
+                    &format!(
+                        "a <uniq> member whose if= branch tests \"{}\", whose rows cannot be \
+                         numbered a row at a time",
+                        key.on
+                    ),
+                    &spec.name,
+                ),
+            };
+        }
+        if if_branch_key::gen_carries_percent(&branch.gen) {
+            let which = match &branch.if_expr {
+                None => "the branch with no if=".to_string(),
+                Some(cond) => format!("the if= branch if=\"{cond}\""),
+            };
+            return here(&format!("a percentage inside {which}"), &spec.name);
+        }
+        Ok(full.clone())
     }
 
     /// Does this branch declare a share that the domain has to be right for?

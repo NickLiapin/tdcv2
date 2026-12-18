@@ -169,3 +169,84 @@ fn a_mode_or_engine_nobody_ships_is_refused_rather_than_guessed() {
         );
     }
 }
+
+/// A share inside an `if=` branch is a quota over the rows the branch takes (#74). A branch
+/// keyed on ONE value of a plain list is the subset `parent="G.M"` names and streams, as a
+/// single-key `<case>` does; any other branch with a share needs its rows counted in row
+/// order, which only the in-memory engine can do.
+mod a_share_inside_an_if_branch {
+    use super::engine_for;
+
+    const G: &str =
+        r#"<sequence name="G"><gen type="text" value="M,F" percent="50,50"/></sequence>"#;
+    const SHARE: &str = r#"type="text" value="x,y" percent="20,80""#;
+    const DRAWN: &str = r#"<gen type="number" value="1..1000"/>"#;
+
+    #[test]
+    fn keyed_on_one_value_of_a_plain_list_streams() {
+        let body = format!(r#"{G}<sequence name="D"><gen {SHARE} if="G == 'M'"/></sequence>"#);
+        assert_eq!(engine_for("", &body), 2);
+    }
+
+    #[test]
+    fn the_spellings_the_docs_use_stream() {
+        for cond in ["G.M", "G == M", "G != 'F'", "'M' === G"] {
+            let body = format!(r#"{G}<sequence name="D"><gen {SHARE} if="{cond}"/></sequence>"#);
+            assert_eq!(engine_for("", &body), 2, "{cond}");
+        }
+    }
+
+    #[test]
+    fn a_second_column_or_a_function_in_the_condition_goes_to_memory() {
+        for cond in ["G == 'M' && H == 'M'", "abs(G) == 1", "G == H"] {
+            let body = format!(
+                r#"{G}<sequence name="H"><gen type="text" value="M,F"/></sequence><sequence name="D"><gen {SHARE} if="{cond}"/></sequence>"#
+            );
+            assert_eq!(engine_for("", &body), 1, "{cond}");
+        }
+    }
+
+    #[test]
+    fn a_later_branch_keyed_on_one_value_of_the_same_list_streams() {
+        let body = format!(
+            r#"{G}<sequence name="D"><gen type="text" value="m" if="G == 'M'"/><gen {SHARE} if="G === 'F'"/></sequence>"#
+        );
+        assert_eq!(engine_for("", &body), 2);
+    }
+
+    #[test]
+    fn any_other_condition_goes_to_memory() {
+        let both =
+            format!(r#"{G}<sequence name="D"><gen {SHARE} if="G == 'M' || G == 'F'"/></sequence>"#);
+        assert_eq!(engine_for("", &both), 1);
+        let drawn = format!(
+            r#"<sequence name="A">{DRAWN}</sequence><sequence name="D"><gen {SHARE} if="A > 5"/></sequence>"#
+        );
+        assert_eq!(engine_for("", &drawn), 1);
+    }
+
+    /// `X % 0` fails when asked about a value; the rows report it, the router must not.
+    #[test]
+    fn a_condition_that_fails_on_a_value_goes_to_memory_not_a_crash() {
+        let body = format!(
+            r#"<sequence name="X"><gen type="text" value="1,2"/></sequence><sequence name="D"><gen {SHARE} if="X % 0 == 1"/></sequence>"#
+        );
+        assert_eq!(engine_for("", &body), 1);
+    }
+
+    #[test]
+    fn the_fallback_branch_goes_to_memory() {
+        let body = format!(
+            r#"{G}<sequence name="D"><gen type="text" value="m" if="G == 'M'"/><gen {SHARE}/></sequence>"#
+        );
+        assert_eq!(engine_for("", &body), 1);
+    }
+
+    #[test]
+    fn a_branch_with_no_share_streams_whatever_its_condition() {
+        let body = format!(
+            r#"<sequence name="A">{DRAWN}</sequence><sequence name="D"><gen type="text" value="x,y" if="A > 5"/></sequence>"#
+        );
+        assert_eq!(engine_for("", &body), 2);
+    }
+}

@@ -101,6 +101,8 @@
     "weightedChoicePart": "<tdc><env count=\"6\" seed=\"h6\" local=\"en\"><sequence name=\"P\"><gen type=\"advanced_regex\" value=\"(?%{70:RU;20:US;10:DE})-[0-9]{2}\"/><data>/</data><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{P}}</data></line></block></tdc>",
     "weightedChoiceIf": "<tdc><env count=\"6\" seed=\"h6\" local=\"en\"><sequence name=\"X\"><gen type=\"text\" value=\"a,b\"/></sequence><sequence name=\"P\"><gen type=\"advanced_regex\" value=\"(?%{70:RU;20:US;10:DE})-[0-9]{2}\" if=\"X == 'a'\"/></sequence></env><block><line><data>${{X}} ${{P}}</data></line></block></tdc>",
     "weightedChoiceMix": "<tdc><env count=\"6\" seed=\"h6\" local=\"en\"><mix name=\"P\" percent=\"40,60\"><case><data>-</data></case><case><gen type=\"advanced_regex\" value=\"(?%{70:RU;20:US;10:DE})-[0-9]{2}\"/></case></mix></env><block><line><data>${{P}}</data></line></block></tdc>",
+    "shareInIfOneValue": "<tdc><env count=\"6\" seed=\"h6\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\" percent=\"50,50\"/></sequence><sequence name=\"D\"><gen type=\"text\" value=\"x,y\" percent=\"20,80\" if=\"G.M\"/></sequence></env><block><line><data>${{G}} ${{D}}</data></line></block></tdc>",
+    "shareInIfTwoValues": "<tdc><env count=\"8\" seed=\"h6\" local=\"en\"><sequence name=\"X\"><gen type=\"text\" value=\"a,b,c,d\"/></sequence><sequence name=\"D\"><gen type=\"text\" value=\"x,y\" percent=\"20,80\" if=\"X == 'a' || X == 'b'\"/></sequence></env><block><line><data>${{X}} ${{D}}</data></line></block></tdc>",
     "weightedChoiceSwitch": "<tdc><env count=\"6\" seed=\"h6\" local=\"en\"><sequence name=\"X\"><gen type=\"text\" value=\"a,b\"/></sequence><switch name=\"P\" on=\"X\"><case is=\"a\"><gen type=\"advanced_regex\" value=\"(?%{70:RU;20:US;10:DE})-[0-9]{2}\"/></case><default><data>-</data></default></switch></env><block><line><data>${{X}} ${{P}}</data></line></block></tdc>"
   },
   "cases": [
@@ -2478,6 +2480,39 @@
       "note": "No engine builds a weighted choice a row at a time: which rows reach it is known only as the pattern is walked. It used to be routed to engine 3, whose lazy build refused it and handed the run to the in-memory engine every time, so check named an engine that never ran. Found anywhere in the sequence, not only in its own <gen>: inside a <mix> case or a composed part, check said engine 2."
     },
     {
+      "name": "check names engine 2 for a share inside an if= branch keyed on one value",
+      "files": {
+        "a.tdc": "@shareInIfOneValue"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stderrContains": [
+        "tdcv2: runs on engine 2 (streaming): every column can be built one row at a time\n"
+      ],
+      "note": "if=\"G.M\" takes one value's rows, the subset parent=\"G.M\" names, and the streaming engines number it by the rank in G's deck — so the share is exact and the run still streams (#74)."
+    },
+    {
+      "name": "check names engine 1 for a share inside an if= branch that takes two values",
+      "files": {
+        "a.tdc": "@shareInIfTwoValues"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stderrContains": [
+        "tdcv2: runs on engine 1 (in memory): a share inside \"D\" needs the whole column\n"
+      ],
+      "note": "Two values' rows are a union no streaming engine can number a row at a time, and the share is a quota over exactly those rows, so the run goes to the in-memory engine. It used to stream, and the share came out near the asked share rather than on it (#74)."
+    },
+    {
+      "name": "--jobs prints what one thread prints for a share inside an if= branch that takes two values",
+      "files": {
+        "a.tdc": "@shareInIfTwoValues"
+      },
+      "argv": ["{dir}/a.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "d \nb y\na x\nb y\nb y\nd \nb y\nd \n"
+    },
+    {
       "name": "check names engine 1 for a weighted choice in advanced_regex in an if= branch",
       "files": {
         "w.tdc": "@weightedChoiceIf"
@@ -2539,7 +2574,7 @@
       },
       "argv": ["{dir}/w.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "b \na US-84\na DE-62\na US-02\na US-40\nb \n"
+      "stdout": "b \na RU-84\na US-62\na DE-02\na US-40\nb \n"
     },
     {
       "name": "--jobs prints what one thread prints for a weighted choice in advanced_regex in a case of a <mix>",

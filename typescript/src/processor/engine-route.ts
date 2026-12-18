@@ -10,7 +10,9 @@
 
 import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
 import type { CaseSpec, GenSpec, SequenceSpec, SwitchSpec } from '../sequence/index.js';
+import { isRowLocalDerived } from '../sequence/branch-derived.js';
 import { isDateOffset } from '../sequence/date-offset.js';
+import { genCarriesPercent, ifBranchKey } from '../sequence/if-branch-key.js';
 import { isDynamicTemplateValue } from '../validator/known.js';
 
 import type { AttrMap } from './attrs.js';
@@ -125,7 +127,7 @@ function diskRoute(
   if (simpleUniq !== undefined) return memory(`uniq="true" on "${simpleUniq}"`);
   // A `type="http"` column streams: the session fetches it batch by batch as the
   // rows are written, so it stays out of this list — the column is never held whole.
-  // A `<switch>` branch that declares a share the streaming engines cannot lay
+  // A `<switch>` or `if=` branch that declares a share the streaming engines cannot lay
   // over the right rows. They REFUSE such a branch rather than apportion it over
   // the wrong denominator, and a refusal reached at build time is not a fallback
   // when the run is parallel: `--jobs` hands each worker a FORCED streaming
@@ -134,7 +136,7 @@ function diskRoute(
   // percentage produced a full file single-threaded and exited 1 with the
   // refusal under `--jobs 4`. Decide it here, statically, where both paths see
   // the same answer.
-  const switchShare = unstreamableSwitchPercentOwner(specs);
+  const switchShare = unstreamableSwitchPercentOwner(specs) ?? unstreamableIfPercentOwner(specs);
   if (switchShare !== undefined) {
     return memory(`a share inside "${switchShare}" needs the whole column`);
   }
@@ -180,6 +182,47 @@ function caseCarriesPercent(body: CaseSpec | undefined): boolean {
   );
 }
 
+/** The values of a plain `text` list column, or `undefined` for any other column. */
+function plainListValues(
+  specs: readonly SequenceSpec[],
+  name: string,
+): readonly string[] | undefined {
+  const gen = specs.find((s) => s.name === name)?.gen;
+  if (gen?.type !== 'text') return undefined;
+  if ((gen.attrs['order'] ?? '') === 'sequential') return undefined;
+  if ((gen.attrs['repeat'] ?? '').trim() !== '') return undefined;
+  return (gen.attrs['value'] ?? '').split(',').map((v) => v.trim());
+}
+
+/**
+ * An `if=` branch whose share the streaming engines cannot honour — the
+ * `<switch>` question below, asked of a conditional sequence (#74).
+ *
+ * A branch keyed on ONE value of a plain list (`if="G == 'M'"`, every branch
+ * before it a test of the same column) is that value's rows, and streams. Any
+ * other condition, the fallback branch, and a branch under `parent=` take rows
+ * only counting can number, so a share there goes to Engine 1.
+ */
+function unstreamableIfPercentOwner(specs: readonly SequenceSpec[]): string | undefined {
+  return specs.find((spec, at) => {
+    // The columns a condition can read are the ones declared above it.
+    const above = new Set(specs.slice(0, at).map((s) => s.name));
+    return (spec.conditional ?? []).some(
+      (branch, k, branches) =>
+        genCarriesPercent(branch.gen) &&
+        !isRowLocalDerived(branch.gen) &&
+        (spec.parent !== undefined && spec.parent !== ''
+          ? true
+          : ifBranchKey(
+              branches,
+              k,
+              (name) => plainListValues(specs, name),
+              (name) => above.has(name),
+            ) === undefined),
+    );
+  })?.name;
+}
+
 /**
  * A `<switch>` branch whose share the streaming engines cannot honour.
  *
@@ -194,18 +237,9 @@ function caseCarriesPercent(body: CaseSpec | undefined): boolean {
  * The opposite mistake is the one that ends a run.
  */
 function unstreamableSwitchPercentOwner(specs: readonly SequenceSpec[]): string | undefined {
-  const plainListValues = (name: string): readonly string[] | undefined => {
-    const subject = specs.find((s) => s.name === name);
-    const gen = subject?.gen;
-    if (gen?.type !== 'text') return undefined;
-    if ((gen.attrs['order'] ?? '') === 'sequential') return undefined;
-    if ((gen.attrs['repeat'] ?? '').trim() !== '') return undefined;
-    return (gen.attrs['value'] ?? '').split(',').map((v) => v.trim());
-  };
-
   const topLevelUnstreamable = (sw: SwitchSpec): boolean => {
     if (caseCarriesPercent(sw.fallback)) return true;
-    const values = plainListValues(sw.on);
+    const values = plainListValues(specs, sw.on);
     return sw.entries.some((entry) => {
       if (!caseCarriesPercent(entry.value)) return false;
       const key = entry.keys.length === 1 ? entry.keys[0] : undefined;

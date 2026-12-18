@@ -10,6 +10,11 @@ import type { SequenceSpec } from './types.js';
 export interface ParentCapable {
   hasValue(value: string): boolean;
   /**
+   * The list's values, in order — what an `if=` condition on this column is
+   * asked about to learn which value's rows a branch takes (see if-branch-key.ts).
+   */
+  readonly values?: readonly string[];
+  /**
    * Row `i`'s rank within `value`'s sub-population — its rank in the parent's
    * deck — or undefined if `i` isn't in it.
    */

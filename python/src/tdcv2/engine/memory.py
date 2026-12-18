@@ -54,6 +54,7 @@ from ..stats import dist_params, timeseries
 from ..stats import distribution as dist
 from . import branch_derived, deck_columns, each, http_uniq, per_row, repeat_keyed
 from . import group_pool as group_pool_mod
+from . import if_branch_key as if_key
 from . import row_pool as row_pool_mod
 
 # How many redraws a <distinct> field gets before its source is called too small.
@@ -1051,8 +1052,8 @@ def _build_columns(
             ]
             continue
         if spec.is_conditional:
-            # Each branch draws over every row; parent= only decides which rows take a branch at
-            # all (see `_conditional`).
+            # parent= only decides which rows take a branch at all; which rows a branch draws over
+            # is `_conditional`'s question.
             columns[spec.name or ""] = _conditional(spec, count, spec_run, columns)
             continue
 
@@ -1921,7 +1922,7 @@ def _nested_switch_values(spec, count: int, run: _Run) -> list[str]:
     def place(positions: list[int], case, part_id: str) -> None:
         if not positions:
             return
-        if not _case_carries_percent(case):
+        if not _case_carries_share(case):
             kept = branch_derived.keeping_only(
                 replace(run, stream_id=part_id), (per_row.absolute_row(run, i) for i in positions)
             )
@@ -1976,7 +1977,7 @@ def _switch_values(spec, count: int, run: _Run, columns, name: str) -> list[str 
         rows = [per_row.absolute_row(run, p) for p in positions]
         ranks = None if keys is None else _branch_ranks(spec.on, keys, rows, run.layouts)
         if ranks is None:
-            if not _case_carries_percent(case):
+            if not _case_carries_share(case):
                 # The streaming engines cannot number the rows of a multi-key branch or of
                 # <default>, so they build those over the whole run and read the row they
                 # want. This engine has to do the same or the two would answer differently on
@@ -2004,6 +2005,15 @@ def _switch_values(spec, count: int, run: _Run, columns, name: str) -> list[str 
     if spec.fallback is not None:
         place(fallback_positions, spec.fallback, f"{name}#swdef", None)
     return out
+
+
+def _case_carries_share(case) -> bool:
+    """A share this engine deals over the branch's own rows: a percentage, or a weighted choice in
+    an advanced_regex. The streaming engines refuse the latter wherever it stands, so only this
+    engine needs to know about it."""
+    return _case_carries_percent(case) or any(
+        part.gen is not None and if_key.gen_has_weighted_choice(part.gen) for part in case.parts
+    )
 
 
 def _case_carries_percent(case) -> bool:
@@ -2038,9 +2048,10 @@ def _branch_ranks(on: str, keys: list[str], rows: list[int], layouts) -> list[in
 def _conditional(spec: SequenceSpec, count: int, run: _Run, columns) -> list[str | None]:
     """The first branch whose condition holds wins.
 
-    EVERY branch is generated in full, for every row, even though at most one value survives on
-    each. That is not waste to be optimised away — the draws a branch takes are part of the
-    stream, so generating only the winning branch would make the whole run depend on which branch
+    Each row is given to a branch first; then each branch is built — over the rows it took when it
+    is keyed on one value or carries a share, over every row otherwise. A branch built over every
+    row is built in full even though only the rows it won keep a value: the draws it takes are part
+    of the stream, so generating only the winning rows would make the run depend on which branch
     happened to win, and two engines would stop agreeing.
     """
     assert spec.branches is not None
@@ -2074,15 +2085,57 @@ def _conditional(spec: SequenceSpec, count: int, run: _Run, columns) -> list[str
         if winner is not None:
             won[winner].append(i)
 
+    # A branch is dealt over the rows it takes — numbered by their rank in the subject's deck
+    # when it is keyed on one value, which is how the streaming engine numbers them, or in row
+    # order when it carries a share no streaming engine can number (the router sends those
+    # configs here). Any other branch still draws over the whole run, where the streaming engine
+    # puts it (#74).
+    def values_of(name: str) -> list[str] | None:
+        plan = None if run.layouts is None else run.layouts.get(name)
+        return None if plan is None else plan.values
+
+    def subset_of(b: int, gen: Gen, rows: list[int]) -> tuple[list[int] | None] | None:
+        """``(pops,)`` when branch ``b`` is built over its own rows; ``None`` otherwise."""
+        if branch_derived.is_row_local_derived(gen):
+            return None
+        key = (
+            None
+            if keep is not None
+            else if_key.if_branch_key(spec.branches, b, values_of, lambda name: name in columns)
+        )
+        plan = None if key is None or run.layouts is None else run.layouts.get(key.on)
+        pops = None if plan is None else per_row.subset_ranks(rows, plan)
+        if pops is not None:
+            return (pops,)
+        return (None,) if if_key.gen_carries_share(gen) else None
+
     built: list[list[str]] = []
     flag_names: list[str | None] = []
     flags: list[list[bool]] = []
     for b, branch in enumerate(spec.branches):
         spiked = [False] * count
-        branch_run = replace(run, stream_id=f"{spec.name}#if{b}", rows=None)
-        if branch_derived.is_row_local_derived(branch.gen):
-            branch_run = branch_derived.keeping_only(branch_run, won[b])
-        built.append(_column_values(branch.gen, count, branch_run, spiked))
+        stream_id = f"{spec.name}#if{b}"
+        branch_run = replace(run, stream_id=stream_id, rows=None)
+        rows = won[b]
+        subset = subset_of(b, branch.gen, rows)
+        if subset is not None:
+            values = [""] * count
+            if rows:
+                spiked_at = [False] * len(rows)
+                produced = _column_values(
+                    branch.gen,
+                    len(rows),
+                    per_row.with_rows(branch_run, stream_id, rows, subset[0]),
+                    spiked_at,
+                )
+                for p, row in enumerate(rows):
+                    values[row] = produced[p] if p < len(produced) else ""
+                    spiked[row] = spiked_at[p]
+            built.append(values)
+        else:
+            if branch_derived.is_row_local_derived(branch.gen):
+                branch_run = branch_derived.keeping_only(branch_run, won[b])
+            built.append(_column_values(branch.gen, count, branch_run, spiked))
         declared = (branch.gen.attrs.get("anomaly_flag") or "").strip()
         flag_names.append(declared or None)
         flags.append(spiked)

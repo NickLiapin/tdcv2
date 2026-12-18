@@ -1474,14 +1474,15 @@ public final class MemoryEngine {
       }
 
       if (spec.isConditional()) {
-        // Every branch draws over every row, as in the reference. `parent=` is one more question
-        // about the row, asked before the branches: a row outside the parent's rows takes no
-        // branch (see #conditional).
+        // A branch keyed on one value, or carrying a share, draws over the rows it takes; every
+        // other branch over every row, as in the reference. `parent=` is one more question about
+        // the row, asked before the branches: a row outside the parent's rows takes no branch
+        // (see #conditional).
         columns.put(
             spec.name(),
             conditional(
                     spec, count, prng, packs, config, nowMillis, baseDir, rowLinks, columns,
-                    instants, mask, wholeRun)
+                    instants, mask, layouts, wholeRun)
                 .toArray(new String[0]));
         continue;
       }
@@ -2792,7 +2793,7 @@ public final class MemoryEngine {
     if (positions.isEmpty()) {
       return;
     }
-    if (!caseCarriesPercent(body)) {
+    if (!caseCarriesShare(body)) {
       List<String> whole =
           caseValues(
               body, count, prng, packs, config, nowMillis, baseDir, rowLinks,
@@ -2856,7 +2857,7 @@ public final class MemoryEngine {
     PerRow.Stream base =
         new PerRow.Stream(config.seed(), streamId, null, false, null, null, null, wholeRun);
     if (pops == null) {
-      if (!caseCarriesPercent(body)) {
+      if (!caseCarriesShare(body)) {
         // The streaming engines cannot number the rows of a multi-key branch or of <default>, so
         // they build those over the whole run and read the row they want. This engine has to do
         // the same or the two would answer differently on a config neither of them refuses.
@@ -2892,7 +2893,6 @@ public final class MemoryEngine {
     }
   }
 
-  /** Does this {@code <case>} body declare a share that the denominator has to be right for? */
   /** The absolute rows behind {@code positions} of a build over {@code stream}. */
   private static List<Integer> keptRows(List<Integer> positions, PerRow.Stream stream) {
     List<Integer> rows = new ArrayList<>(positions.size());
@@ -2902,6 +2902,7 @@ public final class MemoryEngine {
     return rows;
   }
 
+  /** Does this {@code <case>} body declare a share that the denominator has to be right for? */
   private static boolean caseCarriesPercent(Config.Case body) {
     for (Config.CasePart part : body.parts()) {
       if (part.mix() != null
@@ -2911,6 +2912,23 @@ public final class MemoryEngine {
       }
       String genPercent = part.gen() == null ? null : part.gen().attrs().get("percent");
       if (genPercent != null && !genPercent.trim().isEmpty()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * A share this engine deals over the branch's own rows: a percentage, or a weighted choice in an
+   * advanced_regex. The streaming engines refuse the latter wherever it stands, so only this
+   * engine needs to know about it.
+   */
+  private static boolean caseCarriesShare(Config.Case body) {
+    if (caseCarriesPercent(body)) {
+      return true;
+    }
+    for (Config.CasePart part : body.parts()) {
+      if (part.gen() != null && IfBranchKey.genHasWeightedChoice(part.gen())) {
         return true;
       }
     }
@@ -2942,12 +2960,57 @@ public final class MemoryEngine {
   }
 
   /**
+   * How an {@code if=} branch is dealt over the rows it took: {@code pops} is each row's
+   * population index as the streaming engine numbers it, or null when the rows number themselves
+   * in row order.
+   */
+  private record BranchSubset(List<Integer> pops) {}
+
+  /**
+   * The rows an {@code if=} branch is dealt over, or null when it is built over the whole run.
+   *
+   * <p>A branch keyed on ONE value of a plain list — {@code if="G == 'Male'"}, every branch before
+   * it a test of the same column, no {@code parent=} — is the subset {@code parent="G.Male"}
+   * names, and is numbered by each row's rank in G's deck, as a single-key {@code <case>} is. A
+   * branch that carries a share and cannot be numbered so is dealt over its rows in row order:
+   * the streaming engines refuse it and the router sends the config here, so no other engine
+   * produces this column. Every other branch draws over the whole run, as it streams.
+   */
+  private static BranchSubset ifBranchSubset(
+      List<Config.Branch> branches,
+      int k,
+      Config.Gen gen,
+      List<Integer> rows,
+      boolean underParent,
+      Map<String, PerRow.ExactLayout> layouts,
+      Map<String, String[]> columns) {
+    IfBranchKey.Key key =
+        underParent
+            ? null
+            : IfBranchKey.of(
+                branches,
+                k,
+                name -> {
+                  PerRow.ExactLayout layout = layouts == null ? null : layouts.get(name);
+                  return layout == null ? null : layout.values();
+                },
+                name -> columns != null && columns.containsKey(name));
+    PerRow.ExactLayout plan = key == null || layouts == null ? null : layouts.get(key.on());
+    List<Integer> pops = plan == null ? null : PerRow.subsetRanks(rows, plan);
+    if (pops != null) {
+      return new BranchSubset(pops);
+    }
+    return IfBranchKey.genCarriesShare(gen) ? new BranchSubset(null) : null;
+  }
+
+  /**
    * A conditional sequence: the first branch whose condition holds wins.
    *
-   * <p>Every branch is generated in full, for every row, even though at most one value survives
-   * on each. That is not waste to be optimised away — the draws a branch takes are part of the
-   * stream, so generating only the winning branch would make the whole run depend on which
-   * branch happened to win, and two engines would stop agreeing.
+   * <p>Which branch takes each row is settled first; then each branch is built — over the rows it
+   * took when it is keyed on one value or carries a share, over every row otherwise. A branch built
+   * over every row keeps only the values that land on its rows. That is not waste to be optimised
+   * away — the draws such a branch takes are keyed by the row, as the streaming engine keys them,
+   * and building only the winning rows would number them differently there.
    */
   private static List<String> conditional(
       Config.SequenceSpec spec,
@@ -2961,6 +3024,7 @@ public final class MemoryEngine {
       Map<String, String[]> columns,
       Map<String, Long[]> instants,
       boolean[] parentMask,
+      Map<String, PerRow.ExactLayout> layouts,
       boolean wholeRun) {
     if (count == 0) {
       return List.of();
@@ -2972,11 +3036,11 @@ public final class MemoryEngine {
     //
     // Which branch takes each row is decided by the conditions alone, so it is settled BEFORE
     // any branch is built: a formula or a date offset in a branch then computes only the rows it
-    // won (see PerRow.Stream#keeping), while every other branch is still built over the whole run.
+    // won (see PerRow.Stream#keeping), and the other branches know their rows (below).
     // `parent=` is one more question about the row, asked before the branches: a row outside the
     // parent's rows takes no branch, so its value, flags and constant fields stay empty, as every
-    // child's do. Each branch still draws over the whole run, so a row inside keeps the value it
-    // has without a parent.
+    // child's do. A branch under `parent=` is never keyed on one value, so a row inside keeps the
+    // value it has without a parent unless the branch carries a share.
     int[] winners = new int[count];
     List<List<Integer>> won = new ArrayList<>();
     for (int b = 0; b < spec.branches().size(); b++) {
@@ -2996,33 +3060,70 @@ public final class MemoryEngine {
         won.get(winner).add(i);
       }
     }
+    // A branch is dealt over the rows it takes — numbered by their rank in the subject's deck when
+    // it is keyed on one value, which is how the streaming engine numbers them, or in row order
+    // when it carries a share no streaming engine can number (the router sends those configs
+    // here). Any other branch still draws over the whole run, where the streaming engine puts it.
+    boolean underParent = spec.parent() != null && !spec.parent().isEmpty();
     List<List<String>> built = new ArrayList<>();
     List<String> flagNames = new ArrayList<>();
     List<boolean[]> flags = new ArrayList<>();
     for (int b = 0; b < spec.branches().size(); b++) {
       Config.Gen gen = spec.branches().get(b).gen();
       boolean[] spiked = new boolean[count];
+      String streamId = spec.name() + "#if" + b;
       PerRow.Stream branchStream =
-          new PerRow.Stream(
-                  config.seed(), spec.name() + "#if" + b, null, false, null, null, null, wholeRun)
+          new PerRow.Stream(config.seed(), streamId, null, false, null, null, null, wholeRun)
               .withInstants(instants);
-      if (BranchDerived.isRowLocal(gen)) {
-        branchStream = branchStream.keeping(won.get(b));
+      List<Integer> rows = won.get(b);
+      BranchSubset subset =
+          BranchDerived.isRowLocal(gen)
+              ? null
+              : ifBranchSubset(spec.branches(), b, gen, rows, underParent, layouts, columns);
+      if (subset != null) {
+        List<String> values = new ArrayList<>(java.util.Collections.nCopies(count, ""));
+        if (!rows.isEmpty()) {
+          boolean[] spikedAt = new boolean[rows.size()];
+          List<String> produced =
+              columnValues(
+                  gen,
+                  rows.size(),
+                  prng,
+                  packs,
+                  config,
+                  nowMillis,
+                  baseDir,
+                  rowLinks,
+                  branchStream.over(streamId, rows, subset.pops()),
+                  spikedAt,
+                  null,
+                  columns == null ? null : Siblings.of(columns));
+          for (int p = 0; p < rows.size(); p++) {
+            String value = p < produced.size() ? produced.get(p) : null;
+            values.set(rows.get(p), value == null ? "" : value);
+            spiked[rows.get(p)] = spikedAt[p];
+          }
+        }
+        built.add(values);
+      } else {
+        if (BranchDerived.isRowLocal(gen)) {
+          branchStream = branchStream.keeping(rows);
+        }
+        built.add(
+            columnValues(
+                gen,
+                count,
+                prng,
+                packs,
+                config,
+                nowMillis,
+                baseDir,
+                rowLinks,
+                branchStream,
+                spiked,
+                null,
+                columns == null ? null : Siblings.of(columns)));
       }
-      built.add(
-          columnValues(
-              gen,
-              count,
-              prng,
-              packs,
-              config,
-              nowMillis,
-              baseDir,
-              rowLinks,
-              branchStream,
-              spiked,
-              null,
-              columns == null ? null : Siblings.of(columns)));
       String declared = gen.attrs().get("anomaly_flag");
       flagNames.add(declared == null || declared.trim().isEmpty() ? null : declared.trim());
       flags.add(spiked);

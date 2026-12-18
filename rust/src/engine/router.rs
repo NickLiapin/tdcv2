@@ -21,7 +21,8 @@
 //! produce data that is wrong in a way nobody notices, which is the worst
 //! outcome available and the reason these checks exist.
 
-use super::{invalid, EngineResult};
+use super::if_branch_key::{gen_carries_percent, if_branch_key};
+use super::{branch_derived, invalid, EngineResult};
 use crate::generators::{advanced_regex, date_offset};
 use crate::model::{Config, Gen, SequenceSpec, Source, Switch};
 use crate::packs::DataPacks;
@@ -211,11 +212,13 @@ fn disk_route(config: &Config) -> EngineChoice {
     }
     // A `type="http"` column streams: the session fetches it batch by batch as the
     // rows are written, so it stays out of this list — the column is never held whole.
-    // A <switch> branch that declares a share the streaming engines cannot lay over the right
-    // rows. They refuse such a branch rather than apportion it over the wrong denominator, and a
-    // refusal reached at build time is not a fallback for every caller. Decide it here,
+    // A <switch> or if= branch that declares a share the streaming engines cannot lay over the
+    // right rows. They refuse such a branch rather than apportion it over the wrong denominator,
+    // and a refusal reached at build time is not a fallback for every caller. Decide it here,
     // statically, where every path sees the same answer.
-    if let Some(name) = unstreamable_switch_percent(config) {
+    if let Some(name) =
+        unstreamable_switch_percent(config).or_else(|| unstreamable_if_percent(config))
+    {
         return EngineChoice::new(
             1,
             format!("a share inside \"{name}\" needs the whole column"),
@@ -311,27 +314,63 @@ fn nested_switches(case: &crate::model::Case, found: &mut Vec<Switch>) {
     }
 }
 
-fn unstreamable_switch_percent(config: &Config) -> Option<String> {
-    let plain_list_values = |name: &str| -> Option<Vec<String>> {
-        let subject = config.sequences.iter().find(|s| s.name == name)?;
-        let gen = match &subject.source {
-            Source::Gen(gen) => gen,
-            _ => return None,
-        };
-        if gen.gen_type != "text"
-            || gen.attr_or("order", "") == "sequential"
-            || !gen.attr_or("repeat", "").trim().is_empty()
-        {
-            return None;
-        }
-        Some(
-            gen.attr_or("value", "")
-                .split(',')
-                .map(|v| v.trim().to_string())
-                .collect(),
-        )
+/// The values of a plain `text` list column, or `None` for any other column.
+fn plain_list_values(config: &Config, name: &str) -> Option<Vec<String>> {
+    let subject = config.sequences.iter().find(|s| s.name == name)?;
+    let gen = match &subject.source {
+        Source::Gen(gen) => gen,
+        _ => return None,
     };
+    if gen.gen_type != "text"
+        || gen.attr_or("order", "") == "sequential"
+        || !gen.attr_or("repeat", "").trim().is_empty()
+    {
+        return None;
+    }
+    Some(
+        gen.attr_or("value", "")
+            .split(',')
+            .map(|v| v.trim().to_string())
+            .collect(),
+    )
+}
 
+/// An `if=` branch whose share the streaming engines cannot honour — the `<switch>` question
+/// below, asked of a conditional sequence (#74).
+///
+/// A branch keyed on ONE value of a plain list (`if="G == 'M'"`, every branch before it a test
+/// of the same column) is that value's rows, and streams. Any other condition, the fallback
+/// branch, and a branch under `parent=` take rows only counting can number, so a share there goes
+/// to engine 1.
+fn unstreamable_if_percent(config: &Config) -> Option<String> {
+    config
+        .sequences
+        .iter()
+        .enumerate()
+        .find(|(at, spec)| {
+            let Source::Branches(branches, _) = &spec.source else {
+                return false;
+            };
+            // The columns a condition can read are the ones declared above it.
+            let above = &config.sequences[..*at];
+            let has_parent = spec.parent.as_deref().is_some_and(|p| !p.is_empty());
+            branches.iter().enumerate().any(|(k, branch)| {
+                gen_carries_percent(&branch.gen)
+                    && !branch_derived::is_row_local(&branch.gen)
+                    && (has_parent
+                        || if_branch_key(
+                            branches,
+                            k,
+                            |name| plain_list_values(config, name),
+                            |name| above.iter().any(|s| s.name == name),
+                        )
+                        .is_none())
+            })
+        })
+        .map(|(_, spec)| spec.name.clone())
+}
+
+fn unstreamable_switch_percent(config: &Config) -> Option<String> {
     // A NESTED switch is never rankable — its branch covers an intersection of two partitions,
     // and there is no O(1) rank inside one. So any share it declares, at any depth, decides
     // engine 1.
@@ -374,7 +413,7 @@ fn unstreamable_switch_percent(config: &Config) -> Option<String> {
             if case_carries_percent(sw.fallback.as_ref()) {
                 return true;
             }
-            let values = plain_list_values(&sw.on);
+            let values = plain_list_values(config, &sw.on);
             sw.entries.iter().any(|entry| {
                 case_carries_percent(Some(&entry.value))
                     && (entry.keys.len() != 1

@@ -136,3 +136,76 @@ describe('what still streams', () => {
     ).toBe(2);
   });
 });
+
+describe('a share inside an if= branch (#74)', () => {
+  const G = '<sequence name="G"><gen type="text" value="M,F" percent="50,50"/></sequence>';
+  const SHARE = 'type="text" value="x,y" percent="20,80"';
+
+  it('keyed on one value of a plain list — streams, as a single-key <case> does', () => {
+    expect(engineFor(`${G}<sequence name="D"><gen ${SHARE} if="G == 'M'"/></sequence>`)).toBe(2);
+  });
+
+  it('the spellings the docs use — G.M, a bare word, != over two values — stream', () => {
+    for (const cond of ['G.M', 'G == M', "G != 'F'", "'M' === G"]) {
+      expect(
+        engineFor(`${G}<sequence name="D"><gen ${SHARE} if="${cond}"/></sequence>`),
+        cond,
+      ).toBe(2);
+    }
+  });
+
+  it('a second column or a function in the condition — in-memory', () => {
+    for (const cond of ["G == 'M' && H == 'M'", 'abs(G) == 1', 'G == H']) {
+      expect(
+        engineFor(
+          `${G}<sequence name="H"><gen type="text" value="M,F"/></sequence><sequence name="D"><gen ${SHARE} if="${cond}"/></sequence>`,
+        ),
+        cond,
+      ).toBe(1);
+    }
+  });
+
+  it('a later branch keyed on one value of the same list — streams', () => {
+    expect(
+      engineFor(
+        `${G}<sequence name="D"><gen type="text" value="m" if="G == 'M'"/><gen ${SHARE} if="G === 'F'"/></sequence>`,
+      ),
+    ).toBe(2);
+  });
+
+  it('any other condition — in-memory', () => {
+    expect(
+      engineFor(`${G}<sequence name="D"><gen ${SHARE} if="G == 'M' || G == 'F'"/></sequence>`),
+    ).toBe(1);
+    expect(
+      engineFor(
+        `<sequence name="A">${DRAWN}</sequence><sequence name="D"><gen ${SHARE} if="A > 5"/></sequence>`,
+      ),
+    ).toBe(1);
+  });
+
+  it('a condition that fails on a value — in-memory, not a crash', () => {
+    // `X % 0` throws when asked about a value; the rows report it, the router must not.
+    expect(
+      engineFor(
+        `<sequence name="X"><gen type="text" value="1,2"/></sequence><sequence name="D"><gen ${SHARE} if="X % 0 == 1"/></sequence>`,
+      ),
+    ).toBe(1);
+  });
+
+  it('the fallback branch — in-memory', () => {
+    expect(
+      engineFor(
+        `${G}<sequence name="D"><gen type="text" value="m" if="G == 'M'"/><gen ${SHARE}/></sequence>`,
+      ),
+    ).toBe(1);
+  });
+
+  it('a branch with no share, whatever its condition — streams', () => {
+    expect(
+      engineFor(
+        `<sequence name="A">${DRAWN}</sequence><sequence name="D"><gen type="text" value="x,y" if="A > 5"/></sequence>`,
+      ),
+    ).toBe(2);
+  });
+});

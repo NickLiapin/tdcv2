@@ -73,6 +73,15 @@ public final class StreamEngine {
     boolean hasValue(String value);
 
     /**
+     * The list's values, in order — what an {@code if=} condition on this column is asked about
+     * to learn which value's rows a branch takes (see {@link IfBranchKey}). {@code null} when the
+     * column does not list them.
+     */
+    default List<String> values() {
+      return null;
+    }
+
+    /**
      * Row {@code row}'s rank within {@code value}'s sub-population — its rank in the parent's
      * deck — or {@code null} if the row is not in it.
      */
@@ -2466,6 +2475,11 @@ public final class StreamEngine {
             }
 
             @Override
+            public List<String> values() {
+              return values;
+            }
+
+            @Override
             public Integer childRankAt(int row, String value) {
               Integer r = domain.popIndexAt().apply(row);
               if (r == null) {
@@ -2715,9 +2729,10 @@ public final class StreamEngine {
   }
 
   private void buildConditional(Config.SequenceSpec spec) {
-    // Every branch draws over every row, as in the reference — never over the parent's subset —
+    // A branch with no subset of its own draws over every row — never over the parent's subset —
     // so inside a uniq it is dealt whole-run over the run.
-    Domain full = uniqMember(spec.name()) ? new Domain(row -> row, count) : FULL_DOMAIN;
+    boolean wholeRun = uniqMember(spec.name());
+    Domain full = wholeRun ? new Domain(row -> row, count) : FULL_DOMAIN;
     // `parent=` is asked first, as MemoryEngine#conditional asks it: a question about the row, put
     // to the lazy registry. Outside the parent's rows no branch fires, and the flags and the
     // constant fields are empty too.
@@ -2736,7 +2751,8 @@ public final class StreamEngine {
     List<String> flagNames = new ArrayList<>();
     List<Column> flagColumns = new ArrayList<>();
     for (int b = 0; b < spec.branches().size(); b++) {
-      Built made = buildGen(spec.name() + "#if" + b, spec.branches().get(b).gen(), full);
+      Domain domain = ifBranchDomain(spec, b, wholeRun, full);
+      Built made = buildGen(spec.name() + "#if" + b, spec.branches().get(b).gen(), domain);
       branches.add(made.column());
       flagNames.add(made.flagName());
       flagColumns.add(made.flag());
@@ -2798,6 +2814,60 @@ public final class StreamEngine {
         columns.put(spec.name() + "." + constant.name(), row -> keeps.test(row) ? text : null);
       }
     }
+  }
+
+  /**
+   * The rows an {@code if=} branch draws over.
+   *
+   * <p>A branch keyed on ONE value of a plain list takes that value's rows — the subset {@code
+   * parent="G.Male"} names — and draws over them, numbered by their rank in the subject's deck,
+   * as MemoryEngine#conditional numbers them. A share in any other branch needs the branch's rows
+   * counted in row order, which no engine can do a row at a time: refused, and the router sends
+   * it to memory. Every other branch draws over every row, and the condition decides which
+   * branch's value is used.
+   */
+  private Domain ifBranchDomain(
+      Config.SequenceSpec spec, int k, boolean wholeRun, Domain full) {
+    Config.Branch branch = spec.branches().get(k);
+    if (BranchDerived.isRowLocal(branch.gen())) {
+      return full;
+    }
+    IfBranchKey.Key key =
+        parentOf(spec).isEmpty()
+            ? IfBranchKey.of(
+                spec.branches(),
+                k,
+                name -> {
+                  ParentCapable listed = parents.get(name);
+                  return listed == null ? null : listed.values();
+                },
+                columns::containsKey)
+            : null;
+    ParentCapable subject = key == null ? null : parents.get(key.on());
+    if (key != null && subject != null) {
+      String value = key.key();
+      IntFunction<Integer> popIndexAt = row -> subject.childRankAt(row, value);
+      if (!wholeRun) {
+        return new Domain(popIndexAt);
+      }
+      DenseRanks dense = subject.denseOf(value);
+      if (dense == null) {
+        throw unsupported(
+            "a <uniq> member whose if= branch tests \""
+                + key.on()
+                + "\", whose rows cannot be numbered a row at a time",
+            spec.name());
+      }
+      return denseDomain(popIndexAt, dense);
+    }
+    if (IfBranchKey.genCarriesPercent(branch.gen())) {
+      String which =
+          branch.ifExpr() == null
+              ? "the branch with no if="
+              : "the if= branch if=\"" + branch.ifExpr() + "\"";
+      throw unsupported("a percentage inside " + which, spec.name());
+    }
+    return full;
   }
 
   /**

@@ -171,6 +171,7 @@ export function listedColumn(
       }),
       parentCapable: {
         hasValue: (v) => values.includes(v),
+        values,
         childRankAt: (i, v) => {
           const r = popIndexAt(i);
           if (r === undefined) return undefined;

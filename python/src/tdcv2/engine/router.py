@@ -22,6 +22,8 @@ from ..generators import advanced_regex
 from ..generators import date_offset as date_offset_gen
 from ..model.config import Config, Gen
 from ..packs import DataPacks
+from . import branch_derived
+from .if_branch_key import gen_carries_percent, if_branch_key
 
 #: How each engine is named next to its number.
 ENGINE_LABELS = {1: "in memory", 2: "streaming", 3: "exact, on disk"}
@@ -152,11 +154,13 @@ def _disk_route(config: Config) -> EngineChoice:
             return EngineChoice(1, f'uniq="true" on "{s.name}"')
     # A `type="http"` column streams: the session fetches it batch by batch as the rows are
     # written, so it stays out of this list — the column is never held whole.
-    # A <switch> branch that declares a share the streaming engines cannot lay over the right
-    # rows. They refuse such a branch rather than apportion it over the wrong denominator, and a
-    # refusal reached at build time is not a fallback for every caller. Decide it here,
+    # A <switch> or if= branch that declares a share the streaming engines cannot lay over the
+    # right rows. They refuse such a branch rather than apportion it over the wrong denominator,
+    # and a refusal reached at build time is not a fallback for every caller. Decide it here,
     # statically, where every path sees the same answer.
     switch_share = _unstreamable_switch_percent(config)
+    if switch_share is None:
+        switch_share = _unstreamable_if_percent(config)
     if switch_share is not None:
         return EngineChoice(1, f'a share inside "{switch_share}" needs the whole column')
     # A column derived from other rows — a running total, a statistic — is refused by name by
@@ -199,6 +203,50 @@ def _case_carries_percent(case) -> bool:
     )
 
 
+def _plain_list_values(by_name, name: str) -> list[str] | None:
+    """The values of a plain ``text`` list column, or ``None`` for any other column."""
+    subject = by_name.get(name)
+    gen = None if subject is None else subject.gen
+    if gen is None or gen.type != "text":
+        return None
+    if gen.attr("order") == "sequential" or gen.attr("repeat").strip() != "":
+        return None
+    return [v.strip() for v in gen.attr("value").split(",")]
+
+
+def _unstreamable_if_percent(config: Config) -> str | None:
+    """An ``if=`` branch whose share the streaming engines cannot honour — the ``<switch>``
+    question below, asked of a conditional sequence (#74).
+
+    A branch keyed on ONE value of a plain list (``if="G == 'M'"``, every branch before it a test
+    of the same column) is that value's rows, and streams. Any other condition, the fallback
+    branch, and a branch under ``parent=`` take rows only counting can number, so a share there
+    goes to engine 1.
+    """
+    by_name = {spec.name: spec for spec in config.sequences}
+    above: set[str] = set()
+    for spec in config.sequences:
+        branches = spec.branches or []
+        for k, branch in enumerate(branches):
+            if not gen_carries_percent(branch.gen) or branch_derived.is_row_local_derived(
+                branch.gen
+            ):
+                continue
+            # The columns a condition can read are the ones declared above it.
+            if spec.parent or (
+                if_branch_key(
+                    branches,
+                    k,
+                    lambda name: _plain_list_values(by_name, name),
+                    lambda name: name in above,
+                )
+                is None
+            ):
+                return spec.name
+        above.add(spec.name)
+    return None
+
+
 def _unstreamable_switch_percent(config: Config) -> str | None:
     """A ``<switch>`` branch whose share the streaming engines cannot honour.
 
@@ -212,15 +260,6 @@ def _unstreamable_switch_percent(config: Config) -> str | None:
     speed on an exotic config and never costs correctness.
     """
     by_name = {spec.name: spec for spec in config.sequences}
-
-    def plain_list_values(name: str) -> list[str] | None:
-        subject = by_name.get(name)
-        gen = None if subject is None else subject.gen
-        if gen is None or gen.type != "text":
-            return None
-        if gen.attr("order") == "sequential" or gen.attr("repeat").strip() != "":
-            return None
-        return [v.strip() for v in gen.attr("value").split(",")]
 
     def nested_switches(case) -> list:
         """Every ``<switch>`` written inside this ``<case>`` body, at any depth."""
@@ -264,7 +303,7 @@ def _unstreamable_switch_percent(config: Config) -> str | None:
             continue
         if _case_carries_percent(sw.fallback):
             return spec.name
-        values = plain_list_values(sw.on)
+        values = _plain_list_values(by_name, sw.on)
         for entry in sw.entries:
             if not _case_carries_percent(entry.value):
                 continue

@@ -49,6 +49,12 @@ public sealed partial class StreamEngine
         bool HasValue(string value);
 
         /// <summary>
+        /// The list's values, in order — what an <c>if=</c> condition on this column is asked about
+        /// to learn which value's rows a branch takes (see <see cref="IfBranchKey"/>).
+        /// </summary>
+        IReadOnlyList<string>? Values { get; }
+
+        /// <summary>
         /// The row's rank within <paramref name="value"/>'s sub-population — its rank in the
         /// parent's deck — or <c>null</c> when the row is not in it.
         /// </summary>
@@ -2487,6 +2493,8 @@ public sealed partial class StreamEngine
 
         public bool HasValue(string value) => _values.Contains(value);
 
+        public IReadOnlyList<string> Values => _values;
+
         public int? ChildRankAt(int row, string value)
         {
             int? r = _popIndexAt(row);
@@ -2715,17 +2723,19 @@ public sealed partial class StreamEngine
 
     private void BuildConditional(SequenceSpec spec)
     {
-        // Each branch draws over every row, without the parent mask — matching the reference, so
-        // a row inside the parent keeps the value it has without one. `parent=` only decides,
-        // row by row below, whether any branch fires at all. Inside a uniq every branch is dealt
-        // whole-run over the run.
-        Domain full = IsUniqMember(spec.Name) ? new Domain(row => row, _count) : FullDomain;
+        // A branch with no subset of its own draws over every row, without the parent mask —
+        // matching the reference, so a row inside the parent keeps the value it has without one.
+        // `parent=` only decides, row by row below, whether any branch fires at all. Inside a uniq
+        // such a branch is dealt whole-run over the run.
+        bool wholeRun = IsUniqMember(spec.Name);
+        Domain full = wholeRun ? new Domain(row => row, _count) : FullDomain;
         var branches = new List<Column>();
         var flagNames = new List<string?>();
         var flagColumns = new List<Column?>();
         for (int b = 0; b < spec.Branches!.Count; b++)
         {
-            Built made = BuildGen(spec.Name + "#if" + b, spec.Branches[b].Gen, full);
+            Domain domain = IfBranchDomain(spec, b, wholeRun, full);
+            Built made = BuildGen(spec.Name + "#if" + b, spec.Branches[b].Gen, domain);
             branches.Add(made.Column);
             flagNames.Add(made.FlagName);
             flagColumns.Add(made.Flag);
@@ -2806,6 +2816,61 @@ public sealed partial class StreamEngine
             string text = constant.Text;
             Put(spec.Name + "." + constant.Name, row => keep is not null && !keep(row) ? null : text);
         }
+    }
+
+    /// <summary>The rows branch <paramref name="b"/> of an <c>if=</c> sequence draws over.</summary>
+    /// <remarks>
+    /// A branch keyed on ONE value of a plain list takes that value's rows — the subset
+    /// <c>parent="G.Male"</c> names — and draws over them, numbered by their rank in the subject's
+    /// deck, as the in-memory engine numbers them. A share in any other branch needs the branch's
+    /// rows counted in row order, which no engine can do a row at a time: refused, and the router
+    /// sends it to memory. Every other branch draws over <paramref name="full"/>.
+    /// </remarks>
+    private Domain IfBranchDomain(SequenceSpec spec, int b, bool wholeRun, Domain full)
+    {
+        Branch branch = spec.Branches![b];
+        if (BranchDerived.IsRowLocal(branch.Gen))
+        {
+            return full;
+        }
+
+        IfBranchKey.Key? key = !string.IsNullOrEmpty(spec.Parent)
+            ? null
+            : IfBranchKey.Of(
+                spec.Branches,
+                b,
+                name => _parents.TryGetValue(name, out IParentCapable? p) ? p.Values : null,
+                _columns.ContainsKey);
+        if (key is not null && _parents.TryGetValue(key.On, out IParentCapable? subject))
+        {
+            string value = key.Value;
+            Func<int, int?> rankAt = row => subject.ChildRankAt(row, value);
+            if (!wholeRun)
+            {
+                return new Domain(rankAt);
+            }
+
+            DenseRanks? dense = subject.DenseOf(value);
+            if (dense is null)
+            {
+                throw Unsupported(
+                    $"a <uniq> member whose if= branch tests \"{key.On}\", whose rows cannot be "
+                    + "numbered a row at a time",
+                    spec.Name);
+            }
+
+            return DenseDomain(rankAt, dense);
+        }
+
+        if (IfBranchKey.GenCarriesPercent(branch.Gen))
+        {
+            string which = branch.IfExpr is null
+                ? "the branch with no if="
+                : $"the if= branch if=\"{branch.IfExpr}\"";
+            throw Unsupported($"a percentage inside {which}", spec.Name);
+        }
+
+        return full;
     }
 
     /// <summary>A <c>&lt;switch&gt;</c> written inside a <c>&lt;case&gt;</c> — the nested form.</summary>

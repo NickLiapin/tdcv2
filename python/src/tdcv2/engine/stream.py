@@ -51,6 +51,7 @@ from ..sequence import pool as pool_mod
 from ..stats import timeseries
 from . import branch_derived, each, http_uniq, memory, repeat_keyed
 from . import group_pool as group_pool_mod
+from . import if_branch_key as if_key
 from . import row_pool as row_pool_mod
 from .memory import composes_own_value
 
@@ -144,6 +145,9 @@ class Parent:
     has_value: Callable[[str], bool]
     child_rank_at: Callable[[int, str], int | None]
     dense_of: Callable[[str], DenseRanks | None] | None = None
+    #: The list's values, in order — what an ``if=`` condition on this column is asked about to
+    #: learn which value's rows a branch takes (see ``if_branch_key``).
+    values: list[str] | None = None
 
 
 def _dense_domain(rank_at: Callable[[int], int | None], dense: DenseRanks) -> Domain:
@@ -1775,7 +1779,7 @@ class StreamEngine:
                     dense_cache[at] = dense
                 return dense
 
-            parent = Parent(lambda value: value in values, child_rank_at, dense_of)
+            parent = Parent(lambda value: value in values, child_rank_at, dense_of, list(values))
             # The flag is decided off the keyed `#anom` draw that spiked the value and the keyed
             # `#miss` draw that may have blanked it after — the rule every laid-out column follows.
             # Deciding the spike alone wrote `true` beside a cell `missing=` had emptied.
@@ -1986,15 +1990,66 @@ class StreamEngine:
         return column
 
     def _build_conditional(self, spec: SequenceSpec, whole_run: bool) -> None:
-        # Each branch is built over every row, without the parent mask — matching the reference.
-        # `parent=` is asked first, row by row, as the in-memory engine asks it: outside the
-        # parent's rows no branch fires, and the flags and constants are empty too. Every branch
-        # draws over the whole run, so inside a uniq it is dealt whole-run over it.
+        # The FIRST branch whose `if` holds (or the fallback with no `if`) produces the row's
+        # value. A branch keyed on one value of a plain list draws over that value's rows; every
+        # other branch draws over all rows, without the parent mask, and the condition decides
+        # which branch's value is used. `parent=` is asked first, row by row, as the in-memory
+        # engine asks it: outside the parent's rows no branch fires, and the flags and constants
+        # are empty too. A branch with no subset of its own draws over the whole run, so inside a
+        # uniq it is dealt whole-run over it.
         assert spec.branches is not None
+        branches_spec = spec.branches
+        name = spec.name or ""
         full = Domain(lambda row: row, self.count) if whole_run else FULL_DOMAIN
+
+        def domain_of(k: int, branch) -> Domain:
+            """A branch keyed on ONE value of a plain list takes that value's rows — the subset
+            ``parent="G.Male"`` names — and draws over them, numbered by their rank in the
+            subject's deck, as the in-memory engine numbers them. A share in any other branch
+            needs the branch's rows counted in row order, which no engine can do a row at a time:
+            refused, and the router sends it to memory (#74).
+            """
+            if branch_derived.is_row_local_derived(branch.gen):
+                return full
+            key = (
+                None
+                if spec.parent
+                else if_key.if_branch_key(
+                    branches_spec,
+                    k,
+                    lambda n: None if n not in self.parents else self.parents[n].values,
+                    lambda n: n in self.columns,
+                )
+            )
+            subject = None if key is None else self.parents.get(key.on)
+            if key is not None and subject is not None:
+                value = key.key
+
+                def rank(row: int) -> int | None:
+                    return subject.child_rank_at(row, value)
+
+                if not whole_run:
+                    return Domain(rank)
+                dense = None if subject.dense_of is None else subject.dense_of(value)
+                if dense is None:
+                    raise unsupported(
+                        f'a <uniq> member whose if= branch tests "{key.on}", whose rows cannot be '
+                        "numbered a row at a time",
+                        name,
+                    )
+                return _dense_domain(rank, dense)
+            if if_key.gen_carries_percent(branch.gen):
+                where = (
+                    "the branch with no if="
+                    if branch.if_expr is None
+                    else f'the if= branch if="{branch.if_expr}"'
+                )
+                raise unsupported(f"a percentage inside {where}", name)
+            return full
+
         made = [
-            self._build_gen(f"{spec.name}#if{b}", branch.gen, full)
-            for b, branch in enumerate(spec.branches)
+            self._build_gen(f"{name}#if{b}", branch.gen, domain_of(b, branch))
+            for b, branch in enumerate(branches_spec)
         ]
         branches = [m.column for m in made]
         keep = self._parent_row_filter(spec) if spec.parent else None

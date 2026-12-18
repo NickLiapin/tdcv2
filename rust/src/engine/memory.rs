@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::branch_derived;
+use super::if_branch_key;
 use super::per_row;
 use super::row_pool;
 use super::{invalid, not_ported, EngineError, EngineResult, RowSource};
@@ -1797,7 +1798,7 @@ fn build_columns_with(
 
             Source::Branches(branches, constants) => {
                 let (values, flag_columns) = conditional(
-                    &spec.name, branches, count, &mut prng, &columns, &mask, env, whole_run,
+                    spec, branches, count, &mut prng, &columns, &mask, env, &layouts, whole_run,
                 )?;
                 columns.insert(spec.name.clone(), values);
                 for (flag_name, flag_values) in flag_columns {
@@ -4328,7 +4329,7 @@ fn switch_values(
             return Ok(());
         }
         let Some(pops) = pops else {
-            if !case_carries_percent(case) {
+            if !case_carries_share(case) {
                 // The streaming engines cannot number the rows of a multi-key branch or of
                 // <default>, so they build those over the whole run and read the row they want.
                 // This engine has to do the same or the two would answer differently on a
@@ -4400,6 +4401,16 @@ fn switch_values(
     Ok(result)
 }
 
+/// A share this engine deals over the branch's own rows: a percentage, or a weighted choice in
+/// an advanced_regex. The streaming engines refuse the latter wherever it stands, so only this
+/// engine needs to know about it.
+fn case_carries_share(case: &Case) -> bool {
+    case_carries_percent(case)
+        || case.parts.iter().any(
+            |part| matches!(part, CasePart::Gen(gen) if if_branch_key::gen_has_weighted_choice(gen)),
+        )
+}
+
 /// Does this `<case>` body declare a share that the denominator has to be right for?
 fn case_carries_percent(case: &Case) -> bool {
     case.parts.iter().any(|part| match part {
@@ -4462,7 +4473,7 @@ fn nested_switch_values(
         if positions.is_empty() {
             return Ok(());
         }
-        if !case_carries_percent(case) {
+        if !case_carries_share(case) {
             let sub = stream
                 .map_or_else(
                     || per_row::Stream::new(&env.config.seed, &id),
@@ -4774,30 +4785,36 @@ fn spread(rows: &[usize], produced: Vec<String>, count: usize) -> Vec<Option<Str
 
 /// A conditional sequence: the first branch whose condition holds wins.
 ///
-/// Every branch is generated in FULL, for every row, even though at most one
-/// value survives on each. That is not waste to be optimised away — the draws a
-/// branch takes are part of the stream, so generating only the winning branch
-/// would make the whole run depend on which branch happened to win, and two
-/// engines would stop agreeing.
+/// Which branch takes each row is settled first, by the conditions alone; then each branch is
+/// built. A branch keyed on ONE value of a plain list (`if="G == 'M'"`) is built over the rows it
+/// took, numbered by their rank in the subject's deck — the subset `parent="G.M"` names, and how
+/// the streaming engine numbers it. Any other branch that declares a share is built over the rows
+/// it took in row order, which no streaming engine can do, so the router sends those configs
+/// here. Every other branch is generated in FULL, for every row, even though at most one value
+/// survives on each — where the streaming engine puts it, so the two engines agree.
 ///
 /// `parent=` is one more question about the row, asked before the branches: a row
 /// outside the parent's rows (`mask`) takes no branch, so its value and flags stay
-/// empty, as every child's do. Each branch still draws over the whole run, so a row
-/// inside keeps the value it has without a parent.
+/// empty, as every child's do. No branch is then keyed on a value — its rows are the parent's
+/// intersected with the value's, which only counting can number — so a branch with no share
+/// keeps the value it has without a parent, and one with a share is counted in row order.
 #[allow(clippy::too_many_arguments)]
 fn conditional(
-    name: &str,
+    spec: &SequenceSpec,
     branches: &[Branch],
     count: usize,
     prng: &mut Sfc32,
     columns: &BTreeMap<String, Vec<Option<String>>>,
     mask: &[bool],
     env: &Env,
+    layouts: &BTreeMap<String, per_row::ExactLayout>,
     whole_run: bool,
 ) -> EngineResult<(Vec<Option<String>>, Vec<(String, Vec<Option<String>>)>)> {
     if count == 0 {
         return Ok((Vec::new(), Vec::new()));
     }
+    let name = spec.name.as_str();
+    let has_parent = spec.parent.as_deref().is_some_and(|p| !p.is_empty());
 
     // Each branch draws under its OWN stream — `Name#if0`, `Name#if1` — the ids the
     // streaming engine gives them. They used to take the run's shared PRNG, which
@@ -4829,19 +4846,78 @@ fn conditional(
         }
         winners.push(winner);
     }
+    // A branch is dealt over the rows it takes — numbered by their rank in the subject's deck
+    // when it is keyed on one value, which is how the streaming engine numbers them, or in row
+    // order when it carries a share no streaming engine can number (the router sends those
+    // configs here). Any other branch still draws over the whole run, where the streaming engine
+    // puts it. `Some(pops)` is the first two, `None` the last.
+    let subset_of = |k: usize, gen: &Gen, rows: &[usize]| -> Option<Option<Vec<u64>>> {
+        if branch_derived::is_row_local(gen) {
+            return None;
+        }
+        let key = if has_parent {
+            None
+        } else {
+            if_branch_key::if_branch_key(
+                branches,
+                k,
+                |column| layouts.get(column).map(|plan| plan.values.clone()),
+                |column| columns.contains_key(column),
+            )
+        };
+        let pops = key
+            .and_then(|key| layouts.get(&key.on))
+            .and_then(|plan| per_row::subset_ranks(rows, plan));
+        match pops {
+            Some(pops) => Some(Some(pops)),
+            None => if_branch_key::gen_carries_share(gen).then_some(None),
+        }
+    };
+
     let mut built = Vec::with_capacity(branches.len());
     for (k, branch) in branches.iter().enumerate() {
-        let mut stream = per_row::Stream::new(&env.config.seed, &format!("{name}#if{k}"))
-            .dealt_whole_run(whole_run);
-        if branch_derived::is_row_local(&branch.gen) {
-            stream = stream.keeping(won[k].iter().copied());
-        }
+        let stream_id = format!("{name}#if{k}");
         let flag_name = branch
             .gen
             .attr("anomaly_flag")
             .map(str::trim)
             .filter(|f| !f.is_empty())
             .map(str::to_string);
+        let rows = &won[k];
+        if let Some(pops) = subset_of(k, &branch.gen, rows) {
+            let mut values = vec![String::new(); count];
+            let mut flags = vec![false; count];
+            if !rows.is_empty() {
+                let stream =
+                    per_row::Stream::with_rows(&env.config.seed, &stream_id, rows.clone(), pops)
+                        .dealt_whole_run(whole_run);
+                let mut flags_at = vec![false; rows.len()];
+                let produced = column_values(
+                    &branch.gen,
+                    rows.len(),
+                    prng,
+                    env,
+                    Some(&stream),
+                    Some(&mut flags_at),
+                    None,
+                    Some(Neighbours {
+                        siblings: env,
+                        rows: &[],
+                    }),
+                )?;
+                for (p, &row) in rows.iter().enumerate() {
+                    values[row] = produced.get(p).cloned().unwrap_or_default();
+                    flags[row] = flags_at[p];
+                }
+            }
+            built.push((flag_name, values, flags));
+            continue;
+        }
+        let mut stream =
+            per_row::Stream::new(&env.config.seed, &stream_id).dealt_whole_run(whole_run);
+        if branch_derived::is_row_local(&branch.gen) {
+            stream = stream.keeping(won[k].iter().copied());
+        }
         let mut flags = vec![false; count];
         let values = column_values(
             &branch.gen,

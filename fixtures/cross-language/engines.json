@@ -5580,6 +5580,606 @@
         ]
       }
     },
+    "if-branch-shares/a-share-in-a-branch-keyed-on-one-value-memory": {
+      "engine2": {
+        "lines": [
+          "M x",
+          "M x",
+          "F p",
+          "F q",
+          "M z",
+          "M x",
+          "M x",
+          "F p",
+          "M z",
+          "F p",
+          "F p",
+          "M x",
+          "F q",
+          "M y",
+          "F q",
+          "M y",
+          "F p",
+          "F p",
+          "M y",
+          "F q"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "M x",
+          "M x",
+          "F p",
+          "F q",
+          "M z",
+          "M x",
+          "M x",
+          "F p",
+          "M z",
+          "F p",
+          "F p",
+          "M x",
+          "F q",
+          "M y",
+          "F q",
+          "M y",
+          "F p",
+          "F p",
+          "M y",
+          "F q"
+        ]
+      }
+    },
+    "if-branch-shares/a-share-in-a-branch-keyed-on-one-value-disk": {
+      "engine2": {
+        "lines": [
+          "M x",
+          "M x",
+          "F p",
+          "F q",
+          "M z",
+          "M x",
+          "M x",
+          "F p",
+          "M z",
+          "F p",
+          "F p",
+          "M x",
+          "F q",
+          "M y",
+          "F q",
+          "M y",
+          "F p",
+          "F p",
+          "M y",
+          "F q"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "M x",
+          "M x",
+          "F p",
+          "F q",
+          "M z",
+          "M x",
+          "M x",
+          "F p",
+          "M z",
+          "F p",
+          "F p",
+          "M x",
+          "F q",
+          "M y",
+          "F q",
+          "M y",
+          "F p",
+          "F p",
+          "M y",
+          "F q"
+        ]
+      }
+    },
+    "if-branch-shares/the-dotted-and-bare-word-spellings-name-the-same-rows-memory": {
+      "engine2": {
+        "lines": [
+          "M x",
+          "M x",
+          "F p",
+          "F q",
+          "M z",
+          "M x",
+          "M x",
+          "F p",
+          "M z",
+          "F p",
+          "F p",
+          "M x",
+          "F q",
+          "M y",
+          "F q",
+          "M y",
+          "F p",
+          "F p",
+          "M y",
+          "F q"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "M x",
+          "M x",
+          "F p",
+          "F q",
+          "M z",
+          "M x",
+          "M x",
+          "F p",
+          "M z",
+          "F p",
+          "F p",
+          "M x",
+          "F q",
+          "M y",
+          "F q",
+          "M y",
+          "F p",
+          "F p",
+          "M y",
+          "F q"
+        ]
+      }
+    },
+    "if-branch-shares/the-dotted-and-bare-word-spellings-name-the-same-rows-disk": {
+      "engine2": {
+        "lines": [
+          "M x",
+          "M x",
+          "F p",
+          "F q",
+          "M z",
+          "M x",
+          "M x",
+          "F p",
+          "M z",
+          "F p",
+          "F p",
+          "M x",
+          "F q",
+          "M y",
+          "F q",
+          "M y",
+          "F p",
+          "F p",
+          "M y",
+          "F q"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "M x",
+          "M x",
+          "F p",
+          "F q",
+          "M z",
+          "M x",
+          "M x",
+          "F p",
+          "M z",
+          "F p",
+          "F p",
+          "M x",
+          "F q",
+          "M y",
+          "F q",
+          "M y",
+          "F p",
+          "F p",
+          "M y",
+          "F q"
+        ]
+      }
+    },
+    "if-branch-shares/a-share-in-a-branch-taking-two-values-memory": {
+      "engine2": {
+        "refused": "stream mode: a percentage inside the if= branch if=\"X == 'a' || X == 'b'\" (\"D\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "c k",
+          "d l",
+          "c l",
+          "c k",
+          "c l",
+          "b o",
+          "c k",
+          "b o",
+          "a o",
+          "c k",
+          "b o",
+          "b o",
+          "b o",
+          "a o",
+          "b o",
+          "c k",
+          "a o",
+          "c l",
+          "d k",
+          "b o"
+        ]
+      }
+    },
+    "if-branch-shares/a-share-in-a-branch-taking-two-values-disk": {
+      "engine2": {
+        "refused": "stream mode: a percentage inside the if= branch if=\"X == 'a' || X == 'b'\" (\"D\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "c k",
+          "d l",
+          "c l",
+          "c k",
+          "c l",
+          "b o",
+          "c k",
+          "b o",
+          "a o",
+          "c k",
+          "b o",
+          "b o",
+          "b o",
+          "a o",
+          "b o",
+          "c k",
+          "a o",
+          "c l",
+          "d k",
+          "b o"
+        ]
+      }
+    },
+    "if-branch-shares/a-share-in-the-fallback-branch-memory": {
+      "engine2": {
+        "refused": "stream mode: a percentage inside the branch with no if= (\"D\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "M m",
+          "F R",
+          "F R",
+          "M m",
+          "F u",
+          "F u",
+          "F u",
+          "F u",
+          "F u",
+          "M m",
+          "F u",
+          "F u",
+          "M m",
+          "F u",
+          "M m",
+          "F u",
+          "F u",
+          "F u",
+          "M m",
+          "M m"
+        ]
+      }
+    },
+    "if-branch-shares/a-share-in-the-fallback-branch-disk": {
+      "engine2": {
+        "refused": "stream mode: a percentage inside the branch with no if= (\"D\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "M m",
+          "F R",
+          "F R",
+          "M m",
+          "F u",
+          "F u",
+          "F u",
+          "F u",
+          "F u",
+          "M m",
+          "F u",
+          "F u",
+          "M m",
+          "F u",
+          "M m",
+          "F u",
+          "F u",
+          "F u",
+          "M m",
+          "M m"
+        ]
+      }
+    },
+    "if-branch-shares/a-share-in-a-branch-reading-two-columns-memory": {
+      "engine2": {
+        "refused": "stream mode: a percentage inside the if= branch if=\"G == 'M' && H == 'y'\" (\"D\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "My o",
+          "Fn ",
+          "Fn ",
+          "Fy ",
+          "Fy ",
+          "Fy ",
+          "Fy ",
+          "Fy ",
+          "My o",
+          "My o",
+          "My o",
+          "My o",
+          "Mn ",
+          "Fn ",
+          "Fn ",
+          "My o",
+          "Fn ",
+          "Fn ",
+          "Fy ",
+          "Fn "
+        ]
+      }
+    },
+    "if-branch-shares/a-share-in-a-branch-reading-two-columns-disk": {
+      "engine2": {
+        "refused": "stream mode: a percentage inside the if= branch if=\"G == 'M' && H == 'y'\" (\"D\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "My o",
+          "Fn ",
+          "Fn ",
+          "Fy ",
+          "Fy ",
+          "Fy ",
+          "Fy ",
+          "Fy ",
+          "My o",
+          "My o",
+          "My o",
+          "My o",
+          "Mn ",
+          "Fn ",
+          "Fn ",
+          "My o",
+          "Fn ",
+          "Fn ",
+          "Fy ",
+          "Fn "
+        ]
+      }
+    },
+    "if-branch-shares/a-branch-keyed-on-a-field-of-a-compound-memory": {
+      "engine2": {
+        "lines": [
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "M d",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "M c",
+          "F ",
+          "F ",
+          "M a",
+          "M b",
+          "M b",
+          "M c"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "M d",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "M c",
+          "F ",
+          "F ",
+          "M a",
+          "M b",
+          "M b",
+          "M c"
+        ]
+      }
+    },
+    "if-branch-shares/a-branch-keyed-on-a-field-of-a-compound-disk": {
+      "engine2": {
+        "lines": [
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "M d",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "M c",
+          "F ",
+          "F ",
+          "M a",
+          "M b",
+          "M b",
+          "M c"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "M d",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "F ",
+          "M c",
+          "F ",
+          "F ",
+          "M a",
+          "M b",
+          "M b",
+          "M c"
+        ]
+      }
+    },
+    "if-branch-shares/a-weighted-choice-in-an-if-branch-memory": {
+      "engine2": {
+        "refused": "stream mode: advanced_regex weighted choice \"(?%{…})\" (\"P#if0\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "b ",
+          "a RU-84",
+          "a US-62",
+          "a DE-02",
+          "a US-40",
+          "b ",
+          "a US-54",
+          "b ",
+          "b ",
+          "b ",
+          "a RU-96",
+          "b "
+        ]
+      }
+    },
+    "if-branch-shares/a-weighted-choice-in-an-if-branch-disk": {
+      "engine2": {
+        "refused": "stream mode: advanced_regex weighted choice \"(?%{…})\" (\"P#if0\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "b ",
+          "a RU-84",
+          "a US-62",
+          "a DE-02",
+          "a US-40",
+          "b ",
+          "a US-54",
+          "b ",
+          "b ",
+          "b ",
+          "a RU-96",
+          "b "
+        ]
+      }
+    },
+    "if-branch-shares/a-weighted-choice-in-a-multi-key-case-memory": {
+      "engine2": {
+        "refused": "stream mode: advanced_regex weighted choice \"(?%{…})\" (\"P#sw0#p0\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "d ",
+          "b DE-17",
+          "a RU-38",
+          "b RU-02",
+          "b DE-36",
+          "d ",
+          "b RU-18",
+          "d ",
+          "c ",
+          "c ",
+          "a RU-73",
+          "c "
+        ]
+      }
+    },
+    "if-branch-shares/a-weighted-choice-in-a-multi-key-case-disk": {
+      "engine2": {
+        "refused": "stream mode: advanced_regex weighted choice \"(?%{…})\" (\"P#sw0#p0\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "d ",
+          "b DE-17",
+          "a RU-38",
+          "b RU-02",
+          "b DE-36",
+          "d ",
+          "b RU-18",
+          "d ",
+          "c ",
+          "c ",
+          "a RU-73",
+          "c "
+        ]
+      }
+    },
+    "if-branch-shares/a-weighted-choice-in-default-memory": {
+      "engine2": {
+        "refused": "stream mode: advanced_regex weighted choice \"(?%{…})\" (\"P#swdef#p0\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "b -",
+          "a RU-53",
+          "a RU-75",
+          "a RU-30",
+          "a RU-24",
+          "b -",
+          "a RU-82",
+          "b -",
+          "b -",
+          "b -",
+          "a RU-20",
+          "b -"
+        ]
+      }
+    },
+    "if-branch-shares/a-weighted-choice-in-default-disk": {
+      "engine2": {
+        "refused": "stream mode: advanced_regex weighted choice \"(?%{…})\" (\"P#swdef#p0\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "b -",
+          "a RU-53",
+          "a RU-75",
+          "a RU-30",
+          "a RU-24",
+          "b -",
+          "a RU-82",
+          "b -",
+          "b -",
+          "b -",
+          "a RU-20",
+          "b -"
+        ]
+      }
+    },
     "keyed-draws/nothing-shifts-when-a-ranged-offset-is-added-above": {
       "engine2": {
         "refused": "stream mode: uniq (a whole-column rearrangement) (\"U\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."

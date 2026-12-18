@@ -1283,7 +1283,8 @@ public static class MemoryEngine
             if (spec.IsConditional)
             {
                 columns[spec.Name] = Conditional(
-                    spec, count, prng, columns, ctx, mask, out Dictionary<string, string[]> flagCols);
+                    spec, count, prng, columns, ctx, mask, layouts,
+                    out Dictionary<string, string[]> flagCols);
                 foreach (KeyValuePair<string, string[]> flag in flagCols)
                 {
                     columns[flag.Key] = flag.Value;
@@ -3596,14 +3597,16 @@ public static class MemoryEngine
     /// A conditional sequence: the first branch whose condition holds wins.
     /// </summary>
     /// <remarks>
-    /// Every branch is generated in full, for every row, even though at most one value survives on
-    /// each. That is not waste to be optimised away — the draws a branch takes are part of the
-    /// stream, so generating only the winning branch would make the whole run depend on which
-    /// branch happened to win, and two engines would stop agreeing.
+    /// Which branch takes each row is settled first; then each branch is built — over the rows it
+    /// took when it is keyed on one value or carries a share, over every row otherwise. A branch
+    /// built over every row is not waste to be optimised away: the draws it takes are part of the
+    /// stream, so building only the rows it won would make its values depend on which branch
+    /// happened to win elsewhere, and two engines would stop agreeing.
     /// </remarks>
     private static string[] Conditional(
         SequenceSpec spec, int count, Sfc32 prng, IReadOnlyDictionary<string, string[]> columns,
-        Ctx ctx, bool[] parentMask, out Dictionary<string, string[]> extraColumns)
+        Ctx ctx, bool[] parentMask, Dictionary<string, PerRow.ExactLayout> layouts,
+        out Dictionary<string, string[]> extraColumns)
     {
         extraColumns = new Dictionary<string, string[]>();
         if (count == 0)
@@ -3618,12 +3621,12 @@ public static class MemoryEngine
         //
         // Which branch takes each row is decided by the conditions alone, so it is settled BEFORE
         // any branch is built: a formula or a date offset in a branch then computes only the rows
-        // it won (see Ctx.Kept), while every other branch is still built over the whole run.
+        // it won (see Ctx.Kept), and every other branch is built where SubsetOf below puts it.
         //
         // `parent=` is one more question about the row, asked before the branches: a row outside
         // the parent's rows takes no branch, so its value, flags and constant fields stay empty,
-        // as every child's do. Each branch still draws over the whole run, so a row inside keeps
-        // the value it has without a parent.
+        // as every child's do. A branch with no share still draws over the whole run, so a row
+        // inside keeps the value it has without a parent.
         var winners = new int[count];
         var won = new List<List<int>>();
         for (int b = 0; b < spec.Branches!.Count; b++)
@@ -3651,20 +3654,77 @@ public static class MemoryEngine
             }
         }
 
+        // A branch is dealt over the rows it takes — numbered by their rank in the subject's deck
+        // when it is keyed on one value, which is how the streaming engine numbers them, or in row
+        // order when it carries a share no streaming engine can number (the router sends those
+        // configs here). Any other branch still draws over the whole run, where the streaming
+        // engine puts it. Under `parent=` no branch is keyed, on either engine.
+        bool parented = !string.IsNullOrEmpty(spec.Parent);
+        IReadOnlyList<string>? ValuesOf(string name) =>
+            layouts.TryGetValue(name, out PerRow.ExactLayout? plan) ? plan.Values : null;
+
+        // Subset false: draw over the whole run. Otherwise draw over the branch's rows, each with
+        // its population index — `Pops` null when they are numbered in row order.
+        (bool Subset, int[]? Pops) SubsetOf(int b, Gen gen, List<int> rows)
+        {
+            if (BranchDerived.IsRowLocal(gen))
+            {
+                return (false, null);
+            }
+
+            IfBranchKey.Key? key = parented
+                ? null
+                : IfBranchKey.Of(spec.Branches!, b, ValuesOf, columns.ContainsKey);
+            int[]? pops = key is not null && layouts.TryGetValue(key.On, out PerRow.ExactLayout? plan)
+                ? PerRow.SubsetRanks(rows, plan)
+                : null;
+            if (pops is not null)
+            {
+                return (true, pops);
+            }
+
+            return (IfBranchKey.GenCarriesShare(gen), null);
+        }
+
         var built = new List<IReadOnlyList<string>>();
         var flagNames = new List<string?>();
         var flags = new List<bool[]>();
         for (int b = 0; b < spec.Branches.Count; b++)
         {
             Gen gen = spec.Branches[b].Gen;
+            string streamId = spec.Name + "#if" + b;
             var spiked = new bool[count];
-            Ctx branchCtx = BranchDerived.IsRowLocal(gen) ? BranchDerived.KeepingOnly(ctx, won[b]) : ctx;
-            built.Add(ColumnValues(
-                gen, count, prng, branchCtx,
-                new PerRow.Stream(ctx.Config.Seed, spec.Name + "#if" + b, null), spiked));
             string declared = (gen.Attrs.TryGetValue("anomaly_flag", out string? f) ? f : "").Trim();
             flagNames.Add(declared.Length == 0 ? null : declared);
             flags.Add(spiked);
+
+            List<int> rows = won[b];
+            (bool subset, int[]? pops) = SubsetOf(b, gen, rows);
+            if (subset)
+            {
+                var values = new string[count];
+                Array.Fill(values, "");
+                if (rows.Count > 0)
+                {
+                    var spikedAt = new bool[rows.Count];
+                    IReadOnlyList<string> produced = ColumnValues(
+                        gen, rows.Count, prng, ctx,
+                        new PerRow.Stream(ctx.Config.Seed, streamId, rows.ToArray(), pops), spikedAt);
+                    for (int p = 0; p < rows.Count; p++)
+                    {
+                        values[rows[p]] = (p < produced.Count ? produced[p] : null) ?? "";
+                        spiked[rows[p]] = spikedAt[p];
+                    }
+                }
+
+                built.Add(values);
+                continue;
+            }
+
+            Ctx branchCtx = BranchDerived.IsRowLocal(gen) ? BranchDerived.KeepingOnly(ctx, won[b]) : ctx;
+            built.Add(ColumnValues(
+                gen, count, prng, branchCtx,
+                new PerRow.Stream(ctx.Config.Seed, streamId, null), spiked));
         }
 
         // One column per DISTINCT name: branches sharing anomaly_flag="IsOutlier" share the
@@ -4057,7 +4117,7 @@ public static class MemoryEngine
 
             if (pops is null)
             {
-                if (!CaseCarriesPercent(body))
+                if (!CaseCarriesShare(body))
                 {
                     // The streaming engines cannot number the rows of a multi-key branch or of
                     // <default>, so they build those over the whole run and read the row they
@@ -4177,7 +4237,7 @@ public static class MemoryEngine
                 return;
             }
 
-            if (!CaseCarriesPercent(body))
+            if (!CaseCarriesShare(body))
             {
                 // A formula or a date offset in it computes only the rows picked.
                 var kept = new List<int>(positions.Count);
@@ -4218,6 +4278,20 @@ public static class MemoryEngine
 
         return result;
     }
+
+    /// <summary>
+    /// A share this engine deals over the branch's own rows: a percentage, or a weighted choice in
+    /// an advanced_regex.
+    /// </summary>
+    /// <remarks>
+    /// The streaming engines refuse the latter wherever it stands, so only this engine needs to
+    /// know about it. Without it a weighted choice inside <c>&lt;case is="a|b"&gt;</c> or
+    /// <c>&lt;default&gt;</c> was dealt over the whole run, as a branch with no share is, and came
+    /// out near its share rather than on it (#74).
+    /// </remarks>
+    private static bool CaseCarriesShare(Case body) =>
+        CaseCarriesPercent(body)
+        || body.Parts.Any(part => part.Gen is not null && IfBranchKey.GenHasWeightedChoice(part.Gen));
 
     /// <summary>
     /// Does this <c>&lt;case&gt;</c> body declare a share the denominator has to be right for?

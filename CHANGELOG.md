@@ -33,6 +33,16 @@ page — is tracked in that implementation's own changelog:
 - **A spike that rounded to zero printed `-0`, `-0.0` or `-0.00` in Java, C# and Rust**
   (`-3` at `anomaly_factor="0.1"`), where TypeScript and Python printed `0`. A zero prints
   without a sign in all five, as `decimals=` already prints it.
+- **A share inside an `if=` branch was not exact**
+  ([#74](https://github.com/NickLiapin/tdcv2/issues/74)). Each branch was dealt over the
+  whole run and the condition only chose which rows kept their value, so `percent="70,20,10"`
+  in a branch taking 500 rows gave 339/104/57, where `<switch>` gave 350/100/50. A branch is
+  now dealt over the rows it takes, as a `<switch>` case is. A branch that takes one value of
+  one list column (`if="G.M"`, `G == 'M'`, `G == M`) is numbered by the rank in that column's
+  deck and streams; a share in a branch with any other condition, or in the branch with no
+  `if=`, is counted in row order and routes the run to engine 1. The same held for a weighted
+  choice in `advanced_regex` inside a multi-key `<case>` or `<default>`, which is now exact
+  too. Values change in branches keyed on one value and in branches carrying a share.
 
 ### Added
 

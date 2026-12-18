@@ -214,11 +214,11 @@ public static class EngineRouter
         // A `type="http"` column streams: the session fetches it batch by batch as the rows are
         // written, so it stays out of this list — the column is never held whole.
 
-        // A <switch> branch that declares a share the streaming engines cannot lay over the
+        // A <switch> or if= branch that declares a share the streaming engines cannot lay over the
         // right rows. They refuse such a branch rather than apportion it over the wrong
         // denominator, and a refusal reached at build time is not a fallback for every caller.
         // Decide it here, statically, where every path sees the same answer.
-        string? switchShare = UnstreamableSwitchPercent(config);
+        string? switchShare = UnstreamableSwitchPercent(config) ?? UnstreamableIfPercent(config);
         if (switchShare is not null)
         {
             return new Choice(1, $"a share inside \"{switchShare}\" needs the whole column");
@@ -326,24 +326,66 @@ public static class EngineRouter
         }
     }
 
+    /// <summary>The values of a plain <c>text</c> list column, or <c>null</c> for any other column.</summary>
+    private static List<string>? PlainListValues(Config config, string name)
+    {
+        SequenceSpec? subject = config.Sequences.FirstOrDefault(s => s.Name == name);
+        Gen? gen = subject?.Gen;
+        if (gen is null || gen.Type != "text")
+        {
+            return null;
+        }
+
+        if (gen.Attr("order") == "sequential" || !string.IsNullOrWhiteSpace(gen.Attr("repeat")))
+        {
+            return null;
+        }
+
+        return (gen.Attr("value") ?? "").Split(',').Select(v => v.Trim()).ToList();
+    }
+
+    /// <summary>
+    /// An <c>if=</c> branch whose share the streaming engines cannot honour — the
+    /// <c>&lt;switch&gt;</c> question below, asked of a conditional sequence (#74).
+    /// </summary>
+    /// <remarks>
+    /// A branch keyed on ONE value of a plain list (<c>if="G == 'M'"</c>, every branch before it a
+    /// test of the same column) is that value's rows, and streams. Any other condition, the
+    /// fallback branch, and a branch under <c>parent=</c> take rows only counting can number, so a
+    /// share there goes to engine 1.
+    /// </remarks>
+    private static string? UnstreamableIfPercent(Config config)
+    {
+        // The columns a condition can read are the ones declared above it.
+        var above = new HashSet<string>(StringComparer.Ordinal);
+        foreach (SequenceSpec spec in config.Sequences)
+        {
+            IReadOnlyList<Branch> branches = spec.Branches ?? Array.Empty<Branch>();
+            for (int k = 0; k < branches.Count; k++)
+            {
+                Gen gen = branches[k].Gen;
+                if (!IfBranchKey.GenCarriesPercent(gen) || BranchDerived.IsRowLocal(gen))
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrEmpty(spec.Parent)
+                    || IfBranchKey.Of(
+                        branches, k, name => PlainListValues(config, name), above.Contains) is null)
+                {
+                    return spec.Name;
+                }
+            }
+
+            above.Add(spec.Name);
+        }
+
+        return null;
+    }
+
     private static string? UnstreamableSwitchPercent(Config config)
     {
-        List<string>? PlainListValues(string name)
-        {
-            SequenceSpec? subject = config.Sequences.FirstOrDefault(s => s.Name == name);
-            Gen? gen = subject?.Gen;
-            if (gen is null || gen.Type != "text")
-            {
-                return null;
-            }
-
-            if (gen.Attr("order") == "sequential" || !string.IsNullOrWhiteSpace(gen.Attr("repeat")))
-            {
-                return null;
-            }
-
-            return gen.Attr("value").Split(',').Select(v => v.Trim()).ToList();
-        }
+        List<string>? PlainListValues(string name) => EngineRouter.PlainListValues(config, name);
 
         foreach (SequenceSpec spec in config.Sequences)
         {

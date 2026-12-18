@@ -60,7 +60,7 @@ import { withLazyInstants } from './stream-instants.js';
 import { isDynamicTemplateGen, lazyDynamicTemplate } from './dynamic-template.js';
 import { instantReader, isDateOffset, lazyDateOffset } from './date-offset.js';
 import { parentRowFilter } from './assemble.js';
-import { offsetSources } from './branch-derived.js';
+import { isRowLocalDerived, offsetSources } from './branch-derived.js';
 import {
   DISTINCT_FUSE,
   distinctFuseError,
@@ -113,6 +113,7 @@ import { counterValueAt } from './stream-resolve.js';
 import { buildComposedStream, composesOwnValue } from './composed.js';
 import { sequenceValueAt } from './types.js';
 import { caseCarriesPercent } from './switch-build.js';
+import { genCarriesPercent, ifBranchKey } from './if-branch-key.js';
 import type {
   CaseSpec,
   CondBranch,
@@ -243,6 +244,7 @@ export function buildLazyRegistry(
         now,
         options,
         registry,
+        parents,
         uniqMember,
       );
       registry[spec.name] = sequence;
@@ -386,8 +388,9 @@ export function buildLazyRegistry(
  * Conditional sequence: the FIRST branch whose `if` is truthy (or the fallback
  * branch with no `if`) produces the row's value; if none match, the value is
  * empty. Branch conditions are evaluated against the full registry at row `i`,
- * so they can read other sequences (e.g. `Gender.Male`). Each branch gen draws
- * over all rows; the condition just decides which branch's value is used. The
+ * so they can read other sequences (e.g. `Gender.Male`). A branch keyed on one
+ * value of a plain list draws over that value's rows; every other branch draws
+ * over all rows, and the condition decides which branch's value is used. The
  * registry is captured by reference — fully populated by render time.
  */
 function buildConditionalSeq(
@@ -399,14 +402,54 @@ function buildConditionalSeq(
   now: number,
   options: SequenceBuildOptions,
   registry: SequenceRegistry,
+  parents: Map<string, ParentCapable>,
   wholeRun: boolean,
 ): { sequence: Sequence; columns: readonly { name: string; sequence: Sequence }[] } {
   const name = spec.name;
-  // Every branch draws over the whole run, so inside a uniq it is dealt whole-run over it.
+  // A branch with no subset of its own draws over the whole run, so inside a uniq
+  // it is dealt whole-run over it.
   const fullDomain: Domain = wholeRun ? { popIndexAt: (i) => i, wholeRun: count } : FULL_DOMAIN;
+  /*
+   * A branch keyed on ONE value of a plain list takes that value's rows — the
+   * subset `parent="G.Male"` names — and draws over them, numbered by their rank
+   * in the subject's deck, as `materializeConditional` numbers them. A share in
+   * any other branch needs the branch's rows counted in row order, which no
+   * engine can do a row at a time: refused, and the router sends it to memory.
+   */
+  const domainOf = (k: number, b: CondBranch): Domain => {
+    if (isRowLocalDerived(b.gen)) return fullDomain;
+    const key = spec.parent
+      ? undefined
+      : ifBranchKey(
+          branches,
+          k,
+          (n) => parents.get(n)?.values,
+          (n) => registry[n] !== undefined,
+        );
+    const subject = key ? parents.get(key.on) : undefined;
+    if (key && subject) {
+      const popIndexAt = (i: number): number | undefined => subject.childRankAt(i, key.key);
+      if (!wholeRun) return { popIndexAt };
+      const dense = subject.denseOf?.(key.key);
+      if (dense === undefined) {
+        throw unsupported(
+          `a <uniq> member whose if= branch tests "${key.on}", whose rows cannot be numbered a row at a time`,
+          name,
+        );
+      }
+      return denseDomain(popIndexAt, dense);
+    }
+    if (genCarriesPercent(b.gen)) {
+      const branch =
+        b.cond === undefined ? 'the branch with no if=' : `the if= branch if="${b.cond}"`;
+      throw unsupported(`a percentage inside ${branch}`, name);
+    }
+    return fullDomain;
+  };
   const built = branches.map((b, k) => {
     const streamId = `${name}#if${String(k)}`;
-    const { sequence, flag } = build(streamId, b.gen, fullDomain, seed, locale, now, options);
+    const domain = domainOf(k, b);
+    const { sequence, flag } = build(streamId, b.gen, domain, seed, locale, now, options);
     const flagName = (b.gen.attrs['anomaly_flag'] ?? '').trim();
     return {
       cond: b.cond,
@@ -418,7 +461,7 @@ function buildConditionalSeq(
         flagName === ''
           ? undefined
           : (flag?.sequence ??
-            anomalyFlagSequence(b.gen, seed, streamId, fullDomain, locale, now, options)?.sequence),
+            anomalyFlagSequence(b.gen, seed, streamId, domain, locale, now, options)?.sequence),
     };
   });
 

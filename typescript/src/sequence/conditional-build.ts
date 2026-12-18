@@ -8,17 +8,19 @@
 
 import { evaluateIf } from '../expr/evaluate.js';
 
-import { parentRowFilter } from './assemble.js';
+import { parentRowFilter, subsetRanks } from './assemble.js';
 import { keepingOnly, isRowLocalDerived } from './branch-derived.js';
 import { buildGenValues } from './build.js';
 import type { SequenceBuildContext } from './context.js';
-import { forStreamOf } from './per-row.js';
-import type { CondBranch, Sequence, SequenceRegistry, SequenceSpec } from './types.js';
+import { genCarriesShare, ifBranchKey } from './if-branch-key.js';
+import { forStreamOf, withRows } from './per-row.js';
+import type { CondBranch, GenSpec, Sequence, SequenceRegistry, SequenceSpec } from './types.js';
 
 /**
- * Conditional sequence (in-memory / Engine 1): materialize each branch's gen
- * over all rows, then per row pick the FIRST branch whose `if` is truthy (or a
- * fallback branch with no `if`). None match → the row is empty. Conditions are
+ * Conditional sequence (in-memory / Engine 1): per row pick the FIRST branch
+ * whose `if` is truthy (or a fallback branch with no `if`), then build each
+ * branch — over the rows it took when it is keyed on one value or carries a
+ * share, over all rows otherwise. None match → the row is empty. Conditions are
  * evaluated against the registry, which already holds earlier-declared
  * sequences (parent-before-child order).
  */
@@ -57,10 +59,54 @@ export function materializeConditional(
     winners[i] = k;
     if (k >= 0) won[k]?.push(i);
   }
+  // A branch is dealt over the rows it takes — numbered by their rank in the
+  // subject's deck when it is keyed on one value, which is how the streaming
+  // engine numbers them, or in row order when it carries a share no streaming
+  // engine can number (the router sends those configs here). Any other branch
+  // still draws over the whole run, where the streaming engine puts it.
+  const valuesOf = (name: string): readonly string[] | undefined => ctx.layouts?.get(name)?.values;
+  const subsetOf = (
+    k: number,
+    gen: GenSpec,
+    rows: readonly number[],
+  ): { pops?: number[] } | undefined => {
+    if (isRowLocalDerived(gen)) return undefined;
+    const key = keep
+      ? undefined
+      : ifBranchKey(branches, k, valuesOf, (name) => registry[name] !== undefined);
+    const plan = key ? ctx.layouts?.get(key.on) : undefined;
+    const pops = plan ? subsetRanks(rows, plan) : undefined;
+    if (pops) return { pops };
+    return genCarriesShare(gen) ? {} : undefined;
+  };
+
   const built = branches.map((b, k) => {
     const flagName = (b.gen.attrs['anomaly_flag'] ?? '').trim();
     const flags: string[] | undefined = flagName === '' ? undefined : [];
-    const streamCtxOf = forStreamOf(ctx, `${spec.name}#if${String(k)}`);
+    const streamId = `${spec.name}#if${String(k)}`;
+    const streamCtxOf = forStreamOf(ctx, streamId);
+    const rows = won[k] ?? [];
+    const subset = subsetOf(k, b.gen, rows);
+    if (subset) {
+      const values = new Array<string>(count).fill('');
+      const flagsAt: string[] | undefined = flags ? [] : undefined;
+      if (rows.length > 0) {
+        const produced = buildGenValues(
+          b.gen,
+          rows.length,
+          prng,
+          locale,
+          now,
+          withRows(streamCtxOf, streamId, rows, subset.pops),
+          flagsAt,
+        );
+        rows.forEach((row, p) => {
+          values[row] = produced[p] ?? '';
+          if (flags && flagsAt) flags[row] = flagsAt[p] ?? 'false';
+        });
+      }
+      return { cond: b.cond, flagName, flags, values };
+    }
     return {
       cond: b.cond,
       flagName,

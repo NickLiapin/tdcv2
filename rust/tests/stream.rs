@@ -376,3 +376,96 @@ mod streaming_write {
         assert!(!target.exists(), "declining must not leave a file behind");
     }
 }
+
+/// A share inside an `if=` branch is a quota over THE ROWS THAT BRANCH TAKES (#74).
+///
+/// Every branch used to be dealt over the whole run, and the condition only picked which rows
+/// kept their value, so the share came out near the asked one, never on it. One seed proves
+/// nothing — the old behaviour landed on the right count by luck now and then — so each test
+/// sweeps seeds and asks for the same count every time.
+mod a_share_inside_an_if_branch {
+    use tdcv2::engine;
+    use tdcv2::parser::{self, config_builder};
+
+    fn rows_of(text: &str, engine: &str) -> Vec<String> {
+        let parsed = parser::parse(text);
+        assert!(parsed.ok(), "did not parse: {text}");
+        let config = config_builder::build(&parsed.tree, None)
+            .expect("builds")
+            .with_engine(engine);
+        engine::render(&config, 0)
+            .unwrap_or_else(|e| panic!("{e}"))
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// 200 rows, a hundred of them Male, `body` declared after G.
+    fn config(seed: usize, body: &str) -> String {
+        format!(
+            "<tdc><env count=\"200\" seed=\"s{seed}\" local=\"en\">\
+             <sequence name=\"G\"><gen type=\"text\" value=\"Male,Female\" percent=\"50,50\"/></sequence>\
+             {body}</env><block><line><data>${{{{G}}}},${{{{D}}}}</data></line></block></tdc>"
+        )
+    }
+
+    fn count(rows: &[String], value: &str) -> usize {
+        rows.iter().filter(|r| *r == value).count()
+    }
+
+    #[test]
+    fn keyed_on_one_value_it_is_exact_and_both_engines_agree() {
+        for cond in ["G == 'Male'", "G.Male", "G == Male", "G != 'Female'"] {
+            let body = format!(
+                "<sequence name=\"D\"><gen type=\"text\" value=\"SPECIAL,ordinary\" \
+                 percent=\"20,80\" if=\"{cond}\"/><gen type=\"text\" value=\"other\" \
+                 if=\"G == 'Female'\"/></sequence>"
+            );
+            for seed in 0..8 {
+                let memory = rows_of(&config(seed, &body), "1");
+                assert_eq!(
+                    memory,
+                    rows_of(&config(seed, &body), "2"),
+                    "{cond}, seed {seed}"
+                );
+                assert_eq!(count(&memory, "Male,SPECIAL"), 20, "{cond}, seed {seed}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_later_branch_is_dealt_over_its_own_value() {
+        let body = "<sequence name=\"D\"><gen type=\"text\" value=\"m\" if=\"G == 'Male'\"/>\
+                    <gen type=\"text\" value=\"RARE,usual\" percent=\"10,90\" \
+                    if=\"G === 'Female'\"/></sequence>";
+        for seed in 0..8 {
+            let memory = rows_of(&config(seed, body), "1");
+            assert_eq!(memory, rows_of(&config(seed, body), "2"), "seed {seed}");
+            assert_eq!(count(&memory, "Female,RARE"), 10, "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn any_other_branch_is_counted_in_row_order_in_memory() {
+        // The fallback takes the rows the first branch left — a complement nothing enumerates,
+        // so the streaming engine refuses its share and the in-memory one counts it.
+        let body = "<sequence name=\"D\"><gen type=\"text\" value=\"m\" if=\"G == 'Male'\"/>\
+                    <gen type=\"text\" value=\"RARE,usual\" percent=\"10,90\"/></sequence>";
+        for seed in 0..8 {
+            let memory = rows_of(&config(seed, body), "1");
+            assert_eq!(count(&memory, "Female,RARE"), 10, "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn a_weighted_choice_is_a_quota_over_the_branch() {
+        let body = "<sequence name=\"D\"><gen type=\"advanced_regex\" \
+                    value=\"(?%{70:RU;20:US;10:DE})\" if=\"G == 'Male'\"/></sequence>";
+        for seed in 0..8 {
+            let memory = rows_of(&config(seed, body), "1");
+            assert_eq!(count(&memory, "Male,RU"), 70, "seed {seed}");
+            assert_eq!(count(&memory, "Male,US"), 20, "seed {seed}");
+            assert_eq!(count(&memory, "Male,DE"), 10, "seed {seed}");
+        }
+    }
+}
