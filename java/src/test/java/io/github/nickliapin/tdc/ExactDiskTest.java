@@ -82,7 +82,8 @@ class ExactDiskTest {
   @DisplayName("a config the exact construction cannot do still renders, from memory")
   void fallsBackRatherThanFailing() {
     // A weighted advanced_regex needs the whole column, which the seekable path refuses. Engine 3
-    // answers anyway — correctness first, memory profile second.
+    // answers anyway — correctness first, memory profile second. It says so before the run: the
+    // router names engine 1 for this config, so asking for engine 3 reports the engine that runs.
     String config =
         """
         <tdc><env count="20" seed="fallback" local="en" engine="3">
@@ -90,7 +91,7 @@ class ExactDiskTest {
         </env><block><line><data>${{V}}</data></line></block></tdc>""";
 
     TDC tdc = TDC.options().configString(config).build();
-    assertEquals(3, tdc.engine());
+    assertEquals(1, tdc.engine());
     int a = 0;
     for (TDC.Row row : tdc.iterate()) {
       assertTrue(row.get("V").matches("[AB]-[0-9]{2}"), "unexpected value " + row.get("V"));

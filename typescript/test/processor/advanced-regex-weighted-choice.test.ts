@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { parseStrict } from '../../src/parser/index.js';
-import { needsExactEngine, render, resolveRenderEngine } from '../../src/processor/render.js';
-import type { SequenceSpec } from '../../src/sequence/index.js';
+import {
+  explainRenderEngine,
+  needsExactEngine,
+  render,
+  resolveRenderEngine,
+} from '../../src/processor/render.js';
+import type { CaseSpec, GenSpec, SequenceSpec } from '../../src/sequence/index.js';
 
 const NOW = new Date('2026-04-23T12:00:00Z').getTime();
 
@@ -90,30 +95,103 @@ describe('advanced_regex weighted choice — exact percentages across engines', 
   });
 });
 
-describe('needsExactEngine — advanced_regex weighted choice routing', () => {
+describe('advanced_regex weighted choice routing', () => {
+  const advRegexGen = (pattern: string): GenSpec => ({
+    type: 'advanced_regex',
+    attrs: { value: pattern },
+  });
   const advRegexSpec = (pattern: string): SequenceSpec => ({
     name: 'Country',
-    gen: { type: 'advanced_regex', attrs: { value: pattern } },
+    gen: advRegexGen(pattern),
   });
+  const WEIGHTED_GEN = advRegexGen('(?%{60:A;40:B})');
+  const plain: CaseSpec = { parts: [{ kind: 'data', text: '-' }] };
+  const holding: CaseSpec = { parts: [{ kind: 'gen', gen: WEIGHTED_GEN }] };
+  const disk = (spec: SequenceSpec) => explainRenderEngine({ mode: 'disk' }, [spec], []);
+  const inMemory = { engine: 1, why: '"P" has a weighted choice in advanced_regex' };
 
-  it('flags an advanced_regex weighted choice, but not a plain advanced_regex', () => {
-    expect(needsExactEngine([advRegexSpec('(?%{70:RU;20:US;10:DE})-[0-9]{2}')], [])).toBe(true);
-    expect(needsExactEngine([advRegexSpec('[A-Z]{2}-[0-9]{2}')], [])).toBe(false);
-  });
-
-  it('routes disk mode to the exact engine for a weighted choice', () => {
-    expect(resolveRenderEngine({ mode: 'disk' }, [advRegexSpec('(?%{60:A;40:B})')], [])).toBe(3);
+  // Engine 3 cannot build a weighted choice a row at a time either: its lazy build refused it
+  // and the in-memory engine took over, every time. Routing it to engine 3 made `check` name an
+  // engine that never ran, and under --jobs three implementations handed each worker that
+  // refusal with nowhere to fall back to (#67).
+  it('routes disk mode to the in-memory engine for a weighted choice', () => {
+    expect(resolveRenderEngine({ mode: 'disk' }, [advRegexSpec('(?%{60:A;40:B})')], [])).toBe(1);
     expect(resolveRenderEngine({ mode: 'disk' }, [advRegexSpec('[A-Z]')], [])).toBe(2);
+    expect(needsExactEngine([advRegexSpec('(?%{70:RU;20:US;10:DE})-[0-9]{2}')], [])).toBe(false);
   });
 
-  it('detects a weighted choice buried in a compound field', () => {
+  it('engine 3 asked for by name runs it on engine 1 and says so', () => {
+    expect(explainRenderEngine({ forced: 3 }, [advRegexSpec('(?%{60:A;40:B})')], [])).toEqual({
+      engine: 1,
+      why: '"Country" has a weighted choice in advanced_regex',
+      downgraded: true,
+    });
+  });
+
+  it('finds a weighted choice in a compound field', () => {
     const spec: SequenceSpec = {
       name: 'P',
       gens: [
-        { name: 'c', gen: { type: 'advanced_regex', attrs: { value: '(?%{60:A;40:B})' } } },
+        { name: 'c', gen: WEIGHTED_GEN },
         { name: 'n', gen: { type: 'increment', attrs: { value: '1' } } },
       ],
     };
-    expect(needsExactEngine([spec], [])).toBe(true);
+    expect(disk(spec)).toEqual(inMemory);
+  });
+
+  it('finds a weighted choice in a part of a composed column', () => {
+    const spec: SequenceSpec = {
+      name: 'P',
+      items: [
+        { kind: 'gen', gen: WEIGHTED_GEN },
+        { kind: 'text', text: '/' },
+      ],
+    };
+    expect(disk(spec)).toEqual(inMemory);
+  });
+
+  it('finds a weighted choice in an if= branch', () => {
+    expect(disk({ name: 'P', conditional: [{ cond: "X == 'a'", gen: WEIGHTED_GEN }] })).toEqual(
+      inMemory,
+    );
+  });
+
+  it('finds a weighted choice in a case of a <mix>', () => {
+    const spec: SequenceSpec = {
+      name: 'P',
+      mixSpec: { attrs: { percent: '40,60' }, cases: [plain, holding] },
+    };
+    expect(disk(spec)).toEqual(inMemory);
+  });
+
+  it('finds a weighted choice in a <switch> branch, and in its <default>', () => {
+    const entry = (value: CaseSpec) => ({ keys: ['a'], value });
+    expect(disk({ name: 'P', switchSpec: { on: 'X', entries: [entry(holding)] } })).toEqual(
+      inMemory,
+    );
+    expect(
+      disk({ name: 'P', switchSpec: { on: 'X', entries: [entry(plain)], fallback: holding } }),
+    ).toEqual(inMemory);
+  });
+
+  it('finds a weighted choice in a <switch> nested inside a <mix>', () => {
+    const nested: CaseSpec = {
+      parts: [
+        { kind: 'switch', switchSpec: { on: 'X', entries: [{ keys: ['a'], value: holding }] } },
+      ],
+    };
+    const spec: SequenceSpec = {
+      name: 'P',
+      mixSpec: { attrs: { percent: '40,60' }, cases: [plain, nested] },
+    };
+    expect(disk(spec)).toEqual(inMemory);
+  });
+
+  it('leaves a <mix> without one on the streaming engine', () => {
+    const spec: SequenceSpec = {
+      name: 'P',
+      mixSpec: { attrs: { percent: '40,60' }, cases: [plain, plain] },
+    };
+    expect(disk(spec).engine).toBe(2);
   });
 });

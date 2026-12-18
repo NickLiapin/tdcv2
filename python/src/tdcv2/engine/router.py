@@ -174,6 +174,14 @@ def _disk_route(config: Config) -> EngineChoice:
         parent = (spec.parent or "").strip()
         if parent and ("." not in parent or parent[parent.index(".") + 1 :] == ""):
             return EngineChoice(1, f'"{spec.name}" has parent="{parent}" with no value')
+    # A weighted choice inside an advanced_regex is a quota over the rows that REACH it, and which
+    # rows those are is known only as the pattern is walked. No engine builds that a row at a
+    # time. It used to be routed to engine 3, whose lazy build refused it and handed the run to the
+    # in-memory engine every time: `check` named an engine that never ran, and under --jobs the
+    # refusal reached workers that had nowhere to fall back to (#67).
+    weighted_choice = _weighted_advanced_regex_owner(config)
+    if weighted_choice is not None:
+        return EngineChoice(1, f'"{weighted_choice}" has a weighted choice in advanced_regex')
     exact = _exact_reason(config)
     if exact is not None:
         return EngineChoice(3, exact)
@@ -269,8 +277,10 @@ def needs_exact(config: Config) -> bool:
     """Whether disk mode needs the exact engine rather than the streaming one.
 
     Everything here is a case where a per-row answer and a whole-column answer differ: ANY
-    uniqueness, a child of a parent whose values are not a finite list, a weighted choice inside
-    a pattern. Ordinary exact percentages, switch, distinct and text parent-child all stream.
+    uniqueness, a child of a parent whose values are not a finite list. Ordinary exact
+    percentages, switch, distinct and text parent-child all stream. A weighted choice inside a
+    pattern is not here: engine 3 cannot build it lazily either, so the disk route sends it to
+    engine 1 before this is asked.
 
     ``uniq`` is here in full, and that is a deliberate cost. A group REARRANGES the columns it
     covers — every column keeps its multiset, so every declared share survives — and that cannot
@@ -287,12 +297,6 @@ def _exact_reason(config: Config) -> str | None:
     for spec in config.sequences:
         if spec.uniq and not (spec.gen is not None and spec.gen.type == "http"):
             return f'uniq="true" on "{spec.name}"'
-        weighted = f'"{spec.name}" has a weighted choice in advanced_regex'
-        if spec.gen is not None and _is_weighted_advanced_regex(spec.gen):
-            return weighted
-        for f in _fields_of(spec):
-            if _is_weighted_advanced_regex(f.gen):
-                return weighted
         # A formula, a date offset and a sequence with if= branches compute row i from row i
         # and keep or blank it by reading the parent's value there, so a parent that is a
         # <switch> or a <mix> asks nothing of them. Every other child draws over the parent's
@@ -325,8 +329,55 @@ def _parent_is_finite_text(by_name, reference: str) -> bool:
     return parent is not None and parent.gen is not None and parent.gen.type == "text"
 
 
-def _is_weighted_advanced_regex(gen: Gen) -> bool:
-    return gen.type == "advanced_regex" and advanced_regex.has_weighted_choice(gen.attr("value"))
+def _is_weighted_advanced_regex(gen: Gen | None) -> bool:
+    return (
+        gen is not None
+        and gen.type == "advanced_regex"
+        and advanced_regex.has_weighted_choice(gen.attr("value"))
+    )
+
+
+def _weighted_advanced_regex_owner(config: Config) -> str | None:
+    """The first sequence holding a weighted choice in an advanced_regex, wherever in it the
+    ``<gen>`` is written: its own gen, a compound's fields and parts, an ``if=`` branch, and every
+    case of a ``<mix>`` or a ``<switch>`` at any depth.
+
+    Every place, because every place is built the same way — the lazy builder refuses the
+    generator wherever it meets it. Checking only the column's own gen and a compound's fields
+    left a weighted choice inside a ``<mix>`` case routed to engine 2, where it failed under
+    --jobs exactly as the top-level one did.
+    """
+
+    def in_switch(sw) -> bool:
+        return any(in_case(entry.value) for entry in sw.entries) or in_case(sw.fallback)
+
+    def in_case(body) -> bool:
+        if body is None:
+            return False
+        for part in body.parts:
+            if part.gen is not None and _is_weighted_advanced_regex(part.gen):
+                return True
+            if part.mix is not None and any(in_case(inner) for inner in part.mix.cases):
+                return True
+            if part.switch is not None and in_switch(part.switch):
+                return True
+        return False
+
+    for spec in config.sequences:
+        if (
+            _is_weighted_advanced_regex(spec.gen)
+            or any(_is_weighted_advanced_regex(f.gen) for f in spec.fields or [])
+            or any(
+                _is_weighted_advanced_regex(item.gen)
+                or (item.field is not None and _is_weighted_advanced_regex(item.field.gen))
+                for item in spec.items or []
+            )
+            or any(_is_weighted_advanced_regex(b.gen) for b in spec.branches or [])
+            or (spec.mix is not None and any(in_case(c) for c in spec.mix.cases))
+            or (spec.switch_spec is not None and in_switch(spec.switch_spec))
+        ):
+            return spec.name
+    return None
 
 
 def _has_percent(gen: Gen) -> bool:

@@ -184,10 +184,10 @@ export function parseAdvancedRegexProgram(
 
 /**
  * Does this pattern contain a weighted choice `(?%{…})`? Used by the engine
- * router (`needsExactEngine`) and the streaming builder to decide routing: a
- * weighted choice is dealt to the rows that REACH it, in row order, and which
- * rows those are is only known by walking every row before — so it can't be
- * produced lazily one row at a time and must run on an exact engine. Parses only the tree — no `regex_max_length` gate —
+ * router and the streaming builder to decide routing: a weighted choice is
+ * dealt to the rows that REACH it, in row order, and which rows those are is
+ * only known by walking every row before — so it can't be produced lazily one
+ * row at a time and runs on the in-memory engine. Parses only the tree — no `regex_max_length` gate —
  * and reports a malformed pattern as `false`, letting the real parse error
  * surface when the generator actually runs.
  */

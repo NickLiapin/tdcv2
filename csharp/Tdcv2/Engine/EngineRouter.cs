@@ -257,6 +257,17 @@ public static class EngineRouter
             }
         }
 
+        // A weighted choice inside an advanced_regex is a quota over the rows that REACH it, and
+        // which rows those are is known only as the pattern is walked. No engine builds that a row
+        // at a time. It used to be routed to engine 3, whose lazy build refused it and handed the
+        // run to the in-memory engine every time: `check` named an engine that never ran, and under
+        // --jobs the refusal reached workers that had nowhere to fall back to (#67).
+        string? weightedChoice = WeightedAdvancedRegexOwner(config);
+        if (weightedChoice is not null)
+        {
+            return new Choice(1, $"\"{weightedChoice}\" has a weighted choice in advanced_regex");
+        }
+
         string? exact = ExactReason(config);
         return exact is not null
             ? new Choice(3, exact)
@@ -398,9 +409,10 @@ public static class EngineRouter
     /// </summary>
     /// <remarks>
     /// Everything here is a case where a per-row answer and a whole-column answer differ: ANY
-    /// uniqueness, a child of a parent whose values are not a finite list, a weighted choice
-    /// inside a pattern. Ordinary exact percentages, switch, distinct and text parent-child all
-    /// stream.
+    /// uniqueness, a child of a parent whose values are not a finite list. Ordinary exact
+    /// percentages, switch, distinct and text parent-child all stream. A weighted choice inside a
+    /// pattern is not here: engine 3 cannot build it lazily either, so the disk route sends it to
+    /// engine 1 before this is asked.
     /// </remarks>
     public static bool NeedsExact(Config config) => ExactReason(config) is not null;
 
@@ -414,12 +426,6 @@ public static class EngineRouter
             if (spec.Uniq && spec.Gen is not { Type: "http" })
             {
                 return $"uniq=\"true\" on \"{spec.Name}\"";
-            }
-
-            if ((spec.Gen is not null && IsWeightedAdvancedRegex(spec.Gen))
-                || FieldsOf(spec).Any(f => IsWeightedAdvancedRegex(f.Gen)))
-            {
-                return $"\"{spec.Name}\" has a weighted choice in advanced_regex";
             }
 
             // A formula, a date offset and a sequence with if= branches compute row i from row i
@@ -455,9 +461,41 @@ public static class EngineRouter
             && parent.Gen.Type == "text";
     }
 
-    private static bool IsWeightedAdvancedRegex(Gen gen) =>
-        gen.Type == "advanced_regex"
+    private static bool IsWeightedAdvancedRegex(Gen? gen) =>
+        gen is not null
+        && gen.Type == "advanced_regex"
         && AdvancedRegexGen.HasWeightedChoice(gen.Attr("value") ?? "");
+
+    /// <summary>
+    /// The first sequence holding a weighted choice in an advanced_regex, wherever in it the
+    /// <c>&lt;gen&gt;</c> is written: its own gen, a compound's fields and parts, an <c>if=</c>
+    /// branch, and every case of a <c>&lt;mix&gt;</c> or a <c>&lt;switch&gt;</c> at any depth.
+    /// </summary>
+    /// <remarks>
+    /// Every place, because every place is built the same way — the lazy builder refuses the
+    /// generator wherever it meets it. Checking only the column's own gen and a compound's fields
+    /// left a weighted choice inside a <c>&lt;mix&gt;</c> case routed to engine 2, where it failed
+    /// under --jobs exactly as the top-level one did.
+    /// </remarks>
+    private static string? WeightedAdvancedRegexOwner(Config config) =>
+        config.Sequences.FirstOrDefault(spec =>
+            IsWeightedAdvancedRegex(spec.Gen)
+            || (spec.Fields ?? Array.Empty<Field>()).Any(f => IsWeightedAdvancedRegex(f.Gen))
+            || (spec.Items ?? Array.Empty<Item>())
+                .Any(i => IsWeightedAdvancedRegex(i.Gen) || IsWeightedAdvancedRegex(i.Field?.Gen))
+            || (spec.Branches ?? Array.Empty<Branch>()).Any(b => IsWeightedAdvancedRegex(b.Gen))
+            || (spec.Mix?.Cases ?? Array.Empty<Case>()).Any(CaseHoldsWeightedAdvancedRegex)
+            || (spec.SwitchSpec is not null && SwitchHoldsWeightedAdvancedRegex(spec.SwitchSpec)))?.Name;
+
+    private static bool SwitchHoldsWeightedAdvancedRegex(Switch sw) =>
+        sw.Entries.Any(entry => CaseHoldsWeightedAdvancedRegex(entry.Value))
+        || CaseHoldsWeightedAdvancedRegex(sw.Fallback);
+
+    private static bool CaseHoldsWeightedAdvancedRegex(Case? body) =>
+        body is not null && body.Parts.Any(part =>
+            IsWeightedAdvancedRegex(part.Gen)
+            || (part.Mix?.Cases ?? Array.Empty<Case>()).Any(CaseHoldsWeightedAdvancedRegex)
+            || (part.SwitchSpec is not null && SwitchHoldsWeightedAdvancedRegex(part.SwitchSpec)));
 
     private static bool HasPercent(Gen gen) =>
         !string.IsNullOrEmpty(gen.Attrs.GetValueOrDefault("percent"));

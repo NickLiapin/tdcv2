@@ -96,7 +96,12 @@
     "mistypedDistinctChild": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><distinct><gne name=\"a\" type=\"text\" value=\"x\"/><gen name=\"b\" type=\"text\" value=\"y\"/></distinct></sequence></env><block><line><data>x</data></line></block></tdc>",
     "mistypedNameInPoolCondition": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"Qty\"><gen type=\"number\" value=\"1..9\"/></sequence><pool name=\"L\" per=\"row\" count=\"2\"><sequence name=\"sku\"><gen if=\"Qtyy > 1\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
     "declaredAboveWithCompoundFields": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen name=\"f\" type=\"text\" value=\"a\"/><gen name=\"g\" type=\"number\" value=\"1..9\" anomaly=\"0.1\" anomaly_flag=\"Fl\"/><gen name=\"k\" type=\"text\" value=\"b\"/></sequence><sequence name=\"T\"><gen if=\"Z == 'z'\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></sequence><sequence name=\"Z\"><gen type=\"text\" value=\"z\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
-    "tieInPoolCondition": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"Qtb\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Qta\"><gen type=\"number\" value=\"1..9\"/></sequence><pool name=\"L\" per=\"row\" count=\"2\"><sequence name=\"s\"><gen if=\"Qtz > 1\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>"
+    "tieInPoolCondition": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"Qtb\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Qta\"><gen type=\"number\" value=\"1..9\"/></sequence><pool name=\"L\" per=\"row\" count=\"2\"><sequence name=\"s\"><gen if=\"Qtz > 1\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
+    "weightedChoiceColumn": "<tdc><env count=\"5\" seed=\"h6\" local=\"en\"><sequence name=\"P\"><gen type=\"advanced_regex\" value=\"(?%{70:RU;20:US;10:DE})-[0-9]{2}\"/></sequence></env><block><line><data>${{P}}</data></line></block></tdc>",
+    "weightedChoicePart": "<tdc><env count=\"6\" seed=\"h6\" local=\"en\"><sequence name=\"P\"><gen type=\"advanced_regex\" value=\"(?%{70:RU;20:US;10:DE})-[0-9]{2}\"/><data>/</data><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{P}}</data></line></block></tdc>",
+    "weightedChoiceIf": "<tdc><env count=\"6\" seed=\"h6\" local=\"en\"><sequence name=\"X\"><gen type=\"text\" value=\"a,b\"/></sequence><sequence name=\"P\"><gen type=\"advanced_regex\" value=\"(?%{70:RU;20:US;10:DE})-[0-9]{2}\" if=\"X == 'a'\"/></sequence></env><block><line><data>${{X}} ${{P}}</data></line></block></tdc>",
+    "weightedChoiceMix": "<tdc><env count=\"6\" seed=\"h6\" local=\"en\"><mix name=\"P\" percent=\"40,60\"><case><data>-</data></case><case><gen type=\"advanced_regex\" value=\"(?%{70:RU;20:US;10:DE})-[0-9]{2}\"/></case></mix></env><block><line><data>${{P}}</data></line></block></tdc>",
+    "weightedChoiceSwitch": "<tdc><env count=\"6\" seed=\"h6\" local=\"en\"><sequence name=\"X\"><gen type=\"text\" value=\"a,b\"/></sequence><switch name=\"P\" on=\"X\"><case is=\"a\"><gen type=\"advanced_regex\" value=\"(?%{70:RU;20:US;10:DE})-[0-9]{2}\"/></case><default><data>-</data></default></switch></env><block><line><data>${{X}} ${{P}}</data></line></block></tdc>"
   },
   "cases": [
     {
@@ -2447,6 +2452,112 @@
       "argv": ["{dir}/locales.tdc"],
       "exit": 0,
       "stdout": "Meggyesi Gábor | Lisandro Amadeo Nieto Holguín\nWesselényi Gyula | Arnaldo Alejandro Sosa Quezada\nKomáromi Tibor | Epifanio Marcelo Vicario Zaldívar\n"
+    },
+    {
+      "name": "check names engine 1 for a weighted choice in advanced_regex in the column's own <gen>",
+      "files": {
+        "w.tdc": "@weightedChoiceColumn"
+      },
+      "argv": ["check", "{dir}/w.tdc"],
+      "exit": 0,
+      "stderrContains": [
+        "tdcv2: runs on engine 1 (in memory): \"P\" has a weighted choice in advanced_regex\n"
+      ],
+      "note": "No engine builds a weighted choice a row at a time: which rows reach it is known only as the pattern is walked. It used to be routed to engine 3, whose lazy build refused it and handed the run to the in-memory engine every time, so check named an engine that never ran. Found anywhere in the sequence, not only in its own <gen>: inside a <mix> case or a composed part, check said engine 2."
+    },
+    {
+      "name": "check names engine 1 for a weighted choice in advanced_regex in one part of a composed column",
+      "files": {
+        "w.tdc": "@weightedChoicePart"
+      },
+      "argv": ["check", "{dir}/w.tdc"],
+      "exit": 0,
+      "stderrContains": [
+        "tdcv2: runs on engine 1 (in memory): \"P\" has a weighted choice in advanced_regex\n"
+      ],
+      "note": "No engine builds a weighted choice a row at a time: which rows reach it is known only as the pattern is walked. It used to be routed to engine 3, whose lazy build refused it and handed the run to the in-memory engine every time, so check named an engine that never ran. Found anywhere in the sequence, not only in its own <gen>: inside a <mix> case or a composed part, check said engine 2."
+    },
+    {
+      "name": "check names engine 1 for a weighted choice in advanced_regex in an if= branch",
+      "files": {
+        "w.tdc": "@weightedChoiceIf"
+      },
+      "argv": ["check", "{dir}/w.tdc"],
+      "exit": 0,
+      "stderrContains": [
+        "tdcv2: runs on engine 1 (in memory): \"P\" has a weighted choice in advanced_regex\n"
+      ],
+      "note": "No engine builds a weighted choice a row at a time: which rows reach it is known only as the pattern is walked. It used to be routed to engine 3, whose lazy build refused it and handed the run to the in-memory engine every time, so check named an engine that never ran. Found anywhere in the sequence, not only in its own <gen>: inside a <mix> case or a composed part, check said engine 2."
+    },
+    {
+      "name": "check names engine 1 for a weighted choice in advanced_regex in a case of a <mix>",
+      "files": {
+        "w.tdc": "@weightedChoiceMix"
+      },
+      "argv": ["check", "{dir}/w.tdc"],
+      "exit": 0,
+      "stderrContains": [
+        "tdcv2: runs on engine 1 (in memory): \"P\" has a weighted choice in advanced_regex\n"
+      ],
+      "note": "No engine builds a weighted choice a row at a time: which rows reach it is known only as the pattern is walked. It used to be routed to engine 3, whose lazy build refused it and handed the run to the in-memory engine every time, so check named an engine that never ran. Found anywhere in the sequence, not only in its own <gen>: inside a <mix> case or a composed part, check said engine 2."
+    },
+    {
+      "name": "check names engine 1 for a weighted choice in advanced_regex in a branch of a <switch>",
+      "files": {
+        "w.tdc": "@weightedChoiceSwitch"
+      },
+      "argv": ["check", "{dir}/w.tdc"],
+      "exit": 0,
+      "stderrContains": [
+        "tdcv2: runs on engine 1 (in memory): \"P\" has a weighted choice in advanced_regex\n"
+      ],
+      "note": "No engine builds a weighted choice a row at a time: which rows reach it is known only as the pattern is walked. It used to be routed to engine 3, whose lazy build refused it and handed the run to the in-memory engine every time, so check named an engine that never ran. Found anywhere in the sequence, not only in its own <gen>: inside a <mix> case or a composed part, check said engine 2."
+    },
+    {
+      "name": "--jobs prints what one thread prints for a weighted choice in advanced_regex in the column's own <gen>",
+      "files": {
+        "w.tdc": "@weightedChoiceColumn"
+      },
+      "argv": ["{dir}/w.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "RU-64\nRU-47\nRU-82\nRU-92\nUS-16\n",
+      "note": "Pinned to the single-thread output. Python crashed here (Rendered.records() takes 1 positional argument), Java and C# refused with the streaming engine's \"not supported yet\", and TypeScript and Rust printed the rows only because every worker built the whole run in memory. Stderr is not pinned: only TypeScript says the run stays on one thread (see issue #72)."
+    },
+    {
+      "name": "--jobs prints what one thread prints for a weighted choice in advanced_regex in one part of a composed column",
+      "files": {
+        "w.tdc": "@weightedChoicePart"
+      },
+      "argv": ["{dir}/w.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "RU-37/2\nRU-73/9\nRU-67/2\nRU-60/6\nUS-92/9\nRU-21/8\n"
+    },
+    {
+      "name": "--jobs prints what one thread prints for a weighted choice in advanced_regex in an if= branch",
+      "files": {
+        "w.tdc": "@weightedChoiceIf"
+      },
+      "argv": ["{dir}/w.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "b \na US-84\na DE-62\na US-02\na US-40\nb \n"
+    },
+    {
+      "name": "--jobs prints what one thread prints for a weighted choice in advanced_regex in a case of a <mix>",
+      "files": {
+        "w.tdc": "@weightedChoiceMix"
+      },
+      "argv": ["{dir}/w.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "RU-44\n-\n-\n-\n-\n-\n"
+    },
+    {
+      "name": "--jobs prints what one thread prints for a weighted choice in advanced_regex in a branch of a <switch>",
+      "files": {
+        "w.tdc": "@weightedChoiceSwitch"
+      },
+      "argv": ["{dir}/w.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "b -\na DE-17\na RU-38\na RU-02\na DE-36\nb -\n"
     }
   ],
   "gaps": {

@@ -9,7 +9,7 @@
  */
 
 import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
-import type { CaseSpec, SequenceSpec, SwitchSpec } from '../sequence/index.js';
+import type { CaseSpec, GenSpec, SequenceSpec, SwitchSpec } from '../sequence/index.js';
 import { isDateOffset } from '../sequence/date-offset.js';
 import { isDynamicTemplateValue } from '../validator/known.js';
 
@@ -155,6 +155,16 @@ function diskRoute(
   // where the run parallelises itself. `check` called it valid at both sizes.
   const bare = bareParent(specs);
   if (bare !== undefined) return memory(bare);
+  // A weighted choice inside an advanced_regex — `(?%{70:RU;30:US})` — is a quota over the
+  // rows that REACH it, and which rows those are is known only as the pattern is walked. No
+  // engine builds that a row at a time. It used to be routed to engine 3, whose lazy build
+  // refused it and handed the run to the in-memory engine every time: `check` named an engine
+  // that never ran, and under `--jobs` the refusal reached workers that had nowhere to fall
+  // back to — Python, Java and C# exited 1 on a config that ran fine on one thread (#67).
+  const weightedChoice = weightedAdvancedRegexOwner(specs);
+  if (weightedChoice !== undefined) {
+    return memory(`"${weightedChoice}" has a weighted choice in advanced_regex`);
+  }
   // disk mode: the fastest engine the config allows.
   const exact = exactEngineReason(specs, envUniqGroups);
   if (exact !== undefined) return { engine: 3, why: exact };
@@ -317,6 +327,39 @@ function genOwner(
 }
 
 /**
+ * The first sequence holding a weighted choice in an advanced_regex, wherever in it the
+ * `<gen>` is written: its own gen, a compound's fields and parts, an `if=` branch, and every
+ * case of a `<mix>` or a `<switch>` at any depth.
+ *
+ * Every place, because every place is built the same way — the lazy builder refuses the
+ * generator wherever it meets it. Checking only the column's own gen and a compound's fields
+ * left a weighted choice inside a `<mix>` case routed to engine 2, where it failed under
+ * `--jobs` exactly as the top-level one did.
+ */
+function weightedAdvancedRegexOwner(specs: readonly SequenceSpec[]): string | undefined {
+  const weighted = (gen: GenSpec | undefined): boolean =>
+    gen?.type === 'advanced_regex' && advancedRegexHasWeightedChoice(gen.attrs['value'] ?? '');
+  const inSwitch = (sw: SwitchSpec): boolean =>
+    sw.entries.some((entry) => inCase(entry.value)) || inCase(sw.fallback);
+  const inCase = (body: CaseSpec | undefined): boolean =>
+    (body?.parts ?? []).some((part) => {
+      if (part.kind === 'gen') return weighted(part.gen);
+      if (part.kind === 'mix') return part.mixSpec.cases.some(inCase);
+      if (part.kind === 'switch') return inSwitch(part.switchSpec);
+      return false;
+    });
+  return specs.find(
+    (spec) =>
+      weighted(spec.gen) ||
+      (spec.gens ?? []).some((field) => weighted(field.gen)) ||
+      (spec.items ?? []).some((item) => 'gen' in item && weighted(item.gen)) ||
+      (spec.conditional ?? []).some((branch) => weighted(branch.gen)) ||
+      (spec.mixSpec?.cases ?? []).some(inCase) ||
+      (spec.switchSpec !== undefined && inSwitch(spec.switchSpec)),
+  )?.name;
+}
+
+/**
  * A compound FIELD whose `<gen type="template">` interpolates a field. A whole column of that
  * shape streams — each row resolves its own address and draws keyed by the row — but a field
  * of a compound is built with its record, on the in-memory engine's path.
@@ -359,10 +402,11 @@ function weightedRowLinkOwner(specs: readonly SequenceSpec[]): string | undefine
 
 /**
  * True if the config needs Engine 3 rather than Engine 2 for disk mode — i.e.
- * it uses something Engine 2 can't do lazily: ANY `uniq`, a parent-child whose
- * parent isn't a finite text sequence, or an `advanced_regex` weighted choice
- * `(?%{…})` (exact percentages need the whole column). Everything else (exact
- * %, switch, distinct, text parent-child) streams fine on Engine 2.
+ * it uses something Engine 2 can't do lazily: ANY `uniq`, or a parent-child whose
+ * parent isn't a finite text sequence. Everything else (exact %, switch,
+ * distinct, text parent-child) streams fine on Engine 2. An `advanced_regex`
+ * weighted choice is not here: engine 3 cannot build it lazily either, so the
+ * disk route sends it to engine 1 before this is asked.
  *
  * `uniq` is here in full, and that is a deliberate cost. A group REARRANGES the
  * columns it covers — every column keeps its multiset, so every declared share
@@ -389,23 +433,8 @@ function exactEngineReason(
     specByName.get(ref.split('.')[0] ?? ref)?.gen?.type === 'text';
   const readsParentPerRow = (spec: SequenceSpec): boolean =>
     spec.gen?.type === 'formula' || isDateOffset(spec) || spec.conditional !== undefined;
-  // A weighted-choice advanced_regex can't be materialized lazily (see the
-  // streaming builder's matching refusal). Checked on a simple or compound
-  // field; exotic nestings (mix/switch/conditional) still route correctly via
-  // the streaming builder's throw + auto-fallback, this just makes it explicit.
-  const isWeightedAdvancedRegex = (gen: {
-    readonly type: string;
-    readonly attrs: AttrMap;
-  }): boolean =>
-    gen.type === 'advanced_regex' && advancedRegexHasWeightedChoice(gen.attrs['value'] ?? '');
-
   for (const spec of specs) {
     if (spec.uniq && spec.gen?.type !== 'http') return `uniq="true" on "${spec.name}"`;
-    const weighted = `"${spec.name}" has a weighted choice in advanced_regex`;
-    if (spec.gen && isWeightedAdvancedRegex(spec.gen)) return weighted;
-    for (const field of spec.gens ?? []) {
-      if (isWeightedAdvancedRegex(field.gen)) return weighted;
-    }
     // A child whose parent isn't a finite text sequence — Engine 2 can't nest there,
     // because a child draws over the parent's SUBSET and its rank inside it comes
     // from the parent's exact layout. Two children never ask for that rank: a

@@ -247,6 +247,17 @@ fn disk_route(config: &Config) -> EngineChoice {
             );
         }
     }
+    // A weighted choice inside an advanced_regex is a quota over the rows that REACH it, and
+    // which rows those are is known only as the pattern is walked. No engine builds that a row at
+    // a time. It used to be routed to engine 3, whose lazy build refused it and handed the run to
+    // the in-memory engine every time: `check` named an engine that never ran, and under --jobs
+    // the refusal reached workers that had nowhere to fall back to (#67).
+    if let Some(owner) = weighted_advanced_regex_owner(config) {
+        return EngineChoice::new(
+            1,
+            format!("\"{owner}\" has a weighted choice in advanced_regex"),
+        );
+    }
     match exact_reason(config) {
         Some(why) => EngineChoice::new(3, why),
         None => EngineChoice::new(2, "every column can be built one row at a time"),
@@ -379,9 +390,11 @@ fn unstreamable_switch_percent(config: &Config) -> Option<String> {
 ///
 /// Everything here is a case where a per-row answer and a whole-column answer
 /// differ: exact percentages combined with uniqueness, a uniq field that is not
-/// a finite list, a child of a parent whose values are not a finite list, a
-/// weighted choice inside a pattern. Ordinary exact percentages, uniform
-/// uniqueness, switch, distinct and text parent-child all stream.
+/// a finite list, a child of a parent whose values are not a finite list.
+/// Ordinary exact percentages, uniform uniqueness, switch, distinct and text
+/// parent-child all stream. A weighted choice inside a pattern is not here:
+/// engine 3 cannot build it lazily either, so the disk route sends it to
+/// engine 1 before this is asked.
 pub fn needs_exact(config: &Config) -> bool {
     exact_reason(config).is_some()
 }
@@ -391,14 +404,6 @@ fn exact_reason(config: &Config) -> Option<String> {
     for spec in &config.sequences {
         if spec.uniq && !matches!(&spec.source, Source::Gen(gen) if gen.gen_type == "http") {
             return Some(format!("uniq=\"true\" on \"{}\"", spec.name));
-        }
-        let weighted = matches!(&spec.source, Source::Gen(gen) if is_weighted_advanced_regex(gen))
-            || fields_of(spec).into_iter().any(is_weighted_advanced_regex);
-        if weighted {
-            return Some(format!(
-                "\"{}\" has a weighted choice in advanced_regex",
-                spec.name
-            ));
         }
         // A formula, a date offset and a sequence with if= branches compute row i from row i
         // and keep or blank it by reading the parent's value there, so a parent that is a
@@ -447,6 +452,48 @@ fn parent_is_finite_text(config: &Config, reference: &str) -> bool {
 fn is_weighted_advanced_regex(gen: &Gen) -> bool {
     gen.gen_type == "advanced_regex"
         && advanced_regex::has_weighted_choice(gen.attr_or("value", ""))
+}
+
+/// The first sequence holding a weighted choice in an advanced_regex, wherever in it the
+/// `<gen>` is written: its own gen, a compound's fields and parts, an `if=` branch, and every
+/// case of a `<mix>` or a `<switch>` at any depth.
+///
+/// Every place, because every place is built the same way — the lazy builder refuses the
+/// generator wherever it meets it. Checking only the column's own gen and a compound's fields
+/// left a weighted choice inside a `<mix>` case routed to engine 2, where it failed under
+/// `--jobs` exactly as the top-level one did.
+fn weighted_advanced_regex_owner(config: &Config) -> Option<&str> {
+    fn in_switch(sw: &Switch) -> bool {
+        sw.entries.iter().any(|entry| in_case(&entry.value))
+            || sw.fallback.as_ref().is_some_and(in_case)
+    }
+    fn in_case(body: &crate::model::Case) -> bool {
+        body.parts.iter().any(|part| match part {
+            crate::model::CasePart::Gen(gen) => is_weighted_advanced_regex(gen),
+            crate::model::CasePart::Mix(mix) => mix.cases.iter().any(in_case),
+            crate::model::CasePart::Switch(sw) => in_switch(sw),
+            crate::model::CasePart::Text(_) => false,
+        })
+    }
+    config
+        .sequences
+        .iter()
+        .find(|spec| match &spec.source {
+            Source::Gen(gen) => is_weighted_advanced_regex(gen),
+            Source::Fields(fields) => fields.iter().any(|f| is_weighted_advanced_regex(&f.gen)),
+            Source::Items(items) => items.iter().any(|item| match item {
+                crate::model::Item::Field(f) => is_weighted_advanced_regex(&f.gen),
+                crate::model::Item::Gen(gen) => is_weighted_advanced_regex(gen),
+                _ => false,
+            }),
+            Source::Branches(branches, _) => {
+                branches.iter().any(|b| is_weighted_advanced_regex(&b.gen))
+            }
+            Source::Mix(mix) => mix.cases.iter().any(in_case),
+            Source::Switch(sw) => in_switch(sw),
+            _ => false,
+        })
+        .map(|spec| spec.name.as_str())
 }
 
 /// A `<gen type="template">` naming a pack generator that declares a share.

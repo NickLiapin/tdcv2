@@ -208,6 +208,15 @@ public final class EngineRouter {
             1, "\"" + spec.name() + "\" has parent=\"" + parent + "\" with no value");
       }
     }
+    // A weighted choice inside an advanced_regex is a quota over the rows that REACH it, and which
+    // rows those are is known only as the pattern is walked. No engine builds that a row at a
+    // time. It used to be routed to engine 3, whose lazy build refused it and handed the run to the
+    // in-memory engine every time: `check` named an engine that never ran, and under --jobs the
+    // refusal reached workers that had nowhere to fall back to (#67).
+    String weightedChoice = weightedAdvancedRegexOwner(config);
+    if (weightedChoice != null) {
+      return new Choice(1, "\"" + weightedChoice + "\" has a weighted choice in advanced_regex");
+    }
     String exact = exactReason(config);
     return exact != null
         ? new Choice(3, exact)
@@ -343,8 +352,10 @@ public final class EngineRouter {
    * Whether disk mode needs the exact engine rather than the streaming one.
    *
    * <p>Everything here is a case where a per-row answer and a whole-column answer differ: ANY
-   * uniqueness, a child of a parent whose values are not a finite list, a weighted choice inside
-   * a pattern. Ordinary exact percentages, switch, distinct and text parent-child all stream.
+   * uniqueness, a child of a parent whose values are not a finite list. Ordinary exact
+   * percentages, switch, distinct and text parent-child all stream. A weighted choice inside a
+   * pattern is not here: engine 3 cannot build it lazily either, so the disk route sends it to
+   * engine 1 before this is asked.
    */
   public static boolean needsExact(Config config) {
     return exactReason(config) != null;
@@ -360,13 +371,6 @@ public final class EngineRouter {
     for (Config.SequenceSpec spec : config.sequences()) {
       if (spec.uniq() && !(spec.gen() != null && "http".equals(spec.gen().type()))) {
         return "uniq=\"true\" on \"" + spec.name() + "\"";
-      }
-      boolean weighted = spec.gen() != null && isWeightedAdvancedRegex(spec.gen());
-      for (Config.Field field : fieldsOf(spec)) {
-        weighted |= isWeightedAdvancedRegex(field.gen());
-      }
-      if (weighted) {
-        return "\"" + spec.name() + "\" has a weighted choice in advanced_regex";
       }
       // A formula, a date offset and a sequence with if= branches compute row i from row i and
       // keep or blank it by reading the parent's value there, so a parent that is a <switch> or a
@@ -405,8 +409,90 @@ public final class EngineRouter {
   }
 
   private static boolean isWeightedAdvancedRegex(Config.Gen gen) {
-    return "advanced_regex".equals(gen.type())
+    return gen != null
+        && "advanced_regex".equals(gen.type())
         && AdvancedRegexGen.hasWeightedChoice(gen.attr("value", ""));
+  }
+
+  /**
+   * The first sequence holding a weighted choice in an advanced_regex, wherever in it the {@code
+   * <gen>} is written: its own gen, a compound's fields and parts, an {@code if=} branch, and
+   * every case of a {@code <mix>} or a {@code <switch>} at any depth.
+   *
+   * <p>Every place, because every place is built the same way — the lazy builder refuses the
+   * generator wherever it meets it. Checking only the column's own gen and a compound's fields
+   * left a weighted choice inside a {@code <mix>} case routed to engine 2, where it failed under
+   * --jobs exactly as the top-level one did.
+   */
+  private static String weightedAdvancedRegexOwner(Config config) {
+    for (Config.SequenceSpec spec : config.sequences()) {
+      if (holdsWeightedAdvancedRegex(spec)) {
+        return spec.name();
+      }
+    }
+    return null;
+  }
+
+  private static boolean holdsWeightedAdvancedRegex(Config.SequenceSpec spec) {
+    if (isWeightedAdvancedRegex(spec.gen())) {
+      return true;
+    }
+    for (Config.Field field : spec.fields() == null ? List.<Config.Field>of() : spec.fields()) {
+      if (isWeightedAdvancedRegex(field.gen())) {
+        return true;
+      }
+    }
+    for (Config.Item item : spec.items() == null ? List.<Config.Item>of() : spec.items()) {
+      if (isWeightedAdvancedRegex(item.gen())
+          || (item.field() != null && isWeightedAdvancedRegex(item.field().gen()))) {
+        return true;
+      }
+    }
+    for (Config.Branch branch :
+        spec.branches() == null ? List.<Config.Branch>of() : spec.branches()) {
+      if (isWeightedAdvancedRegex(branch.gen())) {
+        return true;
+      }
+    }
+    if (spec.mix() != null) {
+      for (Config.Case body : spec.mix().cases()) {
+        if (caseHoldsWeightedAdvancedRegex(body)) {
+          return true;
+        }
+      }
+    }
+    return spec.switchSpec() != null && switchHoldsWeightedAdvancedRegex(spec.switchSpec());
+  }
+
+  private static boolean switchHoldsWeightedAdvancedRegex(Config.Switch sw) {
+    for (Config.SwitchEntry entry : sw.entries()) {
+      if (caseHoldsWeightedAdvancedRegex(entry.value())) {
+        return true;
+      }
+    }
+    return caseHoldsWeightedAdvancedRegex(sw.fallback());
+  }
+
+  private static boolean caseHoldsWeightedAdvancedRegex(Config.Case body) {
+    if (body == null) {
+      return false;
+    }
+    for (Config.CasePart part : body.parts()) {
+      if (isWeightedAdvancedRegex(part.gen())) {
+        return true;
+      }
+      if (part.mix() != null) {
+        for (Config.Case inner : part.mix().cases()) {
+          if (caseHoldsWeightedAdvancedRegex(inner)) {
+            return true;
+          }
+        }
+      }
+      if (part.switchSpec() != null && switchHoldsWeightedAdvancedRegex(part.switchSpec())) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static boolean hasPercent(Config.Gen gen) {

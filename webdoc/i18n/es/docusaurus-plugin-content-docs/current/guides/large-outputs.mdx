@@ -43,9 +43,8 @@ configuración**:
 - **El motor exacto en disco** — para una promesa sobre la columna **terminada** y no sobre
   la fila actual: un grupo [`<uniq>`](../constructs/unique-values.mdx) a nivel de env,
   [`uniq="true"`](../constructs/unique-values.mdx) en una secuencia compuesta o en un
-  contador, un [`parent`](hierarchical-dependencies.mdx) cuyo padre no es una secuencia
-  de texto, y un [`advanced_regex`](../generators/advanced-regex.mdx) con pesos —
-  `(?%{…})`. Garantiza el resultado de forma exacta y lo paga revisando los datos con un
+  contador, y un [`parent`](hierarchical-dependencies.mdx) cuyo padre no es una secuencia
+  de texto. Garantiza el resultado de forma exacta y lo paga revisando los datos con un
   ordenamiento externo y una pasada de reparación — una revisión que **se vuelve
   drásticamente más lenta a medida que crece el número de filas** (vea la advertencia
   abajo).
@@ -67,10 +66,10 @@ configuración**:
   columna compuesta, algo que un worker que resuelve una fila por su cuenta no puede
   reproducir. Esa forma se queda en un solo hilo y lo dice.
 
-El modo disco tiene un tercer destino, y es el que conviene conocer: seis formas de
+El modo disco tiene un tercer destino, y es el que conviene conocer: siete formas de
 configuración mandan la corrida de vuelta al motor pequeño en memoria, donde la memoria
 crece con `count`. Una de ellas es la manera más común de escribir `uniq`. [Qué motor corre
-su configuración](#qué-motor-corre-su-configuración) lista las seis.
+su configuración](#qué-motor-corre-su-configuración) lista las siete.
 
 La elección es **determinista — se basa en la configuración, no en el hardware** — así que
 la misma configuración da el mismo resultado en cualquier máquina (la reproducibilidad
@@ -79,7 +78,7 @@ entre máquinas es una garantía central de TDC).
 ## Qué motor corre su configuración
 
 `mode="disk"` pide memoria acotada. No siempre la consigue. TDC lee primero la
-configuración, y cinco formas rutean la corrida al **motor pequeño en memoria**, cuya
+configuración, y seis formas rutean la corrida al **motor pequeño en memoria**, cuya
 memoria crece con la cantidad de filas. Se revisan en este orden.
 
 | Forma                                                                                                                                                                                              | Por qué no puede correr en streaming                                                                                                                             |
@@ -89,6 +88,7 @@ memoria crece con la cantidad de filas. Se revisan en este orden.
 | Un `percent=` dentro de una rama de [`<switch>`](../constructs/switch.mdx#una-proporción-dentro-de-una-rama) con varias claves — `is="US\|CA\|MX"` — o dentro de `<default>`                        | La proporción es una cuota sobre las filas propias de la rama, y esas filas son una unión de subconjuntos, o lo que dejaron las demás ramas. Ninguna de las dos se puede numerar fila a fila. |
 | Un [total acumulado](../generators/running.mdx) o un [estadístico](../generators/stat.mdx) | Un total acumulado suma las filas anteriores a la suya, y un estadístico se calcula sobre todas las filas de la ejecución. |
 | Un [`parent="Nombre"`](../guides/hierarchical-dependencies.mdx) pelado sin valor | Reduce la columna a las filas donde el padre produjo algo, y eso no se sabe sin la columna entera del padre. |
+| Una elección ponderada `(?%{…})` en [`advanced_regex`](../generators/advanced-regex.mdx) — en la columna misma, en una parte de un valor compuesto, en una rama `if=`, un `<mix>` o un `<switch>` | La proporción es una cuota sobre las filas que **llegan** a la elección, y cuáles son esas filas solo se sabe cuando el patrón se ha recorrido para cada fila. |
 
 Una fórmula, una fecha medida desde otra columna y una plantilla cuya dirección lee otra columna
 no están en la lista. Cada una lee solo su propia fila, y su sorteo, si lo tiene, va ligado a la
@@ -161,7 +161,7 @@ Normalmente usted nunca ve un mensaje así. El ruteo elige el motor por su cuent
 rechazo solo sale a la luz cuando una configuración _nombra_ un motor de streaming y con
 eso pidió que se le dijera.
 
-Una bajada de motor no es un error. Cada una de las cinco formas es una promesa sobre una
+Una bajada de motor no es un error. Cada una de las seis formas es una promesa sobre una
 columna entera, y un motor que la respondiera desde una sola fila emitiría datos que se
 ven bien y no lo son. Lo que cuesta es memoria: en el motor en memoria se retiene la
 columna entera, así que una corrida con una de estas formas queda acotada por la RAM y no
@@ -761,7 +761,7 @@ const diagnostic = tdc.preflight({ output: "streaming" });
 Los dos motores de disco no guardan nada extra en memoria. La materialización ocurre en el
 **motor pequeño en RAM** — al que se llega por la API de objetos
 (`toArray`/`iterate`/`getAt`), por un `mode="memory"` explícito y por cualquiera de las
-[seis formas de configuración que rutean una corrida a disco de vuelta a
+[siete formas de configuración que rutean una corrida a disco de vuelta a
 él](#qué-motor-corre-su-configuración). Ahí retiene, de entrada:
 
 - los integrados `_count`, `_first`, `_last`, `_total`;
@@ -797,7 +797,7 @@ ocupa dos ranuras de secuencia: `Person.FirstName` y `Person.LastName`.
 - Una tubería funciona como un archivo: `tdcv2 big.tdc | gzip > big.csv.gz` retiene una fila
   a la vez. Si una fila falla a mitad de la corrida, todas las filas completas anteriores ya
   salieron por la tubería; con `-o` el archivo queda como estaba.
-- Antes de una corrida muy grande, revise la configuración contra [las seis formas que la
+- Antes de una corrida muy grande, revise la configuración contra [las siete formas que la
   rutean de vuelta a memoria](#qué-motor-corre-su-configuración). El `uniq="true"` simple
   es la que hay que vigilar.
 - Para acelerar muchas filas, agregue [`--jobs N`](../reference/cli.mdx) (en el motor

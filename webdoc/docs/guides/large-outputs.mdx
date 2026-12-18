@@ -40,8 +40,7 @@ Two engines run under "disk", and TDC picks between them **from your config**:
 - **The exact on-disk engine** — for a promise about the **finished** column rather than
   the current row: an env-level [`<uniq>`](../constructs/unique-values.mdx) group,
   [`uniq="true"`](../constructs/unique-values.mdx) on a compound sequence or on a counter,
-  a [`parent`](hierarchical-dependencies.mdx) whose parent is not a text sequence, and a
-  weighted [`advanced_regex`](../generators/advanced-regex.mdx) — `(?%{…})`.
+  and a [`parent`](hierarchical-dependencies.mdx) whose parent is not a text sequence.
   It guarantees the result exactly, and it pays for that by checking every tuple and
   repairing the few that repeat. Memory stays bounded while the repeats stay under the
   repair's cap; past that the run hands itself to the in-memory engine and the memory
@@ -59,10 +58,10 @@ Two engines run under "disk", and TDC picks between them **from your config**:
   compound column, which a worker resolving a row on its own has no way to reproduce. That
   one stays on a single thread and says so.
 
-Disk mode has a third destination, and it is the one worth knowing about: six config
+Disk mode has a third destination, and it is the one worth knowing about: seven config
 shapes send the run back to the small in-memory engine, where memory grows with `count`.
 One of them is the commonest way of writing `uniq`. [Which engine runs your
-config](#which-engine-runs-your-config) lists all six.
+config](#which-engine-runs-your-config) lists all seven.
 
 The choice is **deterministic — based on the config, not the hardware** — so the same
 config gives the same result on every machine (reproducibility across machines is a core
@@ -71,7 +70,7 @@ TDC guarantee).
 ## Which engine runs your config
 
 `mode="disk"` asks for bounded memory. It does not always get it. TDC reads the config
-first, and five shapes route the run to the **small in-memory engine**, whose memory grows
+first, and six shapes route the run to the **small in-memory engine**, whose memory grows
 with the row count. They are checked in this order.
 
 | Shape                                                                                                                                                                | Why it cannot stream                                                                                                                           |
@@ -81,6 +80,7 @@ with the row count. They are checked in this order.
 | A `percent=` inside a [`<switch>`](../constructs/switch.mdx#a-share-inside-a-branch) branch keyed on several values — `is="US\|CA\|MX"` — or inside `<default>`      | The share is a quota over the branch's own rows, and those rows are a union of subsets, or what every other branch left behind. Neither can be numbered one row at a time. |
 | A [running total](../generators/running.mdx) or a [statistic](../generators/stat.mdx) | A running total adds up the rows before its own, and a statistic is computed over every row of the run. |
 | A bare [`parent="Name"`](../guides/hierarchical-dependencies.mdx) with no value                                                                                       | It narrows a column to the rows where the parent produced anything, and that is not knowable without the parent's whole column. |
+| A weighted choice `(?%{…})` in [`advanced_regex`](../generators/advanced-regex.mdx) — in the column itself, in one part of a composed value, in an `if=` branch, a `<mix>` or a `<switch>` | The share is a quota over the rows that **reach** the choice, and which rows those are is known only once the pattern has been walked for every row. |
 
 A formula, a date measured from another column, and a template whose address reads another
 column are not on the list. Each reads only its own row, and its draw, if it has one, is
@@ -149,7 +149,7 @@ config that asked for streaming is told rather than handed data that quietly rep
 You normally never see a message like that. The router picks the engine itself, and a
 refusal only surfaces when a config _names_ a streaming engine and so has asked to be told.
 
-A downgrade is not a bug. Each of the five shapes is a promise about a whole column, and an
+A downgrade is not a bug. Each of the six shapes is a promise about a whole column, and an
 engine that answered it from one row would emit data that looks right and is not. What it
 costs is memory: on the in-memory engine the whole column is held, so a run using one of
 these shapes is bounded by RAM rather than by disk. [`preflight()`](#preflight--a-memory-risk-estimate)
@@ -734,7 +734,7 @@ const diagnostic = tdc.preflight({ output: "streaming" });
 
 Both disk engines keep nothing extra in memory. Materialization happens in the **small
 in-RAM engine** — reached by the object API (`toArray`/`iterate`/`getAt`), by an explicit
-`mode="memory"`, and by any of the [six config shapes that route a disk run back to
+`mode="memory"`, and by any of the [seven config shapes that route a disk run back to
 it](#which-engine-runs-your-config). There it holds, up front:
 
 - the built-ins `_count`, `_first`, `_last`, `_total`;
@@ -769,7 +769,7 @@ takes two sequence slots: `Person.FirstName` and `Person.LastName`.
 - A pipe works like a file: `tdcv2 big.tdc | gzip > big.csv.gz` holds one row at a time.
   If a row fails partway, every complete row before it has already gone down the pipe; with
   `-o` the file is left as it was.
-- Before a very large run, check the config against [the six shapes that route it back
+- Before a very large run, check the config against [the seven shapes that route it back
   into memory](#which-engine-runs-your-config). Simple `uniq="true"` is the one to watch.
 - To speed up a big run, add [`--jobs N`](../reference/cli.mdx) (on the fast engine).
 - `toString()` suits tests and small results, but collects all text into one

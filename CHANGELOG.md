@@ -15,6 +15,17 @@ page — is tracked in that implementation's own changelog:
 
 ## [Unreleased]
 
+### Fixed
+
+- **`--jobs` on a weighted choice in `advanced_regex` failed in Python, Java and C#**
+  ([#67](https://github.com/NickLiapin/tdcv2/issues/67)). Python stopped with
+  `Rendered.records() takes 1 positional argument`; Java and C# refused with the streaming
+  engine's "not supported yet". `check` named engine 3 for such a config — engine 2 when the
+  choice sat in a `<mix>`, a `<switch>`, an `if=` branch or one part of a composed value —
+  while engine 1 always built it. A weighted choice anywhere in a sequence now routes to
+  engine 1 in all five, `check` says so, and `--jobs` prints the rows one thread prints. No
+  value changes.
+
 ## [0.6.0] — 2026-12-16
 
 ### Changed (breaking)

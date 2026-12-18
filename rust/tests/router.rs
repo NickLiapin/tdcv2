@@ -119,9 +119,11 @@ fn a_pack_that_declares_its_own_shares_streams_like_any_other() {
 
 #[test]
 fn the_exact_engine_is_for_what_streaming_cannot_answer_per_row() {
+    // A weighted branch is a quota over the rows that reach it, and no engine deals that a row
+    // at a time — engine 3's lazy build refused it too, so the router sends it to engine 1.
     let weighted =
         r#"<sequence name="V"><gen type="advanced_regex" value="(?%{70:RU;30:US})"/></sequence>"#;
-    assert_eq!(engine_for("", weighted), 3, "a weighted branch is a quota");
+    assert_eq!(engine_for("", weighted), 1, "a weighted branch is a quota");
 
     // An ordinary advanced_regex has no quota in it and streams.
     let plain_pattern =
