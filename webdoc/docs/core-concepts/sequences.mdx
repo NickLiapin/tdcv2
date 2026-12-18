@@ -263,6 +263,34 @@ part of the value, and it holds its text on every row, whichever branch fired:
 parent's rows no branch fires, the fallback included, and the value and its constant fields
 are empty.
 
+**A share inside a branch** is counted over the rows that branch takes, not over the whole
+file. Here exactly one male record in five gets `SPECIAL`:
+
+```xml
+<sequence name="Gender"><gen type="text" value="Male,Female" percent="50,50"/></sequence>
+
+<sequence name="Tag">
+    <gen if="Gender.Male" type="text" value="SPECIAL,ordinary" percent="20,80"/>
+    <gen                  type="text" value="other"/>
+</sequence>
+```
+
+Over 200 rows:
+
+```text
+ 20  Male SPECIAL
+ 80  Male ordinary
+100  Female other
+```
+
+A weighted choice `(?%{…})` in `advanced_regex` inside a branch is counted the same way.
+
+A branch that picks **one value of one list** (`Gender.Male`, `Gender == 'Male'`,
+`Gender == Male`) runs on the streaming engine, like a single-key `<switch>` case. A share in
+a branch with any other condition (`Age > 60`, two columns, two values), or in the branch with
+no `if=`, hands the run to the in-memory engine. The share stays exact, but memory grows with
+`count`; see [Large outputs](../guides/large-outputs.mdx#which-engine-runs-your-config).
+
 A `<gen>` beside `if=` branches takes no `name=` (`TDC015`): the sequence has one value, the
 branch that fired, not a field per branch.
 

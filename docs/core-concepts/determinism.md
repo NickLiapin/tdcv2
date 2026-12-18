@@ -361,6 +361,9 @@ the filtered subset**, not across the whole run. A 70/30 split of active users i
 _of that parent's rows_, computed independently for each group. That's the foundation of
 [hierarchical dependencies](../guides/hierarchical-dependencies.md#top).
 
+A share inside an `if=` branch or a `<switch>` case is counted the same way, over the rows
+that branch takes.
+
 ### On `<mix>`
 
 `percent` also drives `<mix>`, where the list length is checked against the number of

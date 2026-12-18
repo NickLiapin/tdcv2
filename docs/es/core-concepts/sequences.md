@@ -281,6 +281,35 @@ cual sea la rama que se cumplió:
 fila fuera de las filas del padre no se cumple ninguna rama, tampoco la de respaldo, y el valor
 y sus campos constantes quedan vacíos.
 
+**Una proporción dentro de una rama** se cuenta sobre las filas que toma esa rama, no sobre
+todo el archivo. Aquí exactamente uno de cada cinco registros masculinos recibe `SPECIAL`:
+
+```xml
+<sequence name="Gender"><gen type="text" value="Male,Female" percent="50,50"/></sequence>
+
+<sequence name="Tag">
+    <gen if="Gender.Male" type="text" value="SPECIAL,ordinary" percent="20,80"/>
+    <gen                  type="text" value="other"/>
+</sequence>
+```
+
+En 200 filas:
+
+```text
+ 20  Male SPECIAL
+ 80  Male ordinary
+100  Female other
+```
+
+Una elección ponderada `(?%{…})` de `advanced_regex` dentro de una rama se cuenta igual.
+
+Una rama que elige **un valor de una lista** (`Gender.Male`, `Gender == 'Male'`,
+`Gender == Male`) corre en el motor de streaming, como un `<case>` de `<switch>` con una sola
+clave. Una proporción en una rama con cualquier otra condición (`Age > 60`, dos columnas, dos
+valores), o en la rama sin `if=`, pasa la ejecución al motor en memoria. La proporción sigue
+siendo exacta, pero la memoria crece con `count`; vea
+[Salidas grandes](../guides/large-outputs.md#qué-motor-corre-su-configuración).
+
 Un `<gen>` junto a ramas `if=` no lleva `name=` (`TDC015`): la secuencia tiene un solo valor, el
 de la rama que se cumplió, no un campo por rama.
 
