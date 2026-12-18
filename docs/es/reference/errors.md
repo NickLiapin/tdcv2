@@ -39,7 +39,7 @@ note: Declare it in <env>, or set a different inject= pattern if you really want
 La validación corre antes de la generación, así que un config con errores no produce
 dato alguno en vez de medio archivo. Casi cada diagnóstico aquí es un **error** y detiene
 el run: si el config pidió algo que no va a obtener, TDC se niega en vez de devolver
-datos que parecen correctos pero no lo son. Las excepciones son quince **advertencias** que
+datos que parecen correctos pero no lo son. Las excepciones son diecisiete **advertencias** que
 dejan terminar el run: `TDC136` (una fila de `<map>` malformada, omitida mientras las
 válidas siguen aplicando), `TDC171` (un archivo de data pack cuya cabecera lo deja sin
 dirección), `TDC200` (una estimación de memoria grande pero que cabe), `TDC216` (una
@@ -54,8 +54,9 @@ nombres muy bien y no trae nombres de meses, así que las fechas salen en inglé
 viaje él), `TDC301` (una lista de porcentajes que deja un valor declarado en 0%, de modo que
 ya nunca puede salir), `TDC309` (un `<env>` sin `seed=`, así que cada run da un archivo
 distinto), `TDC310` (`mm` — minutos — en un formato de fecha sin hora, que casi siempre es el
-mes), `TDC311` (una entidad XML en `<data>`, que se imprime tal como está escrita) y `TDC312`
-(`| json` sobre una lista sin su separador, que imprime la lista como una sola cadena). Cada
+mes), `TDC311` (una entidad XML en `<data>`, que se imprime tal como está escrita), `TDC312`
+(`| json` sobre una lista sin su separador, que imprime la lista como una sola cadena) y
+`TDC329` (`anomaly_factor="1"`, que no mueve ningún valor). Cada
 una lo indica en su fila más abajo.
 
 Los números se reparten más o menos en el orden en que se revisa un config — primero la
@@ -257,6 +258,7 @@ Ver [Registros coherentes](../pools/overview.md#top).
 | `TDC326` | `${{Name}}` en un `<data>` dentro de una `<sequence>` (un aviso) | Dentro de una `<sequence>`, `<data>` es texto fijo que pasa a formar parte del valor, y todo él es texto, también las llaves; `${{…}}` se rellena en el `<data>` de una `<line>` o de un `<case>`. Para construir un valor a partir de otra columna, use una secuencia `<compute>`, o escriba las partes una junto a otra en la `<line>`. Vea [Una secuencia compuesta por valor](../core-concepts/sequences.md#una-secuencia-compuesta-por-valor) |
 | `TDC327` | Un `<data>` sin nombre junto a ramas `<gen if="…">` en una `<sequence>` | Una secuencia así elige una rama por fila, y su valor es lo que esa rama sortea, así que el texto junto a las ramas no pertenece a ninguna; antes se descartaba sin aviso. Ponga el texto en la `<line>` que imprime el valor, construya el valor en una secuencia `<compute>`, o dé a cada rama su propio texto con un `<mix>` o un `<switch>`. Un `<data name="…">` sí puede estar ahí: es un campo constante, `${{Name.field}}`. Vea [Una secuencia condicional](../core-concepts/sequences.md#una-secuencia-condicional) |
 | `TDC328` | `repeat=` junto a `read="quantile" sample="exact"`, o junto a `row=` | `sample="exact"` da a cada fila un estrato de la distribución, para que la columna la cubra de forma pareja; una fila con varios valores no tiene un estrato propio para cada uno. `row=` da a cada fila una línea del archivo, y todos los campos del enlace leen esa misma línea; una celda con varios valores no tiene una sola línea que compartir. Quite `repeat=`, o quite el otro atributo: sin `sample="exact"` cada valor se sortea de la distribución, y sin `row=` la columna se repite por su cuenta. Vea [Varios valores en una celda](../constructs/multiple-values.md#top) |
+| `TDC329` | _(advertencia)_ `anomaly_factor="1"` | Un pico multiplica el valor por `anomaly_factor`, así que con `1` nada cambia: la columna parece ensuciada y está limpia, y `anomaly_flag` es `false` en todas las filas. Use otro factor, o quite `anomaly=`. Es una advertencia: el config se ejecuta. Un factor `0` o negativo no se señala — mueve todos los valores salvo `0` |
 | `TDC244` | `type="pattern"` sin `points`, `src` ni `upper`                             | Un dibujo necesita una forma de la que leer: `points="0,0 1,5 2,3"`, un archivo en `src`, o `upper`/`lower` para una banda                                                                                                                                  |
 
 Tres números de este rango se reservaron mientras se diseñaban los pools y quedarán sin

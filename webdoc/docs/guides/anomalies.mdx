@@ -150,6 +150,9 @@ only the **height**, never **which** rows spike. (Which rows spike depends on th
 **Why/when.** Sweep the factor to find where your detector's threshold starts and
 stops firing, without changing anything else.
 
+A factor of `1` changes no value, and the flag is `false` on every row — `check` warns
+about it (`TDC329`).
+
 ## How many spikes — the `anomaly` rate
 
 **Problem.** A rare fault (one in a hundred) and constant noise need different
@@ -243,6 +246,10 @@ rows that spiked:
 `360` (≈ 45 × 8) is marked `true`; the ordinary readings are `false`. The flag is
 computed from the **same** decision as the spike itself, so the two can never
 disagree — and this holds in every engine, at any volume.
+
+The flag marks a value that **changed**, not a row that was selected. A spike of `0` is
+still `0` (0 × 10 = 0), so that row's flag is `false`. A factor of `0` turns `5` into
+`0` — a change, so the flag is `true`.
 
 That promise is what decides the one case where they could: a cell
 [`missing`](../reference/attributes.mdx) blanked has no spike left to describe, so its

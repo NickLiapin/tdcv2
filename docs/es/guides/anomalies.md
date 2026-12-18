@@ -158,6 +158,9 @@ y del **nombre** de la secuencia: si le cambia el nombre, los picos se mueven.)
 **Por qué/cuándo.** Barra el factor para encontrar dónde empieza y dónde deja de
 dispararse el umbral de su detector, sin perturbar nada más.
 
+Un factor `1` no cambia ningún valor, y la bandera queda en `false` en todas las filas —
+`check` lo advierte (`TDC329`).
+
 ## Cuántos picos — la tasa `anomaly`
 
 **Problema.** Una falla rara (una en cien) y el ruido constante necesitan umbrales
@@ -256,6 +259,10 @@ las filas que hicieron pico:
 La bandera se calcula a partir de **la misma** decisión que produjo el pico, así que las
 dos nunca pueden contradecirse — y esto se cumple en todos los motores, con cualquier
 volumen.
+
+La bandera marca un valor que **cambió**, no una fila que fue elegida. Un pico de `0`
+sigue siendo `0` (0 × 10 = 0), así que la bandera de esa fila es `false`. Un factor `0`
+convierte `5` en `0` — eso es un cambio, y la bandera es `true`.
 
 Esa promesa decide el único caso en que podrían: una celda que
 [`missing`](../reference/attributes.md#top) dejó en blanco ya no tiene pico que describir, así

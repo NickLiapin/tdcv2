@@ -34,7 +34,7 @@ note: Declare it in <env>, or set a different inject= pattern if you really want
 Validation runs before generation, so a config with errors produces no data at all rather
 than half a file. Almost every diagnostic here is an **error** and stops the run: if the
 config asked for something it wouldn't actually get, TDC refuses rather than handing back
-data that looks right but isn't. The exceptions are fifteen **warnings** that let the run finish: `TDC136` (a malformed
+data that looks right but isn't. The exceptions are seventeen **warnings** that let the run finish: `TDC136` (a malformed
 `<map>` row is skipped and the valid rows still apply), `TDC171` (a pack file whose header
 puts it at no address), `TDC200` (a memory estimate that is large but still fits),
 `TDC216` (an expression that is always true or always false), `TDC221` (a `<uniq>` or
@@ -48,8 +48,8 @@ the config as a literal — a key travels wherever the config does), `TDC301` (a
 that leaves a declared value at 0%, so it can never be drawn), `TDC309` (an `<env>` with no
 `seed=`, so every run draws a different file), `TDC310` (`mm` — minutes — in a date format
 with no hour, which is almost always the month), `TDC311` (an XML entity in `<data>`,
-printed as written) and `TDC312` (`| json` on a list without its separator, which prints
-the list as one string). Each says as much in its row below.
+printed as written), `TDC312` (`| json` on a list without its separator, which prints
+the list as one string) and `TDC329` (`anomaly_factor="1"`, which moves no value). Each says as much in its row below.
 
 The numbers run roughly in the order a config is checked — structure first, then
 generators, then everything built on top of them — but a number is an identifier, not a
@@ -373,6 +373,7 @@ have them: they compile a config into a model that has no place to put such a `<
 | `TDC326` | `${{Name}}` in a `<data>` inside a `<sequence>` (a warning) | Inside a `<sequence>`, `<data>` is fixed text that becomes part of the value, and all of it is text, the braces too; `${{…}}` is filled in in the `<data>` of a `<line>` or of a `<case>`. To build a value from another column, use a `<compute>` sequence, or write the parts side by side in the `<line>`. See [A composed sequence](../core-concepts/sequences.mdx#a-composed-sequence) |
 | `TDC327` | A `<data>` without a name beside `<gen if="…">` branches in a `<sequence>` | Such a sequence picks one branch per row, and its value is what that branch draws, so text beside the branches belongs to none of them; it used to be dropped without a word. Put the text in the `<line>` that prints the value, build the value in a `<compute>` sequence, or give each branch its own text with a `<mix>` or a `<switch>`. A `<data name="…">` may stand there: it is a constant field, `${{Name.field}}`. See [A conditional sequence](../core-concepts/sequences.mdx#a-conditional-sequence) |
 | `TDC328` | `repeat=` beside `read="quantile" sample="exact"`, or beside `row=` | `sample="exact"` deals each row one stratum of the distribution, so the column covers it evenly; a row holding several values has no stratum of its own for each. `row=` gives each row one line of the file, and every field on the link reads that same line; a cell holding several values has no single line to share. Drop `repeat=`, or drop the other attribute: without `sample="exact"` every value is drawn from the distribution, and without `row=` the column repeats on its own. See [Multiple values in a cell](../constructs/multiple-values.mdx) |
+| `TDC329` | _(warning)_ `anomaly_factor="1"` | A spike multiplies the value by `anomaly_factor`, so at `1` nothing changes: the column looks dirtied and is clean, and `anomaly_flag` is `false` on every row. Use another factor, or drop `anomaly=`. A warning: the config runs. `0` and a negative factor are not named — they move every value but `0` |
 
 ## See also
 
