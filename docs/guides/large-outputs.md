@@ -68,7 +68,7 @@ TDC guarantee).
 ## Which engine runs your config
 
 `mode="disk"` asks for bounded memory. It does not always get it. TDC reads the config
-first, and six shapes route the run to the **small in-memory engine**, whose memory grows
+first, and seven shapes route the run to the **small in-memory engine**, whose memory grows
 with the row count. They are checked in this order.
 
 | Shape                                                                                                                                                                | Why it cannot stream                                                                                                                           |
@@ -79,15 +79,11 @@ with the row count. They are checked in this order.
 | A [running total](../generators/running.md#top) or a [statistic](../generators/stat.md#top) | A running total adds up the rows before its own, and a statistic is computed over every row of the run. |
 | A bare [`parent="Name"`](../guides/hierarchical-dependencies.md#top) with no value                                                                                       | It narrows a column to the rows where the parent produced anything, and that is not knowable without the parent's whole column. |
 | A weighted choice `(?%{…})` in [`advanced_regex`](../generators/advanced-regex.md#top) — in the column itself, in one part of a composed value, in an `if=` branch, a `<mix>` or a `<switch>` | The share is a quota over the rows that **reach** the choice, and which rows those are is known only once the pattern has been walked for every row. |
+| A pack body carrying its own [`<valid>`](../compute/conditionals.md#valid--reject-and-retry) | Rejecting a drawn row and drawing again is a decision about the whole column with no row-at-a-time form, so the streaming builder refuses it by name — and a refusal routes here the way every other refusal does. |
 
 A formula, a date measured from another column, and a template whose address reads another
 column are not on the list. Each reads only its own row, and its draw, if it has one, is
 keyed by the row, so each streams like any other column.
-
-One more shape reaches the same engine without being on this list: a pack body carrying
-its own `<valid>`. Rejecting a drawn row and drawing again is a decision about the whole
-column with no row-at-a-time form, so the streaming builder refuses it by name — and a
-refusal routes here the way every other refusal does.
 
 Whatever is left that asks about the finished column goes to the exact on-disk engine, and
 everything else streams.
@@ -149,7 +145,7 @@ tdcv2: stream mode: uniq (a whole-column rearrangement) ("K") is not supported y
 You normally never see a message like that. The router picks the engine itself, and a
 refusal only surfaces when a config _names_ a streaming engine and so has asked to be told.
 
-A downgrade is not a bug. Each of the six shapes is a promise about a whole column, and an
+A downgrade is not a bug. Each of the seven shapes is a promise about a whole column, and an
 engine that answered it from one row would emit data that looks right and is not. What it
 costs is memory: on the in-memory engine the whole column is held, so a run using one of
 these shapes is bounded by RAM rather than by disk. [`preflight()`](#preflight--a-memory-risk-estimate)
