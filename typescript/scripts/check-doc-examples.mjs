@@ -19,11 +19,12 @@
  *   node scripts/check-doc-examples.mjs --update  # rewrite claims from reality
  */
 
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { execFile } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { availableParallelism, tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 import {
   DOC_NOW,
@@ -40,16 +41,50 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '../..');
 const CLI = join(REPO, 'typescript/dist/cli/main.js');
 
-function run(config, dir, index) {
+const execute = promisify(execFile);
+
+async function run(config, dir, index) {
+  mkdirSync(dir, { recursive: true });
   const file = join(dir, `example-${String(index)}.tdc`);
   writeFileSync(file, config);
-  return execFileSync(process.execPath, [CLI, file, '--now', DOC_NOW], {
+  const { stdout } = await execute(process.execPath, [CLI, file, '--now', DOC_NOW], {
     encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
     // A doc may legitimately show a config with a large count; we only compare
     // the opening lines, but the child still prints all of it.
     maxBuffer: 512 * 1024 * 1024,
-  }).replace(/\s+$/, '');
+  });
+  return stdout.replace(/\s+$/, '');
+}
+
+/**
+ * What every runnable example prints, keyed `<file> <index>`, before anything is judged.
+ *
+ * Each example is a process of its own and depends on no other, so half the cores run them at
+ * once — half, because a run may split itself across cores too. The judging below stays in page
+ * order, so the report reads the same however the runs were scheduled.
+ */
+async function runAll(files, dir) {
+  const jobs = files.flatMap((file, f) =>
+    extractExamples(readFileSync(file, 'utf8'), localeOf(file)).flatMap((ex, i) =>
+      ex.skip === undefined
+        ? [{ key: `${file} ${String(i)}`, config: ex.config, dir: join(dir, String(f)), i }]
+        : [],
+    ),
+  );
+  const results = new Map();
+  const worker = async () => {
+    for (let job = jobs.shift(); job !== undefined; job = jobs.shift()) {
+      const { key, config, dir: into, i } = job;
+      try {
+        results.set(key, { actual: await run(config, into, i) });
+      } catch (error) {
+        results.set(key, { error });
+      }
+    }
+  };
+  const workers = Math.max(1, Math.floor(availableParallelism() / 2));
+  await Promise.all(Array.from({ length: workers }, worker));
+  return results;
 }
 
 const quiet = process.argv.includes('--quiet');
@@ -65,7 +100,10 @@ let notSelfContained = 0;
 /** Every <Terminal> body in the three trees, whether or not it follows a config. */
 const TERMINAL = /<Terminal[^>]*>\s*\{`([\s\S]*?)`\}\s*<\/Terminal>/g;
 
-for (const file of DOC_ROOTS.flatMap(docFiles)) {
+const files = DOC_ROOTS.flatMap(docFiles);
+const results = await runAll(files, dir);
+
+for (const file of files) {
   const name = file.slice(REPO.length + 1);
   let source = readFileSync(file, 'utf8');
 
@@ -97,10 +135,8 @@ for (const file of DOC_ROOTS.flatMap(docFiles)) {
       continue;
     }
     checked++;
-    let actual;
-    try {
-      actual = run(ex.config, dir, i);
-    } catch (err) {
+    const { actual, error } = results.get(`${file} ${String(i)}`);
+    if (error !== undefined) {
       if (ex.wrapped) {
         // The fragment needed something the page keeps in its prose — a sibling
         // column, a file, a parent. Completing it was a guess, and the guess did
@@ -113,7 +149,7 @@ for (const file of DOC_ROOTS.flatMap(docFiles)) {
         name,
         line: ex.line,
         expected: ex.expected,
-        actual: `RUN FAILED: ${String(err)}`,
+        actual: `RUN FAILED: ${String(error)}`,
       });
       continue;
     }

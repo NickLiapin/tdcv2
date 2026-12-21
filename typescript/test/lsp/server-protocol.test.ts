@@ -56,7 +56,9 @@ class Client {
   private readonly seen: Message[] = [];
 
   public constructor() {
-    this.child = spawn('npx', ['tsx', SERVER, '--stdio'], {
+    // `node --import tsx` rather than `npx tsx`: npx resolves the whole dependency tree before
+    // it starts anything, which cost seconds here and once ran past the wait below.
+    this.child = spawn(process.execPath, ['--import', 'tsx', SERVER, '--stdio'], {
       cwd: join(dirname(fileURLToPath(import.meta.url)), '..', '..'),
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -124,14 +126,12 @@ beforeAll(async () => {
     method: 'initialize',
     params: { processId: null, rootUri: null, capabilities: {}, workspaceFolders: [] },
   });
-  // The first answer waits for the server to START, not just to answer: `npx` alone spends
-  // about three seconds of CPU resolving this monorepo's dependency tree, then tsx compiles the
-  // server. Alone that is ~5 s; inside the full suite, with every core busy, it went past 30 s
-  // twice on 2026-12-05 and failed the release check. Startup speed is not what this file
-  // tests, so the first answer gets two minutes.
-  await client.next((m) => m.id === 1, 'initialize response', 120);
+  // The first answer waits for the server to START: tsx compiles it on the way. That is about a
+  // second alone and several times that inside the full suite with every core busy. Startup speed
+  // is not what this file tests, so the first answer gets a minute.
+  await client.next((m) => m.id === 1, 'initialize response', 60);
   client.send({ jsonrpc: '2.0', method: 'initialized', params: {} });
-}, 150_000);
+}, 75_000);
 
 afterAll(() => {
   client.stop();
