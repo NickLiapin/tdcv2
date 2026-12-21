@@ -7890,8 +7890,10 @@ public sealed class Validator
         }
 
         this.CheckOneDateSpelling(gen, attrs);
-        CheckDateValues(gen, attrs);
-        this.CheckDateRangeNotReversed(gen, attrs);
+        if (CheckDateValues(gen, attrs))
+        {
+            this.CheckDateRangeNotReversed(gen, attrs);
+        }
     }
 
     /// <summary>
@@ -8060,7 +8062,8 @@ public sealed class Validator
     /// crash at render time instead of a diagnostic at validation time — and the reference reports
     /// it here.
     /// </remarks>
-    private void CheckDateValues(
+    /// <returns>Whether the range parses; one that does not is not then judged for its direction.</returns>
+    private bool CheckDateValues(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
         try
@@ -8094,6 +8097,7 @@ public sealed class Validator
             // On every drawn date, not only value="birth", as the reference checks them: beside
             // a misspelt value= the ages are the one sign of what was meant.
             DateGen.CheckBirthAges(attrs);
+            return true;
         }
         catch (ArgumentException e)
         {
@@ -8105,6 +8109,7 @@ public sealed class Validator
                 "Examples: value=\"2020-01-01..2025-12-31\", value=\"birth\", value=\"today\", "
                 + "or value=\"now\".",
                 line, column);
+            return false;
         }
     }
 
@@ -8133,6 +8138,19 @@ public sealed class Validator
     /// <c>format=</c>, and only the drawn one used to have it checked: <c>format="YYY"</c> on an
     /// offset printed <c>25Y</c> on every row and <c>check</c> called the file valid.
     /// </remarks>
+    /// <summary>The token to write instead of a refused one, or null. An unclosed <c>[</c> has none.</summary>
+    private static string? SuggestedDateToken(string format)
+    {
+        try
+        {
+            return DateFormatter.FindUnknownToken(format)?.Instead;
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
     private void CheckDateFormat(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
@@ -8148,11 +8166,11 @@ public sealed class Validator
         }
         catch (ArgumentException e)
         {
-            Error(
+            ErrorNear(
                 "TDC152", e.Message,
                 "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket "
                 + "literals [text].",
-                line, column);
+                line, column, SuggestedDateToken(format));
             return;
         }
 
@@ -10748,6 +10766,34 @@ public sealed class Validator
         ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&"), ("&quot;", "\""), ("&apos;", "'"),
     };
 
+    /// <summary>
+    /// The hint for a condition joined by a word, as Python and SQL join theirs.
+    /// </summary>
+    /// <remarks>
+    /// <c>A != 1 and B != 2</c> reads as three expressions side by side, so without this the author
+    /// is told to write one condition while looking at what they believe is one. Asked only once
+    /// the expression has failed to be a single one, and never inside quotes, so
+    /// <c>A == "salt and pepper"</c> and a sequence called <c>and</c> are left alone.
+    /// </remarks>
+    private static string? WordOperatorHint(string expression)
+    {
+        string unquoted = Regex.Replace(expression, "\"[^\"]*\"|'[^']*'", " ");
+        var words = new HashSet<string>(
+            Regex.Split(unquoted, "[^A-Za-z0-9_$.]+"), StringComparer.OrdinalIgnoreCase);
+        var advice = new List<string>();
+        if (words.Contains("and"))
+        {
+            advice.Add("&& instead of \"and\"");
+        }
+
+        if (words.Contains("or"))
+        {
+            advice.Add("|| instead of \"or\"");
+        }
+
+        return advice.Count == 0 ? null : "Write " + string.Join(", and ", advice) + ".";
+    }
+
     private static (string Found, string Means)? XmlEntity(string expression)
     {
         foreach (var pair in XmlEntities)
@@ -10861,7 +10907,8 @@ public sealed class Validator
                 string note;
                 if (e.Message == Tdcv2.Expr.Expr.NotOneExpression)
                 {
-                    note = "Write ONE condition. Two expressions side by side, or a stray \";\" "
+                    note = WordOperatorHint(expression)
+                        ?? "Write ONE condition. Two expressions side by side, or a stray \";\" "
                         + "or \",\" left after one, is not something TDC reads.";
                 }
                 else if (e.Message.Contains("nests deeper than", StringComparison.Ordinal))

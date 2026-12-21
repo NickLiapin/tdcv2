@@ -39,7 +39,9 @@ import java.util.TreeMap;
  *
  * <p>A leading segment may be left out, exactly as in a config: then the address is read against
  * the active locale. {@code get("person.lastName")} gives Williams under {@code en} and Иванов
- * under {@code ru}. To name a pack outright, write it: {@code get("ru.person.lastName")}.
+ * under {@code ru}. To name a pack outright, write it: {@code get("ru.person.lastName")}. The path
+ * the other implementations spell, {@code get("lang.ru.person.lastName")} or
+ * {@code get("country.usa.geo.city")}, is the same address.
  *
  * <p>WHAT THIS IS NOT. Every call is independent. Nothing here ties one value to another — no
  * {@code <switch>} on a drawn column, no {@code parent=}, no {@code uniq}. A coherent record is a
@@ -146,9 +148,25 @@ public final class Quick {
   /** Several values from one address, with parameters. */
   public List<String> many(String address, int count, Map<String, String> params) {
     Map<String, String> attrs = new LinkedHashMap<>();
-    attrs.put("value", address);
+    attrs.put("value", withoutSignpost(address));
     attrs.putAll(params);
     return draw("template", attrs, count);
+  }
+
+  /**
+   * The address behind a path that starts with {@code lang} or {@code country}.
+   *
+   * <p>Those two words say what kind of pack the next name is and are not part of the address:
+   * {@code country.usa.geo.city} is {@code usa.geo.city}. No category may be called either one (see
+   * {@link #RESERVED_ROOT_NAMES}), so nothing real is shadowed.
+   */
+  private static String withoutSignpost(String path) {
+    for (String signpost : List.of("lang.", "country.")) {
+      if (path.startsWith(signpost) && path.length() > signpost.length()) {
+        return path.substring(signpost.length());
+      }
+    }
+    return path;
   }
 
   /**

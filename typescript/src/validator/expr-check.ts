@@ -133,6 +133,26 @@ export function exprSite(attribute: string, kind = 'expression'): ExprSite {
   };
 }
 
+/**
+ * The hint for a condition joined by a word, as Python and SQL join theirs.
+ *
+ * `A != 1 and B != 2` reads as three expressions side by side, so without this the author is
+ * told to write one condition while looking at what they believe is one. Asked only once the
+ * expression has failed to be a single one, and never inside quotes, so `A == "salt and pepper"`
+ * and a sequence called `and` are left alone.
+ */
+export function wordOperatorHint(expr: string): string | undefined {
+  const words = expr
+    .replace(/"[^"]*"|'[^']*'/g, ' ')
+    .split(/[^A-Za-z0-9_$.]+/)
+    .map((word) => word.toLowerCase());
+  const advice = [
+    ...(words.includes('and') ? ['&& instead of "and"'] : []),
+    ...(words.includes('or') ? ['|| instead of "or"'] : []),
+  ];
+  return advice.length === 0 ? undefined : `Write ${advice.join(', and ')}.`;
+}
+
 export function checkIfExpression(
   attr: AttrContext,
   expr: string,
@@ -208,8 +228,9 @@ export function checkIfExpression(
             `not "${entity.means}"`,
       hint:
         entity === undefined
-          ? 'Write ONE condition. Two expressions side by side, or a stray ";" or "," ' +
-            'left after one, is not something TDC reads.'
+          ? (wordOperatorHint(expr) ??
+            'Write ONE condition. Two expressions side by side, or a stray ";" or "," ' +
+              'left after one, is not something TDC reads.')
           : `write ${entity.means} directly — TDC reads the characters as typed, and ` +
             'the raw character is what the expression parser reads',
       code: 'TDC100',

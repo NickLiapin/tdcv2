@@ -23,6 +23,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { BATCH_ROWS, QuickDraw } from '../dist/quick/draw.js';
+import { tdc } from '../dist/quick/index.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TARGET = join(ROOT, 'fixtures', 'cross-language', 'quick-vectors.json');
@@ -57,6 +58,46 @@ const ADDRESSES = [
   // must equal the first two of `demo`/`en`/`usa.docs.ssn`.
   { seed: 'demo', locale: 'ru', address: 'usa.docs.ssn', count: 2 },
 ];
+
+/**
+ * The same draws spelled as a PATH from the root of the API.
+ *
+ * `lang` and `country` say what kind of pack the next name is and are not part of the address.
+ * Three implementations walk the path one member at a time and two take it as a string, so the
+ * two halves can disagree about where an address starts — which the draws above, all of them
+ * already addresses, cannot show.
+ */
+const PATHS = [
+  { seed: 'demo', locale: 'en', path: 'person.lastName', count: 2 },
+  { seed: 'demo', locale: 'en', path: 'country.usa.geo.city', count: 2 },
+  { seed: 'demo', locale: 'en', path: 'country.usa.docs.ssn', count: 2 },
+  { seed: 'demo', locale: 'en', path: 'lang.ru.person.lastName', count: 2 },
+];
+
+/** The message for a path whose pack is not installed names the pack, not the signpost. */
+const PATH_DIAGNOSTICS = [
+  {
+    name: 'the-pack-is-the-name-after-lang',
+    seed: 'm',
+    locale: 'en',
+    path: 'lang.x-pseudo.person.lastName',
+    contains: [
+      'the "x-pseudo" pack is not installed',
+      '"x-pseudo.person.lastName" cannot be drawn',
+      'tdcv2 pack add x-pseudo',
+    ],
+    absent: ['"lang"', 'Did you mean'],
+  },
+];
+
+/** Draw a path the way a caller writes it: one member after another from the root. */
+function walk({ seed, locale, path }, count) {
+  const root = tdc.seed(seed).locale(locale);
+  return path
+    .split('.')
+    .reduce((node, segment) => node[segment], root)
+    .many(count);
+}
 
 const GENERATORS = [
   { seed: 'demo', type: 'number', attrs: { value: '18..80' }, count: 1 },
@@ -156,6 +197,15 @@ function refusal({ seed, locale, address }) {
   throw new Error(`${address} under locale "${locale}" was expected to fail, and did not`);
 }
 
+function pathRefusal(testCase) {
+  try {
+    walk(testCase, 1);
+  } catch (error) {
+    return error.message;
+  }
+  throw new Error(`${testCase.path} was expected to fail, and did not`);
+}
+
 const document = {
   schemaVersion: 1,
   $comment:
@@ -167,7 +217,10 @@ const document = {
     'an address that names its own pack outranks it. `diagnostics` carries what the API says ' +
     'when it cannot draw at all: `message` is the reference wording, and where `verbatim` is ' +
     'false an implementation may word it differently but still owes every fragment in ' +
-    '`contains` and none of those in `absent`. Regenerate with `npm run fixtures:quick`.',
+    '`contains` and none of those in `absent`. `paths` are the same draws spelled from the root ' +
+    'of the API, where `lang` and `country` announce a pack and are not part of the address; ' +
+    '`pathDiagnostics` is what a path says when its pack is missing. Regenerate with ' +
+    '`npm run fixtures:quick`.',
   batchRows: BATCH_ROWS,
   addresses: ADDRESSES.map((c) => ({
     ...c,
@@ -176,6 +229,8 @@ const document = {
       c.count,
     ),
   })),
+  paths: PATHS.map((p) => ({ ...p, expected: walk(p, p.count) })),
+  pathDiagnostics: PATH_DIAGNOSTICS.map((d) => ({ ...d, message: pathRefusal(d) })),
   generators: GENERATORS.map((g) => ({
     ...g,
     expected: new QuickDraw(g.seed, undefined).draw({ type: g.type, attrs: g.attrs }, g.count),
@@ -219,6 +274,7 @@ if (process.argv.includes('--check')) {
   }
   console.log(
     `quick vectors match (${String(document.addresses.length)} addresses, ` +
+      `${String(document.paths.length)} paths, ` +
       `${String(document.generators.length)} generators, ` +
       `${String(document.diagnostics.length)} diagnostics)`,
   );

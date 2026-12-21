@@ -111,38 +111,87 @@ function expandNamed(
  */
 const TOKEN_LETTERS = new Set(Array.from('YMDdHhmsSZAaL'));
 
-export function validateDateFormat(format: string): void {
-  // Same walk the formatter does, so what is refused here is exactly what would have been
-  // printed as literal text there. A near-miss token used to pass validation and then
-  // print itself: `hh:mm A` gave `hh:00 A`, `YYY` gave `24Y`, and the run said nothing.
+/**
+ * Letters that are tokens in Moment, Java or .NET and mean nothing here.
+ *
+ * Refused only when a run of one of them stands on its own: `yyyy` and `Q` are, `by` and
+ * `Week` are words. `e` is left out though Moment has it, because a lone `e` is the "and"
+ * of Italian and Portuguese.
+ */
+const FOREIGN_LETTERS = new Set(Array.from('yQwWXxkEGg'));
+
+/** The number tokens Moment turns into an ordinal with an `o`: `Do` is its "11th". */
+const ORDINAL_TOKENS: ReadonlySet<string> = new Set(['D', 'DD', 'M', 'MM']);
+
+/** A token somebody expected to work, and the one they most likely want. */
+export interface UnknownDateToken {
+  readonly text: string;
+  readonly instead?: string;
+}
+
+/**
+ * The first thing in a format that was written as a token and is not one.
+ *
+ * Same walk the formatter does, so what is found here is exactly what would have been
+ * printed as literal text there. A near-miss token used to pass validation and then print
+ * itself: `hh:mm A` gave `hh:00 A`, `YYY` gave `24Y`, `DD.MM.yyyy` gave `28.11.yyyy`, and
+ * the run said nothing.
+ */
+export function unknownDateToken(format: string): UnknownDateToken | undefined {
+  const tokenAt = (i: number): string | undefined =>
+    NAMED_FORMATS.find((candidate) => format.startsWith(candidate, i)) ??
+    TOKENS.find((candidate) => format.startsWith(candidate, i));
+  const isWordLetter = (i: number): boolean =>
+    /^[A-Za-z]$/.test(format[i] ?? '') && tokenAt(i) === undefined;
+
+  // Whether the character before `i` was a letter printed as text, so that `i` continues a
+  // word rather than starting one.
+  let inWord = false;
   for (let i = 0; i < format.length;) {
     if (format[i] === '[') {
       const end = format.indexOf(']', i + 1);
       if (end < 0) throw new DateRuntimeError(`date format: unterminated literal "${format}"`);
       i = end + 1;
+      inWord = false;
       continue;
     }
-    const named = NAMED_FORMATS.find((candidate) => format.startsWith(candidate, i));
-    if (named !== undefined) {
-      i += named.length;
-      continue;
-    }
-    const token = TOKENS.find((candidate) => format.startsWith(candidate, i));
+    const token = tokenAt(i);
     if (token !== undefined) {
       i += token.length;
+      inWord = false;
+      if (ORDINAL_TOKENS.has(token) && format[i] === 'o' && !isWordLetter(i + 1)) {
+        return { text: `${token}o`, instead: token };
+      }
       continue;
     }
-    if (TOKEN_LETTERS.has(format[i] ?? '')) {
+    const letter = format[i] ?? '';
+    if (TOKEN_LETTERS.has(letter)) {
       // The whole run, so the message names what the writer typed rather than one letter.
       let end = i;
       while (end < format.length && TOKEN_LETTERS.has(format[end] ?? '')) end += 1;
-      throw new DateRuntimeError(
-        `date format: "${format.slice(i, end)}" is not a token — ` +
-          `write it as [${format.slice(i, end)}] if it is meant to be literal text`,
-      );
+      return { text: format.slice(i, end) };
     }
+    if (!inWord && FOREIGN_LETTERS.has(letter)) {
+      let end = i;
+      while (format[end] === letter) end += 1;
+      if (!isWordLetter(end)) {
+        const text = format.slice(i, end);
+        return letter === 'y' ? { text, instead: text.length === 2 ? 'YY' : 'YYYY' } : { text };
+      }
+    }
+    inWord = isWordLetter(i);
     i += 1;
   }
+  return undefined;
+}
+
+export function validateDateFormat(format: string): void {
+  const unknown = unknownDateToken(format);
+  if (unknown === undefined) return;
+  throw new DateRuntimeError(
+    `date format: "${unknown.text}" is not a token — ` +
+      `write it as [${unknown.text}] if it is meant to be literal text`,
+  );
 }
 
 /**

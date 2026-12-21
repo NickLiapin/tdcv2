@@ -40,12 +40,60 @@ pub fn locale(name: Option<&str>) -> &'static DateLocale {
     locales::resolve(name)
 }
 
+/// Letters that are tokens in Moment, Java or .NET and mean nothing here. Refused only when a run
+/// of one of them stands on its own: `yyyy` and `Q` are, `by` and `Week` are words. `e` is left
+/// out though Moment has it, because a lone `e` is the "and" of Italian and Portuguese.
+const FOREIGN_LETTERS: [char; 10] = ['y', 'Q', 'w', 'W', 'X', 'x', 'k', 'E', 'G', 'g'];
+
+/// The number tokens Moment turns into an ordinal with an `o`: `Do` is its "11th".
+const ORDINAL_TOKENS: [&str; 4] = ["D", "DD", "M", "MM"];
+
+/// A token somebody expected to work, and the one to write instead when there is an obvious one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnknownToken {
+    pub text: String,
+    pub instead: Option<String>,
+}
+
+fn token_at(chars: &[char], i: usize) -> Option<&'static str> {
+    NAMED_FORMATS
+        .into_iter()
+        .chain(TOKENS)
+        .find(|token| starts_with_at(chars, i, token))
+}
+
+fn starts_with_at(chars: &[char], i: usize, text: &str) -> bool {
+    text.chars()
+        .enumerate()
+        .all(|(k, c)| chars.get(i + k) == Some(&c))
+}
+
+/// Whether the character at `i` is a letter the formatter prints as text.
+fn is_word_letter(chars: &[char], i: usize) -> bool {
+    chars.get(i).is_some_and(char::is_ascii_alphabetic) && token_at(chars, i).is_none()
+}
+
 /// Whether a format string is well formed, without a date to apply it to.
 pub fn check_format(format: &str) -> EngineResult<()> {
-    // The same walk the formatter does, so what is refused here is exactly what would have
-    // been printed as literal text there. A near-miss token used to pass validation and then
-    // print itself: `hh:mm A` gave `hh:00 A`, `YYY` gave `24Y`, and the run said nothing.
+    match unknown_token(format)? {
+        None => Ok(()),
+        Some(UnknownToken { text, .. }) => invalid(&format!(
+            "date format: \"{text}\" is not a token — write it as [{text}] if it is meant to be literal text"
+        )),
+    }
+}
+
+/// The first thing in a format that was written as a token and is not one.
+///
+/// The same walk the formatter does, so what is found here is exactly what would have been printed
+/// as literal text there. A near-miss token used to pass validation and then print itself:
+/// `hh:mm A` gave `hh:00 A`, `YYY` gave `24Y`, `DD.MM.yyyy` gave `28.11.yyyy`, and the run said
+/// nothing.
+pub fn unknown_token(format: &str) -> EngineResult<Option<UnknownToken>> {
     let chars: Vec<char> = format.chars().collect();
+    // Whether the character before `i` was a letter printed as text, so that `i` continues a word
+    // rather than starting one.
+    let mut in_word = false;
     let mut i = 0;
     while i < chars.len() {
         if chars[i] == '[' {
@@ -53,15 +101,21 @@ pub fn check_format(format: &str) -> EngineResult<()> {
                 Some(end) => i += end + 2,
                 None => return invalid(&format!("date format: unterminated literal \"{format}\"")),
             }
+            in_word = false;
             continue;
         }
-        let rest: String = chars[i..].iter().collect();
-        if let Some(name) = NAMED_FORMATS.iter().find(|n| rest.starts_with(**n)) {
-            i += name.chars().count();
-            continue;
-        }
-        if let Some(token) = TOKENS.iter().find(|tk| rest.starts_with(**tk)) {
+        if let Some(token) = token_at(&chars, i) {
             i += token.chars().count();
+            in_word = false;
+            if ORDINAL_TOKENS.contains(&token)
+                && chars.get(i) == Some(&'o')
+                && !is_word_letter(&chars, i + 1)
+            {
+                return Ok(Some(UnknownToken {
+                    text: format!("{token}o"),
+                    instead: Some(token.to_string()),
+                }));
+            }
             continue;
         }
         if TOKEN_LETTERS.contains(&chars[i]) {
@@ -70,14 +124,28 @@ pub fn check_format(format: &str) -> EngineResult<()> {
             while end < chars.len() && TOKEN_LETTERS.contains(&chars[end]) {
                 end += 1;
             }
-            let run: String = chars[i..end].iter().collect();
-            return invalid(&format!(
-                "date format: \"{run}\" is not a token — write it as [{run}] if it is meant to be literal text"
-            ));
+            return Ok(Some(UnknownToken {
+                text: chars[i..end].iter().collect(),
+                instead: None,
+            }));
         }
+        if !in_word && FOREIGN_LETTERS.contains(&chars[i]) {
+            let mut end = i;
+            while end < chars.len() && chars[end] == chars[i] {
+                end += 1;
+            }
+            if !is_word_letter(&chars, end) {
+                let year = if end - i == 2 { "YY" } else { "YYYY" };
+                return Ok(Some(UnknownToken {
+                    text: chars[i..end].iter().collect(),
+                    instead: (chars[i] == 'y').then(|| year.to_string()),
+                }));
+            }
+        }
+        in_word = is_word_letter(&chars, i);
         i += 1;
     }
-    Ok(())
+    Ok(None)
 }
 
 /// The minutes token of a format that has no other clock in it, or `None`.

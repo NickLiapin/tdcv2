@@ -54,10 +54,57 @@ public static class DateFormatter
     /// </remarks>
     public static void CheckFormat(string format)
     {
-        // The same walk the formatter does, so what is refused here is exactly what would have
-        // been printed as literal text there. A near-miss token used to pass validation and
-        // then print itself: `hh:mm A` gave `hh:00 A`, `YYY` gave `24Y`, and the run said
-        // nothing.
+        UnknownToken? unknown = FindUnknownToken(format);
+        if (unknown is not null)
+        {
+            throw new ArgumentException(
+                $"date format: \"{unknown.Text}\" is not a token — write it as [{unknown.Text}] "
+                + "if it is meant to be literal text");
+        }
+    }
+
+    /// <summary>
+    /// Letters that are tokens in Moment, Java or .NET and mean nothing here.
+    /// </summary>
+    /// <remarks>
+    /// Refused only when a run of one of them stands on its own: <c>yyyy</c> and <c>Q</c> are,
+    /// <c>by</c> and <c>Week</c> are words. <c>e</c> is left out though Moment has it, because a
+    /// lone <c>e</c> is the "and" of Italian and Portuguese.
+    /// </remarks>
+    private const string ForeignLetters = "yQwWXxkEGg";
+
+    /// <summary>The number tokens Moment turns into an ordinal with an <c>o</c>: <c>Do</c> is "11th".</summary>
+    private static readonly HashSet<string> OrdinalTokens = new(StringComparer.Ordinal)
+    {
+        "D", "DD", "M", "MM",
+    };
+
+    /// <summary>A token somebody expected to work, and the one to write instead.</summary>
+    public sealed record UnknownToken(string Text, string? Instead);
+
+    private static string? TokenAt(string format, int i) =>
+        Match(NamedFormats, format, i) ?? Match(Tokens, format, i);
+
+    /// <summary>Whether the character at <paramref name="i"/> is a letter the formatter prints as text.</summary>
+    private static bool IsWordLetter(string format, int i) =>
+        i < format.Length
+        && format[i] is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z')
+        && TokenAt(format, i) is null;
+
+    /// <summary>
+    /// The first thing in a format that was written as a token and is not one.
+    /// </summary>
+    /// <remarks>
+    /// The same walk the formatter does, so what is found here is exactly what would have been
+    /// printed as literal text there. A near-miss token used to pass validation and then print
+    /// itself: <c>hh:mm A</c> gave <c>hh:00 A</c>, <c>YYY</c> gave <c>24Y</c>, <c>DD.MM.yyyy</c>
+    /// gave <c>28.11.yyyy</c>, and the run said nothing.
+    /// </remarks>
+    public static UnknownToken? FindUnknownToken(string format)
+    {
+        // Whether the character before `i` was a letter printed as text, so that `i` continues a
+        // word rather than starting one.
+        bool inWord = false;
         int i = 0;
         while (i < format.Length)
         {
@@ -70,24 +117,28 @@ public static class DateFormatter
                 }
 
                 i = end + 1;
+                inWord = false;
                 continue;
             }
 
-            string? named = Match(NamedFormats, format, i);
-            if (named is not null)
-            {
-                i += named.Length;
-                continue;
-            }
-
-            string? token = Match(Tokens, format, i);
+            string? token = TokenAt(format, i);
             if (token is not null)
             {
                 i += token.Length;
+                inWord = false;
+                if (OrdinalTokens.Contains(token)
+                    && i < format.Length
+                    && format[i] == 'o'
+                    && !IsWordLetter(format, i + 1))
+                {
+                    return new UnknownToken(token + "o", token);
+                }
+
                 continue;
             }
 
-            if (TokenLetters.IndexOf(format[i]) >= 0)
+            char letter = format[i];
+            if (TokenLetters.IndexOf(letter) >= 0)
             {
                 // The whole run, so the message names what the writer typed rather than one letter.
                 int end = i;
@@ -96,14 +147,30 @@ public static class DateFormatter
                     end++;
                 }
 
-                string run = format.Substring(i, end - i);
-                throw new ArgumentException(
-                    $"date format: \"{run}\" is not a token — write it as [{run}] if it is "
-                    + "meant to be literal text");
+                return new UnknownToken(format.Substring(i, end - i), null);
             }
 
+            if (!inWord && ForeignLetters.IndexOf(letter) >= 0)
+            {
+                int end = i;
+                while (end < format.Length && format[end] == letter)
+                {
+                    end++;
+                }
+
+                if (!IsWordLetter(format, end))
+                {
+                    string run = format.Substring(i, end - i);
+                    return new UnknownToken(
+                        run, letter != 'y' ? null : run.Length == 2 ? "YY" : "YYYY");
+                }
+            }
+
+            inWord = IsWordLetter(format, i);
             i += 1;
         }
+
+        return null;
     }
 
     /// <summary>Hours and seconds: the company that makes a minutes token mean minutes.</summary>

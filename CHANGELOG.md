@@ -52,6 +52,27 @@ page — is tracked in that implementation's own changelog:
   engine numbers a case by it. Values change on engines 2 and 3 for a case on a compound's
   field, and on engine 1 when the compound has `<distinct>` or `uniq="true"`.
 
+- **A year written the Java way printed as letters**
+  ([#69](https://github.com/NickLiapin/tdcv2/issues/69)): `DD.MM.yyyy` gave `28.11.yyyy` on
+  every row and `check` called the file valid. Tokens that exist in Moment, Java or .NET and
+  not here — `yyyy`, `yy`, `Q`, `w`, `W`, `X`, `x`, `k`, `E`, `G`, `g`, and the ordinals `Do`
+  and `Mo` — are now refused with `TDC152` when they stand alone. For a year and an ordinal
+  the error names the token to write: `did you mean "YYYY"?`. Words in a format (`by`, `of`,
+  `Week`) are left alone, and `[yyyy]` prints the letters.
+- **`if="A != 1 and B != 2"` was refused without saying why**
+  ([#71](https://github.com/NickLiapin/tdcv2/issues/71)). The hint for `TDC100` now names the
+  operator: `Write && instead of "and".` The same for `or`.
+- **Python, Java, C# and Rust did not say that `--jobs` had no effect**
+  ([#72](https://github.com/NickLiapin/tdcv2/issues/72)). A number that cannot be honoured —
+  the in-memory engine, or `uniq="true"` on a sequence — is now answered with the line
+  TypeScript prints.
+- **Java checked a date in its own order**
+  ([#72](https://github.com/NickLiapin/tdcv2/issues/72)): an unknown `local=` came before a
+  bad `format=`. It now reports in the order of the other four. Java also gains the checks it
+  skipped: an unknown `local=` on `date.range` and `person.b_day` (`TDC153`), and a date
+  measured from another in a run locale without date names (`TDC272`). Java and C# no longer
+  judge the direction of a range that does not parse.
+
 ### Added
 
 - **`TDC329`** (warning): `anomaly_factor="1"` leaves every value as it was.

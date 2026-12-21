@@ -838,6 +838,25 @@ public final class TDC {
     return EngineRouter.explain(config, packs);
   }
 
+  /**
+   * Why no number of threads can split this run, or {@code null} when it can be split.
+   *
+   * <p>For the command line, which says so when a number was typed: a run that was asked to use
+   * eight threads and used one looks slow for no reason the reader can see.
+   */
+  public String splitRefusal() {
+    if (engine() == 1) {
+      return "--jobs needs an engine that resolves each row on its own; this config uses the "
+          + "in-memory engine";
+    }
+    if (!io.github.nickliapin.tdc.engine.Parallel.canSplit(config, packs)) {
+      return "--jobs can't split this config: the config has uniq=\"true\" on a sequence, which "
+          + "rearranges the generators inside one compound column — a worker resolving a row on "
+          + "its own cannot reproduce that";
+    }
+    return null;
+  }
+
   /** The parsed config, for an output format that needs the schema as well as the values. */
   Config config() {
     return config;

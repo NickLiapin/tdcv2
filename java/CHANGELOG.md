@@ -20,6 +20,13 @@ the next build, and nothing else is edited.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A country address written in full failed in the Quick API**
+  ([#58](https://github.com/NickLiapin/tdcv2/issues/58)): `country.usa.geo.city` was reported
+  as unknown and only `usa.geo.city` worked. Both forms work now, for `country.` and `lang.`,
+  as in TypeScript, Python and C#.
+
 ## [0.6.0] — 2026-12-16
 
 ### Changed

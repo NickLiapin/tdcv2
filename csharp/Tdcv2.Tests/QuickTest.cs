@@ -201,6 +201,23 @@ public class QuickTest
             Assert.Equal(expected, drawn);
         }
 
+        // Walked one member at a time, the way a caller writes it: where an address starts is
+        // decided by the root of the API, which the address vectors never go through.
+        foreach (System.Text.Json.JsonElement c in root.GetProperty("paths").EnumerateArray())
+        {
+            var expected = c.GetProperty("expected").EnumerateArray()
+                .Select(v => v.GetString()!).ToList();
+            dynamic node = Walk(c);
+            Assert.Equal(expected, (IReadOnlyList<string>)node.many(c.GetProperty("count").GetInt32()));
+        }
+
+        foreach (System.Text.Json.JsonElement c in root.GetProperty("pathDiagnostics").EnumerateArray())
+        {
+            dynamic node = Walk(c);
+            TdcQuickException caught = Assert.Throws<TdcQuickException>(() => { _ = node.many(1); });
+            Assert.Equal(c.GetProperty("message").GetString(), caught.Message);
+        }
+
         foreach (System.Text.Json.JsonElement c in root.GetProperty("generators").EnumerateArray())
         {
             string seed = c.GetProperty("seed").GetString()!;
@@ -216,5 +233,28 @@ public class QuickTest
                 .Select(v => v.GetString()!).ToList();
             Assert.Equal(expected, new QuickDraw(seed, null).Draw(type, attrs, count));
         }
+    }
+
+    private static object Walk(System.Text.Json.JsonElement c)
+    {
+        object node = Quick.Quick.Seed(c.GetProperty("seed").GetString()!)
+            .locale(c.GetProperty("locale").GetString()!);
+        foreach (string segment in c.GetProperty("path").GetString()!.Split('.'))
+        {
+            var binder = Microsoft.CSharp.RuntimeBinder.Binder.GetMember(
+                Microsoft.CSharp.RuntimeBinder.CSharpBinderFlags.None,
+                segment,
+                typeof(QuickTest),
+                new[]
+                {
+                    Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfo.Create(
+                        Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfoFlags.None, null),
+                });
+            var site = System.Runtime.CompilerServices.CallSite<
+                System.Func<System.Runtime.CompilerServices.CallSite, object, object>>.Create(binder);
+            node = site.Target(site, node);
+        }
+
+        return node;
     }
 }

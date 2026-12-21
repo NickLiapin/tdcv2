@@ -417,6 +417,28 @@ public sealed class Tdc
     public Seed SeedInfo => new(_config.Seed, _seedGenerated);
 
     /// <summary>
+    /// Why no number of threads can split this run, or null when it can be split.
+    /// </summary>
+    /// <remarks>
+    /// For the command line, which says so when a number was typed: a run that was asked to use
+    /// eight threads and used one looks slow for no reason the reader can see.
+    /// </remarks>
+    public string? SplitRefusal()
+    {
+        if (Engine == 1)
+        {
+            return "--jobs needs an engine that resolves each row on its own; this config uses the "
+                + "in-memory engine";
+        }
+
+        return ParallelWrite.CanSplit(_config, _packs)
+            ? null
+            : "--jobs can't split this config: the config has uniq=\"true\" on a sequence, which "
+                + "rearranges the generators inside one compound column — a worker resolving a row "
+                + "on its own cannot reproduce that";
+    }
+
+    /// <summary>
     /// Which engine this config runs on: 1 in memory, 2 streaming, 3 exact on disk.
     /// </summary>
     /// <remarks>

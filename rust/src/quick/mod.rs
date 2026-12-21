@@ -157,7 +157,8 @@ impl Quick {
         count: usize,
         params: &[(&str, &str)],
     ) -> Result<Vec<String>, QuickError> {
-        let mut attrs: Vec<(String, String)> = vec![("value".to_string(), address.to_string())];
+        let mut attrs: Vec<(String, String)> =
+            vec![("value".to_string(), without_signpost(address).to_string())];
         attrs.extend(
             params
                 .iter()
@@ -323,6 +324,19 @@ impl fmt::Display for Quick {
             None => write!(f, "<tdcv2 quick seed={}>", self.seed),
         }
     }
+}
+
+/// The address behind a path that starts with `lang` or `country`.
+///
+/// Those two words say what kind of pack the next name is and are not part of
+/// the address: `country.usa.geo.city` is `usa.geo.city`. No category may be
+/// called either one (see [`RESERVED_ROOT_NAMES`]), so nothing real is shadowed.
+fn without_signpost(path: &str) -> &str {
+    ["lang.", "country."]
+        .iter()
+        .find_map(|signpost| path.strip_prefix(signpost))
+        .filter(|rest| !rest.is_empty())
+        .unwrap_or(path)
 }
 
 /// A seed nobody chose, from the clock and the address of a heap allocation.

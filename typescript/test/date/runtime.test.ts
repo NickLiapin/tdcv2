@@ -9,6 +9,7 @@ import {
   parseLegacyDateRange,
   subtractUtcYears,
   toEpochMillis,
+  unknownDateToken,
   validateDateFormat,
 } from '../../src/date/index.js';
 
@@ -96,4 +97,24 @@ describe('date runtime — format', () => {
       validateDateFormat('[unterminated');
     }).toThrow(DateRuntimeError);
   });
+
+  it.each([
+    ['DD.MM.yyyy', 'yyyy', 'YYYY'],
+    ['yyyyMMdd', 'yyyy', 'YYYY'],
+    ['yy-MM', 'yy', 'YY'],
+    ['MMMM Do, YYYY', 'Do', 'D'],
+    ['Mo', 'Mo', 'M'],
+    ['[Q]Q', 'Q', undefined],
+    ['X', 'X', undefined],
+    ['hh:mm', 'hh', undefined],
+  ])('finds the token that is not one in %s', (format, text, instead) => {
+    expect(unknownDateToken(format)).toEqual(instead === undefined ? { text } : { text, instead });
+  });
+
+  it.each(['DD of MM', 'by', 'Week of DD', 'DD e MM', 'every YY', 'Dog', '[yyyy] D[o]'])(
+    'leaves the words in %s alone',
+    (format) => {
+      expect(unknownDateToken(format)).toBeUndefined();
+    },
+  );
 });

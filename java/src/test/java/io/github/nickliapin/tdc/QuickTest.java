@@ -247,6 +247,38 @@ class QuickTest {
       assertEquals(expected, drawn, c.get("address").asText());
     }
 
+    // The same draws spelled from the root of the API. Java takes the path as one string, so
+    // this is what holds it to the address the member-by-member implementations arrive at.
+    for (JsonNode c : root.get("paths")) {
+      List<String> expected = new ArrayList<>();
+      c.get("expected").forEach(v -> expected.add(v.asText()));
+      List<String> drawn =
+          Quick.tdc()
+              .seed(c.get("seed").asText())
+              .locale(c.get("locale").asText())
+              .many(c.get("path").asText(), c.get("count").asInt());
+      assertEquals(expected, drawn, c.get("path").asText());
+    }
+
+    for (JsonNode c : root.get("pathDiagnostics")) {
+      String name = c.get("name").asText();
+      TdcQuickException caught =
+          assertThrows(
+              TdcQuickException.class,
+              () ->
+                  Quick.tdc()
+                      .seed(c.get("seed").asText())
+                      .locale(c.get("locale").asText())
+                      .get(c.get("path").asText()),
+              name);
+      for (JsonNode fragment : c.path("contains")) {
+        assertTrue(caught.getMessage().contains(fragment.asText()), name + ": " + caught.getMessage());
+      }
+      for (JsonNode fragment : c.path("absent")) {
+        assertFalse(caught.getMessage().contains(fragment.asText()), name + ": " + caught.getMessage());
+      }
+    }
+
     for (JsonNode c : root.get("generators")) {
       List<String> expected = new ArrayList<>();
       c.get("expected").forEach(v -> expected.add(v.asText()));

@@ -140,6 +140,55 @@
       "description": "`if=\"A &gt; 5\"` trips two different parsers in two different places — one reads it as two expressions, the other stops at the leftover — but it is ONE mistake with one cause, so the entity is named first in all five.",
       "config": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line if=\"A &gt; 5\"><data>${{A}}</data></line></block></tdc>",
       "expected": ["error TDC100 1:115"]
+    },
+    {
+      "name": "and-for-two-ampersands",
+      "demonstrates": "TDC100",
+      "description": "and joins conditions in Python and SQL; the hint names &&",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"A != 1 and B != 2\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:169"]
+    },
+    {
+      "name": "or-for-two-bars",
+      "demonstrates": "TDC100",
+      "description": "the same for or",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"A != 1 or B != 2\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:169"]
+    },
+    {
+      "name": "and-in-capitals",
+      "demonstrates": "TDC100",
+      "description": "SQL writes it in capitals",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"A != 1 AND B != 2\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:169"]
+    },
+    {
+      "name": "and-beside-or",
+      "demonstrates": "TDC100",
+      "description": "both words, both named",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"A != 1 and B != 2 or B != 3\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:169"]
+    },
+    {
+      "name": "and-before-a-parenthesis",
+      "demonstrates": "TDC100",
+      "description": "and( reads as a call and still is the word",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"(A != 1) and (B != 2)\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:169"]
+    },
+    {
+      "name": "and-inside-quotes-is-text",
+      "demonstrates": "TDC100",
+      "description": "the word is part of a value here, so the hint is the ordinary one",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"A == 'x and y' B\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:169"]
+    },
+    {
+      "name": "a-name-that-contains-and-is-not-the-word",
+      "demonstrates": "TDC100",
+      "description": "brand and land hold the letters, not the word",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"A == brand land\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:169"]
     }
   ]
 }

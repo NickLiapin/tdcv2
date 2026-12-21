@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "$comment": "The quick API — one value, one call, no config — as the TypeScript reference computes it. Every implementation opens a run of 512 rows under the given seed, reads values from it in order, and reopens under the seed plus \"#<batch>\" when that run is exhausted; the 600-value case is there because that boundary is the one place two implementations drift without anything else noticing. `addresses` carries the locale each draw runs under, and an address that names its own pack outranks it. `diagnostics` carries what the API says when it cannot draw at all: `message` is the reference wording, and where `verbatim` is false an implementation may word it differently but still owes every fragment in `contains` and none of those in `absent`. Regenerate with `npm run fixtures:quick`.",
+  "$comment": "The quick API — one value, one call, no config — as the TypeScript reference computes it. Every implementation opens a run of 512 rows under the given seed, reads values from it in order, and reopens under the seed plus \"#<batch>\" when that run is exhausted; the 600-value case is there because that boundary is the one place two implementations drift without anything else noticing. `addresses` carries the locale each draw runs under, and an address that names its own pack outranks it. `diagnostics` carries what the API says when it cannot draw at all: `message` is the reference wording, and where `verbatim` is false an implementation may word it differently but still owes every fragment in `contains` and none of those in `absent`. `paths` are the same draws spelled from the root of the API, where `lang` and `country` announce a pack and are not part of the address; `pathDiagnostics` is what a path says when its pack is missing. Regenerate with `npm run fixtures:quick`.",
   "batchRows": 512,
   "addresses": [
     {
@@ -714,6 +714,51 @@
       "address": "usa.docs.ssn",
       "count": 2,
       "expected": ["699209702", "532952730"]
+    }
+  ],
+  "paths": [
+    {
+      "seed": "demo",
+      "locale": "en",
+      "path": "person.lastName",
+      "count": 2,
+      "expected": ["Price", "Vargas"]
+    },
+    {
+      "seed": "demo",
+      "locale": "en",
+      "path": "country.usa.geo.city",
+      "count": 2,
+      "expected": ["Tulsa", "Lubbock"]
+    },
+    {
+      "seed": "demo",
+      "locale": "en",
+      "path": "country.usa.docs.ssn",
+      "count": 2,
+      "expected": ["699209702", "532952730"]
+    },
+    {
+      "seed": "demo",
+      "locale": "en",
+      "path": "lang.ru.person.lastName",
+      "count": 2,
+      "expected": ["Шевченко", "Кузьменко"]
+    }
+  ],
+  "pathDiagnostics": [
+    {
+      "name": "the-pack-is-the-name-after-lang",
+      "seed": "m",
+      "locale": "en",
+      "path": "lang.x-pseudo.person.lastName",
+      "contains": [
+        "the \"x-pseudo\" pack is not installed",
+        "\"x-pseudo.person.lastName\" cannot be drawn",
+        "tdcv2 pack add x-pseudo"
+      ],
+      "absent": ["\"lang\"", "Did you mean"],
+      "message": "the \"x-pseudo\" pack is not installed, so \"x-pseudo.person.lastName\" cannot be drawn. Install it with `tdcv2 pack add x-pseudo` (run `tdcv2 init` once first, to say where packs go)."
     }
   ],
   "generators": [

@@ -552,6 +552,25 @@ class TDC:
         # `engine/parallel.py`).
         return self.fit_workers_to_memory(asked)
 
+    def split_refusal(self) -> str | None:
+        """Why no number of processes can split this run, or ``None`` when it can be split.
+
+        For the command line, which says so when a number was typed: a run that was asked to use
+        eight processes and used one looks slow for no reason the reader can see.
+        """
+        if self.engine() == 1:
+            return (
+                "--jobs needs an engine that resolves each row on its own; this config uses the "
+                "in-memory engine"
+            )
+        if any(spec.uniq for spec in self._config.sequences):
+            return (
+                "--jobs can't split this config: the config has uniq=\"true\" on a sequence, "
+                "which rearranges the generators inside one compound column — a worker resolving "
+                "a row on its own cannot reproduce that"
+            )
+        return None
+
     def fit_workers_to_memory(self, asked: int) -> int:
         """``asked`` processes, fewer if the data files they would each parse do not fit.
 

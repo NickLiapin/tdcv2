@@ -812,6 +812,28 @@ impl Plan {
         self.engine
     }
 
+    /// Why no number of threads could split this run, or `None` when it could be split.
+    ///
+    /// For the command line, which says so when a number was typed. This build runs on one thread
+    /// either way; the reason belongs to the config, and it is the same in every implementation.
+    pub fn split_refusal(&self) -> Option<&'static str> {
+        if self.engine == 1 {
+            return Some(
+                "--jobs needs an engine that resolves each row on its own; this config uses the \
+                 in-memory engine",
+            );
+        }
+        self.config
+            .sequences
+            .iter()
+            .any(|spec| spec.uniq)
+            .then_some(
+            "--jobs can't split this config: the config has uniq=\"true\" on a sequence, which \
+             rearranges the generators inside one compound column — a worker resolving a row on \
+             its own cannot reproduce that",
+        )
+    }
+
     /// The engine that will run it and why, in words — what `check` prints.
     pub fn engine_choice(&self) -> &EngineChoice {
         &self.engine_choice

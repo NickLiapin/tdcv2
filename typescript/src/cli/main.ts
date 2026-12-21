@@ -95,10 +95,10 @@ Options:
                            single-threaded otherwise. The output is identical
                            either way, but the COST is not: each worker keeps
                            its own heap, so memory grows with the job count,
-                           not with the rows: 0.7 GB at --jobs 1, about 6 GB
-                           on eleven workers, the same at 20 and 60 million
-                           rows. Use --jobs 1 when memory matters more than
-                           wall time
+                           not with the rows. How much depends on the config:
+                           a light one takes about 240 MB at --jobs 1, a heavy
+                           one 0.7 GB, and eleven workers several times that.
+                           Use --jobs 1 when memory matters more than wall time
   --mode <memory|disk>     Advanced. disk (default): bounded memory, scales to
                            any size — TDC picks the streaming or exact engine
                            automatically from the config. memory: the small,

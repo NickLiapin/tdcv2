@@ -7,7 +7,7 @@
  * called from both, so the two cannot drift apart again.
  */
 
-import { minutesWithoutClock, validateDateFormat } from '../date/index.js';
+import { minutesWithoutClock, unknownDateToken, validateDateFormat } from '../date/index.js';
 import { type Diagnostic, attrValueRange } from '../errors/index.js';
 import type { AttrContext } from '../generated/TDCParser.js';
 import { extractAttrs } from '../processor/walk.js';
@@ -22,11 +22,13 @@ export function checkDateFormatAttr(
   try {
     validateDateFormat(format);
   } catch (err) {
+    const instead = suggestedToken(format);
     diagnostics.push({
       severity: 'error',
       source: 'validator',
       ...attrValueRange(formatAttr),
       message: err instanceof Error ? err.message : String(err),
+      ...(instead === undefined ? {} : { suggestion: `did you mean "${instead}"?` }),
       hint: 'Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].',
       code: 'TDC152',
     });
@@ -45,4 +47,13 @@ export function checkDateFormatAttr(
     suggestion: `did you mean "${minutes.toUpperCase()}" (the month)?`,
     code: 'TDC310',
   });
+}
+
+/** The token to write instead of a refused one, when there is one. An unclosed `[` has none. */
+function suggestedToken(format: string): string | undefined {
+  try {
+    return unknownDateToken(format)?.instead;
+  } catch {
+    return undefined;
+  }
 }

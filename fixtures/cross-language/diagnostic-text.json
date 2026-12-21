@@ -1691,6 +1691,147 @@
         "hint": "Examples: value=\"2020-01-01..2025-12-31\", value=\"birth\", value=\"today\", or value=\"now\"."
       }
     ],
+    "dates.json/a-java-year-token": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"yyyy\" is not a token — write it as [yyyy] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"YYYY\"?"
+      }
+    ],
+    "dates.json/a-java-two-digit-year": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"yy\" is not a token — write it as [yy] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"YY\"?"
+      }
+    ],
+    "dates.json/a-java-year-against-the-next-token": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"yyyy\" is not a token — write it as [yyyy] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"YYYY\"?"
+      }
+    ],
+    "dates.json/an-ordinal-day": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"Do\" is not a token — write it as [Do] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"D\"?"
+      }
+    ],
+    "dates.json/an-ordinal-month": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"Mo\" is not a token — write it as [Mo] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"M\"?"
+      }
+    ],
+    "dates.json/a-quarter-token": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"Q\" is not a token — write it as [Q] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "dates.json/an-iso-week": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"GGGG\" is not a token — write it as [GGGG] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "dates.json/a-unix-timestamp": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"X\" is not a token — write it as [X] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "dates.json/a-one-to-twenty-four-hour": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"kk\" is not a token — write it as [kk] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "dates.json/a-java-year-on-a-birth-date": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"yyyy\" is not a token — write it as [yyyy] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"YYYY\"?"
+      }
+    ],
+    "dates.json/a-java-year-on-an-offset": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"yyyy\" is not a token — write it as [yyyy] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"YYYY\"?"
+      }
+    ],
+    "dates.json/words-in-a-format-are-left-alone": [],
+    "dates.json/a-bracketed-foreign-letter-is-text": [],
+    "dates.json/the-format-is-reported-before-the-locale": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"dd\" is not a token — write it as [dd] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      },
+      {
+        "code": "TDC153",
+        "message": "unknown date locale \"xx\"",
+        "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json is known once its packs are installed.",
+        "suggestion": "did you mean \"ar\"?"
+      }
+    ],
+    "dates.json/an-unknown-locale-on-a-birth-date": [
+      {
+        "code": "TDC153",
+        "message": "unknown date locale \"xx\"",
+        "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json is known once its packs are installed.",
+        "suggestion": "did you mean \"ar\"?"
+      }
+    ],
+    "dates.json/an-unknown-locale-on-a-date-range-template": [
+      {
+        "code": "TDC153",
+        "message": "unknown date locale \"xx\"",
+        "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json is known once its packs are installed.",
+        "suggestion": "did you mean \"ar\"?"
+      }
+    ],
+    "dates.json/an-offset-date-in-a-run-locale-without-dates": [
+      {
+        "code": "TDC272",
+        "message": "<env local=\"xx\"> ships no date translations, so this date renders in English",
+        "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json translates its dates too. Use format=\"YYYY-MM-DD\" — or any format without month or weekday names — to get the same text in every language, or accept the English month names."
+      }
+    ],
+    "dates.json/half-a-range-is-refused-alone": [
+      {
+        "code": "TDC150",
+        "message": "<gen type=\"date\"> requires both \"from\" and \"to\" when either is used",
+        "hint": "Use from=\"2020-01-01\" to=\"2025-12-31\" or value=\"2020-01-01..2025-12-31\"."
+      }
+    ],
+    "dates.json/a-range-that-does-not-parse-is-not-judged-for-its-direction": [
+      {
+        "code": "TDC280",
+        "message": "<gen type=\"date\"> carries value= and from=/to= — they are two spellings of the same range, and only the first is read",
+        "hint": "Keep one: value=\"2020-01-01..2025-12-31\", or from=\"2020-01-01\" to=\"2025-12-31\", or range=\"2020-01-01..2025-12-31\". `value=\"today\"`, `\"now\"` and `\"birth\"` are spellings too, so they cannot carry a from/to either."
+      },
+      {
+        "code": "TDC151",
+        "message": "date: invalid date \"nonsense\" (expected YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss)",
+        "hint": "Examples: value=\"2020-01-01..2025-12-31\", value=\"birth\", value=\"today\", or value=\"now\"."
+      }
+    ],
     "derived-columns.json/a-formula-that-names-a-column-that-is-not-there": [
       {
         "code": "TDC240",
@@ -2370,6 +2511,55 @@
         "code": "TDC100",
         "message": "invalid if expression \"A &gt; 5\": nothing is expanded here, so \"&gt;\" is 4 literal characters, not \">\"",
         "hint": "write > directly — TDC reads the characters as typed, and the raw character is what the expression parser reads"
+      }
+    ],
+    "expressions2.json/and-for-two-ampersands": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"A != 1 and B != 2\": this is not a single expression",
+        "hint": "Write && instead of \"and\"."
+      }
+    ],
+    "expressions2.json/or-for-two-bars": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"A != 1 or B != 2\": this is not a single expression",
+        "hint": "Write || instead of \"or\"."
+      }
+    ],
+    "expressions2.json/and-in-capitals": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"A != 1 AND B != 2\": this is not a single expression",
+        "hint": "Write && instead of \"and\"."
+      }
+    ],
+    "expressions2.json/and-beside-or": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"A != 1 and B != 2 or B != 3\": this is not a single expression",
+        "hint": "Write && instead of \"and\", and || instead of \"or\"."
+      }
+    ],
+    "expressions2.json/and-before-a-parenthesis": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"(A != 1) and (B != 2)\": this is not a single expression",
+        "hint": "Write && instead of \"and\"."
+      }
+    ],
+    "expressions2.json/and-inside-quotes-is-text": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"A == 'x and y' B\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "expressions2.json/a-name-that-contains-and-is-not-the-word": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"A == brand land\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
       }
     ],
     "filters.json/filter-slice-ends-before-it-starts": [
@@ -6240,6 +6430,11 @@
         "code": "TDC295",
         "message": "a date measured from another column (of=) is computed from other columns, so it cannot be one part of a composed <sequence>",
         "hint": "Declare it as a <sequence> of its own and put it into the record where the record is printed: <data>ID-${{Total}}</data>."
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"x\" is not a token — write it as [x] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
       }
     ],
     "mutations.json/derived-place--a-running-total-in-a-switch-default--move-sequence-last": [

@@ -385,6 +385,12 @@ def _produce(data: TDC, options: Options) -> int:
         if budget.severity is Severity.ERROR:
             return 1
 
+    # Only a number that was TYPED and cannot be honoured is worth a line; auto stays quiet.
+    if options.jobs is not None and options.jobs > 1:
+        refusal = data.split_refusal()
+        if refusal is not None:
+            sys.stderr.write(f"tdcv2: {refusal}. Running single-threaded.\n")
+
     if options.output is not None:
         data.write_file(options.output, workers=_workers(options, data))
     else:

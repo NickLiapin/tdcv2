@@ -18,6 +18,7 @@ import {
   RESERVED_ROOT_NAMES,
   TdcQuickError,
   tdc,
+  type QuickAddress,
 } from '../../src/quick/index.js';
 import { BATCH_ROWS, QuickDraw } from '../../src/quick/draw.js';
 import { CANONICAL_LOCALES, bundledPacksDir, scanPacks } from '../../src/data-pack/index.js';
@@ -227,6 +228,14 @@ describe('the shared quick vectors', () => {
       count: number;
       expected: string[];
     }[];
+    paths: { seed: string; locale: string; path: string; count: number; expected: string[] }[];
+    pathDiagnostics: {
+      name: string;
+      seed: string;
+      locale: string;
+      path: string;
+      message: string;
+    }[];
     generators: {
       seed: string;
       type: string;
@@ -258,6 +267,28 @@ describe('the shared quick vectors', () => {
         testCase.count,
       );
       expect(drawn, testCase.address).toEqual(testCase.expected);
+    }
+  });
+
+  // Walked one member at a time, the way a caller writes it: where an address starts is decided
+  // by the root of the API, which the address vectors never go through.
+  const walk = (testCase: { seed: string; locale: string; path: string }): QuickAddress =>
+    testCase.path
+      .split('.')
+      .reduce<unknown>(
+        (node, segment) => (node as Record<string, unknown>)[segment],
+        tdc.seed(testCase.seed).locale(testCase.locale),
+      ) as QuickAddress;
+
+  it('reproduces every path vector', () => {
+    for (const testCase of fixture.paths) {
+      expect(walk(testCase).many(testCase.count), testCase.path).toEqual(testCase.expected);
+    }
+  });
+
+  it('raises every path diagnostic', () => {
+    for (const testCase of fixture.pathDiagnostics) {
+      expect(() => walk(testCase).many(1), testCase.name).toThrow(testCase.message);
     }
   });
 

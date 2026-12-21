@@ -6953,12 +6953,19 @@ impl Validator {
             return;
         };
         if let Err(e) = date::format::check_format(format) {
-            self.error(
+            // An unclosed `[` is an error of its own: no token was meant, so none is proposed.
+            let instead = date::format::unknown_token(format)
+                .ok()
+                .flatten()
+                .and_then(|unknown| unknown.instead)
+                .unwrap_or_default();
+            self.error_near(
                 "TDC152",
                 e.message().to_string(),
                 "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket \
                  literals [text].",
                 gen.at("format"),
+                &instead,
             );
             return;
         }
@@ -9044,6 +9051,7 @@ impl Validator {
             // with one cause, and which half of it a given parser trips over is an accident of
             // that parser.
             Err(e) if e.message() == expr::NOT_ONE_EXPRESSION && xml_entity(expression).is_none() => {
+                let word = word_operator_hint(expression);
                 self.error(
                     "TDC100",
                     format!(
@@ -9051,8 +9059,10 @@ impl Validator {
                         clip(expression),
                         expr::NOT_ONE_EXPRESSION
                     ),
-                    "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" \
-                     left after one, is not something TDC reads.",
+                    word.as_deref().unwrap_or(
+                        "Write ONE condition. Two expressions side by side, or a stray \";\" or \
+                         \",\" left after one, is not something TDC reads.",
+                    ),
                     at,
                 );
             }
@@ -9370,6 +9380,42 @@ fn xml_entity(expression: &str) -> Option<(&'static str, &'static str)> {
     ENTITIES
         .into_iter()
         .find(|(found, _)| expression.contains(found))
+}
+
+/// The hint for a condition joined by a word, as Python and SQL join theirs.
+///
+/// `A != 1 and B != 2` reads as three expressions side by side, so without this the author is told
+/// to write one condition while looking at what they believe is one. Asked only once the
+/// expression has failed to be a single one, and never inside quotes, so `A == "salt and pepper"`
+/// and a sequence called `and` are left alone.
+fn word_operator_hint(expression: &str) -> Option<String> {
+    // Quoted strings out, as `"[^"]*"|'[^']*'` takes them: an unclosed quote stays as it is.
+    let mut unquoted = String::new();
+    let mut rest = expression;
+    while let Some(open) = rest.find(['"', '\'']) {
+        let quote = &rest[open..=open];
+        let after = &rest[open + 1..];
+        unquoted.push_str(&rest[..open]);
+        unquoted.push(' ');
+        rest = match after.find(quote) {
+            Some(close) => &after[close + 1..],
+            None => after,
+        };
+    }
+    unquoted.push_str(rest);
+    let has = |wanted: &str| {
+        unquoted
+            .split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '$' | '.')))
+            .any(|word| word.eq_ignore_ascii_case(wanted))
+    };
+    let mut advice = Vec::new();
+    if has("and") {
+        advice.push("&& instead of \"and\"");
+    }
+    if has("or") {
+        advice.push("|| instead of \"or\"");
+    }
+    (!advice.is_empty()).then(|| format!("Write {}.", advice.join(", and ")))
 }
 
 /// The names a `<line each="…">` walks — a pool among them is read by being printed.

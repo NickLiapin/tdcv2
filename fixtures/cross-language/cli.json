@@ -2556,7 +2556,7 @@
       "argv": ["{dir}/w.tdc", "--jobs", "2"],
       "exit": 0,
       "stdout": "RU-64\nRU-47\nRU-82\nRU-92\nUS-16\n",
-      "note": "Pinned to the single-thread output. Python crashed here (Rendered.records() takes 1 positional argument), Java and C# refused with the streaming engine's \"not supported yet\", and TypeScript and Rust printed the rows only because every worker built the whole run in memory. Stderr is not pinned: only TypeScript says the run stays on one thread (see issue #72)."
+      "note": "Pinned to the single-thread output. Python crashed here (Rendered.records() takes 1 positional argument), Java and C# refused with the streaming engine's \"not supported yet\", and TypeScript and Rust printed the rows only because every worker built the whole run in memory."
     },
     {
       "name": "--jobs prints what one thread prints for a weighted choice in advanced_regex in one part of a composed column",
@@ -2593,6 +2593,40 @@
       "argv": ["{dir}/w.tdc", "--jobs", "2"],
       "exit": 0,
       "stdout": "b -\na DE-17\na RU-38\na RU-02\na DE-36\nb -\n"
+    },
+    {
+      "name": "--jobs says that the in-memory engine cannot be split",
+      "note": "A run asked for two workers and given one looks slow for no reason the reader can see. Only a number that was typed is answered: the next case types 1. Rust runs one thread whatever the config is, and still names the config's reason, because the reason is the same everywhere.",
+      "files": {
+        "m.tdc": "<tdc><env count=\"3\" seed=\"s\" mode=\"memory\"><sequence name=\"A\"><gen type=\"increment\" value=\"1\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/m.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "1\n2\n3\n",
+      "stderr": "tdcv2: --jobs needs an engine that resolves each row on its own; this config uses the in-memory engine. Running single-threaded.\n"
+    },
+    {
+      "name": "--jobs 1 on the in-memory engine says nothing",
+      "files": {
+        "m.tdc": "<tdc><env count=\"3\" seed=\"s\" mode=\"memory\"><sequence name=\"A\"><gen type=\"increment\" value=\"1\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/m.tdc", "--jobs", "1"],
+      "exit": 0,
+      "stdout": "1\n2\n3\n",
+      "stderr": ""
+    },
+    {
+      "name": "--jobs says that a uniq=\"true\" compound column cannot be split",
+      "files": {
+        "u.tdc": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\" uniq=\"true\"><gen name=\"x\" type=\"text\" value=\"a,b,c,d\"/><gen name=\"y\" type=\"text\" value=\"a,b,c,d\"/></sequence></env><block><line><data>${{A.x}} ${{A.y}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/u.tdc", "--jobs", "2", "-o", "{dir}/out.txt"],
+      "exit": 0,
+      "stdout": "",
+      "stderr": "tdcv2: --jobs can't split this config: the config has uniq=\"true\" on a sequence, which rearranges the generators inside one compound column — a worker resolving a row on its own cannot reproduce that. Running single-threaded.\n",
+      "wrote": {
+        "out.txt": "a a\nc c\nb b\nd d\n"
+      }
     }
   ],
   "gaps": {

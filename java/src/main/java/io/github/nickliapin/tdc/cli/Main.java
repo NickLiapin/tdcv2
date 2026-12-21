@@ -360,6 +360,11 @@ public final class Main {
     // row is a function of its own number, and the workers' blocks are written in order — so it
     // is safe to pick from the hardware, unlike the engine, which follows from the config.
     int jobs = options.jobs() == null ? 0 : options.jobs();
+    // Only a number that was TYPED and cannot be honoured is worth a line; auto stays quiet.
+    String refusal = jobs > 1 ? data.splitRefusal() : null;
+    if (refusal != null) {
+      note(refusal + ". Running single-threaded.");
+    }
     if (options.output() != null) {
       data.writeFile(Path.of(options.output()), jobs);
     } else {

@@ -827,6 +827,24 @@ def validate(
 _XML_ENTITIES = (("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&"), ("&quot;", '"'), ("&apos;", "'"))
 
 
+def _word_operator_hint(expression: str) -> str | None:
+    """The hint for a condition joined by a word, as Python and SQL join theirs.
+
+    ``A != 1 and B != 2`` reads as three expressions side by side, so without this the author is
+    told to write one condition while looking at what they believe is one. Asked only once the
+    expression has failed to be a single one, and never inside quotes, so
+    ``A == "salt and pepper"`` and a sequence called ``and`` are left alone.
+    """
+    unquoted = re.sub(r"\"[^\"]*\"|'[^']*'", " ", expression)
+    words = {word.lower() for word in re.split(r"[^A-Za-z0-9_$.]+", unquoted)}
+    advice = []
+    if "and" in words:
+        advice.append('&& instead of "and"')
+    if "or" in words:
+        advice.append('|| instead of "or"')
+    return f"Write {', and '.join(advice)}." if advice else None
+
+
 def _xml_entity(expression: str):
     for found, means in _XML_ENTITIES:
         if found in expression:
@@ -6313,6 +6331,10 @@ class _Validator:
         try:
             date_formatter.check_format(fmt)
         except ValueError as e:
+            try:
+                unknown = date_formatter.unknown_token(fmt)
+            except ValueError:
+                unknown = None  # an unclosed `[`: no token was meant, so none is proposed
             self._error(
                 "TDC152",
                 str(e),
@@ -6320,6 +6342,7 @@ class _Validator:
                 "literals [text].",
                 line,
                 column,
+                _did_you_mean(unknown[1] if unknown and unknown[1] else ""),
             )
             return
         minutes = date_formatter.minutes_without_clock(fmt)
@@ -8553,7 +8576,7 @@ class _Validator:
                 if str(e) == NOT_ONE_EXPRESSION:
                     # An expression that is complete and then continues. One sentence for the
                     # shape, in all five — see the constant beside the parser.
-                    hint = (
+                    hint = _word_operator_hint(expression) or (
                         'Write ONE condition. Two expressions side by side, or a stray ";" '
                         'or "," left after one, is not something TDC reads.'
                     )

@@ -221,6 +221,53 @@ fn matches_the_shared_quick_vectors() {
         assert_eq!(drawn, expected, "{address} under seed {seed}");
     }
 
+    // The same draws spelled from the root of the API. Rust takes the path as
+    // one string, so this is what holds it to the address the member-by-member
+    // implementations arrive at.
+    for case in fixture
+        .get("paths")
+        .and_then(|v| v.as_array())
+        .expect("paths")
+    {
+        let seed = case.get("seed").and_then(|v| v.as_str()).expect("seed");
+        let locale = case.get("locale").and_then(|v| v.as_str()).expect("locale");
+        let path = case.get("path").and_then(|v| v.as_str()).expect("path");
+        let count = case.get("count").and_then(|v| v.as_f64()).expect("count") as usize;
+        let expected: Vec<String> = case
+            .get("expected")
+            .and_then(|v| v.as_array())
+            .expect("expected")
+            .iter()
+            .map(|v| v.as_str().unwrap_or_default().to_string())
+            .collect();
+        let drawn = Quick::seeded(seed)
+            .locale(locale)
+            .many(path, count)
+            .unwrap_or_else(|e| panic!("{path}: {e}"));
+        assert_eq!(drawn, expected, "{path} under seed {seed}");
+    }
+
+    for case in fixture
+        .get("pathDiagnostics")
+        .and_then(|v| v.as_array())
+        .expect("pathDiagnostics")
+    {
+        let name = case.get("name").and_then(|v| v.as_str()).expect("name");
+        let seed = case.get("seed").and_then(|v| v.as_str()).expect("seed");
+        let locale = case.get("locale").and_then(|v| v.as_str()).expect("locale");
+        let path = case.get("path").and_then(|v| v.as_str()).expect("path");
+        let expected = case
+            .get("message")
+            .and_then(|v| v.as_str())
+            .expect("message");
+        let message = Quick::seeded(seed)
+            .locale(locale)
+            .get(path)
+            .expect_err(name)
+            .0;
+        assert_eq!(message, expected, "{name}");
+    }
+
     for case in fixture
         .get("generators")
         .and_then(|v| v.as_array())

@@ -462,6 +462,13 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
             }
         }
 
+        // Only a number that was TYPED and cannot be honoured is worth a line; auto stays quiet.
+        string? refusal = options.Jobs > 1 ? data.SplitRefusal() : null;
+        if (refusal is not null)
+        {
+            Note(stderr, refusal + ". Running single-threaded.");
+        }
+
         if (options.Output is not null)
         {
             // No --jobs means "decide from the machine". The worker count never changes the

@@ -74,11 +74,19 @@ function casesOf(relPath, withinFns) {
   return [...new Set(names)].sort();
 }
 
-/** Tokens the date formatter understands, taken from its own token table. */
+/**
+ * Tokens the date formatter understands, taken from its two tables: the ones it renders and
+ * the named formats. The rest of that file spells other letters too — the ones a format is
+ * told off for, such as a lowercase `y`.
+ */
 function dateTokens() {
   const text = readFileSync(join(SRC, 'date', 'format.ts'), 'utf8');
-  return [...new Set((text.match(/'([A-Za-z]{1,4})'/g) ?? []).map((s) => s.slice(1, -1)))]
-    .filter((t) => /^[A-Za-z]+$/.test(t))
+  return ['TOKENS', 'NAMED_FORMATS']
+    .flatMap((table) => {
+      const decl = new RegExp(`const ${table} = \\[([^\\]]*)\\]`).exec(text)?.[1];
+      if (decl === undefined) throw new Error(`engine-surface: ${table} not found`);
+      return [...decl.matchAll(/'([A-Za-z_]+)'/g)].map((m) => m[1]);
+    })
     .sort();
 }
 

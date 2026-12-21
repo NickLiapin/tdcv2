@@ -70,15 +70,56 @@ public final class DateFormatter {
   }
 
   /**
-   * Whether a format string is well formed, without a date to apply it to.
+   * Letters that are tokens in Moment, Java or .NET and mean nothing here.
    *
-   * <p>Only the bracket literals can be malformed; an unknown token is passed through as text by
-   * design, so it is not an error.
+   * <p>Refused only when a run of one of them stands on its own: {@code yyyy} and {@code Q} are,
+   * {@code by} and {@code Week} are words. {@code e} is left out though Moment has it, because a
+   * lone {@code e} is the "and" of Italian and Portuguese.
    */
+  private static final String FOREIGN_LETTERS = "yQwWXxkEGg";
+
+  /** The number tokens Moment turns into an ordinal with an {@code o}: {@code Do} is "11th". */
+  private static final Set<String> ORDINAL_TOKENS = Set.of("D", "DD", "M", "MM");
+
+  /** A token somebody expected to work, and the one to write instead ({@code null} for none). */
+  public record UnknownToken(String text, String instead) {}
+
+  private static String tokenAt(String format, int i) {
+    String named = match(NAMED_FORMATS, format, i);
+    return named != null ? named : match(TOKENS, format, i);
+  }
+
+  /** Whether the character at {@code i} is a letter the formatter prints as text. */
+  private static boolean isWordLetter(String format, int i) {
+    if (i >= format.length()) {
+      return false;
+    }
+    char c = format.charAt(i);
+    return ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) && tokenAt(format, i) == null;
+  }
+
+  /** Whether a format string is well formed, without a date to apply it to. */
   public static void checkFormat(String format) {
-    // The same walk the formatter does, so what is refused here is exactly what would have
-    // been printed as literal text there. A near-miss token used to pass validation and then
-    // print itself: `hh:mm A` gave `hh:00 A`, `YYY` gave `24Y`, and the run said nothing.
+    UnknownToken unknown = unknownToken(format);
+    if (unknown != null) {
+      throw new IllegalArgumentException(
+          "date format: \"" + unknown.text() + "\" is not a token — write it as ["
+              + unknown.text() + "] if it is meant to be literal text");
+    }
+  }
+
+  /**
+   * The first thing in a format that was written as a token and is not one, or {@code null}.
+   *
+   * <p>The same walk the formatter does, so what is found here is exactly what would have been
+   * printed as literal text there. A near-miss token used to pass validation and then print
+   * itself: {@code hh:mm A} gave {@code hh:00 A}, {@code YYY} gave {@code 24Y}, {@code DD.MM.yyyy}
+   * gave {@code 28.11.yyyy}, and the run said nothing.
+   */
+  public static UnknownToken unknownToken(String format) {
+    // Whether the character before `i` was a letter printed as text, so that `i` continues a
+    // word rather than starting one.
+    boolean inWord = false;
     int i = 0;
     while (i < format.length()) {
       if (format.charAt(i) == '[') {
@@ -88,31 +129,44 @@ public final class DateFormatter {
               "date format: unterminated literal \"" + format + "\"");
         }
         i = end + 1;
+        inWord = false;
         continue;
       }
-      String named = match(NAMED_FORMATS, format, i);
-      if (named != null) {
-        i += named.length();
-        continue;
-      }
-      String token = match(TOKENS, format, i);
+      String token = tokenAt(format, i);
       if (token != null) {
         i += token.length();
+        inWord = false;
+        if (ORDINAL_TOKENS.contains(token)
+            && format.startsWith("o", i)
+            && !isWordLetter(format, i + 1)) {
+          return new UnknownToken(token + "o", token);
+        }
         continue;
       }
-      if (TOKEN_LETTERS.indexOf(format.charAt(i)) >= 0) {
+      char letter = format.charAt(i);
+      if (TOKEN_LETTERS.indexOf(letter) >= 0) {
         // The whole run, so the message names what the writer typed rather than one letter.
         int end = i;
         while (end < format.length() && TOKEN_LETTERS.indexOf(format.charAt(end)) >= 0) {
           end++;
         }
-        String run = format.substring(i, end);
-        throw new IllegalArgumentException(
-            "date format: \"" + run + "\" is not a token — write it as [" + run
-                + "] if it is meant to be literal text");
+        return new UnknownToken(format.substring(i, end), null);
       }
+      if (!inWord && FOREIGN_LETTERS.indexOf(letter) >= 0) {
+        int end = i;
+        while (end < format.length() && format.charAt(end) == letter) {
+          end++;
+        }
+        if (!isWordLetter(format, end)) {
+          String run = format.substring(i, end);
+          return new UnknownToken(
+              run, letter != 'y' ? null : run.length() == 2 ? "YY" : "YYYY");
+        }
+      }
+      inWord = isWordLetter(format, i);
       i += 1;
     }
+    return null;
   }
 
   /** Hours and seconds: the company that makes a minutes token mean minutes. */

@@ -208,6 +208,21 @@ class TestSharedVectors:
             )
             assert node.many(case["count"]) == case["expected"], case["address"]
 
+    def test_every_path_vector(self) -> None:
+        for case in self.VECTORS["paths"]:
+            assert self._walk(case).many(case["count"]) == case["expected"], case["path"]
+
+    def test_every_path_diagnostic(self) -> None:
+        for case in self.VECTORS["pathDiagnostics"]:
+            with pytest.raises(TdcQuickError) as caught:
+                self._walk(case).many(1)
+            assert str(caught.value) == case["message"], case["name"]
+
+    @staticmethod
+    def _walk(case):
+        root = tdc.seed(case["seed"]).locale(case["locale"])
+        return reduce(getattr, case["path"].split("."), root)
+
     def test_every_generator_vector(self) -> None:
         for case in self.VECTORS["generators"]:
             node = getattr(tdc.seed(case["seed"]).gen, case["type"])

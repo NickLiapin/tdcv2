@@ -7069,6 +7069,10 @@ public final class Validator {
     if (!"date".equals(type)) {
       return;
     }
+    // The order below is the reference's, and a config with two mistakes shows it: what the run's
+    // locale does to the printed date first, for a draw and an offset alike; then the attributes
+    // every date shares, then the ones about walking a range, then the range itself.
+    checkEnvLocaleHasDates(gen, attrs);
     // `of=` makes this an OFFSET rather than a draw: a different set of attributes configures it,
     // and a different set of mistakes is possible. Its own checks REPLACE the ones below rather
     // than joining them — everything here is about how a draw is bounded, so it would be a second
@@ -7077,6 +7081,10 @@ public final class Validator {
       checkDateOffset(gen, attrs);
       return;
     }
+    checkDateCommonAttrs(gen, attrs);
+    checkDatePlusWithoutOf(gen, attrs);
+    checkDateStep(gen, attrs);
+    checkDateWeekdays(gen, attrs);
     boolean from = attrs.get("from") != null;
     boolean to = attrs.get("to") != null;
     // `from=` alone is an OPEN axis when the range is WALKED: the end of such an axis is
@@ -7088,25 +7096,12 @@ public final class Validator {
       error("TDC150", "<gen type=\"date\"> requires both \"from\" and \"to\" when either is used",
           "Use from=\"2020-01-01\" to=\"2025-12-31\" or value=\"2020-01-01..2025-12-31\".",
           line(gen), column(gen));
+      return; // every check below reads the range, and half of one is not a range
     }
-    checkDatePlusWithoutOf(gen, attrs);
-    checkDateStep(gen, attrs);
-    checkDateWeekdays(gen, attrs);
-    String local = attrs.get("local");
-    if (local != null && !Checks.isKnownDateLocale(local)) {
-      errorNear("TDC153", "unknown date locale \"" + local + "\"",
-          "Built-in date locales: "
-              + candidates(io.github.nickliapin.tdc.date.DateLocales.NAMES, 6)
-              + " \u2014 and any locale whose data pack ships a DATE_LOCALE.json is known once "
-              + "its packs are installed.",
-          at(gen, "local")[0], at(gen, "local")[1],
-          Diagnostic.closestMatch(local, io.github.nickliapin.tdc.date.DateLocales.NAMES));
-    }
-    checkEnvLocaleHasDates(gen, attrs);
-    checkDateCommonAttrs(gen, attrs);
-    checkDateValues(gen, attrs);
     checkOneDateSpelling(gen, attrs);
-    checkDateRangeNotReversed(gen, attrs);
+    if (checkDateValues(gen, attrs)) {
+      checkDateRangeNotReversed(gen, attrs);
+    }
   }
 
   /**
@@ -7257,7 +7252,8 @@ public final class Validator {
     }
   }
 
-  private void checkDateValues(
+  /** Whether the range parses; one that does not is not then judged for its direction. */
+  private boolean checkDateValues(
       TDCParser.SelfClosingElementContext gen, Map<String, String> attrs) {
     boolean from = attrs.get("from") != null;
     boolean to = attrs.get("to") != null;
@@ -7282,6 +7278,7 @@ public final class Validator {
       // Whatever the value: oldest= and youngest= are read as ages wherever they are written, as
       // the reference reads them.
       io.github.nickliapin.tdc.date.DateGen.checkBirthAges(attrs);
+      return true;
     } catch (RuntimeException e) {
       // Whichever attribute the reader would look at first — the complaint is about the span, and
       // pointing at one of its two ends names only half of it.
@@ -7290,6 +7287,7 @@ public final class Validator {
           "Examples: value=\"2020-01-01..2025-12-31\", value=\"birth\", value=\"today\", "
               + "or value=\"now\".",
           where[0], where[1]);
+      return false;
     }
   }
 
@@ -7324,10 +7322,10 @@ public final class Validator {
     try {
       io.github.nickliapin.tdc.date.DateFormatter.checkFormat(format);
     } catch (RuntimeException e) {
-      error("TDC152", e.getMessage(),
+      errorNear("TDC152", e.getMessage(),
           "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket "
               + "literals [text].",
-          at[0], at[1]);
+          at[0], at[1], suggestedDateToken(format));
       return;
     }
     String minutes = io.github.nickliapin.tdc.date.DateFormatter.minutesWithoutClock(format);
@@ -7345,9 +7343,29 @@ public final class Validator {
                 + "\" (the month)?"));
   }
 
+  /** The token to write instead of a refused one, or null. An unclosed {@code [} has none. */
+  private static String suggestedDateToken(String format) {
+    try {
+      var unknown = io.github.nickliapin.tdc.date.DateFormatter.unknownToken(format);
+      return unknown == null ? null : unknown.instead();
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
   private void checkDateCommonAttrs(
       TDCParser.SelfClosingElementContext gen, Map<String, String> attrs) {
     checkDateFormat(gen, attrs);
+    String local = attrs.get("local");
+    if (local != null && !Checks.isKnownDateLocale(local)) {
+      errorNear("TDC153", "unknown date locale \"" + local + "\"",
+          "Built-in date locales: "
+              + candidates(io.github.nickliapin.tdc.date.DateLocales.NAMES, 6)
+              + " \u2014 and any locale whose data pack ships a DATE_LOCALE.json is known once "
+              + "its packs are installed.",
+          at(gen, "local")[0], at(gen, "local")[1],
+          Diagnostic.closestMatch(local, io.github.nickliapin.tdc.date.DateLocales.NAMES));
+    }
     if (attrs.get("precision") != null) {
       try {
         io.github.nickliapin.tdc.date.DateGen.precision(
@@ -8954,6 +8972,30 @@ public final class Validator {
     {"&lt;", "<"}, {"&gt;", ">"}, {"&amp;", "&"}, {"&quot;", "\""}, {"&apos;", "'"}
   };
 
+  /**
+   * The hint for a condition joined by a word, as Python and SQL join theirs, or null.
+   *
+   * <p>{@code A != 1 and B != 2} reads as three expressions side by side, so without this the
+   * author is told to write one condition while looking at what they believe is one. Asked only
+   * once the expression has failed to be a single one, and never inside quotes, so {@code A ==
+   * "salt and pepper"} and a sequence called {@code and} are left alone.
+   */
+  private static String wordOperatorHint(String expression) {
+    Set<String> words = new java.util.HashSet<>();
+    String unquoted = expression.replaceAll("\"[^\"]*\"|'[^']*'", " ");
+    for (String word : unquoted.split("[^A-Za-z0-9_$.]+")) {
+      words.add(word.toLowerCase(java.util.Locale.ROOT));
+    }
+    List<String> advice = new ArrayList<>();
+    if (words.contains("and")) {
+      advice.add("&& instead of \"and\"");
+    }
+    if (words.contains("or")) {
+      advice.add("|| instead of \"or\"");
+    }
+    return advice.isEmpty() ? null : "Write " + String.join(", and ", advice) + ".";
+  }
+
   private static String[] xmlEntity(String expression) {
     for (String[] pair : XML_ENTITIES) {
       if (expression.contains(pair[0])) {
@@ -8989,8 +9031,11 @@ public final class Validator {
         // in all five — see NOT_ONE_EXPRESSION beside the parser.
         String note;
         if (io.github.nickliapin.tdc.expr.Expr.NOT_ONE_EXPRESSION.equals(e.getMessage())) {
-          note = "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\""
-              + " left after one, is not something TDC reads.";
+          String word = wordOperatorHint(expression);
+          note = word != null
+              ? word
+              : "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\""
+                  + " left after one, is not something TDC reads.";
         } else if (e.getMessage() != null && e.getMessage().contains("nests deeper than")) {
           note = "A real condition nests a handful of parentheses; this looks generated.";
         } else {

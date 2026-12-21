@@ -110,14 +110,36 @@ def format_date_time(value: PlainDateTime, fmt: str | None, locale_name: str | N
 _TOKEN_LETTERS = frozenset("YMDdHhmsSZAaL")
 
 
-def check_format(fmt: str) -> None:
-    """Whether a format is well formed, without a date to apply it to.
+# Letters that are tokens in Moment, Java or .NET and mean nothing here. Refused only when a run
+# of one of them stands on its own: ``yyyy`` and ``Q`` are, ``by`` and ``Week`` are words. ``e``
+# is left out though Moment has it, because a lone ``e`` is the "and" of Italian and Portuguese.
+_FOREIGN_LETTERS = frozenset("yQwWXxkEGg")
 
-    The same walk the formatter does, so what is refused here is exactly what would have
-    been printed as literal text there. A near-miss token used to pass validation and then
-    print itself: ``hh:mm A`` gave ``hh:00 A``, ``YYY`` gave ``24Y``, and the run said
-    nothing.
+# The number tokens Moment turns into an ordinal with an ``o``: ``Do`` is its "11th".
+_ORDINAL_TOKENS = frozenset({"D", "DD", "M", "MM"})
+
+
+def _token_at(fmt: str, i: int) -> str | None:
+    return next((n for n in (*NAMED_FORMATS, *TOKENS) if fmt.startswith(n, i)), None)
+
+
+def _is_word_letter(fmt: str, i: int) -> bool:
+    """Whether the character at ``i`` is a letter the formatter prints as text."""
+    return i < len(fmt) and fmt[i].isascii() and fmt[i].isalpha() and _token_at(fmt, i) is None
+
+
+def unknown_token(fmt: str) -> tuple[str, str | None] | None:
+    """The first thing in a format that was written as a token and is not one, and the token
+    to write instead when there is an obvious one.
+
+    The same walk the formatter does, so what is found here is exactly what would have been
+    printed as literal text there. A near-miss token used to pass validation and then print
+    itself: ``hh:mm A`` gave ``hh:00 A``, ``YYY`` gave ``24Y``, ``DD.MM.yyyy`` gave
+    ``28.11.yyyy``, and the run said nothing.
     """
+    # Whether the character before ``i`` was a letter printed as text, so that ``i`` continues a
+    # word rather than starting one.
+    in_word = False
     i = 0
     while i < len(fmt):
         if fmt[i] == "[":
@@ -125,26 +147,46 @@ def check_format(fmt: str) -> None:
             if end < 0:
                 raise DateError(f'date format: unterminated literal "{fmt}"')
             i = end + 1
+            in_word = False
             continue
-        named = next((n for n in NAMED_FORMATS if fmt.startswith(n, i)), None)
-        if named is not None:
-            i += len(named)
-            continue
-        token = next((tk for tk in TOKENS if fmt.startswith(tk, i)), None)
+        token = _token_at(fmt, i)
         if token is not None:
             i += len(token)
+            in_word = False
+            ordinal = token in _ORDINAL_TOKENS and fmt.startswith("o", i)
+            if ordinal and not _is_word_letter(fmt, i + 1):
+                return f"{token}o", token
             continue
         if fmt[i] in _TOKEN_LETTERS:
             # The whole run, so the message names what the writer typed rather than one letter.
             end = i
             while end < len(fmt) and fmt[end] in _TOKEN_LETTERS:
                 end += 1
-            run = fmt[i:end]
-            raise DateError(
-                f'date format: "{run}" is not a token — '
-                f"write it as [{run}] if it is meant to be literal text"
-            )
+            return fmt[i:end], None
+        if not in_word and fmt[i] in _FOREIGN_LETTERS:
+            end = i
+            while end < len(fmt) and fmt[end] == fmt[i]:
+                end += 1
+            if not _is_word_letter(fmt, end):
+                run = fmt[i:end]
+                if fmt[i] != "y":
+                    return run, None
+                return run, "YY" if len(run) == 2 else "YYYY"
+        in_word = _is_word_letter(fmt, i)
         i += 1
+    return None
+
+
+def check_format(fmt: str) -> None:
+    """Whether a format is well formed, without a date to apply it to."""
+    unknown = unknown_token(fmt)
+    if unknown is None:
+        return
+    run = unknown[0]
+    raise DateError(
+        f'date format: "{run}" is not a token — '
+        f"write it as [{run}] if it is meant to be literal text"
+    )
 
 
 def minutes_without_clock(fmt: str) -> str | None:

@@ -391,6 +391,13 @@ fn generate(
         }
     }
 
+    // Only a number that was TYPED and cannot be honoured is worth a line.
+    if options.jobs.is_some_and(|jobs| jobs > 1) {
+        if let Some(refusal) = plan.split_refusal() {
+            note(stderr, &format!("{refusal}. Running single-threaded."))?;
+        }
+    }
+
     // The streaming path never builds the run: the rows go straight into the
     // file, or to stdout, as they appear. Anything it declines — Parquet, the
     // in-memory engine, a config a streaming engine refuses — falls through to

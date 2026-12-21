@@ -161,6 +161,139 @@
       "description": "The same year rule as a drawn range: the walk would start in year 0, which no four-digit year spells.",
       "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"0000-12-30\" order=\"sequential\" step=\"1d\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{D}}</data></line></block></tdc>",
       "expected": ["error TDC151 1:82"]
+    },
+    {
+      "name": "a-java-year-token",
+      "demonstrates": "TDC152",
+      "description": "yyyy is the year in Java and .NET; here it printed as four letters",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"DD.MM.yyyy\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:107"]
+    },
+    {
+      "name": "a-java-two-digit-year",
+      "demonstrates": "TDC152",
+      "description": "yy proposes YY, not the four-digit year",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"yy-MM-DD\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:107"]
+    },
+    {
+      "name": "a-java-year-against-the-next-token",
+      "demonstrates": "TDC152",
+      "description": "no separator: the run ends where a real token begins",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"yyyyMMDD\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:107"]
+    },
+    {
+      "name": "an-ordinal-day",
+      "demonstrates": "TDC152",
+      "description": "Do is \"11th\" in Moment; here it printed the day and the letter o",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"MMMM Do, YYYY\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:107"]
+    },
+    {
+      "name": "an-ordinal-month",
+      "demonstrates": "TDC152",
+      "description": "Mo is the same trap one unit up",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"Mo YYYY\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:107"]
+    },
+    {
+      "name": "a-quarter-token",
+      "demonstrates": "TDC152",
+      "description": "Q after a bracketed Q is the usual way to write a quarter",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-[Q]Q\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:107"]
+    },
+    {
+      "name": "an-iso-week",
+      "demonstrates": "TDC152",
+      "description": "the ISO week year and week number, neither of which exists here",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"GGGG-[W]WW\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:107"]
+    },
+    {
+      "name": "a-unix-timestamp",
+      "demonstrates": "TDC152",
+      "description": "X is seconds since 1970 in Moment",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"X\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:107"]
+    },
+    {
+      "name": "a-one-to-twenty-four-hour",
+      "demonstrates": "TDC152",
+      "description": "kk is the hour counted from one",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-MM-DD kk:mm\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:107"]
+    },
+    {
+      "name": "a-java-year-on-a-birth-date",
+      "demonstrates": "TDC152",
+      "description": "a birth-date template prints through format= the same way",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"template\" value=\"person.b_day\" format=\"DD.MM.yyyy\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:98"]
+    },
+    {
+      "name": "a-java-year-on-an-offset",
+      "demonstrates": "TDC152",
+      "description": "a date measured from another prints through format= the same way",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\"/></sequence><sequence name=\"B\"><gen type=\"date\" of=\"A\" plus=\"1d\" format=\"DD.MM.yyyy\"/></sequence></env><block><line><data>${{B}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:172"]
+    },
+    {
+      "name": "words-in-a-format-are-left-alone",
+      "description": "by, Week, of and a lone e are words: none of them is a run of one foreign letter standing alone",
+      "demonstrates": "",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"DD MMMM by YYYY e Week of DD\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-bracketed-foreign-letter-is-text",
+      "description": "[yyyy] and D[o] say the letters are meant",
+      "demonstrates": "",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"[yyyy] D[o]\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "the-format-is-reported-before-the-locale",
+      "demonstrates": "TDC152",
+      "description": "two mistakes on one date, in the order every implementation reports them",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" local=\"xx\" format=\"DD.MM.dd\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:118", "error TDC153 1:106"]
+    },
+    {
+      "name": "an-unknown-locale-on-a-birth-date",
+      "demonstrates": "TDC153",
+      "description": "the birth-date template takes local= too, and an unknown one is refused there as well",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"template\" value=\"person.b_day\" local=\"xx\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC153 1:97"]
+    },
+    {
+      "name": "an-unknown-locale-on-a-date-range-template",
+      "demonstrates": "TDC153",
+      "description": "the date.range template, the same",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"template\" value=\"date.range\" range=\"2020.01.01 - 2020.12.31\" local=\"xx\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC153 1:127"]
+    },
+    {
+      "name": "an-offset-date-in-a-run-locale-without-dates",
+      "demonstrates": "TDC272",
+      "description": "a date measured from another prints month names too, so the run locale matters to it as well",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"xx\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"B\"><gen type=\"date\" of=\"A\" plus=\"1d\" format=\"DD MMMM\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC272 1:161"]
+    },
+    {
+      "name": "half-a-range-is-refused-alone",
+      "demonstrates": "TDC150",
+      "description": "every later check reads the range, and half of one is not a range",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"nonsense\" range=\"2020-01-01..2020-02-01\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC150 1:48"]
+    },
+    {
+      "name": "a-range-that-does-not-parse-is-not-judged-for-its-direction",
+      "demonstrates": "TDC151",
+      "description": "two spellings, one of them unreadable and one reversed: the spelling and the unreadable date are reported, the direction is not",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" value=\"nonsense\" from=\"2025-12-31\" to=\"2025-01-01\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC280 1:48", "error TDC151 1:72"]
     }
   ]
 }
