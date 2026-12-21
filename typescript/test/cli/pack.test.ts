@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { writeInitConfig } from '../../src/cli/init.js';
 import { runPack } from '../../src/cli/pack.js';
+import { scanPacks } from '../../src/data-pack/index.js';
 
 /**
  * End to end against a local HTTP registry — a real fflate zip, a real download,
@@ -166,6 +167,19 @@ describe('runPack — add (non-interactive)', () => {
     expect(record.bundles[0]?.files).toBe(3);
     expect(record.bundles[0]?.version).toBe('1.0.0');
     expect(record.bundles[0]?.sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('installs packs a run reads only when it asks for them', async () => {
+    const dir = tmp();
+    const { store } = initProject(dir);
+    await runPack(['add', ID, COUNTRY, '--registry', reg.base], ctx(dir));
+
+    const { registry } = scanPacks([store]);
+    // Changed after the scan: a file the scan had read would still answer with what it held.
+    writeFileSync(join(store, 'en', 'city', 'name.txt'), 'Denver\n');
+    writeFileSync(join(store, 'countries', 'usa', 'docs', 'ssn.txt'), '002-02-0002\n');
+    expect(registry.get('en.city.name')?.values).toEqual(['Denver']);
+    expect(registry.get('usa.docs.ssn')?.values).toEqual(['002-02-0002']);
   });
 
   it('a second add is idempotent (no duplicate dataPath, no duplicate record)', async () => {

@@ -17,6 +17,7 @@ import type {
 } from '../generated/TDCParser.js';
 
 import { extractAttrs } from '../processor/walk.js';
+import type { PackLookup } from '../data-pack/load.js';
 import { baseLocale } from '../data-pack/locales.js';
 import { nodeRange } from '../errors/source-map.js';
 import { closestMatch } from '../errors/suggestions.js';
@@ -49,7 +50,7 @@ export interface TemplateLocaleCtx {
   readonly diagnostics: Diagnostic[];
   readonly packAddresses: readonly string[];
   /** Address → why that pack file cannot be used. See `PackEntry.unusable`. */
-  readonly packUnusable?: ReadonlyMap<string, string> | undefined;
+  readonly packUnusable?: PackLookup<string> | undefined;
   readonly locale: string;
   readonly packParams: PackParams | undefined;
   readonly packParamWidths: PackParamWidths | undefined;

@@ -69,7 +69,7 @@ export function checkUniqUnsupported(
 /** What `checkUniqDraw` needs to resolve a template address the way the run does. */
 export interface UniqDrawCtx {
   readonly locale: string;
-  readonly packGenerators?: ReadonlySet<string> | undefined;
+  readonly packGenerators?: Pick<ReadonlySet<string>, 'has'> | undefined;
   /** The `<pool>` being walked, when this sequence is one of its members. */
   readonly currentPool?: string | undefined;
 }

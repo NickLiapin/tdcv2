@@ -15,7 +15,7 @@
 
 import { parentPort, workerData } from 'node:worker_threads';
 
-import { bundledPacksDir, scanPacks } from '../data-pack/load.js';
+import { scanListedPacks, type PackListing } from '../data-pack/load.js';
 import { parseStrict } from '../parser/index.js';
 import { prepareRender, streamFromPrepared, type RenderOptions } from '../processor/render.js';
 import type { UniqPlan } from '../sequence/build.js';
@@ -33,6 +33,8 @@ export interface RenderWorkerInput {
   readonly defaultLocale?: string | undefined;
   readonly now: number;
   readonly dataPaths?: readonly string[] | undefined;
+  /** The pack files the coordinator found, so that this thread does not look for them again. */
+  readonly packs: PackListing;
   readonly baseDir?: string | undefined;
   /** The engine the caller FORCED; undefined routes by config (`mode: "disk"`). */
   readonly engine?: 1 | 2 | 3 | undefined;
@@ -83,20 +85,16 @@ function waitForTurn(input: RenderWorkerInput, b: number): void {
 
 function run(input: RenderWorkerInput): void {
   const document = parseStrict(input.source);
-  // A PackRegistry cannot cross the worker boundary, so the worker rebuilds
-  // it from the SAME roots the main thread scanned. Leaving this out let
-  // the render fall back to the bundled packs alone, and every pack the
-  // user had installed vanished — silently, and only above the row count at
-  // which parallelism turns itself on.
-  const roots = [bundledPacksDir(), ...(input.dataPaths ?? [])].filter(
-    (p): p is string => p !== undefined,
-  );
+  // A PackRegistry cannot cross the worker boundary, so the worker builds its own from the
+  // files the main thread found. Leaving this out let the render fall back to the bundled
+  // packs alone, and every pack the user had installed vanished — silently, and only above
+  // the row count at which parallelism turns itself on.
   const options: RenderOptions = {
     seed: input.seed,
     count: input.count,
     ...(input.locale !== undefined ? { locale: input.locale } : {}),
     ...(input.defaultLocale !== undefined ? { defaultLocale: input.defaultLocale } : {}),
-    packs: scanPacks(roots).registry,
+    packs: scanListedPacks(input.packs).registry,
     now: input.now,
     /*
      * Route as the whole-file run routes, rather than forcing Engine 2.

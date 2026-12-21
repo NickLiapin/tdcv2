@@ -21,7 +21,7 @@
 import { mkdirSync } from 'node:fs';
 import { parentPort, workerData } from 'node:worker_threads';
 
-import { bundledPacksDir, scanPacks } from '../data-pack/load.js';
+import { scanListedPacks, type PackListing } from '../data-pack/load.js';
 import { parseStrict } from '../parser/index.js';
 import { prepareRender } from '../processor/render.js';
 import { tupleKeyAt, writeFingerprintPiles } from '../sequence/exact-uniq.js';
@@ -37,6 +37,8 @@ export interface ScanWorkerInput {
   readonly defaultLocale?: string | undefined;
   readonly now: number;
   readonly dataPaths?: readonly string[] | undefined;
+  /** The pack files the coordinator found, so that this thread does not look for them again. */
+  readonly packs: PackListing;
   readonly baseDir?: string | undefined;
   /** The engine the caller FORCED; undefined routes by config (`mode: "disk"`). */
   readonly engine?: 1 | 2 | 3 | undefined;
@@ -60,15 +62,12 @@ export interface ScanWorkerInput {
 
 function buildResolvers(input: ScanWorkerInput): readonly UniqResolver[] {
   const document = parseStrict(input.source);
-  const roots = [bundledPacksDir(), ...(input.dataPaths ?? [])].filter(
-    (p): p is string => p !== undefined,
-  );
   const prepared = prepareRender(document, {
     seed: input.seed,
     count: input.count,
     ...(input.locale !== undefined ? { locale: input.locale } : {}),
     ...(input.defaultLocale !== undefined ? { defaultLocale: input.defaultLocale } : {}),
-    packs: scanPacks(roots).registry,
+    packs: scanListedPacks(input.packs).registry,
     now: input.now,
     // The caller's forced engine when there is one — the columns a scan reads
     // must be the ones the named engine would draw, not disk-mode's pick.

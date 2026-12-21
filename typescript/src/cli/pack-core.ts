@@ -37,6 +37,8 @@ import {
 } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
+import { INSTALLED_FILE } from '../data-pack/trusted.js';
+
 /** The folder inside a bundle's zip that holds its pack tree. */
 export const BUNDLE_PACKS_DIR = 'packs';
 
@@ -47,7 +49,7 @@ export const BUNDLE_PACKS_DIR = 'packs';
  * skips ignored NAMES rather than unknown extensions — a plain `installed.json`
  * here would be read as a pack at address `installed`.
  */
-export const INSTALLED_FILE = '.tdcv2-installed.json';
+export { INSTALLED_FILE };
 
 /** Bumped only if the record's shape changes in a way older tools misread. */
 export const INSTALLED_SCHEMA_VERSION = 1;

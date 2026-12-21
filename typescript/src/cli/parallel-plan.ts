@@ -53,10 +53,10 @@ export function parallelBlockReason(source: string): string | undefined {
  *
  * It was 3_000_000 from August to December 2026, and that number was measured
  * on the wrong machine. A run from a source checkout reads `data/packs` — every
- * pack in the registry, 33,000 files — and every worker reads them all in full
+ * pack in the registry, 33,000 files — and every worker read them all in full
  * before its first row: 1.3 s of startup each, eleven times over, contending
- * for the same disk. An installed package reads its starter packs and starts in
- * 0.17 s. Measured on twelve cores, the installed package, best of two:
+ * for the same disk. (Now a pack is read when a column asks for it, and only the
+ * main thread looks for the files.) An installed package starts in 0.17 s. Measured on twelve cores, the installed package, best of two:
  *
  *                           --jobs 1           --jobs 11
  *   two short fields
@@ -75,12 +75,8 @@ export function parallelBlockReason(source: string): string | undefined {
  * 200,000 rows, which loses a fifth of a second; memory is held in check by
  * `fitJobsToMemory`, not by this number.
  *
- * Two things still make the split dearer here than in the ports, and a run
- * that seems slow with `--jobs` should be checked against both. Every worker
- * is its own isolate with its own heap — hence the memory column. And every
- * worker scans the pack folders itself, reading each file whole, where the
- * ports read a pack only when a column asks for it — so someone with hundreds
- * of packs installed pays the checkout's price above.
+ * One thing still makes the split dearer here than in the ports: every worker
+ * is its own isolate with its own heap — hence the memory column.
  *
  * The honest fix is to stop guessing from the row count and measure the config
  * — time a short probe render and extrapolate, since what actually decides this

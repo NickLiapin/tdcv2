@@ -35,7 +35,8 @@ import {
   envUniqGroupsOf,
   renderStream,
 } from '../processor/render.js';
-import { bundledPacksDir, scanPacks } from '../data-pack/load.js';
+import { listPacks, scanPacks } from '../data-pack/load.js';
+import { rootsOf } from '../lib/pack-roots.js';
 import type { UniqArrangement, UniqPlan } from '../sequence/build.js';
 import { parseStrict } from '../parser/index.js';
 
@@ -142,9 +143,6 @@ function planUniq(
   const document = parseStrict(params.source);
   if (!hasUniqueness(document)) return undefined;
 
-  const roots = [bundledPacksDir(), ...(params.dataPaths ?? [])].filter(
-    (p): p is string => p !== undefined,
-  );
   const plan: Record<string, UniqArrangement> = {};
   const render = (): Generator<string, void, void> =>
     renderStream(document, {
@@ -152,7 +150,7 @@ function planUniq(
       count: params.count,
       ...(params.locale !== undefined ? { locale: params.locale } : {}),
       ...(params.defaultLocale !== undefined ? { defaultLocale: params.defaultLocale } : {}),
-      packs: scanPacks(roots).registry,
+      packs: scanPacks(rootsOf(params.dataPaths)).registry,
       now: params.now,
       // The caller's forced engine, when there is one — this render is where a
       // named engine's refusal has to fire, before any worker is spawned.
@@ -197,9 +195,6 @@ function planUniq(
  */
 function renderWholeRunHere(params: ParallelParams): void {
   const document = parseStrict(params.source);
-  const roots = [bundledPacksDir(), ...(params.dataPaths ?? [])].filter(
-    (p): p is string => p !== undefined,
-  );
   let done = 0;
   const reportEvery = Math.max(1, Math.floor(params.count / 200));
   for (const chunk of renderStream(document, {
@@ -207,7 +202,7 @@ function renderWholeRunHere(params: ParallelParams): void {
     count: params.count,
     ...(params.locale !== undefined ? { locale: params.locale } : {}),
     ...(params.defaultLocale !== undefined ? { defaultLocale: params.defaultLocale } : {}),
-    packs: scanPacks(roots).registry,
+    packs: scanPacks(rootsOf(params.dataPaths)).registry,
     now: params.now,
     mode: 'disk',
     dataPaths: params.dataPaths,
@@ -365,6 +360,7 @@ function renderBlocks(params: ParallelParams, uniqPlan: UniqPlan | undefined): P
         defaultLocale: params.defaultLocale,
         now: params.now,
         dataPaths: params.dataPaths,
+        packs: listPacks(rootsOf(params.dataPaths)),
         baseDir: params.baseDir,
         engine: params.engine,
         blockSize: plan.size,
@@ -466,6 +462,7 @@ async function scanInParallel(
             defaultLocale: params.defaultLocale,
             now: params.now,
             dataPaths: params.dataPaths,
+            packs: listPacks(rootsOf(params.dataPaths)),
             baseDir: params.baseDir,
             engine: params.engine,
             members,
@@ -559,6 +556,7 @@ async function excessFromPiles(
       defaultLocale: params.defaultLocale,
       now: params.now,
       dataPaths: params.dataPaths,
+      packs: listPacks(rootsOf(params.dataPaths)),
       baseDir: params.baseDir,
       engine: params.engine,
       members: label.split(' × '),

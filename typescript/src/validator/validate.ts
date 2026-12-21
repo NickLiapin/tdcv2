@@ -21,6 +21,7 @@
  * assume a validated tree.
  */
 
+import type { PackLookup } from '../data-pack/load.js';
 import type { DataSourceOptions } from '../data-source/index.js';
 import { PercentMaskError, expandPercentMask } from '../distribution/index.js';
 import {
@@ -159,7 +160,7 @@ export interface ValidationOptions {
    */
   readonly packAddresses?: readonly string[] | undefined;
   /** Address → why that pack file cannot be used. See `PackEntry.unusable`. */
-  readonly packUnusable?: ReadonlyMap<string, string> | undefined;
+  readonly packUnusable?: PackLookup<string> | undefined;
   /**
    * Address → the parameter names a generator pack accepts (its `<sequence>`
    * names). Lets the validator catch an attribute the pack cannot act on.
@@ -175,7 +176,7 @@ export interface ValidationOptions {
    * `uniq="true"` draw needs a list, so the run refuses one over a generator;
    * this lets `check` refuse it first. Absent → that check stays silent.
    */
-  readonly packGenerators?: ReadonlySet<string> | undefined;
+  readonly packGenerators?: Pick<ReadonlySet<string>, 'has'> | undefined;
   /**
    * The row count the run will ACTUALLY use, when `--count` overrides the one
    * in `<env>`.
@@ -486,13 +487,13 @@ class Ctx {
     public readonly regexMaxLength: number,
     public readonly dataSources: DataSourceOptions,
     public readonly packAddresses: readonly string[],
-    public readonly packUnusable: ReadonlyMap<string, string> | undefined,
+    public readonly packUnusable: PackLookup<string> | undefined,
     public readonly packParams: PackParams | undefined,
     public readonly packParamWidths: PackParamWidths | undefined,
     /** `--count`, when the caller has one. See `ValidationOptions.count`. */
     public readonly countOverride?: number | undefined,
     /** See `ValidationOptions.packGenerators`. */
-    public readonly packGenerators?: ReadonlySet<string> | undefined,
+    public readonly packGenerators?: Pick<ReadonlySet<string>, 'has'> | undefined,
   ) {}
 
   public known(name: string): boolean {

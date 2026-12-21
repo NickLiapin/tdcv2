@@ -32,6 +32,7 @@ import {
   packParameterNames,
   packParameterWidths,
   scanPacks,
+  unusablePacks,
 } from '../data-pack/index.js';
 import { type Diagnostic, TdcDiagnosticError, hasErrors } from '../errors/index.js';
 
@@ -76,17 +77,6 @@ import { rootsOf } from './pack-roots.js';
  * memory bounded (the buffer, not the whole output).
  */
 export const WRITE_BATCH_BYTES = 1 << 20;
-
-/** Address → the sentence saying why its file cannot be used. See `PackEntry.unusable`. */
-function unusablePacks(
-  packs: ReadonlyMap<string, { readonly unusable?: string | undefined }>,
-): ReadonlyMap<string, string> {
-  const out = new Map<string, string>();
-  for (const [address, entry] of packs) {
-    if (entry.unusable !== undefined) out.set(address, entry.unusable);
-  }
-  return out;
-}
 
 export interface TdcOptions {
   /**

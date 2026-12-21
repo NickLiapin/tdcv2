@@ -16,7 +16,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 
 import { renderParquetBlocks, ROW_GROUP_ROWS } from '../output/render-parquet.js';
 import type { ChunkMeta } from '../output/parquet/writer.js';
-import { bundledPacksDir, scanPacks } from '../data-pack/load.js';
+import { scanListedPacks, type PackListing } from '../data-pack/load.js';
 import { parseStrict } from '../parser/index.js';
 
 import { SupersededByEarlierRange, claimFailure, supersededAt } from './first-failure.js';
@@ -31,6 +31,8 @@ export interface ParquetWorkerInput {
   readonly defaultLocale?: string | undefined;
   readonly now: number;
   readonly dataPaths?: readonly string[] | undefined;
+  /** The pack files the coordinator found, so that this thread does not look for them again. */
+  readonly packs: PackListing;
   readonly baseDir?: string | undefined;
   /** Row-group indices `[startGroup, endGroup)` this worker owns. */
   readonly startGroup: number;
@@ -72,11 +74,7 @@ function run(input: ParquetWorkerInput): ParquetWorkerResult {
         // Rebuilt here for the same reason as in the text worker: a
         // PackRegistry cannot cross the boundary, and without this the
         // fallback is the bundled set alone.
-        packs: scanPacks(
-          [bundledPacksDir(), ...(input.dataPaths ?? [])].filter(
-            (p): p is string => p !== undefined,
-          ),
-        ).registry,
+        packs: scanListedPacks(input.packs).registry,
         now: input.now,
         stream: true,
         dataPaths: input.dataPaths,

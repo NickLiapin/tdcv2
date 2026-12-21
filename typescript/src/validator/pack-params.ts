@@ -23,6 +23,7 @@ import {
   closestMatch,
   formatCandidates,
 } from '../errors/index.js';
+import type { PackLookup } from '../data-pack/load.js';
 import type { AttrContext } from '../generated/TDCParser.js';
 
 /**
@@ -63,10 +64,10 @@ const GEN_ATTRIBUTES: ReadonlySet<string> = new Set([
   'value',
 ]);
 
-export type PackParams = ReadonlyMap<string, ReadonlySet<string>>;
+export type PackParams = PackLookup<ReadonlySet<string>>;
 
 /** Address → parameter → the width the pack's own sequence always produces. */
-export type PackParamWidths = ReadonlyMap<string, ReadonlyMap<string, number>>;
+export type PackParamWidths = PackLookup<ReadonlyMap<string, number>>;
 
 /** The two lookups these checks read, plus the locale that resolves the address. */
 export interface PackParamCtx {

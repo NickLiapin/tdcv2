@@ -11,6 +11,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **An installed pack is read when a column asks for it, not at startup**
+  ([#59](https://github.com/NickLiapin/tdcv2/issues/59)). Every file of every installed pack
+  was read before the first row, and each worker of a split run read them all again. With
+  every pack installed (33,000 files), one row took 2.3 s and takes 0.6 s; 200,000 light rows
+  on eleven workers took 5.2 s and take 1.1 s. Values do not change. A damaged file in an
+  installed pack no longer matters to a config that does not use it; one that does gets
+  `TDC170` at the `value=` that asked. A folder you fill by hand is still read and checked
+  whole at the start.
+- **`--help` says what the memory cost of `--jobs` depends on**
+  ([#73](https://github.com/NickLiapin/tdcv2/issues/73)). It named one figure, measured on a
+  heavy config; a light one takes about a third of it.
+
 ## [0.6.0] — 2026-12-16
 
 ### Changed

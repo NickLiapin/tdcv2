@@ -15,6 +15,9 @@ export {
 } from './generator.js';
 export {
   scanPacks,
+  scanListedPacks,
+  listPacks,
+  type PackListing,
   clearPackCache,
   pathToAddress,
   bundledPacksDir,
@@ -24,6 +27,8 @@ export {
   generatorPacks,
   packParameterNames,
   packParameterWidths,
+  unusablePacks,
+  type PackLookup,
   type ScanResult,
 } from './load.js';
 export {

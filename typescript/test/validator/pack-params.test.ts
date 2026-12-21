@@ -101,8 +101,8 @@ describe('template pack parameters', () => {
    */
   it('accepts every declared parameter of every bundled generator pack', () => {
     const offenders: string[] = [];
-    for (const [address, names] of params) {
-      for (const name of names) {
+    for (const address of packs.keys()) {
+      for (const name of params.get(address) ?? []) {
         const found = codes(`<gen type="template" value="${address}" ${name}="1"/>`);
         if (found.includes('TDC072')) offenders.push(`${address}.${name}`);
       }

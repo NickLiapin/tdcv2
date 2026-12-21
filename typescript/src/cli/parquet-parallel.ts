@@ -69,6 +69,9 @@ export interface ParquetParallelParams {
 
 // Dividing the work is a DECISION and lives where a unit test can reach it; this file only
 // carries it out, which is why it is excluded from coverage. See `parallel-plan.ts`.
+import { listPacks } from '../data-pack/load.js';
+import { rootsOf } from '../lib/pack-roots.js';
+
 import { partitionGroups } from './parallel-plan.js';
 import { earliestFailure, newFailureFlag } from './first-failure.js';
 
@@ -114,6 +117,7 @@ export async function runParquetParallel(params: ParquetParallelParams): Promise
             defaultLocale: params.defaultLocale,
             now: params.now,
             dataPaths: params.dataPaths,
+            packs: listPacks(rootsOf(params.dataPaths)),
             baseDir: params.baseDir,
             startGroup,
             endGroup,
