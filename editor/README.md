@@ -59,24 +59,27 @@ node <path-to-repository>/typescript/dist/lsp/server.js --stdio
 
 ## VS Code
 
-A ready-made wrapper extension lives in
-**[`editor/vscode/`](./vscode/README.md)** and wires up both the highlighting and
-the server. It installs **locally, without the marketplace**. In short:
+The extension in **[`editor/vscode/`](./vscode/)** carries everything in one package: the
+highlighting, the language server and the starter packs. To build it and try it:
 
 ```bash
-cd ../typescript && npm install && npm run build    # build the server (once)
-cd ../editor/vscode && npm install && npm run build # build the extension
+cd typescript && npm install && npm run build   # the server is bundled from this output
+cd ../editor/vscode && npm install && npm run build
 ```
 
-From there, two ways (the details are in [vscode/README.md](./vscode/README.md)):
+Then open the `editor/vscode` folder in VS Code and press **F5**: a second window opens with
+the extension on. `npm run package` makes a `.vsix`, which installs through "Install from
+VSIX…" or `code --install-extension`.
 
-- **Try it:** open the `editor/vscode` folder in VS Code and press **F5** — in
-  the second window, open a `.tdc` file and everything works.
-- **Install it for good:** `npx @vscode/vsce package` produces a `.vsix`, which
-  you install through "Install from VSIX…". Then set `tdc.server.path` to the
-  absolute path of `server.js`.
+`npm run verify` packs the extension, unpacks it outside the repository and talks to the
+server inside it, the way an editor does. A release runs the same check.
 
-Publishing to the Marketplace is a separate step, and only on request.
+**Which server it starts:** the one in `tdc.server.path` when that is set; else the
+workspace's own `tdcv2`, when the project has it together with `vscode-languageserver` and
+`vscode-languageserver-textdocument`; else the one it carries.
+
+**Publishing** is the `extension` job of `.github/workflows/publish.yml`, from the same tag
+as the five packages. Its comment says what has to be set up at the two stores first.
 
 ## Neovim
 

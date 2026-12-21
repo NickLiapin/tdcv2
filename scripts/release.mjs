@@ -77,6 +77,8 @@ const VERSION_FILES = [
   ['java/build.gradle.kts', /version = "([^"]+)"/],
   ['csharp/Tdcv2/Tdcv2.csproj', /<Version>([^<]+)<\/Version>/],
   ['csharp/Tdcv2.Cli.Tool/Tdcv2.Cli.Tool.csproj', /<Version>([^<]+)<\/Version>/],
+  ['editor/vscode/package.json', /"version":\s*"([^"]+)"/],
+  ['editor/vscode/package-lock.json', /"version":\s*"([^"]+)"/],
 ];
 
 function versions() {

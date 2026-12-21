@@ -90,6 +90,14 @@ const ARTEFACTS = [
     cwd: "csharp",
     check: ["node", ["scripts/verify-tool.mjs"]],
   },
+  {
+    // Bundles the server out of `typescript/dist`, so that has to be built first.
+    id: "vscode",
+    label: "VS Code extension (Marketplace, Open VSX)",
+    cwd: "editor/vscode",
+    prepare: ["npm", ["ci", "--no-audit", "--no-fund"]],
+    check: ["node", ["verify.mjs"]],
+  },
 ];
 
 /** Every declared version, so a release cannot go out with them disagreeing. */
@@ -110,6 +118,7 @@ function declaredVersions() {
       read("csharp/Tdcv2.Cli.Tool/Tdcv2.Cli.Tool.csproj"),
       /<Version>([^<]+)</,
     ),
+    vscode: one(read("editor/vscode/package.json"), /"version":\s*"([^"]+)"/),
   };
 }
 

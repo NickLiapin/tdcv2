@@ -29,6 +29,7 @@ name: Publish all five
 #
 #   npm, PyPI, crates.io, NuGet — Trusted Publishing, configured on each site
 #   Maven Central              — a GPG key and Portal credentials, in secrets
+#   VS Marketplace, Open VSX   — Trusted Publishing, once switched on; see `extension`
 #
 # Maven is the exception because Central asks for a signature over every
 # artefact, which needs a private key rather than an identity token.
@@ -332,6 +333,47 @@ jobs:
               --source https://api.nuget.org/v3/index.json \
               --skip-duplicate
           done
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # The VS Code extension, at the same version: the Visual Studio Marketplace for VS Code
+  # itself, Open VSX for the editors built on it (Cursor, VSCodium, Windsurf).
+  #
+  # Both take the same short-lived proof the other registries do, once each site has been
+  # told to trust THIS file. Until then an upload could only fail, so a store is named in
+  # the repository variable EXTENSION_STORES when it is ready:
+  #
+  #   gh variable set EXTENSION_STORES --body "marketplace open-vsx"
+  #
+  # A trusted publisher on Open VSX is registered for an extension that already exists, so
+  # the first version goes there by hand, with an access token.
+  #
+  # The release page does not wait for this job: a store that is down must not hold up a
+  # release that every package registry already serves.
+  extension:
+    needs: gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: Build the language server the extension carries
+        run: |
+          npm ci
+          npm run build --workspace=typescript
+      - name: Pack the extension and prove it works on its own
+        working-directory: editor/vscode
+        run: |
+          npm ci
+          node verify.mjs
+      - name: Publish to the Visual Studio Marketplace
+        if: github.ref_type == 'tag' && contains(vars.EXTENSION_STORES, 'marketplace')
+        working-directory: editor/vscode
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath tdcv2-*.vsix
+      - name: Publish to Open VSX
+        # A failure at one store must not cost the other its version.
+        if: ${{ !cancelled() && github.ref_type == 'tag' && contains(vars.EXTENSION_STORES, 'open-vsx') }}
+        working-directory: editor/vscode
+        run: npx --yes ovsx@1.5.0 publish tdcv2-*.vsix --trusted-publishing
 
   # ───────────────────────────────────────────────────────────────────────────
   # The release page on GitHub, once every registry has the version. Its text is

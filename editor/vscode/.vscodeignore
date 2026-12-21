@@ -1,5 +1,10 @@
-src/**
-tsconfig.json
-sync.mjs
-.gitignore
-**/*.map
+**
+!package.json
+!README.md
+!CHANGELOG.md
+!LICENSE
+!icon.png
+!language-configuration.json
+!tdc.tmLanguage.json
+!out/extension.js
+!server/**

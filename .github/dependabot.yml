@@ -67,7 +67,7 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
 
-  # The VS Code extension. Not published anywhere yet, so monthly is enough. @types/vscode
+  # The VS Code extension. Its dependencies only build it, so monthly is enough. @types/vscode
   # describes the oldest editor the extension promises to run in (`engines.vscode`), and
   # packaging refuses a newer one, so it moves with that promise and never on its own.
   - package-ecosystem: npm

@@ -1,6 +1,9 @@
 node_modules/
-out/
 *.vsix
-# Synced from ../ by sync.mjs — build artifacts, not sources.
+# Put together by build.mjs from the places these live in.
+out/
+server/
+icon.png
+LICENSE
 tdc.tmLanguage.json
 language-configuration.json
