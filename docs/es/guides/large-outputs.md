@@ -76,7 +76,7 @@ entre máquinas es una garantía central de TDC).
 ## Qué motor corre su configuración
 
 `mode="disk"` pide memoria acotada. No siempre la consigue. TDC lee primero la
-configuración, y seis formas rutean la corrida al **motor pequeño en memoria**, cuya
+configuración, y siete formas rutean la corrida al **motor pequeño en memoria**, cuya
 memoria crece con la cantidad de filas. Se revisan en este orden.
 
 | Forma                                                                                                                                                                                              | Por qué no puede correr en streaming                                                                                                                             |
@@ -87,15 +87,11 @@ memoria crece con la cantidad de filas. Se revisan en este orden.
 | Un [total acumulado](../generators/running.md#top) o un [estadístico](../generators/stat.md#top) | Un total acumulado suma las filas anteriores a la suya, y un estadístico se calcula sobre todas las filas de la ejecución. |
 | Un [`parent="Nombre"`](../guides/hierarchical-dependencies.md#top) pelado sin valor | Reduce la columna a las filas donde el padre produjo algo, y eso no se sabe sin la columna entera del padre. |
 | Una elección ponderada `(?%{…})` en [`advanced_regex`](../generators/advanced-regex.md#top) — en la columna misma, en una parte de un valor compuesto, en una rama `if=`, un `<mix>` o un `<switch>` | La proporción es una cuota sobre las filas que **llegan** a la elección, y cuáles son esas filas solo se sabe cuando el patrón se ha recorrido para cada fila. |
+| Un cuerpo de paquete con su propio [`<valid>`](../compute/conditionals.md#valid--rechazar-y-reintentar) | Rechazar una fila sorteada y volver a sortear es una decisión sobre la columna entera y no tiene forma fila a fila. El constructor en streaming la rechaza por nombre, y el rechazo rutea la corrida aquí. |
 
 Una fórmula, una fecha medida desde otra columna y una plantilla cuya dirección lee otra columna
 no están en la lista. Cada una lee solo su propia fila, y su sorteo, si lo tiene, va ligado a la
 fila, así que cada una va en flujo como cualquier otra columna.
-
-Otra forma más llega al mismo motor sin estar en esta lista: un cuerpo de paquete con su
-propio `<valid>`. Rechazar una fila sorteada y volver a sortear es una decisión sobre la
-columna entera y no tiene forma fila a fila, así que el constructor en streaming la rechaza
-por nombre — y un rechazo rutea aquí igual que cualquier otro.
 
 Todo lo demás que pregunte por la columna terminada va al motor exacto en disco, y el
 resto corre en streaming.
@@ -161,7 +157,7 @@ Normalmente usted nunca ve un mensaje así. El ruteo elige el motor por su cuent
 rechazo solo sale a la luz cuando una configuración _nombra_ un motor de streaming y con
 eso pidió que se le dijera.
 
-Una bajada de motor no es un error. Cada una de las seis formas es una promesa sobre una
+Una bajada de motor no es un error. Cada una de las siete formas es una promesa sobre una
 columna entera, y un motor que la respondiera desde una sola fila emitiría datos que se
 ven bien y no lo son. Lo que cuesta es memoria: en el motor en memoria se retiene la
 columna entera, así que una corrida con una de estas formas queda acotada por la RAM y no
