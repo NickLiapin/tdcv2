@@ -162,8 +162,9 @@ internal static class RowPoolColumns
     /// <remarks>
     /// <paramref name="rowAbove"/> is every row column declared above the pool. A per-Day pool's
     /// members see the day and nothing else of the row: the rows of the group differ in every
-    /// other column, and the table is the group's, not one row's. A renew= group's members see
-    /// every column above, as it stands on the group's first row.
+    /// other column, and the table is the group's, not one row's. That includes what the day DREW
+    /// (<see cref="DrawnValues"/>): two draws that print alike are one group. A renew= group's
+    /// members see every column above, as it stands on the group's first row.
     /// </remarks>
     internal static GroupTables Group(
         RowPoolSpec spec,

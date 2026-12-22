@@ -431,11 +431,16 @@ public sealed class Tdc
                 + "in-memory engine";
         }
 
-        return ParallelWrite.CanSplit(_config, _packs)
-            ? null
-            : "--jobs can't split this config: the config has uniq=\"true\" on a sequence, which "
-                + "rearranges the generators inside one compound column — a worker resolving a row "
-                + "on its own cannot reproduce that";
+        if (ParallelWrite.CanSplit(_config, _packs))
+        {
+            return null;
+        }
+
+        return "--jobs can't split this config: " + (_config.Sequences.Any(spec => spec.Uniq)
+            ? "the config has uniq=\"true\" on a sequence, which rearranges the generators inside "
+                + "one compound column — a worker resolving a row on its own cannot reproduce that"
+            : "the config asks a web service and picks rows by something other than a plain list, "
+                + "so a worker would ask the service again for every row above its own");
     }
 
     /// <summary>

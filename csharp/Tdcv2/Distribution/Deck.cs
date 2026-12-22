@@ -168,25 +168,6 @@ internal sealed class Deck
     internal int CategoryAt(long idx) => ValueOfSlot(SlotAt(idx));
 
     /// <summary>
-    /// The value row <paramref name="idx"/> is dealt, and the row's index among that value's rows:
-    /// <c>r = w · q_v + (slot − lo_v)</c>.
-    /// </summary>
-    /// <remarks>
-    /// This is how a sub-population is numbered — a <c>parent=</c> child, a <c>&lt;mix&gt;</c>
-    /// case, a <c>&lt;switch&gt;</c> branch. For each value it is a bijection onto 0, 1, 2 …, and
-    /// it never reads the run's length, so a child's rows keep their numbers however long the run
-    /// grows.
-    /// </remarks>
-    internal (int V, long R) RankAt(long idx)
-    {
-        long w = idx / W;
-        int slot = Permute.Apply(
-            (int)(idx - (w * W)), W, unchecked((int)WindowKey(unchecked((uint)Key), w)));
-        int v = ValueOfSlot(slot);
-        return (v, (w * Q[v]) + (slot - Lo[v]));
-    }
-
-    /// <summary>
     /// One weight per value — a plain list, where every value is as likely as any other.
     /// </summary>
     /// <remarks>

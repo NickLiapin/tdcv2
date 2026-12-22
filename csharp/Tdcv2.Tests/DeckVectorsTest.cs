@@ -51,7 +51,8 @@ public class DeckVectorsTest
         Assert.Equal(1, Vectors.Value.RootElement.GetProperty("schemaVersion").GetInt32());
         foreach (string name in new[]
                  {
-                     "windowKey", "permuteKey", "weights", "rescale", "deals", "repeats", "wholeRun",
+                     "windowKey", "permuteKey", "weights", "rescale", "deals", "tallies", "repeats",
+                     "wholeRun",
                  })
         {
             Assert.True(Section(name).GetArrayLength() > 0, $"{name} is empty");
@@ -124,14 +125,44 @@ public class DeckVectorsTest
             Assert.Equal(v.GetProperty("key").GetUInt32(), unchecked((uint)key));
             Deck deck = Deck.Of(Numbers(v.GetProperty("weights")), key);
             Assert.Equal(v.GetProperty("W").GetInt32(), deck.W);
+            AssertDealt(v, deck);
+        }
+    }
+
+    /// <summary>The slot, the card and the row's place among its card's rows, at every pinned row.</summary>
+    private static void AssertDealt(JsonElement vector, Deck deck)
+    {
+        Tally tally = Tally.OfDeck(deck, vector.GetProperty("weights").GetArrayLength());
+        foreach (JsonElement row in vector.GetProperty("rows").EnumerateArray())
+        {
+            long idx = row.GetProperty("idx").GetInt64();
+            Assert.Equal(row.GetProperty("slot").GetInt32(), deck.SlotAt(idx));
+            Assert.Equal(row.GetProperty("category").GetInt32(), deck.CategoryAt(idx));
+            // Left out where counting to the row would walk half a billion cards.
+            if (row.TryGetProperty("rank", out JsonElement rank))
+            {
+                Assert.Equal(rank.GetInt64(), tally.Before(idx));
+            }
+        }
+    }
+
+    [Fact]
+    public void CountsTheRowsOfALaneAboveEveryPinnedRow()
+    {
+        foreach (JsonElement v in Section("tallies").EnumerateArray())
+        {
+            int[] lanes = v.GetProperty("lanes").EnumerateArray().Select(e => e.GetInt32()).ToArray();
+            Deck deck = Deck.Of(
+                Numbers(v.GetProperty("weights")),
+                Permute.Key(v.GetProperty("seed").GetString()!, v.GetProperty("stream").GetString()!));
+            Tally tally = Tally.OfDeck(deck, lanes.Max() + 1, lanes);
             foreach (JsonElement row in v.GetProperty("rows").EnumerateArray())
             {
                 long idx = row.GetProperty("idx").GetInt64();
-                Assert.Equal(row.GetProperty("slot").GetInt32(), deck.SlotAt(idx));
-                Assert.Equal(row.GetProperty("category").GetInt32(), deck.CategoryAt(idx));
+                JsonElement before = row.GetProperty("before");
                 Assert.Equal(
-                    (row.GetProperty("category").GetInt32(), row.GetProperty("rank").GetInt64()),
-                    deck.RankAt(idx));
+                    before.ValueKind == JsonValueKind.Null ? -1 : before.GetInt64(), tally.Before(idx));
+                Assert.Equal(Longs(row.GetProperty("totals")), tally.Totals(idx));
             }
         }
     }
@@ -152,14 +183,7 @@ public class DeckVectorsTest
             long[] q = Longs(v.GetProperty("q"));
             Assert.True(q.SequenceEqual(deck.Q.Select(x => (long)x)), $"q: [{string.Join(",", deck.Q)}]");
             Assert.Equal(n, q.Sum());
-            foreach (JsonElement row in v.GetProperty("rows").EnumerateArray())
-            {
-                long idx = row.GetProperty("idx").GetInt64();
-                Assert.Equal(row.GetProperty("slot").GetInt32(), deck.SlotAt(idx));
-                Assert.Equal(
-                    (row.GetProperty("category").GetInt32(), row.GetProperty("rank").GetInt64()),
-                    deck.RankAt(idx));
-            }
+            AssertDealt(v, deck);
         }
     }
 

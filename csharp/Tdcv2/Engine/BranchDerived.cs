@@ -29,7 +29,7 @@ internal static class BranchDerived
     internal static bool IsRowLocal(Gen gen) =>
         gen.Type == "formula" || DateOffset.IsOffset(gen.Type, gen.Attrs);
 
-    /// <summary>The branch's values, one per position — <c>""</c> for a row the build will not keep.</summary>
+    /// <summary>The branch's values, one per row it holds.</summary>
     internal static IReadOnlyList<string> Values(
         Gen gen,
         int count,
@@ -41,7 +41,6 @@ internal static class BranchDerived
         var output = new string[count];
         Array.Fill(output, string.Empty);
         int RowOf(int i) => stream?.RowAt(i) ?? i;
-        bool Kept(int row) => ctx.Kept is null || ctx.Kept.Contains(row);
         bool Has(string name) => ctx.HasSibling?.Invoke(name) == true;
 
         if (gen.Type == "formula")
@@ -56,10 +55,6 @@ internal static class BranchDerived
             for (int i = 0; i < count; i++)
             {
                 int row = RowOf(i);
-                if (!Kept(row))
-                {
-                    continue;
-                }
 
                 // A column this row does not have leaves the cell empty, as it does for a formula
                 // that is a whole column: a zero nobody generated is not an answer. No previous
@@ -102,24 +97,9 @@ internal static class BranchDerived
                     : null);
             // A one-row build carries the column's stream under its own name (see StreamEngine).
             string column = (stream?.Id ?? ctx.ColumnStreamId ?? string.Empty).Split('#')[0];
-            // In the order of the file, not of the layout that dealt the rows to this branch: each
-            // row's draw is keyed by the row, so the order changes no value — only which failing
-            // row a refusal names first, and the streaming engines meet the rows in file order.
-            int[] positions = new int[count];
-            for (int p = 0; p < count; p++)
-            {
-                positions[p] = p;
-            }
-
-            Array.Sort(positions, (a, b) => RowOf(a).CompareTo(RowOf(b)));
-            foreach (int i in positions)
+            for (int i = 0; i < count; i++)
             {
                 int row = RowOf(i);
-                if (!Kept(row))
-                {
-                    continue;
-                }
-
                 string? text = ctx.SiblingAt?.Invoke(of, row);
                 if (string.IsNullOrWhiteSpace(text))
                 {
@@ -247,20 +227,5 @@ internal static class BranchDerived
         }
 
         return sources;
-    }
-
-    /// <summary>The context, keeping only <paramref name="rows"/> of what it builds — narrowed, never widened.</summary>
-    internal static MemoryEngine.Ctx KeepingOnly(MemoryEngine.Ctx ctx, IEnumerable<int> rows)
-    {
-        var kept = new HashSet<int>();
-        foreach (int row in rows)
-        {
-            if (ctx.Kept is null || ctx.Kept.Contains(row))
-            {
-                kept.Add(row);
-            }
-        }
-
-        return ctx with { Kept = kept };
     }
 }

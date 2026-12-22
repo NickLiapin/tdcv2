@@ -214,16 +214,6 @@ public static class EngineRouter
         // A `type="http"` column streams: the session fetches it batch by batch as the rows are
         // written, so it stays out of this list — the column is never held whole.
 
-        // A <switch> or if= branch that declares a share the streaming engines cannot lay over the
-        // right rows. They refuse such a branch rather than apportion it over the wrong
-        // denominator, and a refusal reached at build time is not a fallback for every caller.
-        // Decide it here, statically, where every path sees the same answer.
-        string? switchShare = UnstreamableSwitchPercent(config) ?? UnstreamableIfPercent(config);
-        if (switchShare is not null)
-        {
-            return new Choice(1, $"a share inside \"{switchShare}\" needs the whole column");
-        }
-
         // A column derived from other rows — a running total, a statistic — is refused by name by
         // the streaming builder. Deciding it here keeps that refusal from reaching a parallel
         // worker, which has nothing to fall back to. A date offset and a formula read only their
@@ -238,23 +228,6 @@ public static class EngineRouter
         if (stat is not null)
         {
             return new Choice(1, $"\"{stat}\" is computed over every row");
-        }
-
-        // parent="Name" with no value narrows a column to the rows where the parent produced
-        // anything, which needs the parent's whole column. Same reason as the two above.
-        foreach (SequenceSpec spec in config.Sequences)
-        {
-            string parent = (spec.Parent ?? "").Trim();
-            if (parent.Length == 0)
-            {
-                continue;
-            }
-
-            int dot = parent.IndexOf('.');
-            if (dot < 0 || parent[(dot + 1)..].Length == 0)
-            {
-                return new Choice(1, $"\"{spec.Name}\" has parent=\"{parent}\" with no value");
-            }
         }
 
         // A weighted choice inside an advanced_regex is a quota over the rows that REACH it, and
@@ -275,214 +248,24 @@ public static class EngineRouter
     }
 
     /// <summary>
-    /// Does this <c>&lt;case&gt;</c> body declare a share the denominator has to be right for?
-    /// </summary>
-    private static bool CaseCarriesPercent(Case? body) =>
-        body is not null && body.Parts.Any(part =>
-            (part.Mix is not null && !string.IsNullOrWhiteSpace(part.Mix.Percent))
-            || (part.Gen is not null && !string.IsNullOrWhiteSpace(part.Gen.Attr("percent"))));
-
-    /// <summary>
-    /// A <c>&lt;switch&gt;</c> branch whose share the streaming engines cannot honour.
-    /// </summary>
-    /// <remarks>
-    /// They can subset a branch keyed on ONE value of a plain values list — the same bijection
-    /// <c>parent="Gender.Male"</c> uses. They cannot rank a multi-key branch (<c>US|CA|MX</c> is
-    /// a union, and ranks across a union do not compose from the per-value ranks), nor
-    /// <c>&lt;default&gt;</c> (a complement, which nothing enumerates), nor any branch whose
-    /// subject is not a finite values list.
-    /// <para>
-    /// Deliberately conservative: anything it cannot prove streamable goes to engine 1, which
-    /// costs speed on an exotic config and never costs correctness.
-    /// </para>
-    /// </remarks>
-    /// <summary>Every <c>&lt;switch&gt;</c> written inside this <c>&lt;case&gt;</c>, at any depth.</summary>
-    private static void NestedSwitches(Case? body, List<Switch> found)
-    {
-        if (body is null)
-        {
-            return;
-        }
-
-        foreach (CasePart part in body.Parts)
-        {
-            if (part.SwitchSpec is not null)
-            {
-                found.Add(part.SwitchSpec);
-                foreach (SwitchEntry entry in part.SwitchSpec.Entries)
-                {
-                    NestedSwitches(entry.Value, found);
-                }
-
-                NestedSwitches(part.SwitchSpec.Fallback, found);
-            }
-            else if (part.Mix is not null)
-            {
-                foreach (Case inner in part.Mix.Cases)
-                {
-                    NestedSwitches(inner, found);
-                }
-            }
-        }
-    }
-
-    /// <summary>The values of a plain <c>text</c> list column, or <c>null</c> for any other column.</summary>
-    private static List<string>? PlainListValues(Config config, string name)
-    {
-        SequenceSpec? subject = config.Sequences.FirstOrDefault(s => s.Name == name);
-        Gen? gen = subject?.Gen;
-        if (gen is null || gen.Type != "text")
-        {
-            return null;
-        }
-
-        if (gen.Attr("order") == "sequential" || !string.IsNullOrWhiteSpace(gen.Attr("repeat")))
-        {
-            return null;
-        }
-
-        return (gen.Attr("value") ?? "").Split(',').Select(v => v.Trim()).ToList();
-    }
-
-    /// <summary>
-    /// An <c>if=</c> branch whose share the streaming engines cannot honour — the
-    /// <c>&lt;switch&gt;</c> question below, asked of a conditional sequence (#74).
-    /// </summary>
-    /// <remarks>
-    /// A branch keyed on ONE value of a plain list (<c>if="G == 'M'"</c>, every branch before it a
-    /// test of the same column) is that value's rows, and streams. Any other condition, the
-    /// fallback branch, and a branch under <c>parent=</c> take rows only counting can number, so a
-    /// share there goes to engine 1.
-    /// </remarks>
-    private static string? UnstreamableIfPercent(Config config)
-    {
-        // The columns a condition can read are the ones declared above it.
-        var above = new HashSet<string>(StringComparer.Ordinal);
-        foreach (SequenceSpec spec in config.Sequences)
-        {
-            IReadOnlyList<Branch> branches = spec.Branches ?? Array.Empty<Branch>();
-            for (int k = 0; k < branches.Count; k++)
-            {
-                Gen gen = branches[k].Gen;
-                if (!IfBranchKey.GenCarriesPercent(gen) || BranchDerived.IsRowLocal(gen))
-                {
-                    continue;
-                }
-
-                if (!string.IsNullOrEmpty(spec.Parent)
-                    || IfBranchKey.Of(
-                        branches, k, name => PlainListValues(config, name), above.Contains) is null)
-                {
-                    return spec.Name;
-                }
-            }
-
-            above.Add(spec.Name);
-        }
-
-        return null;
-    }
-
-    private static string? UnstreamableSwitchPercent(Config config)
-    {
-        List<string>? PlainListValues(string name) => EngineRouter.PlainListValues(config, name);
-
-        foreach (SequenceSpec spec in config.Sequences)
-        {
-            // A NESTED switch is never rankable — its branch covers an intersection of two
-            // partitions, and there is no O(1) rank inside one. So any share it declares, at any
-            // depth, decides engine 1.
-            var bodies = new List<Case?>();
-            if (spec.SwitchSpec is not null)
-            {
-                bodies.AddRange(spec.SwitchSpec.Entries.Select(e => (Case?)e.Value));
-                bodies.Add(spec.SwitchSpec.Fallback);
-            }
-
-            if (spec.Mix is not null)
-            {
-                bodies.AddRange(spec.Mix.Cases.Select(c => (Case?)c));
-            }
-
-            var nested = new List<Switch>();
-            foreach (Case? body in bodies)
-            {
-                NestedSwitches(body, nested);
-            }
-
-            if (nested.Any(inner =>
-                CaseCarriesPercent(inner.Fallback)
-                || inner.Entries.Any(e => CaseCarriesPercent(e.Value))))
-            {
-                return spec.Name;
-            }
-
-            Switch? sw = spec.SwitchSpec;
-            if (sw is null)
-            {
-                continue;
-            }
-
-            if (CaseCarriesPercent(sw.Fallback))
-            {
-                return spec.Name;
-            }
-
-            List<string>? values = PlainListValues(sw.On);
-            foreach (SwitchEntry entry in sw.Entries)
-            {
-                if (!CaseCarriesPercent(entry.Value))
-                {
-                    continue;
-                }
-
-                if (entry.Keys.Count != 1 || values is null || !values.Contains(entry.Keys[0]))
-                {
-                    return spec.Name;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
     /// Whether disk mode needs the exact engine rather than the streaming one.
     /// </summary>
     /// <remarks>
-    /// Everything here is a case where a per-row answer and a whole-column answer differ: ANY
-    /// uniqueness, a child of a parent whose values are not a finite list. Ordinary exact
-    /// percentages, switch, distinct and text parent-child all stream. A weighted choice inside a
-    /// pattern is not here: engine 3 cannot build it lazily either, so the disk route sends it to
-    /// engine 1 before this is asked.
+    /// Everything here is a case where a per-row answer and a whole-column answer differ, which is
+    /// ANY uniqueness. Exact percentages, switch, distinct and parent-child all stream. A weighted
+    /// choice inside a pattern is not here: engine 3 cannot build it lazily either, so the disk
+    /// route sends it to engine 1 before this is asked.
     /// </remarks>
     public static bool NeedsExact(Config config) => ExactReason(config) is not null;
 
     /// <summary>Why disk mode needs the exact engine, in words; null when it does not.</summary>
     private static string? ExactReason(Config config)
     {
-        var byName = config.Sequences.ToDictionary(s => s.Name, StringComparer.Ordinal);
-
-        foreach (SequenceSpec spec in config.Sequences)
+        SequenceSpec? uniq =
+            config.Sequences.FirstOrDefault(s => s.Uniq && s.Gen is not { Type: "http" });
+        if (uniq is not null)
         {
-            if (spec.Uniq && spec.Gen is not { Type: "http" })
-            {
-                return $"uniq=\"true\" on \"{spec.Name}\"";
-            }
-
-            // A formula, a date offset and a sequence with if= branches compute row i from row i
-            // and keep or blank it by reading the parent's value there, so a parent that is a
-            // <switch> or a <mix> asks nothing of them. Every other child draws over the parent's
-            // subset, and its rank inside it comes from a listed parent's layout.
-            string? parent = TrimToNull(spec.Parent);
-            bool readsParentPerRow = spec.IsConditional
-                || (spec.Gen is not null
-                    && (spec.Gen.Type == "formula"
-                        || DateOffset.IsOffset(spec.Gen.Type, spec.Gen.Attrs)));
-            if (parent is not null && !ParentIsFiniteText(byName, parent) && !readsParentPerRow)
-            {
-                return $"\"{spec.Name}\" has parent=\"{parent}\", which is not a list of values";
-            }
+            return $"uniq=\"true\" on \"{uniq.Name}\"";
         }
 
         // A group REARRANGES the columns it covers — every column keeps its multiset, so every
@@ -492,15 +275,6 @@ public static class EngineRouter
         return config.EnvUniqGroups.Count > 0
             ? "a <uniq> group over " + string.Join(", ", config.EnvUniqGroups[0].Select(n => $"\"{n}\""))
             : null;
-    }
-
-    private static bool ParentIsFiniteText(
-        IReadOnlyDictionary<string, SequenceSpec> byName, string reference)
-    {
-        int dot = reference.IndexOf('.');
-        return byName.TryGetValue(dot < 0 ? reference : reference[..dot], out SequenceSpec? parent)
-            && parent.Gen is not null
-            && parent.Gen.Type == "text";
     }
 
     private static bool IsWeightedAdvancedRegex(Gen? gen) =>
@@ -538,11 +312,6 @@ public static class EngineRouter
             IsWeightedAdvancedRegex(part.Gen)
             || (part.Mix?.Cases ?? Array.Empty<Case>()).Any(CaseHoldsWeightedAdvancedRegex)
             || (part.SwitchSpec is not null && SwitchHoldsWeightedAdvancedRegex(part.SwitchSpec)));
-
-    private static bool HasPercent(Gen gen) =>
-        !string.IsNullOrEmpty(gen.Attrs.GetValueOrDefault("percent"));
-
-
 
     /// <summary><c>common.vehicle.model.${{Brand}}</c> — an address not known until the row is.</summary>
     private static bool IsDynamic(string value) => value.Contains("${{");

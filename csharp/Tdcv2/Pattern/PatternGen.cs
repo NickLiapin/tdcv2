@@ -67,20 +67,26 @@ public sealed class PatternGen
         _decimals = decimals;
     }
 
+    /// <param name="rowAt">
+    /// The row of the run each position stands on, when the build is for some of its rows; null when
+    /// the positions are the run.
+    /// </param>
+    /// <param name="runRows">The run's rows, read when <paramref name="rowAt"/> is given.</param>
     public static IReadOnlyList<string> Generate(
         IReadOnlyDictionary<string, string> attrs, int count, Sfc32 prng, string? baseDir = null,
-        IReadOnlyList<string>? roots = null)
+        IReadOnlyList<string>? roots = null, Func<int, int>? rowAt = null, int runRows = 0)
     {
         PatternGen gen = Of(attrs, baseDir, roots);
         bool draws = gen.Draws;
         var result = new List<string>(count);
         // The drawing is stretched over the run: row i reads it at i/(count-1), and one row covers
         // 1/(count-1) of its width.
-        double denom = count > 1 ? count - 1 : 1;
+        int span = rowAt is null ? count : runRows;
+        double denom = span > 1 ? span - 1 : 1;
         for (int i = 0; i < count; i++)
         {
             double u = draws ? Seekable.OpenUnit(prng.Next()) : 0;
-            result.Add(gen.ValueAt(i / denom, u));
+            result.Add(gen.ValueAt((rowAt is null ? i : rowAt(i)) / denom, u));
         }
 
         return result;

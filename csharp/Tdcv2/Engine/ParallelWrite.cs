@@ -107,6 +107,10 @@ public static class ParallelWrite
     /// anyway, because this asked for engine 2 and every uniq routes to engine 3. It splits now:
     /// the coordinator works the arrangement out once and hands it to the workers.
     /// </para>
+    /// <para>
+    /// A config that calls a web service and counts a group's rows from the first one stays on one
+    /// thread as well — see <see cref="HttpGroups"/>.
+    /// </para>
     /// </remarks>
     public static bool CanSplit(Config config, DataPacks packs)
     {
@@ -121,6 +125,11 @@ public static class ParallelWrite
             {
                 return false;
             }
+        }
+
+        if (HttpGroups.CountsRowsBesideHttp(config))
+        {
+            return false;
         }
 
         // An `each=` assertion does not block the split. The row it names is a statement about the

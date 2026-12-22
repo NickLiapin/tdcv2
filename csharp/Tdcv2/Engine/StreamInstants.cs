@@ -39,11 +39,10 @@ public sealed partial class StreamEngine
 
     /// <summary><c>parent=</c> as a question about one row, or null when there is no parent.</summary>
     /// <remarks>
-    /// Asked of the lazy registry, as the reference does — not a quota of a finite parent, which a
-    /// bare <c>parent="Name"</c> does not have. The parent produced exactly this value or, for a
-    /// bare parent, any value at all.
+    /// For the columns that need no number inside the parent's rows. The parent drew exactly this
+    /// value or, for a bare <c>parent="Name"</c>, any value at all.
     /// </remarks>
-    private Func<int, bool>? ParentFilter(SequenceSpec spec)
+    private static Func<int, bool>? ParentFilter(SequenceSpec spec, Reads reads)
     {
         string parentRef = spec.Parent?.Trim() ?? "";
         if (parentRef.Length == 0)
@@ -54,9 +53,10 @@ public sealed partial class StreamEngine
         int dot = parentRef.IndexOf('.');
         string parentName = dot < 0 ? parentRef : parentRef[..dot];
         string? wanted = dot < 0 ? null : parentRef[(dot + 1)..];
+        Func<int, string?> cellAt = reads.ParentCell(parentName);
         return row =>
         {
-            string? parentValue = ValueAt(parentName, row);
+            string? parentValue = cellAt(row);
             return wanted is null ? parentValue is not null : wanted == parentValue;
         };
     }
@@ -69,10 +69,10 @@ public sealed partial class StreamEngine
             spec.Gen!.Attrs,
             _seed,
             _config.Locale,
-            _columns.ContainsKey,
-            ValueAt,
-            InstantsOf,
-            ParentFilter(spec));
+            _reads.Has,
+            _reads.ValueAt,
+            _reads.InstantsOf,
+            ParentFilter(spec, _reads));
         Put(spec.Name, offset.Resolve);
         _instants[spec.Name] = offset.InstantAt;
     }
@@ -100,24 +100,25 @@ public sealed partial class StreamEngine
         }
 
         string? printIn = attrs.GetValueOrDefault("local") ?? _config.Locale;
+        Reads reads = _reads;
         return row =>
         {
-            if (domain.PopIndexAt(row) is null)
+            if (!domain.Has(row))
             {
                 return null;
             }
 
             // An unknown column or a bad plus= is a diagnostic, not a crash.
-            if (!_columns.ContainsKey(of)
+            if (!reads.Has(of)
                 || (!parsed.Ok && byColumn is null)
-                || (byColumn is not null && !_columns.ContainsKey(byColumn.Column)))
+                || (byColumn is not null && !reads.Has(byColumn.Column)))
             {
                 return "";
             }
 
-            string? text = ValueAt(of, row);
+            string? text = reads.ValueAt(of, row);
             if (string.IsNullOrWhiteSpace(text)
-                || DateOffset.StartOfRow(column, attrs, InstantsOf(of), row, text) is not { } start)
+                || DateOffset.StartOfRow(column, attrs, reads.InstantsOf(of), row, text) is not { } start)
             {
                 return "";
             }
@@ -125,7 +126,7 @@ public sealed partial class StreamEngine
             PlainDateTime landed;
             if (byColumn is not null)
             {
-                if (DateOffset.StepsFromColumn(column, byColumn, ValueAt(byColumn.Column, row), row)
+                if (DateOffset.StepsFromColumn(column, byColumn, reads.ValueAt(byColumn.Column, row), row)
                     is not { } steps)
                 {
                     return "";
@@ -183,30 +184,29 @@ public sealed partial class StreamEngine
             bool cycle = gen.Attrs.GetValueOrDefault("cycle") != "false";
             _instants[name] = row =>
             {
-                int? r = Blank(row) ? null : domain.PopIndexAt(row);
-                if (r is null)
+                int r = Blank(row) ? -1 : domain.PopIndexAt(row);
+                if (r < 0)
                 {
                     return null;
                 }
 
-                long k = axis.Size is long size
-                    ? MemoryEngine.SequentialIndex(size, r.Value, cycle)
-                    : r.Value;
+                long k = axis.Size is long size ? MemoryEngine.SequentialIndex(size, r, cycle) : r;
                 return Calendar.ToEpochMillis(axis.ValueAt(k));
             };
             return;
         }
 
-        _instants[name] = row => Blank(row) ? null : DrawnInstantAt(gen, row, name);
+        Reads reads = _reads;
+        _instants[name] = row => Blank(row) ? null : DrawnInstantAt(reads, gen, row, name);
     }
 
     /// <summary>
     /// The date behind row <paramref name="row"/> of a drawn date column, from the very build the
     /// column's value came out of.
     /// </summary>
-    private long? DrawnInstantAt(Gen gen, int row, string streamId)
+    private long? DrawnInstantAt(Reads reads, Gen gen, int row, string streamId)
     {
-        MemoryEngine.Ctx ctx = OneRowCtx(row, streamId);
+        MemoryEngine.Ctx ctx = OneRowCtx(reads, row, streamId);
         Sfc32 prng = Seekable.Generator(_seed, streamId, row);
         var instants = new List<long?>(1);
         MemoryEngine.Finish(
@@ -228,6 +228,7 @@ public sealed partial class StreamEngine
     {
         Gen gen = spec.Gen!;
         string name = spec.Name;
+        Reads reads = _reads;
         var ctx = new MemoryEngine.Ctx(
             _config,
             _packs,
@@ -235,13 +236,14 @@ public sealed partial class StreamEngine
             _baseDir,
             new Dictionary<string, MemoryEngine.RowLinkPlan>(StringComparer.Ordinal),
             null,
-            _columns.ContainsKey,
-            (column, at) => ValueAt(column, at),
+            reads.Has,
+            reads.ValueAt,
             Http: _http);
         Put(name, row =>
-            domain.PopIndexAt(row) is null
-                ? null
-                : MemoryEngine.DynamicTemplateAt(gen, name, row, new StreamLookup(this, row), ctx));
+            domain.Has(row)
+                ? MemoryEngine.DynamicTemplateAt(
+                    gen, name, row, new StreamLookup(this, row, reads), ctx)
+                : null);
     }
 
     /// <summary>Whether this is a template whose address interpolates a field.</summary>

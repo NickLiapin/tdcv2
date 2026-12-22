@@ -838,6 +838,18 @@ public sealed class Validator
     /// </remarks>
     private readonly Dictionary<string, List<string>> _finiteValues = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The same, for what a sequence DRAWS before <c>case=</c> or <c>mask=</c> reshapes the cell.
+    /// <c>parent="Kind.alpha"</c> is a question about the draw.
+    /// </summary>
+    private readonly Dictionary<string, List<string>> _drawnValues = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// What the key column of the <c>per="Day"</c> pool being walked draws, put back on the way out
+    /// — see <see cref="ReadKeyAsPrinted"/>.
+    /// </summary>
+    private (string Name, List<string> Values)? _keyDrawn;
+
     /// <summary>Operators whose right side may be a bare word rather than a name.</summary>
     private static readonly HashSet<string> ComparisonOperators = new(StringComparer.Ordinal)
     {
@@ -2049,18 +2061,24 @@ public sealed class Validator
                 else
                 {
                     // parent="Gender.Male" where Gender produces M and F: active on no row. The
-                    // same warning, in the same words, as if="Gender.Male" gets.
+                    // same warning, in the same words, as if="Gender.Male" gets. A parent written
+                    // with case="upper" is compared by what it drew, so the printed spelling lands
+                    // here too.
                     string wanted = dot < 0 ? "" : parent[(dot + 1)..];
                     if (wanted.Length > 0
-                        && _finiteValues.TryGetValue(parentName, out List<string>? parentValues)
+                        && _drawnValues.TryGetValue(parentName, out List<string>? parentValues)
                         && !parentValues.Contains(wanted, StringComparer.Ordinal))
                     {
                         (int line, int column) = At(open, "parent");
+                        string listed = string.Join(", ", parentValues);
                         WarnNear(
                             "TDC216",
                             $"\"{parentName}\" never produces \"{wanted}\", so this sequence is "
                             + "drawn on no row",
-                            $"\"{parentName}\" produces: {string.Join(", ", parentValues)}.",
+                            _finiteValues.ContainsKey(parentName)
+                                ? $"\"{parentName}\" produces: {listed}."
+                                : $"\"{parentName}\" draws: {listed}. parent= compares the value "
+                                    + "drawn, before case= or mask= changes how it prints.",
                             line, column, Diagnostic.ClosestMatch(wanted, parentValues));
                     }
 
@@ -2578,10 +2596,17 @@ public sealed class Validator
                 _rowPoolColumns[poolName] = rowColumns;
             }
 
+            ReadKeyAsPrinted(poolAttrs);
             return;
         }
 
         _rowPoolsOpen.Remove(pool);
+        if (_keyDrawn is { } key)
+        {
+            _drawnValues[key.Name] = key.Values;
+            _keyDrawn = null;
+        }
+
         if (!_rowPools.TryGetValue(poolName, out RowPoolInfo? info))
         {
             return;
@@ -2706,13 +2731,45 @@ public sealed class Validator
     private static List<string> VisibleRowColumns(
         IReadOnlyDictionary<string, string> attrs, IReadOnlyList<string> declared)
     {
-        string per = (attrs.GetValueOrDefault("per") ?? "").Trim();
-        if (!attrs.ContainsKey("renew") && per.Length > 0 && per != "row")
+        if (GroupColumn(attrs) is { } per)
         {
             return declared.Contains(per) ? new List<string> { per } : new List<string>();
         }
 
         return new List<string>(declared);
+    }
+
+    /// <summary>
+    /// The column a <c>per="Day"</c> pool shares its table by; null for <c>per="row"</c> and
+    /// <c>renew=</c>.
+    /// </summary>
+    private static string? GroupColumn(IReadOnlyDictionary<string, string> attrs)
+    {
+        string per = (attrs.GetValueOrDefault("per") ?? "").Trim();
+        return !attrs.ContainsKey("renew") && per.Length > 0 && per != "row" ? per : null;
+    }
+
+    /// <summary>
+    /// Inside a <c>per="Day"</c> pool <c>parent="Day.…"</c> is asked about the Day the rows share,
+    /// which is the one they print, so TDC216 has to look at the printed values there.
+    /// </summary>
+    private void ReadKeyAsPrinted(IReadOnlyDictionary<string, string> poolAttrs)
+    {
+        if (GroupColumn(poolAttrs) is not { } per
+            || !_drawnValues.TryGetValue(per, out List<string>? drawn))
+        {
+            return;
+        }
+
+        _keyDrawn = (per, drawn);
+        if (_finiteValues.TryGetValue(per, out List<string>? printed))
+        {
+            _drawnValues[per] = printed;
+        }
+        else
+        {
+            _drawnValues.Remove(per);
+        }
     }
 
     /// <summary>
@@ -2983,14 +3040,8 @@ public sealed class Validator
             // A COMPOUND member publishes Name.Field for each of its named gens, and the pool
             // exposes those under the same dotted name — the engine does it, so the CLI must
             // accept it. ${{Seen.addr.city}} printed Paris on a run and was TDC193 on a check.
-            foreach (TDCParser.ElementContext child in node.content().element())
+            foreach (GenNode gen in SequenceGens(node))
             {
-                GenNode? gen = GenNodeOf(child);
-                if (gen is null)
-                {
-                    continue;
-                }
-
                 string field = (Attributes(gen.Attrs).GetValueOrDefault("name") ?? string.Empty).Trim();
                 if (field.Length > 0)
                 {
@@ -3004,6 +3055,31 @@ public sealed class Validator
         foreach (string field in nested)
         {
             fields.Add($"{name}.{field}");
+        }
+    }
+
+    /// <summary>
+    /// The <c>&lt;gen&gt;</c>s of a sequence in document order, those a <c>&lt;distinct&gt;</c>
+    /// keeps apart included: the wrapper groups fields without changing whose they are.
+    /// </summary>
+    private IEnumerable<GenNode> SequenceGens(TDCParser.OpenCloseElementContext sequence)
+    {
+        foreach (TDCParser.ElementContext child in sequence.content().element())
+        {
+            if (GenNodeOf(child) is { } gen)
+            {
+                yield return gen;
+            }
+            else if (child.openCloseElement() is { } wrapper && wrapper.name.Text == "distinct")
+            {
+                foreach (TDCParser.ElementContext inner in wrapper.content().element())
+                {
+                    if (GenNodeOf(inner) is { } wrapped)
+                    {
+                        yield return wrapped;
+                    }
+                }
+            }
         }
     }
 
@@ -4959,7 +5035,29 @@ public sealed class Validator
             {
                 _finiteValues[name] = values;
             }
+
+            List<string>? drawn = InsideGroup(open) ? values : FiniteTextValues(gens[0], true);
+            if (drawn is not null)
+            {
+                _drawnValues[name] = drawn;
+            }
         }
+    }
+
+    /// <summary>
+    /// Is this sequence written inside a <c>&lt;distinct&gt;</c> or <c>&lt;uniq&gt;</c>? The group
+    /// rearranges its members' finished cells, so a child of one compares what the cell prints, not
+    /// what was drawn.
+    /// </summary>
+    private static bool InsideGroup(TDCParser.OpenCloseElementContext sequence)
+    {
+        Antlr4.Runtime.RuleContext? up = sequence.Parent;
+        while (up is not null and not TDCParser.OpenCloseElementContext)
+        {
+            up = up.Parent;
+        }
+
+        return up is TDCParser.OpenCloseElementContext { name.Text: "distinct" or "uniq" };
     }
 
     /// <summary>Whether a sequence body writes a <c>&lt;data&gt;</c> literal beside its gens.</summary>
@@ -10563,19 +10661,23 @@ public sealed class Validator
     /// rather than a word. Any of the three, and the values stop being knowable from here.
     /// </para>
     /// </remarks>
-    private static List<string>? FiniteTextValues(IReadOnlyDictionary<string, string> gen)
+    /// <param name="gen">The generator's attributes.</param>
+    /// <param name="drawn">
+    /// Ask what the generator draws instead of what the cell prints, which is what <c>parent=</c>
+    /// compares: there <c>case=</c> and <c>mask=</c> change nothing.
+    /// </param>
+    private static List<string>? FiniteTextValues(
+        IReadOnlyDictionary<string, string> gen, bool drawn = false)
     {
         if (!gen.TryGetValue("type", out string? type) || type != "text")
         {
             return null;
         }
 
-        foreach (string rewrites in new[] { "case", "mask", "repeat" })
+        if (gen.ContainsKey("repeat")
+            || (!drawn && (gen.ContainsKey("case") || gen.ContainsKey("mask"))))
         {
-            if (gen.ContainsKey(rewrites))
-            {
-                return null;
-            }
+            return null;
         }
 
         if (!gen.TryGetValue("value", out string? raw) || string.IsNullOrWhiteSpace(raw))

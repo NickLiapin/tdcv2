@@ -16,11 +16,8 @@ namespace Tdcv2.Tests;
 /// on it.
 /// </para>
 /// <para>
-/// An <c>if=</c> branch now follows the <c>&lt;switch&gt;</c> rule. A branch keyed on ONE value of
-/// a plain list (every branch before it a test of the same column) is the subset
-/// <c>parent="G.Male"</c> names: both engines number it by the rank in G's deck, so it streams and
-/// the two agree row for row. Any other condition with a share in the branch is numbered in row
-/// order, which only the in-memory engine can do; the router sends the config there.
+/// An <c>if=</c> branch now follows the <c>&lt;switch&gt;</c> rule: its rows are counted in the order
+/// of the file and the branch is dealt over them, whatever the condition reads and on every engine.
 /// </para>
 /// <para>
 /// One seed proves nothing — the old behaviour landed on the right count by luck now and then — so
@@ -99,7 +96,7 @@ public class IfBranchQuotaTest
     public void ALaterBranchIsDealtOverItsOwnValueToo()
     {
         // The second branch's rows are G == 'Female' minus whatever the first took, which is
-        // nothing — still one value's rows, still rankable.
+        // nothing.
         string Config(string seed, string engine) =>
             $"<tdc><env count=\"200\" seed=\"{seed}\" local=\"en\"{EngineAttr(engine)}>"
             + "<sequence name=\"G\"><gen type=\"text\" value=\"Male,Female\" percent=\"50,50\"/></sequence>"
@@ -135,10 +132,7 @@ public class IfBranchQuotaTest
 
     // ── a branch keyed on a compound's field ────────────────────────────────────────────────────
 
-    // A compound's field is dealt from its own deck, and both engines number a branch by it — the
-    // in-memory engine from the field's layout, the streaming engine from the field advertised as
-    // a parent. 200 rows: P.g is M on exactly 100, and the branch deals a,b,c,d over those hundred
-    // ranks, 25 each.
+    // 200 rows: P.g is M on exactly 100, and the branch deals a,b,c,d over those hundred, 25 each.
     private const string Compound =
         "<sequence name=\"P\"><gen name=\"g\" type=\"text\" value=\"M,F\"/>"
         + "<gen name=\"h\" type=\"number\" value=\"1..9\"/></sequence>";
@@ -161,7 +155,7 @@ public class IfBranchQuotaTest
     }
 
     [Fact]
-    public void AFieldDistinctRearrangedNumbersNoBranchOnEitherEngine()
+    public void ABranchFollowsTheFieldDistinctRearrangedNotTheOneItWasDealt()
     {
         // After <distinct> the field's deck no longer says which row holds which value.
         const string body =
@@ -173,7 +167,7 @@ public class IfBranchQuotaTest
         SameRuns(PerSeedRows(s => Distinct(s, "1"), 5), PerSeedRows(s => Distinct(s, "2"), 5));
     }
 
-    // ── a branch the streaming engines cannot number ────────────────────────────────────────────
+    // ── a branch keyed on anything else ─────────────────────────────────────────────────────────
 
     /// <summary>Four values a quarter each; the branch takes two of them — a hundred rows of 200.</summary>
     private static string Union(string seed, string? engine = null) =>
@@ -188,27 +182,22 @@ public class IfBranchQuotaTest
         Assert.Equal(new[] { 20 }, Tallies(PerSeedRows(s => Union(s)), "SPECIAL"));
 
     [Fact]
-    public void TheStreamingEngineRefusesAShareOverAUnionRatherThanApproximateIt()
-    {
-        Exception thrown = Assert.ThrowsAny<Exception>(() => RowsOf(Union("s0", "2")));
-        Assert.Contains(
-            "a percentage inside the if= branch if=\"X == 'a' || X == 'b'\" (\"D\")", thrown.Message);
-    }
+    public void AShareOverAUnionGivesTheSameRowsInMemoryAndStreaming() =>
+        SameRuns(PerSeedRows(s => Union(s, "1")), PerSeedRows(s => Union(s, "2")));
 
     [Fact]
     public void TheFallbackBranchIsCountedOverTheRowsItTakes()
     {
-        string Config(string seed) =>
-            $"<tdc><env count=\"200\" seed=\"{seed}\" local=\"en\">"
+        string Config(string seed, string engine) =>
+            $"<tdc><env count=\"200\" seed=\"{seed}\" local=\"en\" engine=\"{engine}\">"
             + "<sequence name=\"G\"><gen type=\"text\" value=\"M,F\" percent=\"50,50\"/></sequence>"
             + "<sequence name=\"D\">"
             + "<gen type=\"text\" value=\"m\" if=\"G == 'M'\"/>"
             + "<gen type=\"text\" value=\"RARE,usual\" percent=\"10,90\"/>"
             + "</sequence></env><block><line><data>${{G}},${{D}}</data></line></block></tdc>";
-        Assert.Equal(new[] { 10 }, Tallies(PerSeedRows(Config), "F,RARE"));
-        Exception thrown = Assert.ThrowsAny<Exception>(
-            () => RowsOf(Config("s0").Replace("local=\"en\"", "local=\"en\" engine=\"2\"")));
-        Assert.Contains("a percentage inside the branch with no if= (\"D\")", thrown.Message);
+        List<string[]> memory = PerSeedRows(s => Config(s, "1"));
+        SameRuns(memory, PerSeedRows(s => Config(s, "2")));
+        Assert.Equal(new[] { 10 }, Tallies(memory, "F,RARE"));
     }
 
     /// <summary>The if-branch-shares cases engine 2 of the reference refuses, with its words.</summary>
@@ -320,11 +309,14 @@ public class IfBranchQuotaTest
 
     [Theory]
     [InlineData("G == 'M' && H == 'M'")]
+    [InlineData("G == 'M' || G == 'F'")]
     [InlineData("abs(G) == 1")]
     [InlineData("G == H")]
-    public void ASecondColumnOrAFunctionInTheConditionGoesToMemory(string cond) =>
-        Assert.Equal(1, EngineFor(
+    [InlineData("A > 5")]
+    public void AnyOtherConditionStreamsToo(string cond) =>
+        Assert.Equal(2, EngineFor(
             $"{G}<sequence name=\"H\"><gen type=\"text\" value=\"M,F\"/></sequence>"
+            + $"<sequence name=\"A\">{Drawn}</sequence>"
             + $"<sequence name=\"D\"><gen {Share} if=\"{cond}\"/></sequence>"));
 
     [Fact]
@@ -333,30 +325,35 @@ public class IfBranchQuotaTest
             $"{G}<sequence name=\"D\"><gen type=\"text\" value=\"m\" if=\"G == 'M'\"/>"
             + $"<gen {Share} if=\"G === 'F'\"/></sequence>"));
 
-    [Fact]
-    public void AnyOtherConditionGoesToMemoryWithTheSwitchReason()
-    {
-        string text = $"<tdc><env count=\"10\" seed=\"s\">{G}"
-            + $"<sequence name=\"D\"><gen {Share} if=\"G == 'M' || G == 'F'\"/></sequence></env>"
-            + "<block><line><data>x</data></line></block></tdc>";
-        EngineRouter.Choice choice =
-            EngineRouter.Explain(ConfigBuilder.Build(TdcParserFacade.Parse(text).Tree), null);
-        Assert.Equal(1, choice.Engine);
-        Assert.Equal("a share inside \"D\" needs the whole column", choice.Why);
-        Assert.Equal(1, EngineFor(
-            $"<sequence name=\"A\">{Drawn}</sequence><sequence name=\"D\"><gen {Share} if=\"A > 5\"/></sequence>"));
-    }
-
     // `X % 0` throws when asked about a value; the rows report it, the router must not.
     [Fact]
-    public void AConditionThatFailsOnAValueGoesToMemoryNotACrash() =>
-        Assert.Equal(1, EngineFor(
+    public void AConditionThatFailsOnAValueDoesNotCrashTheRouter() =>
+        Assert.Equal(2, EngineFor(
             $"<sequence name=\"X\"><gen type=\"text\" value=\"1,2\"/></sequence><sequence name=\"D\"><gen {Share} if=\"X % 0 == 1\"/></sequence>"));
 
     [Fact]
-    public void TheFallbackBranchGoesToMemory() =>
-        Assert.Equal(1, EngineFor(
+    public void TheFallbackBranchStreams() =>
+        Assert.Equal(2, EngineFor(
             $"{G}<sequence name=\"D\"><gen type=\"text\" value=\"m\" if=\"G == 'M'\"/><gen {Share}/></sequence>"));
+
+    [Theory]
+    [InlineData("<switch name=\"D\" on=\"G\"><case is=\"M|F\"><gen SHARE/></case></switch>")]
+    [InlineData("<switch name=\"D\" on=\"G\"><case is=\"M\"><data>m</data></case><default><gen SHARE/></default></switch>")]
+    [InlineData("<switch name=\"D\" on=\"A\"><case is=\"3\"><gen SHARE/></case></switch>")]
+    [InlineData("<switch name=\"D\" on=\"G\"><case is=\"M\"><switch on=\"A\"><case is=\"3\"><gen SHARE/></case></switch></case></switch>")]
+    public void AShareInAnyBranchOfASwitchStreams(string body) =>
+        Assert.Equal(2, EngineFor(
+            $"{G}<sequence name=\"A\">{Drawn}</sequence>{body.Replace("SHARE", Share)}"));
+
+    [Theory]
+    [InlineData("G.M")]
+    [InlineData("G")]
+    [InlineData("G.")]
+    [InlineData("A.3")]
+    public void AChildStreamsWhateverItsParentIs(string parent) =>
+        Assert.Equal(2, EngineFor(
+            $"{G}<sequence name=\"A\">{Drawn}</sequence>"
+            + $"<sequence name=\"C\" parent=\"{parent}\"><gen {Share}/></sequence>"));
 
     [Fact]
     public void ABranchWithNoShareStreamsWhateverItsCondition() =>

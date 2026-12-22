@@ -129,7 +129,7 @@ internal static class Quantile
     /// <para>Nothing here reads the run's length: row <c>idx</c> reads the same point in a run of a
     /// hundred rows and in a run of ten million, and every full hundred covers the distribution
     /// once over. <c>idx</c> is the row's population index — inside a <c>parent=</c> filter, its
-    /// rank in the parent's deck — which both engines hand in alike.</para>
+    /// number among the parent's rows in file order — which both engines hand in alike.</para>
     /// </remarks>
     internal static string ExactAt(Source source, int decimals, string seed, string streamId, int idx)
     {

@@ -17,9 +17,9 @@ namespace Tdcv2.Generators;
 /// The whole difficulty is that a row has to be computable without computing the rows before it. A
 /// variable number of values would mean a variable number of draws, which breaks that. The way out
 /// is to decide the <b>lengths first</b>, dealt from a deck: every window of the lengths deck then
-/// holds a known number of value slots, so nothing is generated and discarded, and a row finds its
-/// slice from its own population index in closed form rather than from a running total over its
-/// predecessors (see <see cref="DealOf"/>).
+/// holds a known number of value slots, so nothing is generated and discarded, and a row's slice
+/// starts where the rows above it end: whole windows are added up in one step, and only the row's
+/// own window is walked (see <see cref="DealOf"/>).
 /// </para>
 /// <para>
 /// Deciding lengths first also keeps <c>percent=</c> exact. The obvious alternative — give every row
@@ -174,43 +174,37 @@ public static class Repeat
     /// those slots.
     /// </para>
     /// <para>
-    /// Rows stay independent because slots are grouped BY LENGTH inside each window: all rows of
-    /// one length in window <c>w</c> share one contiguous block, and a row's place in it is its
-    /// rank among the rows of that length. So a row finds its first slot from its own population
-    /// index alone, and the same in a run of any length.
+    /// A row takes the slots right after the ones the rows above it took, so the values read down
+    /// the file are the deck's cards in order, and every hundred of them holds each share exactly.
+    /// Where a row's slots start is therefore a count of the values above it: whole windows add a
+    /// known number each, and the row's own window is counted by a <see cref="Tally"/>. It reads
+    /// nothing below the row, so it is the same in a run of any length.
     /// </para>
     /// </remarks>
     internal sealed class Deal
     {
         private readonly int min;
-        private readonly Deck deck;
-        private readonly long[] blockStart;
-        private readonly long perWindow;
+        private readonly Tally slots;
 
-        internal Deal(int min, Deck deck)
+        internal Deal(int min, Deck lengths)
         {
             this.min = min;
-            this.deck = deck;
-            this.blockStart = new long[deck.Q.Length];
-            long acc = 0;
-            for (int j = 0; j < deck.Q.Length; j++)
+            var steps = new int[lengths.Q.Length];
+            for (int j = 0; j < steps.Length; j++)
             {
-                this.blockStart[j] = acc;
-                acc += (long)deck.Q[j] * (min + j);
+                steps[j] = min + j;
             }
 
-            this.perWindow = acc;
+            this.slots = Tally.OfDeck(lengths, 1, new int[steps.Length], steps);
         }
 
-        /// <summary>How many values the row at population index <paramref name="p"/> keeps, and its first value slot.</summary>
-        internal (int Keep, long Start) At(long p)
-        {
-            long w = p / this.deck.W;
-            (int v, long r) = this.deck.RankAt(p);
-            int keep = this.min + v;
-            long inBlock = r - (w * this.deck.Q[v]);
-            return (keep, (w * this.perWindow) + this.blockStart[v] + (inBlock * keep));
-        }
+        /// <summary>
+        /// How many values the row numbered <paramref name="p"/> keeps, and its first value slot.
+        /// </summary>
+        internal (int Keep, long Start) At(long p) => (this.KeepAt(p), this.slots.Before(p));
+
+        /// <summary>How many values it keeps, for a reader that has no use for the slots.</summary>
+        internal int KeepAt(long p) => this.min + this.slots.Card(p);
     }
 
     /// <summary>The lengths deck of a repeat, keyed by <c>{streamId}#replen</c>, and the slot arithmetic over it.</summary>

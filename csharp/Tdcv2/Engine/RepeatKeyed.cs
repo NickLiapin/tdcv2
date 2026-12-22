@@ -9,8 +9,8 @@ namespace Tdcv2.Engine;
 /// </summary>
 /// <remarks>
 /// A repeating column has two deals, not one. How MANY values a row keeps is dealt from the
-/// lengths deck (<c>#replen</c>, see <see cref="Repeat.DealOf"/>), by the row's own population
-/// index. What those values ARE then depends on the generator: a list is dealt from a values deck
+/// lengths deck (<c>#replen</c>, see <see cref="Repeat.DealOf"/>), by the row's number in its
+/// group. What those values ARE then depends on the generator: a list is dealt from a values deck
 /// over the slot space and read at the row's slots, while anything drawn takes one seekable
 /// sub-stream per element, <c>#e0</c>, <c>#e1</c>, and so on.
 /// <para>
@@ -42,7 +42,7 @@ internal static class RepeatKeyed
         for (int i = 0; i < count; i++)
         {
             int row = stream.RowAt(i);
-            int keep = deal.At(stream.PopAt(i)).Keep;
+            int keep = deal.KeepAt(i);
             var parts = new List<string>(keep);
             var marks = new List<string>(keep);
             for (int k = 0; k < keep; k++)
@@ -109,7 +109,7 @@ internal static class RepeatKeyed
         for (int i = 0; i < count; i++)
         {
             int row = stream.RowAt(i);
-            (int keep, long start) = deal.At(stream.PopAt(i));
+            (int keep, long start) = deal.At(i);
             List<string> raws;
 
             // `distinct` leaves the deck behind: a row that must not repeat itself has to CHOOSE

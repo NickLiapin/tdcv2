@@ -383,6 +383,17 @@ public sealed class DataPacks
         }
     }
 
+    /// <summary>Does any file answer this address, usable or not?</summary>
+    /// <remarks>
+    /// Where <see cref="Load"/> looks, without reading what it finds: a file that is there and
+    /// broken is a complaint about the file, never about the address.
+    /// </remarks>
+    internal bool IsPlaced(string dottedPath, string? locale) =>
+        Candidates(BasePath(dottedPath, locale)).Count > 0
+        || (Addresses().TryGetValue(AbsoluteAddress(dottedPath, locale), out string? placed)
+            && Source.Has(placed))
+        || (BaseLocale(locale) is { } fallback && IsPlaced(dottedPath, fallback));
+
     /// <summary>A pack that lists nothing is refused here rather than drawn from later.</summary>
     /// <remarks>
     /// A file with a header and no lines under it parses perfectly well and yields an empty list.

@@ -153,7 +153,7 @@ public class DeckPrefixTest
                 + "<case><data>n</data></case></mix></default></switch>",
                 "G",
                 "S"),
-            true),
+            false),
         ("if= branches",
             Config(
                 "en",

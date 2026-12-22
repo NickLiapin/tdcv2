@@ -63,8 +63,13 @@ public static class Timeseries
         public bool HasNoise => NoiseSd != 0;
     }
 
+    /// <param name="rowAt">
+    /// The row of the run each position stands on, when the build is for some of its rows: the time
+    /// axis is the run's, so a value drawn again for row 43 is still row 43's.
+    /// </param>
     public static IReadOnlyList<string> Generate(
-        IReadOnlyDictionary<string, string> attrs, int count, Sfc32 prng)
+        IReadOnlyDictionary<string, string> attrs, int count, Sfc32 prng,
+        Func<int, int>? rowAt = null)
     {
         Spec spec = Parse(attrs);
         bool noisy = spec.HasNoise;
@@ -83,7 +88,7 @@ public static class Timeseries
             double z = noisy
                 ? CorrelatedNoise(spec, here, k => ring.Read(here, k, Draw))
                 : 0;
-            result.Add(Fixed(ValueAt(spec, i, z), spec.Decimals));
+            result.Add(Fixed(ValueAt(spec, rowAt is null ? i : rowAt(i), z), spec.Decimals));
         }
 
         return result;

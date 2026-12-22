@@ -43,59 +43,9 @@ public sealed partial class StreamEngine
     /// <summary>A column that answers per row. <c>null</c> means the row is outside a parent filter.</summary>
     public delegate string? Column(int row);
 
-    /// <summary>What a column has to expose to be a parent: its values, and a child's rank.</summary>
-    private interface IParentCapable
-    {
-        bool HasValue(string value);
-
-        /// <summary>
-        /// The list's values, in order — what an <c>if=</c> condition on this column is asked about
-        /// to learn which value's rows a branch takes (see <see cref="IfBranchKey"/>).
-        /// </summary>
-        IReadOnlyList<string>? Values { get; }
-
-        /// <summary>
-        /// The row's rank within <paramref name="value"/>'s sub-population — its rank in the
-        /// parent's deck — or <c>null</c> when the row is not in it.
-        /// </summary>
-        int? ChildRankAt(int row, string value);
-
-        /// <summary>
-        /// The rows dealt <paramref name="value"/>, numbered densely: how many there are, and a
-        /// rank's place among them.
-        /// </summary>
-        /// <remarks>
-        /// A uniq member under this parent is dealt whole-run over exactly those rows, so it needs
-        /// both. A parent dealt whole-run itself ranks them 0 … size − 1 already; a windowed one
-        /// skips ranks in its last, partial window, which are counted once. <c>null</c> where
-        /// neither can be answered a row at a time — the in-memory engine then runs the config.
-        /// </remarks>
-        DenseRanks? DenseOf(string value);
-    }
-
-    /// <summary>A value's rows numbered 0 … size − 1, from the ranks the parent deals them.</summary>
-    private sealed record DenseRanks(int Size, Func<int, int> At);
-
-    /// <summary>Where a sequence's population index for a row comes from.</summary>
-    /// <remarks>
-    /// <para>There is deliberately no size here. A layout dealt over a domain reads the population
-    /// index and nothing else — a deck has no use for the number of rows it will be asked about,
-    /// and a layout that read it would move every row the moment the run grew.</para>
-    /// <para><c>WholeRun</c> is set when the column takes part in a uniq: its layouts are then
-    /// dealt whole-run over this many rows, and <c>PopIndexAt</c> hands out exactly
-    /// 0 … WholeRun − 1 — the one place a size is a layout input. <c>Full</c> marks the plain
-    /// domain over every row of the run, which is what lets a windowed parent number a value's
-    /// rows densely.</para>
-    /// </remarks>
-    private readonly record struct Domain(
-        Func<int, int?> PopIndexAt, int? WholeRun = null, bool Full = false);
-
-    /// <summary>The whole run: every row is its own population index.</summary>
-    private static readonly Domain FullDomain = new(row => row, null, true);
-
     /// <summary>One generator's contribution: its column, whether a child may filter on it, and its flag.</summary>
     private sealed record Built(
-        Column Column, IParentCapable? Parent = null, string? FlagName = null, Column? Flag = null);
+        Column Column, ParentCapable? Parent = null, string? FlagName = null, Column? Flag = null);
 
     /// <summary>Raised for a config this engine cannot answer row by row; the router picks another.</summary>
     /// <remarks>
@@ -118,7 +68,7 @@ public sealed partial class StreamEngine
     }
 
     /// <summary>The one refusal sentence, worded as the reference words it.</summary>
-    private static UnsupportedHere Unsupported(string feature, string name) =>
+    internal static UnsupportedHere Unsupported(string feature, string name) =>
         new(
             $"stream mode: {feature} (\"{name}\") is not supported yet — "
                 + "use mode=\"disk\" instead (the router then picks an engine that can), or remove it.");
@@ -134,9 +84,10 @@ public sealed partial class StreamEngine
     /// </summary>
     /// <remarks>
     /// A fuse, not a tuning knob. Without one, three fields over a pool of two values would loop for
-    /// as long as the run lasts and look like a hang rather than the impossible request it is.
+    /// as long as the run lasts and look like a hang rather than the impossible request it is. It is
+    /// the in-memory engine's number too: a config one engine prints is not refused by another.
     /// </remarks>
-    private const int DistinctFuse = 64;
+    private const int DistinctFuse = 1000;
 
     /// <summary>Beyond this many combinations a uniq index no longer fits a double exactly.</summary>
     private readonly Config _config;
@@ -151,7 +102,7 @@ public sealed partial class StreamEngine
     private IReadOnlyDictionary<string, PoolTable> _poolTables =
         new Dictionary<string, PoolTable>(StringComparer.Ordinal);
     private readonly List<string> _order = new();
-    private readonly Dictionary<string, IParentCapable> _parents = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ParentCapable> _parents = new(StringComparer.Ordinal);
 
     /// <summary>
     /// A list column's elements by row — a <c>repeat=</c> column, a per-row pool's field. Only the
@@ -194,6 +145,8 @@ public sealed partial class StreamEngine
         _baseDir = baseDir;
         _seed = config.Seed;
         _count = config.Count;
+        _run = new Reads(this);
+        _reads = _run;
         // A column checked for repeats is read twice — once to check, once to write — and the
         // service must be asked once, so then its answers are kept on disk.
         _http = new HttpColumn.Session(
@@ -367,7 +320,9 @@ public sealed partial class StreamEngine
         internal StreamRows(StreamEngine engine)
         {
             _engine = engine;
-            SequenceNames = engine._order.Where(n => !n.StartsWith('_')).ToArray();
+            SequenceNames = engine._order
+                .Where(n => !n.StartsWith('_') && !DrawnValues.IsDrawnName(n))
+                .ToArray();
         }
 
         public int Count => _engine._count;
@@ -869,8 +824,24 @@ public sealed partial class StreamEngine
 
         var byName = _config.Sequences.ToDictionary(s => s.Name, StringComparer.Ordinal);
 
-        foreach (SequenceSpec spec in _config.Sequences)
+        // A column declared below a <distinct> or <uniq> group reads the values the group left
+        // behind, so the deck a member was dealt from no longer says which row holds which value.
+        var settler = new DrawnValues.Settler(_config, name =>
         {
+            _columns.Remove(DrawnValues.Name(name));
+            _parents.Remove(name);
+        });
+
+        for (int index = 0; index < _config.Sequences.Count; index++)
+        {
+            SequenceSpec spec = _config.Sequences[index];
+            settler.Reach(index);
+            // A member of a <distinct> or <uniq> that reads another one reads it as it was drawn.
+            IReadOnlyList<string>? fellows = _config.EnvDistinctGroups
+                .Concat(_config.EnvUniqGroups)
+                .FirstOrDefault(group => group.Contains(spec.Name));
+            _reads = fellows is null ? _run : new Reads(this, fellows);
+
             // A pool built again for every row: read lazily, one row's table at a time.
             if (spec.RowPool is not null)
             {
@@ -909,7 +880,8 @@ public sealed partial class StreamEngine
                 string formulaSource = Formula.ExpressionOf(spec.Gen.Attrs);
                 int? formulaDecimals = Formula.DecimalsOf(spec.Gen.Attrs);
                 // `parent=` as a question about the row — see ParentFilter.
-                Func<int, bool>? keep = ParentFilter(spec);
+                Reads reads = _reads;
+                Func<int, bool>? keep = ParentFilter(spec, reads);
                 Put(
                     spec.Name,
                     row =>
@@ -923,8 +895,8 @@ public sealed partial class StreamEngine
                             formulaSource,
                             formulaDecimals,
                             row,
-                            _columns.ContainsKey,
-                            name => ValueAt(name, row),
+                            reads.Has,
+                            name => reads.ValueAt(name, row),
                             null,
                             name => ListAt(name, row));
                     });
@@ -1031,6 +1003,11 @@ public sealed partial class StreamEngine
 
             Register(spec.Name, BuildGen(spec.Name, spec.Gen!, domain));
             LazyInstants(spec, domain);
+            if (DrawnValues.KeptBeside(spec, _config.Sequences) is { } drawn)
+            {
+                Put(DrawnValues.Name(spec.Name), BuildGen(spec.Name, drawn, domain).Column);
+            }
+
             if (Repeat.Parse(spec.Gen!.Attrs) is { } repeat)
             {
                 // The list functions read a repeating column's elements rather than its text. An
@@ -1045,6 +1022,7 @@ public sealed partial class StreamEngine
             }
         }
 
+        _reads = _run;
         foreach (IReadOnlyList<string> group in _config.EnvDistinctGroups)
         {
             ApplyEnvDistinct(group, byName);
@@ -1209,19 +1187,21 @@ public sealed partial class StreamEngine
         foreach (string name in members)
         {
             ExactUniq.Resolver resolver = repaired[name];
-            if (name != carrier)
+            if (outside is null || !CanBeEmpty(name))
             {
                 Put(name, row => resolver(row));
                 continue;
             }
 
-            // The carrier hands an outside row its own value back in place of the private tuple —
-            // the only rows that hold one, since a unique tuple is never moved.
+            // An outside row is handed its own value back: the carrier holds a private tuple there,
+            // and every other member that can be empty holds "" — which is a value, where the row
+            // has none. Such a row is never moved, so what the member drew is still what it holds.
             Column original = _columns[name];
             Put(name, row =>
             {
                 string value = resolver(row);
-                return value.Length > 0 && value[0] == Private ? original(row) : value;
+                bool own = value.Length == 0 ? outside(row) : value[0] == Private;
+                return own ? original(row) : value;
             });
         }
     }
@@ -1271,6 +1251,8 @@ public sealed partial class StreamEngine
         }
 
         var baseColumns = members.ToDictionary(n => n, n => _columns[n], StringComparer.Ordinal);
+        // A redraw may read a fellow member too: `missing_when=`, a template's address.
+        var reads = new Reads(this, members);
 
         var repair = new RowRepair(row =>
         {
@@ -1298,10 +1280,11 @@ public sealed partial class StreamEngine
                             + "attempts — its source likely has too few distinct values.");
                     }
 
+                    string key = name + "#ed" + attempt;
                     value = First(
                         GenValues(
-                            genByName[name],
-                            Seekable.Generator(_seed, name + "#ed" + attempt, row), null, row));
+                            reads, genByName[name], Seekable.Generator(_seed, key, row), null, row,
+                            key));
                 }
 
                 values[name] = value;
@@ -1351,8 +1334,10 @@ public sealed partial class StreamEngine
         // ordinary path costs nothing.
         Column? witness = null;
 
+        var fields = new Dictionary<string, Column>(StringComparer.Ordinal);
+
         // A named field that can be a parent, for a <switch on="P.g"> or an if="P.g == 'M'".
-        var fieldParents = new Dictionary<string, IParentCapable>(StringComparer.Ordinal);
+        var fieldParents = new Dictionary<string, ParentCapable>(StringComparer.Ordinal);
 
         foreach (Item item in spec.Items!)
         {
@@ -1361,7 +1346,7 @@ public sealed partial class StreamEngine
                 string constant = item.Text ?? "";
                 Put(
                     spec.Name + "." + item.ConstantName,
-                    row => domain.PopIndexAt(row) is null ? null : constant);
+                    row => domain.Has(row) ? constant : null);
                 continue;
             }
 
@@ -1377,6 +1362,7 @@ public sealed partial class StreamEngine
                 Built built = BuildGen(fieldId, item.Field.Gen, domain);
                 Column field = built.Column;
                 Put(fieldId, field);
+                fields[item.Field.Name] = field;
                 if (built.Parent is not null)
                 {
                     fieldParents[fieldId] = built.Parent;
@@ -1389,6 +1375,7 @@ public sealed partial class StreamEngine
             parts.Add(BuildGen($"{spec.Name}#p{unnamed++}", item.Gen!, domain).Column);
         }
 
+        ApplyDistinct(spec, fields);
         AdvertiseFields(spec, fieldParents);
 
         if (!MemoryEngine.ComposesOwnValue(spec.Items!))
@@ -1436,7 +1423,7 @@ public sealed partial class StreamEngine
     {
         Domain domain = DomainOf(spec);
         var fields = new Dictionary<string, Column>(StringComparer.Ordinal);
-        var fieldParents = new Dictionary<string, IParentCapable>(StringComparer.Ordinal);
+        var fieldParents = new Dictionary<string, ParentCapable>(StringComparer.Ordinal);
         foreach (Field field in spec.Fields!)
         {
             // A field's column, and its deck as a parent under the dotted name — what a
@@ -1460,96 +1447,27 @@ public sealed partial class StreamEngine
     /// Advertise a compound's fields as parents under their dotted names (<c>P.g</c>).
     /// </summary>
     /// <remarks>
-    /// A <c>&lt;switch on="P.g"&gt;</c> or an <c>if="P.g == 'M'"</c> branch is then numbered by the
-    /// field's deck — the same ranks the in-memory engine keeps for the field. A compound with
-    /// <c>&lt;distinct&gt;</c> or <c>uniq="true"</c> rearranges its fields after the draw, so the
-    /// deck no longer says which row holds which value, and none of its fields is advertised. The
-    /// in-memory engine forgets the same decks (<c>PerRow.ForgetFieldLayouts</c>).
+    /// A <c>&lt;switch on="P.g"&gt;</c> or an <c>if="P.g == 'M'"</c> branch then counts its rows from
+    /// the field's deck. A compound with <c>&lt;distinct&gt;</c> or <c>uniq="true"</c> rearranges its
+    /// fields after the draw, so the deck no longer says which row holds which value: none of its
+    /// fields is advertised, and such a branch counts its rows from the printed cells.
     /// </remarks>
-    private void AdvertiseFields(SequenceSpec spec, IReadOnlyDictionary<string, IParentCapable> fields)
+    private void AdvertiseFields(SequenceSpec spec, IReadOnlyDictionary<string, ParentCapable> fields)
     {
         if (spec.DistinctGroups is not null || spec.Uniq)
         {
             return;
         }
 
-        foreach (KeyValuePair<string, IParentCapable> field in fields)
+        foreach (KeyValuePair<string, ParentCapable> field in fields)
         {
             _parents[field.Key] = field.Value;
         }
     }
 
-    /// <summary>
-    /// The rows a sequence covers.
-    /// </summary>
-    /// <remarks>
-    /// <para>A child of <c>parent="Gender.Male"</c> exists only on the male rows, and its own draws
-    /// are numbered within that subset by each row's rank in the parent's deck — a number that does
-    /// not move when the run grows.</para>
-    /// <para>A column that takes part in a <c>&lt;uniq&gt;</c> group is dealt whole-run over its
-    /// rows, as the in-memory engine deals it: over the whole run that is every row; under
-    /// <c>parent="P.v"</c> it is the rows dealt <c>v</c>, numbered densely by the parent. A parent
-    /// that cannot number them a row at a time is refused rather than dealt from a deck of the
-    /// wrong size, and the in-memory engine runs the config.</para>
-    /// </remarks>
-    private Domain DomainOf(SequenceSpec spec)
-    {
-        bool uniqMember = IsUniqMember(spec.Name);
-        string? reference = TrimToNull(spec.Parent);
-        if (reference is null)
-        {
-            return uniqMember ? new Domain(row => row, _count) : FullDomain;
-        }
-
-        int dot = reference.IndexOf('.');
-        if (dot < 0)
-        {
-            throw Unsupported($"bare parent=\"{reference}\" (use parent=\"Name.Value\")", spec.Name);
-        }
-
-        string parentName = reference[..dot];
-        string parentValue = reference[(dot + 1)..];
-
-        if (!_parents.TryGetValue(parentName, out IParentCapable? parent))
-        {
-            throw Unsupported(
-                $"parent \"{parentName}\" (the parent must be a finite-value <sequence> declared earlier)",
-                spec.Name);
-        }
-
-        if (!parent.HasValue(parentValue))
-        {
-            throw new InvalidOperationException(
-                $"sequence \"{spec.Name}\" filters on parent value \"{reference}\", which the "
-                + "parent never produces.");
-        }
-
-        Func<int, int?> rankAt = row => parent.ChildRankAt(row, parentValue);
-        if (!uniqMember)
-        {
-            return new Domain(rankAt);
-        }
-
-        DenseRanks? dense = parent.DenseOf(parentValue);
-        if (dense is null)
-        {
-            throw Unsupported(
-                $"a uniq member under parent=\"{spec.Parent}\", whose rows cannot be numbered a row at a time",
-                spec.Name);
-        }
-
-        return DenseDomain(rankAt, dense);
-    }
-
-    /// <summary>A subset's rows renumbered 0 … size − 1 and dealt whole-run over them.</summary>
-    private static Domain DenseDomain(Func<int, int?> rankAt, DenseRanks dense) =>
-        new(
-            row =>
-            {
-                int? r = rankAt(row);
-                return r is null ? null : dense.At(r.Value);
-            },
-            dense.Size);
+    /// <summary>The rows a sequence covers — see <see cref="Domain.Of"/>.</summary>
+    private Domain DomainOf(SequenceSpec spec) =>
+        Domain.Of(spec, _parents, _reads.Has, _reads.ParentCell, _count, IsUniqMember(spec.Name));
 
     // ── one generator ────────────────────────────────────────────────────────────────────────
 
@@ -1557,6 +1475,7 @@ public sealed partial class StreamEngine
     {
         IReadOnlyDictionary<string, string> attrs = gen.Attrs;
         string type = gen.Type;
+        Reads reads = _reads;
 
         if (type == "advanced_regex"
             && AdvancedRegexGen.HasWeightedChoice(attrs.GetValueOrDefault("value", "")))
@@ -1589,14 +1508,16 @@ public sealed partial class StreamEngine
             string formulaSource = Formula.ExpressionOf(attrs);
             int? formulaDecimals = Formula.DecimalsOf(attrs);
             return new Built(
-                row => Formula.ValueAtRow(
-                    formulaSource,
-                    formulaDecimals,
-                    row,
-                    _columns.ContainsKey,
-                    name => ValueAt(name, row),
-                    null,
-                    name => ListAt(name, row)) ?? "");
+                row => domain.Has(row)
+                    ? Formula.ValueAtRow(
+                        formulaSource,
+                        formulaDecimals,
+                        row,
+                        reads.Has,
+                        name => reads.ValueAt(name, row),
+                        null,
+                        name => ListAt(name, row)) ?? ""
+                    : null);
         }
 
         // A pack generator whose value is a share of the RUN — one its body declares with
@@ -1661,8 +1582,8 @@ public sealed partial class StreamEngine
             bool cycle = attrs.GetValueOrDefault("cycle") != "false";
             return InlineBuilt(mod, row =>
             {
-                int? r = domain.PopIndexAt(row);
-                return r is null ? null : MemoryEngine.PickSequential(list, r.Value, cycle);
+                int r = domain.PopIndexAt(row);
+                return r < 0 ? null : MemoryEngine.PickSequential(list, r, cycle);
             }, streamId, gen, domain);
         }
 
@@ -1674,16 +1595,16 @@ public sealed partial class StreamEngine
             bool walkCycle = attrs.GetValueOrDefault("cycle") != "false";
             return InlineBuilt(mod, row =>
             {
-                int? r = domain.PopIndexAt(row);
-                if (r is null)
+                int r = domain.PopIndexAt(row);
+                if (r < 0)
                 {
                     return null;
                 }
 
                 // An OPEN axis has no size and never wraps: row r is simply the r-th step.
                 return axis.Size is long size
-                    ? axis.At(MemoryEngine.SequentialIndex(size, r.Value, walkCycle))
-                    : axis.At(r.Value);
+                    ? axis.At(MemoryEngine.SequentialIndex(size, r, walkCycle))
+                    : axis.At(r);
             }, streamId, gen, domain);
         }
 
@@ -1692,8 +1613,8 @@ public sealed partial class StreamEngine
             bool up = type == "increment";
             return InlineBuilt(mod, row =>
             {
-                int? r = domain.PopIndexAt(row);
-                return r is null ? null : Counter.ValueAt(attrs, r.Value, up);
+                int r = domain.PopIndexAt(row);
+                return r < 0 ? null : Counter.ValueAt(attrs, r, up);
             }, streamId, gen, domain);
         }
 
@@ -1706,7 +1627,7 @@ public sealed partial class StreamEngine
             // wave.
             return InlineBuilt(mod, row =>
             {
-                if (domain.PopIndexAt(row) is null)
+                if (!domain.Has(row))
                 {
                     return null;
                 }
@@ -1744,7 +1665,7 @@ public sealed partial class StreamEngine
             double denom = _count > 1 ? _count - 1 : 1;
             return InlineBuilt(mod, row =>
             {
-                if (domain.PopIndexAt(row) is null)
+                if (!domain.Has(row))
                 {
                     return null;
                 }
@@ -1767,12 +1688,12 @@ public sealed partial class StreamEngine
             int quantileDecimals = Quantile.DecimalsFor(attrs, quantileSource);
             return InlineBuilt(mod, row =>
             {
-                int? r = domain.PopIndexAt(row);
-                // Read at the population index — inside a filter, the row's rank — which is the
-                // index the in-memory engine reads the same cell at.
-                return r is null
+                // Read at the row's number in the domain, the index the in-memory engine reads the
+                // same cell at.
+                int r = domain.PopIndexAt(row);
+                return r < 0
                     ? null
-                    : Quantile.ExactAt(quantileSource, quantileDecimals, _seed, streamId, r.Value);
+                    : Quantile.ExactAt(quantileSource, quantileDecimals, _seed, streamId, r);
             }, streamId, gen, domain);
         }
 
@@ -1786,8 +1707,7 @@ public sealed partial class StreamEngine
             string linkStream = "filerowlink|" + rowKey;
             return InlineBuilt(mod, row =>
             {
-                int? r = domain.PopIndexAt(row);
-                if (r is null)
+                if (!domain.Has(row))
                 {
                     return null;
                 }
@@ -1850,20 +1770,18 @@ public sealed partial class StreamEngine
         {
             double[] weights =
                 Deck.PercentWeights(attrs.GetValueOrDefault("percent"), lengthChoices.Count);
-            Deck lengthDeck = domain.WholeRun is int span
-                ? Deck.ForWholeRun(span, weights, _seed, streamId + "#lenpct")
-                : Deck.Of(weights, Permute.Key(_seed, streamId + "#lenpct"));
+            Func<Deck> deckAt = domain.DeckOf(weights, _seed, streamId + "#lenpct");
             return InlineBuilt(mod, row =>
             {
-                int? r = domain.PopIndexAt(row);
-                if (r is null)
+                int r = domain.PopIndexAt(row);
+                if (r < 0)
                 {
                     return null;
                 }
 
-                NumberGen.LengthChoice group = lengthChoices[lengthDeck.CategoryAt(r.Value)];
+                NumberGen.LengthChoice group = lengthChoices[deckAt().CategoryAt(r)];
                 var pinned = new Gen(type, NumberGen.PinLength(attrs, group));
-                return First(GenValues(pinned, Seekable.Generator(_seed, streamId, row), null, row, streamId));
+                return First(GenValues(reads, pinned, Seekable.Generator(_seed, streamId, row), null, row, streamId));
             }, streamId, gen, domain);
         }
 
@@ -1875,14 +1793,14 @@ public sealed partial class StreamEngine
             Repeat.Deal deal = Repeat.DealOf(r2, _seed, streamId);
             Column column = row =>
             {
-                int? p = domain.PopIndexAt(row);
-                if (p is null)
+                int p = domain.PopIndexAt(row);
+                if (p < 0)
                 {
                     return null;
                 }
 
                 var parts = new List<string>();
-                int keep = deal.At(p.Value).Keep;
+                int keep = deal.KeepAt(p);
                 for (int k = 0; k < keep; k++)
                 {
                     int at = k;
@@ -1893,6 +1811,7 @@ public sealed partial class StreamEngine
                     string DrawAt(string suffix) =>
                         First(
                             GenValues(
+                                reads,
                                 single,
                                 Seekable.Generator(_seed, streamId + "#e" + at + suffix, row),
                                 null, row, streamId + "#e" + at + suffix));
@@ -1914,8 +1833,8 @@ public sealed partial class StreamEngine
             // which element of the batch was the one that spiked.
             return new Built(column, null, repeatFlag, row =>
             {
-                int? p = domain.PopIndexAt(row);
-                if (p is null)
+                int p = domain.PopIndexAt(row);
+                if (p < 0)
                 {
                     return null;
                 }
@@ -1926,7 +1845,7 @@ public sealed partial class StreamEngine
                 // would flag a value that was thrown away.
                 var flags = new List<string>();
                 var seen = new List<string>();
-                int keep = deal.At(p.Value).Keep;
+                int keep = deal.KeepAt(p);
                 for (int k = 0; k < keep; k++)
                 {
                     string suffix = "";
@@ -1936,6 +1855,7 @@ public sealed partial class StreamEngine
                         string DrawAt(string s2) =>
                             First(
                                 GenValues(
+                                    reads,
                                     single,
                                     Seekable.Generator(_seed, streamId + "#e" + at + s2, row),
                                     null, row, streamId + "#e" + at + s2));
@@ -1948,7 +1868,7 @@ public sealed partial class StreamEngine
 
                     var spiked = new bool[1];
                     GenValues(
-                        single, Seekable.Generator(_seed, streamId + "#e" + k + suffix, row),
+                        reads, single, Seekable.Generator(_seed, streamId + "#e" + k + suffix, row),
                         spiked, row, streamId + "#e" + k + suffix);
                     flags.Add(spiked[0] ? "true" : "false");
                 }
@@ -1959,13 +1879,9 @@ public sealed partial class StreamEngine
 
         // Everything else draws independently, from a generator private to the row. Those types
         // apply their own modifiers inside, so this path must not wrap them again.
-        Column plain = row =>
-        {
-            int? r = domain.PopIndexAt(row);
-            return r is null
-                ? null
-                : First(GenValues(gen, Seekable.Generator(_seed, streamId, row), null, row, streamId));
-        };
+        Column plain = row => domain.Has(row)
+            ? First(GenValues(reads, gen, Seekable.Generator(_seed, streamId, row), null, row, streamId))
+            : null;
         return new Built(plain, null, AnomalyFlagName(attrs), AnomalyFlagColumn(streamId, gen, domain));
     }
 
@@ -2004,9 +1920,10 @@ public sealed partial class StreamEngine
         // excludes.
         Imperfections.Missing? parsed = Imperfections.ParseMissing(gen.Attrs);
         Imperfections.Missing? missing = parsed is { Probability: > 0 } ? parsed : null;
+        Reads reads = _reads;
         return row =>
         {
-            if (domain.PopIndexAt(row) is null)
+            if (!domain.Has(row))
             {
                 return null;
             }
@@ -2029,7 +1946,7 @@ public sealed partial class StreamEngine
                     // spike, exactly as the in-memory pass does. A cell `missing=` blanked has
                     // no spike left to label.
                     string value = outlier ?? before;
-                    if (MissingEligible(m, row, value)
+                    if (MissingEligible(reads, m, row, value)
                         && Seekable.Uniforms(_seed, streamId + "#miss", row, 1)[0] < m.Probability)
                     {
                         return "false";
@@ -2040,7 +1957,7 @@ public sealed partial class StreamEngine
             }
 
             var spiked = new bool[1];
-            GenValues(gen, Seekable.Generator(_seed, streamId, row), spiked, row, streamId);
+            GenValues(reads, gen, Seekable.Generator(_seed, streamId, row), spiked, row, streamId);
             return spiked[0] ? "true" : "false";
         };
     }
@@ -2066,33 +1983,22 @@ public sealed partial class StreamEngine
     /// order the in-memory engine takes them in. Splitting them across two streams would give a
     /// different column for the same seed, which is the one thing neither engine may do.
     /// </remarks>
+    /// <param name="reads">What the generator reads of the columns beside it.</param>
+    /// <param name="gen">The generator, with its modifiers.</param>
+    /// <param name="prng">The row's own draws.</param>
+    /// <param name="flagsOut">Receives whether the value was spiked, when asked for.</param>
     /// <param name="row">
     /// The row this value belongs to, so a distribution parameter written as an expression can
     /// read the columns beside it. Nothing else looks at it, and a generator without one costs no
     /// lookup.
     /// </param>
+    /// <param name="streamId">The stream the draws are keyed by.</param>
     private IReadOnlyList<string> GenValues(
-        Gen gen, Sfc32 prng, bool[]? flagsOut, int row = 0, string? streamId = null)
-    {
-        MemoryEngine.Ctx ctx = OneRowCtx(row, streamId);
-
-        Repeat.Spec? repeat = Repeat.Parse(gen.Attrs);
-        if (repeat is null)
-        {
-            return MemoryEngine.Finish(
-                MemoryEngine.Generate(gen, 1, prng, ctx, null, _ => row), gen.Attrs, prng,
-                flagsOut ?? new bool[1], null,
-                // One value, on THIS row — what `missing_when=` needs to read a sibling.
-                ctx, _ => row);
-        }
-
-        // A repeating gen built for one row with no column of its own: the in-memory engine's own
-        // one-row road, which deals its lengths under a key drawn from this generator.
-        return MemoryEngine.RepeatOneRow(gen, repeat.Value, prng, ctx);
-    }
+        Reads reads, Gen gen, Sfc32 prng, bool[]? flagsOut, int row, string streamId) =>
+        MemoryEngine.OneRowValues(gen, row, prng, OneRowCtx(reads, row, streamId), flagsOut);
 
     /// <summary>The context of a one-row build: row <paramref name="row"/> of the column <paramref name="streamId"/>.</summary>
-    private MemoryEngine.Ctx OneRowCtx(int row, string? streamId) =>
+    private MemoryEngine.Ctx OneRowCtx(Reads reads, int row, string streamId) =>
         new MemoryEngine.Ctx(
             _config, _packs, _nowMillis, _baseDir,
             new Dictionary<string, MemoryEngine.RowLinkPlan>(StringComparer.Ordinal),
@@ -2102,8 +2008,8 @@ public sealed partial class StreamEngine
             // reference cannot arrive here — TDC240 refuses a parameter naming a column declared
             // below it — so this never asks the registry to build a column that is asking for
             // this one.
-            _columns.ContainsKey,
-            (name, at) => ValueAt(name, at),
+            reads.Has,
+            reads.ValueAt,
             // The COLUMN's name and row travel with the one-row build under their own names,
             // because the in-memory engine's one-row path has them and anything derived from
             // them has to come out the same on both engines. A pack generator is the case that
@@ -2185,9 +2091,9 @@ public sealed partial class StreamEngine
     /// <para>
     /// A nested engine over the body's own sequences, over the RUN's rows and under a seed salted
     /// with this column's name — the same seed the in-memory engine gives the body, so the two
-    /// assemble the same rows. A cell reads the body at its POPULATION index — inside a subset its
-    /// rank, the index the in-memory engine reads the body at too — and the body's <c>_total</c>
-    /// and <c>_last</c> describe the run. Null for the one shape still left to memory: a body
+    /// assemble the same rows. A cell reads the body at its number in the domain, the index the
+    /// in-memory engine reads the body at too, and the body's <c>_total</c> and <c>_last</c>
+    /// describe the run. Null for the one shape still left to memory: a body
     /// carrying its own <c>&lt;valid&gt;</c>, where rejecting a row and redrawing it is a
     /// whole-column decision with no lazy form yet.
     /// </para>
@@ -2261,8 +2167,8 @@ public sealed partial class StreamEngine
         inner.BuildColumns();
         return InlineBuilt(mod, row =>
         {
-            int? r = domain.PopIndexAt(row);
-            return r is null ? null : Interpolate.Apply(output, inject, new BodyLookup(inner, r.Value));
+            int r = domain.PopIndexAt(row);
+            return r < 0 ? null : Interpolate.Apply(output, inject, new BodyLookup(inner, r));
         }, streamId, gen, domain);
     }
 
@@ -2304,10 +2210,10 @@ public sealed partial class StreamEngine
     /// dealt from a deck, resolved one row at a time.
     /// </summary>
     /// <remarks>
-    /// <para>Without <c>repeat</c>, a row is dealt the card at its population index and the column
-    /// is published as a parent: what it deals a row is also the rank that row holds inside its
-    /// value's sub-population, which is the population index a <c>parent=</c> child, a
-    /// <c>&lt;switch&gt;</c> branch and a <c>&lt;mix&gt;</c> case are numbered by.</para>
+    /// <para>Without <c>repeat</c>, a row is dealt the card at its number in the domain and the
+    /// column is published as a parent: the deck that deals its values also says which rows a
+    /// <c>parent=</c> child, a <c>&lt;switch&gt;</c> branch or an <c>if=</c> branch takes, and how
+    /// many came before.</para>
     /// <para>With it, the row reads the value slots its length deal gave it (see
     /// <see cref="Repeat.DealOf"/>) — or, under <c>distinct</c>, chooses from the pool off its own
     /// stream, since a row that must not repeat itself cannot read a dealt slot. A repeating column
@@ -2319,27 +2225,19 @@ public sealed partial class StreamEngine
         Repeat.Spec? repeat, Modifier? mod, Gen gen)
     {
         // A repeating column deals its slots in windows on either engine, uniq or not.
-        Deck deck = domain.WholeRun is int span && repeat is null
-            ? Deck.ForWholeRun(span, weights, _seed, streamId)
-            : Deck.Of(weights, Permute.Key(_seed, streamId));
+        Func<Deck> deckAt = (repeat is null ? domain : domain with { WholeRun = false })
+            .DeckOf(weights, _seed, streamId);
 
         if (repeat is not { } r2)
         {
             // The value the row was dealt, or null when the row is filtered out.
             Column raw = row =>
             {
-                int? r = domain.PopIndexAt(row);
-                return r is null ? null : values[deck.CategoryAt(r.Value)];
+                int r = domain.PopIndexAt(row);
+                return r < 0 ? null : values[deckAt().CategoryAt(r)];
             };
 
-            // What it deals a row is also the rank that row holds inside its value's
-            // sub-population, which is what a child of this column is numbered by.
-            var parent = new DeckParent(
-                values,
-                deck,
-                domain.PopIndexAt,
-                domain.WholeRun is not null,
-                domain.Full ? _count : null);
+            var parent = new ParentCapable(deckAt, domain, values, mod is null);
 
             // The flag is decided off the raw value and the very `#anom`/`#miss` draws `mod`
             // makes, so a cell `missing=` blanked carries no label. It used to read the spike
@@ -2355,13 +2253,11 @@ public sealed partial class StreamEngine
         // filtered out.
         List<string>? RawsAt(int row)
         {
-            int? r = domain.PopIndexAt(row);
-            if (r is null)
+            int r = domain.PopIndexAt(row);
+            if (r < 0)
             {
                 return null;
             }
-
-            (int keep, long start) = deal.At(r.Value);
 
             // `distinct` cannot read a dealt slot — a row that must not repeat itself has to
             // CHOOSE. One uniform per pick off the row's own `#dist` stream, budgeted at the
@@ -2374,11 +2270,13 @@ public sealed partial class StreamEngine
                 return Repeat.DrawDistinct(
                     values,
                     weights,
-                    keep,
+                    deal.KeepAt(r),
                     () => at < draws.Length ? draws[at++] : 1.0,
                     "the value list");
             }
 
+            (int keep, long start) = deal.At(r);
+            Deck deck = deckAt();
             var raws = new List<string>(keep);
             for (int k = 0; k < keep; k++)
             {
@@ -2459,8 +2357,8 @@ public sealed partial class StreamEngine
         // filtered out.
         IReadOnlyList<string>? RawsAt(int row)
         {
-            int? r = domain.PopIndexAt(row);
-            return r is null ? null : elementsAt(r.Value);
+            int r = domain.PopIndexAt(row);
+            return r < 0 ? null : elementsAt(r);
         }
 
         Column column = row =>
@@ -2507,169 +2405,15 @@ public sealed partial class StreamEngine
         });
     }
 
-    /// <summary>A dealt column as a parent: a child's rank is the rank its row was dealt.</summary>
-    private sealed class DeckParent : IParentCapable
-    {
-        private readonly IReadOnlyList<string> _values;
-        private readonly Deck _deck;
-        private readonly Func<int, int?> _popIndexAt;
-        private readonly bool _wholeRun;
-        private readonly int? _runCount;
-        private readonly Dictionary<int, DenseRanks> _denseCache = new();
-
-        /// <param name="wholeRun">The deck is dealt whole-run, so its ranks are dense already.</param>
-        /// <param name="runCount">
-        /// Set when the column covers every row of a run this long — what lets a windowed deck
-        /// number a value's rows densely.
-        /// </param>
-        internal DeckParent(
-            IReadOnlyList<string> values, Deck deck, Func<int, int?> popIndexAt, bool wholeRun,
-            int? runCount)
-        {
-            _values = values;
-            _deck = deck;
-            _popIndexAt = popIndexAt;
-            _wholeRun = wholeRun;
-            _runCount = runCount;
-        }
-
-        public bool HasValue(string value) => _values.Contains(value);
-
-        public IReadOnlyList<string> Values => _values;
-
-        public int? ChildRankAt(int row, string value)
-        {
-            int? r = _popIndexAt(row);
-            if (r is null)
-            {
-                return null;
-            }
-
-            (int v, long rank) = _deck.RankAt(r.Value);
-            return _values[v] == value ? (int)rank : null;
-        }
-
-        public DenseRanks? DenseOf(string value)
-        {
-            int at = IndexOf(value);
-            // A value listed twice is two values' worth of ranks, which never number its rows
-            // densely.
-            if (at < 0 || LastIndexOf(value) != at)
-            {
-                return null;
-            }
-
-            if (_wholeRun)
-            {
-                return new DenseRanks(_deck.Q[at], r => r);
-            }
-
-            if (_runCount is not int n)
-            {
-                return null;
-            }
-
-            lock (_denseCache)
-            {
-                if (!_denseCache.TryGetValue(at, out DenseRanks? dense))
-                {
-                    dense = WindowedDense(_deck, at, n);
-                    _denseCache[at] = dense;
-                }
-
-                return dense;
-            }
-        }
-
-        /// <summary>
-        /// The rows of a windowed column over <c>[0, n)</c> that hold value <paramref name="v"/>,
-        /// numbered densely.
-        /// </summary>
-        /// <remarks>
-        /// Every full window holds all <c>q_v</c> of its ranks, so a rank there keeps its number;
-        /// the last, partial window holds whichever of its ranks its rows were dealt, and those are
-        /// counted once — at most one window's rows — and numbered after the full windows in rank
-        /// order, which is the order the in-memory engine numbers the same rows in.
-        /// </remarks>
-        private static DenseRanks WindowedDense(Deck deck, int v, int n)
-        {
-            long full = n / deck.W;
-            int baseCount = (int)(full * deck.Q[v]);
-            var tail = new List<int>();
-            for (long idx = full * deck.W; idx < n; idx++)
-            {
-                (int dealt, long rank) = deck.RankAt(idx);
-                if (dealt == v)
-                {
-                    tail.Add((int)rank);
-                }
-            }
-
-            tail.Sort();
-            int[] sorted = tail.ToArray();
-            return new DenseRanks(baseCount + sorted.Length, r =>
-            {
-                if (r < baseCount)
-                {
-                    return r;
-                }
-
-                int lo = 0;
-                int hi = sorted.Length;
-                while (lo < hi)
-                {
-                    int mid = (int)(((uint)(lo + hi)) >> 1);
-                    if (sorted[mid] < r)
-                    {
-                        lo = mid + 1;
-                    }
-                    else
-                    {
-                        hi = mid;
-                    }
-                }
-
-                return baseCount + lo;
-            });
-        }
-
-        private int IndexOf(string value)
-        {
-            for (int i = 0; i < _values.Count; i++)
-            {
-                if (_values[i] == value)
-                {
-                    return i;
-                }
-            }
-
-            return -1;
-        }
-
-        private int LastIndexOf(string value)
-        {
-            for (int i = _values.Count - 1; i >= 0; i--)
-            {
-                if (_values[i] == value)
-                {
-                    return i;
-                }
-            }
-
-            return -1;
-        }
-    }
-
     // ── mix, switch, conditional ─────────────────────────────────────────────────────────────
 
     /// <summary>
     /// <c>&lt;mix&gt;</c>: several ways to build one value, in stated proportions.
     /// </summary>
     /// <remarks>
-    /// The same shape as a dealt text column — a case is dealt to the row from a deck at its
-    /// population index — with one addition: each case gets a domain of its own, numbering its rows
-    /// by their rank among the rows dealt that case, so a generator inside it is numbered within
-    /// them. Without that, two cases drawing from the same pack would take the same values in the
+    /// The same shape as a dealt text column — a case is dealt to the row from a deck at its number
+    /// in the domain — with one addition: each case gets a domain of its own, the rows dealt that
+    /// case numbered in file order, so a generator inside it is numbered within them. Without that, two cases drawing from the same pack would take the same values in the
     /// same order; with it, exact sub-percentages nest to any depth.
     /// </remarks>
     private Built BuildMix(string streamId, Mix mix, Domain domain)
@@ -2679,35 +2423,23 @@ public sealed partial class StreamEngine
 
         if (cases.Count == 0)
         {
-            Column empty = row => domain.PopIndexAt(row) is null ? null : "";
-            Column flag = row => domain.PopIndexAt(row) is null ? null : "false";
+            Column empty = row => domain.Has(row) ? "" : null;
+            Column flag = row => domain.Has(row) ? "false" : null;
             return new Built(empty, null, flagName, flagName is null ? null : flag);
         }
 
         double[] weights = Deck.PercentWeights(mix.Percent, cases.Count);
-        // Inside a uniq the cases are dealt whole-run, and each case's rows are then numbered
-        // 0 … q_c − 1 — the whole-run domain its own body deals over.
-        Deck deck = domain.WholeRun is int span
-            ? Deck.ForWholeRun(span, weights, _seed, streamId)
-            : Deck.Of(weights, Permute.Key(_seed, streamId));
+        Partition dealt = Partition.Dealt(
+            domain.DeckOf(weights, _seed, streamId), domain, cases.Count, null);
+        List<Func<int, string>> resolvers = cases
+            .Select((body, c) => CaseResolver(body, streamId + "#c" + c, dealt.Domain(c)))
+            .ToList();
 
-        (int V, long R)? DealtAt(int row)
+        Column column = row =>
         {
-            int? r = domain.PopIndexAt(row);
-            return r is null ? null : deck.RankAt(r.Value);
-        }
-
-        var resolvers = new List<Func<int, string>>();
-        for (int c = 0; c < cases.Count; c++)
-        {
-            int index = c;
-            var caseDomain = new Domain(
-                row => DealtAt(row) is { } dealt && dealt.V == index ? (int)dealt.R : null,
-                domain.WholeRun is null ? null : deck.Q[index]);
-            resolvers.Add(CaseResolver(cases[c], streamId + "#c" + c, caseDomain));
-        }
-
-        Column column = row => DealtAt(row) is { } dealt ? resolvers[dealt.V](row) : null;
+            int c = dealt.PartAt(row);
+            return c < 0 ? null : resolvers[c](row);
+        };
 
         if (flagName is null)
         {
@@ -2717,9 +2449,10 @@ public sealed partial class StreamEngine
         // The label reads the SAME deal the value does, so the two cannot disagree on any row —
         // that is the point of a ground-truth column.
         return new Built(column, null, flagName, row =>
-            DealtAt(row) is { } dealt
-                ? cases[dealt.V].Anomaly ? "true" : "false"
-                : null);
+        {
+            int c = dealt.PartAt(row);
+            return c < 0 ? null : cases[c].Anomaly ? "true" : "false";
+        });
     }
 
     /// <summary>A case body assembled from its pieces: literal text, a generator, or a nested mix.</summary>
@@ -2765,45 +2498,28 @@ public sealed partial class StreamEngine
 
     private void BuildConditional(SequenceSpec spec)
     {
-        // A branch with no subset of its own draws over every row, without the parent mask —
-        // matching the reference, so a row inside the parent keeps the value it has without one.
-        // `parent=` only decides, row by row below, whether any branch fires at all. Inside a uniq
-        // such a branch is dealt whole-run over the run.
-        bool wholeRun = IsUniqMember(spec.Name);
-        Domain full = wholeRun ? new Domain(row => row, _count) : FullDomain;
-        var branches = new List<Column>();
-        var flagNames = new List<string?>();
-        var flagColumns = new List<Column?>();
-        for (int b = 0; b < spec.Branches!.Count; b++)
-        {
-            Domain domain = IfBranchDomain(spec, b, wholeRun, full);
-            Built made = BuildGen(spec.Name + "#if" + b, spec.Branches[b].Gen, domain);
-            branches.Add(made.Column);
-            flagNames.Add(made.FlagName);
-            flagColumns.Add(made.Flag);
-        }
-
         // `parent=` is asked first, as the in-memory engine asks it: outside the parent's rows no
         // branch fires, so the value, the flags and the constant fields are all empty there.
-        Func<int, bool>? keep = ParentFilter(spec);
+        Reads reads = _reads;
+        Func<int, bool>? keep = ParentFilter(spec, reads);
+        Partition rows = StreamPartitions.OfConditional(
+            spec.Branches!,
+            keep,
+            (condition, row) => Evaluate.AsCondition(condition, new StreamLookup(this, row, reads)),
+            reads.Has,
+            _parents,
+            _count,
+            IsUniqMember(spec.Name));
+
+        // Each branch draws over the rows it takes.
+        List<Built> branches = spec.Branches!
+            .Select((branch, b) => BuildGen(spec.Name + "#if" + b, branch.Gen, rows.Domain(b)))
+            .ToList();
 
         Put(spec.Name, row =>
         {
-            if (keep is not null && !keep(row))
-            {
-                return null;
-            }
-
-            for (int b = 0; b < spec.Branches.Count; b++)
-            {
-                string? condition = spec.Branches[b].IfExpr;
-                if (condition is null || Condition(condition, row))
-                {
-                    return branches[b](row);
-                }
-            }
-
-            return null;
+            int b = rows.PartAt(row);
+            return b < 0 ? null : branches[b].Column(row);
         });
 
         // A branch carrying anomaly_flag="NAME" mints the companion ground-truth column. It
@@ -2812,9 +2528,9 @@ public sealed partial class StreamEngine
         // because the row IS covered and "no outlier" is the truth about it; a row no branch
         // matched gets null, masking the flag exactly like the value.
         var declared = new List<string>();
-        foreach (string? name in flagNames)
+        foreach (Built branch in branches)
         {
-            string trimmed = (name ?? string.Empty).Trim();
+            string trimmed = (branch.FlagName ?? string.Empty).Trim();
             if (trimmed.Length != 0 && !declared.Contains(trimmed))
             {
                 declared.Add(trimmed);
@@ -2825,29 +2541,16 @@ public sealed partial class StreamEngine
         {
             Put(flagName, row =>
             {
-                if (keep is not null && !keep(row))
+                int b = rows.PartAt(row);
+                if (b < 0)
                 {
                     return null;
                 }
 
-                for (int b = 0; b < spec.Branches.Count; b++)
-                {
-                    string? condition = spec.Branches[b].IfExpr;
-                    if (condition is not null && !Condition(condition, row))
-                    {
-                        continue;
-                    }
-
-                    Column? flag = flagColumns[b];
-                    if (flag is null || (flagNames[b] ?? string.Empty).Trim() != flagName)
-                    {
-                        return "false";
-                    }
-
-                    return flag(row) ?? "false";
-                }
-
-                return null;
+                Column? flag = branches[b].Flag;
+                return flag is null || (branches[b].FlagName ?? string.Empty).Trim() != flagName
+                    ? "false"
+                    : flag(row) ?? "false";
             });
         }
 
@@ -2860,215 +2563,51 @@ public sealed partial class StreamEngine
         }
     }
 
-    /// <summary>The rows branch <paramref name="b"/> of an <c>if=</c> sequence draws over.</summary>
-    /// <remarks>
-    /// A branch keyed on ONE value of a plain list takes that value's rows — the subset
-    /// <c>parent="G.Male"</c> names — and draws over them, numbered by their rank in the subject's
-    /// deck, as the in-memory engine numbers them. A share in any other branch needs the branch's
-    /// rows counted in row order, which no engine can do a row at a time: refused, and the router
-    /// sends it to memory. Every other branch draws over <paramref name="full"/>.
-    /// </remarks>
-    private Domain IfBranchDomain(SequenceSpec spec, int b, bool wholeRun, Domain full)
-    {
-        Branch branch = spec.Branches![b];
-        if (BranchDerived.IsRowLocal(branch.Gen))
-        {
-            return full;
-        }
-
-        IfBranchKey.Key? key = !string.IsNullOrEmpty(spec.Parent)
-            ? null
-            : IfBranchKey.Of(
-                spec.Branches,
-                b,
-                name => _parents.TryGetValue(name, out IParentCapable? p) ? p.Values : null,
-                _columns.ContainsKey);
-        if (key is not null && _parents.TryGetValue(key.On, out IParentCapable? subject))
-        {
-            string value = key.Value;
-            Func<int, int?> rankAt = row => subject.ChildRankAt(row, value);
-            if (!wholeRun)
-            {
-                return new Domain(rankAt);
-            }
-
-            DenseRanks? dense = subject.DenseOf(value);
-            if (dense is null)
-            {
-                throw Unsupported(
-                    $"a <uniq> member whose if= branch tests \"{key.On}\", whose rows cannot be "
-                    + "numbered a row at a time",
-                    spec.Name);
-            }
-
-            return DenseDomain(rankAt, dense);
-        }
-
-        if (IfBranchKey.GenCarriesPercent(branch.Gen))
-        {
-            string which = branch.IfExpr is null
-                ? "the branch with no if="
-                : $"the if= branch if=\"{branch.IfExpr}\"";
-            throw Unsupported($"a percentage inside {which}", spec.Name);
-        }
-
-        return full;
-    }
-
     /// <summary>A <c>&lt;switch&gt;</c> written inside a <c>&lt;case&gt;</c> — the nested form.</summary>
     /// <remarks>
-    /// Every branch resolves over the SAME domain as the case it sits in. A branch's own rows are
-    /// an intersection of two partitions — the enclosing branch's and the inner subject's — and
-    /// there is no O(1) rank inside an intersection, which is what an exact share would need. So a
-    /// nested branch that declares one is refused here and the router sends the config to the
-    /// in-memory engine. A branch that declares none needs no rank: the row decides which branch
-    /// answers, and both engines read the same row.
+    /// Each branch resolves over the rows of the enclosing case that chose it, so a share inside it
+    /// is exact among them.
     /// </remarks>
     private Column NestedSwitch(string streamId, Switch sw, Domain domain)
     {
-        var entries = new List<(IReadOnlyList<string> Keys, Func<int, string> Resolve)>();
-        for (int e = 0; e < sw.Entries.Count; e++)
-        {
-            SwitchEntry entry = sw.Entries[e];
-            if (CarriesPercent(entry.Value))
-            {
-                throw Unsupported(
-                    $"a percentage inside <case is=\"{string.Join("|", entry.Keys)}\"> of a "
-                    + $"nested <switch on=\"{sw.On}\">",
-                    streamId);
-            }
-
-            entries.Add((entry.Keys, CaseResolver(entry.Value, $"{streamId}#sw{e}", domain)));
-        }
-
-        if (CarriesPercent(sw.Fallback))
-        {
-            throw Unsupported(
-                $"a percentage inside <default> of a nested <switch on=\"{sw.On}\">", streamId);
-        }
-
-        Func<int, string>? fallback = sw.Fallback is null
-            ? null
-            : CaseResolver(sw.Fallback, $"{streamId}#swdef", domain);
-
+        Partition rows = StreamPartitions.OfNestedSwitch(sw, domain, _reads.ValueAt, _count);
+        List<Func<int, string>> resolvers = SwitchResolvers(sw, streamId, rows);
         return row =>
         {
-            string key = NullToEmpty(ValueAt(sw.On, row));
-            foreach ((IReadOnlyList<string> keys, Func<int, string> resolve) in entries)
-            {
-                if (keys.Contains(key))
-                {
-                    return resolve(row);
-                }
-            }
-
-            return fallback?.Invoke(row);
+            int k = rows.PartAt(row);
+            return k < 0 ? null : resolvers[k](row);
         };
     }
 
-    /// <summary>The rows that chose one branch, numbered within themselves, or <c>null</c>.</summary>
-    /// <remarks>
-    /// Every branch used to get the whole run, which made a <c>&lt;mix percent="20,80"&gt;</c>
-    /// inside <c>&lt;case is="Male"&gt;</c> apportion its 20% over ALL the rows; the ones that
-    /// landed on female rows were then discarded. The subset was never out of reach — a branch of
-    /// <c>&lt;switch on="Gender"&gt;</c> keyed <c>Male</c> wants exactly the domain
-    /// <c>parent="Gender.Male"</c> already gets.
-    /// <para>
-    /// One key only. A multi-key entry (<c>US|CA|MX</c>) is the union of subsets, and ranks across
-    /// a union do not compose from the per-value ranks — the interleaving is what decides them.
-    /// Refused rather than approximated.
-    /// </para>
-    /// </remarks>
-    private Domain? BranchDomain(string on, IReadOnlyList<string> keys, bool wholeRun, string name)
-    {
-        if (keys.Count != 1)
-        {
-            return null;
-        }
-
-        string key = keys[0];
-        if (!_parents.TryGetValue(on, out IParentCapable? parent) || !parent.HasValue(key))
-        {
-            return null;
-        }
-
-        Func<int, int?> rankAt = row => parent.ChildRankAt(row, key);
-        if (!wholeRun)
-        {
-            return new Domain(rankAt);
-        }
-
-        // Inside a uniq the branch is dealt whole-run over its rows, numbered densely.
-        DenseRanks? dense = parent.DenseOf(key);
-        if (dense is null)
-        {
-            throw Unsupported(
-                $"a <uniq> member switched on \"{on}\", whose rows cannot be numbered a row at a time",
-                name);
-        }
-
-        return DenseDomain(rankAt, dense);
-    }
+    /// <summary>One case resolver per branch of a <c>&lt;switch&gt;</c>, each over its own rows.</summary>
+    private List<Func<int, string>> SwitchResolvers(Switch sw, string streamId, Partition rows) =>
+        Enumerable.Range(0, SwitchBranches.Count(sw))
+            .Select(k => CaseResolver(
+                SwitchBranches.Body(sw, k), SwitchBranches.StreamId(sw, streamId, k), rows.Domain(k)))
+            .ToList();
 
     /// <summary>Whether a column takes part in a config-level <c>&lt;uniq&gt;</c> group.</summary>
     private bool IsUniqMember(string name) =>
         _config.EnvUniqGroups.Any(group => group.Contains(name));
 
-    /// <summary>Does this branch declare a share that the domain has to be right for?</summary>
-    private static bool CarriesPercent(Case? body) =>
-        body is not null && body.Parts.Any(part =>
-            (part.Mix is not null && !string.IsNullOrWhiteSpace(part.Mix.Percent))
-            || (part.Gen is not null
-                && !string.IsNullOrWhiteSpace(part.Gen.Attr("percent"))));
-
+    /// <summary>
+    /// A column whose value is chosen by another column's. Each branch draws over THE ROWS THAT CHOSE
+    /// IT, not over the whole run.
+    /// </summary>
+    /// <remarks>
+    /// Drawn over the run, a <c>&lt;mix percent="20,80"&gt;</c> inside <c>&lt;case is="Male"&gt;</c>
+    /// handed its 20% out over all the rows, and the ones that landed on female rows were lost.
+    /// </remarks>
     private void BuildSwitch(SequenceSpec spec)
     {
         Switch sw = spec.SwitchSpec!;
-        bool wholeRun = IsUniqMember(spec.Name);
-        Domain full = wholeRun ? new Domain(row => row, _count) : FullDomain;
-        var entries = new List<Func<int, string>>();
-        for (int e = 0; e < sw.Entries.Count; e++)
-        {
-            SwitchEntry entry = sw.Entries[e];
-            Domain? domain = BranchDomain(sw.On, entry.Keys, wholeRun, spec.Name);
-            if (domain is null && CarriesPercent(entry.Value))
-            {
-                // Cannot be resolved lazily over the right subset, and resolving it over the
-                // wrong one is what this change exists to stop. Refuse, and the run falls back
-                // to the in-memory engine, which can.
-                throw Unsupported(
-                    $"a percentage inside <case is=\"{string.Join("|", entry.Keys)}\"> of "
-                    + $"<switch on=\"{sw.On}\">",
-                    spec.Name);
-            }
-
-            entries.Add(CaseResolver(entry.Value, spec.Name + "#sw" + e, domain ?? full));
-        }
-
-        if (CarriesPercent(sw.Fallback))
-        {
-            // <default> holds the rows no entry matched — a complement, which IParentCapable
-            // does not enumerate. Same refusal, same fallback.
-            throw Unsupported(
-                $"a percentage inside <default> of <switch on=\"{sw.On}\">", spec.Name);
-        }
-
-        Func<int, string>? fallback = sw.Fallback is null
-            ? null
-            : CaseResolver(sw.Fallback, spec.Name + "#swdef", full);
-
+        Partition rows = StreamPartitions.OfSwitch(
+            sw, _reads.ValueAt, _parents, _count, IsUniqMember(spec.Name));
+        List<Func<int, string>> resolvers = SwitchResolvers(sw, spec.Name, rows);
         Put(spec.Name, row =>
         {
-            string key = NullToEmpty(ValueAt(sw.On, row));
-            for (int e = 0; e < sw.Entries.Count; e++)
-            {
-                if (sw.Entries[e].Keys.Contains(key))
-                {
-                    return entries[e](row);
-                }
-            }
-
-            return fallback?.Invoke(row);
+            int k = rows.PartAt(row);
+            return k < 0 ? null : resolvers[k](row);
         });
     }
 
@@ -3105,7 +2644,11 @@ public sealed partial class StreamEngine
             return;
         }
 
-        var genByField = spec.Fields!.ToDictionary(f => f.Name, f => f.Gen, StringComparer.Ordinal);
+        // The named fields' generators, whichever shape the body has: all named, or named ones beside
+        // the parts of a composed value.
+        var genByField = (spec.Fields ?? MemoryEngine.FieldsOf(spec.Items!))
+            .ToDictionary(f => f.Name, f => f.Gen, StringComparer.Ordinal);
+        Reads reads = _reads;
 
         // One row's repair, remembered: the fields of a row are asked for one after another, so a
         // single-entry memo turns N lookups into one repair rather than N.
@@ -3144,7 +2687,9 @@ public sealed partial class StreamEngine
                         }
 
                         string key = spec.Name + "." + fieldName + "#d" + attempt;
-                        value = First(GenValues(gen, Seekable.Generator(_seed, key, row), null, row));
+                        value = First(
+                            GenValues(
+                                reads, gen, Seekable.Generator(_seed, key, row), null, row, key));
                     }
 
                     values[fieldName] = value;
@@ -3502,24 +3047,26 @@ public sealed partial class StreamEngine
     /// Handed to the in-memory engine's own test with this engine's lazy registry as the column
     /// reader, so the two cannot drift apart.
     /// </remarks>
-    private bool MissingEligible(Imperfections.Missing missing, int row, string value) =>
-        MemoryEngine.MissingRowEligible(
-            missing.When, _columns.ContainsKey, ValueAt, row, value);
+    private static bool MissingEligible(
+        Reads reads, Imperfections.Missing missing, int row, string value) =>
+        MemoryEngine.MissingRowEligible(missing.When, reads.Has, reads.ValueAt, row, value);
 
     private sealed class StreamLookup : Interpolate.ILookup, Evaluate.IScope
     {
         private readonly StreamEngine _engine;
+        private readonly Reads _reads;
         private readonly int _row;
 
-        internal StreamLookup(StreamEngine engine, int row)
+        internal StreamLookup(StreamEngine engine, int row, Reads? reads = null)
         {
             _engine = engine;
+            _reads = reads ?? engine._run;
             _row = row;
         }
 
-        public bool Has(string name) => _engine._columns.ContainsKey(name);
+        public bool Has(string name) => _reads.Has(name);
 
-        public string Value(string name) => NullToEmpty(_engine.ValueAt(name, _row));
+        public string Value(string name) => NullToEmpty(_reads.ValueAt(name, _row));
 
         public IReadOnlyList<string>? List(string name) => _engine.ListAt(name, _row);
     }
@@ -3567,6 +3114,7 @@ public sealed partial class StreamEngine
             return null;
         }
 
+        Reads reads = _reads;
         return (row, value, element) =>
         {
             if (value is null)
@@ -3589,7 +3137,7 @@ public sealed partial class StreamEngine
             // The eligibility test comes BEFORE the draw and reads the SPIKED value, both
             // exactly as the in-memory pass does — see `ApplyMissing`.
             if (hasMissing
-                && MissingEligible(missing!.Value, row, result)
+                && MissingEligible(reads, missing!.Value, row, result)
                 && Seekable.Uniforms(_seed, streamId + "#miss", row, elementDraws)[element]
                     < missing.Value.Probability)
             {
