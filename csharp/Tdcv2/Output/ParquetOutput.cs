@@ -33,9 +33,6 @@ public static class ParquetOutput
     /// </remarks>
     public const int RowGroupRows = 50_000;
 
-    /// <summary>An untyped column is text. Never guess from the values — a string never corrupts data.</summary>
-    private static readonly ColumnType DefaultType = ColumnType.Parse("string");
-
     /// <summary>Write the run to a sink as a <c>.parquet</c> file.</summary>
     public static void Write(
         Config config, IRowSource rows, Stream output, Engine.Progress? onProgress = null)
@@ -105,19 +102,26 @@ public static class ParquetOutput
 
         Columns.CheckUnique(declared);
 
+        string inject = config.Inject ?? "${{%}}";
+        IReadOnlyList<SequenceSpec> specs = config.Sequences;
+        var blanks = new BlankCells(config.Pools, inject);
         var types = new List<ColumnType>(declared.Count);
         var separators = new List<string?>(declared.Count);
         var columns = new List<Writer.Column>(declared.Count);
         foreach (Columns.Declared column in declared)
         {
-            ColumnType type = Columns.Resolve(column, config) ?? DefaultType;
+            // An explicit type= wins; otherwise the generator that feeds the column is asked.
+            ColumnType type = column.Type ?? Columns.Infer(column.Template, inject, specs, blanks);
             types.Add(type);
             // A declared []T needs a separator too; a comma when the column was typed by hand rather
             // than derived from a repeating generator.
             if (type.IsRepeated)
             {
-                Columns.Source? source = Columns.ColumnSource(column.Template, config);
-                string? separator = source is null ? null : Columns.SeparatorOf(source.Name, source.Config);
+                string? sole = Columns.SoleReference(column.Template, inject);
+                ColumnSource? source =
+                    sole is null ? null : ColumnSource.Resolve(sole, specs, config.Pools);
+                string? separator =
+                    source is null ? null : Columns.SeparatorOf(source.Name, source.Specs);
                 separators.Add(separator ?? ",");
             }
             else
@@ -128,7 +132,6 @@ public static class ParquetOutput
             columns.Add(new Writer.Column(column.Name, type));
         }
 
-        string inject = config.Inject ?? "${{%}}";
         var soles = declared
             .Select(column => Columns.SoleReference(column.Template, inject))
             .ToList();

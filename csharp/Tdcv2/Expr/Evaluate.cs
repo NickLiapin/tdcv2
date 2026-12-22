@@ -178,6 +178,11 @@ public static class Evaluate
         return CallFunction(call.Callee, args);
     }
 
+    internal static bool TakesList(string function) => ListTaking.Contains(function);
+
+    /// <summary>Has the function no answer for a list with nothing in it?</summary>
+    internal static bool NeedsElement(string function) => NeedsAnElement.Contains(function);
+
     /// <summary>The elements behind <paramref name="node"/> when it names a list column; <c>null</c> otherwise.</summary>
     private static List<object?>? NamedList(Expr node, IScope scope)
     {

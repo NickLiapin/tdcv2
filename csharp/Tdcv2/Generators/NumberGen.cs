@@ -398,6 +398,84 @@ public static class NumberGen
         return result;
     }
 
+    // ── what a typed column asks before the run ──────────────────────────────────────────────
+
+    /// <summary>
+    /// Can this column print a zero in front of a value — <c>007</c>, a width the config asked for?
+    /// </summary>
+    /// <remarks>
+    /// An integer column would drop that zero, so a typed output keeps such a column as text. The
+    /// answer follows <see cref="Generate"/>: which width a value is padded to, and when none is.
+    /// </remarks>
+    internal static bool KeepsLeadingZeros(IReadOnlyDictionary<string, string> attrs)
+    {
+        if (!string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("distribution")))
+        {
+            return false;
+        }
+
+        string? length = attrs.GetValueOrDefault("length");
+        int asked = length is null ? 0 : ParseLengthChoices(length).Max(choice => choice.Max);
+        string? firstZero = attrs.GetValueOrDefault("first_zero");
+        string value = attrs.GetValueOrDefault("value", "").Trim();
+        if (value.Length == 0)
+        {
+            return asked > 1 && firstZero is not null && firstZero != "false";
+        }
+
+        IReadOnlyList<Range> ranges = Ranges.Get(value);
+        string? include = attrs.GetValueOrDefault("include");
+        string? exclude = attrs.GetValueOrDefault("exclude");
+        bool modified = !string.IsNullOrWhiteSpace(include) || !string.IsNullOrWhiteSpace(exclude);
+        if (!modified && ParseDecimals(attrs.GetValueOrDefault("decimals")) > 0)
+        {
+            return false;
+        }
+
+        int shared = ranges.Where(r => r.Width > 0).Select(r => r.Width).FirstOrDefault();
+        IEnumerable<Range> spans = modified
+            ? ComputeAllowed(ranges, include, exclude).Select(iv => new Range(iv.Min, iv.Max, shared))
+            : ranges;
+        return spans.Any(span =>
+        {
+            // The two widths of `Padded`: `length` counts the minus, a written range does not.
+            int digits = asked > 0 ? asked : span.Width;
+            if (digits < 2)
+            {
+                return false;
+            }
+
+            BigInteger full = CountFrom(span.Min, span.Max, BigInteger.Pow(10, digits - 1))
+                + CountFrom(
+                    -(BigInteger)span.Max,
+                    -(BigInteger)span.Min,
+                    BigInteger.Pow(10, asked > 0 ? digits - 2 : digits - 1));
+            BigInteger shorter = (BigInteger)span.Max - span.Min + 1 - full;
+            // `first_zero="false"` draws again while the text starts with a zero, a hundred times
+            // at most: enough unless most values are short, and never enough when all of them are.
+            return firstZero == "false" ? shorter > full : shorter > 0;
+        });
+    }
+
+    /// <summary>How many of the numbers min..max are <paramref name="floor"/> or above.</summary>
+    private static BigInteger CountFrom(BigInteger min, BigInteger max, BigInteger floor)
+    {
+        BigInteger from = BigInteger.Max(min, floor);
+        return max < from ? 0 : max - from + 1;
+    }
+
+    /// <summary>Is every value this column can draw above <paramref name="floor"/>?</summary>
+    internal static bool EveryValueAbove(IReadOnlyDictionary<string, string> attrs, long floor)
+    {
+        string value = attrs.GetValueOrDefault("value", "").Trim();
+        return value.Length > 0
+            && ComputeAllowed(
+                    Ranges.Get(value),
+                    attrs.GetValueOrDefault("include"),
+                    attrs.GetValueOrDefault("exclude"))
+                .All(interval => interval.Min > floor);
+    }
+
     // ── include / exclude ────────────────────────────────────────────────────────────────────
 
     internal readonly record struct Interval(long Min, long Max);

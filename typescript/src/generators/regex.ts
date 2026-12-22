@@ -215,6 +215,35 @@ function spaceOf(node: RegexNode): number {
   }
 }
 
+/** Can the pattern make an empty text? Asked of a column's type: such a cell is a blank. */
+export function regexCanBeEmpty(pattern: string): boolean {
+  return canBeEmpty(parseRegex(pattern, Number.MAX_SAFE_INTEGER).root);
+}
+
+function canBeEmpty(node: RegexNode): boolean {
+  switch (node.kind) {
+    case 'literal':
+      return node.value === '';
+    case 'charSet':
+      return false;
+    case 'empty':
+    // The group it repeats may sit under a `?` and never have been taken.
+    // falls through
+    case 'backref':
+      return true;
+    case 'sequence':
+      return node.parts.every(canBeEmpty);
+    case 'alternation':
+      return node.choices.some(canBeEmpty);
+    case 'capture':
+      return canBeEmpty(node.node);
+    case 'conditional':
+      return canBeEmpty(node.yes) || canBeEmpty(node.no);
+    case 'repeat':
+      return node.min === 0 || canBeEmpty(node.node);
+  }
+}
+
 // Keyed by the limit, a colon, then the pattern: the limit is digits only, so the first colon
 // always ends it, whatever the pattern holds. See lib/memo.ts for why a parse is kept.
 const parseRegexOnce = memoByText((key) => {

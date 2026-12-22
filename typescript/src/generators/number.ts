@@ -315,6 +315,51 @@ function randomDecimalFromRanges(
   return (prng) => withPoint(drawFromSet(grid, prng).toString(), decimals);
 }
 
+/**
+ * Can this column print a zero in front of a value — `007`, a width the config asked for?
+ *
+ * An integer column would drop that zero, so a typed output keeps such a column as text. The
+ * answer follows `numberGenerator` below: which width a value is padded to, and when none is.
+ */
+export function keepsLeadingZeros(attrs: Readonly<Record<string, string | undefined>>): boolean {
+  if ((attrs['distribution'] ?? '').trim() !== '') return false;
+  const length = attrs['length'];
+  const asked =
+    length === undefined ? 0 : Math.max(...parseNumberLengthChoices(length).map((c) => c.max));
+  const firstZero = attrs['first_zero'];
+  const value = (attrs['value'] ?? '').trim();
+  if (value === '') return asked > 1 && firstZero !== undefined && firstZero !== 'false';
+
+  const ranges = parseNumberRanges(value);
+  const [include, exclude] = [attrs['include'], attrs['exclude']];
+  const modified = (include ?? '').trim() !== '' || (exclude ?? '').trim() !== '';
+  if (!modified && parseNumberDecimals(attrs['decimals']) > 0) return false;
+  const shared = ranges.find((r) => r.width !== undefined)?.width;
+  const spans: readonly NumberRange[] = modified
+    ? computeAllowedIntervals(ranges, include, exclude).map((iv) =>
+        shared === undefined ? iv : { ...iv, width: shared },
+      )
+    : ranges;
+  return spans.some(({ min, max, width }) => {
+    // The two widths of `padded` below: `length` counts the minus, a written range does not.
+    const digits = asked > 0 ? asked : (width ?? 0);
+    if (digits < 2) return false;
+    const full =
+      spanSize(min, max, 10n ** BigInt(digits - 1)) +
+      spanSize(-max, -min, 10n ** BigInt(asked > 0 ? digits - 2 : digits - 1));
+    const short = max - min + 1n - full;
+    // `first_zero="false"` draws again while the text starts with a zero, a hundred times at
+    // most: enough unless most values are short, and never enough when all of them are.
+    return firstZero === 'false' ? short > full : short > 0n;
+  });
+}
+
+/** How many of the numbers `min..max` are `floor` or above. */
+function spanSize(min: bigint, max: bigint, floor: bigint): bigint {
+  const from = min > floor ? min : floor;
+  return max < from ? 0n : max - from + 1n;
+}
+
 export function numberGenerator(attrs: NumberGenAttrs): Generator {
   const rangeSpec = attrs.range?.trim();
   const ranges = rangeSpec ? parseNumberRanges(rangeSpec) : [];

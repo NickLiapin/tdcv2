@@ -111,6 +111,48 @@ public static class Interpolate
         };
     }
 
+
+    /// <summary>
+    /// Can the template come out with nothing in it, when <paramref name="blank"/> says which
+    /// columns can be empty?
+    /// </summary>
+    /// <remarks>
+    /// Any text outside a reference is there on every row. A filter may turn an empty cell into
+    /// something (<c>csv</c> prints its quotes, a mask its own characters) and a value into nothing:
+    /// a <c>slice</c> past its end, a <c>replace</c> that takes a word away.
+    /// </remarks>
+    internal static bool CanPrintNothing(string text, string? inject, Func<string, bool> blank)
+    {
+        Regex? pattern = PatternFor(inject);
+        if (pattern is null)
+        {
+            return text.Length == 0;
+        }
+
+        int last = 0;
+        foreach (Match m in pattern.Matches(text))
+        {
+            Reference reference = ParseReference(m.Groups[1].Value);
+            string Filtered(string value) => reference.Filters.Aggregate(
+                value, (v, f) => Transforms.ApplyFilter(f.Kind, f.Arg, v));
+            bool nothing = m.Index == last
+                && ((blank(reference.Name) && Filtered("").Length == 0)
+                    || Filtered("x").Length == 0
+                    || reference.Filters.Any(f => f.Kind == "replace" && Erases(f.Arg ?? "")));
+            if (!nothing)
+            {
+                return false;
+            }
+
+            last = m.Index + m.Length;
+        }
+
+        return last == text.Length;
+    }
+
+    /// <summary>A <c>replace:from,to</c> with nothing after the comma, or no comma at all.</summary>
+    private static bool Erases(string arg) => !arg.Contains(',') || arg.EndsWith(',');
+
     private sealed record Filter(string Kind, string? Arg);
 
     private sealed record Reference(string Name, IReadOnlyList<Filter> Filters);

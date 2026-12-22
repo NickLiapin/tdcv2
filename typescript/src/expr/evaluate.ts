@@ -98,7 +98,7 @@ export type ExprScope = ((name: string) => string | undefined) & {
  * The functions that take a list. Handed a list column by name, they get its elements: the
  * joined text would be one string to `sum` and one element to `count`.
  */
-const LIST_TAKING = new Set([
+export const LIST_TAKING: ReadonlySet<string> = new Set([
   'sum',
   'mean',
   'median',
@@ -114,7 +114,13 @@ const LIST_TAKING = new Set([
  * The statistics an empty list has no answer to. `sum` and `count` are not here: nothing adds up
  * to zero, and there are zero of them.
  */
-const NEEDS_AN_ELEMENT = new Set(['max', 'min', 'mean', 'median', 'stddev']);
+export const NEEDS_AN_ELEMENT: ReadonlySet<string> = new Set([
+  'max',
+  'min',
+  'mean',
+  'median',
+  'stddev',
+]);
 
 /** The elements behind `node` when it names a list column; `undefined` for anything else. */
 function namedList(node: jsep.Expression, scope: ExprScope): unknown[] | undefined {

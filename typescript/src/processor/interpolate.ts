@@ -85,6 +85,29 @@ export function interpolateWith(
   return out;
 }
 
+/**
+ * Can the template come out with nothing in it, when `blank` says which columns can be empty?
+ *
+ * Any text outside a reference is there on every row. A filter may turn an empty cell into
+ * something (`csv` prints its quotes, a mask its own characters) and a value into nothing: a
+ * `slice` past its end, a `replace` that takes a word away.
+ */
+export function canPrintNothing(
+  text: string,
+  inject: string,
+  blank: (name: string) => boolean,
+): boolean {
+  return compileTemplate(text, inject).every((segment) => {
+    if (typeof segment === 'string') return segment === '';
+    const { name, filters } = segment;
+    return (
+      (blank(name) && applyFilters('', filters) === '') ||
+      applyFilters('x', filters) === '' ||
+      filters.some((f) => f.kind === 'replace' && /,$|^[^,]*$/.test(f.arg ?? ''))
+    );
+  });
+}
+
 /** The marker a document uses unless `<env inject=…>` says otherwise. */
 export const DEFAULT_INJECT = '${{%}}';
 

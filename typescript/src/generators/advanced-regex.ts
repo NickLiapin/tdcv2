@@ -201,6 +201,39 @@ export function advancedRegexHasWeightedChoice(pattern: string): boolean {
   }
 }
 
+/** Can the pattern make an empty text? See `regexCanBeEmpty`. */
+export function advancedRegexCanBeEmpty(pattern: string): boolean {
+  return canBeEmpty(parseAdvancedRegex(pattern, Number.MAX_SAFE_INTEGER).root);
+}
+
+function canBeEmpty(node: AdvancedRegexNode): boolean {
+  switch (node.kind) {
+    case 'literal':
+      return node.value === '';
+    case 'charSet':
+      return false;
+    case 'empty':
+    case 'backref':
+      return true;
+    case 'sequence':
+      return node.parts.every(canBeEmpty);
+    case 'alternation':
+      return node.choices.some(canBeEmpty);
+    case 'capture':
+      return canBeEmpty(node.node);
+    case 'weightedChoice':
+      return node.choices.some((choice) => choice.percent > 0 && canBeEmpty(choice.node));
+    case 'conditional':
+      // A row no branch answers for gets nothing, which is what a `*` branch prevents.
+      return (
+        node.branches.every((branch) => branch.test !== undefined) ||
+        node.branches.some((branch) => canBeEmpty(branch.node))
+      );
+    case 'repeat':
+      return node.min === 0 || canBeEmpty(node.node);
+  }
+}
+
 export function advancedRegexGenerator(attrs: AdvancedRegexGenAttrs): Generator {
   const program = parseAdvancedRegex(attrs.pattern, parseRegexMaxLength(attrs.regexMaxLength));
   return (count, prng) => generateRows(program.root, count, prng);

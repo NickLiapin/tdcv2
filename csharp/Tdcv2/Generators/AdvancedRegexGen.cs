@@ -211,6 +211,25 @@ public static class AdvancedRegexGen
         return root;
     }
 
+    /// <summary>Can the pattern make an empty text? See <see cref="RegexGen.CanBeEmpty(string)"/>.</summary>
+    internal static bool CanBeEmpty(string pattern) => CanBeEmpty(CompiledFor(pattern, int.MaxValue));
+
+    private static bool CanBeEmpty(Node node) => node switch
+    {
+        Node.Literal l => l.Value.Length == 0,
+        Node.Chars => false,
+        Node.Empty or Node.Backref => true,
+        Node.Sequence s => s.Parts.All(CanBeEmpty),
+        Node.Alternation a => a.Choices.Any(CanBeEmpty),
+        Node.Capture c => CanBeEmpty(c.Inner),
+        Node.Weighted w => w.Choices.Any(choice => choice.Percent > 0 && CanBeEmpty(choice.Inner)),
+        // A row no branch answers for gets nothing, which is what a `*` branch prevents.
+        Node.Conditional c => c.Branches.All(branch => branch.Test is not null)
+            || c.Branches.Any(branch => CanBeEmpty(branch.Inner)),
+        Node.Repeat r => r.Min == 0 || CanBeEmpty(r.Inner),
+        _ => throw new InvalidOperationException($"unknown regex node {node.GetType().Name}"),
+    };
+
     /// <summary>Whether a pattern uses a weighted choice — the thing that needs a whole column at once.</summary>
     public static bool HasWeightedChoice(string pattern)
     {

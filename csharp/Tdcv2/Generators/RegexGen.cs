@@ -205,6 +205,25 @@ public static class RegexGen
         }
     }
 
+    /// <summary>
+    /// Can the pattern make an empty text? Asked of a column's type: such a cell is a blank.
+    /// </summary>
+    internal static bool CanBeEmpty(string pattern) => CanBeEmpty(CompiledFor(pattern, int.MaxValue));
+
+    private static bool CanBeEmpty(Node node) => node switch
+    {
+        Node.Literal l => l.Value.Length == 0,
+        Node.Chars => false,
+        // The group a backref repeats may sit under a `?` and never have been taken.
+        Node.Empty or Node.Backref => true,
+        Node.Sequence s => s.Parts.All(CanBeEmpty),
+        Node.Alternation a => a.Choices.Any(CanBeEmpty),
+        Node.Capture c => CanBeEmpty(c.Inner),
+        Node.Conditional c => CanBeEmpty(c.Yes) || CanBeEmpty(c.No),
+        Node.Repeat r => r.Min == 0 || CanBeEmpty(r.Inner),
+        _ => throw new InvalidOperationException($"unknown regex node {node.GetType().Name}"),
+    };
+
     // Keyed by the limit, a colon, then the pattern: the limit is digits only, so the first colon
     // always ends it, whatever the pattern holds. See TextMemo for why a parse is kept.
     private static readonly TextMemo<Node> Compiled = new(key =>

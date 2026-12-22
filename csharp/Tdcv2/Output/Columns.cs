@@ -27,131 +27,50 @@ public static class Columns
     public sealed record Declared(string Name, string Template, ColumnType? Type);
 
     /// <summary>
-    /// What a <c>${{…}}</c> reference reads: the name to type, the config whose sequences it lives
-    /// among, and whether the config can leave its cell empty (<c>parent=</c>, or an <c>if=</c> with
-    /// no fallback somewhere on the way).
+    /// The type of a <c>&lt;data&gt;</c> column that declared none.
     /// </summary>
-    /// <param name="List">
-    /// A per-row pool's field: the column is a LIST of what <c>Name</c> would be, one element per
-    /// member of the row.
-    /// </param>
-    public sealed record Source(string Name, Config Config, bool Blank, bool List = false);
-
-    /// <summary>
-    /// A column's type, resolved.
-    /// </summary>
-    /// <returns>
-    /// <c>null</c> for a column with no declared type whose source cannot be told confidently — the
-    /// caller falls back to text, which never corrupts anything.
-    /// </returns>
     /// <remarks>
-    /// A cell the config may leave empty (<c>parent=</c>, an <c>if=</c> with no fallback) is a NULL
-    /// rather than a reason to stop: the column was never declared required. A list has no NULL of
-    /// its own — an empty cell is an empty list.
+    /// <para>
+    /// Asked of the generator that feeds it, and text when that does not say: we never guess from
+    /// values, and a string never corrupts data. The column is nullable when the config can leave
+    /// its cell empty — such a row is a NULL, not a reason to stop, because nobody declared the
+    /// column required.
+    /// </para>
+    /// <para>
+    /// A generator that repeats, and a field of a per-row pool, put several values in one cell:
+    /// that is a LIST of whatever a single value would have been, its elements text when they
+    /// cannot be told. A list has no NULL of its own, an empty cell being an empty list; its
+    /// ELEMENTS are nullable where one of them can be empty.
+    /// </para>
     /// </remarks>
-    public static ColumnType? Resolve(Declared column, Config config)
+    internal static ColumnType Infer(
+        string template, string inject, IReadOnlyList<SequenceSpec> specs, BlankCells blanks)
     {
-        if (column.Type is not null)
-        {
-            return column.Type;
-        }
-
-        Source? source = ColumnSource(column.Template, config);
+        string? sole = SoleReference(template, inject);
+        ColumnSource? source = sole is null ? null : ColumnSource.Resolve(sole, specs, blanks.Pools);
         if (source is null)
         {
-            return null;
+            return Scalar("string", blanks.Template(template, specs));
         }
 
-        ColumnType? type = DeriveOutput(source.Name, source.Config);
+        string kind = source.Made ?? KindOf(source.Name, source.Specs) ?? "string";
+        bool repeats = SeparatorOf(source.Name, source.Specs) is not null;
         if (source.List)
         {
-            // One element per member, of whatever one member's value is. A field that is itself a
-            // list on each member is refused by the validator (TDC321), so an element is never one.
-            // A list has no NULL of its own — a row with no members is an empty list.
-            string element = type is not null && !type.IsRepeated ? Spell(type) : "string";
-            return ColumnType.ParseOutput("[]" + element);
+            // A member that holds a list of its own is one element here, its values joined.
+            return ListOf(repeats ? "string" : kind, blanks.Value(source));
         }
 
-        if (!source.Blank)
-        {
-            return type;
-        }
-
-        if (type is null)
-        {
-            return ColumnType.Parse("string|null");
-        }
-
-        return type.IsRepeated || type.Nullable ? type : ColumnType.Parse(Spell(type) + "|null");
+        return repeats
+            ? ListOf(kind, blanks.Element(source))
+            : Scalar(kind, blanks.Template(template, specs));
     }
 
-    /// <summary>The source a column's template reads, when it is exactly one reference.</summary>
-    public static Source? ColumnSource(string template, Config config)
-    {
-        string? name = SoleReference(template, config.Inject ?? "${{%}}");
-        return name is null ? null : Follow(name, config);
-    }
+    private static ColumnType Scalar(string kind, bool nullable) =>
+        ColumnType.Parse(nullable ? kind + "|null" : kind);
 
-    /// <summary>Follow <c>name</c> to the spec that feeds it.</summary>
-    /// <remarks>
-    /// A plain name is itself; <c>Ref.field</c> steps through a pool reference into the pool's own
-    /// sequences (and on, for <c>Seen.at.city</c>), or into a compound sequence's named field.
-    /// <c>null</c> when a step leads nowhere — the caller then falls back to text.
-    /// </remarks>
-    private static Source? Follow(string name, Config config)
-    {
-        SequenceSpec? own = SpecNamed(name, config);
-        if (own is not null)
-        {
-            return new Source(name, config, CanBeBlank(own));
-        }
-
-        int dot = name.IndexOf('.');
-        if (dot < 0)
-        {
-            return new Source(name, config, false);
-        }
-
-        SequenceSpec? head = SpecNamed(name[..dot], config);
-        string rest = name[(dot + 1)..];
-        if (head is null)
-        {
-            return null;
-        }
-
-        // `Lines.qty` reads one value per member of the row's own pool: a list of whatever `qty` is.
-        if (head.RowPool is not null)
-        {
-            Source? member = Follow(rest, config.WithSequences(head.RowPool.Body.Sequences));
-            return member is null ? null : member with { List = true };
-        }
-
-        bool blank = CanBeBlank(head);
-        if (head.Gen is { Type: "pool" } poolGen)
-        {
-            string target = poolGen.Attrs.GetValueOrDefault("value", "").Trim();
-            PoolSpec? pool = config.Pools.FirstOrDefault(p => p.Name == target);
-            Source? inner = pool is null ? null : Follow(rest, config.WithSequences(pool.Sequences));
-            return inner is null ? null : inner with { Blank = inner.Blank || blank };
-        }
-
-        IEnumerable<Field> fields = (head.Fields ?? Array.Empty<Field>())
-            .Concat((head.Items ?? Array.Empty<Item>()).Where(i => i.Field is not null).Select(i => i.Field!));
-        Field? field = fields.FirstOrDefault(f => f.Name == rest);
-        if (field is null)
-        {
-            return null;
-        }
-
-        // The field is typed as a sequence of its own, beside the ones it may read.
-        var scope = new List<SequenceSpec> { new(rest, null, field.Gen) };
-        scope.AddRange(config.Sequences);
-        return new Source(rest, config.WithSequences(scope), blank);
-    }
-
-    /// <summary>A sequence whose cell the config itself may leave empty on some rows.</summary>
-    private static bool CanBeBlank(SequenceSpec spec) =>
-        spec.Parent is not null || (spec.Branches is not null && spec.Branches.All(b => b.IfExpr is not null));
+    private static ColumnType ListOf(string element, bool nullable) =>
+        ColumnType.ParseOutput("[]" + element + (nullable ? "|null" : ""));
 
     /// <summary>
     /// The single sequence a template refers to, when it is exactly one substitution and nothing else
@@ -186,72 +105,44 @@ public static class Columns
     }
 
     /// <summary>
-    /// The type of a column fed by <paramref name="name"/>, as a LIST when its generator repeats.
-    /// </summary>
-    /// <remarks>
-    /// A repeating generator puts several values in one cell, so the column is a list of whatever one
-    /// value would have been. When the element cannot be typed the list survives anyway —
-    /// <c>repeat</c> says this IS a list, and flattening it back into comma-joined text would throw
-    /// away structure that is known for certain.
-    /// </remarks>
-    public static ColumnType? DeriveOutput(string name, Config config)
-    {
-        ColumnType? element = Derive(name, config);
-        if (SeparatorOf(name, config) is null)
-        {
-            return element;
-        }
-
-        string inner = element is not null
-            ? Spell(element)
-            : ElementFallback(name, config);
-        return ColumnType.ParseOutput("[]" + inner);
-    }
-
-    /// <summary>
     /// A column's type from the generator that feeds it, or <c>null</c> when it cannot be told.
     /// </summary>
     /// <remarks>
     /// The reliable middle step: a column that came from <c>type="number"</c> with no decimals is an
     /// int64, which is knowledge rather than inference. Everything uncertain returns nothing and
-    /// becomes text.
+    /// becomes text. Whether the column can be blank is <see cref="BlankCells"/>' question, not this
+    /// one's.
     /// </remarks>
-    public static ColumnType? Derive(string name, Config config)
+    /// <param name="keepZeros">
+    /// Off for a sum: <c>007</c> is text in a column of its own, and still the number 7 when it is
+    /// added up.
+    /// </param>
+    private static string? KindOf(
+        string name, IReadOnlyList<SequenceSpec> specs, bool keepZeros = true)
     {
-        // A ground-truth flag column is minted by a gen's anomaly_flag or a <mix flag=>, and is never
-        // declared as a <sequence> of its own — so it has to be found by looking.
-        foreach (SequenceSpec spec in config.Sequences)
+        SequenceSpec? spec = ColumnSource.SpecNamed(name, specs);
+        if (spec is null)
         {
-            if (spec.IsMix && name == spec.Mix!.Flag?.Trim())
-            {
-                return ColumnType.Parse("bool");
-            }
-
-            foreach (Gen gen in GensOf(spec))
-            {
-                if (name == gen.Attrs.GetValueOrDefault("anomaly_flag")?.Trim())
-                {
-                    return ColumnType.Parse("bool");
-                }
-            }
+            // A ground-truth flag column is minted by a gen's anomaly_flag or a <mix flag=>, and is
+            // never declared as a <sequence> of its own.
+            return ColumnSource.FlagOwner(name, specs) is null ? null : "bool";
         }
 
-        SequenceSpec? named = SpecNamed(name, config);
-        if (named is not null && named.IsMix)
+        if (spec.IsMix)
         {
-            return DeriveMix(named.Mix!, config);
+            return MixKind(spec.Mix!, specs, keepZeros);
         }
 
-        if (named?.Branches is not null)
+        if (spec.Branches is not null)
         {
-            return Agreed(named.Branches.Select(b => b.Gen).ToList(), config);
+            return Agreed(spec.Branches.Select(b => b.Gen), specs, keepZeros);
         }
 
-        return named?.Gen is null ? null : DeriveGen(named.Gen, config);
+        return spec.Gen is null ? null : GenKind(spec.Gen, specs, keepZeros);
     }
 
     /// <summary>The rules for one generator, shared between a plain sequence and a mix's cases.</summary>
-    private static ColumnType? DeriveGen(Gen gen, Config config)
+    private static string? GenKind(Gen gen, IReadOnlyList<SequenceSpec> specs, bool keepZeros)
     {
         // Output formatting rewrites the text, so the value is no longer of its raw type.
         if (gen.Attrs.ContainsKey("mask") || gen.Attrs.ContainsKey("case"))
@@ -259,11 +150,9 @@ public static class Columns
             return null;
         }
 
-        string? missing = gen.Attrs.GetValueOrDefault("missing");
-        bool nullable = !string.IsNullOrWhiteSpace(missing) && Positive(missing);
         // `missing_as="NULL"` prints a WORD where the value went missing, so the column holds text —
         // calling it int64 killed the run on the first missing row.
-        if (nullable && gen.Attrs.GetValueOrDefault("missing_as", "") != "")
+        if (Imperfections.ParseMissing(gen.Attrs) is { Probability: > 0, Token: not "" })
         {
             return null;
         }
@@ -271,11 +160,14 @@ public static class Columns
         switch (gen.Type)
         {
             case "number":
+                // `0000..9999` and `length="6"` ask for a width, and a number has none: `0970` would
+                // be written as 970. The zeros are what the config asked for, so the column is text.
+                return keepZeros && NumberGen.KeepsLeadingZeros(gen.Attrs) ? null : Whole(gen);
             case "timeseries":
             // A pattern draws a NUMBER from a shape — `y_range="1..30"` is a range of numbers
             // whatever the curve looks like — so it types exactly like a timeseries.
             case "pattern":
-                return WithNullable(Decimals(gen) > 0 ? "double" : "int64", nullable);
+                return Whole(gen);
             case "increment":
             case "decrement":
             {
@@ -284,16 +176,17 @@ public static class Columns
                 // cell fractional, and calling that an int64 does not merely mislabel it: the
                 // Parquet writer refuses the first row and the run dies, on a config that
                 // prints perfectly well as text.
-                bool fractional = Counter.Of(gen.Attrs, gen.Type == "increment").Decimals > 0;
-                return WithNullable(fractional ? "double" : "int64", nullable);
+                return Counter.Of(gen.Attrs, gen.Type == "increment").Decimals > 0
+                    ? "double"
+                    : "int64";
             }
             case "running":
                 // A running total is the arithmetic of the column it reads, so its type is that
                 // column's — recursively, since `of=` may name another derived one. `decimals=` on
                 // the running gen itself makes it fractional whatever the source was.
                 return Decimals(gen) > 0
-                    ? WithNullable("double", nullable)
-                    : NumericSource(gen.Attrs.GetValueOrDefault("of", ""), config, nullable);
+                    ? "double"
+                    : NumericKind(gen, specs, keepZeros && Accumulate.Read(gen.Attrs) != "sum");
             case "stat":
             {
                 // A statistic's type follows the OPERATION, which is declared. Counting is whole by
@@ -301,16 +194,15 @@ public static class Columns
                 // computed from; a sum, a minimum and a maximum keep the source column's type.
                 if (Decimals(gen) > 0)
                 {
-                    return WithNullable("double", nullable);
+                    return "double";
                 }
 
                 string op = (gen.Attrs.GetValueOrDefault("op") ?? "").Trim();
                 return op switch
                 {
-                    "count" => WithNullable("int64", nullable),
-                    "mean" or "median" or "stddev" => WithNullable("double", nullable),
-                    "sum" or "min" or "max" =>
-                        NumericSource(gen.Attrs.GetValueOrDefault("of", ""), config, nullable),
+                    "count" => "int64",
+                    "mean" or "median" or "stddev" => "double",
+                    "sum" or "min" or "max" => NumericKind(gen, specs, keepZeros && op != "sum"),
                     _ => null,
                 };
             }
@@ -322,9 +214,7 @@ public static class Columns
                 // not, and `expr="A > 5 ? over : under"` is a WORD. So `decimals=` is the one
                 // honest signal, and without it the column stays text.
                 int? places = DeclaredDecimals(gen);
-                return places is null
-                    ? null
-                    : WithNullable(places > 0 ? "double" : "int64", nullable);
+                return places is null ? null : places > 0 ? "double" : "int64";
             }
 
             case "file":
@@ -338,18 +228,16 @@ public static class Columns
                 // answer is a double.
                 return (gen.Attrs.GetValueOrDefault("read") ?? "").Trim() != "quantile"
                     ? null
-                    : WithNullable(DeclaredDecimals(gen) == 0 ? "int64" : "double", nullable);
+                    : DeclaredDecimals(gen) == 0 ? "int64" : "double";
             case "date":
                 // The default rendering is locale-shaped (05/25/1996), not ISO, so a date column is
                 // only safe to infer when the config asked for ISO. Otherwise it stays text, and the
                 // author can still say type="date" if they mean it.
-                return gen.Attrs.GetValueOrDefault("format") == "YYYY-MM-DD"
-                    ? WithNullable("date", nullable)
-                    : null;
+                return gen.Attrs.GetValueOrDefault("format") == "YYYY-MM-DD" ? "date" : null;
             case "template":
                 return gen.Attrs.GetValueOrDefault("value", "")
                     .EndsWith(".uuid", StringComparison.Ordinal)
-                    ? WithNullable("uuid", nullable)
+                    ? "uuid"
                     : null;
             default:
                 return null;
@@ -364,7 +252,7 @@ public static class Columns
     /// the same type. A mix of a number and a word is text, and any doubt falls back to text — the
     /// rule that keeps a leading zero from being optimised away.
     /// </remarks>
-    private static ColumnType? DeriveMix(Mix mix, Config config)
+    private static string? MixKind(Mix mix, IReadOnlyList<SequenceSpec> specs, bool keepZeros)
     {
         var gens = new List<Gen>();
         foreach (Case caseSpec in mix.Cases)
@@ -377,41 +265,20 @@ public static class Columns
             gens.Add(caseSpec.Parts[0].Gen!);
         }
 
-        return Agreed(gens, config);
+        return Agreed(gens, specs, keepZeros);
     }
 
     /// <summary>
     /// The one type every gen derives to, or <c>null</c> when one cannot be typed or two disagree. A
     /// <c>&lt;mix&gt;</c>'s cases and an <c>if=</c> sequence's branches are both "one of these gens
-    /// per row", so both are typed by this rule.
+    /// per row", so both are typed by this rule. That one branch can be blank and another cannot is
+    /// no disagreement: the column is nullable.
     /// </summary>
-    private static ColumnType? Agreed(IReadOnlyList<Gen> gens, Config config)
+    private static string? Agreed(
+        IEnumerable<Gen> gens, IReadOnlyList<SequenceSpec> specs, bool keepZeros)
     {
-        if (gens.Count == 0)
-        {
-            return null;
-        }
-
-        ColumnType? agreed = null;
-        foreach (Gen gen in gens)
-        {
-            ColumnType? type = DeriveGen(gen, config);
-            if (type is null)
-            {
-                return null;
-            }
-
-            if (agreed is null)
-            {
-                agreed = type;
-            }
-            else if (agreed.Kind != type.Kind || agreed.Nullable != type.Nullable)
-            {
-                return null;
-            }
-        }
-
-        return agreed;
+        List<string?> kinds = gens.Select(gen => GenKind(gen, specs, keepZeros)).Distinct().ToList();
+        return kinds.Count == 1 ? kinds[0] : null;
     }
 
     /// <summary>
@@ -422,9 +289,9 @@ public static class Columns
     /// A list column splits its rendered text on exactly this, so the text view and the typed view
     /// can never disagree about where one value ends and the next begins.
     /// </remarks>
-    public static string? SeparatorOf(string name, Config config)
+    internal static string? SeparatorOf(string name, IReadOnlyList<SequenceSpec> specs)
     {
-        Gen? gen = SpecNamed(name, config)?.Gen;
+        Gen? gen = ColumnSource.SpecNamed(name, specs)?.Gen;
         if (gen is null)
         {
             return null;
@@ -433,18 +300,6 @@ public static class Columns
         return string.IsNullOrWhiteSpace(gen.Attrs.GetValueOrDefault("repeat"))
             ? null
             : gen.Attrs.GetValueOrDefault("separator", ",");
-    }
-
-    /// <summary>
-    /// The element type for a repeating generator whose values cannot be typed.
-    /// </summary>
-    /// <remarks>
-    /// Text stays text, but <c>missing=</c> still makes the ELEMENT nullable — that is what it blanks.
-    /// </remarks>
-    private static string ElementFallback(string name, Config config)
-    {
-        string? missing = SpecNamed(name, config)?.Gen?.Attrs.GetValueOrDefault("missing");
-        return !string.IsNullOrWhiteSpace(missing) && Positive(missing) ? "string|null" : "string";
     }
 
     /// <summary>Refuse a duplicate name before anything is written — two columns cannot share one.</summary>
@@ -458,45 +313,6 @@ public static class Columns
                 throw new ArgumentException($"duplicate column name \"{column.Name}\"");
             }
         }
-    }
-
-    private static SequenceSpec? SpecNamed(string name, Config config) =>
-        config.Sequences.FirstOrDefault(spec => spec.Name == name);
-
-    private static IEnumerable<Gen> GensOf(SequenceSpec spec)
-    {
-        if (spec.Gen is not null)
-        {
-            yield return spec.Gen;
-        }
-
-        if (spec.IsCompound)
-        {
-            foreach (Field field in spec.Fields!)
-            {
-                yield return field.Gen;
-            }
-        }
-    }
-
-    private static ColumnType WithNullable(string type, bool nullable) =>
-        ColumnType.Parse(nullable ? type + "|null" : type);
-
-    /// <summary>
-    /// A resolved type written back out, so a list can be spelled around it.
-    /// </summary>
-    /// <remarks>
-    /// Java gets this from the type's own toString; here the shape is written explicitly rather than
-    /// left to a default that has no reason to match the parser.
-    /// </remarks>
-    private static string Spell(ColumnType type)
-    {
-        string head = type.Kind switch
-        {
-            ColumnKind.Decimal => $"decimal({type.Precision},{type.Scale})",
-            _ => type.Kind.ToString().ToLowerInvariant(),
-        };
-        return type.Nullable ? head + "|null" : head;
     }
 
     /// <summary><c>decimals=</c> as the config WROTE it — null when it said nothing at all.</summary>
@@ -518,27 +334,18 @@ public static class Columns
             : null;
     }
 
-    /// <summary>The type of the column <c>of=</c> names, when it is a number.</summary>
-    /// <remarks>
-    /// Anything else — or a source this file cannot type — stays text rather than guessing: only a
-    /// numeric source gives a numeric total.
-    /// </remarks>
-    private static ColumnType? NumericSource(string of, Config config, bool nullable)
+    /// <summary>
+    /// The type of a total or a statistic that keeps its source's own: a number, or not told.
+    /// </summary>
+    private static string? NumericKind(
+        Gen gen, IReadOnlyList<SequenceSpec> specs, bool keepZeros)
     {
-        string source = (of ?? "").Trim();
-        if (source.Length == 0)
-        {
-            return null;
-        }
-
-        ColumnType? from = Derive(source, config);
-        return from?.Kind switch
-        {
-            ColumnKind.Int64 => WithNullable("int64", nullable),
-            ColumnKind.Double => WithNullable("double", nullable),
-            _ => null,
-        };
+        string source = gen.Attrs.GetValueOrDefault("of", "").Trim();
+        string? kind = source.Length == 0 ? null : KindOf(source, specs, keepZeros);
+        return kind is "int64" or "double" ? kind : null;
     }
+
+    private static string Whole(Gen gen) => Decimals(gen) > 0 ? "double" : "int64";
 
     private static int Decimals(Gen gen) =>
         double.TryParse(
@@ -546,8 +353,4 @@ public static class Columns
             CultureInfo.InvariantCulture, out double d)
             ? (int)d
             : 0;
-
-    private static bool Positive(string raw) =>
-        double.TryParse(raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double v)
-        && v > 0;
 }

@@ -29,7 +29,7 @@ namespace Tdcv2.Compute;
 /// </para>
 /// <para>Pure: no clock, no randomness, no files. Its only inputs are the fields visible to it.</para>
 /// </remarks>
-public static class Compute
+public static partial class Compute
 {
     /// <summary>What an evaluation can see: the sequence values in scope, by name.</summary>
     public interface IFields

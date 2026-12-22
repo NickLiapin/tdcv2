@@ -1,0 +1,91 @@
+namespace Tdcv2.Expr;
+
+/// <summary>
+/// Can an expression leave its cell empty on some row? Asked by a typed output, before the first
+/// row, about a <c>formula</c> and about a distribution parameter.
+/// </summary>
+/// <remarks>
+/// Two ways lead there. A column the expression reads is empty on the row: the answer is then
+/// empty too, whatever the rest says. Or the answer is itself an empty text:
+/// <c>Age &gt; 65 ? 'senior' : ''</c>, and <c>at</c> and <c>join</c>, which answer so past the end
+/// of a list.
+/// </remarks>
+internal static class BlankExpr
+{
+    /// <param name="Blank">Can the column of this name be empty? A word that is no column cannot.</param>
+    /// <param name="List">
+    /// Does the column hold a list? The list functions read its elements, not its text.
+    /// </param>
+    internal sealed record Columns(Func<string, bool> Blank, Func<string, bool> List);
+
+    /// <summary>Can a column that <paramref name="source"/> reads be empty on some row?</summary>
+    internal static bool ReadsBlank(string source, Columns columns) =>
+        Reads(Expr.Parse(source), columns);
+
+    /// <summary>The same, or can the answer itself be an empty text?</summary>
+    internal static bool CanBeBlank(string source, Columns columns)
+    {
+        Expr node = Expr.Parse(source);
+        return Reads(node, columns) || AnswersEmpty(node);
+    }
+
+    private static bool Reads(Expr node, Columns columns)
+    {
+        switch (node)
+        {
+            case Expr.Name n:
+                return columns.Blank(n.Value);
+            case Expr.Member m:
+            {
+                // `Gender.Male` asks whether the column Gender holds Male, so it reads Gender.
+                int dot = m.Dotted.IndexOf('.');
+                return columns.Blank(m.Dotted) || (dot > 0 && columns.Blank(m.Dotted[..dot]));
+            }
+
+            // `prev(X, 700)` answers with 700 where the row before had nothing.
+            case Expr.Call { Callee: "prev" } c:
+                return c.Args.Skip(1).Any(arg => Reads(arg, columns));
+            case Expr.Call c:
+            {
+                bool lists = Evaluate.TakesList(c.Callee);
+
+                // `sum` of no elements is 0; `max` of none has no answer, and the cell stays empty.
+                bool needsElement = Evaluate.NeedsElement(c.Callee);
+                return c.Args.Where((arg, i) =>
+                    lists && NameOf(arg) is { } list && columns.List(list)
+                        ? i == 0 && needsElement && columns.Blank(list)
+                        : Reads(arg, columns)).Any();
+            }
+
+            case Expr.Binary b:
+                return Reads(b.Left, columns) || Reads(b.Right, columns);
+            case Expr.Unary u:
+                return Reads(u.Operand, columns);
+            case Expr.Conditional t:
+                return Reads(t.Test, columns) || Reads(t.Consequent, columns)
+                    || Reads(t.Alternate, columns);
+            case Expr.Arr a:
+                return a.Items.Any(item => Reads(item, columns));
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>Is the value this expression hands back an empty text on some row?</summary>
+    private static bool AnswersEmpty(Expr node) => node switch
+    {
+        Expr.Str s => s.Value.Length == 0,
+        Expr.Conditional t => AnswersEmpty(t.Consequent) || AnswersEmpty(t.Alternate),
+        Expr.Call { Callee: "prev" } c => c.Args.Skip(1).Any(AnswersEmpty),
+        Expr.Call c => c.Callee is "at" or "join",
+        _ => false,
+    };
+
+    /// <summary>The column a node names, <c>Age</c> or <c>Doctor.age</c>; null for any other node.</summary>
+    private static string? NameOf(Expr node) => node switch
+    {
+        Expr.Name n => n.Value,
+        Expr.Member m => m.Dotted,
+        _ => null,
+    };
+}

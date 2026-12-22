@@ -11,68 +11,17 @@
  */
 
 import { counterOf } from '../generators/counter.js';
-import type { PoolSpec } from '../sequence/pool.js';
+import { parseMissing } from '../generators/missing.js';
+import { keepsLeadingZeros } from '../generators/number.js';
+import { readAccumulate } from '../sequence/accumulate.js';
 import type { GenSpec, SequenceSpec } from '../sequence/types.js';
 
-/**
- * What a `${{…}}` reference reads: the name to type and the specs it lives
- * among, and whether the config can leave its cell empty.
- */
-export interface ColumnSource {
-  readonly name: string;
-  readonly specs: readonly SequenceSpec[];
-  /** `parent=` or an `if=` with no fallback somewhere on the way — the cell may be empty. */
-  readonly blank: boolean;
-  /** A per-row pool's field: the column is a LIST of what `name` would be. */
-  readonly list?: boolean;
-}
-
-/** A sequence whose cell the config itself may leave empty on some rows. */
-function canBeBlank(spec: SequenceSpec): boolean {
-  if (spec.parent !== undefined) return true;
-  return spec.conditional?.every((b) => b.cond !== undefined) === true;
-}
-
-/**
- * Follow `name` to the spec that feeds it. A plain name is itself; `Ref.field`
- * steps through a pool reference into the pool's own sequences (and on, for
- * `Seen.at.city`), or into a compound sequence's named field. Undefined when a
- * step leads nowhere — the caller then falls back to text.
- */
-export function resolveColumnSource(
-  name: string,
-  specs: readonly SequenceSpec[],
-  pools: readonly PoolSpec[],
-): ColumnSource | undefined {
-  const own = specs.find((s) => s.name === name);
-  if (own) return { name, specs, blank: canBeBlank(own) };
-  const dot = name.indexOf('.');
-  if (dot < 0) return { name, specs, blank: false };
-  const head = specs.find((s) => s.name === name.slice(0, dot));
-  const rest = name.slice(dot + 1);
-  if (!head) return undefined;
-  // `Lines.qty` reads one value per member of the row's own pool: a list of whatever `qty` is.
-  if (head.rowPool) {
-    const inner = resolveColumnSource(rest, head.rowPool.specs, pools);
-    return inner && { ...inner, list: true };
-  }
-  const blank = canBeBlank(head);
-  if (head.gen?.type === 'pool') {
-    const pool = pools.find((p) => p.name === (head.gen?.attrs['value'] ?? '').trim());
-    const inner = pool === undefined ? undefined : resolveColumnSource(rest, pool.specs, pools);
-    return inner && { ...inner, blank: inner.blank || blank };
-  }
-  const fields = [
-    ...(head.gens ?? []),
-    ...(head.items ?? []).flatMap((item) => (item.kind === 'field' ? [item] : [])),
-  ];
-  const field = fields.find((f) => f.name === rest);
-  if (!field) return undefined;
-  // The field is typed as a sequence of its own, beside the ones it may read.
-  return { name: rest, specs: [{ name: rest, gen: field.gen }, ...specs], blank };
-}
-
+import type { BlankCells } from './blank-cells.js';
+import { flagOwner, resolveColumnSource } from './column-source.js';
 import { parseColumnType, type ColumnType, type OutputColumnType } from './column-type.js';
+
+/** The types this file can tell from a config. */
+type Kind = 'bool' | 'int64' | 'double' | 'date' | 'uuid';
 
 /**
  * The single sequence a template refers to, if it is exactly one substitution
@@ -91,10 +40,6 @@ export function soleReference(template: string, inject: string): string | undefi
   return inner.trim();
 }
 
-function withNullable(type: string, nullable: boolean): ColumnType {
-  return parseColumnType(nullable ? `${type}|null` : type);
-}
-
 /**
  * A `<mix>` column's type, when every branch agrees on one.
  *
@@ -103,84 +48,80 @@ function withNullable(type: string, nullable: boolean): ColumnType {
  * a number and a word is text, and any doubt falls back to string — the rule
  * that keeps `007` from becoming 7.
  */
-function deriveMixType(
+function mixKind(
   mixSpec: NonNullable<SequenceSpec['mixSpec']>,
   specs: readonly SequenceSpec[],
-): ColumnType | undefined {
+  keepZeros: boolean,
+): Kind | undefined {
   const gens: GenSpec[] = [];
   for (const caseSpec of mixSpec.cases) {
     const only = caseSpec.parts.length === 1 ? caseSpec.parts[0] : undefined;
     if (only?.kind !== 'gen') return undefined;
     gens.push(only.gen);
   }
-  return agreedType(gens, specs);
+  return agreedKind(gens, specs, keepZeros);
 }
 
 /**
  * The one type every gen derives to, or undefined when any of them cannot be
  * typed or two disagree. A `<mix>`'s cases and an `if=` sequence's branches
- * are both "one of these gens per row", so both are typed by this rule.
+ * are both "one of these gens per row", so both are typed by this rule. That one
+ * branch can be blank and another cannot is no disagreement: the column is nullable.
  */
-function agreedType(
+function agreedKind(
   gens: readonly GenSpec[],
   specs: readonly SequenceSpec[],
-): ColumnType | undefined {
-  if (gens.length === 0) return undefined;
-  let agreed: ColumnType | undefined;
-  for (const gen of gens) {
-    // Reuse the single-gen rules by asking about a throwaway spec of that gen.
-    const type = deriveColumnType('\u0000mix', [{ name: '\u0000mix', gen }, ...specs]);
-    if (!type) return undefined;
-    if (!agreed) {
-      agreed = type;
-      continue;
-    }
-    if (agreed.kind !== type.kind || agreed.nullable !== type.nullable) return undefined;
-  }
-  return agreed;
+  keepZeros: boolean,
+): Kind | undefined {
+  // Reuse the single-gen rules by asking about a throwaway spec of that gen.
+  const kinds = new Set(
+    gens.map((gen) => columnKind('\u0000mix', [{ name: '\u0000mix', gen }, ...specs], keepZeros)),
+  );
+  return kinds.size === 1 ? [...kinds][0] : undefined;
 }
 
 /**
- * Derive a column type for `name` from the sequence specs, or undefined when it
- * cannot be told confidently.
+ * Derive a column's type from the sequence specs, or undefined when it cannot be told
+ * confidently. Whether the column can be blank is `BlankCells`' question, not this one's.
+ *
+ * `keepZeros` is off for a sum: `007` is text in a column of its own, and still the number 7
+ * when it is added up.
  */
-export function deriveColumnType(
+export function columnKind(
   name: string,
   specs: readonly SequenceSpec[],
-): ColumnType | undefined {
-  // A ground-truth flag column is minted by a gen's `anomaly_flag` or a
-  // `<mix flag="…">`, not declared as its own <sequence> — find it by scanning.
-  for (const spec of specs) {
-    if (spec.mixSpec?.attrs['flag']?.trim() === name) return parseColumnType('bool');
-    const gens = [spec.gen, ...(spec.gens ?? []).map((g) => g.gen)];
-    for (const gen of gens) {
-      if (gen?.attrs['anomaly_flag']?.trim() === name) return parseColumnType('bool');
-    }
-  }
-
+  keepZeros = true,
+): Kind | undefined {
   const spec = specs.find((s) => s.name === name);
-  if (spec?.mixSpec) return deriveMixType(spec.mixSpec, specs);
-  if (spec?.conditional)
-    return agreedType(
+  // A ground-truth flag column is minted by a gen's `anomaly_flag` or a
+  // `<mix flag="…">`, not declared as its own <sequence>.
+  if (!spec) return flagOwner(name, specs) && 'bool';
+  if (spec.mixSpec) return mixKind(spec.mixSpec, specs, keepZeros);
+  if (spec.conditional) {
+    return agreedKind(
       spec.conditional.map((branch) => branch.gen),
       specs,
+      keepZeros,
     );
-  const gen = spec?.gen;
+  }
+  const gen = spec.gen;
   if (!gen) return undefined;
 
   // Output formatting rewrites the text, so the value is no longer its raw type.
   if (gen.attrs['mask'] !== undefined || gen.attrs['case'] !== undefined) return undefined;
 
-  const missing = gen.attrs['missing'];
-  const nullable = missing !== undefined && missing.trim() !== '' && Number(missing) > 0;
   // `missing_as="NULL"` prints a WORD where the value went missing, so the column
   // holds text — calling it int64 killed the run on the first missing row.
-  if (nullable && (gen.attrs['missing_as'] ?? '') !== '') return undefined;
+  const missing = parseMissing(gen.attrs);
+  if (missing !== undefined && missing.p > 0 && missing.token !== '') return undefined;
 
   switch (gen.type) {
     case 'number': {
+      // `0000..9999` and `length="6"` ask for a width, and a number has none: `0970` would be
+      // written as 970. The zeros are what the config asked for, so the column is text.
+      if (keepZeros && keepsLeadingZeros(gen.attrs)) return undefined;
       const decimals = Number(gen.attrs['decimals'] ?? '0');
-      return withNullable(Number.isFinite(decimals) && decimals > 0 ? 'double' : 'int64', nullable);
+      return Number.isFinite(decimals) && decimals > 0 ? 'double' : 'int64';
     }
     case 'increment':
     case 'decrement': {
@@ -189,7 +130,7 @@ export function deriveColumnType(
       // every cell fractional, and calling that an int64 does not merely
       // mislabel it: the Parquet writer refuses the first row and the run dies,
       // on a config that prints perfectly well as text.
-      return withNullable(counterOf(gen).decimals > 0 ? 'double' : 'int64', nullable);
+      return counterOf(gen).decimals > 0 ? 'double' : 'int64';
     }
     case 'timeseries':
     case 'pattern':
@@ -199,38 +140,34 @@ export function deriveColumnType(
       // for it: the drawn-shape generator is the one a data-science reader
       // reaches for, and a string column is precisely the repair in pandas that
       // typed output exists to remove.
-      return withNullable(Number(gen.attrs['decimals'] ?? '0') > 0 ? 'double' : 'int64', nullable);
+      return Number(gen.attrs['decimals'] ?? '0') > 0 ? 'double' : 'int64';
     case 'running': {
       // A running total is the arithmetic of the column it reads, so its type is
       // that column's — recursively, since `of=` may name another derived one.
       // `sum`, `min` and `max` of whole numbers are whole numbers; `decimals=`
       // on the running gen itself makes it fractional whatever the source was.
-      if (Number(gen.attrs['decimals'] ?? '0') > 0) return withNullable('double', nullable);
+      if (Number(gen.attrs['decimals'] ?? '0') > 0) return 'double';
       const source = (gen.attrs['of'] ?? '').trim();
       if (source === '' || source === name) return undefined;
-      const from = deriveColumnType(source, specs);
       // Only a numeric source gives a numeric total. Anything else — or a source
       // this file cannot type — stays text rather than guessing.
-      if (from?.kind !== 'int64' && from?.kind !== 'double') return undefined;
-      return withNullable(from.kind, nullable);
+      return numericKind(source, specs, keepZeros && readAccumulate(gen.attrs) !== 'sum');
     }
     case 'stat': {
       // A statistic's type follows the OPERATION, which is declared. Counting is
       // whole by definition; a mean, a median and a standard deviation are not,
       // whatever they are computed from; a sum, a minimum and a maximum keep the
       // source column's type, the way `running` does.
-      if (Number(gen.attrs['decimals'] ?? '0') > 0) return withNullable('double', nullable);
+      if (Number(gen.attrs['decimals'] ?? '0') > 0) return 'double';
       const op = (gen.attrs['op'] ?? '').trim();
-      if (op === 'count') return withNullable('int64', nullable);
+      if (op === 'count') return 'int64';
       if (op === 'mean' || op === 'median' || op === 'stddev') {
-        return withNullable('double', nullable);
+        return 'double';
       }
       if (op !== 'sum' && op !== 'min' && op !== 'max') return undefined;
       const source = (gen.attrs['of'] ?? '').trim();
       if (source === '' || source === name) return undefined;
-      const from = deriveColumnType(source, specs);
-      if (from?.kind !== 'int64' && from?.kind !== 'double') return undefined;
-      return withNullable(from.kind, nullable);
+      return numericKind(source, specs, keepZeros && op !== 'sum');
     }
     case 'formula': {
       // A formula's type is knowable exactly when the config declared how many
@@ -242,7 +179,7 @@ export function deriveColumnType(
       if (raw === '') return undefined;
       const decimals = Number(raw);
       if (!Number.isFinite(decimals)) return undefined;
-      return withNullable(decimals > 0 ? 'double' : 'int64', nullable);
+      return decimals > 0 ? 'double' : 'int64';
     }
     case 'file': {
       // A file is a bag of whatever the file holds, so an ordinary read stays
@@ -260,50 +197,64 @@ export function deriveColumnType(
       if ((gen.attrs['read'] ?? '').trim() !== 'quantile') return undefined;
       const raw = (gen.attrs['decimals'] ?? '').trim();
       const decimals = raw === '' ? undefined : Number(raw);
-      return withNullable(decimals === 0 ? 'int64' : 'double', nullable);
+      return decimals === 0 ? 'int64' : 'double';
     }
     case 'date':
       // The default rendering is locale-shaped (e.g. 05/25/1996), NOT ISO, so a
       // date column is only safe to infer when the config asked for ISO output.
       // Otherwise fall through to text; the user can still declare type="date".
-      return gen.attrs['format'] === 'YYYY-MM-DD' ? withNullable('date', nullable) : undefined;
+      return gen.attrs['format'] === 'YYYY-MM-DD' ? 'date' : undefined;
     case 'template':
-      return gen.attrs['value']?.endsWith('.uuid') === true
-        ? withNullable('uuid', nullable)
-        : undefined;
+      return gen.attrs['value']?.endsWith('.uuid') === true ? 'uuid' : undefined;
     default:
       return undefined;
   }
 }
 
-/**
- * The type of a column fed by `name`, as a LIST when the generator repeats.
- *
- * A repeating gen puts several values in one cell, so the column is a list of
- * whatever a single value would have been. If the element type cannot be told
- * confidently the whole thing stays text — same safety rule as everywhere else.
- */
-export function deriveOutputColumnType(
-  name: string,
+/** The type of a total or a statistic that keeps its source's own: a number, or not told. */
+function numericKind(
+  source: string,
   specs: readonly SequenceSpec[],
-): OutputColumnType | undefined {
-  const element = deriveColumnType(name, specs);
-  if (repeatSeparatorOf(name, specs) === undefined) return element;
-  // `repeat` says this IS a list, whatever the elements turn out to be. Falling
-  // back to a comma-joined string here would throw away structure we know for
-  // certain — so an untellable element becomes []string, not a flat string.
-  return { kind: 'list', element: element ?? parseColumnType(elementFallback(name, specs)) };
+  keepZeros: boolean,
+): Kind | undefined {
+  const kind = columnKind(source, specs, keepZeros);
+  return kind === 'int64' || kind === 'double' ? kind : undefined;
 }
 
 /**
- * The element type for a repeating gen whose values we cannot type. Text stays
- * text; `missing=` still makes the ELEMENT nullable, because that is what
- * blanks individual elements.
+ * The type of a `<data>` column that declared none.
+ *
+ * Asked of the generator that feeds it, and text when that does not say: we never guess from
+ * values, and a string never corrupts data. The column is nullable when the config can leave its
+ * cell empty — such a row is a NULL, not a reason to stop, because nobody declared the column
+ * required.
+ *
+ * A generator that repeats, and a field of a per-row pool, put several values in one cell: that is
+ * a LIST of whatever a single value would have been, its elements text when they cannot be told.
+ * A list has no NULL of its own, an empty cell being an empty list; its ELEMENTS are nullable
+ * where one of them can be empty.
  */
-function elementFallback(name: string, specs: readonly SequenceSpec[]): string {
-  const missing = specs.find((s) => s.name === name)?.gen?.attrs['missing'];
-  const nullable = missing !== undefined && missing.trim() !== '' && Number(missing) > 0;
-  return nullable ? 'string|null' : 'string';
+export function inferColumnType(
+  template: string,
+  inject: string,
+  specs: readonly SequenceSpec[],
+  blanks: BlankCells,
+): OutputColumnType {
+  const sole = soleReference(template, inject);
+  const source = sole === undefined ? undefined : resolveColumnSource(sole, specs, blanks.pools);
+  if (!source) return scalarType('string', blanks.template(template, specs));
+  const kind = source.made ?? columnKind(source.name, source.specs) ?? 'string';
+  const repeats = repeatSeparatorOf(source.name, source.specs) !== undefined;
+  if (source.list === true) {
+    // A member that holds a list of its own is one element here, its values joined.
+    return { kind: 'list', element: scalarType(repeats ? 'string' : kind, blanks.value(source)) };
+  }
+  if (repeats) return { kind: 'list', element: scalarType(kind, blanks.element(source)) };
+  return scalarType(kind, blanks.template(template, specs));
+}
+
+function scalarType(kind: Kind | 'string', nullable: boolean): ColumnType {
+  return parseColumnType(nullable ? `${kind}|null` : kind);
 }
 
 /**
