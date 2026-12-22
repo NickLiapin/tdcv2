@@ -56,6 +56,11 @@ export interface SequenceBuildContext {
    * than quietly compute its quota over a single row.
    */
   readonly perRow?: boolean | undefined;
+  /**
+   * Set while building ONE ELEMENT of a repeating pattern with weighted choices: the element's
+   * branches are dealt by the column, not by this one-value build. See `elementWalks`.
+   */
+  readonly elementWalk?: ((prng: () => number) => string) | undefined;
   /** The run's seed, for anything that derives a stream of its own. */
   readonly seed?: string | undefined;
   /**

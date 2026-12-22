@@ -135,14 +135,20 @@ export function planAdvancedRegexColumn(
         })
         .join(' → ');
     },
-    redraw(row, draw) {
-      const dealt = rows[row]?.dealt ?? [];
-      const fresh: GenerateRow = { out: '', captures: [] };
-      const cursor = { at: 0 };
-      if (!drawAlong(root, fresh, dealt, cursor, draw)) return undefined;
-      return cursor.at === dealt.length ? fresh.out : undefined;
-    },
+    redraw: (row, draw) => walkAlong(root, rows[row]?.dealt ?? [], draw),
   };
+}
+
+/** One more value along the branches in `dealt`, or `undefined` when a draw led the walk off them. */
+export function walkAlong(
+  root: AdvancedRegexNode,
+  dealt: readonly Dealt[],
+  prng: () => number,
+): string | undefined {
+  const fresh: GenerateRow = { out: '', captures: [] };
+  const cursor = { at: 0 };
+  if (!drawAlong(root, fresh, dealt, cursor, prng)) return undefined;
+  return cursor.at === dealt.length ? fresh.out : undefined;
 }
 
 /**

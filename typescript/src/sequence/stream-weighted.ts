@@ -61,9 +61,21 @@ const VALUE_MODIFIERS: ReadonlySet<string> = new Set([
  * off two different streams, while the in-memory engine did it once off the row's own.
  */
 export function pinLength(gen: GenSpec, group: NumberLengthChoice): GenSpec {
+  return withoutModifiers(withLength(gen, group));
+}
+
+/** The same gen, its value left as it is drawn. */
+export function withoutModifiers(gen: GenSpec): GenSpec {
+  const attrs: Record<string, string> = {};
+  for (const [k, v] of Object.entries(gen.attrs)) if (!VALUE_MODIFIERS.has(k)) attrs[k] = v;
+  return { ...gen, attrs };
+}
+
+/** The gen held to ONE length group, modifiers and all: an element of a list takes its own. */
+export function withLength(gen: GenSpec, group: NumberLengthChoice): GenSpec {
   const attrs: Record<string, string> = {};
   for (const [k, v] of Object.entries(gen.attrs)) {
-    if (k !== 'percent' && k !== 'length' && !VALUE_MODIFIERS.has(k)) attrs[k] = v;
+    if (k !== 'percent' && k !== 'length') attrs[k] = v;
   }
   attrs['length'] =
     group.min === group.max ? String(group.min) : `${String(group.min)}-${String(group.max)}`;
@@ -116,6 +128,19 @@ export function wholeColumnPackBody(
     output: `\${{${name}}}`,
     inject: DEFAULT_INJECT,
   };
+}
+
+/** A `<gen type="template">` on a pack whose body apportions a share over the whole column. */
+export function packKeepsShare(
+  gen: GenSpec,
+  packs: ReadonlyMap<string, PackEntry> | undefined,
+  locale: string,
+): boolean {
+  if (gen.type !== 'template') return false;
+  const address = resolvePackAddress(gen.attrs['value'] ?? '', gen.attrs['local'] ?? locale, packs);
+  return (
+    packs?.get(address)?.generator !== undefined && packNeedsWholeColumn(packs, address, locale)
+  );
 }
 
 /**

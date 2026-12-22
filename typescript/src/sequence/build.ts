@@ -95,6 +95,7 @@ import { buildUniqueValues } from './uniq-simple.js';
 import { buildFileValues } from './file-values.js';
 import { parseRepeat } from './repeat.js';
 import {
+  buildKeyedRepeatBody,
   buildKeyedRepeatDraws,
   buildKeyedRepeatLayout,
   buildWalkedRepeat,
@@ -1088,30 +1089,16 @@ export function buildGenValues(
   // A listed column deals every element of every row from one deck and reads the
   // slots the length deck gave the row; anything drawn takes one sub-stream per
   // element. Which of the two is the streaming engine's own split.
-  const keyed = layoutDraws(ctx, count, prng);
+  const { seed, streamId } = layoutDraws(ctx, count, prng);
   const listed = listedValues(gen, ctx, locale);
-  return listed
-    ? buildKeyedRepeatLayout(
-        repeat,
-        listed,
-        count,
-        ctx,
-        keyed.seed,
-        keyed.streamId,
-        gen,
-        flagTextOut,
-      )
-    : buildKeyedRepeatDraws(
-        gen,
-        repeat,
-        count,
-        locale,
-        now,
-        ctx,
-        keyed.seed,
-        keyed.streamId,
-        flagTextOut,
-      );
+  if (listed) {
+    return buildKeyedRepeatLayout(repeat, listed, count, ctx, seed, streamId, gen, flagTextOut);
+  }
+  const rest = [locale, now, ctx, seed, streamId, flagTextOut] as const;
+  return (
+    buildKeyedRepeatBody(gen, repeat, count, prng, ...rest) ??
+    buildKeyedRepeatDraws(gen, repeat, count, ...rest)
+  );
 }
 
 function buildGenValuesOnce(
@@ -1256,7 +1243,13 @@ function buildGenValuesRaw(
       if (packEntry?.generator) {
         // The backstop for a path that reaches a row without having asked when the column was
         // built: planned over one row, a share gives every row to its largest value.
-        if (ctx.perRow) refusePackThatRejects(gen, { packs: ctx.packs, locale });
+        //
+        // The in-memory engine builds one row of such a pack too — a `<distinct>` redraw, an
+        // element of a `distinct="true"` list — and there the row is drawn, rejected and drawn
+        // again like any other. It is the one that knows the run's seed.
+        if (ctx.perRow && ctx.seed === undefined) {
+          refusePackThatRejects(gen, { packs: ctx.packs, locale });
+        }
         /*
          * The body gets a SEED and a stream identity, like every other sequence.
          *

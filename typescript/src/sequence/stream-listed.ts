@@ -62,26 +62,22 @@ export function streamListedValues(
   return { values, weights: percentWeights(gen.attrs['percent'], values.length) };
 }
 
+type ElementMod = (i: number, raw: string | undefined, k?: number) => string | undefined;
+
 /**
- * A fixed `repeat="N"` riding `order="sequential"`, on the streaming engines: each element takes
- * the column's modifier and its own `anomaly_flag` label, as `buildWalkedRepeat` does in memory.
- * Undefined when this is not that column.
+ * A repeating column whose elements are laid out rather than drawn: `rawsAt` answers with the
+ * elements a row was dealt, before any modifier touched them. Each takes the column's modifier, and
+ * its `anomaly_flag` label off the same draws the in-memory engine reads (`elementFlag`) — decided
+ * for the row as a whole, the flag came out `false` beside a spiked element.
  */
-export function walkedColumn(
+function laidOutRepeat(
   streamId: string,
-  gen: GenSpec,
-  repeat: RepeatSpec | undefined,
-  dataSources: DataSourceOptions,
-  popIndexAt: (i: number) => number | undefined,
+  gen: GenSpec | undefined,
+  repeat: RepeatSpec,
+  rawsAt: (i: number) => string[] | undefined,
   seed: string,
-  mod: ((i: number, raw: string | undefined, k?: number) => string | undefined) | undefined,
-): { sequence: Sequence; flag?: { name: string; sequence: Sequence } } | undefined {
-  const elementsAt = walkedElements(gen, repeat, dataSources);
-  if (!elementsAt || !repeat) return undefined;
-  const rawsAt = (i: number): string[] | undefined => {
-    const r = popIndexAt(i);
-    return r === undefined ? undefined : elementsAt(r);
-  };
+  mod: ElementMod | undefined,
+): { sequence: Sequence; flag?: { name: string; sequence: Sequence } } {
   const sequence = lazy(streamId, (i) => {
     const raws = rawsAt(i);
     if (raws === undefined) return undefined;
@@ -90,7 +86,7 @@ export function walkedColumn(
       repeat,
     );
   });
-  const flag = elementFlag(gen, repeat, seed, streamId);
+  const flag = gen ? elementFlag(gen, repeat, seed, streamId) : undefined;
   if (!flag) return { sequence };
   return {
     sequence,
@@ -106,6 +102,52 @@ export function walkedColumn(
 }
 
 /**
+ * A repeating column over a pack whose BODY keeps a share: `cellAt` reads the body, built over the
+ * slots, and a row takes the slots its length deal gave it. See `buildKeyedRepeatBody`.
+ */
+export function repeatedBody(
+  streamId: string,
+  gen: GenSpec,
+  repeat: RepeatSpec,
+  cellAt: (slot: number) => string,
+  domain: Domain,
+  seed: string,
+  mod: ElementMod | undefined,
+): { sequence: Sequence; flag?: { name: string; sequence: Sequence } } {
+  const deal = repeatDeal(repeat, seed, streamId);
+  const rawsAt = (i: number): string[] | undefined => {
+    const r = domain.popIndexAt(i);
+    if (r === undefined) return undefined;
+    const { keep, start } = deal.at(r);
+    return Array.from({ length: keep }, (_, k) => cellAt(start + k));
+  };
+  return laidOutRepeat(streamId, gen, repeat, rawsAt, seed, mod);
+}
+
+/**
+ * A fixed `repeat="N"` riding `order="sequential"`, on the streaming engines: each element takes
+ * the column's modifier and its own `anomaly_flag` label, as `buildWalkedRepeat` does in memory.
+ * Undefined when this is not that column.
+ */
+export function walkedColumn(
+  streamId: string,
+  gen: GenSpec,
+  repeat: RepeatSpec | undefined,
+  dataSources: DataSourceOptions,
+  popIndexAt: (i: number) => number | undefined,
+  seed: string,
+  mod: ElementMod | undefined,
+): { sequence: Sequence; flag?: { name: string; sequence: Sequence } } | undefined {
+  const elementsAt = walkedElements(gen, repeat, dataSources);
+  if (!elementsAt || !repeat) return undefined;
+  const rawsAt = (i: number): string[] | undefined => {
+    const r = popIndexAt(i);
+    return r === undefined ? undefined : elementsAt(r);
+  };
+  return laidOutRepeat(streamId, gen, repeat, rawsAt, seed, mod);
+}
+
+/**
  * The column itself. Without `repeat`, row `i` is dealt the card at its number
  * in the domain and the column is published as a parent. With it, the row reads
  * the value slots its length deal gave it (see `repeatDeal`) — or, under
@@ -118,7 +160,7 @@ export function listedColumn(
   repeat: RepeatSpec | undefined,
   domain: Domain,
   seed: string,
-  mod: ((i: number, raw: string | undefined, k?: number) => string | undefined) | undefined,
+  mod: ElementMod | undefined,
   wrapLazy: (resolve: (i: number) => string | undefined) => Sequence,
   /** The generator itself, read for the `anomaly_flag` a repeating column labels. */
   gen?: GenSpec,
@@ -172,28 +214,5 @@ export function listedColumn(
     for (let k = 0; k < keep; k++) raws.push(values[categoryAt(deckAt(), start + k)] ?? '');
     return raws;
   };
-  const sequence = lazy(streamId, (i) => {
-    const raws = rawsAt(i);
-    if (raws === undefined) return undefined;
-    return joinParts(
-      raws.map((raw, k) => (mod ? mod(i, raw, k) : raw) ?? ''),
-      repeat,
-    );
-  });
-  // The label of each element, parallel to the values, as a drawn repeat labels its own and
-  // off the same draws the in-memory engine reads (`elementFlag`). Without it the flag was
-  // decided for the row as a whole and came out `false` beside a spiked element.
-  const flag = gen ? elementFlag(gen, repeat, seed, streamId) : undefined;
-  if (!flag) return { sequence };
-  return {
-    sequence,
-    flag: {
-      name: flag.name,
-      sequence: lazy(flag.name, (i) =>
-        rawsAt(i)
-          ?.map((raw, k) => String(flag.at(i, raw, k)))
-          .join(repeat.separator),
-      ),
-    },
-  };
+  return laidOutRepeat(streamId, gen, repeat, rawsAt, seed, mod);
 }

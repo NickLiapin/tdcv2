@@ -1,0 +1,6 @@
+---
+address: common.demo.share_in_a_pack
+generator: tdc
+---
+<sequence name="Kind"><gen type="text" value="A,B" percent="70,30"/></sequence>
+<data>${{Kind}}</data>

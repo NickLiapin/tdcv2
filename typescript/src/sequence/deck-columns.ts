@@ -7,25 +7,23 @@
  * these are the deck's consumers, not the builder's control flow.
  */
 
-import { categoryAt, deckOf, percentWeights, type Deck } from '../distribution/deck.js';
+import { categoryAt, percentWeights } from '../distribution/deck.js';
 import {
   type AdvancedRegexNode,
   generateInto,
   parseAdvancedRegex,
-  weightedChoiceWeights,
   type GenerateRow,
-  type WeightedChoiceNode,
 } from '../generators/advanced-regex.js';
 import { counterOf, counterTextAt } from '../generators/counter.js';
 import { numberWeighted } from '../generators/advanced-regex-plan.js';
 import type { NumberLengthChoice } from '../generators/number.js';
 import { parseRegexMaxLength } from '../generators/regex.js';
-import { permuteKey } from '../prng/permute.js';
 import { seekableGen } from '../prng/seekable.js';
 import type { GeneratorBody } from '../data-pack/generator.js';
 import { runGenerator, type SequenceBuildOptions } from './build.js';
 import type { SequenceBuildContext } from './context.js';
 import { absoluteRow, keyedDraws, layoutDeck, layoutDraws } from './per-row.js';
+import { choiceDealer } from './repeat-shares.js';
 import { pinLength, wholeColumnPackBody } from './stream-weighted.js';
 import type { CellInstant, GenSpec } from './types.js';
 
@@ -97,7 +95,8 @@ export function numberLengthValues(
  * the rows after — so a longer run deals the same branches to the same rows and its shares are
  * exact in every full window of the rows that reached the choice.
  *
- * A one-row build, or one without a column of its own, walks its rows as one bucket and deals
+ * An element of a repeating column is dealt its branches by the column (see `elementWalks`). Any
+ * other one-row build, or one without a column of its own, walks its rows as one bucket and deals
  * each choice from a deck keyed by a draw (see `generateWeightedChoice`).
  */
 export function advancedRegexColumn(
@@ -106,6 +105,7 @@ export function advancedRegexColumn(
   prng: () => number,
   ctx: SequenceBuildContext,
 ): string[] {
+  if (ctx.elementWalk) return [ctx.elementWalk(prng)];
   const program = parseAdvancedRegex(
     gen.attrs['value'] ?? '',
     parseRegexMaxLength(gen.attrs['regex_max_length'] ?? ctx.regexMaxLength),
@@ -131,18 +131,7 @@ export function dealAdvancedRegexRows(
     generateInto(root, rows, prng);
     return;
   }
-  const ids = new Map<WeightedChoiceNode, number>();
-  numberWeighted(root, ids);
-  const decks = new Map<WeightedChoiceNode, { deck: Deck; reached: number }>();
-  const deal = (node: WeightedChoiceNode): number => {
-    let at = decks.get(node);
-    if (!at) {
-      const key = permuteKey(keyed.seed, `${keyed.streamId}#arx${String(ids.get(node) ?? 0)}`);
-      at = { deck: deckOf(weightedChoiceWeights(node), key), reached: 0 };
-      decks.set(node, at);
-    }
-    return categoryAt(at.deck, at.reached++);
-  };
+  const deal = choiceDealer(root, keyed.seed, keyed.streamId);
   rows.forEach((row, i) => {
     const draw = seekableGen(keyed.seed, keyed.streamId, absoluteRow(ctx, i));
     generateInto(root, [row], draw, deal);

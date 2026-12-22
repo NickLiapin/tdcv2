@@ -141,6 +141,37 @@ const CONSTRUCTS: readonly Construct[] = [
     ]),
   },
   {
+    name: 'repeat over a weighted choice',
+    memoryOnly: true,
+    config: tdc(
+      'en',
+      seq(
+        'R',
+        '<gen type="advanced_regex" value="(?%{70:A;30:B(?%{50:x;50:y})})[0-9]" repeat="1..3" separator=";"/>',
+      ),
+      ['R'],
+    ),
+  },
+  {
+    name: 'repeat over length groups',
+    config: tdc(
+      'en',
+      seq('R', '<gen type="number" length="1,3" percent="70,30" repeat="1..3" separator=";"/>'),
+      ['R'],
+    ),
+  },
+  {
+    name: 'repeat over a pack that keeps a share',
+    config: tdc(
+      'en',
+      seq(
+        'R',
+        '<gen type="template" value="common.demo.share_in_a_pack" repeat="1..3" separator=";"/>',
+      ),
+      ['R'],
+    ),
+  },
+  {
     name: 'fixed repeat over a plain pack',
     config: tdc(
       'en',

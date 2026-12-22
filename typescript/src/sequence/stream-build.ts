@@ -94,6 +94,7 @@ import {
 } from './gen-resolve.js';
 import { weightColumnOf } from '../generators/weighted.js';
 import { joinPartsOpt, parseRepeat, repeatDeal, withoutRepeat } from './repeat.js';
+import { lengthGroupAt } from './repeat-shares.js';
 import {
   advertiseFields,
   deckOver,
@@ -102,7 +103,7 @@ import {
   type ParentCapable,
   type Partition,
 } from './stream-domain.js';
-import { listedColumn, streamListedValues, walkedColumn } from './stream-listed.js';
+import { listedColumn, repeatedBody, streamListedValues, walkedColumn } from './stream-listed.js';
 
 export type { Domain } from './stream-domain.js';
 import {
@@ -659,22 +660,26 @@ function buildValueSequence(
    * builder reads the body at too. The seed is the one the in-memory builder
    * gives the body, so the two engines assemble the same rows.
    *
-   * With `repeat=` the body is not built over the column: each element is drawn off the
-   * row's own `#e{k}` stream below, as on any other generator pack. Taking this road with
-   * it dropped the attribute without a word — one value a row, where engine 1 printed the list.
+   * With `repeat=` the body is read at the elements' slots instead of the rows' numbers, so
+   * its share holds over the elements. Under `distinct="true"` a cell chooses its values, and
+   * each is drawn off the row's own `#e{k}` stream below, as on any other generator pack.
    */
-  const packBody = genRepeat ? undefined : wholeColumnPackBody(gen, options.packs, locale);
+  const packBody = genRepeat?.distinct
+    ? undefined
+    : wholeColumnPackBody(gen, options.packs, locale);
   if (packBody) {
     const total = options.total ?? 0;
     const inner = buildLazyRegistry(packBody.sequences, total, `${seed}|${streamId}`, locale, now, {
       ...options,
       inject: packBody.inject,
     });
+    const cellAt = (r: number): string => interpolate(packBody.output, packBody.inject, r, inner);
+    if (genRepeat) {
+      return repeatedBody(streamId, gen, genRepeat, cellAt, domain, seed, mod ?? undefined);
+    }
     return {
       sequence: dated(
-        wrapLazy((i) =>
-          atRow(popIndexAt(i), (r) => interpolate(packBody.output, packBody.inject, r, inner)),
-        ),
+        wrapLazy((i) => atRow(popIndexAt(i), cellAt)),
         // A body that prints one column and nothing else prints that column's date.
         inner[soleReference(packBody.output, packBody.inject) ?? '']?.instantAt,
       ),
@@ -797,9 +802,7 @@ function buildValueSequence(
   // `#lenpct` at the row's population index; the digits still come from the row's
   // own seekable draw, through the per-row builder handed a spec pinned to that
   // one group. The in-memory engine deals it the same way (`numberLengthValues`).
-  // With `repeat=` each element is drawn on its own stream below, as for any number. Taken
-  // here, the attribute rode into the one-row build of the digits, and every element of a
-  // row came out of the one length group the row was dealt.
+  // With `repeat=` the deck is read at the elements' slots, below.
   const lengthChoices = genRepeat ? undefined : numberLengthChoicesOf(gen);
   if (lengthChoices && lengthChoices.length > 1) {
     const weights = percentWeights(gen.attrs['percent'], lengthChoices.length);
@@ -821,35 +824,29 @@ function buildValueSequence(
     // per-row builder would apply it a second time.
     const single = withoutRepeat(gen);
     const deal = repeatDeal(genRepeat, seed, streamId);
-    const perElement = <T>(i: number, read: (k: number) => T): T[] | undefined => {
+    const groupAt = lengthGroupAt(single, seed, streamId);
+    // `read` is handed the element's place in its row and the generator that draws it.
+    const perElement = <T>(i: number, read: (k: number, drawn: GenSpec) => T): T[] | undefined => {
       const r = popIndexAt(i);
       if (r === undefined) return undefined;
       const out: T[] = [];
-      const keep = deal.keepAt(r);
-      for (let k = 0; k < keep; k++) out.push(read(k));
+      const { keep, start } = groupAt ? deal.at(r) : { keep: deal.keepAt(r), start: 0 };
+      for (let k = 0; k < keep; k++) out.push(read(k, groupAt ? groupAt(start + k) : single));
       return out;
     };
     const flagName = gen.attrs['anomaly_flag'];
     // A drawn generator has no pool to draw down, so `distinct` is rejection
     // sampling on fresh sub-streams — the same ids the memory engine uses, so
     // the two agree value for value.
-    const drawAt = (i: number, k: number, suffix: string): string =>
-      resolveGenValueAt(
-        single,
-        i,
-        seed,
-        `${streamId}#e${String(k)}${suffix}`,
-        locale,
-        now,
-        options,
-      );
+    const drawAt = (drawn: GenSpec, i: number, k: number, suffix: string): string =>
+      resolveGenValueAt(drawn, i, seed, `${streamId}#e${String(k)}${suffix}`, locale, now, options);
     const sequence = lazy(streamId, (i) => {
       const seen: string[] = [];
       return joinPartsOpt(
-        perElement(i, (k) => {
+        perElement(i, (k, drawn) => {
           const value = genRepeat.distinct
-            ? redrawUntilFresh(seen, gen.type, (suffix) => drawAt(i, k, suffix))
-            : drawAt(i, k, '');
+            ? redrawUntilFresh(seen, gen.type, (suffix) => drawAt(drawn, i, k, suffix))
+            : drawAt(drawn, i, k, '');
           seen.push(value);
           return value;
         }),
@@ -874,15 +871,15 @@ function buildValueSequence(
         // the first attempt would flag a value that was thrown away.
         sequence: lazy(flagName, (i) => {
           const seen: string[] = [];
-          return perElement(i, (k) => {
+          return perElement(i, (k, drawn) => {
             let suffix = '';
             if (genRepeat.distinct) {
-              const won = redrawUntilFreshAt(seen, gen.type, (s) => drawAt(i, k, s));
+              const won = redrawUntilFreshAt(seen, gen.type, (s) => drawAt(drawn, i, k, s));
               seen.push(won.value);
               suffix = won.suffix;
             }
             return resolveGenAnomalyFlagTextAt(
-              single,
+              drawn,
               i,
               seed,
               `${streamId}#e${String(k)}${suffix}`,
