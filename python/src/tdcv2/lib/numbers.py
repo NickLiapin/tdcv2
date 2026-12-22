@@ -14,11 +14,12 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Iterable
 from decimal import ROUND_HALF_UP, Decimal
 
 from . import text
 
-_DECIMAL = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$")
+_DECIMAL = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$", re.ASCII)
 _RADIX = re.compile(r"^0([xX])([0-9a-fA-F]+)$|^0([oO])([0-7]+)$|^0([bB])([01]+)$")
 
 
@@ -28,9 +29,53 @@ def to_text(value: float) -> str:
         return "NaN"
     if math.isinf(value):
         return "Infinity" if value > 0 else "-Infinity"
-    if value == int(value) and abs(value) < 1e21:
+    # The ordinary cell, and exact: below 2^53 every whole double is the integer it prints.
+    if value == int(value) and abs(value) < 9007199254740992:
         return str(int(value))
-    return repr(value)
+
+    # Python finds the same shortest digits as JavaScript and switches to an exponent somewhere
+    # else, so the digits are taken from its text and laid out by ECMAScript's rule: plain from
+    # 1e-6 up to 1e21, an exponent outside.
+    sign = "-" if value < 0 else ""
+    mantissa, _, power = repr(abs(value)).partition("e")
+    whole, _, fraction = mantissa.partition(".")
+    digits = (whole + fraction).lstrip("0")
+    # Where the decimal point stands in `digits`: the value is 0.digits × 10^point.
+    point = int(power or "0") + len(whole) - (len(whole) + len(fraction) - len(digits))
+    digits = digits.rstrip("0")
+    if point > 21 or point <= -6:
+        tail = f".{digits[1:]}" if len(digits) > 1 else ""
+        return f"{sign}{digits[0]}{tail}e{'-' if point < 1 else '+'}{abs(point - 1)}"
+    if point <= 0:
+        return f"{sign}0.{'0' * -point}{digits}"
+    if point >= len(digits):
+        return sign + digits.ljust(point, "0")
+    return f"{sign}{digits[:point]}.{digits[point:]}"
+
+
+def with_point(units: str, decimals: int) -> str:
+    """A whole number of units of the last decimal place, with the point put back.
+
+    ``149`` at two decimals is ``1.49``. Exact, where ``149 / 100`` printed is only as good as the
+    division.
+    """
+    if decimals == 0:
+        return units
+    sign = "-" if units.startswith("-") else ""
+    digits = units[len(sign) :].rjust(decimals + 1, "0")
+    return f"{sign}{digits[:-decimals]}.{digits[-decimals:]}"
+
+
+def add_up(values: Iterable[float]) -> float:
+    """The doubles added left to right.
+
+    Python's own ``sum`` compensates the rounding from 3.12 on, so one config printed
+    ``0.9999999999999999`` under 3.11 — and in the four other languages — and ``1`` under 3.12.
+    """
+    total = 0.0
+    for value in values:
+        total += value
+    return total
 
 
 def to_fixed(value: float, decimals: int) -> str:

@@ -16,9 +16,10 @@ import re
 from collections.abc import Callable
 
 from ..lib import numbers, text
+from ..lib.int64 import is_int64
 from .mask import apply_mask
 
-_WHOLE = re.compile(r"^-?\d+$")
+_WHOLE = re.compile(r"-?[0-9]+")
 
 CASE_TRANSFORMS = ("upper", "lower", "capitalize", "title")
 
@@ -111,19 +112,19 @@ def apply_group(value: str, size: float, separator: str) -> str:
     if not _finite(size) or size <= 0 or not value:
         return value
     step = int(size)
-    # A decimal number is grouped where a person groups one: the digits BEFORE the separator,
-    # and nowhere else. Chunking the whole string from the right put the space in the fraction
-    # — 1234.56 came out "1 234 .56", a number in no locale, and nothing said so. Only this
-    # exact shape is treated as a number, so group:4 on a card number stays the blocks it was
-    # written for, and so does every other string.
-    decimal = _DECIMAL.match(value)
-    if decimal is not None:
-        whole = _chunk_from_right(decimal.group(2), step, separator)
-        return decimal.group(1) + whole + decimal.group(3)
+    # A number is grouped where a person groups one: the digits BEFORE the point, and neither
+    # the fraction nor the sign. Chunking the whole string from the right put the space in the
+    # fraction — 1234.56 came out "1 234 .56" — and counted the minus as a digit, so -123 came
+    # out "-,123". Plain digits read the same either way: group:4 on a card number gives the
+    # blocks it was written for, and any other string is chunked whole.
+    number = _NUMBER.fullmatch(value)
+    if number is not None:
+        whole = _chunk_from_right(number.group(2), step, separator)
+        return number.group(1) + whole + (number.group(3) or "")
     return _chunk_from_right(value, step, separator)
 
 
-_DECIMAL = re.compile(r"^([+-]?)(\d+)(\.\d+)$")
+_NUMBER = re.compile(r"([+-]?)([0-9]+)(\.[0-9]+)?")
 
 
 def _chunk_from_right(value: str, step: int, separator: str) -> str:
@@ -149,13 +150,15 @@ def apply_compact(value: str, base: float) -> str:
     local part of an address to lower case — ``aB`` and ``Ab`` would merge and silently
     reintroduce exactly the duplicates the suffix exists to prevent.
     """
-    body = value.strip()
-    if not _WHOLE.match(body):
+    body = text.trim(value)
+    if not _WHOLE.fullmatch(body):
         return value
     if base != int(base) or base < 2 or base > 36:
         return value
+    # Every whole number a counter or an id can hold — signed 64-bit, the domain of the whole
+    # engine.
     n = int(body)
-    if abs(n) > 9007199254740991:
+    if not is_int64(n):
         return value
     return ("-" if n < 0 else "") + _to_base(abs(n), int(base))
 

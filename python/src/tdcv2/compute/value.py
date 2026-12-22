@@ -16,10 +16,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-# Kept explicit so an overflow is a deterministic error in every implementation rather than a
-# silent wrap in one of them.
-INT64_MIN = -(2**63)
-INT64_MAX = 2**63 - 1
+from ..lib.int64 import is_int64
 
 _DIGIT = re.compile(r"^[0-9]$")
 _INTEGER = re.compile(r"^-?[0-9]+$")
@@ -42,6 +39,11 @@ class Value:
     text: str = ""
     items: tuple[Value, ...] = ()
 
+    @property
+    def type_name(self) -> str:
+        """What the value is, in the words a message uses."""
+        return {"int": "a number", "str": "a string"}.get(self.kind, "a list")
+
 
 def int_value(v: int) -> Value:
     return Value("int", number=guard64(v))
@@ -56,7 +58,7 @@ def list_value(items) -> Value:
 
 
 def guard64(v: int) -> int:
-    if v < INT64_MIN or v > INT64_MAX:
+    if not is_int64(v):
         raise ComputeError(f"integer overflow: {v} is outside the signed 64-bit range")
     return v
 

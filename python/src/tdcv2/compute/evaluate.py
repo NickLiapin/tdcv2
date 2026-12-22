@@ -11,12 +11,13 @@ reach, which is exactly what ``${{name}}`` can reach.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from ..format.mask import apply_mask
 from ..format.transforms import apply_case, apply_group, apply_replace, apply_slice, apply_trim
-from ..lib import numbers
+from ..lib import numbers, text
 from ..parser.config_builder import attributes
 from .encode import encode_char
 from .value import (
@@ -32,6 +33,8 @@ from .value import (
     str_value,
     to_output,
 )
+
+_WHOLE = re.compile(r"-?[0-9]+")
 
 _WRAPPERS = ("result", "do", "over", "init", "in", "index", "then", "otherwise")
 _CASES = ("upper", "lower", "capitalize", "title")
@@ -188,25 +191,14 @@ def _element(element, scope: Scope) -> Value:
 
     # ── literals ──
     if name == "int":
-        raw = n.attrs.get("v", "")
-        try:
-            return int_value(int(raw))
-        except ValueError:
-            raise ComputeError(f'<int>: "{raw}" is not an integer') from None
+        return int_value(_written_int("int", n.attrs.get("v", "")))
     if name == "str":
         return str_value(n.attrs.get("v", ""))
     if name == "list":
         raw = n.attrs.get("v")
         if raw is not None:
-            items = []
-            for part in (p.strip() for p in raw.split(",")):
-                if not part:
-                    continue
-                try:
-                    items.append(int_value(int(part)))
-                except ValueError:
-                    raise ComputeError(f'<list>: "{part}" is not an integer') from None
-            return list_value(items)
+            parts = [p.strip() for p in raw.split(",")]
+            return list_value([int_value(_written_int("list", p)) for p in parts if p])
         return list_value(_element(c, scope) for c in n.children)
 
     # ── references ──
@@ -281,7 +273,7 @@ def _element(element, scope: Scope) -> Value:
             )
         value = _slot(n.children, scope)
         if value.kind != "str":
-            raise ComputeError("<split>: expected a string, got a list")
+            raise ComputeError(f"<split>: expected a string, got {value.type_name}")
         return list_value([str_value(piece) for piece in value.text.split(sep)])
     if name == "at":
         collection = _wrapper(n, "in", scope)
@@ -336,7 +328,7 @@ def _element(element, scope: Scope) -> Value:
     if name == "to_number":
         return int_value(parse_int_strict(coerce_str(_slot(n.children, scope))))
     if name == "pad":
-        width = int(numbers.parse(n.attrs.get("width", "0")))
+        width = _whole_attr("pad", "width", n.attrs.get("width", "0"))
         fill = n.attrs.get("fill", "0")
         return str_value(_pad_start(coerce_str(_slot(n.children, scope)), width, fill))
     if name == "concat":
@@ -353,8 +345,8 @@ def _element(element, scope: Scope) -> Value:
         return str_value(
             apply_slice(
                 coerce_str(_slot(n.children, scope)),
-                numbers.parse(n.attrs.get("from", "0")),
-                None if to is None else numbers.parse(to),
+                _whole_attr("slice", "from", n.attrs.get("from", "0")),
+                None if to is None else _whole_attr("slice", "to", to),
             )
         )
     if name == "replace":
@@ -384,6 +376,25 @@ def _element(element, scope: Scope) -> Value:
         return _slot(n.children, scope)
 
     raise ComputeError(f"unknown compute tag <{name}>")
+
+
+def _written_int(tag: str, raw: str) -> int:
+    """A literal's digits. Its size is ``int_value``'s to judge, in the words of every overflow."""
+    try:
+        return int(raw)
+    except ValueError:
+        raise ComputeError(f'<{tag}>: "{raw}" is not an integer') from None
+
+
+def _whole_attr(tag: str, name: str, raw: str) -> int:
+    """A position or a width.
+
+    The validator refuses the same values first (TDC188); this is for a caller that skipped it.
+    """
+    body = text.trim(raw)
+    if not _WHOLE.fullmatch(body):
+        raise ComputeError(f'<{tag}>: "{name}" must be a whole number')
+    return int(body)
 
 
 def _choose(node: Node, scope: Scope) -> Value:

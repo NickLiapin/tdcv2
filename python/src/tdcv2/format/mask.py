@@ -24,8 +24,8 @@ from dataclasses import dataclass
 
 from ..lib import text
 
-_SINGLE_INDEX = re.compile(r"^(-?\d+)$")
-_INDEX_RANGE = re.compile(r"^(-?\d+)\.\.(-?\d+)$")
+_SINGLE_INDEX = re.compile(r"^(-?[0-9]+)$")
+_INDEX_RANGE = re.compile(r"^(-?[0-9]+)\.\.(-?[0-9]+)$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,17 +167,19 @@ def _parse_index(body: str) -> tuple[int, int] | None:
 
 
 def _walk(start: int, end: int, length: int) -> list[int]:
-    """The indexes from ``start`` to ``end`` inclusive, descending when the range runs backwards."""
+    """The indexes from ``start`` to ``end`` inclusive, descending when WRITTEN backwards.
+
+    ``w[1..-1]`` is "from the second to the last", and on a value of one word there is nothing
+    there. The end resolved to 0 and the range ran backwards onto word 0, so the mask printed the
+    very word it left out. ``x[3..0]`` and ``x[-1..0]`` still descend.
+    """
     a = length + start if start < 0 else start
     b = length + end if end < 0 else end
-    step = 1 if a <= b else -1
-    out = []
-    i = a
-    while (i <= b) if step > 0 else (i >= b):
-        if 0 <= i < length:
-            out.append(i)
-        i += step
-    return out
+    if start >= 0 and end < 0 and b < a:
+        return []
+    # Clamped first: a far-off end would be walked one step at a time to emit nothing.
+    low, high = max(min(a, b), 0), min(max(a, b), length - 1)
+    return list(range(low, high + 1) if a <= b else range(high, low - 1, -1))
 
 
 def _word_spans(chars: list[str]) -> list[_Span]:
