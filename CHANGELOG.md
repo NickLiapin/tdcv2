@@ -149,6 +149,23 @@ page — is tracked in that implementation's own changelog:
   measured from another in a run locale without date names (`TDC272`). Java and C# no longer
   judge the direction of a range that does not parse.
 
+- **`country.usa.geo.city` failed in the Quick API of Java and Rust**
+  ([#58](https://github.com/NickLiapin/tdcv2/issues/58)), where the short `usa.geo.city`
+  worked. Both forms of the address answer in all five.
+- **`--help` gave one memory figure for `--jobs` as if it held for every config**
+  ([#73](https://github.com/NickLiapin/tdcv2/issues/73)). It says that the figure depends on
+  the config.
+
+### Changed
+
+- **The npm package reads a pack when a column asks for it**
+  ([#59](https://github.com/NickLiapin/tdcv2/issues/59)), as the other four do. It read every
+  file of every installed pack at startup, once per worker. With 33,000 files installed and
+  twelve cores: one row 2.3 s to 0.6 s, 200,000 light rows on eleven workers 5.2 s to 1.1 s.
+- **Java takes one thread per 25,000 rows on a run it splits by itself**
+  ([#66](https://github.com/NickLiapin/tdcv2/issues/66)), up to every core but one. `--jobs` is
+  taken as written, and the output does not depend on it.
+
 ### Added
 
 - **`TDC329`** (warning): `anomaly_factor="1"` leaves every value as it was.
