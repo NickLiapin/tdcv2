@@ -30,7 +30,11 @@ _RANGE = re.compile(r"^\d+\s*-\s*\d+$")
 #: a line or a group walks a list with ``each=``, which publishes them itself. Read anywhere else
 #: they resolved to nothing and were printed as written — refused by the reference, and accepted
 #: by the four ports.
-ROW_BUILTINS = frozenset({"_count", "_first", "_last", "_total"})
+#:
+#: In the order the reference offers them as a near name; a set of them is below.
+ROW_BUILTIN_ORDER = ("_count", "_first", "_last", "_total")
+
+ROW_BUILTINS = frozenset(ROW_BUILTIN_ORDER)
 
 
 def is_builtin(name: str) -> bool:

@@ -106,6 +106,11 @@ def summarize(diagnostics: list[Diagnostic]) -> str:
     return f"{', '.join(parts)}; first: {first.message} (line {first.line}, col {first.column + 1})"
 
 
+def did_you_mean(name: str) -> str:
+    """The `help:` line for a near name, or "" when nothing was near enough."""
+    return f'did you mean "{name}"?' if name else ""
+
+
 def closest_match(needle: str, candidates, max_distance: int = 3) -> str:
     """The candidate nearest ``needle``, or "" when nothing is near enough.
 

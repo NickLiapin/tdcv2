@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from ..errors import Diagnostic
 from ..errors.diagnostic import closest_match
 from ..format.mask import apply_mask
+from ..lib import text
 from ..parser import attr_quote
 
 _ENCODINGS = frozenset({"base36", "ascii", "unicode", "hex", "binary", "octal"})
@@ -105,7 +106,8 @@ _PREDICATE_TAGS = frozenset({"equals", "greater_than", "less_than", "is_digit"})
 _NUMERIC_BUILTIN_FIELDS = frozenset({"_count", "_total"})
 
 _POSITIVE_INT = re.compile(r"^[1-9][0-9]*$")
-_INTEGER = re.compile(r"^-?\d+$")
+_INTEGER = re.compile(r"^-?[0-9]+$")
+_DIGITS = re.compile(r"[0-9]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -445,6 +447,30 @@ class ComputeCheck:
                     "Write a positive whole number. A size the engine cannot use would turn "
                     "grouping off and leave the value unchanged, with nothing to show why.",
                 )
+            self._slot(node.children, scope, node)
+        elif name == "pad":
+            width = node.attrs.get("width")
+            if width is not None and not _DIGITS.fullmatch(text.trim(width)):
+                self._report(
+                    node,
+                    "TDC188",
+                    f'<pad width="{width}"> is not a whole number of characters',
+                    'Write the length the value should reach, e.g. <pad width="6" fill="0">. '
+                    "A longer value is left as it is.",
+                )
+            self._slot(node.children, scope, node)
+        elif name == "slice":
+            for end in ("from", "to"):
+                position = node.attrs.get(end)
+                if position is not None and not _INTEGER.match(text.trim(position)):
+                    self._report(
+                        node,
+                        "TDC188",
+                        f'<slice {end}="{position}"> is not a whole number',
+                        "Positions are whole numbers counted from zero, and to= is not included: "
+                        '<slice from="0" to="3"> keeps three characters. A negative one counts '
+                        "from the end. Leave to= out to keep the rest.",
+                    )
             self._slot(node.children, scope, node)
         elif name in ("mod", "divide"):
             # Every child counts toward the arity, raw text included, as in the reference: a

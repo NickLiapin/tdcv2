@@ -35,6 +35,8 @@ from ..engine import memory
 from ..engine.memory import RESERVED_TEMPLATE_ATTRS
 from ..errors import Diagnostic, has_errors
 from ..errors.diagnostic import closest_match
+from ..errors.diagnostic import did_you_mean as _did_you_mean
+from ..expr import evaluate as expr_evaluate
 from ..expr import parse as expr_parse
 from ..expr.match_key import match_key
 from ..expr.parse import (
@@ -56,6 +58,7 @@ from ..format import mask as mask_lib
 from ..format import mask as mask_mod
 from ..format import transforms
 from ..generators import accumulate as accumulate_gen
+from ..generators import counter as counter_gen
 from ..generators import file as file_gen
 from ..generators import imperfections, regex
 from ..generators import number as number_gen
@@ -73,11 +76,9 @@ from ..sequence import uniq_simple
 from ..sequence.row_pool_count import ROW_POOL_MAX_MEMBERS, declares_lifetime, parse_row_pool_count
 from ..stats import dist_params
 from ..stats import distribution as dist
-from . import checks, json_lists
+from . import checks, expr_reads, json_lists
+from .checks import ROW_BUILTIN_ORDER as _ROW_BUILTIN_ORDER
 from .compute_check import ComputeCheck
-
-#: Operators whose right side may be a bare word rather than a name.
-COMPARISON_OPERATORS = ("==", "!=", "===", "!==", "<", ">", "<=", ">=")
 
 # What may sit directly inside <tdc>.
 TDC_CHILDREN = frozenset({"env", "block"})
@@ -350,10 +351,6 @@ _COUNTER_HINT = (
 )
 
 
-#: The builtins a row resolves, in the order the reference offers them as a near name.
-_ROW_BUILTIN_ORDER = ("_count", "_first", "_last", "_total")
-
-
 #: Digits, with spaces around them if the author left some: no other script's, no sign but ``+``.
 _WHOLE_COUNT = re.compile(r"\s*\+?[0-9]+\s*")
 
@@ -370,11 +367,6 @@ _BOOLEAN_HINTS = {
     "anomaly": 'anomaly="true" on a <case> marks its rows in the column flag= names. Omit it, or '
     'write anomaly="false".',
 }
-
-
-def _did_you_mean(name: str) -> str:
-    """The `help:` line for a near name, or "" when nothing was near enough."""
-    return f'did you mean "{name}"?' if name else ""
 
 
 def _locales_having(packs, path: str) -> list[str]:
@@ -889,6 +881,34 @@ def _megabytes(byte_count: int) -> str:
 # second joins, it goes here and the check above stays put.
 LIST_RETURNING_FUNCTIONS = ("split",)
 
+#: The functions whose first argument is a list.
+_LIST_READING_FUNCTIONS = ("at", "count", "join", "mean", "median", "stddev", "sum")
+
+#: These range over a list given alone, and over loose values otherwise.
+_LIST_OR_VALUES_FUNCTIONS = ("max", "min")
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class _ExprSite:
+    """Where an expression stands, and what may stand where inside it."""
+
+    label: str
+    article: str
+    line: int
+    column: int
+    #: Why ``prev()`` cannot be read here, when it cannot. A formula answers for itself.
+    no_prev: str | None
+    #: The nodes a list MADE by a function may stand at, by identity: ``split(A, ",")`` written
+    #: twice is two equal nodes in two places.
+    list_places: set[int] = dataclasses.field(default_factory=set)
+
+    def mark_list_place(self, node) -> None:
+        """``node`` may be a list — and, when it is a ternary, so may either of its branches."""
+        self.list_places.add(id(node))
+        if isinstance(node, Conditional):
+            self.mark_list_place(node.consequent)
+            self.mark_list_place(node.alternate)
+
 
 def _provably_not_a_list(node, lists: frozenset[str] = frozenset()) -> bool:
     """Whether a subexpression can be shown, from the text alone, never to be a list.
@@ -923,6 +943,9 @@ def _bad_index_literal(node) -> str | None:
         return "-" + (numbers.to_text(float(inner)) if isinstance(inner, float) else str(inner))
     return None
 
+
+#: What a line that walks a list publishes beside the row's own names.
+_ITEM_BUILTINS = frozenset({"_item", "_item_id"})
 
 #: The four types that are a WHOLE COLUMN read from other columns.
 _DERIVED_TYPES = frozenset({"running", "stat", "formula"})
@@ -1002,73 +1025,6 @@ def _calls_prev(source: str) -> bool:
     except ValueError:
         return False
     return bool(_prev_calls(parsed))
-
-
-def _identifiers_of(node, bare_words_allowed: bool = False) -> list[str]:
-    """Every COLUMN name an expression reads, root of a dotted path included.
-
-    Most identifiers in a formula are columns: the whole expression is arithmetic whose answer
-    is printed, so a name that is not a column is a typo rather than a word.
-
-    Two places are the exception, and they are the same two ``if=`` has. The right-hand side of a
-    COMPARISON may be a bare word — ``Gender == Male`` — and so may both branches of a TERNARY,
-    which is how a formula writes a LABEL rather than a number:
-    ``expr="BMI > 25 ? over : normal"``. Reading those as columns refused the formula page's own
-    headline example with TDC240, on a config the reference runs.
-
-    Walking the tree by guessed FIELD NAMES also missed whole node kinds, because this parser's
-    nodes are not the reference's: a unary holds ``operand`` and not ``argument``, an array holds
-    ``items`` and not ``elements``, and a dotted reference is a ``Member`` with no child node at
-    all. So ``-Typo`` and ``Person.Age`` walked straight through a green ``check`` and died at run
-    time with "the expression has no number as its answer" — a sentence that names neither the
-    column nor the typo. Matched on node TYPE now, which cannot drift out of step with the parser
-    the way a list of attribute names did.
-
-    In the order they are WRITTEN, each once: the refusals name them in that order, as the
-    reference does.
-    """
-    found: dict[str, None] = {}
-
-    def walk(n, bare: bool) -> None:
-        if isinstance(n, Name):
-            if not bare:
-                found[n.value.split(".")[0]] = None
-            return
-        if isinstance(n, Member):
-            # `Person.Age` — the ROOT is the column; the tail is its field, and a field cannot
-            # be known from the config alone.
-            if not bare:
-                found[n.dotted.split(".")[0]] = None
-            return
-        if isinstance(n, Binary):
-            # `&&` and `||` are binary operators like the rest, as the reference's parser reads
-            # them: the left side is a column, the right keeps the reading around it.
-            # The right of a comparison may be a bare word, the same reading `if=` gives it.
-            # Arithmetic has no such case: both sides are numbers.
-            compare = n.op in ("==", "!=", "===", "!==", "<", ">", "<=", ">=")
-            walk(n.left, False)
-            walk(n.right, compare or bare)
-            return
-        if isinstance(n, Unary):
-            walk(n.operand, bare)
-            return
-        if isinstance(n, Conditional):
-            walk(n.test, False)
-            # Both branches may be labels — see the note above.
-            walk(n.consequent, True)
-            walk(n.alternate, True)
-            return
-        if isinstance(n, Call):
-            for arg in n.args:
-                walk(arg, False)
-            return
-        if isinstance(n, Array):
-            for item in n.items:
-                walk(item, True)
-            return
-
-    walk(node, bare_words_allowed)
-    return list(found)
 
 
 def _prev_targets(node) -> set[str]:
@@ -1215,7 +1171,6 @@ class _Validator:
         "declared_order",
         "diagnostics",
         "document_regex_max_length",
-        "drawn_key",
         "drawn_values",
         "duplicate_fields",
         "each_pools",
@@ -1329,9 +1284,6 @@ class _Validator:
         # The same, for what a sequence DRAWS before case= or mask= reshapes the cell:
         # parent="Kind.alpha" is a question about the draw.
         self.drawn_values: dict[str, list[str]] = {}
-        # The column a `per="Day"` pool is shared by, and what it draws, while the walk is inside
-        # that pool.
-        self.drawn_key: tuple[str, list[str]] | None = None
         # Every if= seen, where its complaint belongs in the report, and whether the builtins of
         # an each= line are in scope. The names cannot be checked as the walk passes: an
         # expression may name a sequence declared BELOW it, and the run resolves that happily.
@@ -1346,6 +1298,7 @@ class _Validator:
                 frozenset[str],
                 tuple[str, ...] | None,
                 frozenset[str],
+                str,
             ]
         ] = []
         # Every `<data>` written inside a `<case>`, held back for the same reason: a case body
@@ -1477,7 +1430,18 @@ class _Validator:
         # back where its attribute was, so the report stays in source order.
         pending, self.pending_expressions = self.pending_expressions, []
         shift = 0
-        for at_index, condition, line, column, each, scope, extra, above, withheld in pending:
+        for (
+            at_index,
+            condition,
+            line,
+            column,
+            each,
+            scope,
+            extra,
+            above,
+            withheld,
+            attribute,
+        ) in pending:
             before = len(self.diagnostics)
             outer = self.declared_names
             outer_valueless, outer_finite = self.valueless_names, self.finite_values
@@ -1502,7 +1466,9 @@ class _Validator:
             elif extra:
                 self.declared_names = {**outer, **dict.fromkeys(sorted(extra))}
             try:
-                self._check_expression_names(condition, line, column, each)
+                self._check_expression_names(
+                    condition, each, scope is not None, expr_reads.Site(attribute, line, column)
+                )
             finally:
                 self.declared_names = outer
                 self.valueless_names, self.finite_values = outer_valueless, outer_finite
@@ -1986,6 +1952,7 @@ class _Validator:
         # the name as a word and printed `Price1`. Only if= was ever told the difference.
         pool_from = 0
         outside: tuple[list[str], list[str], dict[str, None]] = ([], [], {})
+        run_facts = self._name_facts()
         # The pools the walk has passed: a member may draw from one of those and from nothing
         # else, which is what makes a cycle unwritable.
         pools_above: list[str] = []
@@ -2005,11 +1972,13 @@ class _Validator:
                 pool = open_el.node
                 if open_el.start:
                     row_columns: list[str] = []
+                    run_facts = self._name_facts()
                     if open_el.row:
                         row_columns = _visible_row_columns(_attrs(pool.attr()), declared)
                         self._enter_row_pool(pool, row_columns)
                     else:
                         self._check_pool(pool)
+                        self._know_names((set(), self.pool_references, {}, {}))
                     self._check_pool_member_refs(pool, pools_above)
                     outside = (list(declared), self.declared_fields, self.declared_names)
                     declared[:] = row_columns
@@ -2019,6 +1988,7 @@ class _Validator:
                 else:
                     declared[:], self.declared_fields, self.declared_names = outside
                     pool_from = 0
+                    self._know_names(run_facts)
                     self._check_pool_name_unique(pool, pools_above)
                     if open_el.row:
                         self._leave_row_pool(pool, declared)
@@ -3034,7 +3004,7 @@ class _Validator:
             self.expr_scope = None
             line, column = _at(pool, "renew")
             self._check_if_expression(renew, line, column, "renew= expression", "a")
-            self._defer_build_condition(renew, line, column)
+            self._defer_build_condition(renew, line, column, "renew")
         for member in _pool_member_nodes(pool):
             field = (_attrs(member.attr()).get("name") or "").strip()
             if not field or field not in row_columns:
@@ -3060,15 +3030,30 @@ class _Validator:
         for member in _pool_member_nodes(pool):
             self.pool_member_scope[id(member)] = scope
 
+    def _name_facts(self) -> tuple:
+        """What the walk knows of the names so far: which are records, which values they take.
+
+        It is kept under the name, and a pool's names are its own. Past the pool, ``color`` drawn
+        from "red,blue" inside it refused ``parent="color.3"`` on the run's own ``color``.
+        """
+        return (
+            set(self.valueless_names),
+            set(self.pool_references),
+            dict(self.finite_values),
+            dict(self.drawn_values),
+        )
+
+    def _know_names(self, facts: tuple) -> None:
+        """Puts :meth:`_name_facts` in force, as a pool begins and when it ends."""
+        self.valueless_names, self.pool_references, self.finite_values, self.drawn_values = facts
+
     def _read_key_as_printed(self, attrs: dict[str, str]) -> None:
         """Inside a ``per="Day"`` pool ``parent="Day.…"`` is asked about the Day the rows share,
         which is the one they print, so TDC216 looks at the printed values there. The drawn ones
         come back when the walk leaves the pool."""
         per = _group_column(attrs)
-        drawn = None if per is None else self.drawn_values.get(per)
-        if per is None or drawn is None:
+        if per is None or per not in self.drawn_values:
             return
-        self.drawn_key = (per, drawn)
         printed = self.finite_values.get(per)
         if printed is None:
             del self.drawn_values[per]
@@ -3078,10 +3063,6 @@ class _Validator:
     def _leave_row_pool(self, pool, declared: list[str]) -> None:
         """The row reads a per-row pool back by its fields, ``Lines.qty``, and its size,
         ``Lines._length`` — from every column and line declared below it."""
-        if self.drawn_key is not None:
-            per, drawn = self.drawn_key
-            self.drawn_values[per] = drawn
-            self.drawn_key = None
         pool_name = (_attrs(pool.attr()).get("name") or "").strip()
         info = self.row_pools.get(pool_name)
         if info is None:
@@ -3365,7 +3346,7 @@ class _Validator:
             )
         where = _at_attrs(assertion.attr(), attr_name, _line(assertion), _column(assertion))
         self._check_if_expression(written, where[0], where[1])
-        self._defer_expression(written, where[0], where[1], False)
+        self._defer_expression(written, where[0], where[1], False, attr_name)
 
     def _check_group_http_member(self, member, tag: str) -> None:
         """A ``<uniq>`` or ``<distinct>`` member that calls a web service — TDC314.
@@ -4634,7 +4615,7 @@ class _Validator:
         self._check_http(gen, attrs, type_)
         self._check_running(gen, attrs, type_)
         self._check_stat(gen, attrs, type_)
-        self._check_formula(gen, attrs, type_)
+        self._check_formula(gen, attrs, type_, place)
         self._check_prev_in_pool(gen, attrs, type_, place)
         self._check_counter(gen, attrs, type_)
         self._check_date_templates(gen, attrs, type_)
@@ -4695,7 +4676,7 @@ class _Validator:
         if condition is not None:
             where = _at_attrs(gen.attr(), "if", *_at(gen, "if"))
             self._check_if_expression(condition, where[0], where[1])
-            self._defer_build_condition(condition, where[0], where[1])
+            self._defer_build_condition(condition, where[0], where[1], "if")
         # Refused or not by `_check_missing_when`, the condition is still a condition: its syntax
         # and its names are checked as anywhere else.
         when = (attrs.get("missing_when") or "").strip()
@@ -4703,7 +4684,7 @@ class _Validator:
             where = _at_attrs(gen.attr(), "missing_when", *_at(gen, "missing_when"))
             self._check_if_expression(when, where[0], where[1])
             # `_value` is the value being hidden — a name the language provides, like `_count`.
-            self._defer_build_condition(when, where[0], where[1], extra={"_value"})
+            self._defer_build_condition(when, where[0], where[1], "missing_when", extra={"_value"})
 
     def _check_anomaly_flag(self, gen, attrs: dict[str, str], place: str) -> None:
         """``anomaly_flag="NAME"``: a ground-truth column, minted only where it can be.
@@ -5818,6 +5799,19 @@ class _Validator:
                 column,
             )
             return
+        # A bit is one of two whole numbers. `decimals=` turned it into the range 0..1 without a
+        # word, so a flag column came out holding 0.78 and 0.59.
+        if value == "bit":
+            line, column = _at(gen, "decimals")
+            self._error(
+                "TDC277",
+                f'decimals="{decimals}" has nothing to round — value="bit" is a 0 or a 1',
+                "Drop decimals= to keep the flag. For a fraction between the two, name the range: "
+                'value="0..1" decimals="2".',
+                line,
+                column,
+            )
+            return
         length = (attrs.get("length") or "").strip()
         if length:
             line, column = _at(gen, "length")
@@ -5851,22 +5845,30 @@ class _Validator:
                 for choice in number_gen.parse_length_choices(length)
                 for w in range(choice.min, choice.max + 1)
             ]
-            biggest = max(r.max for r in number_gen.parse_ranges(value))
+            # Every value lies between the bounds, so none is printed wider than one of them. The
+            # sign counts, as it does in `length`: `-50` fills three characters.
+            bounds = [str(b) for r in number_gen.parse_ranges(value) for b in (r.max, r.min)]
         except Exception:
             return  # a malformed range or length is already reported above
-        unreachable = [w for w in widths if w > 1 and biggest < 10 ** (w - 1)]
+        widest = max(bounds, key=len)
+        # A value renders without a leading zero at width W only if it fills W on its own.
+        unreachable = [w for w in widths if w > 1 and len(widest) < w]
         if not unreachable:
             return
-        smallest = min(unreachable)
-        digits = f"{unreachable[0]} digits" if len(unreachable) == 1 else f"{smallest} digits"
+        width = min(unreachable)
+        # Written out digit by digit, and only while such a range exists: nineteen nines are past
+        # the 64-bit bounds a range may have.
+        wider = (
+            "Drop"
+            if width > 18
+            else f'Widen the range — value="1{"0" * (width - 1)}..{"9" * width}" — or drop'
+        )
         line, column = _at(gen, "first_zero")
         self._error(
             "TDC279",
-            f'first_zero="false" cannot be honoured — no value in "{value}" reaches {digits}, '
-            "so every draw has to be padded",
-            f"The widest value the range offers is {biggest}. Widen the range — "
-            f'value="{10 ** (smallest - 1)}..{10**smallest - 1}" — or drop length=, or allow '
-            "the zero.",
+            f'first_zero="false" cannot be honoured — no value in "{value}" reaches {width} '
+            "digits, so every draw has to be padded",
+            f"The widest value the range offers is {widest}. {wider} length=, or allow the zero.",
             line,
             column,
         )
@@ -6638,19 +6640,24 @@ class _Validator:
         """``value=`` and ``step=`` on a counter have to be numbers."""
         if type_ not in ("increment", "decrement"):
             return
-        for name in ("value", "step"):
-            raw = attrs.get(name)
-            if raw is None:
-                continue
-            try:
-                v = float(raw.strip())
-                if v != v or v in (float("inf"), float("-inf")):
-                    raise ValueError
-            except ValueError:
-                line, column = _at(gen, name)
-                self._error(
-                    "TDC090", f'invalid {name} "{raw}" — expected a number', "", line, column
-                )
+        # The generator's own reading, so `check` and the run cannot disagree about what a number
+        # is. Blank is not one: a start that names nothing used to count 0 1 2.
+        read = counter_gen.read_counter(attrs.get("value", "0"), attrs.get("step", "1"))
+        if isinstance(read, counter_gen.Counter):
+            return
+        for fault in read:
+            line, column = _at(gen, fault.attribute)
+            self._error(
+                "TDC090",
+                fault.message,
+                "A counter counts in units of its last decimal place — the longer of value= and "
+                "step= — and that number has to fit a signed 64-bit integer: 9223372036854775807 "
+                "for a whole counter, 92233720368547758.07 for one with two decimals."
+                if fault.too_long
+                else "",
+                line,
+                column,
+            )
 
     def _check_accumulate(self, gen, attrs: dict[str, str], repeats: bool) -> None:
         """``accumulate=`` needs a list, and its op is one of a short closed set."""
@@ -6860,7 +6867,7 @@ class _Validator:
                 _did_you_mean(closest_match(value, self.declared_order)),
             )
 
-    def _expression_names(self, gen, attribute: str, source: str) -> None:
+    def _expression_names(self, gen, attribute: str, source: str, place: str = "sequence") -> None:
         """Every column an expression-valued parameter names must be declared ABOVE it.
 
         The same rule `formula` follows, and for a sharper reason than a typo: a FORWARD reference
@@ -6889,14 +6896,26 @@ class _Validator:
         # PREVIOUS row is the opposite: a random walk, a Markov chain, an autoregression,
         # and the whole reason `mode="sequential"` exists.
         own_prev = _prev_targets(parsed) & {self.current_sequence or ""}
-        for name in _identifiers_of(parsed):
-            if checks.is_row_builtin(name) or name in self.declared_order or name in own_prev:
+        # In a branch or a record TDC295 has the whole story, whatever the mode.
+        own_column = attribute == "expr" and place == "sequence"
+        if own_column and not self.sequential and _prev_calls(parsed):
+            self._error("TDC331", expr_evaluate.PREV_NEEDS_ORDER, "", line, column)
+        visible = expr_reads.VisibleNames(
+            self.declared_order, self.valueless_names, self.finite_values
+        )
+        site = expr_reads.Site(attribute, line, column)
+        names, words = expr_reads.reads_of(parsed)
+        reported: set[str] = set()
+        for read in names:
+            name = read.root
+            if checks.is_row_builtin(name) or name in own_prev:
                 continue
-            # A per-row pool is read by its fields only — `Lines.total` — so the pool's own name
-            # is declared through them rather than on its own.
-            if any(d.startswith(f"{name}.") for d in self.declared_order):
+            settled, complaint = expr_reads.settle_record(read, visible, site)
+            if complaint is not None:
+                self.diagnostics.append(complaint)
+            if settled or name in self.declared_order or name in reported:
                 continue
-            line, column = _at(gen, attribute)
+            reported.add(name)
             # The sentence follows what this attribute IS. `expr=` is the formula itself, and
             # calling it "a parameter" described something else entirely — the note is the half
             # a reader acts on, so it has to be about the thing in front of them.
@@ -6917,8 +6936,24 @@ class _Validator:
                 column,
                 _did_you_mean(closest_match(name, self.declared_order)),
             )
+        for word in words:
+            self._check_word(word, visible, site)
 
-    def _check_formula(self, gen, attrs: dict[str, str], type_: str | None) -> None:
+    def _check_word(
+        self, word: expr_reads.Read, visible: expr_reads.VisibleNames, site: expr_reads.Site
+    ) -> None:
+        """A word that stands where text may be meant.
+
+        A record's name or a field it lacks is refused there too, and a word one slip away from a
+        column is worth a warning.
+        """
+        settled, complaint = expr_reads.settle_record(word, visible, site)
+        if not settled:
+            complaint = expr_reads.near_column_warning(word, visible, site)
+        if complaint is not None:
+            self.diagnostics.append(complaint)
+
+    def _check_formula(self, gen, attrs: dict[str, str], type_: str | None, place: str) -> None:
         """`expr=` is what a formula IS, and every name in it must be a column declared above."""
         if type_ != "formula":
             return
@@ -6981,7 +7016,7 @@ class _Validator:
                     d_line,
                     d_column,
                 )
-        self._expression_names(gen, "expr", source)
+        self._expression_names(gen, "expr", source, place)
 
     def _check_derived_place(
         self, gen, attrs: dict[str, str], type_: str | None, place: str
@@ -8525,6 +8560,7 @@ class _Validator:
         expression: str,
         line: int,
         column: int,
+        attribute: str,
         extra: frozenset[str] | set[str] | None = None,
     ) -> None:
         """The same, for a condition that decides a column while that column is BUILT.
@@ -8537,7 +8573,13 @@ class _Validator:
         gens mint under one name is listed twice there.
         """
         self._defer_expression(
-            expression, line, column, False, extra=extra, above=tuple(self.declared_order)
+            expression,
+            line,
+            column,
+            False,
+            attribute,
+            extra=extra,
+            above=tuple(self.declared_order),
         )
 
     def _defer_expression(
@@ -8546,6 +8588,7 @@ class _Validator:
         line: int,
         column: int,
         each: bool,
+        attribute: str = "if",
         extra: frozenset[str] | set[str] | None = None,
         above: tuple[str, ...] | None = None,
         withheld: frozenset[str] = frozenset(),
@@ -8567,10 +8610,13 @@ class _Validator:
                 frozenset(extra or ()),
                 above,
                 withheld,
+                attribute,
             )
         )
 
-    def _check_expression_names(self, expression: str, line: int, column: int, each: bool) -> None:
+    def _check_expression_names(
+        self, expression: str, each: bool, in_pool: bool, site: expr_reads.Site
+    ) -> None:
         """The names an ``if=`` expression uses, checked against what exists.
 
         An identifier that names no sequence is not an error by itself — it is how a bare word
@@ -8594,33 +8640,59 @@ class _Validator:
             parsed = expr_parse(expression, ceiling=False)
         except (ValueError, RecursionError):
             return  # Already reported as TDC100; there is no tree to walk.
-        self._walk_expression_names(parsed, line, column, each, as_name=True)
+        # What the place itself provides: a line's own names, `_value` in a missing_when.
+        provided = self.expression_extra | (_ITEM_BUILTINS if each else frozenset())
+        visible = expr_reads.VisibleNames(
+            [
+                *(n for n in self.declared_names if n not in self.expression_extra),
+                *_ROW_BUILTIN_ORDER,
+                *sorted(provided),
+            ],
+            self.valueless_names,
+            self.finite_values,
+        )
 
-    def _walk_expression_names(
-        self, node, line: int, column: int, each: bool, *, as_name: bool
-    ) -> None:
-        if isinstance(node, Name):
-            if as_name:
-                self._check_expression_name(node.value, line, column, each)
-            return
-        if isinstance(node, Member):
-            if as_name:
-                self._check_expression_name(node.dotted, line, column, each)
-            return
-        if isinstance(node, Unary):
-            self._walk_expression_names(node.operand, line, column, each, as_name=as_name)
-            return
-        if isinstance(node, Binary):
-            # Each side of && or || is a condition in its own right; arithmetic on a bare word is
-            # meaningless, so both sides are names there; on a comparison the right side may be
-            # the word to match.
-            logical = node.op in ("&&", "||")
-            comparison = node.op in COMPARISON_OPERATORS
-            self._walk_expression_names(node.left, line, column, each, as_name=True)
-            self._check_equality_value(node, line, column, each)
-            self._walk_expression_names(
-                node.right, line, column, each, as_name=logical or not comparison
-            )
+        def check_word(node, beside: str | None = None) -> None:
+            word = expr_reads.read_of(node, beside)
+            if word is not None and word.text not in provided:
+                self._check_word(word, visible, site)
+
+        def walk(node, as_name: bool, beside: str | None = None) -> None:
+            """``as_name`` says whether an identifier here is a reference or a bare word."""
+            if isinstance(node, (Name, Member)):
+                if not as_name:
+                    check_word(node, beside)
+                    return
+                path = node.value if isinstance(node, Name) else node.dotted
+                self._check_expression_name(path, site.line, site.column, each)
+                # A record compared or tested on its own was its own name as text on every row.
+                if path in self.valueless_names and (
+                    self.declared_above is None or path in self.declared_above
+                ):
+                    check_word(node)
+            elif isinstance(node, Call):
+                for arg in node.args:
+                    walk(arg, False)
+            elif isinstance(node, Conditional):
+                walk(node.test, True)
+                walk(node.consequent, False)
+                walk(node.alternate, False)
+            elif isinstance(node, Unary):
+                walk(node.operand, as_name)
+            elif isinstance(node, Binary):
+                # Each side of && or || is a condition in its own right; arithmetic on a bare word
+                # is meaningless, so both sides are names there; on a comparison the right side
+                # may be the word to match.
+                comparison = node.op in expr_reads.COMPARISONS
+                walk(node.left, True)
+                self._check_equality_value(node, site.line, site.column, each)
+                walk(
+                    node.right,
+                    not comparison,
+                    expr_reads.compared_column(node.left) if comparison else None,
+                )
+
+        walk(parsed, True)
 
     def _check_equality_value(self, node, line: int, column: int, each: bool) -> None:
         """``Gender == Male`` where Gender never produces ``Male`` — TDC216, as ``Gender.Male``.
@@ -8837,14 +8909,20 @@ class _Validator:
                 )
             self._error("TDC100", message, hint, line, column)
             return
-        self._check_expr_node(parsed, line, column, label, article)
+        no_prev: str | None = expr_evaluate.PREV_NOT_IN_CONDITION
+        if label.endswith("parameter"):
+            no_prev = expr_evaluate.PREV_NOT_IN_PARAMETER
+        elif label.startswith("expr="):
+            no_prev = None
+        self._check_expr_node(parsed, _ExprSite(label, article, line, column, no_prev))
 
-    def _check_expr_node(self, node, line: int, column: int, label: str, article: str) -> None:
+    def _check_expr_node(self, node, site: _ExprSite) -> None:
         """Every operator in a parsed condition, checked against the ones the engine implements.
 
         A parser that is more permissive than the evaluator is a trap: the config is accepted, and
         the operator it asked for is quietly not the operator it gets.
         """
+        line, column = site.line, site.column
         if isinstance(node, Array):
             # Reached only when nothing marked it as an `in` right-hand side: the
             # Binary branch below checks its own right operand before recursing.
@@ -8856,24 +8934,26 @@ class _Validator:
                 column,
             )
             for item in node.items:
-                self._check_expr_node(item, line, column, label, article)
+                self._check_expr_node(item, site)
             return
         if isinstance(node, Conditional):
-            self._check_expr_node(node.test, line, column, label, article)
-            self._check_expr_node(node.consequent, line, column, label, article)
-            self._check_expr_node(node.alternate, line, column, label, article)
+            self._check_expr_node(node.test, site)
+            self._check_expr_node(node.consequent, site)
+            self._check_expr_node(node.alternate, site)
             return
         if isinstance(node, Binary):
             if node.op == "in" and isinstance(node.right, Array):
                 # The one place a list belongs; check its items, not the list itself.
-                self._check_expr_node(node.left, line, column, label, article)
+                self._check_expr_node(node.left, site)
                 for item in node.right.items:
-                    self._check_expr_node(item, line, column, label, article)
+                    self._check_expr_node(item, site)
                 return
+            if node.op == "in":
+                site.mark_list_place(node.right)
             if node.op not in SUPPORTED_BINARY:
                 self._error(
                     "TDC101",
-                    f'unsupported operator "{node.op}" in {article} {label}',
+                    f'unsupported operator "{node.op}" in {site.article} {site.label}',
                     f"Supported binary operators: {' '.join(SUPPORTED_BINARY)}. "
                     f"Functions: {', '.join(EXPR_FUNCTION_NAMES)}. "
                     "Anything an expression cannot say, a <compute> sequence can — it has "
@@ -8883,8 +8963,8 @@ class _Validator:
                     column,
                     _did_you_mean(closest_match(node.op, list(SUPPORTED_BINARY))),
                 )
-            self._check_expr_node(node.left, line, column, label, article)
-            self._check_expr_node(node.right, line, column, label, article)
+            self._check_expr_node(node.left, site)
+            self._check_expr_node(node.right, site)
             return
         if isinstance(node, Call):
             spec = EXPR_FUNCTIONS.get(node.name)
@@ -8894,9 +8974,9 @@ class _Validator:
                 self._error(
                     "TDC257",
                     (
-                        f"{node.name}() is not available yet in {article} {label}"
+                        f"{node.name}() is not available yet in {site.article} {site.label}"
                         if planned
-                        else f'unknown function "{node.name}" in {article} {label}'
+                        else f'unknown function "{node.name}" in {site.article} {site.label}'
                     ),
                     (
                         "TDC computes its own mathematics rather than calling each language's, "
@@ -8927,31 +9007,48 @@ class _Validator:
                     line,
                     column,
                 )
+            if node.name in LIST_RETURNING_FUNCTIONS and id(node) not in site.list_places:
+                self._error(
+                    "TDC259",
+                    f"{node.name}() makes a list, and a single value is read here",
+                    'Take one part with at(split(Items, ","), 0), count them with '
+                    'count(split(Items, ",")), or write them back as text with '
+                    'join(split(Items, ","), " "). On the right of "in" it is the list to look in.',
+                    line,
+                    column,
+                )
+            if node.name == "prev" and site.no_prev is not None:
+                self._error("TDC331", site.no_prev, "", line, column)
             if node.name == "at":
                 self._check_at_call(node, line, column)
+            if node.args and (
+                node.name in _LIST_READING_FUNCTIONS
+                or (node.name in _LIST_OR_VALUES_FUNCTIONS and len(node.args) == 1)
+            ):
+                site.mark_list_place(node.args[0])
             for arg in node.args:
-                self._check_expr_node(arg, line, column, label, article)
+                self._check_expr_node(arg, site)
             return
         if isinstance(node, Computed):
             self._error(
                 "TDC103",
-                f"computed member access is not supported in {article} {label}",
+                f"computed member access is not supported in {site.article} {site.label}",
                 "Use plain dotted access like Gender.Male or Person.FirstName.",
                 line,
                 column,
             )
-            self._check_expr_node(node.obj, line, column, label, article)
+            self._check_expr_node(node.obj, site)
             return
         if isinstance(node, Unary):
             if node.op not in SUPPORTED_UNARY:
                 self._error(
                     "TDC102",
-                    f'unsupported unary operator "{node.op}" in {article} {label}',
+                    f'unsupported unary operator "{node.op}" in {site.article} {site.label}',
                     f"Supported unary operators: {' '.join(SUPPORTED_UNARY)}.",
                     line,
                     column,
                 )
-            self._check_expr_node(node.operand, line, column, label, article)
+            self._check_expr_node(node.operand, site)
 
     def _check_at_call(self, node, line: int, column: int) -> None:
         """``at(subject, index)``, checked before the run rather than during it.
