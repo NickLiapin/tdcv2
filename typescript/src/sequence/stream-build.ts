@@ -91,7 +91,6 @@ import { dateAxis } from '../generators/date.js';
 import { resolveGenAnomalyFlagTextAt, resolveGenValueAt } from './gen-resolve.js';
 import { weightColumnOf } from '../generators/weighted.js';
 import { joinPartsOpt, parseRepeat, repeatDeal, withoutRepeat } from './repeat.js';
-import { paramOverrides } from './build.js';
 import {
   advertiseFields,
   deckOver,
@@ -659,7 +658,7 @@ function buildValueSequence(
     const total = options.total ?? 0;
     const inner = buildLazyRegistry(packBody.sequences, total, `${seed}|${streamId}`, locale, now, {
       ...options,
-      overrides: paramOverrides(gen.attrs),
+      inject: packBody.inject,
     });
     return {
       sequence: wrapLazy((i) =>

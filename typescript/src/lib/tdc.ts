@@ -244,6 +244,8 @@ export class TDC {
       // arithmetic over the count have to be about that number and not the one
       // in <env>.
       ...(effective.count !== undefined ? { count: effective.count } : {}),
+      locale: effective.locale,
+      defaultLocale: effective.defaultLocale,
     });
     // A seed given from outside — `--seed`, or the `seed` option — fixes the
     // file after all, so the config's missing one is no longer news.

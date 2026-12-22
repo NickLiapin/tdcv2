@@ -24,6 +24,7 @@ import { permuteKey } from '../prng/permute.js';
 
 import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
 import { resolvePackAddress } from '../data-pack/locales.js';
+import { packNeedsWholeColumn } from '../data-pack/reach.js';
 import { resolveExistingDataSourcePath } from '../data-source/index.js';
 import { loadWeightedValues, weightColumnOf } from '../generators/weighted.js';
 import type { PackEntry } from '../data-pack/load.js';
@@ -170,7 +171,7 @@ export function perRowBuildable(
   // than listed, so there is no list to lay out — the whole column is built at
   // once or the quota is wrong, and the streaming engine refuses it outright.
   const packEntry = packEntryFor(gen, ctx, locale);
-  if (packEntry?.needsWholeColumn === true) return false;
+  if (packEntry && packNeedsWholeColumn(ctx.packs, packEntry.address, locale)) return false;
   // A PLAIN pack — a value list with no weights — is laid out over the whole
   // column now, exactly as a plain text list is, so it must not be drawn per
   // row either. A per-row pick leaves every value's count to chance, and

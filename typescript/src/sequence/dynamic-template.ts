@@ -9,7 +9,7 @@
  * (see `resolveRenderEngine`).
  */
 
-import { resolvePackAddress } from '../data-pack/index.js';
+import { packFault, resolvePackAddress } from '../data-pack/index.js';
 import { textUniform } from '../generators/text.js';
 import { interpolate } from '../processor/interpolate.js';
 import { resolveTemplate } from '../templates/resolver.js';
@@ -47,6 +47,10 @@ export function buildDynamicTemplateValues(
     const prng = ctx.seed === undefined ? fallback : seekableGen(ctx.seed, column, i);
     const address = interpolate(template, '${{%}}', i, registry);
     const packEntry = ctx.packs?.get(resolvePackAddress(address, localeAttr, ctx.packs));
+    // The address is right and the file behind it is not: its own fault, in its own words.
+    const fault =
+      ctx.packs && packEntry ? packFault(ctx.packs, packEntry.address, locale) : undefined;
+    if (fault !== undefined) throw new Error(fault);
     if (packEntry?.generator) {
       out.push(
         runGenerator(packEntry.generator, 1, prng, locale, now, {
@@ -54,6 +58,9 @@ export function buildDynamicTemplateValues(
           dataSources: ctx.dataSources,
           packs: ctx.packs,
           overrides: paramOverrides(gen.attrs),
+          // The seed any pack body built for one row has: the column's, with the row in it.
+          seed: `${ctx.seed ?? ''}|${column}|${String(i)}`,
+          perRow: true,
         })[0] ?? '',
       );
       continue;

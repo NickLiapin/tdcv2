@@ -883,6 +883,41 @@
       ],
       "absent": ["Did you mean"],
       "message": "the \"x-pseudo\" pack is not installed, so \"x-pseudo.person.lastName\" cannot be drawn. Install it with `tdcv2 pack add x-pseudo` (run `tdcv2 init` once first, to say where packs go)."
+    },
+    {
+      "name": "an-uninstalled-locale-names-its-own-pack",
+      "seed": "m",
+      "locale": "x-pseudo",
+      "address": "person.lastName",
+      "verbatim": false,
+      "contains": [
+        "the \"x-pseudo\" pack is not installed",
+        "\"person.lastName\" cannot be drawn",
+        "tdcv2 pack add x-pseudo"
+      ],
+      "absent": ["\"person\" pack", "Did you mean"],
+      "message": "the \"x-pseudo\" pack is not installed, so \"person.lastName\" cannot be drawn. Install it with `tdcv2 pack add x-pseudo` (run `tdcv2 init` once first, to say where packs go)."
+    },
+    {
+      "name": "a-typo-in-the-first-segment-is-a-typo",
+      "seed": "e",
+      "locale": "en",
+      "address": "persn.lastName",
+      "verbatim": true,
+      "message": "unknown address \"persn.lastName\" (locale \"en\"). Did you mean \"en.person.lastName\"?"
+    },
+    {
+      "name": "an-unknown-parameter-is-about-the-parameter",
+      "seed": "e",
+      "locale": "en",
+      "address": "person.lastName",
+      "attrs": {
+        "gendr": "female"
+      },
+      "verbatim": false,
+      "contains": ["\"gendr\" is not a parameter of \"person.lastName\""],
+      "absent": ["not installed", "unknown address"],
+      "message": "error: \"gendr\" is not a parameter of \"person.lastName\" — it would be ignored (line 1, col 114)"
     }
   ]
 }

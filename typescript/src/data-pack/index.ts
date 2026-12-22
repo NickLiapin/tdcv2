@@ -6,6 +6,7 @@
  */
 
 export { parsePackFile, type ParsedPackFile } from './parse.js';
+export { packFault, packHasWeightedChoice, packNeedsWholeColumn, type PackDraw } from './reach.js';
 export {
   parseGeneratorSpec,
   PRIMITIVE_GENERATOR_TYPES,
@@ -32,6 +33,7 @@ export {
   type ScanResult,
 } from './load.js';
 export {
+  baseLocale,
   CANONICAL_LOCALES,
   CANONICAL_COUNTRIES,
   RTL_LOCALES,

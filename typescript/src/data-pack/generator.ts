@@ -19,17 +19,18 @@
  * Local sequences are materialised over `count` by the same engine, so
  * exact percentages / shuffle / determinism transfer for free.
  *
- * Safety (phase 2): generators may reference DATA lists and use primitive
- * generators only. `template` references to other GENERATORS are rejected
- * (they would risk cycles — deferred to a later phase with cycle
- * detection). Because a data list is a leaf, no cycle is possible here.
+ * A generator may draw from data lists and from other generators. Whether those exist, and
+ * whether one of them leads back to this one, is a question about other files — see `reach.ts`.
  */
 
 import type { DocumentContext, OpenCloseElementContext } from '../generated/TDCParser.js';
 import { RESERVED_TEMPLATE_ATTRS } from '../sequence/build.js';
 import { parse } from '../parser/index.js';
 import { extractSequenceSpecs } from '../sequence/extract.js';
-import type { CaseSpec, GenSpec, SequenceSpec, MixSpec, SwitchSpec } from '../sequence/types.js';
+import type { GenSpec, SequenceSpec } from '../sequence/types.js';
+import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
+import { injectFault } from '../processor/inject-pattern.js';
+import { DEFAULT_INJECT, interpolatedNames } from '../processor/interpolate.js';
 import {
   contentElements,
   elementKind,
@@ -38,7 +39,11 @@ import {
   extractDataText,
   findChildElement,
 } from '../processor/walk.js';
+import { BUILTIN_SEQUENCES } from '../validator/known.js';
 import { childTagName } from '../validator/placement.js';
+
+import { caseTextsOf, gensOf, mixesOf, namesOf } from './body-walk.js';
+import type { PackDraw } from './reach.js';
 
 /** Generator types allowed as a self-contained primitive body. */
 export const PRIMITIVE_GENERATOR_TYPES: readonly string[] = [
@@ -80,16 +85,17 @@ export type GeneratorBody =
 
 export interface ParsedGenerator {
   readonly body: GeneratorBody;
-  /** Dotted addresses this generator references via `template` gens. */
-  readonly references: readonly string[];
+  /** What this generator draws from via its `template` gens. */
+  readonly draws: readonly PackDraw[];
   /**
-   * True when the body declares a share — a `<mix percent>` or a `percent=` on a
-   * `<gen>`. Such a generator is only correct across a WHOLE column: the quota is
-   * apportioned over the row count, so running it a row at a time hands every row
-   * to the largest share. The streaming engines resolve per row, so a config that
-   * uses this pack must run on the in-memory engine — see `resolveRenderEngine`.
+   * True when the body declares a share — a `percent=` on a `<mix>` or a `<gen>`,
+   * or a weighted choice in an advanced_regex. Such a generator is only correct
+   * across a WHOLE column: the quota is apportioned over the row count, so running
+   * it a row at a time hands every row to the largest share.
    */
-  readonly needsWholeColumn: boolean;
+  readonly declaresShare: boolean;
+  /** The share is a weighted choice in an advanced_regex, which only engine 1 can keep. */
+  readonly weightedChoice: boolean;
 }
 
 export interface GeneratorParseResult {
@@ -97,16 +103,30 @@ export interface GeneratorParseResult {
   readonly error?: string;
 }
 
-/** A share declared anywhere in the body: `<mix percent>` or `<gen percent>`. */
-function declaresShare(specs: readonly SequenceSpec[]): boolean {
-  const share = (attrs: Readonly<Record<string, string | undefined>> | undefined): boolean =>
-    (attrs?.['percent'] ?? '').trim() !== '';
-  return specs.some(
-    (s) =>
-      share(s.mixSpec?.attrs) ||
-      share(s.gen?.attrs) ||
-      (s.gens ?? []).some((f) => share(f.gen.attrs)),
-  );
+const isDeclared = (percent: string | undefined): boolean => (percent ?? '').trim() !== '';
+
+/** Does this sequence of a body declare a share itself, wherever in it the share is written? */
+export function specDeclaresShare(spec: SequenceSpec): boolean {
+  const mixes = [...mixesOf(spec)].map((mix) => mix.attrs['percent']);
+  return sharesOf([...gensOf(spec)], mixes).declaresShare;
+}
+
+const hasWeightedChoice = (gen: GenSpec): boolean =>
+  gen.type === 'advanced_regex' && advancedRegexHasWeightedChoice(gen.attrs['value'] ?? '');
+
+/** What a body says about shares, wherever in it a `<gen>` or a `<mix>` is written. */
+function sharesOf(
+  gens: readonly GenSpec[],
+  mixPercents: readonly (string | undefined)[],
+): Pick<ParsedGenerator, 'declaresShare' | 'weightedChoice'> {
+  const weightedChoice = gens.some(hasWeightedChoice);
+  return {
+    declaresShare:
+      weightedChoice ||
+      gens.some((g) => isDeclared(g.attrs['percent'])) ||
+      mixPercents.some(isDeclared),
+    weightedChoice,
+  };
 }
 
 export function parseGeneratorSpec(body: string, inject?: string): GeneratorParseResult {
@@ -127,15 +147,12 @@ export function parseGeneratorSpec(body: string, inject?: string): GeneratorPars
     if (outputText === undefined) {
       return { error: 'a composed generator needs a <data>…</data> output template' };
     }
-    const resolvedInject = inject ?? '${{%}}';
-    if (!resolvedInject.includes('%')) {
-      return {
-        error: `inject pattern "${resolvedInject}" has no "%" placeholder — interpolation will never match`,
-      };
-    }
+    const resolvedInject = inject ?? DEFAULT_INJECT;
+    const pattern = injectFault(resolvedInject);
+    if (pattern !== undefined) return { error: pattern };
     const misplaced = firstMisplacedInSequence(env);
     if (misplaced !== undefined) return { error: misplaced };
-    const wholeColumn = firstWholeColumnDeclaration(env);
+    const wholeColumn = firstWholeColumnDeclaration(env) ?? firstWholeColumnGen(sequences);
     if (wholeColumn !== undefined) return { error: wholeColumn };
     const unreachable = firstUnreachableParameter(env);
     if (unreachable !== undefined) return { error: unreachable };
@@ -151,6 +168,8 @@ export function parseGeneratorSpec(body: string, inject?: string): GeneratorPars
         };
       }
     }
+    const undeclared = firstUndeclaredName(sequences, outputText, resolvedInject);
+    if (undeclared !== undefined) return { error: undeclared };
     const validate = findChildElement(env.content(), 'valid');
     return {
       generator: {
@@ -161,8 +180,11 @@ export function parseGeneratorSpec(body: string, inject?: string): GeneratorPars
           inject: resolvedInject,
           ...(validate ? { validate } : {}),
         },
-        references: collectRefs(sequences),
-        needsWholeColumn: declaresShare(sequences),
+        draws: drawsOf(sequences),
+        ...sharesOf(
+          sequences.flatMap((spec) => [...gensOf(spec)]),
+          sequences.flatMap((spec) => [...mixesOf(spec)].map((mix) => mix.attrs['percent'])),
+        ),
       },
     };
   }
@@ -185,13 +207,12 @@ export function parseGeneratorSpec(body: string, inject?: string): GeneratorPars
         'to reference data, use <sequence>…</sequence> + <data>',
     };
   }
+  const single: GenSpec = { type, attrs };
+  const wholeColumn = wholeColumnOnGen(single);
+  if (wholeColumn !== undefined) return { error: wholeColumn };
   // A single `<gen percent="…">` apportions its own quota over the column too.
   return {
-    generator: {
-      body: { kind: 'single', gen: { type, attrs } },
-      references: [],
-      needsWholeColumn: (attrs['percent'] ?? '').trim() !== '',
-    },
+    generator: { body: { kind: 'single', gen: single }, draws: [], ...sharesOf([single], []) },
   };
 }
 
@@ -259,14 +280,76 @@ function firstWholeColumnDeclaration(env: OpenCloseElementContext): string | und
     const attrs = extractAttrs(k.node.attr());
     const named = attrs['name'];
     const where = named === undefined ? '<sequence>' : `<sequence name="${named}">`;
-    for (const attr of WHOLE_COLUMN_ATTRS) {
-      if ((attrs[attr] ?? '').trim() === '') continue;
+    const found = wholeColumnAttr(attrs, where);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+function wholeColumnAttr(
+  attrs: Readonly<Record<string, string | undefined>>,
+  where: string,
+): string | undefined {
+  for (const attr of WHOLE_COLUMN_ATTRS) {
+    if ((attrs[attr] ?? '').trim() === '') continue;
+    return (
+      `generator declares ${attr}= on ${where}, which a pack cannot honour: a pack builds ` +
+      `ONE value and is asked for one per row, while ${attr}= is a property of the whole ` +
+      'column. Declare it on the sequence in the config that draws from this pack instead.'
+    );
+  }
+  return undefined;
+}
+
+/** The same two written on a `<gen>`, where they were still accepted and did nothing. */
+function wholeColumnOnGen(gen: GenSpec): string | undefined {
+  const named = gen.attrs['name'];
+  return wholeColumnAttr(gen.attrs, named === undefined ? '<gen>' : `<gen name="${named}">`);
+}
+
+function firstWholeColumnGen(specs: readonly SequenceSpec[]): string | undefined {
+  for (const spec of specs) {
+    for (const gen of gensOf(spec)) {
+      const found = wholeColumnOnGen(gen);
+      if (found !== undefined) return found;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * A `${{Name}}` that names no sequence of the pack.
+ *
+ * It was printed as it is written, on every row, with exit 0. A config's own `<data>` has been
+ * refused for it for long (TDC193); a pack is read by people who did not write it, so it is
+ * worse there. A caller cannot supply the name either: a parameter replaces a sequence the pack
+ * declares.
+ */
+function firstUndeclaredName(
+  specs: readonly SequenceSpec[],
+  output: string,
+  inject: string,
+): string | undefined {
+  const { known, valueless } = namesOf(specs);
+  const texts = [...specs.flatMap((spec) => [...caseTextsOf(spec)]), output];
+  for (const name of texts.flatMap((text) => interpolatedNames(text, inject))) {
+    if (name === '' || known.has(name) || BUILTIN_SEQUENCES.includes(name)) continue;
+    const shown = inject.replace(
+      /^(.+)%(.+)$/,
+      (_, open: string, close: string) => `${open}${name}${close}`,
+    );
+    const fields = valueless.get(name);
+    if (fields !== undefined) {
       return (
-        `generator declares ${attr}= on ${where}, which a pack cannot honour: a pack builds ` +
-        `ONE value and is asked for one per row, while ${attr}= is a property of the whole ` +
-        'column. Declare it on the sequence in the config that draws from this pack instead.'
+        `<data> prints ${shown}, and "${name}" has fields but no value of its own — it would ` +
+        `be printed literally. Its fields: ${fields.map((f) => `${name}.${f}`).join(', ')}.`
       );
     }
+    return (
+      `<data> prints ${shown}, and the pack declares no sequence "${name}" — it would be ` +
+      'printed literally. Declare it in the pack, or give the header another inject: if the ' +
+      'text itself is wanted.'
+    );
   }
   return undefined;
 }
@@ -309,56 +392,23 @@ function firstUnreachableParameter(env: OpenCloseElementContext): string | undef
   return undefined;
 }
 
-/** Collect all `template` addresses referenced by a set of sequence specs. */
-function collectRefs(specs: readonly SequenceSpec[]): string[] {
-  const refs: string[] = [];
-  for (const spec of specs) {
-    for (const g of allGensOfSpec(spec)) {
-      if (g.type === 'template') {
-        const v = g.attrs['value'];
-        if (v !== undefined && v.length > 0) refs.push(v);
-      }
-    }
+/** Every address the body draws from, each once. */
+function drawsOf(specs: readonly SequenceSpec[]): PackDraw[] {
+  const draws = new Map<string, PackDraw>();
+  for (const gen of specs.flatMap((spec) => [...gensOf(spec)])) {
+    const address = gen.attrs['value'] ?? '';
+    if (gen.type !== 'template' || address === '') continue;
+    const local = gen.attrs['local'];
+    draws.set(`${address}|${local ?? ''}`, { address, local });
   }
-  return refs;
+  return [...draws.values()];
 }
 
 function firstDisallowedType(spec: SequenceSpec, allowed: readonly string[]): string | undefined {
-  for (const g of allGensOfSpec(spec)) {
+  for (const g of gensOf(spec)) {
     if (!allowed.includes(g.type)) return g.type;
   }
   return undefined;
-}
-
-/**
- * Every GenSpec reachable from a sequence spec — the simple/compound
- * `<gen>` children AND the `<gen>`s nested inside `<mix>`/`<case>`
- * (recursively through nested mixes). Used so the whitelist and
- * reference collection see gens hidden inside switch cases, not just
- * top-level fields.
- */
-function* allGensOfSpec(spec: SequenceSpec): Generator<GenSpec> {
-  if (spec.gen) yield spec.gen;
-  for (const field of spec.gens ?? []) yield field.gen;
-  for (const branch of spec.conditional ?? []) yield branch.gen;
-  if (spec.mixSpec) yield* gensOfMix(spec.mixSpec);
-  if (spec.switchSpec) yield* gensOfSwitch(spec.switchSpec);
-}
-
-function* gensOfCase(c: CaseSpec): Generator<GenSpec> {
-  for (const part of c.parts) {
-    if (part.kind === 'gen') yield part.gen;
-    else if (part.kind === 'mix') yield* gensOfMix(part.mixSpec);
-  }
-}
-
-function* gensOfMix(sw: MixSpec): Generator<GenSpec> {
-  for (const c of sw.cases) yield* gensOfCase(c);
-}
-
-function* gensOfSwitch(sw: SwitchSpec): Generator<GenSpec> {
-  for (const e of sw.entries) yield* gensOfCase(e.value);
-  if (sw.fallback) yield* gensOfCase(sw.fallback);
 }
 
 function findOutputData(env: OpenCloseElementContext): string | undefined {

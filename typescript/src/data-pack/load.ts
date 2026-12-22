@@ -28,13 +28,13 @@ import { registerPackDateLocales } from '../date/locale.js';
 import type { DateLocale } from '../date/locale-tables.js';
 import { loadFileValues, parseDelimiter } from '../generators/file.js';
 import { loadWeightedValues } from '../generators/weighted.js';
-import { templatePathKnown } from '../validator/known.js';
 
 import { type GeneratorBody, parseGeneratorSpec } from './generator.js';
 import { parameterWidths } from './param-width.js';
 import {
   CANONICAL_LOCALES,
   noteNamespace,
+  resolvePackAddress,
   RESERVED_BUCKETS,
   MANIFEST_FILENAME,
   parseLocaleManifest,
@@ -42,6 +42,7 @@ import {
 } from './locales.js';
 import { parsePackFile as parseContent, type ParsedPackFile } from './parse.js';
 import { PackIndex } from './registry.js';
+import { packFault, type PackDraw } from './reach.js';
 import { trustedFiles } from './trusted.js';
 
 export interface PackEntry {
@@ -53,8 +54,9 @@ export interface PackEntry {
    */
   readonly values?: readonly string[] | undefined;
   /**
-   * The file resolved but cannot be used — an empty list, an empty or broken
-   * generator body — and this is the sentence saying why. An entry carrying it
+   * The file resolved but cannot be used — an empty list, a broken generator
+   * body, weights that are not counts, a `file:` that is not there, two files at
+   * one address — and this is the sentence saying why. An entry carrying it
    * has neither values nor a generator; the validator reports the sentence as
    * TDC170 at the `value="…"` that asked for the address, which is where the
    * four ports have always reported it. Registering the address (instead of
@@ -83,18 +85,12 @@ export interface PackEntry {
    * `generator:` header. Exactly one of `values` / `generator` is set.
    */
   readonly generator?: GeneratorBody | undefined;
-  /** Addresses this generator references (for load-time validation). */
-  readonly references?: readonly string[] | undefined;
-  /**
-   * The generator's value is only correct across a whole column, so it must not
-   * be resolved a row at a time.
-   *
-   * Two ways to earn it. The generator may declare a share itself (`<mix
-   * percent>` / `percent=`), which `parseGeneratorSpec` sees in the body. Or it
-   * may DRAW from a weighted list, which the body does not say and only the
-   * other file does — see `PackIndex.needsWholeColumn`.
-   */
-  readonly needsWholeColumn?: boolean | undefined;
+  /** What this generator draws from — see `reach.ts` for what is behind it. */
+  readonly draws?: readonly PackDraw[] | undefined;
+  /** The body declares a share, so its value is only right across a whole column. */
+  readonly declaresShare?: boolean | undefined;
+  /** That share is a weighted choice in an advanced_regex. */
+  readonly weightedChoice?: boolean | undefined;
   /** Human-readable description from the header, if any. */
   readonly description?: string | undefined;
   /**
@@ -118,6 +114,12 @@ export type PackRegistry = ReadonlyMap<string, PackEntry>;
 export interface ScanResult {
   readonly registry: PackRegistry;
   readonly locales: ReadonlyMap<string, LocaleManifest>;
+  /**
+   * What is wrong with a folder itself: a file that lands at no address, a locale's date words
+   * that cannot be read. A run says these before it starts. A fault of a file that HAS an address
+   * is on its entry instead (`unusable`), and a run says it where a config asks for the address:
+   * a broken pack nobody uses is no reason to stop a run that does not touch it.
+   */
   readonly diagnostics: readonly Diagnostic[];
 }
 
@@ -197,6 +199,7 @@ function scanFiles(listing: PackListing): ScanResult {
   // address — that is how a downloaded or project pack overrides the bundled
   // one. A collision WITHIN a single root is still a real mistake and errors.
   const rootOf = new Map<string, number>();
+  const duplicated = new Set<string>();
 
   const dateLocales = new Map<string, DateLocale>();
   const shipped = shippedPacksDir();
@@ -217,19 +220,25 @@ function scanFiles(listing: PackListing): ScanResult {
       if (found === undefined) continue;
       const { address } = found;
       if (rootOf.get(address) === rootIndex) {
-        // Two files in the SAME root claim one address — a genuine mistake.
-        diagnostics.push(
-          packError(
-            `duplicate data-pack address "${address}" declared by both ` +
-              `"${registry.fileOf(address) ?? ''}" and "${file}" — rename or move one`,
-            file,
-          ),
-        );
+        // Two files in the SAME root claim one address — a genuine mistake. Neither answers
+        // for it: picking one would make the other dead weight its author cannot see.
+        if (!duplicated.has(address)) {
+          duplicated.add(address);
+          const first = registry.fileOf(address) ?? '';
+          registry.set(address, {
+            address,
+            unusable:
+              `duplicate data-pack address "${address}" declared by both ` +
+              `"${first}" and "${file}" — rename or move one`,
+            sourceFile: first,
+          });
+        }
         continue;
       }
       // A higher-priority root (later in the list) shadows the earlier one: registering the
       // new entry replaces the shadowed one.
       rootOf.set(address, rootIndex);
+      duplicated.delete(address);
       // The tree just told us this namespace exists; remember it so an address
       // starting with it is read as absolute rather than prefixed with a locale.
       noteNamespace(address.split('.')[0] ?? '');
@@ -238,12 +247,6 @@ function scanFiles(listing: PackListing): ScanResult {
     }
   });
   registerPackDateLocales(dateLocales);
-
-  // Second pass: now that every address is registered, validate generator
-  // references — each must resolve to a data list, another generator, or a
-  // builtin template; and generator-to-generator references must be acyclic
-  // (a cycle would recurse forever at render time).
-  validateGeneratorReferences(registry, diagnostics);
 
   return { registry, locales, diagnostics };
 }
@@ -362,87 +365,6 @@ function parseDateLocale(content: string, name: string): DateLocale | string {
     weekdaysShort,
     formats: { L, LL, LLL, LLLL },
   };
-}
-
-function validateGeneratorReferences(registry: PackIndex, diagnostics: Diagnostic[]): void {
-  const read = [...registry.readByScan()];
-  // 1. Every reference must resolve somewhere. Data lists and generators
-  //    live in the registry; the rest must be a known builtin template.
-  const addresses = [...registry.keys()];
-  for (const entry of read) {
-    if (!entry.references) continue;
-    for (const ref of entry.references) {
-      // Resolvable as a hard/soft pack address or a builtin template.
-      if (templatePathKnown(ref, addresses)) continue;
-      diagnostics.push(
-        packError(
-          `generator "${entry.address}" references unknown address "${ref}"`,
-          entry.sourceFile,
-        ),
-      );
-    }
-  }
-  // 2. Generator-to-generator references are allowed but must be acyclic.
-  detectGeneratorCycles(registry, read, diagnostics);
-}
-
-/**
- * Detect cycles in the generator-to-generator reference graph (a data list
- * is a leaf, so only generator→generator edges can close a loop). Reports
- * one diagnostic per distinct cycle. Iterative-safe: generator graphs are
- * tiny. Addresses are visited in sorted order for deterministic output.
- */
-function detectGeneratorCycles(
-  registry: ReadonlyMap<string, PackEntry>,
-  read: readonly PackEntry[],
-  diagnostics: Diagnostic[],
-): void {
-  const generatorAddresses = read
-    .filter((entry) => entry.generator)
-    .map((entry) => entry.address)
-    .sort();
-
-  const generatorNeighbors = (addr: string): string[] => {
-    const refs = registry.get(addr)?.references ?? [];
-    return refs.filter((ref) => registry.get(ref)?.generator !== undefined);
-  };
-
-  const WHITE = 0;
-  const GRAY = 1;
-  const BLACK = 2;
-  const color = new Map<string, number>();
-  const stack: string[] = [];
-  const reported = new Set<string>();
-
-  const visit = (addr: string): void => {
-    color.set(addr, GRAY);
-    stack.push(addr);
-    for (const neighbor of generatorNeighbors(addr)) {
-      const c = color.get(neighbor) ?? WHITE;
-      if (c === GRAY) {
-        // Back-edge: the cycle is the stack slice from `neighbor` onward.
-        const cycle = stack.slice(stack.indexOf(neighbor));
-        const key = [...cycle].sort().join('\u0000');
-        if (!reported.has(key)) {
-          reported.add(key);
-          diagnostics.push(
-            packError(
-              `generator reference cycle: ${[...cycle, neighbor].join(' → ')}`,
-              registry.get(neighbor)?.sourceFile ?? '',
-            ),
-          );
-        }
-      } else if (c === WHITE) {
-        visit(neighbor);
-      }
-    }
-    stack.pop();
-    color.set(addr, BLACK);
-  };
-
-  for (const addr of generatorAddresses) {
-    if ((color.get(addr) ?? WHITE) === WHITE) visit(addr);
-  }
 }
 
 /**
@@ -584,19 +506,11 @@ function readWhileScanning(
     }
   }
 
-  const entry = entryOf(address, file, parsed);
-  if ('fault' in entry) {
-    diagnostics.push(entry.fault);
-    return undefined;
-  }
-  return entry;
+  return entryOf(address, file, parsed);
 }
 
 /**
  * Read a file whose address its path gave during the scan, now that something asks for it.
- *
- * The run is past the point where a scan's diagnostics are shown, so what is wrong with the
- * file travels on the entry, and the validator reports it at the `value=` that asked.
  */
 function readDeferred(address: string, file: string): PackEntry {
   const unusable = (sentence: string): PackEntry => ({
@@ -613,8 +527,7 @@ function readDeferred(address: string, file: string): PackEntry {
         `"address: ${declared}" — in an installed pack a file sits where its address says`,
     );
   }
-  const entry = entryOf(address, file, parsed);
-  return 'fault' in entry ? unusable(entry.fault.message) : entry;
+  return entryOf(address, file, parsed);
 }
 
 /** The parsed file, or nothing when it cannot be read. */
@@ -628,12 +541,8 @@ function parseFile(file: string): ParsedPackFile | undefined {
   return parseContent(content);
 }
 
-/** The entry a parsed file makes at `address`, or the diagnostic saying why it makes none. */
-function entryOf(
-  address: string,
-  file: string,
-  parsed: ParsedPackFile,
-): PackEntry | { readonly fault: Diagnostic } {
+/** The entry a parsed file makes at `address`. What is wrong with the file is on the entry. */
+function entryOf(address: string, file: string, parsed: ParsedPackFile): PackEntry {
   // A `generator:` header means the body is a TDC-DSL generator (a single
   // primitive <gen>, or local sequences + <data> output), not a data list.
   let payload: {
@@ -641,10 +550,12 @@ function entryOf(
     percents?: readonly number[];
     weights?: readonly number[];
     generator?: GeneratorBody;
-    references?: readonly string[];
-    needsWholeColumn?: boolean;
+    draws?: readonly PackDraw[];
+    declaresShare?: boolean;
+    weightedChoice?: boolean;
     unusable?: string;
   };
+  const broken = (unusable: string): PackEntry => ({ address, unusable, sourceFile: file });
   if (parsed.header['generator'] !== undefined) {
     const body = parsed.values.join('\n').trim();
     if (body.length === 0) {
@@ -658,8 +569,9 @@ function entryOf(
       } else {
         payload = {
           generator: result.generator.body,
-          references: result.generator.references,
-          needsWholeColumn: result.generator.needsWholeColumn,
+          draws: result.generator.draws,
+          declaresShare: result.generator.declaresShare,
+          weightedChoice: result.generator.weightedChoice,
         };
       }
     }
@@ -693,13 +605,12 @@ function entryOf(
           });
         }
       } catch (err) {
-        return {
-          fault: packError(
-            `data-pack file "${file}" references unreadable data file "${externalPath}"` +
-              (err instanceof Error ? `: ${err.message}` : ''),
-            file,
-          ),
-        };
+        // What the reader itself says is worth passing on; what the operating system says is
+        // worded by the platform, and adds nothing to "unreadable".
+        const said = err instanceof Error && !('code' in err) ? `: ${err.message}` : '';
+        return broken(
+          `data-pack file "${file}" references unreadable data file "${externalPath}"${said}`,
+        );
       }
     } else if (parsed.header['weighted'] === 'true') {
       // Inline weighted body: each line is `value<delimiter>count`. The pack IS
@@ -711,16 +622,13 @@ function entryOf(
       try {
         delimiter = parseDelimiter(parsed.header['delimiter']);
       } catch {
-        return {
-          fault: packError(
-            `weighted pack "${address}" (${file}): delimiter "${parsed.header['delimiter'] ?? ''}" ` +
-              `must be one character or an alias (comma, semicolon, tab, pipe)`,
-            file,
-          ),
-        };
+        return broken(
+          `weighted pack "${address}" (${file}): delimiter "${parsed.header['delimiter'] ?? ''}" ` +
+            `must be one character or an alias (comma, semicolon, tab, pipe)`,
+        );
       }
       const parsedWeighted = parseWeightedBody(parsed.values, delimiter, address, file);
-      if ('fault' in parsedWeighted) return parsedWeighted;
+      if (typeof parsedWeighted === 'string') return broken(parsedWeighted);
       values = parsedWeighted.values;
       percents = parsedWeighted.percents;
       weights = parsedWeighted.weights;
@@ -966,13 +874,22 @@ export function bundledPacks(): PackRegistry {
   return bundledPacksCache;
 }
 
-/** One fact about a pack, answered per address so that only the packs asked about are read. */
-export type PackLookup<T> = Pick<ReadonlyMap<string, T>, 'get'>;
+/**
+ * One fact about a pack, answered per address so that only the packs asked about are read.
+ *
+ * Asked with the address AS WRITTEN and the locale it is read in, and resolved the way the run
+ * resolves it: `person.lastName` under `en-gb` is the pack `en.person.lastName`. `runLocale` is
+ * the run's own, for a fact about the packs behind it: a `local=` on the calling `<gen>` picks
+ * the pack and is not handed on to what the pack's body draws.
+ */
+export interface PackLookup<T> {
+  get(path: string, locale: string, runLocale: string): T | undefined;
+}
 
 function lookup<T>(packs: PackRegistry, fact: (entry: PackEntry) => T | undefined): PackLookup<T> {
   return {
-    get: (address) => {
-      const entry = packs.get(address);
+    get: (path, locale) => {
+      const entry = packs.get(resolvePackAddress(path, locale, packs));
       return entry === undefined ? undefined : fact(entry);
     },
   };
@@ -1011,13 +928,16 @@ export function packParameterNames(packs: PackRegistry): PackLookup<ReadonlySet<
  * values to draw from without replacement — `uniq="true"` over one is refused
  * by the run, and the validator reads this set to refuse it in `check` first.
  */
-export function generatorPacks(packs: PackRegistry): Pick<ReadonlySet<string>, 'has'> {
-  return { has: (address) => packs.get(address)?.generator !== undefined };
+export function generatorPacks(packs: PackRegistry): PackLookup<true> {
+  return lookup(packs, (entry) => (entry.generator === undefined ? undefined : true));
 }
 
-/** Address → the sentence saying why its file cannot be used. See `PackEntry.unusable`. */
+/** Address → the sentence saying why it cannot be used, its own file's fault or one behind it. */
 export function unusablePacks(packs: PackRegistry): PackLookup<string> {
-  return lookup(packs, (entry) => entry.unusable);
+  return {
+    get: (path, locale, runLocale) =>
+      packFault(packs, resolvePackAddress(path, locale, packs), runLocale),
+  };
 }
 
 /**
@@ -1043,13 +963,15 @@ export function packParameterWidths(packs: PackRegistry): PackLookup<ReadonlyMap
  * A blank count is a hard error, not a silent zero — the same rule `weight=`
  * enforces on a file — because `Number('')` is 0 and would delete the value
  * without a word. An explicit 0 drops the value (never drawn).
+ *
+ * A string is the sentence saying what is wrong with the body.
  */
 function parseWeightedBody(
   lines: readonly string[],
   delimiter: string,
   address: string,
   file: string,
-): { values: string[]; percents: number[]; weights: number[] } | { readonly fault: Diagnostic } {
+): { values: string[]; percents: number[]; weights: number[] } | string {
   const values: string[] = [];
   const counts: number[] = [];
   let total = 0;
@@ -1057,35 +979,26 @@ function parseWeightedBody(
   for (const line of lines) {
     const cut = line.lastIndexOf(delimiter);
     if (cut < 0) {
-      return {
-        fault: packError(
-          `weighted pack "${address}" (${file}): line "${line}" has no "${shown}count" — ` +
-            `each line of a weighted pack is "value${shown}count"`,
-          file,
-        ),
-      };
+      return (
+        `weighted pack "${address}" (${file}): line "${line}" has no "${shown}count" — ` +
+        `each line of a weighted pack is "value${shown}count"`
+      );
     }
     const value = line.slice(0, cut).trim();
     const raw = line.slice(cut + delimiter.length).trim();
     if (value === '') continue;
     if (raw === '') {
-      return {
-        fault: packError(
-          `weighted pack "${address}" (${file}): value "${value}" has an empty count — ` +
-            `write 0 to exclude it, or give a number`,
-          file,
-        ),
-      };
+      return (
+        `weighted pack "${address}" (${file}): value "${value}" has an empty count — ` +
+        `write 0 to exclude it, or give a number`
+      );
     }
     const weight = Number(raw);
     if (!Number.isFinite(weight) || weight < 0 || !Number.isInteger(weight)) {
-      return {
-        fault: packError(
-          `weighted pack "${address}" (${file}): count "${raw}" for "${value}" ` +
-            `is not a non-negative integer`,
-          file,
-        ),
-      };
+      return (
+        `weighted pack "${address}" (${file}): count "${raw}" for "${value}" ` +
+        `is not a non-negative integer`
+      );
     }
     if (weight === 0) continue; // never drawn — carry nothing
     values.push(value);
@@ -1093,12 +1006,7 @@ function parseWeightedBody(
     total += weight;
   }
   if (values.length === 0) {
-    return {
-      fault: packError(
-        `weighted pack "${address}" (${file}) has no values with a positive count`,
-        file,
-      ),
-    };
+    return `weighted pack "${address}" (${file}) has no values with a positive count`;
   }
   return { values, percents: counts.map((c) => (c / total) * 100), weights: counts };
 }

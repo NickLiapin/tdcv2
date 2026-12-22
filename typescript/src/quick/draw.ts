@@ -21,7 +21,7 @@
  */
 
 import { loadConfig } from '../config/config.js';
-import { scanPacks, bundledPacksDir } from '../data-pack/index.js';
+import { baseLocale, scanPacks, bundledPacksDir } from '../data-pack/index.js';
 import { TDC, type TdcObjectRow } from '../lib/index.js';
 
 /**
@@ -96,9 +96,15 @@ function distance(a: string, b: string): number {
   return prev[b.length] ?? 0;
 }
 
+/** What the quick API can reach right now, and the language it speaks when nobody names one. */
+interface Reach {
+  readonly known: readonly string[];
+  readonly locale: string;
+}
+
 /**
  * Every address reachable right now — the bundled packs plus whatever the
- * project's `tdcv2.config.json` registered.
+ * project's `tdcv2.config.json` registered — and that project's own locale.
  *
  * ONE list, because both halves of the message read it. Scanning bundled packs
  * for "did you mean" and bundled-plus-project for "that pack is not installed"
@@ -109,14 +115,15 @@ function distance(a: string, b: string): number {
  * runs while a diagnostic is being formatted, and a second failure raised from
  * inside the handler for the first one loses the message the caller needed.
  */
-function knownAddresses(): readonly string[] {
+function reach(): Reach {
   try {
-    const roots = [bundledPacksDir(), ...loadConfig({ cwd: process.cwd() }).dataPaths].filter(
+    const config = loadConfig({ cwd: process.cwd() });
+    const roots = [bundledPacksDir(), ...config.dataPaths].filter(
       (p): p is string => p !== undefined,
     );
-    return [...scanPacks(roots).registry.keys()];
+    return { known: [...scanPacks(roots).registry.keys()], locale: config.locale ?? 'en' };
   } catch {
-    return [];
+    return { known: [], locale: 'en' };
   }
 }
 
@@ -146,35 +153,50 @@ export function nearestAddress(
   return bestScore <= 3 ? best : undefined;
 }
 
+/** Does the run find this address: as written, under the locale, or under its base language? */
+function resolves(address: string, locale: string, known: readonly string[]): boolean {
+  const base = baseLocale(locale);
+  return (
+    known.includes(address) ||
+    known.includes(`${locale}.${address}`) ||
+    (base !== undefined && known.includes(`${base}.${address}`))
+  );
+}
+
 /**
- * The pack an address names, when that pack is real but not on this machine.
+ * The pack an address needs, when that pack is not on this machine.
  *
  * npm carries a starter set — `common`, `en`, `usa` — and the registry carries
  * the other hundred-odd. So `tdc.lang.ru.person.lastName()` on a fresh install
  * fails not because `ru` is a typo but because `ru` has not been downloaded
  * yet, and answering it with "did you mean en.person.lastName?" answers a
- * question the caller did not ask: they wanted Russian.
+ * question the caller did not ask: they wanted Russian. `.locale("ru")` and a
+ * bare `person.lastName` ask for the very same pack, by the locale.
  *
  * The test is STRUCTURAL rather than a table of locale and country codes, so it
- * holds for packs that do not exist yet: nothing at all sits under the first
- * segment, but the REST of the address resolves somewhere — a name standing
- * where a pack goes. A table answers `zz.person.lastName` with "did you mean
- * ar.person.lastName?", which is the very swap this message was written to
- * avoid; the structural test answers it with the pack.
- *
- * A typo in the tail fails one of the two halves — `ru.person.lastNam` leaves
- * `ru` reachable, `persn.lastName` resolves nowhere — and falls through to the
- * "did you mean" path.
+ * holds for packs that do not exist yet: some installed pack answers the path
+ * WITHOUT its own first segment, and the segment it was asked under has nothing
+ * at all. The path has to be the whole of what follows a pack's name.
+ * `person.lastName` is; the `lastName` of `persn.lastName` is not, and matching
+ * it as any address's ending told a caller with a typo to install a pack called
+ * `persn`.
  */
-function uninstalledPack(address: string, known: readonly string[]): string | undefined {
+function uninstalledPack(
+  address: string,
+  locale: string,
+  known: readonly string[],
+): string | undefined {
+  const heads = new Set(known.map((a) => a.slice(0, a.indexOf('.'))));
+  const shapes = new Set(known.map((a) => a.slice(a.indexOf('.') + 1)));
+  const shipped = (path: string): boolean => shapes.has(path);
+  const base = baseLocale(locale);
+  if (shipped(address)) {
+    const installed = heads.has(locale) || (base !== undefined && heads.has(base));
+    return installed ? undefined : locale;
+  }
   const dot = address.indexOf('.');
-  if (dot <= 0 || dot === address.length - 1) return undefined;
   const head = address.slice(0, dot);
-  const tail = address.slice(dot + 1);
-  const prefix = `${head}.`;
-  if (known.some((a) => a.startsWith(prefix))) return undefined;
-  const suffix = `.${tail}`;
-  return known.some((a) => a === tail || a.endsWith(suffix)) ? head : undefined;
+  return dot > 0 && !heads.has(head) && shipped(address.slice(dot + 1)) ? head : undefined;
 }
 
 /**
@@ -244,9 +266,10 @@ export class QuickDraw {
     const raised = error instanceof Error ? error : new Error(String(error));
     if (spec.type !== 'template') return raised;
     const address = spec.attrs['value'] ?? '';
-    const locale = this.locale ?? 'en';
-    const known = knownAddresses();
-    const missing = uninstalledPack(address, known);
+    const { known, locale: usual } = reach();
+    const locale = this.locale ?? usual;
+    if (resolves(address, locale, known)) return raised;
+    const missing = uninstalledPack(address, locale, known);
     if (missing !== undefined) {
       return new TdcQuickError(
         `the "${missing}" pack is not installed, so "${address}" cannot be drawn. ` +
@@ -254,7 +277,6 @@ export class QuickDraw {
           '(run `tdcv2 init` once first, to say where packs go).',
       );
     }
-    if (known.includes(address) || known.includes(`${locale}.${address}`)) return raised;
     const near = nearestAddress(address, locale, known);
     return new TdcQuickError(
       `unknown address "${address}" (locale "${locale}")` +

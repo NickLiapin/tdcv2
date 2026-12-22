@@ -73,11 +73,11 @@ describe('scanPacks', () => {
       'utf8',
     );
 
-    const { diagnostics } = scanPacks([root]);
-    const dup = diagnostics.find((d) => d.message.includes('duplicate data-pack address'));
-    expect(dup).toBeDefined();
-    expect(dup?.severity).toBe('error');
-    expect(dup?.source).toBe('pack');
+    const { registry, diagnostics } = scanPacks([root]);
+    expect(diagnostics).toEqual([]);
+    expect(registry.get('ru.dup.addr')?.unusable).toContain(
+      'duplicate data-pack address "ru.dup.addr" declared by both',
+    );
   });
 
   it('registers an empty list as unusable — reported where it is referenced, not here', () => {

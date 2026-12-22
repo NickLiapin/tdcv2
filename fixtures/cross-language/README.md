@@ -9,6 +9,7 @@ same files and reproduce the same values byte-for-byte.
 - `manifest.json` lists runtime DSL fixtures and their expected output files.
 - `prng-vectors.json` stores the first PRNG values for stable seed strings.
 - `hamilton-vectors.json` stores exact percentage-distribution outputs.
+- `pack-locales.json` lists the locale codes a data-pack address may begin with.
 - `deck-vectors.json` stores the deck every exact share is dealt from: the window
   key, how each kind of weight (a `percent=` mask, a plain list, decimal cells, a
   pack's line counts) becomes integers, the shape `{a, S, W, q}` they give, the

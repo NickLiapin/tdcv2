@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { bundledPacks } from '../../src/data-pack/load.js';
+import { bundledPacks, packNeedsWholeColumn } from '../../src/data-pack/index.js';
 import { TDC } from '../../src/lib/tdc.js';
 
 /**
@@ -51,16 +51,17 @@ describe('a pack generator drawing from a weighted list', () => {
   });
 
   /**
-   * The load-time flag itself. The engines already know what to do with
-   * `needsWholeColumn`; the bug was that nothing ever set it here, so this is
-   * the assertion that actually pins the fix.
+   * The question itself. The engines already know what to do with the answer; the
+   * bug was that nothing ever gave it here, so this is the assertion that actually
+   * pins the fix.
    */
-  it.each(LOCALE_FULL_NAMES)('is marked whole-column at load time in %s', (_locale, address) => {
+  it.each(LOCALE_FULL_NAMES)('is known to need a whole column in %s', (_locale, address) => {
     const entry = bundledPacks().get(address);
     expect(entry?.generator, `${address} is not a pack generator`).toBeDefined();
-    expect(entry?.needsWholeColumn, `${address} draws a weighted list and is not flagged`).toBe(
-      true,
-    );
+    expect(
+      packNeedsWholeColumn(bundledPacks(), address, 'en'),
+      `${address} draws a weighted list and is not seen to`,
+    ).toBe(true);
   });
 
   /**
@@ -73,9 +74,10 @@ describe('a pack generator drawing from a weighted list', () => {
     for (const address of ['de.person.male.fullName', 'pl.person.male.fullName']) {
       const entry = bundledPacks().get(address);
       expect(entry?.generator, `${address} is not a pack generator`).toBeDefined();
-      expect(entry?.needsWholeColumn ?? false, `${address} was flagged and draws no weights`).toBe(
-        false,
-      );
+      expect(
+        packNeedsWholeColumn(bundledPacks(), address, 'en'),
+        `${address} draws no weights`,
+      ).toBe(false);
       expect(new Set(draw(address.slice(0, 2), address, 40)).size).toBeGreaterThan(5);
     }
   });

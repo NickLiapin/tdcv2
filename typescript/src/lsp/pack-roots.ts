@@ -51,6 +51,19 @@ export function packRootsFor(workspaceDirs: readonly string[]): readonly string[
   return [...new Set(roots)];
 }
 
+/** The language the workspace's `tdcv2.config.json` gives a config that names none. */
+export function defaultLocaleFor(workspaceDirs: readonly string[]): string | undefined {
+  for (const dir of workspaceDirs) {
+    try {
+      const { locale } = loadConfig({ cwd: dir });
+      if (locale !== undefined) return locale;
+    } catch {
+      // A malformed config is the run's problem to report.
+    }
+  }
+  return undefined;
+}
+
 /**
  * One stat per root — the cheap half of the freshness check.
  *
@@ -111,12 +124,19 @@ export function uriToPath(uri: string): string | undefined {
 export function workspaceRootsFrom(
   folders: readonly { readonly uri: string }[] | undefined,
 ): readonly string[] {
+  return packRootsFor(workspaceDirsFrom(folders));
+}
+
+/** The folders on disk an editor has open. */
+export function workspaceDirsFrom(
+  folders: readonly { readonly uri: string }[] | undefined,
+): readonly string[] {
   const dirs: string[] = [];
   for (const folder of folders ?? []) {
     const dir = uriToPath(folder.uri);
     if (dir !== undefined) dirs.push(dir);
   }
-  return packRootsFor(dirs);
+  return dirs;
 }
 
 /**

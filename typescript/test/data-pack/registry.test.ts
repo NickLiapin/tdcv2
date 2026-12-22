@@ -16,6 +16,8 @@ import {
   clearPackCache,
   pathToAddress,
   scanPacks,
+  packFault,
+  packNeedsWholeColumn,
 } from '../../src/data-pack/index.js';
 
 const made: string[] = [];
@@ -95,14 +97,14 @@ describe('a bundle in a pack store', () => {
       ['en'],
     );
     const { registry } = scanPacks([root]);
-    expect(registry.get('en.shop.lost')?.unusable).toContain(
+    expect(packFault(registry, 'en.shop.lost', 'en')).toContain(
       'references unknown address "en.shop.nowhere"',
     );
     const circle = 'generator reference cycle: ';
-    expect(registry.get('en.shop.one')?.unusable).toBe(
+    expect(packFault(registry, 'en.shop.one', 'en')).toBe(
       `${circle}en.shop.one → en.shop.two → en.shop.one`,
     );
-    expect(registry.get('en.shop.outside')?.unusable).toBe(
+    expect(packFault(registry, 'en.shop.outside', 'en')).toBe(
       `${circle}en.shop.one → en.shop.two → en.shop.one`,
     );
   });
@@ -119,8 +121,8 @@ describe('a bundle in a pack store', () => {
       ['en'],
     );
     const { registry } = scanPacks([root]);
-    expect(registry.get('en.shop.top')?.needsWholeColumn).toBe(true);
-    expect(registry.get('en.shop.even')?.needsWholeColumn).not.toBe(true);
+    expect(packNeedsWholeColumn(registry, 'en.shop.top', 'en')).toBe(true);
+    expect(packNeedsWholeColumn(registry, 'en.shop.even', 'en')).toBe(false);
   });
 
   it('is read during the scan once files have been added to it by hand', () => {
@@ -149,13 +151,16 @@ describe('a folder filled by hand', () => {
     const mine = folder({ 'en/shop/colour.txt': '---\nweighted: true\n---\nblue,1\n' });
     const { registry } = scanPacks([store, mine]);
     expect(registry.get('en.shop.colour')?.values).toEqual(['blue']);
-    expect(registry.get('en.shop.label')?.needsWholeColumn).toBe(true);
+    expect(packNeedsWholeColumn(registry, 'en.shop.label', 'en')).toBe(true);
   });
 
-  it('still reports its mistakes for every run, used or not', () => {
-    const root = folder({ 'en/shop/lost.txt': draws('en.shop.nowhere') });
-    const { diagnostics } = scanPacks([root]);
-    expect(diagnostics.map((d) => d.message).join()).toContain('en.shop.nowhere');
+  it('keeps a mistake to the file that has it, as an installed one does', () => {
+    // A run that draws nothing from the broken file has nothing to be stopped by.
+    const root = folder({ 'en/shop/lost.txt': draws('en.shop.nowhere'), 'en/shop/a.txt': 'red' });
+    const { registry, diagnostics } = scanPacks([root]);
+    expect(diagnostics).toEqual([]);
+    expect(packFault(registry, 'en.shop.lost', 'en')).toContain('en.shop.nowhere');
+    expect(packFault(registry, 'en.shop.a', 'en')).toBeUndefined();
   });
 });
 
@@ -173,9 +178,11 @@ it('every shipped pack file can be used, at the address its path gives', () => {
   const root = bundledPacksDir() ?? '';
   const wrong: string[] = [];
   let read = 0;
-  for (const [address, entry] of scanPacks([root]).registry) {
+  const { registry } = scanPacks([root]);
+  for (const [address, entry] of registry) {
     read++;
-    if (entry.unusable !== undefined) wrong.push(`${address}: ${entry.unusable}`);
+    const fault = packFault(registry, address, 'en');
+    if (fault !== undefined) wrong.push(`${address}: ${fault}`);
     if (pathToAddress(root, entry.sourceFile) !== address) wrong.push(`${address} moved`);
   }
   expect(wrong).toEqual([]);

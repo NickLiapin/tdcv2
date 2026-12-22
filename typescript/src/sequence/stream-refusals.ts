@@ -20,7 +20,7 @@
  * has a line ceiling that this group kept pushing it through.
  */
 
-import { resolvePackAddress } from '../data-pack/index.js';
+import { packNeedsWholeColumn, resolvePackAddress } from '../data-pack/index.js';
 import type { PackEntry } from '../data-pack/index.js';
 import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
 import { isDynamicTemplateValue } from '../validator/known.js';
@@ -91,11 +91,11 @@ export function rejectsAndApportions(gen: GenSpec, known: KnownPacks | undefined
   const path = gen.attrs['value'] ?? '';
   if (isDynamicTemplateValue(path)) return false;
   const address = resolvePackAddress(path, gen.attrs['local'] ?? known.locale, known.packs);
-  const entry = known.packs.get(address);
+  const body = known.packs.get(address)?.generator;
   return (
-    entry?.needsWholeColumn === true &&
-    entry.generator?.kind === 'composed' &&
-    entry.generator.validate !== undefined
+    body?.kind === 'composed' &&
+    body.validate !== undefined &&
+    packNeedsWholeColumn(known.packs, address, known.locale)
   );
 }
 

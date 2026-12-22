@@ -1462,7 +1462,7 @@
     },
     {
       "name": "a pack file that lists nothing is refused, not drawn from",
-      "note": "A header and no lines under it parses perfectly well and yields an empty list. Nothing downstream expects one: the generator picks values[floor(random * length)], and until this case existed four implementations crashed on that index — an IndexError in Python, a panic in Rust, an out-of-bounds in Java and C# — while the reference alone named the file. TDC170 was the last code `audit:fixtures` declared as a gap, on the grounds that it needs a broken pack on disk; a cli.json case carries its own files and always could. The caret differs on purpose and is not asserted: the reference raises this from the pack loader (1:1), the four ports from the validator, at the `value=` that asked for the address.",
+      "note": "A header and no lines under it parses perfectly well and yields an empty list. Nothing downstream expects one: the generator picks values[floor(random * length)], and until this case existed four implementations crashed on that index — an IndexError in Python, a panic in Rust, an out-of-bounds in Java and C# — while the reference alone named the file. TDC170 was the last code `audit:fixtures` declared as a gap, on the grounds that it needs a broken pack on disk; a cli.json case carries its own files and always could.",
       "files": {
         "packs/pl/empty/list.txt": "---\ndescription: a list that has no values\nlocale: pl\n---\n",
         "run.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"pl\"><sequence name=\"V\"><gen type=\"template\" value=\"pl.empty.list\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
@@ -2770,7 +2770,7 @@
       },
       "argv": ["{dir}/a.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "A8\nA2\nA8\nA7\nB7\nA1\nA5\nB7\n"
+      "stdout": "A8\nA2\nA8\nA7\nA1\nA1\nA5\nB7\n"
     },
     {
       "name": "check names the engine that builds a weighted row beside a literal",
@@ -3320,10 +3320,1147 @@
       "argv": ["{dir}/c.tdc"],
       "exit": 1,
       "stderrContains": ["integer overflow"]
+    },
+    {
+      "name": "lengths= and accumulate= belong to repeat=, not to the pack",
+      "note": "A pack takes no such parameter, and none is meant: they say how many values a row lists.",
+      "files": {
+        "packs/en/w/a.txt": "a\nb\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"w.a\" repeat=\"1..3\" lengths=\"1:50,2:30,3:20\" separator=\"-\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": ""
+    },
+    {
+      "name": "an address made of a column uses the config's own marker",
+      "note": "",
+      "files": {
+        "packs/en/c/brand.txt": "Fiat\nFord\n",
+        "packs/en/c/model/Fiat.txt": "Panda\nTipo\n",
+        "packs/en/c/model/Ford.txt": "Focus\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\" inject=\"[%]\"><sequence name=\"Brand\"><gen type=\"template\" value=\"c.brand\"/></sequence><sequence name=\"Model\" parent=\"Brand\"><gen type=\"template\" value=\"c.model.[Brand]\"/></sequence></env><block><line><data>[Brand] [Model]</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": ""
+    },
+    {
+      "name": "a pack header may name a CSV file and its columns",
+      "note": "`file:`, `column:`, `weight:` and `delimiter:` are header keys of a pack: the list lives in a file you already have, and the weights in the column beside it. Three implementations did not read them and said the pack had no values.",
+      "files": {
+        "cities.csv": "name;pop\nRiverside;3\nSalem;1\n",
+        "packs/en/z/city.txt": "---\nfile: ../../../cities.csv\ncolumn: name\nweight: pop\ndelimiter: semicolon\n---\n",
+        "run.tdc": "<tdc><env count=\"8\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"z.city\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "Riverside\nSalem\nRiverside\nRiverside\nRiverside\nRiverside\nSalem\nRiverside\n"
+    },
+    {
+      "name": "a pack header may name a plain list file",
+      "note": "No `column:`: one value a line, blank lines skipped, as `<gen type=\"file\">` reads it.",
+      "files": {
+        "list.txt": "A\n\nB\n",
+        "packs/en/z/l.txt": "---\nfile: ../../../list.txt\n---\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"z.l\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "B\nB\nA\nA\nA\nA\n"
+    },
+    {
+      "name": "a pack header that names a file nobody can read says which",
+      "note": "The pack and the file it points at, both by path. What the operating system says about it is its own wording and is left out.",
+      "files": {
+        "packs/en/z/l.txt": "---\nfile: ../../../nolist.txt\n---\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"z.l\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "data-pack file \"",
+        "en/z/l.txt\" references unreadable data file \"",
+        "nolist.txt\""
+      ]
+    },
+    {
+      "name": "a pack header that names a missing column says so",
+      "note": "The reader of the file has its own sentence for a column that is not there, and it is repeated.",
+      "files": {
+        "cities.csv": "name,pop\nRiverside,3\nSalem,1\n",
+        "packs/en/z/l.txt": "---\nfile: ../../../cities.csv\ncolumn: nope\n---\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"z.l\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "references unreadable data file \"",
+        "CSV column \"nope\" was not found in the header row"
+      ]
+    },
+    {
+      "name": "a pack's inject: marks its own names, and leaves the rest as text",
+      "note": "The header gives the body another marker, so `${{ secrets.TOKEN }}` in it is text. Four implementations ignored `inject:` and printed `<<s.env>>` as it is written.",
+      "files": {
+        "packs/common/ci/step.tdc": "---\ngenerator: tdc\ninject: <<%>>\n---\n<sequence name=\"s\"><gen name=\"env\" type=\"text\" value=\"staging,prod\"/></sequence>\n<data>- run: deploy.sh --token ${{ secrets.TOKEN }} --env <<s.env>></data>\n",
+        "run.tdc": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"common.ci.step\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "- run: deploy.sh --token ${{ secrets.TOKEN }} --env prod\n- run: deploy.sh --token ${{ secrets.TOKEN }} --env prod\n- run: deploy.sh --token ${{ secrets.TOKEN }} --env prod\n- run: deploy.sh --token ${{ secrets.TOKEN }} --env staging\n"
+    },
+    {
+      "name": "a pack's inject: reaches the text of its cases, and the config's does not",
+      "note": "One marker for the whole body: the output line and every `<data>` inside a `<case>`. The config uses another one, and it is not handed down.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\ninject: <<%>>\n---\n<sequence name=\"s\"><gen type=\"text\" value=\"South,North\"/></sequence>\n<mix name=\"m\"><case><data><<s>> ${{s}} [s]</data></case></mix><data><<m>></data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\" inject=\"[%]\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>[X]</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "North ${{s}} [s]\nNorth ${{s}} [s]\nNorth ${{s}} [s]\n"
+    },
+    {
+      "name": "a pack's inject: without a hole is refused",
+      "note": "Such a marker matches nothing, so the body would print its own source.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\ninject: <<>>\n---\n<sequence name=\"s\"><gen type=\"text\" value=\"a,b\"/></sequence>\n<data><<s>></data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "inject pattern \"<<>>\" has no \"%\" placeholder — interpolation will never match"
+      ]
+    },
+    {
+      "name": "a weighted pack may name its delimiter in words: tab",
+      "note": "The word and the sign mean the same, as they do on `<gen type=\"file\">`. Three implementations looked for the word itself in every line.",
+      "files": {
+        "packs/en/w/a.txt": "---\nweighted: true\ndelimiter: tab\n---\na, b\t100\nc\t50\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"w.a\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "a, b\na, b\na, b\na, b\na, b\nc\n"
+    },
+    {
+      "name": "a weighted pack may name its delimiter in words: semicolon",
+      "note": "The word and the sign mean the same, as they do on `<gen type=\"file\">`. Three implementations looked for the word itself in every line.",
+      "files": {
+        "packs/en/w/a.txt": "---\nweighted: true\ndelimiter: semicolon\n---\na, b;100\nc;50\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"w.a\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "a, b\na, b\na, b\na, b\na, b\nc\n"
+    },
+    {
+      "name": "a weighted pack may name its delimiter in words: pipe",
+      "note": "The word and the sign mean the same, as they do on `<gen type=\"file\">`. Three implementations looked for the word itself in every line.",
+      "files": {
+        "packs/en/w/a.txt": "---\nweighted: true\ndelimiter: pipe\n---\na, b|100\nc|50\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"w.a\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "a, b\na, b\na, b\na, b\na, b\nc\n"
+    },
+    {
+      "name": "a weighted pack refuses a delimiter of two signs",
+      "note": "",
+      "files": {
+        "packs/en/w/a.txt": "---\nweighted: true\ndelimiter: ab\n---\na, b|100\nc|50\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"w.a\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": ["TDC170 1:77 ", "weighted pack \"en.w.a\" ("]
+    },
+    {
+      "name": "header keys are read in any case, past blank lines and comments",
+      "note": "A header is read the same way in all five: a blank line before the first fence, `#` comments, `Weighted:` for `weighted:`, and Windows line ends.",
+      "files": {
+        "packs/en/w/a.txt": "\n---\r\nWeighted: true\r\n# a: comment\r\nDelimiter: ;\r\n---\r\na;1\r\nb;3\r\n",
+        "run.tdc": "<tdc><env count=\"8\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"w.a\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "b\nb\na\na\nb\na\nb\na\n"
+    },
+    {
+      "name": "the lines of a plain list are trimmed",
+      "note": "",
+      "files": {
+        "packs/en/w/a.txt": "  a  \n\tb\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"w.a\"/></sequence></env><block><line><data>[${{X}}]</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "[b]\n[b]\n[a]\n"
+    },
+    {
+      "name": "any generator: value makes the pack a generator",
+      "note": "",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: yes\n---\n<gen type=\"text\" value=\"a,b\"/>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "b\nb\nb\n"
+    },
+    {
+      "name": "a weight that is negative is refused",
+      "note": "A weight is how many times the value stands in the list, so it is a whole number, zero or more. Implementations drew from the rest of the list, or read the number as something else.",
+      "files": {
+        "packs/en/w/a.txt": "---\nweighted: true\n---\nSmith,-3\nB,40\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"w.a\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "weighted pack \"en.w.a\" (",
+        "count \"-3\" for \"Smith\" is not a non-negative integer"
+      ]
+    },
+    {
+      "name": "a weight that is fractional is refused",
+      "note": "A weight is how many times the value stands in the list, so it is a whole number, zero or more. Implementations drew from the rest of the list, or read the number as something else.",
+      "files": {
+        "packs/en/w/a.txt": "---\nweighted: true\n---\nSmith,2.5\nB,40\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"w.a\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "weighted pack \"en.w.a\" (",
+        "count \"2.5\" for \"Smith\" is not a non-negative integer"
+      ]
+    },
+    {
+      "name": "a weight that is not a number is refused",
+      "note": "A weight is how many times the value stands in the list, so it is a whole number, zero or more. Implementations drew from the rest of the list, or read the number as something else.",
+      "files": {
+        "packs/en/w/a.txt": "---\nweighted: true\n---\nSmith,x\nB,40\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"w.a\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "weighted pack \"en.w.a\" (",
+        "count \"x\" for \"Smith\" is not a non-negative integer"
+      ]
+    },
+    {
+      "name": "a weight that is empty is refused",
+      "note": "A weight is how many times the value stands in the list, so it is a whole number, zero or more. Implementations drew from the rest of the list, or read the number as something else.",
+      "files": {
+        "packs/en/w/a.txt": "---\nweighted: true\n---\nSmith,\nB,40\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"w.a\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "weighted pack \"en.w.a\" (",
+        "value \"Smith\" has an empty count — write 0 to exclude it, or give a number"
+      ]
+    },
+    {
+      "name": "an address: in a pack opens a namespace of its own",
+      "note": "As a folder `foo/` with `bar.txt` in it does.",
+      "files": {
+        "packs/list.txt": "---\naddress: foo.bar\n---\nQ\nR\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"foo.bar\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "R\nR\nQ\n"
+    },
+    {
+      "name": "a pack of yours replaces a built-in one by its address:",
+      "note": "The file may stand anywhere in the data path. One implementation went on drawing from the built-in pack.",
+      "files": {
+        "packs/mine/plate.txt": "---\naddress: usa.vehicle.plate\ngenerator: tdc\n---\n<gen type=\"text\" value=\"MINE1,MINE2\"/>\n",
+        "packs/x.txt": "---\naddress: en.person.gender\n---\nMINE3\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"template\" value=\"usa.vehicle.plate\"/></sequence><sequence name=\"B\"><gen type=\"template\" value=\"person.gender\"/></sequence></env><block><line><data>${{A}} ${{B}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "MINE2 MINE3\nMINE2 MINE3\nMINE2 MINE3\n"
+    },
+    {
+      "name": "two pack files at one address are refused",
+      "note": "One of them would be lost, and which one depends on the order the folder is read in.",
+      "files": {
+        "packs/a/one.txt": "---\naddress: common.dup.a\n---\nA\n",
+        "packs/a/two.txt": "---\naddress: common.dup.a\n---\nB\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"common.dup.a\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "duplicate data-pack address \"common.dup.a\" declared by both \"",
+        "a/one.txt\" and \"",
+        "a/two.txt\" — rename or move one"
+      ]
+    },
+    {
+      "name": "a pack file at the address another one has by its place is refused",
+      "note": "",
+      "files": {
+        "packs/en/z/a.txt": "A\n",
+        "packs/en/z/q.txt": "---\naddress: en.z.a\n---\nB\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"en.z.a\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "duplicate data-pack address \"en.z.a\" declared by both \"",
+        "en/z/a.txt\" and \"",
+        "en/z/q.txt\" — rename or move one"
+      ]
+    },
+    {
+      "name": "a broken pack stops only the config that asks for it",
+      "note": "Two files at one address, and a config that draws from neither.",
+      "files": {
+        "packs/a/one.txt": "---\naddress: common.dup.a\n---\nA\n",
+        "packs/a/two.txt": "---\naddress: common.dup.a\n---\nB\n",
+        "packs/en/ok/a.txt": "fine\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"ok.a\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "fine\nfine\nfine\n",
+      "stderrContains": [],
+      "stderrExcludes": ["TDC170"]
+    },
+    {
+      "name": "a pack file with an address: is not at the address of its place",
+      "note": "",
+      "files": {
+        "packs/en/my/a.txt": "---\naddress: en.other.b\n---\nA\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"en.my.a\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": ["TDC071 1:77 unknown template path \"en.my.a\""]
+    },
+    {
+      "name": "a stray pack file is named even when the config asks for something else",
+      "note": "The warning used to come only after a lookup had missed, outside the reference.",
+      "files": {
+        "packs/stray.txt": "---\ndescription: s\n---\nA\n",
+        "packs/en/ok/a.txt": "fine\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"ok.a\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "fine\nfine\nfine\n",
+      "stderrContains": ["warning[TDC171]", "stray.txt\" is not addressable"]
+    },
+    {
+      "name": "a pack that draws from itself is refused",
+      "note": "Through another pack. Two implementations ran out of stack, two said nothing until the run.",
+      "files": {
+        "packs/en/g/a.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"s\"><gen type=\"template\" value=\"en.g.b\"/></sequence><data>${{s}}</data>\n",
+        "packs/en/g/b.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"s\"><gen type=\"template\" value=\"en.g.a\"/></sequence><data>${{s}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"en.g.b\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator reference cycle: en.g.b → en.g.a → en.g.b"
+      ]
+    },
+    {
+      "name": "a pack that draws from itself by a bare address is refused",
+      "note": "The bare `g.x` is `en.g.x` under this locale.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"s\"><gen type=\"template\" value=\"g.x\"/></sequence><data>${{s}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator reference cycle: en.g.x → en.g.x"
+      ]
+    },
+    {
+      "name": "a pack that draws from an address nobody has is refused",
+      "note": "",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"s\"><gen type=\"template\" value=\"en.no.such\"/></sequence><data>${{s}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator \"en.g.x\" references unknown address \"en.no.such\""
+      ]
+    },
+    {
+      "name": "a pack that draws from a list its locale does not have is refused",
+      "note": "",
+      "files": {
+        "packs/ru/only/here.txt": "A\n",
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"s\"><gen type=\"template\" value=\"only.here\"/></sequence><data>${{s}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator \"en.g.x\" references \"only.here\", which has no data for locale \"en\""
+      ]
+    },
+    {
+      "name": "a name the pack does not declare is refused, not printed",
+      "note": "`${{Nope}}` came out as it is written, on every row, with exit 0. In a config it is TDC193.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"s\"><gen type=\"text\" value=\"South,North\"/></sequence><data>${{s}} / ${{Nope}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "<data> prints ${{Nope}}, and the pack declares no sequence \"Nope\" — it would be printed literally. Declare it in the pack, or give the header another inject: if the text itself is wanted."
+      ]
+    },
+    {
+      "name": "a name the pack does not declare is refused in a case too",
+      "note": "",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"s\"><gen type=\"text\" value=\"South,North\"/></sequence><switch name=\"k\" on=\"s\"><case is=\"South\"><data>${{Nope}}</data></case><default><data>n</data></default></switch><data>${{s}} ${{k}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "<data> prints ${{Nope}}, and the pack declares no sequence \"Nope\" — it would be printed literally. Declare it in the pack, or give the header another inject: if the text itself is wanted."
+      ]
+    },
+    {
+      "name": "a compound sequence of a pack printed by its bare name is refused",
+      "note": "It has fields and no value of its own.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"C\"><gen name=\"a\" type=\"text\" value=\"x\"/><gen name=\"b\" type=\"text\" value=\"y\"/></sequence><data>${{C}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "<data> prints ${{C}}, and \"C\" has fields but no value of its own — it would be printed literally. Its fields: C.a, C.b."
+      ]
+    },
+    {
+      "name": "order= on a generator inside a pack is refused",
+      "note": "It was accepted and did nothing: `a` on every row.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<gen type=\"text\" value=\"a,b,c\" order=\"sequential\"/>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator declares order= on <gen>, which a pack cannot honour: a pack builds ONE value and is asked for one per row, while order= is a property of the whole column."
+      ]
+    },
+    {
+      "name": "uniq= on a field inside a pack is refused",
+      "note": "",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"s\"><gen name=\"b\" type=\"text\" value=\"a,b,c\" uniq=\"true\"/></sequence><data>${{s.b}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator declares uniq= on <gen name=\"b\">, which a pack cannot honour: a pack builds ONE value and is asked for one per row, while uniq= is a property of the whole column."
+      ]
+    },
+    {
+      "name": "a pack parameter may not be called missing_when",
+      "note": "The engine reads that attribute off the calling <gen> itself, so the parameter could never be set.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"missing_when\"><gen type=\"text\" value=\"A\"/></sequence><data>${{missing_when}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator declares <sequence name=\"missing_when\">, and \"missing_when\" is read by the engine off the calling <gen> before this pack runs"
+      ]
+    },
+    {
+      "name": "a pack parameter may not be called repeat",
+      "note": "The engine reads that attribute off the calling <gen> itself, so the parameter could never be set.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"repeat\"><gen type=\"text\" value=\"A\"/></sequence><data>${{repeat}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator declares <sequence name=\"repeat\">, and \"repeat\" is read by the engine off the calling <gen> before this pack runs"
+      ]
+    },
+    {
+      "name": "a pack parameter may not be called separator",
+      "note": "The engine reads that attribute off the calling <gen> itself, so the parameter could never be set.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"separator\"><gen type=\"text\" value=\"A\"/></sequence><data>${{separator}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator declares <sequence name=\"separator\">, and \"separator\" is read by the engine off the calling <gen> before this pack runs"
+      ]
+    },
+    {
+      "name": "a pack parameter may not be called distinct",
+      "note": "The engine reads that attribute off the calling <gen> itself, so the parameter could never be set.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"distinct\"><gen type=\"text\" value=\"A\"/></sequence><data>${{distinct}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator declares <sequence name=\"distinct\">, and \"distinct\" is read by the engine off the calling <gen> before this pack runs"
+      ]
+    },
+    {
+      "name": "a pack parameter may not be called lengths",
+      "note": "The engine reads that attribute off the calling <gen> itself, so the parameter could never be set.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"lengths\"><gen type=\"text\" value=\"A\"/></sequence><data>${{lengths}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator declares <sequence name=\"lengths\">, and \"lengths\" is read by the engine off the calling <gen> before this pack runs"
+      ]
+    },
+    {
+      "name": "a pack parameter may not be called accumulate",
+      "note": "The engine reads that attribute off the calling <gen> itself, so the parameter could never be set.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"accumulate\"><gen type=\"text\" value=\"A\"/></sequence><data>${{accumulate}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator declares <sequence name=\"accumulate\">, and \"accumulate\" is read by the engine off the calling <gen> before this pack runs"
+      ]
+    },
+    {
+      "name": "a pack parameter may not be called parent",
+      "note": "The engine reads that attribute off the calling <gen> itself, so the parameter could never be set.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"parent\"><gen type=\"text\" value=\"A\"/></sequence><data>${{parent}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator declares <sequence name=\"parent\">, and \"parent\" is read by the engine off the calling <gen> before this pack runs"
+      ]
+    },
+    {
+      "name": "a pack parameter may not be called count",
+      "note": "The engine reads that attribute off the calling <gen> itself, so the parameter could never be set.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"count\"><gen type=\"text\" value=\"A\"/></sequence><data>${{count}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator declares <sequence name=\"count\">, and \"count\" is read by the engine off the calling <gen> before this pack runs"
+      ]
+    },
+    {
+      "name": "a pack parameter may not be called flag",
+      "note": "The engine reads that attribute off the calling <gen> itself, so the parameter could never be set.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"flag\"><gen type=\"text\" value=\"A\"/></sequence><data>${{flag}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator declares <sequence name=\"flag\">, and \"flag\" is read by the engine off the calling <gen> before this pack runs"
+      ]
+    },
+    {
+      "name": "a pack parameter may not be called phase",
+      "note": "The engine reads that attribute off the calling <gen> itself, so the parameter could never be set.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"phase\"><gen type=\"text\" value=\"A\"/></sequence><data>${{phase}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator declares <sequence name=\"phase\">, and \"phase\" is read by the engine off the calling <gen> before this pack runs"
+      ]
+    },
+    {
+      "name": "lengths= belongs to repeat=, not to the pack",
+      "note": "A pack takes no such parameter, and none is meant: it says how many values a row lists.",
+      "files": {
+        "packs/en/w/a.txt": "a\nb\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"w.a\" repeat=\"1..3\" lengths=\"50,30,20\" separator=\"-\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "b-b-a\na\na\na\nb-a-b\nb\n"
+    },
+    {
+      "name": "a pack body may hold a switch",
+      "note": "Built as the same tags are in a config. Implementations stopped with a stack trace, or drew every row from the largest share.",
+      "files": {
+        "packs/en/w/a.txt": "---\nweighted: true\n---\nA,50\nB,30\nC,20\n",
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"q\"><gen type=\"text\" value=\"m,f\"/></sequence><switch name=\"k\" on=\"q\"><case is=\"m\"><gen type=\"template\" value=\"en.w.a\"/></case><default><data>-</data></default></switch><data>${{q}}${{k}}</data>\n",
+        "run.tdc": "<tdc><env count=\"20\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "mB\nmB\nf-\nmC\nmA\nmB\nf-\nmA\nf-\nf-\nf-\nf-\nmB\nmB\nmA\nf-\nmB\nf-\nmC\nmB\n"
+    },
+    {
+      "name": "a pack body may hold a mix",
+      "note": "Built as the same tags are in a config. Implementations stopped with a stack trace, or drew every row from the largest share.",
+      "files": {
+        "packs/en/w/a.txt": "---\nweighted: true\n---\nA,50\nB,30\nC,20\n",
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"q\"><gen type=\"text\" value=\"m,f\"/></sequence><mix name=\"k\" percent=\"60,40\"><case><gen type=\"template\" value=\"en.w.a\"/></case><case><data>${{q}}</data></case></mix><data>${{q}}${{k}}</data>\n",
+        "run.tdc": "<tdc><env count=\"20\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "mC\nmC\nff\nmm\nmA\nmB\nfB\nmm\nfB\nff\nff\nfA\nmm\nmm\nmC\nff\nmA\nfC\nmA\nmB\n"
+    },
+    {
+      "name": "a pack body may hold if= branches",
+      "note": "Built as the same tags are in a config. Implementations stopped with a stack trace, or drew every row from the largest share.",
+      "files": {
+        "packs/en/w/a.txt": "---\nweighted: true\n---\nA,50\nB,30\nC,20\n",
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"q\"><gen type=\"text\" value=\"m,f\"/></sequence><sequence name=\"k\"><gen if=\"q == 'm'\" type=\"template\" value=\"en.w.a\"/><gen type=\"text\" value=\"-\"/></sequence><data>${{q}}${{k}}</data>\n",
+        "run.tdc": "<tdc><env count=\"20\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "mA\nmC\nf-\nmA\nmA\nmA\nf-\nmC\nf-\nf-\nf-\nf-\nmB\nmB\nmA\nf-\nmA\nf-\nmA\nmC\n"
+    },
+    {
+      "name": "a pack body may hold a joined value",
+      "note": "Built as the same tags are in a config. Implementations stopped with a stack trace, or drew every row from the largest share.",
+      "files": {
+        "packs/en/w/a.txt": "---\nweighted: true\n---\nA,50\nB,30\nC,20\n",
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"q\"><gen type=\"text\" value=\"m,f\"/></sequence><sequence name=\"k\"><gen type=\"template\" value=\"en.w.a\"/><data>!</data><gen type=\"number\" value=\"1..9\"/></sequence><data>${{q}}${{k}}</data>\n",
+        "run.tdc": "<tdc><env count=\"20\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "mC!7\nmB!1\nfC!3\nmB!4\nmA!6\nmB!3\nfA!6\nmC!2\nfB!6\nfC!3\nfB!6\nfA!7\nmB!6\nmC!8\nmA!7\nfA!3\nmB!6\nfA!9\nmA!2\nmA!5\n"
+    },
+    {
+      "name": "a pack body may hold a joined value with a share",
+      "note": "Built as the same tags are in a config. Implementations stopped with a stack trace, or drew every row from the largest share.",
+      "files": {
+        "packs/en/w/a.txt": "---\nweighted: true\n---\nA,50\nB,30\nC,20\n",
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"q\"><gen type=\"text\" value=\"m,f\"/></sequence><sequence name=\"k\"><gen type=\"text\" value=\"A,B\" percent=\"80,20\"/><data>!</data></sequence><data>${{q}}${{k}}</data>\n",
+        "run.tdc": "<tdc><env count=\"20\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "mB!\nmA!\nfB!\nmA!\nmA!\nmA!\nfA!\nmB!\nfA!\nfB!\nfA!\nfA!\nmA!\nmB!\nmA!\nfA!\nmA!\nfA!\nmA!\nmA!\n"
+    },
+    {
+      "name": "a pack body may hold a child of another sequence",
+      "note": "Built as the same tags are in a config. Implementations stopped with a stack trace, or drew every row from the largest share.",
+      "files": {
+        "packs/en/w/a.txt": "---\nweighted: true\n---\nA,50\nB,30\nC,20\n",
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"q\"><gen type=\"text\" value=\"m,f\"/></sequence><sequence name=\"k\" parent=\"q.m\"><gen type=\"template\" value=\"en.w.a\"/></sequence><data>${{q}}${{k}}</data>\n",
+        "run.tdc": "<tdc><env count=\"20\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "mA\nmB\nf\nmA\nmB\nmC\nf\nmA\nf\nf\nf\nf\nmC\nmC\nmA\nf\nmB\nf\nmC\nmB\n"
+    },
+    {
+      "name": "a weighted list drawn by a bare address keeps its shares inside a pack",
+      "note": "`w.a` is `en.w.a` under this locale, weights and all.",
+      "files": {
+        "packs/en/w/a.txt": "---\nweighted: true\n---\nA,50\nB,30\nC,20\n",
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"s\"><gen type=\"template\" value=\"w.a\"/></sequence><data>${{s}}</data>\n",
+        "run.tdc": "<tdc><env count=\"10\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "C\nA\nA\nA\nB\nA\nB\nC\nA\nC\n"
+    },
+    {
+      "name": "a weighted choice in the advanced_regex of a pack keeps its shares",
+      "note": "Seventy rows in a hundred begin with RU. Built one row at a time, every row took the largest share or a free draw.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<gen type=\"advanced_regex\" value=\"(?%{70:RU;30:US})[0-9]\"/>\n",
+        "run.tdc": "<tdc><env count=\"20\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "RU5\nRU3\nRU2\nRU1\nRU2\nUS6\nRU4\nUS8\nRU4\nUS0\nRU9\nRU1\nUS2\nUS5\nRU1\nRU1\nRU6\nRU1\nUS4\nRU0\n"
+    },
+    {
+      "name": "<valid> keeps the share of a weighted list beside it",
+      "note": "<valid> turns down three values of k in ten. The other sequence is not read by the guard, so the rejected rows keep it and its share stays exact: sixty rows in a hundred. `check` used to accept the body and the run to stop, for every shape but the first; and the first lost its share.",
+      "files": {
+        "packs/en/v/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"s\"><gen type=\"text\" value=\"A,B\" percent=\"60,40\"/></sequence><sequence name=\"k\"><gen type=\"number\" value=\"0..9\"/></sequence><valid><less_than><to_number><field name=\"k\"/></to_number><int v=\"7\"/></less_than></valid><data>${{s}} ${{k}}</data>\n",
+        "run.tdc": "<tdc><env count=\"100\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"v.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "B 4\nA 5\nA 5\nA 6\nB 2\nA 1\nB 6\nB 2\nA 3\nB 4\nA 3\nA 2\nB 3\nA 2\nA 2\nB 0\nA 1\nB 4\nA 5\nA 5\nA 6\nB 4\nA 4\nA 2\nA 0\nA 4\nB 3\nA 0\nB 0\nA 1\nA 6\nB 4\nA 4\nB 2\nA 2\nB 6\nB 6\nA 2\nA 3\nB 2\nB 2\nB 6\nA 4\nA 2\nA 4\nA 2\nA 1\nB 0\nA 1\nA 1\nB 1\nB 5\nA 4\nB 3\nA 0\nB 5\nB 0\nA 6\nA 0\nB 1\nB 1\nA 3\nB 4\nB 3\nA 5\nB 0\nA 5\nA 6\nA 2\nA 3\nA 2\nA 1\nB 2\nA 3\nB 4\nA 5\nA 1\nA 6\nA 6\nA 0\nA 2\nB 3\nB 3\nA 3\nA 6\nA 4\nA 5\nB 3\nB 1\nA 2\nA 6\nA 4\nB 3\nB 1\nA 5\nB 0\nB 0\nA 0\nB 2\nA 1\n"
+    },
+    {
+      "name": "<valid> keeps the share of a mix beside it",
+      "note": "<valid> turns down three values of k in ten. The other sequence is not read by the guard, so the rejected rows keep it and its share stays exact: sixty rows in a hundred. `check` used to accept the body and the run to stop, for every shape but the first; and the first lost its share.",
+      "files": {
+        "packs/en/v/x.tdc": "---\ngenerator: tdc\n---\n<mix name=\"s\" percent=\"60,40\"><case><data>5</data></case><case><gen type=\"number\" value=\"1..9\"/></case></mix><sequence name=\"k\"><gen type=\"number\" value=\"0..9\"/></sequence><valid><less_than><to_number><field name=\"k\"/></to_number><int v=\"7\"/></less_than></valid><data>${{s}} ${{k}}</data>\n",
+        "run.tdc": "<tdc><env count=\"100\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"v.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "7 4\n5 5\n5 5\n6 6\n5 2\n9 1\n5 6\n5 2\n1 3\n2 4\n5 3\n4 2\n5 3\n5 2\n5 2\n5 0\n9 1\n7 4\n5 5\n5 5\n4 6\n5 4\n5 4\n5 2\n5 0\n5 4\n5 3\n4 0\n5 0\n5 1\n5 6\n8 4\n9 4\n5 2\n9 2\n8 6\n4 6\n5 2\n5 3\n5 2\n6 2\n5 6\n2 4\n5 2\n5 4\n5 2\n8 1\n5 0\n5 1\n5 1\n5 1\n5 5\n5 4\n5 3\n4 0\n5 5\n9 0\n5 6\n5 0\n8 1\n5 1\n8 3\n5 4\n2 3\n5 5\n2 0\n6 5\n5 6\n5 2\n5 3\n7 2\n5 1\n5 2\n9 3\n5 4\n5 5\n5 1\n5 6\n9 6\n9 0\n5 2\n5 3\n5 3\n5 3\n2 6\n8 4\n5 5\n5 3\n5 1\n5 2\n5 6\n5 4\n5 3\n5 1\n5 5\n7 0\n9 0\n8 0\n1 2\n5 1\n"
+    },
+    {
+      "name": "<valid> keeps the share of a switch beside it",
+      "note": "<valid> turns down three values of k in ten. The other sequence is not read by the guard, so the rejected rows keep it and its share stays exact: sixty rows in a hundred. `check` used to accept the body and the run to stop, for every shape but the first; and the first lost its share.",
+      "files": {
+        "packs/en/v/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"q\"><gen type=\"text\" value=\"m,f\"/></sequence><switch name=\"s\" on=\"q\"><case is=\"m\"><gen type=\"text\" value=\"A,B\" percent=\"60,40\"/></case><default><data>-</data></default></switch><sequence name=\"k\"><gen type=\"number\" value=\"0..9\"/></sequence><valid><less_than><to_number><field name=\"k\"/></to_number><int v=\"7\"/></less_than></valid><data>${{q}}${{s}} ${{k}}</data>\n",
+        "run.tdc": "<tdc><env count=\"100\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"v.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "mA 4\nmA 5\nf- 5\nmA 6\nmA 2\nmA 1\nf- 6\nmA 2\nf- 3\nf- 4\nf- 3\nf- 2\nmA 3\nmB 2\nmA 2\nf- 0\nmA 1\nf- 4\nmA 5\nmA 5\nf- 6\nmA 4\nmA 4\nmB 2\nmB 0\nf- 4\nf- 3\nf- 0\nmB 0\nf- 1\nmA 6\nf- 4\nmA 4\nmA 2\nmA 2\nf- 6\nf- 6\nmA 2\nf- 3\nf- 2\nf- 2\nf- 6\nf- 4\nf- 2\nmB 4\nf- 2\nmB 1\nf- 0\nf- 1\nf- 1\nmB 1\nmA 5\nf- 4\nf- 3\nmA 0\nmA 5\nf- 0\nf- 6\nf- 0\nmB 1\nmA 1\nf- 3\nf- 4\nmB 3\nmA 5\nf- 0\nmB 5\nf- 6\nmA 2\nf- 3\nf- 2\nmA 1\nmA 2\nmB 3\nmB 4\nmB 5\nf- 1\nf- 6\nf- 6\nf- 0\nmB 2\nmA 3\nf- 3\nmA 3\nmB 6\nmA 4\nmA 5\nf- 3\nmB 1\nmA 2\nf- 6\nf- 4\nf- 3\nmB 1\nf- 5\nf- 0\nf- 0\nf- 0\nmA 2\nmB 1\n"
+    },
+    {
+      "name": "<valid> keeps the share of a compound sequence beside it",
+      "note": "<valid> turns down three values of k in ten. The other sequence is not read by the guard, so the rejected rows keep it and its share stays exact: sixty rows in a hundred. `check` used to accept the body and the run to stop, for every shape but the first; and the first lost its share.",
+      "files": {
+        "packs/en/v/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"s\"><gen name=\"a\" type=\"text\" value=\"A,B\" percent=\"60,40\"/><gen name=\"b\" type=\"text\" value=\"x,y\"/></sequence><sequence name=\"k\"><gen type=\"number\" value=\"0..9\"/></sequence><valid><less_than><to_number><field name=\"k\"/></to_number><int v=\"7\"/></less_than></valid><data>${{s.a}}${{s.b}} ${{k}}</data>\n",
+        "run.tdc": "<tdc><env count=\"100\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"v.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "Ax 4\nAy 5\nAy 5\nAy 6\nAy 2\nAx 1\nAy 6\nAy 2\nBy 3\nBy 4\nBy 3\nBy 2\nAx 3\nAx 2\nAx 2\nAy 0\nAy 1\nAy 4\nAy 5\nAy 5\nAx 6\nBy 4\nAx 4\nBy 2\nBx 0\nAx 4\nBx 3\nAy 0\nBy 0\nBx 1\nAy 6\nAx 4\nBx 4\nAx 2\nBx 2\nBx 6\nAx 6\nBx 2\nAx 3\nBx 2\nAy 2\nAx 6\nAx 4\nAy 2\nBy 4\nBx 2\nBx 1\nBx 0\nAx 1\nAx 1\nBy 1\nAy 5\nBy 4\nAx 3\nAy 0\nAy 5\nAx 0\nBx 6\nBy 0\nAy 1\nAy 1\nAy 3\nBx 4\nBx 3\nAx 5\nBx 0\nAy 5\nAx 6\nAx 2\nAx 3\nAy 2\nAy 1\nBx 2\nAy 3\nBx 4\nBy 5\nBy 1\nAy 6\nAy 6\nAx 0\nAx 2\nBx 3\nBy 3\nAy 3\nBx 6\nBx 4\nAy 5\nAy 3\nBx 1\nBx 2\nAy 6\nAy 4\nAx 3\nAx 1\nAy 5\nBx 0\nBy 0\nBy 0\nBx 2\nAy 1\n"
+    },
+    {
+      "name": "<valid> keeps the share of if= branches beside it",
+      "note": "<valid> turns down three values of k in ten. The other sequence is not read by the guard, so the rejected rows keep it and its share stays exact: sixty rows in a hundred. `check` used to accept the body and the run to stop, for every shape but the first; and the first lost its share.",
+      "files": {
+        "packs/en/v/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"q\"><gen type=\"text\" value=\"m,f\"/></sequence><sequence name=\"s\"><gen if=\"q == 'm'\" type=\"text\" value=\"A,B\" percent=\"60,40\"/><gen type=\"text\" value=\"-\"/></sequence><sequence name=\"k\"><gen type=\"number\" value=\"0..9\"/></sequence><valid><less_than><to_number><field name=\"k\"/></to_number><int v=\"7\"/></less_than></valid><data>${{q}}${{s}} ${{k}}</data>\n",
+        "run.tdc": "<tdc><env count=\"100\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"v.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "mA 4\nmA 5\nf- 5\nmA 6\nmA 2\nmA 1\nf- 6\nmB 2\nf- 3\nf- 4\nf- 3\nf- 2\nmA 3\nmA 2\nmB 2\nf- 0\nmA 1\nf- 4\nmA 5\nmA 5\nf- 6\nmB 4\nmA 4\nmA 2\nmA 0\nf- 4\nf- 3\nf- 0\nmB 0\nf- 1\nmB 6\nf- 4\nmA 4\nmA 2\nmB 2\nf- 6\nf- 6\nmA 2\nf- 3\nf- 2\nf- 2\nf- 6\nf- 4\nf- 2\nmA 4\nf- 2\nmB 1\nf- 0\nf- 1\nf- 1\nmA 1\nmB 5\nf- 4\nf- 3\nmA 0\nmB 5\nf- 0\nf- 6\nf- 0\nmA 1\nmB 1\nf- 3\nf- 4\nmA 3\nmA 5\nf- 0\nmB 5\nf- 6\nmA 2\nf- 3\nf- 2\nmB 1\nmA 2\nmB 3\nmA 4\nmA 5\nf- 1\nf- 6\nf- 6\nf- 0\nmA 2\nmB 3\nf- 3\nmA 3\nmB 6\nmB 4\nmA 5\nf- 3\nmB 1\nmA 2\nf- 6\nf- 4\nf- 3\nmA 1\nf- 5\nf- 0\nf- 0\nf- 0\nmA 2\nmA 1\n"
+    },
+    {
+      "name": "<valid> keeps the share of a joined value beside it",
+      "note": "<valid> turns down three values of k in ten. The other sequence is not read by the guard, so the rejected rows keep it and its share stays exact: sixty rows in a hundred. `check` used to accept the body and the run to stop, for every shape but the first; and the first lost its share.",
+      "files": {
+        "packs/en/v/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"s\"><gen type=\"text\" value=\"A,B\" percent=\"60,40\"/><data>!</data></sequence><sequence name=\"k\"><gen type=\"number\" value=\"0..9\"/></sequence><valid><less_than><to_number><field name=\"k\"/></to_number><int v=\"7\"/></less_than></valid><data>${{s}} ${{k}}</data>\n",
+        "run.tdc": "<tdc><env count=\"100\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"v.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "A! 4\nB! 5\nA! 5\nA! 6\nB! 2\nA! 1\nA! 6\nB! 2\nA! 3\nA! 4\nA! 3\nA! 2\nA! 3\nA! 2\nB! 2\nA! 0\nA! 1\nB! 4\nA! 5\nA! 5\nB! 6\nA! 4\nA! 4\nB! 2\nA! 0\nB! 4\nA! 3\nB! 0\nB! 0\nA! 1\nB! 6\nA! 4\nB! 4\nA! 2\nA! 2\nA! 6\nB! 6\nA! 2\nB! 3\nA! 2\nA! 2\nA! 6\nB! 4\nA! 2\nB! 4\nA! 2\nB! 1\nB! 0\nA! 1\nB! 1\nA! 1\nA! 5\nA! 4\nB! 3\nB! 0\nA! 5\nA! 0\nA! 6\nB! 0\nA! 1\nA! 1\nB! 3\nB! 4\nA! 3\nB! 5\nB! 0\nA! 5\nA! 6\nA! 2\nA! 3\nB! 2\nB! 1\nB! 2\nB! 3\nA! 4\nA! 5\nA! 1\nB! 6\nA! 6\nA! 0\nA! 2\nA! 3\nA! 3\nA! 3\nA! 6\nA! 4\nB! 5\nA! 3\nA! 1\nB! 2\nA! 6\nA! 4\nB! 3\nB! 1\nB! 5\nB! 0\nA! 0\nB! 0\nB! 2\nB! 1\n"
+    },
+    {
+      "name": "<valid> that reads the share draws the other sequence again",
+      "note": "The check digit is made of both. The share stays, and the serial is what moves.",
+      "files": {
+        "packs/en/v/x.tdc": "---\ngenerator: tdc\n---\n<mix name=\"s\" percent=\"60,40\"><case><data>5</data></case><case><gen type=\"number\" value=\"1..9\"/></case></mix><sequence name=\"k\"><gen type=\"number\" value=\"0..9\"/></sequence><sequence name=\"c\"><compute><result><mod><add><to_number><field name=\"s\"/></to_number><to_number><field name=\"k\"/></to_number></add><int v=\"11\"/></mod></result></compute></sequence><valid><less_than><to_number><field name=\"c\"/></to_number><int v=\"10\"/></less_than></valid><data>${{s}}${{k}}${{c}}</data>\n",
+        "run.tdc": "<tdc><env count=\"100\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"v.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "740\n505\n593\n661\n527\n975\n560\n527\n134\n246\n538\n426\n538\n527\n527\n582\n975\n740\n560\n571\n492\n549\n549\n571\n505\n571\n571\n470\n505\n516\n560\n841\n942\n527\n920\n863\n492\n527\n593\n527\n694\n560\n246\n527\n549\n527\n896\n505\n516\n516\n516\n582\n582\n538\n404\n527\n909\n593\n505\n819\n516\n830\n549\n290\n549\n202\n650\n560\n527\n538\n729\n516\n527\n997\n582\n538\n516\n582\n964\n909\n527\n538\n538\n538\n268\n874\n505\n538\n582\n527\n571\n549\n538\n516\n571\n707\n909\n808\n123\n516\n"
+    },
+    {
+      "name": "<valid> that never accepts one value of a share leaves its rows to the others",
+      "note": "C is a tenth of the list and is always refused, so A and B divide its rows two to one, as they divide the rest.",
+      "files": {
+        "packs/en/v/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"s\"><gen type=\"text\" value=\"1,2,30\" percent=\"60,30,10\"/></sequence><valid><less_than><to_number><field name=\"s\"/></to_number><int v=\"10\"/></less_than></valid><data>${{s}}</data>\n",
+        "run.tdc": "<tdc><env count=\"100\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"v.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "2\n1\n1\n1\n2\n1\n2\n1\n1\n2\n1\n1\n1\n1\n1\n2\n1\n2\n1\n1\n1\n2\n1\n1\n1\n1\n2\n1\n2\n1\n1\n2\n1\n1\n1\n2\n2\n1\n1\n2\n2\n2\n1\n1\n1\n1\n1\n2\n1\n1\n2\n2\n1\n2\n1\n2\n2\n1\n1\n2\n2\n1\n2\n1\n1\n2\n1\n1\n1\n1\n1\n1\n2\n1\n2\n1\n1\n1\n1\n1\n1\n2\n1\n1\n1\n1\n1\n2\n2\n1\n1\n1\n2\n2\n1\n1\n2\n1\n2\n1\n"
+    },
+    {
+      "name": "<valid> brings a sequence that reads a redrawn value up to date",
+      "note": "The switch looks up q and the mix prints k; both follow the value the row ends up with, and the mix keeps the branch its share gave the row.",
+      "files": {
+        "packs/en/v/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"k\"><gen type=\"number\" value=\"0..9\"/></sequence><mix name=\"m\" percent=\"60,40\"><case><data>a${{k}}</data></case><case><data>b${{k}}</data></case></mix><switch name=\"w\" on=\"k\"><case is=\"0|1|2\"><data>low</data></case><default><data>high</data></default></switch><valid><less_than><to_number><field name=\"k\"/></to_number><int v=\"7\"/></less_than></valid><data>${{k}} ${{m}} ${{w}}</data>\n",
+        "run.tdc": "<tdc><env count=\"100\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"v.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "4 b4 high\n5 a5 high\n5 b5 high\n6 b6 high\n2 a2 low\n1 a1 low\n6 a6 high\n2 a2 low\n3 a3 high\n4 b4 high\n3 b3 high\n2 a2 low\n3 b3 high\n2 a2 low\n2 a2 low\n0 a0 low\n1 b1 low\n4 a4 high\n5 a5 high\n5 a5 high\n6 b6 high\n4 a4 high\n4 a4 high\n2 a2 low\n0 a0 low\n4 b4 high\n3 a3 high\n0 b0 low\n0 b0 low\n1 a1 low\n6 b6 high\n4 a4 high\n4 a4 high\n2 b2 low\n2 b2 low\n6 b6 high\n6 a6 high\n2 a2 low\n3 a3 high\n2 a2 low\n2 b2 low\n6 b6 high\n4 b4 high\n2 b2 low\n4 a4 high\n2 a2 low\n1 a1 low\n0 a0 low\n1 b1 low\n1 a1 low\n1 a1 low\n5 a5 high\n4 b4 high\n3 a3 high\n0 a0 low\n5 a5 high\n0 a0 low\n6 a6 high\n0 a0 low\n1 a1 low\n1 a1 low\n3 a3 high\n4 a4 high\n3 b3 high\n5 a5 high\n0 a0 low\n5 b5 high\n6 b6 high\n2 a2 low\n3 b3 high\n2 a2 low\n1 a1 low\n2 b2 low\n3 a3 high\n4 a4 high\n5 a5 high\n1 b1 low\n6 a6 high\n6 a6 high\n0 b0 low\n2 a2 low\n3 a3 high\n3 a3 high\n3 a3 high\n6 b6 high\n4 b4 high\n5 b5 high\n3 b3 high\n1 b1 low\n2 b2 low\n6 a6 high\n4 b4 high\n3 b3 high\n1 a1 low\n5 b5 high\n0 b0 low\n0 b0 low\n0 a0 low\n2 a2 low\n1 b1 low\n"
+    },
+    {
+      "name": "<valid> keeps a list a list for whoever reads it",
+      "note": "The list follows k, and so may its separator; the sum adds up its elements on every row, drawn again or not.",
+      "files": {
+        "packs/en/v/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"k\"><gen type=\"number\" value=\"0..9\"/></sequence><sequence name=\"l\"><gen if=\"k > 3\" type=\"number\" value=\"1..9\" repeat=\"2\" separator=\"+\"/><gen type=\"number\" value=\"1..9\" repeat=\"2\" separator=\"/\"/></sequence><sequence name=\"t\"><gen if=\"sum(l) + k > 12\" type=\"text\" value=\"more\"/><gen type=\"text\" value=\"less\"/></sequence><valid><less_than><to_number><field name=\"k\"/></to_number><int v=\"7\"/></less_than></valid><data>${{l}} ${{k}} ${{t}}</data>\n",
+        "run.tdc": "<tdc><env count=\"30\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"v.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "1/3 2 less\n9/6 0 more\n3+3 5 less\n6+6 5 more\n4+8 6 more\n1/7 1 less\n8+1 6 more\n5/9 0 more\n8/5 0 more\n2/2 1 less\n7/8 2 more\n9/3 2 more\n4+4 5 more\n1/2 2 less\n2/9 0 less\n1/9 0 less\n2/4 3 less\n9+4 4 more\n9/2 3 more\n8+2 5 more\n2/8 1 less\n8/3 3 more\n8+9 6 more\n7+3 5 more\n6/6 2 more\n4/2 0 less\n7/6 3 more\n7+5 5 more\n2+9 5 more\n3/5 1 less\n"
+    },
+    {
+      "name": "<valid> draws again a switch and a compound it reads",
+      "note": "The guard reads the code the switch gives, so the subject and the code are drawn again together.",
+      "files": {
+        "packs/en/v/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"p\"><gen name=\"a\" type=\"number\" value=\"0..9\"/><gen name=\"b\" type=\"text\" value=\"m,f\"/></sequence><switch name=\"w\" on=\"p.b\"><case is=\"m\"><gen type=\"number\" value=\"0..9\"/></case><default><data>8</data></default></switch><valid><less_than><to_number><field name=\"w\"/></to_number><int v=\"7\"/></less_than></valid><data>${{p.a}}${{p.b}}${{w}}</data>\n",
+        "run.tdc": "<tdc><env count=\"30\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"v.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "2m3\n8m6\n0m4\n4m2\n7m2\n1m3\n8m0\n0m0\n2m6\n2m2\n2m0\n1m5\n5m5\n2m1\n2m6\n0m3\n0m1\n9m5\n0m0\n0m2\n8m6\n3m4\n6m4\n9m5\n6m5\n0m1\n5m5\n4m2\n3m3\n1m6\n"
+    },
+    {
+      "name": "<valid> draws again under a parameter it does not read",
+      "note": "",
+      "files": {
+        "packs/en/v/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"a\"><gen type=\"text\" value=\"x,y\"/></sequence><sequence name=\"k\"><gen type=\"number\" value=\"0..9\"/></sequence><valid><less_than><to_number><field name=\"k\"/></to_number><int v=\"7\"/></less_than></valid><data>${{a}}${{k}}</data>\n",
+        "run.tdc": "<tdc><env count=\"12\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"v.x\" a=\"Z\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "Z2\nZ4\nZ5\nZ5\nZ6\nZ1\nZ6\nZ0\nZ0\nZ0\nZ5\nZ2\n"
+    },
+    {
+      "name": "<valid> over a pinned parameter says there is nothing left to draw",
+      "note": "`a` is free, and drawing it again could not change the answer: the guard reads `k` only.",
+      "files": {
+        "packs/en/v/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"a\"><gen type=\"text\" value=\"x,y\"/></sequence><sequence name=\"k\"><gen type=\"number\" value=\"0..9\"/></sequence><valid><less_than><to_number><field name=\"k\"/></to_number><int v=\"7\"/></less_than></valid><data>${{a}}${{k}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"v.x\" k=\"9\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "pack generator <valid> rejects the value built from k=\"9\", and every sequence the guard reads is pinned, so there is nothing left to redraw."
+      ]
+    },
+    {
+      "name": "an address made of a column that leads to no pack names both, on engine 1",
+      "note": "The template as it is written, and the address this row made of it.",
+      "files": {
+        "packs/en/c/brand.txt": "Fiat\nFord\n",
+        "packs/en/c/model/Fiat.txt": "Panda\nTipo\n",
+        "run.tdc": "<tdc><env count=\"20\" seed=\"s\"><sequence name=\"Brand\"><gen type=\"template\" value=\"c.brand\"/></sequence><sequence name=\"Model\" parent=\"Brand\"><gen type=\"template\" value=\"c.model.${{Brand}}\"/></sequence></env><block><line><data>${{Brand}} ${{Model}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--engine", "1", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "sequence: template value \"c.model.${{Brand}}\" resolved to unknown address \"c.model.Ford\""
+      ]
+    },
+    {
+      "name": "an address made of a column that leads to no pack names both, on engine 2",
+      "note": "The template as it is written, and the address this row made of it.",
+      "files": {
+        "packs/en/c/brand.txt": "Fiat\nFord\n",
+        "packs/en/c/model/Fiat.txt": "Panda\nTipo\n",
+        "run.tdc": "<tdc><env count=\"20\" seed=\"s\"><sequence name=\"Brand\"><gen type=\"template\" value=\"c.brand\"/></sequence><sequence name=\"Model\" parent=\"Brand\"><gen type=\"template\" value=\"c.model.${{Brand}}\"/></sequence></env><block><line><data>${{Brand}} ${{Model}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--engine", "2", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "sequence: template value \"c.model.${{Brand}}\" resolved to unknown address \"c.model.Ford\""
+      ]
+    },
+    {
+      "name": "an address made of a column that leads to a broken pack says what is wrong with the pack",
+      "note": "",
+      "files": {
+        "packs/en/c/brand.txt": "Fiat\nFord\n",
+        "packs/en/c/model/Fiat.txt": "Panda\nTipo\n",
+        "packs/en/c/model/Ford.txt": "---\nweighted: true\n---\nFocus,-1\n",
+        "run.tdc": "<tdc><env count=\"20\" seed=\"s\"><sequence name=\"Brand\"><gen type=\"template\" value=\"c.brand\"/></sequence><sequence name=\"Model\" parent=\"Brand\"><gen type=\"template\" value=\"c.model.${{Brand}}\"/></sequence></env><block><line><data>${{Brand}} ${{Model}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "weighted pack \"en.c.model.Ford\" (",
+        "count \"-1\" for \"Focus\" is not a non-negative integer"
+      ]
+    },
+    {
+      "name": "an address made of a column is written with ${{…}} under any marker",
+      "note": "`inject=` is the marker of the text a config prints. An attribute keeps the one it always has.",
+      "files": {
+        "packs/en/c/brand.txt": "Fiat\nFord\n",
+        "packs/en/c/model/Fiat.txt": "Panda\nTipo\n",
+        "packs/en/c/model/Ford.txt": "Focus\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\" inject=\"[%]\"><sequence name=\"Brand\"><gen type=\"template\" value=\"c.brand\"/></sequence><sequence name=\"Model\" parent=\"Brand\"><gen type=\"template\" value=\"c.model.${{Brand}}\"/></sequence></env><block><line><data>[Brand] [Model]</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "Ford Focus\nFord Focus\nFiat Tipo\nFiat Tipo\nFiat Panda\nFiat Tipo\n"
+    },
+    {
+      "name": "an address made of a column that leads to a generator builds each row anew, on engine 1",
+      "note": "Three implementations gave every row that reached the same generator the same value.",
+      "files": {
+        "packs/en/c/brand.txt": "Fiat\nFord\n",
+        "packs/en/c/model/Fiat.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"a\"><gen type=\"number\" value=\"1..99\"/></sequence><sequence name=\"c\"><gen name=\"x\" type=\"number\" value=\"1..9\"/><gen name=\"y\" type=\"text\" value=\"A,B,C\"/></sequence><data>${{a}}-${{c.x}}${{c.y}}</data>\n",
+        "packs/en/c/model/Ford.tdc": "---\ngenerator: tdc\n---\n<mix name=\"m\" percent=\"60,40\"><case><data>5</data></case><case><gen type=\"regex\" value=\"[A-Z]{3}\"/></case></mix><data>${{m}}</data>\n",
+        "run.tdc": "<tdc><env count=\"12\" seed=\"s\"><sequence name=\"Brand\"><gen type=\"template\" value=\"c.brand\"/></sequence><sequence name=\"Model\" parent=\"Brand\"><gen type=\"template\" value=\"c.model.${{Brand}}\"/></sequence></env><block><line><data>${{Brand}} ${{Model}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--engine", "1", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "Ford AQE\nFord 5\nFiat 69-8C\nFiat 64-5B\nFiat 41-5C\nFiat 86-2C\nFord 5\nFiat 33-4A\nFiat 17-1A\nFord 5\nFord 5\nFord 5\n"
+    },
+    {
+      "name": "an address made of a column that leads to a generator builds each row anew, on engine 2",
+      "note": "Three implementations gave every row that reached the same generator the same value.",
+      "files": {
+        "packs/en/c/brand.txt": "Fiat\nFord\n",
+        "packs/en/c/model/Fiat.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"a\"><gen type=\"number\" value=\"1..99\"/></sequence><sequence name=\"c\"><gen name=\"x\" type=\"number\" value=\"1..9\"/><gen name=\"y\" type=\"text\" value=\"A,B,C\"/></sequence><data>${{a}}-${{c.x}}${{c.y}}</data>\n",
+        "packs/en/c/model/Ford.tdc": "---\ngenerator: tdc\n---\n<mix name=\"m\" percent=\"60,40\"><case><data>5</data></case><case><gen type=\"regex\" value=\"[A-Z]{3}\"/></case></mix><data>${{m}}</data>\n",
+        "run.tdc": "<tdc><env count=\"12\" seed=\"s\"><sequence name=\"Brand\"><gen type=\"template\" value=\"c.brand\"/></sequence><sequence name=\"Model\" parent=\"Brand\"><gen type=\"template\" value=\"c.model.${{Brand}}\"/></sequence></env><block><line><data>${{Brand}} ${{Model}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--engine", "2", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "Ford AQE\nFord 5\nFiat 69-8C\nFiat 64-5B\nFiat 41-5C\nFiat 86-2C\nFord 5\nFiat 33-4A\nFiat 17-1A\nFord 5\nFord 5\nFord 5\n"
+    },
+    {
+      "name": "a parameter reaches a pack that keeps a share, on engine 1",
+      "note": "",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"a\"><gen type=\"text\" value=\"x,y\"/></sequence><mix name=\"m\" percent=\"60,40\"><case><data>5</data></case><case><data>7</data></case></mix><data>${{a}}${{m}}</data>\n",
+        "run.tdc": "<tdc><env count=\"5\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\" a=\"Z\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--engine", "1", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "Z7\nZ5\nZ7\nZ7\nZ5\n"
+    },
+    {
+      "name": "a parameter may replace a mix of the pack, on engine 1",
+      "note": "A parameter is a name the body declares, whichever tag declares it.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"a\"><gen type=\"text\" value=\"x,y\"/></sequence><mix name=\"m\" percent=\"60,40\"><case><data>5</data></case><case><data>7</data></case></mix><data>${{a}}${{m}}</data>\n",
+        "run.tdc": "<tdc><env count=\"5\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\" m=\"0\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--engine", "1", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "x0\nx0\ny0\ny0\nx0\n"
+    },
+    {
+      "name": "a parameter reaches a pack that keeps a share, on engine 2",
+      "note": "",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"a\"><gen type=\"text\" value=\"x,y\"/></sequence><mix name=\"m\" percent=\"60,40\"><case><data>5</data></case><case><data>7</data></case></mix><data>${{a}}${{m}}</data>\n",
+        "run.tdc": "<tdc><env count=\"5\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\" a=\"Z\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--engine", "2", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "Z7\nZ5\nZ7\nZ7\nZ5\n"
+    },
+    {
+      "name": "a parameter may replace a mix of the pack, on engine 2",
+      "note": "A parameter is a name the body declares, whichever tag declares it.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"a\"><gen type=\"text\" value=\"x,y\"/></sequence><mix name=\"m\" percent=\"60,40\"><case><data>5</data></case><case><data>7</data></case></mix><data>${{a}}${{m}}</data>\n",
+        "run.tdc": "<tdc><env count=\"5\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\" m=\"0\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--engine", "2", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "x0\nx0\ny0\ny0\nx0\n"
+    },
+    {
+      "name": "a pack's bare addresses are read in the locale of the run",
+      "note": "`local=` on the calling <gen> picks the pack; what the body draws follows the run.",
+      "files": {
+        "packs/en/w/a.txt": "en-a\n",
+        "packs/ru/w/a.txt": "ru-a\n",
+        "packs/ru/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"s\"><gen type=\"template\" value=\"w.a\"/></sequence><data>${{s}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\" local=\"ru\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "en-a\nen-a\nen-a\n"
+    },
+    {
+      "name": "a sequence of fields and constants printed by its bare name is refused",
+      "note": "",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"C\"><gen name=\"a\" type=\"text\" value=\"x\"/><data name=\"b\">y</data></sequence><data>${{C}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "<data> prints ${{C}}, and \"C\" has fields but no value of its own — it would be printed literally. Its fields: C.a, C.b."
+      ]
+    },
+    {
+      "name": "a pack body that does not parse says so where it is asked for",
+      "note": "",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"s\"><gen type=\"text\" value=\"a,b\"/></sequense><data>${{s}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": ["TDC170 1:77 ", "generator \"en.g.x\" ("]
+    },
+    {
+      "name": "--locale reaches the check as well as the run",
+      "note": "The list exists in German only. The config was refused for having no English one, which the run would never have opened.",
+      "files": {
+        "packs/de/st/end.txt": "Pfad\nKehre\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"st.end\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--locale", "de", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "Kehre\nKehre\nPfad\n"
+    },
+    {
+      "name": "the locale of tdcv2.config.json reaches the check as well as the run",
+      "note": "",
+      "files": {
+        "packs/de/st/end.txt": "Pfad\nKehre\n",
+        "tdcv2.config.json": "{ \"locale\": \"de\" }\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"st.end\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "Kehre\nKehre\nPfad\n"
+    },
+    {
+      "name": "--locale without the data is refused by the check",
+      "note": "It passed as English and the run stopped at its first row.",
+      "files": {
+        "packs/en/st/end.txt": "Lane\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"st.end\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--locale", "zz", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC217]: template path \"st.end\" has no data for locale \"zz\""
+      ]
     }
   ],
   "gaps": {
-    "pack header warnings for a file nothing asks for": "TDC171 itself is no longer a gap — all five name the dropped file, and the case above pins it. What differs is WHEN. The reference reads every pack root before it starts, so it warns about an unplaceable file even when no config mentions it; the ports build that index only once a lookup has missed, which is the moment the author is looking for the file anyway. Measured, the reference's scan is 4100 files and ~240 ms per process against a bundled set that has never produced a single warning, so the ports keep the lazy scan on purpose. The one case it cannot reach: a stray file sitting beside packs a config uses successfully stays unreported outside TypeScript.",
     "TDC160, TDC161 and TDC162": "Three render-time refusals about an INLINE <gen> — `row=` on one, weighted advanced_regex choices, a non-numeric counter start or step. No implementation can reach them from its command line, the reference included: a <gen> inside <line> is TDC131/TDC132 and one directly inside <block> is TDC013, all raised by the validator before anything renders, and the TDC facade validates too. They are reachable only through TypeScript's low-level render(parse(src).tree) entry point, which walks an unvalidated AST — a shape the ports do not have, because they compile a config into a model rather than rendering the tree. Porting them would mean first accepting a config all five currently refuse."
   },
   "registryBundle": {

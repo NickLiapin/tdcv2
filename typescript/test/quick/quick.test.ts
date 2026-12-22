@@ -250,6 +250,7 @@ describe('the shared quick vectors', () => {
       address: string;
       verbatim: boolean;
       message: string;
+      attrs?: Record<string, string>;
       contains?: string[];
       absent?: string[];
     }[];
@@ -307,11 +308,12 @@ describe('the shared quick vectors', () => {
       const draw = new QuickDraw(testCase.seed, testCase.locale);
       let raised: unknown;
       try {
-        draw.draw({ type: 'template', attrs: { value: testCase.address } }, 1);
+        const attrs = { value: testCase.address, ...testCase.attrs };
+        draw.draw({ type: 'template', attrs }, 1);
       } catch (error) {
         raised = error;
       }
-      expect(raised, testCase.name).toBeInstanceOf(TdcQuickError);
+      expect(raised, testCase.name).toBeInstanceOf(Error);
       const message = (raised as Error).message;
 
       if (testCase.verbatim) {

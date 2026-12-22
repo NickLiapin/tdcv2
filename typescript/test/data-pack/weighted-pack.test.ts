@@ -160,7 +160,9 @@ describe('weighted data packs', () => {
 
   describe('malformed weighted packs are refused, not silently mishandled', () => {
     const scanError = (body: string): string[] =>
-      scanPacks([packDir({ 'common/demo/sn.txt': body })]).diagnostics.map((d) => d.message);
+      [scanPacks([packDir({ 'common/demo/sn.txt': body })]).registry.get('common.demo.sn')].map(
+        (entry) => entry?.unusable ?? '',
+      );
 
     it('a line with no ,count', () => {
       expect(scanError('---\nweighted: true\n---\nSmith,100\nJohnson\n').join(' ')).toContain(

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -13,6 +15,11 @@ import {
 describe('canonical locales', () => {
   it('has 137 locales (135 moment files + en + zh)', () => {
     expect(CANONICAL_LOCALES.size).toBe(137);
+  });
+
+  it('are the list the other four implementations are held to', () => {
+    const shared = new URL('../../../fixtures/cross-language/pack-locales.json', import.meta.url);
+    expect(JSON.parse(readFileSync(shared, 'utf8'))).toEqual([...CANONICAL_LOCALES]);
   });
 
   it('includes the reference/populated locales and en', () => {

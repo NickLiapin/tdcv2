@@ -60,7 +60,7 @@ describe('pack roots — priority override across roots', () => {
       'a.txt': value('common.demo.color', 'red'),
       'b.txt': value('common.demo.color', 'gold'),
     });
-    const { diagnostics } = scanPacks([dir]);
-    expect(diagnostics.map((d) => d.message).join(' ')).toContain('duplicate data-pack address');
+    const { registry } = scanPacks([dir]);
+    expect(registry.get('common.demo.color')?.unusable).toContain('duplicate data-pack address');
   });
 });

@@ -1637,7 +1637,7 @@
     "dates.json/an-env-locale-with-no-date-translations-says-so": [
       {
         "code": "TDC272",
-        "message": "<env local=\"x-pseudo\"> ships no date translations, so this date renders in English",
+        "message": "locale \"x-pseudo\" ships no date translations, so this date renders in English",
         "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json translates its dates too. Use format=\"YYYY-MM-DD\" — or any format without month or weekday names — to get the same text in every language, or accept the English month names."
       }
     ],
@@ -1809,7 +1809,7 @@
     "dates.json/an-offset-date-in-a-run-locale-without-dates": [
       {
         "code": "TDC272",
-        "message": "<env local=\"xx\"> ships no date translations, so this date renders in English",
+        "message": "locale \"xx\" ships no date translations, so this date renders in English",
         "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json translates its dates too. Use format=\"YYYY-MM-DD\" — or any format without month or weekday names — to get the same text in every language, or accept the English month names."
       }
     ],
@@ -6463,7 +6463,7 @@
       },
       {
         "code": "TDC272",
-        "message": "<env local=\"x-pseudo\"> ships no date translations, so this date renders in English",
+        "message": "locale \"x-pseudo\" ships no date translations, so this date renders in English",
         "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json translates its dates too. Use format=\"YYYY-MM-DD\" — or any format without month or weekday names — to get the same text in every language, or accept the English month names."
       }
     ],
@@ -13744,7 +13744,7 @@
     "mutations.json/wording--a-locale-without-date-translations-is-worded-as-the-reference--double-sequence": [
       {
         "code": "TDC272",
-        "message": "<env local=\"xx\"> ships no date translations, so this date renders in English",
+        "message": "locale \"xx\" ships no date translations, so this date renders in English",
         "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json translates its dates too. Use format=\"YYYY-MM-DD\" — or any format without month or weekday names — to get the same text in every language, or accept the English month names."
       },
       {
@@ -13754,7 +13754,7 @@
       },
       {
         "code": "TDC272",
-        "message": "<env local=\"xx\"> ships no date translations, so this date renders in English",
+        "message": "locale \"xx\" ships no date translations, so this date renders in English",
         "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json translates its dates too. Use format=\"YYYY-MM-DD\" — or any format without month or weekday names — to get the same text in every language, or accept the English month names."
       }
     ],
@@ -17128,7 +17128,7 @@
     "mutations.json/dates--an-env-locale-with-no-date-translations-says-so--drop-attribute--2": [
       {
         "code": "TDC272",
-        "message": "<env local=\"x-pseudo\"> ships no date translations, so this date renders in English",
+        "message": "locale \"x-pseudo\" ships no date translations, so this date renders in English",
         "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json translates its dates too. Use format=\"YYYY-MM-DD\" — or any format without month or weekday names — to get the same text in every language, or accept the English month names."
       }
     ],
@@ -17402,7 +17402,7 @@
       },
       {
         "code": "TDC272",
-        "message": "<env local=\"xx\"> ships no date translations, so this date renders in English",
+        "message": "locale \"xx\" ships no date translations, so this date renders in English",
         "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json translates its dates too. Use format=\"YYYY-MM-DD\" — or any format without month or weekday names — to get the same text in every language, or accept the English month names."
       }
     ],
@@ -24517,7 +24517,7 @@
       },
       {
         "code": "TDC272",
-        "message": "<env local=\"xx\"> ships no date translations, so this date renders in English",
+        "message": "locale \"xx\" ships no date translations, so this date renders in English",
         "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json translates its dates too. Use format=\"YYYY-MM-DD\" — or any format without month or weekday names — to get the same text in every language, or accept the English month names."
       }
     ],
@@ -27149,7 +27149,7 @@
     "wording.json/a-locale-without-date-translations-is-worded-as-the-reference": [
       {
         "code": "TDC272",
-        "message": "<env local=\"xx\"> ships no date translations, so this date renders in English",
+        "message": "locale \"xx\" ships no date translations, so this date renders in English",
         "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json translates its dates too. Use format=\"YYYY-MM-DD\" — or any format without month or weekday names — to get the same text in every language, or accept the English month names."
       }
     ],

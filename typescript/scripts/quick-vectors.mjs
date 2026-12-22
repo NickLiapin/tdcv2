@@ -185,12 +185,46 @@ const DIAGNOSTICS = [
     ],
     absent: ['Did you mean'],
   },
+  {
+    // The same missing pack asked for by the locale. The address is right, and its first segment
+    // is no pack: the advice used to be `pack add person`.
+    name: 'an-uninstalled-locale-names-its-own-pack',
+    seed: 'm',
+    locale: 'x-pseudo',
+    address: 'person.lastName',
+    verbatim: false,
+    contains: [
+      'the "x-pseudo" pack is not installed',
+      '"person.lastName" cannot be drawn',
+      'tdcv2 pack add x-pseudo',
+    ],
+    absent: ['"person" pack', 'Did you mean'],
+  },
+  {
+    // A typo in the FIRST segment, which used to be read as the name of a missing pack.
+    name: 'a-typo-in-the-first-segment-is-a-typo',
+    seed: 'e',
+    locale: 'en',
+    address: 'persn.lastName',
+    verbatim: true,
+  },
+  {
+    // The address resolves, so what the validator said about the attribute is what comes back.
+    name: 'an-unknown-parameter-is-about-the-parameter',
+    seed: 'e',
+    locale: 'en',
+    address: 'person.lastName',
+    attrs: { gendr: 'female' },
+    verbatim: false,
+    contains: ['"gendr" is not a parameter of "person.lastName"'],
+    absent: ['not installed', 'unknown address'],
+  },
 ];
 
 /** The message the reference raises for a draw that cannot happen. */
-function refusal({ seed, locale, address }) {
+function refusal({ seed, locale, address, attrs = {} }) {
   try {
-    new QuickDraw(seed, locale).draw({ type: 'template', attrs: { value: address } }, 1);
+    new QuickDraw(seed, locale).draw({ type: 'template', attrs: { value: address, ...attrs } }, 1);
   } catch (error) {
     return error.message;
   }

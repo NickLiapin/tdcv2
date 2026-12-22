@@ -46,7 +46,14 @@ import {
 } from 'vscode-languageserver/node.js';
 
 import { scanPacks } from '../data-pack/index.js';
-import { packViewOf, rootsChanged, stampRoots, workspaceRootsFrom } from './pack-roots.js';
+import {
+  defaultLocaleFor,
+  packViewOf,
+  rootsChanged,
+  stampRoots,
+  workspaceDirsFrom,
+  workspaceRootsFrom,
+} from './pack-roots.js';
 import { formatTdc } from '../formatter/format.js';
 
 import { computeCompletions, type PackAddressInfo } from './completion.js';
@@ -143,6 +150,7 @@ function workspaceRoots(params: InitializeParams): readonly string[] {
 function publish(doc: TextDocument): void {
   const diagnostics: ProtocolDiagnostic[] = computeDiagnostics(doc.getText(), {
     packAddresses,
+    defaultLocale: defaultLocaleFor(workspaceDirsFrom(initParams?.workspaceFolders ?? undefined)),
   }).map((d) => ({
     range: d.range,
     severity: d.severity,

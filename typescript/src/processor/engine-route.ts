@@ -8,6 +8,10 @@
  * implementation has to agree on.
  */
 
+import {
+  packHasWeightedChoice,
+  resolvePackAddress,
+} from '../data-pack/index.js';
 import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
 import { uniqFields, uniqNeedsColumn } from '../sequence/composed.js';
 import type { CaseSpec, GenSpec, SequenceSpec, SwitchSpec } from '../sequence/index.js';
@@ -148,7 +152,7 @@ function diskRoute(
   // refused it and handed the run to the in-memory engine every time: `check` named an engine
   // that never ran, and under `--jobs` the refusal reached workers that had nowhere to fall
   // back to — Python, Java and C# exited 1 on a config that ran fine on one thread (#67).
-  const weightedChoice = genAnywhere(specs, hasWeightedChoice);
+  const weightedChoice = genAnywhere(specs, (gen) => hasWeightedChoice(gen, known));
   if (weightedChoice !== undefined) {
     return memory(`"${weightedChoice}" has a weighted choice in advanced_regex`);
   }
@@ -242,9 +246,13 @@ function genAnywhere(
   )?.name;
 }
 
-/** A weighted choice in an advanced_regex. */
-function hasWeightedChoice(gen: GenSpec): boolean {
-  return gen.type === 'advanced_regex' && advancedRegexHasWeightedChoice(gen.attrs['value'] ?? '');
+/** A weighted choice in an advanced_regex, the config's own or one inside a pack it draws. */
+function hasWeightedChoice(gen: GenSpec, known: KnownPacks | undefined): boolean {
+  const value = gen.attrs['value'] ?? '';
+  if (gen.type === 'advanced_regex') return advancedRegexHasWeightedChoice(value);
+  if (gen.type !== 'template' || known?.packs === undefined) return false;
+  const address = resolvePackAddress(value, gen.attrs['local'] ?? known.locale, known.packs);
+  return packHasWeightedChoice(known.packs, address, known.locale);
 }
 
 /**

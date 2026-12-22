@@ -26,6 +26,7 @@ import {
   extractAttrs,
   extractDataText,
 } from '../processor/walk.js';
+import type { PackLookup } from '../data-pack/load.js';
 import { uniqUnsupportedReason } from '../sequence/uniq-simple.js';
 
 import { BUILTIN_TEMPLATE_PARAMS } from './unknown-attrs.js';
@@ -101,7 +102,7 @@ export function laidOutOnDisk(seqEl: OpenCloseElementContext): boolean {
 /** What `checkUniqDraw` needs to resolve a template address the way the run does. */
 export interface UniqDrawCtx {
   readonly locale: string;
-  readonly packGenerators?: Pick<ReadonlySet<string>, 'has'> | undefined;
+  readonly packGenerators?: PackLookup<true> | undefined;
   /** The `<pool>` being walked, when this sequence is one of its members. */
   readonly currentPool?: string | undefined;
 }
@@ -195,11 +196,8 @@ export function checkUniqDraw(
   const locale = (attrs['local'] ?? '').trim() || ctx.locale;
   // The two builtin paths compute a date; a pack generator composes its value.
   // Neither is a list. A path the run cannot resolve at all is TDC071's.
-  const generators = ctx.packGenerators ?? new Set<string>();
   const generator =
-    BUILTIN_TEMPLATE_PARAMS.has(path) ||
-    generators.has(path) ||
-    generators.has(`${locale}.${path}`);
+    BUILTIN_TEMPLATE_PARAMS.has(path) || ctx.packGenerators?.get(path, locale, ctx.locale) === true;
   if (!generator) return;
   checkUniqUnsupported(
     seqEl,

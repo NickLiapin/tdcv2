@@ -27,6 +27,8 @@ export interface DiagnosticsContext {
   readonly packAddresses?: readonly string[];
   /** Base dir / data paths for resolving `<gen type="file" src="…">`. */
   readonly dataSources?: DataSourceOptions;
+  /** The project's own language, for a config that names none — see `ValidationOptions`. */
+  readonly defaultLocale?: string | undefined;
 }
 
 export function computeDiagnostics(text: string, ctx: DiagnosticsContext = {}): LspDiagnostic[] {
@@ -47,6 +49,7 @@ export function computeDiagnostics(text: string, ctx: DiagnosticsContext = {}): 
   // about (unknown gen types, bad template paths, undeclared parents, …).
   const validation = validate(parseResult.tree, {
     packAddresses: ctx.packAddresses ?? [],
+    defaultLocale: ctx.defaultLocale,
     ...(ctx.dataSources ? { dataSources: ctx.dataSources } : {}),
   });
 

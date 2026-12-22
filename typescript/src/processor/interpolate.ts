@@ -109,6 +109,11 @@ export function caseDataReader(
     );
 }
 
+/** The names a text refers to, in the order it reads, for a check that they exist. */
+export function interpolatedNames(text: string, inject: string): string[] {
+  return compileTemplate(text, inject).flatMap((s) => (typeof s === 'string' ? [] : [s.name]));
+}
+
 /** Whether the text holds any `${{…}}` reference at all — the cheap way out. */
 export function hasInterpolation(text: string, inject: string): boolean {
   const segments = compileTemplate(text, inject);

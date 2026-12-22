@@ -25,44 +25,7 @@ import {
 } from '../errors/index.js';
 import type { PackLookup } from '../data-pack/load.js';
 import type { AttrContext } from '../generated/TDCParser.js';
-
-/**
- * Attributes that apply to a `<gen type="template">` whatever pack it names —
- * wrappers the ENGINE handles before the pack ever runs (naming, repetition,
- * missing/anomaly injection, formatting of the produced string).
- *
- * Everything outside this set has to be a parameter the pack declares. That is
- * what makes `format="formatted"` on `brazil.tax.cpf` reportable: `format` is a
- * real attribute of DATE templates, and those packs declare it, but the CPF
- * pack has no such sequence and silently ignored it.
- *
- * Kept deliberately generous — a name missing here becomes a hard error, and a
- * false error on a working config is worse than the silent no-op being fixed.
- */
-const GEN_ATTRIBUTES: ReadonlySet<string> = new Set([
-  'anomaly',
-  'anomaly_factor',
-  'anomaly_flag',
-  'case',
-  'comment',
-  'count',
-  'cycle',
-  'distinct',
-  'flag',
-  'if',
-  'local',
-  'mask',
-  'missing',
-  'missing_as',
-  'missing_when',
-  'name',
-  'order',
-  'parent',
-  'repeat',
-  'separator',
-  'type',
-  'value',
-]);
+import { RESERVED_TEMPLATE_ATTRS } from '../sequence/build.js';
 
 export type PackParams = PackLookup<ReadonlySet<string>>;
 
@@ -90,20 +53,23 @@ export function checkTemplateParams(
   ctx: PackParamCtx,
   diagnostics: Diagnostic[],
 ): void {
-  const { locale, packParams } = ctx;
-  // A bare address is read against the active locale, exactly as the engine reads
-  // it: `person.lastName` under `en` is the pack `en.person.lastName`. Looking up
-  // only the literal text left every locale-relative address unchecked, so the
-  // same mistake was caught on `common.internet.email` and waved through on
-  // `person.lastName`.
-  const declared = packParams?.get(path) ?? packParams?.get(`${locale}.${path}`);
+  // A bare address is read against the active locale — the `<gen>`'s own `local=`,
+  // or the run's — exactly as the engine reads it: `person.lastName` under `en` is
+  // the pack `en.person.lastName`. Looking up only the literal text left every
+  // locale-relative address unchecked, so the same mistake was caught on
+  // `common.internet.email` and waved through on `person.lastName`.
+  const local = (attrMap['local'] ?? '').trim() || ctx.locale;
+  const declared = ctx.packParams?.get(path, local, ctx.locale);
   if (!declared) return;
 
-  const widths = ctx.packParamWidths?.get(path) ?? ctx.packParamWidths?.get(`${locale}.${path}`);
+  const widths = ctx.packParamWidths?.get(path, local, ctx.locale);
 
   for (const attr of attrs) {
     const name = attr._attrName?.text;
-    if (!name || GEN_ATTRIBUTES.has(name)) continue;
+    // What the ENGINE reads off any template <gen>, or refuses on all of them, is no parameter
+    // of the pack's. Everything else has to be one the pack declares: `format=` is a real
+    // attribute of DATE templates, and `brazil.tax.cpf` has no such sequence.
+    if (!name || RESERVED_TEMPLATE_ATTRS.has(name)) continue;
 
     // A parameter the pack DOES accept, pinned to a value of the wrong width.
     //

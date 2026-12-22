@@ -240,6 +240,12 @@ export interface SequenceBuildOptions {
    * admission. The validator has made sure none of them is also a field (TDC320).
    */
   readonly outer?: Readonly<Record<string, Sequence>> | undefined;
+  /**
+   * Every sequence declared beside these, when this build is only a part of them: what a pack's
+   * `<valid>` draws again. A column keeps more than its text when another one reads more — the
+   * instant behind a date, the value before a mask — and that reader may not be in this part.
+   */
+  readonly siblings?: readonly SequenceSpec[] | undefined;
   readonly dataSources?: DataSourceOptions | undefined;
   readonly packs?: PackRegistry | undefined;
   /**
@@ -312,10 +318,22 @@ export const RESERVED_TEMPLATE_ATTRS = new Set([
   'anomaly_flag',
   'missing',
   'missing_as',
+  'missing_when',
   'mask',
   'case',
   'order',
   'cycle',
+  // Several values in one row, and what is done with the list.
+  'repeat',
+  'separator',
+  'distinct',
+  'lengths',
+  'accumulate',
+  // Refused on every <gen>, with a note saying what was meant instead.
+  'parent',
+  'count',
+  'flag',
+  'phase',
 ]);
 
 /** Extract caller parameters (non-reserved attrs) as sequence overrides. */
@@ -345,10 +363,10 @@ export function runGenerator(
     });
   }
 
-  const registry = buildSequences(body.sequences, count, prng, locale, now, options);
-  if (body.validate) {
-    enforceValid(body.validate, body.sequences, registry, count, prng, locale, now, options);
-  }
+  // The pack's own marker, for the texts of its cases as for its output: never the config's.
+  const own = { ...options, inject: body.inject };
+  const registry = buildSequences(body.sequences, count, prng, locale, now, own);
+  enforceValid(body, registry, count, prng, locale, now, own);
   const out: string[] = new Array<string>(count);
   for (let i = 0; i < count; i++) {
     out[i] = interpolate(body.output, body.inject, i, registry);
@@ -402,7 +420,7 @@ export function buildSequences(
       return seq ? instantReader(seq) : undefined;
     },
     inject: options.inject,
-    instantColumns: instantColumnsOf(specs),
+    instantColumns: instantColumnsOf(options.siblings ?? specs),
   };
 
   // Before a single row exists: can the uniq groups cover `count` at all? The
@@ -689,7 +707,7 @@ export function buildSequences(
       const drawn =
         ctx.seed === undefined
           ? undefined
-          : drawnSequence(spec, specs, (gen) =>
+          : drawnSequence(spec, options.siblings ?? specs, (gen) =>
               materializeSimple(spec, gen, registry, count, prng, locale, now, specCtx),
             );
       if (drawn) registry[drawnName(spec.name)] = drawn;

@@ -422,7 +422,7 @@ function checkEnvLocaleHasDates(
     severity: 'warning',
     source: 'validator',
     ...nodeRange(gen),
-    message: `<env local="${envLocale}"> ships no date translations, so this date renders in English`,
+    message: `locale "${envLocale}" ships no date translations, so this date renders in English`,
     hint:
       `Built-in date locales: ${formatCandidates(DATE_LOCALE_NAMES)} — and any locale whose ` +
       'data pack ships a DATE_LOCALE.json translates its dates too. Use format="YYYY-MM-DD" — ' +

@@ -162,10 +162,9 @@ export function checkGenTemplate(
   // A path whose FILE resolved but cannot be used — empty list, empty or
   // broken generator body. One TDC170, here, at the value= that asked: the
   // position the four ports have always used, and the only place a reader can
-  // act on. Checked under the hard spelling and the locale-prefixed one, the
-  // same two roads the render's own resolution walks.
+  // act on. Looked up in the locale the render resolves it in.
   const local = (attrMap['local'] ?? '').trim() || ctx.locale;
-  const unusable = ctx.packUnusable?.get(path) ?? ctx.packUnusable?.get(`${local}.${path}`);
+  const unusable = ctx.packUnusable?.get(path, local, ctx.locale);
   if (unusable !== undefined) {
     ctx.diagnostics.push({
       severity: 'error',

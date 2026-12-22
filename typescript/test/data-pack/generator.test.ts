@@ -4,10 +4,15 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { parseGeneratorSpec, scanPacks } from '../../src/data-pack/index.js';
+import { packFault, parseGeneratorSpec, scanPacks } from '../../src/data-pack/index.js';
 import { TDC } from '../../src/lib/tdc.js';
 
 const FIXED_NOW = new Date('2026-04-23T12:00:00Z').getTime();
+
+/** The addresses a parsed body draws from. */
+function drawn(parsed: ReturnType<typeof parseGeneratorSpec>): readonly string[] | undefined {
+  return parsed.generator?.draws.map((d) => d.address);
+}
 
 describe('parseGeneratorSpec — single primitive', () => {
   it('parses a single primitive <gen> into a spec', () => {
@@ -16,7 +21,7 @@ describe('parseGeneratorSpec — single primitive', () => {
       kind: 'single',
       gen: { type: 'regex', attrs: { type: 'regex', value: '[a-z]{3}' } },
     });
-    expect(r.generator?.references).toEqual([]);
+    expect(r.generator?.draws).toEqual([]);
   });
 
   it('rejects a bare template gen (use sequences + data to reference)', () => {
@@ -41,7 +46,7 @@ describe('parseGeneratorSpec — composed', () => {
     ].join('\n');
     const r = parseGeneratorSpec(body);
     expect(r.generator?.body.kind).toBe('composed');
-    expect(r.generator?.references).toEqual(['es.person.male.firstName', 'es.person.lastName']);
+    expect(drawn(r)).toEqual(['es.person.male.firstName', 'es.person.lastName']);
   });
 
   it('requires a <data> output when sequences are present', () => {
@@ -65,11 +70,8 @@ describe('parseGeneratorSpec — composed', () => {
     ].join('\n');
     const r = parseGeneratorSpec(body);
     expect(r.generator?.body.kind).toBe('composed');
-    expect(r.generator?.references).toEqual([
-      'es.person.lastName',
-      'es.person.lastName',
-      'es.person.lastName',
-    ]);
+    // The three draws name one list, so it is asked about once.
+    expect(drawn(r)).toEqual(['es.person.lastName']);
   });
 
   it('rejects a disallowed gen type hidden inside a mix case', () => {
@@ -98,11 +100,7 @@ describe('parseGeneratorSpec — composed', () => {
     expect(r.generator?.body.kind).toBe('composed');
     const seq = r.generator?.body.kind === 'composed' ? r.generator.body.sequences[0] : undefined;
     expect(seq?.distinctGroups).toEqual([['f1', 'f2']]);
-    // Both fields are still collected as compound fields (references intact).
-    expect(r.generator?.references).toEqual([
-      'es.person.male.firstName',
-      'es.person.male.firstName',
-    ]);
+    expect(drawn(r)).toEqual(['es.person.male.firstName']);
   });
 });
 
@@ -386,8 +384,10 @@ describe('data-pack generators — end to end', () => {
         'utf8',
       );
     }
-    const { diagnostics } = scanPacks([root]);
-    expect(diagnostics.some((d) => /cycle/i.test(d.message))).toBe(true);
+    const { registry } = scanPacks([root]);
+    expect(packFault(registry, 'common.demo.g1', 'en')).toBe(
+      'generator reference cycle: common.demo.g1 → common.demo.g2 → common.demo.g1',
+    );
   });
 
   it('rejects a self-referential generator (g → g)', () => {
@@ -405,8 +405,10 @@ describe('data-pack generators — end to end', () => {
       ].join('\n'),
       'utf8',
     );
-    const { diagnostics } = scanPacks([root]);
-    expect(diagnostics.some((d) => /cycle/i.test(d.message))).toBe(true);
+    const { registry } = scanPacks([root]);
+    expect(packFault(registry, 'common.demo.loop', 'en')).toBe(
+      'generator reference cycle: common.demo.loop → common.demo.loop',
+    );
   });
 });
 

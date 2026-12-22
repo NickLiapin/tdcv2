@@ -11,12 +11,13 @@
 import { type NumberLengthChoice, parseNumberLengthChoices } from '../generators/number.js';
 import { loadWeightedValues, weightedPackValues } from '../generators/weighted.js';
 import { resolvePackAddress } from '../data-pack/locales.js';
+import { packNeedsWholeColumn } from '../data-pack/reach.js';
 import { DEFAULT_INJECT } from '../processor/interpolate.js';
 import type { PackEntry } from '../data-pack/load.js';
 
 import type { GenSpec, SequenceSpec } from './types.js';
 import type { DataSourceOptions } from '../data-source/resolve.js';
-import { sequentialList } from './build.js';
+import { paramOverrides, sequentialList } from './build.js';
 import { resolveExistingDataSourcePath } from '../data-source/resolve.js';
 
 /**
@@ -93,12 +94,18 @@ export function wholeColumnPackBody(
   if (gen.type !== 'template') return undefined;
   const address = resolvePackAddress(gen.attrs['value'] ?? '', gen.attrs['local'] ?? locale, packs);
   const entry = packs?.get(address);
-  if (entry?.needsWholeColumn !== true) return undefined;
-  const body = entry.generator;
-  if (body === undefined) return undefined;
+  const body = entry?.generator;
+  if (body === undefined || !packNeedsWholeColumn(packs, address, locale)) return undefined;
   if (body.kind === 'composed') {
     if (body.validate !== undefined) return undefined;
-    return { sequences: body.sequences, output: body.output, inject: body.inject };
+    // A parameter stands in for the sequence it names: a constant text, which draws nothing.
+    // This road used to lose it, so engines 2 and 3 printed what the pack draws by itself.
+    const given = paramOverrides(gen.attrs);
+    const sequences = body.sequences.map((spec): SequenceSpec => {
+      const text = given[spec.name];
+      return text === undefined ? spec : { name: spec.name, items: [{ kind: 'text', text }] };
+    });
+    return { sequences, output: body.output, inject: body.inject };
   }
   const name = 'value';
   return {

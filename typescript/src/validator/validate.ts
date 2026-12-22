@@ -190,7 +190,7 @@ export interface ValidationOptions {
    * `uniq="true"` draw needs a list, so the run refuses one over a generator;
    * this lets `check` refuse it first. Absent → that check stays silent.
    */
-  readonly packGenerators?: Pick<ReadonlySet<string>, 'has'> | undefined;
+  readonly packGenerators?: PackLookup<true> | undefined;
   /**
    * The row count the run will ACTUALLY use, when `--count` overrides the one
    * in `<env>`.
@@ -204,6 +204,15 @@ export interface ValidationOptions {
    * ask for 0.99 of a record.
    */
   readonly count?: number | undefined;
+  /**
+   * The locale the CALLER asked for — `--locale`, or the `locale` option — which the run
+   * takes instead of `<env local="…">`. Without it a config was checked against one language
+   * and rendered in another: refused for a name list the run would never open, or passed and
+   * then stopped at the first row.
+   */
+  readonly locale?: string | undefined;
+  /** The project's own default, from `tdcv2.config.json`, for a config that names none. */
+  readonly defaultLocale?: string | undefined;
 }
 
 export function validate(tree: DocumentContext, options: ValidationOptions = {}): ValidationResult {
@@ -234,7 +243,9 @@ export function validate(tree: DocumentContext, options: ValidationOptions = {})
     options.packParamWidths,
     options.count,
     options.packGenerators,
+    options.locale,
   );
+  ctx.locale = options.locale ?? options.defaultLocale ?? ctx.locale;
 
   checkOneTdc(tree, tdc, diags);
   checkOneEnvOneBlock(tdc, diags);
@@ -502,7 +513,8 @@ class Ctx {
   public inject = '${{%}}';
 
   /**
-   * The locale the run will use — `<env local="…">`, `en` when unset. A
+   * The locale the run will use — the caller's, `<env local="…">`, the project's
+   * default, `en`: the order the run itself asks in. A
    * template path is checked against THIS locale, not against "some locale
    * ships it".
    */
@@ -537,7 +549,9 @@ class Ctx {
     /** `--count`, when the caller has one. See `ValidationOptions.count`. */
     public readonly countOverride?: number | undefined,
     /** See `ValidationOptions.packGenerators`. */
-    public readonly packGenerators?: Pick<ReadonlySet<string>, 'has'> | undefined,
+    public readonly packGenerators?: PackLookup<true> | undefined,
+    /** See `ValidationOptions.locale`. */
+    public readonly localeOverride?: string | undefined,
   ) {}
 
   public known(name: string): boolean {
@@ -555,7 +569,8 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
 
   // Recorded before anything else: the template check below resolves its
   // addresses against it.
-  if (attrMap['local']?.trim()) ctx.locale = attrMap['local'].trim();
+  const declaredLocale = (attrMap['local'] ?? '').trim();
+  if (declaredLocale !== '' && ctx.localeOverride === undefined) ctx.locale = declaredLocale;
 
   const countAttr = findAttr(attrs, 'count');
   const declared = countAttr && readEnvCount(countAttr, attrMap['count'] ?? '', ctx.diagnostics);
