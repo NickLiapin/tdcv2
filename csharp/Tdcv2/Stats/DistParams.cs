@@ -72,7 +72,8 @@ public static class DistParams
         IReadOnlyList<string> dynamic,
         int row,
         Func<string, bool> hasColumn,
-        Func<string, string?> valueAt)
+        Func<string, string?> valueAt,
+        Func<string, IReadOnlyList<string>?> itemsOf)
     {
         var result = new Dictionary<string, string>(attrs, StringComparer.Ordinal);
         bool empty = false;
@@ -110,7 +111,7 @@ public static class DistParams
                 return cell;
             }
 
-            object? answer = Evaluate.AsValue(source, Has, Value);
+            object? answer = Evaluate.AsValue(source, Has, Value, itemsOf);
             empty = empty || sawEmpty;
 
             string? written = answer switch

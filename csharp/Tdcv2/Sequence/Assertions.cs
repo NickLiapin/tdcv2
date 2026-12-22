@@ -58,12 +58,14 @@ public static class Assertions
     /// Check every assertion against the finished run, throwing on the first that does not hold.
     /// </summary>
     /// <remarks>
-    /// <paramref name="valueAt"/> and <paramref name="known"/> come from the engine, because a
+    /// <paramref name="valueAt"/>, <paramref name="known"/> and <paramref name="itemsAt"/> — a list
+    /// column's elements, or null — come from the engine, because a
     /// column is an array on one engine and a function of the row on another — and an assertion has
     /// to mean the same thing on both.
     /// </remarks>
     public static void Check(
-        Config config, Func<string, int, string?> valueAt, Func<string, bool> known)
+        Config config, Func<string, int, string?> valueAt, Func<string, bool> known,
+        Func<string, int, IReadOnlyList<string>?> itemsAt)
     {
         if (config.Asserts.Count == 0)
         {
@@ -87,7 +89,7 @@ public static class Assertions
                 continue; // answered per row, in the engines' row loop
             }
 
-            var scope = new Recording(valueAt, known, 0);
+            var scope = new Recording(valueAt, known, itemsAt, 0);
             bool held;
             try
             {
@@ -151,7 +153,8 @@ public static class Assertions
     /// </para>
     /// </remarks>
     public static void CheckRow(
-        Config config, Func<string, int, string?> valueAt, Func<string, bool> known, int row)
+        Config config, Func<string, int, string?> valueAt, Func<string, bool> known,
+        Func<string, int, IReadOnlyList<string>?> itemsAt, int row)
     {
         foreach (AssertSpec assertion in config.Asserts)
         {
@@ -160,7 +163,7 @@ public static class Assertions
                 continue;
             }
 
-            var scope = new Recording(valueAt, known, row);
+            var scope = new Recording(valueAt, known, itemsAt, row);
             bool held;
             try
             {
@@ -269,20 +272,39 @@ public static class Assertions
     {
         private readonly Func<string, int, string?> _valueAt;
         private readonly Func<string, bool> _known;
+        private readonly Func<string, int, IReadOnlyList<string>?> _itemsAt;
 
         /// <summary>0 for a whole-run assertion, the current row for a per-row one.</summary>
         private readonly int _row;
 
-        internal Recording(Func<string, int, string?> valueAt, Func<string, bool> known, int row)
+        internal Recording(
+            Func<string, int, string?> valueAt, Func<string, bool> known,
+            Func<string, int, IReadOnlyList<string>?> itemsAt, int row)
         {
             _valueAt = valueAt;
             _known = known;
+            _itemsAt = itemsAt;
             _row = row;
         }
 
         internal List<(string Name, string Value)> Read { get; } = new();
 
         public bool Has(string name) => _known(name);
+
+        /// <summary>
+        /// A list is read as text as well: that is what writes its name down, for the failure to show
+        /// and for the whole-run check to ask about.
+        /// </summary>
+        public IReadOnlyList<string>? List(string name)
+        {
+            IReadOnlyList<string>? items = _itemsAt(name, _row);
+            if (items is not null)
+            {
+                Value(name);
+            }
+
+            return items;
+        }
 
         public string Value(string name)
         {

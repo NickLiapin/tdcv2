@@ -126,12 +126,13 @@ public class StreamEngineTest
 
         Config final = config.Override(count, seed, locale);
         string baseDir = PrngVectorsTest.BaseDirOf(node);
+        DataPacks packs = SharedCasesTest.PacksOf(node);
         return engine == 2
-            ? StreamEngine.Rows(final, DataPacks.Discover(), now, baseDir).Text()
+            ? StreamEngine.Rows(final, packs, now, baseDir).Text()
             // named: true — the fixture asked for engine 3 by name, so a uniq the bounded repair
             // cannot place is a refusal, not a quiet handover to the in-memory engine. Without it
             // this harness would silently test a different engine than the one the fixture names.
-            : DiskEngine.Rows(final, DataPacks.Discover(), now, baseDir, null, true).Text();
+            : DiskEngine.Rows(final, packs, now, baseDir, null, true).Text();
     }
 
     /// <summary>How far the streaming engine has got, as a number rather than an impression.</summary>

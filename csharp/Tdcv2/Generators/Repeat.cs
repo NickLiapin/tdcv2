@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using Tdcv2.Distribution;
 using Tdcv2.Prng;
 
@@ -222,16 +221,17 @@ public static class Repeat
     }
 
     /// <summary>
-    /// Split a cell back into the elements <c>each=</c> walks.
+    /// Split a cell back into the elements <c>each=</c> walks and the list functions read.
     /// </summary>
     /// <remarks>
     /// An empty cell is an empty list, not a list holding one blank. Splitting <c>""</c> would
-    /// invent a phantom element and emit an order row for a customer who placed none.
+    /// invent a phantom element and emit an order row for a customer who placed none. A list joined
+    /// with nothing is cut into its characters: no other seam is left.
     /// </remarks>
     public static IReadOnlyList<string> Split(string? cell, string separator) =>
-        string.IsNullOrEmpty(cell)
-            ? Array.Empty<string>()
-            : Regex.Split(cell, Regex.Escape(separator));
+        string.IsNullOrEmpty(cell) ? Array.Empty<string>()
+        : separator.Length == 0 ? cell.Select(c => c.ToString()).ToArray()
+        : cell.Split(separator);
 
     /// <summary>
     /// The key for one element: card <paramref name="card"/> (1-based), position

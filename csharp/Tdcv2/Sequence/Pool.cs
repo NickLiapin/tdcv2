@@ -212,13 +212,18 @@ public sealed class PoolTable
         string name,
         int count,
         IReadOnlyList<string> fields,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> columns)
+        IReadOnlyDictionary<string, IReadOnlyList<string>> columns,
+        IReadOnlyDictionary<string, Func<int, IReadOnlyList<string>>>? lists = null)
     {
         Name = name;
         Count = count;
         Fields = fields;
         Columns = columns;
+        Lists = lists ?? NoLists;
     }
+
+    private static readonly IReadOnlyDictionary<string, Func<int, IReadOnlyList<string>>> NoLists =
+        new Dictionary<string, Func<int, IReadOnlyList<string>>>(StringComparer.Ordinal);
 
     public string Name { get; }
 
@@ -229,6 +234,15 @@ public sealed class PoolTable
 
     /// <summary>field → one value per member.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Columns { get; }
+
+    /// <summary>field → one member's elements, for the fields that can hold a list.</summary>
+    public IReadOnlyDictionary<string, Func<int, IReadOnlyList<string>>> Lists { get; }
+
+    /// <summary>
+    /// The elements of <paramref name="field"/> on one member, or <c>null</c> when it is not a list.
+    /// </summary>
+    public IReadOnlyList<string>? ListAt(string field, int member) =>
+        Lists.TryGetValue(field, out Func<int, IReadOnlyList<string>>? items) ? items(member) : null;
 }
 
 /// <summary>More different members asked for than the referenced pool holds.</summary>

@@ -40,7 +40,7 @@ internal static class BranchDerived
     {
         var output = new string[count];
         Array.Fill(output, string.Empty);
-        int RowOf(int i) => stream?.RowAt(i) ?? i;
+        int RowOf(int i) => ctx.RowOf(stream, i);
         bool Has(string name) => ctx.HasSibling?.Invoke(name) == true;
 
         if (gen.Type == "formula")
@@ -66,7 +66,7 @@ internal static class BranchDerived
                     Has,
                     name => ctx.SiblingAt?.Invoke(name, row),
                     null,
-                    name => (ctx.Columns as RunColumns)?.ListAt(name, row)) ?? "";
+                    name => ctx.ItemsOf?.Invoke(name, row)) ?? "";
             }
 
             return output;

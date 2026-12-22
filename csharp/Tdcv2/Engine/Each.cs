@@ -43,6 +43,38 @@ internal static class Each
             new(pool.TableAt(row), (long)row * pool.MaxMembers);
     }
 
+    /// <summary>
+    /// The sequences <c>each=</c> can walk, by name, in declaration order — the order their lanes of
+    /// <c>_item_id</c> keys are laid out in.
+    /// </summary>
+    /// <remarks>
+    /// A name that is not here is not a list, so <c>each=</c> on it walks nothing. A
+    /// <c>&lt;gen if=…&gt;</c> sequence is a list as soon as one of its branches repeats: "twenty
+    /// orders for a premium customer, one for everybody else" is written exactly so. Its lane has to
+    /// fit whichever branch a row takes, so it is as wide as the longest of them; the separator is
+    /// the first repeating branch's.
+    /// </remarks>
+    internal static IReadOnlyDictionary<string, Repeat.Spec> Lists(IReadOnlyList<SequenceSpec> sequences)
+    {
+        var result = new Dictionary<string, Repeat.Spec>(StringComparer.Ordinal);
+        foreach (SequenceSpec spec in sequences)
+        {
+            IEnumerable<Gen> gens = spec.Gen is not null
+                ? new[] { spec.Gen }
+                : (spec.Branches ?? Array.Empty<Branch>()).Select(branch => branch.Gen);
+            Repeat.Spec[] repeats = gens
+                .Select(gen => Repeat.Parse(gen.Attrs))
+                .OfType<Repeat.Spec>()
+                .ToArray();
+            if (repeats.Length > 0)
+            {
+                result[spec.Name] = repeats[0] with { Max = repeats.Max(repeat => repeat.Max) };
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>The output lines of one <c>each</c> line on one row, each with its newline attached.</summary>
     internal static IReadOnlyList<string> Render(
         Line line, string name, int row, string? inject,
@@ -50,9 +82,9 @@ internal static class Each
         Interpolate.ILookup baseLookup)
     {
         var result = new List<string>();
-        foreach (Dictionary<string, string> overlay in Overlays(name, line.IfExpr, row, eachInfo, pools, baseLookup))
+        foreach (Element element in Overlays(name, line.IfExpr, row, eachInfo, pools, baseLookup))
         {
-            result.Add(TextOf(line, inject, new Overlay(baseLookup, overlay)));
+            result.Add(TextOf(line, inject, new Overlay(baseLookup, element)));
         }
 
         return result;
@@ -73,15 +105,15 @@ internal static class Each
         Interpolate.ILookup baseLookup)
     {
         string name = group.Each?.Trim() ?? string.Empty;
-        List<Dictionary<string, string>> scopes = name.Length == 0
+        List<Element> scopes = name.Length == 0
             ? (Holds(group.IfExpr, new Overlay(baseLookup, Empty))
-                ? new List<Dictionary<string, string>> { Empty }
-                : new List<Dictionary<string, string>>())
+                ? new List<Element> { Empty }
+                : new List<Element>())
             : Overlays(name, group.IfExpr, row, eachInfo, pools, baseLookup);
         var result = new List<string>();
-        foreach (Dictionary<string, string> overlay in scopes)
+        foreach (Element element in scopes)
         {
-            var view = new Overlay(baseLookup, overlay);
+            var view = new Overlay(baseLookup, element);
             foreach (Line item in group.Items ?? Array.Empty<Line>())
             {
                 result.AddRange(RenderItem(item, row, inject, eachInfo, pools, view));
@@ -91,7 +123,14 @@ internal static class Each
         return result;
     }
 
-    private static readonly Dictionary<string, string> Empty = new(StringComparer.Ordinal);
+    /// <summary>
+    /// The names one element lays over the scope around it, and what reads the elements of a field
+    /// of the walked record that holds a list of its own.
+    /// </summary>
+    private sealed record Element(
+        Dictionary<string, string> Values, Func<string, IReadOnlyList<string>?>? List = null);
+
+    private static readonly Element Empty = new(new Dictionary<string, string>(StringComparer.Ordinal));
 
     /// <summary>One line or group inside a group, in the scope the groups around it put in place.</summary>
     private static IReadOnlyList<string> RenderItem(
@@ -135,12 +174,12 @@ internal static class Each
     }
 
     /// <summary>One overlay per element printed, positions included, after <c>keep</c> dropped some.</summary>
-    private static List<Dictionary<string, string>> Overlays(
+    private static List<Element> Overlays(
         string name, string? keep, int row,
         IReadOnlyDictionary<string, Repeat.Spec> eachInfo, Func<string, Walked?> pools,
         Interpolate.ILookup baseLookup)
     {
-        var candidates = new List<Dictionary<string, string>>();
+        var candidates = new List<Element>();
 
         // A sequence of the same name wins over a pool, as it does everywhere a name is read.
         Walked? walked = baseLookup.Has(name) ? null : pools(name);
@@ -148,6 +187,7 @@ internal static class Each
         {
             for (int m = 0; m < table.Count; m++)
             {
+                int member = m;
                 var overlay = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["_item"] = (m + 1).ToString(CultureInfo.InvariantCulture),
@@ -161,7 +201,14 @@ internal static class Each
                             : "";
                 }
 
-                candidates.Add(overlay);
+                // Inside each="Lines", Lines.tags is this member's own list.
+                candidates.Add(new Element(
+                    overlay,
+                    table.Lists.Count == 0
+                        ? null
+                        : path => path.StartsWith(name + ".", StringComparison.Ordinal)
+                            ? table.ListAt(path.Substring(name.Length + 1), member)
+                            : null));
             }
         }
         else
@@ -192,20 +239,20 @@ internal static class Each
 
             for (int k = 0; k < elements.Count; k++)
             {
-                candidates.Add(new Dictionary<string, string>(StringComparer.Ordinal)
+                candidates.Add(new Element(new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     [name] = elements[k],
                     ["_item"] = (k + 1).ToString(CultureInfo.InvariantCulture),
                     ["_item_id"] = Repeat.ItemKey(row + 1, k + 1, lane, stride)
                         .ToString(CultureInfo.InvariantCulture),
-                });
+                }));
             }
         }
 
-        var kept = candidates.Where(overlay => Holds(keep, new Overlay(baseLookup, overlay))).ToList();
+        var kept = candidates.Where(element => Holds(keep, new Overlay(baseLookup, element))).ToList();
         for (int k = 0; k < kept.Count; k++)
         {
-            Dictionary<string, string> overlay = kept[k];
+            Dictionary<string, string> overlay = kept[k].Values;
             overlay[name + "._item"] = (k + 1).ToString(CultureInfo.InvariantCulture);
             overlay[name + "._first"] = k == 0 ? "true" : "false";
             overlay[name + "._last"] = k == kept.Count - 1 ? "true" : "false";
@@ -228,11 +275,13 @@ internal static class Each
     {
         private readonly Interpolate.ILookup _base;
         private readonly Dictionary<string, string> _values;
+        private readonly Func<string, IReadOnlyList<string>?>? _list;
 
-        internal Overlay(Interpolate.ILookup baseLookup, Dictionary<string, string> values)
+        internal Overlay(Interpolate.ILookup baseLookup, Element element)
         {
             _base = baseLookup;
-            _values = values;
+            _values = element.Values;
+            _list = element.List;
         }
 
         public bool Has(string name) => _values.ContainsKey(name) || _base.Has(name);
@@ -243,10 +292,11 @@ internal static class Each
                 : _base.Has(name) ? _base.Value(name) ?? "" : "";
 
         /// <summary>
-        /// A list around the element is still a list; a name the element overlays is one value —
-        /// inside <c>each="Lines"</c>, <c>Lines.qty</c> is this member's, not the row's list.
+        /// A list around the element is still a list; a name the element overlays is the element's —
+        /// inside <c>each="Lines"</c>, <c>Lines.qty</c> is this member's, not the row's list: one
+        /// value, or the member's own list when that is what it holds.
         /// </summary>
         public IReadOnlyList<string>? List(string name) =>
-            _values.ContainsKey(name) ? null : (_base as Evaluate.IScope)?.List(name);
+            _values.ContainsKey(name) ? _list?.Invoke(name) : (_base as Evaluate.IScope)?.List(name);
     }
 }

@@ -170,7 +170,7 @@ public static class ParquetOutput
             {
                 if (rowAsserts)
                 {
-                    Tdcv2.Sequence.Assertions.CheckRow(config, valueAt, known, row);
+                    Tdcv2.Sequence.Assertions.CheckRow(config, valueAt, known, rows.Items, row);
                 }
 
                 for (int i = 0; i < plan.Declared.Count; i++)

@@ -797,14 +797,14 @@ public sealed class Validator
     private readonly Dictionary<string, List<string>> _rowPoolColumns = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Every name that is a list — a <c>repeat=</c> sequence, a per-row pool's field — which the
-    /// list functions read as elements, so <c>at()</c> on one is not TDC260.
+    /// Every name that can hold a list — what a <c>repeat=</c> made, a per-row pool's field — which
+    /// the list functions read as elements, so <c>at()</c> on one is not TDC260.
     /// </summary>
     private readonly HashSet<string> _listColumns = new(StringComparer.Ordinal);
 
     /// <summary>The row's view of one per-row pool.</summary>
     /// <param name="Fields">Every field, dotted ones included: <c>qty</c>, <c>product.sku</c>.</param>
-    /// <param name="ListFields">Fields that are lists on every member (<c>repeat=</c>) — a list of lists outside <c>each</c>.</param>
+    /// <param name="ListFields">Fields that can be a list on one member (<c>repeat=</c>) — a list of lists outside <c>each</c>.</param>
     /// <param name="Group">
     /// Shared by a group of rows (<c>per="Day"</c>, <c>renew=</c>) rather than built per row. Such
     /// a pool may be drawn from by a <c>&lt;gen type="pool"&gt;</c> below it, and has <c>_renewed</c>.
@@ -1891,8 +1891,9 @@ public sealed class Validator
         this.CollectPoolFields(env);
         this.CollectPoolFieldValues(env);
         this.CollectPoolReferences(env);
-        this.CollectRowPools(env);
-        this.CollectListColumns(env);
+        IReadOnlyDictionary<string, IReadOnlyList<string>> poolLists = ListNames.OfPools(env);
+        this.CollectRowPools(env, poolLists);
+        this.CollectListColumns(env, poolLists);
         _poolsRead.UnionWith(_eachPools);
 
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -2437,7 +2438,9 @@ public sealed class Validator
     }
 
     /// <summary>The per-row pools of the <c>&lt;env&gt;</c>, by name, gathered before the walk.</summary>
-    private void CollectRowPools(TDCParser.OpenCloseElementContext env)
+    private void CollectRowPools(
+        TDCParser.OpenCloseElementContext env,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> poolLists)
     {
         _rowPools.Clear();
         foreach (TDCParser.ElementContext child in env.content().element())
@@ -2457,90 +2460,30 @@ public sealed class Validator
                 continue;
             }
 
-            var listFields = new HashSet<string>(StringComparer.Ordinal);
-            foreach (TDCParser.OpenCloseElementContext member in PoolMemberNodes(open))
-            {
-                string field = (Attributes(member.attr()).GetValueOrDefault("name") ?? "").Trim();
-                if (field.Length > 0 && Repeats(member))
-                {
-                    listFields.Add(field);
-                }
-            }
-
             _rowPools[name] = new RowPoolInfo(
                 _poolFields.GetValueOrDefault(raw!) ?? _poolFields.GetValueOrDefault(name) ?? new List<string>(),
-                listFields,
+                new HashSet<string>(
+                    poolLists.GetValueOrDefault(name) ?? Array.Empty<string>(), StringComparer.Ordinal),
                 Model.GroupLifetime.Of(Attributes(open.attr())) is not null);
         }
     }
 
     /// <summary>
-    /// Every name that is a list: a <c>&lt;sequence&gt;</c> whose generator repeats, and every field
-    /// of every per-row pool. An expression's list functions read these as elements, so
+    /// Every name in the config that is a list: every field of every per-row pool, and what
+    /// <see cref="ListNames"/> finds. An expression's list functions read these as elements, so
     /// <c>at(Prices, 0)</c> is a question with an answer rather than TDC260.
     /// </summary>
-    private void CollectListColumns(TDCParser.OpenCloseElementContext env)
+    private void CollectListColumns(
+        TDCParser.OpenCloseElementContext env,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> poolLists)
     {
         _listColumns.Clear();
         foreach ((string pool, RowPoolInfo info) in _rowPools)
         {
-            foreach (string field in info.Fields)
-            {
-                _listColumns.Add($"{pool}.{field}");
-            }
+            _listColumns.UnionWith(info.Fields.Select(field => $"{pool}.{field}"));
         }
 
-        void Visit(TDCParser.OpenCloseElementContext node)
-        {
-            string name = (Attributes(node.attr()).GetValueOrDefault("name") ?? "").Trim();
-            if (name.Length > 0 && node.name.Text == "sequence" && Repeats(node))
-            {
-                _listColumns.Add(name);
-            }
-        }
-
-        foreach (TDCParser.ElementContext child in env.content().element())
-        {
-            TDCParser.OpenCloseElementContext open = child.openCloseElement();
-            if (open is null)
-            {
-                continue;
-            }
-
-            if (open.name.Text == "sequence")
-            {
-                Visit(open);
-            }
-
-            if (open.name.Text is not ("uniq" or "distinct"))
-            {
-                continue;
-            }
-
-            foreach (TDCParser.ElementContext inner in open.content().element())
-            {
-                if (inner.openCloseElement() is { } wrapped)
-                {
-                    Visit(wrapped);
-                }
-            }
-        }
-    }
-
-    /// <summary>A member whose generator makes a list — <c>repeat=</c> on any of its <c>&lt;gen&gt;</c>s.</summary>
-    private bool Repeats(TDCParser.OpenCloseElementContext member)
-    {
-        foreach (TDCParser.ElementContext child in member.content().element())
-        {
-            GenNode? gen = GenNodeOf(child);
-            if (gen is not null
-                && (Attributes(gen.Attrs).GetValueOrDefault("repeat") ?? "").Trim().Length > 0)
-            {
-                return true;
-            }
-        }
-
-        return false;
+        _listColumns.UnionWith(ListNames.OfEnv(env, poolLists));
     }
 
     /// <summary>
@@ -2575,6 +2518,7 @@ public sealed class Validator
             if (renew.Length > 0)
             {
                 (int rl, int rc) = At(pool, "renew");
+                CheckIfExpression(renew, rl, rc, "renew= expression", "a");
                 HashSet<string>? memberScope = _exprScope;
                 _exprScope = null;
                 this.DeferBuildCondition(renew, rl, rc);
@@ -2855,7 +2799,7 @@ public sealed class Validator
     /// </summary>
     /// <remarks>
     /// <c>Lines.qty</c> outside <c>each</c> is the list of every member's qty. When <c>tags</c> is
-    /// itself a list on each member, <c>Lines.tags</c> would be a list of lists, and a line has no
+    /// itself a list on a member, <c>Lines.tags</c> would be a list of lists, and a line has no
     /// way to print one. Inside <c>each="Lines"</c> it is one member's list, which prints like any
     /// other.
     /// </remarks>
@@ -2887,7 +2831,7 @@ public sealed class Validator
 
             Error(
                 "TDC321",
-                $"${{{{{reference}}}}} is a list on every member of \"{pool}\", so outside an each "
+                $"${{{{{reference}}}}} can be a list on one member of \"{pool}\", so outside an each "
                 + "over the pool it is a list of lists",
                 $"Print it inside <line each=\"{pool}\">, where it is one member's list.",
                 line, column);
@@ -3122,7 +3066,7 @@ public sealed class Validator
     }
 
     /// <summary>Every declaration inside a pool, flattened out of any group wrapper.</summary>
-    private static List<TDCParser.OpenCloseElementContext> PoolMemberNodes(
+    internal static List<TDCParser.OpenCloseElementContext> PoolMemberNodes(
         TDCParser.OpenCloseElementContext pool)
     {
         var out_ = new List<TDCParser.OpenCloseElementContext>();
@@ -3155,7 +3099,7 @@ public sealed class Validator
     }
 
     /// <summary>The pool a member draws from, when the member is a <c>&lt;gen type="pool"&gt;</c>.</summary>
-    private static string? MemberPoolRef(TDCParser.OpenCloseElementContext node)
+    internal static string? MemberPoolRef(TDCParser.OpenCloseElementContext node)
     {
         foreach (TDCParser.ElementContext child in node.content().element())
         {
@@ -4766,11 +4710,13 @@ public sealed class Validator
     /// <para>A <c>&lt;pool&gt;</c> has warned since TDC234; <c>uniq</c> does the same thing and
     /// said nothing. 250 bytes a value is measured — peak RSS against row count, the slope over an
     /// eight-fold range; the table is in <c>typescript/src/validator/uniq-memory.ts</c>.</para>
+    /// <para>Not for a counter: it holds no column (see <see cref="DrawsCounter"/>).</para>
     /// </summary>
     private void CheckUniqMemory(TDCParser.OpenCloseElementContext open, string? name)
     {
         IReadOnlyDictionary<string, string> attrs = Attributes(open.attr());
-        if (attrs.GetValueOrDefault("uniq", "").Trim().ToLowerInvariant() != "true")
+        if (attrs.GetValueOrDefault("uniq", "").Trim().ToLowerInvariant() != "true"
+            || DrawsCounter(open))
         {
             return;
         }
@@ -4813,6 +4759,32 @@ public sealed class Validator
             + "also runs in memory whatever mode= asks for. It works — it is worth being "
             + "deliberate about at this size.",
             Line(open), Column(open));
+    }
+
+    /// <summary>
+    /// Is the sequence's own value a counter? It never repeats, so <c>uniq</c> on it holds no column:
+    /// no row has to remember what another one printed.
+    /// </summary>
+    private static bool DrawsCounter(TDCParser.OpenCloseElementContext open)
+    {
+        var drawn = new List<string?>();
+        foreach (TDCParser.ElementContext child in open.content().element())
+        {
+            TDCParser.AttrContext[]? nodes =
+                child.openCloseElement()?.attr() ?? child.selfClosingElement()?.attr();
+            if (nodes is null)
+            {
+                continue;
+            }
+
+            IReadOnlyDictionary<string, string> attrs = Attributes(nodes);
+            if (!attrs.ContainsKey("name"))
+            {
+                drawn.Add(attrs.GetValueOrDefault("type"));
+            }
+        }
+
+        return drawn.Count == 1 && drawn[0] is "increment" or "decrement";
     }
 
     /// <summary>A sequence must actually produce something, and a compound must name its fields.</summary>
@@ -8486,10 +8458,9 @@ public sealed class Validator
                 continue;
             }
 
-            // A per-row pool is read by its fields only — `Lines.total` — so the pool's own name
-            // is declared through them rather than on its own.
-            if (param == "expr"
-                && _declaredAboveOrder.Any(d => d.StartsWith(name + ".", StringComparison.Ordinal)))
+            // A pool with a lifetime is read by its fields only — `Lines.total` — so the pool's own
+            // name is declared through them rather than on its own.
+            if (_declaredAboveOrder.Any(d => d.StartsWith(name + ".", StringComparison.Ordinal)))
             {
                 continue;
             }
@@ -11158,10 +11129,7 @@ public sealed class Validator
 
                 if (call.Callee == "at")
                 {
-                    // A list column hands at() its elements — except where the reference does not
-                    // read lists at all: a pool's filter= and a distribution parameter.
-                    bool listsRead = label != "filter= expression" && !label.EndsWith(" parameter", StringComparison.Ordinal);
-                    CheckAtCall(call, line, column, listsRead ? _listColumns : null);
+                    CheckAtCall(call, line, column);
                 }
 
                 foreach (Expr.Expr arg in call.Args)
@@ -11202,21 +11170,20 @@ public sealed class Validator
     /// <c>at(subject, index)</c>, checked before the run rather than during it.
     /// </summary>
     /// <remarks>
-    /// Both halves are provable from the text alone. A name always resolves to a STRING — a
-    /// <c>repeat</c> list arrives joined, never as a list — so <c>at(Items, 1)</c> can only ever
-    /// answer with nothing, and that nothing is indistinguishable from a legitimately short row.
-    /// An index written out as <c>-1</c>, <c>1.5</c> or <c>"one"</c> is the same kind of mistake
-    /// one level down. The engine refuses both at run time as well; this is the earlier,
-    /// better-placed half of the same rule, because <c>check</c> points at the character.
+    /// Both halves are provable from the text alone. A name that no <c>repeat=</c> stands behind is
+    /// one STRING on every row, so <c>at(Items, 1)</c> can only ever answer with nothing, and that
+    /// nothing is indistinguishable from a legitimately short row. An index written out as
+    /// <c>-1</c>, <c>1.5</c> or <c>"one"</c> is the same kind of mistake one level down. The engine
+    /// refuses both at run time as well; this is the earlier, better-placed half of the same rule,
+    /// because <c>check</c> points at the character.
     /// </remarks>
-    private void CheckAtCall(
-        Expr.Expr.Call call, int line, int column, IReadOnlySet<string>? lists)
+    private void CheckAtCall(Expr.Expr.Call call, int line, int column)
     {
-        if (call.Args.Count > 0 && ProvablyNotAList(call.Args[0], lists))
+        if (call.Args.Count > 0 && ProvablyNotAList(call.Args[0]))
         {
             Error(
                 "TDC260", "at() needs a list, and this argument is a single value",
-                "A repeat list reaches an expression as its joined text, so cut it first: "
+                "Only what repeat= makes is a list. Cut a single value into one first: "
                 + "at(split(Items, \",\"), 1).",
                 line, column);
         }
@@ -11233,13 +11200,13 @@ public sealed class Validator
 
     /// <summary>
     /// Whether a subexpression can be shown, from the text alone, never to be a list. A name is one
-    /// unless it names a list column — a <c>repeat=</c> sequence or a per-row pool's field — which
-    /// hands the list functions its elements.
+    /// unless some row of it can hold a list (see <see cref="ListNames"/>), which hands the list
+    /// functions its elements.
     /// </summary>
-    private static bool ProvablyNotAList(Expr.Expr node, IReadOnlySet<string>? lists) => node switch
+    private bool ProvablyNotAList(Expr.Expr node) => node switch
     {
-        Expr.Expr.Name name => lists is null || !lists.Contains(name.Value),
-        Expr.Expr.Member member => lists is null || !lists.Contains(member.Dotted),
+        Expr.Expr.Name name => !_listColumns.Contains(name.Value),
+        Expr.Expr.Member member => !_listColumns.Contains(member.Dotted),
         Expr.Expr.Num or Expr.Expr.Int
             or Expr.Expr.Str or Expr.Expr.Bool or Expr.Expr.Null => true,
         Expr.Expr.Call call => !ListReturningFunctions.Contains(call.Callee),
@@ -11775,6 +11742,17 @@ public sealed class Validator
         }
 
         var spec = new Model.Gen(gen.GetValueOrDefault("type", ""), gen);
+        if (Engine.UniqShape.IsCounter(spec)
+            && Evaluate.JsNumber(gen.GetValueOrDefault("step", "1")) == 0)
+        {
+            UniqUnsupported(
+                open,
+                name,
+                "a counter with step=\"0\" gives every row the same number",
+                "Give the counter a step other than zero, or drop uniq=.");
+            return;
+        }
+
         string? reason = Engine.UniqSimple.Unsupported(spec);
         if (reason is null && spec.Type == "template")
         {
@@ -11870,7 +11848,7 @@ public sealed class Validator
         TDCParser.OpenCloseElementContext el, string name) =>
         At(el.attr(), name, Line(el), Column(el));
 
-    private static IReadOnlyDictionary<string, string> Attributes(TDCParser.AttrContext[] attrs)
+    internal static IReadOnlyDictionary<string, string> Attributes(TDCParser.AttrContext[] attrs)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (TDCParser.AttrContext attr in attrs)

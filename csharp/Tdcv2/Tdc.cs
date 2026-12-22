@@ -849,7 +849,7 @@ public sealed class Tdc
     /// readers, each row just before it is yielded, and for <c>GetAt</c> the row it returns.
     /// </remarks>
     private void CheckRow(IRowSource source, int index) =>
-        Sequence.Assertions.CheckRow(_config, source.Value, source.Has, index);
+        Sequence.Assertions.CheckRow(_config, source.Value, source.Has, source.Items, index);
 
     /// <summary>The declared sequences, in declaration order.</summary>
     public IReadOnlyList<string> SequenceNames => _run.Value.SequenceNames;

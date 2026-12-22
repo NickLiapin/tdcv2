@@ -98,24 +98,32 @@ public static class Evaluate
     public static object? AsValue(string source, IScope scope) =>
         Eval(Cache.GetOrAdd(source, Expr.Parse), scope);
 
-    /// <summary>The same, for a caller that has two closures rather than a scope object.</summary>
-    public static object? AsValue(string source, Func<string, bool> has, Func<string, string> value)
-        => AsValue(source, new FuncScope(has, value));
+    /// <summary>The same, for a caller that has closures rather than a scope object.</summary>
+    public static object? AsValue(
+        string source, Func<string, bool> has, Func<string, string> value,
+        Func<string, IReadOnlyList<string>?>? items = null)
+        => AsValue(source, new FuncScope(has, value, items));
 
     private sealed class FuncScope : IScope
     {
         private readonly Func<string, bool> _has;
         private readonly Func<string, string> _value;
+        private readonly Func<string, IReadOnlyList<string>?>? _items;
 
-        internal FuncScope(Func<string, bool> has, Func<string, string> value)
+        internal FuncScope(
+            Func<string, bool> has, Func<string, string> value,
+            Func<string, IReadOnlyList<string>?>? items)
         {
             _has = has;
             _value = value;
+            _items = items;
         }
 
         public bool Has(string name) => _has(name);
 
         public string Value(string name) => _value(name);
+
+        public IReadOnlyList<string>? List(string name) => _items?.Invoke(name);
     }
 
     private static object? Eval(Expr node, IScope scope) => node switch
@@ -962,7 +970,7 @@ public static class Evaluate
     }
 
     /// <summary><c>Number(x)</c> as JavaScript defines it: blank is zero, unreadable is NaN.</summary>
-    private static double JsNumber(string raw)
+    internal static double JsNumber(string raw)
     {
         string s = raw.Trim();
         if (s.Length == 0)

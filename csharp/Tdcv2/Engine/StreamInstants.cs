@@ -238,6 +238,7 @@ public sealed partial class StreamEngine
             null,
             reads.Has,
             reads.ValueAt,
+            reads.ItemsAt,
             Http: _http);
         Put(name, row =>
             domain.Has(row)

@@ -1,5 +1,6 @@
 using Tdcv2.Engine;
 using Tdcv2.Packs;
+using Tdcv2.Parser;
 
 namespace Tdcv2.Tests;
 
@@ -193,6 +194,32 @@ public class WeightedPackGeneratorTest
         Assert.False(packs.NeedsWholeColumn("xx.b", "xx"));
 
         Directory.Delete(root, recursive: true);
+    }
+
+    /// <summary>
+    /// A pack that both keeps a share over the column and rejects values of its own is built in
+    /// memory at any row count: a rejected value moves the shares of the ones after it.
+    /// </summary>
+    [Fact]
+    public void AShareAndAValidTogetherNeedTheWholeColumnInMemory()
+    {
+        const string address = "common.demo.share_and_valid";
+        string data = Path.Combine(PrngVectorsTest.FixturesDir(), "cases", "data");
+        DataPacks packs = DataPacks.ForProject(data, new[] { data });
+
+        Assert.True(packs.RejectsAndApportions(address, "en"));
+        // A share alone, no share at all, and no such address.
+        Assert.False(packs.RejectsAndApportions("fa.person.male.fullName", "fa"));
+        Assert.False(packs.RejectsAndApportions("de.person.male.fullName", "de"));
+        Assert.False(packs.RejectsAndApportions("common.demo.no_such_pack", "en"));
+
+        // Far past the count where a config with nothing to hold leaves the in-memory engine.
+        Assert.Equal(1, EngineRouter.Resolve(
+            ConfigBuilder.Build(TdcParserFacade.Parse(
+                "<tdc><env count=\"2000000\" seed=\"s\" local=\"en\"><sequence name=\"P\">"
+                + "<gen type=\"template\" value=\"" + address + "\"/></sequence></env>"
+                + "<block><line><data>${{P}}</data></line></block></tdc>").Tree),
+            packs));
     }
 
     private static string Ring(string reference) =>

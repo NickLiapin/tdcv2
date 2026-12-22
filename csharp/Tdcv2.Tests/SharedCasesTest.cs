@@ -89,8 +89,9 @@ public class SharedCasesTest
         // With the PACKS, as the command line has them. A pack declares its own parameters —
         // `domain=` on `common.internet.email` is one — and a validator that cannot see the pack
         // reports the parameter as an unknown attribute, so no shared case could ever name one.
+        DataPacks packs = PacksOf(node);
         var refusals = Validator
-            .Validate(parsed.Tree, PrngVectorsTest.BaseDirOf(node), DataPacks.Discover())
+            .Validate(parsed.Tree, PrngVectorsTest.BaseDirOf(node), packs)
             .Where(d => d.Severity == Severity.Error)
             .ToList();
         if (refusals.Count > 0)
@@ -120,8 +121,18 @@ public class SharedCasesTest
             : null;
 
         return Engines.Render(
-            config.Override(count, seed, locale), null, now, PrngVectorsTest.BaseDirOf(node));
+            config.Override(count, seed, locale), packs, now, PrngVectorsTest.BaseDirOf(node));
     }
+
+    /// <summary>
+    /// The packs a case draws from: the installed ones, and the files of its own <c>dataPath</c>,
+    /// which may hold a pack as well as the lists <c>src=</c> reads.
+    /// </summary>
+    internal static DataPacks PacksOf(JsonElement node) =>
+        node.TryGetProperty("dataPath", out JsonElement p) && p.ValueKind == JsonValueKind.String
+            ? DataPacks.ForProject(
+                PrngVectorsTest.BaseDirOf(node), new[] { PrngVectorsTest.BaseDirOf(node) })
+            : DataPacks.Discover();
 
     /// <summary>How far the port has got, as a number rather than an impression.</summary>
     [Fact]

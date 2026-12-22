@@ -28,7 +28,11 @@ public sealed partial class StreamEngine
     private sealed class Reads
     {
         private readonly StreamEngine _engine;
-        private readonly Dictionary<string, (Column Column, Func<int, long?>? Instants)>? _before;
+        private readonly Dictionary<string, Fellow>? _before;
+
+        /// <summary>A fellow member before its group settled it: its cells, instants and elements.</summary>
+        private sealed record Fellow(
+            Column Column, Func<int, long?>? Instants, Func<int, IReadOnlyList<string>>? Items);
 
         internal Reads(StreamEngine engine, IReadOnlyList<string>? fellows = null)
         {
@@ -38,12 +42,13 @@ public sealed partial class StreamEngine
                 return;
             }
 
-            _before = new Dictionary<string, (Column, Func<int, long?>?)>(StringComparer.Ordinal);
+            _before = new Dictionary<string, Fellow>(StringComparer.Ordinal);
             foreach (string name in fellows.SelectMany(name => new[] { name, DrawnValues.Name(name) }))
             {
                 if (engine._columns.TryGetValue(name, out Column? column))
                 {
-                    _before[name] = (column, engine.InstantsOf(name));
+                    _before[name] = new Fellow(
+                        column, engine.InstantsOf(name), engine._lists.GetValueOrDefault(name));
                 }
             }
         }
@@ -53,9 +58,15 @@ public sealed partial class StreamEngine
 
         internal string? ValueAt(string name, int row) => Find(name)?.Invoke(row);
 
+        /// <summary>A row's elements of a column that can hold a list, or null when it cannot.</summary>
+        internal IReadOnlyList<string>? ItemsAt(string name, int row) =>
+            _before is not null && _before.TryGetValue(name, out Fellow? kept)
+                ? kept.Items?.Invoke(row)
+                : _engine.ListAt(name, row);
+
         /// <summary>A column's instants, row by row, or null when it keeps none.</summary>
         internal Func<int, long?>? InstantsOf(string name) =>
-            _before is not null && _before.TryGetValue(name, out (Column, Func<int, long?>? Instants) kept)
+            _before is not null && _before.TryGetValue(name, out Fellow? kept)
                 ? kept.Instants
                 : _engine.InstantsOf(name);
 
@@ -70,7 +81,7 @@ public sealed partial class StreamEngine
         }
 
         private Column? Find(string name) =>
-            _before is not null && _before.TryGetValue(name, out (Column Column, Func<int, long?>?) kept)
+            _before is not null && _before.TryGetValue(name, out Fellow? kept)
                 ? kept.Column
                 : _engine._columns.GetValueOrDefault(name);
     }

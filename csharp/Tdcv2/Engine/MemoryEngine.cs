@@ -59,6 +59,9 @@ public static class MemoryEngine
         // not an empty one — an unresolved bare word evaluates to the WORD.
         Func<string, bool>? HasSibling = null,
         Func<string, int, string?>? SiblingAt = null,
+        // The elements of a list column on a row, or null when the name is not a list. The same
+        // seam for the list functions of an expression, which read these and not the joined text.
+        Func<string, int, IReadOnlyList<string>?>? ItemsOf = null,
         // The column this build belongs to, when the caller is a one-row resolver with no stream
         // of its own to lend. Only a pack generator reads it: its body is seeded from the
         // column's identity. Under its own name rather than as a stream, because giving a
@@ -87,12 +90,22 @@ public static class MemoryEngine
         // reads the real answer.
         HttpColumn.Session? Http = null,
         // Columns of the ROW a per-row pool is built inside — the row's one value on every
-        // member, and the instant behind it where the row kept one. A member reads a name that is
+        // member, the instant behind it where the row kept one, and its elements where the row holds
+        // a list. A member reads a name that is
         // not one of its fields from here: the visit after the patient's own admission. The
         // validator has made sure none of them is also a field (TDC320).
         IReadOnlyDictionary<string, string[]>? Outer = null,
-        IReadOnlyDictionary<string, long?[]>? OuterInstants = null)
+        IReadOnlyDictionary<string, long?[]>? OuterInstants = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? OuterLists = null)
     {
+        /// <summary>The row of the run behind position <paramref name="i"/> of this build.</summary>
+        /// <remarks>
+        /// A build of ONE row with no stream of its own — a <c>&lt;distinct&gt;</c> drawing a cell
+        /// again — still stands on a row, and what it reads beside itself is that row's.
+        /// </remarks>
+        internal int RowOf(PerRow.Stream? stream, int i) =>
+            stream?.RowAt(i) ?? (OneRow && ColumnRow is { } only ? only + i : i);
+
         internal int RegexMax => Config.RegexMaxLength;
 
         internal string? Locale => Config.Locale;
@@ -134,7 +147,7 @@ public static class MemoryEngine
             // same rows, whichever of them reaches the key first.
             new Dictionary<string, RowLinkPlan>(StringComparer.Ordinal));
         IReadOnlyDictionary<string, PoolTable> tables = BuildPoolTables(ctx);
-        IReadOnlyDictionary<string, string[]> columns = BuildColumns(ctx, tables);
+        RunColumns columns = BuildColumns(ctx, tables);
 
         // A service's answers marked uniq="true" are checked first, for the same reason.
         foreach (string name in HttpUniq.Sequences(config))
@@ -152,7 +165,8 @@ public static class MemoryEngine
             (name, row) => columns.TryGetValue(name, out string[]? c) && row < c.Length
                 ? c[row]
                 : null,
-            columns.ContainsKey);
+            columns.ContainsKey,
+            columns.ListAt);
 
         return new MaterializedRows(config, columns, tables, onProgress);
     }
@@ -161,13 +175,13 @@ public static class MemoryEngine
     private sealed class MaterializedRows : IRowSource
     {
         private readonly Config _config;
-        private readonly IReadOnlyDictionary<string, string[]> _columns;
+        private readonly RunColumns _columns;
         private readonly IReadOnlyDictionary<string, PoolTable> _pools;
         private readonly Progress? _onProgress;
 
         internal MaterializedRows(
-            Config config, IReadOnlyDictionary<string, string[]> columns,
-            IReadOnlyDictionary<string, PoolTable> pools, Progress? onProgress)
+            Config config, RunColumns columns, IReadOnlyDictionary<string, PoolTable> pools,
+            Progress? onProgress)
         {
             _config = config;
             _columns = columns;
@@ -190,7 +204,7 @@ public static class MemoryEngine
         public bool Has(string column) => _columns.ContainsKey(column);
 
         public IReadOnlyList<string>? Items(string column, int row) =>
-            (_columns as RunColumns)?.ListAt(column, row);
+            _columns.ListAt(column, row);
 
         public string Text() => Emit(_config, _columns, _pools, _onProgress);
 
@@ -198,11 +212,11 @@ public static class MemoryEngine
     }
 
     private static string Emit(
-        Config config, IReadOnlyDictionary<string, string[]> columns,
-        IReadOnlyDictionary<string, PoolTable> pools, Progress? onProgress = null)
+        Config config, RunColumns columns, IReadOnlyDictionary<string, PoolTable> pools,
+        Progress? onProgress = null)
     {
         Fixtures fx = config.Fixtures;
-        var eachInfo = new EachSources(EachInfo(config), pools);
+        var eachInfo = new EachSources(Each.Lists(config.Sequences), pools);
         var result = new StringBuilder();
 
         Emit(result, eachInfo, fx.Before, columns, 0, config.Inject);
@@ -223,6 +237,7 @@ public static class MemoryEngine
                     ? c[at]
                     : null,
                 columns.ContainsKey,
+                columns.ListAt,
                 row);
             Emit(result, eachInfo, fx.BeforeBlock, columns, row, config.Inject);
 
@@ -427,7 +442,8 @@ public static class MemoryEngine
             // The pools already built — so a MEMBER can reference one, exactly as a row does.
             // Declaration order is the whole cycle check: a pool sees only the pools above it.
             tables[spec.Name] = BuildPoolTable(
-                spec, spec.Count, Pool.PoolSeed(ctx.Config.Seed, spec.Name), ctx, tables, null, null);
+                spec, spec.Count, Pool.PoolSeed(ctx.Config.Seed, spec.Name), ctx, tables, null, null,
+                null);
         }
 
         return tables;
@@ -449,7 +465,8 @@ public static class MemoryEngine
         Ctx ctx,
         IReadOnlyDictionary<string, PoolTable> pools,
         IReadOnlyDictionary<string, string[]>? outer,
-        IReadOnlyDictionary<string, long?[]>? outerInstants)
+        IReadOnlyDictionary<string, long?[]>? outerInstants,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? outerLists)
     {
         if (count < 1)
         {
@@ -471,7 +488,7 @@ public static class MemoryEngine
             ctx.Config.Engine,
             spec.UniqGroups,
             spec.DistinctGroups);
-        IReadOnlyDictionary<string, string[]> built = BuildColumns(
+        RunColumns built = BuildColumns(
             new Ctx(
                 inner,
                 ctx.Packs,
@@ -479,11 +496,13 @@ public static class MemoryEngine
                 ctx.BaseDir,
                 new Dictionary<string, RowLinkPlan>(StringComparer.Ordinal),
                 Outer: outer,
-                OuterInstants: outerInstants),
+                OuterInstants: outerInstants,
+                OuterLists: outerLists),
             pools);
 
         var fields = new List<string>();
         var columns = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var lists = new Dictionary<string, Func<int, IReadOnlyList<string>>>(StringComparer.Ordinal);
         foreach (SequenceSpec member in spec.Sequences)
         {
             // A member that references another pool publishes ONLY `name.field` — a record
@@ -498,10 +517,14 @@ public static class MemoryEngine
 
                 fields.Add(pair.Key);
                 columns[pair.Key] = pair.Value.Select(v => v ?? "").ToArray();
+                if (built.ListOf(pair.Key) is { } items)
+                {
+                    lists[pair.Key] = items;
+                }
             }
         }
 
-        return new PoolTable(spec.Name, count, fields, columns);
+        return new PoolTable(spec.Name, count, fields, columns, lists);
     }
 
     /// <summary>
@@ -813,7 +836,7 @@ public static class MemoryEngine
         SequenceSpec spec,
         string poolName,
         RowPoolAccess access,
-        Dictionary<string, string[]> columns,
+        RunColumns columns,
         bool[] mask,
         int count,
         string seed)
@@ -826,6 +849,13 @@ public static class MemoryEngine
         for (int f = 0; f < values.Length; f++)
         {
             values[f] = new string[count];
+        }
+
+        // Which member each row took, kept only for a field that can hold a list on one member.
+        int[]? members = access.ListFields.Count == 0 ? null : new int[count];
+        if (members is not null)
+        {
+            Array.Fill(members, -1);
         }
 
         for (int row = 0; row < count; row++)
@@ -853,6 +883,11 @@ public static class MemoryEngine
             List<int> eligible =
                 RefCandidates(expression, equality, buckets, poolName, table, columns, row);
             int m = DrawMember(seed, spec.Name, eligible, row, 0);
+            if (members is not null)
+            {
+                members[row] = m;
+            }
+
             for (int f = 0; f < values.Length; f++)
             {
                 values[f][row] = table.Columns.TryGetValue(access.Fields[f], out IReadOnlyList<string>? c)
@@ -863,13 +898,23 @@ public static class MemoryEngine
 
         for (int f = 0; f < values.Length; f++)
         {
-            columns[spec.Name + "." + access.Fields[f]] = values[f];
+            string field = access.Fields[f];
+            columns[spec.Name + "." + field] = values[f];
+            if (members is not null && access.ListFields.Contains(field))
+            {
+                columns.ListOf(spec.Name + "." + field, row => ElementsOf(
+                    members[row] < 0 ? null : access.TableAt(row).ListAt(field, members[row])));
+            }
         }
     }
 
+    /// <summary>The elements a member holds; none for a row that took no member.</summary>
+    private static IReadOnlyList<string> ElementsOf(IReadOnlyList<string>? items) =>
+        items ?? Array.Empty<string>();
+
     private static void PoolReference(
         SequenceSpec spec,
-        Dictionary<string, string[]> columns,
+        RunColumns columns,
         bool[] mask,
         int count,
         IReadOnlyDictionary<string, PoolTable> tables,
@@ -878,8 +923,7 @@ public static class MemoryEngine
         Dictionary<string, int[]>? groupPicks)
     {
         string poolName = (spec.Gen!.Attr("value") ?? "").Trim();
-        if ((columns as RunColumns)?.RowPools.TryGetValue(poolName, out RowPoolAccess? lived) == true
-            && lived!.IsGroup)
+        if (columns.RowPools.TryGetValue(poolName, out RowPoolAccess? lived) && lived.IsGroup)
         {
             GroupPoolReference(spec, poolName, lived, columns, mask, count, seed);
             return;
@@ -969,6 +1013,13 @@ public static class MemoryEngine
             }
 
             columns[spec.Name + "." + field] = values;
+            if (table.Lists.TryGetValue(field, out Func<int, IReadOnlyList<string>>? items))
+            {
+                // The member's own elements: the row took the whole member, lists and all.
+                columns.ListOf(
+                    spec.Name + "." + field,
+                    row => ElementsOf(members[row] < 0 ? null : items(members[row])));
+            }
         }
     }
 
@@ -1004,6 +1055,27 @@ public static class MemoryEngine
 
         public bool Has(string name) => Field(name) is not null || this.columns.ContainsKey(name);
 
+        /// <summary>
+        /// The same two places, asked for the elements. The row's column is read as text too, so that
+        /// the refusal for "nobody matched" can say what it held.
+        /// </summary>
+        public IReadOnlyList<string>? List(string name)
+        {
+            string field = this.FieldName(name);
+            if (this.table.Columns.ContainsKey(field))
+            {
+                return this.table.ListAt(field, this.member);
+            }
+
+            IReadOnlyList<string>? items = (this.columns as RunColumns)?.ListAt(name, this.row);
+            if (items is not null)
+            {
+                this.Value(name);
+            }
+
+            return items;
+        }
+
         public string Value(string name)
         {
             string? found = this.Field(name);
@@ -1022,16 +1094,18 @@ public static class MemoryEngine
             return value;
         }
 
-        private string? Field(string name)
+        private string FieldName(string name)
         {
             string prefix = this.table.Name + ".";
-            string key = name.StartsWith(prefix, StringComparison.Ordinal)
+            return name.StartsWith(prefix, StringComparison.Ordinal)
                 ? name.Substring(prefix.Length)
                 : name;
-            return this.table.Columns.TryGetValue(key, out IReadOnlyList<string>? column)
+        }
+
+        private string? Field(string name) =>
+            this.table.Columns.TryGetValue(this.FieldName(name), out IReadOnlyList<string>? column)
                 ? (this.member < column.Count ? column[this.member] : "")
                 : null;
-        }
     }
 
     /// <summary>
@@ -1039,7 +1113,7 @@ public static class MemoryEngine
     /// <c>each=</c> lines print as well, or the outer run's, which is how a POOL body is
     /// materialised so that one of its members can draw from a pool declared above it.
     /// </summary>
-    private static IReadOnlyDictionary<string, string[]> BuildColumns(
+    private static RunColumns BuildColumns(
         Ctx ctx, IReadOnlyDictionary<string, PoolTable>? prebuilt)
     {
         Config config = ctx.Config;
@@ -1081,6 +1155,7 @@ public static class MemoryEngine
                 columns.TryGetValue(name, out string[]? column) && row < column.Length
                     ? column[row]
                     : null,
+            ItemsOf = columns.ListAt,
             Instants = instants,
             Http = ctx.Http ?? new HttpColumn.Session(ctx.Config.Seed, ctx.BaseDir ?? "."),
         };
@@ -1118,6 +1193,12 @@ public static class MemoryEngine
             instants[outer.Key] = outer.Value;
         }
 
+        foreach (KeyValuePair<string, IReadOnlyList<string>> outer in ctx.OuterLists
+                     ?? new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal))
+        {
+            columns.ListOf(outer.Key, _ => outer.Value);
+        }
+
         Sfc32 prng = Prng.Prng.Create(config.Seed);
         // The run every pack body inside this build speaks for, as `_total` and `_last` do here.
         ctx = ctx with { Total = count };
@@ -1147,7 +1228,8 @@ public static class MemoryEngine
             settler.Reach(index);
             groups.Settle(index, baseCtx, columns, count, prng);
             SequenceSpec spec = config.Sequences[index];
-            ctx = uniqMembers.Contains(spec.Name) || (spec.Uniq && spec.IsCompound && !spec.IsComposed)
+            IReadOnlyList<Field> uniqFields = UniqShape.Fields(spec);
+            ctx = uniqMembers.Contains(spec.Name) || uniqFields.Count > 0
                 ? baseCtx with { WholeRun = true }
                 : baseCtx;
             bool[] mask = ParentMask(spec, columns, count);
@@ -1280,7 +1362,15 @@ public static class MemoryEngine
             {
                 columns[spec.Name] = Conditional(
                     spec, count, prng, columns, ctx, mask,
-                    out Dictionary<string, string[]> flagCols);
+                    out Dictionary<string, string[]> flagCols, out int[] winners);
+                if (ListItems.BranchesHoldList(spec.Branches!))
+                {
+                    string?[] joins =
+                        spec.Branches!.Select(branch => ListItems.SeparatorOf(branch.Gen)).ToArray();
+                    columns.ListOf(
+                        spec.Name, row => winners[row] < 0 ? null : joins[winners[row]]);
+                }
+
                 foreach (KeyValuePair<string, string[]> flag in flagCols)
                 {
                     columns[flag.Key] = flag.Value;
@@ -1305,13 +1395,21 @@ public static class MemoryEngine
             if (spec.IsMix)
             {
                 var flags = new bool[applicable];
+                string?[]? separators =
+                    ListItems.MixHoldsList(spec.Mix!) ? new string?[applicable] : null;
                 // The '#switch' suffix is a stable historical key: the streaming engine spells
                 // it that way so a <mix> keeps the values of the <switch> it replaced.
                 columns[spec.Name] = Spread(
                     rows,
                     MixValues(
-                        spec.Mix!, applicable, prng, flags, ctx, Named(spec.Name + "#switch")),
+                        spec.Mix!, applicable, prng, flags, ctx, Named(spec.Name + "#switch"),
+                        separators),
                     count);
+                if (separators is not null)
+                {
+                    string?[] byRow = OverRows(rows, separators, count);
+                    columns.ListOf(spec.Name, row => byRow[row]);
+                }
 
                 string? flagName = spec.Mix!.Flag;
                 if (!string.IsNullOrWhiteSpace(flagName))
@@ -1327,8 +1425,15 @@ public static class MemoryEngine
 
             if (spec.IsSwitch)
             {
-                columns[spec.Name] =
-                    SwitchValues(spec.SwitchSpec!, count, rows, prng, columns, ctx, spec.Name);
+                string?[]? separators =
+                    ListItems.SwitchHoldsList(spec.SwitchSpec!) ? new string?[count] : null;
+                columns[spec.Name] = SwitchValues(
+                    spec.SwitchSpec!, count, rows, prng, columns, ctx, spec.Name, separators);
+                if (separators is not null)
+                {
+                    columns.ListOf(spec.Name, row => separators[row]);
+                }
+
                 continue;
             }
 
@@ -1344,11 +1449,12 @@ public static class MemoryEngine
                 // `uniq="true"` on a composed value. A concatenation is unique exactly when the
                 // join is injective — true when ONE part is drawn and the rest are constants,
                 // because appending a constant cannot make two different draws collide. Two drawn
-                // parts is the variable-width trap and the validator refuses it (TDC220), so this
-                // stays null there.
+                // parts is the variable-width trap and the validator refuses it (TDC220), so this is
+                // null there. A counter is unique already and keeps its build.
                 List<Item> drawnParts = spec.Items!
                     .Where(i => i.Gen is not null && i.Field is null).ToList();
-                Item? uniqPart = spec.Uniq && drawnParts.Count == 1 ? drawnParts[0] : null;
+                Item? uniqPart =
+                    UniqShape.NeedsColumn(spec) && drawnParts.Count == 1 ? drawnParts[0] : null;
 
                 // Unnamed parts are numbered among ALL parts, literals included, because that is
                 // how the streaming engine numbers them.
@@ -1419,17 +1525,31 @@ public static class MemoryEngine
                         ctx, rows);
                 }
 
+                // Nothing but named fields, with constants or literals beside them: the attribute
+                // asks of them what it asks of a plain compound, that no combination repeats.
+                if (uniqFields.Count > 0 && applicable > 0)
+                {
+                    EnforceUniqRedrawing(
+                        spec with { Fields = uniqFields }, built, applicable, prng, ctx);
+                }
+
                 // Only when something unnamed actually composed it. A body of nothing but named
                 // items has no value of its own, and ${{Name}} stays the literal marker that says
                 // you meant a field.
                 if (ComposesOwnValue(spec.Items!))
                 {
                     columns[spec.Name] = Spread(rows, composed, count);
+                    columns.ListOf(spec.Name, ListItems.SoleItem(spec.Items));
                 }
 
                 foreach (KeyValuePair<string, List<string>> entry in built)
                 {
                     columns[spec.Name + "." + entry.Key] = Spread(rows, entry.Value, count);
+                }
+
+                foreach (Field field in FieldsOf(spec.Items!))
+                {
+                    columns.ListOf(spec.Name + "." + field.Name, field.Gen);
                 }
 
                 continue;
@@ -1465,6 +1585,7 @@ public static class MemoryEngine
                 {
                     columns[spec.Name + "." + field.Name] =
                         Spread(rows, produced[field.Name], count);
+                    columns.ListOf(spec.Name + "." + field.Name, field.Gen);
                 }
 
                 continue;
@@ -1489,6 +1610,7 @@ public static class MemoryEngine
             {
                 columns[spec.Name] =
                     Spread(rows, DynamicTemplate(spec.Gen!, spec.Name, mask, columns, ctx), count);
+                columns.ListOf(spec.Name, spec.Gen);
                 continue;
             }
 
@@ -1610,11 +1732,8 @@ public static class MemoryEngine
             }
 
             columns[spec.Name] = Spread(rows, values, count);
-            if (repeat is { } repeating)
-            {
-                // The list functions read a repeating column's elements rather than its text.
-                columns.ListOf(spec.Name, repeating.Separator);
-            }
+            // The list functions read a repeating column's elements rather than its text.
+            columns.ListOf(spec.Name, spec.Gen);
 
             if (flagNamed)
             {
@@ -1644,8 +1763,19 @@ public static class MemoryEngine
     /// (<see cref="UniqSimple"/>). A counter is unique by construction, and an http column's uniq
     /// is a check of the answers (<see cref="HttpUniq"/>) with nothing to draw here.
     /// </remarks>
-    private static bool DrawsWithoutReplacement(SequenceSpec spec) =>
-        spec.Uniq && spec.Gen!.Type is not ("increment" or "decrement" or "http");
+    private static bool DrawsWithoutReplacement(SequenceSpec spec) => UniqShape.NeedsColumn(spec);
+
+    /// <summary>One answer per position laid over the real rows; <c>null</c> on the others.</summary>
+    private static string?[] OverRows(IReadOnlyList<int> rows, string?[] answers, int count)
+    {
+        var over = new string?[count];
+        for (int at = 0; at < rows.Count; at++)
+        {
+            over[rows[at]] = answers[at];
+        }
+
+        return over;
+    }
 
     /// <summary>The env-level groups not yet settled — see the call before the build loop.</summary>
     /// <remarks>
@@ -1674,7 +1804,7 @@ public static class MemoryEngine
             group.All(name => !_position.TryGetValue(name, out int at) || at < index);
 
         public void Settle(
-            int index, Ctx ctx, IReadOnlyDictionary<string, string[]> columns, int count, Sfc32 prng)
+            int index, Ctx ctx, RunColumns columns, int count, Sfc32 prng)
         {
             var distinct = _distinct.Where(g => Ready(g, index)).ToList();
             var uniq = _uniq.Where(g => Ready(g, index)).ToList();
@@ -2594,7 +2724,7 @@ public static class MemoryEngine
     /// </remarks>
     private static void EnforceEnvDistinct(
         Ctx ctx,
-        IReadOnlyDictionary<string, string[]> columns,
+        RunColumns columns,
         int count,
         Sfc32 prng,
         IReadOnlyList<IReadOnlyList<string>> groups)
@@ -2616,6 +2746,10 @@ public static class MemoryEngine
 
             Dictionary<string, string[]> repaired = members.ToDictionary(
                 name => name, name => (string[])columns[name].Clone(), StringComparer.Ordinal);
+            // For a member that can hold a list: what joins it on each row drawn again.
+            var redrawn = members
+                .Where(name => columns.ListOf(name) is not null)
+                .ToDictionary(name => name, _ => new Dictionary<int, string?>(), StringComparer.Ordinal);
             for (int i = 0; i < count; i++)
             {
                 var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -2644,9 +2778,13 @@ public static class MemoryEngine
                         // Named for the sequence and the attempt, exactly as the streaming
                         // engine names it, so the replacement is the same on both engines.
                         string stream = $"{name}#ed{attempts}";
-                        value = OneScalar(
+                        (value, string? separator) = OneScalar(
                             byName[name], Seekable.Generator(ctx.Config.Seed, stream, i),
-                            RedrawCtx(ctx, i, stream), columns, i);
+                            RedrawCtx(ctx, i, stream), i);
+                        if (redrawn.TryGetValue(name, out Dictionary<int, string?>? again))
+                        {
+                            again[i] = separator;
+                        }
                     }
 
                     values[i] = value;
@@ -2656,7 +2794,18 @@ public static class MemoryEngine
 
             foreach (string name in members)
             {
-                repaired[name].CopyTo(columns[name], 0);
+                columns[name] = repaired[name];
+
+                // A row the group left alone keeps its elements; one it drew again has those of the
+                // new draw, cut at the separator of the branch or case that made it.
+                if (redrawn.TryGetValue(name, out Dictionary<int, string?>? again)
+                    && columns.ListOf(name) is { } before)
+                {
+                    string[] after = repaired[name];
+                    columns.ListOf(name, row => again.TryGetValue(row, out string? separator)
+                        ? ListItems.OfCell(after[row], separator)
+                        : before(row));
+                }
 
                 // The dates the member DREW; an offset below measures from the cell the row prints.
                 ctx.Instants?.Remove(name);
@@ -2674,7 +2823,7 @@ public static class MemoryEngine
     /// </remarks>
     private static void EnforceEnvUniq(
         Ctx ctx,
-        IReadOnlyDictionary<string, string[]> columns,
+        RunColumns columns,
         int count,
         IReadOnlyList<IReadOnlyList<string>> groups)
     {
@@ -2835,13 +2984,23 @@ public static class MemoryEngine
 
             for (int m = 0; m < members.Count; m++)
             {
-                string[] values = columns[members[m]];
+                string name = members[m];
+                string[] before = columns[name];
+                var values = (string[])before.Clone();
                 foreach (int row in rows)
                 {
                     values[row] = byRow[row][m];
                 }
 
-                ctx.Instants?.Remove(members[m]);
+                columns[name] = values;
+                if (ListItems.Moved(
+                        columns.ListOf(name), row => before[row], row => values[row], () => rows)
+                    is { } moved)
+                {
+                    columns.ListOf(name, moved);
+                }
+
+                ctx.Instants?.Remove(name);
             }
         }
     }
@@ -2944,8 +3103,7 @@ public static class MemoryEngine
             var members = new List<SequenceSpec>();
             foreach (string name in group)
             {
-                if (byName.TryGetValue(name, out SequenceSpec? spec)
-                    && (spec.Gen is not null || spec.IsMix || spec.IsSwitch))
+                if (byName.TryGetValue(name, out SequenceSpec? spec) && IsScalarSpec(spec))
                 {
                     members.Add(spec);
                 }
@@ -3186,9 +3344,24 @@ public static class MemoryEngine
         group
             .Where(name =>
                 byName.TryGetValue(name, out SequenceSpec? spec)
-                && (spec.Gen is not null || spec.IsMix || spec.IsSwitch)
+                && IsScalarSpec(spec)
                 && columns.ContainsKey(name))
             .ToList();
+
+    /// <summary>
+    /// A sequence yields a single value per row (not a compound of fields): one generator, with or
+    /// without <c>if=</c> or a literal glued to it, a <c>&lt;mix&gt;</c> or a <c>&lt;switch&gt;</c>.
+    /// </summary>
+    /// <remarks>
+    /// The glued and the <c>if=</c> forms used to be missing here while the validator let them into
+    /// a group: a <c>&lt;distinct&gt;</c> printed the same value twice in a row, and said nothing.
+    /// </remarks>
+    internal static bool IsScalarSpec(SequenceSpec spec) =>
+        spec.Gen is not null
+        || spec.IsMix
+        || spec.IsSwitch
+        || spec.IsConditional
+        || (spec.Items is not null && ComposesOwnValue(spec.Items));
 
     /// <summary>
     /// The context a <c>&lt;distinct&gt;</c> repair draws ONE fresh value with — the one the streaming
@@ -3214,6 +3387,12 @@ public static class MemoryEngine
     internal static IReadOnlyList<string> OneRowValues(
         Gen gen, int row, Sfc32 prng, Ctx ctx, bool[]? flags = null)
     {
+        // A formula or a date offset reads the row's own columns and lays nothing out.
+        if (BranchDerived.IsRowLocal(gen))
+        {
+            return BranchDerived.Values(gen, 1, prng, ctx with { ColumnRow = row, OneRow = true }, null, null);
+        }
+
         // A repeating gen built for one row deals its lengths under a key drawn from this generator.
         if (Repeat.Parse(gen.Attrs) is { } repeat)
         {
@@ -3226,50 +3405,79 @@ public static class MemoryEngine
             ctx, _ => row);
     }
 
-    /// <summary>One fresh value from a sequence — what a <c>&lt;distinct&gt;</c> collision redraws.</summary>
+    /// <summary>
+    /// One fresh value from a member of a <c>&lt;distinct&gt;</c> group, whatever its shape, and what
+    /// joins it when it is a list.
+    /// </summary>
     /// <remarks>
-    /// A switch needs the ROW, which the other two do not: its branch is chosen by the subject
+    /// <para>
+    /// One method for every engine: the streaming one calls it with the same stream and the same row,
+    /// and <paramref name="ctx"/> reads the columns beside it.
+    /// </para>
+    /// <para>
+    /// A switch needs the ROW, which the other shapes do not: its branch is chosen by the subject
     /// column's value on that row, so a redraw has to land in the branch the original did — a
     /// <c>&lt;case is="p"&gt;</c> row must come back with another p value. Without the row this
     /// returned the empty string, which the caller then accepted as "different from the others"
     /// and wrote into the cell: colliding rows came out BLANK, with no diagnostic, from a config
     /// the docs describe as supported.
+    /// </para>
     /// </remarks>
-    private static string OneScalar(
-        SequenceSpec spec, Sfc32 prng, Ctx ctx,
-        IReadOnlyDictionary<string, string[]> columns, int row)
+    internal static (string Value, string? Separator) OneScalar(
+        SequenceSpec spec, Sfc32 prng, Ctx ctx, int row)
     {
-        if (spec.Gen is not null)
+        string FromGen(Gen gen)
         {
-            IReadOnlyList<string> built = OneRowValues(spec.Gen, row, prng, ctx);
+            IReadOnlyList<string> built = OneRowValues(gen, row, prng, ctx);
             return built.Count == 0 ? "" : built[0];
         }
 
+        if (spec.Gen is not null)
+        {
+            return (FromGen(spec.Gen), ListItems.SeparatorOf(spec.Gen));
+        }
+
+        var separators = new string?[1];
         if (spec.IsMix)
         {
-            IReadOnlyList<string> built = MixValues(spec.Mix!, 1, prng, new bool[1], ctx, null);
-            return built.Count == 0 ? "" : built[0];
+            IReadOnlyList<string> built =
+                MixValues(spec.Mix!, 1, prng, new bool[1], ctx, null, separators);
+            return (built.Count == 0 ? "" : built[0], separators[0]);
         }
 
         if (spec.SwitchSpec is not null)
         {
             // The FIRST entry whose keys hold the subject's value, else <default>, else empty —
             // the precedence SwitchValues builds the whole column with.
-            string key = columns.TryGetValue(spec.SwitchSpec.On, out string[]? subject)
-                && row < subject.Length ? subject[row] ?? "" : "";
+            string key = ctx.SiblingAt?.Invoke(spec.SwitchSpec.On, row) ?? "";
             Case? chosen = spec.SwitchSpec.Entries
                 .FirstOrDefault(e => e.Keys.Contains(key, StringComparer.Ordinal))?.Value
                 ?? spec.SwitchSpec.Fallback;
             if (chosen is null)
             {
-                return "";
+                return ("", null);
             }
 
-            IReadOnlyList<string> built = CaseValues(chosen, 1, prng, ctx, null);
-            return built.Count == 0 ? "" : built[0];
+            IReadOnlyList<string> built = CaseValues(chosen, 1, prng, ctx, null, separators);
+            return (built.Count == 0 ? "" : built[0], separators[0]);
         }
 
-        return "";
+        // A group takes one generator per member (TDC129), so there is one branch, and a row that
+        // holds a value to redraw is a row it took.
+        if (spec.Branches is { Count: > 0 } branches)
+        {
+            return (FromGen(branches[0].Gen), ListItems.SeparatorOf(branches[0].Gen));
+        }
+
+        string text = "";
+        foreach (Item item in spec.Items ?? Array.Empty<Item>())
+        {
+            text += item.ConstantName is not null || item.Field is not null ? ""
+                : item.Gen is not null ? FromGen(item.Gen)
+                : item.Text;
+        }
+
+        return (text, ListItems.SeparatorOf(ListItems.SoleItem(spec.Items)));
     }
 
     /// <summary>Pack bodies parse once per body text and are then reused.</summary>
@@ -3647,9 +3855,10 @@ public static class MemoryEngine
     private static string[] Conditional(
         SequenceSpec spec, int count, Sfc32 prng, IReadOnlyDictionary<string, string[]> columns,
         Ctx ctx, bool[] parentMask,
-        out Dictionary<string, string[]> extraColumns)
+        out Dictionary<string, string[]> extraColumns, out int[] winners)
     {
         extraColumns = new Dictionary<string, string[]>();
+        winners = new int[count];
         if (count == 0)
         {
             return Array.Empty<string>();
@@ -3666,7 +3875,6 @@ public static class MemoryEngine
         // `parent=` is one more question about the row, asked before the branches: a row outside
         // the parent's rows takes no branch, so its value, flags and constant fields stay empty,
         // as every child's do.
-        var winners = new int[count];
         var won = new List<List<int>>();
         for (int b = 0; b < spec.Branches!.Count; b++)
         {
@@ -3791,22 +3999,26 @@ public static class MemoryEngine
         string? when,
         Func<string, bool>? has,
         Func<string, int, string?>? at,
+        Func<string, int, IReadOnlyList<string>?>? items,
         int row,
         string value) =>
-        when is null || Evaluate.AsCondition(when, new MissingScope(has, at, row, value));
+        when is null || Evaluate.AsCondition(when, new MissingScope(has, at, items, row, value));
 
     private sealed class MissingScope : Evaluate.IScope
     {
         private readonly Func<string, bool>? _has;
         private readonly Func<string, int, string?>? _at;
+        private readonly Func<string, int, IReadOnlyList<string>?>? _items;
         private readonly int _row;
         private readonly string _value;
 
         internal MissingScope(
-            Func<string, bool>? has, Func<string, int, string?>? at, int row, string value)
+            Func<string, bool>? has, Func<string, int, string?>? at,
+            Func<string, int, IReadOnlyList<string>?>? items, int row, string value)
         {
             _has = has;
             _at = at;
+            _items = items;
             _row = row;
             _value = value;
         }
@@ -3816,6 +4028,9 @@ public static class MemoryEngine
 
         public string Value(string name) =>
             name == Imperfections.MissingValueName ? _value : _at?.Invoke(name, _row) ?? "";
+
+        public IReadOnlyList<string>? List(string name) =>
+            name == Imperfections.MissingValueName ? null : _items?.Invoke(name, _row);
     }
 
     private sealed class RowScope : Evaluate.IScope
@@ -3858,7 +4073,8 @@ public static class MemoryEngine
     /// is.</para>
     /// </remarks>
     private static IReadOnlyList<string> MixValues(
-        Mix mix, int count, Sfc32 prng, bool[]? flags, Ctx ctx, PerRow.Stream? stream)
+        Mix mix, int count, Sfc32 prng, bool[]? flags, Ctx ctx, PerRow.Stream? stream,
+        string?[]? separators = null)
     {
         if (count == 0)
         {
@@ -3885,7 +4101,7 @@ public static class MemoryEngine
                 rows[i] = stream!.RowAt(i);
             }
 
-            return KeyedMixValues(mix, rows, seed, id, prng, ctx, flags);
+            return KeyedMixValues(mix, rows, seed, id, prng, ctx, flags, separators);
         }
 
         var result = new string[count];
@@ -3899,10 +4115,16 @@ public static class MemoryEngine
                 continue;
             }
 
-            IReadOnlyList<string> drawn = CaseValues(cases[c], taken.Count, prng, ctx, stream);
+            string?[]? joins = separators is null ? null : new string?[taken.Count];
+            IReadOnlyList<string> drawn =
+                CaseValues(cases[c], taken.Count, prng, ctx, stream, joins);
             for (int i = 0; i < taken.Count; i++)
             {
                 result[taken[i]] = drawn[i];
+                if (joins is not null)
+                {
+                    separators![taken[i]] = joins[i];
+                }
             }
         }
 
@@ -3945,7 +4167,8 @@ public static class MemoryEngine
         string id,
         Sfc32 prng,
         Ctx ctx,
-        bool[]? flags)
+        bool[]? flags,
+        string?[]? separators)
     {
         var result = new string[rows.Count];
         Array.Fill(result, "");
@@ -3959,13 +4182,19 @@ public static class MemoryEngine
             }
 
             int[] caseRows = positions.Select(i => rows[i]).ToArray();
+            string?[]? joins = separators is null ? null : new string?[positions.Count];
             IReadOnlyList<string> drawn = CaseValues(
                 mix.Cases[c], positions.Count, prng, ctx,
                 new PerRow.Stream(seed, $"{id}#c{c}", caseRows),
+                joins,
                 keyedMix: true);
             for (int local = 0; local < positions.Count; local++)
             {
                 result[positions[local]] = drawn[local];
+                if (joins is not null)
+                {
+                    separators![positions[local]] = joins[local];
+                }
             }
         }
 
@@ -3976,11 +4205,12 @@ public static class MemoryEngine
     /// <remarks>
     /// <paramref name="keyedMix"/> marks a case dealt by a KEYED mix: a mix nested in it is dealt
     /// over the very same rows, keyed, without a draw of its own — whatever the size of the
-    /// case.
+    /// case. <paramref name="separators"/>, when given, receives what joins the list each row got,
+    /// and <c>null</c> where the row got a single value (<see cref="ListItems"/>).
     /// </remarks>
     private static IReadOnlyList<string> CaseValues(
         Case caseSpec, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream,
-        bool keyedMix = false)
+        string?[]? separators, bool keyedMix = false)
     {
         var parts = new System.Text.StringBuilder[count];
         for (int i = 0; i < count; i++)
@@ -3995,6 +4225,9 @@ public static class MemoryEngine
         {
             CasePart part = caseSpec.Parts[p];
             PerRow.Stream? sub = stream?.Named($"{stream.Id}#p{p}");
+            // Only a part that is the whole value can make it a list.
+            string?[]? joins =
+                separators is not null && ListItems.IsSolePart(caseSpec, part) ? separators : null;
             IReadOnlyList<string> values;
             if (part.Text is not null)
             {
@@ -4005,7 +4238,7 @@ public static class MemoryEngine
                 for (int i = 0; i < count; i++)
                 {
                     built[i] = Interpolate.Apply(
-                        part.Text, ctx.Config.Inject, new CaseLookup(ctx, stream?.RowAt(i) ?? i));
+                        part.Text, ctx.Config.Inject, new CaseLookup(ctx, ctx.RowOf(stream, i)));
                 }
 
                 values = built;
@@ -4013,17 +4246,21 @@ public static class MemoryEngine
             else if (part.Gen is not null)
             {
                 values = ColumnValues(part.Gen, count, prng, ctx, sub);
+                if (joins is not null)
+                {
+                    Array.Fill(joins, ListItems.SeparatorOf(part.Gen));
+                }
             }
             else if (part.Mix is not null)
             {
                 values = keyedMix
                     ? KeyedMixValues(
-                        part.Mix, stream!.Rows!, stream.Seed, sub!.Id, prng, ctx, null)
-                    : MixValues(part.Mix, count, prng, null, ctx, sub);
+                        part.Mix, stream!.Rows!, stream.Seed, sub!.Id, prng, ctx, null, joins)
+                    : MixValues(part.Mix, count, prng, null, ctx, sub, joins);
             }
             else
             {
-                values = NestedSwitchValues(part.SwitchSpec!, count, prng, ctx, sub);
+                values = NestedSwitchValues(part.SwitchSpec!, count, prng, ctx, sub, joins);
             }
 
             for (int i = 0; i < count; i++)
@@ -4051,13 +4288,21 @@ public static class MemoryEngine
     /// </remarks>
     private static string[] SwitchValues(
         Switch spec, int count, IReadOnlyList<int> rows, Sfc32 prng,
-        IReadOnlyDictionary<string, string[]> columns, Ctx ctx, string name)
+        IReadOnlyDictionary<string, string[]> columns, Ctx ctx, string name, string?[]? separators)
     {
         // The subject's whole column is already here.
         columns.TryGetValue(spec.On, out string[]? subject);
         var result = new string[count];
         FillBranches(
-            spec, name, rows, row => subject?[row], prng, ctx, (at, value) => result[rows[at]] = value);
+            spec, name, rows, row => subject?[row], prng, ctx, separators is not null,
+            (at, value, separator) =>
+            {
+                result[rows[at]] = value;
+                if (separators is not null)
+                {
+                    separators[rows[at]] = separator;
+                }
+            });
         return result;
     }
 
@@ -4071,32 +4316,39 @@ public static class MemoryEngine
     /// absolute row.
     /// </remarks>
     private static IReadOnlyList<string> NestedSwitchValues(
-        Switch spec, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream)
+        Switch spec, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream, string?[]? separators)
     {
-        string[]? subject = null;
-        ctx.Columns?.TryGetValue(spec.On, out subject);
         var rows = new int[count];
         for (int i = 0; i < count; i++)
         {
-            rows[i] = stream?.RowAt(i) ?? i;
+            rows[i] = ctx.RowOf(stream, i);
         }
 
         var result = new string[count];
         Array.Fill(result, "");
         FillBranches(
             spec, stream?.Id ?? "", rows,
-            row => subject is null || row >= subject.Length ? null : subject[row],
-            prng, ctx, (at, value) => result[at] = value);
+            row => ctx.SiblingAt?.Invoke(spec.On, row),
+            prng, ctx, separators is not null,
+            (at, value, separator) =>
+            {
+                result[at] = value;
+                if (separators is not null)
+                {
+                    separators[at] = separator;
+                }
+            });
         return result;
     }
 
     /// <summary>
     /// Split <paramref name="rows"/> by branch, build each branch over its own, and hand every row
-    /// its value by its place in <paramref name="rows"/>.
+    /// its value by its place in <paramref name="rows"/> — with what joins it when it is a list, if
+    /// <paramref name="lists"/> asks for that.
     /// </summary>
     private static void FillBranches(
         Switch spec, string streamId, IReadOnlyList<int> rows, Func<int, string?> subjectAt,
-        Sfc32 prng, Ctx ctx, Action<int, string> place)
+        Sfc32 prng, Ctx ctx, bool lists, Action<int, string, string?> place)
     {
         Func<string, int> branchOf = SwitchBranches.Of(spec);
         List<int>[] taken = Enumerable.Range(0, SwitchBranches.Count(spec))
@@ -4121,14 +4373,16 @@ public static class MemoryEngine
                 continue;
             }
 
+            string?[]? joins = lists ? new string?[positions.Count] : null;
             IReadOnlyList<string> values = CaseValues(
                 SwitchBranches.Body(spec, k), positions.Count, prng, ctx,
                 new PerRow.Stream(
                     ctx.Config.Seed, SwitchBranches.StreamId(spec, streamId, k),
-                    positions.Select(at => rows[at]).ToArray()));
+                    positions.Select(at => rows[at]).ToArray()),
+                joins);
             for (int local = 0; local < positions.Count; local++)
             {
-                place(positions[local], values[local]);
+                place(positions[local], values[local], joins?[local]);
             }
         }
     }
@@ -4159,7 +4413,8 @@ public static class MemoryEngine
                     dynamic,
                     row,
                     name => ctx.HasSibling is not null && ctx.HasSibling(name),
-                    name => ctx.SiblingAt?.Invoke(name, row));
+                    name => ctx.SiblingAt?.Invoke(name, row),
+                    name => ctx.ItemsOf?.Invoke(name, row));
             }
 
             // Nothing to draw from, so nothing is drawn: the row comes out empty, which is what
@@ -4586,7 +4841,8 @@ public static class MemoryEngine
             {
                 // The eligibility test comes BEFORE the draw — see `ApplyMissing`.
                 if (!MissingRowEligible(
-                        m.When, cols?.HasSibling, cols?.SiblingAt, stream.RowAt(i), result[i]))
+                        m.When, cols?.HasSibling, cols?.SiblingAt, cols?.ItemsOf, stream.RowAt(i),
+                        result[i]))
                 {
                     continue;
                 }
@@ -4924,7 +5180,7 @@ public static class MemoryEngine
                 missing.Value.When is null
                     ? null
                     : (i, value) => MissingRowEligible(
-                        missing.Value.When, cols?.HasSibling, cols?.SiblingAt,
+                        missing.Value.When, cols?.HasSibling, cols?.SiblingAt, cols?.ItemsOf,
                         rowAt is null ? i : rowAt(i), value));
             // A cell `missing=` blanked no longer shows the date it was built from, so the instant
             // behind it goes too — otherwise a column measuring from this one would produce a date
@@ -5229,24 +5485,6 @@ public static class MemoryEngine
         }
 
         return new[] { Interpolate.Apply(text.ToString(), inject, new RowLookup(columns, row)) + "\n" };
-    }
-
-    /// <summary>
-    /// The repeating sequences, indexed by name.
-    /// </summary>
-    /// <remarks>A name that is not here is not a list, so <c>each=</c> on it walks nothing.</remarks>
-    private static IReadOnlyDictionary<string, Repeat.Spec> EachInfo(Config config)
-    {
-        var result = new Dictionary<string, Repeat.Spec>(StringComparer.Ordinal);
-        foreach (SequenceSpec spec in config.Sequences)
-        {
-            if (spec.Gen is not null && Repeat.Parse(spec.Gen.Attrs) is { } repeat)
-            {
-                result[spec.Name] = repeat;
-            }
-        }
-
-        return result;
     }
 
     /// <summary>A <c>&lt;data&gt;</c> inside a <c>&lt;case&gt;</c>, resolved for ONE row.</summary>

@@ -532,6 +532,29 @@ public sealed class DataPacks
     }
 
     /// <summary>
+    /// Whether a pack generator both keeps a share over the whole column and rejects values with a
+    /// <c>&lt;valid&gt;</c> of its own.
+    /// </summary>
+    /// <remarks>
+    /// An address with no pack behind it — a synthetic one, or one that does not resolve — is
+    /// neither: the validator speaks about the second.
+    /// </remarks>
+    public bool RejectsAndApportions(string dottedPath, string? locale)
+    {
+        try
+        {
+            return NeedsWholeColumn(dottedPath, locale)
+                && Load(dottedPath, locale).Generator is { } body
+                && (body.Contains("<sequence") || body.Contains("<data"))
+                && Parser.ConfigBuilder.ParsePackBody(body).Validate is not null;
+        }
+        catch (Exception e) when (e is ArgumentException or IOException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// The same question about an address reached from INSIDE another pack's body.
     /// </summary>
     /// <remarks>

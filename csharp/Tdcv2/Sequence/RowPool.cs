@@ -167,12 +167,14 @@ public sealed class RowPoolAccess
         Func<int, PoolTable> tableAt,
         int maxMembers,
         IReadOnlyList<string> fields,
+        IReadOnlySet<string> listFields,
         Func<int, bool>? renewedAt = null)
     {
         _tableAt = tableAt;
         _renewedAt = renewedAt;
         MaxMembers = maxMembers;
         Fields = fields;
+        ListFields = listFields;
     }
 
     /// <summary>
@@ -190,6 +192,9 @@ public sealed class RowPoolAccess
 
     /// <summary>The fields the row reads, <c>Lines.&lt;field&gt;</c>, known before any row is built.</summary>
     public IReadOnlyList<string> Fields { get; }
+
+    /// <summary>The fields that can hold a list on ONE member; every field is a list over all of them.</summary>
+    public IReadOnlySet<string> ListFields { get; }
 
     public PoolTable TableAt(int row) => _tableAt(row);
 }

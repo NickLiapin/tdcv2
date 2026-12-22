@@ -42,24 +42,36 @@ internal sealed class RunColumns : Dictionary<string, string[]>
     public void ListOf(string name, Func<int, IReadOnlyList<string>> items) => _lists[name] = items;
 
     /// <summary>
-    /// <paramref name="name"/> is a <c>repeat=</c> column: its elements are its cell split on its
-    /// separator.
+    /// <paramref name="name"/>, already published, can hold a list: a row's elements are its cell
+    /// cut at the separator that row has (<see cref="ListItems"/>).
     /// </summary>
     /// <remarks>
-    /// A repeating column can only split its own text — an element holding its separator is two
-    /// elements here, as it always was in a printed list. An empty cell is no elements, not one
-    /// blank one.
+    /// The column as it stands now is what is cut. A group that later replaces the column publishes
+    /// its elements again.
     /// </remarks>
-    public void ListOf(string name, string separator) =>
+    public void ListOf(string name, Func<int, string?> separatorAt)
+    {
+        string[] column = this[name];
         _lists[name] = row =>
+            ListItems.OfCell(row < column.Length ? column[row] : null, separatorAt(row));
+    }
+
+    /// <summary>
+    /// The same for a column <paramref name="gen"/> alone made: a list on every row when the
+    /// generator repeats, and nothing to publish when it does not.
+    /// </summary>
+    public void ListOf(string name, Gen? gen)
+    {
+        if (ListItems.SeparatorOf(gen) is { } separator)
         {
-            string? cell = TryGetValue(name, out string[]? column) && row < column.Length
-                ? column[row]
-                : null;
-            return string.IsNullOrEmpty(cell)
-                ? Array.Empty<string>()
-                : cell.Split(separator);
-        };
+            ListOf(name, _ => separator);
+        }
+    }
+
+    /// <summary>
+    /// What reads the elements of <paramref name="name"/>, or <c>null</c> when it can hold no list.
+    /// </summary>
+    public Func<int, IReadOnlyList<string>>? ListOf(string name) => _lists.GetValueOrDefault(name);
 }
 
 /// <summary>
@@ -87,7 +99,9 @@ internal static class RowPoolColumns
     /// and <paramref name="above"/> names them; each becomes a column of the pool holding the
     /// row's one value on every member, with the instant <paramref name="instantsOf"/> reads for it
     /// where the column keeps them, so a member measuring from the row's date measures from the value
-    /// and not from whatever format the row printed it in. A uniq= that asks for more members than
+    /// and not from whatever format the row printed it in, and with the elements
+    /// <paramref name="itemsOf"/> reads for it where it holds a list, so a member that counts the
+    /// row's list counts elements and not one piece of text. A uniq= that asks for more members than
     /// a referenced pool holds is refused with the pool and the row named.
     /// </remarks>
     internal static PoolTable Table(
@@ -97,12 +111,14 @@ internal static class RowPoolColumns
         IReadOnlyList<string> above,
         Func<string, string?> cell,
         Func<string, Func<int, long?>?> instantsOf,
+        Func<string, int, IReadOnlyList<string>?> itemsOf,
         MemoryEngine.Ctx ctx,
         IReadOnlyDictionary<string, PoolTable> pools)
     {
         int size = RowPool.Size(spec, seed, row, cell);
         return Members(
-            spec, row, size, RowPool.Seed(seed, spec.Name, row), above, cell, instantsOf, ctx, pools);
+            spec, row, size, RowPool.Seed(seed, spec.Name, row), above, cell, instantsOf, itemsOf, ctx,
+            pools);
     }
 
     /// <summary>
@@ -121,6 +137,7 @@ internal static class RowPoolColumns
         IReadOnlyList<string> above,
         Func<string, string?> cell,
         Func<string, Func<int, long?>?> instantsOf,
+        Func<string, int, IReadOnlyList<string>?> itemsOf,
         MemoryEngine.Ctx ctx,
         IReadOnlyDictionary<string, PoolTable> pools)
     {
@@ -131,6 +148,7 @@ internal static class RowPoolColumns
 
         var outer = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var outerInstants = new Dictionary<string, long?[]>(StringComparer.Ordinal);
+        var outerLists = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         foreach (string name in above)
         {
             string value = cell(name)!;
@@ -143,12 +161,17 @@ internal static class RowPoolColumns
                 Array.Fill(moments, instantAt(row));
                 outerInstants[name] = moments;
             }
+
+            if (itemsOf(name, row) is { } items)
+            {
+                outerLists[name] = items;
+            }
         }
 
         try
         {
             return MemoryEngine.BuildPoolTable(
-                spec.Body, size, tableSeed, ctx, pools, outer, outerInstants);
+                spec.Body, size, tableSeed, ctx, pools, outer, outerInstants, outerLists);
         }
         catch (PoolUniqException e)
         {
@@ -174,6 +197,7 @@ internal static class RowPoolColumns
         Func<string, int, string?> cell,
         Func<int, bool> holds,
         Func<string, Func<int, long?>?> instantsOf,
+        Func<string, int, IReadOnlyList<string>?> itemsOf,
         MemoryEngine.Ctx ctx,
         IReadOnlyDictionary<string, PoolTable> pools)
     {
@@ -187,8 +211,8 @@ internal static class RowPoolColumns
             cell,
             holds,
             (readRow, size, tableSeed) => Members(
-                spec, readRow, size, tableSeed, above, name => cell(name, readRow), instantsOf, ctx,
-                pools),
+                spec, readRow, size, tableSeed, above, name => cell(name, readRow), instantsOf,
+                itemsOf, ctx, pools),
             Empty(spec.Name));
     }
 
@@ -214,7 +238,7 @@ internal static class RowPoolColumns
         if (spec.Lifetime is { } lifetime)
         {
             GroupTables group = Group(
-                spec, lifetime, seed, above, Cell, holds, InstantsOf, ctx, pools);
+                spec, lifetime, seed, above, Cell, holds, InstantsOf, columns.ListAt, ctx, pools);
             // Rows of one group share their table object, so this holds one table per group run.
             var grouped = new PoolTable[count];
             var renewed = new bool[count];
@@ -242,6 +266,7 @@ internal static class RowPoolColumns
                     ? column[at]
                     : null,
                 InstantsOf,
+                columns.ListAt,
                 ctx,
                 pools);
         }
@@ -261,7 +286,8 @@ internal static class RowPoolColumns
         PoolTable TableAt(int row) => row >= 0 && row < tables.Length ? tables[row] : Empty(spec.Name);
         List<string> fields = RowPool.Fields(spec, pools);
         columns.RowPools[spec.Name] = new RowPoolAccess(
-            TableAt, RowPool.MaxMembers(spec, ctx.Config.Sequences), fields, renewedAt);
+            TableAt, RowPool.MaxMembers(spec, ctx.Config.Sequences), fields, ListFields(spec, pools),
+            renewedAt);
         foreach (string field in fields)
         {
             string path = $"{spec.Name}.{field}";
@@ -272,6 +298,39 @@ internal static class RowPoolColumns
         columns[$"{spec.Name}._length"] = tables
             .Select(t => t.Count.ToString(CultureInfo.InvariantCulture))
             .ToArray();
+    }
+
+    /// <summary>
+    /// The fields of the pool that can hold a list on ONE member, by the names
+    /// <see cref="RowPool.Fields"/> gives them. Every field is a list over all of the members.
+    /// </summary>
+    internal static HashSet<string> ListFields(
+        RowPoolSpec spec, IReadOnlyDictionary<string, PoolTable> pools)
+    {
+        var lists = new HashSet<string>(StringComparer.Ordinal);
+        foreach (SequenceSpec member in spec.Body.Sequences)
+        {
+            if (member.Gen is { Type: "pool" } reference)
+            {
+                if (pools.TryGetValue((reference.Attr("value") ?? "").Trim(), out PoolTable? table))
+                {
+                    lists.UnionWith(table.Lists.Keys.Select(field => $"{member.Name}.{field}"));
+                }
+
+                continue;
+            }
+
+            if (ListItems.SpecHoldsList(member))
+            {
+                lists.Add(member.Name);
+            }
+
+            lists.UnionWith(ListItems.FieldGens(member)
+                .Where(field => ListItems.SeparatorOf(field.Gen) is not null)
+                .Select(field => $"{member.Name}.{field.Name}"));
+        }
+
+        return lists;
     }
 
     /// <summary>One field's value on every member of the table, in member order.</summary>

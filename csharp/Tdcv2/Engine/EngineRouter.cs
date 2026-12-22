@@ -23,8 +23,8 @@ namespace Tdcv2.Engine;
 /// </para>
 /// <para>
 /// The interesting decisions are the ones that route a disk-mode config back to memory. Each marks
-/// something whose answer depends on the whole column — an interpolated pack address, an exact share
-/// declared inside a pack, a weighted draw of a linked row. Answered a row at a time they do not
+/// something whose answer depends on the whole column — an interpolated pack address, a pack that
+/// keeps a share and rejects values, a weighted draw of a linked row. Answered a row at a time they do not
 /// fail; they quietly produce data that is wrong in a way nobody notices, which is the worst outcome
 /// available and the reason these checks exist.
 /// </para>
@@ -109,7 +109,7 @@ public static class EngineRouter
 
             if (forced == "3")
             {
-                Choice disk = DiskRoute(config);
+                Choice disk = DiskRoute(config, packs);
                 if (disk.Engine == 1)
                 {
                     return disk with { Downgraded = true };
@@ -150,13 +150,12 @@ public static class EngineRouter
                 $"invalid mode \"{mode}\" — expected \"memory\", \"disk\" or \"sequential\"");
         }
 
-        return DiskRoute(config);
+        return DiskRoute(config, packs);
     }
 
     /// <summary><c>mode="disk"</c>, the default: the fastest engine the config allows, and why.</summary>
-    private static Choice DiskRoute(Config config)
+    private static Choice DiskRoute(Config config, DataPacks? packs)
     {
-
         // No mode at all means disk: a config says how big its run is, not how to hold it, and the
         // engine that can stream is the right default for a generator whose whole point is volume.
 
@@ -173,11 +172,7 @@ public static class EngineRouter
         }
 
         // weight= with row= draws a linked record to an exact quota, which needs the global total.
-        string? weightedRow = GenOwner(
-            config,
-            gen => gen.Type == "file"
-                && TrimToNull(gen.Attrs.GetValueOrDefault("weight")) is not null
-                && TrimToNull(gen.Attrs.GetValueOrDefault("row")) is not null);
+        string? weightedRow = GenAnywhere(config, LinksWeightedRow);
         if (weightedRow is not null)
         {
             return new Choice(
@@ -193,22 +188,29 @@ public static class EngineRouter
         // `hu.person.male.fullName` column: the in-memory engine wanted 2 GB and died
         // under a 512 MB cap, while the streaming path finished it inside 512 MB.
         //
-        // One shape still belongs here — a body carrying its own `<valid>` — and it
-        // arrives the way every other unstreamable config does: refused by name.
-
-        // A network call is not reproducible, so it never runs on the reproducible path.
-        // uniq on a DRAWN value takes WITHOUT REPLACEMENT — simple or composed alike — the pool and the
-        // taken-set span the whole column, which only the in-memory engine holds.
-        static bool Counting(string type) => type is "increment" or "decrement";
-        // An http column's uniq checks the answers; it draws nothing, and it streams.
-        SequenceSpec? simpleUniq = config.Sequences.FirstOrDefault(s => s.Uniq
-            && (s.Gen is not null
-                ? !Counting(s.Gen.Type) && s.Gen.Type != "http"
-                : (s.Items ?? Array.Empty<Item>()).Any(
-                    i => i.Gen is not null && i.Field is null && !Counting(i.Gen.Type))));
-        if (simpleUniq is not null)
+        // One shape still belongs here: a body that declares such a share AND carries its own
+        // <valid>. It used to be left to the streaming builder's refusal, which came at the first
+        // row, after every fallback had been passed: the run stopped on a config the in-memory
+        // engine renders.
+        string? rejecting = GenAnywhere(config, gen => RejectsAndApportions(gen, config, packs));
+        if (rejecting is not null)
         {
-            return new Choice(1, $"uniq=\"true\" on \"{simpleUniq.Name}\"");
+            return new Choice(
+                1, $"\"{rejecting}\" uses a pack that keeps a share and rejects values (<valid>)");
+        }
+
+        // uniq="true" on a drawn value takes WITHOUT REPLACEMENT: the pool and the taken-set span
+        // the whole column, which only the in-memory engine holds.
+        string? uniq = MemoryUniq(config);
+        if (uniq is not null)
+        {
+            return new Choice(1, uniq);
+        }
+
+        string? pooled = PooledUniqGroup(config);
+        if (pooled is not null)
+        {
+            return new Choice(1, pooled);
         }
 
         // A `type="http"` column streams: the session fetches it batch by batch as the rows are
@@ -235,7 +237,7 @@ public static class EngineRouter
         // at a time. It used to be routed to engine 3, whose lazy build refused it and handed the
         // run to the in-memory engine every time: `check` named an engine that never ran, and under
         // --jobs the refusal reached workers that had nowhere to fall back to (#67).
-        string? weightedChoice = WeightedAdvancedRegexOwner(config);
+        string? weightedChoice = GenAnywhere(config, IsWeightedAdvancedRegex);
         if (weightedChoice is not null)
         {
             return new Choice(1, $"\"{weightedChoice}\" has a weighted choice in advanced_regex");
@@ -252,7 +254,7 @@ public static class EngineRouter
     /// </summary>
     /// <remarks>
     /// Everything here is a case where a per-row answer and a whole-column answer differ, which is
-    /// ANY uniqueness. Exact percentages, switch, distinct and parent-child all stream. A weighted
+    /// any uniqueness but a counter's. Exact percentages, switch, distinct and parent-child all stream. A weighted
     /// choice inside a pattern is not here: engine 3 cannot build it lazily either, so the disk
     /// route sends it to engine 1 before this is asked.
     /// </remarks>
@@ -261,8 +263,7 @@ public static class EngineRouter
     /// <summary>Why disk mode needs the exact engine, in words; null when it does not.</summary>
     private static string? ExactReason(Config config)
     {
-        SequenceSpec? uniq =
-            config.Sequences.FirstOrDefault(s => s.Uniq && s.Gen is not { Type: "http" });
+        SequenceSpec? uniq = config.Sequences.FirstOrDefault(UniqShape.NeedsColumn);
         if (uniq is not null)
         {
             return $"uniq=\"true\" on \"{uniq.Name}\"";
@@ -277,13 +278,88 @@ public static class EngineRouter
             : null;
     }
 
-    private static bool IsWeightedAdvancedRegex(Gen? gen) =>
-        gen is not null
-        && gen.Type == "advanced_regex"
-        && AdvancedRegexGen.HasWeightedChoice(gen.Attr("value") ?? "");
+    /// <summary>A weighted choice in an advanced_regex.</summary>
+    private static bool IsWeightedAdvancedRegex(Gen gen) =>
+        gen.Type == "advanced_regex" && AdvancedRegexGen.HasWeightedChoice(gen.Attr("value") ?? "");
+
+    /// <summary>A <c>&lt;gen type="file"&gt;</c> that combines <c>weight=</c> and <c>row=</c>.</summary>
+    private static bool LinksWeightedRow(Gen gen) =>
+        gen.Type == "file"
+        && TrimToNull(gen.Attr("weight")) is not null
+        && TrimToNull(gen.Attr("row")) is not null;
 
     /// <summary>
-    /// The first sequence holding a weighted choice in an advanced_regex, wherever in it the
+    /// A pack whose body both rejects values with a <c>&lt;valid&gt;</c> of its own and has a share
+    /// to keep.
+    /// </summary>
+    /// <remarks>
+    /// The share is planned over the whole column and a rejected row is drawn again after it, and
+    /// that order has no form a row at a time.
+    /// </remarks>
+    private static bool RejectsAndApportions(Gen gen, Config config, DataPacks? packs)
+    {
+        string address = gen.Type == "template" ? gen.Attr("value") ?? "" : "";
+        return packs is not null
+            && address.Length > 0
+            && !IsDynamic(address)
+            && packs.RejectsAndApportions(address, gen.Attr("local") ?? config.Locale);
+    }
+
+    /// <summary>Any <c>uniq="true"</c> the exact engine cannot lay out, in words.</summary>
+    /// <remarks>
+    /// A single drawn value — alone or with literals glued to it — is taken from a pool without
+    /// replacement, and the pool and the taken-set span the whole column. A compound is laid out on
+    /// disk from its lists of values, so a field that is not a <c>text</c> list and a compound under
+    /// a <c>parent=</c> have nothing to lay out from. Both used to be named for the exact engine,
+    /// whose build refused them and handed the run to this one in silence — and past the row count
+    /// where a run splits into parts, the refusal reached a worker with nothing to fall back to.
+    /// </remarks>
+    private static string? MemoryUniq(Config config)
+    {
+        foreach (SequenceSpec spec in config.Sequences.Where(UniqShape.NeedsColumn))
+        {
+            IReadOnlyList<Field> fields = UniqShape.Fields(spec);
+            if (fields.Count == 0)
+            {
+                return $"uniq=\"true\" on \"{spec.Name}\"";
+            }
+
+            if (spec.Parent is not null)
+            {
+                return $"uniq=\"true\" on \"{spec.Name}\", which has a parent=";
+            }
+
+            Field? other = fields.FirstOrDefault(field => field.Gen.Type != "text");
+            if (other is not null)
+            {
+                return $"uniq=\"true\" on \"{spec.Name}\", whose field \"{other.Name}\" is not a "
+                    + "text list";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A <c>&lt;uniq&gt;</c> group over references to a pool. The group rearranges which member each
+    /// row takes, and every row's pick has to be known for that.
+    /// </summary>
+    private static string? PooledUniqGroup(Config config)
+    {
+        var references = config.Sequences
+            .Where(spec => spec.Gen is { Type: "pool" })
+            .Select(spec => spec.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        string? member = config.EnvUniqGroups
+            .SelectMany(group => group)
+            .FirstOrDefault(references.Contains);
+        return member is null
+            ? null
+            : $"a <uniq> group over \"{member}\", which takes members of a pool";
+    }
+
+    /// <summary>
+    /// The first sequence holding a <c>&lt;gen&gt;</c> that passes, wherever in it the
     /// <c>&lt;gen&gt;</c> is written: its own gen, a compound's fields and parts, an <c>if=</c>
     /// branch, and every case of a <c>&lt;mix&gt;</c> or a <c>&lt;switch&gt;</c> at any depth.
     /// </summary>
@@ -293,25 +369,24 @@ public static class EngineRouter
     /// left a weighted choice inside a <c>&lt;mix&gt;</c> case routed to engine 2, where it failed
     /// under --jobs exactly as the top-level one did.
     /// </remarks>
-    private static string? WeightedAdvancedRegexOwner(Config config) =>
-        config.Sequences.FirstOrDefault(spec =>
-            IsWeightedAdvancedRegex(spec.Gen)
-            || (spec.Fields ?? Array.Empty<Field>()).Any(f => IsWeightedAdvancedRegex(f.Gen))
-            || (spec.Items ?? Array.Empty<Item>())
-                .Any(i => IsWeightedAdvancedRegex(i.Gen) || IsWeightedAdvancedRegex(i.Field?.Gen))
-            || (spec.Branches ?? Array.Empty<Branch>()).Any(b => IsWeightedAdvancedRegex(b.Gen))
-            || (spec.Mix?.Cases ?? Array.Empty<Case>()).Any(CaseHoldsWeightedAdvancedRegex)
-            || (spec.SwitchSpec is not null && SwitchHoldsWeightedAdvancedRegex(spec.SwitchSpec)))?.Name;
+    private static string? GenAnywhere(Config config, Func<Gen, bool> test)
+    {
+        bool Holds(Gen? gen) => gen is not null && test(gen);
+        bool InMix(Mix? mix) => mix is not null && mix.Cases.Any(InCase);
+        bool InSwitch(Switch? sw) =>
+            sw is not null && (sw.Entries.Any(entry => InCase(entry.Value)) || InCase(sw.Fallback));
+        bool InCase(Case? body) =>
+            body is not null
+            && body.Parts.Any(part => Holds(part.Gen) || InMix(part.Mix) || InSwitch(part.SwitchSpec));
 
-    private static bool SwitchHoldsWeightedAdvancedRegex(Switch sw) =>
-        sw.Entries.Any(entry => CaseHoldsWeightedAdvancedRegex(entry.Value))
-        || CaseHoldsWeightedAdvancedRegex(sw.Fallback);
-
-    private static bool CaseHoldsWeightedAdvancedRegex(Case? body) =>
-        body is not null && body.Parts.Any(part =>
-            IsWeightedAdvancedRegex(part.Gen)
-            || (part.Mix?.Cases ?? Array.Empty<Case>()).Any(CaseHoldsWeightedAdvancedRegex)
-            || (part.SwitchSpec is not null && SwitchHoldsWeightedAdvancedRegex(part.SwitchSpec)));
+        return config.Sequences.FirstOrDefault(spec =>
+            Holds(spec.Gen)
+            || (spec.Fields ?? Array.Empty<Field>()).Any(field => Holds(field.Gen))
+            || (spec.Items ?? Array.Empty<Item>()).Any(item => Holds(item.Gen) || Holds(item.Field?.Gen))
+            || (spec.Branches ?? Array.Empty<Branch>()).Any(branch => Holds(branch.Gen))
+            || InMix(spec.Mix)
+            || InSwitch(spec.SwitchSpec))?.Name;
+    }
 
     /// <summary><c>common.vehicle.model.${{Brand}}</c> — an address not known until the row is.</summary>
     private static bool IsDynamic(string value) => value.Contains("${{");
