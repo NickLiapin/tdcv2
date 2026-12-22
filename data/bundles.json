@@ -5,7 +5,7 @@
       "id": "common",
       "name": "Common (locale-agnostic)",
       "description": "Generators bound to neither a language nor a country: uuid, hashes, ISBN/ISSN, GTIN/UPC/EAN, card PANs, MRZ, IPv4/IPv6/MAC, semver, and more.",
-      "packs": ["packs/common"]
+      "packs": ["packs/common", "packs/countries/europe"]
     },
     {
       "id": "af",

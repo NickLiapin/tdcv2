@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -121,6 +121,39 @@ describe('build-data-packs', () => {
       expect(bytes.length, b.id).toBe(b.bytes);
       expect(await sha256(bytes), b.id).toBe(b.sha256);
     }
+  });
+
+  it('no set borrows from another: installed alone, each one still works', () => {
+    // A reference that does not resolve stops EVERY config, not only the one that asked for it.
+    // Puerto Rico took its two federal numbers from `usa`, so installing it by itself made even
+    // `puerto_rico.phone` fail.
+    const setOf = new Map<string, string>();
+    for (const b of index.bundles) {
+      for (const root of b.contents) setOf.set(root.split('/').pop() ?? '', b.id);
+    }
+    const borrowed: string[] = [];
+    for (const b of index.bundles) {
+      const files = unzipSync(new Uint8Array(readFileSync(join(out, b.file))));
+      for (const [name, bytes] of Object.entries(files)) {
+        const text = new TextDecoder().decode(bytes);
+        if (!text.includes('type="template"')) continue;
+        for (const [tag] of text.matchAll(/<gen\b[^>]*type="template"[^>]*>/g)) {
+          const address = /\bvalue="([^"]+)"/.exec(tag)?.[1] ?? '';
+          const owner = setOf.get(address.split('.')[0] ?? '');
+          if (owner !== undefined && owner !== b.id) borrowed.push(`${name} -> ${address}`);
+        }
+      }
+    }
+    expect(borrowed).toEqual([]);
+  });
+
+  it('carries every folder of data/packs/countries, so each documented address installs', () => {
+    const countries = resolve(here, '../../../data/packs/countries');
+    const carried = new Set(index.bundles.flatMap((b) => b.contents));
+    const left = readdirSync(countries, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && !carried.has(`packs/countries/${e.name}`))
+      .map((e) => e.name);
+    expect(left).toEqual([]);
   });
 
   it('lays each zip out as <id>/packs/… and ships no dotfiles', () => {

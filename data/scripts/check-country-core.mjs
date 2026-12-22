@@ -47,11 +47,10 @@ const CORE = [
  *
  * A city-state has no list of cities to draw from — it is one city, and the
  * pack says so with `geo/place` or `geo/municipality` instead. `europe` is not
- * a country at all: it is a delegating generator that answers `europe.tax.vat`
- * by handing the question to Germany.
+ * a country at all: it holds `europe.tax.vat` and nothing else.
  */
 const EXCUSED = {
-  europe: CORE, // a delegating VAT generator, not a country
+  europe: CORE, // one VAT number, not a country
   vatican_city: ['geo/city.txt'], // one city, and it is the country
   monaco: ['geo/city.txt'], // a city-state; the pack ships wards instead
   san_marino: ['geo/city.txt'], // castelli, not cities

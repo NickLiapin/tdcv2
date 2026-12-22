@@ -16,7 +16,9 @@
  *
  *   locale    at least LOCALE_MIN files. A full locale carries 220+; the ones below the line are
  *             started, not finished, and a catalogue entry is a promise that the address resolves.
- *   country   at least COUNTRY_MIN. The thirteen at one file each hold only a VAT format.
+ *   country   at least COUNTRY_MIN.
+ *
+ * `countries/europe` is not a country and travels inside `common`: see COMMON_FOLDERS.
  *
  * Everything skipped is printed with its reason. A folder that quietly failed to appear would be
  * indistinguishable from one nobody has written yet.
@@ -43,8 +45,18 @@ const MANIFEST = join(DATA, 'bundles.json');
 /** A locale below this is a start, not a language. The full ones carry 220+. */
 const LOCALE_MIN = 100;
 
-/** A country below this is a placeholder — the thirteen at one file hold only a VAT format. */
+/** A country below this is a placeholder. */
 const COUNTRY_MIN = 4;
+
+/**
+ * What the `common` set carries besides its own folder.
+ *
+ * `europe.tax.vat` is documented and typed like any other address, and no set held it, so no user
+ * could install it. Europe is neither a language nor a country, which is exactly what `common` is
+ * for; a set of its own would put a one-file entry on the picker's first screen and make every
+ * count of countries wrong by one.
+ */
+const COMMON_FOLDERS = ['common', 'countries/europe'];
 
 /**
  * Packs past the bar that are still being written, and why. Without this the next run publishes
@@ -493,15 +505,14 @@ const unplaced = [];
 // `common` first: it is neither a language nor a country, and it is what everything else composes
 // with, so it reads first in the catalogue too.
 for (const id of ['common']) {
-  const dir = join(PACKS, id);
-  const files = countFiles(dir);
+  const files = COMMON_FOLDERS.reduce((n, folder) => n + countFiles(join(PACKS, folder)), 0);
   bundles.push({
     id,
     name: 'Common (locale-agnostic)',
     description:
       handWritten.get(id)?.description ??
       'Generators bound to neither a language nor a country: uuid, hashes, ISBN/ISSN, GTIN/UPC/EAN, card PANs, MRZ, IPv4/IPv6/MAC, semver, and more.',
-    packs: [`packs/${id}`],
+    packs: COMMON_FOLDERS.map((folder) => `packs/${folder}`),
     files,
   });
 }
@@ -535,7 +546,7 @@ const countriesDir = join(PACKS, 'countries');
 for (const entry of readdirSync(countriesDir, { withFileTypes: true }).sort((a, b) =>
   a.name.localeCompare(b.name),
 )) {
-  if (!entry.isDirectory()) continue;
+  if (!entry.isDirectory() || COMMON_FOLDERS.includes(`countries/${entry.name}`)) continue;
   const id = entry.name;
   const dir = join(countriesDir, id);
   const files = countFiles(dir);

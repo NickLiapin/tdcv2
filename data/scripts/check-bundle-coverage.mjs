@@ -128,12 +128,14 @@ const WORK_IN_PROGRESS = new Map([
   ['cv', 'Chuvash — partial; work/ still needs rebalancing away from Russian'],
 ]);
 
-// `europe` is a region grouping rather than a country and is deliberately not a
-// bundle of its own; it is named by other bundles' `regions`.
+// Asked of the folders the sets carry, not of the ids: `countries/europe` is not a country, has
+// no set of its own and ships inside `common`. By id it needed an exception, and the exception
+// is how `europe.tax.vat` stayed documented and uninstallable.
+const carried = new Set(manifest.bundles.flatMap((b) => b.packs));
 const missingLocales = realLocalePacks().filter(
   (c) => !declared.has(c) && !WORK_IN_PROGRESS.has(c),
 );
-const missingCountries = realCountryPacks().filter((c) => c !== 'europe' && !declared.has(c));
+const missingCountries = realCountryPacks().filter((c) => !carried.has(`packs/countries/${c}`));
 const missing = [...missingLocales, ...missingCountries];
 
 if (process.argv.includes('--update')) {
