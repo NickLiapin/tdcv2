@@ -219,7 +219,7 @@ public static class Mask
         Match one = OneIndex.Match(body);
         if (one.Success && one.Length == body.Length)
         {
-            int n = int.Parse(one.Groups[1].Value, CultureInfo.InvariantCulture);
+            int n = Position(one.Groups[1].Value);
             return (n, n);
         }
 
@@ -230,18 +230,42 @@ public static class Mask
         }
 
         return (
-            int.Parse(range.Groups[1].Value, CultureInfo.InvariantCulture),
-            int.Parse(range.Groups[2].Value, CultureInfo.InvariantCulture));
+            Position(range.Groups[1].Value),
+            Position(range.Groups[2].Value));
     }
 
-    /// <summary>Indices from..to inclusive, counting backwards when the range runs that way.</summary>
+    /// <summary>A whole number as a position in a text: one no text reaches stays one no text reaches.</summary>
+    internal static int Position(string digits)
+    {
+        const int far = 1 << 30;
+        return long.TryParse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long n)
+            ? (int)Math.Clamp(n, -far, far)
+            : digits.StartsWith('-') ? -far : far;
+    }
+
+    /// <summary>
+    /// Indices from..to inclusive, counting backwards when the range was WRITTEN that way.
+    /// </summary>
+    /// <remarks>
+    /// <c>w[1..-1]</c> is "from the second to the last", and on a value of one word there is
+    /// nothing there. The end resolved to 0 and the range ran backwards onto word 0, so the mask
+    /// printed the very word it left out. <c>x[3..0]</c> and <c>x[-1..0]</c> still descend.
+    /// </remarks>
     private static IReadOnlyList<int> Walk(int from, int to, int length)
     {
         int a = from < 0 ? length + from : from;
         int b = to < 0 ? length + to : to;
-        int step = a <= b ? 1 : -1;
         var result = new List<int>();
-        for (int i = a; step > 0 ? i <= b : i >= b; i += step)
+        if (from >= 0 && to < 0 && b < a)
+        {
+            return result;
+        }
+
+        // Clamped first: a far-off end would be walked one step at a time to emit nothing.
+        int step = a <= b ? 1 : -1;
+        int first = Math.Clamp(a, -1, length);
+        int last = Math.Clamp(b, -1, length);
+        for (int i = first; step > 0 ? i <= last : i >= last; i += step)
         {
             if (i >= 0 && i < length)
             {
@@ -300,7 +324,7 @@ public static class Mask
         return -1;
     }
 
-    private static bool IsSpace(string c) => c.Length > 0 && char.IsWhiteSpace(c[0]);
+    private static bool IsSpace(string c) => c.Length > 0 && Whitespace.IsSpace(c[0]);
 
     /// <summary>One string per code point, so a surrogate pair is never split in half.</summary>
     public static IReadOnlyList<string> CodePoints(string value)

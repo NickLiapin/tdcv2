@@ -49,6 +49,10 @@ public abstract record Value
 
     public static Value Of(IReadOnlyList<Value> v) => new Lst(v.ToArray());
 
+    /// <summary>What a value is, in the words a message uses.</summary>
+    public static string TypeName(Value v) =>
+        v switch { Int => "a number", Str => "a string", _ => "a list" };
+
     public static BigInteger Guard64(BigInteger v)
     {
         if (v < Int64Min || v > Int64Max)

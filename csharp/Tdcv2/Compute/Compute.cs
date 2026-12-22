@@ -330,7 +330,8 @@ public static class Compute
                 Value target = EvalSlot(n.Children, scope);
                 if (target is not Value.Str text)
                 {
-                    throw new ComputeError("<split>: expected a string, got a list");
+                    throw new ComputeError(
+                        $"<split>: expected a string, got {Value.TypeName(target)}");
                 }
 
                 var pieces = new List<Value>();
@@ -350,10 +351,10 @@ public static class Compute
                     throw new ComputeError("<at>: <in> must be a list");
                 }
 
-                int idx = (int)Value.AsInt(EvalWrapper(n, "index", scope), "<at> index");
+                BigInteger idx = Value.AsInt(EvalWrapper(n, "index", scope), "<at> index");
                 if (idx >= 0 && idx < list.V.Count)
                 {
-                    return list.V[idx];
+                    return list.V[(int)idx];
                 }
 
                 return n.Attrs.TryGetValue("default", out string? dflt)
@@ -443,7 +444,7 @@ public static class Compute
                 return Value.Of(Value.ParseIntStrict(Value.AsStr(EvalSlot(n.Children, scope))));
             case "pad":
             {
-                int width = IntAttr(n, "width", 0);
+                int width = WholeAttr(n, "width") ?? 0;
                 string fill = n.Attrs.GetValueOrDefault("fill", "0");
                 return Value.Of(PadStart(Value.AsStr(EvalSlot(n.Children, scope)), width, fill));
             }
@@ -473,12 +474,11 @@ public static class Compute
                         Value.AsStr(EvalSlot(n.Children, scope))));
             case "slice":
             {
-                string? to = n.Attrs.GetValueOrDefault("to");
                 return Value.Of(
                     Transforms.Slice(
                         Value.AsStr(EvalSlot(n.Children, scope)),
-                        IntAttr(n, "from", 0),
-                        to is null ? null : int.Parse(to.Trim())));
+                        WholeAttr(n, "from") ?? 0,
+                        WholeAttr(n, "to")));
             }
 
             case "replace":
@@ -492,7 +492,7 @@ public static class Compute
             }
 
             case "trim":
-                return Value.Of(Value.AsStr(EvalSlot(n.Children, scope)).Trim());
+                return Value.Of(Whitespace.Trim(Value.AsStr(EvalSlot(n.Children, scope))));
             case "group":
                 return Value.Of(
                     Transforms.Group(
@@ -680,6 +680,26 @@ public static class Compute
             ? value
             : throw new ComputeError($"<{n.Name}>: \"{name}\" must be a whole number");
     }
+
+    /// <summary>
+    /// A position or a width, or null when it is not written. The validator refuses one that is no
+    /// whole number first (TDC188); this is for a caller that skipped it.
+    /// </summary>
+    private static int? WholeAttr(Node n, string name)
+    {
+        string? raw = n.Attrs.GetValueOrDefault(name);
+        if (raw is null)
+        {
+            return null;
+        }
+
+        string text = Whitespace.Trim(raw);
+        return WholeText.IsMatch(text)
+            ? Mask.Position(text)
+            : throw new ComputeError($"<{n.Name}>: \"{name}\" must be a whole number");
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex WholeText = new(@"^-?[0-9]+\z");
 
     /// <summary>Pad on the left by code point, so a multi-character fill repeats and then truncates.</summary>
     private static string PadStart(string value, int width, string fill)

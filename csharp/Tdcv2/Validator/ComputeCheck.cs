@@ -185,7 +185,9 @@ internal sealed class ComputeCheck
                 + "<field name=\"…\"/> instead.",
         };
 
-    private static readonly Regex IntegerText = new(@"^-?\d+$", RegexOptions.Compiled);
+    private static readonly Regex IntegerText = new(@"^-?[0-9]+\z", RegexOptions.Compiled);
+
+    private static readonly Regex DigitsOnly = new(@"^[0-9]+\z", RegexOptions.Compiled);
 
     /// <summary>One node of the tree, flattened out of the two shapes the grammar produces.</summary>
     private sealed record Node(
@@ -517,6 +519,40 @@ internal sealed class ComputeCheck
 
             case "str":
                 // A literal string: nothing about it can be wrong here.
+                return;
+
+            case "pad":
+            {
+                string? width = node.Attrs.GetValueOrDefault("width");
+                if (width is not null && !DigitsOnly.IsMatch(Format.Whitespace.Trim(width)))
+                {
+                    Report(
+                        node, "TDC188",
+                        $"<pad width=\"{width}\"> is not a whole number of characters",
+                        "Write the length the value should reach, e.g. <pad width=\"6\" fill=\"0\">. "
+                        + "A longer value is left as it is.");
+                }
+
+                WalkSlot(node.Children, scope, node);
+                return;
+            }
+
+            case "slice":
+                foreach (string name in new[] { "from", "to" })
+                {
+                    string? raw = node.Attrs.GetValueOrDefault(name);
+                    if (raw is not null && !IntegerText.IsMatch(Format.Whitespace.Trim(raw)))
+                    {
+                        Report(
+                            node, "TDC188",
+                            $"<slice {name}=\"{raw}\"> is not a whole number",
+                            "Positions are whole numbers counted from zero, and to= is not included: "
+                            + "<slice from=\"0\" to=\"3\"> keeps three characters. A negative one "
+                            + "counts from the end. Leave to= out to keep the rest.");
+                    }
+                }
+
+                WalkSlot(node.Children, scope, node);
                 return;
 
             case "group":

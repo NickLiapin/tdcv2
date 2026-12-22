@@ -25,9 +25,7 @@ public static class Transforms
     };
 
     /// <summary>A run of non-whitespace, for <c>title</c>.</summary>
-    private static readonly Regex Word = new(@"\S+", RegexOptions.Compiled);
-
-    private static readonly Regex WholeNumber = new(@"^-?\d+$", RegexOptions.Compiled);
+    private static readonly Regex WholeNumber = new(@"^-?[0-9]+\z", RegexOptions.Compiled);
 
     public static bool IsCaseTransform(string name) => CaseTransforms.Contains(name);
 
@@ -122,7 +120,7 @@ public static class Transforms
             }
 
             case "trim":
-                return value.Trim();
+                return Whitespace.Trim(value);
             case "group":
             {
                 int comma = a.IndexOf(',');
@@ -174,24 +172,24 @@ public static class Transforms
             return s;
         }
 
-        // A decimal number is grouped where a person groups one: the digits BEFORE the
-        // separator, and nowhere else. Chunking the whole string from the right put the space in
-        // the fraction — 1234.56 came out "1 234 .56", a number in no locale, and nothing said
-        // so. Only this exact shape is treated as a number, so group:4 on a card number stays the
-        // blocks it was written for, and so does every other string.
-        System.Text.RegularExpressions.Match decimalValue = DecimalShape.Match(s);
-        if (decimalValue.Success)
+        // A number is grouped where a person groups one: the digits BEFORE the point, and neither
+        // the fraction nor the sign. Chunking the whole string from the right put the space in the
+        // fraction — 1234.56 came out "1 234 .56" — and counted the minus as a digit, so -123 came
+        // out "-,123". Plain digits read the same either way: group:4 on a card number gives the
+        // blocks it was written for, and any other string is chunked whole.
+        System.Text.RegularExpressions.Match number = NumberShape.Match(s);
+        if (number.Success)
         {
-            return decimalValue.Groups[1].Value
-                + ChunkFromRight(decimalValue.Groups[2].Value, size, sep)
-                + decimalValue.Groups[3].Value;
+            return number.Groups[1].Value
+                + ChunkFromRight(number.Groups[2].Value, size, sep)
+                + number.Groups[3].Value;
         }
 
         return ChunkFromRight(s, size, sep);
     }
 
-    private static readonly System.Text.RegularExpressions.Regex DecimalShape =
-        new(@"^([+-]?)(\d+)(\.\d+)$");
+    private static readonly System.Text.RegularExpressions.Regex NumberShape =
+        new(@"^([+-]?)([0-9]+)(\.[0-9]+)?\z");
 
     private static string ChunkFromRight(string s, int size, string sep)
     {
@@ -228,7 +226,7 @@ public static class Transforms
     /// </remarks>
     public static string Compact(string value, int radix)
     {
-        string text = value.Trim();
+        string text = Whitespace.Trim(value);
         if (!WholeNumber.IsMatch(text) || radix < 2 || radix > 36)
         {
             return value;
@@ -239,7 +237,8 @@ public static class Transforms
             return value;
         }
 
-        return (n < 0 ? "-" : "") + ToRadix(Math.Abs(n), radix);
+        // Through ulong: the smallest long has no positive twin of its own type.
+        return n < 0 ? "-" + ToRadix((ulong)-(n + 1) + 1, radix) : ToRadix((ulong)n, radix);
     }
 
     /// <summary>
@@ -307,6 +306,12 @@ public static class Transforms
             if (MultiCharUpper.TryGetValue(cp, out string? expanded))
             {
                 result.Append(expanded);
+            }
+            else if (cp == 0x0131)
+            {
+                // The dotless ı is one letter with the plain capital I, everywhere but in .NET's
+                // invariant table, which leaves it as it is.
+                result.Append('I');
             }
             else
             {
@@ -528,7 +533,7 @@ public static class Transforms
             : fallback;
 
     /// <summary>Java's <c>Long.toString(n, radix)</c>: lowercase digits, no padding.</summary>
-    private static string ToRadix(long value, int radix)
+    private static string ToRadix(ulong value, int radix)
     {
         if (value == 0)
         {
@@ -539,8 +544,8 @@ public static class Transforms
         var buffer = new StringBuilder();
         while (value > 0)
         {
-            buffer.Insert(0, digits[(int)(value % radix)]);
-            value /= radix;
+            buffer.Insert(0, digits[(int)(value % (ulong)radix)]);
+            value /= (ulong)radix;
         }
 
         return buffer.ToString();
@@ -548,15 +553,25 @@ public static class Transforms
 
     private static string TitleCase(string s)
     {
-        var result = new StringBuilder();
-        int last = 0;
-        foreach (Match m in Word.Matches(s))
+        var result = new StringBuilder(s.Length);
+        for (int i = 0; i < s.Length;)
         {
-            result.Append(s, last, m.Index - last).Append(UpperFirst(m.Value));
-            last = m.Index + m.Length;
+            int end = i;
+            while (end < s.Length && !Whitespace.IsSpace(s[end]))
+            {
+                end++;
+            }
+
+            result.Append(UpperFirst(s[i..end]));
+            if (end < s.Length)
+            {
+                result.Append(s[end]);
+            }
+
+            i = end + 1;
         }
 
-        return result.Append(s[last..]).ToString();
+        return result.ToString();
     }
 
     /// <summary>Uppercase the first character by code point, so a surrogate pair is not split.</summary>
