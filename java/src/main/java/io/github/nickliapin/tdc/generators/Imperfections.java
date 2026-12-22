@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.generators;
 
+import io.github.nickliapin.tdc.lib.Fixed;
 import io.github.nickliapin.tdc.prng.Prng;
 import java.util.List;
 import java.util.Map;
@@ -221,12 +222,7 @@ public final class Imperfections {
     double scale = Math.pow(10, places);
     double scaled = spiked * scale;
     double rounded = scaled < 0 ? -Math.floor(-scaled + 0.5) : Math.floor(scaled + 0.5);
-    String text = String.format(java.util.Locale.ROOT, "%." + places + "f", rounded / scale);
-    // A spike that rounds to zero prints as zero, without a sign, as `decimals=` prints it
-    // everywhere else: `-3 × 0.1` is `0`, not `-0`, in all five.
-    if (text.matches("-0(\\.0+)?")) {
-      text = text.substring(1);
-    }
+    String text = Fixed.toFixed(rounded / scale, places);
 
     // Only a value that was ZERO-PADDED has a width to preserve. `12.89` is five characters
     // wide because the number is, not because the column asked for five.
@@ -250,14 +246,6 @@ public final class Imperfections {
       padded.append('0');
     }
     return padded.append(whole).append(rest).toString();
-  }
-
-  /** {@code String(n)} as JavaScript writes it: a whole number carries no decimal point. */
-  private static String numberToString(double n) {
-    if (n == Math.rint(n) && Math.abs(n) < 1e21) {
-      return String.valueOf((long) n);
-    }
-    return String.valueOf(n);
   }
 
   private static double probability(String raw, String label) {

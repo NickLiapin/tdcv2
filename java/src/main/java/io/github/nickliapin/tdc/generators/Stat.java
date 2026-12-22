@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.generators;
 
 import io.github.nickliapin.tdc.lib.Fixed;
+import io.github.nickliapin.tdc.lib.Numbers;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -159,20 +160,7 @@ public final class Stat {
     } else {
       answer = stdDev(figures);
     }
-    return decimals == null ? toText(answer) : fixed(answer, decimals);
-  }
-
-  /**
-   * A double as JavaScript prints it — a whole number without a decimal point.
-   *
-   * <p>The reference writes {@code String(x)} and the four ports each imitate it; this is Java's
-   * copy, kept beside its one caller rather than added to a shared helper nothing else needs.
-   */
-  private static String toText(double value) {
-    if (Double.isNaN(value) || Double.isInfinite(value) || value != Math.floor(value)) {
-      return String.valueOf(value);
-    }
-    return String.valueOf((long) value);
+    return decimals == null ? Numbers.toText(answer) : fixed(answer, decimals);
   }
 
   /** A cell as a number. The column it reads is numeric by construction. */
@@ -218,9 +206,6 @@ public final class Stat {
    * land on either side of a tie for the same input.
    */
   private static String fixed(double value, int decimals) {
-    if (Double.isNaN(value) || Double.isInfinite(value)) {
-      return toText(value);
-    }
     return Fixed.toFixed(value, decimals);
   }
 }

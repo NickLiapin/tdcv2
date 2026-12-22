@@ -70,9 +70,21 @@ public final class Seekable {
    * a double differs between languages, while those 64 bits are pinned by the
    * standard and printing an integer as hex is exact everywhere. The mixing is
    * cyrb128 and the stream is sfc32 — the PRNG the rest of TDC already runs on.
+   *
+   * <p>Text where a number belongs arrives as NaN, and the answer to it is NaN, as in every other
+   * function. Hashing its bits gave one plausible number on every row, and a different one in a
+   * language whose NaN has the sign bit set.
    */
   public static double hashUnit(double n, double salt) {
-    return generator("hash", bitsHex(n) + "|" + bitsHex(salt), 0).next();
+    if (Double.isNaN(n) || Double.isNaN(salt)) {
+      return Double.NaN;
+    }
+    return generator("hash", bitsHex(unsigned(n)) + "|" + bitsHex(unsigned(salt)), 0).next();
+  }
+
+  /** Zero has two bit patterns and one meaning, so {@code -0} draws what {@code 0} draws. */
+  private static double unsigned(double x) {
+    return x == 0 ? 0 : x;
   }
 
   /**

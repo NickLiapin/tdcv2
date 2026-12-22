@@ -1,5 +1,9 @@
 package io.github.nickliapin.tdc.expr;
 
+import io.github.nickliapin.tdc.format.Transforms;
+import io.github.nickliapin.tdc.format.Whitespace;
+import io.github.nickliapin.tdc.lib.Numbers;
+import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -68,7 +72,29 @@ public final class Evaluate {
     default List<String> list(String name) {
       return null;
     }
+
+    /**
+     * Told when a statistic was asked of a list with nothing in it. {@code max()} of no members has
+     * no answer, which is a blank rather than a mistake: a formula leaves the cell empty, as it does
+     * for a blank operand. A condition needs no telling — it compares with NaN and says no.
+     */
+    default void emptyList() {}
   }
+
+  /** The run's sentences about {@code prev()}, shared with {@code check} (TDC331). */
+  public static final String PREV_NEEDS_ORDER =
+      "prev() needs rows computed in order — add mode=\"sequential\" to <env>. Without it the "
+          + "engine may compute any row without the one before it.";
+
+  public static final String PREV_NOT_IN_CONDITION =
+      "prev() cannot be read from a condition — an if=, filter= or assert is answered per row and "
+          + "the engine may take the rows in any order. Compute the lookback in a "
+          + "<gen type=\"formula\"> and test that column instead.";
+
+  public static final String PREV_NOT_IN_PARAMETER =
+      "prev() cannot be read from a distribution parameter — a draw is made per row and the engine "
+          + "may take the rows in any order. Compute the lookback in a <gen type=\"formula\"> and "
+          + "name that column here.";
 
   /**
    * The functions that take a list. Handed a list column by name, they get its elements: the
@@ -76,6 +102,13 @@ public final class Evaluate {
    */
   private static final java.util.Set<String> LIST_TAKING =
       java.util.Set.of("sum", "mean", "median", "stddev", "count", "at", "join", "min", "max");
+
+  /**
+   * The statistics an empty list has no answer to. {@code sum} and {@code count} are not here:
+   * nothing adds up to zero, and there are zero of them.
+   */
+  private static final java.util.Set<String> NEEDS_AN_ELEMENT =
+      java.util.Set.of("max", "min", "mean", "median", "stddev");
 
   /** The elements behind {@code node} when it names a list column; {@code null} for anything else. */
   private static List<Object> namedList(Expr node, Scope scope) {
@@ -174,6 +207,12 @@ public final class Evaluate {
         List<Object> items = lists ? namedList(c.args().get(i), scope) : null;
         args[i] = items != null ? items : eval(c.args().get(i), scope);
       }
+      if (args.length > 0
+          && args[0] instanceof List<?> first
+          && first.isEmpty()
+          && NEEDS_AN_ELEMENT.contains(c.callee())) {
+        scope.emptyList();
+      }
       return callFunction(c.callee(), args);
     }
     if (node instanceof Expr.Arr a) {
@@ -197,7 +236,7 @@ public final class Evaluate {
     if (node instanceof Expr.Binary b) {
       return binary(b.op(), eval(b.left(), scope), eval(b.right(), scope));
     }
-    throw new IllegalStateException("if expression: unhandled node " + node);
+    throw new IllegalStateException("unhandled node " + node);
   }
 
   /**
@@ -228,7 +267,7 @@ public final class Evaluate {
         Long whole = asExactInt(arg);
         yield whole == null ? (Object) asNumber(arg) : whole;
       }
-      default -> throw new IllegalArgumentException("if expression: unsupported operator " + op);
+      default -> throw new IllegalArgumentException("unsupported operator " + op);
     };
   }
 
@@ -280,9 +319,12 @@ public final class Evaluate {
         if (ln != null && rn != null) {
           yield (Object) (ln + rn);
         }
-        yield left instanceof Double || right instanceof Double
-            ? (Object) (asNumber(left) + asNumber(right))
-            : text(left) + text(right);
+        // One side is text, so the two are joined — whatever the other side is. A whole number used
+        // to join (`Name + 5`) and a decimal to be refused (`Name + 5.5`). A calculation with no
+        // answer stays one: `Name + 0/0` must not print the word "NaN".
+        yield hasNoAnswer(left) || hasNoAnswer(right)
+            ? (Object) Double.NaN
+            : strictText(left) + strictText(right);
       }
       case "-" -> {
         long[] w = bothWhole(left, right);
@@ -324,7 +366,7 @@ public final class Evaluate {
         }
         yield looseEquals(left, right);
       }
-      default -> throw new IllegalArgumentException("if expression: unsupported operator " + op);
+      default -> throw new IllegalArgumentException("unsupported operator " + op);
     };
   }
 
@@ -337,7 +379,7 @@ public final class Evaluate {
    */
   private static double euclideanRemainder(double a, double b) {
     if (b == 0) {
-      throw new IllegalArgumentException("if expression: the right side of % must not be zero");
+      throw new IllegalArgumentException("the right side of % must not be zero");
     }
     double magnitude = Math.abs(b);
     double r = a % magnitude;
@@ -358,7 +400,7 @@ public final class Evaluate {
   private static Object callFunction(String name, Object[] args) {
     if (args.length == 0) {
       throw new IllegalArgumentException(
-          "if expression: a function needs at least one argument");
+          "a function needs at least one argument");
     }
     switch (name) {
       // A whole number already IS its own rounding, whatever its size, and taking it through
@@ -416,9 +458,9 @@ public final class Evaluate {
         return (double) s.codePointCount(0, s.length());
       }
       case "lower":
-        return str(args, 0).toLowerCase(java.util.Locale.ROOT);
+        return Transforms.applyCase("lower", str(args, 0));
       case "upper":
-        return str(args, 0).toUpperCase(java.util.Locale.ROOT);
+        return Transforms.applyCase("upper", str(args, 0));
         // Lists inside one row. A sequence with repeat= puts several values in one field, and
         // an expression sees the JOINED text because that is what the field holds — so `split`
         // is the bridge and everything else works on lists. No grammar changed: the list value
@@ -556,7 +598,7 @@ public final class Evaluate {
         return io.github.nickliapin.tdc.mathx.TdcMath.tan(num(args, 0));
       default:
         throw new IllegalArgumentException(
-            "if expression: unknown function \"" + name + "\"");
+            "unknown function \"" + name + "\"");
     }
   }
 
@@ -569,7 +611,7 @@ public final class Evaluate {
   private static double num(Object[] args, int index) {
     if (index >= args.length) {
       throw new IllegalArgumentException(
-          "if expression: a function was given too few arguments");
+          "a function was given too few arguments");
     }
     return asNumber(args[index]);
   }
@@ -636,7 +678,7 @@ public final class Evaluate {
   private static java.util.List<Object> listOf(Object[] args, int index) {
     if (index >= args.length) {
       throw new IllegalArgumentException(
-          "if expression: a function was given too few arguments");
+          "a function was given too few arguments");
     }
     Object value = args[index];
     if (value instanceof java.util.List<?> items) {
@@ -657,7 +699,7 @@ public final class Evaluate {
   private static java.util.List<Object> listValue(Object[] args, int index) {
     if (index >= args.length) {
       throw new IllegalArgumentException(
-          "if expression: a function was given too few arguments");
+          "a function was given too few arguments");
     }
     if (args[index] instanceof java.util.List<?> items) {
       return (java.util.List<Object>) items;
@@ -672,7 +714,7 @@ public final class Evaluate {
   private static int indexValue(Object[] args, int index) {
     if (index >= args.length) {
       throw new IllegalArgumentException(
-          "if expression: a function was given too few arguments");
+          "a function was given too few arguments");
     }
     Object raw = args[index];
     double n = asNumber(raw);
@@ -806,12 +848,18 @@ public final class Evaluate {
   private static String str(Object[] args, int index) {
     if (index >= args.length) {
       throw new IllegalArgumentException(
-          "if expression: a function was given too few arguments");
+          "a function was given too few arguments");
     }
     if (args[index] instanceof java.util.List<?>) {
-      throw new IllegalArgumentException("if expression: a string function was given a list");
+      throw new IllegalArgumentException("a string function was given a list");
     }
-    return text(args[index]);
+    // A whole number by its own digits: `starts_with(Pan, 4)` asks about the digit 4.
+    return strictText(args[index]);
+  }
+
+  /** A calculation that came to nothing printable: NaN or an infinity. */
+  private static boolean hasNoAnswer(Object v) {
+    return v instanceof Double d && !Double.isFinite(d);
   }
 
   /**
@@ -969,7 +1017,7 @@ public final class Evaluate {
     if (v instanceof String s) {
       String body =
           !s.isEmpty() && (s.charAt(0) == '+' || s.charAt(0) == '-') ? s.substring(1) : s;
-      if (body.isEmpty() || !body.chars().allMatch(Character::isDigit)) {
+      if (body.isEmpty() || !body.chars().allMatch(c -> c >= '0' && c <= '9')) {
         return null;
       }
       try {
@@ -999,7 +1047,7 @@ public final class Evaluate {
       return (double) n;
     }
     if (v instanceof String s) {
-      String t = s.trim();
+      String t = Whitespace.trim(s);
       if (t.isEmpty()) {
         return null;
       }
@@ -1063,20 +1111,40 @@ public final class Evaluate {
   }
 
   /** {@code Number(x)} as JavaScript defines it: blank is zero, anything unreadable is NaN. */
-  private static double jsNumber(String raw) {
-    String s = raw.trim();
+  public static double jsNumber(String raw) {
+    String s = Whitespace.trim(raw);
     if (s.isEmpty()) {
       return 0;
     }
-    try {
-      if (s.startsWith("0x") || s.startsWith("0X")) {
-        return Long.parseLong(s.substring(2), 16);
+    if (s.length() > 2 && s.charAt(0) == '0' && Character.isLetter(s.charAt(1))) {
+      int radix = switch (s.charAt(1)) {
+        case 'x', 'X' -> 16;
+        case 'o', 'O' -> 8;
+        case 'b', 'B' -> 2;
+        default -> 0;
+      };
+      if (radix > 0) {
+        String digits = s.substring(2);
+        return digits.chars().allMatch(c -> c < 128 && Character.digit(c, radix) >= 0)
+            ? new BigInteger(digits, radix).doubleValue()
+            : Double.NaN;
       }
-      // Java accepts "1d", "1f" and leading "+"; JavaScript does not read the suffixes.
-      char last = s.charAt(s.length() - 1);
-      if (last == 'd' || last == 'D' || last == 'f' || last == 'F') {
+    }
+    if (s.endsWith("Infinity")) {
+      return switch (s) {
+        case "Infinity", "+Infinity" -> Double.POSITIVE_INFINITY;
+        case "-Infinity" -> Double.NEGATIVE_INFINITY;
+        default -> Double.NaN;
+      };
+    }
+    // Java also reads "NaN", "1d", "1f" and "0x1p3", which JavaScript does not: only the characters
+    // of a decimal are let through, and what they spell is left to parseDouble.
+    for (int i = 0; i < s.length(); i++) {
+      if ("0123456789.+-eE".indexOf(s.charAt(i)) < 0) {
         return Double.NaN;
       }
+    }
+    try {
       return Double.parseDouble(s);
     } catch (NumberFormatException e) {
       return Double.NaN;
@@ -1089,10 +1157,7 @@ public final class Evaluate {
       return "null";
     }
     if (v instanceof Double d) {
-      if (d == Math.rint(d) && !Double.isInfinite(d)) {
-        return String.valueOf((long) (double) d);
-      }
-      return String.valueOf((double) d);
+      return Numbers.toText(d);
     }
     return String.valueOf(v);
   }
@@ -1109,15 +1174,8 @@ public final class Evaluate {
               + "prev(RR, 700)");
     }
     if (!scope.hasPrevious()) {
-      if (scope.inCondition()) {
-        throw new IllegalArgumentException(
-            "prev() cannot be read from a condition — an if=, filter= or assert is answered "
-                + "per row and the engine may take the rows in any order. Compute the lookback "
-                + "in a <gen type=\"formula\"> and test that column instead.");
-      }
       throw new IllegalArgumentException(
-          "prev() needs rows computed in order — add mode=\"sequential\" to <env>. Without it "
-              + "the engine may compute any row without the one before it.");
+          scope.inCondition() ? PREV_NOT_IN_CONDITION : PREV_NEEDS_ORDER);
     }
     String earlier = scope.previous(target.value());
     // No earlier row, or a cell that row did not have: the caller's initial stands in.

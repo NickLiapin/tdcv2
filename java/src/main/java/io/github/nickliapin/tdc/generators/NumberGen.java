@@ -4,12 +4,13 @@ import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.distribution.PercentMask;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Random;
-import io.github.nickliapin.tdc.lib.Fixed;
+import io.github.nickliapin.tdc.lib.Numbers;
+import java.math.BigInteger;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -41,7 +42,10 @@ public final class NumberGen {
   private static final Pattern INT = Pattern.compile("^-?\\d+$");
   private static final Pattern LENGTH_RANGE = Pattern.compile("^(\\d+)\\s*-\\s*(\\d+)$");
 
-  /** An inclusive integer range; {@code width} is the zero-padding the source text implied. */
+  /**
+   * An inclusive integer range; {@code width} is how many DIGITS its bounds were written with when
+   * one has a leading zero — {@code 007..012} is 3 — and 0 otherwise.
+   */
   public record Range(long min, long max, int width) {}
 
   private record Interval(long min, long max) {}
@@ -94,24 +98,47 @@ public final class NumberGen {
 
     int decimals = parseDecimals(attrs.get("decimals"));
     if (decimals > 0 && !ranges.isEmpty() && allowed == null) {
+      IntRange grid = decimalGrid(ranges, decimals);
       List<String> out = new ArrayList<>(count);
       for (int i = 0; i < count; i++) {
-        out.add(randomDecimal(ranges, decimals, prng));
+        out.add(Numbers.withPoint(grid.draw(prng), decimals));
       }
       return out;
     }
+
+    // Every number that is left is as likely as any other: `value="0..9" exclude="3"` is uniform
+    // over the nine, so the intervals are drawn from as one set.
+    IntRange left =
+        allowed == null
+            ? null
+            : new IntRange(allowed.stream().map(iv -> IntRange.Span.of(iv.min(), iv.max())).toList());
+    List<IntRange> spans =
+        left == null ? ranges.stream().map(r -> IntRange.of(r.min(), r.max())).toList() : List.of();
+    int widthLeft = allowedWidth;
+    IntFunction<String> drawNumber =
+        width -> {
+          if (left != null) {
+            return padded(left.draw(prng), width, widthLeft);
+          }
+          int picked = spans.size() == 1 ? 0 : Random.nextInt(prng, 0, spans.size());
+          return padded(spans.get(picked).draw(prng), width, ranges.get(picked).width());
+        };
 
     int[] widths = materializeWidths(count, lengthChoices, percent, prng);
     List<String> out = new ArrayList<>(count);
     for (int i = 0; i < count; i++) {
       int width = widths[i];
-      if (allowed != null) {
-        out.add(drawGuarded(allowed, width > 0 ? width : allowedWidth, allowLeadingZero, prng));
-      } else if (ranges.isEmpty()) {
+      if (ranges.isEmpty()) {
         out.add(digitString(width, allowLeadingZero, prng));
-      } else {
-        out.add(drawGuardedRange(ranges, width, allowLeadingZero, prng));
+        continue;
       }
+      // Bounded: a range like 0..0 with leading zeros forbidden has no answer, and looping forever
+      // on an impossible config helps nobody.
+      String text = drawNumber.apply(width);
+      for (int guard = 0; !allowLeadingZero && leadsWithZero(text) && guard < 100; guard++) {
+        text = drawNumber.apply(width);
+      }
+      out.add(text);
     }
     return out;
   }
@@ -229,23 +256,31 @@ public final class NumberGen {
   }
 
   private static Range makeRange(String minText, String maxText, String source) {
-    long min = Long.parseLong(minText);
-    long max = Long.parseLong(maxText);
-    if (min > max) {
+    Long min = wholeNumber(minText);
+    Long max = wholeNumber(maxText);
+    if (min == null || max == null || min > max) {
       throw new IllegalArgumentException("number generator: invalid numeric range \"" + source + "\"");
     }
     return new Range(min, max, inferWidth(minText, maxText));
   }
 
+  /** A whole number as the config wrote it, or null when it leaves the signed 64-bit domain. */
+  private static Long wholeNumber(String text) {
+    try {
+      return Long.parseLong(text);
+    } catch (NumberFormatException e) {
+      return null;
+    }
+  }
+
   /** Zero-padding is implied by the way the bounds were written, never by their magnitude. */
   private static int inferWidth(String minText, String maxText) {
-    if (minText.startsWith("-") || maxText.startsWith("-")) {
-      return 0;
-    }
+    // The minus is not a digit: `-05..05` is two digits wide on both sides of zero.
+    String min = minText.startsWith("-") ? minText.substring(1) : minText;
+    String max = maxText.startsWith("-") ? maxText.substring(1) : maxText;
     boolean hasLeadingZeros =
-        (minText.length() > 1 && minText.startsWith("0"))
-            || (maxText.length() > 1 && maxText.startsWith("0"));
-    return hasLeadingZeros ? Math.max(minText.length(), maxText.length()) : 0;
+        (min.length() > 1 && min.startsWith("0")) || (max.length() > 1 && max.startsWith("0"));
+    return hasLeadingZeros ? Math.max(min.length(), max.length()) : 0;
   }
 
   public static List<LengthChoice> parseLengthChoices(String source) {
@@ -304,21 +339,19 @@ public final class NumberGen {
     List<Interval> out = new ArrayList<>();
     for (String raw : spec.split(",", -1)) {
       String part = raw.trim();
-      if (INT.matcher(part).matches()) {
-        long n = Long.parseLong(part);
-        out.add(new Interval(n, n));
-        continue;
-      }
       Matcher m = RANGE.matcher(part);
-      if (m.matches()) {
-        long a = Long.parseLong(m.group(1));
-        long b = Long.parseLong(m.group(2));
-        if (a > b) {
-          throw new IllegalArgumentException(
-              "number generator: " + label + " range \"" + part + "\" is reversed");
+      boolean range = m.matches();
+      if (range || INT.matcher(part).matches()) {
+        Long a = wholeNumber(range ? m.group(1) : part);
+        Long b = wholeNumber(range ? m.group(2) : part);
+        if (a != null && b != null) {
+          if (a > b) {
+            throw new IllegalArgumentException(
+                "number generator: " + label + " range \"" + part + "\" is reversed");
+          }
+          out.add(new Interval(a, b));
+          continue;
         }
-        out.add(new Interval(a, b));
-        continue;
       }
       throw new IllegalArgumentException("number generator: invalid " + label + " \"" + source + "\"");
     }
@@ -370,7 +403,9 @@ public final class NumberGen {
     sorted.sort(Comparator.comparingLong(Interval::min).thenComparingLong(Interval::max));
     List<Interval> merged = new ArrayList<>();
     for (Interval iv : sorted) {
-      if (!merged.isEmpty() && iv.min() <= merged.get(merged.size() - 1).max() + 1) {
+      Interval before = merged.isEmpty() ? null : merged.get(merged.size() - 1);
+      // Subtracted rather than added: `max + 1` leaves the domain at its very end.
+      if (before != null && (iv.min() <= before.max() || iv.min() - 1 == before.max())) {
         Interval last = merged.remove(merged.size() - 1);
         merged.add(new Interval(last.min(), Math.max(last.max(), iv.max())));
       } else {
@@ -451,59 +486,6 @@ public final class NumberGen {
     return out;
   }
 
-  /**
-   * Redraw while the result starts with a zero it is not allowed to have.
-   *
-   * <p>Bounded at 100 attempts. A range like {@code 0..0} with leading zeros forbidden has no
-   * answer, and looping forever on an impossible config helps nobody.
-   */
-  private static String drawGuardedRange(
-      List<Range> ranges, int width, boolean allowLeadingZero, Prng.Sfc32 prng) {
-    String s = drawRange(ranges, width, prng);
-    for (int guard = 0; !allowLeadingZero && s.startsWith("0") && guard < 100; guard++) {
-      s = drawRange(ranges, width, prng);
-    }
-    return s;
-  }
-
-  private static String drawRange(List<Range> ranges, int width, Prng.Sfc32 prng) {
-    Range range =
-        ranges.size() == 1 ? ranges.get(0) : ranges.get(Random.nextInt(prng, 0, ranges.size()));
-    long n = nextLong(prng, range.min(), range.max() + 1);
-    String s = String.valueOf(n);
-    int actualWidth = width > 0 ? width : range.width();
-    return actualWidth > 0 ? pad(s, actualWidth) : s;
-  }
-
-  private static String drawGuarded(
-      List<Interval> intervals, int width, boolean allowLeadingZero, Prng.Sfc32 prng) {
-    String s = drawWeighted(intervals, width, prng);
-    for (int guard = 0; !allowLeadingZero && s.startsWith("0") && guard < 100; guard++) {
-      s = drawWeighted(intervals, width, prng);
-    }
-    return s;
-  }
-
-  /** One draw over the total size, then map it into whichever interval holds that index. */
-  private static String drawWeighted(List<Interval> intervals, int width, Prng.Sfc32 prng) {
-    long total = 0;
-    for (Interval iv : intervals) {
-      total += iv.max() - iv.min() + 1;
-    }
-    long k = nextLong(prng, 0, total);
-    long n = intervals.get(0).min();
-    for (Interval iv : intervals) {
-      long size = iv.max() - iv.min() + 1;
-      if (k < size) {
-        n = iv.min() + k;
-        break;
-      }
-      k -= size;
-    }
-    String s = String.valueOf(n);
-    return width > 0 ? pad(s, width) : s;
-  }
-
   private static String digitString(int width, boolean allowLeadingZero, Prng.Sfc32 prng) {
     StringBuilder out = new StringBuilder(width);
     for (int i = 0; i < width; i++) {
@@ -514,48 +496,43 @@ public final class NumberGen {
   }
 
   /**
-   * A uniform draw over the decimal grid of the range.
+   * The decimal grid of the ranges, to draw from uniformly.
    *
    * <p>Scaling by a power of ten and drawing one integer costs the same single draw an integer
    * range costs. Drawing the whole part and the fraction separately would cost two and would
-   * over-represent the endpoints.
+   * over-represent the endpoints. The integer is printed with the point put back, so the last
+   * decimal is as exact as the first however large the range.
    */
-  private static String randomDecimal(List<Range> ranges, int decimals, Prng.Sfc32 prng) {
-    double scale = Math.pow(10, decimals);
-    long[] lo = new long[ranges.size()];
-    long[] size = new long[ranges.size()];
-    long total = 0;
-    for (int i = 0; i < ranges.size(); i++) {
-      lo[i] = Math.round(ranges.get(i).min() * scale);
-      size[i] = Math.round(ranges.get(i).max() * scale) - lo[i] + 1;
-      total += size[i];
-    }
-    long pick = (long) Math.floor(prng.next() * total);
-    for (int i = 0; i < ranges.size(); i++) {
-      if (pick < size[i]) {
-        return fixed(lo[i] + pick, scale, decimals);
-      }
-      pick -= size[i];
-    }
-    int last = ranges.size() - 1;
-    return fixed(lo[last] + size[last] - 1, scale, decimals);
+  private static IntRange decimalGrid(List<Range> ranges, int decimals) {
+    BigInteger scale = BigInteger.TEN.pow(decimals);
+    return new IntRange(
+        ranges.stream()
+            .map(
+                r ->
+                    new IntRange.Span(
+                        BigInteger.valueOf(r.min()).multiply(scale),
+                        BigInteger.valueOf(r.max()).multiply(scale)))
+            .toList());
   }
 
-  private static String fixed(long scaled, double scale, int decimals) {
-    return Fixed.toFixed(scaled / scale, decimals);
+  /** The first DIGIT is a zero — the sign is not one. */
+  private static boolean leadsWithZero(String text) {
+    return text.startsWith("0") || text.startsWith("-0");
   }
 
-  /** {@code [min, max)} over longs — the range form can exceed what an int holds. */
-  private static long nextLong(Prng.Sfc32 prng, long min, long max) {
-    return (long) Math.floor(prng.next() * (double) (max - min) + (double) min);
-  }
-
-  private static String pad(String s, int width) {
-    if (s.length() >= width) {
-      return s;
-    }
-    char[] zeros = new char[width - s.length()];
-    Arrays.fill(zeros, '0');
-    return new String(zeros) + s;
+  /**
+   * A drawn number at its width, the zeros between the sign and the digits: {@code -045}, never
+   * {@code 0-45}.
+   *
+   * <p>{@code length} is a display width, so it counts characters: at {@code length="4"} both
+   * {@code 0045} and {@code -045} are four wide and the column lines up. The width a range was
+   * WRITTEN with counts digits, so {@code -05..05} prints {@code -03} and {@code 03}, the way its
+   * own bounds are spelled.
+   */
+  private static String padded(String text, int length, int digits) {
+    String sign = text.startsWith("-") ? "-" : "";
+    int width = length > 0 ? length - sign.length() : digits;
+    String body = text.substring(sign.length());
+    return sign + "0".repeat(Math.max(0, width - body.length())) + body;
   }
 }

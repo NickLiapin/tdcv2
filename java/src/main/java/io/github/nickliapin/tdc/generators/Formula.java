@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.generators;
 
 import io.github.nickliapin.tdc.expr.Evaluate;
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.lib.Fixed;
 import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.stats.DistParams;
@@ -157,6 +158,7 @@ public final class Formula {
     private final Function<String, String> valueAt;
     private final Function<String, String> previousAt;
     private final Function<String, java.util.List<String>> listAt;
+    /** A referenced column was empty on this row, or a statistic was asked of an empty list. */
     private boolean empty;
     private String textColumn;
     private String textValue;
@@ -199,6 +201,11 @@ public final class Formula {
     }
 
     @Override
+    public void emptyList() {
+      empty = true;
+    }
+
+    @Override
     public String value(String name) {
       if ("_count".equals(name)) {
         return Integer.toString(row + 1);
@@ -208,7 +215,7 @@ public final class Formula {
         cell = "";
       }
       if (hasColumn.test(name)) {
-        if (cell.trim().isEmpty()) {
+        if (Whitespace.trim(cell).isEmpty()) {
           empty = true;
         } else if (textColumn == null && !DistParams.isPlainNumber(cell)) {
           textColumn = name;
