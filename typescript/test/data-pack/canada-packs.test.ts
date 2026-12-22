@@ -23,16 +23,25 @@ describe('canada.docs.sin', () => {
   });
 });
 
-describe('canada.tax.bn / program_account', () => {
-  it('BN is 9 digits', () => {
+describe('canada.tax.bn / program_account / gst', () => {
+  it('BN is 9 digits ending in a Luhn check digit', () => {
     for (const v of render('<gen type="template" value="canada.tax.bn"/>')) {
       expect(v).toMatch(/^\d{9}$/);
+      expect(luhnCheckDigit(v.slice(0, 8))).toBe(Number(v[8]));
     }
   });
 
-  it('program account is BN + program code + 4-digit reference', () => {
+  it('program account is a valid BN + program code + 4-digit reference', () => {
     for (const v of render('<gen type="template" value="canada.tax.program_account"/>')) {
       expect(v).toMatch(/^\d{9}(RC|RM|RP|RR|RT)\d{4}$/);
+      expect(luhnCheckDigit(v.slice(0, 8))).toBe(Number(v[8]));
+    }
+  });
+
+  it('GST/HST account is a valid BN + RT0001', () => {
+    for (const v of render('<gen type="template" value="canada.tax.gst"/>')) {
+      expect(v).toMatch(/^\d{9}RT0001$/);
+      expect(luhnCheckDigit(v.slice(0, 8))).toBe(Number(v[8]));
     }
   });
 });

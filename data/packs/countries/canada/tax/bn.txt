@@ -1,6 +1,25 @@
 ---
 address: canada.tax.bn
-description: Canadian Business Number (9 digits, no checksum)
+description: Canadian Business Number — nine digits, the last a Luhn check digit over the first eight. It is the root of every CRA program account: see canada.tax.program_account and canada.tax.gst.
 generator: tdc
 ---
-<gen type="regex" value="[0-9]{9}"/>
+<sequence name="base"><gen type="regex" value="[1-9][0-9]{7}"/></sequence>
+<sequence name="bn"><compute>
+  <!-- Luhn: every second digit from the right is doubled and its digits added.
+       With eight digits in front of the check digit those are the odd indexes,
+       and the list holds the digit sum of twice each digit. -->
+  <let name="sum"><reduce>
+    <over><field name="base"/></over>
+    <init><int v="0"/></init>
+    <do><add><acc/>
+      <choose>
+        <when><test><equals><mod><current_index/><int v="2"/></mod><int v="1"/></equals></test>
+          <then><at><in><list v="0,2,4,6,8,1,3,5,7,9"/></in><index><current/></index></at></then></when>
+        <otherwise><current/></otherwise>
+      </choose>
+    </add></do>
+  </reduce></let>
+  <let name="check"><mod><subtract><int v="10"/><mod><use name="sum"/><int v="10"/></mod></subtract><int v="10"/></mod></let>
+  <result><concat><field name="base"/><use name="check"/></concat></result>
+</compute></sequence>
+<data>${{bn}}</data>
