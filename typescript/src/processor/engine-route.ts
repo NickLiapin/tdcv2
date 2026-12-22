@@ -8,12 +8,11 @@
  * implementation has to agree on.
  */
 
-import { resolvePackAddress } from '../data-pack/index.js';
-import type { PackEntry } from '../data-pack/index.js';
 import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
 import { uniqFields, uniqNeedsColumn } from '../sequence/composed.js';
 import type { CaseSpec, GenSpec, SequenceSpec, SwitchSpec } from '../sequence/index.js';
 import { poolRefName } from '../sequence/pool.js';
+import { type KnownPacks, rejectsAndApportions } from '../sequence/stream-refusals.js';
 import { isDynamicTemplateValue } from '../validator/known.js';
 
 import type { AttrMap } from './attrs.js';
@@ -28,12 +27,6 @@ export interface EngineChoice {
   readonly why: string;
   /** Engine 3 was asked for and engine 1 runs the config instead. */
   readonly downgraded?: boolean;
-}
-
-/** The packs a run can draw from, and the language an address without one is read in. */
-export interface KnownPacks {
-  readonly packs?: ReadonlyMap<string, PackEntry> | undefined;
-  readonly locale: string;
 }
 
 /** How each engine is named next to its number. */
@@ -252,24 +245,6 @@ function genAnywhere(
 /** A weighted choice in an advanced_regex. */
 function hasWeightedChoice(gen: GenSpec): boolean {
   return gen.type === 'advanced_regex' && advancedRegexHasWeightedChoice(gen.attrs['value'] ?? '');
-}
-
-/**
- * A pack whose body both rejects values with a `<valid>` of its own and has a share to keep. The
- * share is planned over the whole column and a rejected row is drawn again after it, and that
- * order has no form a row at a time.
- */
-function rejectsAndApportions(gen: GenSpec, known: KnownPacks | undefined): boolean {
-  if (gen.type !== 'template' || known?.packs === undefined) return false;
-  const path = gen.attrs['value'] ?? '';
-  if (isDynamicTemplateValue(path)) return false;
-  const address = resolvePackAddress(path, gen.attrs['local'] ?? known.locale, known.packs);
-  const entry = known.packs.get(address);
-  return (
-    entry?.needsWholeColumn === true &&
-    entry.generator?.kind === 'composed' &&
-    entry.generator.validate !== undefined
-  );
 }
 
 /**

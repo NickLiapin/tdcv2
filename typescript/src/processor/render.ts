@@ -58,6 +58,7 @@ import { parseRegexMaxLength, regexGenerator } from '../generators/regex.js';
 import { symbolGenerator } from '../generators/symbol.js';
 import { createPrng } from '../prng/prng.js';
 import { randomPick } from '../prng/random.js';
+import { DEFAULT_COUNT } from '../validator/known.js';
 import {
   buildExactDiskRegistry,
   buildLazyRegistry,
@@ -147,6 +148,8 @@ export interface RenderOptions {
   readonly onNote?: ((message: string) => void) | undefined;
   /** Build the uniq members without making them unique — for the threads that compute the scan. */
   readonly skipEnvUniq?: true;
+  /** Build the columns and stop there: no row is read, no assertion asked, no service called. */
+  readonly buildOnly?: true;
   /**
    * Throw the uniq-repair refusal instead of taking the in-memory fallback.
    *
@@ -735,11 +738,13 @@ export function prepareRender(
   // exists is a file someone will use.
   // A service's answers marked uniq="true" are checked the same way, and for the
   // same reason: a repeat stops the run before the file exists.
-  for (const name of httpUniqSequences(sequenceSpecs)) {
-    checkHttpAnswersUnique(name, registry, env.count);
-  }
   const asserts = extractAsserts(envEl);
-  checkAssertions(asserts, registry, sequenceSpecs, env.count);
+  if (!options.buildOnly) {
+    for (const name of httpUniqSequences(sequenceSpecs)) {
+      checkHttpAnswersUnique(name, registry, env.count);
+    }
+    checkAssertions(asserts, registry, sequenceSpecs, env.count);
+  }
 
   return {
     tdc,
@@ -896,7 +901,7 @@ function extractEnvConfig(
 ): EnvConfig {
   const tdcAttrs = extractAttrs(tdcEl.attr());
   const attrs = envEl ? extractAttrs(envEl.attr()) : {};
-  const count = options.count ?? (attrs['count'] ? Number(attrs['count']) : 10);
+  const count = options.count ?? (attrs['count'] ? Number(attrs['count']) : DEFAULT_COUNT);
   const seed = options.seed ?? attrs['seed'] ?? String(Math.random());
   const locale = options.locale ?? attrs['local'] ?? options.defaultLocale ?? 'en';
   const regexMaxLength = parseRegexMaxLength(tdcAttrs['regex_max_length']);

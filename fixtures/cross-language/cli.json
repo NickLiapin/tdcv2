@@ -141,6 +141,17 @@
       ]
     },
     {
+      "name": "--help lists the commands in the same words everywhere",
+      "note": "Four of the five texts still said that pack without arguments prints a list, did not name --brief, and sent the reader to the shell's folder for tdcv2.config.json.",
+      "argv": ["--help"],
+      "exit": 0,
+      "stdoutContains": [
+        "  tdcv2 pack [list|add|remove <id>] Install / remove data packs (menu with no args)\n",
+        "  tdcv2 check [--brief] <input.tdc> Validate a config without generating anything\n                                   (--brief: one line per diagnostic, no excerpt)\n",
+        "Data paths also come from tdcv2.config.json (nearest one up from the .tdc file)\nand ~/.config/tdcv2/config.json — { \"dataPaths\": [...], \"locale\": \"..\" }.\n"
+      ]
+    },
+    {
       "name": "--version prints the declared version",
       "argv": ["--version"],
       "exit": 0,
@@ -1652,33 +1663,43 @@
       "stderrContains": ["is empty on value row 2"]
     },
     {
-      "name": "an invalid mode is one line on stderr, not a stack trace",
-      "note": "Exact stderr on purpose. The message was already right in all five; three of them buried it under a stack trace, because the engine router throws from preflight and that call sat outside the CLI's catch. stderrContains would have passed on the trace, which is exactly how this went unnoticed.",
+      "name": "an invalid mode is named with its code and its place, not a stack trace",
+      "note": "Three of the five once buried this under a stack trace, because the engine router threw it from preflight, outside the CLI's catch. It is a diagnostic now, and check says it too.",
       "files": {
         "bad.tdc": "@badMode"
       },
       "argv": ["{dir}/bad.tdc"],
       "exit": 1,
-      "stderr": "tdcv2: invalid mode \"nonsense\" — expected \"memory\", \"disk\" or \"sequential\"\n"
+      "stderrContains": [
+        "error[TDC338]: invalid mode \"nonsense\" — expected \"memory\", \"disk\" or \"sequential\"\n --> ",
+        "aborted: 1 error"
+      ]
     },
     {
-      "name": "an invalid engine is one line on stderr, not a stack trace",
+      "name": "an invalid engine is named with its code and its place, not a stack trace",
       "files": {
         "bad.tdc": "@badEngine"
       },
       "argv": ["{dir}/bad.tdc"],
       "exit": 1,
-      "stderr": "tdcv2: invalid engine \"9\" — expected \"1\" (in-memory), \"2\" (streaming), or \"3\" (exact-on-disk)\n"
+      "stderrContains": [
+        "error[TDC338]: invalid engine \"9\" — expected \"1\" (in-memory), \"2\" (streaming), or \"3\" (exact-on-disk)\n --> ",
+        "aborted: 1 error"
+      ]
     },
     {
-      "name": "engine= against mode=\"sequential\" is one line naming both",
+      "name": "engine= against mode=\"sequential\" is one error naming both",
       "note": "Naming both attributes matters: the alternative was a run that failed telling the config to add the mode it already had.",
       "files": {
         "bad.tdc": "@sequentialVsEngine"
       },
       "argv": ["{dir}/bad.tdc"],
       "exit": 1,
-      "stderr": "tdcv2: engine=\"2\" contradicts mode=\"sequential\": rows must be computed in order, and only engine 1 does that. Drop one of the two.\n"
+      "stderrContains": [
+        "error[TDC338]: engine=\"2\" contradicts mode=\"sequential\"\n --> ",
+        "note: Rows must be computed in order, and only engine 1 does that. Drop one of the two.",
+        "aborted: 1 error"
+      ]
     },
     {
       "name": "an impossible uniq group is refused on engine 2, not attempted",
@@ -2058,7 +2079,7 @@
     },
     {
       "name": "a date offset from a column that is not a date is one line, not a stack trace",
-      "note": "Exact stderr on purpose, as for the invalid mode above. All five worded the refusal identically, and two of them printed it inside a stack trace — Python a 54-line traceback, C# an unhandled exception with exit code 134 — because the error class sat outside the list of types their command lines caught.",
+      "note": "Exact stderr on purpose: stderrContains would have passed on a stack trace. All five worded the refusal identically, and two of them printed it inside a stack trace — Python a 54-line traceback, C# an unhandled exception with exit code 134 — because the error class sat outside the list of types their command lines caught.",
       "files": {
         "bad.tdc": "@offsetFromNumber"
       },
@@ -2941,6 +2962,266 @@
         "tdcv2: --jobs can't split this config: the config asks a web service and picks rows by something other than a plain list, so a worker would ask the service again for every row above its own. Running single-threaded.\n"
       ],
       "absent": ["out.txt"]
+    },
+    {
+      "name": "check refuses a running total when the config names the streaming engine",
+      "note": "check named engine 2 and called the config valid; the run then stopped with this sentence",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\" engine=\"2\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"T\"><gen type=\"running\" of=\"N\" accumulate=\"sum\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "--brief", "{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "TDC342 1:49 a running total (\"T\") is the accumulation of every row before it, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine) :: Leave engine= out, and the run picks an engine that can build every column.\n"
+    },
+    {
+      "name": "check refuses a statistic when the config names the streaming engine",
+      "note": "check named engine 2 and called the config valid; the run then stopped with this sentence",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\" mode=\"stream\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"M\"><gen type=\"stat\" of=\"N\" op=\"mean\"/></sequence></env><block><line><data>${{M}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "--brief", "{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "TDC342 1:47 a statistic (\"M\") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine) :: Leave mode= out, and the run picks an engine that can build every column.\n"
+    },
+    {
+      "name": "check refuses a unique column when the config names the streaming engine",
+      "note": "check named engine 2 and called the config valid; the run then stopped with this sentence",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\" engine=\"2\"><sequence name=\"A\" uniq=\"true\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "--brief", "{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "TDC342 1:49 stream mode: uniq (a whole-column rearrangement) (\"A\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it. :: Leave engine= out, and the run picks an engine that can build every column.\n"
+    },
+    {
+      "name": "check refuses a weighted choice in advanced_regex when the config names the streaming engine",
+      "note": "check named engine 2 and called the config valid; the run then stopped with this sentence",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\" engine=\"2\"><sequence name=\"A\"><gen type=\"advanced_regex\" value=\"(?%{70:yes;30:no})\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "--brief", "{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "TDC342 1:49 stream mode: advanced_regex weighted choice \"(?%{…})\" (\"A\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it. :: Leave engine= out, and the run picks an engine that can build every column.\n"
+    },
+    {
+      "name": "check refuses a <uniq> over pool references when the config names the streaming engine",
+      "note": "check named engine 2 and called the config valid; the run then stopped with this sentence",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\" engine=\"2\"><pool name=\"P\" count=\"5\"><sequence name=\"a\"><gen type=\"text\" value=\"v,w,x,y,z\"/></sequence></pool><uniq><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"Q\"><gen type=\"pool\" value=\"P\"/></sequence></uniq></env><block><line><data>${{R.a}}${{Q.a}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "--brief", "{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "TDC342 1:49 stream mode: a pool reference inside a config-level <uniq> (\"R\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it. :: Leave engine= out, and the run picks an engine that can build every column.\n"
+    },
+    {
+      "name": "check refuses a weighted row when the config names the streaming engine",
+      "files": {
+        "c.csv": "city,zip,w\nOslo,1,50\nBergen,2,30\nMoss,3,20\n",
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\" engine=\"2\"><sequence name=\"C\"><gen type=\"file\" src=\"c.csv\" column=\"city\" weight=\"w\" row=\"r\"/></sequence><sequence name=\"Z\"><gen type=\"file\" src=\"c.csv\" column=\"zip\" weight=\"w\" row=\"r\"/></sequence></env><block><line><data>${{C}} ${{Z}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "--brief", "{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "TDC342 1:49 weight= combined with row= needs an exact quota over the whole file; the in-memory engine handles it (run without a forced streaming engine) :: Leave engine= out, and the run picks an engine that can build every column.\n"
+    },
+    {
+      "name": "check refuses a pack that keeps a share and rejects values when the config names the streaming engine",
+      "note": "The run said so at the first row; check never reads a row",
+      "files": {
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n",
+        "packs/share-and-valid.txt": "---\naddress: common.demo.share_and_valid\ngenerator: tdc\n---\n<sequence name=\"Kind\"><gen type=\"text\" value=\"A,B\" percent=\"80,20\"/></sequence>\n<sequence name=\"Base\"><gen type=\"number\" value=\"0..9\"/></sequence>\n<sequence name=\"Mod\"><compute><result>\n  <mod><field name=\"Base\"/><int v=\"3\"/></mod>\n</result></compute></sequence>\n<valid><greater_than><field name=\"Mod\"/><int v=\"0\"/></greater_than></valid>\n<data>${{Kind}}${{Base}}</data>\n",
+        "a.tdc": "<tdc><env engine=\"2\" count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"P\"><gen type=\"template\" value=\"common.demo.share_and_valid\"/></sequence></env><block><line><data>${{P}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "--brief", "{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "TDC342 1:19 pack generator \"common.demo.share_and_valid\" has a value apportioned across the whole column — either a share its body declares or a weighted list its body draws from — which the streaming engines cannot do row by row. Use mode=\"memory\" or omit the engine override. :: Leave engine= out, and the run picks an engine that can build every column.\n"
+    },
+    {
+      "name": "check --engine named in the config and able to build it is still valid",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\" engine=\"2\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "",
+      "stderrContains": [
+        "a.tdc is valid\n",
+        "tdcv2: runs on engine 2 (streaming): engine=\"2\" on <env>\n"
+      ]
+    },
+    {
+      "name": "--mode memory on the command line overrides engine= in the config",
+      "note": "engine=\"2\" alone refuses this column, so a row printed is a mode obeyed",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\" engine=\"2\"><sequence name=\"A\" uniq=\"true\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--mode", "memory"],
+      "exit": 0,
+      "stdout": "1\n9\n3\n8\n",
+      "stderr": ""
+    },
+    {
+      "name": "--mode disk on the command line overrides engine= in the config",
+      "note": "engine=\"2\" alone refuses this column, so a row printed is a mode obeyed",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\" engine=\"2\"><sequence name=\"A\" uniq=\"true\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--mode", "disk"],
+      "exit": 0,
+      "stdout": "1\n9\n3\n8\n",
+      "stderr": ""
+    },
+    {
+      "name": "--mode memory over mode=\"sequential\" is still computed in order",
+      "note": "The in-memory engine is the one that computes in order, so asking for it by name takes nothing away.",
+      "files": {
+        "a.tdc": "<tdc><env count=\"3\" seed=\"a\" local=\"en\" mode=\"sequential\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"P\"><gen type=\"formula\" expr=\"prev(P, 0) + N\"/></sequence></env><block><line><data>${{N}} ${{P}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--mode", "memory"],
+      "exit": 0,
+      "stdout": "8 8\n4 12\n7 19\n",
+      "stderr": ""
+    },
+    {
+      "name": "--mode disk replaces mode=\"sequential\", and prev() says what it needs",
+      "files": {
+        "a.tdc": "<tdc><env count=\"3\" seed=\"a\" local=\"en\" mode=\"sequential\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"P\"><gen type=\"formula\" expr=\"prev(P, 0) + N\"/></sequence></env><block><line><data>${{N}} ${{P}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--mode", "disk"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": ["prev() needs rows computed in order"]
+    },
+    {
+      "name": "--mode memory runs the in-memory engine",
+      "note": "the two engines arrange a <uniq> group differently, so these rows are the in-memory ones",
+      "files": {
+        "a.tdc": "<tdc><env count=\"20\" seed=\"s\" local=\"en\"><uniq><sequence name=\"A\"><gen type=\"number\" value=\"1..90\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..90\"/></sequence></uniq></env><block><line><data>${{A}} ${{B}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--mode", "memory"],
+      "exit": 0,
+      "stdout": "70 37\n90 19\n72 89\n46 44\n70 90\n16 11\n22 53\n90 61\n72 64\n7 2\n26 45\n60 51\n46 6\n24 76\n27 15\n40 42\n83 24\n64 68\n69 58\n66 87\n",
+      "stderr": ""
+    },
+    {
+      "name": "--count takes a plain whole number, not \"1e3\"",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--count=1e3"],
+      "exit": 2,
+      "stdout": "",
+      "stderr": "tdcv2: invalid --count \"1e3\" — expected a non-negative integer\nRun `tdcv2 --help` for usage.\n"
+    },
+    {
+      "name": "--count takes a plain whole number, not \"0x10\"",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--count=0x10"],
+      "exit": 2,
+      "stdout": "",
+      "stderr": "tdcv2: invalid --count \"0x10\" — expected a non-negative integer\nRun `tdcv2 --help` for usage.\n"
+    },
+    {
+      "name": "--count takes a plain whole number, not \" 5\"",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--count= 5"],
+      "exit": 2,
+      "stdout": "",
+      "stderr": "tdcv2: invalid --count \" 5\" — expected a non-negative integer\nRun `tdcv2 --help` for usage.\n"
+    },
+    {
+      "name": "--count takes a plain whole number, not \"5.0\"",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--count=5.0"],
+      "exit": 2,
+      "stdout": "",
+      "stderr": "tdcv2: invalid --count \"5.0\" — expected a non-negative integer\nRun `tdcv2 --help` for usage.\n"
+    },
+    {
+      "name": "--count takes a plain whole number, not \"+5\"",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--count=+5"],
+      "exit": 2,
+      "stdout": "",
+      "stderr": "tdcv2: invalid --count \"+5\" — expected a non-negative integer\nRun `tdcv2 --help` for usage.\n"
+    },
+    {
+      "name": "--count takes a plain whole number, not \"-1\"",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--count=-1"],
+      "exit": 2,
+      "stdout": "",
+      "stderr": "tdcv2: invalid --count \"-1\" — expected a non-negative integer\nRun `tdcv2 --help` for usage.\n"
+    },
+    {
+      "name": "--jobs takes a plain whole number",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--jobs=1e1"],
+      "exit": 2,
+      "stdout": "",
+      "stderr": "tdcv2: invalid --jobs \"1e1\" — expected a positive integer\nRun `tdcv2 --help` for usage.\n"
+    },
+    {
+      "name": "check on a file that is not there says what a run says",
+      "argv": ["check", "{dir}/nofile.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: no config file at \"",
+        "nofile.tdc\"\n\n  `tdcv2 init` writes a config and three worked examples into this folder,\n  then prints the command that runs the first one.\n"
+      ]
+    },
+    {
+      "name": "format on a file that is not there says what a run says",
+      "argv": ["format", "{dir}/nofile.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: no config file at \"",
+        "nofile.tdc\"\n\n  `tdcv2 init` writes a config and three worked examples into this folder,\n  then prints the command that runs the first one.\n"
+      ]
+    },
+    {
+      "name": "format takes one file and names the other",
+      "argv": ["format", "a.tdc", "b.tdc"],
+      "exit": 2,
+      "stdout": "",
+      "stderr": "tdcv2: format: unexpected argument: b.tdc\n"
+    },
+    {
+      "name": "format names an option it does not know",
+      "argv": ["format", "--wide", "a.tdc"],
+      "exit": 2,
+      "stdout": "",
+      "stderr": "tdcv2: format: unknown option: --wide\n"
+    },
+    {
+      "name": "check on a torn file reports the tear once",
+      "files": {
+        "a.tdc": "<tdc><env\n"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": ["error[TDC001]", "aborted: 1 error"]
     }
   ],
   "gaps": {

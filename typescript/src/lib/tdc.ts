@@ -56,11 +56,13 @@ import {
   resolveEngineSelection,
   explainRenderEngine,
   type EngineChoice,
+  type EngineSelection,
 } from '../processor/render.js';
 import { extractEnvUniqGroups, extractSequenceSpecs } from '../sequence/index.js';
 import { NO_SEED_CODE } from '../validator/env-seed.js';
 import { validate } from '../validator/index.js';
 
+import { engineRefusal } from './engine-refusal.js';
 import {
   getObjectRowAt,
   iterateObjectRows,
@@ -381,6 +383,29 @@ export class TDC {
     return this.engineChoice().engine;
   }
 
+  private engineSelection(): EngineSelection {
+    return resolveEngineSelection(extractAttrs(findEnv(this.tree)?.attr() ?? []), {
+      engine: this.options.engine,
+      stream: this.options.stream,
+      mode: this.options.mode,
+    });
+  }
+
+  /**
+   * What stops the run when the config names an engine that cannot build it — see
+   * `engine-refusal.ts`.
+   *
+   * @internal What `tdcv2 check` asks before it calls a config valid.
+   */
+  public engineRefusal(): Diagnostic | undefined {
+    return engineRefusal(
+      this.tree,
+      findEnv(this.tree),
+      this.engineSelection(),
+      this.renderOptions(),
+    );
+  }
+
   /**
    * The engine this run uses and why, in words — what `check` prints, and what
    * a run says when engine 3 was asked for and engine 1 runs the config.
@@ -390,11 +415,7 @@ export class TDC {
   public engineChoice(): EngineChoice {
     const envEl = findEnv(this.tree);
     const attrs = envEl ? extractAttrs(envEl.attr()) : {};
-    const selection = resolveEngineSelection(attrs, {
-      engine: this.options.engine,
-      stream: this.options.stream,
-      mode: this.options.mode,
-    });
+    const selection = this.engineSelection();
     // Ask the RENDERER's router rather than deciding again here.
     //
     // This used to be a second implementation that only chose between 3 and 2,

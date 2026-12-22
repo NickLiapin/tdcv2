@@ -266,17 +266,25 @@ function optionValue(value: string | undefined, option: string): string {
   return value;
 }
 
+/**
+ * Digits and nothing else. `Number()` also reads `1e3`, `0x10` and ` 5`, which the other four
+ * command lines refuse: one command, five answers.
+ */
+function wholeNumber(value: string): number {
+  return /^[0-9]+$/.test(value) ? Number(value) : NaN;
+}
+
 function parseCount(value: string): number {
-  const count = Number(value);
-  if (!Number.isInteger(count) || count < 0) {
+  const count = wholeNumber(value);
+  if (!Number.isSafeInteger(count)) {
     throw new Error(`invalid --count "${value}" — expected a non-negative integer`);
   }
   return count;
 }
 
 function parseJobs(value: string): number {
-  const jobs = Number(value);
-  if (!Number.isInteger(jobs) || jobs < 1) {
+  const jobs = wholeNumber(value);
+  if (!Number.isSafeInteger(jobs) || jobs < 1) {
     throw new Error(`invalid --jobs "${value}" — expected a positive integer`);
   }
   return jobs;
@@ -717,9 +725,17 @@ function runCheck(argv: readonly string[]): number {
     return 2;
   }
   const file = files[0] ?? '';
+  if (!existsSync(file)) {
+    process.stderr.write(missingConfigMessage(file));
+    return 1;
+  }
 
   try {
     const tdc = new TDC({ configFile: file });
+    // The one refusal that needs the engine to answer: a config that names an engine which
+    // cannot build it is not one the run accepts.
+    const refusal = tdc.engineRefusal();
+    if (refusal) throw new TdcDiagnosticError([...tdc.diagnostics, refusal], tdc.source);
     if (tdc.diagnostics.length > 0) {
       process.stderr.write(
         formatDiagnostics(tdc.diagnostics, tdc.source, {
@@ -769,18 +785,23 @@ function runFormat(argv: readonly string[]): number {
       return 0;
     }
     if (a.startsWith('-')) {
-      process.stderr.write(`tdcv2 format: unknown option: ${a}\n`);
+      process.stderr.write(`tdcv2: format: unknown option: ${a}\n`);
       return 2;
     }
     if (file === undefined) file = a;
     else {
-      process.stderr.write(`tdcv2 format: unexpected argument: ${a}\n`);
+      process.stderr.write(`tdcv2: format: unexpected argument: ${a}\n`);
       return 2;
     }
   }
   if (file === undefined) {
-    process.stderr.write('tdcv2 format: a .tdc file is required\n');
+    process.stderr.write('tdcv2: format: a .tdc file is required\n');
     return 2;
+  }
+
+  if (!existsSync(file)) {
+    process.stderr.write(missingConfigMessage(file));
+    return 1;
   }
 
   let source: string;
@@ -788,7 +809,7 @@ function runFormat(argv: readonly string[]): number {
     source = readFileSync(file, 'utf8');
   } catch (err) {
     process.stderr.write(
-      `tdcv2 format: cannot read ${file}: ${err instanceof Error ? err.message : String(err)}\n`,
+      `tdcv2: format: cannot read ${file}: ${err instanceof Error ? err.message : String(err)}\n`,
     );
     return 1;
   }

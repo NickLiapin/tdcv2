@@ -113,6 +113,7 @@ import { isRowLocalDerived, offsetSources, rowLocalDerivedValues } from './branc
 import { registerDerivedColumn } from './derived.js';
 import { distributionColumn } from './dist-params.js';
 import { enforceValid } from './pack-valid.js';
+import { refusePackThatRejects } from './stream-refusals.js';
 
 /**
  * A uniq group's arrangement, as it travels: row index (as a string, so it
@@ -1212,32 +1213,9 @@ function buildGenValuesRaw(
         resolvePackAddress(path, gen.attrs['local'] ?? locale, ctx.packs),
       );
       if (packEntry?.generator) {
-        // A whole-column quota inside the pack — a `percent=` its body declares,
-        // or a weighted list its body DRAWS from. Row at a time, the quota is
-        // computed over one row and every row goes to the largest share: wrong,
-        // and silently so.
-        //
-        // The message used to say "declares a share (percent=)", which named
-        // only the first of the two and so misdescribed twelve full-name packs
-        // that carry no percent= anywhere. Engine selection routes such a config
-        // to the in-memory engine and `buildLazyRegistry` refuses it up front;
-        // this is the last backstop, for a path that reaches here anyway.
-        // A body the lazy builder can plan over the column no longer needs this
-        // backstop; one carrying its own `<valid>` still does, because rejecting
-        // a row and redrawing it is a whole-column decision with no lazy form.
-        if (
-          ctx.perRow &&
-          packEntry.needsWholeColumn === true &&
-          packEntry.generator.kind === 'composed' &&
-          packEntry.generator.validate !== undefined
-        ) {
-          throw new StreamUnsupportedError(
-            `pack generator "${path}" has a value apportioned across the whole column — ` +
-              'either a share its body declares or a weighted list its body draws from — ' +
-              'which the streaming engines cannot do row by row. Use mode="memory" or omit ' +
-              'the engine override.',
-          );
-        }
+        // The backstop for a path that reaches a row without having asked when the column was
+        // built: planned over one row, a share gives every row to its largest value.
+        if (ctx.perRow) refusePackThatRejects(gen, { packs: ctx.packs, locale });
         /*
          * The body gets a SEED and a stream identity, like every other sequence.
          *

@@ -606,7 +606,7 @@ function buildValueSequence(
   // What the lazy path cannot answer a row at a time, refused while the column
   // is built so engine 3's catch can turn it into a fallback. See
   // `stream-refusals.ts`, which holds the reasoning and the rest of the group.
-  refuseIfLazyImpossible(gen, streamId);
+  refuseIfLazyImpossible(gen, streamId, { packs: options.packs, locale });
 
   // `missing`/`anomaly` for the inline-built types below (counters, timeseries,
   // pattern, text). The `else` branch reaches them via resolveGenValueAt →

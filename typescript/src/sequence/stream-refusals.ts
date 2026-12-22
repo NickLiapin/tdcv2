@@ -20,6 +20,8 @@
  * has a line ceiling that this group kept pushing it through.
  */
 
+import { resolvePackAddress } from '../data-pack/index.js';
+import type { PackEntry } from '../data-pack/index.js';
 import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
 import { isDynamicTemplateValue } from '../validator/known.js';
 import { StreamUnsupportedError, unsupported } from './stream-errors.js';
@@ -68,21 +70,45 @@ export function refuseIfWholeColumn(spec: SequenceSpec): void {
    * lazy builder at the COLUMN's count, so the share is planned over the column
    * and each row is mapped into it, exactly as a top-level `percent=` sequence
    * has always been. A body carrying its own `<valid>` is the one shape still
-   * left to the in-memory engine; `wholeColumnPackBody` hands back nothing for
-   * it, and the per-row backstop in `build.ts` refuses it there.
+   * left to the in-memory engine: see `rejectsAndApportions`.
    */
+}
+
+/** The packs a run can draw from, and the language an address without one is read in. */
+export interface KnownPacks {
+  readonly packs?: ReadonlyMap<string, PackEntry> | undefined;
+  readonly locale: string;
+}
+
+/**
+ * A pack whose body both rejects values with a `<valid>` of its own and has a share to keep. The
+ * share is planned over the whole column and a rejected row is drawn again after it, and that
+ * order has no form a row at a time. The router asks it to pass such a config by; the streaming
+ * builder, to refuse it.
+ */
+export function rejectsAndApportions(gen: GenSpec, known: KnownPacks | undefined): boolean {
+  if (gen.type !== 'template' || known?.packs === undefined) return false;
+  const path = gen.attrs['value'] ?? '';
+  if (isDynamicTemplateValue(path)) return false;
+  const address = resolvePackAddress(path, gen.attrs['local'] ?? known.locale, known.packs);
+  const entry = known.packs.get(address);
+  return (
+    entry?.needsWholeColumn === true &&
+    entry.generator?.kind === 'composed' &&
+    entry.generator.validate !== undefined
+  );
 }
 
 /**
  * Refuse a GEN the lazy builder cannot answer a row at a time.
  *
- * The two here are refused per generator rather than per sequence, because a
+ * These are refused per generator rather than per sequence, because a
  * compound sequence's fields carry their own — but they are the same idea as
  * everything above, and they belong to the same timing rule: raised while the
  * column is CONSTRUCTED, so engine 3's catch turns them into a fallback rather
  * than an error.
  */
-export function refuseIfLazyImpossible(gen: GenSpec, streamId: string): void {
+export function refuseIfLazyImpossible(gen: GenSpec, streamId: string, known: KnownPacks): void {
   // `advanced_regex` weighted choice `(?%{…})` hits its exact percentages only
   // over the whole column (Hamilton over `count`); a per-row draw would collapse
   // every row into the top branch.
@@ -105,4 +131,22 @@ export function refuseIfLazyImpossible(gen: GenSpec, streamId: string): void {
         'the in-memory engine resolves it per row',
     );
   }
+
+  refusePackThatRejects(gen, known);
+}
+
+/**
+ * Refuse a pack that both rejects values and has a share to keep.
+ *
+ * Asked while the column is built. It used to be asked at the row that drew it, which `check`
+ * never reaches and engine 3's catch has already left.
+ */
+export function refusePackThatRejects(gen: GenSpec, known: KnownPacks): void {
+  if (!rejectsAndApportions(gen, known)) return;
+  throw new StreamUnsupportedError(
+    `pack generator "${gen.attrs['value'] ?? ''}" has a value apportioned across the whole column — ` +
+      'either a share its body declares or a weighted list its body draws from — ' +
+      'which the streaming engines cannot do row by row. Use mode="memory" or omit ' +
+      'the engine override.',
+  );
 }

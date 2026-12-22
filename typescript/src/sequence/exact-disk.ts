@@ -109,12 +109,16 @@ export function buildExactDiskRegistry(
       // in-memory engine's memory grows with the row count — about 2 GB at two
       // million rows of a small three-column group. Whether the repair can place
       // every row is known only now, so this is the first moment it can be said.
-      if (err instanceof ExactUniqRepairNeeded) {
-        options.onNote?.(
-          `${withoutTail(err.message)}, so engine 1 (in memory) runs it and its memory ` +
-            'grows with the row count',
-        );
-      }
+      //
+      // A shape the router did not know is said as well. The router names every one it knows
+      // before the run (`explainRenderEngine`), so this is the shape nobody has listed yet, and
+      // a memory reading taken with `--engine 3` on it would be a reading of engine 1.
+      options.onNote?.(
+        err instanceof ExactUniqRepairNeeded
+          ? `${withoutTail(err.message)}, so engine 1 (in memory) runs it and its memory ` +
+              'grows with the row count'
+          : `engine 3 cannot build this config, so engine 1 (in memory) runs it: ${err.message}`,
+      );
       return buildSequences(specs, count, prng, locale, now, {
         ...options,
         envUniqGroups,
