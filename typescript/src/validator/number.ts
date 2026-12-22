@@ -317,18 +317,19 @@ function checkFirstZeroIsReachable(
   const unreachable = widths.filter((w) => w > 1 && widest.length < w);
   if (unreachable.length === 0) return;
 
+  const width = Math.min(...unreachable);
+  // Written out digit by digit, and only while such a range exists: nineteen nines are past the
+  // 64-bit bounds a range may have.
+  const wider =
+    width > 18
+      ? 'Drop'
+      : `Widen the range — value="1${'0'.repeat(width - 1)}..${'9'.repeat(width)}" — or drop`;
   diagnostics.push({
     severity: 'error',
     source: 'validator',
     ...attrValueRange(firstZeroAttr),
-    message: `first_zero="false" cannot be honoured — no value in "${raw}" reaches ${
-      unreachable.length === 1
-        ? `${String(unreachable[0])} digits`
-        : `${String(Math.min(...unreachable))} digits`
-    }, so every draw has to be padded`,
-    hint:
-      `The widest value the range offers is ${widest}. Widen the range — ` +
-      `value="${String(10 ** (Math.min(...unreachable) - 1))}..${String(10 ** Math.min(...unreachable) - 1)}" — or drop length=, or allow the zero.`,
+    message: `first_zero="false" cannot be honoured — no value in "${raw}" reaches ${String(width)} digits, so every draw has to be padded`,
+    hint: `The widest value the range offers is ${widest}. ${wider} length=, or allow the zero.`,
     code: 'TDC279',
   });
 }

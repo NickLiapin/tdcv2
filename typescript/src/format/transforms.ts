@@ -303,7 +303,10 @@ export function applyMask(pattern: string, input: string): string {
     if (from >= 0 && to < 0 && b < a) return [];
     const step = a <= b ? 1 : -1;
     const out: number[] = [];
-    for (let i = a; step > 0 ? i <= b : i >= b; i += step) {
+    // Clamped first: a far-off end would be walked one step at a time to emit nothing.
+    const first = Math.min(Math.max(a, -1), len);
+    const last = Math.min(Math.max(b, -1), len);
+    for (let i = first; step > 0 ? i <= last : i >= last; i += step) {
       if (i >= 0 && i < len) out.push(i);
     }
     return out;
