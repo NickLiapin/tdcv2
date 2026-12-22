@@ -332,21 +332,21 @@
     },
     {
       "name": "a-column-named-like-a-pool-reference-inside-a-pool",
-      "demonstrates": "none",
+      "demonstrates": "",
       "description": "What a name is inside a pool says nothing about the run's own column of that name.",
       "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><pool name=\"Q\" count=\"4\"><sequence name=\"sku\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><pool name=\"P\" count=\"4\"><sequence name=\"product\"><gen type=\"pool\" value=\"Q\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"product\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"H\" parent=\"product.3\"><gen type=\"text\" value=\"three\"/></sequence></env><block><line><data>${{R.product.sku}} ${{product}} ${{H}}</data></line></block></tdc>",
       "expected": []
     },
     {
       "name": "a-column-named-like-a-pool-member-has-its-own-values",
-      "demonstrates": "none",
+      "demonstrates": "",
       "description": "The member draws red or blue; the run's column of the same name is a number.",
       "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><pool name=\"P\" count=\"4\"><sequence name=\"color\"><gen type=\"text\" value=\"red,blue\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"color\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"G\"><gen if=\"color == 5\" type=\"text\" value=\"big\"/><gen type=\"text\" value=\"small\"/></sequence><sequence name=\"H\" parent=\"color.3\"><gen type=\"text\" value=\"three\"/></sequence></env><block><line><data>${{R.color}} ${{color}} ${{G}} ${{H}}</data></line></block></tdc>",
       "expected": []
     },
     {
       "name": "a-pool-member-named-like-a-column-of-the-run",
-      "demonstrates": "none",
+      "demonstrates": "",
       "description": "The other way round: the run's column above draws red or blue, the member of that name is a number.",
       "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"color\"><gen type=\"text\" value=\"red,blue\"/></sequence><pool name=\"P\" count=\"4\"><sequence name=\"color\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"H\" parent=\"color.3\"><gen type=\"text\" value=\"three\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line><data>${{color}} ${{R.color}} ${{R.H}}</data></line></block></tdc>",
       "expected": []
