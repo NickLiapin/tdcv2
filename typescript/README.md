@@ -106,11 +106,11 @@ npx tdcv2 customers.tdc -o customers.csv
 
 ```
 id,name,email,gender,plan
-1,John Fox,john.fox@example.com,Male,free
-2,Jason Maldonado,jason.maldonado@example.com,Male,free
-3,Grace Luna,grace.luna@example.com,Female,free
-4,Nancy Young,nancy.young@example.com,Female,pro
-5,Rachel Welch,rachel.welch@example.com,Female,free
+1,Samuel Butler,samuel.butler@example.com,Male,pro
+2,Jaclyn James,jaclyn.james@example.com,Female,free
+3,Randolph Foley,randolph.foley@example.com,Male,free
+4,Kara Miranda,kara.miranda@example.com,Female,free
+5,Nicholas Henry,nicholas.henry@example.com,Male,free
 …
 ```
 
@@ -141,7 +141,7 @@ every value is text.
 import { TDC } from 'tdcv2';
 
 const rows = new TDC({ configFile: 'customers.tdc' }).toArray();
-rows[0]; // { Id: '1', Gender: 'Male', First: 'John', Last: 'Fox', Plan: 'free' }
+rows[0]; // { Id: '1', Gender: 'Male', First: 'Samuel', Last: 'Butler', Plan: 'pro' }
 ```
 
 ## Why TDC
@@ -182,9 +182,9 @@ const run = new TDC({ configFile: 'customers.tdc' });
 
 run.writeFile('customers.csv'); // streamed to the file in chunks
 run.toStream().pipe(createWriteStream('customers.csv')); // a Node.js Readable
-run.toString(); // 'id,name,email,gender,plan\n1,John Fox,john.fox@example.com,Male,free\n…'
+run.toString(); // 'id,name,email,gender,plan\n1,Samuel Butler,samuel.butler@example.com,Male,pro\n…'
 
-run.getAt(999); // { Id: '1000', Gender: 'Female', First: 'Cindy', Last: 'Ford', Plan: 'pro' }
+run.getAt(999); // { Id: '1000', Gender: 'Male', First: 'Julius', Last: 'Evans', Plan: 'free' }
 for (const row of run.iterate()) {
   // one row object at a time, with no array built
 }

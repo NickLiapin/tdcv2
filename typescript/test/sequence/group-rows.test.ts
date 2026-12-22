@@ -97,3 +97,57 @@ describe('every hundred rows of a group hold the share', () => {
     }
   });
 });
+
+/**
+ * Two members of one `<distinct>` may read each other, and then they read what was DRAWN. A
+ * repaired cell is worked out from every member of its row, so on the streaming engines a member
+ * that asked for a repaired one waited for itself until the stack ran out.
+ */
+describe('a <distinct> repairs the same row the same way on every engine', () => {
+  const NUM = '<gen type="number" value="1..3"/>';
+  const HOLE = (when: string): string =>
+    `<gen type="number" value="1..3" missing="0.5" missing_when="${when}"/>`;
+  const group = (...members: string[]): string => `<distinct>${members.join('')}</distinct>`;
+  const fields = (a: string, b: string, rest = ''): string =>
+    `<sequence name="C"><distinct>${a.replace('<gen', '<gen name="a"')}${b.replace('<gen', '<gen name="b"')}</distinct>${rest}</sequence>`;
+
+  it.each(
+    Object.entries({
+      'a member under a value of another': group(seq('A', NUM), seq('C', NUM, 'A.2')),
+      'a member under a bare parent': group(seq('A', T), seq('C', T, 'A')),
+      'a member whose missing_when= asks about another': group(
+        seq('A', NUM),
+        seq('C', HOLE('A > 1')),
+      ),
+      'a member whose missing_when= asks about a column above':
+        N + group(seq('A', NUM), seq('C', HOLE('N > 2'))),
+      'a child below the group': `${group(seq('A', NUM), seq('B', NUM))}${seq('C', NUM, 'A.2')}`,
+    }),
+  )('%s', (_name, body) => {
+    const memory = column(body, 1, 300);
+    expect(new Set(memory).size).toBeGreaterThan(1);
+    expect(column(body, 2, 300)).toEqual(memory);
+    expect(column(body, 3, 300)).toEqual(memory);
+  });
+
+  it.each(
+    Object.entries({
+      'plain fields': fields(NUM, NUM),
+      'fields beside the parts of a value': fields(
+        NUM,
+        NUM,
+        '<data>x</data><gen type="text" value="k,l"/>',
+      ),
+      'a field with holes': N + fields(NUM, HOLE('N > 2')),
+    }),
+  )('inside a sequence: %s', (_name, body) => {
+    const pairs = (engine: number): string[] => {
+      const config = `<tdc><env count="300" seed="rows" local="en" engine="${String(engine)}">${body}</env><block><line><data>\${{C.a}}/\${{C.b}}</data></line></block></tdc>`;
+      return new TDC({ configString: config }).toString().split('\n').slice(0, 300);
+    };
+    const memory = pairs(1);
+    expect(memory.filter((pair) => pair.split('/')[0] === pair.split('/')[1])).toEqual([]);
+    expect(pairs(2)).toEqual(memory);
+    expect(pairs(3)).toEqual(memory);
+  });
+});

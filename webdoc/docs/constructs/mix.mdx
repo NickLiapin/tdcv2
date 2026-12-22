@@ -299,7 +299,7 @@ This config gives every record a diagnosis. Ten percent of each sex gets a
 diagnosis specific to that sex, and the rest get a general one:
 
 ```xml
-<env count="10" seed="demo" local="en">
+<env count="10" seed="hospital-3" local="en">
     <sequence name="Gender">
         <gen type="text" value="Male,Female" percent="50,50"/>
     </sequence>
@@ -320,21 +320,21 @@ diagnosis specific to that sex, and the rest get a general one:
 </env>
 ```
 
-<Terminal title="tdcv2 diagnosis.tdc (count=10, seed=demo)">
-{`Female,Cluster Headache
-Male,Scoliosis
-Female,Atrial Fibrillation
-Male,HIV Infection
-Female,Leukemia
-Male,Varicocele
-Male,Measles
-Female,Chronic Hepatitis B
-Male,Testicular Torsion
-Female,Thyroid Cancer`}
+<Terminal title="tdcv2 diagnosis.tdc (count=10, seed=hospital-3)">
+{`Male,Otitis Media
+Male,Generalized Anxiety Disorder
+Female,Acne Vulgaris
+Male,Urethral Stricture
+Female,Social Anxiety Disorder
+Female,Rheumatoid Arthritis
+Female,Schizophrenia
+Female,Diabetic Retinopathy
+Male,Alcohol Use Disorder
+Male,Prostatic Abscess`}
 </Terminal>
 
-The male side came out heavy: `Varicocele` on row 6 and `Testicular Torsion` on row 9
-come from `medical.diagnosisMale`, so two of the five male rows carry a male-specific
+The male side came out heavy: `Urethral Stricture` on row 4 and `Prostatic Abscess` on
+row 10 come from `medical.diagnosisMale`, so two of the five male rows carry a male-specific
 diagnosis. The female side shows nothing from `medical.diagnosisFemale` — all five
 female rows carry general conditions.
 
@@ -347,7 +347,7 @@ two and the other side none.
 90 general ones, in shuffled order. Five rows are the start of that shuffled hundred, so
 they can hold none of the ten, one, or several, and the `seed` alone decides which. The
 run above is not unlucky. Keep the config and change only the seed: across 1,000 seeds,
-the male-specific diagnosis was missing from 58% of the runs, appeared once in 33%, and
+the male-specific diagnosis was missing from 56% of the runs, appeared once in 35%, and
 two or more times in 9%.
 
 Whenever a share is small, multiply it by the number of rows that will actually
@@ -372,12 +372,12 @@ are out of five, the average number of male rows in ten:
 
 | `percent` | Rows requested | No male-specific diagnosis | One | Two or more |
 | :-------- | :------------- | -------------------------: | --: | ----------: |
-| `5`       | 0.25           | 76%                        | 22% | 2%          |
-| `9`       | 0.45           | 61%                        | 31% | 8%          |
-| `10`      | 0.5            | 58%                        | 33% | 9%          |
-| `11`      | 0.55           | 55%                        | 34% | 11%         |
-| `16`      | 0.8            | 43%                        | 37% | 20%         |
-| `20`      | 1.0            | 36%                        | 37% | 27%         |
+| `5`       | 0.25           | 76%                        | 21% | 3%          |
+| `9`       | 0.45           | 60%                        | 33% | 7%          |
+| `10`      | 0.5            | 56%                        | 35% | 9%          |
+| `11`      | 0.55           | 52%                        | 37% | 11%         |
+| `16`      | 0.8            | 40%                        | 39% | 21%         |
+| `20`      | 1.0            | 32%                        | 39% | 30%         |
 
 The odds move smoothly with the share, and no share makes a short run certain. Even
 `percent="20"`, which asks for exactly one of five rows, misses in about a third of the

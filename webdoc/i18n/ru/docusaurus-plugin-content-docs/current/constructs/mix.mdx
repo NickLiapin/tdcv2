@@ -295,7 +295,7 @@ error/fatal    330`}
 диагноз, специфичный именно для этого пола, остальные — общий:
 
 ```xml
-<env count="10" seed="demo" local="en">
+<env count="10" seed="hospital-3" local="en">
     <sequence name="Gender">
         <gen type="text" value="Male,Female" percent="50,50"/>
     </sequence>
@@ -316,21 +316,21 @@ error/fatal    330`}
 </env>
 ```
 
-<Terminal title="tdcv2 diagnosis.tdc (count=10, seed=demo)">
-{`Female,Cluster Headache
-Male,Scoliosis
-Female,Atrial Fibrillation
-Male,HIV Infection
-Female,Leukemia
-Male,Varicocele
-Male,Measles
-Female,Chronic Hepatitis B
-Male,Testicular Torsion
-Female,Thyroid Cancer`}
+<Terminal title="tdcv2 diagnosis.tdc (count=10, seed=hospital-3)">
+{`Male,Otitis Media
+Male,Generalized Anxiety Disorder
+Female,Acne Vulgaris
+Male,Urethral Stricture
+Female,Social Anxiety Disorder
+Female,Rheumatoid Arthritis
+Female,Schizophrenia
+Female,Diabetic Retinopathy
+Male,Alcohol Use Disorder
+Male,Prostatic Abscess`}
 </Terminal>
 
-Мужская половина вышла перегруженной: `Varicocele` в строке 6 и `Testicular Torsion` в
-строке 9 пришли из `medical.diagnosisMale`, то есть специфичный мужской диагноз у двух
+Мужская половина вышла перегруженной: `Urethral Stricture` в строке 4 и `Prostatic Abscess`
+в строке 10 пришли из `medical.diagnosisMale`, то есть специфичный мужской диагноз у двух
 из пяти мужских строк. А из `medical.diagnosisFemale` не пришло ничего — все пять
 женских строк несут общие заболевания.
 
@@ -344,7 +344,7 @@ Female,Thyroid Cancer`}
 перемешанной сотни, поэтому в них может не оказаться ни одного из десяти, может
 оказаться один или несколько, и решает это исключительно `seed`. Прогону выше не «не
 повезло». Оставьте конфиг и смените только сид: на 1 000 сидов специфичного мужского
-диагноза не было в 58 % прогонов, он встретился один раз в 33 % и два раза или больше —
+диагноза не было в 56 % прогонов, он встретился один раз в 35 % и два раза или больше —
 в 9 %.
 
 Как только доля мала, умножьте её на число строк, которые до неё дойдут. Меньше
@@ -369,12 +369,12 @@ Female,Thyroid Cancer`}
 
 | `percent` | Запрошено строк | Нет специфичного мужского диагноза | Один | Два и больше |
 | :-------- | :-------------- | ---------------------------------: | ---: | -----------: |
-| `5`       | 0.25            | 76%                                | 22%  | 2%           |
-| `9`       | 0.45            | 61%                                | 31%  | 8%           |
-| `10`      | 0.5             | 58%                                | 33%  | 9%           |
-| `11`      | 0.55            | 55%                                | 34%  | 11%          |
-| `16`      | 0.8             | 43%                                | 37%  | 20%          |
-| `20`      | 1.0             | 36%                                | 37%  | 27%          |
+| `5`       | 0.25            | 76%                                | 21%  | 3%           |
+| `9`       | 0.45            | 60%                                | 33%  | 7%           |
+| `10`      | 0.5             | 56%                                | 35%  | 9%           |
+| `11`      | 0.55            | 52%                                | 37%  | 11%          |
+| `16`      | 0.8             | 40%                                | 39%  | 21%          |
+| `20`      | 1.0             | 32%                                | 39%  | 30%          |
 
 Шансы меняются плавно вместе с долей, и ни одна доля не делает короткий прогон надёжным.
 Даже `percent="20"`, который просит ровно одну строку из пяти, промахивается примерно в

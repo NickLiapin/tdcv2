@@ -304,7 +304,7 @@ cada sexo recibe un diagnóstico específico de ese sexo, y el resto recibe uno
 general:
 
 ```xml
-<env count="10" seed="demo" local="en">
+<env count="10" seed="hospital-3" local="en">
     <sequence name="Gender">
         <gen type="text" value="Male,Female" percent="50,50"/>
     </sequence>
@@ -325,21 +325,21 @@ general:
 </env>
 ```
 
-<Terminal title="tdcv2 diagnosis.tdc (count=10, seed=demo)">
-{`Female,Cluster Headache
-Male,Scoliosis
-Female,Atrial Fibrillation
-Male,HIV Infection
-Female,Leukemia
-Male,Varicocele
-Male,Measles
-Female,Chronic Hepatitis B
-Male,Testicular Torsion
-Female,Thyroid Cancer`}
+<Terminal title="tdcv2 diagnosis.tdc (count=10, seed=hospital-3)">
+{`Male,Otitis Media
+Male,Generalized Anxiety Disorder
+Female,Acne Vulgaris
+Male,Urethral Stricture
+Female,Social Anxiety Disorder
+Female,Rheumatoid Arthritis
+Female,Schizophrenia
+Female,Diabetic Retinopathy
+Male,Alcohol Use Disorder
+Male,Prostatic Abscess`}
 </Terminal>
 
-El lado masculino salió cargado: `Varicocele` en la fila 6 y `Testicular Torsion` en la
-fila 9 vienen de `medical.diagnosisMale`, así que dos de las cinco filas masculinas llevan
+El lado masculino salió cargado: `Urethral Stricture` en la fila 4 y `Prostatic Abscess`
+en la fila 10 vienen de `medical.diagnosisMale`, así que dos de las cinco filas masculinas llevan
 un diagnóstico masculino específico. Del lado femenino no aparece nada de
 `medical.diagnosisFemale` — las cinco filas femeninas llevan condiciones generales.
 
@@ -353,7 +353,7 @@ específicos y 90 generales, en orden revuelto. Cinco filas son el comienzo de e
 centena revuelta, así que pueden contener ninguno de los diez, uno o varios, y lo decide
 únicamente el `seed`. La ejecución de arriba no tuvo mala suerte. Deje la configuración
 igual y cambie solo la semilla: en 1 000 semillas, el diagnóstico masculino específico
-faltó en el 58 % de las ejecuciones, apareció una vez en el 33 %, y dos o más veces en el
+faltó en el 56 % de las ejecuciones, apareció una vez en el 35 %, y dos o más veces en el
 9 %.
 
 Cada vez que una proporción sea pequeña, multiplíquela por la cantidad de filas
@@ -378,12 +378,12 @@ filas pedidas son de cinco, el promedio de filas masculinas en diez:
 
 | `percent` | Filas pedidas | Sin diagnóstico masculino específico | Uno | Dos o más |
 | :-------- | :------------ | -----------------------------------: | --: | --------: |
-| `5`       | 0.25          | 76%                                  | 22% | 2%        |
-| `9`       | 0.45          | 61%                                  | 31% | 8%        |
-| `10`      | 0.5           | 58%                                  | 33% | 9%        |
-| `11`      | 0.55          | 55%                                  | 34% | 11%       |
-| `16`      | 0.8           | 43%                                  | 37% | 20%       |
-| `20`      | 1.0           | 36%                                  | 37% | 27%       |
+| `5`       | 0.25          | 76%                                  | 21% | 3%        |
+| `9`       | 0.45          | 60%                                  | 33% | 7%        |
+| `10`      | 0.5           | 56%                                  | 35% | 9%        |
+| `11`      | 0.55          | 52%                                  | 37% | 11%       |
+| `16`      | 0.8           | 40%                                  | 39% | 21%       |
+| `20`      | 1.0           | 32%                                  | 39% | 30%       |
 
 Las probabilidades se mueven de forma gradual con la proporción, y ninguna proporción
 vuelve segura una ejecución corta. Incluso `percent="20"`, que pide exactamente una de

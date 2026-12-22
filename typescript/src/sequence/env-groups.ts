@@ -343,7 +343,6 @@ export function enforceEnvDistinct(
   const specByName = new Map<string, SequenceSpec>();
   for (const spec of specs) specByName.set(spec.name, spec);
   const keyed = ctx.seed === undefined ? undefined : { seed: ctx.seed };
-  const redraw = redrawCtx(ctx);
 
   for (const group of groups) {
     const members = group.filter((name) => {
@@ -374,9 +373,11 @@ export function enforceEnvDistinct(
           }
           attempts += 1;
           const memberSpec = specByName.get(name);
-          const draw = keyed ? seekableGen(keyed.seed, `${name}#ed${String(attempts)}`, i) : prng;
+          const stream = `${name}#ed${String(attempts)}`;
+          const draw = keyed ? seekableGen(keyed.seed, stream, i) : prng;
+          const oneRow = keyed ? redrawCtx(ctx, i, stream) : ctx;
           value = memberSpec
-            ? produceOneScalar(memberSpec, draw, locale, now, keyed ? redraw : ctx, registry, i)
+            ? produceOneScalar(memberSpec, draw, locale, now, oneRow, registry, i)
             : value;
         }
         values[i] = value;

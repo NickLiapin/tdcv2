@@ -203,14 +203,22 @@ export function perRowBuildable(
  * A `<distinct>` repair asks a generator for another value, and the streaming
  * engine asks with a context like this — so no whole-column layout can kick in
  * on a build of one row and hand back the same value it was trying to replace.
- * The caller supplies the stream through the PRNG it passes.
+ * The caller supplies the stream through the PRNG it passes. The row stays named:
+ * a generator may read other columns on it (`missing_when=`, a distribution's
+ * parameter), and it is the redrawn row's cells it has to read.
  */
-export function redrawCtx(ctx: SequenceBuildContext): SequenceBuildContext {
+export function redrawCtx(
+  ctx: SequenceBuildContext,
+  row: number,
+  streamId: string,
+): SequenceBuildContext {
   return {
     ...ctx,
     streamId: undefined,
-    rows: undefined,
+    rows: [row],
     perRow: true,
+    columnSeed: ctx.seed,
+    columnStreamId: streamId,
   };
 }
 

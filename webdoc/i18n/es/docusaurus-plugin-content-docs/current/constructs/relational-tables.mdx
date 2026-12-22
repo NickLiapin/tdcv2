@@ -67,7 +67,7 @@ Déle a los pedidos su propia lista con [`repeat`](../reference/attributes.mdx) 
 ponga `each` en la línea del pedido para que se dispare una vez por pedido:
 
 ```xml
-<env count="4" seed="each-demo" inject="${{%}}" local="es">
+<env count="4" seed="children" inject="${{%}}" local="es">
     <sequence name="Id"><gen type="increment" value="1"/></sequence>
     <sequence name="Name"><gen type="template" value="person.male.firstName"/></sequence>
     <sequence name="Tier"><gen type="text" value="VIP,normal" percent="50,50"/></sequence>
@@ -88,20 +88,20 @@ ponga `each` en la línea del pedido para que se dispare una vez por pedido:
 ## Lo que obtiene
 
 <Terminal title="tdcv2 each-demo.tdc">
-{`INSERT INTO customers VALUES (1, 'Isidoro', 'normal');
-INSERT INTO orders VALUES (4, 1, 433);
-INSERT INTO orders VALUES (5, 1, 474);
-INSERT INTO customers VALUES (2, 'Eloy', 'normal');
-INSERT INTO orders VALUES (9, 2, 947);
-INSERT INTO customers VALUES (3, 'Noé', 'VIP');
-INSERT INTO orders VALUES (11, 3, 2460);
-INSERT INTO orders VALUES (12, 3, 5137);
-INSERT INTO orders VALUES (13, 3, 7717);
-INSERT INTO customers VALUES (4, 'Camilo', 'normal');`}
+{`INSERT INTO customers VALUES (1, 'Alonso', 'normal');
+INSERT INTO orders VALUES (4, 1, 233);
+INSERT INTO customers VALUES (2, 'Julio', 'normal');
+INSERT INTO orders VALUES (9, 2, 283);
+INSERT INTO orders VALUES (10, 2, 282);
+INSERT INTO customers VALUES (3, 'Daniel', 'VIP');
+INSERT INTO orders VALUES (11, 3, 2132);
+INSERT INTO orders VALUES (12, 3, 9627);
+INSERT INTO orders VALUES (13, 3, 7493);
+INSERT INTO customers VALUES (4, 'Melitón', 'normal');`}
 </Terminal>
 
 La línea del pedido está escrita **una sola vez** en la configuración, y sin embargo se
-imprime tantas veces como pedidos tenga el cliente. El cliente 4 (`Camilo`) sacó **cero**
+imprime tantas veces como pedidos tenga el cliente. El cliente 4 (`Melitón`) sacó **cero**
 pedidos, así que no hay ninguna fila de pedido para él, y tampoco queda un hueco vacío de
 relleno. El cliente `VIP` saca de `VipOrders` y los clientes `normal` de `StdOrders`,
 y en cada fila se recorre la lista correcta porque
@@ -149,7 +149,7 @@ línea que de verdad se imprime.
 
 ## Sobre los números de pedido
 
-Mire las llaves primarias: `4, 5`, luego `9`, luego `11, 12, 13`. **Suben**, pero
+Mire las llaves primarias: `4`, luego `9, 10`, luego `11, 12, 13`. **Suben**, pero
 con brincos.
 
 Es a propósito. `_item_id` se calcula a partir del número de la tarjeta, de modo que una
@@ -160,8 +160,8 @@ Para una llave primaria eso está perfectamente bien: las bases de datos reales 
 suelen tener ids sin brincos.
 
 La unicidad sigue siendo a prueba de balas, incluso entre **varias** listas: `StdOrders`
-usa `4, 5` y `9` mientras `VipOrders` usa `11, 12, 13`, y los dos espacios nunca chocan. En una
-verificación más grande, 2000 tarjetas produjeron 3490 pedidos con 3490 llaves distintas,
+usa `4`, `9` y `10` mientras `VipOrders` usa `11, 12, 13`, y los dos espacios nunca chocan. En una
+verificación más grande, 2000 tarjetas produjeron 3494 pedidos con 3494 llaves distintas,
 y cero pedidos apuntando a un cliente inexistente.
 
 **Por qué/cuándo:** confíe en `_item_id` como llave sustituta estable, única y segura en

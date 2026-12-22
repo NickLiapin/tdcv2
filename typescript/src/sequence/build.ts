@@ -77,7 +77,7 @@ import type { AttrMap } from '../processor/attrs.js';
 
 import type { GenSpec, Sequence, SequenceRegistry, SequenceSpec, MixSpec } from './types.js';
 import { sequenceValueAt } from './types.js';
-import { composesOwnValue, drawComposed, uniqDrawPart } from './composed.js';
+import { composesOwnValue, drawComposed, fieldGens, uniqDrawPart } from './composed.js';
 import { buildMixValues } from './mix-values.js';
 import { materializeCompute } from './compute-sequence.js';
 import { materializeSwitch } from './switch-build.js';
@@ -930,10 +930,10 @@ function enforceDistinct(
   now: number,
   ctx: SequenceBuildContext,
 ): void {
-  const keyed = keyedDraws(ctx);
-  const redraw = redrawCtx(ctx);
-  const genByField = new Map<string, GenSpec>();
-  for (const field of spec.gens ?? []) genByField.set(field.name, field.gen);
+  // Keyed by the seed alone: a compound column has no stream of its own to name, and each
+  // attempt below names one for its field.
+  const keyed = ctx.seed === undefined ? undefined : { seed: ctx.seed };
+  const genByField = fieldGens(spec);
 
   for (const group of spec.distinctGroups ?? []) {
     const fields = group.filter((f) => produced.has(f) && genByField.has(f));
@@ -960,10 +960,10 @@ function enforceDistinct(
           // Each attempt has a stream of its own, named for the field and the
           // attempt number — the same names the streaming engine redraws under,
           // so both engines land on the same replacement.
-          const draw = keyed
-            ? seekableGen(keyed.seed, `${spec.name}.${fieldName}#d${String(attempts)}`, row)
-            : prng;
-          value = buildGenValues(gen, 1, draw, locale, now, keyed ? redraw : ctx)[0] ?? '';
+          const stream = `${spec.name}.${fieldName}#d${String(attempts)}`;
+          const draw = keyed ? seekableGen(keyed.seed, stream, row) : prng;
+          const oneRow = keyed ? redrawCtx(ctx, row, stream) : ctx;
+          value = buildGenValues(gen, 1, draw, locale, now, oneRow)[0] ?? '';
         }
         values[i] = value;
         seen.add(value);

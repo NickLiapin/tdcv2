@@ -335,6 +335,33 @@ function build(index: number): Built {
     }
   }
 
+  // A `<distinct>` whose members read each other, and one inside a sequence, bare or beside the
+  // parts of a composed value.
+  if (chance(0.3)) {
+    const source = pick([
+      'type="number" value="1..3"',
+      'type="text" value="1,2,3"',
+      'type="regex" value="[1-3]"',
+    ]);
+    const steady = numbers.filter((x) => !followers.has(x));
+    const [d1, d2, d3, inner] = [name(), name(), name(), name()];
+    const asks = steady.length > 0 ? `${pick(steady)} > 5 || ${d1} == 1` : `${d1} == 1`;
+    const hole = chance(0.5) ? ` missing="0.4" missing_when="${asks}"` : '';
+    const composes = chance(0.5) ? '<data>x</data><gen type="text" value="k,l"/>' : '';
+    env.push(
+      `<distinct><sequence name="${d1}"><gen ${source}/></sequence>` +
+        `<sequence name="${d2}" parent="${pick([`${d1}.2`, d1])}"><gen ${source}/></sequence>` +
+        `<sequence name="${d3}"><gen ${source}${hole}/></sequence></distinct>`,
+      `<sequence name="${inner}"><distinct><gen name="a" ${source}/><gen name="b" ${source}/></distinct>${composes}</sequence>`,
+    );
+    asserts.push(
+      `<assert each="${d2} != ${d1} && ${d3} != ${d1}" says="the members differ"/>`,
+      `<assert each="${inner}.a != ${inner}.b" says="the fields differ"/>`,
+    );
+    shown.push(d1, d2, d3, `${inner}.a`, `${inner}.b`, ...(composes === '' ? [] : [inner]));
+    features.add('distinct members that read each other');
+  }
+
   const data = shown.map((s) => `\${{${s}}}`).join('|');
   const config =
     `<tdc><env count="${String(count)}" seed="fz${String(index)}" local="en">` +

@@ -108,14 +108,14 @@ import { refuseIfLazyImpossible, refuseIfWholeColumn } from './stream-refusals.j
 export { StreamUnsupportedError } from './stream-errors.js';
 import { arrangeExactUniq, type ExactUniqField } from './exact-uniq.js';
 import { counterValueAt } from './stream-resolve.js';
-import { buildComposedStream, composesOwnValue } from './composed.js';
+import { buildComposedStream, composesOwnValue, fieldGens } from './composed.js';
 import { sequenceValueAt } from './types.js';
 import {
   conditionalPartition,
   nestedSwitchPartition,
   switchPartition,
 } from './stream-partitions.js';
-import { drawnName, drawnSequence, groupsToSettle } from './drawn-values.js';
+import { beforeTheGroup, drawnName, drawnSequence, groupsToSettle } from './drawn-values.js';
 import type {
   CaseSpec,
   CondBranch,
@@ -155,16 +155,7 @@ export function buildLazyRegistry(
   // through the registry the way the env-level form is. It reads the subject
   // through this instead — lazily, so the column it names need only exist by the
   // time a row is asked for.
-  const options: SequenceBuildOptions = {
-    ...baseOptions,
-    total: count,
-    valueAt: (name, row) => {
-      const seq = registry[name];
-      return seq ? sequenceValueAt(seq, row) : undefined;
-    },
-    hasColumn: (name) => registry[name] !== undefined,
-    instantsOf: (name) => (registry[name] ? instantReader(registry[name]) : undefined),
-  };
+  const runOptions = readingFrom({ ...baseOptions, total: count }, registry);
   // Columns some date offset measures from, which answer their instants row by row.
   const sources = offsetSources(specs);
 
@@ -181,6 +172,10 @@ export function buildLazyRegistry(
 
   for (const [index, spec] of specs.entries()) {
     settle(index);
+    // A member of a `<distinct>` that reads another one reads it as it was drawn.
+    const fellows = envGroups.distinct.find((group) => group.includes(spec.name));
+    const reads = fellows ? beforeTheGroup(registry, fellows) : registry;
+    const options = fellows ? readingFrom(runOptions, reads) : runOptions;
     // A reference to a <pool>. The table was computed before the run, so only
     // the per-row PICK happens here — and it is seekable, so it costs the
     // streaming engines nothing. A reference under a parent needs the parent's
@@ -224,7 +219,7 @@ export function buildLazyRegistry(
     }
     // A date measured from another one streams for the same reason: see `lazyDateOffset`.
     if (isDateOffset(spec)) {
-      registry[spec.name] = lazyDateOffset(spec, registry, seed, locale);
+      registry[spec.name] = lazyDateOffset(spec, reads, seed, locale);
       continue;
     }
 
@@ -295,7 +290,7 @@ export function buildLazyRegistry(
       continue;
     }
 
-    const domain = domainOf(spec, parents, registry, count, uniqMember);
+    const domain = domainOf(spec, parents, reads, count, uniqMember);
 
     if (spec.mixSpec) {
       // NOTE: the `#switch` stream-id suffix is a stable historical PRNG key —
@@ -349,7 +344,7 @@ export function buildLazyRegistry(
       for (const [name, seq] of fields) registry[`${spec.name}.${name}`] = seq;
       advertiseFields(spec, fieldParents, parents);
     } else if (spec.gen && isDynamicTemplateGen(spec.gen)) {
-      registry[spec.name] = lazyDynamicTemplate(spec, registry, domain, seed, locale, now, options);
+      registry[spec.name] = lazyDynamicTemplate(spec, reads, domain, seed, locale, now, options);
     } else if (spec.gen) {
       const {
         sequence,
@@ -385,13 +380,13 @@ export function buildLazyRegistry(
   // Env-level `<distinct>`: after all members exist, wrap them with a per-row
   // repair so their values differ within a row (row-local, like in-sequence).
   for (const group of envGroups.distinct) {
-    applyEnvDistinct(group, specByName, registry, seed, locale, now, options);
+    applyEnvDistinct(group, specByName, registry, seed, locale, now, runOptions);
   }
 
   // Env-level `<uniq>`: the same, and for the same reason — every member has to
   // exist before the tuple can be looked at.
   for (const group of envGroups.uniq) {
-    applyEnvUniq(group, specByName, registry, count, options);
+    applyEnvUniq(group, specByName, registry, count, runOptions);
   }
   for (const [name, seq] of Object.entries(registry)) registry[name] = rememberLastRow(seq);
   for (const [name, window] of httpInputWindows(specs)) {
@@ -399,6 +394,22 @@ export function buildLazyRegistry(
     if (seq) registry[name] = rememberRows(seq, window);
   }
   return registry;
+}
+
+/** The options of a build whose generators read other columns, by name and row, from `reads`. */
+function readingFrom(
+  options: SequenceBuildOptions,
+  reads: Readonly<Record<string, Sequence>>,
+): SequenceBuildOptions {
+  return {
+    ...options,
+    valueAt: (name, row) => {
+      const seq = reads[name];
+      return seq ? sequenceValueAt(seq, row) : undefined;
+    },
+    hasColumn: (name) => reads[name] !== undefined,
+    instantsOf: (name) => (reads[name] ? instantReader(reads[name]) : undefined),
+  };
 }
 
 /**
@@ -920,8 +931,7 @@ function applyDistinct(
     .filter((g) => g.length >= 2);
   if (groups.length === 0) return base;
 
-  const genByField = new Map<string, GenSpec>();
-  for (const f of spec.gens ?? []) genByField.set(f.name, f.gen);
+  const genByField = fieldGens(spec);
 
   let cachedRow = -1;
   let cached = new Map<string, string | undefined>();
@@ -994,6 +1004,8 @@ function applyEnvDistinct(
     if (seq) base.set(name, seq);
     genByName.set(name, spec.gen);
   }
+  // A redraw may read a fellow member too: `missing_when=`, a template's address.
+  const drawing = readingFrom(options, beforeTheGroup(registry, members));
 
   let cachedRow = -1;
   let cached = new Map<string, string | undefined>();
@@ -1014,7 +1026,7 @@ function applyEnvDistinct(
         if (attempt > DISTINCT_FUSE) throw envDistinctFuseError(name);
         const gen = genByName.get(name);
         const key = `${name}#ed${String(attempt)}`;
-        value = gen ? resolveGenValueAt(gen, i, seed, key, locale, now, options) : value;
+        value = gen ? resolveGenValueAt(gen, i, seed, key, locale, now, drawing) : value;
       }
       values.set(name, value);
       seen.add(value);

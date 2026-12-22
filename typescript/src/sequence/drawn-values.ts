@@ -105,3 +105,20 @@ export function groupsToSettle(
     pending = pending.filter((group) => group.last >= index);
   };
 }
+
+/**
+ * The registry as a member of an env-level `<distinct>` reads it: its fellow members as they stood
+ * before the group repaired them, and every other column as it is. A repaired cell is worked out
+ * from all the members of its row, so a member that read a repaired one would wait for itself.
+ */
+export function beforeTheGroup(
+  registry: Record<string, Sequence>,
+  members: readonly string[],
+): Record<string, Sequence> {
+  const reads = Object.create(registry) as Record<string, Sequence>;
+  for (const key of members.flatMap((name) => [name, drawnName(name)])) {
+    const column = registry[key];
+    if (column) reads[key] = column;
+  }
+  return reads;
+}

@@ -100,11 +100,11 @@ tdcv2 customers.tdc -o customers.csv
 
 ```
 id,name,email,gender,plan
-1,John Fox,john.fox@example.com,Male,free
-2,Jason Maldonado,jason.maldonado@example.com,Male,free
-3,Grace Luna,grace.luna@example.com,Female,free
-4,Nancy Young,nancy.young@example.com,Female,pro
-5,Rachel Welch,rachel.welch@example.com,Female,free
+1,Samuel Butler,samuel.butler@example.com,Male,pro
+2,Jaclyn James,jaclyn.james@example.com,Female,free
+3,Randolph Foley,randolph.foley@example.com,Male,free
+4,Kara Miranda,kara.miranda@example.com,Female,free
+5,Nicholas Henry,nicholas.henry@example.com,Male,free
 …
 ```
 
@@ -138,9 +138,9 @@ let data = Tdc::from_file("customers.tdc")?;
 let rows = data.to_array();
 
 println!("{:?}", rows[0]);
-// {"First": "John", "Gender": "Male", "Id": "1", "Last": "Fox", "Plan": "free"}
+// {"First": "Samuel", "Gender": "Male", "Id": "1", "Last": "Butler", "Plan": "pro"}
 
-rows[0].get("First"); // Some("John")
+rows[0].get("First"); // Some("Samuel")
 ```
 
 A row prints its columns in name order. `data.rows()` walks the rows without building a

@@ -11,7 +11,7 @@
  * unnamed ones after would shift every column that follows.
  */
 
-import type { Sequence, SequenceItem } from './types.js';
+import type { GenSpec, Sequence, SequenceItem, SequenceSpec } from './types.js';
 import { sequenceValueAt } from './types.js';
 
 /** A body item that draws: a named field or an unnamed part. */
@@ -173,4 +173,15 @@ export function uniqDrawPart(
   if (!uniq) return undefined;
   const drawn = items.filter((item) => item.kind === 'gen');
   return drawn.length === 1 ? drawn[0] : undefined;
+}
+
+/**
+ * The generator of each named field, whichever shape the body has: all named (`gens`) or named
+ * ones beside the parts of a composed value (`items`). A `<distinct>` redraws from these.
+ */
+export function fieldGens(spec: SequenceSpec): ReadonlyMap<string, GenSpec> {
+  const gens = new Map<string, GenSpec>();
+  for (const field of spec.gens ?? []) gens.set(field.name, field.gen);
+  for (const item of spec.items ?? []) if (item.kind === 'field') gens.set(item.name, item.gen);
+  return gens;
 }

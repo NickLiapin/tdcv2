@@ -33,24 +33,36 @@ page — is tracked in that implementation's own changelog:
 - **A spike that rounded to zero printed `-0`, `-0.0` or `-0.00` in Java, C# and Rust**
   (`-3` at `anomaly_factor="0.1"`), where TypeScript and Python printed `0`. A zero prints
   without a sign in all five, as `decimals=` already prints it.
-- **A share inside an `if=` branch was not exact**
-  ([#74](https://github.com/NickLiapin/tdcv2/issues/74)). Each branch was dealt over the
-  whole run and the condition only chose which rows kept their value, so `percent="70,20,10"`
-  in a branch taking 500 rows gave 339/104/57, where `<switch>` gave 350/100/50. A branch is
-  now dealt over the rows it takes, as a `<switch>` case is. A branch that takes one value of
-  one list column (`if="G.M"`, `G == 'M'`, `G == M`) is numbered by the rank in that column's
-  deck and streams; a share in a branch with any other condition, or in the branch with no
-  `if=`, is counted in row order and routes the run to engine 1. The same held for a weighted
-  choice in `advanced_regex` inside a multi-key `<case>` or `<default>`, which is now exact
-  too. Values change in branches keyed on one value and in branches carrying a share.
-- **A `<switch>` on a compound's field printed different rows on different engines.** With
-  `on="P.g"`, where `g` is a field of `P`, engine 1 dealt a single-key `<case>` over the rows
-  `P.g`'s deck gave that value, and engines 2 and 3 dealt it over the whole run. Every engine
-  now deals it over that value's rows, as on a plain column, so engine 2 is exact too and a
-  share in such a case no longer stops it. The same holds for an `if=` branch on `P.g`. A
-  field of a compound with `<distinct>` or `uniq="true"` is rearranged after the draw, so no
-  engine numbers a case by it. Values change on engines 2 and 3 for a case on a compound's
-  field, and on engine 1 when the compound has `<distinct>` or `uniq="true"`.
+- **A share inside a group was exact only over a long run**
+  ([#70](https://github.com/NickLiapin/tdcv2/issues/70),
+  [#74](https://github.com/NickLiapin/tdcv2/issues/74)). The rows under `parent=`, in a
+  `<mix>` or `<switch>` case, and in an `if=` branch were numbered by their place in the
+  parent's shuffled deck, so one hundred of them taken from the file could hold 29/39/32
+  where `percent="33,33,34"` was asked for; an `if=` branch was dealt over the whole run and
+  could miss by more. The rows of a group are now numbered 0, 1, 2 in the order of the file,
+  and every hundred of them holds the share exactly, in all five implementations and on every
+  engine. A counter in a group counts down the file: 1, 2, 3. The same holds for a compound's
+  field used as a subject (`on="P.g"`, `if="P.g == 'x'"`), and for the values of a `repeat`
+  of varying length, read one after another. **Values inside groups change once.**
+- **More configs stream.** A share streams, and splits over `--jobs`, whatever picks its rows:
+  a multi-key `<case>`, `<default>`, a nested `<switch>`, any `if=` condition, the branch with
+  no `if=`, a bare `parent="P"`, and a parent that is a number, a pack, a formula, a `<mix>`
+  or a `<switch>`. These went to engine 1 or 3 before. One case does not split: a config that
+  asks a web service (`type="http"`) and picks rows by something other than a plain list keeps
+  one thread, and `--jobs` says so.
+- **`parent=` compares the value the parent drew, on every engine.** The streaming engines
+  compared the drawn value and the in-memory engine the printed cell, so with `missing=`,
+  `case=` or `mask=` on the parent one config had two answers. A value written in its printed
+  spelling (`parent="Kind.ALPHA"` for `value="alpha" case="upper"`) is now the warning
+  `TDC216`, which names the drawn spelling.
+- **A `<distinct>` inside a `<sequence>` printed different rows in memory and in the stream.**
+  The replacement for a repeated value is now drawn from the same numbered stream everywhere.
+  Values change in memory (engine 1) on the rows that had a repeat.
+- **A `<distinct>` beside the parts of a composed value was not enforced.** With
+  `<distinct>…</distinct><data>…</data>` in one sequence, engine 1 left equal fields as they
+  were and engines 2 and 3 stopped with "too few distinct values". All of them repair the row.
+- **`missing_when=` on a `<distinct>` member read the first row's columns** when engine 1
+  redrew a repeated value. It reads the row being repaired.
 
 - **A year written the Java way printed as letters**
   ([#69](https://github.com/NickLiapin/tdcv2/issues/69)): `DD.MM.yyyy` gave `28.11.yyyy` on
