@@ -22,6 +22,7 @@
 import { seekableGen } from '../prng/seekable.js';
 
 import { buildGenValues } from './build.js';
+import { composesOwnValue } from './composed.js';
 import type { SequenceBuildContext } from './context.js';
 import { buildCaseValues, buildMixValues } from './mix-values.js';
 import { redrawCtx } from './per-row.js';
@@ -32,9 +33,21 @@ import { type Sequence, type SequenceSpec, type SwitchSpec, sequenceValueAt } fr
 /** Maximum redraws for one field of a `<distinct>` group before giving up. */
 const DISTINCT_FUSE = 1000;
 
-/** A sequence yields a single value per row (not a compound of fields). */
+/**
+ * A sequence yields a single value per row (not a compound of fields): one generator, with or
+ * without `if=` or a literal glued to it, a `<mix>` or a `<switch>`.
+ *
+ * The glued and the `if=` forms used to be missing here while the validator let them into a group:
+ * a `<distinct>` printed the same value twice in a row, and said nothing.
+ */
 export function isScalarSpec(spec: SequenceSpec): boolean {
-  return spec.gen !== undefined || spec.mixSpec !== undefined || spec.switchSpec !== undefined;
+  return (
+    spec.gen !== undefined ||
+    spec.mixSpec !== undefined ||
+    spec.switchSpec !== undefined ||
+    spec.conditional !== undefined ||
+    (spec.items !== undefined && composesOwnValue(spec.items))
+  );
 }
 
 /**
@@ -331,7 +344,7 @@ function settledColumn(spec: SequenceSpec | undefined, column: Sequence): Sequen
  * until it differs. Rows where a sequence produced `undefined` (filtered
  * out by a parent) are skipped for that sequence.
  *
- * Only scalar sequences (simple `<gen>` or `<mix>`) participate;
+ * Only scalar sequences participate (see `isScalarSpec`);
  * compound sequences have no single value and are excluded (the validator
  * rejects them in a group). Deterministic and fuse-bounded like the
  * field-level repair (see enforceDistinct).
@@ -401,7 +414,8 @@ export function enforceEnvDistinct(
 }
 
 /**
- * Draw one fresh scalar value from a simple, mix or switch sequence spec.
+ * Draw one fresh scalar value for a member of a `<distinct>` group, whatever its shape. One
+ * function for both engines: the streaming one calls it with the same stream and the same row.
  *
  * A switch needs the ROW, which the other two do not: its branch is chosen by
  * the subject column's value on that row, so a redraw has to land in the same
@@ -413,7 +427,7 @@ export function enforceEnvDistinct(
  * this codebase keeps meeting; the doc comment even claimed the switch case was
  * handled.
  */
-function produceOneScalar(
+export function produceOneScalar(
   spec: SequenceSpec,
   prng: () => number,
   locale: string,
@@ -429,7 +443,17 @@ function produceOneScalar(
   if (spec.mixSpec) return buildMixValues(spec.mixSpec, 1, prng, locale, now, oneRow)[0] ?? '';
   if (spec.switchSpec)
     return produceOneSwitch(spec.switchSpec, prng, locale, now, ctx, registry, row);
-  return '';
+  // A group takes one generator per member (TDC129), so there is one branch, and a row that holds
+  // a value to redraw is a row it took.
+  const branch = spec.conditional?.[0];
+  if (branch) return buildGenValues(branch.gen, 1, prng, locale, now, oneRow)[0] ?? '';
+  let text = '';
+  for (const item of spec.items ?? []) {
+    if (item.kind === 'text') text += item.text;
+    else if (item.kind === 'gen')
+      text += buildGenValues(item.gen, 1, prng, locale, now, oneRow)[0] ?? '';
+  }
+  return text;
 }
 
 /**

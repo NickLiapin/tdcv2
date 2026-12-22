@@ -77,7 +77,14 @@ import type { AttrMap } from '../processor/attrs.js';
 
 import type { GenSpec, Sequence, SequenceRegistry, SequenceSpec, MixSpec } from './types.js';
 import { sequenceValueAt } from './types.js';
-import { composesOwnValue, drawComposed, fieldGens, uniqDrawPart } from './composed.js';
+import {
+  composesOwnValue,
+  drawComposed,
+  fieldGens,
+  uniqDrawPart,
+  uniqFields,
+  uniqNeedsColumn,
+} from './composed.js';
 import { buildMixValues } from './mix-values.js';
 import { materializeCompute } from './compute-sequence.js';
 import { materializeSwitch } from './switch-build.js';
@@ -470,9 +477,7 @@ export function buildSequences(
     // A column that takes part in a uniq is dealt over the whole run — see
     // `wholeRun` on the context for why uniq keeps that guarantee.
     const specCtx: SequenceBuildContext =
-      uniqMembers.has(spec.name) || (spec.uniq === true && spec.gens !== undefined)
-        ? { ...ctx, wholeRun: true }
-        : ctx;
+      uniqMembers.has(spec.name) || uniqFields(spec).length > 0 ? { ...ctx, wholeRun: true } : ctx;
     // Parameter override (pack generators): a caller attribute whose name
     // matches this local sequence replaces it with a constant column. Consumes
     // no PRNG, so the rest of the body's deterministic stream is unchanged.
@@ -526,7 +531,7 @@ export function buildSequences(
       const mask = computeParentMask(spec, registry, count);
       const rows = rowsIn(mask);
       const applicableCount = rows.length;
-      const uniqPart = uniqDrawPart(spec.items, spec.uniq === true);
+      const uniqPart = uniqDrawPart(spec.items, uniqNeedsColumn(spec));
       // The stream names must be the ones `buildComposedStream` gives the same
       // body: a named field is `Name.field`, an unnamed part is `Name#pN`
       // counted among the unnamed ones only. Numbering them any other way keys
@@ -555,6 +560,12 @@ export function buildSequences(
 
       if (spec.distinctGroups && applicableCount > 0) {
         enforceDistinct(spec, produced, rows, prng, locale, now, specCtx);
+      }
+
+      if (uniqFields(spec).length > 0 && applicableCount > 0) {
+        enforceUniqRedrawing(spec, produced, applicableCount, (gen, n) =>
+          buildGenValues(gen, n, prng, locale, now, specCtx),
+        );
       }
 
       if (composesOwnValue(spec.items)) {
@@ -795,12 +806,7 @@ function materializeSimple(
   // `increment`/`decrement` are unique by construction and keep their build.
   // An http column's `uniq` is a check of the answers, made once the run is
   // built (http-uniq.ts) — there is nothing here to draw without replacement.
-  if (
-    spec.uniq === true &&
-    gen.type !== 'increment' &&
-    gen.type !== 'decrement' &&
-    gen.type !== 'http'
-  ) {
+  if (uniqNeedsColumn(spec)) {
     const produced =
       applicableCount === 0
         ? []

@@ -8,8 +8,12 @@
  * implementation has to agree on.
  */
 
+import { resolvePackAddress } from '../data-pack/index.js';
+import type { PackEntry } from '../data-pack/index.js';
 import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
+import { uniqFields, uniqNeedsColumn } from '../sequence/composed.js';
 import type { CaseSpec, GenSpec, SequenceSpec, SwitchSpec } from '../sequence/index.js';
+import { poolRefName } from '../sequence/pool.js';
 import { isDynamicTemplateValue } from '../validator/known.js';
 
 import type { AttrMap } from './attrs.js';
@@ -26,6 +30,12 @@ export interface EngineChoice {
   readonly downgraded?: boolean;
 }
 
+/** The packs a run can draw from, and the language an address without one is read in. */
+export interface KnownPacks {
+  readonly packs?: ReadonlyMap<string, PackEntry> | undefined;
+  readonly locale: string;
+}
+
 /** How each engine is named next to its number. */
 export const ENGINE_LABELS: Readonly<Record<EngineId, string>> = {
   1: 'in memory',
@@ -38,8 +48,9 @@ export function resolveRenderEngine(
   selection: EngineSelection,
   specs: readonly SequenceSpec[],
   envUniqGroups: readonly (readonly string[])[],
+  known?: KnownPacks,
 ): EngineId {
-  return explainRenderEngine(selection, specs, envUniqGroups).engine;
+  return explainRenderEngine(selection, specs, envUniqGroups, known).engine;
 }
 
 /**
@@ -57,10 +68,11 @@ export function explainRenderEngine(
   selection: EngineSelection,
   specs: readonly SequenceSpec[],
   envUniqGroups: readonly (readonly string[])[],
+  known?: KnownPacks,
 ): EngineChoice {
   if ('forced' in selection) {
     if (selection.forced === 3) {
-      const disk = diskRoute(specs, envUniqGroups);
+      const disk = diskRoute(specs, envUniqGroups, known);
       if (disk.engine === 1) return { ...disk, downgraded: true };
     }
     return {
@@ -69,7 +81,7 @@ export function explainRenderEngine(
     };
   }
   if (selection.mode === 'memory') return { engine: 1, why: selection.why ?? 'mode="memory"' };
-  return diskRoute(specs, envUniqGroups);
+  return diskRoute(specs, envUniqGroups, known);
 }
 
 /** One line for `check`: the engine, its name, and the reason. */
@@ -84,6 +96,7 @@ export function describeEngineChoice(choice: EngineChoice): string {
 function diskRoute(
   specs: readonly SequenceSpec[],
   envUniqGroups: readonly (readonly string[])[],
+  known: KnownPacks | undefined,
 ): EngineChoice {
   const memory = (why: string): EngineChoice => ({ engine: 1, why });
   // A template `value` that interpolates a field (`common.vehicle.model.${{Brand}}`)
@@ -96,7 +109,7 @@ function diskRoute(
   // `weight=` + `row=` draws a linked CSV row to an exact weighted quota — the
   // in-memory engine does it; the streaming engines can't weight a per-card row
   // draw without the global total, so route it to Engine 1 too.
-  const weightedRow = weightedRowLinkOwner(specs);
+  const weightedRow = genAnywhere(specs, linksWeightedRow);
   if (weightedRow !== undefined) {
     return memory(`"${weightedRow}" draws a weighted row of a file (weight= with row=)`);
   }
@@ -112,16 +125,22 @@ function diskRoute(
    * Engine 1 wanted 2 GB and died under a 512 MB cap, while the streaming path
    * finished the same run inside 512 MB.
    *
-   * One shape still belongs here: a body carrying its own `<valid>`, where
-   * rejecting a row and redrawing it is a whole-column decision with no lazy
-   * form. `wholeColumnPackBody` hands that one back unbuilt and the streaming
-   * builder refuses it, which routes it here the way every other refusal does.
+   * One shape still belongs here: a body that declares such a share AND carries
+   * its own `<valid>`. It used to be left to the streaming builder's refusal,
+   * which came at the first row, after every fallback had been passed: the run
+   * stopped on a config the in-memory engine renders.
    */
+  const rejecting = genAnywhere(specs, (gen) => rejectsAndApportions(gen, known));
+  if (rejecting !== undefined) {
+    return memory(`"${rejecting}" uses a pack that keeps a share and rejects values (<valid>)`);
+  }
   // `uniq="true"` on a simple sequence draws WITHOUT REPLACEMENT — the pool
   // and the taken-set span the whole column, which the streaming engines
   // cannot hold row by row. The in-memory engine does it.
-  const simpleUniq = simpleUniqOwner(specs);
-  if (simpleUniq !== undefined) return memory(`uniq="true" on "${simpleUniq}"`);
+  const uniq = memoryUniq(specs);
+  if (uniq !== undefined) return memory(uniq);
+  const pooled = pooledUniqGroup(specs, envUniqGroups);
+  if (pooled !== undefined) return memory(pooled);
   // A `type="http"` column streams: the session fetches it batch by batch as the
   // rows are written, so it stays out of this list — the column is never held whole.
   // A column derived from another column — running, stat, a date offset, a
@@ -136,7 +155,7 @@ function diskRoute(
   // refused it and handed the run to the in-memory engine every time: `check` named an engine
   // that never ran, and under `--jobs` the refusal reached workers that had nowhere to fall
   // back to — Python, Java and C# exited 1 on a config that ran fine on one thread (#67).
-  const weightedChoice = weightedAdvancedRegexOwner(specs);
+  const weightedChoice = genAnywhere(specs, hasWeightedChoice);
   if (weightedChoice !== undefined) {
     return memory(`"${weightedChoice}" has a weighted choice in advanced_regex`);
   }
@@ -196,36 +215,61 @@ function genOwner(
 }
 
 /**
- * The first sequence holding a weighted choice in an advanced_regex, wherever in it the
- * `<gen>` is written: its own gen, a compound's fields and parts, an `if=` branch, and every
- * case of a `<mix>` or a `<switch>` at any depth.
+ * The first sequence holding a `<gen>` that satisfies `pred`, wherever in it the `<gen>` is
+ * written: its own gen, a compound's fields and parts, an `if=` branch, and every case of a
+ * `<mix>` or a `<switch>` at any depth.
  *
  * Every place, because every place is built the same way — the lazy builder refuses the
  * generator wherever it meets it. Checking only the column's own gen and a compound's fields
  * left a weighted choice inside a `<mix>` case routed to engine 2, where it failed under
  * `--jobs` exactly as the top-level one did.
  */
-function weightedAdvancedRegexOwner(specs: readonly SequenceSpec[]): string | undefined {
-  const weighted = (gen: GenSpec | undefined): boolean =>
-    gen?.type === 'advanced_regex' && advancedRegexHasWeightedChoice(gen.attrs['value'] ?? '');
+function genAnywhere(
+  specs: readonly SequenceSpec[],
+  pred: (gen: GenSpec) => boolean,
+): string | undefined {
+  const holds = (gen: GenSpec | undefined): boolean => gen !== undefined && pred(gen);
   const inSwitch = (sw: SwitchSpec): boolean =>
     sw.entries.some((entry) => inCase(entry.value)) || inCase(sw.fallback);
   const inCase = (body: CaseSpec | undefined): boolean =>
     (body?.parts ?? []).some((part) => {
-      if (part.kind === 'gen') return weighted(part.gen);
+      if (part.kind === 'gen') return holds(part.gen);
       if (part.kind === 'mix') return part.mixSpec.cases.some(inCase);
       if (part.kind === 'switch') return inSwitch(part.switchSpec);
       return false;
     });
   return specs.find(
     (spec) =>
-      weighted(spec.gen) ||
-      (spec.gens ?? []).some((field) => weighted(field.gen)) ||
-      (spec.items ?? []).some((item) => 'gen' in item && weighted(item.gen)) ||
-      (spec.conditional ?? []).some((branch) => weighted(branch.gen)) ||
+      holds(spec.gen) ||
+      (spec.gens ?? []).some((field) => holds(field.gen)) ||
+      (spec.items ?? []).some((item) => 'gen' in item && holds(item.gen)) ||
+      (spec.conditional ?? []).some((branch) => holds(branch.gen)) ||
       (spec.mixSpec?.cases ?? []).some(inCase) ||
       (spec.switchSpec !== undefined && inSwitch(spec.switchSpec)),
   )?.name;
+}
+
+/** A weighted choice in an advanced_regex. */
+function hasWeightedChoice(gen: GenSpec): boolean {
+  return gen.type === 'advanced_regex' && advancedRegexHasWeightedChoice(gen.attrs['value'] ?? '');
+}
+
+/**
+ * A pack whose body both rejects values with a `<valid>` of its own and has a share to keep. The
+ * share is planned over the whole column and a rejected row is drawn again after it, and that
+ * order has no form a row at a time.
+ */
+function rejectsAndApportions(gen: GenSpec, known: KnownPacks | undefined): boolean {
+  if (gen.type !== 'template' || known?.packs === undefined) return false;
+  const path = gen.attrs['value'] ?? '';
+  if (isDynamicTemplateValue(path)) return false;
+  const address = resolvePackAddress(path, gen.attrs['local'] ?? known.locale, known.packs);
+  const entry = known.packs.get(address);
+  return (
+    entry?.needsWholeColumn === true &&
+    entry.generator?.kind === 'composed' &&
+    entry.generator.validate !== undefined
+  );
 }
 
 /**
@@ -240,38 +284,56 @@ function dynamicTemplateOwner(specs: readonly SequenceSpec[]): string | undefine
 }
 
 /**
- * Any sequence carrying `uniq="true"` whose value is DRAWN — a whole-column draw.
+ * Any `uniq="true"` the exact engine cannot lay out, in words.
  *
- * Both the simple shape (one anonymous `<gen>`) and the composed one (a drawn
- * part plus constants) take from a pool without replacement, and the pool and
- * the taken-set span the whole column. Missing the composed shape is what sent
- * such a config to a streaming engine, where one implementation crashed, one
- * refused and three ignored the attribute in silence.
+ * A single drawn value — alone or with literals glued to it — is taken from a pool without
+ * replacement, and the pool and the taken-set span the whole column. A compound is laid out on
+ * disk from its lists of values, so a field that is not a `text` list and a compound under a
+ * `parent=` have nothing to lay out from. Both used to be named for the exact engine, whose build
+ * refused them and handed the run to this one in silence — and past the row count where a run
+ * splits into parts, three of the five implementations exited 1.
  */
-function simpleUniqOwner(specs: readonly SequenceSpec[]): string | undefined {
-  const counting = (type: string): boolean => type === 'increment' || type === 'decrement';
-  return specs.find((s) => {
-    if (s.uniq !== true) return false;
-    // An http column's uniq checks the answers; it draws nothing, and it streams.
-    if (s.gen !== undefined) return !counting(s.gen.type) && s.gen.type !== 'http';
-    return (s.items ?? []).some((i) => i.kind === 'gen' && !counting(i.gen.type));
-  })?.name;
+function memoryUniq(specs: readonly SequenceSpec[]): string | undefined {
+  for (const spec of specs) {
+    if (!uniqNeedsColumn(spec)) continue;
+    const fields = uniqFields(spec);
+    if (fields.length === 0) return `uniq="true" on "${spec.name}"`;
+    if (spec.parent !== undefined) return `uniq="true" on "${spec.name}", which has a parent=`;
+    const other = fields.find((f) => f.gen.type !== 'text');
+    if (other !== undefined) {
+      return `uniq="true" on "${spec.name}", whose field "${other.name}" is not a text list`;
+    }
+  }
+  return undefined;
 }
 
-/** Any `<gen type="file">` that combines `weight=` and `row=`. */
-function weightedRowLinkOwner(specs: readonly SequenceSpec[]): string | undefined {
-  return genOwner(
-    specs,
-    (g) =>
-      g.type === 'file' &&
-      (g.attrs['weight'] ?? '').trim() !== '' &&
-      (g.attrs['row'] ?? '').trim() !== '',
+/**
+ * A `<uniq>` group over references to a pool. The group rearranges which member each row takes,
+ * and every row's pick has to be known for that.
+ */
+function pooledUniqGroup(
+  specs: readonly SequenceSpec[],
+  envUniqGroups: readonly (readonly string[])[],
+): string | undefined {
+  const references = new Set(specs.filter((s) => poolRefName(s) !== undefined).map((s) => s.name));
+  const member = envUniqGroups.flat().find((name) => references.has(name));
+  return member === undefined
+    ? undefined
+    : `a <uniq> group over "${member}", which takes members of a pool`;
+}
+
+/** A `<gen type="file">` that combines `weight=` and `row=`. */
+function linksWeightedRow(gen: GenSpec): boolean {
+  return (
+    gen.type === 'file' &&
+    (gen.attrs['weight'] ?? '').trim() !== '' &&
+    (gen.attrs['row'] ?? '').trim() !== ''
   );
 }
 
 /**
  * True if the config needs Engine 3 rather than Engine 2 for disk mode — i.e.
- * it uses something Engine 2 can't do lazily, which is ANY `uniq`. Everything else
+ * it uses something Engine 2 can't do lazily, which is any `uniq` but a counter's. Everything else
  * (exact %, switch, distinct, parent-child) streams fine on Engine 2. An `advanced_regex`
  * weighted choice is not here: engine 3 cannot build it lazily either, so the
  * disk route sends it to engine 1 before this is asked.
@@ -296,7 +358,7 @@ function exactEngineReason(
   specs: readonly SequenceSpec[],
   envUniqGroups: readonly (readonly string[])[],
 ): string | undefined {
-  const uniq = specs.find((s) => s.uniq === true && s.gen?.type !== 'http');
+  const uniq = specs.find(uniqNeedsColumn);
   if (uniq !== undefined) return `uniq="true" on "${uniq.name}"`;
   const group = envUniqGroups[0];
   if (group !== undefined) return `a <uniq> group over ${group.map((n) => `"${n}"`).join(', ')}`;

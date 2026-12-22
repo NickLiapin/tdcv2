@@ -610,7 +610,10 @@ export function prepareRender(
   // Engine 2 normally, Engine 3 when the config needs exact percentages AND
   // uniqueness together (Engine 2 can't do that lazily). Deterministic — same
   // config → same engine everywhere.
-  const engine = resolveRenderEngine(env.engineSelection, sequenceSpecs, envUniqGroups);
+  const engine = resolveRenderEngine(env.engineSelection, sequenceSpecs, envUniqGroups, {
+    packs: packOptions.packs,
+    locale: env.locale,
+  });
   // Engine 2 is a lazy registry (O(#sequences) memory). Engine 1 materializes
   // in RAM. Engine 3 (exact-on-disk) is built in stages — see exact-disk.ts.
   // Only the AUTO-routed default (mode="disk") falls back to Engine 1 when the

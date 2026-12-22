@@ -411,7 +411,15 @@ export class TDC {
     // before this fix: the same weight=+row= config produced 50,000 rows and
     // then, at 100,000, exited 1 with zero rows and a message telling the reader
     // to "run without a forced streaming engine" they had never asked for.
-    return explainRenderEngine(selection, extractSequenceSpecs(envEl), extractEnvUniqGroups(envEl));
+    return explainRenderEngine(
+      selection,
+      extractSequenceSpecs(envEl),
+      extractEnvUniqGroups(envEl),
+      {
+        packs: this.packs,
+        locale: this.options.locale ?? attrs['local'] ?? this.options.defaultLocale ?? 'en',
+      },
+    );
   }
 
   /** Resolved card count (CLI/API override beats env). Public for the parallel CLI. */

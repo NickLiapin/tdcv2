@@ -11,7 +11,7 @@
  * unnamed ones after would shift every column that follows.
  */
 
-import type { GenSpec, Sequence, SequenceItem, SequenceSpec } from './types.js';
+import type { CompoundField, GenSpec, Sequence, SequenceItem, SequenceSpec } from './types.js';
 import { sequenceValueAt } from './types.js';
 
 /** A body item that draws: a named field or an unnamed part. */
@@ -173,6 +173,48 @@ export function uniqDrawPart(
   if (!uniq) return undefined;
   const drawn = items.filter((item) => item.kind === 'gen');
   return drawn.length === 1 ? drawn[0] : undefined;
+}
+
+/**
+ * The named fields a `uniq="true"` rearranges so that no combination repeats: every field of a
+ * compound, with or without literals and constants beside them. None when an unnamed `<gen>` is
+ * there, because the attribute then belongs to that draw (`uniqDrawPart`).
+ *
+ * A body with a `<data>` in it is read as one ordered list and not as a plain compound, and the
+ * attribute used to be asked about on the plain compound alone: one constant beside the fields and
+ * the same combination came out twice, with no word said.
+ */
+export function uniqFields(spec: SequenceSpec): readonly CompoundField[] {
+  if (spec.uniq !== true) return [];
+  if (spec.gens) return spec.gens;
+  const items = spec.items ?? [];
+  if (items.some((item) => item.kind === 'gen')) return [];
+  return items.flatMap((item) =>
+    item.kind === 'field' ? [{ name: item.name, gen: item.gen }] : [],
+  );
+}
+
+/**
+ * Does `uniq="true"` ask this sequence for anything the row alone cannot answer?
+ *
+ * Not on a counter, bare or with literals glued to it: every row has a number of its own. Not on
+ * an `http` column either, where the attribute checks the service's answers and draws nothing.
+ * Everything else is a draw without replacement or an arrangement, and needs the whole column.
+ */
+export function uniqNeedsColumn(spec: SequenceSpec): boolean {
+  if (spec.uniq !== true) return false;
+  const part = spec.gen ?? drawnPart(spec.items);
+  return part?.type !== 'http' && !isCounter(part);
+}
+
+/** A counter hands every row a number of its own. */
+export function isCounter(gen: GenSpec | undefined): boolean {
+  return gen?.type === 'increment' || gen?.type === 'decrement';
+}
+
+function drawnPart(items: readonly SequenceItem[] | undefined): GenSpec | undefined {
+  for (const item of items ?? []) if (item.kind === 'gen') return item.gen;
+  return undefined;
 }
 
 /**

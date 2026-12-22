@@ -45,7 +45,7 @@ import {
   timeseriesValueAt,
 } from '../generators/timeseries.js';
 import { parseAnomaly } from '../generators/anomaly.js';
-import { seekableUniforms } from '../prng/seekable.js';
+import { seekableGen, seekableUniforms } from '../prng/seekable.js';
 import { atRow, exactQuantileSweep, rowLinkedFileValue } from './stream-quantile.js';
 import { anomalyFlagSequence, missingAnomalyMod, type RawAt } from './stream-anomaly.js';
 import { buildMixSeq } from './stream-mix.js';
@@ -66,6 +66,8 @@ import {
   envDistinctFuseError,
 } from './stream-distinct-errors.js';
 import { redrawUntilFresh, redrawUntilFreshAt } from './repeat-distinct.js';
+import { produceOneScalar } from './env-groups.js';
+import { redrawCtx } from './per-row.js';
 import { poolRefName } from './pool.js';
 import { poolGroupPicks } from './pool-member.js';
 import { lazyPoolRefColumns } from './pool-ref.js';
@@ -73,6 +75,7 @@ import { lazyPoolRefColumns } from './pool-ref.js';
 import {
   patternGenForGen,
   sequentialIndex,
+  streamCtx,
   walkedValueAt,
   type SequenceBuildOptions,
 } from './build.js';
@@ -108,7 +111,13 @@ import { refuseIfLazyImpossible, refuseIfWholeColumn } from './stream-refusals.j
 export { StreamUnsupportedError } from './stream-errors.js';
 import { arrangeExactUniq, type ExactUniqField } from './exact-uniq.js';
 import { counterValueAt } from './stream-resolve.js';
-import { buildComposedStream, composesOwnValue, fieldGens } from './composed.js';
+import {
+  buildComposedStream,
+  composesOwnValue,
+  fieldGens,
+  uniqFields,
+  uniqNeedsColumn,
+} from './composed.js';
 import { sequenceValueAt } from './types.js';
 import {
   conditionalPartition,
@@ -178,12 +187,9 @@ export function buildLazyRegistry(
     const options = fellows ? readingFrom(runOptions, reads) : runOptions;
     // A reference to a <pool>. The table was computed before the run, so only
     // the per-row PICK happens here — and it is seekable, so it costs the
-    // streaming engines nothing. A reference under a parent needs the parent's
-    // materialised column to know which rows exist at all, so that one goes to
-    // the in-memory engine rather than being guessed at.
+    // streaming engines nothing.
     const refPool = poolRefName(spec);
     if (refPool !== undefined) {
-      if (spec.parent) throw unsupported('a pool reference with parent=', spec.name);
       // A `<uniq>` over references keeps its promise by REARRANGING the picks, and
       // an arrangement cannot be found a row at a time — it needs the whole column.
       // Materialising one here would spend the memory this engine exists to save,
@@ -224,7 +230,8 @@ export function buildLazyRegistry(
     }
 
     // An http column's `uniq` is a check of its answers, not an arrangement — see http-uniq.ts.
-    if (spec.uniq && spec.gen?.type !== 'http') {
+    // A counter never repeats, so there is nothing to arrange either.
+    if (uniqNeedsColumn(spec)) {
       // Same rule as the env-level groups above: only the exact engine can
       // rearrange a finished column.
       if (!exactUniq) throw unsupported('uniq (a whole-column rearrangement)', spec.name);
@@ -976,10 +983,10 @@ function applyDistinct(
 /**
  * Env-level `<distinct>`: the wrapped scalar sequences must differ from each
  * other within a row. Same per-row repair as in-sequence `<distinct>`, but the
- * "fields" are separate top-level sequences (already built). Members must be
- * simple sequences (a redraw needs a single gen); `<mix>` members stay on
- * the in-memory engine. Replaces each member's registry entry with a wrapped
- * resolver sharing one per-row memo.
+ * "fields" are separate top-level sequences (already built). A member of any shape
+ * is redrawn by the in-memory engine's own function, on the same stream, so the
+ * two engines repair a row alike. Replaces each member's registry entry with a
+ * wrapped resolver sharing one per-row memo.
  */
 function applyEnvDistinct(
   group: readonly string[],
@@ -994,19 +1001,13 @@ function applyEnvDistinct(
   if (members.length < 2) return;
 
   const base = new Map<string, Sequence>();
-  const genByName = new Map<string, GenSpec>();
   for (const name of members) {
-    const spec = specByName.get(name);
-    if (spec?.mixSpec) throw unsupported(`<distinct> member "${name}" is a <mix>`, name);
-    if (spec?.switchSpec) throw unsupported(`<distinct> member "${name}" is a <switch>`, name);
-    if (!spec?.gen)
-      throw unsupported(`<distinct> member "${name}" (must be a simple sequence)`, name);
     const seq = registry[name];
     if (seq) base.set(name, seq);
-    genByName.set(name, spec.gen);
   }
-  // A redraw may read a fellow member too: `missing_when=`, a template's address.
-  const drawing = readingFrom(options, beforeTheGroup(registry, members));
+  // A redraw may read a fellow member too: `missing_when=`, a template's address, a switch's subject.
+  const reads = beforeTheGroup(registry, members);
+  const drawing = { ...streamCtx(readingFrom(options, reads)), seed };
 
   let cachedRow = -1;
   let cached = new Map<string, string | undefined>();
@@ -1025,9 +1026,11 @@ function applyEnvDistinct(
       while (seen.has(value)) {
         attempt += 1;
         if (attempt > DISTINCT_FUSE) throw envDistinctFuseError(name);
-        const gen = genByName.get(name);
+        const spec = specByName.get(name);
         const key = `${name}#ed${String(attempt)}`;
-        value = gen ? resolveGenValueAt(gen, i, seed, key, locale, now, drawing) : value;
+        const draw = seekableGen(seed, key, i);
+        const oneRow = redrawCtx(drawing, i, key);
+        value = spec ? produceOneScalar(spec, draw, locale, now, oneRow, reads, i) : value;
       }
       values.set(name, value);
       seen.add(value);
@@ -1046,8 +1049,9 @@ function applyEnvDistinct(
 
 /**
  * Engine 3 compound `uniq="true"`: keep each field's EXACT percentages and
- * verify the tuples are unique (arrangeExactUniq). Parented / non-text uniq
- * still throws `unsupported` → the caller falls back to the in-memory engine.
+ * verify the tuples are unique (arrangeExactUniq). A field that is not a text list,
+ * and a `parent=`, are routed to the in-memory engine before the run
+ * (`engine-route.ts`); the refusals here are the backstop for an engine asked for by name.
  */
 function buildExactCompoundUniq(
   spec: SequenceSpec,
@@ -1058,10 +1062,13 @@ function buildExactCompoundUniq(
   // A simple uniq draws WITHOUT REPLACEMENT over the whole column — state the
   // streaming engines cannot hold row by row. The router sends auto/disk mode
   // to the in-memory engine; this refusal is the backstop for a forced one.
-  if (!spec.gens) throw unsupported('uniq on a simple sequence (a whole-column draw)', spec.name);
+  const drawn = uniqFields(spec);
+  if (drawn.length === 0) {
+    throw unsupported('uniq on a simple sequence (a whole-column draw)', spec.name);
+  }
   if (spec.parent) throw unsupported('uniq combined with a parent', spec.name);
 
-  const fields: ExactUniqField[] = spec.gens.map((f) => {
+  const fields: ExactUniqField[] = drawn.map((f) => {
     if (f.gen.type !== 'text') {
       throw unsupported(
         `uniq field "${f.name}" of type "${f.gen.type}" (only text lists)`,
@@ -1088,10 +1095,21 @@ function buildExactCompoundUniq(
    * hung. The ports pass both — this was the reference lagging its own ports,
    * not leading them.
    */
-  return arrangeExactUniq(fields, count, seed, `"${spec.name}"`, {
+  const arranged = arrangeExactUniq(fields, count, seed, `"${spec.name}"`, {
     ...(options.uniqFingerprintBuckets !== undefined && options.uniqFingerprintBuckets > 1
       ? { fingerprintBuckets: options.uniqFingerprintBuckets }
       : {}),
     ...(options.onProgress !== undefined ? { onProgress: options.onProgress } : {}),
   });
+  // Constants and literals beside the fields say the same on every row, whatever moved.
+  for (const item of spec.items ?? []) {
+    if (item.kind !== 'constant') continue;
+    const id = `${spec.name}.${item.name}`;
+    arranged[id] = lazy(id, () => item.text);
+  }
+  if (spec.items && composesOwnValue(spec.items)) {
+    const text = spec.items.map((item) => (item.kind === 'text' ? item.text : '')).join('');
+    arranged[spec.name] = lazy(spec.name, () => text);
+  }
+  return arranged;
 }

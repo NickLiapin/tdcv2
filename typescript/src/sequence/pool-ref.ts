@@ -9,7 +9,7 @@
  */
 
 import { seekableInt } from '../prng/seekable.js';
-import { computeParentMask } from './assemble.js';
+import { computeParentMask, parentRowFilter } from './assemble.js';
 import { memberPicker } from './pool-member.js';
 import { type PoolTables } from './pool.js';
 import type { RowPoolAccess } from './row-pool.js';
@@ -62,7 +62,7 @@ export function registerPoolRef(
   if (spec.uniq === true) {
     distinctMembers(spec.name, poolName, table.count, mask, seed, members);
   } else {
-    const memberAt = groupPick ?? memberPicker(spec, poolName, table, registry, seed, count).pick;
+    const memberAt = groupPick ?? memberPicker(spec, poolName, table, registry, seed).pick;
     for (let i = 0; i < count; i++) members[i] = mask[i] ? memberAt(i) : -1;
   }
 
@@ -89,7 +89,8 @@ export function registerPoolRef(
  *
  * `registry` is captured by reference and read at resolve time, which is how a
  * filter can compare against a column of the same row. The conditional
- * sequence beside it does exactly this.
+ * sequence beside it does exactly this. `parent=` is asked the same way, row by
+ * row: outside the parent's rows the reference has no member and prints nothing.
  */
 export function lazyPoolRefColumns(
   spec: SequenceSpec,
@@ -100,13 +101,19 @@ export function lazyPoolRefColumns(
   /** See `registerPoolRef`: the group's say in this reference's pick, if any. */
   groupPick?: (i: number) => number,
 ): Record<string, Sequence> {
+  const keep = parentRowFilter(spec, registry);
+  const columnOf = (key: string, at: (i: number) => string | undefined): Sequence => ({
+    name: key,
+    values: [],
+    resolve: keep ? (i: number) => (keep(i) ? at(i) : undefined) : at,
+  });
   const lived = registry[poolName]?.rowPool;
   if (lived?.group === true) {
     const memberAt = groupMemberAt(spec, poolName, lived, registry, seed);
     const columns: Record<string, Sequence> = {};
     for (const field of lived.fields) {
       const key = `${spec.name}.${field}`;
-      columns[key] = { name: key, values: [], resolve: (i: number) => memberAt(i, field) };
+      columns[key] = columnOf(key, (i) => memberAt(i, field));
     }
     return columns;
   }
@@ -118,11 +125,7 @@ export function lazyPoolRefColumns(
   const columns: Record<string, Sequence> = {};
   for (const field of table.fields) {
     const key = `${spec.name}.${field}`;
-    columns[key] = {
-      name: key,
-      values: [],
-      resolve: (i: number) => table.columns[field]?.[memberAt(i)] ?? '',
-    };
+    columns[key] = columnOf(key, (i) => table.columns[field]?.[memberAt(i)] ?? '');
   }
   return columns;
 }

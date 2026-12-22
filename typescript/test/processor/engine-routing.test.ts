@@ -61,18 +61,48 @@ describe('the uniq routing table', () => {
     expect(engineFor(`<sequence name="K" uniq="true">${DRAWN}<data>-x</data></sequence>`)).toBe(1);
   });
 
-  it('uniq="true" on a counter — exact on-disk', () => {
-    expect(
-      engineFor('<sequence name="K" uniq="true"><gen type="increment" value="1"/></sequence>'),
-    ).toBe(3);
+  it('uniq="true" on a counter, bare or glued to a literal — streams: it never repeats', () => {
+    const counter = '<gen type="increment" value="1"/>';
+    expect(engineFor(`<sequence name="K" uniq="true">${counter}</sequence>`)).toBe(2);
+    expect(engineFor(`<sequence name="K" uniq="true"><data>ID-</data>${counter}</sequence>`)).toBe(
+      2,
+    );
   });
 
-  it('uniq="true" on a compound sequence — exact on-disk', () => {
+  it('uniq="true" on a compound of text lists — exact on-disk', () => {
+    const fields =
+      '<gen name="A" type="text" value="a,b,c"/><gen name="B" type="text" value="x,y,z"/>';
+    expect(engineFor(`<sequence name="K" uniq="true">${fields}</sequence>`)).toBe(3);
+    // A constant or a literal beside the fields moves nothing.
+    for (const beside of ['<data name="k">v</data>', '<data>v</data>']) {
+      expect(engineFor(`<sequence name="K" uniq="true">${fields}${beside}</sequence>`)).toBe(3);
+    }
+  });
+
+  it('uniq="true" on a compound with any other field, or under a parent= — in-memory', () => {
+    const text = '<gen name="A" type="text" value="a,b,c"/>';
+    const number = '<gen name="B" type="number" value="1..99"/>';
+    expect(engineFor(`<sequence name="K" uniq="true">${text}${number}</sequence>`)).toBe(1);
     expect(
       engineFor(
-        '<sequence name="K" uniq="true"><gen name="A" type="number" value="1..99"/><gen name="B" type="number" value="1..99"/></sequence>',
+        `<sequence name="P"><gen type="text" value="1,2"/></sequence><sequence name="K" uniq="true" parent="P.1">${text}${text.replace('"A"', '"B"')}</sequence>`,
       ),
-    ).toBe(3);
+    ).toBe(1);
+  });
+
+  it('a <uniq> group over references to a pool — in-memory', () => {
+    const pool =
+      '<pool name="D" count="9"><sequence name="n"><gen type="increment" value="1"/></sequence></pool>';
+    const ref = (name: string): string =>
+      `<sequence name="${name}"><gen type="pool" value="D"/></sequence>`;
+    expect(engineFor(`${pool}<uniq>${ref('A')}${ref('B')}</uniq>`)).toBe(1);
+    // The same two under a <distinct>, and one under a parent=, are settled row by row.
+    expect(engineFor(`${pool}<distinct>${ref('A')}${ref('B')}</distinct>`)).toBe(2);
+    expect(
+      engineFor(
+        `${pool}<sequence name="P"><gen type="text" value="1,2"/></sequence><sequence name="A" parent="P.1"><gen type="pool" value="D"/></sequence>`,
+      ),
+    ).toBe(2);
   });
 
   it('an env-level <uniq> group — exact on-disk', () => {
@@ -83,13 +113,12 @@ describe('the uniq routing table', () => {
     ).toBe(3);
   });
 
-  it('no form of uniq lands on the fast streaming engine', () => {
+  it('no uniq that has anything to check lands on the fast streaming engine', () => {
     // The page states this in bold, and it is the claim a reader acts on when
     // they reach for uniq on a large run.
     const forms = [
       `<sequence name="K" uniq="true">${DRAWN}</sequence>`,
       `<sequence name="K" uniq="true">${DRAWN}<data>-x</data></sequence>`,
-      '<sequence name="K" uniq="true"><gen type="increment" value="1"/></sequence>',
       '<sequence name="K" uniq="true"><gen name="A" type="number" value="1..99"/><gen name="B" type="number" value="1..99"/></sequence>',
       `<uniq><sequence name="A">${DRAWN}</sequence><sequence name="B">${DRAWN}</sequence></uniq>`,
     ];
@@ -124,6 +153,20 @@ describe('a parent filter', () => {
 describe('what still streams', () => {
   it('a plain drawn column', () => {
     expect(engineFor(`<sequence name="K">${DRAWN}</sequence>`)).toBe(2);
+  });
+
+  it('an env-level <distinct> group over a <mix>, a <switch>, an if= and a glued literal', () => {
+    const subject = '<sequence name="S"><gen type="text" value="a,b"/></sequence>';
+    const members = [
+      '<mix name="M" percent="50,50"><case><data>a</data></case><case><data>b</data></case></mix>',
+      '<switch name="M" on="S"><case is="a"><data>1</data></case></switch>',
+      `<sequence name="M"><gen if="S == 'a'" type="text" value="1,2"/></sequence>`,
+      '<sequence name="M"><data>x</data><gen type="text" value="1,2"/></sequence>',
+    ];
+    for (const member of members) {
+      const group = `<distinct>${member}<sequence name="B">${DRAWN}</sequence></distinct>`;
+      expect(engineFor(`${subject}${group}`), member).toBe(2);
+    }
   });
 
   it('an env-level <distinct> group — distinct is not uniq', () => {

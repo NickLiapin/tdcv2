@@ -22,7 +22,7 @@ import {
   rowValuesDetail,
   parseEqualityFilter,
 } from './pool-filter.js';
-import { computeParentMask } from './assemble.js';
+import { parentRowFilter } from './assemble.js';
 import { poolRefName, poolRefStream, type PoolTable, type PoolTables } from './pool.js';
 import { arrangeUnique, uniqGroupMessage } from './uniq.js';
 import { sequenceValueAt } from './types.js';
@@ -77,23 +77,15 @@ export function memberPicker(
   table: PoolTable,
   registry: Record<string, Sequence>,
   seed: string,
-  /**
-   * How many rows the run has — only ever read to size a `parent=` mask.
-   *
-   * `undefined` from the streaming path, which has no row count to give and
-   * needs none: it refuses a pool reference with `parent=` before it gets here,
-   * so `active` is the constant true there.
-   */
-  count?: number,
 ): MemberPicker {
   // Lazily, because the parent's column is registered in declaration order and
   // this picker may be built before the loop reaches it. By the time a row is
   // asked for, the parent is there.
-  let mask: readonly boolean[] | undefined;
+  let keep: ((i: number) => boolean) | undefined;
   const active = (i: number): boolean => {
-    if (spec.parent === undefined || count === undefined) return true;
-    mask ??= computeParentMask(spec, registry, count);
-    return mask[i] ?? false;
+    if (spec.parent === undefined) return true;
+    keep ??= parentRowFilter(spec, registry);
+    return keep?.(i) ?? true;
   };
 
   const filter = (spec.gen?.attrs['filter'] ?? '').trim();
@@ -231,7 +223,6 @@ export function poolPickers(
   registry: Record<string, Sequence>,
   pools: PoolTables | undefined,
   seed: string,
-  count: number,
 ): Map<string, MemberPicker> {
   const pickers = new Map<string, MemberPicker>();
   for (const spec of specs) {
@@ -239,7 +230,7 @@ export function poolPickers(
     if (poolName === undefined) continue;
     const table = pools?.[poolName];
     if (!table || table.count < 1) continue;
-    pickers.set(spec.name, memberPicker(spec, poolName, table, registry, seed, count));
+    pickers.set(spec.name, memberPicker(spec, poolName, table, registry, seed));
   }
   return pickers;
 }
@@ -320,7 +311,7 @@ export function poolGroupPicks(
   const hasDistinct = (groups.distinct?.length ?? 0) > 0;
   const hasUniq = (groups.uniq?.length ?? 0) > 0;
   if (!hasDistinct && !hasUniq) return new Map();
-  const pickers = poolPickers(specs, registry, pools, seed, count);
+  const pickers = poolPickers(specs, registry, pools, seed);
   if (pickers.size === 0) return new Map();
   const picks = poolGroupPickers(groups.distinct ?? [], pickers, seed);
   for (const [name, pick] of poolUniqPicks(groups.uniq, pickers, count)) {
