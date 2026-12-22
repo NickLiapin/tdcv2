@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "$comment": "A double, given by its 64 bits in hexadecimal, and the text it is printed as. Regenerate with `npm run fixtures:numbers`.",
+  "$comment": "A double, given by its 64 bits in hexadecimal, and the text it is printed as. `reads` is the way back: a text, and the bits of the number it counts as, or NaN. Regenerate with `npm run fixtures:numbers`.",
   "vectors": [
     {
       "bits": "0000000000000000",
@@ -1913,6 +1913,424 @@
     {
       "bits": "44259bbd350e70c3",
       "text": "199301904865257700000"
+    }
+  ],
+  "reads": [
+    {
+      "text": "",
+      "bits": "0000000000000000"
+    },
+    {
+      "text": "  ",
+      "bits": "0000000000000000"
+    },
+    {
+      "text": "0",
+      "bits": "0000000000000000"
+    },
+    {
+      "text": "-0",
+      "bits": "8000000000000000"
+    },
+    {
+      "text": "+0",
+      "bits": "0000000000000000"
+    },
+    {
+      "text": "007",
+      "bits": "401c000000000000"
+    },
+    {
+      "text": "-007",
+      "bits": "c01c000000000000"
+    },
+    {
+      "text": "+007",
+      "bits": "401c000000000000"
+    },
+    {
+      "text": "5",
+      "bits": "4014000000000000"
+    },
+    {
+      "text": "+5",
+      "bits": "4014000000000000"
+    },
+    {
+      "text": "-5",
+      "bits": "c014000000000000"
+    },
+    {
+      "text": "+-5",
+      "bits": "NaN"
+    },
+    {
+      "text": "--5",
+      "bits": "NaN"
+    },
+    {
+      "text": "5.",
+      "bits": "4014000000000000"
+    },
+    {
+      "text": ".5",
+      "bits": "3fe0000000000000"
+    },
+    {
+      "text": "-.5",
+      "bits": "bfe0000000000000"
+    },
+    {
+      "text": "+.5",
+      "bits": "3fe0000000000000"
+    },
+    {
+      "text": ".",
+      "bits": "NaN"
+    },
+    {
+      "text": "+",
+      "bits": "NaN"
+    },
+    {
+      "text": "-",
+      "bits": "NaN"
+    },
+    {
+      "text": "1.5.2",
+      "bits": "NaN"
+    },
+    {
+      "text": "1e3",
+      "bits": "408f400000000000"
+    },
+    {
+      "text": "1E+3",
+      "bits": "408f400000000000"
+    },
+    {
+      "text": "1e-3",
+      "bits": "3f50624dd2f1a9fc"
+    },
+    {
+      "text": "1e",
+      "bits": "NaN"
+    },
+    {
+      "text": "e5",
+      "bits": "NaN"
+    },
+    {
+      "text": "1e5.5",
+      "bits": "NaN"
+    },
+    {
+      "text": "1e400",
+      "bits": "7ff0000000000000"
+    },
+    {
+      "text": "-1e400",
+      "bits": "fff0000000000000"
+    },
+    {
+      "text": "1e-400",
+      "bits": "0000000000000000"
+    },
+    {
+      "text": "1e21",
+      "bits": "444b1ae4d6e2ef50"
+    },
+    {
+      "text": "0.1",
+      "bits": "3fb999999999999a"
+    },
+    {
+      "text": "1.50",
+      "bits": "3ff8000000000000"
+    },
+    {
+      "text": "123456789012345678901234567890",
+      "bits": "45f8ee90ff6c373e"
+    },
+    {
+      "text": "9223372036854775807",
+      "bits": "43e0000000000000"
+    },
+    {
+      "text": "9223372036854775808",
+      "bits": "43e0000000000000"
+    },
+    {
+      "text": "-9223372036854775809",
+      "bits": "c3e0000000000000"
+    },
+    {
+      "text": "2.2250738585072011e-308",
+      "bits": "000fffffffffffff"
+    },
+    {
+      "text": "Infinity",
+      "bits": "7ff0000000000000"
+    },
+    {
+      "text": "+Infinity",
+      "bits": "7ff0000000000000"
+    },
+    {
+      "text": "-Infinity",
+      "bits": "fff0000000000000"
+    },
+    {
+      "text": "infinity",
+      "bits": "NaN"
+    },
+    {
+      "text": "INFINITY",
+      "bits": "NaN"
+    },
+    {
+      "text": "inf",
+      "bits": "NaN"
+    },
+    {
+      "text": "-inf",
+      "bits": "NaN"
+    },
+    {
+      "text": "INF",
+      "bits": "NaN"
+    },
+    {
+      "text": "NaN",
+      "bits": "NaN"
+    },
+    {
+      "text": "nan",
+      "bits": "NaN"
+    },
+    {
+      "text": "-nan",
+      "bits": "NaN"
+    },
+    {
+      "text": "∞",
+      "bits": "NaN"
+    },
+    {
+      "text": "-∞",
+      "bits": "NaN"
+    },
+    {
+      "text": "0x10",
+      "bits": "4030000000000000"
+    },
+    {
+      "text": "0X1f",
+      "bits": "403f000000000000"
+    },
+    {
+      "text": "-0x10",
+      "bits": "NaN"
+    },
+    {
+      "text": "+0x10",
+      "bits": "NaN"
+    },
+    {
+      "text": "0x",
+      "bits": "NaN"
+    },
+    {
+      "text": "0xg",
+      "bits": "NaN"
+    },
+    {
+      "text": "0x1.8",
+      "bits": "NaN"
+    },
+    {
+      "text": "0x1p3",
+      "bits": "NaN"
+    },
+    {
+      "text": "0x 1",
+      "bits": "NaN"
+    },
+    {
+      "text": "0x-1",
+      "bits": "NaN"
+    },
+    {
+      "text": "0x1_0",
+      "bits": "NaN"
+    },
+    {
+      "text": "0b101",
+      "bits": "4014000000000000"
+    },
+    {
+      "text": "0B11",
+      "bits": "4008000000000000"
+    },
+    {
+      "text": "0b2",
+      "bits": "NaN"
+    },
+    {
+      "text": "0b",
+      "bits": "NaN"
+    },
+    {
+      "text": "0o17",
+      "bits": "402e000000000000"
+    },
+    {
+      "text": "0O7",
+      "bits": "401c000000000000"
+    },
+    {
+      "text": "0o8",
+      "bits": "NaN"
+    },
+    {
+      "text": "0x7fffffffffffffff",
+      "bits": "43e0000000000000"
+    },
+    {
+      "text": "0xffffffffffffffff",
+      "bits": "43f0000000000000"
+    },
+    {
+      "text": "0x1ffffffffffffffffff",
+      "bits": "4480000000000000"
+    },
+    {
+      "text": "0x20000000000001",
+      "bits": "4340000000000000"
+    },
+    {
+      "text": "0x20000000000003",
+      "bits": "4340000000000002"
+    },
+    {
+      "text": "0x200000000000010000001",
+      "bits": "4500000000000001"
+    },
+    {
+      "text": "1_000",
+      "bits": "NaN"
+    },
+    {
+      "text": "1,5",
+      "bits": "NaN"
+    },
+    {
+      "text": "1 000",
+      "bits": "NaN"
+    },
+    {
+      "text": "1d",
+      "bits": "NaN"
+    },
+    {
+      "text": "1f",
+      "bits": "NaN"
+    },
+    {
+      "text": "1D",
+      "bits": "NaN"
+    },
+    {
+      "text": "1F",
+      "bits": "NaN"
+    },
+    {
+      "text": "2m",
+      "bits": "NaN"
+    },
+    {
+      "text": "5%",
+      "bits": "NaN"
+    },
+    {
+      "text": "$5",
+      "bits": "NaN"
+    },
+    {
+      "text": "(5)",
+      "bits": "NaN"
+    },
+    {
+      "text": "１２",
+      "bits": "NaN"
+    },
+    {
+      "text": "٣",
+      "bits": "NaN"
+    },
+    {
+      "text": " 5",
+      "bits": "4014000000000000"
+    },
+    {
+      "text": "5 ",
+      "bits": "4014000000000000"
+    },
+    {
+      "text": "\t5\n",
+      "bits": "4014000000000000"
+    },
+    {
+      "text": " 5",
+      "bits": "4014000000000000"
+    },
+    {
+      "text": "﻿5",
+      "bits": "4014000000000000"
+    },
+    {
+      "text": " 5 ",
+      "bits": "4014000000000000"
+    },
+    {
+      "text": "　5",
+      "bits": "4014000000000000"
+    },
+    {
+      "text": "5",
+      "bits": "NaN"
+    },
+    {
+      "text": "5",
+      "bits": "NaN"
+    },
+    {
+      "text": "​5",
+      "bits": "NaN"
+    },
+    {
+      "text": "\u001c5",
+      "bits": "NaN"
+    },
+    {
+      "text": "᠎5",
+      "bits": "NaN"
+    },
+    {
+      "text": "true",
+      "bits": "NaN"
+    },
+    {
+      "text": "null",
+      "bits": "NaN"
+    },
+    {
+      "text": "abc",
+      "bits": "NaN"
+    },
+    {
+      "text": "x5",
+      "bits": "NaN"
     }
   ]
 }

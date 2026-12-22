@@ -6,6 +6,10 @@
  * shortest-digits printer and every one switches to an exponent somewhere else, so the five wrote
  * `pow(2, 64)` four ways. A double is given by its 64 bits: a decimal in a JSON file would be
  * parsed by the very code under test.
+ *
+ * `reads` is the way back, ECMAScript's `Number(text)`: what a text column counts as in an
+ * expression. Every language's own parser reads something more — `infinity`, `1_000`, `1d` — or
+ * something less, `0b101`.
  */
 
 import { writeFileSync } from 'node:fs';
@@ -89,13 +93,126 @@ const texts = new Map(
 );
 const vectors = Array.from(texts, ([bits, text]) => ({ bits, text }));
 
+const READS = [
+  '',
+  '  ',
+  '0',
+  '-0',
+  '+0',
+  '007',
+  '-007',
+  '+007',
+  '5',
+  '+5',
+  '-5',
+  '+-5',
+  '--5',
+  '5.',
+  '.5',
+  '-.5',
+  '+.5',
+  '.',
+  '+',
+  '-',
+  '1.5.2',
+  '1e3',
+  '1E+3',
+  '1e-3',
+  '1e',
+  'e5',
+  '1e5.5',
+  '1e400',
+  '-1e400',
+  '1e-400',
+  '1e21',
+  '0.1',
+  '1.50',
+  '123456789012345678901234567890',
+  '9223372036854775807',
+  '9223372036854775808',
+  '-9223372036854775809',
+  '2.2250738585072011e-308',
+  'Infinity',
+  '+Infinity',
+  '-Infinity',
+  'infinity',
+  'INFINITY',
+  'inf',
+  '-inf',
+  'INF',
+  'NaN',
+  'nan',
+  '-nan',
+  '\u221e',
+  '-\u221e',
+  '0x10',
+  '0X1f',
+  '-0x10',
+  '+0x10',
+  '0x',
+  '0xg',
+  '0x1.8',
+  '0x1p3',
+  '0x 1',
+  '0x-1',
+  '0x1_0',
+  '0b101',
+  '0B11',
+  '0b2',
+  '0b',
+  '0o17',
+  '0O7',
+  '0o8',
+  '0x7fffffffffffffff',
+  '0xffffffffffffffff',
+  '0x1ffffffffffffffffff',
+  '0x20000000000001',
+  '0x20000000000003',
+  '0x200000000000010000001',
+  '1_000',
+  '1,5',
+  '1 000',
+  '1d',
+  '1f',
+  '1D',
+  '1F',
+  '2m',
+  '5%',
+  '$5',
+  '(5)',
+  '\uff11\uff12',
+  '\u0663',
+  ' 5',
+  '5 ',
+  '\t5\n',
+  '\u00a05',
+  '\ufeff5',
+  '\u20035\u2003',
+  '\u30005',
+  '\u00855',
+  '5\u0085',
+  '\u200b5',
+  '\u001c5',
+  '\u180e5',
+  'true',
+  'null',
+  'abc',
+  'x5',
+];
+const reads = READS.map((text) => {
+  const value = Number(text);
+  return { text, bits: Number.isNaN(value) ? 'NaN' : bitsOf(value) };
+});
+
 const document = {
   schemaVersion: 1,
   $comment:
     'A double, given by its 64 bits in hexadecimal, and the text it is printed as. ' +
+    '`reads` is the way back: a text, and the bits of the number it counts as, or NaN. ' +
     'Regenerate with `npm run fixtures:numbers`.',
   vectors,
+  reads,
 };
 
 writeFileSync(OUT, `${JSON.stringify(document, null, 2)}\n`);
-console.error(`wrote ${OUT} (${String(vectors.length)} vectors)`);
+console.error(`wrote ${OUT} (${String(vectors.length)} vectors, ${String(reads.length)} reads)`);

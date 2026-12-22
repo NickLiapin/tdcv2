@@ -17,7 +17,10 @@ interface Vector {
 const path = fileURLToPath(
   new URL('../../../fixtures/cross-language/number-vectors.json', import.meta.url),
 );
-const { vectors } = JSON.parse(readFileSync(path, 'utf8')) as { vectors: Vector[] };
+const { vectors, reads } = JSON.parse(readFileSync(path, 'utf8')) as {
+  vectors: Vector[];
+  reads: Vector[];
+};
 
 describe('number vectors', () => {
   it('print each double the way ECMAScript does', () => {
@@ -26,6 +29,18 @@ describe('number vectors', () => {
       const view = new DataView(new ArrayBuffer(8));
       view.setBigUint64(0, BigInt(`0x${bits}`));
       expect(`${bits} ${String(view.getFloat64(0))}`).toBe(`${bits} ${text}`);
+    }
+  });
+
+  it('read each text the way an expression counts it', () => {
+    expect(reads.length).toBeGreaterThan(80);
+    for (const { bits, text } of reads) {
+      const view = new DataView(new ArrayBuffer(8));
+      view.setFloat64(0, Number(text));
+      const actual = Number.isNaN(Number(text))
+        ? 'NaN'
+        : view.getBigUint64(0).toString(16).padStart(16, '0');
+      expect(`${text}: ${actual}`).toBe(`${text}: ${bits}`);
     }
   });
 });
