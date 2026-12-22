@@ -1,20 +1,21 @@
 ---
 address: el_salvador.tax.nit
-description: El Salvador NIT (8-digit body + weighted mod-10 check digit)
+description: Salvadoran NIT (Número de Identificación Tributaria) — 14 digits: the municipality code (el_salvador.geo.municipalityCode), the date of birth or incorporation as DDMMYY, a three-digit serial and a mod-11 check digit; often printed 0614-050707-104-8. The check digit is 11 minus the thirteen digits weighted 2,7,6,5,4,3,2,7,6,5,4,3,2 mod 11, where 10 and 11 become 0. Serials 001-100 belong to an older series with another formula and are not generated. A person's nine-digit DUI (el_salvador.docs.dui) now doubles as the tax number, so this form is mostly the one companies hold.
 generator: tdc
 ---
-<sequence name="body"><gen type="regex" value="[0-9]{8}"/></sequence>
+<sequence name="municipality"><gen type="template" value="el_salvador.geo.municipalityCode"/></sequence>
+<sequence name="date"><gen type="date" from="1940-01-01" to="2025-12-31" format="DDMMYY"/></sequence>
+<sequence name="serial"><gen type="number" value="101..999"/></sequence>
 <sequence name="nit"><compute>
-  <let name="sum">
-    <reduce>
-      <over><field name="body"/></over>
-      <init><int v="0"/></init>
-      <do><add><acc/>
-        <multiply><current/><subtract><int v="9"/><current_index/></subtract></multiply>
-      </add></do>
-    </reduce>
-  </let>
-  <let name="check"><mod><subtract><int v="10"/><mod><use name="sum"/><int v="10"/></mod></subtract><int v="10"/></mod></let>
-  <result><concat><field name="body"/><use name="check"/></concat></result>
+  <let name="base"><concat><field name="municipality"/><field name="date"/><field name="serial"/></concat></let>
+  <let name="sum"><reduce>
+    <over><use name="base"/></over>
+    <init><int v="0"/></init>
+    <do><add><acc/><multiply><current/>
+      <at><in><list v="2,7,6,5,4,3,2,7,6,5,4,3,2"/></in><index><current_index/></index></at>
+    </multiply></add></do>
+  </reduce></let>
+  <let name="check"><mod><mod><subtract><int v="11"/><mod><use name="sum"/><int v="11"/></mod></subtract><int v="11"/></mod><int v="10"/></mod></let>
+  <result><concat><use name="base"/><use name="check"/></concat></result>
 </compute></sequence>
 <data>${{nit}}</data>

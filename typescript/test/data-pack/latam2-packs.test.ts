@@ -105,20 +105,74 @@ function rfcCheckDigit(base: string): string {
   return String(check);
 }
 
+/** El Salvador NIT: 11 minus the weighted sum mod 11, where 10 and 11 become 0. */
+function svNitCheck(base: string): number {
+  const weights = [2, 7, 6, 5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+  const sum = weights.reduce((acc, w, i) => acc + w * Number(base[i]), 0);
+  const raw = 11 - (sum % 11);
+  return raw > 9 ? 0 : raw;
+}
+
+/** Guatemala CUI: the eight serial digits weighted 2..9 from the left, mod 11. */
+function gtCuiCheck(serial: string): number {
+  let sum = 0;
+  for (let i = 0; i < 8; i++) sum += Number(serial[i]) * (i + 2);
+  return sum % 11;
+}
+
+/** Guatemala NIT: weights 2,3,4… from the right; the check brings the sum to a multiple of 11. */
+function gtNitCheck(serial: string): string {
+  let sum = 0;
+  for (let i = 0; i < serial.length; i++) sum += Number(serial[serial.length - 1 - i]) * (i + 2);
+  const raw = (11 - (sum % 11)) % 11;
+  return raw === 10 ? 'K' : String(raw);
+}
+
 // --- checksum-bearing presets ---
 
 describe('el_salvador.docs.dui / el_salvador.tax.nit', () => {
-  for (const address of ['el_salvador.docs.dui', 'el_salvador.tax.nit']) {
-    it(`${address} carries a valid weighted mod-10 check digit`, () => {
-      const out = render(address);
-      expect(out.length).toBe(40);
-      for (const v of out) {
-        expect(v).toMatch(/^\d{9}$/);
-        const body = v.slice(0, 8);
-        expect(Number(v[8])).toBe(svCheck(body));
-      }
-    });
-  }
+  it('el_salvador.docs.dui carries a valid weighted mod-10 check digit', () => {
+    const out = render('el_salvador.docs.dui');
+    expect(out.length).toBe(40);
+    for (const v of out) {
+      expect(v).toMatch(/^\d{9}$/);
+      const body = v.slice(0, 8);
+      expect(Number(v[8])).toBe(svCheck(body));
+    }
+  });
+
+  it('el_salvador.tax.nit is municipality + DDMMYY + serial + mod-11 check digit', () => {
+    // 0614-050707-104-8 is the published specimen the formula is held against.
+    expect(svNitCheck('0614050707104')).toBe(8);
+    for (const v of render('el_salvador.tax.nit')) {
+      expect(v).toMatch(/^(0[1-9]|1[0-4])\d{2}(0[1-9]|[12]\d|3[01])(0[1-9]|1[0-2])\d{6}$/);
+      expect(Number(v.slice(10, 13))).toBeGreaterThan(100);
+      expect(Number(v[13])).toBe(svNitCheck(v.slice(0, 13)));
+    }
+  });
+});
+
+describe('guatemala.docs.cui / guatemala.tax.nit', () => {
+  it('guatemala.docs.cui carries the mod-11 check digit and a real department', () => {
+    expect(gtCuiCheck('19241185')).toBe(3); // published specimen 1924 11853 0114
+    for (const v of render('guatemala.docs.cui')) {
+      expect(v).toMatch(/^[1-9]\d{12}$/);
+      expect(Number(v[8])).toBe(gtCuiCheck(v.slice(0, 8)));
+      expect(Number(v.slice(9, 11))).toBeGreaterThanOrEqual(1);
+      expect(Number(v.slice(9, 11))).toBeLessThanOrEqual(22);
+      expect(Number(v.slice(11))).toBeGreaterThanOrEqual(1);
+      expect(Number(v.slice(11))).toBeLessThanOrEqual(32);
+    }
+  });
+
+  it('guatemala.tax.nit is 7-9 characters ending in the mod-11 check digit or K', () => {
+    expect(gtNitCheck('576937')).toBe('K'); // published specimens
+    expect(gtNitCheck('3952550')).toBe('3');
+    for (const v of render('guatemala.tax.nit')) {
+      expect(v).toMatch(/^[1-9]\d{5,7}[\dK]$/);
+      expect(v.slice(-1)).toBe(gtNitCheck(v.slice(0, -1)));
+    }
+  });
 });
 
 describe('peru.tax.ruc', () => {
@@ -238,20 +292,6 @@ describe('mexico.tax.rfc / rfc_person / rfc_org', () => {
 // --- pure-format presets (no check digit) ---
 
 describe('pure-format presets', () => {
-  it('guatemala.docs.cui / guatemala.tax.nit are 13 digits (dept 01-22, muni 01-99)', () => {
-    for (const address of ['guatemala.docs.cui', 'guatemala.tax.nit']) {
-      for (const v of render(address)) {
-        expect(v).toMatch(/^\d{13}$/);
-        const dept = Number(v.slice(9, 11));
-        const muni = Number(v.slice(11, 13));
-        expect(dept).toBeGreaterThanOrEqual(1);
-        expect(dept).toBeLessThanOrEqual(22);
-        expect(muni).toBeGreaterThanOrEqual(1);
-        expect(muni).toBeLessThanOrEqual(99);
-      }
-    }
-  });
-
   it('honduras.docs.id is 13 digits, honduras.tax.rtn is 14 digits', () => {
     for (const v of render('honduras.docs.id')) {
       expect(v).toMatch(/^\d{13}$/);
