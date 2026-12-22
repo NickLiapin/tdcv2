@@ -494,7 +494,7 @@ public static class Evaluate
         // was true, because 100 is a whole number and "100.00" is not, so the two never met.
         if (IsWritten(left) && right is string s1)
         {
-            double b = JsNumber(s1);
+            double b = Stats.Numbers.Parse(s1);
             if (!double.IsNaN(b))
             {
                 return AsNumber(left) == b;
@@ -503,7 +503,7 @@ public static class Evaluate
 
         if (IsWritten(right) && left is string s2)
         {
-            double a = JsNumber(s2);
+            double a = Stats.Numbers.Parse(s2);
             if (!double.IsNaN(a))
             {
                 return a == AsNumber(right);
@@ -960,7 +960,7 @@ public static class Evaluate
         // A whole number handed to something that works in floating point — sqrt,
         // log, sin. Past 2⁵³ this loses digits, which is the honest answer.
         long n => n,
-        string s => JsNumber(s),
+        string s => Stats.Numbers.Parse(s),
         bool b => b ? 1 : 0,
         _ => double.NaN,
     };
@@ -975,39 +975,11 @@ public static class Evaluate
         {
             string t = Format.Whitespace.Trim(s);
             if (t.Length == 0) return null;
-            double parsed = JsNumber(t);
+            double parsed = Stats.Numbers.Parse(t);
             return double.IsNaN(parsed) ? null : parsed;
         }
 
         return null;
-    }
-
-    /// <summary><c>Number(x)</c> as JavaScript defines it: blank is zero, unreadable is NaN.</summary>
-    internal static double JsNumber(string raw)
-    {
-        string s = Format.Whitespace.Trim(raw);
-        if (s.Length == 0)
-        {
-            return 0;
-        }
-
-        if (s.StartsWith("0x", StringComparison.Ordinal) || s.StartsWith("0X", StringComparison.Ordinal))
-        {
-            return long.TryParse(s[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out long hex)
-                ? hex
-                : double.NaN;
-        }
-
-        // .NET accepts a leading "+" and some suffixes JavaScript does not read.
-        char last = s[^1];
-        if (last is 'd' or 'D' or 'f' or 'F' or 'm' or 'M')
-        {
-            return double.NaN;
-        }
-
-        return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double n)
-            ? n
-            : double.NaN;
     }
 
     /// <summary><c>String(x)</c>: a whole number prints without a decimal point, as in JavaScript.</summary>

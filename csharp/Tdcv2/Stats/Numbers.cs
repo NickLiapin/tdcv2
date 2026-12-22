@@ -1,9 +1,14 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text;
+using Tdcv2.Format;
 
 namespace Tdcv2.Stats;
 
-/// <summary>How a number becomes text when nothing asked for a particular shape.</summary>
+/// <summary>
+/// How a number becomes text when nothing asked for a particular shape, and how a text is read as
+/// a number.
+/// </summary>
 /// <remarks>
 /// One rule in all five, and it is ECMAScript's <c>Number.prototype.toString</c>, because the
 /// reference writes <c>String(x)</c>: the shortest digits that read back as the same double, no
@@ -80,6 +85,78 @@ public static class Numbers
         string digits = mantissa.Replace(".", "");
         string bare = digits.TrimStart('0');
         return (negative, bare.TrimEnd('0'), point - (digits.Length - bare.Length));
+    }
+
+    /// <summary>
+    /// The number a text counts as, by ECMAScript's <c>Number(text)</c>: blank is zero, and what
+    /// it cannot read is NaN.
+    /// </summary>
+    public static double Parse(string raw)
+    {
+        string s = Whitespace.Trim(raw);
+        if (s.Length == 0)
+        {
+            return 0;
+        }
+
+        if (s.Length > 2 && s[0] == '0' && Radix(s[1]) is int radix and > 0)
+        {
+            return InRadix(s.AsSpan(2), radix);
+        }
+
+        switch (s)
+        {
+            case "Infinity" or "+Infinity":
+                return double.PositiveInfinity;
+            case "-Infinity":
+                return double.NegativeInfinity;
+        }
+
+        // .NET also reads "infinity", "nan" and the sign for infinity, which JavaScript does not:
+        // only the characters of a decimal are let through, and what they spell is left to it.
+        foreach (char c in s)
+        {
+            if (!"0123456789.+-eE".Contains(c))
+            {
+                return double.NaN;
+            }
+        }
+
+        return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double n)
+            ? n
+            : double.NaN;
+    }
+
+    private static int Radix(char letter) => letter switch
+    {
+        'x' or 'X' => 16,
+        'o' or 'O' => 8,
+        'b' or 'B' => 2,
+        _ => 0,
+    };
+
+    private static double InRadix(ReadOnlySpan<char> digits, int radix)
+    {
+        BigInteger value = BigInteger.Zero;
+        foreach (char c in digits)
+        {
+            int digit = c switch
+            {
+                >= '0' and <= '9' => c - '0',
+                >= 'a' and <= 'f' => c - 'a' + 10,
+                >= 'A' and <= 'F' => c - 'A' + 10,
+                _ => radix,
+            };
+            if (digit >= radix)
+            {
+                return double.NaN;
+            }
+
+            value = (value * radix) + digit;
+        }
+
+        // Through the decimal text: the cast from BigInteger cuts the low bits off, not rounds.
+        return double.Parse(value.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
     }
 
     /// <summary>

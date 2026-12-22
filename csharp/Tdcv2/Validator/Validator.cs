@@ -12054,7 +12054,7 @@ public sealed partial class Validator
 
         var spec = new Model.Gen(gen.GetValueOrDefault("type", ""), gen);
         if (Engine.UniqShape.IsCounter(spec)
-            && Evaluate.JsNumber(gen.GetValueOrDefault("step", "1")) == 0)
+            && Stats.Numbers.Parse(gen.GetValueOrDefault("step", "1")) == 0)
         {
             UniqUnsupported(
                 open,

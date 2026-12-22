@@ -5,7 +5,7 @@ using Tdcv2.Stats;
 
 namespace Tdcv2.Tests;
 
-/// <summary>How a number becomes text: a double against the shared vectors, a counter at its edges.</summary>
+/// <summary>How a number becomes text and is read back: a double against the shared vectors, a counter at its edges.</summary>
 public class NumbersTest
 {
     [Fact]
@@ -24,6 +24,26 @@ public class NumbersTest
         }
 
         Assert.True(count > 400);
+    }
+
+    [Fact]
+    public void ATextCountsAsTheNumberTheReferenceReads()
+    {
+        string path = Path.Combine(PrngVectorsTest.FixturesDir(), "number-vectors.json");
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+        int count = 0;
+        foreach (JsonElement r in document.RootElement.GetProperty("reads").EnumerateArray())
+        {
+            string text = r.GetProperty("text").GetString()!;
+            double value = Numbers.Parse(text);
+            string bits = double.IsNaN(value)
+                ? "NaN"
+                : BitConverter.DoubleToInt64Bits(value).ToString("x16", CultureInfo.InvariantCulture);
+            Assert.Equal($"{text}: {r.GetProperty("bits").GetString()}", $"{text}: {bits}");
+            count++;
+        }
+
+        Assert.True(count > 80);
     }
 
     [Theory]
