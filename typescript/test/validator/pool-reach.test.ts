@@ -88,7 +88,7 @@ describe('validator — a filter that can never match (TDC225)', () => {
             '<sequence name="W"><gen type="text" value="Y,Z"/></sequence>',
         ),
       ),
-    ).toEqual(['TDC225']);
+    ).toEqual(['TDC240', 'TDC225']);
   });
 
   it("stands down when the member's values are not written in the config", () => {

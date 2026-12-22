@@ -90,7 +90,8 @@ import {
   exprSite,
 } from './expr-check.js';
 import { checkSwitchCaseAttrs, checkSwitchMap } from './switch-body.js';
-import { checkRowLinkOrder, checkRowLinkSource } from './row-link-order.js';
+import { checkRowLinks, type RowLinkMember } from './row-link-order.js';
+import { nameScope, type PendingCaseData, type PendingFilterRead } from './read-above.js';
 import { checkSequentialRepeat } from './sequential-repeat.js';
 import { checkCompute } from './compute.js';
 import { checkGroupDerivedMember, checkGroupPoolMembers, checkGroupSize } from './group-size.js';
@@ -148,7 +149,7 @@ import { isCaseTransform } from '../format/transforms.js';
 import { checkDocumentVersion } from './version.js';
 import type { PackParams, PackParamWidths } from './pack-params.js';
 import { checkRootRegexMaxLength } from './regex-max-length.js';
-import { type PendingData, runPendingCaseData } from './data-refs.js';
+import { runPendingCaseData } from './data-refs.js';
 import { checkBlock, checkFixtures } from './block.js';
 import {
   checkRowPoolFieldNames,
@@ -396,7 +397,7 @@ class Ctx {
    * the whole `<env>` has been walked because its members are free to live in
    * different sequences — which is exactly the case a per-sequence check misses.
    */
-  public readonly rowLinkGens: (OpenCloseElementContext | SelfClosingElementContext)[] = [];
+  public readonly rowLinkGens: RowLinkMember[] = [];
 
   /**
    * Field names declared by each `<pool>`, so a `<gen type="pool">` reference
@@ -427,7 +428,7 @@ class Ctx {
   public readonly poolReferences: string[] = [];
 
   /** Every `filter=` seen, checked once every column it may name is known. */
-  public readonly pendingPoolFilters: PendingPoolFilter[] = [];
+  public readonly pendingPoolFilters: (PendingPoolFilter | PendingFilterRead)[] = [];
 
   /**
    * Every `if=` seen, and where its complaint belongs in the report.
@@ -439,13 +440,8 @@ class Ctx {
    * the position they were found, so the report still reads top to bottom.
    */
   public readonly pendingExpressions: PendingExpression[] = [];
-  /**
-   * `<data>` bodies written inside `<env>` — in a `<case>`, or a `<switch>`
-   * branch. Their `${{…}}` names are answered once every declaration is known,
-   * for the reason the block's own check states: a case may read a column
-   * declared below it, and mid-walk that column does not exist yet.
-   */
-  public readonly pendingCaseData: PendingData[] = [];
+  /** `<data>` bodies written in a `<case>`, whose `${{…}}` names are answered after the walk. */
+  public readonly pendingCaseData: PendingCaseData[] = [];
 
   /** Put one aside, remembering where in the report it belongs. */
   public rememberExpression(
@@ -742,7 +738,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
 
   // Once, at the end: a `row=` link is free to span sequences, so its members
   // are only all in view now.
-  checkRowLinkSource(ctx.rowLinkGens, ctx.diagnostics);
+  checkRowLinks(ctx.rowLinkGens, ctx.diagnostics);
 }
 
 /** The top-level member checks, handed to whatever walks a container of them. */
@@ -835,9 +831,6 @@ function checkSequenceBody(seqEl: OpenCloseElementContext, ctx: Ctx): void {
   const gens: (OpenCloseElementContext | SelfClosingElementContext)[] = [
     ...collectSequenceGens(seqEl).nodes,
   ];
-  for (const g of gens) {
-    if ((extractAttrs(g.attr())['row'] ?? '').trim() !== '') ctx.rowLinkGens.push(g);
-  }
 
   // A <sequence> holds only <gen> (optionally wrapped in <distinct>). A <mix>,
   // <switch>, <case>, <map> here is a placement mistake — say so clearly rather
@@ -904,7 +897,6 @@ function checkSequenceBody(seqEl: OpenCloseElementContext, ctx: Ctx): void {
     checkUniqDraw(seqEl, name, gens, ctx, ctx.diagnostics);
     checkUniqDropsAttrs(seqEl, name, gens, hasDataLiteral(seqEl), ctx.diagnostics);
     checkUniqWithDistinct(seqEl, name, collectSequenceGens(seqEl).distinctGroups, ctx.diagnostics);
-    checkRowLinkOrder(gens, ctx.diagnostics);
 
     const shape = sequenceShape(
       gens.map((g) => extractAttrs(g.attr())['name'] !== undefined),
@@ -937,9 +929,10 @@ function checkSequenceBody(seqEl: OpenCloseElementContext, ctx: Ctx): void {
       // A named gen is a FIELD, so the sequence's own value is built from parts
       // whatever the rest of the body looks like.
       checkGen(g, ctx, 'field');
-      // Register `Parent.Field` so a later reference to the field resolves.
-      if (name) ctx.declaredSequences.push(`${name}.${fieldName}`);
     }
+    // `Parent.Field` resolves from here on, and not from a sibling field: the fields of one record
+    // are built together, so none of them is above another.
+    if (name) for (const f of seenNames) ctx.declaredSequences.push(`${name}.${f}`);
 
     checkWalkIsLongEnough(seqEl, gens, ctx.columnSize(), ctx.locale, ctx.diagnostics);
 
@@ -1032,6 +1025,7 @@ function checkGen(
   const attrMap = extractAttrs(attrs);
   const type = attrMap['type'] ?? '';
   const typeAttr = findAttr(attrs, 'type');
+  if ((attrMap['row'] ?? '').trim() !== '') ctx.rowLinkGens.push({ gen, table: ctx.currentPool });
 
   // `repeat`/`separator` apply to every gen type, so they are checked up front.
   checkGenRepeat(gen, ctx.diagnostics);
@@ -1256,14 +1250,10 @@ function checkCaseContent(caseEl: OpenCloseElementContext, ctx: Ctx): void {
     if (!k) continue;
     if (k.kind === 'data') {
       checkData(k.node, ctx);
-      // A `${{Name}}` here reads the row the case is on. Answered after the
-      // walk, so a case may name a column declared below it.
-      ctx.pendingCaseData.push({
-        at: ctx.diagnostics.length,
-        node: k.node,
-        text: extractDataText(k.node),
-        scope: ctx.currentPool === undefined ? undefined : [...ctx.declaredSequences],
-      });
+      // A `${{Name}}` here reads the row the case is on.
+      const at = ctx.diagnostics.length;
+      const text = extractDataText(k.node);
+      ctx.pendingCaseData.push({ at, node: k.node, text, scope: nameScope(ctx) });
       continue;
     }
     if (k.kind === 'self' && elementName(k.node) === 'gen') {

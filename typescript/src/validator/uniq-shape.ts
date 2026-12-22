@@ -29,6 +29,7 @@ import {
 import type { PackLookup } from '../data-pack/load.js';
 import { uniqUnsupportedReason } from '../sequence/uniq-simple.js';
 
+import { isDynamicTemplateValue } from './known.js';
 import { BUILTIN_TEMPLATE_PARAMS } from './unknown-attrs.js';
 
 /** The `uniq` attribute node when it is declared `true`, else nothing. */
@@ -99,6 +100,19 @@ export function laidOutOnDisk(seqEl: OpenCloseElementContext): boolean {
   return drawn.length > 0 && drawn.every((g) => g['name'] !== undefined && g['type'] === 'text');
 }
 
+const DYNAMIC_ADDRESS =
+  'the pack it draws from is named by another column, so the rows draw from different lists and ' +
+  'there is no one list to draw without replacement';
+
+const DYNAMIC_HINT =
+  'Wrap the sequences whose combination must not repeat in <uniq>…</uniq>: the group keeps each ' +
+  'value on a row that names its pack.';
+
+function namesItsPackPerRow(gen: OpenCloseElementContext | SelfClosingElementContext): boolean {
+  const attrs = extractAttrs(gen.attr());
+  return attrs['type'] === 'template' && isDynamicTemplateValue(attrs['value'] ?? '');
+}
+
 /** What `checkUniqDraw` needs to resolve a template address the way the run does. */
 export interface UniqDrawCtx {
   readonly locale: string;
@@ -157,6 +171,12 @@ export function checkUniqDraw(
   // The unnamed gens are the drawn value; named ones are fields beside it. None
   // drawn: a compound, whose fields are rearranged. Two or more: TDC220's.
   const drawn = gens.filter((g) => extractAttrs(g.attr())['name'] === undefined);
+  // uniq= trades the fields of a compound between rows, and a field that takes its pack from a
+  // column of its row belongs to that row: a man's name would land beside `female`.
+  if (drawn.length === 0 && gens.some(namesItsPackPerRow)) {
+    checkUniqUnsupported(seqEl, name, DYNAMIC_ADDRESS, diagnostics, DYNAMIC_HINT);
+    return;
+  }
   const [gen] = drawn;
   if (gen === undefined || drawn.length !== 1) return;
   const attrs = extractAttrs(gen.attr());
@@ -193,6 +213,10 @@ export function checkUniqDraw(
   }
   if (type !== 'template') return;
   const path = (attrs['value'] ?? '').trim();
+  if (isDynamicTemplateValue(path)) {
+    checkUniqUnsupported(seqEl, name, DYNAMIC_ADDRESS, diagnostics, DYNAMIC_HINT);
+    return;
+  }
   const locale = (attrs['local'] ?? '').trim() || ctx.locale;
   // The two builtin paths compute a date; a pack generator composes its value.
   // Neither is a list. A path the run cannot resolve at all is TDC071's.

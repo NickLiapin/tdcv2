@@ -40,6 +40,13 @@ import { attrValueRange, nodeRange } from '../errors/source-map.js';
 import { closestMatch } from '../errors/suggestions.js';
 import { matchKey } from '../expr/match-key.js';
 import { checkIfExpression, exprSite, type ExprSink } from './expr-check.js';
+import {
+  filterReadProblem,
+  filterReads,
+  nameScope,
+  type NameScopeCtx,
+  type PendingFilterRead,
+} from './read-above.js';
 import type { GenPlace } from './gen-type.js';
 
 /**
@@ -545,7 +552,7 @@ export function pendingFilterFor(
  * nobody, which is the honest place to say it.
  */
 export function runPendingPoolFilters(
-  pending: readonly PendingPoolFilter[],
+  pending: readonly (PendingPoolFilter | PendingFilterRead)[],
   diagnostics: Diagnostic[],
   declared: readonly string[],
   finiteValues: ReadonlyMap<string, readonly string[]>,
@@ -553,6 +560,11 @@ export function runPendingPoolFilters(
 ): void {
   let shift = 0;
   for (const item of pending) {
+    if ('name' in item) {
+      const problem = filterReadProblem(item, declared);
+      if (problem) diagnostics.splice(item.at + shift++, 0, problem);
+      continue;
+    }
     const fieldValues = poolFieldValues.get(item.pool)?.get(item.field);
     if (!fieldValues || fieldValues.length === 0) continue;
     // A name no sequence has is a bare word, and the expression language reads a
@@ -776,13 +788,12 @@ function checkRowPoolLifetime(
  * compound. That one registration is what lets TDC134, TDC193 and every other
  * name check work on a pool while knowing nothing about pools.
  */
-export interface PoolRefContext {
-  readonly poolFields: ReadonlyMap<string, readonly string[]>;
+export interface PoolRefContext extends NameScopeCtx {
   readonly declaredSequences: string[];
   readonly valuelessSequences: string[];
   readonly diagnostics: Diagnostic[];
   readonly poolReferences: string[];
-  readonly pendingPoolFilters: PendingPoolFilter[];
+  readonly pendingPoolFilters: (PendingPoolFilter | PendingFilterRead)[];
   /**
    * The `<pool>` being walked, when the reference is one of its members. A
    * pool's members read each other and nothing from the run, so a filter written
@@ -807,6 +818,10 @@ export function registerPoolReference(
 ): void {
   const { poolFields, declaredSequences, valuelessSequences, diagnostics, poolReferences } = ctx;
   const { pendingPoolFilters } = ctx;
+  // The reference's own name is registered by now, and is not above itself: a filter reading the
+  // member it is choosing has no answer.
+  const visible = nameScope(ctx);
+  const above = visible.above.filter((n) => n !== name && !n.startsWith(`${name}.`));
   for (const gen of gens) {
     const attrs = extractAttrs(gen.attr());
     if (attrs['type'] !== 'pool') continue;
@@ -875,6 +890,10 @@ export function registerPoolReference(
             names: [...(ctx.rowColumns ?? []), ...(poolFields.get(enclosing) ?? [])],
           };
     checkFilterAmbiguity(gen, fields, scope?.names ?? declaredSequences, ctx);
+    for (const read of filterReads(attrs['filter'] ?? '', poolName, fields)) {
+      const at = diagnostics.length;
+      pendingPoolFilters.push({ at, gen, name: read, scope: { ...visible, above } });
+    }
     const pendingFilter = pendingFilterFor(gen, fields, diagnostics.length, scope);
     if (pendingFilter) pendingPoolFilters.push(pendingFilter);
     for (const field of fields) declaredSequences.push(`${name}.${field}`);

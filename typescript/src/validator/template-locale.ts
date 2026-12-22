@@ -34,6 +34,7 @@ import { checkBirthDateTemplate, checkDateRangeTemplate } from './date.js';
 import { checkTemplateParams, type PackParamWidths, type PackParams } from './pack-params.js';
 
 import type { Diagnostic } from '../errors/diagnostic.js';
+import { addressColumns } from './read-above.js';
 import { BUILTIN_TEMPLATE_PATHS, localesHavingPath } from './known.js';
 import { attrValueRange } from '../errors/source-map.js';
 import { formatCandidates } from '../errors/suggestions.js';
@@ -57,6 +58,8 @@ export interface TemplateLocaleCtx {
   readonly locale: string;
   readonly packParams: PackParams | undefined;
   readonly packParamWidths: PackParamWidths | undefined;
+  /** Records of several fields: a name with no value of its own to put in an address. */
+  readonly valuelessSequences: readonly string[];
 }
 
 /**
@@ -112,9 +115,20 @@ export function checkTemplateLocale(
  */
 function checkAddressNames(path: string, valueAttr: AttrContext, ctx: TemplateLocaleCtx): void {
   const above = ctx.declaredSequences;
-  for (const [, inner = ''] of path.matchAll(/\$\{\{([^}]*)\}\}/g)) {
-    const name = (inner.split('|')[0] ?? '').trim();
-    if (name === '' || above.includes(name) || BUILTIN_SEQUENCES.includes(name)) continue;
+  for (const name of addressColumns(path)) {
+    if (ctx.valuelessSequences.includes(name) && above.includes(name)) {
+      const fields = above.filter((n) => n.startsWith(`${name}.`)).map((n) => `\${{${n}}}`);
+      ctx.diagnostics.push({
+        severity: 'error',
+        source: 'validator',
+        ...attrValueRange(valueAttr),
+        message: `"${name}" in value= is a record of several fields — it has no value of its own to put in an address`,
+        hint: `Name one of its fields: ${fields.join(', ')}.`,
+        code: 'TDC229',
+      });
+      continue;
+    }
+    if (above.includes(name) || BUILTIN_SEQUENCES.includes(name)) continue;
     const suggestion = closestMatch(name, [...above]);
     ctx.diagnostics.push({
       severity: 'error',

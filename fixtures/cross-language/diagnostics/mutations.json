@@ -418,9 +418,9 @@
       "description": "drop-attribute applied to attributes.json / row-link-with-mixed-order",
       "config": "<tdc><env count=\"6\" seed=\"s\" local=\"en\"><sequence name=\"U\"><gen name=\"F\" type=\"file\" src=\"users.csv\" column=\"first_name\" row=\"u\" order=\"sequential\"/><gen name=\"L\" src=\"users.csv\" column=\"last_name\" row=\"u\"/></sequence></env><block><line><data>${{U.F}} ${{U.L}}</data></line></block></tdc>",
       "expected": [
-        "error TDC282 1:136",
         "error TDC061 1:90",
-        "error TDC040 1:149"
+        "error TDC040 1:149",
+        "error TDC282 1:136"
       ]
     },
     {
@@ -3055,7 +3055,11 @@
       "demonstrates": "",
       "description": "move-sequence-last applied to expressions.json / a-misspelled-function-in-a-pool-filter",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" count=\"3\"></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"besselj(price) > 0\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{R.price}}</data></line></block></tdc>",
-      "expected": ["error TDC257 1:126", "error TDC193 1:244"]
+      "expected": [
+        "error TDC257 1:126",
+        "error TDC240 1:126",
+        "error TDC193 1:244"
+      ]
     },
     {
       "name": "expressions--a-condition-cannot-read-a-column-declared-below-it--garble-value",
@@ -8082,9 +8086,9 @@
       "description": "drop-attribute applied to attributes.json / row-link-with-mixed-order",
       "config": "<tdc><env seed=\"s\" local=\"en\"><sequence name=\"U\"><gen name=\"F\" type=\"file\" src=\"users.csv\" column=\"first_name\" row=\"u\" order=\"sequential\"/><gen name=\"L\" type=\"file\" src=\"users.csv\" column=\"last_name\" row=\"u\"/></sequence></env><block><line><data>${{U.F}} ${{U.L}}</data></line></block></tdc>",
       "expected": [
-        "error TDC282 1:126",
         "error TDC061 1:80",
-        "error TDC061 1:170"
+        "error TDC061 1:170",
+        "error TDC282 1:126"
       ]
     },
     {
@@ -12726,7 +12730,7 @@
       "demonstrates": "",
       "description": "move-sequence-last applied to pool.json / a-filter-against-a-word-no-member-holds",
       "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><pool name=\"D\" count=\"3\"></pool><sequence name=\"R\"><gen type=\"pool\" value=\"D\" filter=\"c == North\"/></sequence><sequence name=\"c\"><gen type=\"text\" value=\"A,B\"/></sequence></env><block><line><data>${{R.c}}</data></line></block></tdc>",
-      "expected": ["error TDC193 1:229"]
+      "expected": ["error TDC240 1:126", "error TDC193 1:229"]
     },
     {
       "name": "pool--a-filter-whose-lists-do-overlap--double-sequence--2",

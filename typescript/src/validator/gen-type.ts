@@ -21,7 +21,6 @@ import { checkGenDate } from './date.js';
 import { checkGenDrawing, checkGenFile, type FileValidationContext } from './file.js';
 import type { VisibleNames } from './expr-reads.js';
 import { callsPrev, checkGenFormula } from './formula.js';
-import { isDynamicTemplateValue } from './known.js';
 import { checkPrevInPool } from './prev-in-pool.js';
 import { checkGenHttp, type HttpCheckContext } from './http.js';
 import type { ListNames } from './list-names.js';
@@ -120,10 +119,6 @@ function checkDerivedPlace(
 ): void {
   if (place === 'sequence') return;
   const attrs = extractAttrs(gen.attr());
-  if (type === 'template' && isDynamicTemplateValue(attrs['value'] ?? '')) {
-    checkRowAddressPlace(gen, place, diagnostics);
-    return;
-  }
   if (!isDerived(type, attrs)) return;
   const wholeRun =
     type === 'running' || type === 'stat' || (type === 'formula' && callsPrev(attrs['expr'] ?? ''));
@@ -152,34 +147,7 @@ function checkDerivedPlace(
   });
 }
 
-/**
- * A template whose address reads another column — `common.vehicle.model.${{Brand}}` — looks its
- * pack up row by row, which only a whole `<sequence>` does. Anywhere else every engine stopped
- * the run, from a config `check` had called valid.
- */
-function checkRowAddressPlace(
-  gen: OpenCloseElementContext | SelfClosingElementContext,
-  place: GenPlace,
-  diagnostics: Diagnostic[],
-): void {
-  const at = gen.attr().find((a) => a._attrName?.text === 'value');
-  const inRecord = place === 'part' || place === 'field';
-  const carriesIf = gen.attr().some((a) => a._attrName?.text === 'if');
-  diagnostics.push({
-    severity: 'error',
-    source: 'validator',
-    ...(at ? attrValueRange(at) : nodeRange(gen)),
-    message: `a template whose address holds \${{…}} picks its pack for each row, so it cannot ${placeWords(place, carriesIf)}`,
-    hint: inRecord
-      ? 'Declare it as a <sequence> of its own and put it into the record where the record is ' +
-        'printed: <data>${{Model}}</data>.'
-      : 'Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: ' +
-        '<case><data>${{Model}}</data></case>.',
-    code: 'TDC295',
-  });
-}
-
-/** What a column cannot do in each place, for the sentences above and below. */
+/** What a column cannot do in each place. */
 function placeWords(place: GenPlace, carriesIf: boolean): string {
   if (place === 'branch') {
     return carriesIf ? 'carry if=' : 'be the fallback branch of a conditional sequence';

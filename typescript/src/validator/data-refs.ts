@@ -6,6 +6,12 @@ import { BUILTIN_SEQUENCES } from './known.js';
 import { checkFilterArg } from './filter-args.js';
 import { checkJsonLists } from './json-lists.js';
 import { FILTER_NAMES, isFilterName } from '../format/transforms.js';
+import {
+  addressColumns,
+  declaredBelow,
+  notDeclaredAbove,
+  type PendingCaseData,
+} from './read-above.js';
 
 /** `${{Name}}` / `${{Name | filter}}` in a `<data>` body. */
 const INTERP_REF = /\$\{\{([^}]*)\}\}/g;
@@ -26,30 +32,16 @@ const INTERP_REF = /\$\{\{([^}]*)\}\}/g;
  * `inject` pattern. This check stands down whenever inject is not the default,
  * so that case is already covered.
  */
-/** One `<data>` of a `<case>` put aside, and where its complaint belongs in the report. */
-export interface PendingData {
-  readonly at: number;
-  readonly node: DataElementContext;
-  readonly text: string;
-  /**
-   * Inside a `<pool>`, the names its members may read here: its own, declared above, and the
-   * columns of the row a pool with a lifetime sees. A pool is filled in declaration order by
-   * every engine, so a name below reached the output as the text `${{Name}}`.
-   */
-  readonly scope?: readonly string[] | undefined;
-}
-
 /**
  * The same check for a `<data>` written inside a `<case>`.
  *
- * It could not be made where the tag is walked: a case body may name a column
- * declared BELOW it, and every declaration is known only once the walk is done.
- * So the node is put aside and answered here, exactly as an `if=` expression is
- * — and the diagnostics are spliced back where the tag stood, so a reader gets
- * them in the order the file reads.
+ * Put aside by the walk and answered here, because only then is a name declared BELOW the case
+ * told apart from one nobody declared. Both are refused: a case is built with its column, and a
+ * column below it does not exist yet. The diagnostics are spliced back where the tag stood, so a
+ * reader gets them in the order the file reads. Inside a `<pool>` the names are the pool's own.
  */
 export function runPendingCaseData(
-  pending: readonly PendingData[],
+  pending: readonly PendingCaseData[],
   diagnostics: Diagnostic[],
   inject: string,
   declared: readonly string[],
@@ -58,7 +50,14 @@ export function runPendingCaseData(
   let shift = 0;
   for (const item of pending) {
     const found: Diagnostic[] = [];
-    checkBlockDataRefs(item.text, item.node, inject, item.scope ?? declared, found, [], records);
+    const names = item.scope.all ?? declared;
+    checkBlockDataRefs(item.text, item.node, inject, names, found, [], records);
+    for (const ref of inject === '${{%}}' ? addressColumns(item.text) : []) {
+      if (!names.includes(ref)) continue;
+      const below = declaredBelow(ref, item.scope, declared);
+      if (below === undefined) continue;
+      found.push(notDeclaredAbove(below, '<data>', item.scope.above, nodeRange(item.node)));
+    }
     diagnostics.splice(item.at + shift, 0, ...found);
     shift += found.length;
   }

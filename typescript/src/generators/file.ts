@@ -307,6 +307,22 @@ function shouldSkipHeader(column: string, header: boolean): boolean {
   return header || !/^[1-9][0-9]*$/.test(column);
 }
 
+/**
+ * How a generator cuts its file into lines and cells: what two members of a `row=` link have to
+ * agree on to be reading one record. Undefined when `header=` or `delimiter=` is not a value the
+ * run accepts, which is reported on its own.
+ */
+export function csvReading(
+  options: FileSourceOptions,
+): { readonly delimiter: string; readonly skipHeader: boolean } | undefined {
+  try {
+    const { column, header, delimiter } = normalizeFileSourceOptions(options);
+    return { delimiter, skipHeader: shouldSkipHeader(column ?? '', header) };
+  } catch {
+    return undefined;
+  }
+}
+
 export function csvColumnCell(row: readonly string[], columnIndex: number): string {
   return (row[columnIndex] ?? '').trim();
 }

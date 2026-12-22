@@ -643,48 +643,6 @@
       "expected": []
     },
     {
-      "name": "an-address-with-a-column-in-it-cannot-be-a-field-of-a-record",
-      "demonstrates": "TDC295",
-      "description": "the address is looked up row by row, which only a whole <sequence> does; every engine stopped the run",
-      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence name=\"A\"><gen name=\"m\" type=\"template\" value=\"common.vehicle.model.${{B}}\"/><gen name=\"n\" type=\"increment\"/></sequence></env><block><line><data>${{B}} ${{A.m}}</data></line></block></tdc>",
-      "expected": ["error TDC295 1:166"]
-    },
-    {
-      "name": "an-address-with-a-column-in-it-cannot-be-a-part-of-a-value",
-      "demonstrates": "TDC295",
-      "description": "the address is looked up row by row, which only a whole <sequence> does; every engine stopped the run",
-      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence name=\"A\"><data>x </data><gen type=\"template\" value=\"common.vehicle.model.${{B}}\"/></sequence></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
-      "expected": ["error TDC295 1:172"]
-    },
-    {
-      "name": "an-address-with-a-column-in-it-cannot-be-an-if-branch",
-      "demonstrates": "TDC295",
-      "description": "the address is looked up row by row, which only a whole <sequence> does; every engine stopped the run",
-      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence name=\"A\"><gen if=\"_count == 1\" type=\"template\" value=\"common.vehicle.model.${{B}}\"/><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
-      "expected": ["error TDC295 1:174"]
-    },
-    {
-      "name": "an-address-with-a-column-in-it-cannot-be-the-fallback-branch",
-      "demonstrates": "TDC295",
-      "description": "the address is looked up row by row, which only a whole <sequence> does; every engine stopped the run",
-      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence name=\"A\"><gen if=\"_count == 1\" type=\"text\" value=\"x\"/><gen type=\"template\" value=\"common.vehicle.model.${{B}}\"/></sequence></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
-      "expected": ["error TDC295 1:202"]
-    },
-    {
-      "name": "an-address-with-a-column-in-it-cannot-be-a-case-of-a-mix",
-      "demonstrates": "TDC295",
-      "description": "the address is looked up row by row, which only a whole <sequence> does; every engine stopped the run",
-      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><mix name=\"A\"><case><gen type=\"template\" value=\"common.vehicle.model.${{B}}\"/></case><case><data>-</data></case></mix></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
-      "expected": ["error TDC295 1:158"]
-    },
-    {
-      "name": "an-address-with-a-column-in-it-cannot-be-a-default-of-a-switch",
-      "demonstrates": "TDC295",
-      "description": "the address is looked up row by row, which only a whole <sequence> does; every engine stopped the run",
-      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><switch name=\"A\" on=\"B\"><case is=\"Kia\"><data>k</data></case><default><gen type=\"template\" value=\"common.vehicle.model.${{B}}\"/></default></switch></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
-      "expected": ["error TDC295 1:207"]
-    },
-    {
       "name": "a-column-of-its-own-may-have-one-and-a-case-reads-it",
       "demonstrates": "",
       "description": "the way the hint says",

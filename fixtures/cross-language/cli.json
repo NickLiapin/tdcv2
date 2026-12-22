@@ -534,7 +534,7 @@
       "argv": ["check", "--brief", "{dir}/t.tdc"],
       "exit": 1,
       "stdout": "",
-      "stderr": "TDC283 1:166 anomaly_flag=\"Fl\" is not read on a <gen> that is one part of its <sequence> :: The flag records which ROWS were made outliers, and a sequence built from several parts has no row-level column to put it in. Move this <gen> into a <sequence> of its own — that also gives you the value as its own column.\nTDC308 1:247 \"Z\" is not declared above this one, and the condition is answered before it exists :: Declared above: V.f, Fl, V.g, V.k, V.\n"
+      "stderr": "TDC283 1:166 anomaly_flag=\"Fl\" is not read on a <gen> that is one part of its <sequence> :: The flag records which ROWS were made outliers, and a sequence built from several parts has no row-level column to put it in. Move this <gen> into a <sequence> of its own — that also gives you the value as its own column.\nTDC308 1:247 \"Z\" is not declared above this one, and the condition is answered before it exists :: Declared above: Fl, V.f, V.g, V.k, V.\n"
     },
     {
       "name": "check sends a date offset and a formula under a <switch> parent to the streaming engine",

@@ -382,19 +382,19 @@
     "attributes.json/percent-is-deliberately-not-owned": [],
     "attributes.json/row-link-with-mixed-order": [
       {
+        "code": "TDC061",
+        "message": "cannot read file \"users.csv\"",
+        "hint": "Tried: {cwd}/users.csv"
+      },
+      {
+        "code": "TDC061",
+        "message": "cannot read file \"users.csv\"",
+        "hint": "Tried: {cwd}/users.csv"
+      },
+      {
         "code": "TDC282",
         "message": "order=\"sequential\" on part of the row=\"u\" link: 1 of 2 members walk the file in order and 1 pick a line per record, so they stop reading the same line",
         "hint": "row= exists to keep the fields of one record together. Either give every member of the link order=\"sequential\", so they walk in step, or drop it from this one."
-      },
-      {
-        "code": "TDC061",
-        "message": "cannot read file \"users.csv\"",
-        "hint": "Tried: {cwd}/users.csv"
-      },
-      {
-        "code": "TDC061",
-        "message": "cannot read file \"users.csv\"",
-        "hint": "Tried: {cwd}/users.csv"
       }
     ],
     "attributes.json/row-link-sequential-throughout": [
@@ -2395,6 +2395,181 @@
         "code": "TDC130",
         "message": "invalid advanced_regex generator pattern: advanced_regex: unbounded \"+\" quantifier is not allowed; use \"{1,n}\" at offset 5",
         "hint": "Use finite advanced regex. Weighted choice syntax is (?%{70:A;30:B}); branch percentages must sum to 100."
+      }
+    ],
+    "draws.json/regex-letter-a-with-a-backslash": [
+      {
+        "code": "TDC097",
+        "message": "invalid regex generator pattern: regex: unknown escape \"\\a\" — write the letter without the backslash, or \\xHH or \\uHHHH for a character by its code at offset 3",
+        "hint": "Use finite regex: bounded quantifiers such as {n} or {n,m}; unbounded *, +, and {n,} are rejected."
+      }
+    ],
+    "draws.json/regex-letter-a-with-a-backslash-in-a-class": [
+      {
+        "code": "TDC097",
+        "message": "invalid regex generator pattern: regex: unknown escape \"\\a\" — write the letter without the backslash, or \\xHH or \\uHHHH for a character by its code at offset 4",
+        "hint": "Use finite regex: bounded quantifiers such as {n} or {n,m}; unbounded *, +, and {n,} are rejected."
+      }
+    ],
+    "draws.json/advanced-regex-letter-a-with-a-backslash": [
+      {
+        "code": "TDC130",
+        "message": "invalid advanced_regex generator pattern: advanced_regex: unknown escape \"\\a\" — write the letter without the backslash, or \\xHH or \\uHHHH for a character by its code at offset 3",
+        "hint": "Use finite advanced regex. Weighted choice syntax is (?%{70:A;30:B}); branch percentages must sum to 100."
+      }
+    ],
+    "draws.json/advanced-regex-letter-a-with-a-backslash-in-a-class": [
+      {
+        "code": "TDC130",
+        "message": "invalid advanced_regex generator pattern: advanced_regex: unknown escape \"\\a\" — write the letter without the backslash, or \\xHH or \\uHHHH for a character by its code at offset 4",
+        "hint": "Use finite advanced regex. Weighted choice syntax is (?%{70:A;30:B}); branch percentages must sum to 100."
+      }
+    ],
+    "draws.json/filter-reads-a-column-below": [
+      {
+        "code": "TDC240",
+        "message": "\"B\" in filter= is not a sequence declared above this one",
+        "hint": "Declared above: A."
+      }
+    ],
+    "draws.json/filter-reads-its-own-reference": [
+      {
+        "code": "TDC240",
+        "message": "\"R\" in filter= is not a sequence declared above this one",
+        "hint": "It is read while this column is being built, so the column it names has to come first."
+      }
+    ],
+    "draws.json/two-filters-that-read-each-other": [
+      {
+        "code": "TDC240",
+        "message": "\"Q\" in filter= is not a sequence declared above this one",
+        "hint": "It is read while this column is being built, so the column it names has to come first."
+      }
+    ],
+    "draws.json/filter-in-a-pool-reads-a-field-below": [
+      {
+        "code": "TDC240",
+        "message": "\"B\" in filter= is not a sequence declared above this one",
+        "hint": "It is read while this column is being built, so the column it names has to come first."
+      }
+    ],
+    "draws.json/filter-that-calls-a-function-on-a-column-below": [
+      {
+        "code": "TDC240",
+        "message": "\"B\" in filter= is not a sequence declared above this one",
+        "hint": "It is read while this column is being built, so the column it names has to come first."
+      }
+    ],
+    "draws.json/address-names-a-column-below": [
+      {
+        "code": "TDC240",
+        "message": "\"G\" in value= is not a sequence declared above this one",
+        "hint": "It is read while this column is being built, so the column it names has to come first."
+      }
+    ],
+    "draws.json/address-names-no-column": [
+      {
+        "code": "TDC240",
+        "message": "\"Gendr\" in value= is not a sequence declared above this one",
+        "hint": "Declared above: Gender.",
+        "suggestion": "did you mean \"Gender\"?"
+      }
+    ],
+    "draws.json/address-names-a-field-of-its-own-record": [
+      {
+        "code": "TDC240",
+        "message": "\"R.g\" in value= is not a sequence declared above this one",
+        "hint": "It is read while this column is being built, so the column it names has to come first."
+      }
+    ],
+    "draws.json/address-names-a-record": [
+      {
+        "code": "TDC229",
+        "message": "\"K\" in value= is a record of several fields — it has no value of its own to put in an address",
+        "hint": "Name one of its fields: ${{K.a}}, ${{K.b}}."
+      }
+    ],
+    "draws.json/a-case-prints-a-column-below": [
+      {
+        "code": "TDC240",
+        "message": "\"B\" in <data> is not a sequence declared above this one",
+        "hint": "Declared above: K."
+      }
+    ],
+    "draws.json/a-case-in-a-pool-prints-a-column-of-the-run": [
+      {
+        "code": "TDC193",
+        "message": "\"f\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.",
+        "suggestion": "did you mean \"m\"?"
+      }
+    ],
+    "draws.json/a-case-in-a-pool-prints-a-whole-member": [
+      {
+        "code": "TDC229",
+        "message": "\"payer\" draws a whole member from a pool — it has no value of its own to print",
+        "hint": "Read a field: ${{payer.n}}."
+      }
+    ],
+    "draws.json/a-parameter-reads-a-field-of-its-own-record": [
+      {
+        "code": "TDC240",
+        "message": "\"K\" in mean= is not a sequence declared above this one",
+        "hint": "A parameter reads columns that already exist, so the columns it reads have to come first."
+      }
+    ],
+    "draws.json/uniq-on-an-address-from-a-column": [
+      {
+        "code": "TDC218",
+        "message": "uniq=\"true\" is not allowed on <sequence name=\"M\">: the pack it draws from is named by another column, so the rows draw from different lists and there is no one list to draw without replacement",
+        "hint": "Wrap the sequences whose combination must not repeat in <uniq>…</uniq>: the group keeps each value on a row that names its pack."
+      }
+    ],
+    "draws.json/uniq-on-a-record-with-an-address-from-a-column": [
+      {
+        "code": "TDC218",
+        "message": "uniq=\"true\" is not allowed on <sequence name=\"C\">: the pack it draws from is named by another column, so the rows draw from different lists and there is no one list to draw without replacement",
+        "hint": "Wrap the sequences whose combination must not repeat in <uniq>…</uniq>: the group keeps each value on a row that names its pack."
+      }
+    ],
+    "draws.json/row-link-with-mixed-order-over-two-sequences": [
+      {
+        "code": "TDC282",
+        "message": "order=\"sequential\" on part of the row=\"u\" link: 1 of 2 members walk the file in order and 1 pick a line per record, so they stop reading the same line",
+        "hint": "row= exists to keep the fields of one record together. Either give every member of the link order=\"sequential\", so they walk in step, or drop it from this one."
+      }
+    ],
+    "draws.json/row-link-with-mixed-order-in-a-case": [
+      {
+        "code": "TDC282",
+        "message": "order=\"sequential\" on part of the row=\"u\" link: 1 of 2 members walk the file in order and 1 pick a line per record, so they stop reading the same line",
+        "hint": "row= exists to keep the fields of one record together. Either give every member of the link order=\"sequential\", so they walk in step, or drop it from this one."
+      }
+    ],
+    "draws.json/row-link-that-counts-the-heading-as-a-record": [
+      {
+        "code": "TDC298",
+        "message": "row=\"u\" reads one file two ways: this member reads the first line and another member skips it",
+        "hint": "A link is one LINE of one file, and these two count the lines differently, so a record would be made of two. A column named by its heading always skips the first line; give every numbered one in the link header=\"true\", or number them all."
+      }
+    ],
+    "draws.json/row-link-split-at-two-delimiters": [
+      {
+        "code": "TDC298",
+        "message": "row=\"u\" reads one file two ways: this member splits a line at \"\\t\" and another member at \",\"",
+        "hint": "A link is one LINE of one file, cut into cells one way. Give every member of the link the same delimiter=."
+      }
+    ],
+    "draws.json/row-link-with-two-files-in-the-cases": [
+      {
+        "code": "TDC061",
+        "message": "cannot read file \"other.csv\"",
+        "hint": "Tried: {data}/other.csv"
+      },
+      {
+        "code": "TDC298",
+        "message": "row=\"u\" links two different files: this one reads \"other.csv\" and another member reads \"people.csv\"",
+        "hint": "A link is one LINE of one file, so there is no line that belongs to both. Point every member of the link at the same src=, or give this one its own row= key."
       }
     ],
     "dsl-version.json/the-current-dialect-is-accepted": [],
@@ -4582,11 +4757,6 @@
     ],
     "mutations.json/attributes--row-link-with-mixed-order--drop-attribute": [
       {
-        "code": "TDC282",
-        "message": "order=\"sequential\" on part of the row=\"u\" link: 1 of 2 members walk the file in order and 1 pick a line per record, so they stop reading the same line",
-        "hint": "row= exists to keep the fields of one record together. Either give every member of the link order=\"sequential\", so they walk in step, or drop it from this one."
-      },
-      {
         "code": "TDC061",
         "message": "cannot read file \"users.csv\"",
         "hint": "Tried: {cwd}/users.csv"
@@ -4595,6 +4765,11 @@
         "code": "TDC040",
         "message": "<gen> is missing a required \"type\" attribute",
         "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      },
+      {
+        "code": "TDC282",
+        "message": "order=\"sequential\" on part of the row=\"u\" link: 1 of 2 members walk the file in order and 1 pick a line per record, so they stop reading the same line",
+        "hint": "row= exists to keep the fields of one record together. Either give every member of the link order=\"sequential\", so they walk in step, or drop it from this one."
       }
     ],
     "mutations.json/attributes--row-link-sequential-throughout--drop-attribute": [
@@ -8427,6 +8602,11 @@
         "code": "TDC257",
         "message": "besselj() is not available yet in a filter= expression",
         "hint": "TDC computes its own mathematics rather than calling each language's, because the libms disagree in the last bit and a comparison turns that bit into a different row. So besselj arrives once it has been built and pinned to its bits in all five implementations, not before. Available today: abs, acos, acosh, asin, asinh, at, atan, atan2, atanh, beta, cbrt, ceil, clamp, contains, cos, cosh, count, degrees, digamma, ends_with, erf, erfc, exp, expm1, floor, gamma, gauss, hash, hypot, is_empty, join, len, lerp, lgamma, log, log10, log1p, log2, lower, max, mean, median, min, noise, pow, prev, radians, round, sign, sin, sinh, split, sqrt, starts_with, stddev, sum, tan, tanh, trunc, upper, zeta."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"price\" in filter= is not a sequence declared above this one",
+        "hint": "It is read while this column is being built, so the column it names has to come first."
       },
       {
         "code": "TDC193",
@@ -15331,19 +15511,19 @@
     ],
     "mutations.json/attributes--row-link-with-mixed-order--drop-attribute--2": [
       {
+        "code": "TDC061",
+        "message": "cannot read file \"users.csv\"",
+        "hint": "Tried: {cwd}/users.csv"
+      },
+      {
+        "code": "TDC061",
+        "message": "cannot read file \"users.csv\"",
+        "hint": "Tried: {cwd}/users.csv"
+      },
+      {
         "code": "TDC282",
         "message": "order=\"sequential\" on part of the row=\"u\" link: 1 of 2 members walk the file in order and 1 pick a line per record, so they stop reading the same line",
         "hint": "row= exists to keep the fields of one record together. Either give every member of the link order=\"sequential\", so they walk in step, or drop it from this one."
-      },
-      {
-        "code": "TDC061",
-        "message": "cannot read file \"users.csv\"",
-        "hint": "Tried: {cwd}/users.csv"
-      },
-      {
-        "code": "TDC061",
-        "message": "cannot read file \"users.csv\"",
-        "hint": "Tried: {cwd}/users.csv"
       }
     ],
     "mutations.json/attributes--row-link-sequential-throughout--misspell-attribute--2": [
@@ -22153,6 +22333,11 @@
       }
     ],
     "mutations.json/pool--a-filter-against-a-word-no-member-holds--move-sequence-last--2": [
+      {
+        "code": "TDC240",
+        "message": "\"c\" in filter= is not a sequence declared above this one",
+        "hint": "It is read while this column is being built, so the column it names has to come first."
+      },
       {
         "code": "TDC193",
         "message": "\"R.c\" — \"R\" has no fields, so this would be printed literally",
