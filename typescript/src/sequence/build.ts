@@ -1002,6 +1002,8 @@ export function streamCtx(options: SequenceBuildOptions): SequenceBuildContext {
     // fetched for the whole run — so the session and the run's length travel too.
     http: options.http,
     httpTotal: options.total,
+    // A curve is stretched over the run, and a `<distinct>` redraw reads it at its row too.
+    total: options.total,
   };
   streamCtxCache.set(options, ctx);
   return ctx;

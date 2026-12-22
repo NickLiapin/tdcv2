@@ -144,6 +144,7 @@ import {
   collectRowPools,
   isRowPoolNode,
   rowPoolNames,
+  readKeyAsPrinted,
   visibleRowColumns,
   checkGroupMembersOnGroupPools,
   type RowPoolInfo,
@@ -671,6 +672,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
       ctx.currentPool = poolName;
       ctx.poolNamesFrom = ctx.declaredSequences.length;
       ctx.rowColumns = rowColumns;
+      const leaveGroup = readKeyAsPrinted(poolAttrs, ctx.drawnValues, ctx.finiteValues);
       checkPoolDeclaration(
         k.node,
         poolsAbove,
@@ -680,6 +682,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
         ctx.pendingExpressions,
         rowColumns,
       );
+      leaveGroup();
       ctx.currentPool = undefined;
       ctx.poolNamesFrom = undefined;
       ctx.rowColumns = undefined;

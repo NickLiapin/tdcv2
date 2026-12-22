@@ -102,14 +102,12 @@ export function groupPoolAccess(
     packs: options.packs,
   };
   // A per-Day pool's members see the day and nothing else of the row: the rows of the group
-  // differ in every other column, and the table is the group's, not one row's.
+  // differ in every other column, and the table is the group's, not one row's. That includes
+  // what the day drew (`Day#drawn`): two draws that print alike are one group.
   const above =
     lifetime.kind === 'per'
       ? [lifetime.column]
-      : Object.keys(registry).filter(
-          // `Name#drawn` is the engine's own copy of a column, not one a config can name.
-          (n) => !n.startsWith('_') && !n.includes('#') && !registry[n]?.rowPool,
-        );
+      : Object.keys(registry).filter((n) => !n.startsWith('_') && !registry[n]?.rowPool);
 
   const cell = (name: string, row: number): string | undefined => {
     const seq = registry[name];

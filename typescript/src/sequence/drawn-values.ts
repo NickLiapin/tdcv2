@@ -55,10 +55,19 @@ function printsAnother(gen: GenSpec): boolean {
   );
 }
 
-/** Must this column keep what it drew: a `parent=` names it, and its cells print something else. */
+/**
+ * Must this column keep what it drew: a `parent=` names it, and its cells print something else. A
+ * member of a pool built inside the rows (`per=`, `renew=`) may name a column of the row too.
+ */
 export function keepsDrawn(spec: SequenceSpec, specs: readonly SequenceSpec[]): boolean {
   if (!spec.gen || !printsAnother(spec.gen)) return false;
-  return specs.some((s) => (s.parent ?? '').split('.')[0] === spec.name);
+  return named(spec.name, specs);
+}
+
+function named(name: string, specs: readonly SequenceSpec[]): boolean {
+  return specs.some(
+    (s) => (s.parent ?? '').split('.')[0] === name || (s.rowPool && named(name, s.rowPool.specs)),
+  );
 }
 
 /** The column built again without what happens after the draw; undefined when nothing needs it. */

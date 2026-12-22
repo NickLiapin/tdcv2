@@ -3320,6 +3320,14 @@
         "hint": "The rows of one group draw from the same table and the rows of another from a different one, so there is no one set of members to draw from without replacement. To keep a group's members apart, write uniq=\"true\" on a member inside the pool."
       }
     ],
+    "group-pool.json/a-member-asks-about-the-value-the-group-shares": [
+      {
+        "code": "TDC216",
+        "message": "\"K\" never produces \"U\", so this sequence is drawn on no row",
+        "hint": "\"K\" draws: u, v. parent= compares the value drawn, before case= or mask= changes how it prints.",
+        "suggestion": "did you mean \"u\"?"
+      }
+    ],
     "imperfections.json/an-anomaly-share-that-is-not-a-number": [
       {
         "code": "TDC242",

@@ -148,6 +148,15 @@ describe('a <distinct> repairs the same row the same way on every engine', () =>
     expect(column(body, 2, 300)).toEqual(memory);
   });
 
+  it('redraws a drawn curve at its own row', () => {
+    const band =
+      '<gen type="pattern" upper="0,20 50,40 100,20" lower="0,5 50,10 100,5" y_range="0..10"/>';
+    const body = group(seq('A', band), seq('C', band));
+    const memory = column(body, 1, 300);
+    expect(column(body, 2, 300)).toEqual(memory);
+    expect(column(body, 3, 300)).toEqual(memory);
+  });
+
   it.each(
     Object.entries({
       'plain fields': fields(NUM, NUM),
@@ -188,5 +197,35 @@ describe('a member of a <uniq> reads the others as they were drawn', () => {
     expect(new Set(memory).size).toBeGreaterThan(2);
     expect(memory).toContain('');
     expect(column(body, 3, 300)).toEqual(memory);
+  });
+});
+
+describe('a pool member under parent= of a row column asks what that column drew', () => {
+  const K = seq('K', '<gen type="text" value="u,v" case="upper"/>');
+  const pool = (lifetime: string): string =>
+    `<pool name="Q" count="1" ${lifetime}>${seq('c', '<gen type="text" value="hit"/>', 'K.u')}</pool>`;
+  const rows = (body: string, engine: number): string[] => {
+    const config = `<tdc><env count="200" seed="rows" local="en" engine="${String(engine)}">${body}</env><block><line><data>\${{K}}\${{Q.c}}</data></line></block></tdc>`;
+    return new TDC({ configString: config }).toString().split('\n').slice(0, 200);
+  };
+
+  it.each([
+    ['a table for every row', 'per="row"'],
+    ['a table for a run of rows', "renew=\"K == 'U' || K == 'V'\""],
+  ])('%s', (_name, lifetime) => {
+    for (const engine of [1, 2, 3]) {
+      expect(new Set(rows(K + pool(lifetime), engine))).toEqual(new Set(['Uhit', 'V']));
+    }
+  });
+
+  it('whether or not a column of the row names the same parent', () => {
+    const beside = seq('Z', '<gen type="text" value="z"/>', 'K.u');
+    expect(rows(K + pool('per="row"') + beside, 2)).toEqual(rows(K + pool('per="row"'), 2));
+  });
+
+  it('a table shared by the rows of one K knows the K they share, as it is printed', () => {
+    const shared = pool('per="K"');
+    expect(new Set(rows(K + shared, 2))).toEqual(new Set(['U', 'V']));
+    expect(new Set(rows(K + shared.replace('K.u', 'K.U'), 2))).toEqual(new Set(['Uhit', 'V']));
   });
 });

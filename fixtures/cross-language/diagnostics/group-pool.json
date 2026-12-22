@@ -70,6 +70,13 @@
       "description": "A <uniq> over references compares which member each row took, out of one table; a group pool has one per group.",
       "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\" order=\"sequential\"/></sequence><pool name=\"OnDuty\" per=\"Day\" count=\"2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..2\"/></sequence></pool><uniq><sequence name=\"A\"><gen type=\"pool\" value=\"OnDuty\"/></sequence><sequence name=\"B\"><gen type=\"pool\" value=\"OnDuty\"/></sequence></uniq></env><block><line><data>x</data></line></block></tdc>",
       "expected": ["error TDC325 1:241", "error TDC325 1:304"]
+    },
+    {
+      "name": "a-member-asks-about-the-value-the-group-shares",
+      "demonstrates": "TDC216",
+      "description": "Inside a per=\"K\" pool parent=\"K.U\" is about the K the rows share, which is the one they print, so it is no mistake there. Inside a per-row pool it is: parent= asks what K drew.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"K\"><gen type=\"text\" value=\"u,v\" case=\"upper\"/></sequence><pool name=\"S\" count=\"1\" per=\"K\"><sequence name=\"c\" parent=\"K.U\"><gen type=\"text\" value=\"hit\"/></sequence></pool><pool name=\"Q\" count=\"1\" per=\"row\"><sequence name=\"d\" parent=\"K.U\"><gen type=\"text\" value=\"hit\"/></sequence></pool></env><block><line><data>${{S.c}}${{Q.d}}</data></line></block></tdc>",
+      "expected": ["warning TDC216 1:288"]
     }
   ]
 }

@@ -118,11 +118,35 @@ export function visibleRowColumns(
   attrs: Readonly<Record<string, string>>,
   declared: readonly string[],
 ): string[] {
-  const per = (attrs['per'] ?? '').trim();
-  if (attrs['renew'] === undefined && per !== '' && per !== 'row') {
-    return declared.includes(per) ? [per] : [];
-  }
+  const per = groupColumn(attrs);
+  if (per !== undefined) return declared.includes(per) ? [per] : [];
   return [...declared];
+}
+
+/** The column a `per="Day"` pool shares its table by; undefined for `per="row"` and `renew=`. */
+function groupColumn(attrs: Readonly<Record<string, string>>): string | undefined {
+  const per = (attrs['per'] ?? '').trim();
+  return attrs['renew'] === undefined && per !== '' && per !== 'row' ? per : undefined;
+}
+
+/**
+ * Inside a `per="Day"` pool `parent="Day.…"` is asked about the Day the rows share, which is the
+ * one they print, so TDC216 has to look at the printed values there. Returns the way back.
+ */
+export function readKeyAsPrinted(
+  attrs: Readonly<Record<string, string>>,
+  drawnValues: Map<string, readonly string[]>,
+  finiteValues: ReadonlyMap<string, readonly string[]>,
+): () => void {
+  const per = groupColumn(attrs);
+  const drawn = per === undefined ? undefined : drawnValues.get(per);
+  if (per === undefined || drawn === undefined) return () => undefined;
+  const printed = finiteValues.get(per);
+  if (printed) drawnValues.set(per, printed);
+  else drawnValues.delete(per);
+  return () => {
+    drawnValues.set(per, drawn);
+  };
 }
 
 /**
