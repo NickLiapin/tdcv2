@@ -73,30 +73,40 @@ class UniqDistinctTest {
   @Test
   @DisplayName("an impossible uniq is refused before any output, and says what it could reach")
   void impossibleUniqIsRefused() {
-    IllegalStateException e =
-        assertThrows(
-            IllegalStateException.class,
-            () ->
-                lines(
-                    """
-                    <tdc><env mode="memory" count="10" seed="tiny" local="en">
-                      <sequence name="K" uniq="true">
-                        <gen name="a" type="text" value="x,y"/>
-                        <gen name="b" type="text" value="p,q"/>
-                      </sequence>
-                    </env><block><line><data>${{K.a}}${{K.b}}</data></line></block></tdc>
-                    """));
     // Four combinations exist and ten were asked for. Emitting duplicates quietly would be the
     // worst outcome: the run would look successful and the data would fail downstream.
     //
-    // The wording is the reference's, verbatim — including that it reports the redraw attempts,
-    // because nothing here pins the proportions and it did try eight independent draws first.
+    // The wording is the reference's, verbatim. A list is dealt in exact shares, so drawing it
+    // again gives the same values; numbers are free to come out otherwise, and were tried eight
+    // times.
+    assertEquals(
+        "uniq: sequence \"K\" cannot produce 10 unique combinations. Its values are drawn to an"
+            + " exact share (percent=, or a weighted pack), so their proportions are fixed by the"
+            + " config, and those proportions allow at most 4 distinct rows. Add more values to a"
+            + " field (more distinct names, wider ranges…), relax the share, or lower the count.",
+        tooFewFor(
+            "<gen name=\"a\" type=\"text\" value=\"x,y\"/>"
+                + "<gen name=\"b\" type=\"text\" value=\"p,q\"/>"));
     assertEquals(
         "uniq: sequence \"K\" cannot produce 10 unique combinations — 8 independent draws each"
             + " topped out around 4 distinct rows. Its fields do not hold enough distinct values"
             + " between them. Add more values to a field (more distinct names, wider ranges…) or"
             + " lower the count.",
-        e.getMessage());
+        tooFewFor(
+            "<gen name=\"a\" type=\"number\" value=\"1..2\"/>"
+                + "<gen name=\"b\" type=\"number\" value=\"1..2\"/>"));
+  }
+
+  /** What ten unique rows of these two fields are refused with. */
+  private static String tooFewFor(String fields) {
+    return assertThrows(
+            IllegalStateException.class,
+            () ->
+                lines(
+                    "<tdc><env mode=\"memory\" count=\"10\" seed=\"tiny\" local=\"en\">"
+                        + "<sequence name=\"K\" uniq=\"true\">" + fields + "</sequence></env>"
+                        + "<block><line><data>${{K.a}}${{K.b}}</data></line></block></tdc>"))
+        .getMessage();
   }
 
   @Test
@@ -164,6 +174,66 @@ class UniqDistinctTest {
                     </env><block><line><data>${{P.A}}${{P.B}}</data></line></block></tdc>
                     """));
     assertTrue(e.getMessage().toLowerCase().contains("distinct"), e.getMessage());
+  }
+
+  @Test
+  @DisplayName("a row with no subject and a row with an empty one share a block of a uniq group")
+  void aMissingSubjectIsAnEmptyOne() {
+    // Both take the switch's default, so their values may trade places. Kept apart, they leave
+    // each block too small and nine rows are refused.
+    List<String> rows =
+        lines(
+            """
+            <tdc><env count="9" seed="d" mode="memory" local="en">
+              <sequence name="G"><gen type="text" value="x,y"/></sequence>
+              <sequence name="S" parent="G.x"><gen type="text" value="p,,q"/></sequence>
+              <uniq>
+                <switch name="A" on="S">
+                  <case is="p"><gen type="number" value="1..3"/></case>
+                  <default><gen type="number" value="1..4"/></default>
+                </switch>
+                <sequence name="B"><gen type="text" value="a,b,c,d"/></sequence>
+              </uniq>
+            </env><block><line><data>${{A}} ${{B}}</data></line></block></tdc>
+            """);
+    assertEquals(
+        List.of("3 a", "1 b", "4 d", "3 d", "2 b", "1 c", "1 d", "3 c", "1 a"), rows);
+  }
+
+  @Test
+  @DisplayName("a field drawn again for uniq still reads the column its distribution names")
+  void aRedrawReadsItsRow() {
+    List<String> rows =
+        lines(
+            """
+            <tdc><env count="7" seed="s2" mode="memory" local="en">
+              <sequence name="M"><gen type="text" value="2,3"/></sequence>
+              <sequence name="C" uniq="true">
+                <gen name="a" type="number" distribution="normal" mean="M" sd="1" decimals="0"/>
+                <gen name="b" type="number" value="1..2"/>
+              </sequence>
+            </env><block><line><data>${{M}} ${{C.a}} ${{C.b}}</data></line></block></tdc>
+            """);
+    assertEquals(List.of("2 3 2", "2 3 1", "3 4 1", "2 2 2", "2 1 2", "2 2 1", "3 4 2"), rows);
+  }
+
+  @Test
+  @DisplayName("fields drawn again for uniq keep their shares exact over the run")
+  void aRedrawKeepsTheShares() {
+    // The first draw repeats a number three times, which two letters cannot tell apart, so the
+    // fields are drawn again. Nine rows of two equal values are five of one and four of the other.
+    List<String> rows =
+        lines(
+            """
+            <tdc><env count="9" seed="c" mode="memory" local="en">
+              <sequence name="P" uniq="true">
+                <gen name="a" type="text" value="M,F"/>
+                <gen name="h" type="number" value="1..11"/>
+              </sequence>
+            </env><block><line><data>${{P.a}} ${{P.h}}</data></line></block></tdc>
+            """);
+    assertEquals(
+        List.of("F 1", "F 3", "F 8", "M 8", "F 6", "M 1", "M 3", "M 6", "F 2"), rows);
   }
 
   @Test

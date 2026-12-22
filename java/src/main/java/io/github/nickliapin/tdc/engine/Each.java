@@ -7,6 +7,7 @@ import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.sequence.Pool;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -51,6 +52,36 @@ final class Each {
     }
   }
 
+  /**
+   * The lists an {@code each} may walk, by name, in the order their keys are laid out.
+   *
+   * <p>A name that is not here is not a list. A sequence chosen by {@code if=} is one when any of
+   * its branches repeats: the separator is the first such branch's, and the room its keys take is
+   * the longest branch's, whichever branch a row goes to.
+   */
+  static Map<String, Repeat.Spec> lists(Config config) {
+    Map<String, Repeat.Spec> out = new LinkedHashMap<>();
+    for (Config.SequenceSpec spec : config.sequences()) {
+      Repeat.Spec repeat = null;
+      if (spec.gen() != null) {
+        repeat = Repeat.parse(spec.gen().attrs());
+      } else if (spec.branches() != null) {
+        for (Config.Branch branch : spec.branches()) {
+          Repeat.Spec of = Repeat.parse(branch.gen().attrs());
+          if (of != null && repeat == null) {
+            repeat = of;
+          } else if (of != null && of.max() > repeat.max()) {
+            repeat = repeat.upTo(of.max());
+          }
+        }
+      }
+      if (repeat != null) {
+        out.put(spec.name(), repeat);
+      }
+    }
+    return out;
+  }
+
   /** The output lines of one {@code each} line on one row, each with its newline attached. */
   static List<String> render(
       Config.Line line,
@@ -61,7 +92,7 @@ final class Each {
       Pools pools,
       Interpolate.Lookup base) {
     List<String> out = new ArrayList<>();
-    for (Map<String, String> overlay :
+    for (Overlay overlay :
         overlays(name, line.ifExpr(), row, eachInfo, pools, base)) {
       out.add(textOf(line, inject, view(overlay, base)));
     }
@@ -84,14 +115,14 @@ final class Each {
       Pools pools,
       Interpolate.Lookup base) {
     String name = group.each() == null ? "" : group.each().trim();
-    List<Map<String, String>> scopes;
+    List<Overlay> scopes;
     if (name.isEmpty()) {
-      scopes = holds(group.ifExpr(), base) ? List.of(Map.of()) : List.of();
+      scopes = holds(group.ifExpr(), base) ? List.of(Overlay.NONE) : List.of();
     } else {
       scopes = overlays(name, group.ifExpr(), row, eachInfo, pools, base);
     }
     List<String> out = new ArrayList<>();
-    for (Map<String, String> overlay : scopes) {
+    for (Overlay overlay : scopes) {
       Interpolate.Lookup view = view(overlay, base);
       for (Config.Line item : group.items()) {
         out.addAll(renderItem(item, row, inject, eachInfo, pools, view));
@@ -132,15 +163,31 @@ final class Each {
     return Interpolate.apply(template.toString(), inject, view) + "\n";
   }
 
+  /**
+   * The names one element puts over the scope around it. A member of a pool brings its table along:
+   * a field that holds a list is that member's own list to a list function.
+   */
+  private record Overlay(Map<String, String> names, Pool.Table table, int member) {
+    static final Overlay NONE = new Overlay(Map.of(), null, 0);
+
+    /** The member's elements in {@code name}; null for a name that is one value. */
+    List<String> items(String name) {
+      String prefix = table == null ? null : table.name() + ".";
+      return prefix != null && name.startsWith(prefix)
+          ? table.items(name.substring(prefix.length()), member)
+          : null;
+    }
+  }
+
   /** One overlay per element printed, positions included, after {@code keep} dropped some. */
-  private static List<Map<String, String>> overlays(
+  private static List<Overlay> overlays(
       String name,
       String keep,
       int row,
       Map<String, Repeat.Spec> eachInfo,
       Pools pools,
       Interpolate.Lookup base) {
-    List<Map<String, String>> candidates = new ArrayList<>();
+    List<Overlay> candidates = new ArrayList<>();
     // A sequence of the same name wins over a pool, as it does everywhere a name is read.
     Pool.Table table = base.has(name) ? null : pools.table(name);
     if (table != null) {
@@ -153,7 +200,7 @@ final class Each {
           List<String> column = table.columns().get(field);
           overlay.put(name + "." + field, column == null ? "" : column.get(m));
         }
-        candidates.add(overlay);
+        candidates.add(new Overlay(overlay, table, m));
       }
     } else {
       Repeat.Spec spec = eachInfo.get(name);
@@ -180,18 +227,18 @@ final class Each {
         overlay.put(name, elements.get(k));
         overlay.put("_item", String.valueOf(k + 1));
         overlay.put("_item_id", String.valueOf(Repeat.itemKey(row + 1, k + 1, lane, stride)));
-        candidates.add(overlay);
+        candidates.add(new Overlay(overlay, null, k));
       }
     }
 
-    List<Map<String, String>> kept = new ArrayList<>();
-    for (Map<String, String> overlay : candidates) {
+    List<Overlay> kept = new ArrayList<>();
+    for (Overlay overlay : candidates) {
       if (holds(keep, view(overlay, base))) {
         kept.add(overlay);
       }
     }
     for (int k = 0; k < kept.size(); k++) {
-      Map<String, String> overlay = kept.get(k);
+      Map<String, String> overlay = kept.get(k).names();
       overlay.put(name + "._item", String.valueOf(k + 1));
       overlay.put(name + "._first", k == 0 ? "true" : "false");
       overlay.put(name + "._last", k == kept.size() - 1 ? "true" : "false");
@@ -229,22 +276,24 @@ final class Each {
    * <p>Shallow on purpose: every other column still resolves per record, which is exactly what
    * makes a foreign key on the repeated line point at the right parent on every emitted row.
    */
-  private static Interpolate.Lookup view(Map<String, String> overlay, Interpolate.Lookup base) {
+  private static Interpolate.Lookup view(Overlay overlay, Interpolate.Lookup base) {
+    Map<String, String> names = overlay.names();
     return new Interpolate.Lookup() {
       @Override
       public boolean has(String name) {
-        return overlay.containsKey(name) || base.has(name);
+        return names.containsKey(name) || base.has(name);
       }
 
       @Override
       public String value(String name) {
-        return overlay.containsKey(name) ? overlay.get(name) : base.value(name);
+        return names.containsKey(name) ? names.get(name) : base.value(name);
       }
 
       @Override
       public List<String> items(String name) {
-        // An element is one value, not a list: only the names it does not cover read as lists.
-        return overlay.containsKey(name) ? null : base.items(name);
+        // An element is one value, not a list, unless it is a member whose field holds one; the
+        // names it does not cover read as they do around it.
+        return names.containsKey(name) ? overlay.items(name) : base.items(name);
       }
     };
   }

@@ -159,7 +159,7 @@ public final class ParquetOutput {
           // named.
           if (checksRows) {
             io.github.nickliapin.tdc.sequence.Assertions.checkRow(
-                config, rows::value, rows::has, row);
+                config, rows::value, rows::items, rows::has, row);
           }
           for (int i = 0; i < plan.declared.size(); i++) {
             Columns.Declared column = plan.declared.get(i);

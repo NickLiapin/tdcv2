@@ -142,7 +142,8 @@ class CrossLanguageEnginesTest {
       options.now(Instant.parse(node.get("now").asText()).toEpochMilli());
     }
     if (node.hasNonNull("dataPath")) {
-      options.baseDir(sharedDir().resolve("cases").resolve(node.get("dataPath").asText()));
+      Path folder = sharedDir().resolve("cases").resolve(node.get("dataPath").asText());
+      options.baseDir(folder).dataPaths(List.of(folder));
     }
     return options.build().toString();
   }

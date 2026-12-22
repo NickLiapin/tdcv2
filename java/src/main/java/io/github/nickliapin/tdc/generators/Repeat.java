@@ -55,7 +55,13 @@ public final class Repeat {
       String separator,
       String accumulate,
       boolean distinct,
-      double[] lengths) {}
+      double[] lengths) {
+
+    /** The same list with room for {@code most} elements. */
+    public Spec upTo(int most) {
+      return new Spec(min, most, separator, accumulate, distinct, lengths);
+    }
+  }
 
   private Repeat() {}
 
@@ -235,6 +241,11 @@ public final class Repeat {
   public static List<String> split(String cell, String separator) {
     if (cell == null || cell.isEmpty()) {
       return List.of();
+    }
+    if (separator.isEmpty()) {
+      // Joined by nothing, a cell comes apart into its characters. The pattern split below would
+      // add an empty element after the last one.
+      return cell.chars().mapToObj(c -> String.valueOf((char) c)).toList();
     }
     return List.of(cell.split(java.util.regex.Pattern.quote(separator), -1));
   }

@@ -4,7 +4,6 @@ import io.github.nickliapin.tdc.engine.StreamEngine.Column;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.IntFunction;
 
@@ -19,23 +18,22 @@ final class StreamReads {
 
   private final Function<String, Column> columns;
   private final Function<String, IntFunction<Long>> instants;
-  private final BiFunction<String, String, List<String>> elementsOf;
+  private final Function<String, IntFunction<List<String>>> items;
 
   private final MemoryEngine.Siblings siblings;
 
   /**
-   * @param items a list column's elements on a row, or {@code null} for any other column
-   * @param elementsOf the same, taken out of the text of its cell
+   * @param items the elements by row of a column that can hold a list, or {@code null} for any
+   *     other column
    */
   StreamReads(
       Function<String, Column> columns,
       Function<String, IntFunction<Long>> instants,
-      BiFunction<String, Integer, List<String>> items,
-      BiFunction<String, String, List<String>> elementsOf) {
+      Function<String, IntFunction<List<String>>> items) {
     this.columns = columns;
     this.instants = instants;
-    this.elementsOf = elementsOf;
-    this.siblings = new MemoryEngine.Siblings(this::has, this::valueAt, items);
+    this.items = items;
+    this.siblings = new MemoryEngine.Siblings(this::has, this::valueAt, this::itemsAt);
   }
 
   boolean has(String name) {
@@ -49,6 +47,12 @@ final class StreamReads {
   String valueAt(String name, int row) {
     Column column = columns.apply(name);
     return column == null ? null : column.valueAt(row);
+  }
+
+  /** {@code name}'s elements on a row when it can hold a list, or {@code null}. */
+  private List<String> itemsAt(String name, int row) {
+    IntFunction<List<String>> elements = items.apply(name);
+    return elements == null ? null : elements.apply(row);
   }
 
   /** The instants behind {@code name}'s dates, or {@code null} when it keeps none. */
@@ -70,22 +74,20 @@ final class StreamReads {
   StreamReads beforeTheGroup(List<String> members) {
     Map<String, Column> drawn = new HashMap<>();
     Map<String, IntFunction<Long>> dates = new HashMap<>();
+    Map<String, IntFunction<List<String>>> elements = new HashMap<>();
     for (String member : members) {
       for (String name : List.of(member, DrawnValues.nameOf(member))) {
         Column column = columns.apply(name);
         if (column != null) {
           drawn.put(name, column);
           dates.put(name, instants.apply(name));
+          elements.put(name, items.apply(name));
         }
       }
     }
     return new StreamReads(
         name -> drawn.containsKey(name) ? drawn.get(name) : columns.apply(name),
         name -> drawn.containsKey(name) ? dates.get(name) : instants.apply(name),
-        (name, row) ->
-            drawn.containsKey(name)
-                ? elementsOf.apply(name, drawn.get(name).valueAt(row))
-                : siblings.items().apply(name, row),
-        elementsOf);
+        name -> drawn.containsKey(name) ? elements.get(name) : items.apply(name));
   }
 }

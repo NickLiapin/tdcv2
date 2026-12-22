@@ -80,8 +80,9 @@ class CrossLanguageCasesTest {
     }
     if (node.hasNonNull("dataPath")) {
       // A case with a sample file beside it names the FOLDER holding it, so a relative `src=`
-      // resolves the way the CLI resolves one beside a `.tdc`.
-      options.baseDir(casesDir().resolve(node.get("dataPath").asText()));
+      // resolves the way the CLI resolves one beside a `.tdc`. A pack kept there is found too.
+      Path folder = casesDir().resolve(node.get("dataPath").asText());
+      options.baseDir(folder).dataPaths(List.of(folder));
     }
 
     List<String> want = new ArrayList<>();

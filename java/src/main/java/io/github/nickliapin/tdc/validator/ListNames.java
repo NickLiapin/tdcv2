@@ -1,0 +1,177 @@
+package io.github.nickliapin.tdc.validator;
+
+import io.github.nickliapin.tdc.parser.ConfigBuilder;
+import io.github.nickliapin.tdc.parser.generated.TDCParser;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The names an expression's list functions read as elements, so {@code at(Prices, 0)} is a question
+ * with an answer rather than TDC260.
+ *
+ * <p>The rule is the engine's own ({@link io.github.nickliapin.tdc.sequence.ListItems}): a value is
+ * a list when the one {@code <gen>} that made the whole of it repeats. A name is here when SOME row
+ * of it can hold a list — one branch, one {@code <case>} — because the other rows are then lists of
+ * one.
+ *
+ * <p>A column publishes its lists under paths: {@code ""} for its own value, a field by its name.
+ */
+final class ListNames {
+
+  private ListNames() {}
+
+  /** Per pool, the fields that hold a list on one member: {@code tags}, {@code product.tags}. */
+  static Map<String, List<String>> inPools(TDCParser.OpenCloseElementContext env) {
+    // Pools stand in declaration order and a member draws from a pool above, so one pass settles
+    // what each pool hands to a reference.
+    Map<String, List<String>> byPool = new LinkedHashMap<>();
+    for (TDCParser.ElementContext child : env.content().element()) {
+      TDCParser.OpenCloseElementContext pool = child.openCloseElement();
+      if (pool == null || !"pool".equals(pool.name.getText())) {
+        continue;
+      }
+      List<String> fields = new ArrayList<>();
+      for (TDCParser.OpenCloseElementContext member : Validator.memberNodes(pool)) {
+        fields.addAll(namesOfLists(member, byPool));
+      }
+      byPool.put(nameOf(pool), fields);
+    }
+    return byPool;
+  }
+
+  /**
+   * Every name of the run's own columns that is a list, and every name a pool's fields are read by:
+   * a member by its bare name inside the pool and in a filter, and as {@code Pool.member} inside an
+   * {@code each} over it.
+   */
+  static Set<String> inColumns(
+      TDCParser.OpenCloseElementContext env, Map<String, List<String>> byPool) {
+    Set<String> lists = new LinkedHashSet<>();
+    byPool.forEach(
+        (pool, fields) -> {
+          for (String field : fields) {
+            lists.add(field);
+            lists.add(pool + "." + field);
+          }
+        });
+    for (TDCParser.OpenCloseElementContext column : Validator.memberNodes(env)) {
+      lists.addAll(namesOfLists(column, byPool));
+    }
+    return lists;
+  }
+
+  /** The names of one column that are lists, the record of a pool it draws included. */
+  private static List<String> namesOfLists(
+      TDCParser.OpenCloseElementContext column, Map<String, List<String>> byPool) {
+    String name = nameOf(column);
+    if (name.isEmpty()) {
+      return List.of();
+    }
+    String drawn =
+        "sequence".equals(column.name.getText()) ? Validator.memberPoolRef(column) : null;
+    List<String> paths =
+        drawn == null ? listPaths(column) : byPool.getOrDefault(drawn, List.of());
+    List<String> names = new ArrayList<>();
+    for (String path : paths) {
+      names.add(path.isEmpty() ? name : name + "." + path);
+    }
+    return names;
+  }
+
+  private static String nameOf(TDCParser.OpenCloseElementContext node) {
+    return Validator.attributes(node.attr()).getOrDefault("name", "").trim();
+  }
+
+  /** Which of a column's own value and named fields can be a list. */
+  private static List<String> listPaths(TDCParser.OpenCloseElementContext column) {
+    if (isChoice(column)) {
+      return choiceHoldsList(column) ? List.of("") : List.of();
+    }
+    List<String> paths = new ArrayList<>();
+    int parts = 0;
+    boolean ownRepeats = false;
+    boolean branches = false;
+    for (TDCParser.ElementContext part : bodyOf(column)) {
+      Map<String, String> attrs = attributesOf(part);
+      String field = attrs.getOrDefault("name", "").trim();
+      if (!field.isEmpty()) {
+        if (repeats(attrs)) {
+          paths.add(field);
+        }
+        continue;
+      }
+      parts++;
+      branches |= attrs.containsKey("if");
+      ownRepeats |= repeats(attrs);
+    }
+    // One part makes the value alone, and so does the one branch of several a row takes.
+    if (ownRepeats && (branches || parts == 1)) {
+      paths.add("");
+    }
+    return paths;
+  }
+
+  /** Can some {@code <case>} of a {@code <mix>} or {@code <switch>} fill a row with a list? */
+  private static boolean choiceHoldsList(TDCParser.OpenCloseElementContext choice) {
+    for (TDCParser.ElementContext child : choice.content().element()) {
+      TDCParser.OpenCloseElementContext body = child.openCloseElement();
+      if (body == null) {
+        continue;
+      }
+      List<TDCParser.ElementContext> parts = bodyOf(body);
+      if (parts.size() != 1) {
+        continue;
+      }
+      TDCParser.OpenCloseElementContext inner = parts.get(0).openCloseElement();
+      if (repeats(attributesOf(parts.get(0)))
+          || (inner != null && isChoice(inner) && choiceHoldsList(inner))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static boolean isChoice(TDCParser.OpenCloseElementContext node) {
+    String tag = node.name.getText();
+    return "mix".equals(tag) || "switch".equals(tag);
+  }
+
+  /** The gens and literals of a body, {@code <distinct>} looked through. */
+  private static List<TDCParser.ElementContext> bodyOf(TDCParser.OpenCloseElementContext node) {
+    List<TDCParser.ElementContext> out = new ArrayList<>();
+    for (TDCParser.ElementContext child : node.content().element()) {
+      if (child.dataElement() != null) {
+        // A constant field makes no part of the value and is never a list; neither is empty text.
+        if (ConfigBuilder.constantFieldName(child.dataElement()) == null
+            && !Validator.dataText(child.dataElement()).isEmpty()) {
+          out.add(child);
+        }
+        continue;
+      }
+      TDCParser.OpenCloseElementContext open = child.openCloseElement();
+      if (open != null && "distinct".equals(open.name.getText())) {
+        out.addAll(bodyOf(open));
+      } else if (open != null || child.selfClosingElement() != null) {
+        out.add(child);
+      }
+    }
+    return out;
+  }
+
+  private static boolean repeats(Map<String, String> attrs) {
+    return !attrs.getOrDefault("repeat", "").trim().isEmpty();
+  }
+
+  private static Map<String, String> attributesOf(TDCParser.ElementContext part) {
+    if (part.selfClosingElement() != null) {
+      return Validator.attributes(part.selfClosingElement().attr());
+    }
+    return part.openCloseElement() == null
+        ? Map.of()
+        : Validator.attributes(part.openCloseElement().attr());
+  }
+}

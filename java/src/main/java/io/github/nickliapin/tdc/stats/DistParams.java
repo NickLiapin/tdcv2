@@ -90,13 +90,17 @@ public final class DistParams {
    * {@code parent=} filter switched off or a {@code missing=} blank, and it is not a zero. It has
    * to be noticed at the LOOKUP, because an unresolved bare word evaluates to the WORD — the way
    * {@code if="Tier == hi"} reads {@code hi} — and the two cannot be told apart afterwards.
+   *
+   * @param itemsOf the elements of a list column on this row, for {@code sum} and its kind; null
+   *     for any other column
    */
   public static Resolved resolve(
       Map<String, String> attrs,
       List<String> dynamic,
       int row,
       Predicate<String> hasColumn,
-      Function<String, String> valueAt) {
+      Function<String, String> valueAt,
+      Function<String, List<String>> itemsOf) {
     Map<String, String> out = new LinkedHashMap<>(attrs);
     boolean empty = false;
 
@@ -105,7 +109,7 @@ public final class DistParams {
       if (source == null) {
         continue;
       }
-      Watched scope = new Watched(row, hasColumn, valueAt);
+      Watched scope = new Watched(row, hasColumn, valueAt, itemsOf);
       Object answer = Evaluate.asValue(source, scope);
       empty = empty || scope.empty;
 
@@ -146,14 +150,25 @@ public final class DistParams {
     private final int row;
     private final Predicate<String> hasColumn;
     private final Function<String, String> valueAt;
+    private final Function<String, List<String>> itemsOf;
     private boolean empty;
     private String textColumn;
     private String textValue;
 
-    Watched(int row, Predicate<String> hasColumn, Function<String, String> valueAt) {
+    Watched(
+        int row,
+        Predicate<String> hasColumn,
+        Function<String, String> valueAt,
+        Function<String, List<String>> itemsOf) {
       this.row = row;
       this.hasColumn = hasColumn;
       this.valueAt = valueAt;
+      this.itemsOf = itemsOf;
+    }
+
+    @Override
+    public List<String> list(String name) {
+      return itemsOf.apply(name);
     }
 
     @Override

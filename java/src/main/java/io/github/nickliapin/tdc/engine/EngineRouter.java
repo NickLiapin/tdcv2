@@ -3,8 +3,12 @@ package io.github.nickliapin.tdc.engine;
 import io.github.nickliapin.tdc.generators.AdvancedRegexGen;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
+import io.github.nickliapin.tdc.parser.ConfigBuilder;
+import io.github.nickliapin.tdc.sequence.Composed;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -91,7 +95,7 @@ public final class EngineRouter {
                 + "\" — expected \"1\" (in-memory), \"2\" (streaming), or \"3\" (exact-on-disk)");
       }
       if ("3".equals(forced)) {
-        Choice disk = diskRoute(config);
+        Choice disk = diskRoute(config, packs);
         if (disk.engine() == 1) {
           return new Choice(1, disk.why(), true);
         }
@@ -119,11 +123,11 @@ public final class EngineRouter {
       throw new IllegalArgumentException(
           "invalid mode \"" + mode + "\" — expected \"memory\", \"disk\" or \"sequential\"");
     }
-    return diskRoute(config);
+    return diskRoute(config, packs);
   }
 
   /** {@code mode="disk"}, the default: the fastest engine the config allows, and why. */
-  private static Choice diskRoute(Config config) {
+  private static Choice diskRoute(Config config, DataPacks packs) {
     // No mode at all means disk: a config says how big its run is, not how to hold it, and the
     // engine that can stream is the right default for a generator whose whole point is volume.
 
@@ -135,13 +139,7 @@ public final class EngineRouter {
       return new Choice(1, "\"" + dynamic + "\" picks its pack per row");
     }
     // weight= with row= draws a linked record to an exact quota, which needs the global total.
-    String weightedRow =
-        genOwner(
-            config,
-            gen ->
-                "file".equals(gen.type())
-                    && trimToNull(gen.attrs().get("weight")) != null
-                    && trimToNull(gen.attrs().get("row")) != null);
+    String weightedRow = genAnywhere(config, EngineRouter::linksWeightedRow);
     if (weightedRow != null) {
       return new Choice(
           1, "\"" + weightedRow + "\" draws a weighted row of a file (weight= with row=)");
@@ -154,23 +152,23 @@ public final class EngineRouter {
     // `hu.person.male.fullName` column: the in-memory engine wanted 2 GB and died under a 512 MB
     // cap, while the streaming path finished the same run inside 512 MB.
     //
-    // One shape still belongs here — a body carrying its own `<valid>` — and it arrives the way
-    // every other unstreamable config does: the streaming builder refuses it by name.
-    // A network call is not reproducible, so it never runs on the reproducible path.
+    // One shape still belongs here: a body that has such a share AND carries its own `<valid>`. It
+    // used to be left to the streaming builder's refusal, which came at the first row, after every
+    // fallback had been passed: the run stopped on a config the in-memory engine renders.
+    String rejecting = genAnywhere(config, gen -> rejectsAndApportions(gen, config, packs));
+    if (rejecting != null) {
+      return new Choice(
+          1, "\"" + rejecting + "\" uses a pack that keeps a share and rejects values (<valid>)");
+    }
     // uniq on a simple sequence draws WITHOUT REPLACEMENT — the pool and the
     // taken-set span the whole column, which only the in-memory engine holds.
-    for (Config.SequenceSpec s : config.sequences()) {
-      // An http column's uniq checks the answers; it draws nothing, and it streams.
-      boolean drawn =
-          s.gen() != null
-              ? !counting(s.gen().type()) && !"http".equals(s.gen().type())
-              : s.items() != null
-                  && s.items().stream()
-                      .anyMatch(
-                          i -> i.gen() != null && i.field() == null && !counting(i.gen().type()));
-      if (s.uniq() && drawn) {
-        return new Choice(1, "uniq=\"true\" on \"" + s.name() + "\"");
-      }
+    String uniq = memoryUniq(config);
+    if (uniq != null) {
+      return new Choice(1, uniq);
+    }
+    String pooled = pooledUniqGroup(config);
+    if (pooled != null) {
+      return new Choice(1, pooled);
     }
     // A `type="http"` column streams: the session fetches it batch by batch as the rows are
     // written, so it stays out of this list — the column is never held whole.
@@ -190,7 +188,7 @@ public final class EngineRouter {
     // time. It used to be routed to engine 3, whose lazy build refused it and handed the run to the
     // in-memory engine every time: `check` named an engine that never ran, and under --jobs the
     // refusal reached workers that had nowhere to fall back to (#67).
-    String weightedChoice = weightedAdvancedRegexOwner(config);
+    String weightedChoice = genAnywhere(config, EngineRouter::hasWeightedChoice);
     if (weightedChoice != null) {
       return new Choice(1, "\"" + weightedChoice + "\" has a weighted choice in advanced_regex");
     }
@@ -203,10 +201,10 @@ public final class EngineRouter {
   /**
    * Whether disk mode needs the exact engine rather than the streaming one.
    *
-   * <p>It does for one thing the streaming engine cannot answer a row at a time, which is ANY
-   * uniqueness. Everything else — exact percentages, switch, distinct, parent-child — streams. A
-   * weighted choice inside a pattern is not here: engine 3 cannot build it lazily either, so the
-   * disk route sends it to engine 1 before this is asked.
+   * <p>It does for one thing the streaming engine cannot answer a row at a time, which is any
+   * uniqueness but a counter's. Everything else — exact percentages, switch, distinct,
+   * parent-child — streams. A weighted choice inside a pattern is not here: engine 3 cannot build
+   * it lazily either, so the disk route sends it to engine 1 before this is asked.
    */
   public static boolean needsExact(Config config) {
     return exactReason(config) != null;
@@ -215,7 +213,7 @@ public final class EngineRouter {
   /** Why disk mode needs the exact engine, in words; null when it does not. */
   private static String exactReason(Config config) {
     for (Config.SequenceSpec spec : config.sequences()) {
-      if (spec.uniq() && !(spec.gen() != null && "http".equals(spec.gen().type()))) {
+      if (Composed.uniqNeedsColumn(spec)) {
         return "uniq=\"true\" on \"" + spec.name() + "\"";
       }
     }
@@ -233,91 +231,155 @@ public final class EngineRouter {
     return null;
   }
 
-  private static boolean isWeightedAdvancedRegex(Config.Gen gen) {
-    return gen != null
-        && "advanced_regex".equals(gen.type())
+  /** A weighted choice in an advanced_regex. */
+  private static boolean hasWeightedChoice(Config.Gen gen) {
+    return "advanced_regex".equals(gen.type())
         && AdvancedRegexGen.hasWeightedChoice(gen.attr("value", ""));
   }
 
+  /** A {@code <gen type="file">} that combines {@code weight=} and {@code row=}. */
+  private static boolean linksWeightedRow(Config.Gen gen) {
+    return "file".equals(gen.type())
+        && trimToNull(gen.attrs().get("weight")) != null
+        && trimToNull(gen.attrs().get("row")) != null;
+  }
+
   /**
-   * The first sequence holding a weighted choice in an advanced_regex, wherever in it the {@code
-   * <gen>} is written: its own gen, a compound's fields and parts, an {@code if=} branch, and
-   * every case of a {@code <mix>} or a {@code <switch>} at any depth.
+   * A pack whose body both rejects values with a {@code <valid>} of its own and has a share to
+   * keep. The share is planned over the whole column and a rejected row is drawn again after it,
+   * and that order has no form a row at a time.
+   */
+  private static boolean rejectsAndApportions(Config.Gen gen, Config config, DataPacks packs) {
+    if (!"template".equals(gen.type()) || packs == null) {
+      return false;
+    }
+    String path = gen.attr("value", "");
+    if (path.isEmpty() || isDynamic(path)) {
+      return false;
+    }
+    String locale = gen.attr("local", config.locale());
+    if (!packs.exists(path, locale) || !packs.needsWholeColumn(path, locale)) {
+      return false;
+    }
+    String source = packs.load(path, locale).generator();
+    // A body of one bare <gen> has nowhere to write a <valid>.
+    return (source.contains("<sequence") || source.contains("<data"))
+        && ConfigBuilder.parsePackBody(source).validate() != null;
+  }
+
+  /**
+   * Any {@code uniq="true"} the exact engine cannot lay out, in words.
+   *
+   * <p>A single drawn value — alone or with literals glued to it — is taken from a pool without
+   * replacement, and the pool and the taken-set span the whole column. A compound is laid out on
+   * disk from its lists of values, so a field that is not a {@code text} list and a compound under
+   * a {@code parent=} have nothing to lay out from. Both used to be named for the exact engine,
+   * whose build refused them and handed the run to this one in silence — and past the row count
+   * where a run splits itself into threads there was nothing to hand it to.
+   */
+  private static String memoryUniq(Config config) {
+    for (Config.SequenceSpec spec : config.sequences()) {
+      if (!Composed.uniqNeedsColumn(spec)) {
+        continue;
+      }
+      String uniq = "uniq=\"true\" on \"" + spec.name() + "\"";
+      List<Config.Field> fields = Composed.uniqFields(spec);
+      if (fields.isEmpty()) {
+        return uniq;
+      }
+      if (spec.parent() != null) {
+        return uniq + ", which has a parent=";
+      }
+      for (Config.Field field : fields) {
+        if (!"text".equals(field.gen().type())) {
+          return uniq + ", whose field \"" + field.name() + "\" is not a text list";
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * A {@code <uniq>} group over references to a pool. The group rearranges which member each row
+   * takes, and every row's pick has to be known for that.
+   */
+  private static String pooledUniqGroup(Config config) {
+    Set<String> references = new HashSet<>();
+    for (Config.SequenceSpec spec : config.sequences()) {
+      if (spec.gen() != null && "pool".equals(spec.gen().type())) {
+        references.add(spec.name());
+      }
+    }
+    for (List<String> group : config.envUniqGroups()) {
+      for (String name : group) {
+        if (references.contains(name)) {
+          return "a <uniq> group over \"" + name + "\", which takes members of a pool";
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * The first sequence holding a {@code <gen>} that passes, wherever in it the {@code <gen>} is
+   * written: its own gen, a compound's fields and parts, an {@code if=} branch, and every case of a
+   * {@code <mix>} or a {@code <switch>} at any depth.
    *
    * <p>Every place, because every place is built the same way — the lazy builder refuses the
    * generator wherever it meets it. Checking only the column's own gen and a compound's fields
    * left a weighted choice inside a {@code <mix>} case routed to engine 2, where it failed under
    * --jobs exactly as the top-level one did.
    */
-  private static String weightedAdvancedRegexOwner(Config config) {
+  private static String genAnywhere(Config config, Predicate<Config.Gen> test) {
     for (Config.SequenceSpec spec : config.sequences()) {
-      if (holdsWeightedAdvancedRegex(spec)) {
+      if (holds(spec, test)) {
         return spec.name();
       }
     }
     return null;
   }
 
-  private static boolean holdsWeightedAdvancedRegex(Config.SequenceSpec spec) {
-    if (isWeightedAdvancedRegex(spec.gen())) {
+  private static boolean holds(Config.SequenceSpec spec, Predicate<Config.Gen> test) {
+    if (spec.gen() != null && test.test(spec.gen())) {
       return true;
     }
-    for (Config.Field field : spec.fields() == null ? List.<Config.Field>of() : spec.fields()) {
-      if (isWeightedAdvancedRegex(field.gen())) {
+    for (Config.Field field : fieldsOf(spec)) {
+      if (test.test(field.gen())) {
         return true;
       }
     }
-    for (Config.Item item : spec.items() == null ? List.<Config.Item>of() : spec.items()) {
-      if (isWeightedAdvancedRegex(item.gen())
-          || (item.field() != null && isWeightedAdvancedRegex(item.field().gen()))) {
+    for (Config.Item item : spec.isComposed() ? spec.items() : List.<Config.Item>of()) {
+      Config.Gen gen = item.field() != null ? item.field().gen() : item.gen();
+      if (gen != null && test.test(gen)) {
         return true;
       }
     }
     for (Config.Branch branch :
-        spec.branches() == null ? List.<Config.Branch>of() : spec.branches()) {
-      if (isWeightedAdvancedRegex(branch.gen())) {
+        spec.isConditional() ? spec.branches() : List.<Config.Branch>of()) {
+      if (test.test(branch.gen())) {
         return true;
       }
     }
-    if (spec.mix() != null) {
-      for (Config.Case body : spec.mix().cases()) {
-        if (caseHoldsWeightedAdvancedRegex(body)) {
-          return true;
-        }
-      }
-    }
-    return spec.switchSpec() != null && switchHoldsWeightedAdvancedRegex(spec.switchSpec());
+    return (spec.isMix() && mixHolds(spec.mix(), test))
+        || (spec.isSwitch() && switchHolds(spec.switchSpec(), test));
   }
 
-  private static boolean switchHoldsWeightedAdvancedRegex(Config.Switch sw) {
-    for (Config.SwitchEntry entry : sw.entries()) {
-      if (caseHoldsWeightedAdvancedRegex(entry.value())) {
-        return true;
-      }
-    }
-    return caseHoldsWeightedAdvancedRegex(sw.fallback());
+  private static boolean mixHolds(Config.Mix mix, Predicate<Config.Gen> test) {
+    return mix.cases().stream().anyMatch(body -> caseHolds(body, test));
   }
 
-  private static boolean caseHoldsWeightedAdvancedRegex(Config.Case body) {
-    if (body == null) {
-      return false;
-    }
-    for (Config.CasePart part : body.parts()) {
-      if (isWeightedAdvancedRegex(part.gen())) {
-        return true;
-      }
-      if (part.mix() != null) {
-        for (Config.Case inner : part.mix().cases()) {
-          if (caseHoldsWeightedAdvancedRegex(inner)) {
-            return true;
-          }
-        }
-      }
-      if (part.switchSpec() != null && switchHoldsWeightedAdvancedRegex(part.switchSpec())) {
-        return true;
-      }
-    }
-    return false;
+  private static boolean switchHolds(Config.Switch sw, Predicate<Config.Gen> test) {
+    return sw.entries().stream().anyMatch(entry -> caseHolds(entry.value(), test))
+        || (sw.fallback() != null && caseHolds(sw.fallback(), test));
+  }
+
+  private static boolean caseHolds(Config.Case body, Predicate<Config.Gen> test) {
+    return body.parts().stream()
+        .anyMatch(
+            part ->
+                (part.gen() != null && test.test(part.gen()))
+                    || (part.mix() != null && mixHolds(part.mix(), test))
+                    || (part.switchSpec() != null && switchHolds(part.switchSpec(), test)));
   }
 
   /** {@code common.vehicle.model.${{Brand}}} — an address that is not known until the row is. */
@@ -336,12 +398,6 @@ public final class EngineRouter {
       }
     }
     return null;
-  }
-
-  /** Every {@code <gen>} in the config, simple or a compound's field. */
-  /** A counter is unique by construction, so uniq on it needs no whole-column draw. */
-  private static boolean counting(String type) {
-    return "increment".equals(type) || "decrement".equals(type);
   }
 
   /** The first sequence holding a {@code <gen>} — simple or a compound's field — that passes. */

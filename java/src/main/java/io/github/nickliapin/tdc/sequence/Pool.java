@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntFunction;
 
 /**
  * {@code <pool>} — a small table computed once, before the rows.
@@ -33,8 +34,27 @@ public final class Pool {
    *
    * <p>Column-first because that is how a member is read — a row asks for one field of one member,
    * never for a whole member at once.
+   *
+   * @param lists field → one member's elements, for the fields that can hold a list
    */
-  public record Table(String name, int count, List<String> fields, Map<String, List<String>> columns) {}
+  public record Table(
+      String name,
+      int count,
+      List<String> fields,
+      Map<String, List<String>> columns,
+      Map<String, IntFunction<List<String>>> lists) {
+
+    /** A table with no list in any of its fields. */
+    public Table(String name, int count, List<String> fields, Map<String, List<String>> columns) {
+      this(name, count, fields, columns, Map.of());
+    }
+
+    /** Member {@code m}'s elements in {@code field}; null when the field cannot hold a list. */
+    public List<String> items(String field, int m) {
+      IntFunction<List<String>> list = lists.get(field);
+      return list == null ? null : list.apply(m);
+    }
+  }
 
   /**
    * The seed a pool's own values are drawn from. Part of the cross-language contract.

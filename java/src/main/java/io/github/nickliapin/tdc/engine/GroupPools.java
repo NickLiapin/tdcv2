@@ -8,6 +8,7 @@ import io.github.nickliapin.tdc.sequence.RowPool;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -73,6 +74,7 @@ final class GroupPools {
     private final BiFunction<String, Integer, String> valueAt;
     private final BiFunction<String, Integer, Long> instantAt;
     private final Predicate<String> keepsInstants;
+    private final BiFunction<String, Integer, List<String>> itemsAt;
     private final IntPredicate condition;
     private final Config config;
     private final DataPacks packs;
@@ -81,6 +83,7 @@ final class GroupPools {
     private final Map<String, Pool.Table> pools;
     private final int maxMembers;
     private final List<String> fields;
+    private final Set<String> listFields;
     private final Pool.Table empty;
     private volatile Walked walked = new Walked(-1, 0);
     private volatile Built last;
@@ -98,6 +101,7 @@ final class GroupPools {
         BiFunction<String, Integer, String> valueAt,
         BiFunction<String, Integer, Long> instantAt,
         Predicate<String> keepsInstants,
+        BiFunction<String, Integer, List<String>> itemsAt,
         IntPredicate condition,
         Config config,
         DataPacks packs,
@@ -116,6 +120,7 @@ final class GroupPools {
       this.valueAt = valueAt;
       this.instantAt = instantAt;
       this.keepsInstants = keepsInstants;
+      this.itemsAt = itemsAt;
       this.condition = condition;
       this.config = config;
       this.packs = packs;
@@ -124,6 +129,7 @@ final class GroupPools {
       this.pools = pools;
       this.maxMembers = RowPool.maxMembers(spec, specs);
       this.fields = RowPool.fields(spec, pools);
+      this.listFields = RowPool.listFields(spec, pools);
       this.empty = new Pool.Table(spec.name(), 0, List.of(), Map.of());
     }
 
@@ -135,6 +141,11 @@ final class GroupPools {
     /** The fields the row reads, {@code G.<field>}, known before any table is built. */
     List<String> fields() {
       return fields;
+    }
+
+    /** The fields that can hold a list on one member. */
+    Set<String> listFields() {
+      return listFields;
     }
 
     private boolean holds(int row) {
@@ -213,7 +224,7 @@ final class GroupPools {
                 nowMillis,
                 baseDir,
                 pools,
-                RowPools.rowSeen(above, valueAt, keepsInstants, instantAt, readRow));
+                RowPools.rowSeen(above, valueAt, keepsInstants, instantAt, itemsAt, readRow));
       } catch (Pool.UniqError e) {
         throw new RowPool.Error(
             "pool \"" + spec.name() + "\" on row " + (readRow + 1) + ": " + e.getMessage());
@@ -248,6 +259,12 @@ final class GroupPools {
     String field(String name) {
       List<String> column = table.columns().get(name);
       return column != null && index < column.size() ? column.get(index) : "";
+    }
+
+    /** The member's elements in a field that can hold a list; none in any other. */
+    List<String> items(String name) {
+      List<String> items = table.items(name, index);
+      return items == null ? List.of() : items;
     }
   }
 

@@ -716,7 +716,7 @@ public final class TDC {
    */
   private void checkRow(RowSource result, int index) {
     io.github.nickliapin.tdc.sequence.Assertions.checkRow(
-        config, result::value, result::has, index);
+        config, result::value, result::items, result::has, index);
   }
 
   /**

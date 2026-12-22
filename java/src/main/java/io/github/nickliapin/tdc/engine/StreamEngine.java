@@ -29,12 +29,15 @@ import io.github.nickliapin.tdc.pattern.PatternGen;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Seekable;
 import io.github.nickliapin.tdc.sequence.Assertions;
+import io.github.nickliapin.tdc.sequence.Composed;
+import io.github.nickliapin.tdc.sequence.ListItems;
 import io.github.nickliapin.tdc.sequence.Pool;
 import io.github.nickliapin.tdc.stats.Timeseries;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -69,10 +72,36 @@ public final class StreamEngine {
     String valueAt(int row);
   }
 
-  /** One generator's contribution: its column, whether a child may filter on it, and its flag. */
-  private record Built(Column column, ParentCapable parent, String flagName, Column flag) {
+  /**
+   * One generator's contribution: its column, whether a child may filter on it, its flag, and the
+   * elements by row when the column can hold a list (null when it cannot — see {@link ListItems}).
+   */
+  private record Built(
+      Column column,
+      ParentCapable parent,
+      String flagName,
+      Column flag,
+      IntFunction<List<String>> items) {
+
     Built(Column column) {
-      this(column, null, null, null);
+      this(column, null, null, null, null);
+    }
+
+    Built(Column column, ParentCapable parent, String flagName, Column flag) {
+      this(column, parent, flagName, flag, null);
+    }
+
+    /** The same contribution, its column cut into the elements {@code separator} joined. */
+    Built cutBy(String separator) {
+      // Read twice on a row that prints the list and adds it up.
+      Column read = rememberLastRow(column);
+      return new Built(
+          read, parent, flagName, flag, row -> ListItems.ofCell(read.valueAt(row), separator));
+    }
+
+    /** The elements on a row: its list, or its single value as a list of one. */
+    List<String> elementsAt(int row) {
+      return items != null ? items.apply(row) : ListItems.ofCell(column.valueAt(row), null);
     }
   }
 
@@ -132,7 +161,7 @@ public final class StreamEngine {
   /** Where an arrangement worked out HERE goes, so the others need not repeat it. */
   private final java.util.function.BiConsumer<String, Map<Integer, List<String>>> onUniqPlan;
   private Map<String, Pool.Table> poolTables = Map.of();
-  /** A list column's elements by row — a per-row pool's field, a {@code repeat=} sequence. */
+  /** The elements by row of every column that can hold a list, and of a per-row pool's fields. */
   private final Map<String, IntFunction<List<String>>> items = new LinkedHashMap<>();
   /** Every per-row pool by name: the table a row builds when it is read. */
   private final Map<String, RowPools.Walk> rowPools = new LinkedHashMap<>();
@@ -143,11 +172,8 @@ public final class StreamEngine {
   private final Map<String, IntFunction<Long>> instants = new LinkedHashMap<>();
   /** The columns some date offset measures from, wherever the offset stands. */
   private Set<String> offsetSources = Set.of();
-  /** What stands between the elements of a {@code repeat=} sequence's cell, by its name. */
-  private final Map<String, String> separators = new LinkedHashMap<>();
   /** The run's own columns, each as the last pass left it. */
-  private final StreamReads live =
-      new StreamReads(columns::get, instants::get, this::itemsAt, this::elementsOf);
+  private final StreamReads live = new StreamReads(columns::get, instants::get, items::get);
   /**
    * Where the sequence being built reads the columns beside it: {@link #live}, but for a member of
    * an env-level {@code <distinct>} or {@code <uniq>}. A builder takes it when it makes a column,
@@ -428,19 +454,6 @@ public final class StreamEngine {
     for (Config.SequenceSpec spec : config.sequences()) {
       byName.put(spec.name(), spec);
     }
-    // A `repeat=` column is a list to the list functions: its cell split on its own separator,
-    // read when asked, so the in-memory engine and this one hand `sum(Prices)` the same elements.
-    for (Config.SequenceSpec spec : config.sequences()) {
-      Repeat.Spec repeat =
-          spec.gen() == null || "pool".equals(spec.gen().type())
-              ? null
-              : Repeat.parse(spec.gen().attrs());
-      if (repeat != null) {
-        String name = spec.name();
-        separators.put(name, repeat.separator());
-        items.put(name, row -> elementsOf(name, valueAt(name, row)));
-      }
-    }
     // A column declared below a `<distinct>` or `<uniq>` group reads the values the group left
     // behind, so the deck a member was dealt from no longer says which row holds which value.
     DrawnValues.Settling groups = new DrawnValues.Settling(config);
@@ -459,14 +472,11 @@ public final class StreamEngine {
         continue;
       }
       // An http column's uniq is a check of its answers, not an arrangement — see HttpUniq.
-      if (spec.uniq() && !(spec.gen() != null && "http".equals(spec.gen().type()))) {
+      // A counter never repeats, so there is nothing to arrange either.
+      if (Composed.uniqNeedsColumn(spec)) {
         buildUniq(spec);
         continue;
       }
-      // A reference to a <pool>. The table was computed before the run, so only the per-row PICK
-      // happens here — and it is seekable, so it costs the streaming engines nothing. A reference
-      // under a parent needs the parent's materialised column to know which rows exist at all, so
-      // that one goes to the in-memory engine rather than being guessed at.
       // A running total is the one construct that genuinely cannot be answered from a row
       // index: row 900,000,000 IS the sum of everything before it. That is not a gap in the
       // streaming builder, it is what "running" means — so it is refused by name and the router
@@ -521,10 +531,9 @@ public final class StreamEngine {
         continue;
       }
 
+      // A reference to a <pool>. The table was computed before the run, so only the per-row PICK
+      // happens here — and it is seekable, so it costs the streaming engines nothing.
       if (spec.gen() != null && "pool".equals(spec.gen().type())) {
-        if (!parentOf(spec).isEmpty()) {
-          throw unsupported("a pool reference with parent=", spec.name());
-        }
         // A `<uniq>` over references keeps its promise by REARRANGING the picks, and an
         // arrangement cannot be found a row at a time — it needs the whole column.
         // `<distinct>` is settled per row and streams fine; this one goes to memory, the same
@@ -630,7 +639,7 @@ public final class StreamEngine {
     }
     // The same check the in-memory engine makes, on the same finished run: an assertion that only
     // held on one engine would be a check that depends on how the file was produced.
-    Assertions.check(config, this::valueAt, columns::containsKey);
+    Assertions.check(config, this::valueAt, this::itemsAt, columns::containsKey);
   }
 
   /**
@@ -653,10 +662,15 @@ public final class StreamEngine {
    * Put a group's finished column in place of what the member drew. The dates behind the draw go
    * with it: a column measuring from a member reads the cell the group left in the row, as it does
    * in memory.
+   *
+   * @param elements the finished column's elements; null when the member never holds a list
    */
-  private void settle(String name, Column finished) {
+  private void settle(String name, Column finished, IntFunction<List<String>> elements) {
     columns.put(name, finished);
     instants.remove(name);
+    if (elements != null) {
+      items.put(name, elements);
+    }
   }
 
   /**
@@ -785,33 +799,53 @@ public final class StreamEngine {
 
     // Told rather than worked out, when a coordinator already did it — and told back when
     // this IS the coordinator. The label is the key on both sides.
+    Map<Integer, List<String>> preset = uniqPlan == null ? null : uniqPlan.get(label);
+    // Which rows the group moved, kept for the elements of a member that can hold a list.
+    java.util.concurrent.atomic.AtomicReference<Map<Integer, List<String>>> arrangement =
+        new java.util.concurrent.atomic.AtomicReference<>(preset == null ? Map.of() : preset);
     ExactUniq.Plan plan =
-        uniqPlan == null && onUniqPlan == null
-            ? null
-            : new ExactUniq.Plan(
-                uniqPlan == null ? null : uniqPlan.get(label),
-                onUniqPlan == null ? null : moved -> onUniqPlan.accept(label, moved));
+        new ExactUniq.Plan(
+            preset,
+            moved -> {
+              arrangement.set(moved);
+              if (onUniqPlan != null) {
+                onUniqPlan.accept(label, moved);
+              }
+            });
     Map<String, ExactUniq.Resolver> repaired =
         ExactUniq.repair(
             members, resolvers, count, "\"" + label + "\"", baseDir, blockOf, onProgress, plan);
     for (String name : members) {
       ExactUniq.Resolver resolver = repaired.get(name);
       Column original = columns.get(name);
-      if (outside != null && original != null && canBeEmpty(byName.get(name))) {
+      Column settled = resolver::valueAt;
+      if (outside != null && canBeEmpty(byName.get(name))) {
         // An outside row is handed its own value back: the carrier holds a private tuple there, and
         // every other member that can be empty holds "" — which is a value, where the row has none.
         // Such a row is never moved, so what the member drew is still what the row holds.
-        settle(
-            name,
+        settled =
             row -> {
               String value = resolver.valueAt(row);
               boolean own =
                   value != null && (value.isEmpty() ? outside.test(row) : value.startsWith(PRIVATE));
               return own ? original.valueAt(row) : value;
-            });
-      } else {
-        settle(name, resolver::valueAt);
+            };
       }
+      IntFunction<List<String>> before = items.get(name);
+      settle(
+          name,
+          settled,
+          before == null
+              ? null
+              : ListItems.moved(
+                  before,
+                  original::valueAt,
+                  settled::valueAt,
+                  () ->
+                      arrangement.get().keySet().stream()
+                          .mapToInt(Integer::intValue)
+                          .sorted()
+                          .toArray()));
     }
   }
 
@@ -833,23 +867,10 @@ public final class StreamEngine {
    */
   private void applyEnvDistinct(List<String> group, Map<String, Config.SequenceSpec> byName) {
     List<String> members = new ArrayList<>();
-    Map<String, Config.Gen> genByName = new LinkedHashMap<>();
     for (String name : group) {
-      Config.SequenceSpec member = byName.get(name);
-      if (member == null || !columns.containsKey(name)) {
-        continue;
+      if (byName.containsKey(name) && columns.containsKey(name)) {
+        members.add(name);
       }
-      if (member.isMix()) {
-        throw unsupported("<distinct> member \"" + name + "\" is a <mix>", name);
-      }
-      if (member.isSwitch()) {
-        throw unsupported("<distinct> member \"" + name + "\" is a <switch>", name);
-      }
-      if (member.gen() == null) {
-        throw unsupported("<distinct> member \"" + name + "\" (must be a simple sequence)", name);
-      }
-      members.add(name);
-      genByName.put(name, member.gen());
     }
     if (members.size() < 2) {
       return;
@@ -859,13 +880,16 @@ public final class StreamEngine {
     for (String name : members) {
       base.put(name, columns.get(name));
     }
-    // A redraw may read a fellow member too: `missing_when=`, a template's address.
+    // A redraw may read a fellow member too: `missing_when=`, a template's address, a switch's
+    // subject.
     StreamReads drawing = live.beforeTheGroup(members);
 
     RowRepair repair =
         new RowRepair(
             row -> {
               Map<String, String> values = new LinkedHashMap<>();
+              // What joins each value drawn again, for a member that can hold a list.
+              Map<String, ListItems.Redrawn> redrawn = new HashMap<>();
               for (String name : members) {
                 values.put(name, base.get(name).valueAt(row));
               }
@@ -887,25 +911,45 @@ public final class StreamEngine {
                             + DISTINCT_FUSE
                             + " attempts — its source likely has too few distinct values.");
                   }
-                  String key = name + "#ed" + attempt;
-                  value =
-                      first(
-                          genValues(
-                              genByName.get(name),
-                              Seekable.generator(seed, key, row),
-                              null,
-                              row,
-                              key,
-                              drawing));
+                  MemoryEngine.Scalar drawn =
+                      drawAgain(byName.get(name), name + "#ed" + attempt, row, drawing);
+                  value = drawn.value();
+                  redrawn.put(name, new ListItems.Redrawn(drawn.separator()));
                 }
                 values.put(name, value);
                 seen.add(value);
               }
-              return values;
+              return new RowRepair.Repaired(row, values, redrawn);
             });
 
     for (String name : members) {
-      settle(name, row -> repair.at(row).get(name));
+      Column settled = row -> repair.at(row).values().get(name);
+      IntFunction<List<String>> before = items.get(name);
+      settle(
+          name,
+          settled,
+          before == null
+              ? null
+              : ListItems.redrawn(
+                  before, settled::valueAt, row -> repair.at(row).redrawn().get(name)));
+    }
+  }
+
+  /**
+   * One fresh value for a member of a {@code <distinct>} group, whatever its shape: the in-memory
+   * engine's own redraw, on the same stream, so the two engines repair a row alike.
+   */
+  private MemoryEngine.Scalar drawAgain(
+      Config.SequenceSpec spec, String key, int row, StreamReads from) {
+    PerRow.Stream stream = PerRow.Stream.oneRow(seed, key, row).withInstants(from::instantsOf);
+    // A member may call a service from inside a branch or a case, so the session is made current
+    // for the draw.
+    HttpColumn.Session.Scope current = http.enter();
+    try {
+      return MemoryEngine.oneScalar(
+          spec, packs, config, nowMillis, baseDir, from.siblings(), stream);
+    } finally {
+      current.close();
     }
   }
 
@@ -924,7 +968,17 @@ public final class StreamEngine {
       Pool.Table table,
       String expression,
       String[] equality,
-      Map<String, List<Integer>> buckets) {}
+      Map<String, List<Integer>> buckets,
+      java.util.function.IntPredicate keeps) {
+
+    /**
+     * Whether row {@code row} gets a member at all: {@code parent=} narrows a reference to the
+     * rows its parent selected.
+     */
+    boolean covers(int row) {
+      return keeps == null || keeps.test(row);
+    }
+  }
 
   /** The members row {@code row} may draw from: all of them, or what a filter leaves. */
   private List<Integer> poolCandidates(RefParams p, int row) {
@@ -979,6 +1033,11 @@ public final class StreamEngine {
   private int memberInGroup(List<RefParams> group, String wanted, int row) {
     List<Integer> taken = new ArrayList<>();
     for (RefParams p : group) {
+      // A row this reference does not cover prints nothing, so it takes nothing: counting it
+      // would let an absent column narrow a present one.
+      if (!p.covers(row)) {
+        continue;
+      }
       List<Integer> candidates = poolCandidates(p, row);
       int pick = drawFrom(p.name(), candidates, row, 0);
       if (taken.contains(pick)) {
@@ -1052,7 +1111,9 @@ public final class StreamEngine {
       Map<String, List<Integer>> otherBuckets =
           otherEq == null ? null : Pool.bucketByField(otherTable, otherEq[0]);
       members.add(
-          new RefParams(name, otherPool, otherTable, otherExpr, otherEq, otherBuckets));
+          new RefParams(
+              name, otherPool, otherTable, otherExpr, otherEq, otherBuckets,
+              DrawnValues.rowFilter(other, live)));
     }
     return members.size() < 2 ? null : members;
   }
@@ -1077,7 +1138,10 @@ public final class StreamEngine {
     Map<String, List<Integer>> buckets =
         equality == null ? null : Pool.bucketByField(table, equality[0]);
 
-    RefParams params = new RefParams(spec.name(), poolName, table, expression, equality, buckets);
+    RefParams params =
+        new RefParams(
+            spec.name(), poolName, table, expression, equality, buckets,
+            DrawnValues.rowFilter(spec, live));
     // If a config-level `<distinct>` holds this reference, remember the whole group. Built from
     // the config, because a sibling's pick is not a column.
     List<RefParams> group = poolGroup(spec, params);
@@ -1091,13 +1155,22 @@ public final class StreamEngine {
                 : memberInGroup(group, params.name(), row);
 
     for (String field : table.fields()) {
+      String path = spec.name() + "." + field;
       List<String> column = table.columns().getOrDefault(field, List.of());
       columns.put(
-          spec.name() + "." + field,
+          path,
           row -> {
+            if (!params.covers(row)) {
+              return null;
+            }
             int m = memberAt.apply(row);
             return m < column.size() ? column.get(m) : "";
           });
+      IntFunction<List<String>> list = table.lists().get(field);
+      if (list != null) {
+        items.put(
+            path, row -> params.covers(row) ? list.apply(memberAt.apply(row)) : List.of());
+      }
     }
   }
 
@@ -1127,16 +1200,29 @@ public final class StreamEngine {
                       table,
                       expression,
                       equality,
-                      equality == null ? null : Pool.bucketByField(table, equality[0]));
+                      equality == null ? null : Pool.bucketByField(table, equality[0]),
+                      null);
               return row -> poolCandidates(params, row);
             });
+    java.util.function.IntPredicate keeps = DrawnValues.rowFilter(spec, live);
+    IntFunction<GroupPools.Member> coveredAt =
+        keeps == null ? memberAt : row -> keeps.test(row) ? memberAt.apply(row) : null;
     for (String field : lived.fields()) {
+      String path = spec.name() + "." + field;
       columns.put(
-          spec.name() + "." + field,
+          path,
           row -> {
-            GroupPools.Member member = memberAt.apply(row);
+            GroupPools.Member member = coveredAt.apply(row);
             return member == null ? null : member.field(field);
           });
+      if (lived.listFields().contains(field)) {
+        items.put(
+            path,
+            row -> {
+              GroupPools.Member member = coveredAt.apply(row);
+              return member == null ? List.of() : member.items(field);
+            });
+      }
     }
   }
 
@@ -1175,10 +1261,30 @@ public final class StreamEngine {
       return text;
     }
 
-    private String field(String name) {
+    /**
+     * The same places, asked for the elements. The row's column is read as text too, so that the
+     * refusal for "nobody matched" can say what it held.
+     */
+    @Override
+    public List<String> list(String name) {
+      String key = fieldKey(name);
+      if (table.columns().containsKey(key)) {
+        return table.items(key, member);
+      }
+      List<String> list = itemsAt(name, row);
+      if (list != null) {
+        value(name);
+      }
+      return list;
+    }
+
+    private String fieldKey(String name) {
       String prefix = table.name() + ".";
-      String key = name.startsWith(prefix) ? name.substring(prefix.length()) : name;
-      List<String> column = table.columns().get(key);
+      return name.startsWith(prefix) ? name.substring(prefix.length()) : name;
+    }
+
+    private String field(String name) {
+      List<String> column = table.columns().get(fieldKey(name));
       if (column == null) {
         return null;
       }
@@ -1211,6 +1317,7 @@ public final class StreamEngine {
             // it does in memory — the value, not how format= spelled it.
             (name, row) -> instantAt(name, row),
             instants::containsKey,
+            this::itemsAt,
             config,
             packs,
             nowMillis,
@@ -1218,7 +1325,8 @@ public final class StreamEngine {
             poolTables);
     rowPools.put(
         pool.name(),
-        new RowPools.Walk(access::tableAt, access.maxMembers(), access.fields(), false));
+        new RowPools.Walk(
+            access::tableAt, access.maxMembers(), access.fields(), access.listFields(), false));
     for (String field : access.fields()) {
       String path = pool.name() + "." + field;
       columns.put(
@@ -1245,6 +1353,7 @@ public final class StreamEngine {
             this::valueAt,
             (name, row) -> instantAt(name, row),
             instants::containsKey,
+            this::itemsAt,
             row ->
                 lifetime instanceof Config.GroupLifetime.Renew renew
                     && condition(renew.expr(), row),
@@ -1255,7 +1364,8 @@ public final class StreamEngine {
             poolTables);
     rowPools.put(
         pool.name(),
-        new RowPools.Walk(access::tableAt, access.maxMembers(), access.fields(), true));
+        new RowPools.Walk(
+            access::tableAt, access.maxMembers(), access.fields(), access.listFields(), true));
     for (String field : access.fields()) {
       String path = pool.name() + "." + field;
       columns.put(
@@ -1267,16 +1377,10 @@ public final class StreamEngine {
     columns.put(pool.name() + "._renewed", row -> String.valueOf(access.renewedAt(row)));
   }
 
-  /** {@code name}'s elements on {@code row} when it is a list column; {@code null} otherwise. */
+  /** {@code name}'s elements on {@code row} when it can hold a list; {@code null} otherwise. */
   private List<String> itemsAt(String name, int row) {
     IntFunction<List<String>> list = items.get(name);
     return list == null ? null : list.apply(row);
-  }
-
-  /** The elements inside a {@code repeat=} sequence's cell; {@code null} for any other column. */
-  private List<String> elementsOf(String name, String cell) {
-    String separator = separators.get(name);
-    return separator == null ? null : Repeat.split(cell, separator);
   }
 
   /** The pools an {@code each} may walk on {@code row} — see {@link Each.Pools}. */
@@ -1296,8 +1400,23 @@ public final class StreamEngine {
     };
   }
 
-  private void register(String name, Built built) {
+  /** Put a column under its name, with its elements when it can hold a list. */
+  private void put(String name, Built built) {
     columns.put(name, built.column());
+    if (built.items() != null) {
+      items.put(name, built.items());
+    }
+  }
+
+  /** A column {@code gen} alone made: a list column when that generator repeats. */
+  private static Built drawnBy(Config.Gen gen, Column column) {
+    String separator = ListItems.separator(gen);
+    Built built = new Built(column);
+    return separator == null ? built : built.cutBy(separator);
+  }
+
+  private void register(String name, Built built) {
+    put(name, built);
     if (built.parent() != null) {
       parents.put(name, built.parent());
     }
@@ -1341,7 +1460,7 @@ public final class StreamEngine {
       if (item.field() != null) {
         String fieldId = spec.name() + "." + item.field().name();
         Built built = buildGen(fieldId, item.field().gen(), domain);
-        columns.put(fieldId, built.column());
+        put(fieldId, built);
         fields.put(item.field().name(), built.column());
         if (built.parent() != null) {
           fieldParents.put(fieldId, built.parent());
@@ -1359,14 +1478,13 @@ public final class StreamEngine {
     applyDistinct(MemoryEngine.withFieldsOf(spec), fields);
     StreamDomain.advertiseFields(spec, fieldParents, parents);
 
-    if (!MemoryEngine.composesOwnValue(spec.items())) {
+    if (!Composed.composesOwnValue(spec.items())) {
       return;
     }
 
     int drawn = unnamed;
     Column applicable = witness;
-    columns.put(
-        spec.name(),
+    Column own =
         row -> {
           StringBuilder text = new StringBuilder();
           boolean active = false;
@@ -1392,7 +1510,8 @@ public final class StreamEngine {
             return null;
           }
           return text.toString();
-        });
+        };
+    put(spec.name(), drawnBy(ListItems.soleItem(spec.items()), own));
   }
 
   private void buildCompound(Config.SequenceSpec spec) {
@@ -1405,7 +1524,7 @@ public final class StreamEngine {
       // the reference offers.
       String fieldId = spec.name() + "." + field.name();
       Built built = buildGen(fieldId, field.gen(), domain);
-      columns.put(fieldId, built.column());
+      put(fieldId, built);
       fields.put(field.name(), built.column());
       if (built.parent() != null) {
         fieldParents.put(fieldId, built.parent());
@@ -1566,7 +1685,14 @@ public final class StreamEngine {
 
   // ── one generator ────────────────────────────────────────────────────────────────────────
 
+  /** One generator over its rows, and the elements it makes there when it repeats. */
   private Built buildGen(String streamId, Config.Gen gen, Domain domain) {
+    Built built = buildCells(streamId, gen, domain);
+    String separator = ListItems.separator(gen);
+    return separator == null ? built : built.cutBy(separator);
+  }
+
+  private Built buildCells(String streamId, Config.Gen gen, Domain domain) {
     Map<String, String> attrs = gen.attrs();
     String type = gen.type();
     StreamReads from = reads;
@@ -2482,8 +2608,15 @@ public final class StreamEngine {
           int c = dealt.partAt(row);
           return c < 0 ? null : resolvers.get(c).valueAt(row);
         };
+    IntFunction<List<String>> elements =
+        ListItems.mixHoldsList(mix)
+            ? row -> {
+              int c = dealt.partAt(row);
+              return c < 0 ? List.of() : resolvers.get(c).itemsAt(row);
+            }
+            : null;
     if (flagName == null) {
-      return new Built(column);
+      return new Built(column, null, null, null, elements);
     }
     // The label reads the SAME deal the value does, so the two cannot disagree on any row — that
     // is the point of a ground-truth column.
@@ -2494,16 +2627,24 @@ public final class StreamEngine {
         row -> {
           int c = dealt.partAt(row);
           return c < 0 ? null : String.valueOf(cases.get(c).anomaly());
-        });
+        },
+        elements);
   }
 
-  /** A case body assembled from its pieces: literal text, a generator, or a nested mix. */
+  /**
+   * A case body assembled from its pieces — literal text, a generator, a nested mix or switch: the
+   * value it gives a row, and the elements in it.
+   */
   private interface CaseResolver {
     String valueAt(int row);
+
+    List<String> itemsAt(int row);
   }
 
   private CaseResolver caseResolver(Config.Case caseSpec, String streamId, Domain domain) {
     List<Column> parts = new ArrayList<>();
+    // The part that is the whole value, when one is: its elements are the case's.
+    Built sole = null;
     for (int p = 0; p < caseSpec.parts().size(); p++) {
       Config.CasePart part = caseSpec.parts().get(p);
       if (part.text() != null) {
@@ -2511,21 +2652,38 @@ public final class StreamEngine {
         // output line uses — so the two engines answer one question the same way.
         String text = part.text();
         parts.add(row -> Interpolate.apply(text, config.inject(), lookup(row)));
-      } else if (part.gen() != null) {
-        parts.add(buildGen(streamId + "#p" + p, part.gen(), domain).column());
+        continue;
+      }
+      String partId = streamId + "#p" + p;
+      Built built;
+      if (part.gen() != null) {
+        built = buildGen(partId, part.gen(), domain);
       } else if (part.mix() != null) {
         // A nested mix contributes its value only; `flag=` is a top-level idea.
-        parts.add(buildMix(streamId + "#p" + p, part.mix(), domain).column());
+        built = buildMix(partId, part.mix(), domain);
       } else {
-        parts.add(nestedSwitch(streamId + "#p" + p, part.switchSpec(), domain));
+        built = nestedSwitch(partId, part.switchSpec(), domain);
+      }
+      parts.add(built.column());
+      if (ListItems.isSolePart(caseSpec, part)) {
+        sole = built;
       }
     }
-    return row -> {
-      StringBuilder out = new StringBuilder();
-      for (Column part : parts) {
-        out.append(nullToEmpty(part.valueAt(row)));
+    Built whole = sole;
+    return new CaseResolver() {
+      @Override
+      public String valueAt(int row) {
+        StringBuilder out = new StringBuilder();
+        for (Column part : parts) {
+          out.append(nullToEmpty(part.valueAt(row)));
+        }
+        return out.toString();
       }
-      return out.toString();
+
+      @Override
+      public List<String> itemsAt(int row) {
+        return whole != null ? whole.elementsAt(row) : ListItems.ofCell(valueAt(row), null);
+      }
     };
   }
 
@@ -2547,14 +2705,14 @@ public final class StreamEngine {
             parents,
             count,
             uniqMember(spec.name()));
-    List<Column> branches = new ArrayList<>();
+    List<Built> branches = new ArrayList<>();
     List<String> flagNames = new ArrayList<>();
     List<Column> flagColumns = new ArrayList<>();
     for (int b = 0; b < spec.branches().size(); b++) {
       Built made =
           buildGen(
               spec.name() + "#if" + b, spec.branches().get(b).gen(), rows.domainOfBranch(b));
-      branches.add(made.column());
+      branches.add(made);
       flagNames.add(made.flagName());
       flagColumns.add(made.flag());
     }
@@ -2562,8 +2720,17 @@ public final class StreamEngine {
         spec.name(),
         row -> {
           int winner = rows.winnerAt(row);
-          return winner < 0 ? null : branches.get(winner).valueAt(row);
+          return winner < 0 ? null : branches.get(winner).column().valueAt(row);
         });
+    // The branch a row took says whether the row holds a list, and what joins it.
+    if (ListItems.branchesHoldList(spec.branches())) {
+      items.put(
+          spec.name(),
+          row -> {
+            int winner = rows.winnerAt(row);
+            return winner < 0 ? List.of() : branches.get(winner).elementsAt(row);
+          });
+    }
 
     // A branch carrying anomaly_flag="NAME" mints the companion ground-truth column. It
     // answers over the SAME conditions: the row's flag comes from whichever branch produced
@@ -2609,11 +2776,11 @@ public final class StreamEngine {
    * A {@code <switch>} written inside a {@code <case>}: each branch over the rows of the case that
    * chose it.
    */
-  private Column nestedSwitch(String streamId, Config.Switch sw, Domain domain) {
+  private Built nestedSwitch(String streamId, Config.Switch sw, Domain domain) {
     SwitchBranches branches = new SwitchBranches(sw);
     Partition rows =
         StreamPartitions.ofNestedSwitch(branches, row -> valueAt(sw.on(), row), domain, count);
-    return switched(branches, streamId, rows);
+    return switched(sw, branches, streamId, rows);
   }
 
   /**
@@ -2634,20 +2801,34 @@ public final class StreamEngine {
             row -> valueAt(sw.on(), row),
             count,
             uniqMember(spec.name()));
-    columns.put(spec.name(), switched(branches, spec.name(), rows));
+    put(spec.name(), switched(sw, branches, spec.name(), rows));
   }
 
   /** One resolver per branch, each over its own rows, read by the branch a row takes. */
-  private Column switched(SwitchBranches branches, String streamId, Partition rows) {
+  private Built switched(
+      Config.Switch sw, SwitchBranches branches, String streamId, Partition rows) {
     List<CaseResolver> resolvers = new ArrayList<>();
     for (int k = 0; k < branches.all().size(); k++) {
       SwitchBranches.Branch branch = branches.all().get(k);
       resolvers.add(caseResolver(branch.body(), streamId + branch.id(), rows.domain(k)));
     }
-    return row -> {
-      int k = rows.partAt(row);
-      return k < 0 ? null : resolvers.get(k).valueAt(row);
-    };
+    Column column =
+        row -> {
+          int k = rows.partAt(row);
+          return k < 0 ? null : resolvers.get(k).valueAt(row);
+        };
+    if (!ListItems.switchHoldsList(sw)) {
+      return new Built(column);
+    }
+    return new Built(
+        column,
+        null,
+        null,
+        null,
+        row -> {
+          int k = rows.partAt(row);
+          return k < 0 ? List.of() : resolvers.get(k).itemsAt(row);
+        });
   }
 
   // ── distinct ─────────────────────────────────────────────────────────────────────────────
@@ -2725,7 +2906,7 @@ public final class StreamEngine {
                   seen.add(value);
                 }
               }
-              return values;
+              return new RowRepair.Repaired(row, values, Map.of());
             });
 
     Set<String> repaired = new LinkedHashSet<>();
@@ -2733,26 +2914,37 @@ public final class StreamEngine {
       repaired.addAll(group);
     }
     for (String fieldName : repaired) {
-      columns.put(spec.name() + "." + fieldName, row -> repair.at(row).get(fieldName));
+      put(
+          spec.name() + "." + fieldName,
+          drawnBy(genByField.get(fieldName), row -> repair.at(row).values().get(fieldName)));
     }
   }
 
   /** One row's repaired values, kept for as long as that row is the one being asked about. */
   private static final class RowRepair {
-    private final IntFunction<Map<String, String>> compute;
-    private int cachedRow = -1;
-    private Map<String, String> cached = Map.of();
 
-    RowRepair(IntFunction<Map<String, String>> compute) {
+    /**
+     * One row's answer, kept whole so a reader never sees one row's number beside another's values.
+     *
+     * @param redrawn what joins each value the repair drew again, by member
+     */
+    record Repaired(
+        int row, Map<String, String> values, Map<String, ListItems.Redrawn> redrawn) {}
+
+    private final IntFunction<Repaired> compute;
+    private volatile Repaired last = new Repaired(-1, Map.of(), Map.of());
+
+    RowRepair(IntFunction<Repaired> compute) {
       this.compute = compute;
     }
 
-    Map<String, String> at(int row) {
-      if (row != cachedRow) {
-        cached = compute.apply(row);
-        cachedRow = row;
+    Repaired at(int row) {
+      Repaired seen = last;
+      if (seen.row() != row) {
+        seen = compute.apply(row);
+        last = seen;
       }
-      return cached;
+      return seen;
     }
   }
 
@@ -2780,7 +2972,7 @@ public final class StreamEngine {
       // the backstop for a forced one.
       throw unsupported("uniq (a whole-column rearrangement)", spec.name());
     }
-    if (!spec.isCompound() || spec.fields().isEmpty()) {
+    if (Composed.uniqFields(spec).isEmpty()) {
       throw unsupported("uniq on a simple sequence (a whole-column draw)", spec.name());
     }
     if (!parentOf(spec).isEmpty()) {
@@ -2798,7 +2990,7 @@ public final class StreamEngine {
    */
   private void buildExactUniq(Config.SequenceSpec spec) {
     List<ExactUniq.Field> fields = new ArrayList<>();
-    for (Config.Field field : spec.fields()) {
+    for (Config.Field field : Composed.uniqFields(spec)) {
       Config.Gen gen = field.gen();
       if (!"text".equals(gen.type())) {
         throw unsupported(
@@ -2824,13 +3016,30 @@ public final class StreamEngine {
       ExactUniq.Resolver resolver = entry.getValue();
       columns.put(entry.getKey(), resolver::valueAt);
     }
+    if (!spec.isComposed()) {
+      return;
+    }
+    // Constants and literals beside the fields say the same on every row, whatever moved.
+    StringBuilder literals = new StringBuilder();
+    for (Config.Item item : spec.items()) {
+      if (item.constantName() != null) {
+        String constant = nullToEmpty(item.text());
+        columns.put(spec.name() + "." + item.constantName(), row -> constant);
+      } else if (item.text() != null) {
+        literals.append(item.text());
+      }
+    }
+    if (Composed.composesOwnValue(spec.items())) {
+      String own = literals.toString();
+      columns.put(spec.name(), row -> own);
+    }
   }
 
   // ── writing ──────────────────────────────────────────────────────────────────────────────
 
   private void write(Appendable out, int from, int to) {
     Config.Fixtures fx = config.fixtures();
-    Map<String, Repeat.Spec> eachInfo = eachInfo();
+    Map<String, Repeat.Spec> eachInfo = Each.lists(config);
     try {
       if (from == 0) {
         emit(out, fx.before(), 0, eachInfo);
@@ -2847,7 +3056,7 @@ public final class StreamEngine {
         }
         // Before the row is written, not after: a row that fails its own config's claim should
         // not reach the file when the engine can still help it.
-        Assertions.checkRow(config, this::valueAt, columns::containsKey, row);
+        Assertions.checkRow(config, this::valueAt, this::itemsAt, columns::containsKey, row);
         record.setLength(0);
         emit(record, fx.beforeBlock(), row, eachInfo);
 
@@ -2894,20 +3103,6 @@ public final class StreamEngine {
     } catch (IOException e) {
       throw new UncheckedIOException("cannot write the generated data", e);
     }
-  }
-
-  private Map<String, Repeat.Spec> eachInfo() {
-    Map<String, Repeat.Spec> out = new LinkedHashMap<>();
-    for (Config.SequenceSpec spec : config.sequences()) {
-      if (spec.gen() == null) {
-        continue;
-      }
-      Repeat.Spec repeat = Repeat.parse(spec.gen().attrs());
-      if (repeat != null) {
-        out.put(spec.name(), repeat);
-      }
-    }
-    return out;
   }
 
   private void emit(

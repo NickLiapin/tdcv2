@@ -91,6 +91,29 @@ class RepeatEachTest {
   }
 
   @Test
+  @DisplayName("a list chosen by if= is walked, with its own room for keys")
+  void eachWalksAConditionalList() {
+    // One branch repeats and the other holds one value. The keys leave room for two on every
+    // row, whichever branch it took, so another list's keys never meet them.
+    String config =
+        """
+        <tdc><env count="4" seed="s" local="en" mode="%s">
+          <sequence name="T">
+            <gen if="_count < 3" type="text" value="a,b,c" repeat="2" separator=";"/>
+            <gen type="text" value="x"/>
+          </sequence>
+        </env><block>
+          <line each="T"><data>${{_count}} ${{T}} ${{_item}} ${{_item_id}}</data></line>
+        </block></tdc>
+        """;
+    String expected = "1 b 1 1\n1 c 2 2\n2 c 1 3\n2 b 2 4\n3 x 1 5\n4 x 1 7\n";
+    for (String mode : new String[] {"memory", "disk"}) {
+      assertEquals(
+          expected, TDC.options().configString(config.formatted(mode)).build().toString(), mode);
+    }
+  }
+
+  @Test
   @DisplayName("a fixed repeat always produces that many values")
   void fixedRepeat() {
     TDC tdc =

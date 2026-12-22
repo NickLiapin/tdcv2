@@ -84,8 +84,9 @@ final class PerRow {
    * layouts are then dealt over the positions being built as one whole-run deck rather than in
    * windows (see {@link #layoutDeck}).
    *
-   * <p>{@code id} is null for one row built off a PRNG of its own — see {@link #oneRow(String,
-   * String, int)} — and {@code column} then says which stream that PRNG came from.
+   * <p>{@code id} is null for a build off a PRNG of its own: one row — see {@link #oneRow(String,
+   * String, int)}, where {@code column} says which stream that PRNG came from — or a column drawn
+   * again, see {@link #redrawn}.
    */
   record Stream(
       String seed,
@@ -117,6 +118,18 @@ final class PerRow {
      */
     static Stream oneRow(String seed, String column, int row) {
       return new Stream(seed, null, List.of(row), true, null, false, column);
+    }
+
+    /**
+     * A whole column of a {@code uniq} drawn afresh, off a PRNG the caller holds.
+     *
+     * <p>It has no name either: keyed by the column, every redraw would lay out the arrangement
+     * that has just been refused. What it keeps is that its shares are exact over the run, as
+     * they were in the first draw — windowed, they are exact only on each window, and a run that
+     * ends inside one can miss a combination the config allows.
+     */
+    static Stream redrawn() {
+      return new Stream(null, null, null, false, null, true, null);
     }
 
     /** What a pack body is seeded from and a message names: the column this build is for. */
@@ -252,7 +265,7 @@ final class PerRow {
    * the drawn seed is that integer exactly.
    */
   static Draws layoutDraws(Stream stream, int count, Prng.Sfc32 prng) {
-    if (stream != null && !(stream.oneRow() && count == 1)) {
+    if (stream != null && stream.id() != null && !(stream.oneRow() && count == 1)) {
       return new Draws(stream.seed(), stream.id());
     }
     return new Draws(Long.toString(drawnKey(prng)), "#drawn");

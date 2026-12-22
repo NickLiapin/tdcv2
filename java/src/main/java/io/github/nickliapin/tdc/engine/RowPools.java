@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.IntFunction;
 import java.util.function.Predicate;
@@ -34,24 +35,33 @@ final class RowPools {
    * <p>{@code fields} are what the row reads it by, {@code Lines.<field>}, known before any table is
    * built. {@code group} marks a pool shared by a group of rows (GroupPools): such a pool has one
    * table for every row of the group, so a {@code <gen type="pool">} may draw one member from it;
-   * a per-row pool's table is the row's own list, with no single member to take.
+   * a per-row pool's table is the row's own list, with no single member to take. {@code
+   * listFields} are the fields that can hold a list on ONE member; every field is a list over all
+   * of them.
    */
   record Walk(
-      IntFunction<Pool.Table> tableAt, int maxMembers, List<String> fields, boolean group) {}
+      IntFunction<Pool.Table> tableAt,
+      int maxMembers,
+      List<String> fields,
+      Set<String> listFields,
+      boolean group) {}
 
   /**
    * The row a pool's members read, one value for each column of {@code above}: the names a config
    * can write, and beside them what a column DREW, which is what a member's {@code parent=} asks
-   * about.
+   * about. A list keeps its elements, so a member that counts them counts the row's list and not
+   * one piece of text.
    */
   static MemoryEngine.Outer rowSeen(
       List<String> above,
       BiFunction<String, Integer, String> valueAt,
       Predicate<String> keepsInstants,
       BiFunction<String, Integer, Long> instantAt,
+      BiFunction<String, Integer, List<String>> itemsAt,
       int row) {
     Map<String, String> values = new LinkedHashMap<>();
     Map<String, Long> instants = new HashMap<>();
+    Map<String, List<String>> lists = new HashMap<>();
     for (String name : above) {
       String value = valueAt.apply(name, row);
       // What a column drew is kept only until the group the column stands in moves its values;
@@ -63,8 +73,12 @@ final class RowPools {
       if (keepsInstants.test(name)) {
         instants.put(name, instantAt.apply(name, row));
       }
+      List<String> items = itemsAt.apply(name, row);
+      if (items != null) {
+        lists.put(name, items);
+      }
     }
-    return new MemoryEngine.Outer(values, instants);
+    return new MemoryEngine.Outer(values, instants, lists);
   }
 
   /** One row's table, kept whole so a reader never sees one row's number beside another's table. */
@@ -85,6 +99,7 @@ final class RowPools {
     private final BiFunction<String, Integer, String> valueAt;
     private final BiFunction<String, Integer, Long> instantAt;
     private final Predicate<String> keepsInstants;
+    private final BiFunction<String, Integer, List<String>> itemsAt;
     private final Config config;
     private final DataPacks packs;
     private final long nowMillis;
@@ -92,6 +107,7 @@ final class RowPools {
     private final Map<String, Pool.Table> pools;
     private final int maxMembers;
     private final List<String> fields;
+    private final Set<String> listFields;
     private volatile Built last;
 
     /**
@@ -99,6 +115,7 @@ final class RowPools {
      *     own, and {@code _count} inside the pool is the member's place
      * @param keepsInstants which of them carry the instant a date was generated at, so a member
      *     measuring from the row's date measures from the value and not from how it was printed
+     * @param itemsAt the elements of a list column of the row; null for any other column
      */
     Access(
         Config.RowPoolSpec spec,
@@ -107,6 +124,7 @@ final class RowPools {
         BiFunction<String, Integer, String> valueAt,
         BiFunction<String, Integer, Long> instantAt,
         Predicate<String> keepsInstants,
+        BiFunction<String, Integer, List<String>> itemsAt,
         Config config,
         DataPacks packs,
         long nowMillis,
@@ -118,6 +136,7 @@ final class RowPools {
       this.valueAt = valueAt;
       this.instantAt = instantAt;
       this.keepsInstants = keepsInstants;
+      this.itemsAt = itemsAt;
       this.config = config;
       this.packs = packs;
       this.nowMillis = nowMillis;
@@ -125,6 +144,7 @@ final class RowPools {
       this.pools = pools;
       this.maxMembers = RowPool.maxMembers(spec, specs);
       this.fields = RowPool.fields(spec, pools);
+      this.listFields = RowPool.listFields(spec, pools);
     }
 
     /** The most members any row can have — the stride of {@code _item_id} over the pool. */
@@ -135,6 +155,11 @@ final class RowPools {
     /** The fields the row reads, {@code Lines.<field>}, known before any row is built. */
     List<String> fields() {
       return fields;
+    }
+
+    /** The fields that can hold a list on one member. */
+    Set<String> listFields() {
+      return listFields;
     }
 
     Pool.Table tableAt(int row) {
@@ -155,7 +180,7 @@ final class RowPools {
                 nowMillis,
                 baseDir,
                 pools,
-                rowSeen(above, valueAt, keepsInstants, instantAt, row));
+                rowSeen(above, valueAt, keepsInstants, instantAt, itemsAt, row));
       } catch (Pool.UniqError e) {
         throw new RowPool.Error(
             "pool \"" + spec.name() + "\" on row " + (row + 1) + ": " + e.getMessage());

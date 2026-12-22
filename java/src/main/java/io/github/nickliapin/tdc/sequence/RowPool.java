@@ -4,8 +4,10 @@ import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.prng.Seekable;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -199,6 +201,31 @@ public final class RowPool {
       }
     }
     return fields;
+  }
+
+  /** The fields that can hold a list on ONE member, by the names {@link #fields} gives them. */
+  public static Set<String> listFields(Config.RowPoolSpec spec, Map<String, Pool.Table> pools) {
+    Set<String> lists = new HashSet<>();
+    for (Config.SequenceSpec member : spec.sequences()) {
+      if (member.gen() != null && "pool".equals(member.gen().type())) {
+        Pool.Table table = pools.get(member.gen().attr("value", "").trim());
+        if (table != null) {
+          for (String field : table.lists().keySet()) {
+            lists.add(member.name() + "." + field);
+          }
+        }
+        continue;
+      }
+      if (ListItems.specHoldsList(member)) {
+        lists.add(member.name());
+      }
+      for (Config.Field field : Composed.fields(member)) {
+        if (ListItems.separator(field.gen()) != null) {
+          lists.add(member.name() + "." + field.name());
+        }
+      }
+    }
+    return lists;
   }
 
   /**

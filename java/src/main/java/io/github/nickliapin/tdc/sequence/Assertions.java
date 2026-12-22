@@ -63,10 +63,13 @@ public final class Assertions {
    *
    * <p>{@code valueAt} and {@code known} come from the engine, because a column is an array on one
    * engine and a function of the row on another — and an assertion has to mean the same thing on
-   * both.
+   * both. {@code itemsAt} is the elements of a list column on a row, null for any other.
    */
   public static void check(
-      Config config, BiFunction<String, Integer, String> valueAt, Predicate<String> known) {
+      Config config,
+      BiFunction<String, Integer, String> valueAt,
+      BiFunction<String, Integer, List<String>> itemsAt,
+      Predicate<String> known) {
     if (config.asserts().isEmpty()) {
       return;
     }
@@ -82,7 +85,7 @@ public final class Assertions {
       if (!assertion.each().isEmpty()) {
         continue; // answered per row, in the engines' row loop
       }
-      Recording scope = new Recording(valueAt, known, 0);
+      Recording scope = new Recording(valueAt, itemsAt, known, 0);
       boolean held;
       try {
         held = Evaluate.asCondition(assertion.that(), scope);
@@ -195,6 +198,7 @@ public final class Assertions {
    */
   private static final class Recording implements Evaluate.Scope {
     private final BiFunction<String, Integer, String> valueAt;
+    private final BiFunction<String, Integer, List<String>> itemsAt;
     private final Predicate<String> known;
 
     /** The row it answers from: 0 for a whole-run assertion, the current row for a per-row one. */
@@ -203,8 +207,13 @@ public final class Assertions {
     /** Insertion-ordered, so the reported values read in the order the expression asked. */
     private final Map<String, String> read = new LinkedHashMap<>();
 
-    Recording(BiFunction<String, Integer, String> valueAt, Predicate<String> known, int row) {
+    Recording(
+        BiFunction<String, Integer, String> valueAt,
+        BiFunction<String, Integer, List<String>> itemsAt,
+        Predicate<String> known,
+        int row) {
       this.valueAt = valueAt;
+      this.itemsAt = itemsAt;
       this.known = known;
       this.row = row;
     }
@@ -227,6 +236,19 @@ public final class Assertions {
       }
       return text;
     }
+
+    /**
+     * The elements of a list column. It is read as text as well: that is what writes its name
+     * down, for the failure to show and for the whole-run check to ask about.
+     */
+    @Override
+    public List<String> list(String name) {
+      List<String> items = itemsAt.apply(name, row);
+      if (items != null) {
+        value(name);
+      }
+      return items;
+    }
   }
 
   /**
@@ -244,13 +266,14 @@ public final class Assertions {
   public static void checkRow(
       Config config,
       BiFunction<String, Integer, String> valueAt,
+      BiFunction<String, Integer, List<String>> itemsAt,
       Predicate<String> known,
       int row) {
     for (Config.AssertSpec assertion : config.asserts()) {
       if (assertion.each().isEmpty()) {
         continue;
       }
-      Recording scope = new Recording(valueAt, known, row);
+      Recording scope = new Recording(valueAt, itemsAt, known, row);
       boolean held;
       try {
         held = Evaluate.asCondition(assertion.each(), scope);
