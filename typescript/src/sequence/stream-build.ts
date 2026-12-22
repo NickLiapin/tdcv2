@@ -117,7 +117,7 @@ import { refuseIfLazyImpossible, refuseIfWholeColumn } from './stream-refusals.j
 // importer still reads it from here.
 export { StreamUnsupportedError } from './stream-errors.js';
 import { arrangeExactUniq, type ExactUniqField } from './exact-uniq.js';
-import { counterValueAt } from './stream-resolve.js';
+import { counterOf, counterTextAt } from '../generators/counter.js';
 import {
   buildComposedStream,
   type BuildPart,
@@ -729,13 +729,11 @@ function buildValueSequence(
   }
 
   if (gen.type === 'increment' || gen.type === 'decrement') {
-    const start = gen.attrs['value'] === undefined ? 0 : Number(gen.attrs['value']);
-    const step = gen.attrs['step'] === undefined ? 1 : Number(gen.attrs['step']);
-    const kind = gen.type;
+    const counter = counterOf(gen);
     return {
       sequence: wrapLazy((i) => {
         const r = popIndexAt(i);
-        return r === undefined ? undefined : String(counterValueAt(kind, start, step, r));
+        return r === undefined ? undefined : counterTextAt(counter, r);
       }),
     };
   }

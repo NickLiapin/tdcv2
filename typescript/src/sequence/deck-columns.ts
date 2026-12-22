@@ -16,6 +16,7 @@ import {
   type GenerateRow,
   type WeightedChoiceNode,
 } from '../generators/advanced-regex.js';
+import { counterOf, counterTextAt } from '../generators/counter.js';
 import { numberWeighted } from '../generators/advanced-regex-plan.js';
 import type { NumberLengthChoice } from '../generators/number.js';
 import { parseRegexMaxLength } from '../generators/regex.js';
@@ -25,7 +26,6 @@ import type { GeneratorBody } from '../data-pack/generator.js';
 import { runGenerator, type SequenceBuildOptions } from './build.js';
 import type { SequenceBuildContext } from './context.js';
 import { absoluteRow, keyedDraws, layoutDeck, layoutDraws } from './per-row.js';
-import { counterValueAt } from './stream-resolve.js';
 import { pinLength, wholeColumnPackBody } from './stream-weighted.js';
 import type { GenSpec } from './types.js';
 
@@ -34,10 +34,8 @@ import type { GenSpec } from './types.js';
  * they stand in the file, on every engine.
  */
 export function counterValues(gen: GenSpec, count: number): string[] {
-  const kind = gen.type === 'decrement' ? 'decrement' : 'increment';
-  const start = gen.attrs['value'] === undefined ? 0 : Number(gen.attrs['value']);
-  const step = gen.attrs['step'] === undefined ? 1 : Number(gen.attrs['step']);
-  return Array.from({ length: count }, (_, i) => String(counterValueAt(kind, start, step, i)));
+  const counter = counterOf(gen);
+  return Array.from({ length: count }, (_, i) => counterTextAt(counter, i));
 }
 
 /**

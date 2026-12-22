@@ -46,6 +46,7 @@ import { bundledPacks, resolvePackAddress } from '../data-pack/index.js';
 import type { PackRegistry } from '../data-pack/index.js';
 import { type Diagnostic, TdcDiagnosticError, nodeRange } from '../errors/index.js';
 import { advancedRegexGenerator, parseAdvancedRegexProgram } from '../generators/advanced-regex.js';
+import { type Counter, counterOf, counterTextAt } from '../generators/counter.js';
 import { dateGenerator } from '../generators/date.js';
 import { HttpSession, type RowSpan } from '../generators/http-column.js';
 import { countsRowsBesideHttp } from '../sequence/http-groups.js';
@@ -1273,21 +1274,18 @@ function inlineCounter(
   const existing = ctx.state.inlineCounters.get(node);
   if (existing) return existing;
 
-  const start = attrs['value'] === undefined ? 0 : Number(attrs['value']);
-  const step = attrs['step'] === undefined ? 1 : Number(attrs['step']);
-  if (!Number.isFinite(start) || !Number.isFinite(step)) {
+  let counter: Counter;
+  try {
+    counter = counterOf({ type, attrs });
+  } catch {
     throw renderError(node, ctx.source, `gen type "${type}": value and step must be numbers`, {
       hint: 'The `value` (start) and `step` attributes must be numeric, e.g. value="1" step="2".',
       code: 'TDC162',
     });
   }
 
-  let current = start;
-  const next = (): string => {
-    const out = String(current);
-    current = type === 'increment' ? current + step : current - step;
-    return out;
-  };
+  let taken = 0;
+  const next = (): string => counterTextAt(counter, taken++);
   ctx.state.inlineCounters.set(node, next);
   return next;
 }

@@ -80,8 +80,8 @@ describe('numberGenerator', () => {
 
   it('parses ranges with spaces and negative bounds', () => {
     expect(parseNumberRanges(' [ -10..-1 ], [ 5..9 ] ')).toEqual([
-      { min: -10, max: -1 },
-      { min: 5, max: 9 },
+      { min: -10n, max: -1n },
+      { min: 5n, max: 9n },
     ]);
   });
 

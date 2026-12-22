@@ -11,3 +11,15 @@ export function toFixedText(value: number, decimals: number): string {
   const text = value.toFixed(decimals);
   return /^-0(?:\.0+)?$/.test(text) ? text.slice(1) : text;
 }
+
+/**
+ * A whole number of units of the last decimal place, with the point put back: `149` at two
+ * decimals is `1.49`. Exact, where `149 / 100` printed is only as good as the division.
+ */
+export function withPoint(units: string, decimals: number): string {
+  if (decimals === 0) return units;
+  const negative = units.startsWith('-');
+  const digits = (negative ? units.slice(1) : units).padStart(decimals + 1, '0');
+  const point = digits.length - decimals;
+  return `${negative ? '-' : ''}${digits.slice(0, point)}.${digits.slice(point)}`;
+}

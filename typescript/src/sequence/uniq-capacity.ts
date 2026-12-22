@@ -57,12 +57,9 @@ function staticCapacity(spec: SequenceSpec): number | undefined {
     const spec_ = (gen.attrs['value'] ?? gen.attrs['range'] ?? '').trim();
     if (spec_ === '') return undefined;
     try {
-      let total = 0;
-      for (const range of parseNumberRanges(spec_)) {
-        total += range.max - range.min + 1;
-        if (!Number.isFinite(total)) return undefined;
-      }
-      return total > 0 ? total : undefined;
+      let total = 0n;
+      for (const range of parseNumberRanges(spec_)) total += range.max - range.min + 1n;
+      return Number(total);
     } catch {
       return undefined; // a range this cannot read is the validator's to report
     }

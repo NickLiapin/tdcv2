@@ -11,7 +11,8 @@ import type { Diagnostic } from '../errors/index.js';
 import type { OpenCloseElementContext, SelfClosingElementContext } from '../generated/TDCParser.js';
 import { attrValueRange } from '../errors/index.js';
 import { extractAttrs } from '../processor/walk.js';
-import { findAttr, isBlank } from './blank-value.js';
+import { readCounter } from '../generators/counter.js';
+import { findAttr } from './blank-value.js';
 
 export function checkGenCounter(
   gen: OpenCloseElementContext | SelfClosingElementContext,
@@ -19,22 +20,28 @@ export function checkGenCounter(
 ): void {
   const attrs = gen.attr();
   const attrMap = extractAttrs(attrs);
-  for (const name of ['value', 'step']) {
-    const a = findAttr(attrs, name);
+  // The generator's own reading, so `check` and the run cannot disagree about what a number is.
+  // Blank is not one: a start that names nothing used to count 0 1 2.
+  const kind = attrMap['type'] === 'decrement' ? 'decrement' : 'increment';
+  const read = readCounter(kind, attrMap['value'], attrMap['step']);
+  if ('decimals' in read) return;
+  for (const fault of read) {
+    const a = findAttr(attrs, fault.attribute);
     if (!a) continue;
-    const raw = attrMap[name] ?? '';
-    // Number("") is 0, which is finite — so a blank start used to be read as a
-    // start of zero and the column counted 0 1 2 from an attribute that named
-    // nothing. Blank is not a number; the four ports already said so.
-    const n = Number(raw);
-    if (isBlank(raw) || !Number.isFinite(n)) {
-      diagnostics.push({
-        severity: 'error',
-        source: 'validator',
-        ...attrValueRange(a),
-        message: `invalid ${name} "${raw}" — expected a number`,
-        code: 'TDC090',
-      });
-    }
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...attrValueRange(a),
+      message: fault.message,
+      ...(fault.tooLong
+        ? {
+            hint:
+              'A counter counts in units of its last decimal place — the longer of value= and ' +
+              'step= — and that number has to fit a signed 64-bit integer: 9223372036854775807 ' +
+              'for a whole counter, 92233720368547758.07 for one with two decimals.',
+          }
+        : {}),
+      code: 'TDC090',
+    });
   }
 }

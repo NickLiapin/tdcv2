@@ -5,7 +5,7 @@
  * An exact share is dealt from a deck instead — see `distribution/deck.ts`.
  *
  * - **Uniform list pick** — an independent seekable draw per row.
- * - **Counters** — pure functions of `i`.
+ * - **Counters** — pure functions of `i`, in `generators/counter.ts`.
  *
  * The list-agnostic generators (number ranges, dates, regex, symbols) are
  * resolved at the integration layer by reusing the existing generator on a
@@ -23,14 +23,4 @@ export function uniformValueAt(
 ): string {
   if (values.length === 0) return '';
   return values[seekableInt(seed, streamId, i, values.length)] ?? '';
-}
-
-/** `increment` / `decrement` value for row `i` (pure). */
-export function counterValueAt(
-  kind: 'increment' | 'decrement',
-  start: number,
-  step: number,
-  i: number,
-): number {
-  return kind === 'decrement' ? start - i * step : start + i * step;
 }

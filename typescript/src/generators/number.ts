@@ -12,7 +12,7 @@
  * ends — mirrors the prototype semantics). Multi-range form first
  * picks one declared range uniformly, then picks uniformly inside that
  * range. Optional `length` pads numeric range output with leading zeros
- * to the given width.
+ * to the given width. Bounds are exact over the signed 64-bit range.
  *
  * When `value` is omitted, the generator emits a digit string. Without
  * `length`, it emits one digit (0-9). With `length`, the result has the
@@ -29,8 +29,10 @@ import { expandPercentMask } from '../distribution/index.js';
 import { randomInt } from '../prng/random.js';
 
 import type { Generator } from './generator.js';
-import { toFixedText } from '../lib/fixed.js';
+import { withPoint } from '../lib/fixed.js';
+import { isInt64 } from '../lib/int64.js';
 import { memoByText } from '../lib/memo.js';
+import { drawFrom, drawFromSet, spanOf, spanSet } from './int-range.js';
 
 export interface NumberGenAttrs {
   readonly range?: string | undefined; // "bit", "MIN..MAX" or "[MIN..MAX],[MIN..MAX]"
@@ -43,14 +45,21 @@ export interface NumberGenAttrs {
 }
 
 export interface NumberRange {
-  readonly min: number;
-  readonly max: number;
+  readonly min: bigint;
+  readonly max: bigint;
+  /** How many DIGITS the bounds were written with, when one has a leading zero: `007..012` is 3. */
   readonly width?: number;
 }
 
 interface Interval {
-  min: number;
-  max: number;
+  min: bigint;
+  max: bigint;
+}
+
+/** A whole number as the config wrote it, or undefined when it leaves the signed 64-bit domain. */
+function wholeNumber(text: string): bigint | undefined {
+  const value = BigInt(text);
+  return isInt64(value) ? value : undefined;
 }
 
 /**
@@ -63,14 +72,10 @@ export function parseNumberIntervalList(source: string, label: string): Interval
   if (spec.length === 0) throw new Error(`number generator: ${label} is empty`);
   return spec.split(',').map((raw) => {
     const part = raw.trim();
-    if (/^-?\d+$/.test(part)) {
-      const n = Number(part);
-      return { min: n, max: n };
-    }
-    const m = /^(-?\d+)\s*\.\.\s*(-?\d+)$/.exec(part);
-    if (m) {
-      const a = Number(m[1]);
-      const b = Number(m[2]);
+    const m = /^(-?\d+)(?:\s*\.\.\s*(-?\d+))?$/.exec(part);
+    const a = m && wholeNumber(m[1] ?? '');
+    const b = m && wholeNumber(m[2] ?? m[1] ?? '');
+    if (typeof a === 'bigint' && typeof b === 'bigint') {
       if (a > b) throw new Error(`number generator: ${label} range "${part}" is reversed`);
       return { min: a, max: b };
     }
@@ -80,12 +85,13 @@ export function parseNumberIntervalList(source: string, label: string): Interval
 
 /** Merge overlapping/adjacent intervals into a sorted disjoint set. */
 function normalizeIntervals(intervals: readonly Interval[]): Interval[] {
-  const sorted = [...intervals].sort((a, b) => a.min - b.min || a.max - b.max);
+  const order = (a: bigint, b: bigint): number => (a < b ? -1 : a > b ? 1 : 0);
+  const sorted = [...intervals].sort((a, b) => order(a.min, b.min) || order(a.max, b.max));
   const merged: Interval[] = [];
   for (const iv of sorted) {
     const last = merged[merged.length - 1];
-    if (last && iv.min <= last.max + 1) {
-      last.max = Math.max(last.max, iv.max);
+    if (last && iv.min <= last.max + 1n) {
+      if (iv.max > last.max) last.max = iv.max;
     } else {
       merged.push({ min: iv.min, max: iv.max });
     }
@@ -103,8 +109,8 @@ function subtractRanges(ranges: readonly Interval[], excludes: readonly Interval
         next.push(r);
         continue;
       }
-      if (ex.min > r.min) next.push({ min: r.min, max: ex.min - 1 });
-      if (ex.max < r.max) next.push({ min: ex.max + 1, max: r.max });
+      if (ex.min > r.min) next.push({ min: r.min, max: ex.min - 1n });
+      if (ex.max < r.max) next.push({ min: ex.max + 1n, max: r.max });
     }
     result = next;
   }
@@ -184,7 +190,7 @@ function parseNumberRangesText(source: string): readonly NumberRange[] {
     throw new Error('number generator: range is empty');
   }
   if (spec === 'bit') {
-    return [{ min: 0, max: 1 }];
+    return [{ min: 0n, max: 1n }];
   }
 
   /*
@@ -256,9 +262,9 @@ function parseRange(range: string): NumberRange {
 }
 
 function toRange(minText: string, maxText: string, source: string): NumberRange {
-  const min = Number(minText);
-  const max = Number(maxText);
-  if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) {
+  const min = wholeNumber(minText);
+  const max = wholeNumber(maxText);
+  if (min === undefined || max === undefined || min > max) {
     throw new Error(`number generator: invalid numeric range "${source}"`);
   }
   const width = inferRangeWidth(minText, maxText);
@@ -273,11 +279,10 @@ function toLengthChoice(min: number, max: number, source: string): NumberLengthC
 }
 
 function inferRangeWidth(minText: string, maxText: string): number | undefined {
-  if (minText.startsWith('-') || maxText.startsWith('-')) return undefined;
-  const hasLeadingZeros =
-    (minText.length > 1 && minText.startsWith('0')) ||
-    (maxText.length > 1 && maxText.startsWith('0'));
-  return hasLeadingZeros ? Math.max(minText.length, maxText.length) : undefined;
+  // The minus is not a digit: `-05..05` is two digits wide on both sides of zero.
+  const digits = [minText, maxText].map((text) => text.replace(/^-/, ''));
+  const hasLeadingZeros = digits.some((text) => text.length > 1 && text.startsWith('0'));
+  return hasLeadingZeros ? Math.max(...digits.map((text) => text.length)) : undefined;
 }
 
 /**
@@ -300,27 +305,16 @@ export function parseNumberDecimals(raw: number | string | undefined): number {
  * uniform over every representable value and costs exactly one PRNG call — the
  * same budget an integer draw has, so nothing about seekability changes.
  * Drawing the whole part and a fraction separately would double the budget and
- * bias the endpoints.
+ * bias the endpoints. The integer is printed with the point put back, so the last
+ * decimal is as exact as the first however large the range.
  */
 function randomDecimalFromRanges(
   ranges: readonly NumberRange[],
   decimals: number,
-  prng: () => number,
-): string {
-  const scale = Math.pow(10, decimals);
-  const spans = ranges.map((r) => {
-    const lo = Math.round(r.min * scale);
-    const hi = Math.round(r.max * scale);
-    return { lo, size: hi - lo + 1 };
-  });
-  const total = spans.reduce((sum, s) => sum + s.size, 0);
-  let pick = Math.floor(prng() * total);
-  for (const span of spans) {
-    if (pick < span.size) return toFixedText((span.lo + pick) / scale, decimals);
-    pick -= span.size;
-  }
-  const last = spans[spans.length - 1] ?? { lo: 0, size: 1 };
-  return toFixedText((last.lo + last.size - 1) / scale, decimals);
+): (prng: () => number) => string {
+  const scale = 10n ** BigInt(decimals);
+  const grid = spanSet(ranges.map((r) => spanOf(r.min * scale, r.max * scale)));
+  return (prng) => withPoint(drawFromSet(grid, prng).toString(), decimals);
 }
 
 export function numberGenerator(attrs: NumberGenAttrs): Generator {
@@ -360,72 +354,42 @@ export function numberGenerator(attrs: NumberGenAttrs): Generator {
   // A fractional draw is uniform over the decimal grid of the declared range;
   // width and leading-zero rules are integer notions and do not apply.
   if (decimals > 0 && ranges.length > 0 && allowed === undefined) {
+    const draw = randomDecimalFromRanges(ranges, decimals);
     return (count, prng) => {
       const out: string[] = new Array<string>(count);
-      for (let i = 0; i < count; i++) out[i] = randomDecimalFromRanges(ranges, decimals, prng);
+      for (let i = 0; i < count; i++) out[i] = draw(prng);
       return out;
     };
   }
+
+  // Every number that is left is as likely as any other: `value="0..9" exclude="3"` is uniform
+  // over the nine, so the intervals are drawn from as one set.
+  const left = allowed && spanSet(allowed.map((iv) => spanOf(iv.min, iv.max)));
+  const spans = left ? [] : ranges.map((range) => ({ span: spanOf(range.min, range.max), range }));
+  const drawNumber = (prng: () => number, width: number): string => {
+    if (left) return padded(drawFromSet(left, prng), width, allowedWidth);
+    const picked = spans[spans.length === 1 ? 0 : randomInt(prng, 0, spans.length)];
+    if (!picked) return '';
+    return padded(drawFrom(picked.span, prng), width, picked.range.width ?? 0);
+  };
 
   return (count, prng) => {
     const out: string[] = new Array<string>(count);
     const widths = materializeWidths(count, lengthChoices, attrs.percent, prng);
     for (let i = 0; i < count; i++) {
       const width = widths[i] ?? 0;
-      if (allowed !== undefined) {
-        out[i] = randomFromWeightedIntervals(
-          allowed,
-          width > 0 ? width : allowedWidth,
-          allowLeadingZero,
-          prng,
-        );
-      } else if (ranges.length === 0) {
+      if (ranges.length === 0) {
         out[i] = randomDigitString(width, allowLeadingZero, prng);
-      } else {
-        out[i] = randomFromRanges(ranges, width, allowLeadingZero, prng);
+        continue;
       }
+      let text = drawNumber(prng, width);
+      for (let guard = 0; !allowLeadingZero && LEADING_ZERO.test(text) && guard < 100; guard++) {
+        text = drawNumber(prng, width);
+      }
+      out[i] = text;
     }
     return out;
   };
-}
-
-/**
- * Draw uniformly over all values in a disjoint interval set: pick a value
- * index in [0, totalSize), map it to the interval that contains it. This
- * makes `value="0..9" exclude="3"` uniform over the 9 remaining values.
- */
-function randomFromWeightedIntervals(
-  intervals: readonly Interval[],
-  width: number,
-  allowLeadingZero: boolean,
-  prng: () => number,
-): string {
-  let s = drawWeighted(intervals, width, prng);
-  if (!allowLeadingZero && s.startsWith('0')) {
-    let guard = 0;
-    while (s.startsWith('0') && guard < 100) {
-      s = drawWeighted(intervals, width, prng);
-      guard += 1;
-    }
-  }
-  return s;
-}
-
-function drawWeighted(intervals: readonly Interval[], width: number, prng: () => number): string {
-  let total = 0;
-  for (const iv of intervals) total += iv.max - iv.min + 1;
-  let k = randomInt(prng, 0, total);
-  let n = intervals[0]?.min ?? 0;
-  for (const iv of intervals) {
-    const size = iv.max - iv.min + 1;
-    if (k < size) {
-      n = iv.min + k;
-      break;
-    }
-    k -= size;
-  }
-  const s = String(n);
-  return width > 0 ? s.padStart(width, '0') : s;
 }
 
 function materializeWidths(
@@ -468,31 +432,21 @@ function randomLengthChoices(
   return out;
 }
 
-function randomFromRanges(
-  ranges: readonly NumberRange[],
-  width: number,
-  allowLeadingZero: boolean,
-  prng: () => number,
-): string {
-  let s = drawRangeValue(ranges, width, prng);
-  if (!allowLeadingZero && s.startsWith('0')) {
-    let guard = 0;
-    while (s.startsWith('0') && guard < 100) {
-      s = drawRangeValue(ranges, width, prng);
-      guard += 1;
-    }
-  }
-  return s;
-}
+/** The first DIGIT is a zero — the sign is not one. */
+const LEADING_ZERO = /^-?0/;
 
-function drawRangeValue(ranges: readonly NumberRange[], width: number, prng: () => number): string {
-  const range = ranges.length === 1 ? ranges[0] : ranges[randomInt(prng, 0, ranges.length)];
-  if (!range) return '';
-  // randomInt is half-open; +1 makes it [min, max] inclusive.
-  const n = randomInt(prng, range.min, range.max + 1);
-  const s = String(n);
-  const actualWidth = width > 0 ? width : (range.width ?? 0);
-  return actualWidth > 0 ? s.padStart(actualWidth, '0') : s;
+/**
+ * A drawn number at its width, the zeros between the sign and the digits: `-045`, never `0-45`.
+ *
+ * `length` is a display width, so it counts characters: at `length="4"` both `0045` and `-045`
+ * are four wide and the column lines up. The width a range was WRITTEN with counts digits, so
+ * `-05..05` prints `-03` and `03`, the way its own bounds are spelled.
+ */
+function padded(value: number | bigint, length: number, digits: number): string {
+  const text = String(value);
+  const sign = text.startsWith('-') ? '-' : '';
+  const width = length > 0 ? length - sign.length : digits;
+  return sign + text.slice(sign.length).padStart(width, '0');
 }
 
 function randomDigitString(width: number, allowLeadingZero: boolean, prng: () => number): string {
