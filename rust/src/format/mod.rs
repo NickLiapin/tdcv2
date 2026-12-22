@@ -4,3 +4,4 @@
 pub mod interpolate;
 pub mod mask;
 pub mod transforms;
+pub mod whitespace;

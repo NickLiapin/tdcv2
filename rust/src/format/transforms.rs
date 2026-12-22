@@ -12,6 +12,7 @@
 //! ones — `straße`, `ﬄ`, `ʼn`, `ǰ` — before this comment was written rather than
 //! after.
 
+use super::whitespace::{self, is_space};
 use crate::engine::EngineResult;
 
 /// Every name accepted after a `|` inside an interpolation.
@@ -68,7 +69,7 @@ pub fn apply_filter(kind: &str, arg: Option<&str>, value: &str) -> EngineResult<
                 value.replace(from, to)
             }
         }
-        "trim" => value.trim().to_string(),
+        "trim" => whitespace::trim(value).to_string(),
         "group" => {
             let (size, sep) = match a.find(',') {
                 Some(comma) => (&a[..comma], &a[comma + 1..]),
@@ -114,7 +115,10 @@ pub fn json(value: &str, separator: Option<&str>) -> String {
     if value.is_empty() {
         return "[]".to_string();
     }
-    let parts: Vec<String> = value.split(sep).map(|p| json_string(p.trim())).collect();
+    let parts: Vec<String> = value
+        .split(sep)
+        .map(|p| json_string(whitespace::trim(p)))
+        .collect();
     format!("[{}]", parts.join(", "))
 }
 
@@ -170,13 +174,13 @@ pub fn group(s: &str, size: i32, sep: &str) -> String {
     if size <= 0 || s.is_empty() {
         return s.to_string();
     }
-    // A decimal number is grouped where a person groups one: the digits BEFORE
-    // the separator, and nowhere else. Chunking the whole string from the right
-    // put the space in the fraction — `1234.56` came out `1 234 .56`, which is a
-    // number in no locale, and nothing said so. Only this exact shape is treated
-    // as a number: `group:4` on a card number stays the blocks it was written
-    // for, and so does every other string.
-    if let Some((sign, whole, fraction)) = split_decimal(s) {
+    // A number is grouped where a person groups one: the digits BEFORE the point,
+    // and neither the fraction nor the sign. Chunking the whole string from the
+    // right put the space in the fraction — `1234.56` came out `1 234 .56` — and
+    // counted the minus as a digit, so `-123` came out `-,123`. Plain digits read
+    // the same either way: `group:4` on a card number gives the blocks it was
+    // written for, and any other string is chunked whole.
+    if let Some((sign, whole, fraction)) = split_number(s) {
         return format!(
             "{sign}{}{fraction}",
             chunk_from_right(whole, size as usize, sep)
@@ -185,22 +189,21 @@ pub fn group(s: &str, size: i32, sep: &str) -> String {
     chunk_from_right(s, size as usize, sep)
 }
 
-/// `-1234.56` → `("-", "1234", ".56")`. `None` for anything that is not exactly
-/// an optionally-signed integer, one dot, and at least one more digit.
-fn split_decimal(s: &str) -> Option<(&str, &str, &str)> {
+/// `-1234.56` → `("-", "1234", ".56")`, `-1234` → `("-", "1234", "")`. `None` for
+/// anything that is not exactly a number written in plain digits.
+fn split_number(s: &str) -> Option<(&str, &str, &str)> {
     let (sign, rest) = match s.as_bytes().first() {
         Some(b'+') | Some(b'-') => s.split_at(1),
         _ => ("", s),
     };
-    let dot = rest.find('.')?;
-    let (whole, fraction) = rest.split_at(dot);
-    if whole.is_empty() || fraction.len() < 2 {
+    let (whole, fraction) = rest.split_at(rest.find('.').unwrap_or(rest.len()));
+    if whole.is_empty() || fraction.len() == 1 {
         return None;
     }
     if !whole.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    if !fraction[1..].bytes().all(|b| b.is_ascii_digit()) {
+    if !fraction.bytes().skip(1).all(|b| b.is_ascii_digit()) {
         return None;
     }
     Some((sign, whole, fraction))
@@ -232,7 +235,7 @@ fn chunk_from_right(s: &str, size: usize, sep: &str) -> String {
 /// fold the local part of an address to lower case, so `aB` and `Ab` would merge
 /// and quietly reintroduce the duplicates the suffix exists to prevent.
 pub fn compact(value: &str, radix: i32) -> String {
-    let text = value.trim();
+    let text = whitespace::trim(value);
     if !is_whole_number(text) || !(2..=36).contains(&radix) {
         return value.to_string();
     }
@@ -286,7 +289,7 @@ fn title_case(s: &str) -> String {
     let mut result = String::with_capacity(s.len());
     let mut word = String::new();
     for c in s.chars() {
-        if c.is_whitespace() {
+        if is_space(c) {
             if !word.is_empty() {
                 result.push_str(&upper_first(&word));
                 word.clear();
@@ -310,7 +313,7 @@ fn upper_first(word: &str) -> String {
 }
 
 fn int_or(raw: &str) -> Option<i32> {
-    raw.trim().parse::<i32>().ok()
+    whitespace::trim(raw).parse::<i32>().ok()
 }
 
 /// `^-?\d+$`

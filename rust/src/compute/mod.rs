@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 
 use value::{as_int, as_str, err, ComputeError, ComputeResult, Value};
 
-use crate::format::{mask, transforms};
+use crate::format::{mask, transforms, whitespace};
 use crate::parser::ast::{Element, Kind};
 
 /// What an evaluation can see: the sequence values in scope, by name.
@@ -157,12 +157,7 @@ fn eval(el: &Element, scope: &Scope) -> ComputeResult<Value> {
             if !value::is_integer_text(raw) {
                 return err(format!("<int>: \"{raw}\" is not an integer"));
             }
-            match raw.parse::<i128>() {
-                Ok(v) => Value::int(v),
-                Err(_) => err(format!(
-                    "integer overflow: {raw} is outside the signed 64-bit range"
-                )),
-            }
+            written_int(raw)
         }
         "str" => Ok(Value::str(attr("v").unwrap_or(""))),
         "list" => {
@@ -176,7 +171,7 @@ fn eval(el: &Element, scope: &Scope) -> ComputeResult<Value> {
                     if !value::is_integer_text(p) {
                         return err(format!("<list>: \"{p}\" is not an integer"));
                     }
-                    literal.push(Value::int(p.parse::<i128>().unwrap_or(i128::MAX))?);
+                    literal.push(written_int(p)?);
                 }
                 return Ok(Value::Lst(literal));
             }
@@ -278,17 +273,20 @@ fn eval(el: &Element, scope: &Scope) -> ComputeResult<Value> {
                      <over> directly, which is what an empty separator would have to mean",
                 );
             }
-            let Value::Str(text) = eval_slot(&el.children, scope)? else {
-                return err("<split>: expected a string, got a list");
-            };
-            Ok(Value::Lst(text.split(sep).map(Value::str).collect()))
+            match eval_slot(&el.children, scope)? {
+                Value::Str(text) => Ok(Value::Lst(text.split(sep).map(Value::str).collect())),
+                other => err(format!(
+                    "<split>: expected a string, got {}",
+                    value::type_name(&other)
+                )),
+            }
         }
         "at" => {
             let Value::Lst(list) = eval_wrapper(el, "in", scope)? else {
                 return err("<at>: <in> must be a list");
             };
             let idx = as_int(&eval_wrapper(el, "index", scope)?, "<at> index")?;
-            if idx >= 0 && (idx as usize) < list.len() {
+            if idx >= 0 && idx < list.len() as i128 {
                 return Ok(list[idx as usize].clone());
             }
             match attr("default") {
@@ -313,11 +311,11 @@ fn eval(el: &Element, scope: &Scope) -> ComputeResult<Value> {
             Value::int(sum)
         }
         "multiply" => {
-            let mut product: i128 = 1;
+            let mut factors = Vec::with_capacity(children.len());
             for c in &children {
-                product *= as_int(&eval(c, scope)?, "<multiply>")?;
+                factors.push(as_int(&eval(c, scope)?, "<multiply>")?);
             }
-            Value::int(product)
+            value::product(&factors)
         }
         "subtract" => {
             if children.is_empty() {
@@ -359,7 +357,7 @@ fn eval(el: &Element, scope: &Scope) -> ComputeResult<Value> {
             scope,
         )?)?)?),
         "pad" => {
-            let width = int_attr(el, "width", 0)?;
+            let width = whole_attr(el, "width")?.unwrap_or(0);
             let fill = attr("fill").unwrap_or("0");
             Ok(Value::str(pad_start(
                 &as_str(&eval_slot(&el.children, scope)?)?,
@@ -387,20 +385,11 @@ fn eval(el: &Element, scope: &Scope) -> ComputeResult<Value> {
                 Err(e) => err(e.message().to_string()),
             }
         }
-        "slice" => {
-            let to = match attr("to") {
-                None => None,
-                Some(raw) => match raw.trim().parse::<i32>() {
-                    Ok(v) => Some(v),
-                    Err(_) => return err("<slice>: \"to\" must be a whole number"),
-                },
-            };
-            Ok(Value::str(transforms::slice(
-                &as_str(&eval_slot(&el.children, scope)?)?,
-                int_attr(el, "from", 0)?,
-                to,
-            )))
-        }
+        "slice" => Ok(Value::str(transforms::slice(
+            &as_str(&eval_slot(&el.children, scope)?)?,
+            whole_attr(el, "from")?.unwrap_or(0),
+            whole_attr(el, "to")?,
+        ))),
         "replace" => {
             let from = attr("from").unwrap_or("");
             let text = as_str(&eval_slot(&el.children, scope)?)?;
@@ -411,7 +400,7 @@ fn eval(el: &Element, scope: &Scope) -> ComputeResult<Value> {
             }))
         }
         "trim" => Ok(Value::str(
-            as_str(&eval_slot(&el.children, scope)?)?.trim().to_string(),
+            whitespace::trim(&as_str(&eval_slot(&el.children, scope)?)?).to_string(),
         )),
         "group" => Ok(Value::str(transforms::group(
             &as_str(&eval_slot(&el.children, scope)?)?,
@@ -515,6 +504,28 @@ fn require_two<'a>(n: &Element, children: &'a [&'a Element]) -> ComputeResult<&'
         return err(format!("<{}> requires exactly 2 children", n.name));
     }
     Ok(children)
+}
+
+/// A literal's digits. One too long for 128 bits is refused in the words of every overflow.
+fn written_int(digits: &str) -> ComputeResult<Value> {
+    match digits.parse::<i128>() {
+        Ok(v) => Value::int(v),
+        Err(_) => err(format!(
+            "integer overflow: {digits} is outside the signed 64-bit range"
+        )),
+    }
+}
+
+/// A position or a width, or `None` when it is not written. The validator refuses one that is no
+/// whole number first (TDC188); this is for a caller that skipped it.
+fn whole_attr(n: &Element, name: &str) -> ComputeResult<Option<i32>> {
+    let Some(raw) = n.attr_value(name) else {
+        return Ok(None);
+    };
+    match mask::position(whitespace::trim(raw)) {
+        Some(at) => Ok(Some(at)),
+        None => err(format!("<{}>: \"{name}\" must be a whole number", n.name)),
+    }
 }
 
 fn int_attr(n: &Element, name: &str, fallback: i32) -> ComputeResult<i32> {

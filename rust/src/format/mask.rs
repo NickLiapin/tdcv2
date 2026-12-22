@@ -19,6 +19,7 @@
 //! against beforehand, and stopping a million-row run over one short value would
 //! be worse than a gap in it.
 
+use super::whitespace::is_space;
 use crate::engine::{invalid, EngineResult};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,14 +55,14 @@ pub fn apply(pattern: &str, input: &str) -> EngineResult<String> {
 
             Slot::Word => {
                 let mut i = next_free(&used);
-                while i < chars.len() && !used[i] && !chars[i].is_whitespace() {
+                while i < chars.len() && !used[i] && !is_space(chars[i]) {
                     result.push(chars[i]);
                     used[i] = true;
                     i += 1;
                 }
                 // Swallow one delimiter with the word, so what a later `*` prints
                 // does not begin with the space this word left behind.
-                if i < chars.len() && !used[i] && chars[i].is_whitespace() {
+                if i < chars.len() && !used[i] && is_space(chars[i]) {
                     used[i] = true;
                 }
             }
@@ -82,9 +83,9 @@ pub fn apply(pattern: &str, input: &str) -> EngineResult<String> {
                     }
                     // Take one adjacent delimiter along, so the leftovers a later
                     // `*` prints do not collapse into a double space.
-                    if end < chars.len() && chars[end].is_whitespace() {
+                    if end < chars.len() && is_space(chars[end]) {
                         used[end] = true;
-                    } else if start > 0 && chars[start - 1].is_whitespace() {
+                    } else if start > 0 && is_space(chars[start - 1]) {
                         used[start - 1] = true;
                     }
                     picked.push(chars[start..end].iter().collect());
@@ -173,51 +174,61 @@ fn parse(pattern: &str) -> EngineResult<Vec<Slot>> {
 
 /// `-3`, `7`, `0..4`, `-2..-1` — and nothing else.
 fn parse_index_spec(body: &str) -> Option<(i32, i32)> {
-    if let Ok(n) = body.parse::<i32>() {
+    if let Some(n) = position(body) {
         return Some((n, n));
     }
     // From the LEFT, so `-2..-1` splits at its own separator rather than inside
     // the negative bound that follows it.
     let at = body.find("..")?;
-    let from = body[..at].parse::<i32>().ok()?;
-    let to = body[at + 2..].parse::<i32>().ok()?;
+    let from = position(&body[..at])?;
+    let to = position(&body[at + 2..])?;
     Some((from, to))
 }
 
-/// Indices from..to inclusive, counting backwards when the range runs that way.
+/// `-?\d+` as a position in a text: one no text reaches stays one no text reaches.
+pub fn position(digits: &str) -> Option<i32> {
+    const FAR: i64 = 1 << 30;
+    let size = digits.strip_prefix('-').unwrap_or(digits);
+    if size.is_empty() || !size.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let size = size.parse::<i64>().unwrap_or(FAR).min(FAR) as i32;
+    Some(if digits.starts_with('-') { -size } else { size })
+}
+
+/// Indices from..to inclusive, counting backwards when the range was WRITTEN that way.
+///
+/// `w[1..-1]` is "from the second to the last", and on a value of one word there is nothing
+/// there. The end resolved to 0 and the range ran backwards onto word 0, so the mask printed the
+/// very word it left out. `x[3..0]` and `x[-1..0]` still descend.
 fn walk(from: i32, to: i32, length: usize) -> Vec<usize> {
     let len = length as i32;
     let a = if from < 0 { len + from } else { from };
     let b = if to < 0 { len + to } else { to };
-    let step: i32 = if a <= b { 1 } else { -1 };
-
-    let mut result = Vec::new();
-    let mut i = a;
-    loop {
-        if step > 0 && i > b {
-            break;
-        }
-        if step < 0 && i < b {
-            break;
-        }
-        if i >= 0 && i < len {
-            result.push(i as usize);
-        }
-        i += step;
+    if from >= 0 && to < 0 && b < a {
+        return Vec::new();
     }
-    result
+    // Clamped first: a far-off end would be walked one step at a time to emit nothing.
+    let (first, last) = (a.clamp(-1, len), b.clamp(-1, len));
+    let inside = |i: &i32| *i >= 0 && *i < len;
+    let found = |i: i32| i as usize;
+    if a <= b {
+        (first..=last).filter(inside).map(found).collect()
+    } else {
+        (last..=first).rev().filter(inside).map(found).collect()
+    }
 }
 
 fn word_spans(chars: &[char]) -> Vec<(usize, usize)> {
     let mut spans = Vec::new();
     let mut i = 0usize;
     while i < chars.len() {
-        if chars[i].is_whitespace() {
+        if is_space(chars[i]) {
             i += 1;
             continue;
         }
         let start = i;
-        while i < chars.len() && !chars[i].is_whitespace() {
+        while i < chars.len() && !is_space(chars[i]) {
             i += 1;
         }
         spans.push((start, i));

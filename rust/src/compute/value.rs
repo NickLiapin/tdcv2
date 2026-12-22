@@ -51,6 +51,59 @@ impl Value {
     }
 }
 
+/// What a message calls a value of this type.
+pub fn type_name(value: &Value) -> &'static str {
+    match value {
+        Value::Int(_) => "a number",
+        Value::Str(_) => "a string",
+        Value::Lst(_) => "a list",
+    }
+}
+
+/// The product of the factors. Any number of them, so 128 bits may not hold it either — and a
+/// product that wrapped around would be a wrong number nothing refuses.
+pub fn product(factors: &[i128]) -> ComputeResult<Value> {
+    if factors.contains(&0) {
+        return Value::int(0);
+    }
+    if let Some(small) = factors
+        .iter()
+        .try_fold(1i128, |acc, factor| acc.checked_mul(*factor))
+    {
+        return Value::int(small);
+    }
+    // Only the refusal needs it from here on. Nine digits a limb, the lowest first.
+    const LIMB: u128 = 1_000_000_000;
+    let mut limbs: Vec<u128> = vec![1];
+    for factor in factors {
+        let mut carry = 0u128;
+        for limb in &mut limbs {
+            let v = *limb * factor.unsigned_abs() + carry;
+            *limb = v % LIMB;
+            carry = v / LIMB;
+        }
+        while carry > 0 {
+            limbs.push(carry % LIMB);
+            carry /= LIMB;
+        }
+    }
+    let mut digits = if factors.iter().filter(|f| **f < 0).count() % 2 == 1 {
+        "-".to_string()
+    } else {
+        String::new()
+    };
+    for (i, limb) in limbs.iter().rev().enumerate() {
+        digits.push_str(&if i == 0 {
+            limb.to_string()
+        } else {
+            format!("{limb:09}")
+        });
+    }
+    err(format!(
+        "integer overflow: {digits} is outside the signed 64-bit range"
+    ))
+}
+
 /// `^-?[0-9]+$`
 pub fn is_integer_text(s: &str) -> bool {
     let digits = s.strip_prefix('-').unwrap_or(s);
