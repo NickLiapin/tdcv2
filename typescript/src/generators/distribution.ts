@@ -59,6 +59,29 @@ export type DistributionSpec = Base &
 
 export type DistributionName = DistributionSpec['name'];
 
+/** The parameters each distribution reads, in the order they are written about. */
+const PARAMS_OF: Readonly<Record<DistributionName, string>> = {
+  normal: 'mean, sd',
+  lognormal: 'meanlog, sdlog',
+  exponential: 'rate',
+  pareto: 'alpha, xmin',
+  weibull: 'shape, scale',
+  poisson: 'lambda',
+  zipf: 'n, s',
+  gamma: 'shape, scale',
+  beta: 'alpha, beta',
+};
+
+/** What to write for the distribution `name`; for a name nobody knows, what there is to choose. */
+export function distributionHint(name: string): string {
+  const entries = Object.entries(PARAMS_OF);
+  const asked = entries.find(([known]) => known === name);
+  return asked
+    ? `${name} takes ${asked[1].replace(', ', ' and ')}. Optional: decimals, min, max.`
+    : `Distributions: ${entries.map(([n, params]) => `${n} (${params})`).join(', ')}. ` +
+        'Optional: decimals, min, max.';
+}
+
 /** Standard normal deviate via Box–Muller from two uniforms in (0,1). */
 function boxMuller(u1: number, u2: number): number {
   return Math.sqrt(-2 * TdcMath.log(u1)) * TdcMath.cos(2 * Math.PI * u2);

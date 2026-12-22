@@ -5,7 +5,11 @@
 import { PercentMaskError, expandPercentMask } from '../distribution/index.js';
 import jsep from 'jsep';
 
-import { expressionParams, parseDistribution } from '../generators/distribution.js';
+import {
+  distributionHint,
+  expressionParams,
+  parseDistribution,
+} from '../generators/distribution.js';
 import { checkIfExpression, exprSite, type ExprSink } from './expr-check.js';
 import { checkRecordRead, checkWordNearColumn, readsOf, type VisibleNames } from './expr-reads.js';
 import { BUILTIN_SEQUENCES } from './known.js';
@@ -458,7 +462,7 @@ function checkDistribution(
       source: 'validator',
       ...attrValueRange(distAttr),
       message: err instanceof Error ? err.message : String(err),
-      hint: 'Distributions: normal (mean, sd), lognormal (meanlog, sdlog), exponential (rate), pareto (alpha, xmin). Optional: decimals, min, max.',
+      hint: distributionHint(attrMap['distribution'] ?? ''),
       code: 'TDC089',
     });
   }

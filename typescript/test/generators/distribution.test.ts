@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  distributionHint,
   formatSample,
   parseDistribution,
   sampleDistribution,
@@ -211,5 +212,29 @@ describe('parseDistribution — validation', () => {
     expect(() =>
       parseDistribution({ distribution: 'normal', mean: '0', sd: '1', min: '10', max: '5' }),
     ).toThrow(/min/);
+  });
+});
+
+describe('distributionHint', () => {
+  it('names what the distribution asked for takes, and nothing about the others', () => {
+    expect(distributionHint('poisson')).toBe('poisson takes lambda. Optional: decimals, min, max.');
+    expect(distributionHint('zipf')).toBe('zipf takes n and s. Optional: decimals, min, max.');
+  });
+
+  it('lists all nine for a name nobody knows', () => {
+    const hint = distributionHint('gauss');
+    for (const known of [
+      'normal (mean, sd)',
+      'lognormal (meanlog, sdlog)',
+      'exponential (rate)',
+      'pareto (alpha, xmin)',
+      'weibull (shape, scale)',
+      'poisson (lambda)',
+      'zipf (n, s)',
+      'gamma (shape, scale)',
+      'beta (alpha, beta)',
+    ]) {
+      expect(hint).toContain(known);
+    }
   });
 });
