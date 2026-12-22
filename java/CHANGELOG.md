@@ -20,6 +20,14 @@ the next build, and nothing else is edited.
 
 ## [Unreleased]
 
+### Changed
+
+- **A run between 100,000 and 275,000 rows is split across fewer threads**
+  ([#66](https://github.com/NickLiapin/tdcv2/issues/66)). It took every core but one, and on a
+  short run the last few cost more than they did: 100,000 rows of five fields took 0.66 s on
+  eleven threads and take 0.53 s on four. One thread per 25,000 rows now, up to the same
+  limit. `--jobs N` is taken as written, and the output does not depend on it.
+
 ### Fixed
 
 - **A country address written in full failed in the Quick API**

@@ -79,6 +79,15 @@ public final class Parallel {
    */
   public static final int MIN_ROWS = 100_000;
 
+  /**
+   * One thread for this many rows, until every spare core has one.
+   *
+   * <p>Each thread builds its own engine and loads its own packs, and in a run of half a second
+   * the JVM is still compiling the code they all share. Measured on twelve cores, 100,000 rows of
+   * five fields: 0.65 s on one thread, 0.53 s on four, 0.66 s on eleven.
+   */
+  static final int ROWS_PER_WORKER = 25_000;
+
   private Parallel() {}
 
   /** One worker per core bar one, so the machine stays usable while a run is going. */
@@ -93,13 +102,17 @@ public final class Parallel {
    * the engine, which has to be chosen from the config.
    */
   public static int resolveWorkers(Integer explicit, boolean canSplit, int count) {
+    return resolveWorkers(explicit, canSplit, count, defaultWorkers());
+  }
+
+  static int resolveWorkers(Integer explicit, boolean canSplit, int count, int spare) {
     if (explicit != null) {
       return canSplit ? Math.max(1, explicit) : 1;
     }
     if (!canSplit || count < MIN_ROWS) {
       return 1;
     }
-    return defaultWorkers();
+    return Math.min(spare, count / ROWS_PER_WORKER);
   }
 
   /**
