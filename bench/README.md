@@ -11,6 +11,23 @@ python3 bench.py --tier large --engines 2,3 --repeats 1   # ~1 GB of output
 python3 report.py results/*.json > results/REPORT.md
 ```
 
+## The published command lines
+
+`cli_bench.py` answers another question: how long a run takes for somebody who installed `tdcv2`
+from a registry. It installs the published packages itself, into a work directory outside the
+repository, and runs the same configs through each of them.
+
+```bash
+python3 bench/cli_bench.py                                  # 10 000 rows, all five
+python3 bench/cli_bench.py --only npm,pypi --version 0.6.0  # two of them, one version
+python3 bench/cli_bench.py --config uniq --tier medium --repeats 3
+```
+
+It needs Python 3.10 and `/usr/bin/time`, and for each registry the program that installs from it:
+`npm`, `cargo`, `dotnet`, or `java` for the jar. A registry whose program is missing is skipped and
+named. `--help` lists the rest: another work directory, another place for the results, or a command
+of your own in place of an install.
+
 ## What is held equal
 
 |               |                                                                                                                                                                                                                                                                                                                                         |
