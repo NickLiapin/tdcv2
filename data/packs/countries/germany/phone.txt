@@ -1,9 +1,11 @@
 ---
 address: germany.phone
-description: Germany mobile phone in E.164 form — +49 followed by a real three-digit mobile prefix (15x/16x/17x, which identifies the network rather than a place) and an 8-digit subscriber number.
+description: German phone in E.164 form, from the numbers the Bundesnetzagentur sets aside for films and other media, so no value reaches a real subscriber. Five blocks of 1,000 landline numbers — Berlin (0)30 23125, Frankfurt (0)69 90009, Hamburg (0)40 66969, Cologne (0)221 4710 and Munich (0)89 99998, each followed by 000 to 999 — and two mobile blocks of 100, (0)171 39200 and (0)176 040690. All 5,200 numbers are equally likely, so about one in twenty-six is a mobile.
 generator: tdc
 locale: de
 ---
-<sequence name="prefix"><gen type="text" value="151,152,155,157,159,160,162,163,170,171,172,173,174,175,176,177,178,179"/></sequence>
-<sequence name="sub"><gen type="regex" value="[0-9]{8}"/></sequence>
-<data>+49${{prefix}}${{sub}}</data>
+<!-- Every entry stands for exactly 100 numbers: the landline blocks are cut into
+     tens of them, so that a mobile number is no likelier than a landline one. -->
+<sequence name="block"><gen type="text" value="30231250,30231251,30231252,30231253,30231254,30231255,30231256,30231257,30231258,30231259,69900090,69900091,69900092,69900093,69900094,69900095,69900096,69900097,69900098,69900099,40669690,40669691,40669692,40669693,40669694,40669695,40669696,40669697,40669698,40669699,22147100,22147101,22147102,22147103,22147104,22147105,22147106,22147107,22147108,22147109,89999980,89999981,89999982,89999983,89999984,89999985,89999986,89999987,89999988,89999989,17139200,176040690"/></sequence>
+<sequence name="last"><gen type="regex" value="[0-9]{2}"/></sequence>
+<data>+49${{block}}${{last}}</data>

@@ -158,8 +158,12 @@ describe('bundled phone packs (common.phone.e164 + <country>.phone)', () => {
     'canada.phone': /^\+1[2-9]\d{2}55501\d{2}$/,
     'russia.phone': /^\+79\d{9}$/,
     'united_kingdom.phone': /^\+447700900\d{3}$/,
-    'germany.phone': /^\+49(15[12579]|160|16[23]|17[0-9])\d{8}$/,
-    'france.phone': /^\+336\d{8}$/,
+    // Ranges kept for fiction: the Bundesnetzagentur's drama numbers, Arcep's
+    // 06 39 98 block, ComReg's 089 011 0xxx.
+    'germany.phone':
+      /^\+49(?:(?:3023125|6990009|4066969|2214710|8999998)\d{3}|(?:17139200|176040690)\d{2})$/,
+    'france.phone': /^\+3363998\d{4}$/,
+    'ireland.phone': /^\+353890110\d{3}$/,
     'brazil.phone': /^\+55\d{2}9\d{8}$/,
     'mexico.phone': /^\+52\d{10}$/,
     'argentina.phone': /^\+54911\d{8}$/,

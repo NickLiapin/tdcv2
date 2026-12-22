@@ -1,7 +1,7 @@
 ---
 address: ireland.phone
-description: Irish mobile phone in E.164 form (+353 8X XXXXXXX) — mobile prefixes 083/085/086/087/089 then seven digits
+description: Irish mobile phone in E.164 form, from the range ComReg reserves for drama use: 089 011 0000 to 089 011 0999, written +353890110 and three digits. No value reaches a real subscriber; 1,000 different numbers.
 generator: tdc
 locale: en
 ---
-<gen type="regex" value="\+3538[35679][0-9]{7}"/>
+<gen type="regex" value="\+353890110[0-9]{3}"/>
