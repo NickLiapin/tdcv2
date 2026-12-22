@@ -270,6 +270,26 @@ public static class Transforms
     /// </remarks>
     public static string Sql(string value) => value.Replace("'", "''");
 
+    /// <summary>
+    /// A generator's <c>mask=</c> and then its <c>case=</c> on one cell; either may be absent.
+    /// </summary>
+    /// <remarks>
+    /// An empty cell stays empty. A mask prints its own characters whatever it is handed, so a value
+    /// <c>missing=</c> took away used to come out as <c>-</c> or <c>() -</c>, and nothing downstream
+    /// could tell the hole from a value. A <c>missing_as</c> marker is a text like any other and is
+    /// masked.
+    /// </remarks>
+    public static string FormatCell(string? mask, string? caseName, string value)
+    {
+        if (value.Length == 0)
+        {
+            return value;
+        }
+
+        string masked = mask is null ? value : Mask.Apply(mask, value);
+        return caseName is not null && IsCaseTransform(caseName) ? ApplyCase(caseName, masked) : masked;
+    }
+
     public static string ApplyCase(string name, string s) => name switch
     {
         "upper" => Upper(s),

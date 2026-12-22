@@ -21805,6 +21805,122 @@
         ]
       }
     },
+    "masked-blanks/mask-leaves-a-blank-blank": {
+      "engine2": {
+        "lines": [
+          "|(304) 9696|A/B|2020/01/07",
+          "w-xy||A/B|2020/06/22",
+          "a-bc||C/D|2020/08/25",
+          "|||",
+          "|(969) 5419|C/D|",
+          "|(969) 4250|C/D|",
+          "w-xy|||2020/03/07",
+          "w-xy|(862) 2817|C/D|2020/03/26",
+          "|(338) 8212||2020/10/01",
+          "a-bc|(955) 1472||2020/02/07",
+          "a-bc|(598) 6549|C/D|",
+          "|(597) 6208|A/B|"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "|(304) 9696|A/B|2020/01/07",
+          "w-xy||A/B|2020/06/22",
+          "a-bc||C/D|2020/08/25",
+          "|||",
+          "|(969) 5419|C/D|",
+          "|(969) 4250|C/D|",
+          "w-xy|||2020/03/07",
+          "w-xy|(862) 2817|C/D|2020/03/26",
+          "|(338) 8212||2020/10/01",
+          "a-bc|(955) 1472||2020/02/07",
+          "a-bc|(598) 6549|C/D|",
+          "|(597) 6208|A/B|"
+        ]
+      }
+    },
+    "masked-blanks/mask-still-shapes-a-missing-as-marker": {
+      "engine2": {
+        "lines": [
+          "UNK.",
+          "MAR.",
+          "UNK.",
+          "UNK.",
+          "UNK.",
+          "PAV.",
+          "PAV.",
+          "MAR."
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "UNK.",
+          "MAR.",
+          "UNK.",
+          "UNK.",
+          "UNK.",
+          "PAV.",
+          "PAV.",
+          "MAR."
+        ]
+      }
+    },
+    "masked-blanks/mask-over-a-list-leaves-its-blank-items-blank": {
+      "engine2": {
+        "lines": [
+          ",,[e-f]",
+          ",,",
+          "[a-b],[c-d],[a-b]",
+          ",[e-f],[a-b]",
+          ",,",
+          ",,",
+          "[a-b],,",
+          ",[e-f],[c-d]"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          ",,[e-f]",
+          ",,",
+          "[a-b],[c-d],[a-b]",
+          ",[e-f],[a-b]",
+          ",,",
+          ",,",
+          "[a-b],,",
+          ",[e-f],[c-d]"
+        ]
+      }
+    },
+    "masked-blanks/mask-in-a-branch-leaves-a-blank-blank": {
+      "engine2": {
+        "lines": [
+          "none|minor||x",
+          "|c-d|c-d|y",
+          "a-b|a-b|c-d|y",
+          "|c-d||x",
+          "none|minor||x",
+          "c-d|minor|c-d|x",
+          "|c-d||x",
+          "|minor|a-b|x",
+          "a-b|a-b||y",
+          "a-b|minor|c-d|x"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "none|minor||x",
+          "|c-d|c-d|y",
+          "a-b|a-b|c-d|y",
+          "|c-d||x",
+          "none|minor||x",
+          "c-d|minor|c-d|x",
+          "|c-d||x",
+          "|minor|a-b|x",
+          "a-b|a-b||y",
+          "a-b|minor|c-d|x"
+        ]
+      }
+    },
     "mix-switch/mix-exact-percents": {
       "engine2": {
         "lines": ["A", "A", "B", "B", "A", "B", "B", "B", "B", "A"]

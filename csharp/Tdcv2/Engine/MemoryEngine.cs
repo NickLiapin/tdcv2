@@ -4774,17 +4774,7 @@ public static class MemoryEngine
                 result = missing.Value.Token;
             }
 
-            if (mask is not null)
-            {
-                result = Mask.Apply(mask, result);
-            }
-
-            if (kase is not null && Transforms.IsCaseTransform(kase))
-            {
-                result = Transforms.ApplyCase(kase, result);
-            }
-
-            return result;
+            return Transforms.FormatCell(mask, kase, result);
         };
     }
 
@@ -4866,8 +4856,7 @@ public static class MemoryEngine
 
         for (int i = 0; i < result.Count; i++)
         {
-            string v = mask is null ? result[i] : Mask.Apply(mask, result[i]);
-            result[i] = kase is null ? v : Transforms.ApplyCase(kase, v);
+            result[i] = Transforms.FormatCell(mask, kase, result[i]);
         }
 
         return result;

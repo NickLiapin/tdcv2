@@ -15,6 +15,10 @@ export const CASE_TRANSFORMS = ['upper', 'lower', 'capitalize', 'title'] as cons
  * Build the per-value formatter for a gen's `mask=`/`case=` attributes (mask
  * first, then case), or `undefined` if neither applies. Used as a post-processor
  * in both the in-memory and streaming engines.
+ *
+ * An empty cell stays empty. A mask prints its own characters whatever it is handed, so a value
+ * `missing=` took away used to come out as `-` or `() -`, and nothing downstream could tell the
+ * hole from a value. A `missing_as` marker is a text like any other and is masked.
  */
 export function genFormatter(
   mask: string | undefined,
@@ -24,6 +28,7 @@ export function genFormatter(
   const hasCase = kase !== undefined && isCaseTransform(kase);
   if (!hasMask && !hasCase) return undefined;
   return (v: string): string => {
+    if (v === '') return '';
     let out = v;
     if (hasMask) out = applyMask(mask, out);
     if (hasCase) out = applyCase(kase, out);

@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "mask-leaves-a-blank-blank",
+      "description": "`mask=` puts its own characters around whatever it is given, and it used to put them around nothing: a value `missing=` took away came out as `-` or `() `, which nothing downstream reads as missing. A blank stays blank now, whatever made it blank: `missing=` on a text, a number and a date, or an empty item in a list.",
+      "config": "<tdc><env count=\"12\" seed=\"masked-blank\" local=\"en\"><sequence name=\"Code\"><gen type=\"text\" value=\"abcd,wxyz\" missing=\"0.5\" mask=\"x[0]-x[1..2]\"/></sequence><sequence name=\"Phone\"><gen type=\"number\" value=\"2000000..9999999\" missing=\"0.4\" mask=\"(xxx) xxxx\"/></sequence><sequence name=\"Item\"><gen type=\"text\" value=\"ab,,cd\" mask=\"x/x\" case=\"upper\"/></sequence><sequence name=\"Born\"><gen type=\"date\" from=\"2020-01-01\" to=\"2020-12-31\" format=\"YYYYMMDD\" missing=\"0.4\" mask=\"xxxx/xx/xx\"/></sequence></env><block><line><data>${{Code}}|${{Phone}}|${{Item}}|${{Born}}</data></line></block></tdc>",
+      "expected": [
+        "|(304) 9696|A/B|2020/01/07",
+        "w-xy||A/B|2020/06/22",
+        "a-bc||C/D|2020/08/25",
+        "|||",
+        "|(969) 5419|C/D|",
+        "|(969) 4250|C/D|",
+        "w-xy|||2020/03/07",
+        "w-xy|(862) 2817|C/D|2020/03/26",
+        "|(338) 8212||2020/10/01",
+        "a-bc|(955) 1472||2020/02/07",
+        "a-bc|(598) 6549|C/D|",
+        "|(597) 6208|A/B|"
+      ]
+    },
+    {
+      "name": "mask-still-shapes-a-missing-as-marker",
+      "description": "A `missing_as=` marker is a value like any other: the mask and the case run after the hole is filled, so they reshape the marker too. Only a cell with nothing in it is left alone.",
+      "config": "<tdc><env count=\"8\" seed=\"masked-marker\" local=\"en\"><sequence name=\"Name\"><gen type=\"text\" value=\"maria,pavel\" missing=\"0.5\" missing_as=\"unknown\" mask=\"x[0..2].\" case=\"upper\"/></sequence></env><block><line><data>${{Name}}</data></line></block></tdc>",
+      "expected": [
+        "UNK.",
+        "MAR.",
+        "UNK.",
+        "UNK.",
+        "UNK.",
+        "PAV.",
+        "PAV.",
+        "MAR."
+      ]
+    },
+    {
+      "name": "mask-over-a-list-leaves-its-blank-items-blank",
+      "description": "A repeating generator is masked value by value, so one missing value is an empty item between its neighbours, not a pair of mask characters.",
+      "config": "<tdc><env count=\"8\" seed=\"masked-list\" local=\"en\"><sequence name=\"Tags\"><gen type=\"text\" value=\"ab,cd,ef\" repeat=\"3\" missing=\"0.4\" mask=\"[x-x]\"/></sequence></env><block><line><data>${{Tags}}</data></line></block></tdc>",
+      "expected": [
+        ",,[e-f]",
+        ",,",
+        "[a-b],[c-d],[a-b]",
+        ",[e-f],[a-b]",
+        ",,",
+        ",,",
+        "[a-b],,",
+        ",[e-f],[c-d]"
+      ]
+    },
+    {
+      "name": "mask-in-a-branch-leaves-a-blank-blank",
+      "description": "The same rule for a generator inside a <mix> case, a conditional sequence and a field of a compound sequence, which each build their values on a path of their own.",
+      "config": "<tdc><env count=\"10\" seed=\"masked-branch\" local=\"en\"><mix name=\"M\" percent=\"50,50\"><case><gen type=\"text\" value=\"ab,cd\" missing=\"0.5\" mask=\"x-x\"/></case><case><data>none</data></case></mix><sequence name=\"Age\"><gen type=\"number\" value=\"10..30\"/></sequence><sequence name=\"Card\"><gen type=\"text\" value=\"ab,cd\" missing=\"0.5\" mask=\"x-x\" if=\"Age > 18\"/><gen type=\"text\" value=\"minor\"/></sequence><sequence name=\"P\"><gen name=\"a\" type=\"text\" value=\"ab,cd\" missing=\"0.5\" mask=\"x-x\"/><gen name=\"b\" type=\"text\" value=\"x,y\"/></sequence></env><block><line><data>${{M}}|${{Card}}|${{P.a}}|${{P.b}}</data></line></block></tdc>",
+      "expected": [
+        "none|minor||x",
+        "|c-d|c-d|y",
+        "a-b|a-b|c-d|y",
+        "|c-d||x",
+        "none|minor||x",
+        "c-d|minor|c-d|x",
+        "|c-d||x",
+        "|minor|a-b|x",
+        "a-b|a-b||y",
+        "a-b|minor|c-d|x"
+      ]
+    }
+  ]
+}

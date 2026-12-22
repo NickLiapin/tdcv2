@@ -3284,17 +3284,7 @@ public sealed partial class StreamEngine
                 result = missing.Value.Token;
             }
 
-            if (mask is not null)
-            {
-                result = Mask.Apply(mask, result);
-            }
-
-            if (caseName is not null && Transforms.IsCaseTransform(caseName))
-            {
-                result = Transforms.ApplyCase(caseName, result);
-            }
-
-            return result;
+            return Transforms.FormatCell(mask, caseName, result);
         };
     }
 
