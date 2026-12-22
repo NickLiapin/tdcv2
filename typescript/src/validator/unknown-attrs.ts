@@ -46,6 +46,7 @@ import {
   formatCandidates,
 } from '../errors/index.js';
 import type { AttrContext, ElementContext } from '../generated/TDCParser.js';
+import { unquoteValue } from '../parser/attr-quote.js';
 import {
   asDataSelfClosed,
   asDataWithBody,
@@ -879,9 +880,9 @@ const TEMPLATE_WRAPPERS: ReadonlySet<string> = new Set([
  */
 const HAS_ITS_OWN_REFUSAL: ReadonlySet<string> = new Set(['mix:repeat', 'mix:separator']);
 
-/** The literal text of an attribute value, without its quotes. */
+/** The literal text of an attribute value, without its quotes, of either kind. */
 function attrValueText(a: AttrContext): string {
-  return (a._attrValue?.text ?? '').replace(/^"|"$/g, '');
+  return unquoteValue(a._attrValue?.text ?? '');
 }
 
 /** Report every attribute on `tag` that the engine will not read. */

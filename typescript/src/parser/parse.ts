@@ -20,6 +20,7 @@ import { TDCParser, type DocumentContext } from '../generated/TDCParser.js';
 
 import { ClosingTagGuard, withClosingTagMismatch } from './closing-tag.js';
 import { DepthGuard, ElementDepthError } from './depth.js';
+import { openEmptyContainers } from './empty-tags.js';
 import { DiagnosticCollector } from './error-listener.js';
 import { TdcParseError, type ParserDiagnostic } from './errors.js';
 import { preprocessPairedData } from './paired-data.js';
@@ -68,6 +69,7 @@ export function parse(source: string): ParseResult {
     };
     tree = emptyDocument();
   }
+  openEmptyContainers(tree);
 
   return {
     tree,

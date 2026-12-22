@@ -60,13 +60,13 @@ export function dataFileBytes(sources: readonly string[], options: DataSourceOpt
   return total;
 }
 
-/** Every `src="…"` in the source, in document order. Cheap textual scan. */
+/** Every `src=` in the source, quoted either way, in document order. Cheap textual scan. */
 export function declaredSources(source: string): string[] {
   const out: string[] = [];
-  const pattern = /\bsrc\s*=\s*"([^"]*)"/g;
+  const pattern = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(source)) !== null) {
-    const value = (match[1] ?? '').trim();
+    const value = (match[1] ?? match[2] ?? '').trim();
     if (value !== '') out.push(value);
   }
   return out;

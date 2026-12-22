@@ -14,6 +14,7 @@ import type {
   MapElementContext,
   OpenCloseElementContext,
 } from '../generated/TDCParser.js';
+import { unquoteValue } from '../parser/attr-quote.js';
 import { extractMapText } from '../processor/walk.js';
 
 /** Validate a `<map>` body; returns the number of parsed entries. */
@@ -145,7 +146,7 @@ function checkCaseKeysReachable(
   diagnostics: Diagnostic[],
 ): void {
   if (subjectValues === undefined || subjectValues.length === 0) return;
-  const raw = (isAttr._attrValue?.text ?? '').replace(/^["']|["']$/g, '');
+  const raw = unquoteValue(isAttr._attrValue?.text ?? '');
   const known = new Set(subjectValues);
   for (const key of raw.split('|').map((k) => k.trim())) {
     if (key === '' || known.has(key)) continue;

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "a-self-closed-line-prints-an-empty-line",
+      "description": "<line/> is <line></line>: in the block, in a group, and between the blocks",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"N\"><gen type=\"increment\"/></sequence><before><line/></before><delimiter_block><line/></delimiter_block></env><block><line/><group><line/></group><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["", "", "", "0", "", "", "", "1", "", "", "", "2"]
+    },
+    {
+      "name": "self-closed-branches-print-nothing",
+      "description": "a <case/> or a <default/> is chosen like any other and prints nothing",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"N\"><gen type=\"increment\"/></sequence><switch name=\"W\" on=\"N\"><case is=\"1\"/><default><data>x</data></default></switch><switch name=\"V\" on=\"N\"><case is=\"1\"><data>y</data></case><default/></switch></env><block><line><data>${{N}}[${{W}}][${{V}}]</data></line></block></tdc>",
+      "expected": ["0[x][]", "1[][y]", "2[x][]"]
+    }
+  ]
+}

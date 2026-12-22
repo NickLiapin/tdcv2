@@ -81,6 +81,10 @@ describe('declaredSources', () => {
     expect(declaredSources(src)).toEqual(['names.csv', 'cities.csv', 'curve.svg']);
   });
 
+  it('reads single quotes as it reads double ones', () => {
+    expect(declaredSources("<gen type='file' src='names.csv'/>")).toEqual(['names.csv']);
+  });
+
   it('ignores an empty one', () => {
     expect(declaredSources('<gen src=""/>')).toEqual([]);
   });

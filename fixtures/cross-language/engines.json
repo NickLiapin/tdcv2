@@ -28090,6 +28090,22 @@
           "M||6"
         ]
       }
+    },
+    "validator/a-self-closed-line-prints-an-empty-line": {
+      "engine2": {
+        "lines": ["", "", "", "0", "", "", "", "1", "", "", "", "2"]
+      },
+      "engine3": {
+        "lines": ["", "", "", "0", "", "", "", "1", "", "", "", "2"]
+      }
+    },
+    "validator/self-closed-branches-print-nothing": {
+      "engine2": {
+        "lines": ["0[x][]", "1[][y]", "2[x][]"]
+      },
+      "engine3": {
+        "lines": ["0[x][]", "1[][y]", "2[x][]"]
+      }
     }
   }
 }

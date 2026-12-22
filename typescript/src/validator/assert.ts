@@ -20,9 +20,14 @@
  */
 
 import { type Diagnostic, attrValueRange, nodeRange } from '../errors/index.js';
-import type { AttrContext, SelfClosingElementContext } from '../generated/TDCParser.js';
-import { extractAttrs } from '../processor/walk.js';
+import type {
+  AttrContext,
+  OpenCloseElementContext,
+  SelfClosingElementContext,
+} from '../generated/TDCParser.js';
+import { contentElements, elementKind, extractAttrs } from '../processor/walk.js';
 import { checkIfExpression } from './expr-check.js';
+import { childTagName } from './placement.js';
 
 /** What this needs of the walk's context: somewhere to report, and the put-aside list. */
 interface AssertSink {
@@ -30,8 +35,11 @@ interface AssertSink {
   rememberExpression(attr: AttrContext, expr: string): void;
 }
 
+/** `<assert …/>`, or the same tag written `<assert …></assert>`. */
+type AssertTag = OpenCloseElementContext | SelfClosingElementContext;
+
 /** The attribute node with this name, for a range that points at the value. */
-function attrNode(el: SelfClosingElementContext, name: string): AttrContext | undefined {
+function attrNode(el: AssertTag, name: string): AttrContext | undefined {
   for (const a of el.attr()) {
     if (a._attrName?.text === name) return a;
   }
@@ -45,16 +53,31 @@ function attrNode(el: SelfClosingElementContext, name: string): AttrContext | un
  * an assertion may name a sequence declared below it and the run resolves that
  * happily — checking mid-walk would invent errors on configs that work.
  */
-export function checkAssertTag(el: SelfClosingElementContext, sink: AssertSink): void {
+export function checkAssertTag(el: AssertTag, sink: AssertSink): void {
+  if ('content' in el) checkAssertBody(el, sink.diagnostics);
   const expr = checkAssertAttrs(el, sink.diagnostics);
   if (!expr) return;
   checkIfExpression(expr.attr, expr.expr, sink);
   sink.rememberExpression(expr.attr, expr.expr);
 }
 
+/** Nothing goes inside: the condition and the message are attributes. */
+function checkAssertBody(el: OpenCloseElementContext, diagnostics: Diagnostic[]): void {
+  for (const child of contentElements(el.content())) {
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...nodeRange(elementKind(child)?.node ?? child),
+      message: `unknown child of <assert>: "<${childTagName(child) ?? 'map'}>"`,
+      hint: '<assert> holds nothing: its condition goes in that= or each=, its message in says=.',
+      code: 'TDC010',
+    });
+  }
+}
+
 /** The two required attributes, and the expression to check when there is one. */
 function checkAssertAttrs(
-  el: SelfClosingElementContext,
+  el: AssertTag,
   diagnostics: Diagnostic[],
 ): { attr: AttrContext; expr: string } | undefined {
   const attrs = extractAttrs(el.attr());

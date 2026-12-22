@@ -141,15 +141,15 @@ export function extractEnvUniqGroups(env: OpenCloseElementContext | undefined): 
  * Env-level `<assert that="…"/>` and `<assert each="…"/>`, in document order.
  *
  * A sibling of `<uniq>` and `<distinct>` because, like them, it states something
- * the run as a whole must satisfy. Self-closing, so the generic
- * `selfClosingElement` rule already parses it and no grammar changed.
+ * the run as a whole must satisfy. Written `<assert …/>`, or `<assert …></assert>`, which used
+ * to be skipped in silence: the run printed rows its own assertion refused.
  */
 export function extractAsserts(env: OpenCloseElementContext | undefined): AssertSpec[] {
   if (!env) return [];
   const out: AssertSpec[] = [];
   for (const child of contentElements(env.content())) {
     const k = elementKind(child);
-    if (k?.kind !== 'self' || elementName(k.node) !== 'assert') continue;
+    if (!k || k.kind === 'data' || elementName(k.node) !== 'assert') continue;
     const attrs = extractAttrs(k.node.attr());
     out.push({
       that: (attrs['that'] ?? '').trim(),
