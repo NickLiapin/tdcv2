@@ -1,6 +1,6 @@
 ---
 address: common.payment.card.pan
-description: Payment card PAN (Visa test range, 16 digits + Luhn check)
+description: Visa-shaped card number — starts with 411111 or 424242, then nine random digits and a real Luhn check digit. It is not a published test card, so do not expect a payment sandbox to accept it
 generator: tdc
 ---
 <sequence name="base"><gen type="regex" value="(?:411111|424242)[0-9]{9}"/></sequence>

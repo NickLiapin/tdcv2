@@ -1,6 +1,6 @@
 ---
 address: common.finance.iban
-description: IBAN (default country DE, 18-digit BBAN, ISO 7064 mod-97 check)
+description: German IBAN — DE, two ISO 7064 mod-97 check digits and 18 random digits, always German. Other countries have an IBAN of their own, for example france.finance.iban
 generator: tdc
 ---
 <sequence name="bban"><gen type="regex" value="[0-9]{18}"/></sequence>
