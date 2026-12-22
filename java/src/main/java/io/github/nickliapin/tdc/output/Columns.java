@@ -246,7 +246,9 @@ public final class Columns {
   private static String agreed(
       List<Config.Gen> gens, List<Config.SequenceSpec> specs, boolean keepZeros) {
     Set<String> kinds = new LinkedHashSet<>();
-    gens.forEach(gen -> kinds.add(genKind(gen, specs, keepZeros)));
+    // A branch that repeats puts a list in the cell, and `3,1` is no number.
+    gens.forEach(
+        gen -> kinds.add(gen.attr("repeat", "").isBlank() ? genKind(gen, specs, keepZeros) : null));
     return kinds.size() == 1 ? kinds.iterator().next() : null;
   }
 

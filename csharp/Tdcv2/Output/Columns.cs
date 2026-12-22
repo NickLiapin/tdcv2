@@ -277,7 +277,13 @@ public static class Columns
     private static string? Agreed(
         IEnumerable<Gen> gens, IReadOnlyList<SequenceSpec> specs, bool keepZeros)
     {
-        List<string?> kinds = gens.Select(gen => GenKind(gen, specs, keepZeros)).Distinct().ToList();
+        // A branch that repeats puts a list in the cell, and `3,1` is no number.
+        List<string?> kinds = gens
+            .Select(gen => string.IsNullOrWhiteSpace(gen.Attr("repeat"))
+                ? GenKind(gen, specs, keepZeros)
+                : null)
+            .Distinct()
+            .ToList();
         return kinds.Count == 1 ? kinds[0] : null;
     }
 

@@ -73,6 +73,8 @@ function agreedKind(
   specs: readonly SequenceSpec[],
   keepZeros: boolean,
 ): Kind | undefined {
+  // A branch that repeats puts a list in the cell, and `3,1` is no number.
+  if (gens.some((gen) => (gen.attrs['repeat'] ?? '').trim() !== '')) return undefined;
   // Reuse the single-gen rules by asking about a throwaway spec of that gen.
   const kinds = new Set(
     gens.map((gen) => columnKind('\u0000mix', [{ name: '\u0000mix', gen }, ...specs], keepZeros)),
