@@ -416,7 +416,11 @@ public static class RegexGen
 
     internal sealed class Parser
     {
-        private readonly string _pattern;
+        /// <summary>
+        /// The pattern by character, not by UTF-16 unit: 😀 is one of them, to a class and a
+        /// quantifier.
+        /// </summary>
+        private readonly IReadOnlyList<string> _chars;
         private int _pos;
         private int _captureCount;
         private int _closedCaptureCount;
@@ -429,7 +433,7 @@ public static class RegexGen
 
         internal readonly Dictionary<int, long> CaptureMaxLengths = new();
 
-        internal Parser(string pattern) => _pattern = pattern;
+        internal Parser(string pattern) => _chars = RegexEscape.Characters(pattern);
 
         internal Node Parse()
         {
@@ -637,7 +641,7 @@ public static class RegexGen
         }
 
         private bool StartsAt(string text) =>
-            string.CompareOrdinal(_pattern, _pos, text, 0, text.Length) == 0;
+            RegexEscape.StandsAt(_chars, _pos, text);
 
         /// <summary><c>(?&lt;=</c> and <c>(?&lt;!</c> are lookbehind, not a group named "=".</summary>
         private bool AtLookbehind => StartsAt("?<=") || StartsAt("?<!");
@@ -651,7 +655,7 @@ public static class RegexGen
                 _pos++;
             }
 
-            string name = _pattern[start.._pos];
+            string name = TextFrom(start);
             Expect(">");
             if (name.Length == 0)
             {
@@ -685,7 +689,7 @@ public static class RegexGen
                 _pos++;
             }
 
-            string test = _pattern[start.._pos];
+            string test = TextFrom(start);
             Expect(")");
             int index = ConditionalTest(test);
 
@@ -753,7 +757,7 @@ public static class RegexGen
                 _pos++;
             }
 
-            string name = _pattern[start.._pos];
+            string name = TextFrom(start);
             Expect(">");
             if (!_closedNames.TryGetValue(name, out int index))
             {
@@ -874,9 +878,7 @@ public static class RegexGen
                 case "S":
                     return new ClassAtom(Inverse(Spaces), null);
                 case "a":
-                    return Peek != "{"
-                        ? new ClassAtom(new[] { ch }, ch)
-                        : new ClassAtom(NamedAlphabet(), null);
+                    return new ClassAtom(NamedAlphabet(), null);
                 case "n":
                 case "r":
                     throw Error("multiline escapes are not supported");
@@ -934,7 +936,7 @@ public static class RegexGen
                 case "S":
                     return Chars(Inverse(Spaces));
                 case "a":
-                    return Peek != "{" ? new Node.Literal(ch) : Chars(NamedAlphabet());
+                    return Chars(NamedAlphabet());
                 case "n":
                 case "r":
                     throw Error("multiline escapes are not supported");
@@ -954,6 +956,12 @@ public static class RegexGen
         /// <summary><c>\a{name}</c> — a named alphabet, the escape that has no equivalent anywhere else.</summary>
         private IReadOnlyList<string> NamedAlphabet()
         {
+            // `\a` on its own is a letter with a backslash, and is refused as every other one is.
+            if (Peek != "{")
+            {
+                RegexEscape.EscapedLiteral("a", Error);
+            }
+
             Expect("{");
             var name = new StringBuilder();
             while (!AtEnd && Peek != "}")
@@ -1030,12 +1038,14 @@ public static class RegexGen
             _pos++;
         }
 
-        private bool AtEnd => _pos >= _pattern.Length;
+        private string TextFrom(int start) => string.Concat(_chars.Skip(start).Take(_pos - start));
 
-        private string? Peek => AtEnd ? null : _pattern.Substring(_pos, 1);
+        private bool AtEnd => _pos >= _chars.Count;
+
+        private string? Peek => AtEnd ? null : _chars[_pos];
 
         private string? PeekNext =>
-            _pos + 1 >= _pattern.Length ? null : _pattern.Substring(_pos + 1, 1);
+            _pos + 1 >= _chars.Count ? null : _chars[_pos + 1];
 
         private int SafeInt(string text)
         {

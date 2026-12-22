@@ -150,32 +150,6 @@ public sealed partial class Validator
         }
     }
 
-    /// <summary>
-    /// A template whose address reads another column — <c>common.vehicle.model.${{Brand}}</c> —
-    /// anywhere but as a whole <c>&lt;sequence&gt;</c>.
-    /// </summary>
-    /// <remarks>
-    /// It looks its pack up row by row, which only a whole sequence does. Anywhere else every
-    /// engine stopped the run, from a config <c>check</c> had called valid.
-    /// </remarks>
-    private void CheckRowAddressPlace(
-        TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs,
-        string place)
-    {
-        (int line, int column) = At(gen, "value");
-        string where = place == "branch" && attrs.ContainsKey("if") ? "carry if=" : PlaceWhere(place);
-        Error(
-            "TDC295",
-            "a template whose address holds ${{…}} picks its pack for each row, so it cannot "
-            + where,
-            place is "part" or "field"
-                ? "Declare it as a <sequence> of its own and put it into the record where the "
-                    + "record is printed: <data>${{Model}}</data>."
-                : "Declare it as a <sequence> of its own, above this one, and use it by name in a "
-                    + "<case>: <case><data>${{Model}}</data></case>.",
-            line, column);
-    }
-
     /// <summary>The columns named inside an address: declared above, as a formula's are.</summary>
     /// <remarks>
     /// A name that is no column used to pass, and then the run looked for a pack called
@@ -184,17 +158,29 @@ public sealed partial class Validator
     /// </remarks>
     private void CheckAddressNames(TDCParser.SelfClosingElementContext gen, string address)
     {
-        foreach (Match m in Interpolation.Matches(address))
+        (int line, int column) = At(gen, "value");
+        foreach (string name in ReadAbove.AddressColumns(address))
         {
-            string name = m.Groups[1].Value.Split('|')[0].Trim();
-            if (name.Length == 0
-                || _declaredAboveOrder.Contains(name, StringComparer.Ordinal)
-                || Checks.IsRowBuiltin(name))
+            bool isAbove = _declaredAboveOrder.Contains(name, StringComparer.Ordinal);
+            if (isAbove && _valuelessNames.Contains(name))
+            {
+                IEnumerable<string> fields = _declaredAboveOrder
+                    .Where(n => n.StartsWith(name + ".", StringComparison.Ordinal))
+                    .Select(n => $"${{{{{n}}}}}");
+                Error(
+                    "TDC229",
+                    $"\"{name}\" in value= is a record of several fields — it has no value of its "
+                        + "own to put in an address",
+                    $"Name one of its fields: {string.Join(", ", fields)}.",
+                    line, column);
+                continue;
+            }
+
+            if (isAbove || Checks.IsRowBuiltin(name))
             {
                 continue;
             }
 
-            (int line, int column) = At(gen, "value");
             ErrorNear(
                 "TDC240", $"\"{name}\" in value= is not a sequence declared above this one",
                 _declaredAboveOrder.Count == 0

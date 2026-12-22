@@ -149,13 +149,28 @@ public static class AdvancedRegexGen
             return;
         }
 
+        Func<Node.Weighted, int> deal = ChoiceDealer(root, seed, streamId);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            Sfc32 draw = Seekable.Generator(seed, streamId, rowAt(i));
+            GenerateInto(root, new List<RowState> { rows[i] }, draw, deal);
+        }
+    }
+
+    /// <summary>
+    /// Deals every weighted choice of a pattern from a deck of its own, keyed
+    /// <c>{streamId}#arx{k}</c> with <c>k</c> the choice's place in the pattern: its next card goes
+    /// to whoever reaches it next.
+    /// </summary>
+    internal static Func<Node.Weighted, int> ChoiceDealer(Node root, string seed, string streamId)
+    {
         var ids = new Dictionary<Node.Weighted, int>(ReferenceEqualityComparer.Instance);
         NumberWeighted(root, ids);
-        var decks = new Dictionary<Node.Weighted, (Deck Deck, int Reached)>(
+        var decks = new Dictionary<Node.Weighted, (Deck Deck, long Reached)>(
             ReferenceEqualityComparer.Instance);
-        int Deal(Node.Weighted node)
+        return node =>
         {
-            if (!decks.TryGetValue(node, out (Deck Deck, int Reached) at))
+            if (!decks.TryGetValue(node, out (Deck Deck, long Reached) at))
             {
                 int key = Permute.Key(
                     seed, $"{streamId}#arx{ids.GetValueOrDefault(node)}");
@@ -164,13 +179,15 @@ public static class AdvancedRegexGen
 
             decks[node] = (at.Deck, at.Reached + 1);
             return at.Deck.CategoryAt(at.Reached);
-        }
+        };
+    }
 
-        for (int i = 0; i < rows.Count; i++)
-        {
-            Sfc32 draw = Seekable.Generator(seed, streamId, rowAt(i));
-            GenerateInto(root, new List<RowState> { rows[i] }, draw, Deal);
-        }
+    /// <summary>One value of a pattern, its weighted branches dealt by the column and remembered.</summary>
+    internal static RowState DealtRow(Node root, Sfc32 prng, Func<Node.Weighted, int> deal)
+    {
+        var row = new RowState { Dealt = new List<(Node.Weighted, int)>() };
+        GenerateInto(root, new List<RowState> { row }, prng, deal);
+        return row;
     }
 
     /// <summary>
@@ -545,18 +562,24 @@ public static class AdvancedRegexGen
         }
 
         /// <summary>One more value for <paramref name="row"/> along its dealt branches, or <c>null</c> if it strayed.</summary>
-        public string? Redraw(int row, Sfc32 prng)
-        {
-            List<(Node.Weighted Node, int Branch)> dealt = rows[row].Dealt!;
-            var fresh = new RowState();
-            int cursor = 0;
-            if (!DrawAlong(root, fresh, dealt, ref cursor, prng))
-            {
-                return null;
-            }
+        public string? Redraw(int row, Sfc32 prng) => WalkAlong(root, rows[row].Dealt!, prng);
+    }
 
-            return cursor == dealt.Count ? fresh.Out.ToString() : null;
+    /// <summary>
+    /// One more value along the branches in <paramref name="dealt"/>, or <c>null</c> when a draw led
+    /// the walk off them.
+    /// </summary>
+    internal static string? WalkAlong(
+        Node root, List<(Node.Weighted Node, int Branch)> dealt, Sfc32 prng)
+    {
+        var fresh = new RowState();
+        int cursor = 0;
+        if (!DrawAlong(root, fresh, dealt, ref cursor, prng))
+        {
+            return null;
         }
+
+        return cursor == dealt.Count ? fresh.Out.ToString() : null;
     }
 
     /// <summary>
@@ -892,7 +915,11 @@ public static class AdvancedRegexGen
 
     internal sealed class Parser
     {
-        private readonly string _pattern;
+        /// <summary>
+        /// The pattern by character, not by UTF-16 unit: 😀 is one of them, to a class and a
+        /// quantifier.
+        /// </summary>
+        private readonly IReadOnlyList<string> _chars;
         private int _pos;
         private int _captureCount;
         private int _closedCaptureCount;
@@ -918,7 +945,7 @@ public static class AdvancedRegexGen
         /// </remarks>
         private readonly HashSet<string> _declaredNames = new(StringComparer.Ordinal);
 
-        internal Parser(string pattern) => _pattern = pattern;
+        internal Parser(string pattern) => _chars = RegexEscape.Characters(pattern);
 
         internal Node Parse()
         {
@@ -1135,8 +1162,7 @@ public static class AdvancedRegexGen
         /// <summary><c>(?&lt;=…)</c> and <c>(?&lt;!…)</c> are LOOKBEHIND, not a group named "=".</summary>
         private bool IsLookbehind()
         {
-            char after = _pos + 2 < _pattern.Length ? _pattern[_pos + 2] : ' ';
-            return after == '=' || after == '!';
+            return StartsHere("?<=") || StartsHere("?<!");
         }
 
         /// <summary>The <c>name</c> of <c>(?&lt;name&gt;…)</c>, up to the closing <c>&gt;</c>.</summary>
@@ -1148,7 +1174,7 @@ public static class AdvancedRegexGen
                 _pos++;
             }
 
-            string name = _pattern[start.._pos];
+            string name = TextFrom(start);
             Expect(">");
             if (name.Length == 0)
             {
@@ -1228,7 +1254,7 @@ public static class AdvancedRegexGen
                 _pos++;
             }
 
-            string raw = _pattern[start.._pos];
+            string raw = TextFrom(start);
             Expect(":");
             if (raw == "*")
             {
@@ -1309,7 +1335,7 @@ public static class AdvancedRegexGen
                 _pos++;
             }
 
-            string raw = _pattern[start.._pos];
+            string raw = TextFrom(start);
             if (raw.Length == 0
                 || !double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
                 || !double.IsFinite(value)
@@ -1430,9 +1456,7 @@ public static class AdvancedRegexGen
                 case "S":
                     return new ClassAtom(RegexGen.Inverse(RegexGen.Spaces), null);
                 case "a":
-                    return Peek != "{"
-                        ? new ClassAtom(new[] { ch }, ch)
-                        : new ClassAtom(NamedAlphabet(), null);
+                    return new ClassAtom(NamedAlphabet(), null);
                 case "n":
                 case "r":
                     throw Error("multiline escapes are not supported");
@@ -1490,7 +1514,7 @@ public static class AdvancedRegexGen
                 case "S":
                     return Chars(RegexGen.Inverse(RegexGen.Spaces));
                 case "a":
-                    return Peek != "{" ? new Node.Literal(ch) : Chars(NamedAlphabet());
+                    return Chars(NamedAlphabet());
                 case "n":
                 case "r":
                     throw Error("multiline escapes are not supported");
@@ -1540,7 +1564,7 @@ public static class AdvancedRegexGen
                 _pos++;
             }
 
-            string name = _pattern[start.._pos];
+            string name = TextFrom(start);
             Expect(">");
             if (!_groupNames.TryGetValue(name, out int index))
             {
@@ -1554,6 +1578,12 @@ public static class AdvancedRegexGen
 
         private IReadOnlyList<string> NamedAlphabet()
         {
+            // `\a` on its own is a letter with a backslash, and is refused as every other one is.
+            if (Peek != "{")
+            {
+                RegexEscape.EscapedLiteral("a", Error);
+            }
+
             Expect("{");
             var name = new StringBuilder();
             while (!AtEnd && Peek != "}")
@@ -1638,15 +1668,16 @@ public static class AdvancedRegexGen
         }
 
         private bool StartsHere(string text) =>
-            _pos + text.Length <= _pattern.Length
-            && string.CompareOrdinal(_pattern, _pos, text, 0, text.Length) == 0;
+            RegexEscape.StandsAt(_chars, _pos, text);
 
-        private bool AtEnd => _pos >= _pattern.Length;
+        private string TextFrom(int start) => string.Concat(_chars.Skip(start).Take(_pos - start));
 
-        private string? Peek => AtEnd ? null : _pattern.Substring(_pos, 1);
+        private bool AtEnd => _pos >= _chars.Count;
+
+        private string? Peek => AtEnd ? null : _chars[_pos];
 
         private string? PeekNext =>
-            _pos + 1 >= _pattern.Length ? null : _pattern.Substring(_pos + 1, 1);
+            _pos + 1 >= _chars.Count ? null : _chars[_pos + 1];
 
         private int SafeInt(string text)
         {

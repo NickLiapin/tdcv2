@@ -673,6 +673,32 @@ public static class FileGen
         return w;
     }
 
+    /// <summary>
+    /// How a generator cuts its file into lines and cells: what two members of a <c>row=</c> link
+    /// have to agree on to be reading one record. Null when <c>header=</c>, <c>delimiter=</c> or
+    /// <c>column=</c> is not a value the run accepts, which is reported on its own.
+    /// </summary>
+    internal static (char Delimiter, bool SkipHeader)? CsvReading(
+        IReadOnlyDictionary<string, string> attrs)
+    {
+        string? column = TrimToNull(attrs.GetValueOrDefault("column"));
+        if (column is null && attrs.ContainsKey("column"))
+        {
+            return null;
+        }
+
+        try
+        {
+            return (
+                ParseDelimiter(attrs.GetValueOrDefault("delimiter")),
+                ParseHeaderFlag(attrs.GetValueOrDefault("header")) || !Numbered.IsMatch(column ?? ""));
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
     private static bool ParseHeaderFlag(string? value) => value?.Trim().ToLowerInvariant() switch
     {
         null => false,

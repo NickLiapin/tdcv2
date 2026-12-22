@@ -1,5 +1,7 @@
 using System.Globalization;
 using Tdcv2.Distribution;
+using Tdcv2.Engine;
+using Tdcv2.Model;
 using Tdcv2.Prng;
 
 namespace Tdcv2.Generators;
@@ -364,7 +366,8 @@ public static class Repeat
     /// A drawn generator has no pool to draw down, so <c>distinct</c> is rejection sampling.
     /// <paramref name="draw"/> receives the sub-stream suffix: empty for the first attempt (so a
     /// config WITHOUT <c>distinct</c> reads the very same stream), then <c>r1</c>, <c>r2</c> and
-    /// so on.
+    /// so on. An element <c>missing=</c> blanked is not a value: it repeats freely, and is no answer
+    /// to a collision.
     /// </para>
     /// <para>
     /// Exhausting the tries throws rather than returning a duplicate or a short list.
@@ -372,9 +375,9 @@ public static class Repeat
     /// is the entire point of the attribute.
     /// </para>
     /// </remarks>
-    public static string RedrawUntilFresh(
-        IReadOnlyList<string> seen, string genType, Func<string, string> draw) =>
-        RedrawUntilFreshAt(seen, genType, draw).Value;
+    internal static string RedrawUntilFresh(
+        IReadOnlyList<string> seen, Gen gen, Func<string, string> draw) =>
+        RedrawUntilFreshAt(seen, gen, draw).Value;
 
     /// <summary>The same loop, reporting WHICH sub-stream won.</summary>
     /// <remarks>
@@ -384,25 +387,25 @@ public static class Repeat
     /// describe a value that was thrown away: the list would say <c>false</c> beside a number that
     /// plainly spiked, which is worse than no flag at all.
     /// </remarks>
-    public static (string Value, string Suffix) RedrawUntilFreshAt(
-        IReadOnlyList<string> seen, string genType, Func<string, string> draw)
+    internal static (string Value, string Suffix) RedrawUntilFreshAt(
+        IReadOnlyList<string> seen, Gen gen, Func<string, string> draw)
     {
-        var suffix = "";
-        var value = draw(suffix);
-        for (var attempt = 1; seen.Contains(value) && attempt <= DistinctMaxTries; attempt++)
+        Func<string, bool> missed = DistinctRepair.MissingTextOf(gen);
+        string first = draw("");
+        if (missed(first) || !seen.Contains(first))
         {
-            suffix = $"r{attempt}";
-            value = draw(suffix);
+            return (first, "");
         }
 
-        if (seen.Contains(value))
-        {
-            throw new ArgumentException(
-                $"repeat with distinct=\"true\" could not find {seen.Count + 1} different values "
-                    + $"for <gen type=\"{genType}\"> after {DistinctMaxTries} tries — the "
-                    + "generator does not produce that many");
-        }
-
-        return (value, suffix);
+        (string value, int attempt) = DistinctRepair.RedrawFresh(
+            seen.Contains,
+            missed,
+            DistinctMaxTries,
+            n => draw($"r{n}"),
+            attempts => new ArgumentException(
+                $"repeat with distinct=\"true\" could not find {seen.Count(text => !missed(text)) + 1} "
+                    + $"different values for <gen type=\"{gen.Type}\"> after {attempts} tries — the "
+                    + "generator does not produce that many"));
+        return (value, $"r{attempt}");
     }
 }

@@ -751,6 +751,9 @@ public sealed partial class Validator
 
     private readonly HashSet<string> _poolReferences = new(StringComparer.Ordinal);
 
+    /// <summary>Per pool, those of its members that draw a member of another pool.</summary>
+    private readonly Dictionary<string, HashSet<string>> _memberReferences = new(StringComparer.Ordinal);
+
     private readonly HashSet<TDCParser.OpenCloseElementContext> poolMemberNodes = new();
 
     /// <summary>
@@ -802,7 +805,16 @@ public sealed partial class Validator
     /// the whole <c>&lt;env&gt;</c> has been walked because its members are free to live in
     /// different sequences — which is exactly the case a per-sequence check misses.
     /// </summary>
-    private readonly List<(string Key, string Src, GenNode Node)> _rowLinkGens = new();
+    private readonly List<RowLinks.Member> _rowLinkGens = new();
+
+    /// <summary>The <c>&lt;pool&gt;</c> being walked, or null while the run's own columns are.</summary>
+    private string? _walkedPoolName;
+
+    /// <summary>
+    /// <c>&lt;env inject="…"&gt;</c> names a marker other than <c>${{%}}</c>: a <c>${{…}}</c> in a
+    /// <c>&lt;data&gt;</c> is then text to print, and nothing in it is a name to look up.
+    /// </summary>
+    private bool _customInject;
 
     /// <summary>
     /// Of the declared names, the compounds: every <c>&lt;gen&gt;</c> named, so the sequence is a
@@ -842,11 +854,10 @@ public sealed partial class Validator
         _pendingExpressions = new();
 
     /// <summary>
-    /// Every <c>&lt;data&gt;</c> written inside a <c>&lt;case&gt;</c>, held back for the reason
-    /// the expressions are: a case body may name a column declared BELOW it, and the run resolves
-    /// that happily, so checking mid-walk would invent errors on configs that work.
+    /// Every <c>&lt;data&gt;</c> written inside a <c>&lt;case&gt;</c>, held back until every name is
+    /// known: only then is a name declared BELOW the case told apart from one nobody declared.
     /// </summary>
-    private readonly List<(int At, string Text, int Line, int Column, HashSet<string>? Scope)>
+    private readonly List<(int At, string Text, int Line, int Column, ReadAbove.Scope Scope)>
         _pendingCaseData = new();
 
     /// <summary>
@@ -962,17 +973,14 @@ public sealed partial class Validator
                 null, null, attribute));
 
     /// <summary>
-    /// Every <c>filter=</c> seen, and where its complaint belongs in the report.
+    /// Every question about a <c>filter=</c> that waits for the names, and where its complaint
+    /// belongs in the report.
     /// </summary>
     /// <remarks>
-    /// Held back for the same reason an <c>if=</c> is: the column a filter compares against may be
-    /// declared BELOW the reference, and the run resolves that happily.
-    ///
-    /// <c>Enclosing</c> is the pool the filter is written inside, whose fields are the only names
-    /// it reads there; null at the top level.
+    /// Held back for the same reason an <c>if=</c> is: which of the names in it are columns, and
+    /// what those columns draw, is known once the walk is done.
     /// </remarks>
-    private readonly List<(int At, string Expression, string Pool, string Field, string Other,
-        int Line, int Column, string? Enclosing, bool Quoted)> _pendingPoolFilters = new();
+    private readonly List<(int At, Func<Diagnostic?> Decide)> _pendingFilters = new();
 
     private Validator(
         string? baseDir, DataPacks? packs, long? countOverride, string? locale,
@@ -1106,7 +1114,7 @@ public sealed partial class Validator
         // pool pass first is what makes the two independent — an expression's recorded position is
         // relative to the walk, and re-splicing it after another pass has inserted would need that
         // pass's shifts as well.
-        this.RunPendingPoolFilters();
+        this.RunPendingFilters();
 
         // Now that every name is known, the expressions can be checked — and each complaint goes
         // back where its attribute was, so the report stays in source order.
@@ -1193,35 +1201,7 @@ public sealed partial class Validator
             shift += found.Count;
         }
 
-        // The same second pass for a `<data>` inside a `<case>`, spliced back where the tag stood.
-        var pendingData =
-            new List<(int At, string Text, int Line, int Column, HashSet<string>? Scope)>(
-                _pendingCaseData);
-        _pendingCaseData.Clear();
-        int dataShift = 0;
-        foreach ((int at, string text, int line, int column, HashSet<string>? scope) in pendingData)
-        {
-            int before = _diagnostics.Count;
-            HashSet<string>? outer = null;
-            if (scope is not null)
-            {
-                outer = new HashSet<string>(_declaredNames, StringComparer.Ordinal);
-                _declaredNames.Clear();
-                _declaredNames.UnionWith(scope);
-            }
-
-            CheckInterpolationRefs(text, line, column);
-            if (outer is not null)
-            {
-                _declaredNames.Clear();
-                _declaredNames.UnionWith(outer);
-            }
-
-            var found = _diagnostics.GetRange(before, _diagnostics.Count - before);
-            _diagnostics.RemoveRange(before, _diagnostics.Count - before);
-            _diagnostics.InsertRange(at + dataShift, found);
-            dataShift += found.Count;
-        }
+        this.RunPendingCaseData();
 
         // Last, over the whole document in order: an entity prints the same wherever a <data>
         // stands, so the pass does not care where that is.
@@ -1841,6 +1821,12 @@ public sealed partial class Validator
         // have to carry one to match. inject="[%]-[%]" with <data>[Id]-[Id]</data> came out as
         // [Id]-[Id] in five implementations and was refused by none.
         string? inject = envAttrs.GetValueOrDefault("inject");
+        _customInject = inject is not null && inject != Packs.PackBody.DefaultInject;
+        if (_customInject)
+        {
+            _listSeparators.Clear();
+        }
+
         if (inject is not null && Format.Interpolate.InjectFault(inject) is { } injectFault)
         {
             (int line, int column) = At(env, "inject");
@@ -1909,6 +1895,7 @@ public sealed partial class Validator
             _declaredNames.Clear();
             _declaredNames.UnionWith(outside.Names);
             walkedPool = null;
+            _walkedPoolName = null;
             _listsInReach = ListNames.InReach(env, poolLists, null, true);
         }
 
@@ -1932,8 +1919,10 @@ public sealed partial class Validator
             _declaredNames.IntersectWith(visible);
             walkedPool = pool;
             IReadOnlyDictionary<string, string> poolAttrs = Attributes(pool.attr());
+            _walkedPoolName = (poolAttrs.GetValueOrDefault("name") ?? "").Trim();
+            _memberReferences[_walkedPoolName] = new HashSet<string>(StringComparer.Ordinal);
             _listsInReach = ListNames.InReach(
-                env, poolLists, (poolAttrs.GetValueOrDefault("name") ?? "").Trim(),
+                env, poolLists, _walkedPoolName,
                 Model.RowPoolCount.DeclaresLifetime(poolAttrs));
         }
 
@@ -2179,12 +2168,18 @@ public sealed partial class Validator
                     : null;
                 _fieldsOf = name;
                 _fieldOwner = shape != "conditional" ? owner : null;
+                _fieldsRead.Clear();
                 foreach (TDCParser.ElementContext inner in open.content().element())
                 {
                     CheckGensIn(inner, shape);
                 }
 
                 _fieldOwner = null;
+                foreach (string field in _fieldsRead)
+                {
+                    DeclareBodyName(field, field: true);
+                }
+
                 CheckWalkIsLongEnough(open);
                 if (owner is not null && shape != "conditional")
                 {
@@ -2227,6 +2222,9 @@ public sealed partial class Validator
                             _declaredFields.Add($"{name}.{field}");
                             _declaredOrder.Add($"{name}.{field}");
                         }
+
+                        _valuelessNames.Add(name);
+                        _memberReferences[_walkedPoolName!].Add(name);
                     }
                 }
 
@@ -2284,7 +2282,12 @@ public sealed partial class Validator
 
         // Once, at the end: a row= link is free to span sequences, so its members are only all in
         // view now.
-        RowLinkSource();
+        foreach (RowLinks.Problem p in RowLinks.Check(_rowLinkGens))
+        {
+            (int line, int column) = At(p.Gen, p.Attr);
+            Error(p.Code, p.Message, p.Hint, line, column);
+        }
+
         _exprScope = null;
     }
 
@@ -3331,7 +3334,8 @@ public sealed partial class Validator
 
             this.CheckPoolFilter(
                 attrs, poolName, fields, line, column,
-                self is not null ? self.attr() : open!.attr(), enclosing);
+                self is not null ? self.attr() : open!.attr(),
+                Attributes(sequence.attr()).GetValueOrDefault("name"), enclosing);
             drawn.Add(poolName);
         }
 
@@ -3353,6 +3357,7 @@ public sealed partial class Validator
         int line,
         int column,
         TDCParser.AttrContext[] attrNodes,
+        string? owner,
         string? enclosing)
     {
         string? expression = attrs.GetValueOrDefault("filter");
@@ -3412,6 +3417,18 @@ public sealed partial class Validator
                 line, column);
         }
 
+        // The reference's own name is not above itself: a filter reading the member it is choosing
+        // has no answer.
+        ReadAbove.Scope here = NamesHere(except: owner);
+        foreach (string read in ReadAbove.FilterReads(expression!, poolName, fields))
+        {
+            _pendingFilters.Add((
+                _diagnostics.Count,
+                () => ReadAbove.DeclaredBelow(read, here, _declaredAboveOrder) is { } below
+                    ? NotDeclaredAbove(below, "filter=", here.Above, fl, fc)
+                    : null));
+        }
+
         // `field == Something` — the one filter shape a check can decide, recognised the same way
         // the engine's fast path recognises it, by looking at the text rather than a parsed tree,
         // so what the reader sees and what is checked are the same thing.
@@ -3432,9 +3449,11 @@ public sealed partial class Validator
         {
             if (literal is not null && fields.Contains(field))
             {
-                _pendingPoolFilters.Add((
-                    _diagnostics.Count, expression.Trim(), poolName, field, literal, line, column,
-                    enclosing, true));
+                _pendingFilters.Add((
+                    _diagnostics.Count,
+                    () => NeverMatches(
+                        expression.Trim(), poolName, field, literal, line, column, enclosing,
+                        quoted: true)));
                 return;
             }
         }
@@ -3453,21 +3472,150 @@ public sealed partial class Validator
             return;
         }
 
-        _pendingPoolFilters.Add((
+        _pendingFilters.Add((
             _diagnostics.Count,
-            expression.Trim(),
-            poolName,
-            leftIsField ? left : right,
-            leftIsField ? right : left,
-            line,
-            column,
-            enclosing,
-            false));
+            () => NeverMatches(
+                expression.Trim(),
+                poolName,
+                leftIsField ? left : right,
+                leftIsField ? right : left,
+                line,
+                column,
+                enclosing,
+                quoted: false)));
+    }
+
+    /// <summary>
+    /// The names readable where the walk stands: in a pool its own members above this one, and — in
+    /// a pool with a lifetime — the row's columns above the pool; otherwise the run's.
+    /// </summary>
+    private ReadAbove.Scope NamesHere(string? except = null)
+    {
+        bool Kept(string name) =>
+            except is null
+            || (name != except && !name.StartsWith(except + ".", StringComparison.Ordinal));
+        if (_walkedPoolName is not { } pool)
+        {
+            return new ReadAbove.Scope(_declaredAboveOrder.Where(Kept).ToList(), null, null);
+        }
+
+        List<string> row = _rowPoolColumns.GetValueOrDefault(pool) ?? new List<string>();
+        return new ReadAbove.Scope(
+            _declaredAboveOrder.Where(Kept).ToList(),
+            row.Concat(_poolFields.GetValueOrDefault(pool) ?? new List<string>()).ToList(),
+            _memberReferences.GetValueOrDefault(pool));
+    }
+
+    /// <summary>TDC240 for a name read at <paramref name="where"/> before it is built.</summary>
+    private static Diagnostic NotDeclaredAbove(
+        string name, string where, IReadOnlyList<string> above, int line, int column,
+        string near = "") =>
+        Diagnostic.Error(
+            "TDC240",
+            $"\"{name}\" in {where} is not a sequence declared above this one",
+            above.Count == 0
+                ? "It is read while this column is being built, so the column it names has to come "
+                    + "first."
+                : "Declared above: " + Candidates(above, 6) + ".",
+            line, column) with
+        {
+            Suggestion = Diagnostic.DidYouMean(near),
+        };
+
+    /// <summary>
+    /// The <c>${{…}}</c> of every <c>&lt;data&gt;</c> inside a <c>&lt;case&gt;</c>, spliced back
+    /// where the tag stood, so a reader gets them in the order the file reads.
+    /// </summary>
+    /// <remarks>
+    /// A case is built with its column, so a name declared below it is refused as surely as one
+    /// nobody declared: the in-memory engine printed the braces. Inside a <c>&lt;pool&gt;</c> the
+    /// names are the pool's own.
+    /// </remarks>
+    private void RunPendingCaseData()
+    {
+        int shift = 0;
+        foreach ((int at, string text, int line, int column, ReadAbove.Scope scope) in _pendingCaseData)
+        {
+            int before = _diagnostics.Count;
+            WithNames(scope, () => CheckInterpolationRefs(text, line, column));
+            foreach (string name in _customInject
+                         ? Array.Empty<string>()
+                         : ReadAbove.AddressColumns(text))
+            {
+                if (!(scope.All ?? _declaredAboveOrder).Contains(name, StringComparer.Ordinal))
+                {
+                    continue;
+                }
+
+                if (ReadAbove.DeclaredBelow(name, scope, _declaredAboveOrder) is { } below)
+                {
+                    _diagnostics.Add(NotDeclaredAbove(below, "<data>", scope.Above, line, column));
+                }
+            }
+
+            List<Diagnostic> found = TakeFrom(before);
+            _diagnostics.InsertRange(at + shift, found);
+            shift += found.Count;
+        }
+
+        _pendingCaseData.Clear();
+    }
+
+    /// <summary>Run <paramref name="check"/> with a pool's names in place of the run's, where it stands in one.</summary>
+    private void WithNames(ReadAbove.Scope scope, Action check)
+    {
+        if (scope.All is not { } names)
+        {
+            check();
+            return;
+        }
+
+        List<string> order = _declaredOrder;
+        var declared = new List<string>(_declaredNames);
+        var fields = new List<string>(_declaredFields);
+        var above = new List<string>(_declaredAboveOrder);
+        var references = new List<string>(_poolReferences);
+        _declaredOrder = names.ToList();
+        Refill(_declaredNames, names);
+        Refill(_declaredFields, names.Where(n => n.Contains('.')));
+        Refill(_declaredAboveOrder, names);
+        Refill(_poolReferences, scope.References);
+        check();
+        _declaredOrder = order;
+        Refill(_declaredNames, declared);
+        Refill(_declaredFields, fields);
+        Refill(_declaredAboveOrder, above);
+        Refill(_poolReferences, references);
+    }
+
+    private static void Refill(ICollection<string> names, IEnumerable<string> with)
+    {
+        names.Clear();
+        foreach (string name in with)
+        {
+            names.Add(name);
+        }
     }
 
     /// <summary>
     /// The put-aside filters, decided now that every column is known.
     /// </summary>
+    private void RunPendingFilters()
+    {
+        int shift = 0;
+        foreach ((int at, Func<Diagnostic?> decide) in _pendingFilters)
+        {
+            if (decide() is { } problem)
+            {
+                _diagnostics.Insert(at + shift, problem);
+                shift += 1;
+            }
+        }
+
+        _pendingFilters.Clear();
+    }
+
+    /// <summary>TDC225: a <c>field == other</c> filter no member can pass, or null.</summary>
     /// <remarks>
     /// What can be said before a single value exists: the member's field and the other side of the
     /// <c>==</c> each draw from a set the config writes down, and when those two sets do not
@@ -3476,84 +3624,75 @@ public sealed partial class Validator
     /// Only DISJOINT sets are reported: a value that is merely rare is a refusal waiting for the
     /// row that draws it, and <c>percent="100,0"</c> may never draw it at all.
     /// </remarks>
-    private void RunPendingPoolFilters()
+    private Diagnostic? NeverMatches(
+        string expression, string pool, string field, string other, int line, int column,
+        string? enclosing, bool quoted)
     {
-        var pending = new List<(int At, string Expression, string Pool, string Field, string Other,
-            int Line, int Column, string? Enclosing, bool Quoted)>(_pendingPoolFilters);
-        _pendingPoolFilters.Clear();
-        int shift = 0;
-        foreach ((int at, string expression, string pool, string field, string other, int line,
-            int column, string? enclosing, bool quoted) in pending)
+        if (!_poolFieldValues.TryGetValue(pool, out Dictionary<string, List<string>>? byField)
+            || !byField.TryGetValue(field, out List<string>? fieldValues)
+            || fieldValues.Count == 0)
         {
-            if (!_poolFieldValues.TryGetValue(pool, out Dictionary<string, List<string>>? byField)
-                || !byField.TryGetValue(field, out List<string>? fieldValues)
-                || fieldValues.Count == 0)
-            {
-                continue;
-            }
-
-            // A name no sequence has is a bare word, and the expression language reads a bare word
-            // as its own text — that is how filter="clinic == North" says "northern only". So it
-            // is a set of exactly one value.
-            //
-            // Inside a pool the names are the pool's own; at the top level they are the run's,
-            // which a pool's fields are not. Read among every name, a field of a pool was a column
-            // wherever the filter stood.
-            bool isColumn;
-            List<string>? columnValues;
-            if (enclosing is not null)
-            {
-                isColumn = _poolFields.GetValueOrDefault(enclosing)?.Contains(other) ?? false;
-                columnValues =
-                    _poolFieldValues.GetValueOrDefault(enclosing)?.GetValueOrDefault(other);
-            }
-            else
-            {
-                bool poolOnly = _poolFields.Values.Any(names => names.Contains(other));
-                isColumn = _envNames.Contains(other)
-                    || (_declaredNames.Contains(other) && !poolOnly);
-                columnValues = _finiteValues.GetValueOrDefault(other);
-            }
-
-            // In quotes it is a word whatever the columns are called.
-            isColumn &= !quoted;
-            List<string>? otherValues = isColumn ? columnValues : new List<string> { other };
-            if (otherValues is null || otherValues.Count == 0)
-            {
-                continue;
-            }
-
-            // Compared the way `==` compares two texts, so the check cannot refuse a config
-            // the run would have answered. Raw text refused `code == Want` where the members
-            // hold 01,02,03 and the column produces 1,2,3 — the same question written with one
-            // extra term matched every row.
-            var fieldKeys = new HashSet<string>(fieldValues.Select(MatchKey.Of), StringComparer.Ordinal);
-            if (otherValues.Any(v => fieldKeys.Contains(MatchKey.Of(v))))
-            {
-                continue;
-            }
-
-            string message = isColumn
-                ? $"filter=\"{expression}\" can never match — no value \"{other}\" produces is a "
-                    + $"\"{field}\" any member of pool \"{pool}\" could hold"
-                : $"filter=\"{expression}\" can never match — no member of pool \"{pool}\" holds "
-                    + $"\"{field}\" = \"{other}\"";
-            string produced = isColumn
-                ? $"\"{other}\" produces: " + string.Join(", ", otherValues) + ". "
-                : string.Empty;
-            _diagnostics.Insert(
-                at + shift,
-                Diagnostic.Error(
-                    "TDC225",
-                    message,
-                    $"\"{field}\" is drawn from: " + string.Join(", ", fieldValues) + ". "
-                        + produced
-                        + "A filter narrows the members a row may draw from, and every row would "
-                        + "be left with none.",
-                    line,
-                    column));
-            shift += 1;
+            return null;
         }
+
+        // A name no sequence has is a bare word, and the expression language reads a bare word
+        // as its own text — that is how filter="clinic == North" says "northern only". So it
+        // is a set of exactly one value.
+        //
+        // Inside a pool the names are the pool's own; at the top level they are the run's,
+        // which a pool's fields are not. Read among every name, a field of a pool was a column
+        // wherever the filter stood.
+        bool isColumn;
+        List<string>? columnValues;
+        if (enclosing is not null)
+        {
+            isColumn = _poolFields.GetValueOrDefault(enclosing)?.Contains(other) ?? false;
+            columnValues =
+                _poolFieldValues.GetValueOrDefault(enclosing)?.GetValueOrDefault(other);
+        }
+        else
+        {
+            bool poolOnly = _poolFields.Values.Any(names => names.Contains(other));
+            isColumn = _envNames.Contains(other)
+                || (_declaredNames.Contains(other) && !poolOnly);
+            columnValues = _finiteValues.GetValueOrDefault(other);
+        }
+
+        // In quotes it is a word whatever the columns are called.
+        isColumn &= !quoted;
+        List<string>? otherValues = isColumn ? columnValues : new List<string> { other };
+        if (otherValues is null || otherValues.Count == 0)
+        {
+            return null;
+        }
+
+        // Compared the way `==` compares two texts, so the check cannot refuse a config
+        // the run would have answered. Raw text refused `code == Want` where the members
+        // hold 01,02,03 and the column produces 1,2,3 — the same question written with one
+        // extra term matched every row.
+        var fieldKeys = new HashSet<string>(fieldValues.Select(MatchKey.Of), StringComparer.Ordinal);
+        if (otherValues.Any(v => fieldKeys.Contains(MatchKey.Of(v))))
+        {
+            return null;
+        }
+
+        string message = isColumn
+            ? $"filter=\"{expression}\" can never match — no value \"{other}\" produces is a "
+                + $"\"{field}\" any member of pool \"{pool}\" could hold"
+            : $"filter=\"{expression}\" can never match — no member of pool \"{pool}\" holds "
+                + $"\"{field}\" = \"{other}\"";
+        string produced = isColumn
+            ? $"\"{other}\" produces: " + string.Join(", ", otherValues) + ". "
+            : string.Empty;
+        return Diagnostic.Error(
+            "TDC225",
+            message,
+            $"\"{field}\" is drawn from: " + string.Join(", ", fieldValues) + ". "
+                + produced
+                + "A filter narrows the members a row may draw from, and every row would be "
+                + "left with none.",
+            line,
+            column);
     }
 
     /// <summary>What a pool says about itself before its members are walked.</summary>
@@ -4434,13 +4573,6 @@ public sealed partial class Validator
             return;
         }
 
-        if (type == "template"
-            && (attrs.GetValueOrDefault("value") ?? "").Contains("${{", StringComparison.Ordinal))
-        {
-            CheckRowAddressPlace(gen, attrs, place);
-            return;
-        }
-
         if (!IsDerived(type, attrs))
         {
             return;
@@ -4694,6 +4826,12 @@ public sealed partial class Validator
     /// </summary>
     private string? _fieldOwner;
 
+    /// <summary>
+    /// The fields of the body being walked, declared once all of them are checked: the fields of one
+    /// record are built together, so none of them is above another.
+    /// </summary>
+    private readonly List<string> _fieldsRead = new();
+
     /// <summary>A name the body being walked declares, in the reference's order.</summary>
     /// <remarks>
     /// Straight onto <see cref="_declaredAboveOrder"/>: a condition later in the same body reads
@@ -4721,7 +4859,7 @@ public sealed partial class Validator
             && Attributes(gen.attr()).TryGetValue("name", out string? field)
             && !string.IsNullOrWhiteSpace(field))
         {
-            DeclareBodyName(_fieldOwner + "." + field, field: true);
+            _fieldsRead.Add(_fieldOwner + "." + field);
         }
     }
 
@@ -4938,17 +5076,6 @@ public sealed partial class Validator
             }
         }
 
-        for (int i = 0; i < gens.Count; i++)
-        {
-            string rowKey = (gens[i].GetValueOrDefault("row") ?? string.Empty).Trim();
-            if (rowKey.Length != 0)
-            {
-                _rowLinkGens.Add(
-                    (rowKey, (gens[i].GetValueOrDefault("src") ?? string.Empty).Trim(),
-                     genNodes[i]));
-            }
-        }
-
         if (hasCompute && gens.Count > 0)
         {
             // One <sequence>, two producers. The engine cannot honour both, and the five
@@ -5077,7 +5204,6 @@ public sealed partial class Validator
         UniqDraw(open, name, gens);
         UniqDropsGenAttrs(open, name, gens, HasDataLiteral(open));
         UniqWithDistinct(open, name);
-        RowLinkOrder(gens, genNodes);
 
         // Three readings, and the body says which: every gen named is a compound (several columns,
         // no value of its own), one unnamed gen alone is a simple sequence, and anything else
@@ -5896,6 +6022,10 @@ public sealed partial class Validator
     {
         IReadOnlyDictionary<string, string> attrs = Attributes(gen.attr());
         string? type = attrs.GetValueOrDefault("type");
+        if (!string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("row")))
+        {
+            _rowLinkGens.Add(new RowLinks.Member(_walkedPoolName, gen, attrs));
+        }
 
         // The reference's order. First what applies to a generator of any type — the list it
         // may draw, its weights, its mask, its imperfections — and where it stands; then the
@@ -7053,7 +7183,13 @@ public sealed partial class Validator
         string? type)
     {
         string? value = attrs.GetValueOrDefault("value");
-        if (type != "template" || string.IsNullOrWhiteSpace(value) || value.Contains("${{"))
+        if (type != "template" || string.IsNullOrWhiteSpace(value))
+        {
+            return;
+        }
+
+        // An address that names a column resolves per row, so there is no pack to check here.
+        if (value.Contains("${{"))
         {
             return;
         }
@@ -9644,22 +9780,15 @@ public sealed partial class Validator
 
             if (child.dataElement() is not null)
             {
-                // A `${{Name}}` here reads the row the case is on. Put aside rather than answered
-                // now: mid-walk a column declared below this case does not exist yet.
+                // A `${{Name}}` here reads the row the case is on.
                 if (child.dataElement() is TDCParser.DataWithBodyContext data)
                 {
                     string text = PairedData.Restore(data.dataContent().GetText());
                     this.CheckDataPiece(
                         data, text, data.Start.Line, data.Start.Column,
                         (condition, l, c) => this.DeferExpression(condition, l, c, false));
-                    // Inside a pool only what a member may read, declared above this case: a pool is
-                    // filled in declaration order by every engine, so a name below reached the
-                    // output as the text ${{Name}}.
                     _pendingCaseData.Add((
-                        _diagnostics.Count, text, data.Start.Line, data.Start.Column,
-                        _exprScope is null
-                            ? null
-                            : new HashSet<string>(_declaredAboveOrder, StringComparer.Ordinal)));
+                        _diagnostics.Count, text, data.Start.Line, data.Start.Column, NamesHere()));
                 }
 
                 continue;
@@ -10496,6 +10625,11 @@ public sealed partial class Validator
     /// </remarks>
     private void CheckInterpolationRefs(string text, int line, int column)
     {
+        if (_customInject)
+        {
+            return;
+        }
+
         foreach (Match m in Interpolation.Matches(text))
         {
             string[] parts = m.Groups[1].Value.Split('|');
@@ -10582,6 +10716,11 @@ public sealed partial class Validator
     /// </remarks>
     private void CheckInterpolationFilters(string text, int line, int column)
     {
+        if (_customInject)
+        {
+            return;
+        }
+
         foreach (Match m in Interpolation.Matches(text))
         {
             string[] parts = m.Groups[1].Value.Split('|');
@@ -12007,119 +12146,6 @@ public sealed partial class Validator
             line, column);
     }
 
-    /// <summary><c>order="sequential"</c> on SOME members of a <c>row=</c> link.</summary>
-    /// <remarks>
-    /// <c>row="k"</c> exists to keep a record together; <c>order="sequential"</c> picks a line by
-    /// position. Two rules choosing the same line, and only one can win — measured on the files
-    /// guide's own users.csv, John was paired with Johnson when John is Smith. Narrow on purpose:
-    /// when EVERY member is sequential they agree and the records hold.
-    /// </remarks>
-    private void RowLinkOrder(
-        List<IReadOnlyDictionary<string, string>> gens, List<GenNode> genNodes)
-    {
-        var links = new Dictionary<string, List<int>>(StringComparer.Ordinal);
-        for (int i = 0; i < gens.Count; i++)
-        {
-            string key = (gens[i].GetValueOrDefault("row") ?? string.Empty).Trim();
-            if (key.Length == 0)
-            {
-                continue;
-            }
-
-            if (!links.TryGetValue(key, out List<int>? group))
-            {
-                group = new List<int>();
-                links[key] = group;
-            }
-
-            group.Add(i);
-        }
-
-        foreach ((string key, List<int> group) in links)
-        {
-            if (group.Count < 2)
-            {
-                continue;
-            }
-
-            List<int> walking = group
-                .Where(i => (gens[i].GetValueOrDefault("order") ?? string.Empty).Trim()
-                    == "sequential")
-                .ToList();
-            if (walking.Count == 0 || walking.Count == group.Count)
-            {
-                continue;
-            }
-
-            int plain = group.Count - walking.Count;
-            GenNode node = genNodes[walking[0]];
-            (int line, int column) = At(node.Attrs, "order", node.Line, node.Column);
-            Error(
-                "TDC282",
-                $"order=\"sequential\" on part of the row=\"{key}\" link: {walking.Count} of "
-                    + $"{group.Count} members walk the file in order and {plain} pick a line per "
-                    + "record, so they stop reading the same line",
-                "row= exists to keep the fields of one record together. Either give every member "
-                    + "of the link order=\"sequential\", so they walk in step, or drop it from "
-                    + "this one.",
-                line, column);
-        }
-    }
-
-    /// <summary>Members of one <c>row=</c> link that read DIFFERENT files.</summary>
-    /// <remarks>
-    /// One line of one file is what a link is, so two files under one key is not a request the
-    /// engine can grant — and the two engines did not agree on how to fail it. The in-memory
-    /// engine threw <c>row link "k" cannot mix different file sources</c>: no code, no line, no
-    /// file. The streaming engine granted it, pairing the two files by proportion, which for a
-    /// 3-row file and a 2-row file gave ann/10, ann/10, ann/10, cal/20 — a join nobody asked for,
-    /// printed as data. Only <c>src</c> is compared: two members legitimately read different
-    /// columns of one file, and a link is exactly what makes that a record.
-    /// </remarks>
-    private void RowLinkSource()
-    {
-        var links = new Dictionary<string, List<(string Key, string Src, GenNode Node)>>(
-            StringComparer.Ordinal);
-        foreach ((string Key, string Src, GenNode Node) member in _rowLinkGens)
-        {
-            if (!links.TryGetValue(member.Key, out var group))
-            {
-                group = new List<(string, string, GenNode)>();
-                links[member.Key] = group;
-            }
-
-            group.Add(member);
-        }
-
-        foreach ((string key, var group) in links)
-        {
-            if (group.Count < 2)
-            {
-                continue;
-            }
-
-            string firstSrc = group[0].Src;
-            for (int i = 1; i < group.Count; i++)
-            {
-                if (string.Equals(group[i].Src, firstSrc, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                GenNode node = group[i].Node;
-                (int line, int column) = At(node.Attrs, "src", node.Line, node.Column);
-                Error(
-                    "TDC298",
-                    $"row=\"{key}\" links two different files: this one reads "
-                        + $"\"{group[i].Src}\" and another member reads \"{firstSrc}\"",
-                    "A link is one LINE of one file, so there is no line that belongs to both. "
-                        + "Point every member of the link at the same src=, or give this one its "
-                        + "own row= key.",
-                    line, column);
-            }
-        }
-    }
-
     /// <summary>The way out for a <c>uniq="true"</c> value that has no list to draw from.</summary>
     private const string CounterHint =
         "A counter never repeats, so build the value around one instead of asking for uniq=: "
@@ -12175,6 +12201,15 @@ public sealed partial class Validator
         }
 
         var drawn = gens.Where(g => !g.ContainsKey("name")).ToList();
+
+        // uniq= trades the fields of a compound between rows, and a field that takes its pack from
+        // a column of its row belongs to that row: a man's name would land beside `female`.
+        if (drawn.Count == 0 && gens.Any(NamesItsPackPerRow))
+        {
+            UniqUnsupported(open, name, DynamicAddress, DynamicAddressHint);
+            return;
+        }
+
         if (drawn.Count != 1)
         {
             return;
@@ -12213,6 +12248,12 @@ public sealed partial class Validator
         }
 
         string? reason = Engine.UniqSimple.Unsupported(spec);
+        if (reason is null && NamesItsPackPerRow(gen))
+        {
+            UniqUnsupported(open, name, DynamicAddress, DynamicAddressHint);
+            return;
+        }
+
         if (reason is null && spec.Type == "template")
         {
             string path = gen.GetValueOrDefault("value", "").Trim();
@@ -12234,6 +12275,18 @@ public sealed partial class Validator
             UniqUnsupported(open, name, reason, CounterHint);
         }
     }
+
+    private const string DynamicAddress =
+        "the pack it draws from is named by another column, so the rows draw from different lists "
+        + "and there is no one list to draw without replacement";
+
+    private const string DynamicAddressHint =
+        "Wrap the sequences whose combination must not repeat in <uniq>…</uniq>: the group keeps "
+        + "each value on a row that names its pack.";
+
+    private static bool NamesItsPackPerRow(IReadOnlyDictionary<string, string> gen) =>
+        gen.GetValueOrDefault("type") == "template"
+        && (gen.GetValueOrDefault("value") ?? "").Contains("${{");
 
     /// <summary><c>uniq="true"</c> where the value is not DRAWN, so there is no pool to take from.</summary>
     /// <remarks>

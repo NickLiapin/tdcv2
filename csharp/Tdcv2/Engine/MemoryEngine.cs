@@ -105,7 +105,10 @@ public static class MemoryEngine
         IReadOnlyDictionary<string, Func<int, IReadOnlyList<string>>>? OuterLists = null,
         // This build is the body of a pack generator, or a part of one: see BodyBuild. Read once,
         // by the build it was made for.
-        BodyBuild? Body = null)
+        BodyBuild? Body = null,
+        // Set while building ONE ELEMENT of a repeating pattern with weighted choices: the
+        // element's branches are dealt by the column, not by this one-value build.
+        Func<Sfc32, string>? ElementWalk = null)
     {
         /// <summary>The row of the run behind position <paramref name="i"/> of this build.</summary>
         /// <remarks>
@@ -1698,27 +1701,12 @@ public static class MemoryEngine
             {
                 IReadOnlyList<string> asDrawn =
                     applicable == 0 ? Array.Empty<string>()
-                    : IsDynamicTemplate(drawnGen) ? DynamicTemplate(drawnGen, spec.Name, mask, columns, ctx)
                     : DrawsWithoutReplacement(spec) ? UniqueValues(spec.Name, drawnGen)
                     : ColumnValues(drawnGen, applicable, prng, ctx, Named(spec.Name));
                 columns[DrawnValues.Name(spec.Name)] = Spread(rows, asDrawn, count);
             }
 
-            // `common.vehicle.model.${{Brand}}` — the pack to draw from is decided by another
-            // column, so the address is not known until the row is. Built here rather than in the
-            // generator, because this is the only place the sibling columns exist.
             var kept = new DateKeeper(measured, spec.Name);
-            if (IsDynamicTemplate(spec.Gen!))
-            {
-                columns[spec.Name] = Spread(
-                    rows,
-                    DynamicTemplate(spec.Gen!, spec.Name, mask, columns, ctx, kept.OfValue()),
-                    count);
-                columns.ListOf(spec.Name, spec.Gen);
-                kept.Publish(instants, rows, count);
-                continue;
-            }
-
             if (DrawsWithoutReplacement(spec))
             {
                 columns[spec.Name] = Spread(rows, UniqueValues(spec.Name, spec.Gen!), count);
@@ -1734,76 +1722,17 @@ public static class MemoryEngine
             // With `repeat` the anomaly label is a LIST parallel to the values, saying which
             // ELEMENT spiked rather than merely that one did.
             List<string>? repeatFlags = null;
-
-            // order="sequential" with a fixed repeat: the row's values are decided by its
-            // position, so none of the layout below applies — there is nothing to lay out, and
-            // the only draws are the per-element modifiers'.
-            List<string>? walkFlags = flagNamed ? new List<string>() : null;
-            IReadOnlyList<string>? walked = applicable > 0 && repeat is { } walkSpec
-                ? WalkedRepeat(spec.Gen, walkSpec, applicable, prng, ctx, stream, walkFlags)
-                : null;
             IReadOnlyList<string> values;
             if (applicable == 0)
             {
                 values = Array.Empty<string>();
             }
-            else if (walked is not null)
-            {
-                values = walked;
-                // No anomaly= to label: the flag column stays the plain `false` per row.
-                repeatFlags = walkFlags is { Count: > 0 } ? walkFlags : null;
-            }
             else if (repeat is { } r)
             {
-                // A listed column lays every element of every row out at once and reads the slots
-                // the length plan gave the row; anything drawn takes one sub-stream per element.
-                // Which of the two is the streaming engine's own split.
-                (IReadOnlyList<string> Values, double[] Weights)? listed =
-                    ListedValues(spec.Gen, ctx);
-                if (listed is { } l)
-                {
-                    repeatFlags = flagNamed ? new List<string>() : null;
-                    values = RepeatKeyed.BuildLayout(
-                        r, l.Values, l.Weights, applicable, stream,
-                        ElementModifier(spec.Gen, r, stream), spec.Gen.Attrs, repeatFlags);
-                    // No anomaly= to label: the flag column stays the plain `false` per row.
-                    if (repeatFlags is { Count: 0 } && applicable > 0)
-                    {
-                        repeatFlags = null;
-                    }
-                }
-                else
-                {
-                    Gen element = new(spec.Gen.Type, Repeat.Without(spec.Gen.Attrs));
-                    repeatFlags = flagNamed ? new List<string>() : null;
-                    values = RepeatKeyed.BuildDraws(
-                        r, applicable, stream, spec.Gen.Type,
-                        // One element of ONE row, told which row and which element stream it
-                        // is, as the streaming engine's one-row build is: a pack body seeds
-                        // itself from them, and a distribution reads its parameter off the row.
-                        // Without them every element seeded a pack body alike — one e-mail
-                        // address repeated down the column — and a parameter naming a sibling
-                        // read the first row's value on every row.
-                        (row, elementId, elementPrng, flag) =>
-                        {
-                            IReadOnlyList<string> done = Finish(
-                                Generate(
-                                    element,
-                                    1,
-                                    elementPrng,
-                                    ctx with
-                                    {
-                                        ColumnStreamId = elementId, ColumnRow = row, OneRow = true,
-                                    },
-                                    null,
-                                    _ => row),
-                                element.Attrs,
-                                elementPrng,
-                                flag);
-                            return done.Count > 0 ? done[0] : "";
-                        },
-                        repeatFlags);
-                }
+                repeatFlags = flagNamed ? new List<string>() : null;
+                values = RepeatValues(spec.Gen, r, applicable, prng, ctx, stream, repeatFlags);
+                // No anomaly= to label: the flag column stays the plain `false` per row.
+                repeatFlags = repeatFlags is { Count: > 0 } ? repeatFlags : null;
             }
             else
             {
@@ -2031,7 +1960,7 @@ public static class MemoryEngine
             }
 
             case "template":
-                return Template(gen, count, prng, ctx, stream, instants);
+                return Template(gen, count, prng, ctx, stream, rowAt, instants);
             case "date":
             {
                 // The same rule over a date range: row i is the i-th step from the start. The
@@ -2168,9 +2097,23 @@ public static class MemoryEngine
     /// values, because nobody can list every UUID.
     /// </remarks>
     private static IReadOnlyList<string> Template(
-        Gen gen, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream, List<long?>? instants)
+        Gen gen, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream, Func<int, int>? rowAt,
+        List<long?>? instants)
     {
         string path = gen.Attr("value") ?? "";
+        if (IsDynamicTemplate(gen))
+        {
+            var chosen = new List<string>(count);
+            for (int i = 0; i < count; i++)
+            {
+                chosen.Add(DynamicTemplateAt(
+                    gen, rowAt?.Invoke(i) ?? ctx.RowOf(stream, i), prng, ctx, instants));
+                // A row whose address named a list has a text and no date.
+                Instants.Fill(instants, chosen.Count);
+            }
+
+            return chosen;
+        }
 
         // Two template paths are generators rather than packs, resolved before the registry is
         // consulted — which is why no pack file is named after either of them.
@@ -2387,7 +2330,8 @@ public static class MemoryEngine
     }
 
     /// <summary>
-    /// A template whose address names another column.
+    /// Row <paramref name="row"/> of a template whose address names another column: the address
+    /// interpolated from the row, and one value drawn from <paramref name="prng"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -2396,49 +2340,17 @@ public static class MemoryEngine
     /// per column and data that holds together across a record.
     /// </para>
     /// <para>
-    /// One row at a time, necessarily — the address changes with it — and only on the rows the
-    /// parent selected, so a filtered-out row draws nothing rather than drawing from whatever
-    /// address an empty interpolation happens to produce.
-    /// </para>
-    /// <para>
-    /// Each row draws from its own stream keyed by the row, like every other drawn column: a row's
-    /// name does not depend on how many draws the columns above it made, and the streaming engines
-    /// build row <c>i</c> alone, the same way — see <see cref="DynamicTemplateAt"/>.
+    /// It is a generator like any other: <see cref="Generate(Gen, int, Sfc32, Ctx)"/> calls this for
+    /// the rows it is building, wherever the <c>&lt;gen&gt;</c> stands — a whole sequence, a field, a
+    /// part of a composed value, a <c>&lt;case&gt;</c>, an <c>if=</c> branch, an element of a
+    /// <c>repeat=</c> list — and <c>missing=</c>, <c>mask=</c> and the rest are applied to what it
+    /// returns. It used to be built by the sequence that held it, so every other place passed
+    /// <c>check</c> and stopped the run. Built one row at a time, <paramref name="prng"/> is the
+    /// row's own stream, and a row's value does not depend on the rows or the columns before it.
     /// </para>
     /// </remarks>
-    private static List<string> DynamicTemplate(
-        Gen gen, string column, bool[] mask, IReadOnlyDictionary<string, string[]> columns, Ctx ctx,
-        List<long?>? instants = null)
-    {
-        var result = new List<string>();
-        for (int row = 0; row < mask.Length; row++)
-        {
-            if (!mask[row])
-            {
-                continue;
-            }
-
-            result.Add(
-                DynamicTemplateAt(gen, column, row, new RowLookup(columns, row), ctx, instants));
-            // A row whose address named a list has a text and no date.
-            Instants.Fill(instants, result.Count);
-        }
-
-        return result;
-    }
-
-    /// <summary>
-    /// Row <paramref name="row"/> of a template whose address names another column: the address
-    /// interpolated from the row, and ONE value drawn from <c>seed|column|row</c>.
-    /// </summary>
-    /// <remarks>
-    /// Shared by both engines, so the streaming engine's row is the in-memory engine's byte for
-    /// byte. <paramref name="lookup"/> is how the row's columns are read: the finished columns
-    /// here, the lazy registry there.
-    /// </remarks>
-    internal static string DynamicTemplateAt(
-        Gen gen, string column, int row, Interpolate.ILookup lookup, Ctx ctx,
-        List<long?>? instants = null)
+    private static string DynamicTemplateAt(
+        Gen gen, int row, Sfc32 prng, Ctx ctx, List<long?>? instants)
     {
         string template = gen.Attr("value") ?? "";
         string? locale = gen.Attrs.GetValueOrDefault("local");
@@ -2448,8 +2360,7 @@ public static class MemoryEngine
         }
 
         // An attribute names a column with ${{…}} whatever marker the printed text uses.
-        Sfc32 prng = Seekable.Generator(ctx.Config.Seed, column, row);
-        string address = Interpolate.Apply(template, PackBody.DefaultInject, lookup);
+        string address = Interpolate.Apply(template, PackBody.DefaultInject, new CaseLookup(ctx, row));
         bool builtin = address is BirthDayPath or DateRangePath;
         if (!builtin)
         {
@@ -2480,12 +2391,11 @@ public static class MemoryEngine
             ["value"] = address,
             ["local"] = locale ?? "",
         };
-        // A body built for one row of an address only the row knows is seeded by the column and the
-        // row, like any body built for one row. Without them every row that named the same pack got
-        // the same value.
+        // A pack's body is built as one row of the address the row named: seeded by the column and
+        // the row, so a pack nested in it does not answer every row alike.
         IReadOnlyList<string> built = Template(
-            new Gen("template", attrs), 1, prng,
-            ctx with { ColumnStreamId = column, ColumnRow = row, OneRow = true }, null, instants);
+            new Gen("template", attrs), 1, prng, ctx with { ColumnRow = row, OneRow = true },
+            null, null, instants);
         return built.Count == 0 ? "" : built[0];
     }
 
@@ -2548,9 +2458,6 @@ public static class MemoryEngine
 
     // ── uniq and distinct ────────────────────────────────────────────────────────────────────
 
-    /// <summary>How many redraws a <c>&lt;distinct&gt;</c> field gets before its source is called too small.</summary>
-    private const int DistinctFuse = 1000;
-
     /// <summary>How many independent redraws before a <c>uniq=</c> config is declared impossible.</summary>
     private const int UniqRedrawAttempts = 8;
 
@@ -2586,6 +2493,8 @@ public static class MemoryEngine
         IReadOnlyDictionary<string, List<long?>> instants, bool sharedPrng = false)
     {
         var genByField = spec.Fields!.ToDictionary(f => f.Name, f => f.Gen, StringComparer.Ordinal);
+        var missed = spec.Fields!.ToDictionary(
+            f => f.Name, f => DistinctRepair.MissingTextOf(f.Gen), StringComparer.Ordinal);
 
         foreach (IReadOnlyList<string> group in spec.DistinctGroups!)
         {
@@ -2604,41 +2513,36 @@ public static class MemoryEngine
                 {
                     List<string> values = produced[fieldName];
                     Gen gen = genByField[fieldName];
-                    string value = values[i];
-                    int attempts = 0;
-                    while (seen.Contains(value))
-                    {
-                        if (attempts >= DistinctFuse)
+                    int row = i < rows.Count ? rows[i] : i;
+                    values[i] = DistinctRepair.Settle(
+                        seen,
+                        values[i],
+                        missed[fieldName],
+                        attempt =>
                         {
-                            throw new InvalidOperationException(
-                                $"<distinct> in sequence \"{spec.Name}\": could not find a value "
-                                + $"for field \"{fieldName}\" different from the others after "
-                                + $"{DistinctFuse} attempts — its source likely has too few "
-                                + "distinct values.");
-                        }
+                            // Each attempt has a stream of its own, named for the field and the
+                            // attempt number — the same names the streaming engine redraws under,
+                            // so both engines land on the same replacement.
+                            string stream = $"{spec.Name}.{fieldName}#d{attempt}";
+                            List<long?>? dates = instants.GetValueOrDefault(fieldName);
+                            List<long?>? one = dates is null ? null : new List<long?>(1);
+                            string drawn = sharedPrng
+                                ? OneRowValues(gen, row, prng, ctx, null, one)[0]
+                                : OneRowValues(
+                                    gen, row, Seekable.Generator(ctx.Config.Seed, stream, row),
+                                    RedrawCtx(ctx, row, stream), null, one)[0];
+                            if (dates is not null)
+                            {
+                                dates[i] = one is { Count: > 0 } ? one[0] : null;
+                            }
 
-                        attempts++;
-
-                        // Each attempt has a stream of its own, named for the field and the
-                        // attempt number — the same names the streaming engine redraws under,
-                        // so both engines land on the same replacement.
-                        string stream = $"{spec.Name}.{fieldName}#d{attempts}";
-                        int row = i < rows.Count ? rows[i] : i;
-                        List<long?>? dates = instants.GetValueOrDefault(fieldName);
-                        List<long?>? one = dates is null ? null : new List<long?>(1);
-                        value = sharedPrng
-                            ? OneRowValues(gen, row, prng, ctx, null, one)[0]
-                            : OneRowValues(
-                                gen, row, Seekable.Generator(ctx.Config.Seed, stream, row),
-                                RedrawCtx(ctx, row, stream), null, one)[0];
-                        if (dates is not null)
-                        {
-                            dates[i] = one is { Count: > 0 } ? one[0] : null;
-                        }
-                    }
-
-                    values[i] = value;
-                    seen.Add(value);
+                            return drawn;
+                        },
+                        attempts => new InvalidOperationException(
+                            $"<distinct> in sequence \"{spec.Name}\": could not find a value "
+                            + $"for field \"{fieldName}\" different from the others after "
+                            + $"{attempts} attempts — its source likely has too few "
+                            + "distinct values."));
                 }
             }
         }
@@ -2853,6 +2757,10 @@ public static class MemoryEngine
 
             Dictionary<string, string[]> repaired = members.ToDictionary(
                 name => name, name => (string[])columns[name].Clone(), StringComparer.Ordinal);
+            Dictionary<string, Func<string, bool>> missed = members.ToDictionary(
+                name => name,
+                name => DistinctRepair.MissingTextOf(DistinctRepair.CellGens(byName[name])),
+                StringComparer.Ordinal);
             // For a member that keeps something beside its text: each row drawn again.
             var redrawn = members
                 .Where(name => columns.ListOf(name) is not null || ctx.Instants?.ContainsKey(name) == true)
@@ -2870,34 +2778,30 @@ public static class MemoryEngine
                         continue;
                     }
 
-                    int attempts = 0;
-                    while (seen.Contains(value))
-                    {
-                        if (attempts >= DistinctFuse)
+                    int row = i;
+                    values[i] = DistinctRepair.Settle(
+                        seen,
+                        value,
+                        missed[name],
+                        attempt =>
                         {
-                            throw new InvalidOperationException(
-                                "<distinct> across sequences: could not find a value for sequence "
-                                + $"\"{name}\" different from the others after {DistinctFuse} "
-                                + "attempts — its source likely has too few distinct values.");
-                        }
+                            // Named for the sequence and the attempt, exactly as the streaming
+                            // engine names it, so the replacement is the same on both engines.
+                            string stream = $"{name}#ed{attempt}";
+                            DrawnCell cell = OneScalar(
+                                byName[name], Seekable.Generator(ctx.Config.Seed, stream, row),
+                                RedrawCtx(ctx, row, stream), row);
+                            if (redrawn.TryGetValue(name, out Dictionary<int, DrawnCell>? again))
+                            {
+                                again[row] = cell;
+                            }
 
-                        attempts++;
-
-                        // Named for the sequence and the attempt, exactly as the streaming
-                        // engine names it, so the replacement is the same on both engines.
-                        string stream = $"{name}#ed{attempts}";
-                        DrawnCell cell = OneScalar(
-                            byName[name], Seekable.Generator(ctx.Config.Seed, stream, i),
-                            RedrawCtx(ctx, i, stream), i);
-                        value = cell.Value;
-                        if (redrawn.TryGetValue(name, out Dictionary<int, DrawnCell>? again))
-                        {
-                            again[i] = cell;
-                        }
-                    }
-
-                    values[i] = value;
-                    seen.Add(value);
+                            return cell.Value;
+                        },
+                        attempts => new InvalidOperationException(
+                            "<distinct> across sequences: could not find a value for sequence "
+                            + $"\"{name}\" different from the others after {attempts} "
+                            + "attempts — its source likely has too few distinct values."));
                 }
             }
 
@@ -2979,7 +2883,8 @@ public static class MemoryEngine
             string label = string.Join(" × ", members);
             var byRow = new Dictionary<int, string[]>();
 
-            List<string> subjects = SubjectsOf(members, byName);
+            List<string> subjects =
+                BoundColumns.OfGroup(members, byName, columns.ContainsKey, ctx.Config.Inject);
             List<List<int>> blocks = PartitionRows(rows, subjects, columns);
             List<int> blockSizes = blocks.Select(b => b.Count).ToList();
 
@@ -2987,18 +2892,18 @@ public static class MemoryEngine
              * Dealt before any block is looked at, so each one gets a fair share of every value
              * rather than whichever ones fell into it.
              *
-             * TWO members are held back, for two different reasons. A `<switch>` answers the
-             * subject of its own row, so moving it would put a male name in a female row. And the
-             * SUBJECT itself is what the blocks were cut by: deal it and the block no longer
-             * describes the rows in it. One block means nothing was cut and the deal is skipped —
-             * it is NOT a no-op there, it regroups the column by value and so changes the
-             * arrangement.
+             * TWO kinds of member are held back, for two different reasons. A `<switch>` answers the
+             * subject of its own row (and see BoundColumns for what else does), so moving it would
+             * put a male name in a female row. And the SUBJECT itself is what the blocks were cut
+             * by: deal it and the block no longer describes the rows in it. One block means nothing
+             * was cut and the deal is skipped — it is NOT a no-op there, it regroups the column by
+             * value and so changes the arrangement.
              */
             var dealt = new List<List<List<string>>?>();
             foreach (string name in members)
             {
                 bool free = byName.TryGetValue(name, out SequenceSpec? spec)
-                    && spec.SwitchSpec is null
+                    && BoundColumns.Of(spec, ctx.Config.Inject).Count == 0
                     && !subjects.Contains(name, StringComparer.Ordinal);
                 dealt.Add(blocks.Count > 1 && free
                     ? DealAcrossBlocks(rows.Select(row => columns[name][row]).ToList(), blockSizes)
@@ -3264,28 +3169,6 @@ public static class MemoryEngine
         $"uniq: group \"{label}\" cannot produce {need} unique combinations — the values drawn for "
         + $"these sequences allow at most {available} distinct rows. Add more values to a member "
         + "(more distinct names, wider ranges…) or lower the count.";
-
-    /// <summary>
-    /// The subjects the group's <c>&lt;switch&gt;</c> members are keyed by, in order, without
-    /// repeats. Empty when no member is a switch, which is the ordinary case and leaves the
-    /// behaviour exactly as it was.
-    /// </summary>
-    private static List<string> SubjectsOf(
-        List<string> members, IReadOnlyDictionary<string, SequenceSpec> byName)
-    {
-        var subjects = new List<string>();
-        foreach (string name in members)
-        {
-            if (byName.TryGetValue(name, out SequenceSpec? spec)
-                && spec.SwitchSpec is not null
-                && !subjects.Contains(spec.SwitchSpec.On, StringComparer.Ordinal))
-            {
-                subjects.Add(spec.SwitchSpec.On);
-            }
-        }
-
-        return subjects;
-    }
 
     /// <summary>
     /// Spread one member's values across the blocks before anything is arranged inside them.
@@ -4252,28 +4135,51 @@ public static class MemoryEngine
         // length deck gave the row; anything drawn takes one sub-stream per element. Which of the
         // two is the streaming engine's own split.
         Gen element = new(gen.Type, Repeat.Without(gen.Attrs));
+        Func<int, string, int, string>? modify = ElementModifier(gen, repeat, dealt);
         if (ListedValues(gen, ctx) is { } listed)
         {
             return RepeatKeyed.BuildLayout(
-                repeat, listed.Values, listed.Weights, count, dealt,
-                ElementModifier(gen, repeat, dealt), gen.Attrs, flagTextOut);
+                repeat, listed.Values, listed.Weights, count, dealt, modify, gen.Attrs, flagTextOut);
+        }
+
+        // A pack whose own body keeps a share is built over the slots — but not under `distinct`,
+        // where a cell chooses its values rather than being dealt them.
+        if (!repeat.Distinct && PackNeedsWholeColumn(element, ctx))
+        {
+            Gen bare = new(gen.Type, NumberGen.WithoutModifiers(element.Attrs));
+            Ctx overSlots = ctx with
+            {
+                Config = ctx.Config.WithSeed(dealt.Seed), ColumnRow = null, OneRow = false,
+            };
+            return RepeatKeyed.BuildBody(
+                repeat, count, dealt,
+                slots => ColumnValues(
+                    bare, slots, prng, overSlots, new PerRow.Stream(dealt.Seed, dealt.Id, null)),
+                modify, gen.Attrs, flagTextOut);
         }
 
         return RepeatKeyed.BuildDraws(
-            repeat, count, dealt, gen.Type,
-            (row, elementId, elementPrng, flag) =>
+            repeat, count, dealt, element, ctx.RegexMax,
+            // One element of ONE row, told which row and which element stream it is, as the
+            // streaming engine's one-row build is: a pack body seeds itself from them, and a
+            // distribution reads its parameter off the row.
+            e =>
             {
                 IReadOnlyList<string> done = Finish(
                     Generate(
-                        element,
+                        e.Gen,
                         1,
-                        elementPrng,
-                        ctx with { ColumnStreamId = elementId, ColumnRow = row, OneRow = true },
+                        e.Prng,
+                        ctx with
+                        {
+                            ColumnStreamId = e.StreamId, ColumnRow = e.Row, OneRow = true,
+                            ElementWalk = e.Walk,
+                        },
                         null,
-                        _ => row),
-                    element.Attrs,
-                    elementPrng,
-                    flag);
+                        _ => e.Row),
+                    e.Gen.Attrs,
+                    e.Prng,
+                    e.Flag);
                 return done.Count > 0 ? done[0] : "";
             },
             flagTextOut);
@@ -4444,12 +4350,18 @@ public static class MemoryEngine
     /// per weighted choice, when it has a column of its own — see <see cref="AdvancedRegexGen.Column"/>.
     /// </summary>
     /// <remarks>
-    /// A one-row build is a pick, not a column: it draws from the PRNG it was handed, exactly as the
-    /// streaming engine's one-row build does.
+    /// An element of a repeating column is dealt its branches by the column (see
+    /// <see cref="RepeatShares.ElementWalks"/>). Any other one-row build is a pick, not a column: it
+    /// draws from the PRNG it was handed, exactly as the streaming engine's one-row build does.
     /// </remarks>
     private static IReadOnlyList<string> AdvancedRegexColumn(
         Gen gen, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream)
     {
+        if (ctx.ElementWalk is { } walk)
+        {
+            return new[] { walk(prng) };
+        }
+
         PerRow.Stream? keyed = ctx.OneRow && count == 1 ? null : stream;
         return AdvancedRegexGen.Column(
             gen.Attrs, count, ctx.RegexMax, prng, keyed?.Seed, keyed?.Id,

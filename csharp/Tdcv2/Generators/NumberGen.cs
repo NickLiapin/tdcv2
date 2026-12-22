@@ -189,12 +189,36 @@ public static class NumberGen
     /// build that applied them as well blanked and spiked twice.
     /// </remarks>
     public static IReadOnlyDictionary<string, string> PinLength(
+        IReadOnlyDictionary<string, string> attrs, LengthChoice group) =>
+        WithoutModifiers(WithLength(attrs, group));
+
+    /// <summary>The same attributes, the value left as it is drawn.</summary>
+    internal static IReadOnlyDictionary<string, string> WithoutModifiers(
+        IReadOnlyDictionary<string, string> attrs)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (KeyValuePair<string, string> entry in attrs)
+        {
+            if (!ValueModifiers.Contains(entry.Key))
+            {
+                result[entry.Key] = entry.Value;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// The attributes held to ONE length group, modifiers and all: an element of a list takes its
+    /// own.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, string> WithLength(
         IReadOnlyDictionary<string, string> attrs, LengthChoice group)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (KeyValuePair<string, string> entry in attrs)
         {
-            if (entry.Key != "percent" && entry.Key != "length" && !ValueModifiers.Contains(entry.Key))
+            if (entry.Key != "percent" && entry.Key != "length")
             {
                 result[entry.Key] = entry.Value;
             }

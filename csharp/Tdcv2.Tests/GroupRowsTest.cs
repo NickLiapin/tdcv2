@@ -330,16 +330,16 @@ public class GroupRowsTest
     [Theory]
     [InlineData(
         "type=\"text\" value=\"k,l,m,n\" distinct=\"true\"",
-        "k: :k;n;m :m; :k;n :;k;l :m l:n;m k:n;; :n;m k:l; l:m;n :;l; l:m; :l :k "
-        + ":l;m;n l:;l k:n;m :m;k;l k:k;;l k:; :;; :k;;m :l")]
+        "k: :k;n;m :m; :k;n : :m l:n;m k:n;; :n;m k:l; l:m;n :;l; l:m; :l :k "
+        + ":l;m;n l:;l k:n;m :m;k;l k:k;;l k:; :;; :k;;m :")]
     [InlineData(
         "type=\"text\" value=\"k,l,m,n\"",
-        "k: :k;l;m :k; :k;n :;k;l :l l:n;l k:k;; :l;k k:n; l:l;l :;l; l:l; :n :m "
-        + ":m;l;n l:;k k:m;k :n;l;m k:n;;l k:; :;; :m;;l :n")]
+        "k: :k;l;m :k; :k;n : :l l:n;l k:k;; :l;k k:n; l:l;l :;l; l:l; :n :m "
+        + ":m;l;n l:;k k:m;k :n;l;m k:n;;l k:; :;; :m;;l :")]
     [InlineData(
         "type=\"number\" value=\"1..4\"",
-        "k:1 :1;2;3 :;3 :3;4 :4 :1 l:1;3 k:3;2;2 :;3 k:; l:4;3 :;;1 l:4; :3;4 :3 "
-        + ":;3;1 l:1;4 k:;1 :3;1; k:;;3 k:1;2 :2;1;4 :;1; :3")]
+        "k:1 :1;2;3 :;3 :3;4 :4 :1 l:1;3 k:3;2;2 :;3 k:; l:4;3 :;;1 l:4; : :3 "
+        + ":;3;1 l:1;4 k:;1 :3;1; k:;;3 k:1;2 :2;1;4 :;1; :")]
     public void ADistinctRedrawsAListAtTheRowItRepairs(string gen, string expected)
     {
         string body = Distinct(

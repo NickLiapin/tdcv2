@@ -159,18 +159,6 @@ public static class EngineRouter
         // No mode at all means disk: a config says how big its run is, not how to hold it, and the
         // engine that can stream is the right default for a generator whose whole point is volume.
 
-        // A compound FIELD whose template address names a field. A whole column of that shape
-        // streams — each row resolves its own address and draws keyed by the row — but a field of
-        // a compound is built with its record, on the in-memory engine's path.
-        string? dynamic = config.Sequences.FirstOrDefault(spec => FieldsOf(spec).Any(
-            f => f.Gen is not null
-                && f.Gen.Type == "template"
-                && IsDynamic(f.Gen.Attr("value") ?? "")))?.Name;
-        if (dynamic is not null)
-        {
-            return new Choice(1, $"\"{dynamic}\" picks its pack per row");
-        }
-
         // weight= with row= draws a linked record to an exact quota, which needs the global total.
         string? weightedRow = GenAnywhere(config, LinksWeightedRow);
         if (weightedRow is not null)
