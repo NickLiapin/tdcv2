@@ -1,4 +1,4 @@
-"""How a number becomes text and is read back: a double against the shared vectors, a counter at its edges."""
+"""How a number becomes text and is read back, and a counter at its edges."""
 
 from __future__ import annotations
 
