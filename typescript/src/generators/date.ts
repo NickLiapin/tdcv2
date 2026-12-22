@@ -100,6 +100,14 @@ function isOpenAxis(attrs: DateGenAttrs): boolean {
   );
 }
 
+/** A walked range: how many dates it holds, and what the k-th is. */
+export interface DateAxis {
+  /** Undefined for an open axis; 0 when `weekdays=` keeps no date at all. */
+  readonly size: number | undefined;
+  readonly at: (k: number) => string;
+  readonly valueAt: (k: number) => PlainDateTime;
+}
+
 const MS_PER_WEEK = 7 * 24 * 3600 * 1000;
 
 function gcd(a: number, b: number): number {
@@ -121,11 +129,7 @@ function gcd(a: number, b: number): number {
  * rather than accumulated, which is what keeps a clamped February from dragging
  * every later month back with it.
  */
-export function dateAxis(
-  attrs: DateGenAttrs,
-  locale: string,
-  now: number,
-): { size: number | undefined; at: (k: number) => string; valueAt: (k: number) => PlainDateTime } {
+export function dateAxis(attrs: DateGenAttrs, locale: string, now: number): DateAxis {
   const parsed = parseStep(attrs.step);
   const step: StepSpec = parsed.ok ? parsed.step : DEFAULT_STEP;
   const keep = parseWeekdays(attrs.weekdays);
@@ -135,6 +139,7 @@ export function dateAxis(
   if (plan.kind !== 'range' || !plan.start) {
     const fixed = plan.fixed ?? plan.start;
     if (!fixed) throw new DateRuntimeError('date generator: invalid generation plan');
+    if (keep && !keep.has(weekdayOf(fixed))) return emptyAxis(attrs);
     return { size: 1, at: () => render(fixed), valueAt: () => fixed };
   }
   const start = plan.start;
@@ -155,7 +160,7 @@ export function dateAxis(
     : undefined;
 
   const stepped = (k: number): PlainDateTime => {
-    if (!filtered || filtered.offsets.length === 0) return addStep(start, step, k);
+    if (!filtered) return addStep(start, step, k);
     const cycles = Math.floor(k / filtered.offsets.length);
     const within = filtered.offsets[k % filtered.offsets.length] ?? 0;
     return addStep(start, step, cycles * filtered.perCycle + within);
@@ -173,6 +178,9 @@ export function dateAxis(
     );
   };
 
+  // Days the steps never land on: `step="84h"` from a Monday walks Mondays and Thursdays.
+  if (filtered?.offsets.length === 0) return emptyAxis(attrs);
+
   if (isOpenAxis(attrs)) {
     return { size: undefined, at: (k) => render(candidateAt(k)), valueAt: candidateAt };
   }
@@ -181,14 +189,30 @@ export function dateAxis(
   if (!end) return { size: undefined, at: (k) => render(candidateAt(k)), valueAt: candidateAt };
   const candidates = stepsBetween(start, end, step);
   const size = filtered
-    ? Math.max(
-        1,
-        Math.floor(candidates / filtered.perCycle) * filtered.offsets.length +
-          filtered.offsets.filter((o) => o < candidates % filtered.perCycle).length,
-      )
+    ? Math.floor(candidates / filtered.perCycle) * filtered.offsets.length +
+      filtered.offsets.filter((o) => o < candidates % filtered.perCycle).length
     : candidates;
+  if (size === 0) return emptyAxis(attrs);
   return { size, at: (k) => render(candidateAt(k)), valueAt: candidateAt };
 }
+
+/** What a walk with no day to print answers when a row asks it for one. */
+function emptyAxis(attrs: DateGenAttrs): DateAxis {
+  const refuse = (): never => {
+    throw new DateRuntimeError(
+      `date walk: ${noDayKept((attrs.weekdays ?? '').trim())}. ${NO_DAY_KEPT_HINT}`,
+    );
+  };
+  return { size: 0, at: refuse, valueAt: refuse };
+}
+
+/** Said by `check` when the range is written out, and by the run when only it knows the dates. */
+export function noDayKept(weekdays: string): string {
+  return `weekdays="${weekdays}" keeps no date of this walk — it never lands on such a day`;
+}
+
+export const NO_DAY_KEPT_HINT =
+  'Widen the range until it holds one of these days, name a day it does hold, or change step=.';
 
 function buildDatePlan(attrs: DateGenAttrs, locale: string, now: number): DatePlan {
   const format = attrs.format ?? DEFAULT_FORMAT;
@@ -363,6 +387,7 @@ export function renderBDay(
   attrs: AttrMap,
   locale: string,
   now: number,
+  instantsOut?: (number | undefined)[],
 ): string {
   return (
     dateGenerator(
@@ -376,6 +401,7 @@ export function renderBDay(
       },
       locale,
       now,
+      instantsOut,
     )(1, prng)[0] ?? ''
   );
 }
@@ -389,6 +415,7 @@ export function renderDateRange(
   attrs: AttrMap,
   locale: string,
   now: number,
+  instantsOut?: (number | undefined)[],
 ): string {
   const rangeText = attrs['range'] ?? '';
   let range: ParsedDateRange;
@@ -411,6 +438,7 @@ export function renderDateRange(
       },
       locale,
       now,
+      instantsOut,
     )(1, prng)[0] ?? ''
   );
 }

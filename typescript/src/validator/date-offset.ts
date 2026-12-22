@@ -28,7 +28,18 @@ import { checkDateFormatAttr } from './date-format-attr.js';
  * prevent — a config that says `from="2026-06-01"` and gets January dates is
  * right about what it asked for and wrong about what it got.
  */
-const DRAW_ATTRS = ['value', 'from', 'to', 'range', 'oldest', 'youngest', 'order', 'step'] as const;
+const DRAW_ATTRS = [
+  'value',
+  'from',
+  'to',
+  'range',
+  'oldest',
+  'youngest',
+  'precision',
+  'order',
+  'step',
+  'weekdays',
+] as const;
 
 /** Everything a date offset needs said, and nothing that contradicts it. */
 export function checkGenDateOffset(

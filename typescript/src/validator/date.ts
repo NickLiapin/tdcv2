@@ -25,7 +25,7 @@ import type {
   OpenCloseElementContext,
   SelfClosingElementContext,
 } from '../generated/TDCParser.js';
-import { parsePrecision } from '../generators/date.js';
+import { dateAxis, NO_DAY_KEPT_HINT, noDayKept, parsePrecision } from '../generators/date.js';
 import { fixesWeekday, parseStep, parseWeekdays } from '../date/index.js';
 import { extractAttrs } from '../processor/walk.js';
 import { checkDateFormatAttr } from './date-format-attr.js';
@@ -119,8 +119,14 @@ export function checkDateRangeTemplate(
     return;
   }
   try {
-    parseLegacyDateRange(attrMap['range']);
+    const { start, end } = parseLegacyDateRange(attrMap['range']);
     checkDateCommonAttrs(attrs, diagnostics);
+    if (toEpochMillis(start.value) > toEpochMillis(end.value)) {
+      const [first = '', last = ''] = attrMap['range'].split('-').map((s) => s.trim());
+      diagnostics.push(
+        reversedRange(attrValueRange(rangeAttr), first, last, `"${last} - ${first}"`),
+      );
+    }
   } catch (err) {
     diagnostics.push({
       severity: 'error',
@@ -380,6 +386,36 @@ function checkDateWeekdays(
         : 'A month and a year hold a different number of days each time, so which rows survive the filter follows the calendar rather than anything written here. Use a step measured in days or hours, or drop weekdays=.',
       code: 'TDC250',
     });
+    return;
+  }
+
+  if (walksNoSuchDay(attrMap)) {
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...attrValueRange(daysAttr),
+      message: noDayKept(raw),
+      hint: NO_DAY_KEPT_HINT,
+      code: 'TDC250',
+    });
+  }
+}
+
+/**
+ * Does the walk, as written, hold none of the days `weekdays=` keeps?
+ *
+ * Asked only of dates written out in the config. `today`, `birth` and a date with no range at all
+ * depend on the clock, so the run answers for them; a range that does not read or runs backwards
+ * has its own diagnostic.
+ */
+function walksNoSuchDay(attrMap: Readonly<Record<string, string>>): boolean {
+  const value = (attrMap['value'] ?? '').trim();
+  if (value === 'today' || value === 'now' || value === 'birth') return false;
+  if (value === '' && attrMap['from'] === undefined && attrMap['range'] === undefined) return false;
+  try {
+    return dateAxis(attrMap, 'en', 0).size === 0;
+  } catch {
+    return false;
   }
 }
 
@@ -509,15 +545,26 @@ function checkNotReversed(
     const start = parseDateTimeStrict(rawStart);
     const end = parseDateTimeStrict(rawEnd);
     if (toEpochMillis(start.value) <= toEpochMillis(end.value)) continue;
-    diagnostics.push({
-      severity: 'error',
-      source: 'validator',
-      ...(attr ? attrValueRange(attr) : nodeRange(gen)),
-      message: `the range ends before it starts — "${rawEnd}" is earlier than "${rawStart}"`,
-      hint: `Write the earlier bound first: "${rawEnd}".."${rawStart}".`,
-      code: 'TDC281',
-    });
+    const at = attr ? attrValueRange(attr) : nodeRange(gen);
+    diagnostics.push(reversedRange(at, rawStart, rawEnd, `"${rawEnd}".."${rawStart}"`));
   }
+}
+
+/** The one complaint about a range written backwards; `fixed` is the range the right way round. */
+function reversedRange(
+  at: ReturnType<typeof nodeRange>,
+  start: string,
+  end: string,
+  fixed: string,
+): Diagnostic {
+  return {
+    severity: 'error',
+    source: 'validator',
+    ...at,
+    message: `the range ends before it starts — "${end}" is earlier than "${start}"`,
+    hint: `Write the earlier bound first: ${fixed}.`,
+    code: 'TDC281',
+  };
 }
 
 /** `a`, `a and b`, `a, b and c` — the same list style the other messages use. */
