@@ -17,7 +17,8 @@
  *
  * What it costs: a share is exact in every FULL window — at 100, 1,000, 10,000
  * rows for whole-number percents — and approximate in the last partial one, which
- * is the head of a full window, a sample without replacement from the deck.
+ * is the head of a full window, a sample without replacement from the deck. The rows
+ * of a group are numbered in file order (`tally.ts`), so the same holds inside one.
  *
  * ── The arithmetic, which every implementation reproduces exactly ────────────
  * Weights are non-negative integers. They are reduced by their gcd; when their sum
@@ -228,23 +229,6 @@ function valueOfSlot(deck: DeckShape, slot: number): number {
 /** The value row `idx` is dealt. */
 export function categoryAt(deck: Deck, idx: number): number {
   return valueOfSlot(deck, slotAt(deck, idx));
-}
-
-/**
- * The value row `idx` is dealt, and the row's index among that value's rows:
- * `r = w · q_v + (slot − lo_v)`.
- *
- * This is how a sub-population is numbered — a `parent=` child, a `<mix>` case, a
- * `<switch>` branch. For each value it is a bijection onto 0, 1, 2 …, and like
- * everything else here it never reads the run's length, so a child's rows keep
- * their numbers however long the run grows. Over full windows the numbers are
- * contiguous; in the last partial window some are not dealt yet.
- */
-export function rankAt(deck: Deck, idx: number): { v: number; r: number } {
-  const w = Math.floor(idx / deck.W);
-  const slot = permute(idx - w * deck.W, deck.W, windowKey(deck.key, w));
-  const v = valueOfSlot(deck, slot);
-  return { v, r: w * (deck.q[v] ?? 0) + (slot - (deck.lo[v] ?? 0)) };
 }
 
 const equalOf = new Map<number, readonly number[]>();

@@ -227,6 +227,29 @@ describe('parallelBlockReason', () => {
     expect(parallelBlockReason(src)).toMatch(/inline <gen>/i);
   });
 
+  it('blocks a group counted from the first row beside an http column', () => {
+    const http = '<sequence name="H"><gen type="http" src="http://127.0.0.1:1/x"/></sequence>';
+    const list = '<sequence name="G"><gen type="text" value="M,F"/></sequence>';
+    const draw = '<gen type="text" value="x,y"/>';
+    const reason = (body: string): string | undefined =>
+      parallelBlockReason(wrap(body, '<data>x</data>'));
+    // A list's deck says how many of its rows came before; nothing is asked twice.
+    expect(reason(`${http}${list}<sequence name="C" parent="G.M">${draw}</sequence>`)).toBe(
+      undefined,
+    );
+    expect(
+      reason(`${list}<sequence name="C"><gen if="G == 'M'" type="text" value="x"/></sequence>`),
+    ).toBe(undefined);
+    for (const body of [
+      `<sequence name="C" parent="H.a">${draw}</sequence>`,
+      `<switch name="C" on="H"><case is="a">${draw}</case></switch>`,
+      `<sequence name="C"><gen if="H == 'a'" type="text" value="x"/>${draw}</sequence>`,
+      `${list}<switch name="C" on="G"><case is="M"><switch on="H"><case is="a">${draw}</case></switch></case></switch>`,
+    ]) {
+      expect(reason(http + body), body).toMatch(/asks a web service/);
+    }
+  });
+
   it('blocks uniq="true" on a sequence — nobody can resolve that a row at a time', () => {
     // The rearrangement is of the generators INSIDE one compound column, and a
     // worker resolving row 40,000,000 on its own cannot reproduce it.

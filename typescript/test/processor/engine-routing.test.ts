@@ -98,26 +98,26 @@ describe('the uniq routing table', () => {
 });
 
 describe('a parent filter', () => {
-  // `parent="Name.Value"` asks about the row: it either drew that value or it did
-  // not. `parent="Name"` asks about the finished column — the rows where the parent
-  // produced anything — which the streaming builder refuses. Deciding it HERE is the
-  // whole point: on the single-threaded path the refusal was caught and the run fell
-  // back to memory, but `--jobs` hands each worker a forced streaming engine with
-  // nowhere to fall back to. So the documentation page's own valueless-`parent`
-  // example wrote 99,999 rows and exited 0, then wrote a ZERO-BYTE file and exited 1
-  // at 100,000 — the row count where a run parallelises itself.
+  // Whatever the parent is, a child's rows are the ones a question about the row picks, and the
+  // streaming engine counts them in file order. A bare `parent="Name"` and a parent that is a
+  // number used to go to memory, whatever the row count.
   const PARENT = `<sequence name="P"><gen type="text" value="US,UK"/></sequence>`;
 
-  it('parent="Name.Value" — the row decides, so it streams', () => {
-    expect(engineFor(`${PARENT}<sequence name="C" parent="P.US">${DRAWN}</sequence>`)).toBe(2);
+  it('parent="Name.Value", a bare parent="Name" and a trailing dot — all stream', () => {
+    for (const parent of ['P.US', 'P', 'P.']) {
+      expect(
+        engineFor(`${PARENT}<sequence name="C" parent="${parent}">${DRAWN}</sequence>`),
+        parent,
+      ).toBe(2);
+    }
   });
 
-  it('a bare parent="Name" — in-memory, whatever the job count', () => {
-    expect(engineFor(`${PARENT}<sequence name="C" parent="P">${DRAWN}</sequence>`)).toBe(1);
-  });
-
-  it('a trailing dot is a bare parent too', () => {
-    expect(engineFor(`${PARENT}<sequence name="C" parent="P.">${DRAWN}</sequence>`)).toBe(1);
+  it('a parent that is not a list of values — streams', () => {
+    expect(
+      engineFor(
+        `<sequence name="N">${DRAWN}</sequence><sequence name="C" parent="N.3"><gen type="text" value="x,y" percent="20,80"/></sequence>`,
+      ),
+    ).toBe(2);
   });
 });
 
@@ -137,74 +137,53 @@ describe('what still streams', () => {
   });
 });
 
-describe('a share inside an if= branch (#74)', () => {
-  const G = '<sequence name="G"><gen type="text" value="M,F" percent="50,50"/></sequence>';
-  const SHARE = 'type="text" value="x,y" percent="20,80"';
+describe('a share inside a branch', () => {
+  // A branch is dealt over the rows it takes, counted in file order, whatever picks them.
+  const G = '<sequence name="G"><gen type="text" value="M,F,X" percent="50,30,20"/></sequence>';
+  const H = '<sequence name="H"><gen type="text" value="M,F"/></sequence>';
+  const N = `<sequence name="N">${DRAWN}</sequence>`;
+  const SHARE = '<gen type="text" value="x,y" percent="20,80"/>';
+  const branch = (cond: string): string =>
+    `<sequence name="D">${SHARE.replace('/>', ` if="${cond}"/>`)}</sequence>`;
 
-  it('keyed on one value of a plain list — streams, as a single-key <case> does', () => {
-    expect(engineFor(`${G}<sequence name="D"><gen ${SHARE} if="G == 'M'"/></sequence>`)).toBe(2);
-  });
-
-  it('the spellings the docs use — G.M, a bare word, != over two values — stream', () => {
-    for (const cond of ['G.M', 'G == M', "G != 'F'", "'M' === G"]) {
-      expect(
-        engineFor(`${G}<sequence name="D"><gen ${SHARE} if="${cond}"/></sequence>`),
-        cond,
-      ).toBe(2);
+  it('an if= branch — streams, whatever its condition', () => {
+    for (const cond of [
+      "G == 'M'",
+      'G.M',
+      "G != 'F'",
+      "G == 'M' || G == 'F'",
+      "G == 'M' && H == 'M'",
+      'G == H',
+      'N > 5',
+    ]) {
+      expect(engineFor(`${G}${H}${N}${branch(cond)}`), cond).toBe(2);
     }
   });
 
-  it('a second column or a function in the condition — in-memory', () => {
-    for (const cond of ["G == 'M' && H == 'M'", 'abs(G) == 1', 'G == H']) {
-      expect(
-        engineFor(
-          `${G}<sequence name="H"><gen type="text" value="M,F"/></sequence><sequence name="D"><gen ${SHARE} if="${cond}"/></sequence>`,
-        ),
-        cond,
-      ).toBe(1);
-    }
-  });
-
-  it('a later branch keyed on one value of the same list — streams', () => {
+  it('the branch with no if= — streams', () => {
     expect(
       engineFor(
-        `${G}<sequence name="D"><gen type="text" value="m" if="G == 'M'"/><gen ${SHARE} if="G === 'F'"/></sequence>`,
+        `${G}<sequence name="D"><gen type="text" value="m" if="G == 'M'"/>${SHARE}</sequence>`,
       ),
     ).toBe(2);
   });
 
-  it('any other condition — in-memory', () => {
-    expect(
-      engineFor(`${G}<sequence name="D"><gen ${SHARE} if="G == 'M' || G == 'F'"/></sequence>`),
-    ).toBe(1);
-    expect(
-      engineFor(
-        `<sequence name="A">${DRAWN}</sequence><sequence name="D"><gen ${SHARE} if="A > 5"/></sequence>`,
-      ),
-    ).toBe(1);
+  it('a <case> with several keys, <default>, a nested <switch> — all stream', () => {
+    for (const body of [
+      `<switch name="D" on="G"><case is="M|F">${SHARE}</case></switch>`,
+      `<switch name="D" on="G"><case is="M"><data>m</data></case><default>${SHARE}</default></switch>`,
+      `<switch name="D" on="N"><case is="3">${SHARE}</case></switch>`,
+      `<switch name="D" on="G"><case is="M"><switch on="H"><case is="M">${SHARE}</case></switch></case></switch>`,
+    ]) {
+      expect(engineFor(`${G}${H}${N}${body}`), body).toBe(2);
+    }
   });
 
-  it('a condition that fails on a value — in-memory, not a crash', () => {
+  it('a condition that fails on a value — the router does not crash on it', () => {
     // `X % 0` throws when asked about a value; the rows report it, the router must not.
     expect(
       engineFor(
-        `<sequence name="X"><gen type="text" value="1,2"/></sequence><sequence name="D"><gen ${SHARE} if="X % 0 == 1"/></sequence>`,
-      ),
-    ).toBe(1);
-  });
-
-  it('the fallback branch — in-memory', () => {
-    expect(
-      engineFor(
-        `${G}<sequence name="D"><gen type="text" value="m" if="G == 'M'"/><gen ${SHARE}/></sequence>`,
-      ),
-    ).toBe(1);
-  });
-
-  it('a branch with no share, whatever its condition — streams', () => {
-    expect(
-      engineFor(
-        `<sequence name="A">${DRAWN}</sequence><sequence name="D"><gen type="text" value="x,y" if="A > 5"/></sequence>`,
+        `<sequence name="X"><gen type="text" value="1,2"/></sequence>${branch('X % 0 == 1')}`,
       ),
     ).toBe(2);
   });

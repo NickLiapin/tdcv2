@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "$comment": "Deck layouts, as the TypeScript reference computes them. Regenerate with `npx tsx scripts/deck-vectors.ts`. `windowKey` and `permuteKey` are the two keys; `weights` turns each kind of share into integers and gives the deck shape {a, S, W, q}; `rescale` is the shape of decks heavier than 2^30 seats; `deals` is what a deck deals at rows chosen to sit on window boundaries (slot, category, rank inside the category); `repeats` is the repeat slot arithmetic over the lengths deck (stream `<stream>#replen`); `wholeRun` is the one-window deck a uniq member is dealt from (`deckForWholeRun`): W = n, q = Hamilton quotas of n with ties broken by createPrng(`<seed>|<stream>|pct`), cards permuted under windowKey(permuteKey(seed, stream), 0).",
+  "$comment": "Deck layouts, as the TypeScript reference computes them. Regenerate with `npx tsx scripts/deck-vectors.ts`. `windowKey` and `permuteKey` are the two keys; `weights` turns each kind of share into integers and gives the deck shape {a, S, W, q}; `rescale` is the shape of decks heavier than 2^30 seats; `deals` is what a deck deals at rows chosen to sit on window boundaries (slot, category, and rank: how many earlier rows were dealt the same value — left out where counting them would walk a very long window); `tallies` counts rows by group, several values to one count or none; `repeats` is a row's length and first value slot, which is how many values the rows above it keep (lengths deck: stream `<stream>#replen`); `wholeRun` is the one-window deck a uniq member is dealt from (`deckForWholeRun`): W = n, q = Hamilton quotas of n with ties broken by createPrng(`<seed>|<stream>|pct`), cards permuted under windowKey(permuteKey(seed, stream), 0).",
   "windowKey": [
     {
       "key": 0,
@@ -505,37 +505,37 @@
           "idx": 0,
           "slot": 21,
           "category": 0,
-          "rank": 21
+          "rank": 0
         },
         {
           "idx": 1,
           "slot": 93,
           "category": 2,
-          "rank": 13
+          "rank": 0
         },
         {
           "idx": 99,
           "slot": 75,
           "category": 1,
-          "rank": 25
+          "rank": 29
         },
         {
           "idx": 100,
           "slot": 85,
           "category": 2,
-          "rank": 25
+          "rank": 20
         },
         {
           "idx": 703,
           "slot": 69,
           "category": 1,
-          "rank": 229
+          "rank": 210
         },
         {
           "idx": 10000011,
           "slot": 45,
           "category": 0,
-          "rank": 5000045
+          "rank": 5000008
         }
       ]
     },
@@ -550,37 +550,37 @@
           "idx": 0,
           "slot": 152,
           "category": 1,
-          "rank": 127
+          "rank": 0
         },
         {
           "idx": 1,
           "slot": 39,
           "category": 1,
-          "rank": 14
+          "rank": 1
         },
         {
           "idx": 199,
           "slot": 64,
           "category": 1,
-          "rank": 39
+          "rank": 174
         },
         {
           "idx": 200,
           "slot": 154,
           "category": 1,
-          "rank": 304
+          "rank": 175
         },
         {
           "idx": 1403,
           "slot": 34,
           "category": 1,
-          "rank": 1234
+          "rank": 1228
         },
         {
           "idx": 10000011,
           "slot": 177,
           "category": 1,
-          "rank": 8750152
+          "rank": 8750010
         }
       ]
     },
@@ -595,37 +595,37 @@
           "idx": 0,
           "slot": 286,
           "category": 2,
-          "rank": 86
+          "rank": 0
         },
         {
           "idx": 1,
           "slot": 191,
           "category": 1,
-          "rank": 91
+          "rank": 0
         },
         {
           "idx": 299,
           "slot": 194,
           "category": 1,
-          "rank": 94
+          "rank": 99
         },
         {
           "idx": 300,
           "slot": 17,
           "category": 0,
-          "rank": 117
+          "rank": 100
         },
         {
           "idx": 2103,
           "slot": 204,
           "category": 2,
-          "rank": 704
+          "rank": 701
         },
         {
           "idx": 10000011,
           "slot": 254,
           "category": 2,
-          "rank": 3333354
+          "rank": 3333335
         }
       ]
     },
@@ -691,37 +691,37 @@
           "idx": 0,
           "slot": 253,
           "category": 1,
-          "rank": 53
+          "rank": 0
         },
         {
           "idx": 1,
           "slot": 129,
           "category": 0,
-          "rank": 129
+          "rank": 0
         },
         {
           "idx": 699,
           "slot": 331,
           "category": 1,
-          "rank": 131
+          "rank": 499
         },
         {
           "idx": 700,
           "slot": 44,
           "category": 0,
-          "rank": 244
+          "rank": 200
         },
         {
           "idx": 4903,
           "slot": 124,
           "category": 0,
-          "rank": 1524
+          "rank": 1401
         },
         {
           "idx": 10000011,
           "slot": 135,
           "category": 0,
-          "rank": 2857135
+          "rank": 2857140
         }
       ]
     },
@@ -736,37 +736,37 @@
           "idx": 0,
           "slot": 2006,
           "category": 2,
-          "rank": 6
+          "rank": 0
         },
         {
           "idx": 1,
           "slot": 1496,
           "category": 1,
-          "rank": 196
+          "rank": 0
         },
         {
           "idx": 2099,
           "slot": 1141,
           "category": 0,
-          "rank": 1141
+          "rank": 1299
         },
         {
           "idx": 2100,
           "slot": 777,
           "category": 0,
-          "rank": 2077
+          "rank": 1300
         },
         {
           "idx": 14703,
           "slot": 1439,
           "category": 1,
-          "rank": 5039
+          "rank": 4901
         },
         {
           "idx": 10000011,
           "slot": 35,
           "category": 0,
-          "rank": 6189335
+          "rank": 6190478
         }
       ]
     },
@@ -781,37 +781,329 @@
           "idx": 0,
           "slot": 415544802,
           "category": 1,
-          "rank": 57630861
+          "rank": 0
         },
         {
           "idx": 1,
           "slot": 610718768,
           "category": 1,
-          "rank": 252804827
+          "rank": 1
         },
         {
           "idx": 1073741823,
           "slot": 357057207,
-          "category": 0,
-          "rank": 357057207
+          "category": 0
         },
         {
           "idx": 1073741824,
           "slot": 882108280,
           "category": 1,
-          "rank": 1240022222
+          "rank": 715827883
         },
         {
           "idx": 7516192771,
           "slot": 904381024,
           "category": 1,
-          "rank": 5557262264
+          "rank": 5010795184
         },
         {
           "idx": 10000011,
           "slot": 106368454,
-          "category": 0,
-          "rank": 106368454
+          "category": 0
+        }
+      ]
+    }
+  ],
+  "tallies": [
+    {
+      "weights": [50, 30, 20],
+      "lanes": [0, -1, 0],
+      "seed": "tally",
+      "stream": "Group",
+      "rows": [
+        {
+          "idx": 0,
+          "before": 0,
+          "totals": [0]
+        },
+        {
+          "idx": 1,
+          "before": null,
+          "totals": [1]
+        },
+        {
+          "idx": 99,
+          "before": null,
+          "totals": [70]
+        },
+        {
+          "idx": 100,
+          "before": 70,
+          "totals": [70]
+        },
+        {
+          "idx": 4095,
+          "before": 2865,
+          "totals": [2865]
+        },
+        {
+          "idx": 4096,
+          "before": 2866,
+          "totals": [2866]
+        },
+        {
+          "idx": 4097,
+          "before": 2867,
+          "totals": [2867]
+        },
+        {
+          "idx": 8192,
+          "before": 5734,
+          "totals": [5734]
+        },
+        {
+          "idx": 99,
+          "before": null,
+          "totals": [70]
+        },
+        {
+          "idx": 100,
+          "before": 70,
+          "totals": [70]
+        },
+        {
+          "idx": 101,
+          "before": null,
+          "totals": [71]
+        },
+        {
+          "idx": 4399,
+          "before": 3079,
+          "totals": [3079]
+        },
+        {
+          "idx": 7,
+          "before": 5,
+          "totals": [5]
+        }
+      ]
+    },
+    {
+      "weights": [1, 1, 1, 1, 1],
+      "lanes": [0, 1, 0, 1, 2],
+      "seed": "tally",
+      "stream": "Group",
+      "rows": [
+        {
+          "idx": 0,
+          "before": 0,
+          "totals": [0, 0, 0]
+        },
+        {
+          "idx": 1,
+          "before": 1,
+          "totals": [1, 0, 0]
+        },
+        {
+          "idx": 99,
+          "before": 39,
+          "totals": [40, 39, 20]
+        },
+        {
+          "idx": 100,
+          "before": 40,
+          "totals": [40, 40, 20]
+        },
+        {
+          "idx": 4095,
+          "before": 1638,
+          "totals": [1638, 1638, 819]
+        },
+        {
+          "idx": 4096,
+          "before": 819,
+          "totals": [1638, 1639, 819]
+        },
+        {
+          "idx": 4097,
+          "before": 1639,
+          "totals": [1638, 1639, 820]
+        },
+        {
+          "idx": 8192,
+          "before": 3278,
+          "totals": [3275, 3278, 1639]
+        },
+        {
+          "idx": 99,
+          "before": 39,
+          "totals": [40, 39, 20]
+        },
+        {
+          "idx": 100,
+          "before": 40,
+          "totals": [40, 40, 20]
+        },
+        {
+          "idx": 101,
+          "before": 41,
+          "totals": [40, 41, 20]
+        },
+        {
+          "idx": 4399,
+          "before": 879,
+          "totals": [1760, 1760, 879]
+        },
+        {
+          "idx": 7,
+          "before": 1,
+          "totals": [4, 2, 1]
+        }
+      ]
+    },
+    {
+      "weights": [5000, 4999, 2],
+      "lanes": [0, 0, 1],
+      "seed": "tally",
+      "stream": "Group",
+      "rows": [
+        {
+          "idx": 0,
+          "before": 0,
+          "totals": [0, 0]
+        },
+        {
+          "idx": 1,
+          "before": 1,
+          "totals": [1, 0]
+        },
+        {
+          "idx": 99,
+          "before": 99,
+          "totals": [99, 0]
+        },
+        {
+          "idx": 100,
+          "before": 100,
+          "totals": [100, 0]
+        },
+        {
+          "idx": 4095,
+          "before": 4094,
+          "totals": [4094, 1]
+        },
+        {
+          "idx": 4096,
+          "before": 4095,
+          "totals": [4095, 1]
+        },
+        {
+          "idx": 4097,
+          "before": 4096,
+          "totals": [4096, 1]
+        },
+        {
+          "idx": 8192,
+          "before": 8190,
+          "totals": [8190, 2]
+        },
+        {
+          "idx": 10000,
+          "before": 9998,
+          "totals": [9998, 2]
+        },
+        {
+          "idx": 10001,
+          "before": 9999,
+          "totals": [9999, 2]
+        },
+        {
+          "idx": 10002,
+          "before": 10000,
+          "totals": [10000, 2]
+        },
+        {
+          "idx": 34102,
+          "before": 34095,
+          "totals": [34095, 7]
+        },
+        {
+          "idx": 7,
+          "before": 7,
+          "totals": [7, 0]
+        }
+      ]
+    },
+    {
+      "weights": [9000, 0, 1003],
+      "lanes": [0, 1, 2],
+      "seed": "tally",
+      "stream": "Group",
+      "rows": [
+        {
+          "idx": 0,
+          "before": 0,
+          "totals": [0, 0, 0]
+        },
+        {
+          "idx": 1,
+          "before": 1,
+          "totals": [1, 0, 0]
+        },
+        {
+          "idx": 99,
+          "before": 95,
+          "totals": [95, 0, 4]
+        },
+        {
+          "idx": 100,
+          "before": 4,
+          "totals": [96, 0, 4]
+        },
+        {
+          "idx": 4095,
+          "before": 3693,
+          "totals": [3693, 0, 402]
+        },
+        {
+          "idx": 4096,
+          "before": 3694,
+          "totals": [3694, 0, 402]
+        },
+        {
+          "idx": 4097,
+          "before": 3695,
+          "totals": [3695, 0, 402]
+        },
+        {
+          "idx": 8192,
+          "before": 7357,
+          "totals": [7357, 0, 835]
+        },
+        {
+          "idx": 10002,
+          "before": 8999,
+          "totals": [8999, 0, 1003]
+        },
+        {
+          "idx": 10003,
+          "before": 9000,
+          "totals": [9000, 0, 1003]
+        },
+        {
+          "idx": 10004,
+          "before": 9001,
+          "totals": [9001, 0, 1003]
+        },
+        {
+          "idx": 34108,
+          "before": 30690,
+          "totals": [30690, 0, 3418]
+        },
+        {
+          "idx": 7,
+          "before": 7,
+          "totals": [7, 0, 0]
         }
       ]
     }
@@ -828,32 +1120,32 @@
         {
           "p": 0,
           "keep": 1,
-          "start": 46
+          "start": 0
         },
         {
           "p": 1,
           "keep": 1,
-          "start": 49
+          "start": 1
         },
         {
           "p": 299,
           "keep": 3,
-          "start": 324
+          "start": 597
         },
         {
           "p": 300,
           "keep": 2,
-          "start": 846
+          "start": 600
         },
         {
           "p": 2103,
           "keep": 3,
-          "start": 4653
+          "start": 4206
         },
         {
           "p": 10000011,
           "keep": 2,
-          "start": 20000044
+          "start": 20000024
         }
       ]
     },
@@ -874,12 +1166,12 @@
         {
           "p": 1,
           "keep": 1,
-          "start": 3
+          "start": 0
         },
         {
           "p": 99,
           "keep": 0,
-          "start": 0
+          "start": 70
         },
         {
           "p": 100,
@@ -889,12 +1181,12 @@
         {
           "p": 703,
           "keep": 1,
-          "start": 516
+          "start": 490
         },
         {
           "p": 10000011,
           "keep": 1,
-          "start": 7000022
+          "start": 7000004
         }
       ]
     },
@@ -909,32 +1201,32 @@
         {
           "p": 0,
           "keep": 2,
-          "start": 24
+          "start": 0
         },
         {
           "p": 1,
           "keep": 2,
-          "start": 106
+          "start": 2
         },
         {
           "p": 99,
           "keep": 2,
-          "start": 96
+          "start": 198
         },
         {
           "p": 100,
           "keep": 2,
-          "start": 278
+          "start": 200
         },
         {
           "p": 703,
           "keep": 2,
-          "start": 1552
+          "start": 1406
         },
         {
           "p": 10000011,
           "keep": 2,
-          "start": 20000144
+          "start": 20000022
         }
       ]
     }
@@ -986,13 +1278,13 @@
           "idx": 2,
           "slot": 4,
           "category": 2,
-          "rank": 1
+          "rank": 0
         },
         {
           "idx": 3,
           "slot": 3,
           "category": 2,
-          "rank": 0
+          "rank": 1
         },
         {
           "idx": 4,
@@ -1020,19 +1312,19 @@
           "idx": 1,
           "slot": 6,
           "category": 2,
-          "rank": 1
+          "rank": 0
         },
         {
           "idx": 3,
           "slot": 5,
           "category": 2,
-          "rank": 0
+          "rank": 1
         },
         {
           "idx": 5,
           "slot": 2,
           "category": 1,
-          "rank": 0
+          "rank": 1
         },
         {
           "idx": 6,
@@ -1054,7 +1346,7 @@
           "idx": 0,
           "slot": 10,
           "category": 1,
-          "rank": 4
+          "rank": 0
         },
         {
           "idx": 1,
@@ -1072,13 +1364,13 @@
           "idx": 10,
           "slot": 3,
           "category": 0,
-          "rank": 3
+          "rank": 4
         },
         {
           "idx": 11,
           "slot": 1,
           "category": 0,
-          "rank": 1
+          "rank": 5
         }
       ]
     },
@@ -1094,31 +1386,31 @@
           "idx": 0,
           "slot": 1,
           "category": 0,
-          "rank": 1
+          "rank": 0
         },
         {
           "idx": 1,
           "slot": 4,
           "category": 0,
-          "rank": 4
+          "rank": 1
         },
         {
           "idx": 6,
           "slot": 8,
           "category": 1,
-          "rank": 2
+          "rank": 1
         },
         {
           "idx": 11,
           "slot": 10,
           "category": 2,
-          "rank": 0
+          "rank": 2
         },
         {
           "idx": 12,
           "slot": 6,
           "category": 1,
-          "rank": 0
+          "rank": 3
         }
       ]
     },
@@ -1134,31 +1426,31 @@
           "idx": 0,
           "slot": 1,
           "category": 0,
-          "rank": 1
+          "rank": 0
         },
         {
           "idx": 1,
           "slot": 25,
           "category": 1,
-          "rank": 19
+          "rank": 0
         },
         {
           "idx": 15,
           "slot": 5,
           "category": 0,
-          "rank": 5
+          "rank": 3
         },
         {
           "idx": 28,
           "slot": 9,
           "category": 1,
-          "rank": 3
+          "rank": 22
         },
         {
           "idx": 29,
           "slot": 10,
           "category": 1,
-          "rank": 4
+          "rank": 23
         }
       ]
     },
@@ -1174,31 +1466,31 @@
           "idx": 0,
           "slot": 215,
           "category": 0,
-          "rank": 215
+          "rank": 0
         },
         {
           "idx": 1,
           "slot": 7,
           "category": 0,
-          "rank": 7
+          "rank": 1
         },
         {
           "idx": 500,
           "slot": 503,
           "category": 0,
-          "rank": 503
+          "rank": 320
         },
         {
           "idx": 998,
           "slot": 109,
           "category": 0,
-          "rank": 109
+          "rank": 618
         },
         {
           "idx": 999,
           "slot": 707,
           "category": 1,
-          "rank": 88
+          "rank": 332
         }
       ]
     }

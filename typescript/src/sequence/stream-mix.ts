@@ -7,19 +7,19 @@
  * rather than the per-column draw the rest of the file describes.
  */
 
-import { deckForWholeRun, deckOf, percentWeights, rankAt } from '../distribution/deck.js';
-import { permuteKey } from '../prng/permute.js';
+import { percentWeights } from '../distribution/deck.js';
 import type { SequenceBuildOptions } from './build.js';
-import { buildCaseResolver, type Domain } from './stream-build.js';
+import { buildCaseResolver } from './stream-build.js';
+import { dealtPartition, deckOver, type Domain } from './stream-domain.js';
 import { lazy } from './stream-lazy.js';
 import type { MixSpec, Sequence } from './types.js';
 
 /**
- * `<mix>` in stream mode: deal a case to row `i` from a deck at its population
- * index (like `text`), then assemble that case's parts at row `i` (data literal,
+ * `<mix>` in stream mode: deal a case to row `i` from a deck at its number in the
+ * domain (like `text`), then assemble that case's parts at row `i` (data literal,
  * gen via a per-row seekable draw, nested mix recursively). A case's own domain
- * numbers its rows by their rank among the rows dealt that case — the same
- * subset bijection as parent-child — so exact sub-percentages nest to any depth.
+ * is the rows dealt that case, numbered in file order, so exact sub-percentages
+ * nest to any depth.
  */
 export function buildMixSeq(
   streamId: string,
@@ -30,48 +30,37 @@ export function buildMixSeq(
   now: number,
   options: SequenceBuildOptions,
 ): { sequence: Sequence; flag?: { name: string; sequence: Sequence } } {
-  const { popIndexAt } = domain;
   const cases = mixSpec.cases;
   const flagName =
     mixSpec.attrs['flag'] !== undefined && mixSpec.attrs['flag'].trim() !== ''
       ? mixSpec.attrs['flag']
       : undefined;
   if (cases.length === 0) {
-    const sequence = lazy(streamId, (i) => (popIndexAt(i) === undefined ? undefined : ''));
+    const sequence = lazy(streamId, (i) => (!domain.has(i) ? undefined : ''));
     if (flagName === undefined) return { sequence };
     return {
       sequence,
       flag: {
         name: flagName,
-        sequence: lazy(flagName, (i) => (popIndexAt(i) === undefined ? undefined : 'false')),
+        sequence: lazy(flagName, (i) => (!domain.has(i) ? undefined : 'false')),
       },
     };
   }
 
   const weights = percentWeights(mixSpec.attrs['percent'], cases.length);
-  // Inside a uniq the cases are dealt whole-run, and each case's rows are then
-  // numbered 0 … q_c − 1 — the whole-run domain its own body deals over.
-  const deck =
-    domain.wholeRun !== undefined
-      ? deckForWholeRun(domain.wholeRun, weights, seed, streamId)
-      : deckOf(weights, permuteKey(seed, streamId));
-  const dealtAt = (i: number): { v: number; r: number } | undefined => {
-    const r = popIndexAt(i);
-    return r === undefined ? undefined : rankAt(deck, r);
-  };
+  const dealt = dealtPartition(
+    deckOver(domain, weights, seed, streamId),
+    domain,
+    cases.length,
+    (card) => card,
+  );
 
-  // One assembler per case, each over that case's subset (for nested mixes).
+  // One assembler per case, each over that case's rows (for nested mixes).
   const caseResolvers = cases.map((caseSpec, c) =>
     buildCaseResolver(
       caseSpec,
       `${streamId}#c${String(c)}`,
-      {
-        popIndexAt: (i) => {
-          const dealt = dealtAt(i);
-          return dealt?.v === c ? dealt.r : undefined;
-        },
-        wholeRun: domain.wholeRun === undefined ? undefined : deck.q[c],
-      },
+      dealt.domain(c),
       seed,
       locale,
       now,
@@ -80,9 +69,8 @@ export function buildMixSeq(
   );
 
   const sequence = lazy(streamId, (i) => {
-    const dealt = dealtAt(i);
-    if (dealt === undefined) return undefined;
-    return caseResolvers[dealt.v]?.(i) ?? '';
+    const c = dealt.partAt(i);
+    return c < 0 ? undefined : (caseResolvers[c]?.(i) ?? '');
   });
   if (flagName === undefined) return { sequence };
 
@@ -93,9 +81,9 @@ export function buildMixSeq(
     flag: {
       name: flagName,
       sequence: lazy(flagName, (i) => {
-        const dealt = dealtAt(i);
-        if (dealt === undefined) return undefined;
-        return cases[dealt.v]?.anomaly === true ? 'true' : 'false';
+        const c = dealt.partAt(i);
+        if (c < 0) return undefined;
+        return cases[c]?.anomaly === true ? 'true' : 'false';
       }),
     },
   };

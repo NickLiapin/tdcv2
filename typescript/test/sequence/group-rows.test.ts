@@ -1,0 +1,99 @@
+/**
+ * A share inside a group is exact on every hundred of the group's rows.
+ *
+ * A child of `parent=`, a case of a `<mix>`, a branch of a `<switch>`, an `if=` branch: each is
+ * dealt from a deck of its own, exact on every full window of the rows it is dealt over. Those
+ * rows used to be numbered by their place in the parent's deck — a shuffle — so a hundred of them
+ * taken from the file held cards of several windows, and 33/33/34 came out as 29/39/32. A few
+ * kinds of branch had no such place at all and could only be built in memory.
+ *
+ * They are numbered in the order of the file now, whatever picks them. The claim is about EVERY
+ * hundred, so every hundred is looked at: an average, or the first one, would let the shuffle back.
+ */
+import { describe, expect, it } from 'vitest';
+
+import { TDC } from '../../src/index.js';
+
+const COUNT = 6000;
+const SHARE = 'type="text" value="k,l,m" percent="33,33,34"';
+const T = `<gen ${SHARE}/>`;
+const G = '<sequence name="G"><gen type="text" value="a,b,c" percent="37,41,22"/></sequence>';
+const N = '<sequence name="N"><gen type="number" value="1..4"/></sequence>';
+const seq = (name: string, body: string, parent = ''): string =>
+  `<sequence name="${name}"${parent === '' ? '' : ` parent="${parent}"`}>${body}</sequence>`;
+
+/** Column C holds k, l and m on the rows of one group, and something else — or nothing — beside. */
+const GROUPS: Readonly<Record<string, string>> = {
+  'a parent= child': G + seq('C', T, 'G.a'),
+  'a child of a child': G + seq('P', '<gen type="text" value="x,y"/>', 'G.a') + seq('C', T, 'P.x'),
+  'a bare parent': G + seq('P', '<gen type="text" value="x,y"/>', 'G.a') + seq('C', T, 'P'),
+  'a parent that is a number': N + seq('C', T, 'N.3'),
+  'a parent with missing cells':
+    seq('G', '<gen type="text" value="a,b" missing="0.2" case="upper"/>') + seq('C', T, 'G.a'),
+  'a value the parent lists twice':
+    seq('G', '<gen type="text" value="a,a,b"/>') + seq('C', T, 'G.a'),
+  'a child of a <distinct> member':
+    `<distinct>${seq('A', '<gen type="text" value="x,y,z"/>')}${seq('B', '<gen type="text" value="x,y,z"/>')}</distinct>` +
+    seq('C', T, 'A.x'),
+  'a <mix> case': `<mix name="C" percent="60,40"><case>${T}</case><case><data>-</data></case></mix>`,
+  'a <mix> inside a <mix>': `<mix name="C" percent="60,40"><case><mix percent="70,30"><case>${T}</case><case><data>-</data></case></mix></case><case><data>-</data></case></mix>`,
+  'a <case> with one key': `${G}<switch name="C" on="G"><case is="a">${T}</case></switch>`,
+  'a <case> with two keys': `${G}<switch name="C" on="G"><case is="a|c">${T}</case></switch>`,
+  'a <default>': `${G}<switch name="C" on="G"><case is="a"><data>-</data></case><default>${T}</default></switch>`,
+  'a <switch> on a number': `${N}<switch name="C" on="N"><case is="2">${T}</case></switch>`,
+  'a <switch> inside a <case>': `${G}${N}<switch name="C" on="G"><case is="a|b"><switch on="N"><case is="1|2">${T}</case></switch></case></switch>`,
+  'an if= branch': G + seq('C', `<gen if="G == 'a'" ${SHARE}/>`),
+  'an if= branch reading two columns': G + N + seq('C', `<gen if="G == 'a' || N > 2" ${SHARE}/>`),
+  'the branch with no if=': G + seq('C', `<gen if="G == 'a'" type="text" value="-"/>${T}`),
+};
+
+function column(body: string, engine: number, count = COUNT): string[] {
+  const config = `<tdc><env count="${String(count)}" seed="rows" local="en" engine="${String(engine)}">${body}</env><block><line><data>\${{C}}</data></line></block></tdc>`;
+  return new TDC({ configString: config }).toString().split('\n').slice(0, count);
+}
+
+/** How many k, l and m each full hundred holds. */
+function perHundred(values: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i + 100 <= values.length; i += 100) {
+    const hundred = values.slice(i, i + 100);
+    out.push(['k', 'l', 'm'].map((v) => String(hundred.filter((x) => x === v).length)).join('/'));
+  }
+  return out;
+}
+
+describe('every hundred rows of a group hold the share', () => {
+  it.each(Object.entries(GROUPS))('%s', (_name, body) => {
+    const memory = column(body, 1);
+    const hundreds = perHundred(memory.filter((v) => /^[klm]$/.test(v)));
+    expect(hundreds.length).toBeGreaterThan(4);
+    expect(new Set(hundreds)).toEqual(new Set(['33/33/34']));
+    // And the streaming engines print the same file.
+    expect(column(body, 2)).toEqual(memory);
+    expect(column(body, 3)).toEqual(memory);
+  });
+
+  it('the values of a repeat of varying length', () => {
+    const body = seq('C', `<gen ${SHARE} repeat="1..3" separator=","/>`);
+    const memory = column(body, 1);
+    const hundreds = perHundred(memory.flatMap((row) => row.split(',')));
+    expect(hundreds.length).toBeGreaterThan(100);
+    expect(new Set(hundreds)).toEqual(new Set(['33/33/34']));
+    expect(column(body, 2)).toEqual(memory);
+  });
+
+  it('a counter in a group counts its rows down the file', () => {
+    const counter = '<gen type="increment" value="1"/>';
+    for (const body of [
+      G + seq('C', counter, 'G.a'),
+      `${G}<switch name="C" on="G"><case is="a|c">${counter}</case></switch>`,
+      G + N + seq('C', counter.replace('/>', ` if="N > 2"/>`)),
+      `<mix name="C" percent="60,40"><case>${counter}</case><case><data></data></case></mix>`,
+    ]) {
+      for (const engine of [1, 2]) {
+        const numbers = column(body, engine, 600).filter((v) => v !== '');
+        expect(numbers, body).toEqual(numbers.map((_, i) => String(i + 1)));
+      }
+    }
+  });
+});

@@ -2,8 +2,8 @@
  * `repeat=` built in memory the way the streaming engine builds it.
  *
  * A repeating column has two deals, not one. How MANY values a row keeps is
- * dealt from the lengths deck (`#replen`, see `repeatDeal`), by the row's own
- * population index. What those values ARE then depends on the generator: a list
+ * dealt from the lengths deck (`#replen`, see `repeatDeal`), by the row's number
+ * in its group. What those values ARE then depends on the generator: a list
  * is dealt from a values deck over the slot space and read at the row's slots,
  * while anything drawn takes one seekable sub-stream per element, `#e0`, `#e1`,
  * and so on.
@@ -20,7 +20,7 @@ import { seekableGen, seekableUniforms } from '../prng/seekable.js';
 import { buildGenValues } from './build.js';
 import { elementFlag, elementModifier } from './build-elements.js';
 import type { SequenceBuildContext } from './context.js';
-import { absoluteRow, layoutDraws, popIndex } from './per-row.js';
+import { absoluteRow, layoutDraws } from './per-row.js';
 import { walkedElements } from './sequential.js';
 import { redrawUntilFresh } from './repeat-distinct.js';
 import { drawDistinct, joinParts, repeatDeal, type RepeatSpec } from './repeat.js';
@@ -53,7 +53,7 @@ export function buildKeyedRepeatDraws(
   const out = new Array<string>(count);
   for (let i = 0; i < count; i++) {
     const row = absoluteRow(ctx, i);
-    const { keep } = deal.at(popIndex(ctx, i));
+    const keep = deal.keepAt(i);
     const parts: string[] = [];
     const marks: string[] = [];
     for (let k = 0; k < keep; k++) {
@@ -70,16 +70,12 @@ export function buildKeyedRepeatDraws(
       // them. Without them every element of every row seeded the body alike, and
       // a list inside the pack — laid out over its one row — gave the same value
       // each time: `common.internet.email` repeated on one domain word.
-      // `pops` goes for the same reason `rows` is narrowed: under `parent=` the subset's
-      // population indices rode along, and a pack body built for this one row read the
-      // FIRST of them — every element answered for the subset's first row.
       const drawAt = (suffix: string): string => {
         const element = `${streamId}#e${String(k)}${suffix}`;
         const oneRow = {
           ...ctx,
           perRow: true,
           rows: [row],
-          pops: undefined,
           columnSeed: seed,
           columnStreamId: element,
         };
@@ -115,19 +111,18 @@ export function buildWalkedRepeat(
 ): string[] | undefined {
   const elementsAt = walkedElements(gen, spec, ctx.dataSources);
   if (!elementsAt) return undefined;
-  const plain = (i: number): string[] => elementsAt(popIndex(ctx, i));
   const probe = elementModifier(gen, spec, '', '');
   const wantsFlag = flagTextOut !== undefined && elementFlag(gen, spec, '', '') !== undefined;
   // Nothing to apply: no draw is taken, so a walk without modifiers is exactly what it was.
   if (!probe && !wantsFlag)
-    return Array.from({ length: count }, (_, i) => joinParts(plain(i), spec));
+    return Array.from({ length: count }, (_, i) => joinParts(elementsAt(i), spec));
   const { seed, streamId } = layoutDraws(ctx, count, prng);
   const modify = elementModifier(gen, spec, seed, streamId);
   const flag = flagTextOut ? elementFlag(gen, spec, seed, streamId) : undefined;
   const out = new Array<string>(count);
   for (let i = 0; i < count; i++) {
     const row = absoluteRow(ctx, i);
-    const raws = plain(i);
+    const raws = elementsAt(i);
     out[i] = joinParts(modify ? raws.map((raw, k) => modify(row, raw, k)) : raws, spec);
     if (flagTextOut && flag) {
       flagTextOut[i] = raws.map((raw, k) => String(flag.at(row, raw, k))).join(spec.separator);
@@ -169,7 +164,7 @@ export function buildKeyedRepeatLayout(
   const out = new Array<string>(count);
   for (let i = 0; i < count; i++) {
     const row = absoluteRow(ctx, i);
-    const { keep, start } = deal.at(popIndex(ctx, i));
+    const { keep, start } = deal.at(i);
     let raws: string[];
     if (distinctAt) {
       let k = 0;

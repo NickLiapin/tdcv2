@@ -123,19 +123,15 @@ describe('a <switch> inside a <case>', () => {
   </env>
   <block><line><data>\${{Sex}}/\${{Region}}=\${{Id}}</data></line></block>
 </tdc>`;
-    // Engine 1 only, and that is the point of the second half of this test: a
-    // share inside a nested branch covers an intersection of two partitions,
-    // which the streaming engines cannot number a row at a time. They refuse it
-    // rather than spread the quota over the wrong rows.
-    for (const run of rows(config, '1')) {
-      const northFemale = run.filter((r) => r.startsWith('female/north')).slice(0, 100);
-      expect(northFemale).toHaveLength(100);
-      expect(northFemale.filter((r) => r.endsWith('FN-a'))).toHaveLength(50);
-      expect(northFemale.filter((r) => r.endsWith('FN-b'))).toHaveLength(50);
+    for (const engine of ['1', '2'] as const) {
+      for (const run of rows(config, engine)) {
+        const northFemale = run.filter((r) => r.startsWith('female/north')).slice(0, 100);
+        expect(northFemale).toHaveLength(100);
+        expect(northFemale.filter((r) => r.endsWith('FN-a'))).toHaveLength(50);
+        expect(northFemale.filter((r) => r.endsWith('FN-b'))).toHaveLength(50);
+      }
     }
-    expect(() => rows(config, '2', 1)).toThrow(/percentage inside <case is="north">/);
-    // Left to itself the router picks the engine that can, so the config runs.
-    expect(rows(config, undefined, 1)).toEqual(rows(config, '1', 1));
+    expect(rows(config, '2', 1)).toEqual(rows(config, '1', 1));
   });
 
   it('sends <default> the rows of the branch that matched no inner key', () => {

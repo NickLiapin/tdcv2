@@ -8,13 +8,8 @@
  * where `<switch>` on the same rows gave 350/100/50.
  *
  * An `if=` branch now follows the `<switch>` rule (see switch-branch-quota.test.ts):
- *
- * - A branch keyed on ONE value of a plain list — `if="G == 'Male'"`, and every
- *   branch before it a test of the same column — is the subset
- *   `parent="G.Male"` names. Both engines number it by the rank in G's deck, so
- *   it streams and the two agree row for row.
- * - Any other condition with a share in the branch is numbered in row order,
- *   which only the in-memory engine can do; the router sends the config there.
+ * its rows are counted in the order of the file and the branch is dealt over them,
+ * whatever the condition reads and on every engine.
  *
  * As in the switch test, one seed proves nothing: the old behaviour landed on the
  * right count by luck now and then. Each test sweeps seeds and asks for the same
@@ -84,7 +79,7 @@ describe('a share inside an if= branch keyed on one value', () => {
 
   it('deals a later branch over its own value too', () => {
     // The second branch's rows are G == 'Female' minus whatever the first took,
-    // which is nothing — still one value's rows, still rankable.
+    // which is nothing.
     const config = (seed: string, engine?: string): string => `<tdc>
   <env count="200" seed="${seed}" local="en"${engineAttr(engine)}>
     <sequence name="G"><gen type="text" value="Male,Female" percent="50,50"/></sequence>
@@ -120,10 +115,8 @@ describe('a share inside an if= branch keyed on one value', () => {
 });
 
 describe("a branch keyed on a compound's field", () => {
-  // A compound's field is dealt from its own deck, and both engines number a branch
-  // by it — the in-memory engine from the field's layout, the streaming engines
-  // from the field advertised as a parent. 200 rows: P.g is M on exactly 100, and
-  // the branch deals a,b,c,d over those hundred ranks, 25 each.
+  // 200 rows: P.g is M on exactly 100, and the branch deals a,b,c,d over those
+  // hundred, 25 each.
   const P =
     '<sequence name="P"><gen name="g" type="text" value="M,F"/><gen name="h" type="number" value="1..9"/></sequence>';
   const config =
@@ -148,7 +141,7 @@ describe("a branch keyed on a compound's field", () => {
     for (const v of ['a', 'b', 'c', 'd']) expect(tallies(memory, `M ${v}`)).toEqual(new Set([25]));
   });
 
-  it('is not numbered by a field <distinct> rearranged, on either engine', () => {
+  it('follows the field <distinct> rearranged, not the one it was dealt', () => {
     // After <distinct> the field's deck no longer says which row holds which value.
     const body =
       '<sequence name="Q"><distinct><gen name="g" type="text" value="X,Y"/><gen name="h" type="text" value="X,Y"/></distinct></sequence>' +
@@ -161,7 +154,7 @@ describe("a branch keyed on a compound's field", () => {
   });
 });
 
-describe('a share inside an if= branch the streaming engines cannot number', () => {
+describe('a share inside any other if= branch', () => {
   /** Four values a quarter each; the branch takes two of them — a hundred rows of 200. */
   const UNION = (seed: string, engine?: string): string => `<tdc>
   <env count="200" seed="${seed}" local="en"${engineAttr(engine)}>
@@ -182,8 +175,9 @@ describe('a share inside an if= branch the streaming engines cannot number', () 
     ).toEqual(new Set([20]));
   });
 
-  it('is refused by the streaming engine rather than approximated', () => {
-    expect(() => rowsOf(UNION('s0', '2'))).toThrow(/a percentage inside the if= branch/);
+  it('prints the same rows on the in-memory and the streaming engine', () => {
+    const memory = perSeedRows((s) => UNION(s, '1'));
+    expect(memory).toEqual(perSeedRows((s) => UNION(s, '2')));
   });
 
   it('counts the fallback branch over the rows it takes', () => {

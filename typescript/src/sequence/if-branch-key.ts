@@ -1,15 +1,11 @@
 /**
- * Which `if=` branches are a single value's rows — the subset a `<switch>` case
- * keyed on one value, or `parent="G.Male"`, names.
+ * Which `if=` branches are decided by the values of one list.
  *
- * Such a branch can be numbered a row at a time, by the row's rank in the
- * subject's deck, so a share inside it is exact on every engine and still
- * streams. Every other branch's rows are an intersection or a union the
- * streaming engines cannot number; a share there is counted in row order by the
- * in-memory engine, and the router sends the config to it.
- *
- * The in-memory engine, the streaming engine and the router all ask this one
- * function, so they cannot disagree about which branch is which.
+ * `<gen if="G == 'Male'">` takes the rows a `<case is="Male">` would, and `if="G != 'a'"` the
+ * rows of `is="b|c"`. Such a branch's rows are counted from the subject's deck, one window at a
+ * time, which is what lets a run split over `--jobs` start in the middle. Every other branch —
+ * a condition on two columns, on a number, a function call — has its rows counted from the
+ * first one. Both give the same numbers; only the cost differs.
  */
 
 import jsep from 'jsep';
@@ -17,43 +13,41 @@ import jsep from 'jsep';
 import { evaluateInScope, memberExpressionToName } from '../expr/evaluate.js';
 // Registers `in`; jsep's operator table is module state.
 import '../expr/operators.js';
-import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
 
-import type { CondBranch, GenSpec } from './types.js';
+import type { CondBranch } from './types.js';
 
-/** The column a branch tests and the one value of it whose rows the branch takes. */
-export interface BranchKey {
+/** The column that decides a branch, and the values of it whose rows the branch takes. */
+export interface BranchValues {
   readonly on: string;
-  readonly key: string;
+  readonly values: ReadonlySet<string>;
 }
 
 /**
- * The value branch `k` is keyed on, or `undefined` when its rows are not one
- * value's rows.
+ * The values branch `k` takes, or `undefined` when no single list decides it.
  *
  * Branch `k` and every branch before it must each test ONE column — the same
  * one for all of them — against literals and bare words only: `G == 'Male'`,
  * `G === Male`, `G.Male`, `G != 'Female'`. No function call, no second column.
- * That column must be a list whose values `valuesOf` knows. The branch then
+ * A branch with no `if=` tests nothing and takes what the ones before it left.
+ * The column must be a list whose values `valuesOf` knows. The branch then
  * takes the values for which no earlier condition holds and its own does; those
  * are found by asking the conditions themselves, so every operator keeps its
- * meaning (`'1' == '01'` is true). Exactly one value, listed once, makes the
- * branch rankable.
+ * meaning (`'1' == '01'` is true).
  *
- * `isColumn` says which names are columns rather than bare words. Callers pass
- * the columns declared before this one, as the in-memory engine sees them when
- * it evaluates the conditions.
+ * `isColumn` says which names are columns rather than bare words: the columns
+ * declared before this one.
  */
-export function ifBranchKey(
+export function ifBranchValues(
   branches: readonly CondBranch[],
   k: number,
   valuesOf: (column: string) => readonly string[] | undefined,
   isColumn: (name: string) => boolean,
-): BranchKey | undefined {
+): BranchValues | undefined {
   // A built-in (`_count`, `_first` …) changes from row to row like any column.
   const columnLike = (name: string): boolean => name.startsWith('_') || isColumn(name);
   let on: string | undefined;
   for (let j = 0; j <= k; j++) {
+    if (branches[j]?.cond === undefined) continue;
     const subject = conditionSubject(branches[j]?.cond, columnLike);
     if (subject === undefined || (on !== undefined && subject !== on)) return undefined;
     on = subject;
@@ -64,25 +58,22 @@ export function ifBranchKey(
 
   const column = on;
   const taken = new Set<string>();
-  for (const value of values) {
+  for (const value of new Set(values)) {
     const scope = (name: string): string | undefined => (name === column ? value : undefined);
     let winner = -1;
     try {
       for (let j = 0; j <= k && winner < 0; j++) {
-        if (evaluateInScope(branches[j]?.cond ?? '', scope)) winner = j;
+        const cond = branches[j]?.cond;
+        if (cond === undefined || evaluateInScope(cond, scope)) winner = j;
       }
     } catch {
       // A condition that fails on a value (`G % 0 == 1`) fails on the rows too,
-      // where the error is reported; here it only means "not one value's rows".
+      // where the error is reported.
       return undefined;
     }
     if (winner === k) taken.add(value);
   }
-  if (taken.size !== 1) return undefined;
-  const [key] = taken;
-  // A value listed twice is two sub-populations, each ranked from zero.
-  if (key === undefined || values.indexOf(key) !== values.lastIndexOf(key)) return undefined;
-  return { on: column, key };
+  return { on: column, values: taken };
 }
 
 /** The one column a condition reads, or `undefined` when it reads none, several, or calls a function. */
@@ -145,23 +136,4 @@ function collectColumns(
     default:
       return false;
   }
-}
-
-/**
- * Does this branch's generator declare a share — a quota whose denominator has
- * to be the branch's own rows? `percent=`, or a weighted choice in an
- * advanced_regex.
- */
-export function genCarriesShare(gen: GenSpec): boolean {
-  return genCarriesPercent(gen) || genHasWeightedChoice(gen);
-}
-
-/** `percent=` on the generator — the share the streaming engines refuse over a subset they cannot number. */
-export function genCarriesPercent(gen: GenSpec): boolean {
-  return (gen.attrs['percent'] ?? '').trim() !== '';
-}
-
-/** A weighted choice `(?%{…})` in an advanced_regex. */
-export function genHasWeightedChoice(gen: GenSpec): boolean {
-  return gen.type === 'advanced_regex' && advancedRegexHasWeightedChoice(gen.attrs['value'] ?? '');
 }

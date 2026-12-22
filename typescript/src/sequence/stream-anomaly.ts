@@ -116,7 +116,7 @@ export function anomalyFlagSequence(
   if (name === undefined || name.trim() === '') return null;
   const anomaly = parseAnomaly(gen.attrs);
   if (!anomaly) return null;
-  const { popIndexAt } = domain;
+  const { has } = domain;
   const p = anomaly.p;
   // Independent gens resolve the label as TEXT, because with `repeat` it is a
   // LIST parallel to the value list — a single boolean could not say which
@@ -174,7 +174,7 @@ export function anomalyFlagSequence(
         }
       : (i: number): string =>
           resolveGenAnomalyFlagTextAt(gen, i, seed, streamId, locale, now, options);
-  const sequence = lazy(name, (i) => (popIndexAt(i) === undefined ? undefined : decide(i)));
+  const sequence = lazy(name, (i) => (has(i) ? decide(i) : undefined));
   return { name, sequence };
 }
 

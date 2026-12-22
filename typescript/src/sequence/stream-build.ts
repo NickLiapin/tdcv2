@@ -32,9 +32,8 @@
  */
 
 import { applyEnvUniq } from './stream-uniq.js';
-import { categoryAt, deckForWholeRun, deckOf, percentWeights } from '../distribution/deck.js';
+import { categoryAt, percentWeights } from '../distribution/deck.js';
 import { interpolate } from '../processor/interpolate.js';
-import { evaluateIf } from '../expr/evaluate.js';
 import { patternGenDraws, patternGenValue } from '../generators/pattern.js';
 import {
   formatTimeseries,
@@ -46,7 +45,6 @@ import {
   timeseriesValueAt,
 } from '../generators/timeseries.js';
 import { parseAnomaly } from '../generators/anomaly.js';
-import { permuteKey } from '../prng/permute.js';
 import { seekableUniforms } from '../prng/seekable.js';
 import { atRow, exactQuantileSweep, rowLinkedFileValue } from './stream-quantile.js';
 import { anomalyFlagSequence, missingAnomalyMod, type RawAt } from './stream-anomaly.js';
@@ -60,7 +58,7 @@ import { withLazyInstants } from './stream-instants.js';
 import { isDynamicTemplateGen, lazyDynamicTemplate } from './dynamic-template.js';
 import { instantReader, isDateOffset, lazyDateOffset } from './date-offset.js';
 import { parentRowFilter } from './assemble.js';
-import { isRowLocalDerived, offsetSources } from './branch-derived.js';
+import { offsetSources } from './branch-derived.js';
 import {
   DISTINCT_FUSE,
   distinctFuseError,
@@ -85,13 +83,12 @@ import { weightColumnOf } from '../generators/weighted.js';
 import { joinPartsOpt, parseRepeat, repeatDeal, withoutRepeat } from './repeat.js';
 import { paramOverrides } from './build.js';
 import {
-  denseDomain,
-  domainOf,
-  FULL_DOMAIN,
-  wholeRunDomainOf,
   advertiseFields,
+  deckOver,
+  domainOf,
   type Domain,
   type ParentCapable,
+  type Partition,
 } from './stream-domain.js';
 import { listedColumn, streamListedValues, walkedColumn } from './stream-listed.js';
 
@@ -113,8 +110,12 @@ import { arrangeExactUniq, type ExactUniqField } from './exact-uniq.js';
 import { counterValueAt } from './stream-resolve.js';
 import { buildComposedStream, composesOwnValue } from './composed.js';
 import { sequenceValueAt } from './types.js';
-import { caseCarriesPercent } from './switch-build.js';
-import { genCarriesPercent, ifBranchKey } from './if-branch-key.js';
+import {
+  conditionalPartition,
+  nestedSwitchPartition,
+  switchPartition,
+} from './stream-partitions.js';
+import { drawnName, drawnSequence, groupsToSettle } from './drawn-values.js';
 import type {
   CaseSpec,
   CondBranch,
@@ -174,7 +175,12 @@ export function buildLazyRegistry(
   // and a pick is seekable, so a row's group replays with no column anywhere.
   const picks = poolGroupPicks(envGroups, specs, registry, baseOptions.pools, seed, count);
 
-  for (const spec of specs) {
+  // A column declared below a `<distinct>` or `<uniq>` group reads the values the group left
+  // behind, so the deck a member was dealt from no longer says which row holds which value.
+  const settle = groupsToSettle(envGroups, specs, registry, (name) => parents.delete(name));
+
+  for (const [index, spec] of specs.entries()) {
+    settle(index);
     // A reference to a <pool>. The table was computed before the run, so only
     // the per-row PICK happens here — and it is seekable, so it costs the
     // streaming engines nothing. A reference under a parent needs the parent's
@@ -289,7 +295,7 @@ export function buildLazyRegistry(
       continue;
     }
 
-    const domain = uniqMember ? wholeRunDomainOf(spec, parents, count) : domainOf(spec, parents);
+    const domain = domainOf(spec, parents, registry, count, uniqMember);
 
     if (spec.mixSpec) {
       // NOTE: the `#switch` stream-id suffix is a stable historical PRNG key —
@@ -362,6 +368,12 @@ export function buildLazyRegistry(
         options,
       );
       if (parentCapable) parents.set(spec.name, parentCapable);
+      const drawn = drawnSequence(
+        spec,
+        specs,
+        (gen) => build(spec.name, gen, domain, seed, locale, now, options).sequence,
+      );
+      if (drawn) registry[drawnName(spec.name)] = drawn;
       // A repeating gen builds its own label alongside the values; everything
       // else derives one separately.
       const flag =
@@ -393,10 +405,9 @@ export function buildLazyRegistry(
  * Conditional sequence: the FIRST branch whose `if` is truthy (or the fallback
  * branch with no `if`) produces the row's value; if none match, the value is
  * empty. Branch conditions are evaluated against the full registry at row `i`,
- * so they can read other sequences (e.g. `Gender.Male`). A branch keyed on one
- * value of a plain list draws over that value's rows; every other branch draws
- * over all rows, and the condition decides which branch's value is used. The
- * registry is captured by reference — fully populated by render time.
+ * so they can read other sequences (e.g. `Gender.Male`). Each branch draws over
+ * the rows it takes. The registry is captured by reference — fully populated by
+ * render time.
  */
 function buildConditionalSeq(
   spec: SequenceSpec,
@@ -411,53 +422,23 @@ function buildConditionalSeq(
   wholeRun: boolean,
 ): { sequence: Sequence; columns: readonly { name: string; sequence: Sequence }[] } {
   const name = spec.name;
-  // A branch with no subset of its own draws over the whole run, so inside a uniq
-  // it is dealt whole-run over it.
-  const fullDomain: Domain = wholeRun ? { popIndexAt: (i) => i, wholeRun: count } : FULL_DOMAIN;
-  /*
-   * A branch keyed on ONE value of a plain list takes that value's rows — the
-   * subset `parent="G.Male"` names — and draws over them, numbered by their rank
-   * in the subject's deck, as `materializeConditional` numbers them. A share in
-   * any other branch needs the branch's rows counted in row order, which no
-   * engine can do a row at a time: refused, and the router sends it to memory.
-   */
-  const domainOf = (k: number, b: CondBranch): Domain => {
-    if (isRowLocalDerived(b.gen)) return fullDomain;
-    const key = spec.parent
-      ? undefined
-      : ifBranchKey(
-          branches,
-          k,
-          (n) => parents.get(n)?.values,
-          (n) => registry[n] !== undefined,
-        );
-    const subject = key ? parents.get(key.on) : undefined;
-    if (key && subject) {
-      const popIndexAt = (i: number): number | undefined => subject.childRankAt(i, key.key);
-      if (!wholeRun) return { popIndexAt };
-      const dense = subject.denseOf?.(key.key);
-      if (dense === undefined) {
-        throw unsupported(
-          `a <uniq> member whose if= branch tests "${key.on}", whose rows cannot be numbered a row at a time`,
-          name,
-        );
-      }
-      return denseDomain(popIndexAt, dense);
-    }
-    if (genCarriesPercent(b.gen)) {
-      const branch =
-        b.cond === undefined ? 'the branch with no if=' : `the if= branch if="${b.cond}"`;
-      throw unsupported(`a percentage inside ${branch}`, name);
-    }
-    return fullDomain;
-  };
+  // `parent=` is asked first, as `materializeConditional` asks it: outside the
+  // parent's rows no branch fires, and the constants are empty too.
+  const keep = parentRowFilter(spec, registry);
+  const { winnerAt, domainOfBranch } = conditionalPartition(
+    branches,
+    keep,
+    registry,
+    parents,
+    count,
+    wholeRun,
+  );
   const built = branches.map((b, k) => {
     const streamId = `${name}#if${String(k)}`;
-    const domain = domainOf(k, b);
+    const domain = domainOfBranch(k);
     const { sequence, flag } = build(streamId, b.gen, domain, seed, locale, now, options);
     const flagName = (b.gen.attrs['anomaly_flag'] ?? '').trim();
     return {
-      cond: b.cond,
       seq: sequence,
       flagName,
       // A repeating gen builds its label alongside its values; everything else
@@ -470,17 +451,8 @@ function buildConditionalSeq(
     };
   });
 
-  // `parent=` is asked first, as `materializeConditional` asks it: outside the
-  // parent's rows no branch fires, and the constants are empty too.
-  const keep = parentRowFilter(spec, registry);
-  /** The branch that produces row `i`, or undefined when none matched. */
-  const winnerAt = (i: number): (typeof built)[number] | undefined =>
-    keep && !keep(i)
-      ? undefined
-      : built.find((b) => b.cond === undefined || evaluateIf(b.cond, registry, i));
-
   const sequence = lazy(name, (i) => {
-    const w = winnerAt(i);
+    const w = built[winnerAt(i)];
     return w ? sequenceValueAt(w.seq, i) : undefined;
   });
 
@@ -491,7 +463,7 @@ function buildConditionalSeq(
   const flags = flagNames.map((flagName) => ({
     name: flagName,
     sequence: lazy(flagName, (i) => {
-      const w = winnerAt(i);
+      const w = built[winnerAt(i)];
       if (!w) return undefined;
       if (w.flagName !== flagName || !w.flagSeq) return 'false';
       return sequenceValueAt(w.flagSeq, i) ?? 'false';
@@ -509,11 +481,14 @@ function buildConditionalSeq(
 }
 
 /**
- * Switch sequence (streaming): look the subject sequence's per-row value up in
- * the entries' keys — the FIRST matching entry's value-producer resolves the
- * row; no match → the `<default>` producer, else empty. Each entry is a
- * seekable case resolver over the full domain, so lookups stay O(1). The
- * subject is read from the registry lazily (populated by resolve time).
+ * Switch sequence (streaming): the FIRST entry whose keys hold the subject's
+ * value produces the row; no match → the `<default>` producer, else empty.
+ *
+ * Each branch draws over THE ROWS THAT CHOSE IT, not over the whole run. Drawn
+ * over the run, a `<mix percent="20,80">` inside `<case is="Male">` handed its
+ * 20% out over all the rows, and the ones that landed on female rows were lost:
+ * on 10 rows split 5/5, every fourth run had no special man at all while the
+ * config asked for one in five.
  */
 function buildSwitchSeq(
   name: string,
@@ -527,102 +502,26 @@ function buildSwitchSeq(
   parents: Map<string, ParentCapable>,
   wholeRun: boolean,
 ): Sequence {
-  const fullDomain: Domain = wholeRun ? { popIndexAt: (i) => i, wholeRun: count } : FULL_DOMAIN;
-  const subjectParent = parents.get(switchSpec.on);
+  const rows = switchPartition(switchSpec, registry, parents, count, wholeRun);
+  const resolvers = switchResolvers(switchSpec, name, rows, seed, locale, now, options);
+  return lazy(name, (i) => resolvers[rows.partAt(i)]?.(i));
+}
 
-  /*
-   * A branch draws over THE ROWS THAT CHOSE IT, not over the whole run.
-   *
-   * Every entry used to get `fullDomain`, which made a `<mix percent="20,80">`
-   * inside `<case is="Male">` apportion its 20% over ALL the rows — the ones
-   * that landed on female rows were then discarded. Measured on 10 rows split
-   * 5/5: the branch produced exactly 2 specials over the wrong denominator, and
-   * 0, 1 or 2 survived; every fourth run had none while the config asked for one
-   * man in five.
-   *
-   * The subset was never out of reach here. `ParentCapable` already answers both
-   * questions a branch needs, and `domainOf` uses them for `parent="Gender.Male"`
-   * today — the branch of a `<switch on="Gender">` keyed `Male` wants the very
-   * same domain. `buildMixSeq` promises "exact sub-percentages nest to any
-   * depth" through this same bijection; the switch simply was not asking.
-   */
-  const branchDomain = (keys: readonly string[]): Domain | undefined => {
-    // One key only. A multi-key entry (`US|CA|MX`) is the union of subsets, and
-    // ranks across a union do not compose from the per-value ranks — the
-    // interleaving is what decides them. Refused below rather than approximated.
-    if (keys.length !== 1) return undefined;
-    const key = keys[0];
-    if (key === undefined || !subjectParent?.hasValue(key)) return undefined;
-    const popIndexAt = (i: number): number | undefined => subjectParent.childRankAt(i, key);
-    if (!wholeRun) return { popIndexAt };
-    // Inside a uniq the branch is dealt whole-run over its rows, numbered densely.
-    const dense = subjectParent.denseOf?.(key);
-    if (dense === undefined) {
-      throw unsupported(
-        `a <uniq> member switched on "${switchSpec.on}", whose rows cannot be numbered a row at a time`,
-        name,
-      );
-    }
-    return denseDomain(popIndexAt, dense);
-  };
-
-  /** Does this branch declare a share that the domain has to be right for? */
-  const carriesPercent = (c: CaseSpec | undefined): boolean =>
-    (c?.parts ?? []).some(
-      (part) =>
-        (part.kind === 'mix' && (part.mixSpec.attrs['percent'] ?? '').trim() !== '') ||
-        (part.kind === 'gen' && (part.gen.attrs['percent'] ?? '').trim() !== ''),
-    );
-
-  const built = switchSpec.entries.map((e, k) => {
-    const domain = branchDomain(e.keys);
-    if (domain === undefined && carriesPercent(e.value)) {
-      // Cannot be resolved lazily over the right subset, and resolving it over
-      // the wrong one is what this change exists to stop. Refuse, and the run
-      // falls back to the in-memory engine, which can.
-      throw unsupported(
-        `a percentage inside <case is="${e.keys.join('|')}"> of <switch on="${switchSpec.on}">`,
-        name,
-      );
-    }
-    return {
-      keys: e.keys,
-      resolve: buildCaseResolver(
-        e.value,
-        `${name}#sw${String(k)}`,
-        domain ?? fullDomain,
-        seed,
-        locale,
-        now,
-        options,
-      ),
-    };
-  });
-
-  if (carriesPercent(switchSpec.fallback)) {
-    // <default> holds the rows no entry matched — a complement, which
-    // ParentCapable does not enumerate. Same refusal, same fallback.
-    throw unsupported(`a percentage inside <default> of <switch on="${switchSpec.on}">`, name);
-  }
-  const fallback = switchSpec.fallback
-    ? buildCaseResolver(
-        switchSpec.fallback,
-        `${name}#swdef`,
-        fullDomain,
-        seed,
-        locale,
-        now,
-        options,
-      )
-    : undefined;
-  return lazy(name, (i) => {
-    const subject = registry[switchSpec.on];
-    const key = subject ? (sequenceValueAt(subject, i) ?? '') : '';
-    for (const e of built) {
-      if (e.keys.includes(key)) return e.resolve(i);
-    }
-    return fallback ? fallback(i) : undefined;
-  });
+/** One case resolver per entry, and one for `<default>`, each over its own rows. */
+function switchResolvers(
+  switchSpec: SwitchSpec,
+  streamId: string,
+  rows: Partition,
+  seed: string,
+  locale: string,
+  now: number,
+  options: SequenceBuildOptions,
+): ((i: number) => string)[] {
+  const over = (body: CaseSpec, id: string, part: number): ((i: number) => string) =>
+    buildCaseResolver(body, `${streamId}#${id}`, rows.domain(part), seed, locale, now, options);
+  const out = switchSpec.entries.map((e, k) => over(e.value, `sw${String(k)}`, k));
+  if (switchSpec.fallback) out.push(over(switchSpec.fallback, 'swdef', out.length));
+  return out;
 }
 
 interface BuildResult {
@@ -657,7 +556,7 @@ function buildValueSequence(
   options: SequenceBuildOptions,
   raw: { at?: RawAt },
 ): BuildResult {
-  const { popIndexAt } = domain;
+  const { has, popIndexAt } = domain;
 
   // What the lazy path cannot answer a row at a time, refused while the column
   // is built so engine 3's catch can turn it into a fallback. See
@@ -781,7 +680,7 @@ function buildValueSequence(
       ? rowLinkedFileValue(gen, options.dataSources ?? {}, seed)
       : undefined;
   if (linked) {
-    return { sequence: wrapLazy((i) => atRow(popIndexAt(i), () => linked(i))) };
+    return { sequence: wrapLazy((i) => (has(i) ? linked(i) : undefined)) };
   }
 
   if (gen.type === 'increment' || gen.type === 'decrement') {
@@ -811,8 +710,7 @@ function buildValueSequence(
     });
     return {
       sequence: wrapLazy((i) => {
-        const r = popIndexAt(i);
-        if (r === undefined) return undefined;
+        if (!has(i)) return undefined;
         const z = noisy ? correlatedNoise(spec, i, (k) => innovations(i, k)) : 0;
         return formatTimeseries(timeseriesValueAt(spec, i, z), spec.decimals);
       }),
@@ -830,8 +728,7 @@ function buildValueSequence(
     const denom = span > 1 ? span - 1 : 1;
     return {
       sequence: wrapLazy((i) => {
-        const r = popIndexAt(i);
-        if (r === undefined) return undefined;
+        if (!has(i)) return undefined;
         const u = draws ? (seekableUniforms(seed, `${streamId}:pat`, i, 1)[0] ?? 0.5) : 0;
         return patternGenValue(pg, i / denom, u);
       }),
@@ -840,11 +737,7 @@ function buildValueSequence(
 
   const listed = streamListedValues(gen, weightColumn, weightedPack, options, locale);
   if (listed) {
-    return listedColumn(streamId, listed, genRepeat, popIndexAt, seed, mod ?? undefined, wrapLazy, {
-      wholeRun: domain.wholeRun,
-      ...(domain === FULL_DOMAIN ? { runCount: options.total } : {}),
-      gen,
-    });
+    return listedColumn(streamId, listed, genRepeat, domain, seed, mod ?? undefined, wrapLazy, gen);
   }
 
   // `length="2,10-12" percent="85,15"`: the LENGTH GROUP is dealt from a deck on
@@ -857,14 +750,11 @@ function buildValueSequence(
   const lengthChoices = genRepeat ? undefined : numberLengthChoicesOf(gen);
   if (lengthChoices && lengthChoices.length > 1) {
     const weights = percentWeights(gen.attrs['percent'], lengthChoices.length);
-    const deck =
-      domain.wholeRun !== undefined
-        ? deckForWholeRun(domain.wholeRun, weights, seed, `${streamId}#lenpct`)
-        : deckOf(weights, permuteKey(seed, `${streamId}#lenpct`));
+    const deckAt = deckOver(domain, weights, seed, `${streamId}#lenpct`);
     return {
       sequence: wrapLazy((i) => {
         const r = popIndexAt(i);
-        const group = r === undefined ? undefined : lengthChoices[categoryAt(deck, r)];
+        const group = r === undefined ? undefined : lengthChoices[categoryAt(deckAt(), r)];
         if (!group) return undefined;
         return resolveGenValueAt(pinLength(gen, group), i, seed, streamId, locale, now, options);
       }),
@@ -882,7 +772,8 @@ function buildValueSequence(
       const r = popIndexAt(i);
       if (r === undefined) return undefined;
       const out: T[] = [];
-      for (let k = 0; k < deal.at(r).keep; k++) out.push(read(k));
+      const keep = deal.keepAt(r);
+      for (let k = 0; k < keep; k++) out.push(read(k));
       return out;
     };
     const flagName = gen.attrs['anomaly_flag'];
@@ -952,12 +843,9 @@ function buildValueSequence(
     };
   }
   return {
-    sequence: lazy(streamId, (i) => {
-      const r = popIndexAt(i);
-      return r === undefined
-        ? undefined
-        : resolveGenValueAt(gen, i, seed, streamId, locale, now, options);
-    }),
+    sequence: lazy(streamId, (i) =>
+      has(i) ? resolveGenValueAt(gen, i, seed, streamId, locale, now, options) : undefined,
+    ),
   };
 }
 
@@ -983,15 +871,11 @@ export function buildCaseResolver(
     // counters count within the case, text is exact-% within it, and nested
     // switches split within it — reusing the same builders as top-level.
     if (part.kind === 'switch') {
-      return nestedSwitchResolver(
-        part.switchSpec,
-        `${streamId}#p${String(p)}`,
-        caseDomain,
-        seed,
-        locale,
-        now,
-        options,
-      );
+      const { switchSpec } = part;
+      const rows = nestedSwitchPartition(switchSpec, caseDomain, options);
+      const id = `${streamId}#p${String(p)}`;
+      const resolvers = switchResolvers(switchSpec, id, rows, seed, locale, now, options);
+      return (i) => resolvers[rows.partAt(i)]?.(i) ?? '';
     }
     const sub =
       part.kind === 'gen'
@@ -1012,69 +896,6 @@ export function buildCaseResolver(
     return (i) => sequenceValueAt(sub, i) ?? '';
   });
   return (i) => partResolvers.map((r) => r(i)).join('');
-}
-
-/**
- * A `<switch>` written inside a `<case>` — the nested form.
- *
- * Every branch resolves over the SAME domain as the case it sits in. A branch's
- * own rows are an intersection of two partitions — the enclosing branch's, and
- * the inner subject's — and there is no O(1) rank inside an intersection, which
- * is what an exact share would need. So a nested branch that declares one is
- * refused here and the router sends the config to the in-memory engine, which
- * numbers the rows it has in hand. A branch that declares no share needs no
- * rank: the row decides which branch answers, and both engines read the same
- * row.
- */
-function nestedSwitchResolver(
-  switchSpec: SwitchSpec,
-  streamId: string,
-  caseDomain: Domain,
-  seed: string,
-  locale: string,
-  now: number,
-  options: SequenceBuildOptions,
-): (i: number) => string {
-  const refuse = (where: string): never => {
-    throw unsupported(
-      `a percentage inside ${where} of a nested <switch on="${switchSpec.on}">`,
-      streamId,
-    );
-  };
-  const entries = switchSpec.entries.map((e, k) => {
-    if (caseCarriesPercent(e.value)) refuse(`<case is="${e.keys.join('|')}">`);
-    return {
-      keys: e.keys,
-      resolve: buildCaseResolver(
-        e.value,
-        `${streamId}#sw${String(k)}`,
-        caseDomain,
-        seed,
-        locale,
-        now,
-        options,
-      ),
-    };
-  });
-  if (switchSpec.fallback && caseCarriesPercent(switchSpec.fallback)) refuse('<default>');
-  const fallback = switchSpec.fallback
-    ? buildCaseResolver(
-        switchSpec.fallback,
-        `${streamId}#swdef`,
-        caseDomain,
-        seed,
-        locale,
-        now,
-        options,
-      )
-    : undefined;
-
-  return (i) => {
-    const key = options.valueAt?.(switchSpec.on, i) ?? '';
-    const hit = entries.find((e) => e.keys.includes(key));
-    if (hit) return hit.resolve(i);
-    return fallback ? fallback(i) : '';
-  };
 }
 
 /**

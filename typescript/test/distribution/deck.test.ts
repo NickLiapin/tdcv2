@@ -7,7 +7,6 @@ import {
   decimalWeights,
   equalWeights,
   maskWeights,
-  rankAt,
   slotAt,
   windowKey,
 } from '../../src/distribution/deck.js';
@@ -150,24 +149,10 @@ describe('a deck dealt over rows', () => {
     expect(differ).toBeGreaterThan(deck.W / 2);
   });
 
-  it('numbers each value’s rows 0, 1, 2 … with no gaps over full windows', () => {
-    const ranks: number[][] = [[], [], []];
-    for (let i = 0; i < 4 * deck.W; i++) {
-      const { v, r } = rankAt(deck, i);
-      expect(categoryAt(deck, i)).toBe(v);
-      ranks[v]?.push(r);
-    }
-    ranks.forEach((list, v) => {
-      const sorted = [...list].sort((x, y) => x - y);
-      expect(sorted).toEqual(Array.from({ length: 4 * (deck.q[v] ?? 0) }, (_, k) => k));
-    });
-  });
-
   it('never reads the run length: a row deals the same card in any run', () => {
     // The point of the whole construction. There is no count to pass, so the only
     // thing to check is that a row far out is reachable without its predecessors.
     const far = 10_000_000 + 11;
     expect(categoryAt(deck, far)).toBe(categoryAt(deck, far));
-    expect(rankAt(deck, far).r).toBeGreaterThan(0);
   });
 });

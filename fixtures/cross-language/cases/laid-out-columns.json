@@ -115,19 +115,19 @@
     },
     {
       "name": "repeat-on-a-pack-body-under-parent",
-      "description": "The same under parent=. Each element's one-row build is told its own row and nothing of the subset: handed the subset's population indices, the in-memory engine built the body for the subset's first row on every row.",
+      "description": "The same under parent=. Each element's one-row build is told its own row and nothing of the subset: handed the subset's row numbers, the in-memory engine built the body for the subset's first row on every row.",
       "config": "<tdc><env count=\"12\" seed=\"body-repeat-parent\" local=\"en\" mode=\"memory\"><sequence name=\"K\"><gen type=\"text\" value=\"x,y\"/></sequence><sequence name=\"V\" parent=\"K.x\"><gen type=\"template\" value=\"iceland.finance.bankCode\" repeat=\"1..3\" separator=\";\"/></sequence></env><block><line><data>${{K}}|${{V}}</data></line></block></tdc>",
       "expected": [
-        "x|0552",
-        "x|0151;0136",
+        "x|0552;1181",
+        "x|0151;0136;0135",
         "y|",
         "y|",
         "x|0593",
-        "x|0548;0174;1101",
+        "x|0548;0174",
         "y|",
         "x|0547;2256;0548",
         "y|",
-        "x|0106;0300;0130",
+        "x|0106",
         "y|",
         "y|"
       ]

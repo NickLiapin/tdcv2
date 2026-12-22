@@ -21,7 +21,8 @@ export interface DeclNameCtx {
   readonly diagnostics: Diagnostic[];
   readonly declaredSequences: string[];
   readonly valuelessSequences: string[];
-  readonly finiteValues: Map<string, readonly string[]>;
+  readonly drawnValues: ReadonlyMap<string, readonly string[]>;
+  readonly finiteValues: ReadonlyMap<string, readonly string[]>;
   /**
    * Where the names of the `<pool>` being walked start in `declaredSequences`.
    * A pool's members are its own columns, so one may share a name with a column
@@ -107,6 +108,7 @@ export function checkDeclName(
     diagnostics: ctx.diagnostics,
     declared: ctx.declaredSequences,
     valueless: ctx.valuelessSequences,
+    drawnValues: ctx.drawnValues,
     finiteValues: ctx.finiteValues,
   });
 }

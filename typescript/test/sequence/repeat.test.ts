@@ -159,11 +159,19 @@ describe('repeatDeal — lengths dealt before filling', () => {
     expect(slots).toBe(60 + 80);
   });
 
-  it('a fixed repeat is one group, its rows tiling each window', () => {
+  it('gives a row the slots after the ones the rows above it took', () => {
+    // Read down the file, the values are the deck's cards in order — which is what makes every
+    // hundred of them hold each share exactly.
+    let taken = 0;
+    for (let p = 0; p < 900; p++) {
+      expect(deal.at(p), `row ${String(p)}`).toEqual({ keep: deal.keepAt(p), start: taken });
+      taken += deal.keepAt(p);
+    }
+  });
+
+  it('a fixed repeat takes N slots a row', () => {
     const fixed = repeatDeal({ min: 3, max: 3, separator: ',' }, 'seed', 'col');
-    const starts = Array.from({ length: 100 }, (_, p) => fixed.at(p).start).sort((a, b) => a - b);
-    expect(starts).toEqual(Array.from({ length: 100 }, (_, k) => k * 3));
-    expect(fixed.at(100).start).toBeGreaterThanOrEqual(300);
+    for (const p of [0, 1, 99, 100, 12_345]) expect(fixed.at(p)).toEqual({ keep: 3, start: 3 * p });
   });
 
   it('is keyed by the column, not by anything else', () => {

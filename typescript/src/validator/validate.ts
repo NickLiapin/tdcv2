@@ -57,6 +57,7 @@ import {
   checkBranchNames,
   checkConditionalSequenceData,
   finiteTextValues,
+  insideGroup,
   sequenceShape,
 } from './sequence-body.js';
 
@@ -463,6 +464,12 @@ class Ctx {
    * nothing rewrites them on the way out — see [[finiteTextValues]].
    */
   public readonly finiteValues = new Map<string, readonly string[]>();
+
+  /**
+   * The same, for what a sequence DRAWS before `case=` or `mask=` reshapes the
+   * cell. `parent="Kind.alpha"` is a question about the draw.
+   */
+  public readonly drawnValues = new Map<string, readonly string[]>();
 
   /** The env's interpolation pattern; interpolation-filter checks run only when
    * it is the default `${{%}}` (custom delimiters are left unvalidated). */
@@ -945,6 +952,8 @@ function checkSequenceBody(seqEl: OpenCloseElementContext, ctx: Ctx): void {
       if (shape === 'compound') ctx.valuelessSequences.push(name);
       const values = finiteTextValues(shape, gens);
       if (values) ctx.finiteValues.set(name, values);
+      const drawn = insideGroup(seqEl) ? values : finiteTextValues(shape, gens, true);
+      if (drawn) ctx.drawnValues.set(name, drawn);
     }
   }
 

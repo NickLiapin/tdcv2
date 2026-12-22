@@ -115,7 +115,7 @@ function weightedPick(
 export function lazyDynamicTemplate(
   spec: SequenceSpec,
   registry: SequenceRegistry,
-  domain: { readonly popIndexAt: (i: number) => number | undefined },
+  domain: { readonly has: (i: number) => boolean },
   seed: string,
   locale: string,
   now: number,
@@ -127,7 +127,7 @@ export function lazyDynamicTemplate(
     name: spec.name,
     values: [],
     resolve: (i) =>
-      gen === undefined || domain.popIndexAt(i) === undefined
+      gen === undefined || !domain.has(i)
         ? undefined
         : buildDynamicTemplateValues(
             gen,

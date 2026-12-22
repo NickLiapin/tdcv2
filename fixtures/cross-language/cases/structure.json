@@ -66,8 +66,8 @@
       "expected": [
         "card 1: ",
         "card 2: ",
-        "card 3: a",
-        "  7/1 a",
+        "card 3: c",
+        "  7/1 c",
         "card 4: a",
         "  10/1 a"
       ]
@@ -347,28 +347,27 @@
       "description": "On a line walking a list, Tags._item, Tags._first and Tags._last count the printed elements, and every if= on the line — the line's own and each <data>'s — is asked of the element, not of the whole row: Tags == b is true on the line printing b, whatever else the row's list holds.",
       "config": "<tdc><env count=\"5\" seed=\"each-list-pos\" local=\"en\" mode=\"memory\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Tags\"><gen type=\"text\" value=\"a,b,c\" repeat=\"0..4\" separator=\";\"/></sequence></env><block><line><data>card ${{Id}}: ${{Tags}}</data></line><line each=\"Tags\" if=\"Tags != c\"><data>  ${{Tags._item}}:${{Tags}}</data><data if=\"Tags == b\"> (bee)</data><data if=\"Tags._first\"> first</data><data if=\"!Tags._last\">,</data></line></block></tdc>",
       "expected": [
-        "card 1: b;a;a",
+        "card 1: c;c;c",
+        "card 2: b;a;a;c",
         "  1:b (bee) first,",
         "  2:a,",
         "  3:a",
-        "card 2: a;b;a;c",
+        "card 3: a;a;c;a",
         "  1:a first,",
-        "  2:b (bee),",
+        "  2:a,",
         "  3:a",
-        "card 3: c;a;c;a",
-        "  1:a first,",
-        "  2:a",
-        "card 4: b",
-        "  1:b (bee) first",
-        "card 5: c;b",
-        "  1:b (bee) first"
+        "card 4: a",
+        "  1:a first",
+        "card 5: b;b",
+        "  1:b (bee) first,",
+        "  2:b (bee)"
       ]
     },
     {
       "name": "each-in-a-fixture-splits-on-the-list-separator",
       "description": "A fixture line walking a list splits it on the list's own separator and keys its elements the way a block line does. Four ports handed fixture lines no list information at all, so a list joined with ; came out as one element and _item_id took another stride.",
       "config": "<tdc><env count=\"2\" seed=\"each-fixture-sep\" local=\"en\" mode=\"memory\"><sequence name=\"Tags\"><gen type=\"text\" value=\"a,b,c\" repeat=\"2..3\" separator=\";\"/></sequence><before><line each=\"Tags\"><data>head ${{_item_id}}:${{Tags}}</data></line></before></env><block><line><data>row ${{Tags}}</data></line></block></tdc>",
-      "expected": ["head 1:b", "head 2:c", "row b;c", "row b;b;b"]
+      "expected": ["head 1:c", "head 2:c", "row c;c", "row a;a;c"]
     },
     {
       "name": "group-each-nests-one-pool-inside-another",
@@ -401,29 +400,29 @@
       "config": "<tdc><env count=\"4\" seed=\"group-list\" local=\"en\" mode=\"memory\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Tags\"><gen type=\"text\" value=\"a,b,c\" repeat=\"0..3\" separator=\";\"/></sequence></env><block><line><data>card ${{Id}}</data></line><group each=\"Tags\"><line><data>  begin ${{_item_id}}/${{Tags._item}} ${{Tags}}</data></line><line><data>  end ${{Tags}}</data><data if=\"Tags._last\"> (last)</data></line></group></block></tdc>",
       "expected": [
         "card 1",
-        "  begin 1/1 b",
-        "  end b",
-        "  begin 2/2 b",
-        "  end b",
-        "  begin 3/3 c",
-        "  end c (last)",
-        "card 2",
-        "  begin 4/1 a",
-        "  end a (last)",
-        "card 3",
-        "  begin 7/1 b",
-        "  end b",
-        "  begin 8/2 a",
+        "  begin 1/1 a",
         "  end a",
-        "  begin 9/3 a",
-        "  end a (last)",
+        "  begin 2/2 a",
+        "  end a",
+        "  begin 3/3 b",
+        "  end b (last)",
+        "card 2",
+        "  begin 4/1 c",
+        "  end c (last)",
+        "card 3",
+        "  begin 7/1 a",
+        "  end a",
+        "  begin 8/2 b",
+        "  end b",
+        "  begin 9/3 c",
+        "  end c (last)",
         "card 4",
         "  begin 10/1 c",
         "  end c",
-        "  begin 11/2 a",
-        "  end a",
-        "  begin 12/3 c",
-        "  end c (last)"
+        "  begin 11/2 b",
+        "  end b",
+        "  begin 12/3 b",
+        "  end b (last)"
       ]
     },
     {
@@ -439,11 +438,11 @@
         "#3 visit",
         "  room",
         "  doctor",
-        "  tag y",
         "#4 call",
         "#5 visit",
         "  room",
         "  doctor",
+        "  tag y",
         "  late"
       ]
     },

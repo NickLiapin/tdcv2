@@ -12,38 +12,38 @@
       "description": "A nested mix apportions within the rows its parent case selected",
       "config": "<tdc><env count=\"40\" seed=\"nested-mix-sequence\" local=\"en\" mode=\"memory\"><mix name=\"Code\" percent=\"50,50\"><case><data>A</data><mix percent=\"25,75\"><case><data>X</data></case><case><data>Y</data></case></mix></case><case><data>B</data></case></mix></env><block><line><data>${{Code}}</data></line></block></tdc>",
       "expected": [
-        "AY",
-        "B",
-        "AY",
-        "B",
         "AX",
         "B",
-        "B",
-        "AY",
         "AY",
         "B",
+        "AY",
+        "B",
+        "B",
+        "AY",
         "AX",
-        "B",
-        "B",
-        "B",
         "B",
         "AX",
         "B",
         "B",
         "B",
-        "AY",
-        "AY",
-        "B",
-        "B",
-        "AY",
-        "AY",
         "B",
         "AY",
         "B",
-        "AY",
-        "AY",
         "B",
+        "B",
+        "AY",
         "AX",
+        "B",
+        "B",
+        "AY",
+        "AX",
+        "B",
+        "AY",
+        "B",
+        "AY",
+        "AY",
+        "B",
+        "AY",
         "AY",
         "AY",
         "AY",
@@ -112,7 +112,7 @@
       "name": "mix-respects-parent",
       "description": "A parent filter applies before the mix percentages",
       "config": "<tdc><env count=\"10\" seed=\"parent-mix-sequence\" local=\"en\" mode=\"memory\"><sequence name=\"Gender\"><gen type=\"text\" value=\"M,F\" percent=\"50,50\"/></sequence><mix name=\"Code\" parent=\"Gender.M\" percent=\"40,60\"><case><data>X</data></case><case><data>Y</data></case></mix></env><block><line><data>${{Gender}}:${{Code}}</data></line></block></tdc>",
-      "expected": ["F:", "F:", "F:", "M:X", "M:Y", "F:", "F:", "F:", "F:", "F:"]
+      "expected": ["F:", "F:", "F:", "M:Y", "M:Y", "F:", "F:", "F:", "F:", "F:"]
     },
     {
       "name": "mix-flag-marks-the-branch",
@@ -354,7 +354,7 @@
     },
     {
       "name": "switch-branch-percent-is-over-the-branch",
-      "description": "A percentage inside a <switch> branch is dealt over THAT BRANCH's rows: the mix reads its deck at a row's rank among the Male rows, so every hundred Male rows hold exactly twenty specials whatever the run around them. Every branch used to be built over the whole run, so the mix handed out its 20% over all the rows and the specials that landed on female rows were discarded — a quota over the wrong denominator, which is worse than randomness because it looks like a working feature. Ten rows are the head of both decks, so the fixture pins one seed's arrangement; the tests around it check whole windows.",
+      "description": "A percentage inside a <switch> branch is dealt over THAT BRANCH's rows: the mix deals its deck down the Male rows as they stand in the file, so every hundred Male rows hold exactly twenty specials whatever the run around them. Every branch used to be built over the whole run, so the mix handed out its 20% over all the rows and the specials that landed on female rows were discarded — a quota over the wrong denominator, which is worse than randomness because it looks like a working feature. Ten rows are the head of both decks, so the fixture pins one seed's arrangement; the tests around it check whole windows.",
       "config": "<tdc><env count=\"10\" seed=\"switch-branch-pct\" local=\"en\" mode=\"memory\"><sequence name=\"G\"><gen type=\"text\" value=\"Male,Female\" percent=\"50,50\"/></sequence><switch name=\"D\" on=\"G\"><case is=\"Male\"><mix percent=\"20,80\"><case><data>SPECIAL</data></case><case><data>ordinary</data></case></mix></case><case is=\"Female\"><data>other</data></case></switch></env><block><line><data>${{G}}-${{D}}</data></line></block></tdc>",
       "expected": [
         "Female-other",
@@ -371,13 +371,13 @@
     },
     {
       "name": "switch-branch-draws-over-its-own-rows",
-      "description": "A branch's rows are numbered by their rank inside the subject's deck — the order parent=\"G.M\" uses — not by row number, and the branch's own list is dealt by that rank. Numbering them by row put values on the wrong rows, which the counts could not see and which made engine 1 and engine 3 answer differently from one seed. That is what this case exists to catch, so compare it row for row.",
+      "description": "A branch's own list is dealt down the rows that chose it, in the order of the file. Built over the whole run, or numbered any other way, it puts values on the wrong rows, which the counts cannot show and which made engine 1 and engine 3 answer differently from one seed. That is what this case exists to catch, so compare it row for row.",
       "config": "<tdc><env count=\"8\" seed=\"switch-branch-order\" local=\"en\" mode=\"memory\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\" percent=\"50,50\"/></sequence><switch name=\"N\" on=\"G\"><case is=\"M\"><gen type=\"text\" value=\"a,b,c,d\"/></case><case is=\"F\"><gen type=\"text\" value=\"w,x,y,z\"/></case></switch></env><block><line><data>${{G}}-${{N}}</data></line></block></tdc>",
-      "expected": ["M-d", "F-w", "M-b", "F-w", "F-z", "M-a", "F-y", "F-z"]
+      "expected": ["M-b", "F-y", "M-d", "F-w", "F-w", "M-d", "F-y", "F-x"]
     },
     {
       "name": "switch-multi-key-branch-percent-is-exact",
-      "description": "A percentage inside a multi-key branch is a quota over the rows of THAT UNION: 33% of the nine US/CA/MX rows is exactly three. The streaming engines refuse this branch — a union's ranks do not compose from the per-value ranks, so they cannot lay a quota over it — and the ROUTER sends the whole config to the in-memory engine, which can. That refusal is why this must be decided statically: `--jobs` hands each worker a forced streaming engine with nowhere to fall back to, and a 200,000-row version of this config used to produce a full file single-threaded and exit 1 in parallel. Over those 200,000 rows the share also read 44,999 of an exact 45,000 — close enough to look right and not be.",
+      "description": "A percentage inside a multi-key branch is a quota over the rows of THAT UNION, counted in the order of the file: 33% of the nine US/CA/MX rows is exactly three. Every engine deals it. The streaming engines used to refuse this branch and the router sent the whole config to memory.",
       "config": "<tdc><env count=\"12\" seed=\"switch-multikey\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"US,CA,MX,DE\" percent=\"25,25,25,25\"/></sequence><switch name=\"D\" on=\"G\"><case is=\"US|CA|MX\"><mix percent=\"33,67\"><case><data>near</data></case><case><data>far</data></case></mix></case><default><data>eu</data></default></switch></env><block><line><data>${{G}}-${{D}}</data></line></block></tdc>",
       "expected": [
         "DE-eu",
@@ -462,19 +462,19 @@
       "name": "a-repeat-in-a-switch-branch-repeats-on-the-in-memory-engine",
       "description": "A <gen repeat=> inside a <switch> branch, on engine 1. The four ports' in-memory engines applied repeat= only at the top of a sequence and printed one value a row, while their streaming engines and the reference printed the list.",
       "config": "<tdc><env engine=\"1\" count=\"6\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"x,y\"/></sequence><switch name=\"L\" on=\"G\"><case is=\"x\"><gen type=\"text\" value=\"a,b,c,d,e\" repeat=\"1..3\" separator=\";\" distinct=\"true\"/></case><default><gen type=\"text\" value=\"p,q,r,s\" repeat=\"2\" separator=\";\"/></default></switch></env><block><line><data>${{G}} ${{L}}</data></line></block></tdc>",
-      "expected": ["x d", "x c;b;e", "y r;r", "y p;p", "y p;r", "y s;p"]
+      "expected": ["x d", "x c", "y q;q", "y s;q", "y p;s", "y r;p"]
     },
     {
       "name": "a-repeat-in-a-mix-case-repeats-on-the-in-memory-engine",
       "description": "The same for a <mix> case.",
       "config": "<tdc><env count=\"5\" seed=\"s\" local=\"en\" engine=\"1\"><mix name=\"L\" percent=\"60,40\"><case><gen type=\"text\" value=\"a,b,c\" repeat=\"2\" separator=\";\"/></case><case><gen type=\"number\" value=\"1..9\" repeat=\"1..3\" separator=\";\"/></case></mix></env><block><line><data>${{L}}</data></line></block></tdc>",
-      "expected": ["a;c", "6;4;6", "b;b", "c;a", "9"]
+      "expected": ["b;a", "6;4;6", "a;a", "b;a", "9;1"]
     },
     {
       "name": "a-repeat-in-a-switch-branch-inside-a-pool-repeats",
       "description": "A pool is always built by the in-memory engine, so there the lost repeat= reached every engine: a hospital config's chronic_conditions came out one condition a patient in all four ports.",
       "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Pat\" count=\"6\"><sequence name=\"pid\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"G\"><gen type=\"text\" value=\"x,y\"/></sequence><switch name=\"L\" on=\"G\"><case is=\"x\"><gen type=\"text\" value=\"a,b,c,d,e\" repeat=\"1..3\" separator=\";\" distinct=\"true\"/></case><default><gen type=\"text\" value=\"p,q,r,s\" repeat=\"2\" separator=\";\"/></default></switch></pool><sequence name=\"P\"><gen type=\"pool\" value=\"Pat\" filter=\"pid == _count\"/></sequence></env><block><line><data>${{P.G}} ${{P.L}}</data></line></block></tdc>",
-      "expected": ["x d", "x e;d;a", "x b;a;c", "y p;r"]
+      "expected": ["x d", "x e;d", "x b;a;c", "y q;s"]
     },
     {
       "name": "a-time-axis-inside-a-subset-reads-the-row",

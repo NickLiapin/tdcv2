@@ -87,14 +87,14 @@
       "description": "<distinct> over sequences that each hold a repeating cell. The redraw has to rebuild the WHOLE cell, lengths and all, not one element of it — which on the streaming engines is the only path that lays out a repeat one row at a time. No case reached it, so that layout ran in every large run and in no test.",
       "config": "<tdc><env count=\"8\" seed=\"dr\" local=\"en\"><distinct><sequence name=\"A\"><gen type=\"text\" value=\"a,b\" repeat=\"2\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"a,b\" repeat=\"2\"/></sequence></distinct></env><block><line><data>${{A}} / ${{B}}</data></line></block></tdc>",
       "expected": [
-        "b,a / a,b",
-        "a,b / b,b",
-        "b,a / a,b",
         "b,b / b,a",
         "b,a / a,a",
-        "b,b / b,a",
+        "a,a / b,b",
+        "a,a / b,a",
         "b,b / a,a",
-        "a,b / a,a"
+        "b,a / b,b",
+        "a,b / b,a",
+        "b,b / a,b"
       ]
     }
   ]

@@ -69,17 +69,6 @@ describe('Engine 2 — mode="stream"', () => {
   });
 
   it('errors clearly on features not yet supported in stream mode', () => {
-    // A parent that is NOT a finite-value (text) sequence can't be nested under.
-    const badParentDsl = `
-      <tdc>
-        <env count="10" seed="s" inject="\${{%}}" mode="stream">
-          <sequence name="N"><gen type="number" value="1..100"/></sequence>
-          <sequence name="C" parent="N.50"><gen type="text" value="x,y"/></sequence>
-        </env>
-        <block><line><data>\${{C}}</data></line></block>
-      </tdc>`;
-    expect(() => render(parseStrict(badParentDsl), { now: NOW })).toThrow(/stream mode/i);
-
     // percent on a uniq column. `uniq` of any shape is refused here now (it
     // rearranges finished columns), which subsumes the older percent-specific
     // refusal — so the message to look for is the rearrangement, not percent.

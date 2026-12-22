@@ -13,11 +13,11 @@
  */
 
 import {
+  categoryAt,
   deckForWholeRun,
   deckOf,
   equalWeights,
   percentWeights,
-  rankAt,
   type Deck,
 } from '../distribution/deck.js';
 import { permuteKey } from '../prng/permute.js';
@@ -50,7 +50,7 @@ export function forStreamOf(
   // A mask that lets every row through is no mask at all; leaving `rows`
   // undefined then keeps the common case free of an array nobody reads.
   const rows = mask?.some((on) => !on) === true ? rowsOf(mask) : undefined;
-  return { ...ctx, streamId, rows, pops: undefined };
+  return { ...ctx, streamId, rows };
 }
 
 /**
@@ -80,35 +80,19 @@ export function absoluteRow(ctx: SequenceBuildContext, position: number): number
 }
 
 /**
- * The POPULATION index of a drawn position — what a layout deals from, what a
- * counter counts and what a walk steps through.
- *
- * For a column over every row it is the row. Inside a subset — a `parent=` child,
- * a `<mix>` case, a `<switch>` branch — it is the row's rank in the deck that
- * chose it, which is exactly what the streaming engine's `popIndexAt` hands the
- * same cell. Ranks are not the positions 0, 1, 2 … of a compacted subset: the
- * last partial window of the parent's deck leaves gaps, and reading the position
- * instead would make a child's values move whenever the run grew.
- */
-export function popIndex(ctx: SequenceBuildContext, position: number): number {
-  return ctx.pops ? (ctx.pops[position] ?? position) : position;
-}
-
-/**
  * The context for a column whose drawn positions are known rows outright.
  *
  * A `<mix>` case is the reason this exists: its rows are not a contiguous run
  * and not a mask over the whole set either — they are whichever rows the
- * percentage layout gave that case. `pops` are their population indices, when
- * they are not simply the positions.
+ * percentage layout gave that case. They come in the order of the file, so a
+ * position is the row's number in its group.
  */
 export function withRows(
   ctx: SequenceBuildContext,
   streamId: string,
   rows: readonly number[],
-  pops?: readonly number[],
 ): SequenceBuildContext {
-  return { ...ctx, streamId, rows, pops };
+  return { ...ctx, streamId, rows };
 }
 
 /** The absolute row index of each position a masked column draws. */
@@ -226,8 +210,6 @@ export function redrawCtx(ctx: SequenceBuildContext): SequenceBuildContext {
     ...ctx,
     streamId: undefined,
     rows: undefined,
-    pops: undefined,
-    layouts: undefined,
     perRow: true,
   };
 }
@@ -360,65 +342,34 @@ export function dealsWholeRun(ctx: SequenceBuildContext, count: number): boolean
 }
 
 /**
- * Each position's index in population ORDER, 0 … count − 1: the rank of its
- * population index among all of them. A whole-run deck has exactly `count` cards,
- * so it is read at these rather than at the population indices themselves, which
- * skip numbers wherever a windowed parent's last window was only partly dealt.
- * Under a whole-run parent the population indices already are 0 … count − 1, and
- * this returns them unchanged — the numbers the streaming engine reads there.
- */
-export function denseIndexes(pops: readonly number[]): number[] {
-  const order = pops.map((_, i) => i).sort((x, y) => (pops[x] ?? 0) - (pops[y] ?? 0) || x - y);
-  const out = new Array<number>(pops.length);
-  order.forEach((position, rank) => {
-    out[position] = rank;
-  });
-  return out;
-}
-
-/**
- * The deck a layout over `count` positions deals from, and the index each
- * position reads it at.
+ * The deck a layout over `count` positions deals from, read at the positions.
  *
- * Windowed, at the population index, everywhere but inside a uniq; there,
- * whole-run over the positions, at their dense index (see `dealsWholeRun`).
- * A listed column, a `<mix>` and a number's length groups take their deck from
- * here, so each has one road whichever kind it gets. Three layouts stay windowed
- * even inside a uniq: a weighted choice inside an advanced_regex, whose rows are
- * known only as the pattern is walked, and repeat lengths and exact quantile
- * sweeps, which are not converted yet.
+ * Windowed everywhere but inside a uniq; there, whole-run over the positions
+ * (see `dealsWholeRun`). A listed column, a `<mix>` and a number's length groups
+ * take their deck from here, so each has one road whichever kind it gets. Three
+ * layouts stay windowed even inside a uniq: a weighted choice inside an
+ * advanced_regex, whose rows are known only as the pattern is walked, and repeat
+ * lengths and exact quantile sweeps, which are not converted yet.
  */
-export function layoutDeal(
+export function layoutDeck(
   ctx: SequenceBuildContext,
   count: number,
   weights: readonly number[],
   draws: { seed: string; streamId: string },
-): { deck: Deck; at: (position: number) => number } {
-  if (!dealsWholeRun(ctx, count)) {
-    return {
-      deck: deckOf(weights, permuteKey(draws.seed, draws.streamId)),
-      at: (i) => popIndex(ctx, i),
-    };
-  }
-  const dense = ctx.pops ? denseIndexes(ctx.pops) : undefined;
-  return {
-    deck: deckForWholeRun(count, weights, draws.seed, draws.streamId),
-    at: dense ? (i) => dense[i] ?? i : (i) => i,
-  };
+): Deck {
+  return dealsWholeRun(ctx, count)
+    ? deckForWholeRun(count, weights, draws.seed, draws.streamId)
+    : deckOf(weights, permuteKey(draws.seed, draws.streamId));
 }
 
 /**
  * A list of values dealt from a deck, the way the streaming engine deals it.
  *
  * `weights` are the deck's integer weights — a mask's (`percentWeights`), a
- * pack's line counts, equal ones for a plain list. Row `i` gets the value its
- * population index is dealt (see `deck.ts`), so nothing here reads `count`
- * except to know how many positions to fill: a longer run deals the same cards
- * to the same rows and more after them.
- *
- * The rank each row got is remembered for any child that filters on this column:
- * it is the child's population index, and the streaming engine hands a child
- * exactly that number.
+ * pack's line counts, equal ones for a plain list. Position `i` gets the card
+ * its number is dealt (see `deck.ts`), so nothing here reads `count` except to
+ * know how many positions to fill: a longer run deals the same cards to the same
+ * rows and more after them.
  */
 export function exactTextLayout(
   values: readonly string[],
@@ -428,27 +379,6 @@ export function exactTextLayout(
   prng: () => number,
 ): string[] {
   if (count <= 0) return [];
-  const draws = layoutDraws(ctx, count, prng);
-  const { deck, at } = layoutDeal(ctx, count, weights, draws);
-  // Only a column's own deck is remembered: a key drawn from the PRNG names no column.
-  const layouts = draws.streamId === ctx.streamId ? ctx.layouts : undefined;
-  const rankByRow = new Map<number, number>();
-  const out = new Array<string>(count);
-  for (let i = 0; i < count; i++) {
-    const { v, r } = rankAt(deck, at(i));
-    out[i] = values[v] ?? '';
-    if (layouts) rankByRow.set(absoluteRow(ctx, i), r);
-  }
-  layouts?.set(draws.streamId, { values, rankByRow });
-  return out;
-}
-
-/**
- * What a column's deck gave each row — kept so a child can be numbered the way
- * the streaming engine numbers it. See `orderedRows` in assemble.ts.
- */
-export interface ExactLayout {
-  readonly values: readonly string[];
-  /** Each row's rank among the rows dealt the same value: its child's population index. */
-  readonly rankByRow: ReadonlyMap<number, number>;
+  const deck = layoutDeck(ctx, count, weights, layoutDraws(ctx, count, prng));
+  return Array.from({ length: count }, (_, i) => values[categoryAt(deck, i)] ?? '');
 }

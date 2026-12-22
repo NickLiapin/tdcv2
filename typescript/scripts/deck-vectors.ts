@@ -24,10 +24,11 @@ import {
   deckShape,
   equalWeights,
   maskWeights,
-  rankAt,
   slotAt,
   windowKey,
+  type Deck,
 } from '../src/distribution/deck.js';
+import { deckTally } from '../src/distribution/tally.js';
 import { permuteKey } from '../src/prng/permute.js';
 import { repeatDeal } from '../src/sequence/repeat.js';
 
@@ -113,9 +114,19 @@ const DECKS: readonly { weights: readonly number[]; seed: string; stream: string
 
 const rowsOf = (W: number): number[] => [0, 1, W - 1, W, 7 * W + 3, 10_000_000 + 11];
 
+/** A rank is a count of the window's earlier rows, so it is pinned where a port can afford it. */
+const COUNTED = 20_000;
+
+/** How many earlier rows of the run were dealt the same value. */
+const rankOf = (deck: Deck): ((idx: number) => number | undefined) => {
+  const tally = deckTally(deck, deck.a.length, (card) => card);
+  return (idx) => (idx % deck.W > COUNTED ? undefined : tally.before(idx));
+};
+
 const DEALS = DECKS.map(({ weights, seed, stream }) => {
   const key = permuteKey(seed, stream);
   const deck = deckOf(weights, key);
+  const rank = rankOf(deck);
   return {
     weights,
     seed,
@@ -123,11 +134,43 @@ const DEALS = DECKS.map(({ weights, seed, stream }) => {
     key,
     W: deck.W,
     rows: rowsOf(deck.W).map((idx) => {
-      const { v, r } = rankAt(deck, idx);
-      const category = categoryAt(deck, idx);
-      if (v !== category) throw new Error(`rankAt and categoryAt disagree at row ${String(idx)}`);
-      return { idx, slot: slotAt(deck, idx), category, rank: r };
+      const r = rank(idx);
+      return {
+        idx,
+        slot: slotAt(deck, idx),
+        category: categoryAt(deck, idx),
+        ...(r === undefined ? {} : { rank: r }),
+      };
     }),
+  };
+});
+
+/*
+ * Several values counted as one group (`<case is="a|b">`), or in no group at all, and a window
+ * longer than the stretch a tally works out at once. `lanes` says which count each value adds to,
+ * −1 for none; `before` is what the row's own count held before it, and `totals` every count over
+ * the rows above `idx`.
+ */
+const TALLIES = [
+  { weights: maskWeights('50,30,20', 3), lanes: [0, -1, 0] },
+  { weights: equalWeights(5), lanes: [0, 1, 0, 1, 2] },
+  { weights: [5000, 4999, 2], lanes: [0, 0, 1] },
+  { weights: [9000, 0, 1003], lanes: [0, 1, 2] },
+].map(({ weights, lanes }) => {
+  const deck = deckOf(weights, permuteKey('tally', 'Group'));
+  const tally = deckTally(deck, Math.max(...lanes) + 1, (card) => lanes[card] ?? -1);
+  const { W } = deck;
+  const rows = [0, 1, 99, 100, 4095, 4096, 4097, 8192, W - 1, W, W + 1, 3 * W + 4099, 7];
+  return {
+    weights,
+    lanes,
+    seed: 'tally',
+    stream: 'Group',
+    rows: rows.map((idx) => ({
+      idx,
+      before: tally.before(idx) ?? null,
+      totals: tally.totals(idx),
+    })),
   };
 });
 
@@ -155,6 +198,7 @@ const WHOLE_RUNS: readonly {
 
 const WHOLE = WHOLE_RUNS.map(({ n, weights, seed, stream }) => {
   const deck = deckForWholeRun(n, weights, seed, stream);
+  const rank = rankOf(deck);
   const rows = [...new Set([0, 1, n >> 1, n - 2, n - 1])].filter((i) => i >= 0 && i < n);
   return {
     n,
@@ -163,10 +207,12 @@ const WHOLE = WHOLE_RUNS.map(({ n, weights, seed, stream }) => {
     stream,
     key: deck.key,
     q: deck.q,
-    rows: rows.map((idx) => {
-      const { v, r } = rankAt(deck, idx);
-      return { idx, slot: slotAt(deck, idx), category: v, rank: r };
-    }),
+    rows: rows.map((idx) => ({
+      idx,
+      slot: slotAt(deck, idx),
+      category: categoryAt(deck, idx),
+      rank: rank(idx),
+    })),
   };
 });
 
@@ -193,8 +239,11 @@ const document = {
     '`npx tsx scripts/deck-vectors.ts`. `windowKey` and `permuteKey` are the two keys; ' +
     '`weights` turns each kind of share into integers and gives the deck shape {a, S, W, q}; ' +
     '`rescale` is the shape of decks heavier than 2^30 seats; `deals` is what a deck deals at ' +
-    'rows chosen to sit on window boundaries (slot, category, rank inside the category); ' +
-    '`repeats` is the repeat slot arithmetic over the lengths deck (stream `<stream>#replen`); ' +
+    'rows chosen to sit on window boundaries (slot, category, and rank: how many earlier rows were ' +
+    'dealt the same value — left out where counting them would walk a very long window); ' +
+    '`tallies` counts rows by group, several values to one count or none; ' +
+    "`repeats` is a row's length and first value slot, which is how many values the rows above " +
+    'it keep (lengths deck: stream `<stream>#replen`); ' +
     '`wholeRun` is the one-window deck a uniq member is dealt from (`deckForWholeRun`): W = n, ' +
     'q = Hamilton quotas of n with ties broken by createPrng(`<seed>|<stream>|pct`), cards ' +
     'permuted under windowKey(permuteKey(seed, stream), 0).',
@@ -203,6 +252,7 @@ const document = {
   weights: WEIGHTS,
   rescale: RESCALE.map((weights) => ({ weights, shape: shapeOf(weights) })),
   deals: DEALS,
+  tallies: TALLIES,
   repeats: REPEATS,
   wholeRun: WHOLE,
 };

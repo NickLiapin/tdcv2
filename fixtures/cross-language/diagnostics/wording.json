@@ -234,6 +234,25 @@
       "expected": ["warning TDC216 1:127"]
     },
     {
+      "name": "a-parent-value-in-its-printed-spelling",
+      "demonstrates": "TDC216",
+      "description": "parent= compares what the parent DREW, so the spelling case= prints matches no row. Said, with the values drawn.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"ann,bob\" case=\"upper\"/></sequence><sequence name=\"C\" parent=\"G.ANN\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC216 1:144"]
+    },
+    {
+      "name": "a-parent-value-as-drawn-under-case",
+      "description": "The spelling the parent drew is the right one, whatever case= or mask= prints: nothing to say.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"ann,bob\" case=\"upper\"/></sequence><sequence name=\"C\" parent=\"G.ann\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-parent-value-of-a-group-member-under-case",
+      "description": "A <distinct> or <uniq> rearranges finished cells, so a child of a member compares what it prints: ANN is a value of G here.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><distinct><sequence name=\"G\"><gen type=\"text\" value=\"ann,bob\" case=\"upper\"/></sequence><sequence name=\"H\"><gen type=\"text\" value=\"ANN,BOB\"/></sequence></distinct><sequence name=\"C\" parent=\"G.ANN\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": []
+    },
+    {
       "name": "an-unknown-template-path-lists-its-neighbours",
       "demonstrates": "TDC071",
       "description": "The hint lists the paths beside the unknown one.",

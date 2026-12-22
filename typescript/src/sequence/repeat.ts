@@ -16,7 +16,8 @@
  * Spec: docs/specs/2026-07-19-repeated-values-lists-and-mix-ground-truth.md §3.
  */
 
-import { decimalWeights, deckOf, equalWeights, rankAt } from '../distribution/deck.js';
+import { decimalWeights, deckOf, equalWeights } from '../distribution/deck.js';
+import { deckTally } from '../distribution/tally.js';
 import { permuteKey } from '../prng/permute.js';
 import { accumulateParts, readAccumulate, type AccumulateOp } from './accumulate.js';
 
@@ -271,41 +272,35 @@ export function repeatCountFrom(uniform: number, spec: RepeatSpec): number {
  * length `min + j`, so the window holds a known `L_W = Σ q_j · (min + j)` value
  * slots, and the values deck is dealt over those slots.
  *
- * Row independence survives because slots are grouped BY LENGTH inside each
- * window: all rows of length L in window `w` share one contiguous block, and a
- * row's place in it is its rank `r` among the rows of that length — so the
- * row's first slot is
+ * The slots follow the rows of the file: a row's first slot is the number of
+ * values the rows above it keep,
  *
- *     w · L_W + Σ_{u<j} q_u · (min + u) + (r − w · q_j) · (min + j)
+ *     w · L_W + Σ (length of each earlier row of window w)
  *
- * from its own population index alone, and the same in a run of any length.
+ * so the values, read down the file, are the deck's cards in order, and every
+ * hundred of them holds each share exactly. The sum never reads a row below, so
+ * it is the same in a run of any length.
  */
 export interface RepeatDeal {
   /** How many values the row at population index `p` keeps, and its first value slot. */
   at(p: number): { keep: number; start: number };
+  /** How many values it keeps, for a reader that has no use for the slots. */
+  keepAt(p: number): number;
 }
 
 /** The lengths deck of a repeat and the slot arithmetic over it. */
 export function repeatDeal(spec: RepeatSpec, seed: string, streamId: string): RepeatDeal {
-  const groups = spec.max - spec.min + 1;
-  const weights = spec.lengths ? decimalWeights(spec.lengths) : equalWeights(groups);
+  const lengths = spec.max - spec.min + 1;
+  const weights = spec.lengths ? decimalWeights(spec.lengths) : equalWeights(lengths);
   const deck = deckOf(weights, permuteKey(seed, `${streamId}#replen`));
-  // Where each length's block starts inside a window, and how many slots a window holds.
-  const blockStart: number[] = [];
-  let perWindow = 0;
-  for (let j = 0; j < groups; j++) {
-    blockStart.push(perWindow);
-    perWindow += (deck.q[j] ?? 0) * (spec.min + j);
-  }
-  return {
-    at: (p) => {
-      const w = Math.floor(p / deck.W);
-      const { v, r } = rankAt(deck, p);
-      const keep = spec.min + v;
-      const inBlock = r - w * (deck.q[v] ?? 0);
-      return { keep, start: w * perWindow + (blockStart[v] ?? 0) + inBlock * keep };
-    },
-  };
+  const slots = deckTally(
+    deck,
+    1,
+    () => 0,
+    (length) => spec.min + length,
+  );
+  const keepAt = (p: number): number => spec.min + slots.card(p);
+  return { keepAt, at: (p) => ({ keep: keepAt(p), start: slots.before(p) ?? 0 }) };
 }
 
 /**

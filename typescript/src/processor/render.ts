@@ -48,6 +48,7 @@ import { type Diagnostic, TdcDiagnosticError, nodeRange } from '../errors/index.
 import { advancedRegexGenerator, parseAdvancedRegexProgram } from '../generators/advanced-regex.js';
 import { dateGenerator } from '../generators/date.js';
 import { HttpSession, type RowSpan } from '../generators/http-column.js';
+import { countsRowsBesideHttp } from '../sequence/http-groups.js';
 import { checkHttpAnswersUnique, httpUniqSequences } from '../sequence/http-uniq.js';
 import { syncHttpTransport } from '../generators/http-transport.js';
 import { fileUniform } from '../generators/file.js';
@@ -92,7 +93,6 @@ export {
   explainRenderEngine,
   needsExactEngine,
   resolveRenderEngine,
-  specsUseBareParent,
   specsUseDerivedColumn,
 } from './engine-route.js';
 import { interpolate } from './interpolate.js';
@@ -477,6 +477,13 @@ export function hasUnsplittableUniqueness(document: DocumentContext): boolean {
   const env = tdc ? findChildElement(tdc.content(), 'env') : undefined;
   if (!env) return false;
   return extractSequenceSpecs(env).some((spec) => spec.uniq === true);
+}
+
+/** See `countsRowsBesideHttp`: a split run would ask the service for the same rows many times. */
+export function hasHttpCountedGroups(document: DocumentContext): boolean {
+  const tdc = findTdc(document);
+  const env = tdc ? findChildElement(tdc.content(), 'env') : undefined;
+  return env !== undefined && countsRowsBesideHttp(extractSequenceSpecs(env));
 }
 
 export function hasInlineRenderGenerators(document: DocumentContext): boolean {

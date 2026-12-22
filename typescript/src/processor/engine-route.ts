@@ -10,9 +10,6 @@
 
 import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
 import type { CaseSpec, GenSpec, SequenceSpec, SwitchSpec } from '../sequence/index.js';
-import { isRowLocalDerived } from '../sequence/branch-derived.js';
-import { isDateOffset } from '../sequence/date-offset.js';
-import { genCarriesPercent, ifBranchKey } from '../sequence/if-branch-key.js';
 import { isDynamicTemplateValue } from '../validator/known.js';
 
 import type { AttrMap } from './attrs.js';
@@ -127,36 +124,12 @@ function diskRoute(
   if (simpleUniq !== undefined) return memory(`uniq="true" on "${simpleUniq}"`);
   // A `type="http"` column streams: the session fetches it batch by batch as the
   // rows are written, so it stays out of this list — the column is never held whole.
-  // A `<switch>` or `if=` branch that declares a share the streaming engines cannot lay
-  // over the right rows. They REFUSE such a branch rather than apportion it over
-  // the wrong denominator, and a refusal reached at build time is not a fallback
-  // when the run is parallel: `--jobs` hands each worker a FORCED streaming
-  // engine, which has nowhere to fall back to. Measured before this line
-  // existed: a 200,000-row config with `<case is="US|CA|MX">` holding a
-  // percentage produced a full file single-threaded and exited 1 with the
-  // refusal under `--jobs 4`. Decide it here, statically, where both paths see
-  // the same answer.
-  const switchShare = unstreamableSwitchPercentOwner(specs) ?? unstreamableIfPercentOwner(specs);
-  if (switchShare !== undefined) {
-    return memory(`a share inside "${switchShare}" needs the whole column`);
-  }
   // A column derived from another column — running, stat, a date offset, a
   // formula. The streaming builder refuses each by name; deciding it here is
   // what keeps that refusal from reaching a parallel worker, which has no
   // fallback. See `specsUseDerivedColumn` for what this cost before.
   const derived = derivedColumn(specs);
   if (derived !== undefined) return memory(derived);
-  // `parent="Name"` with no value narrows a column to the rows where the parent
-  // produced ANYTHING, which the streaming builder refuses because it cannot know
-  // that without the parent's whole column. Same reason as the two lines above:
-  // the refusal is only a fallback on the single-threaded path, and `--jobs`
-  // hands each worker a FORCED streaming engine with nowhere to fall back to.
-  // Measured before this line existed: the hierarchical-dependencies page's own
-  // valueless-`parent` example wrote 99,999 rows and exited 0, then wrote a
-  // ZERO-BYTE file and exited 1 at 100,000 — `AUTO_JOBS_MIN_ROWS`, the point
-  // where the run parallelises itself. `check` called it valid at both sizes.
-  const bare = bareParent(specs);
-  if (bare !== undefined) return memory(bare);
   // A weighted choice inside an advanced_regex — `(?%{70:RU;30:US})` — is a quota over the
   // rows that REACH it, and which rows those are is known only as the pattern is walked. No
   // engine builds that a row at a time. It used to be routed to engine 3, whose lazy build
@@ -171,116 +144,6 @@ function diskRoute(
   const exact = exactEngineReason(specs, envUniqGroups);
   if (exact !== undefined) return { engine: 3, why: exact };
   return { engine: 2, why: 'every column can be built one row at a time' };
-}
-
-/** Does this `<case>` body declare a share that the denominator has to be right for? */
-function caseCarriesPercent(body: CaseSpec | undefined): boolean {
-  return (body?.parts ?? []).some(
-    (part) =>
-      (part.kind === 'mix' && (part.mixSpec.attrs['percent'] ?? '').trim() !== '') ||
-      (part.kind === 'gen' && (part.gen.attrs['percent'] ?? '').trim() !== ''),
-  );
-}
-
-/** The values of a plain `text` list column, or `undefined` for any other column. */
-function plainListValues(
-  specs: readonly SequenceSpec[],
-  name: string,
-): readonly string[] | undefined {
-  const gen = specs.find((s) => s.name === name)?.gen;
-  if (gen?.type !== 'text') return undefined;
-  if ((gen.attrs['order'] ?? '') === 'sequential') return undefined;
-  if ((gen.attrs['repeat'] ?? '').trim() !== '') return undefined;
-  return (gen.attrs['value'] ?? '').split(',').map((v) => v.trim());
-}
-
-/**
- * An `if=` branch whose share the streaming engines cannot honour — the
- * `<switch>` question below, asked of a conditional sequence (#74).
- *
- * A branch keyed on ONE value of a plain list (`if="G == 'M'"`, every branch
- * before it a test of the same column) is that value's rows, and streams. Any
- * other condition, the fallback branch, and a branch under `parent=` take rows
- * only counting can number, so a share there goes to Engine 1.
- */
-function unstreamableIfPercentOwner(specs: readonly SequenceSpec[]): string | undefined {
-  return specs.find((spec, at) => {
-    // The columns a condition can read are the ones declared above it.
-    const above = new Set(specs.slice(0, at).map((s) => s.name));
-    return (spec.conditional ?? []).some(
-      (branch, k, branches) =>
-        genCarriesPercent(branch.gen) &&
-        !isRowLocalDerived(branch.gen) &&
-        (spec.parent !== undefined && spec.parent !== ''
-          ? true
-          : ifBranchKey(
-              branches,
-              k,
-              (name) => plainListValues(specs, name),
-              (name) => above.has(name),
-            ) === undefined),
-    );
-  })?.name;
-}
-
-/**
- * A `<switch>` branch whose share the streaming engines cannot honour.
- *
- * They can subset a branch keyed on ONE value of a plain values list — the same
- * bijection `parent="Gender.Male"` uses. They cannot rank a multi-key branch
- * (`US|CA|MX` is a union, and ranks across a union do not compose), nor
- * `<default>` (a complement, which nothing enumerates), nor any branch whose
- * subject is not a finite values list to begin with.
- *
- * Deliberately conservative: anything it cannot prove streamable goes to
- * Engine 1, which costs speed on an exotic config and never costs correctness.
- * The opposite mistake is the one that ends a run.
- */
-function unstreamableSwitchPercentOwner(specs: readonly SequenceSpec[]): string | undefined {
-  const topLevelUnstreamable = (sw: SwitchSpec): boolean => {
-    if (caseCarriesPercent(sw.fallback)) return true;
-    const values = plainListValues(specs, sw.on);
-    return sw.entries.some((entry) => {
-      if (!caseCarriesPercent(entry.value)) return false;
-      const key = entry.keys.length === 1 ? entry.keys[0] : undefined;
-      return key === undefined || !values?.includes(key);
-    });
-  };
-
-  // A NESTED switch is never rankable — its branch covers an intersection of two
-  // partitions, and there is no O(1) rank inside one. So any share it declares,
-  // at any depth, decides Engine 1.
-  const nestedUnstreamable = (sw: SwitchSpec): boolean =>
-    caseCarriesPercent(sw.fallback) || sw.entries.some((e) => caseCarriesPercent(e.value));
-
-  return specs.find((spec) => {
-    const nested = [
-      ...(spec.switchSpec
-        ? [...spec.switchSpec.entries.map((e) => e.value), spec.switchSpec.fallback]
-        : []),
-      ...(spec.mixSpec?.cases ?? []),
-    ].flatMap((body) => nestedSwitches(body));
-    if (nested.some(nestedUnstreamable)) return true;
-    return spec.switchSpec !== undefined && topLevelUnstreamable(spec.switchSpec);
-  })?.name;
-}
-
-/** Every `<switch>` written inside this `<case>` body, at any depth. */
-function nestedSwitches(body: CaseSpec | undefined): SwitchSpec[] {
-  const found: SwitchSpec[] = [];
-  const visit = (c: CaseSpec | undefined): void => {
-    for (const part of c?.parts ?? []) {
-      if (part.kind === 'switch') {
-        found.push(part.switchSpec);
-        for (const entry of part.switchSpec.entries) visit(entry.value);
-        visit(part.switchSpec.fallback);
-      } else if (part.kind === 'mix') {
-        for (const inner of part.mixSpec.cases) visit(inner);
-      }
-    }
-  };
-  visit(body);
-  return found;
 }
 
 /**
@@ -307,8 +170,7 @@ function nestedSwitches(body: CaseSpec | undefined): SwitchSpec[] {
  * SHIPPED features.
  *
  * So the decision moves here, where it is static and both paths see the same
- * answer — exactly the reasoning `specsUseUnstreamableSwitchPercent` already
- * carries, applied to the case it did not cover.
+ * answer.
  */
 export function specsUseDerivedColumn(specs: readonly SequenceSpec[]): boolean {
   return derivedColumn(specs) !== undefined;
@@ -321,33 +183,6 @@ function derivedColumn(specs: readonly SequenceSpec[]): string | undefined {
   const stat = genOwner(specs, (g) => g.type === 'stat');
   if (stat !== undefined) return `"${stat}" is computed over every row`;
   return undefined;
-}
-
-/**
- * Any sequence whose `parent=` names a sequence but not one of its VALUES.
- *
- * `parent="Country.US"` is a filter the streaming engines can evaluate a row at a
- * time: the row either drew `US` or it did not. `parent="Country"` asks a different
- * question — "the rows where Country produced anything at all" — and answering it
- * needs the parent's finished column, which is exactly what streaming does not have.
- * The condition is kept identical to `domainOf` in `sequence/stream-build.ts`, which
- * is the code that would otherwise refuse it mid-run.
- */
-export function specsUseBareParent(specs: readonly SequenceSpec[]): boolean {
-  return bareParent(specs) !== undefined;
-}
-
-/** The first such sequence, said in words; undefined when there is none. */
-function bareParent(specs: readonly SequenceSpec[]): string | undefined {
-  const child = specs.find((s) => {
-    const parent = (s.parent ?? '').trim();
-    if (parent === '') return false;
-    const dot = parent.indexOf('.');
-    return dot < 0 || parent.slice(dot + 1).length === 0;
-  });
-  return child === undefined
-    ? undefined
-    : `"${child.name}" has parent="${(child.parent ?? '').trim()}" with no value`;
 }
 
 /** The name of the first sequence holding a `<gen>` (simple or compound field) that satisfies `pred`. */
@@ -436,9 +271,8 @@ function weightedRowLinkOwner(specs: readonly SequenceSpec[]): string | undefine
 
 /**
  * True if the config needs Engine 3 rather than Engine 2 for disk mode — i.e.
- * it uses something Engine 2 can't do lazily: ANY `uniq`, or a parent-child whose
- * parent isn't a finite text sequence. Everything else (exact %, switch,
- * distinct, text parent-child) streams fine on Engine 2. An `advanced_regex`
+ * it uses something Engine 2 can't do lazily, which is ANY `uniq`. Everything else
+ * (exact %, switch, distinct, parent-child) streams fine on Engine 2. An `advanced_regex`
  * weighted choice is not here: engine 3 cannot build it lazily either, so the
  * disk route sends it to engine 1 before this is asked.
  *
@@ -462,25 +296,8 @@ function exactEngineReason(
   specs: readonly SequenceSpec[],
   envUniqGroups: readonly (readonly string[])[],
 ): string | undefined {
-  const specByName = new Map(specs.map((s) => [s.name, s]));
-  const parentIsFiniteText = (ref: string): boolean =>
-    specByName.get(ref.split('.')[0] ?? ref)?.gen?.type === 'text';
-  const readsParentPerRow = (spec: SequenceSpec): boolean =>
-    spec.gen?.type === 'formula' || isDateOffset(spec) || spec.conditional !== undefined;
-  for (const spec of specs) {
-    if (spec.uniq && spec.gen?.type !== 'http') return `uniq="true" on "${spec.name}"`;
-    // A child whose parent isn't a finite text sequence — Engine 2 can't nest there,
-    // because a child draws over the parent's SUBSET and its rank inside it comes
-    // from the parent's exact layout. Two children never ask for that rank: a
-    // formula, a date offset and a sequence with if= branches compute row i from
-    // row i and keep or blank the row by reading the parent's value there, which
-    // works under a <switch> or a <mix> as well as under a text column. They used to send the config to
-    // engine 3 anyway, which streamed them the same way at a higher price — and
-    // the ports' engine-3 paths held the whole run doing it.
-    if (spec.parent && !parentIsFiniteText(spec.parent) && !readsParentPerRow(spec)) {
-      return `"${spec.name}" has parent="${spec.parent}", which is not a list of values`;
-    }
-  }
+  const uniq = specs.find((s) => s.uniq === true && s.gen?.type !== 'http');
+  if (uniq !== undefined) return `uniq="true" on "${uniq.name}"`;
   const group = envUniqGroups[0];
   if (group !== undefined) return `a <uniq> group over ${group.map((n) => `"${n}"`).join(', ')}`;
   return undefined;

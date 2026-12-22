@@ -8,7 +8,6 @@
 
 import type { DataSourceOptions } from '../data-source/index.js';
 import type { HttpSession } from '../generators/http-column.js';
-import type { ExactLayout } from './per-row.js';
 import type { PackRegistry } from '../data-pack/index.js';
 
 /**
@@ -78,23 +77,11 @@ export interface SequenceBuildContext {
    */
   readonly rows?: readonly number[] | undefined;
   /**
-   * The POPULATION index of each drawn position, parallel to `rows`, when it is
-   * not the position itself — see `popIndex`.
-   *
-   * A subset's members are numbered by their rank in the deck that chose them,
-   * and that rank is what a layout deals from, a counter counts and a walk steps
-   * through, on every engine. The ranks are not 0, 1, 2 … in general: the last
-   * partial window of the parent's deck leaves gaps, and numbering by position
-   * instead would make a child's values depend on how long the run is.
-   */
-  readonly pops?: readonly number[] | undefined;
-  /**
    * Set while building a column that takes part in a `uniq` — a field of a
    * compound `uniq="true"`, or a member of a `<uniq>` group. Its layouts are then
-   * dealt WHOLE-RUN (`deckForWholeRun`) over the positions being built, numbered
-   * densely in population order, instead of in windows: uniq rearranges the run
-   * as a whole, and a small group is only feasible when each share is exact over
-   * it. See `layoutDeal`.
+   * dealt WHOLE-RUN (`deckForWholeRun`) over the positions being built instead of
+   * in windows: uniq rearranges the run as a whole, and a small group is only
+   * feasible when each share is exact over it. See `layoutDeck`.
    */
   readonly wholeRun?: boolean | undefined;
   /**
@@ -104,16 +91,6 @@ export interface SequenceBuildContext {
    * produced it.
    */
   readonly total?: number | undefined;
-  /**
-   * The deck each finished column was dealt from, by column name — written by
-   * `exactTextLayout`, read by a child that filters on one of them.
-   *
-   * A child's population index inside its parent's subset is its RANK in the
-   * parent's deck, not its ordinal among the matching rows. Shared by reference
-   * across every derived context, so a column declared later can see one built
-   * earlier.
-   */
-  readonly layouts?: Map<string, ExactLayout> | undefined;
   /**
    * The run's http columns. A `type="http"` generator asks it for its column and
    * waits for the batches it needs. Absent, an http generator refuses rather than
@@ -170,18 +147,4 @@ export interface SequenceBuildContext {
    */
   readonly instantsOf?:
     ((name: string) => ((row: number) => number | undefined) | undefined) | undefined;
-  /**
-   * The ABSOLUTE rows this build will actually keep, when it builds more than it
-   * keeps.
-   *
-   * A `<switch>` branch whose rows cannot be numbered, a nested switch and an
-   * `if=` branch are built over the whole run and then picked from — which is
-   * what keeps a drawn value where the streaming engine puts it. A formula or a
-   * date offset draws nothing that depends on the other rows, but it CAN fail on
-   * one: `Y / X` on a row where X is zero is a refusal. Evaluated on a row the
-   * branch was never going to keep, that refusal belongs to a value nobody asked
-   * for, and the streaming engine — which only ever computes the rows it keeps —
-   * would not raise it. So those two compute only these rows. Nothing else reads it.
-   */
-  readonly keptRows?: ReadonlySet<number> | undefined;
 }

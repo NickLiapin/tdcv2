@@ -24,26 +24,20 @@ import { seekableGen } from '../prng/seekable.js';
 import type { GeneratorBody } from '../data-pack/generator.js';
 import { runGenerator, type SequenceBuildOptions } from './build.js';
 import type { SequenceBuildContext } from './context.js';
-import { absoluteRow, keyedDraws, layoutDeal, layoutDraws, popIndex } from './per-row.js';
+import { absoluteRow, keyedDraws, layoutDeck, layoutDraws } from './per-row.js';
 import { counterValueAt } from './stream-resolve.js';
 import { pinLength, wholeColumnPackBody } from './stream-weighted.js';
 import type { GenSpec } from './types.js';
 
 /**
- * An `increment`/`decrement` column, counted by population index.
- *
- * Inside a subset the population index is the row's rank in the parent's deck,
- * which is what the streaming engine counts by too. A child's counter can skip a
- * number where the parent's last window is only partly dealt; it never renumbers
- * a row that was already written when the run grows.
+ * An `increment`/`decrement` column. Inside a group it counts the group's rows as
+ * they stand in the file, on every engine.
  */
-export function counterValues(gen: GenSpec, count: number, ctx: SequenceBuildContext): string[] {
+export function counterValues(gen: GenSpec, count: number): string[] {
   const kind = gen.type === 'decrement' ? 'decrement' : 'increment';
   const start = gen.attrs['value'] === undefined ? 0 : Number(gen.attrs['value']);
   const step = gen.attrs['step'] === undefined ? 1 : Number(gen.attrs['step']);
-  return Array.from({ length: count }, (_, i) =>
-    String(counterValueAt(kind, start, step, popIndex(ctx, i))),
-  );
+  return Array.from({ length: count }, (_, i) => String(counterValueAt(kind, start, step, i)));
 }
 
 /**
@@ -56,8 +50,8 @@ export type OneValue = (gen: GenSpec, prng: () => number, ctx: SequenceBuildCont
  * `<gen type="number" length="2,10-12" percent="85,15">`: the length GROUP is
  * dealt from a deck, the digits are the row's own draw.
  *
- * The deck is keyed by `${streamId}#lenpct` and read at the row's population
- * index, exactly as the streaming engine reads it; the digits come from the row's
+ * The deck is keyed by `${streamId}#lenpct` and read at the row's number in its
+ * group, exactly as the streaming engine reads it; the digits come from the row's
  * seekable stream through the same one-row build the streaming engine runs on
  * the gen pinned to that group. Without a column of its own (an inline build), the
  * key comes from the PRNG and the digits follow it in order.
@@ -74,26 +68,20 @@ export function numberLengthValues(
   one: OneValue,
 ): string[] {
   const draws = layoutDraws(ctx, count, prng);
-  const { deck, at } = layoutDeal(
-    ctx,
-    count,
-    percentWeights(gen.attrs['percent'], lengths.length),
-    {
-      seed: draws.seed,
-      streamId: `${draws.streamId}#lenpct`,
-    },
-  );
+  const deck = layoutDeck(ctx, count, percentWeights(gen.attrs['percent'], lengths.length), {
+    seed: draws.seed,
+    streamId: `${draws.streamId}#lenpct`,
+  });
   const keyed = draws.streamId === ctx.streamId && ctx.seed !== undefined;
   const out = new Array<string>(count);
   for (let i = 0; i < count; i++) {
-    const group = lengths[categoryAt(deck, at(i))];
+    const group = lengths[categoryAt(deck, i)];
     if (!group) continue;
     const row = absoluteRow(ctx, i);
     out[i] = keyed
       ? one(pinLength(gen, group), seekableGen(draws.seed, draws.streamId, row), {
           ...ctx,
           rows: [row],
-          pops: undefined,
           perRow: true,
         })
       : one(pinLength(gen, group), prng, { ...ctx, perRow: true });
@@ -164,15 +152,9 @@ export function dealAdvancedRegexRows(
 }
 
 /**
- * A pack generator's BODY, built for a column: one value per position, read at the
- * position's population index.
- *
- * The streaming engine resolves a body's own sequences at the population index of
- * the cell it is asked for, so this builds the body over every index up to the
- * largest one the column reaches and reads each position's own. For a column over
- * the whole run that is just the run; under a filter it is the parent's ranks,
- * which is what keeps a body inside a `parent=` child or a `<mix>` case identical
- * on both engines and stable as the run grows.
+ * A pack generator's BODY, built for a column: one value per position. The streaming
+ * engine resolves a body's own sequences at the cell's number in its group, which is
+ * the position here.
  *
  * A body that is one `<gen>` is built as the one-sequence body the streaming
  * engine builds from it (`wholeColumnPackBody`), so its layout is keyed the same.
@@ -187,23 +169,10 @@ export function packBodyValues(
   ctx: SequenceBuildContext,
   options: SequenceBuildOptions,
 ): string[] {
-  let span = count;
-  if (ctx.pops) {
-    span = 0;
-    for (let i = 0; i < count; i++) span = Math.max(span, popIndex(ctx, i) + 1);
-  }
   const whole = body.kind === 'single' ? wholeColumnPackBody(gen, ctx.packs, locale) : undefined;
-  // The body's `_total` and `_last` speak for the run, whatever span it is built over.
-  const built = runGenerator(
-    whole ? { kind: 'composed', ...whole } : body,
-    span,
-    prng,
-    locale,
-    now,
-    {
-      ...options,
-      runTotal: ctx.total ?? count,
-    },
-  );
-  return ctx.pops ? Array.from({ length: count }, (_, i) => built[popIndex(ctx, i)] ?? '') : built;
+  // The body's `_total` and `_last` speak for the run, however few rows it is built over.
+  return runGenerator(whole ? { kind: 'composed', ...whole } : body, count, prng, locale, now, {
+    ...options,
+    runTotal: ctx.total ?? count,
+  });
 }

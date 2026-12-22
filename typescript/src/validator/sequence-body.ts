@@ -17,10 +17,10 @@
 
 import type { Diagnostic } from '../errors/index.js';
 import { attrValueRange, nodeRange } from '../errors/index.js';
-import type {
-  DataElementContext,
+import {
+  type DataElementContext,
   OpenCloseElementContext,
-  SelfClosingElementContext,
+  type SelfClosingElementContext,
 } from '../generated/TDCParser.js';
 import {
   asDataSelfClosed,
@@ -28,6 +28,7 @@ import {
   constantFieldName,
   contentElements,
   elementKind,
+  elementName,
   extractAttrs,
   extractDataText,
 } from '../processor/walk.js';
@@ -203,19 +204,34 @@ export function checkBranchNames(
  * word would then be wrong in both directions — flagging a config that works and
  * accepting one that never matches. `repeat=` makes the value a list rather than
  * a word. Any of the three, and the values stop being knowable from here.
+ *
+ * `drawn` asks what the generator draws instead of what the cell prints, which is
+ * what `parent=` compares: there `case=` and `mask=` change nothing.
  */
 export function finiteTextValues(
   shape: SequenceShape,
   gens: readonly (OpenCloseElementContext | SelfClosingElementContext)[],
+  drawn = false,
 ): readonly string[] | undefined {
   if (shape !== 'simple' || gens.length !== 1) return undefined;
   const only = gens[0];
   if (!only) return undefined;
   const attrs = extractAttrs(only.attr());
   if (attrs['type'] !== 'text') return undefined;
-  if (attrs['case'] !== undefined || attrs['mask'] !== undefined) return undefined;
+  if (!drawn && (attrs['case'] !== undefined || attrs['mask'] !== undefined)) return undefined;
   if (attrs['repeat'] !== undefined) return undefined;
   const raw = attrs['value'];
   if (raw === undefined || raw.trim() === '') return undefined;
   return raw.split(',').map((v) => v.trim());
+}
+
+/**
+ * Is this sequence written inside a `<distinct>` or `<uniq>`? The group rearranges its members'
+ * finished cells, so a child of one compares what the cell prints, not what was drawn.
+ */
+export function insideGroup(el: OpenCloseElementContext | SelfClosingElementContext): boolean {
+  let up = el.parent;
+  while (up && !(up instanceof OpenCloseElementContext)) up = up.parent;
+  const tag = up ? elementName(up) : undefined;
+  return tag === 'distinct' || tag === 'uniq';
 }

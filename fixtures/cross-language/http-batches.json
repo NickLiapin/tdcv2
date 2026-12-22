@@ -290,6 +290,33 @@
       ]
     },
     {
+      "name": "a group picked by the answer counts its own rows and asks once",
+      "service": "upper",
+      "note": "The rows of a case, of parent= and of an if= branch are numbered from the first row of the file by the answer each row got. Counting them reads the column again, and the batches come from the one request each.",
+      "config": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"In\"><gen type=\"text\" value=\"a,b,a,c,a,b\" order=\"sequential\"/></sequence><sequence name=\"H\"><gen type=\"http\" src=\"{{SRC}}\" in=\"In\" batch=\"2\"/></sequence><switch name=\"S\" on=\"H\"><case is=\"Ha\"><gen type=\"increment\" value=\"1\"/></case><default><data>-</data></default></switch><sequence name=\"P\" parent=\"H.Hb\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"C\"><gen type=\"increment\" value=\"1\" if=\"H != 'Ha'\"/><gen type=\"text\" value=\"-\"/></sequence></env><block><line><data>${{H}} ${{S}} [${{P}}] ${{C}}</data></line></block></tdc>",
+      "output": "Ha 1 [] -\nHb - [1] 1\nHa 2 [] -\nHc - [] 2\nHa 3 [] -\nHb - [2] 3\n",
+      "requests": [
+        {
+          "count": 2,
+          "offset": 0,
+          "total": 6,
+          "input": 2
+        },
+        {
+          "count": 2,
+          "offset": 2,
+          "total": 6,
+          "input": 2
+        },
+        {
+          "count": 2,
+          "offset": 4,
+          "total": 6,
+          "input": 2
+        }
+      ]
+    },
+    {
       "name": "uniq on an http column checks every answer and asks for each batch once",
       "service": "row",
       "note": "The check reads every answer before the first row is written, and the rows read them again: the second read comes off disk, so the service sees three requests, not six.",

@@ -32,7 +32,7 @@ import { permuteKey } from '../prng/permute.js';
 import { loadFileValues } from '../generators/file.js';
 
 import type { LinkedFileRowPlan, SequenceBuildContext } from './context.js';
-import { absoluteRow, exactTextLayout, keyedDraws, popIndex } from './per-row.js';
+import { absoluteRow, exactTextLayout, keyedDraws } from './per-row.js';
 import { normalizeRowLink } from './row-link.js';
 import type { GenSpec } from './types.js';
 
@@ -78,7 +78,7 @@ export function buildFileValues(
     const keyed = exactSample(gen) ? keyedDraws(ctx) : undefined;
     if (keyed) {
       for (let i = 0; i < count; i++) {
-        out[i] = exactQuantileAt(source, decimals, keyed.seed, keyed.streamId, popIndex(ctx, i));
+        out[i] = exactQuantileAt(source, decimals, keyed.seed, keyed.streamId, i);
       }
       return out;
     }

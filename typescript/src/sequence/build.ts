@@ -58,7 +58,6 @@ import {
   layoutDraws,
   listedValues,
   perRowBuildable,
-  popIndex,
   withRows,
 } from './per-row.js';
 import {
@@ -83,7 +82,8 @@ import { buildMixValues } from './mix-values.js';
 import { materializeCompute } from './compute-sequence.js';
 import { materializeSwitch } from './switch-build.js';
 import { materializeConditional } from './conditional-build.js';
-import { assembleAt, computeParentMask, forgetFieldLayouts, orderedRows } from './assemble.js';
+import { assembleAt, computeParentMask, rowsIn } from './assemble.js';
+import { drawnName, drawnSequence, groupsToSettle } from './drawn-values.js';
 import type { LinkedFileRowPlan, SequenceBuildContext } from './context.js';
 import { buildUniqueValues } from './uniq-simple.js';
 import { buildFileValues } from './file-values.js';
@@ -379,7 +379,6 @@ export function buildSequences(
     http: options.http,
     seed: options.seed,
     perRow: options.perRow,
-    layouts: new Map(),
     // Read lazily, so a nested <switch> sees the subject column whatever order
     // the registry filled up in — the validator has already made sure the
     // subject is declared before the switch that reads it.
@@ -522,7 +521,7 @@ export function buildSequences(
       // literals build the value, named ones stay fields. The order is owned by
       // `drawComposed`; the draw itself is still this engine's.
       const mask = computeParentMask(spec, registry, count);
-      const { rows, pops } = orderedRows(spec, mask, specCtx.layouts);
+      const rows = rowsIn(mask);
       const applicableCount = rows.length;
       const uniqPart = uniqDrawPart(spec.items, spec.uniq === true);
       // The stream names must be the ones `buildComposedStream` gives the same
@@ -545,23 +544,15 @@ export function buildSequences(
                 n,
                 ownStream(specCtx, spec.name, prng),
                 locale,
-                withRows(specCtx, streamId, rows, pops),
+                withRows(specCtx, streamId, rows),
               )
-            : buildGenValues(
-                item.gen,
-                n,
-                prng,
-                locale,
-                now,
-                withRows(specCtx, streamId, rows, pops),
-              );
+            : buildGenValues(item.gen, n, prng, locale, now, withRows(specCtx, streamId, rows));
         },
       );
 
       if (spec.distinctGroups && applicableCount > 0) {
         enforceDistinct(spec, produced, rows, prng, locale, now, specCtx);
       }
-      forgetFieldLayouts(spec, produced.keys(), specCtx.layouts);
 
       if (composesOwnValue(spec.items)) {
         registry[spec.name] = assembleAt(spec.name, rows, composed, count);
@@ -582,7 +573,7 @@ export function buildSequences(
       // — compute it once, then materialize each field against that
       // mask using the shared PRNG stream (in declaration order).
       const mask = computeParentMask(spec, registry, count);
-      const { rows, pops } = orderedRows(spec, mask, specCtx.layouts);
+      const rows = rowsIn(mask);
       const applicableCount = rows.length;
       const produced = new Map<string, string[]>();
       for (const field of spec.gens) {
@@ -596,7 +587,7 @@ export function buildSequences(
                 prng,
                 locale,
                 now,
-                withRows(specCtx, `${spec.name}.${field.name}`, rows, pops),
+                withRows(specCtx, `${spec.name}.${field.name}`, rows),
               ),
         );
       }
@@ -612,7 +603,6 @@ export function buildSequences(
           buildGenValues(gen, n, prng, locale, now, specCtx),
         );
       }
-      forgetFieldLayouts(spec, produced.keys(), specCtx.layouts);
       for (const field of spec.gens) {
         registry[`${spec.name}.${field.name}`] = assembleAt(
           `${spec.name}.${field.name}`,
@@ -662,7 +652,7 @@ export function buildSequences(
         // the per-row anomaly selection, then register a companion "true"/"false"
         // sequence masked identically (undefined on parent-filtered rows).
         const mask = computeParentMask(spec, registry, count);
-        const { rows, pops } = orderedRows(spec, mask, specCtx.layouts);
+        const rows = rowsIn(mask);
         const applicableCount = rows.length;
         const flags: string[] = [];
         const produced =
@@ -674,7 +664,7 @@ export function buildSequences(
                 prng,
                 locale,
                 now,
-                withRows(specCtx, spec.name, rows, pops),
+                withRows(specCtx, spec.name, rows),
                 flags,
               );
         registry[spec.name] = withListItems(spec, assembleAt(spec.name, rows, produced, count));
@@ -685,6 +675,14 @@ export function buildSequences(
           materializeSimple(spec, spec.gen, registry, count, prng, locale, now, specCtx),
         );
       }
+      // Keyed by the column's own name, a second build draws what the first one drew.
+      const drawn =
+        ctx.seed === undefined
+          ? undefined
+          : drawnSequence(spec, specs, (gen) =>
+              materializeSimple(spec, gen, registry, count, prng, locale, now, specCtx),
+            );
+      if (drawn) registry[drawnName(spec.name)] = drawn;
       continue;
     }
     if (spec.mixSpec) {
@@ -734,7 +732,9 @@ function groupSettler(
     distinct: [...(options.envDistinctGroups ?? [])],
     uniq: [...(options.envUniqGroups ?? [])],
   };
+  const forgetDrawn = groupsToSettle(pending, specs, registry);
   return (index) => {
+    forgetDrawn(index);
     const ready = (group: readonly string[]): boolean => lastOf(group) < index;
     const distinct = pending.distinct.filter(ready);
     const uniq = pending.uniq.filter(ready);
@@ -765,7 +765,7 @@ function materializeSimple(
   ctx: SequenceBuildContext,
 ): Sequence {
   const mask = computeParentMask(spec, registry, count);
-  const { rows, pops } = orderedRows(spec, mask, ctx.layouts);
+  const rows = rowsIn(mask);
   const applicableCount = rows.length;
 
   // A template whose `value` interpolates a sibling field (`common.vehicle.model.${{Brand}}`)
@@ -807,7 +807,7 @@ function materializeSimple(
             applicableCount,
             ownStream(ctx, spec.name, prng),
             locale,
-            withRows(ctx, spec.name, rows, pops),
+            withRows(ctx, spec.name, rows),
           );
     return assembleAt(spec.name, rows, produced, count);
   }
@@ -828,7 +828,7 @@ function materializeSimple(
           prng,
           locale,
           now,
-          withRows(ctx, spec.name, rows, pops),
+          withRows(ctx, spec.name, rows),
           undefined,
           instants,
         );
@@ -863,7 +863,7 @@ function materializeMixSequence(
   ctx: SequenceBuildContext,
 ): { sequence: Sequence; flag?: { name: string; sequence: Sequence } } {
   const mask = computeParentMask(spec, registry, count);
-  const { rows, pops } = orderedRows(spec, mask, ctx.layouts);
+  const rows = rowsIn(mask);
   const applicableCount = rows.length;
   const flagName = mixSpec.attrs['flag'];
   const flags: boolean[] | undefined = flagName ? [] : undefined;
@@ -880,7 +880,7 @@ function materializeMixSequence(
           // The `#switch` suffix is a stable historical PRNG key — the streaming
           // engine uses it verbatim so a `<mix>` keeps the values of the
           // `<switch>` it replaced. Both engines must spell it the same way.
-          withRows(ctx, `${spec.name}#switch`, rows, pops),
+          withRows(ctx, `${spec.name}#switch`, rows),
           flags,
         );
 
@@ -1057,7 +1057,7 @@ export function buildGenValues(
       // mark theirs. It stops the call below from re-entering this loop, and it
       // holds anything that is only correct over a whole column to the same
       // refusal it meets on engines 2 and 3.
-      const rowCtx = { ...ctx, rows: [row], pops: undefined, perRow: true };
+      const rowCtx = { ...ctx, rows: [row], perRow: true };
       out[i] =
         buildGenValues(
           gen,
@@ -1202,7 +1202,7 @@ function buildGenValuesRaw(
   if ((gen.type === 'text' || gen.type === 'file') && gen.attrs['order'] === 'sequential') {
     const list = sequentialList(gen, ctx.dataSources);
     const cycle = gen.attrs['cycle'] !== 'false';
-    return Array.from({ length: count }, (_, i) => pickSequential(list, popIndex(ctx, i), cycle));
+    return Array.from({ length: count }, (_, i) => pickSequential(list, i, cycle));
   }
   // The same rule over a date range: row i → the i-th step from the start. The
   // axis is arithmetic, not a list, so a long range costs nothing to walk.
@@ -1211,9 +1211,7 @@ function buildGenValuesRaw(
     const cycle = gen.attrs['cycle'] !== 'false';
     // An OPEN axis has no size and never wraps: row i is simply the i-th step.
     const stepAt = (i: number): number =>
-      axis.size === undefined
-        ? popIndex(ctx, i)
-        : sequentialIndex(axis.size, popIndex(ctx, i), cycle);
+      axis.size === undefined ? i : sequentialIndex(axis.size, i, cycle);
     // A WALKED date keeps its instant too. It is the pairing a real record asks for most —
     // orders march down the calendar, delivery is a few days after its own order — and this
     // branch returns before the drawn-date one, so without this the sink stayed empty and the
@@ -1439,7 +1437,7 @@ function buildGenValuesRaw(
     case 'decrement':
       // Counted by population index, as the streaming engine counts: inside a subset
       // that is the row's rank, which a longer run never renumbers.
-      return counterValues(gen, count, ctx);
+      return counterValues(gen, count);
     case 'timeseries': {
       // Index-dependent: the value is read at the ROW — the time axis is the
       // run's, so inside a `parent=` child or a `<mix>` case row 7 is still row 7,

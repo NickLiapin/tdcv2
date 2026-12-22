@@ -23,7 +23,7 @@
       "name": "a-mix-case-that-comes-to-one-row",
       "description": "A <mix> case is a column of its own, over whichever rows the percentages gave it. When that came to a single row the in-memory engine took the same wrong turn as a count=\"1\" run, and only that row's value differed — the case SELECTION agreed, which is what made it so quiet.",
       "config": "<tdc><env count=\"6\" seed=\"7\" local=\"en\" mode=\"memory\"><mix name=\"P\" percent=\"34,33\"><case><data>A</data></case><case><mix percent=\"50\"><case><gen type=\"regex\" value=\"[a-e]\"/></case><case><data>M</data></case></mix></case><case><data>C</data></case></mix></env><block><line><data>${{P}}</data></line></block></tdc>",
-      "expected": ["M", "A", "C", "C", "C", "d"]
+      "expected": ["d", "A", "C", "C", "C", "M"]
     },
     {
       "name": "a-nested-mix-two-levels-down",
@@ -45,7 +45,7 @@
         "C",
         "C",
         "M",
-        "M",
+        "36",
         "A",
         "C",
         "A",

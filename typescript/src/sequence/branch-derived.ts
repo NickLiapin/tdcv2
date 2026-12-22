@@ -50,10 +50,7 @@ const PREV_IN_BRANCH = (): string | undefined => {
   );
 };
 
-/**
- * The branch's values, one per position of the build — or `''` for a row the
- * build will not keep (see `keptRows` on the context).
- */
+/** The branch's values, one per row it holds. */
 export function rowLocalDerivedValues(
   gen: GenSpec,
   count: number,
@@ -74,7 +71,6 @@ function branchFormula(gen: GenSpec, count: number, ctx: SequenceBuildContext): 
   const decimals = formulaDecimals(gen.attrs);
   for (let i = 0; i < count; i++) {
     const row = absoluteRow(ctx, i);
-    if (ctx.keptRows && !ctx.keptRows.has(row)) continue;
     const read: ColumnsRead = {};
     const scope = columnScope(
       row,
@@ -117,15 +113,8 @@ function branchDateOffset(
   const instantAt = ctx.instantsOf?.(of);
   // The streaming engines carry the column's stream under its own name (see gen-resolve.ts).
   const column = (ctx.streamId ?? ctx.columnStreamId ?? '').split('#')[0] ?? '';
-  // In the order of the file, not of the layout that dealt the rows to this branch: each row's
-  // draw is keyed by the row, so the order changes no value — only which failing row a refusal
-  // names first, and the streaming engines meet the rows in file order.
-  const positions = Array.from({ length: count }, (_, i) => i).sort(
-    (a, b) => absoluteRow(ctx, a) - absoluteRow(ctx, b),
-  );
-  for (const i of positions) {
+  for (let i = 0; i < count; i++) {
     const row = absoluteRow(ctx, i);
-    if (ctx.keptRows && !ctx.keptRows.has(row)) continue;
     const from = ctx.valueAt?.(of, row);
     if (from === undefined || from.trim() === '') continue;
     const start = startOfRow(column, of, instantAt, row, from);
@@ -148,16 +137,6 @@ function branchDateOffset(
     out[i] = formatDateTime(landed, format, printIn);
   }
   return out;
-}
-
-/** The context, keeping only `rows` of what it builds — narrowed, never widened. */
-export function keepingOnly(
-  ctx: SequenceBuildContext,
-  rows: Iterable<number>,
-): SequenceBuildContext {
-  const kept = new Set<number>();
-  for (const row of rows) if (!ctx.keptRows || ctx.keptRows.has(row)) kept.add(row);
-  return { ...ctx, keptRows: kept };
 }
 
 /**

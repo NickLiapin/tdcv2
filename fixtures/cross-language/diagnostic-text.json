@@ -21480,6 +21480,16 @@
         "suggestion": "did you mean \"M\"?"
       }
     ],
+    "wording.json/a-parent-value-in-its-printed-spelling": [
+      {
+        "code": "TDC216",
+        "message": "\"G\" never produces \"ANN\", so this sequence is drawn on no row",
+        "hint": "\"G\" draws: ann, bob. parent= compares the value drawn, before case= or mask= changes how it prints.",
+        "suggestion": "did you mean \"ann\"?"
+      }
+    ],
+    "wording.json/a-parent-value-as-drawn-under-case": [],
+    "wording.json/a-parent-value-of-a-group-member-under-case": [],
     "wording.json/an-unknown-template-path-lists-its-neighbours": [
       {
         "code": "TDC071",

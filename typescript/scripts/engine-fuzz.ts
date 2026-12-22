@@ -286,7 +286,23 @@ function build(index: number): Built {
       followers.add(g1);
       followers.add(g2);
     }
-    features.add(`${tag} group`);
+    // Columns that read a member see what the group left in the row, not what was first dealt.
+    const child = name();
+    const branch = name();
+    env.push(
+      `<sequence name="${child}" parent="${g1}.a"><gen type="increment" value="1"/></sequence>`,
+      `<switch name="${branch}" on="${g1}"><case is="a|b"><gen type="text" value="hit" percent="100"/></case><default><data>miss</data></default></switch>`,
+    );
+    asserts.push(
+      `<assert each="${g1} == 'a' ? ${child} != '' : ${child} == ''" says="the child stands on the rows that print its value"/>`,
+      `<assert each="${branch} == (${g1} == 'a' || ${g1} == 'b' ? 'hit' : 'miss')" says="the switch read the printed value"/>`,
+    );
+    shown.push(child, branch);
+    if (tag === 'uniq') {
+      followers.add(child);
+      followers.add(branch);
+    }
+    features.add(`${tag} group with readers`);
   }
 
   // A lookup at the top level, read by a formula and pinned by an assert — the B1 shape.

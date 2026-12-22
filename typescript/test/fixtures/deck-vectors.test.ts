@@ -18,10 +18,10 @@ import {
   deckShape,
   equalWeights,
   maskWeights,
-  rankAt,
   slotAt,
   windowKey,
 } from '../../src/distribution/deck.js';
+import { deckTally } from '../../src/distribution/tally.js';
 import { permuteKey } from '../../src/prng/permute.js';
 import { repeatDeal } from '../../src/sequence/repeat.js';
 
@@ -56,7 +56,14 @@ interface DeckVectors {
     stream: string;
     key: number;
     W: number;
-    rows: readonly { idx: number; slot: number; category: number; rank: number }[];
+    rows: readonly { idx: number; slot: number; category: number; rank?: number }[];
+  }[];
+  readonly tallies: readonly {
+    weights: readonly number[];
+    lanes: readonly number[];
+    seed: string;
+    stream: string;
+    rows: readonly { idx: number; before: number | null; totals: readonly number[] }[];
   }[];
   readonly repeats: readonly {
     repeat: { min: number; max: number; lengths?: readonly number[] };
@@ -95,6 +102,7 @@ describe('deck vectors (fixtures/cross-language/deck-vectors.json)', () => {
       vectors.weights,
       vectors.rescale,
       vectors.deals,
+      vectors.tallies,
       vectors.repeats,
       vectors.wholeRun,
     ]) {
@@ -138,10 +146,23 @@ describe('deck vectors (fixtures/cross-language/deck-vectors.json)', () => {
       expect(key).toBe(v.key);
       const deck = deckOf(v.weights, key);
       expect(deck.W).toBe(v.W);
+      const tally = deckTally(deck, v.weights.length, (card) => card);
       for (const row of v.rows) {
         expect(slotAt(deck, row.idx)).toBe(row.slot);
         expect(categoryAt(deck, row.idx)).toBe(row.category);
-        expect(rankAt(deck, row.idx)).toEqual({ v: row.category, r: row.rank });
+        if (row.rank !== undefined) expect(tally.before(row.idx)).toBe(row.rank);
+      }
+    }
+  });
+
+  it('counts the rows of a group in the order of the file', () => {
+    for (const v of vectors.tallies) {
+      const deck = deckOf(v.weights, permuteKey(v.seed, v.stream));
+      const lanes = Math.max(...v.lanes) + 1;
+      const tally = deckTally(deck, lanes, (card) => v.lanes[card] ?? -1);
+      for (const row of v.rows) {
+        expect(tally.before(row.idx) ?? null, `row ${String(row.idx)}`).toBe(row.before);
+        expect(tally.totals(row.idx), `row ${String(row.idx)}`).toEqual(row.totals);
       }
     }
   });
@@ -153,9 +174,11 @@ describe('deck vectors (fixtures/cross-language/deck-vectors.json)', () => {
       expect(deck.W).toBe(v.n);
       expect(deck.q).toEqual(v.q);
       expect(v.q.reduce((x, y) => x + y, 0)).toBe(v.n);
+      const tally = deckTally(deck, v.weights.length, (card) => card);
       for (const row of v.rows) {
         expect(slotAt(deck, row.idx)).toBe(row.slot);
-        expect(rankAt(deck, row.idx)).toEqual({ v: row.category, r: row.rank });
+        expect(categoryAt(deck, row.idx)).toBe(row.category);
+        expect(tally.before(row.idx)).toBe(row.rank);
       }
     }
   });

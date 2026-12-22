@@ -79,7 +79,7 @@
       "description": "A repeating TEXT gen. The element type cannot be read off the generator the way a number's can, so the list falls back to string rather than losing the list — and missing= on it makes the ELEMENT nullable, not the list. Both fallbacks were unreached by any case: every list column here was a list of numbers.",
       "config": "<tdc><env count=\"10\" seed=\"pq-list-text\" inject=\"${{%}}\">\n<sequence name=\"T\"><gen type=\"text\" value=\"red,green,blue\" repeat=\"1..3\"/></sequence>\n<sequence name=\"N\"><gen type=\"text\" value=\"alpha,beta\" repeat=\"1..2\" missing=\"0.4\"/></sequence>\n</env><block><line><data name=\"tags\">${{T}}</data><data name=\"notes\">${{N}}</data></line></block></tdc>",
       "size": 448,
-      "sha256": "57edc40b9a2eb1947445743beff9e3cdd32cb9e94b08616b11976be0703fbd88"
+      "sha256": "56dd63cd0e26968f576c7ee6ed187f1a54852706a0687af5ed4667825cdac06f"
     },
     {
       "name": "the-types-no-case-declared",

@@ -189,7 +189,6 @@ const CONSTRUCTS: readonly Construct[] = [
         '<case><data>n</data></case></mix></default></switch>',
       ['G', 'S'],
     ),
-    memoryOnly: true,
   },
   {
     name: 'if= branches',
@@ -264,7 +263,7 @@ describe('a run is the head of every longer run', () => {
  *
  *   - a field of a compound `uniq="true"` (a sequence with several generators);
  *   - a member of an env-level `<uniq>` group, and of a `<uniq>` inside a `<pool>`;
- *   - and therefore anything that numbers its rows by such a column — a `parent=`
+ *   - and therefore anything built over the rows such a column picks — a `parent=`
  *     child of a member, a `<switch>` on one.
  *
  * uniq rearranges rows by looking at the whole run for tuples that repeat, so it can
