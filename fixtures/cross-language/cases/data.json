@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "eu-vat-numbers-carry-the-national-check",
+      "description": "An Irish, Danish or Dutch VAT number is the national number behind the prefix, so it is drawn from that number's own pack: the mod-23 letter, the CVR check digit and the elfproef. Before, all three were random digits that a VAT form refuses.",
+      "config": "<tdc><env count=\"6\" seed=\"check-digits\" local=\"en\"><sequence name=\"C1\"><gen type=\"template\" value=\"ireland.tax.vat\"/></sequence><sequence name=\"C2\"><gen type=\"template\" value=\"denmark.tax.vat\"/></sequence><sequence name=\"C3\"><gen type=\"template\" value=\"netherlands.tax.vat\"/></sequence></env><block><line><data>${{C1}} | ${{C2}} | ${{C3}}</data></line></block></tdc>",
+      "expected": [
+        "IE5938553R | DK10264782 | NL603261516B64",
+        "IE4746338K | DK20732946 | NL235110206B63",
+        "IE6459025F | DK95170129 | NL930086867B31",
+        "IE0909448N | DK74074197 | NL120672777B27",
+        "IE8821423D | DK50709159 | NL872980777B38",
+        "IE0909970D | DK43687859 | NL397288347B35"
+      ]
+    },
+    {
+      "name": "a-canadian-business-number-passes-luhn",
+      "description": "The ninth digit of a business number is a Luhn check digit, and a program account and a GST account are built on that same number.",
+      "config": "<tdc><env count=\"6\" seed=\"check-digits\" local=\"en\"><sequence name=\"C1\"><gen type=\"template\" value=\"canada.tax.bn\"/></sequence><sequence name=\"C2\"><gen type=\"template\" value=\"canada.tax.program_account\"/></sequence><sequence name=\"C3\"><gen type=\"template\" value=\"canada.tax.gst\"/></sequence></env><block><line><data>${{C1}} | ${{C2}} | ${{C3}}</data></line></block></tdc>",
+      "expected": [
+        "593855349 | 102647815RR0932 | 603261512RT0001",
+        "674633870 | 207329491RC5281 | 235110202RT0001",
+        "945902542 | 951701283RC7834 | 930086863RT0001",
+        "490944832 | 740741921RR3053 | 120672779RT0001",
+        "882142383 | 507091510RR5722 | 872980776RT0001",
+        "590997029 | 436878540RM2869 | 397288341RT0001"
+      ]
+    },
+    {
+      "name": "central-american-tax-numbers-have-their-own-shape",
+      "description": "A Guatemalan CUI holds a check digit in ninth place and a municipality that exists; a NIT is a serial and a check digit or K, not a CUI; a Salvadoran NIT is fourteen digits with a municipality and a date inside, not the nine digits of a DUI.",
+      "config": "<tdc><env count=\"8\" seed=\"check-digits\" local=\"en\"><sequence name=\"C1\"><gen type=\"template\" value=\"guatemala.docs.cui\"/></sequence><sequence name=\"C2\"><gen type=\"template\" value=\"guatemala.tax.nit\"/></sequence><sequence name=\"C3\"><gen type=\"template\" value=\"el_salvador.tax.nit\"/></sequence></env><block><line><data>${{C1}} | ${{C2}} | ${{C3}}</data></line></block></tdc>",
+      "expected": [
+        "5938553451505 | 102647K | 14040208931460",
+        "6746338730707 | 20732945 | 06012210054030",
+        "9459025491405 | 951701282 | 12170803223872",
+        "4909448331310 | 740741926 | 12132502753125",
+        "8821423800510 | 5070910 | 04031203847375",
+        "5909970250510 | 436878542 | 08210607109269",
+        "9334513261407 | 41209745 | 14081408994139",
+        "4663748951506 | 91415470 | 08091001162092"
+      ]
+    },
+    {
+      "name": "tax-numbers-with-a-weighted-check-digit",
+      "description": "Eight tax numbers whose check digit used to be drawn at random. Belarus and Azerbaijan redraw a remainder of 10, Mozambique writes it as 1, Ghana as X, and the British UTR keeps its check digit in front.",
+      "config": "<tdc><env count=\"8\" seed=\"check-digits\" local=\"en\"><sequence name=\"C1\"><gen type=\"template\" value=\"belarus.docs.unp\"/></sequence><sequence name=\"C2\"><gen type=\"template\" value=\"azerbaijan.tax.voen\"/></sequence><sequence name=\"C3\"><gen type=\"template\" value=\"mozambique.docs.nuit\"/></sequence><sequence name=\"C4\"><gen type=\"template\" value=\"ghana.tax.tin\"/></sequence><sequence name=\"C5\"><gen type=\"template\" value=\"ghana.tax.tinCorporate\"/></sequence><sequence name=\"C6\"><gen type=\"template\" value=\"south_africa.tax.taxRef\"/></sequence><sequence name=\"C7\"><gen type=\"template\" value=\"united_kingdom.tax.utr\"/></sequence><sequence name=\"C8\"><gen type=\"template\" value=\"singapore.tax.uen\"/></sequence></env><block><line><data>${{C1}} | ${{C2}} | ${{C3}} | ${{C4}} | ${{C5}} | ${{C6}} | ${{C7}} | ${{C8}}</data></line></block></tdc>",
+      "expected": [
+        "493855345 | 9902647821 | 203261519 | P0022859829 | G0001790013 | 3685524666 | 3662360380 | 52396834E",
+        "574633870 | 1707329491 | 135110205 | P0062165178 | Q0036411337 | 9522331751 | 2656356901 | 201680692N",
+        "745902540 | 1351701212 | 430086863 | P0092704042 | Q0045564531 | 9055963749 | 3714316055 | 74877225A",
+        "390944834 | 9940741981 | 120672770 | P0061875228 | Q0059999640 | 0392234910 | 5795462018 | 200746577M",
+        "682142381 | 0207091561 | 472980777 | P0024088641 | Q0043495036 | 1812739272 | 4080965493 | 199720770R",
+        "430924089 | 2036878511 | 197288345 | P0061164054 | G0007238479 | 1835188093 | 7027633479 | 199627707N",
+        "733451326 | 1512097472 | 138924386 | P004628429X | G0072009675 | 1830057194 | 5671309261 | 197862689K",
+        "466374890 | 1714154701 | 413734649 | P0083036032 | V0073378305 | 0482301231 | 2279052560 | 58501238E"
+      ]
+    },
+    {
+      "name": "identity-numbers-with-a-check-character",
+      "description": "The date of birth inside a Kuwaiti Civil ID, a Mauritian NID and a Montenegrin JMBG is a real date, and the last character of each is computed; so are both check digits of a Portuguese Citizen Card, both formats of an NHI number and the body of a New Zealand bank account.",
+      "config": "<tdc><env count=\"8\" seed=\"check-digits\" local=\"en\"><sequence name=\"C1\"><gen type=\"template\" value=\"kuwait.docs.civilId\"/></sequence><sequence name=\"C2\"><gen type=\"template\" value=\"mauritius.docs.nid\"/></sequence><sequence name=\"C3\"><gen type=\"template\" value=\"montenegro.docs.jmbg\"/></sequence><sequence name=\"C4\"><gen type=\"template\" value=\"portugal.docs.cc\"/></sequence><sequence name=\"C5\"><gen type=\"template\" value=\"new_zealand.docs.nhi\"/></sequence><sequence name=\"C6\"><gen type=\"template\" value=\"new_zealand.finance.account\"/></sequence></env><block><line><data>${{C1}} | ${{C2}} | ${{C3}} | ${{C4}} | ${{C5}} | ${{C6}}</data></line></block></tdc>",
+      "expected": [
+        "284040443102 | C281145264781G | 2507948286771 | 22859828 1 WI2 | TBE00EL | 38-6855-0250168-66",
+        "271062878753 | F1303847329498 | 1901949215114 | 62165172 9 FV1 | MJQ1330 | 03-5223-0357886-75",
+        "316062745906 | Y2706971701289 | 2105008250085 | 92704046 8 RR3 | WMP45JG | 05-0559-0604665-74",
+        "275091790943 | R090399074192G | 1810937260674 | 61875228 5 OT3 | MPX96KR | 02-3922-0377254-91",
+        "305102682142 | N010245709151G | 1508994232980 | 24088648 8 XE6 | PLH5031 | 38-8127-0298293-272",
+        "280070890992 | J2211896878542 | 0802999213013 | 61164051 1 UY7 | DTG1699 | 15-8044-0544858-278",
+        "317071133455 | J0107672097469 | 0510959288923 | 46284291 6 HA3 | PTG9670 | 02-8300-0536495-191",
+        "277021766373 | X171181415477C | 2410985293733 | 83036030 1 PC6 | CSH8305 | 05-4823-0067300-23"
+      ]
+    },
+    {
+      "name": "phones-from-ranges-kept-for-fiction",
+      "description": "French, German and Irish numbers come from the ranges their regulators keep for films, so nobody answers them.",
+      "config": "<tdc><env count=\"6\" seed=\"check-digits\" local=\"en\"><sequence name=\"C1\"><gen type=\"template\" value=\"france.phone\"/></sequence><sequence name=\"C2\"><gen type=\"template\" value=\"germany.phone\"/></sequence><sequence name=\"C3\"><gen type=\"template\" value=\"ireland.phone\"/></sequence></env><block><line><data>${{C1}} | ${{C2}} | ${{C3}}</data></line></block></tdc>",
+      "expected": [
+        "+33639985938 | +496990009102 | +353890110603",
+        "+33639984746 | +496990009807 | +353890110735",
+        "+33639986459 | +492214710351 | +353890110930",
+        "+33639980909 | +492214710740 | +353890110420",
+        "+33639988821 | +494066969907 | +353890110572",
+        "+33639980909 | +493023125936 | +353890110897"
+      ]
+    }
+  ]
+}
