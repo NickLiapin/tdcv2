@@ -96,7 +96,7 @@ pub fn explain(config: &Config, packs: Option<&DataPacks>) -> EngineResult<Engin
     // N-1, which only engine 1 keeps. Letting `engine="2"` override it silently produced
     // the worst possible message: a run failing with "add mode=sequential" to a config
     // that already said it.
-    if trim_to_none(config.mode.as_deref()) == Some("sequential") {
+    if config.in_order() {
         if let Some(forced) = trim_to_none(config.engine.as_deref()) {
             if forced != "1" {
                 return invalid(&format!(

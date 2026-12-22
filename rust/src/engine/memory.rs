@@ -1548,7 +1548,7 @@ fn build_columns_with(
                     gen,
                     &mut columns,
                     count,
-                    env.config.mode.as_deref() == Some("sequential"),
+                    env.config.in_order(),
                     &mask,
                     &env.lists.borrow(),
                 )?;
@@ -2614,7 +2614,7 @@ fn static_capacity(spec: &SequenceSpec) -> Option<u128> {
             let ranges = number::parse_ranges(source).ok()?;
             let mut total: u128 = 0;
             for range in ranges {
-                total += (range.max - range.min + 1) as u128;
+                total += (i128::from(range.max) - i128::from(range.min) + 1) as u128;
             }
             (total > 0).then_some(total)
         }

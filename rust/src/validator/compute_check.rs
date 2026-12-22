@@ -13,7 +13,7 @@
 use std::collections::BTreeSet;
 
 use crate::errors::Diagnostic;
-use crate::format::mask;
+use crate::format::{mask, whitespace};
 use crate::parser::ast::{Attr, Element, Kind};
 
 const ENCODINGS: [&str; 6] = ["base36", "ascii", "unicode", "hex", "binary", "octal"];
@@ -569,6 +569,39 @@ impl<'a> ComputeCheck<'a> {
 
             // A literal string: nothing about it can be wrong here.
             "str" => {}
+
+            "pad" => {
+                if let Some(width) = node.attr_value("width") {
+                    if !whitespace::trim(width).bytes().all(|b| b.is_ascii_digit())
+                        || whitespace::trim(width).is_empty()
+                    {
+                        self.report(
+                            node,
+                            "TDC188",
+                            format!("<pad width=\"{width}\"> is not a whole number of characters"),
+                            "Write the length the value should reach, e.g. <pad width=\"6\" fill=\"0\">. A longer value is left as it is.",
+                        );
+                    }
+                }
+                self.walk_slot(&node.children, scope, node, false);
+            }
+
+            "slice" => {
+                for name in ["from", "to"] {
+                    let Some(raw) = node.attr_value(name) else {
+                        continue;
+                    };
+                    if !is_integer_text(whitespace::trim(raw)) {
+                        self.report(
+                            node,
+                            "TDC188",
+                            format!("<slice {name}=\"{raw}\"> is not a whole number"),
+                            "Positions are whole numbers counted from zero, and to= is not included: <slice from=\"0\" to=\"3\"> keeps three characters. A negative one counts from the end. Leave to= out to keep the rest.",
+                        );
+                    }
+                }
+                self.walk_slot(&node.children, scope, node, false);
+            }
 
             "group" => {
                 // A size the engine cannot use turns grouping OFF and says nothing, so the

@@ -315,7 +315,10 @@ fn generate(
         locale: options.locale.clone(),
         now_millis: options.now,
         data_paths: options.data_paths.clone(),
-        engine: options.engine,
+        // `--mode memory` is the in-memory engine by name; `disk` is the default already.
+        engine: options
+            .engine
+            .or_else(|| (options.mode.as_deref() == Some("memory")).then_some(1)),
         on_progress: status.clone().map(|file| {
             crate::tdc::ProgressHook(std::rc::Rc::new(
                 move |phase: &str, done: usize, total: usize| {

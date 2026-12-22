@@ -471,9 +471,6 @@ pub const PLACEMENT_HINTS: [(&str, &str); 10] = [
 
 /// The binary operators the evaluator implements. Anything else is refused, not
 /// ignored.
-/// Operators whose right side may be a bare word rather than a name.
-pub const COMPARISON_OPERATORS: &[&str] = &["==", "!=", "===", "!==", "<", ">", "<=", ">="];
-
 pub const SUPPORTED_BINARY_OPERATORS: [&str; 16] = [
     "==", "!=", "===", "!==", "<", ">", "<=", ">=", "&&", "||", "+", "-", "*", "/",
     // Euclidean, matching <mod>: -3 % 2 is 1 here and -1 in Rust's own `%`.

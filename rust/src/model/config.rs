@@ -398,6 +398,11 @@ impl Config {
         self
     }
 
+    /// Whether rows are computed one after another, so `prev()` has a row to read.
+    pub fn in_order(&self) -> bool {
+        self.mode.as_deref().map(str::trim) == Some("sequential")
+    }
+
     /// The locale actually in force, which is `en` when nothing named one.
     pub fn locale_or_default(&self) -> &str {
         self.locale.as_deref().unwrap_or("en")

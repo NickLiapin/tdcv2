@@ -88,11 +88,16 @@ pub fn did_you_mean(name: &str) -> String {
 /// where saying "did you mean" is worse than saying nothing.
 #[must_use]
 pub fn closest_match(needle: &str, candidates: &[String]) -> String {
-    const MAX_DISTANCE: usize = 3;
+    closest_match_within(needle, candidates, 3)
+}
+
+/// The same with a stricter ceiling than the usual three edits.
+#[must_use]
+pub fn closest_match_within(needle: &str, candidates: &[String], max_distance: usize) -> String {
     if needle.is_empty() || candidates.is_empty() {
         return String::new();
     }
-    let limit = MAX_DISTANCE.min((needle.chars().count() / 2 + 1).max(1));
+    let limit = max_distance.min((needle.chars().count() / 2 + 1).max(1));
     let lower = needle.to_lowercase();
     for candidate in candidates {
         if candidate.to_lowercase() == lower && candidate != needle {

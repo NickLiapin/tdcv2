@@ -15,6 +15,7 @@
 //! divergence this file is meant to prevent.
 
 mod compute_check;
+mod expr_reads;
 mod list_names;
 mod run_agrees;
 mod tables;
@@ -36,13 +37,15 @@ use crate::errors::Diagnostic;
 use crate::expr;
 use crate::format::{mask, transforms};
 use crate::generators::{
-    accumulate, advanced_regex, file, imperfections, number, regex, repeat, stat,
+    accumulate, advanced_regex, counter, file, imperfections, number, regex, repeat, stat,
 };
 use crate::numbers;
 use crate::output::column_type::ColumnType;
 use crate::packs::DataPacks;
 use crate::stats::{dist_params, distribution};
 use crate::unicode;
+
+use expr_reads::{Verdict, VisibleNames};
 
 /// A tag's attributes, unquoted and by name.
 type Attrs = std::collections::BTreeMap<String, String>;
@@ -191,20 +194,8 @@ struct Validator {
     /// `<env inject="…">` names a marker other than `${{%}}`: a `${{…}}` in a `<data>` is then
     /// literal text, and its names and filters are nobody's to judge.
     custom_inject: bool,
-    pool_references: BTreeSet<String>,
-    /// Of those, the compounds: every `<gen>` named, so the sequence is a group
-    /// of fields and produces no value of its own. Which is what `parent=`
-    /// filters on.
-    valueless_names: BTreeSet<String>,
-    /// Sequences whose produced values are plainly the list in their `value=`.
-    ///
-    /// Which is what lets `if="Gender.Mail"` be caught: the dot on a plain
-    /// sequence asks about a VALUE, and here the values are known. Only recorded
-    /// where nothing rewrites them — see [`finite_text_values`].
-    finite_values: std::collections::BTreeMap<String, Vec<String>>,
-    /// The same, for what a sequence DRAWS before `case=` or `mask=` reshapes the cell:
-    /// `parent="Kind.alpha"` is a question about the draw.
-    drawn_values: std::collections::BTreeMap<String, Vec<String>>,
+    /// What the walk knows of the names so far.
+    name_facts: NameFacts,
     /// Every `if=` seen, where its complaint belongs in the report, and the
     /// builtins in scope there.
     ///
@@ -221,6 +212,7 @@ struct Validator {
         Option<DeclaredAbove>,
         BTreeSet<String>,
         BTreeSet<String>,
+        &'static str,
     )>,
     /// Every `<data>` written inside a `<case>`, held back for the same reason:
     /// a case body may name a column declared BELOW it.
@@ -290,14 +282,35 @@ struct Validator {
     /// While a per-row pool is walked: the row's columns declared above it, which its members
     /// may read besides their own fields.
     row_columns: Option<Vec<String>>,
-    /// While a `per="Day"` pool is walked: Day, and what it draws, put back when the pool closes —
-    /// see [`Validator::read_key_as_printed`].
-    key_draws: Option<(String, Vec<String>)>,
     /// The `<pool>` whose member is being walked, if any.
     current_pool: Option<String>,
     /// Names that can hold a list, which the list functions read as elements, so `at()` may take
     /// them without `split()` (TDC260) — see [`list_names`].
     list_columns: BTreeSet<String>,
+}
+
+/// What the walk knows of the names it has passed.
+///
+/// It is kept under the name, and a pool's names are its own: the run's are put aside while a pool
+/// is walked. Past the pool, `color` drawn from "red,blue" inside it refused `parent="color.3"` on
+/// the run's own `color`, a number.
+#[derive(Default, Clone)]
+struct NameFacts {
+    /// Sequences that draw a whole member from a pool — records, not values.
+    pool_references: BTreeSet<String>,
+    /// Those and the compounds: every `<gen>` named, so the sequence is a group
+    /// of fields and produces no value of its own. Which is what `parent=`
+    /// filters on.
+    valueless_names: BTreeSet<String>,
+    /// Sequences whose produced values are plainly the list in their `value=`.
+    ///
+    /// Which is what lets `if="Gender.Mail"` be caught: the dot on a plain
+    /// sequence asks about a VALUE, and here the values are known. Only recorded
+    /// where nothing rewrites them — see [`finite_text_values`].
+    finite_values: BTreeMap<String, Vec<String>>,
+    /// The same, for what a sequence DRAWS before `case=` or `mask=` reshapes the cell:
+    /// `parent="Kind.alpha"` is a question about the draw.
+    drawn_values: BTreeMap<String, Vec<String>>,
 }
 
 /// What a condition that decides a column while it is BUILT may read: the names declared above it.
@@ -323,6 +336,13 @@ struct PoolWalk {
     declared: Vec<String>,
     /// The members' names so far: a second one under a name is TDC032.
     members: BTreeSet<String>,
+}
+
+/// A condition being read: where its complaints go, and the names its place gives it.
+struct ConditionSite<'a> {
+    each: bool,
+    provided: BTreeSet<String>,
+    site: expr_reads::Site<'a>,
 }
 
 /// What an expression written inside a `<pool>` may read: the pool's own names, and for a per-row
@@ -738,7 +758,9 @@ impl Validator {
         // in source order.
         let pending = std::mem::take(&mut self.pending_expressions);
         let mut shift = 0usize;
-        for (at_index, condition, pos, each, scope, extra, above, published, withheld) in pending {
+        for (at_index, condition, pos, each, scope, extra, above, published, withheld, attribute) in
+            pending
+        {
             let before = self.diagnostics.len();
             // `extra` is provided by the language rather than declared, so it is never "below".
             // A pool has its own name space AND its own order: the scope already refuses what a
@@ -781,7 +803,12 @@ impl Validator {
             self.expression_extra = published;
             self.expression_withheld = withheld;
             self.expression_scoped = outer.is_some();
-            self.check_expression_names(&condition, pos, each);
+            self.check_expression_names(
+                &condition,
+                each,
+                extra,
+                expr_reads::Site { attribute, at: pos },
+            );
             self.expression_scoped = false;
             self.expression_extra = BTreeSet::new();
             self.expression_withheld = BTreeSet::new();
@@ -1357,6 +1384,7 @@ impl Validator {
         // walked, and are taken back when it ends: left in, `${{m}}` and `if="m == 'q'"` outside
         // the pool passed as if the run had a column `m`, and TDC240 offered `m` as declared above.
         let mut pool_walk: Option<PoolWalk> = None;
+        let mut run_facts = NameFacts::default();
 
         for declaration in declarations(env) {
             let leaves_pool = pool_walk.as_ref().is_some_and(|walk| {
@@ -1429,11 +1457,13 @@ impl Validator {
                     // name and its members may read. Another pool's members are not among them.
                     self.current_pool = None;
                     let row_columns = self.declared_above_listing();
+                    run_facts = self.name_facts.clone();
                     self.open_row_pool(declaration.element, &row_columns);
                     self.open_pool(declaration.element, &pools_above);
                     continue;
                 }
                 Some(RowPoolEdge::Closes) => {
+                    self.name_facts = std::mem::take(&mut run_facts);
                     self.close_row_pool(declaration.element);
                     self.close_pool(declaration.element, &mut pools_above);
                     continue;
@@ -1443,10 +1473,12 @@ impl Validator {
             match declaration.run_pool {
                 Some(RowPoolEdge::Opens) => {
                     self.current_pool = None;
+                    run_facts = std::mem::take(&mut self.name_facts);
                     self.open_pool(declaration.element, &pools_above);
                     continue;
                 }
                 Some(RowPoolEdge::Closes) => {
+                    self.name_facts = std::mem::take(&mut run_facts);
                     self.close_pool(declaration.element, &mut pools_above);
                     continue;
                 }
@@ -1556,10 +1588,10 @@ impl Validator {
                     // compared by what it drew, so the printed spelling lands here too. The same
                     // question `if="Gender.Male"` warns about, in the same words.
                     let wanted = parent.find('.').map_or("", |dot| &parent[dot + 1..]);
-                    if let Some(values) = self.drawn_values.get(parent_name).cloned() {
+                    if let Some(values) = self.name_facts.drawn_values.get(parent_name).cloned() {
                         if !wanted.is_empty() && !values.iter().any(|v| v == wanted) {
                             let listed = values.join(", ");
-                            let hint = if self.finite_values.contains_key(parent_name) {
+                            let hint = if self.name_facts.finite_values.contains_key(parent_name) {
                                 format!("\"{parent_name}\" produces: {listed}.")
                             } else {
                                 format!(
@@ -1584,7 +1616,7 @@ impl Validator {
                 if !parent_name.is_empty()
                     && !no_value
                     && declared.iter().any(|d| d == parent_name)
-                    && self.valueless_names.contains(parent_name)
+                    && self.name_facts.valueless_names.contains(parent_name)
                 {
                     // A parent selects rows by the VALUE it produced. A compound
                     // is a group of fields and produces none, so no row can ever
@@ -1915,7 +1947,7 @@ impl Validator {
             self.current_pool = None;
             let at = pool.at("renew");
             self.check_expression_at(condition, at, "renew= expression", "a");
-            self.defer_build_condition(condition.to_string(), at, None);
+            self.defer_build_condition(condition.to_string(), at, None, "renew");
         }
         // TDC320. Inside the pool both are readable, so `Id` would be the member's field in one
         // expression and the row's column in the reader's head. Refused rather than resolved by
@@ -1947,13 +1979,14 @@ impl Validator {
         let Some(per) = group_column(pool) else {
             return;
         };
-        let Some(drawn) = self.drawn_values.remove(per) else {
+        if self.name_facts.drawn_values.remove(per).is_none() {
             return;
-        };
-        if let Some(printed) = self.finite_values.get(per) {
-            self.drawn_values.insert(per.to_string(), printed.clone());
         }
-        self.key_draws = Some((per.to_string(), drawn));
+        if let Some(printed) = self.name_facts.finite_values.get(per) {
+            self.name_facts
+                .drawn_values
+                .insert(per.to_string(), printed.clone());
+        }
     }
 
     /// `per=`, `renew=` and `count=` of a pool that lives per row or per group.
@@ -2052,9 +2085,6 @@ impl Validator {
     /// Those names are declared as the run's own, which is how a later per-row pool sees them.
     fn close_row_pool(&mut self, pool: &Element) {
         self.row_columns = None;
-        if let Some((name, drawn)) = self.key_draws.take() {
-            self.drawn_values.insert(name, drawn);
-        }
         let name = pool.attr_value("name").unwrap_or("").trim().to_string();
         let Some(info) = self.row_pools.get(&name) else {
             return;
@@ -2158,7 +2188,7 @@ impl Validator {
                     (
                         self.env_names.contains(&other)
                             || (self.declared_names.contains(&other) && !pool_only),
-                        self.finite_values.get(&other).cloned(),
+                        self.name_facts.finite_values.get(&other).cloned(),
                     )
                 }
             };
@@ -2503,8 +2533,8 @@ impl Validator {
                 self.declared_order.push(format!("{name}.{field}"));
             }
             // The reference itself is a record, not a value: nothing to print.
-            self.valueless_names.insert(name.to_string());
-            self.pool_references.insert(name.to_string());
+            self.name_facts.valueless_names.insert(name.to_string());
+            self.name_facts.pool_references.insert(name.to_string());
         }
     }
 
@@ -2524,6 +2554,7 @@ impl Validator {
                 continue;
             };
             self.check_pool_filter(child, pool_name, &fields, Some(enclosing));
+            self.name_facts.valueless_names.insert(name.to_string());
             for field in &fields {
                 self.declared_names.insert(format!("{name}.{field}"));
                 self.declared_fields.push(format!("{name}.{field}"));
@@ -3057,7 +3088,7 @@ impl Validator {
     }
 
     /// `expr=` is what a formula IS, and every name in it must be a column declared above.
-    fn check_formula(&mut self, gen: &Element, attrs: &Attrs, gen_type: Option<&str>) {
+    fn check_formula(&mut self, gen: &Element, attrs: &Attrs, gen_type: Option<&str>, place: &str) {
         if gen_type != Some("formula") {
             return;
         }
@@ -3115,7 +3146,7 @@ impl Validator {
                 gen.at("decimals"),
             );
         }
-        self.check_param_names(gen, "expr", source);
+        self.check_param_names(gen, "expr", source, place);
     }
 
     /// A derived column in a place it cannot mean anything.
@@ -3545,7 +3576,7 @@ impl Validator {
         let composes = has_data_literal(open);
         if !gens.is_empty() && field_names.len() == gens.len() && !composes {
             if let Some(n) = name {
-                self.valueless_names.insert(n.to_string());
+                self.name_facts.valueless_names.insert(n.to_string());
             }
         }
 
@@ -3561,10 +3592,10 @@ impl Validator {
                     listed_text_values(gens[0], &["repeat"])
                 };
                 if let Some(values) = printed {
-                    self.finite_values.insert(n.to_string(), values);
+                    self.name_facts.finite_values.insert(n.to_string(), values);
                 }
                 if let Some(values) = drawn {
-                    self.drawn_values.insert(n.to_string(), values);
+                    self.name_facts.drawn_values.insert(n.to_string(), values);
                 }
             }
         }
@@ -4374,7 +4405,7 @@ impl Validator {
         self.check_http(gen, &attrs, gen_type);
         self.check_running(gen, &attrs, gen_type);
         self.check_stat(gen, &attrs, gen_type);
-        self.check_formula(gen, &attrs, gen_type);
+        self.check_formula(gen, &attrs, gen_type, place);
         self.check_prev_in_pool(gen, &attrs, gen_type, place);
         self.check_counter(gen, &attrs, gen_type);
         self.check_date_templates(gen, &attrs, gen_type);
@@ -4385,7 +4416,7 @@ impl Validator {
         // branch nobody happened to hit.
         if let Some(condition) = gen.attr_value("if").map(str::to_string) {
             self.check_if_expression(&condition, gen.at("if"));
-            self.defer_build_condition(condition, gen.at("if"), None);
+            self.defer_build_condition(condition, gen.at("if"), None, "if");
         }
         // `missing_when=` is a condition like any other, so it takes the same road: syntax
         // now, names in the deferred pass, with `_value` — the value being hidden — as a
@@ -4401,6 +4432,7 @@ impl Validator {
                 when,
                 at,
                 Some(crate::generators::imperfections::MISSING_VALUE_NAME),
+                "missing_when",
             );
         }
     }
@@ -5995,7 +6027,7 @@ impl Validator {
     /// answers it and the in-memory one does not — so one config would mean two datasets.
     /// TDC240 is shared with them on purpose; it is the same complaint about the same
     /// thing.
-    fn check_param_names(&mut self, gen: &Element, param: &str, source: &str) {
+    fn check_param_names(&mut self, gen: &Element, param: &str, source: &str, place: &str) {
         // The little language itself. The name loop below is about which COLUMNS a parameter
         // reads and says nothing about whether the expression is one the evaluator can run.
         let article = if param.starts_with(['a', 'e', 'i', 'o', 'u']) {
@@ -6013,53 +6045,86 @@ impl Validator {
         let Ok(parsed) = expr::parse(source) else {
             return; // Not an expression at all — TDC089 reports it.
         };
-        let mut names = Vec::new();
-        collect_identifiers(&parsed, &mut names);
         // `prev(RR, 700)` may name THIS column, and only there. Referring to your own
         // column in an ordinary formula is meaningless — the value being computed is the
         // one you are asking for — which is what the rule below refuses. Reading your own
         // PREVIOUS row is the opposite: a random walk, a Markov chain, an autoregression,
         // and the whole reason `mode="sequential"` exists.
-        let mut own_prev = std::collections::BTreeSet::new();
+        let mut own_prev = BTreeSet::new();
         collect_prev_targets(&parsed, &mut own_prev);
+        // Inside a branch or a record TDC295 has the whole story, whatever the mode.
+        if param == "expr" && !self.sequential && place == "sequence" && calls_prev(&parsed) {
+            self.error(
+                "TDC331",
+                expr::evaluate::PREV_NEEDS_ORDER.to_string(),
+                "",
+                gen.at(param),
+            );
+        }
         let declared = self.declared_above_listing();
-        for name in names {
-            if is_row_builtin(&name) || declared.contains(&name) {
+        let visible = VisibleNames {
+            declared: &declared,
+            records: &self.name_facts.valueless_names,
+            finite_values: &self.name_facts.finite_values,
+        };
+        let site = expr_reads::Site {
+            attribute: param,
+            at: gen.at(param),
+        };
+        let reads = expr_reads::reads_of(&parsed);
+        let mut found = Vec::new();
+        let mut reported = BTreeSet::new();
+        for read in &reads.names {
+            let name = read.root();
+            if is_row_builtin(name)
+                || (self.current_sequence.as_deref() == Some(name) && own_prev.contains(name))
+            {
                 continue;
             }
-            // A per-row pool is read by its fields only — `Lines.total` — so the pool's own name
-            // is declared through them rather than on its own.
-            let prefix = format!("{name}.");
-            if declared.iter().any(|d| d.starts_with(&prefix)) {
+            match expr_reads::judge(read, &visible, site) {
+                Verdict::Settled => continue,
+                Verdict::Refused(complaint) => {
+                    found.push(complaint);
+                    continue;
+                }
+                Verdict::Open => {}
+            }
+            if declared.iter().any(|d| d == name) || !reported.insert(name.to_string()) {
                 continue;
             }
-            if Some(&name) == self.current_sequence.as_ref() && own_prev.contains(&name) {
-                continue;
-            }
-            let hint = if declared.is_empty() {
+            let hint = if !declared.is_empty() {
+                Self::declared_above_note(&declared)
+            } else if param == "expr" {
                 // The sentence follows what this attribute IS. `expr=` is the formula itself,
                 // and calling it "a parameter" described something else entirely — the note is
                 // the half a reader acts on, so it has to be about the thing in front of them.
-                if param == "expr" {
-                    "A formula is computed from columns that already exist, so the columns it \
-                     reads have to come first."
-                        .to_string()
-                } else {
-                    "A parameter reads columns that already exist, so the columns it reads \
-                     have to come first."
-                        .to_string()
-                }
+                "A formula is computed from columns that already exist, so the columns it reads \
+                 have to come first."
+                    .to_string()
             } else {
-                Self::declared_above_note(&declared)
+                "A parameter reads columns that already exist, so the columns it reads have to \
+                 come first."
+                    .to_string()
             };
-            self.error_near(
-                "TDC240",
-                format!("\"{name}\" in {param}= is not a sequence declared above this one"),
-                &hint,
-                gen.at(param),
-                &crate::errors::closest_match(&name, &declared),
+            found.push(
+                Diagnostic::error(
+                    "TDC240",
+                    format!("\"{name}\" in {param}= is not a sequence declared above this one"),
+                    &hint,
+                    gen.at(param),
+                )
+                .suggesting(crate::errors::did_you_mean(
+                    &crate::errors::closest_match(name, &declared),
+                )),
             );
         }
+        found.extend(
+            reads
+                .words
+                .iter()
+                .filter_map(|word| expr_reads::judge_word(word, &visible, site)),
+        );
+        self.diagnostics.extend(found);
     }
 
     /// The number generator's own parsers decide what is valid.
@@ -6104,7 +6169,12 @@ impl Validator {
             // caught by the run, where the value finally exists, with this same message.
             let dynamic = dist_params::expression_params(attrs);
             for name in &dynamic {
-                self.check_param_names(gen, name, attrs.get(*name).map_or("", String::as_str));
+                self.check_param_names(
+                    gen,
+                    name,
+                    attrs.get(*name).map_or("", String::as_str),
+                    "sequence",
+                );
             }
             let mut for_check = attrs.clone();
             for name in &dynamic {
@@ -6307,6 +6377,20 @@ impl Validator {
             );
             return;
         }
+        // A bit is one of two whole numbers. `decimals=` turned it into the range 0..1 without a
+        // word, so a flag column came out holding 0.78 and 0.59.
+        if value == "bit" {
+            self.error(
+                "TDC277",
+                format!(
+                    "decimals=\"{decimals}\" has nothing to round — value=\"bit\" is a 0 or a 1"
+                ),
+                "Drop decimals= to keep the flag. For a fraction between the two, name the range: \
+                 value=\"0..1\" decimals=\"2\".",
+                gen.at("decimals"),
+            );
+            return;
+        }
         let length = attrs.get("length").map(|s| s.trim()).unwrap_or("");
         if !length.is_empty() {
             self.error(
@@ -6349,35 +6433,44 @@ impl Validator {
         ) else {
             return;
         };
-        let Some(biggest) = ranges.iter().map(|r| r.max).max() else {
-            return;
-        };
-        // A value renders without a leading zero at width W only if it has at
-        // least W digits of its own, which needs max >= 10^(W-1).
-        let unreachable: Vec<i64> = choices
+        // Every value lies between the bounds, so none is printed wider than one of them. The sign
+        // counts, as it does in `length`: -50 fills three characters.
+        let mut widest = String::new();
+        for bound in ranges.iter().flat_map(|r| [r.max, r.min]) {
+            let text = bound.to_string();
+            if text.len() > widest.len() {
+                widest = text;
+            }
+        }
+        // A value renders without a leading zero at width W only if it fills W on its own.
+        let Some(width) = choices
             .iter()
-            .flat_map(|c| i64::from(c.min)..=i64::from(c.max))
-            .filter(|&w| w > 1 && (biggest as f64) < 10f64.powi(w as i32 - 1))
-            .collect();
-        let Some(&smallest) = unreachable.iter().min() else {
+            .flat_map(|c| c.min..=c.max)
+            .filter_map(|w| usize::try_from(w).ok())
+            .filter(|&w| w > 1 && widest.len() < w)
+            .min()
+        else {
             return;
         };
-        let digits = if unreachable.len() == 1 {
-            format!("{} digits", unreachable[0])
+        // Written out digit by digit, and only while such a range exists: nineteen nines are past
+        // the 64-bit bounds a range may have.
+        let wider = if width > 18 {
+            "Drop".to_string()
         } else {
-            format!("{smallest} digits")
+            format!(
+                "Widen the range — value=\"1{}..{}\" — or drop",
+                "0".repeat(width - 1),
+                "9".repeat(width)
+            )
         };
-        let low = 10i64.pow(u32::try_from(smallest - 1).unwrap_or(0));
-        let high = 10i64.pow(u32::try_from(smallest).unwrap_or(1)) - 1;
         self.error(
             "TDC279",
             format!(
                 "first_zero=\"false\" cannot be honoured — no value in \"{value}\" reaches \
-                 {digits}, so every draw has to be padded"
+                 {width} digits, so every draw has to be padded"
             ),
             &format!(
-                "The widest value the range offers is {biggest}. Widen the range — \
-                 value=\"{low}..{high}\" — or drop length=, or allow the zero."
+                "The widest value the range offers is {widest}. {wider} length=, or allow the zero."
             ),
             gen.at("first_zero"),
         );
@@ -7233,18 +7326,23 @@ impl Validator {
         if gen_type != Some("increment") && gen_type != Some("decrement") {
             return;
         }
-        for name in ["value", "step"] {
-            let Some(raw) = attrs.get(name) else {
-                continue;
-            };
-            if !raw.trim().parse::<f64>().is_ok_and(f64::is_finite) {
-                self.error(
-                    "TDC090",
-                    format!("invalid {name} \"{raw}\" — expected a number"),
-                    "",
-                    gen.at(name),
-                );
-            }
+        // The generator's own reading, so `check` and the run cannot disagree about what a number
+        // is. Blank is not one: a start that names nothing used to count 0 1 2.
+        let written = |name: &str| attrs.get(name).map(String::as_str);
+        for fault in counter::faults(written("value"), written("step")) {
+            self.error(
+                "TDC090",
+                fault.message,
+                if fault.too_long {
+                    "A counter counts in units of its last decimal place — the longer of value= \
+                     and step= — and that number has to fit a signed 64-bit integer: \
+                     9223372036854775807 for a whole counter, 92233720368547758.07 for one with \
+                     two decimals."
+                } else {
+                    ""
+                },
+                gen.at(fault.attribute),
+            );
         }
     }
 
@@ -7902,7 +8000,7 @@ impl Validator {
         // branch no row takes.
         let subject_values: Option<Vec<String>> = open
             .attr_value("on")
-            .and_then(|on| self.finite_values.get(on))
+            .and_then(|on| self.name_facts.finite_values.get(on))
             .cloned()
             .filter(|values| !values.is_empty());
         // A `<default>` is no entry: a switch holding only one looks nothing up.
@@ -8434,7 +8532,7 @@ impl Validator {
         }
         for body in interpolations(text) {
             let name = body.split('|').next().unwrap_or("").trim().to_string();
-            if self.pool_references.contains(&name) {
+            if self.name_facts.pool_references.contains(&name) {
                 // A reference draws a whole MEMBER, so it has no single value to
                 // print. Without this it reached the output as literal text: a
                 // name that exists, resolves to nothing, and says nothing.
@@ -8780,41 +8878,125 @@ impl Validator {
     /// `Male`. So the root must always exist, and the tail is checked only where
     /// the root is a compound — on a plain sequence the tail is a value, and a
     /// value cannot be known from the config alone.
-    fn check_expression_names(&mut self, expression: &str, at: Pos, each: bool) {
+    ///
+    /// The right of a comparison, a function's argument and a ternary's branch are words: see
+    /// [`Validator::check_word`].
+    fn check_expression_names(
+        &mut self,
+        expression: &str,
+        each: bool,
+        extra: Option<&str>,
+        site: expr_reads::Site,
+    ) {
         let Ok(parsed) = expr::parse(expression) else {
             return; // Already reported as TDC100; there is no tree to walk.
         };
-        self.walk_expression_names(&parsed, at, each, true);
+        // What the place itself provides: a line's own names, `_value` in a missing_when.
+        let mut provided = self.expression_extra.clone();
+        if each {
+            provided.extend(["_item".to_string(), "_item_id".to_string()]);
+        }
+        provided.extend(extra.map(str::to_string));
+        self.walk_expression_names(
+            &parsed,
+            &ConditionSite {
+                each,
+                provided,
+                site,
+            },
+            true,
+            None,
+        );
     }
 
-    fn walk_expression_names(&mut self, node: &expr::Expr, at: Pos, each: bool, as_name: bool) {
+    /// `as_name` says whether an identifier here is a reference or a bare word; `beside` is the
+    /// column a word is compared with.
+    fn walk_expression_names(
+        &mut self,
+        node: &expr::Expr,
+        place: &ConditionSite,
+        as_name: bool,
+        beside: Option<&str>,
+    ) {
         match node {
-            expr::Expr::Name(name) => {
-                if as_name {
-                    self.check_expression_name(name, at, each);
+            expr::Expr::Name(path) | expr::Expr::Member(path) => {
+                if !as_name {
+                    self.check_word(node, beside, place);
+                    return;
+                }
+                self.check_expression_name(path, place.site.at, place.each);
+                // A record compared or tested on its own was its own name as text on every row.
+                if matches!(node, expr::Expr::Name(_))
+                    && !self.expression_scoped
+                    && self.name_facts.valueless_names.contains(path)
+                    && self
+                        .declared_above
+                        .as_ref()
+                        .is_none_or(|above| above.names.contains(path))
+                {
+                    self.check_word(node, None, place);
                 }
             }
-            expr::Expr::Member(path) => {
-                if as_name {
-                    self.check_expression_name(path, at, each);
+            expr::Expr::Call(_, args) => {
+                for arg in args {
+                    self.walk_expression_names(arg, place, false, None);
                 }
             }
-            expr::Expr::Unary(_, inner) => self.walk_expression_names(inner, at, each, as_name),
+            expr::Expr::Conditional(test, yes, no) => {
+                self.walk_expression_names(test, place, true, None);
+                self.walk_expression_names(yes, place, false, None);
+                self.walk_expression_names(no, place, false, None);
+            }
+            expr::Expr::Unary(_, inner) => {
+                self.walk_expression_names(inner, place, as_name, None);
+            }
             expr::Expr::Binary(op, left, right) => {
                 // Each side of && or || is a condition in its own right;
                 // arithmetic on a bare word is meaningless, so both sides are
                 // names there; on a comparison the right side may be the word to
                 // match.
                 let logical = op == "&&" || op == "||";
-                let comparison = tables::COMPARISON_OPERATORS.contains(&op.as_str());
-                self.walk_expression_names(left, at, each, true);
+                let comparison = expr_reads::is_comparison(op);
+                self.walk_expression_names(left, place, true, None);
                 if !logical {
-                    self.check_equality_value(op, left, right, at, each);
+                    self.check_equality_value(op, left, right, place.site.at, place.each);
                 }
-                self.walk_expression_names(right, at, each, logical || !comparison);
+                let beside = comparison
+                    .then(|| expr_reads::compared_column(left))
+                    .flatten();
+                self.walk_expression_names(right, place, logical || !comparison, beside);
             }
             _ => {}
         }
+    }
+
+    /// A word that stands where text may be meant: the right of a comparison, a function's
+    /// argument, a ternary's branch.
+    fn check_word(&mut self, node: &expr::Expr, beside: Option<&str>, place: &ConditionSite) {
+        static NO_NAMES: BTreeSet<String> = BTreeSet::new();
+        static NO_VALUES: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let Some(read) = expr_reads::read_of(node, beside) else {
+            return;
+        };
+        if place.provided.contains(&read.text) {
+            return;
+        }
+        // A pool's fields: what the run's columns produce or hold says nothing about them.
+        let (records, finite_values) = if self.expression_scoped {
+            (&NO_NAMES, &NO_VALUES)
+        } else {
+            (
+                &self.name_facts.valueless_names,
+                &self.name_facts.finite_values,
+            )
+        };
+        let visible = VisibleNames {
+            declared: &self.expression_candidates,
+            records,
+            finite_values,
+        };
+        self.diagnostics
+            .extend(expr_reads::judge_word(&read, &visible, place.site));
     }
 
     /// `Gender == Male` where Gender never produces `Male` — TDC216, the `==` twin of
@@ -8844,7 +9026,7 @@ impl Validator {
         if declared {
             return; // a column, not a word — nothing to say
         }
-        let Some(values) = self.finite_values.get(column) else {
+        let Some(values) = self.name_facts.finite_values.get(column) else {
             return;
         };
         if values.iter().any(|v| v == word) {
@@ -8969,8 +9151,8 @@ impl Validator {
         if self.expression_scoped {
             return;
         }
-        if !self.valueless_names.contains(root) {
-            let Some(values) = self.finite_values.get(root) else {
+        if !self.name_facts.valueless_names.contains(root) {
+            let Some(values) = self.name_facts.finite_values.get(root) else {
                 return;
             };
             if values.iter().any(|v| v == tail) {
@@ -9095,7 +9277,7 @@ impl Validator {
             }
             let at = child.at(attr_name);
             self.check_if_expression(&written, at);
-            self.defer_expression(written, at, false);
+            self.defer_expression(written, at, attr_name);
         }
     }
 
@@ -9106,8 +9288,19 @@ impl Validator {
     /// have left the walk, and checking one of their conditions against the run's
     /// names got it wrong in both directions — a sibling field read as
     /// undeclared, and an env column read as fine.
-    fn defer_expression(&mut self, expression: String, at: Pos, each: bool) {
-        self.defer_expression_with(expression, at, each, None);
+    fn defer_expression(&mut self, expression: String, at: Pos, attribute: &'static str) {
+        self.pending_expressions.push((
+            self.diagnostics.len(),
+            expression,
+            at,
+            false,
+            self.expr_scope.clone(),
+            None,
+            None,
+            BTreeSet::new(),
+            BTreeSet::new(),
+            attribute,
+        ));
     }
 
     /// The same, for a condition on an `each` line, with the names that line publishes.
@@ -9129,6 +9322,7 @@ impl Validator {
             None,
             published,
             withheld,
+            "if",
         ));
     }
 
@@ -9167,7 +9361,13 @@ impl Validator {
     /// see `declared_above` for the two answers the engines gave before this existed.
     /// Snapshotted rather than read at the end: `declared_names` keeps growing, and this
     /// sequence's own name is not on it yet, which is exactly the line the rule draws.
-    fn defer_build_condition(&mut self, expression: String, at: Pos, extra: Option<&'static str>) {
+    fn defer_build_condition(
+        &mut self,
+        expression: String,
+        at: Pos,
+        extra: Option<&'static str>,
+        attribute: &'static str,
+    ) {
         let listing = self.declared_above_listing();
         let above = DeclaredAbove {
             names: self.declared_names.clone(),
@@ -9183,31 +9383,7 @@ impl Validator {
             Some(above),
             BTreeSet::new(),
             BTreeSet::new(),
-        ));
-    }
-
-    /// The same, with ONE extra name the language provides for this expression alone.
-    ///
-    /// `missing_when=` is the only caller: `_value` is the value being hidden, and it is a
-    /// builtin there and nowhere else. Adding it to the run's names outright would have made
-    /// `if="_value > 5"` pass `check` and then read as a bare word at run time.
-    fn defer_expression_with(
-        &mut self,
-        expression: String,
-        at: Pos,
-        each: bool,
-        extra: Option<&'static str>,
-    ) {
-        self.pending_expressions.push((
-            self.diagnostics.len(),
-            expression,
-            at,
-            each,
-            self.expr_scope.clone(),
-            extra,
-            None,
-            BTreeSet::new(),
-            BTreeSet::new(),
+            attribute,
         ));
     }
 
@@ -9223,7 +9399,21 @@ impl Validator {
 
     fn check_expression_at(&mut self, expression: &str, at: Pos, label: &str, article: &str) {
         match expr::parse(expression) {
-            Ok(parsed) => self.check_expr_node(&parsed, at, label, article),
+            Ok(parsed) => {
+                let mut site = ExprSite {
+                    label,
+                    article,
+                    no_prev: if label.ends_with("parameter") {
+                        Some(expr::evaluate::PREV_NOT_IN_PARAMETER)
+                    } else if label.starts_with("expr=") {
+                        None
+                    } else {
+                        Some(expr::evaluate::PREV_NOT_IN_CONDITION)
+                    },
+                    list_places: Vec::new(),
+                };
+                self.check_expr_node(&parsed, at, &mut site);
+            }
             // An expression that is complete and then continues — `A B`, `A , B`, `A ;` — is
             // not a condition. The reference used to hand it to its parser library and repeat
             // whatever that called the node; worse, the library dropped a trailing `;` and let
@@ -9292,7 +9482,8 @@ impl Validator {
     /// A parser that is more permissive than the evaluator is a trap: the config
     /// is accepted, and the operator it asked for is quietly not the operator it
     /// gets.
-    fn check_expr_node(&mut self, node: &expr::Expr, at: Pos, label: &str, article: &str) {
+    fn check_expr_node<'n>(&mut self, node: &'n expr::Expr, at: Pos, site: &mut ExprSite<'_, 'n>) {
+        let (label, article) = (site.label, site.article);
         match node {
             expr::Expr::Array(items) => {
                 // Reached only when nothing marked it as an `in` right-hand
@@ -9304,24 +9495,25 @@ impl Validator {
                     at,
                 );
                 for item in items {
-                    self.check_expr_node(item, at, label, article);
+                    self.check_expr_node(item, at, site);
                 }
             }
             expr::Expr::Conditional(test, consequent, alternate) => {
-                self.check_expr_node(test, at, label, article);
-                self.check_expr_node(consequent, at, label, article);
-                self.check_expr_node(alternate, at, label, article);
+                self.check_expr_node(test, at, site);
+                self.check_expr_node(consequent, at, site);
+                self.check_expr_node(alternate, at, site);
             }
             expr::Expr::Binary(op, left, right) => {
                 if op == "in" {
                     if let expr::Expr::Array(items) = right.as_ref() {
                         // The one place a list belongs: check its items, not it.
-                        self.check_expr_node(left, at, label, article);
+                        self.check_expr_node(left, at, site);
                         for item in items {
-                            self.check_expr_node(item, at, label, article);
+                            self.check_expr_node(item, at, site);
                         }
                         return;
                     }
+                    mark_list_place(right, &mut site.list_places);
                 }
                 if !tables::SUPPORTED_BINARY_OPERATORS.contains(&op.as_str()) {
                     self.error_near(
@@ -9350,8 +9542,8 @@ impl Validator {
                         },
                     );
                 }
-                self.check_expr_node(left, at, label, article);
-                self.check_expr_node(right, at, label, article);
+                self.check_expr_node(left, at, site);
+                self.check_expr_node(right, at, site);
             }
             expr::Expr::Call(name, args) => {
                 match tables::EXPR_FUNCTIONS.iter().find(|(n, _, _)| n == name) {
@@ -9412,11 +9604,39 @@ impl Validator {
                         }
                     }
                 }
+                if LIST_RETURNING_FUNCTIONS.contains(&name.as_str())
+                    && !site
+                        .list_places
+                        .iter()
+                        .any(|place| std::ptr::eq(*place, node))
+                {
+                    self.error(
+                        "TDC259",
+                        format!("{name}() makes a list, and a single value is read here"),
+                        "Take one part with at(split(Items, \",\"), 0), count them with \
+                         count(split(Items, \",\")), or write them back as text with \
+                         join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list \
+                         to look in.",
+                        at,
+                    );
+                }
+                if name == "prev" {
+                    if let Some(why) = site.no_prev {
+                        self.error("TDC331", why.to_string(), "", at);
+                    }
+                }
                 if name == "at" {
                     self.check_at_call(args, at);
                 }
+                if let Some(subject) = args.first() {
+                    if LIST_READING_FUNCTIONS.contains(&name.as_str())
+                        || (LIST_OR_VALUES_FUNCTIONS.contains(&name.as_str()) && args.len() == 1)
+                    {
+                        mark_list_place(subject, &mut site.list_places);
+                    }
+                }
                 for arg in args {
-                    self.check_expr_node(arg, at, label, article);
+                    self.check_expr_node(arg, at, site);
                 }
             }
             expr::Expr::Computed(inner) => {
@@ -9431,7 +9651,7 @@ impl Validator {
                     "Use plain dotted access like Gender.Male or Person.FirstName.",
                     at,
                 );
-                self.check_expr_node(inner, at, label, article);
+                self.check_expr_node(inner, at, site);
             }
             expr::Expr::Unary(op, operand) => {
                 if !tables::SUPPORTED_UNARY_OPERATORS.contains(&op.as_str()) {
@@ -9445,7 +9665,7 @@ impl Validator {
                         at,
                     );
                 }
-                self.check_expr_node(operand, at, label, article);
+                self.check_expr_node(operand, at, site);
             }
             _ => {}
         }
@@ -9508,6 +9728,32 @@ impl Validator {
 /// The functions that hand back a list. `at` reads one, and nothing else does
 /// today; when a second joins, it goes here and the check above stays put.
 const LIST_RETURNING_FUNCTIONS: [&str; 1] = ["split"];
+
+/// The functions whose first argument is a list.
+const LIST_READING_FUNCTIONS: [&str; 7] =
+    ["at", "count", "join", "mean", "median", "stddev", "sum"];
+
+/// These range over a list given alone, and over loose values otherwise.
+const LIST_OR_VALUES_FUNCTIONS: [&str; 2] = ["max", "min"];
+
+/// Where an expression stands, and what may stand where inside it.
+struct ExprSite<'s, 'n> {
+    label: &'s str,
+    article: &'s str,
+    /// Why `prev()` cannot be read here, when it cannot. A formula answers for itself.
+    no_prev: Option<&'static str>,
+    /// The nodes a list MADE by a function may stand at — see [`mark_list_place`].
+    list_places: Vec<&'n expr::Expr>,
+}
+
+/// `node` may be a list — and, when it is a ternary, so may either of its branches.
+fn mark_list_place<'n>(node: &'n expr::Expr, places: &mut Vec<&'n expr::Expr>) {
+    places.push(node);
+    if let expr::Expr::Conditional(_, yes, no) = node {
+        mark_list_place(yes, places);
+        mark_list_place(no, places);
+    }
+}
 
 /// Whether a subexpression can be shown, from the text alone, never to be a list.
 ///
@@ -10214,80 +10460,6 @@ fn is_derived(gen_type: Option<&str>, attrs: &Attrs) -> bool {
     }
 }
 
-/// Every COLUMN name an expression reads, the root of a dotted path included.
-///
-/// Most identifiers in a formula are columns: the whole expression is arithmetic whose answer
-/// is printed, so a name that is not a column is a typo rather than a word.
-///
-/// Two places are the exception, and they are the same two `if=` has. The right-hand side of a
-/// COMPARISON may be a bare word — `Gender == Male` — and so may both branches of a TERNARY,
-/// which is how a formula writes a LABEL rather than a number:
-/// `expr="BMI > 25 ? over : normal"`. Collecting those as columns refused the formula page's own
-/// headline example with TDC240, on a config the reference runs.
-///
-/// Each name once, in the order it is first written — the order the complaints about them are
-/// read in.
-fn collect_identifiers(node: &expr::Expr, found: &mut Vec<String>) {
-    collect_names(node, found, false);
-}
-
-fn collect_names(node: &expr::Expr, found: &mut Vec<String>, bare_words_allowed: bool) {
-    let mut add = |name: &str| {
-        if !found.iter().any(|f| f == name) {
-            found.push(name.to_string());
-        }
-    };
-    match node {
-        expr::Expr::Name(name) => {
-            if !bare_words_allowed {
-                add(name);
-            }
-        }
-        expr::Expr::Member(path) => {
-            // `Person.Age` — the ROOT is the column; the tail is its field, and a field
-            // cannot be known from the config alone.
-            if !bare_words_allowed {
-                add(path.split('.').next().unwrap_or(path));
-            }
-        }
-        expr::Expr::Unary(_, inner) | expr::Expr::Computed(inner) => {
-            collect_names(inner, found, bare_words_allowed);
-        }
-        expr::Expr::Binary(op, left, right) => {
-            if op == "&&" || op == "||" {
-                collect_names(left, found, bare_words_allowed);
-                collect_names(right, found, bare_words_allowed);
-            } else {
-                // The right of a comparison may be a bare word, the same reading `if=` gives
-                // it. Arithmetic has no such case: both sides are numbers.
-                let compare = matches!(
-                    op.as_str(),
-                    "==" | "!=" | "===" | "!==" | "<" | ">" | "<=" | ">="
-                );
-                collect_names(left, found, false);
-                collect_names(right, found, compare || bare_words_allowed);
-            }
-        }
-        expr::Expr::Conditional(test, yes, no) => {
-            collect_names(test, found, false);
-            // Both branches may be labels — see the note above.
-            collect_names(yes, found, true);
-            collect_names(no, found, true);
-        }
-        expr::Expr::Call(_, args) => {
-            for arg in args {
-                collect_names(arg, found, false);
-            }
-        }
-        expr::Expr::Array(args) => {
-            for arg in args {
-                collect_names(arg, found, true);
-            }
-        }
-        _ => {}
-    }
-}
-
 /// One entry of [`declarations`]: the element, and the env-level group it was
 /// wrapped in, if any.
 struct Declaration<'a> {
@@ -10781,8 +10953,7 @@ fn two_places(value: f64) -> String {
 /// The column names appearing as the first argument of a `prev()` call.
 ///
 /// Read off the tree rather than the text, so `prevention` and a quoted "prev(" are not
-/// mistaken for the form. Mirrors `collect_identifiers`' traversal exactly, so a shape
-/// one of them descends into cannot be a shape the other misses.
+/// mistaken for the form.
 fn collect_prev_targets(node: &expr::Expr, found: &mut std::collections::BTreeSet<String>) {
     match node {
         expr::Expr::Unary(_, inner) | expr::Expr::Computed(inner) => {

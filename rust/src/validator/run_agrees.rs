@@ -406,7 +406,7 @@ impl Validator {
         }) else {
             return;
         };
-        let Some(values) = self.finite_values.get(column) else {
+        let Some(values) = self.name_facts.finite_values.get(column) else {
             return;
         };
         let held = if op.len() == 3 {
