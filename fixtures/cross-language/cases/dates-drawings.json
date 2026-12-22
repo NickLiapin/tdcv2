@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "spread-stays-inside-the-value-axis",
+      "description": "A line drawn from the floor to the ceiling of the range, scattered by five. Nothing leaves `y_range`: a card the scatter would carry past an end takes the end, and every other card keeps its value.",
+      "config": "<tdc><env count=\"11\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"pattern\" points=\"0,0 100,100\" y_range=\"0..100\" spread=\"5\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "0",
+        "5",
+        "20",
+        "27",
+        "41",
+        "49",
+        "63",
+        "75",
+        "75",
+        "94",
+        "100"
+      ]
+    },
+    {
+      "name": "a-widened-band-stays-inside-the-value-axis",
+      "description": "A band whose edges already touch both ends of the range, widened by ten more. The width stops at the axis.",
+      "config": "<tdc><env count=\"11\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"pattern\" upper=\"0,60 100,100\" lower=\"0,0 100,40\" y_range=\"-5..5\" spread=\"1\" decimals=\"2\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "-2.61",
+        "-5.00",
+        "-1.55",
+        "-2.99",
+        "0.39",
+        "-0.71",
+        "3.18",
+        "4.63",
+        "-2.61",
+        "4.56",
+        "3.10"
+      ]
+    },
+    {
+      "name": "spread-may-leave-fit-but-not-y-range",
+      "description": "`fit` says where the drawing lands and `y_range` is the axis: the scatter goes past the first and stops at the second.",
+      "dataPath": "data",
+      "config": "<tdc><env count=\"11\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"pattern\" src=\"pattern-curve.svg\" y_range=\"0..100\" fit=\"2..98\" spread=\"20\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "79",
+        "38",
+        "29",
+        "23",
+        "70",
+        "94",
+        "73",
+        "40",
+        "0",
+        "55",
+        "71"
+      ]
+    }
+  ]
+}

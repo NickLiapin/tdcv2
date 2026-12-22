@@ -13,12 +13,16 @@ import { loadFileValues } from '../generators/file.js';
 import {
   buildSignalCurve,
   decimalsFromAttrs,
+  inkThresholdFromAttrs,
   parseInterp,
   parseMode,
   parsePoints,
+  parseYRange,
+  refuseSpreadInDensity,
   spreadFromAttrs,
 } from '../generators/pattern.js';
 import { extractAttrs } from '../processor/walk.js';
+import { patternGenForGen } from '../sequence/pattern-source.js';
 import { checkGenPattern } from './pattern.js';
 import { checkSequentialDropsPercent } from './text.js';
 
@@ -125,6 +129,7 @@ export function checkGenDrawing(
 ): void {
   const attrs = gen.attr();
   const attrMap = extractAttrs(attrs);
+  const before = ctx.diagnostics.length;
   checkGenPattern(gen, ctx.diagnostics);
   if (DRAWING_SOURCES.every((name) => (attrMap[name] ?? '').trim() === '')) {
     ctx.diagnostics.push({
@@ -158,7 +163,29 @@ export function checkGenDrawing(
           : 'Paths are relative to the current data-source base directory.',
       code: 'TDC061',
     });
+    return;
   }
+
+  // Read it as the run will, once nothing else is wrong with the gen: a picture with no ink and
+  // an interlaced PNG are refused only by looking inside.
+  if (ctx.diagnostics.length > before) return;
+  try {
+    patternGenForGen({ type: 'pattern', attrs: attrMap }, ctx.dataSources);
+  } catch (err) {
+    ctx.diagnostics.push(refusedDrawing(srcAttr, err));
+  }
+}
+
+/** What the generator said about one drawing attribute, said by `check` in the same words. */
+function refusedDrawing(attr: AttrContext, err: unknown): Diagnostic {
+  return {
+    severity: 'error',
+    source: 'validator',
+    ...attrValueRange(attr),
+    message: err instanceof Error ? err.message : String(err),
+    hint: 'Every drawing attribute is checked before the run, so `check` and the run agree.',
+    code: 'TDC285',
+  };
 }
 
 function findAttr(attrs: readonly AttrContext[], name: string): AttrContext | undefined {
@@ -169,8 +196,7 @@ function findAttr(attrs: readonly AttrContext[], name: string): AttrContext | un
 }
 
 /**
- * `mode=`, `interp=`, `spread=` and `decimals=` — the four drawing attributes whose
- * value is a fixed word or a number.
+ * The drawing attributes whose value is a fixed word, a number or a list of points.
  *
  * They were read only by the generator, so `check` called `mode="banana"` valid and
  * the run then refused it with a bare sentence and no code: `check` answers "would
@@ -187,7 +213,7 @@ function checkDrawingValues(
   attrMap: Record<string, string>,
   diagnostics: Diagnostic[],
 ): void {
-  const checks: readonly [string, () => unknown][] = [
+  const checks: [string, () => unknown][] = [
     // The three that carry a DRAWING, checked by the same reader the run uses. A `;`
     // that reads as one curve instead of two, and a set of points with no width, both
     // used to pass `check` and die in the run.
@@ -196,25 +222,34 @@ function checkDrawingValues(
     ['lower', () => buildSignalCurve(parsePoints(attrMap['lower'] ?? ''), undefined, 0)],
     ['mode', () => parseMode(attrMap['mode'])],
     ['interp', () => parseInterp(attrMap['interp'])],
-    ['spread', () => spreadFromAttrs(attrMap)],
+    [
+      'spread',
+      () => {
+        spreadForMode(attrMap);
+      },
+    ],
+    ['ink_threshold', () => inkThresholdFromAttrs(attrMap)],
     ['decimals', () => decimalsFromAttrs(attrMap)],
   ];
+  // A blank one is TDC293: the axis is missing, not misspelt.
+  if ((attrMap['y_range'] ?? '').trim() !== '') {
+    checks.push(['y_range', () => parseYRange(attrMap['y_range'])]);
+  }
   for (const [name, run] of checks) {
     const attr = findAttr(attrs, name);
     if (!attr) continue;
     try {
       run();
     } catch (err) {
-      diagnostics.push({
-        severity: 'error',
-        source: 'validator',
-        ...attrValueRange(attr),
-        message: err instanceof Error ? err.message : String(err),
-        hint: 'Every drawing attribute is checked before the run, so `check` and the run agree.',
-        code: 'TDC285',
-      });
+      diagnostics.push(refusedDrawing(attr, err));
     }
   }
+}
+
+/** `spread=` as the run reads it: a width, and refused beside a drawing read as a distribution. */
+function spreadForMode(attrMap: Record<string, string>): void {
+  const spread = spreadFromAttrs(attrMap);
+  if ((attrMap['mode'] ?? '').trim().toLowerCase() === 'density') refuseSpreadInDensity(spread);
 }
 
 /**

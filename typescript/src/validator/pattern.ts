@@ -103,7 +103,58 @@ function checkFit(
         'request, and it is not what this attribute does.',
       code: 'TDC300',
     });
+    return;
   }
+  const yRange = (attrMap['y_range'] ?? '').trim();
+  const axis = yRange.split('..').map(Number);
+  const [c = NaN, d = NaN] = axis;
+  if (axis.length !== 2 || !Number.isFinite(c) || !Number.isFinite(d)) return; // y_range's own fault
+  if (a >= Math.min(c, d) && b <= Math.max(c, d)) return;
+  diagnostics.push({
+    severity: 'error',
+    source: 'validator',
+    ...rangeOf(gen, 'fit'),
+    message: `fit="${raw}" goes outside y_range="${yRange}"`,
+    hint:
+      'fit= places the drawing on the value axis, and y_range= is that axis: nothing leaves it. ' +
+      'Keep both ends of fit= inside y_range, or widen y_range.',
+    code: 'TDC300',
+  });
+}
+
+/**
+ * Two drawings on one gen. `upper=`/`lower=` was read before `points=`, and `points=` before
+ * `src=`, so the second one was drawn, exported, typed in — and left out without a word.
+ */
+function checkOneDrawing(
+  gen: OpenCloseElementContext | SelfClosingElementContext,
+  attrMap: Record<string, string | undefined>,
+  diagnostics: Diagnostic[],
+): void {
+  const given = (name: string): boolean => (attrMap[name] ?? '').trim() !== '';
+  const drawings: string[] = [];
+  if (given('points')) drawings.push('points=');
+  if (given('upper') || given('lower')) {
+    drawings.push(
+      ['upper', 'lower']
+        .filter(given)
+        .map((n) => `${n}=`)
+        .join('/'),
+    );
+  }
+  if (given('src')) drawings.push('src=');
+  if (drawings.length < 2) return;
+  const listed = `${drawings.slice(0, -1).join(', ')} and ${drawings[drawings.length - 1] ?? ''}`;
+  diagnostics.push({
+    severity: 'error',
+    source: 'validator',
+    ...nodeRange(gen),
+    message: `<gen type="pattern"> carries ${listed} — a pattern reads one drawing`,
+    hint:
+      'Keep one: points= for a line, upper= with an optional lower= for a band, or src= for a ' +
+      'drawing in a file.',
+    code: 'TDC244',
+  });
 }
 
 export function checkGenPattern(
@@ -112,6 +163,7 @@ export function checkGenPattern(
 ): void {
   const attrMap = extractAttrs(gen.attr());
   checkFit(gen, attrMap, diagnostics);
+  checkOneDrawing(gen, attrMap, diagnostics);
   if ((attrMap['y_range'] ?? '').trim() !== '') return;
 
   diagnostics.push({

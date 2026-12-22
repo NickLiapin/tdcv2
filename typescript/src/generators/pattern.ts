@@ -168,6 +168,11 @@ export function parseFit(
   if (a > b) {
     throw new Error(`pattern: fit "${raw}" counts down — write the lower number first`);
   }
+  if (withinAxis(a, yRange) !== a || withinAxis(b, yRange) !== b) {
+    throw new Error(
+      `pattern: fit "${raw}" goes outside y_range "${String(yRange[0])}..${String(yRange[1])}"`,
+    );
+  }
   return [a, b];
 }
 
@@ -394,8 +399,8 @@ export function signalValueAt(curve: SignalCurve, t: number): number {
   const vspan = curve.yMax - curve.yMin;
   const yn = vspan === 0 ? 0.5 : (y - curve.yMin) / vspan;
   const scaled = a + yn * (b - a);
-  // A drawn point is inside its canvas by construction, so this catches only
-  // what is added AFTER the mapping — `spread` scatter and a band's width.
+  // A drawn point is inside its canvas by construction, so this only takes off the
+  // last bit of a double. What `spread` adds comes later: see `withinAxis`.
   return Math.min(Math.max(scaled, Math.min(a, b)), Math.max(a, b));
 }
 
@@ -571,12 +576,25 @@ export function parseMode(raw: string | undefined): 'signal' | 'density' {
  * `spread="1"` scatters every card ±1 around the curve. It follows whatever
  * scale `y_range` sets, so on a 0..1 axis a spread of `0.001` is the natural
  * way to ask for a barely-there wobble. Left at 0 a single line stays exactly
- * predictable.
+ * predictable. It scatters INSIDE the axis: a card the band would carry past
+ * `y_range` takes the end of the range.
  */
 export type PatternGen =
-  | { readonly kind: 'signal'; readonly curve: SignalCurve; readonly spread: number }
-  | { readonly kind: 'corridor'; readonly corridor: Corridor; readonly spread: number }
+  | (Banded & { readonly kind: 'signal'; readonly curve: SignalCurve })
+  | (Banded & { readonly kind: 'corridor'; readonly corridor: Corridor })
   | { readonly kind: 'density'; readonly density: Density };
+
+/** A reading that `spread` widens, and the axis that holds it whatever is added. */
+interface Banded {
+  readonly spread: number;
+  /** `y_range` — not `fit`, which says where the drawing lands and leaves `spread` the rest. */
+  readonly axis: readonly [number, number];
+}
+
+/** `v`, or the end of the value axis it went past. */
+function withinAxis(v: number, [a, b]: readonly [number, number]): number {
+  return Math.min(Math.max(v, Math.min(a, b)), Math.max(a, b));
+}
 
 /**
  * Value of the card at position `t`. `u` is the per-card uniform, used when the
@@ -591,14 +609,14 @@ export function patternGenValue(pg: PatternGen, t: number, u: number): string {
   if (pg.kind === 'signal') {
     const v = signalValueAt(pg.curve, t);
     const out = pg.spread > 0 ? v + (2 * u - 1) * pg.spread : v;
-    return formatSignal(out, pg.curve);
+    return formatSignal(withinAxis(out, pg.axis), pg.curve);
   }
   const c = pg.corridor;
   const a = signalValueAt(c.lower, t);
   const b = signalValueAt(c.upper, t);
   const lo = Math.min(a, b) - pg.spread;
   const hi = Math.max(a, b) + pg.spread;
-  return toFixedText(lo + u * (hi - lo), c.decimals);
+  return toFixedText(withinAxis(lo + u * (hi - lo), pg.axis), c.decimals);
 }
 
 /** Whether the gen consumes a uniform draw per card (a band, a spread, a density). */
@@ -616,13 +634,18 @@ export function patternGenDraws(pg: PatternGen): boolean {
  */
 export function asDensity(pg: PatternGen): PatternGen {
   if (pg.kind === 'density') return pg;
-  if (pg.spread > 0) {
+  refuseSpreadInDensity(pg.spread);
+  const curve = pg.kind === 'corridor' ? pg.corridor.upper : pg.curve;
+  return { kind: 'density', density: buildDensity(curve) };
+}
+
+/** `spread=` beside `mode="density"`: refused by the run and by `check`, in one sentence. */
+export function refuseSpreadInDensity(spread: number): void {
+  if (spread > 0) {
     throw new Error(
       'pattern: "spread" has no meaning with mode="density" — the drawing itself sets the scatter',
     );
   }
-  const curve = pg.kind === 'corridor' ? pg.corridor.upper : pg.curve;
-  return { kind: 'density', density: buildDensity(curve) };
 }
 
 export function decimalsFromAttrs(attrs: Record<string, string | undefined>): number {
@@ -703,7 +726,7 @@ export function rasterPatternGen(
   attrs: Record<string, string | undefined>,
 ): PatternGen {
   const { width, height, rgba } = img;
-  const lumCut = rasterInkThreshold(attrs) * 255;
+  const lumCut = inkThresholdFromAttrs(attrs) * 255;
   const opaqueOnly = !hasOpaqueBackground(rgba);
   const isInk = (x: number, y: number): boolean => {
     const p = (y * width + x) * 4;
@@ -809,6 +832,7 @@ export function patternFromEnvelope(
       kind: 'signal',
       curve: buildSignalCurve(top, target, decimals, ext, interp),
       spread,
+      axis: yRange,
     };
   }
   return {
@@ -819,6 +843,7 @@ export function patternFromEnvelope(
       decimals,
     },
     spread,
+    axis: yRange,
   };
 }
 
@@ -830,7 +855,8 @@ function hasOpaqueBackground(rgba: Uint8Array): boolean {
   return true;
 }
 
-function rasterInkThreshold(attrs: Record<string, string | undefined>): number {
+/** `ink_threshold=` — how dark a pixel has to be to count as the drawing. */
+export function inkThresholdFromAttrs(attrs: Record<string, string | undefined>): number {
   const raw = attrs['ink_threshold'];
   if (raw === undefined || raw.trim() === '') return 0.5;
   const t = Number(raw);

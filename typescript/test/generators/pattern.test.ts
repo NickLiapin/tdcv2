@@ -253,15 +253,21 @@ describe('spread — a drawn line declared as the centre of a tunnel', () => {
 
   it('spread="0" (the default) keeps the line exact', () => {
     expect(spreadFromAttrs({})).toBe(0);
-    const pg = { kind: 'signal', curve: line, spread: 0 } as const;
+    const pg = { kind: 'signal', curve: line, spread: 0, axis: [0, 100] } as const;
     expect(patternGenValue(pg, 0.5, 0)).toBe(patternGenValue(pg, 0.5, 1)); // randomness ignored
   });
 
   it('a spread of s widens the line to ±s around it', () => {
-    const pg = { kind: 'signal', curve: line, spread: 5 } as const;
+    const pg = { kind: 'signal', curve: line, spread: 5, axis: [0, 100] } as const;
     expect(Number(patternGenValue(pg, 0.5, 0))).toBeCloseTo(45, 6); // u=0 → bottom edge
     expect(Number(patternGenValue(pg, 0.5, 0.5))).toBeCloseTo(50, 6); // u=0.5 → the line
     expect(Number(patternGenValue(pg, 0.5, 1))).toBeCloseTo(55, 6); // u=1 → top edge
+  });
+
+  it('never leaves the axis: a card the spread would carry past it takes the end', () => {
+    const pg = { kind: 'signal', curve: line, spread: 80, axis: [0, 100] } as const;
+    expect(Number(patternGenValue(pg, 0.5, 0))).toBe(0);
+    expect(Number(patternGenValue(pg, 0.5, 1))).toBe(100);
   });
 
   it('spread is read from the attributes and must not be negative', () => {

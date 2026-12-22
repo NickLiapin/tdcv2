@@ -16,6 +16,7 @@ import {
   corridorFromAttrs,
   parseMode,
   parsePoints,
+  parseYRange,
   type PatternGen,
   patternFromEnvelope,
   rasterPatternGen,
@@ -57,6 +58,7 @@ function readPatternGen(gen: GenSpec, dataSources: DataSourceOptions): PatternGe
       kind: 'corridor',
       corridor: corridorFromAttrs(gen.attrs, parsePoints(upperRaw), lowerPts),
       spread: spreadFromAttrs(gen.attrs),
+      axis: parseYRange(gen.attrs['y_range']),
     };
   } else {
     const pointsRaw = gen.attrs['points'];
@@ -83,6 +85,7 @@ function readPatternGen(gen: GenSpec, dataSources: DataSourceOptions): PatternGe
       kind: 'signal',
       curve: signalCurveFromAttrs(gen.attrs, points),
       spread: spreadFromAttrs(gen.attrs),
+      axis: parseYRange(gen.attrs['y_range']),
     };
   }
   return pg;
