@@ -660,10 +660,8 @@ class AdvancedRegexParser {
         return { chars: SPACES };
       case 'S':
         return { chars: inverse(SPACES) };
-      case 'a': {
-        if (this.peek() !== '{') return { chars: [ch], single: ch };
+      case 'a':
         return { chars: this.readNamedAlphabet() };
-      }
       case 'n':
       case 'r':
         throw this.error('multiline escapes are not supported');
@@ -720,7 +718,6 @@ class AdvancedRegexParser {
       case 'S':
         return charSet(inverse(SPACES));
       case 'a':
-        if (this.peek() !== '{') return { kind: 'literal', value: ch };
         return charSet(this.readNamedAlphabet());
       case 'n':
       case 'r':
@@ -780,7 +777,10 @@ class AdvancedRegexParser {
     return { kind: 'backref', index };
   }
 
+  /** `\a{NAME}` — the `\a` is already consumed. */
   private readNamedAlphabet(): readonly string[] {
+    // `\a` on its own is a letter with a backslash, and is refused as every other one is.
+    if (this.peek() !== '{') escapedLiteral('a', (m) => this.error(m));
     this.expect('{');
     let name = '';
     while (!this.atEnd()) {
