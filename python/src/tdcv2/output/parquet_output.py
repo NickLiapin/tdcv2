@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 from ..format import interpolate
+from ..generators import repeat as repeat_gen
 from ..model.config import Config
 from ..sequence import assertions
 from . import column_type
@@ -96,7 +97,7 @@ def _plan(config: Config) -> _Plan:
             separator = (
                 None if source is None else columns_lib.separator_of(source.name, source.config)
             )
-            separators.append(separator or ",")
+            separators.append("," if separator is None else separator)
         else:
             separators.append(None)
         built.append(writer.Column(column.name, type_))
@@ -130,7 +131,9 @@ def _batches(
 
         for row in range(start, end):
             if per_row:
-                assertions.check_row(config.asserts, rows.value, known, row)
+                assertions.check_row(
+                    config.asserts, rows.value, known, row, lambda r: lambda name: items(name, r)
+                )
             lookup = _lookup(rows, row)
             for i, column in enumerate(plan.declared):
                 text = interpolate.apply(column.template, config.inject, lookup)
@@ -141,11 +144,11 @@ def _batches(
                         # "" on a comma would otherwise conjure a phantom element. A column that
                         # knows its elements hands them over whole, a comma inside one included.
                         sole = plan.soles[i]
-                        known = None if sole is None else items(sole, row)
-                        if known is not None:
-                            elements = list(known)
+                        held = None if sole is None else items(sole, row)
+                        if held is not None:
+                            elements = list(held)
                         else:
-                            elements = [] if text == "" else text.split(plan.separators[i])
+                            elements = repeat_gen.split(text, plan.separators[i])
                         batch[i].append(writer.Cell(texts=elements))
                     elif type_.is_map:
                         value_type = type_.element

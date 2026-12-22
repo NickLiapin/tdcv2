@@ -12,6 +12,7 @@ perfectly valid data that matches nothing.
 from __future__ import annotations
 
 import math
+from array import array
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -40,16 +41,23 @@ from ..generators import (
 )
 from ..generators import repeat as repeat_gen
 from ..generators import stat as stat_gen
-from ..model.config import Config, Gen, Group, Item, Line, SequenceSpec
+from ..model.config import Config, Gen, Group, Line, SequenceSpec
 from ..packs import DataPacks
 from ..parser import config_builder
 from ..pattern import gen as patterns
 from ..prng import permute, seekable
 from ..prng.prng import Sfc32, create
 from ..prng.seekable import open_unit
-from ..sequence import assertions, uniq_simple
+from ..sequence import assertions, list_items, uniq_simple
 from ..sequence import pool as pool_mod
 from ..sequence import uniq as uniq_lib
+from ..sequence.composed import (
+    composes_own_value,
+    field_gens,
+    is_scalar_spec,
+    uniq_fields,
+    uniq_needs_column,
+)
 from ..stats import dist_params, timeseries
 from ..stats import distribution as dist
 from . import branch_derived, deck_columns, each, http_uniq, per_row, repeat_keyed
@@ -94,6 +102,8 @@ class Rendered:
     count: int
     #: The list columns' elements, by name — a ``repeat=`` column, a per-row pool's field.
     lists: dict[str, Callable[[int], list[str]]] = field(default_factory=dict)
+    #: Where each row's record ends in ``output``.
+    row_ends: array[int] = field(default_factory=lambda: array("q"))
 
     def text(self) -> str:
         """The whole run as text — the same call the streaming engines answer."""
@@ -102,14 +112,20 @@ class Rendered:
     def write_to(self, emit) -> None:
         emit(self.output)
 
-    def records(self):
-        """The text in one piece — the same call the streaming engines answer record by record.
+    def records(self, start: int = 0, stop: int | None = None):
+        """The text of rows ``start`` to ``stop`` in one piece — the same call the streaming
+        engines answer record by record: the opening fixture comes with the first row of the run
+        and the closing one with the last.
 
         Every row was rendered before the first could be handed over, so a row that fails does so
         before anything is written, and there is nothing to gain from cutting the text up again.
+        A run split into parts asks each part for its own rows.
         """
-        if self.output:
-            yield self.output
+        last = self.count if stop is None else stop
+        begin = 0 if start == 0 else self.row_ends[start - 1]
+        end = len(self.output) if last >= self.count else self.row_ends[last - 1]
+        if end > begin:
+            yield self.output[begin:end]
 
     def value(self, column: str, row: int) -> str | None:
         values = self.columns.get(column)
@@ -228,14 +244,17 @@ def build(
         lambda name, row: columns[name][row] if name in columns else None,
         lambda name: name in columns,
         count,
+        lambda row: per_row.lists_at(lists, row),
     )
 
-    each_info = _each_info(config)
+    each_info = each.each_lists(config.sequences)
     # What an each= may walk besides a list: the run-wide pools, and the per-row pools whose
     # tables were built with the rows.
     walked = {**tables, **row_pools} if row_pools else tables
     fx = config.fixtures
     out: list[str] = []
+    row_ends = array("q")
+    written = measured = 0
     _emit(out, fx.before, columns, 0, config.inject, each_info, walked, lists)
 
     # About one report per half-percent: cheap enough to leave on always.
@@ -250,6 +269,7 @@ def build(
             lambda name, at: columns[name][at] if name in columns else None,
             lambda name: name in columns,
             row,
+            lambda at: per_row.lists_at(lists, at),
         )
         _emit(out, fx.before_block, columns, row, config.inject, each_info, walked, lists)
 
@@ -285,13 +305,16 @@ def build(
         _emit(out, fx.after_block, columns, row, config.inject, each_info, walked, lists)
         if row < count - 1:
             _emit(out, fx.delimiter_block, columns, row, config.inject, each_info, walked, lists)
+        written += sum(map(len, out[measured:]))
+        measured = len(out)
+        row_ends.append(written)
 
     _emit(out, fx.after, columns, count - 1, config.inject, each_info, walked, lists)
     # Said at the end as well as along the way: a phase a watcher sees CLOSE is a phase it
     # can tell from a stall. The sweep above reports every half-percent and so stops short.
     if on_progress is not None:
         on_progress("render", count, count)
-    return Rendered("".join(out), columns, count, lists)
+    return Rendered("".join(out), columns, count, lists, row_ends)
 
 
 def _emit(
@@ -313,18 +336,6 @@ def _emit(
         # A fixture line is one output line; extend rather than append, because _render_line
         # hands back the LINES now and a two-line fixture must not come out joined.
         out.extend(_render_line(line, columns, row, inject, each_info, pools, lists))
-
-
-def _each_info(config: Config) -> dict[str, repeat_gen.Spec]:
-    """The repeating sequences, by name. A name that is not here is not a list."""
-    out: dict[str, repeat_gen.Spec] = {}
-    for spec in config.sequences:
-        if spec.gen is None:
-            continue
-        parsed = repeat_gen.parse(spec.gen.attrs)
-        if parsed is not None and spec.name:
-            out[spec.name] = parsed
-    return out
 
 
 # ── pools ───────────────────────────────────────────────────────────────────────────────────
@@ -368,7 +379,7 @@ def build_pool_table(
     now_millis: int,
     base_dir: Path | None,
     tables: dict[str, pool_mod.PoolTable],
-    outer: tuple[dict[str, str | None], dict[str, int | None]] | None = None,
+    outer: row_pool_mod.RowColumns | None = None,
 ) -> pool_mod.PoolTable:
     """One pool's table: ``count`` members of ``pool`` built from ``seed``.
 
@@ -389,7 +400,10 @@ def build_pool_table(
         env_distinct_groups=pool.distinct_groups,
         pools=[],
     )
-    built = _build_columns(inner, count, packs, now_millis, base_dir, tables, outer=outer)
+    items: dict[str, Callable[[int], list[str]]] = {}
+    built = _build_columns(
+        inner, count, packs, now_millis, base_dir, tables, outer=outer, lists=items
+    )
     fields: list[str] = []
     columns: dict[str, list[str]] = {}
     for member in pool.sequences:
@@ -400,7 +414,8 @@ def build_pool_table(
                 continue
             fields.append(key)
             columns[key] = [v or "" for v in values]
-    return pool_mod.PoolTable(pool.name, count, fields, columns)
+    lists = {name: items[name] for name in fields if name in items}
+    return pool_mod.PoolTable(pool.name, count, fields, columns, lists)
 
 
 def _register_row_pool(
@@ -438,6 +453,7 @@ def _register_row_pool(
         instants.get,
         # A renew= condition reads the columns built so far, as an `if=` on this row would.
         lambda expr, row: _condition(expr, columns, row, lists),
+        lists,
     )
     # A group pool's rows share their table object, so this holds one table per group run.
     built = access.materialize(count)
@@ -464,23 +480,26 @@ def row_pool_access(
     read: Callable[[str, int], str | None],
     instants_of: Callable[[str], date_offset_gen.Instants | None] | None,
     holds: Callable[[str, int], bool],
+    lists: dict[str, Callable[[int], list[str]]],
 ) -> row_pool_mod.RowPoolAccess:
     """Row by row access to the per-row or group pool ``spec``, for either kind of engine.
 
     ``declared`` is every column the row holds when the pool is reached, what a column drew among
     them, because a member's ``parent=`` asks about that. Builtins stay out of what a member
     reads: a member has its own, and ``_count`` inside the pool is the member's place. ``holds``
-    answers a group pool's ``renew=`` condition on a row.
+    answers a group pool's ``renew=`` condition on a row, and ``lists`` has the row's list
+    columns by element.
     """
 
-    def build_one(pool, size: int, seed: str, values, kept) -> pool_mod.PoolTable:
+    def build_one(pool, size: int, seed: str, outer) -> pool_mod.PoolTable:
         return build_pool_table(
-            pool, size, seed, config, packs, now_millis, base_dir, tables, (values, kept)
+            pool, size, seed, config, packs, now_millis, base_dir, tables, outer
         )
 
     above = [name for name in declared if not name.startswith("_")]
     max_members = row_pool_mod.row_pool_max_members(spec, config.sequences)
     fields = row_pool_mod.row_pool_fields(spec, tables)
+    list_fields = row_pool_mod.row_pool_list_fields(spec, tables)
     if spec.lifetime is not None:
         return group_pool_mod.GroupPoolAccess(
             spec,
@@ -490,12 +509,23 @@ def row_pool_access(
             read,
             holds,
             instants_of,
+            lists,
             build_one,
             max_members,
             fields,
+            list_fields,
         )
     return row_pool_mod.RowPoolAccess(
-        spec, config.seed, above, read, instants_of, build_one, max_members, fields
+        spec,
+        config.seed,
+        above,
+        read,
+        instants_of,
+        lists,
+        build_one,
+        max_members,
+        fields,
+        list_fields,
     )
 
 
@@ -548,6 +578,7 @@ def _ref_candidates(
     pool_name: str,
     table: pool_mod.PoolTable,
     columns: dict[str, list[str | None]],
+    lists: dict[str, Callable[[int], list[str]]],
     count: int,
     row: int,
 ) -> list[int]:
@@ -571,6 +602,7 @@ def _ref_candidates(
             table,
             lambda n, r=row: (columns[n][r] or "") if n in columns else None,
             read,
+            per_row.lists_at(lists, row),
         )
         detail = pool_mod.row_values_detail(read)
     if not eligible:
@@ -641,7 +673,7 @@ def _group_refs(group, config, columns, count, tables) -> list[_GroupRef]:
     return refs if len(refs) >= 2 else []
 
 
-def _pool_distinct_picks(refs, columns, count, seed) -> dict[str, list[int]]:
+def _pool_distinct_picks(refs, columns, lists, count, seed) -> dict[str, list[int]]:
     """``<distinct>`` around two or more references to the same pool.
 
     A record has no value of its own to compare — ``${{Doctor}}`` is not a string — so the group
@@ -661,7 +693,7 @@ def _pool_distinct_picks(refs, columns, count, seed) -> dict[str, list[int]]:
             if not r.mask[row]:
                 continue
             candidates = _ref_candidates(
-                r.expression, r.equality, r.buckets, r.pool, r.table, columns, count, row
+                r.expression, r.equality, r.buckets, r.pool, r.table, columns, lists, count, row
             )
             pick = _draw_member(seed, r.name, candidates, row, 0)
             if pick in taken:
@@ -679,7 +711,7 @@ def _pool_distinct_picks(refs, columns, count, seed) -> dict[str, list[int]]:
     return out
 
 
-def _pool_uniq_picks(refs, columns, count, seed) -> dict[str, list[int]]:
+def _pool_uniq_picks(refs, columns, lists, count, seed) -> dict[str, list[int]]:
     """``<uniq>`` around two or more references to the same pool.
 
     One axis further out than ``<distinct>``: no two ROWS take the same combination of members.
@@ -694,7 +726,7 @@ def _pool_uniq_picks(refs, columns, count, seed) -> dict[str, list[int]]:
             if not r.mask[row]:
                 continue
             candidates = _ref_candidates(
-                r.expression, r.equality, r.buckets, r.pool, r.table, columns, count, row
+                r.expression, r.equality, r.buckets, r.pool, r.table, columns, lists, count, row
             )
             column[row] = _draw_member(seed, r.name, candidates, row, 0)
         plain[r.name] = column
@@ -718,6 +750,7 @@ def _pool_uniq_picks(refs, columns, count, seed) -> dict[str, list[int]]:
 def _pool_reference(
     spec: SequenceSpec,
     columns: dict[str, list[str | None]],
+    lists: dict[str, Callable[[int], list[str]]],
     mask: list[bool],
     count: int,
     tables: dict[str, pool_mod.PoolTable],
@@ -745,11 +778,14 @@ def _pool_reference(
             seed,
             lambda n: n in columns,
             lambda n, row: columns[n][row],
+            lambda row: per_row.lists_at(lists, row),
         )
+        taken = [member_at(row) if mask[row] else None for row in range(count)]
         for field_name in lived.fields:
-            columns[f"{name}.{field_name}"] = [
-                member_at(row, field_name) if mask[row] else None for row in range(count)
-            ]
+            key = f"{name}.{field_name}"
+            columns[key] = [group_pool_mod.member_text(member, field_name) for member in taken]
+            if field_name in lived.list_fields:
+                lists[key] = lambda row, f=field_name: group_pool_mod.member_items(taken[row], f)
         return
     table = tables.get(pool_name)
     if table is None or table.count < 1:
@@ -778,9 +814,9 @@ def _pool_reference(
                 if not refs:
                     continue
                 settled = (
-                    _pool_uniq_picks(refs, columns, count, seed)
+                    _pool_uniq_picks(refs, columns, lists, count, seed)
                     if is_uniq
-                    else _pool_distinct_picks(refs, columns, count, seed)
+                    else _pool_distinct_picks(refs, columns, lists, count, seed)
                 )
                 group_picks.update(settled)
 
@@ -788,37 +824,26 @@ def _pool_reference(
         # Inside a pool, uniq="true" makes the members of THIS pool take different members of
         # the referenced one: drawn without replacement, one draw per pick.
         members = pool_mod.distinct_members(name, pool_name, table.count, mask, seed)
-        for field_name in table.fields:
-            column = table.columns.get(field_name, [])
-            columns[f"{name}.{field_name}"] = [
-                None if m < 0 else (column[m] if m < len(column) else "") for m in members
-            ]
-        return
-
-    if group_picks is not None and name in group_picks:
+    elif group_picks is not None and name in group_picks:
         members = list(group_picks[name])
-        for field_name in table.fields:
-            column = table.columns.get(field_name, [])
-            columns[f"{name}.{field_name}"] = [
-                None if m < 0 else (column[m] if m < len(column) else "") for m in members
-            ]
-        return
-
-    members = []
-    for row in range(count):
-        if not mask[row]:
-            members.append(-1)
-            continue
-        eligible = _ref_candidates(
-            expression, equality, buckets, pool_name, table, columns, count, row
-        )
-        members.append(_draw_member(seed, name, eligible, row, 0))
+    else:
+        members = []
+        for row in range(count):
+            if not mask[row]:
+                members.append(-1)
+                continue
+            eligible = _ref_candidates(
+                expression, equality, buckets, pool_name, table, columns, lists, count, row
+            )
+            members.append(_draw_member(seed, name, eligible, row, 0))
 
     for field_name in table.fields:
         column = table.columns.get(field_name, [])
-        columns[f"{name}.{field_name}"] = [
-            None if m < 0 else (column[m] if m < len(column) else "") for m in members
-        ]
+        key = f"{name}.{field_name}"
+        columns[key] = [None if m < 0 else (column[m] if m < len(column) else "") for m in members]
+        items = table.lists.get(field_name)
+        if items is not None:
+            lists[key] = lambda row, items=items: [] if members[row] < 0 else items(members[row])
 
 
 # ── columns ─────────────────────────────────────────────────────────────────────────────────
@@ -831,7 +856,7 @@ def _build_columns(
     now_millis: int,
     base_dir: Path | None,
     pool_tables: dict[str, pool_mod.PoolTable] | None = None,
-    outer: tuple[dict[str, str | None], dict[str, int | None]] | None = None,
+    outer: row_pool_mod.RowColumns | None = None,
     lists: dict[str, Callable[[int], list[str]]] | None = None,
     row_pools: dict[str, row_pool_mod.RowPoolAccess] | None = None,
 ) -> dict[str, list[str | None]]:
@@ -840,11 +865,11 @@ def _build_columns(
     A value of ``None`` means "this row is outside the column's parent filter", which renders as
     empty rather than as a neighbour's value shifted up.
 
-    ``outer`` is the ROW a per-row pool is built inside — one value each, the row's own, and the
-    instant a date column kept. A member reads a name that is not one of its fields from there:
-    the visit after the patient's own admission. The validator has made sure none of them is also
-    a field (TDC320). ``lists`` and ``row_pools`` are filled for the caller: the list columns'
-    elements, and the per-row pools an ``each`` walks.
+    ``outer`` is the ROW a per-row pool is built inside — one value each, the row's own, the
+    instant a date column kept and the elements of a list. A member reads a name that is not one
+    of its fields from there: the visit after the patient's own admission. The validator has made
+    sure none of them is also a field (TDC320). ``lists`` and ``row_pools`` are filled for the
+    caller: the list columns' elements, and the per-row pools an ``each`` walks.
     """
     lists = {} if lists is None else lists
     row_pools = {} if row_pools is None else row_pools
@@ -880,6 +905,7 @@ def _build_columns(
             columns[name] = [value] * count
         for name, instant in outer[1].items():
             instants[name] = [instant] * count
+        lists.update(outer[2])
 
     def _column_value_at(name: str, row: int) -> str | None:
         # Read lazily, so a nested <switch> sees the subject column whatever order the
@@ -917,7 +943,7 @@ def _build_columns(
     # the group then repaired. Members sit together inside their group's tag and a column reads
     # only what is declared above it, so "after the last member" is early enough for every
     # reader. Both draw from keyed streams, so settling earlier moves no other column.
-    settle = _group_settler(config, columns, instants, count, run)
+    settle = _group_settler(config, columns, lists, instants, count, run)
     uniq_members = {name for group in config.env_uniq_groups for name in group}
     for index, spec in enumerate(config.sequences):
         settle(index)
@@ -925,7 +951,7 @@ def _build_columns(
         # the run for why uniq keeps that guarantee.
         spec_run = (
             replace(run, whole_run=True)
-            if (spec.name in uniq_members or (spec.uniq and spec.is_compound))
+            if (spec.name in uniq_members or uniq_fields(spec))
             else run
         )
         # A per-row pool, built again for every row from the columns above it.
@@ -956,6 +982,7 @@ def _build_columns(
             _pool_reference(
                 spec,
                 columns,
+                lists,
                 mask,
                 count,
                 tables,
@@ -1013,17 +1040,17 @@ def _build_columns(
             continue
 
         if spec.is_composed:
-            _composed(spec, columns, rows, applicable, count, spec_run)
+            _composed(spec, columns, lists, rows, applicable, count, spec_run)
             continue
 
         if spec.is_compound:
-            _compound(spec, columns, rows, applicable, count, spec_run)
+            _compound(spec, columns, lists, rows, applicable, count, spec_run)
             continue
         if spec.is_mix:
-            _mix_column(spec, columns, rows, applicable, count, spec_run)
+            _mix_column(spec, columns, lists, rows, applicable, count, spec_run)
             continue
         if spec.is_switch:
-            columns[spec.name or ""] = _switch_values(spec, rows, count, spec_run, columns)
+            _switch_column(spec, columns, lists, rows, count, spec_run)
             continue
         if spec.is_computed:
             # Derived, not drawn: no PRNG at all. A check digit is a function of the values
@@ -1036,7 +1063,7 @@ def _build_columns(
             ]
             continue
         if spec.is_conditional:
-            columns[spec.name or ""] = _conditional(spec, count, spec_run, columns)
+            _conditional(spec, count, spec_run, columns, lists)
             continue
 
         assert spec.gen is not None
@@ -1049,11 +1076,12 @@ def _build_columns(
                 spec.gen, name, rows, lambda row: _row_lookup(columns, row), spec_run
             )
             columns[name] = _spread(rows, produced, count)
+            _list_items(name, spec.gen, columns, lists)
             continue
 
-        # An http column's uniq is a check of the answers (engine/http_uniq.py) — there is
-        # nothing here to draw without replacement.
-        if spec.uniq and spec.gen.type not in ("increment", "decrement", "http"):
+        # An http column's uniq is a check of the answers (engine/http_uniq.py), and a counter
+        # never repeats — there is nothing here to draw without replacement.
+        if uniq_needs_column(spec):
             # A single column cannot be both proportional and unique, so — unlike
             # the compound path, which only rearranges — uniq changes the draw:
             # without replacement, one PRNG draw per pick (sequence/uniq_simple.py).
@@ -1068,8 +1096,8 @@ def _build_columns(
                     _own_stream(per_row.with_rows(spec_run, name, rows), name),
                 )
             )
-            columns[spec.name or ""] = _spread(rows, produced, count)
-            _list_items(spec, columns, lists)
+            columns[name] = _spread(rows, produced, count)
+            _list_items(name, spec.gen, columns, lists)
             continue
 
         _plain_column(
@@ -1082,7 +1110,7 @@ def _build_columns(
             instants,
             (spec.name or "") in wants_instant,
         )
-        _list_items(spec, columns, lists)
+        _list_items(spec.name or "", spec.gen, columns, lists)
         drawn = drawn_gen(spec, config.sequences)
         if drawn is not None:
             # Keyed by the column's own name, a second build draws what the first one drew.
@@ -1095,48 +1123,33 @@ def _build_columns(
 
 
 def _list_items(
-    spec: SequenceSpec,
+    name: str,
+    gen: Gen | None,
     columns: dict[str, list[str | None]],
     lists: dict[str, Callable[[int], list[str]]],
 ) -> None:
-    """A ``repeat=`` column's elements, beside its joined text.
-
-    A list cell is stored as text joined with its separator, because that is what a line prints.
-    The list functions of an expression — ``sum``, ``count``, ``at`` — want the elements, and used
-    to get the text: ``sum(Prices)`` added up one string, ``count(Prices)`` was 1 whatever the row
-    held, and ``at(Prices, 0)`` was refused outright. A column that knows it is a list now says
-    so, and those functions read the elements; everything else still reads the text, as before.
-
-    A per-row pool's fields carry their exact elements from the table itself. A ``repeat=`` column
-    can only split its own text — an element holding its separator is two elements here, as it
-    always was in a printed list.
-    """
-    spec_repeat = None if spec.gen is None else repeat_gen.parse(spec.gen.attrs)
-    name = spec.name or ""
-    if spec_repeat is None or name in lists:
-        return
-    if name not in columns:
-        return
-    separator = spec_repeat.separator
-    # Read at call time: a `<uniq>` group settled later may put a new list in its place.
-    lists[name] = lambda row: repeat_gen.split(columns[name][row] or "", separator)
+    """The elements of column ``name``, which ``gen`` alone made, when ``gen`` repeats — see
+    ``sequence/list_items.py``."""
+    items = list_items.gen_items(gen, columns[name].__getitem__)
+    if items is not None:
+        lists[name] = items
 
 
-def composes_own_value(items: list[Item]) -> bool:
-    """Whether a composed body builds a value of its own.
-
-    A body of nothing but named items — fields and constants — has none, and ``${{Name}}`` stays
-    the literal marker that says you meant a field.
-    """
-    return any(
-        item.constant_name is None and (item.gen is not None or item.text is not None)
-        for item in items
-    )
+def _list_by_row(
+    name: str,
+    separators: list[str | None],
+    columns: dict[str, list[str | None]],
+    lists: dict[str, Callable[[int], list[str]]],
+) -> None:
+    """The elements of a column whose rows were filled by different generators: ``separators``
+    says what joins the list each row holds, or that the row holds a single value."""
+    lists[name] = list_items.items_by(columns[name].__getitem__, separators.__getitem__)
 
 
 def _composed(
     spec: SequenceSpec,
     columns,
+    lists: dict[str, Callable[[int], list[str]]],
     rows: list[int],
     applicable: int,
     count: int,
@@ -1156,7 +1169,7 @@ def _composed(
     # appending a constant cannot make two different draws collide. Two drawn parts is the
     # variable-width trap and the validator refuses it (TDC220), so this stays None there.
     drawn_parts = [i for i in spec.items if i.gen is not None and i.field is None]
-    uniq_part = drawn_parts[0] if spec.uniq and len(drawn_parts) == 1 else None
+    uniq_part = drawn_parts[0] if uniq_needs_column(spec) and len(drawn_parts) == 1 else None
 
     # The stream names must be the ones the streaming engine gives the same body: a named field
     # is `Name.field`, an unnamed part is `Name#pN` counted among the unnamed ones only.
@@ -1197,16 +1210,23 @@ def _composed(
 
     if applicable > 0 and spec.distinct_groups is not None:
         _enforce_distinct(spec, produced, rows, run)
+    if applicable > 0 and uniq_fields(spec):
+        _enforce_uniq(spec, produced, applicable, run)
 
     if composes_own_value(spec.items):
         columns[spec.name] = _spread(rows, composed, count)
+        _list_items(spec.name, list_items.sole_item(spec.items), columns, lists)
+    gens = field_gens(spec)
     for field_name, values in produced.items():
-        columns[f"{spec.name}.{field_name}"] = _spread(rows, values, count)
+        key = f"{spec.name}.{field_name}"
+        columns[key] = _spread(rows, values, count)
+        _list_items(key, gens.get(field_name), columns, lists)
 
 
 def _compound(
     spec: SequenceSpec,
     columns,
+    lists: dict[str, Callable[[int], list[str]]],
     rows: list[int],
     applicable: int,
     count: int,
@@ -1229,12 +1249,15 @@ def _compound(
         _enforce_uniq(spec, produced, applicable, run)
 
     for f in spec.fields:
-        columns[f"{spec.name}.{f.name}"] = _spread(rows, produced[f.name], count)
+        key = f"{spec.name}.{f.name}"
+        columns[key] = _spread(rows, produced[f.name], count)
+        _list_items(key, f.gen, columns, lists)
 
 
 def _mix_column(
     spec: SequenceSpec,
     columns,
+    lists: dict[str, Callable[[int], list[str]]],
     rows: list[int],
     applicable: int,
     count: int,
@@ -1246,8 +1269,12 @@ def _mix_column(
     # verbatim so a <mix> keeps the values of the <switch> it replaced. Both must spell it the
     # same way.
     mix_run = per_row.with_rows(run, f"{spec.name}#switch", rows)
-    produced = [] if applicable == 0 else _mix_values(spec.mix, applicable, mix_run, flags)
-    columns[spec.name or ""] = _spread(rows, produced, count)
+    joined = [None] * applicable if list_items.mix_holds_list(spec.mix) else None
+    produced = [] if applicable == 0 else _mix_values(spec.mix, applicable, mix_run, flags, joined)
+    name = spec.name or ""
+    columns[name] = _spread(rows, produced, count)
+    if joined is not None:
+        _list_by_row(name, _spread(rows, joined, count), columns, lists)
 
     flag_name = spec.mix.flag
     if flag_name and flag_name.strip():
@@ -1604,6 +1631,7 @@ def missing_row_eligible(
     value_at: Callable[[str, int], str | None] | None,
     row: int,
     value: str,
+    lists: dict[str, Callable[[int], list[str]]] | None,
 ) -> bool:
     """Is this row eligible to go missing? ``True`` for every row when there is no condition.
 
@@ -1619,6 +1647,7 @@ def missing_row_eligible(
     """
     if when is None:
         return True
+    items = per_row.lists_at(lists, row)
     return as_condition(
         when,
         lambda name: name == imperfections.MISSING_VALUE_NAME or (has is not None and has(name)),
@@ -1627,6 +1656,9 @@ def missing_row_eligible(
             if name == imperfections.MISSING_VALUE_NAME
             else ((value_at(name, row) if value_at is not None else None) or "")
         ),
+        None
+        if items is None
+        else lambda name: None if name == imperfections.MISSING_VALUE_NAME else items(name),
     )
 
 
@@ -1699,6 +1731,7 @@ def _finish(
                     ctx.value_at if ctx is not None else None,
                     per_row.absolute_row(ctx, i) if ctx is not None else i,
                     value,
+                    ctx.lists if ctx is not None else None,
                 )
 
         imperfections.apply_missing(out, missing, draw_on("#miss"), eligible)
@@ -1730,7 +1763,13 @@ def _finish(
 # ── mix, switch, conditional ────────────────────────────────────────────────────────────────
 
 
-def _mix_values(mix, count: int, run: _Run, flags: list[bool] | None) -> list[str]:
+def _mix_values(
+    mix,
+    count: int,
+    run: _Run,
+    flags: list[bool] | None,
+    separators: list[str | None] | None = None,
+) -> list[str]:
     """A mix: the case dealt from a deck keyed by the column, then that case's body assembled.
 
     The mirror of the streaming engine's, and deliberately so — both halves are keyed by
@@ -1745,6 +1784,9 @@ def _mix_values(mix, count: int, run: _Run, flags: list[bool] | None) -> list[st
     The inner percentages then apply to the subset the outer case selected, so "20% of the
     readings are faulty, and half of those are out of range" comes out as ten per cent of
     everything rather than as two independent coin flips.
+
+    ``separators``, when given, records what joins the list each position got (see
+    ``sequence/list_items.py``).
     """
     if count == 0:
         return []
@@ -1771,9 +1813,12 @@ def _mix_values(mix, count: int, run: _Run, flags: list[bool] | None) -> list[st
             case_run = per_row.with_rows(run, f"{stream_id}#c{c}", rows)
         else:
             case_run = run
-        values = _case_values(case, len(positions), case_run)
+        joined = None if separators is None else [None] * len(positions)
+        values = _case_values(case, len(positions), case_run, joined)
         for local, position in enumerate(positions):
             out[position] = values[local]
+            if separators is not None and joined is not None:
+                separators[position] = joined[local]
     return out
 
 
@@ -1796,24 +1841,30 @@ def _deal_cases(
     return positions
 
 
-def _case_values(case, count: int, run: _Run) -> list[str]:
+def _case_values(
+    case, count: int, run: _Run, separators: list[str | None] | None = None
+) -> list[str]:
     """A case body: its pieces concatenated, each built for the rows that chose this case.
 
     Parts are numbered among ALL of them, literals included — the streaming engine numbers
     them off the same list, and a different count here would key the same part under a
-    different name.
+    different name. Only a part that is the whole value can make it a list, and it says so in
+    ``separators``.
     """
     out = [""] * count
     for p, part in enumerate(case.parts):
         part_run = run if run.stream_id is None else replace(run, stream_id=f"{run.stream_id}#p{p}")
+        joined = separators if list_items.is_sole_part(case, part) else None
         if part.text is not None:
             values = _case_data_values(part.text, count, run)
         elif part.gen is not None:
             values = _column_values(part.gen, count, part_run)
+            if joined is not None:
+                joined[:] = [list_items.list_separator(part.gen)] * count
         elif part.mix is not None:
-            values = _mix_values(part.mix, count, part_run, None)
+            values = _mix_values(part.mix, count, part_run, None, joined)
         else:
-            values = _nested_switch_values(part.switch, count, part_run)
+            values = _nested_switch_values(part.switch, count, part_run, joined)
         out = [out[i] + values[i] for i in range(count)]
     return out
 
@@ -1850,7 +1901,9 @@ def _case_data_values(text: str, count: int, run: _Run) -> list[str]:
     return [read(per_row.absolute_row(run, i)) for i in range(count)]
 
 
-def _nested_switch_values(sw, count: int, run: _Run) -> list[str]:
+def _nested_switch_values(
+    sw, count: int, run: _Run, separators: list[str | None] | None = None
+) -> list[str]:
     """A ``<switch>`` written inside a ``<case>`` — the nested form, which contributes a value
     rather than a column.
 
@@ -1862,16 +1915,23 @@ def _nested_switch_values(sw, count: int, run: _Run) -> list[str]:
     read = run.value_at
     at = {row: i for i, row in enumerate(rows)}
     out = [""] * count
-    for row, value in _branch_values(
+    for row, value, separator in _branch_values(
         sw, run.stream_id or "", rows, lambda row: read(sw.on, row) if read else None, run
     ):
         out[at[row]] = value
+        if separators is not None:
+            separators[at[row]] = separator
     return out
 
 
-def _switch_values(
-    spec: SequenceSpec, rows: list[int], count: int, run: _Run, columns
-) -> list[str | None]:
+def _switch_column(
+    spec: SequenceSpec,
+    columns,
+    lists: dict[str, Callable[[int], list[str]]],
+    rows: list[int],
+    count: int,
+    run: _Run,
+) -> None:
     """A switch: the subject's value looked up in the table.
 
     Each branch is built over THE ROWS THAT CHOSE IT, not over the whole run. It used to be the
@@ -1884,19 +1944,28 @@ def _switch_values(
     no currency listed simply has none here.
     """
     sw = spec.switch_spec
+    name = spec.name or ""
     subject = columns.get(sw.on)
     out: list[str | None] = [None] * count
-    for row, value in _branch_values(
-        sw, spec.name or "", rows, lambda row: None if subject is None else subject[row], run
+    separators: list[str | None] | None = (
+        [None] * count if list_items.switch_holds_list(sw) else None
+    )
+    for row, value, separator in _branch_values(
+        sw, name, rows, lambda row: None if subject is None else subject[row], run
     ):
         out[row] = value
-    return out
+        if separators is not None:
+            separators[row] = separator
+    columns[name] = out
+    if separators is not None:
+        _list_by_row(name, separators, columns, lists)
 
 
 def _branch_values(
     sw, stream_id: str, rows: list[int], subject_at: Callable[[int], str | None], run: _Run
-) -> Iterator[tuple[int, str]]:
-    """``rows`` split by branch, each branch built over its own, and every row's value."""
+) -> Iterator[tuple[int, str, str | None]]:
+    """``rows`` split by branch, each branch built over its own: every row's value, and what joins
+    it when it is a list."""
     branch = branch_of(sw)
     bodies = branch_bodies(sw)
     taken: list[list[int]] = [[] for _ in bodies]
@@ -1907,8 +1976,10 @@ def _branch_values(
     for own, (name, body) in zip(taken, bodies, strict=True):
         # A branch no row chose draws nothing at all.
         if own:
-            built = _case_values(body, len(own), per_row.with_rows(run, f"{stream_id}#{name}", own))
-            yield from zip(own, built, strict=True)
+            joined: list[str | None] = [None] * len(own)
+            branch_run = per_row.with_rows(run, f"{stream_id}#{name}", own)
+            built = _case_values(body, len(own), branch_run, joined)
+            yield from zip(own, built, joined, strict=True)
 
 
 def _labelled_values(gen: Gen, count: int, run: _Run, wanted: bool) -> tuple[list[str], list[str]]:
@@ -1927,7 +1998,13 @@ def _labelled_values(gen: Gen, count: int, run: _Run, wanted: bool) -> tuple[lis
     return values, [str(on).lower() for on in spiked]
 
 
-def _conditional(spec: SequenceSpec, count: int, run: _Run, columns) -> list[str | None]:
+def _conditional(
+    spec: SequenceSpec,
+    count: int,
+    run: _Run,
+    columns,
+    lists: dict[str, Callable[[int], list[str]]],
+) -> None:
     """The first branch whose condition holds wins.
 
     Which branch takes each row is decided by the conditions alone, so it is settled BEFORE any
@@ -1935,8 +2012,10 @@ def _conditional(spec: SequenceSpec, count: int, run: _Run, columns) -> list[str
     them, and a counter counts them.
     """
     assert spec.branches is not None
+    name = spec.name or ""
     if count == 0:
-        return []
+        columns[name] = []
+        return
 
     # `parent=` is one more question about the row, asked before the branches: a row outside the
     # parent's rows takes no branch, so its value, flags and constant fields stay empty, as every
@@ -1953,14 +2032,22 @@ def _conditional(spec: SequenceSpec, count: int, run: _Run, columns) -> list[str
     # One column per DISTINCT name: branches sharing ``anomaly_flag="IsOutlier"`` share the
     # column, which is the point of writing it on each branch.
     owners = [(branch.gen.attrs.get("anomaly_flag") or "").strip() for branch in spec.branches]
-    flag_columns: dict[str, list[str | None]] = {name: [None] * count for name in owners if name}
+    flag_columns: dict[str, list[str | None]] = {flag: [None] * count for flag in owners if flag}
 
     # No branch matched: the row is not covered, so neither the value nor any claim about it
     # exists — every flag column stays None there, masked exactly like the value.
     out: list[str | None] = [None] * count
+    # The branch a row took says whether the row holds a list, and what joins it.
+    separators: list[str | None] | None = (
+        [None] * count if list_items.branches_hold_list(spec.branches) else None
+    )
     for b, (branch, rows) in enumerate(zip(spec.branches, won, strict=True)):
         if not rows:
             continue
+        if separators is not None:
+            joined = list_items.list_separator(branch.gen)
+            for row in rows:
+                separators[row] = joined
         # Each branch draws under its OWN stream — ``Name#if0``, ``Name#if1`` — the ids the
         # streaming engine gives them. They used to take the run's shared PRNG, which made a
         # branch's values depend on how many draws the columns before it had made: the same
@@ -1972,8 +2059,11 @@ def _conditional(spec: SequenceSpec, count: int, run: _Run, columns) -> list[str
             # A covered row always has an answer. ``false`` — not empty — when the branch that
             # produced it cannot spike at all, because "no outlier" is the truth about that row
             # and a detector scored against the column needs it stated, not left blank.
-            for name, column in flag_columns.items():
-                column[row] = label if owners[b] == name else "false"
+            for flag, column in flag_columns.items():
+                column[row] = label if owners[b] == flag else "false"
+    columns[name] = out
+    if separators is not None:
+        _list_by_row(name, separators, columns, lists)
     columns.update(flag_columns)
     # Beside the value: the constant fields — the same text on every row whichever branch fired,
     # or none, as a constant is in any body; empty outside the parent's rows. No stream, so
@@ -1982,19 +2072,9 @@ def _conditional(spec: SequenceSpec, count: int, run: _Run, columns) -> list[str
         columns[f"{spec.name}.{constant.name}"] = [
             constant.text if keep is None or keep[i] else None for i in range(count)
         ]
-    return out
 
 
 # ── distinct and uniq ───────────────────────────────────────────────────────────────────────
-
-
-def field_gens(spec: SequenceSpec) -> dict[str, Gen]:
-    """The generator of each named field, whichever shape the body has: all named (``fields``) or
-    named ones beside the parts of a composed value (``items``). A ``<distinct>`` redraws from
-    these.
-    """
-    fields = [*(spec.fields or ()), *(i.field for i in spec.items or () if i.field is not None)]
-    return {f.name: f.gen for f in fields}
 
 
 def _enforce_distinct(spec: SequenceSpec, produced, rows: list[int], run: _Run) -> None:
@@ -2051,8 +2131,8 @@ class _UniqInfeasibleError(Exception):
 
 
 def _arrange_unique(spec: SequenceSpec, produced, count: int) -> None:
-    assert spec.fields is not None
-    columns = [produced[f.name] for f in spec.fields]
+    fields = uniq_fields(spec)
+    columns = [produced[f.name] for f in fields]
 
     # Already unique as drawn? Then there is nothing to rearrange, and moving values anyway
     # would only make this engine disagree with the exact one, which checks the same thing
@@ -2080,7 +2160,7 @@ def _arrange_unique(spec: SequenceSpec, produced, count: int) -> None:
     arranged = uniq_lib.arrange(columns)
     if arranged.distinct < count:
         raise _UniqInfeasibleError(arranged.distinct)
-    for i, f in enumerate(spec.fields):
+    for i, f in enumerate(fields):
         produced[f.name] = arranged.columns[i]
 
 
@@ -2098,7 +2178,6 @@ def _enforce_uniq(spec: SequenceSpec, produced, count: int, run: _Run) -> None:
     multiset in a different order and cannot help; that is detected after one attempt and reported
     as what it is, rather than retried seven more times for nothing.
     """
-    assert spec.fields is not None
     try:
         _arrange_unique(spec, produced, count)
         return
@@ -2108,7 +2187,7 @@ def _enforce_uniq(spec: SequenceSpec, produced, count: int, run: _Run) -> None:
     first_signature = _uniq_signature(spec, produced)
     best = 0
     for attempt in range(UNIQ_REDRAW_ATTEMPTS):
-        for f in spec.fields:
+        for f in uniq_fields(spec):
             produced[f.name] = _finish(
                 _generate(f.gen, count, run), f.gen.attrs, run.prng, [False] * count
             )
@@ -2127,10 +2206,9 @@ def _enforce_uniq(spec: SequenceSpec, produced, count: int, run: _Run) -> None:
 
 def _uniq_signature(spec: SequenceSpec, produced) -> str:
     """Per field, its value frequencies sorted — what changes when a draw is not quota-fixed."""
-    assert spec.fields is not None
     return "|".join(
         ",".join(str(c) for c in sorted(uniq_lib.value_counts(produced[f.name])))
-        for f in spec.fields
+        for f in uniq_fields(spec)
     )
 
 
@@ -2155,7 +2233,7 @@ def _uniq_redrawn_message(name: str | None, requested: int, achievable: int) -> 
     )
 
 
-def _group_settler(config: Config, columns, instants, count: int, run: _Run):
+def _group_settler(config: Config, columns, lists, instants, count: int, run: _Run):
     """Settle each env-level group once its last member is built — see the call site.
 
     ``instants`` keep the date each cell was printed from. They describe what a member DREW, so
@@ -2188,10 +2266,10 @@ def _group_settler(config: Config, columns, instants, count: int, run: _Run):
         uniq = [g for g in pending["uniq"] if last_of(g) < index]
         if distinct:
             pending["distinct"] = [g for g in pending["distinct"] if last_of(g) >= index]
-            _enforce_env_distinct(config, columns, count, run, distinct, replaced)
+            _enforce_env_distinct(config, columns, lists, count, run, distinct, replaced)
         if uniq:
             pending["uniq"] = [g for g in pending["uniq"] if last_of(g) >= index]
-            _enforce_env_uniq(config, columns, count, uniq, replaced)
+            _enforce_env_uniq(config, columns, lists, count, uniq, replaced)
 
     return settle
 
@@ -2199,6 +2277,7 @@ def _group_settler(config: Config, columns, instants, count: int, run: _Run):
 def _enforce_env_distinct(
     config: Config,
     columns,
+    lists: dict[str, Callable[[int], list[str]]],
     count: int,
     run: _Run,
     groups: list[list[str]],
@@ -2220,6 +2299,8 @@ def _enforce_env_distinct(
         # Repaired in copies that replace the columns once the whole group is done: a redraw may
         # ask about a fellow member (`missing_when=`), and it reads that one as it was drawn.
         repaired = {name: list(columns[name]) for name in members}
+        # For a member that can hold a list: what joins it on each row drawn again.
+        redrawn: dict[str, dict[int, tuple[str | None]]] = {n: {} for n in members if n in lists}
         for i in range(count):
             seen: list[str] = []
             for name in members:
@@ -2241,10 +2322,16 @@ def _enforce_env_distinct(
                     stream = f"{name}#ed{attempts}"
                     draw = seekable.generator(seed, stream, i)
                     one = per_row.redraw(run, i, stream, draw)
-                    value = _one_scalar(by_name[name], one, columns, i)
+                    value, separator = one_scalar(by_name[name], one)
+                    if name in redrawn:
+                        redrawn[name][i] = (separator,)
                 values[i] = value
                 seen.append(value)
         columns.update(repaired)
+        for name, again in redrawn.items():
+            lists[name] = list_items.redrawn_items(
+                lists[name], columns[name].__getitem__, again.get
+            )
         for name in members:
             replaced(name)
 
@@ -2252,6 +2339,7 @@ def _enforce_env_distinct(
 def _enforce_env_uniq(
     config: Config,
     columns,
+    lists: dict[str, Callable[[int], list[str]]],
     count: int,
     groups: list[list[str]],
     replaced: Callable[[str], None],
@@ -2337,8 +2425,15 @@ def _enforce_env_uniq(
             raise EngineError(_uniq_group_message(label, len(rows), len(seen)))
 
         for m, name in enumerate(members):
+            before = columns[name]
+            after = list(before)
             for row in rows:
-                columns[name][row] = by_row[row][m]
+                after[row] = by_row[row][m]
+            columns[name] = after
+            if name in lists:
+                lists[name] = list_items.moved_items(
+                    lists[name], before.__getitem__, after.__getitem__, lambda rows=rows: rows
+                )
             replaced(name)
 
 
@@ -2391,10 +2486,7 @@ def check_env_uniq_capacity(config: Config, count: int) -> None:
     by_name = {spec.name: spec for spec in config.sequences}
     for group in config.env_uniq_groups:
         members = [
-            by_name[name]
-            for name in group
-            if name in by_name
-            and (by_name[name].gen is not None or by_name[name].is_mix or by_name[name].is_switch)
+            by_name[name] for name in group if name in by_name and is_scalar_spec(by_name[name])
         ]
         if len(members) < 2:
             continue
@@ -2508,13 +2600,14 @@ def _partition_rows(rows: list[int], subjects: list[str], columns) -> list[list[
 
     With no switch member there is one block holding every row — the old behaviour, bit for
     bit. With one, rows are grouped by the value of its subject, so male rows only ever trade
-    with male rows: a switch's value answers the subject of ITS row.
+    with male rows: a switch's value answers the subject of ITS row. A row with no subject and a
+    row with an empty one take the same case, so they share a block.
     """
     if not subjects:
         return [list(rows)]
     blocks: dict[tuple, list[int]] = {}
     for row in rows:
-        key = tuple(columns[s][row] if s in columns else None for s in subjects)
+        key = tuple((columns[s][row] or "") if s in columns else "" for s in subjects)
         blocks.setdefault(key, []).append(row)
     return list(blocks.values())
 
@@ -2524,11 +2617,7 @@ def _scalar_members(group: list[str], by_name, columns) -> list[str]:
     out = []
     for name in group:
         spec = by_name.get(name)
-        if (
-            spec is not None
-            and (spec.gen is not None or spec.is_mix or spec.is_switch)
-            and name in columns
-        ):
+        if spec is not None and is_scalar_spec(spec) and name in columns:
             out.append(name)
     return out
 
@@ -2556,10 +2645,12 @@ def one_value(gen: Gen, run: _Run, flags: list[bool] | None = None) -> str:
     return built[0] if built else ""
 
 
-def _one_scalar(spec: SequenceSpec, run: _Run, columns=None, row: int = 0) -> str:
-    """One fresh value from a sequence — what a ``<distinct>`` collision redraws.
+def one_scalar(spec: SequenceSpec, run: _Run) -> tuple[str, str | None]:
+    """One fresh value for a member of a ``<distinct>`` group, whatever its shape, and what joins
+    it when it is a list. One function for both kinds of engine: the streaming one calls it with
+    the same stream and the same row.
 
-    A switch needs the ROW, which the other two do not: its branch is chosen by the subject
+    A switch needs the ROW, which the other shapes do not: its branch is chosen by the subject
     column's value on that row, so a redraw has to land in the branch the original did — a
     ``<case is="p">`` row must come back with another p value. Without the row this returned the
     empty string, which the caller then accepted as "different from the others" and wrote into
@@ -2567,28 +2658,42 @@ def _one_scalar(spec: SequenceSpec, run: _Run, columns=None, row: int = 0) -> st
     as supported.
     """
     if spec.gen is not None:
-        return one_value(spec.gen, run)
-    if spec.is_mix:
-        built = _mix_values(spec.mix, 1, run, [False])
-        return built[0] if built else ""
-    if spec.is_switch and spec.switch_spec is not None:
-        return _one_switch(spec.switch_spec, run, columns, row)
-    return ""
+        return one_value(spec.gen, run), list_items.list_separator(spec.gen)
+    separators: list[str | None] = [None]
+    if spec.mix is not None:
+        built = _mix_values(spec.mix, 1, run, [False], separators)
+        return built[0] if built else "", separators[0]
+    if spec.switch_spec is not None:
+        return _one_switch(spec.switch_spec, run)
+    if spec.branches:
+        # A group takes one generator per member (TDC129), so there is one branch, and a row that
+        # holds a value to redraw is a row it took.
+        gen = spec.branches[0].gen
+        return one_value(gen, run), list_items.list_separator(gen)
+    items = spec.items or []
+    text = ""
+    for item in items:
+        if item.field is None and item.constant_name is None:
+            text += one_value(item.gen, run) if item.gen is not None else item.text or ""
+    sole = list_items.sole_item(items)
+    return text, None if sole is None else list_items.list_separator(sole)
 
 
-def _one_switch(switch_spec, run: _Run, columns, row: int) -> str:
+def _one_switch(switch_spec, run: _Run) -> tuple[str, str | None]:
     """One fresh value from the branch this row's subject selects.
 
     The FIRST entry whose keys hold the subject's value, else ``<default>``, else the empty
-    string — exactly the precedence ``_switch_values`` uses when it builds the whole column.
+    string — exactly the precedence ``_switch_column`` uses when it builds the whole column.
     """
-    subject = None if columns is None else columns.get(switch_spec.on)
-    k = branch_of(switch_spec)("" if subject is None else subject[row] or "")
+    read = run.value_at
+    subject = None if read is None else read(switch_spec.on, per_row.absolute_row(run, 0))
+    k = branch_of(switch_spec)(subject or "")
     if k < 0:
-        return ""
+        return "", None
     _, chosen = branch_bodies(switch_spec)[k]
-    built = _case_values(chosen, 1, run)
-    return built[0] if built else ""
+    separators: list[str | None] = [None]
+    built = _case_values(chosen, 1, run, separators)
+    return built[0] if built else "", separators[0]
 
 
 # ── generating ──────────────────────────────────────────────────────────────────────────────
@@ -2879,6 +2984,7 @@ def _distribute(attrs: dict[str, str], count: int, prng: Sfc32, run: _Run) -> li
                 # Asked of the NAME: a column that is empty on this row is still a column.
                 lambda ref: run.has_column is not None and run.has_column(ref),
                 lambda ref, r=row: run.value_at(ref, r) if run.value_at else None,
+                per_row.lists_at(run.lists, row),
             )
             # Nothing to draw from, so nothing is drawn: the row comes out empty, which is what
             # `formula` does with the same input. The uniforms are spent anyway, or blanking one

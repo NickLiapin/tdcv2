@@ -541,6 +541,21 @@ def test_a_config_that_calls_a_service_stays_one_process_unless_told(tmp_path: P
     assert _workers(Options(output="o.csv"), data) == 1
 
 
+def test_a_long_run_with_a_uniq_counter_splits_without_being_told(tmp_path: Path) -> None:
+    counter = '<gen type="increment" value="1"/>'
+    for body in (counter, f"<data>N-</data>{counter}"):
+        data = _config(tmp_path, f'<sequence name="A" uniq="true">{body}</sequence>')
+        assert data._worker_count("auto") == parallel.default_workers()
+
+
+def test_a_long_run_with_uniq_answers_of_a_service_does_not(tmp_path: Path) -> None:
+    data = _config(
+        tmp_path,
+        '<sequence name="A" uniq="true"><gen type="http" src="http://127.0.0.1:9/"/></sequence>',
+    )
+    assert data._worker_count("auto") == 1
+
+
 def test_workers_are_cut_to_what_the_data_files_leave_room_for(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

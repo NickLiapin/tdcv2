@@ -23,17 +23,21 @@ from ..generators import date_offset as date_offset_gen
 from ..model.config import RowPoolSpec, SequenceSpec
 from ..prng import seekable
 from ..sequence import pool as pool_mod
+from ..sequence.composed import field_gens
+from ..sequence.list_items import list_separator, spec_holds_list
 from ..sequence.row_pool_count import ROW_POOL_MAX_MEMBERS
 
 # A number generator's `value="lo..hi"`, for the most members a column can size a row with.
 _NUMBER_RANGE = re.compile(r"\s*[0-9]+\s*\.\.\s*([0-9]+)\s*")
 
-#: Builds one row's table: the pool, its size, the row's seed, and the row's own columns — their
-#: text, and the instant a date column kept beside it.
-TableBuilder = Callable[
-    [RowPoolSpec, int, str, "dict[str, str | None]", "dict[str, int | None]"],
-    pool_mod.PoolTable,
+#: The columns of the row a table is built inside: their text, the instant a date column kept
+#: beside it, and the elements of a list column.
+RowColumns = tuple[
+    "dict[str, str | None]", "dict[str, int | None]", "dict[str, Callable[[int], list[str]]]"
 ]
+
+#: Builds one row's table: the pool, its size, the row's seed, and the row's own columns.
+TableBuilder = Callable[[RowPoolSpec, int, str, RowColumns], pool_mod.PoolTable]
 
 
 class RowPoolError(RuntimeError):
@@ -99,6 +103,28 @@ def row_pool_fields(spec: RowPoolSpec, tables: dict[str, pool_mod.PoolTable]) ->
     return fields
 
 
+def row_pool_list_fields(
+    spec: RowPoolSpec, tables: dict[str, pool_mod.PoolTable]
+) -> frozenset[str]:
+    """The fields that can hold a list on ONE member, by the names ``row_pool_fields`` gives
+    them. Every field is a list over all the members."""
+    lists: set[str] = set()
+    for member in spec.sequences:
+        if not member.name:
+            continue
+        if member.gen is not None and member.gen.type == "pool":
+            table = tables.get((member.gen.attrs.get("value") or "").strip())
+            if table is not None:
+                lists.update(f"{member.name}.{field}" for field in table.lists)
+            continue
+        if spec_holds_list(member):
+            lists.add(member.name)
+        for field, gen in field_gens(member).items():
+            if list_separator(gen) is not None:
+                lists.add(f"{member.name}.{field}")
+    return frozenset(lists)
+
+
 def _named_gens(member: SequenceSpec) -> list[str]:
     """A compound member's named generators, in the order the body writes them."""
     if member.fields is not None:
@@ -129,11 +155,11 @@ def row_pool_max_members(spec: RowPoolSpec, sequences: list[SequenceSpec]) -> in
 class RowPoolAccess:
     """Row by row access to a per-row pool: the table one row built, and the room keys leave it.
 
-    The row's own columns are read through ``read`` and ``instants_of`` — only those in ``above``,
-    the columns already declared when the pool was reached, so a column below can read the pool
-    and the pool can never read it back. The last row's table is kept: a row reads its pool's
-    fields several times, and building it once is the difference between one build per row and
-    one per read. The in-memory engine builds every row up front instead (:meth:`materialize`).
+    The row's own columns are read through ``read``, ``instants_of`` and ``lists`` — only those in
+    ``above``, the columns already declared when the pool was reached, so a column below can read
+    the pool and the pool can never read it back. The last row's table is kept: a row reads its
+    pool's fields several times, and building it once is the difference between one build per row
+    and one per read. The in-memory engine builds every row up front instead (:meth:`materialize`).
     """
 
     __slots__ = (
@@ -143,10 +169,12 @@ class RowPoolAccess:
         "_cached",
         "_cached_row",
         "_instants_of",
+        "_lists",
         "_read",
         "_seed",
         "_spec",
         "fields",
+        "list_fields",
         "max_members",
     )
 
@@ -157,15 +185,18 @@ class RowPoolAccess:
         above: list[str],
         read: Callable[[str, int], str | None],
         instants_of: Callable[[str], date_offset_gen.Instants | None] | None,
+        lists: dict[str, Callable[[int], list[str]]],
         build: TableBuilder,
         max_members: int,
         fields: list[str],
+        list_fields: frozenset[str],
     ) -> None:
         self._spec = spec
         self._seed = seed
         self._above = above
         self._read = read
         self._instants_of = instants_of
+        self._lists = lists
         self._build = build
         self._built: list[pool_mod.PoolTable] | None = None
         self._cached_row = -1
@@ -174,6 +205,8 @@ class RowPoolAccess:
         self.max_members = max_members
         #: The fields the row reads, ``Lines.<field>``, known before any row is built.
         self.fields = fields
+        #: Those of them that can hold a list on one member.
+        self.list_fields = list_fields
 
     def materialize(self, count: int) -> list[pool_mod.PoolTable]:
         """Every row's table, built in row order and kept."""
@@ -193,19 +226,32 @@ class RowPoolAccess:
 
     def _make(self, row: int) -> pool_mod.PoolTable:
         spec = self._spec
+        columns = self._row_columns(row)
+        size = row_pool_size(spec, self._seed, row, columns[0].get)
+        try:
+            return self._build(spec, size, row_pool_seed(self._seed, spec.name, row), columns)
+        except pool_mod.PoolUniqError as error:
+            raise RowPoolError(f'pool "{spec.name}" on row {row + 1}: {error}') from None
+
+    def _row_columns(self, row: int) -> RowColumns:
+        """The columns of ``row`` a member may read.
+
+        A date keeps its instant beside its text, so a member measuring from the row's date
+        measures from the value and not from whatever format the row printed it in. A list keeps
+        its elements, so a member that counts them counts the row's list and not one piece of
+        text.
+        """
         values = {name: self._read(name, row) for name in self._above}
-        # A date keeps its instant beside its text, so a member measuring from the row's date
-        # measures from the value and not from whatever format the row printed it in.
         instants: dict[str, int | None] = {}
         if self._instants_of is not None:
             for name in self._above:
                 kept = self._instants_of(name)
                 if kept is not None:
                     instants[name] = date_offset_gen.instant_at(kept, row)
-        size = row_pool_size(spec, self._seed, row, lambda column: values.get(column))
-        try:
-            return self._build(
-                spec, size, row_pool_seed(self._seed, spec.name, row), values, instants
-            )
-        except pool_mod.PoolUniqError as error:
-            raise RowPoolError(f'pool "{spec.name}" on row {row + 1}: {error}') from None
+        lists: dict[str, Callable[[int], list[str]]] = {}
+        for name in self._above:
+            items = self._lists.get(name)
+            if items is not None:
+                # The same list on every member: the row has one.
+                lists[name] = lambda _member, items=items: items(row)
+        return values, instants, lists

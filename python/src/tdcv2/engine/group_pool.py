@@ -28,6 +28,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from ..expr.evaluate import Lists
 from ..expr.match_key import match_key
 from ..generators import date_offset as date_offset_gen
 from ..model.config import GroupLifetime, RowPoolSpec
@@ -75,15 +76,19 @@ class GroupPoolAccess(RowPoolAccess):
         read: Callable[[str, int], str | None],
         holds: Callable[[str, int], bool],
         instants_of: Callable[[str], date_offset_gen.Instants | None] | None,
+        lists: dict[str, Callable[[int], list[str]]],
         build: TableBuilder,
         max_members: int,
         fields: list[str],
+        list_fields: frozenset[str],
     ) -> None:
         # A per-Day pool's members see the day and nothing else of the row: the rows of the group
         # differ in every other column, and the table is the group's, not one row's. That includes
         # what the day drew: two draws that print alike are one group.
         visible = [lifetime.column] if lifetime.kind == "per" else above
-        super().__init__(spec, seed, visible, read, instants_of, build, max_members, fields)
+        super().__init__(
+            spec, seed, visible, read, instants_of, lists, build, max_members, fields, list_fields
+        )
         self._lifetime = lifetime
         self._holds = holds
         self._cached_key: GroupKey | None = None
@@ -182,15 +187,8 @@ class GroupPoolAccess(RowPoolAccess):
         read_row = key[1] if key[0] == "row" else row
         assert isinstance(read_row, int)
         size = self._size_of(key, table_seed)
-        values = {name: self._read(name, read_row) for name in self._above}
-        instants: dict[str, int | None] = {}
-        if self._instants_of is not None:
-            for name in self._above:
-                kept = self._instants_of(name)
-                if kept is not None:
-                    instants[name] = date_offset_gen.instant_at(kept, read_row)
         try:
-            return self._build(spec, size, table_seed, values, instants)
+            return self._build(spec, size, table_seed, self._row_columns(read_row))
         except pool_mod.PoolUniqError as error:
             raise RowPoolError(f'pool "{spec.name}" on row {read_row + 1}: {error}') from None
 
@@ -207,13 +205,15 @@ def group_member_at(
     seed: str,
     has: Callable[[str], bool],
     read: Callable[[str, int], str | None],
-) -> Callable[[int, str], str | None]:
+    lists_at: Callable[[int], Lists | None],
+) -> Callable[[int], tuple[pool_mod.PoolTable, int] | None]:
     """A reference to a group pool: row ``i`` takes one member of ITS GROUP's table.
 
     The pick is the ordinary one — ``filter=`` and all — over the table the row's group has, so a
-    patient seen on Monday gets one of Monday's doctors. The filter's buckets are built once per
-    table, and the last row's member is kept, because a row reads every field of the same member.
-    A row with no group, or a group with no members, reads blank (``None``).
+    patient seen on Monday gets one of Monday's doctors. The answer is the table and the member's
+    place in it, for :func:`member_text` and :func:`member_items` to read a field of. The filter's
+    buckets are built once per table, and the last row's member is kept, because a row reads every
+    field of the same member. A row with no group, or a group with no members, has none.
     """
     picker_table: list[pool_mod.PoolTable | None] = [None]
     equality: list[tuple[str, str] | None] = [None]
@@ -241,13 +241,14 @@ def group_member_at(
                 table,
                 lambda n: (read(n, row) or "") if has(n) else None,
                 seen,
+                lists_at(row),
             )
             detail = pool_mod.row_values_detail(seen)
         if not eligible:
             raise ValueError(pool_mod.no_candidate_message(pool_name, expression, row, detail))
         return eligible
 
-    def member_at(row: int, field: str) -> str | None:
+    def member_at(row: int) -> tuple[pool_mod.PoolTable, int] | None:
         if row != last_row[0]:
             table = access.table_at(row)
             if table.count < 1:
@@ -257,11 +258,24 @@ def group_member_at(
                 slot = seekable.next_int(seed, pool_mod.ref_stream(ref_name), row, len(eligible))
                 last[0] = (table, eligible[slot] if slot < len(eligible) else 0)
             last_row[0] = row
-        found = last[0]
-        if found is None:
-            return None
-        table, m = found
-        column = table.columns.get(field, [])
-        return column[m] if m < len(column) else ""
+        return last[0]
 
     return member_at
+
+
+def member_text(member: tuple[pool_mod.PoolTable, int] | None, field: str) -> str | None:
+    """One field of the member a row took; ``None`` for a row that took none."""
+    if member is None:
+        return None
+    table, m = member
+    column = table.columns.get(field, [])
+    return column[m] if m < len(column) else ""
+
+
+def member_items(member: tuple[pool_mod.PoolTable, int] | None, field: str) -> list[str]:
+    """The elements of a list field of the member a row took; none for a row that took none."""
+    if member is None:
+        return []
+    table, m = member
+    items = table.lists.get(field)
+    return [] if items is None else items(m)

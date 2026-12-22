@@ -10,7 +10,6 @@ property that makes the streaming engine possible (see ``RepeatDeal``).
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
@@ -285,10 +284,13 @@ def without(attrs: dict[str, str]) -> dict[str, str]:
 
 
 def split(cell: str, separator: str) -> list[str]:
-    """A cell back into its elements — a literal split, since a separator is data."""
+    """A cell back into its elements — a literal split, since a separator is data.
+
+    A list joined with nothing is cut into its characters: no other seam is left.
+    """
     if not cell:
         return []
-    return re.split(re.escape(separator), cell)
+    return cell.split(separator) if separator else list(cell)
 
 
 def item_key(card: int, position: int, lane: int, stride: int) -> int:

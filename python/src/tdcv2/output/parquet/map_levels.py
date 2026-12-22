@@ -26,6 +26,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ...generators import repeat as repeat_gen
+
 KEY_MAX_DEF = 1
 """The key leaf's maximum definition level. Always 1: the key is REQUIRED inside a pair."""
 
@@ -74,7 +76,7 @@ def parse_cell(text: str, separator: str, value_nullable: bool) -> list[Entry]:
 
     entries: list[Entry] = []
     seen: set[str] = set()
-    for piece in text.split(separator):
+    for piece in repeat_gen.split(text, separator):
         at = piece.find(":")
         if at < 0:
             raise ValueError(

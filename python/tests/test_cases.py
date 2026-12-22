@@ -7,6 +7,7 @@ port produces the same bytes for the same config and seed, which is the whole co
 from __future__ import annotations
 
 import json
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -24,6 +25,12 @@ CASES = REPO / "fixtures" / "cross-language" / "cases"
 # The monorepo is a project, so every locale resolves — the same packs the other implementations
 # read for these fixtures.
 _PACKS = DataPacks.for_project(REPO)
+
+
+@cache
+def packs_beside(data_path: str | None) -> DataPacks:
+    """The packs a case may name. Its data folder is a data path, so a pack in it counts too."""
+    return _PACKS if data_path is None else DataPacks.for_project(REPO, [CASES / data_path])
 
 
 def _load() -> list[tuple[str, dict]]:
@@ -69,13 +76,14 @@ def test_a_shared_case_renders_what_the_reference_rendered(case: dict) -> None:
     # file fails. That is how `base=` on <gen type="running"> stayed refused in three ports.
     data_path = case.get("dataPath")
     base_dir = CASES / data_path if data_path else None
+    packs = packs_beside(data_path)
 
     # A case may override the count its <env> declares, as `--count` does: the prefix cases
     # render one config at two counts.
     count = case.get("count")
     refusals = [
         d
-        for d in validate(parsed.tree, base_dir=base_dir, packs=_PACKS, count=count)
+        for d in validate(parsed.tree, base_dir=base_dir, packs=packs, count=count)
         if d.severity is Severity.ERROR
     ]
     assert not refusals, f"the validator refuses a shared case: {[d.signature() for d in refusals]}"
@@ -83,5 +91,5 @@ def test_a_shared_case_renders_what_the_reference_rendered(case: dict) -> None:
     config = config_builder.build(parsed.tree).override(count)
     now = now_millis(case)
 
-    produced = engine.render(config, _PACKS, now, base_dir)
+    produced = engine.render(config, packs, now, base_dir)
     assert produced.split("\n")[:-1] == case["expected"]

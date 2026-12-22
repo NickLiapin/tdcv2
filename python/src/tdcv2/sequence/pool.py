@@ -13,7 +13,8 @@ in the same row comes from the same member.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 
 from ..expr import evaluate as expr
 from ..expr.match_key import match_key
@@ -37,6 +38,8 @@ class PoolTable:
     count: int
     fields: list[str]
     columns: dict[str, list[str]]
+    #: For each field that can hold a list, the elements one member has in it.
+    lists: dict[str, Callable[[int], list[str]]] = field(default_factory=dict)
 
 
 def pool_seed(seed: str, pool_name: str) -> str:
@@ -127,13 +130,18 @@ def row_values_detail(values: dict[str, str]) -> str:
 
 
 def eligible_members(
-    expression: str, table: PoolTable, row_value, read_row_values: dict[str, str] | None = None
+    expression: str,
+    table: PoolTable,
+    row_value,
+    read_row_values: dict[str, str] | None = None,
+    row_items: expr.Lists | None = None,
 ) -> list[int]:
     """The members for which ``expression`` holds on this row.
 
     A qualified ``Pool.field`` always means the member's field; a bare name means the member's
     field first and the row's column second. A name that is both is refused by the validator
-    (TDC232), so this never has to guess.
+    (TDC232), so this never has to guess. ``row_items`` has the elements of the row's list
+    columns; the candidate's own lists are in ``table``.
     """
     prefix = f"{table.name}."
     out: list[int] = []
@@ -157,10 +165,23 @@ def eligible_members(
                 read_row_values[name] = value
             return value
 
+        def elements(name: str, m: int = m, text=lookup) -> list[str] | None:
+            # The same three places, asked for the elements. The row's column is read as text
+            # too, so that the refusal for "nobody matched" can say what it held.
+            field_name = name[len(prefix) :] if name.startswith(prefix) else name
+            if field_name in table.columns:
+                own = table.lists.get(field_name)
+                return None if own is None else own(m)
+            items = None if row_items is None else row_items(name)
+            if items is not None:
+                text(name)
+            return items
+
         if expr.as_condition(
             expression,
             lambda name, f=lookup: f(name) is not None,
             lambda name, f=lookup: f(name) or "",
+            elements if table.lists or row_items is not None else None,
         ):
             out.append(m)
     return out

@@ -18,6 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..expr import as_value
+from ..expr.evaluate import Lists
 from ..lib import numbers
 
 #: Every parameter any of the nine distributions reads.
@@ -83,13 +84,15 @@ def resolve(
     row: int,
     has_column: Callable[[str], bool],
     value_at: Callable[[str], str | None],
+    lists: Lists | None = None,
 ) -> Resolved:
     """``attrs`` with each expression parameter evaluated on this row.
 
     A name the registry knows, holding nothing, marks the row EMPTY: that is a row a ``parent=``
     filter switched off or a ``missing=`` blank, and it is not a zero. It has to be noticed here,
     at the lookup, because an unresolved bare word evaluates to the WORD — the way
-    ``if="Tier == hi"`` reads ``hi`` — and the two cannot be told apart afterwards.
+    ``if="Tier == hi"`` reads ``hi`` — and the two cannot be told apart afterwards. ``lists``
+    hands the list functions a list column's elements.
     """
     out = dict(attrs)
     empty = False
@@ -117,7 +120,7 @@ def resolve(
                     seen_text = (ref, cell)
             return cell if cell is not None else ""
 
-        answer = as_value(source, has, read)
+        answer = as_value(source, has, read, None, lists)
         empty = empty or seen_empty
         if seen_text is not None and text is None:
             text = seen_text

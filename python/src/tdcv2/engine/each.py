@@ -15,16 +15,42 @@ is what a JSON array needs to know before its comma, whatever the filter dropped
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from typing import NamedTuple
 
 from ..expr import as_condition
+from ..expr.evaluate import Lists
 from ..format import interpolate
 from ..generators import repeat as repeat_gen
-from ..model.config import Group
+from ..model.config import Group, SequenceSpec
 from .row_pool import RowPoolAccess
 
-#: A list column's elements on this row, by name — ``None`` for a name that is no list.
-Lists = Callable[[str], "list[str] | None"]
+#: One printed element: its names with their text, and the elements of those that are lists.
+Overlay = tuple["dict[str, str]", "dict[str, Callable[[], list[str]]]"]
+
+
+class EachList(NamedTuple):
+    """What a line needs to know to walk a list and number its elements."""
+
+    separator: str
+    #: The most elements a row can hold — the room its keys take in a row's block.
+    max: int
+
+
+def each_lists(sequences: Iterable[SequenceSpec]) -> dict[str, EachList]:
+    """The repeating sequences, by name. A name that is not here is not a list.
+
+    A sequence repeats through its one generator or through the ``<gen if=…>`` branches it has.
+    Branches may disagree about how many they repeat, and the largest is what a lane has to fit;
+    the separator is the first one a branch declares — the validator checks that they agree.
+    """
+    out: dict[str, EachList] = {}
+    for spec in sequences:
+        gens = [spec.gen] if spec.gen is not None else [b.gen for b in spec.branches or []]
+        repeats = [r for r in (repeat_gen.parse(gen.attrs) for gen in gens) if r is not None]
+        if repeats and spec.name:
+            out[spec.name] = EachList(repeats[0].separator, max(r.max for r in repeats))
+    return out
 
 
 def render(
@@ -70,7 +96,7 @@ def render_group(
     if name:
         overlays = _overlays(name, group.if_expr, row, each_info, pools, value, has, lists)
     else:
-        overlays = [{}] if _holds(group.if_expr, value, has, lists) else []
+        overlays = [({}, {})] if _holds(group.if_expr, value, has, lists) else []
     out: list[str] = []
     for overlay in overlays:
         look, known, inner = _views(overlay, value, has, lists)
@@ -110,9 +136,9 @@ def _overlays(
     value: Callable[[str], str | None],
     has: Callable[[str], bool],
     lists: Lists | None = None,
-) -> list[dict[str, str]]:
+) -> list[Overlay]:
     """One overlay per element printed, positions included, after ``keep`` has dropped some."""
-    candidates: list[dict[str, str]] = []
+    candidates: list[Overlay] = []
     table = None if has(name) else (pools or {}).get(name)
     # A per-row pool walks THIS row's table. Its keys get a block of `max_members` per row, so
     # they stay unique over the run however many members each row drew — gaps where a row drew
@@ -126,7 +152,12 @@ def _overlays(
             overlay = {"_item": str(m + 1), "_item_id": str(key_base + m + 1)}
             for field in table.fields:
                 overlay[f"{name}.{field}"] = table.columns[field][m]
-            candidates.append(overlay)
+            # A field that is itself a list is THIS member's list.
+            own = {
+                f"{name}.{field}": lambda items=items, m=m: items(m)
+                for field, items in table.lists.items()
+            }
+            candidates.append((overlay, own))
     else:
         spec = each_info.get(name)
         separator = repeat_gen.DEFAULT_SEPARATOR if spec is None else spec.separator
@@ -143,31 +174,39 @@ def _overlays(
             stride = len(elements)
         for k, element in enumerate(elements):
             candidates.append(
-                {
-                    name: element,
-                    "_item": str(k + 1),
-                    "_item_id": str(repeat_gen.item_key(row + 1, k + 1, lane, stride)),
-                }
+                (
+                    {
+                        name: element,
+                        "_item": str(k + 1),
+                        "_item_id": str(repeat_gen.item_key(row + 1, k + 1, lane, stride)),
+                    },
+                    {},
+                )
             )
 
     kept = [o for o in candidates if _holds(keep, *_views(o, value, has, lists))]
     return [
-        {
-            **overlay,
-            f"{name}._item": str(k + 1),
-            f"{name}._first": "true" if k == 0 else "false",
-            f"{name}._last": "true" if k == len(kept) - 1 else "false",
-        }
-        for k, overlay in enumerate(kept)
+        (
+            {
+                **overlay,
+                f"{name}._item": str(k + 1),
+                f"{name}._first": "true" if k == 0 else "false",
+                f"{name}._last": "true" if k == len(kept) - 1 else "false",
+            },
+            own,
+        )
+        for k, (overlay, own) in enumerate(kept)
     ]
 
 
-def _views(overlay: dict[str, str], value, has, lists: Lists | None = None):
+def _views(laid: Overlay, value, has, lists: Lists | None = None):
     """The scope around, with one element's names laid over it.
 
     A name the element lays over is one member's value, no longer the row's list: ``count``
-    inside an ``each`` over the pool reads that member's text.
+    inside an ``each`` over the pool reads that member's text, or its own list when the field
+    holds one.
     """
+    overlay, own = laid
 
     def look(n: str) -> str | None:
         return overlay[n] if n in overlay else value(n)
@@ -176,7 +215,10 @@ def _views(overlay: dict[str, str], value, has, lists: Lists | None = None):
         return n in overlay or has(n)
 
     def inner(n: str) -> list[str] | None:
-        return None if lists is None or n in overlay else lists(n)
+        if n in overlay:
+            items = own.get(n)
+            return None if items is None else items()
+        return None if lists is None else lists(n)
 
     return look, known, inner
 

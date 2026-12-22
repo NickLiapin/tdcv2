@@ -873,8 +873,8 @@ LIST_RETURNING_FUNCTIONS = ("split",)
 def _provably_not_a_list(node, lists: frozenset[str] = frozenset()) -> bool:
     """Whether a subexpression can be shown, from the text alone, never to be a list.
 
-    A name is one unless it names a list column — a ``repeat=`` sequence or a per-row pool's
-    field — which hands the list functions its elements.
+    A name is one unless it names a list column (see ``_collect_list_columns``), which hands the
+    list functions its elements.
     """
     if isinstance(node, Name):
         return node.value not in lists
@@ -1294,7 +1294,7 @@ class _Validator:
         # The <sequence> members of a `<uniq>`/`<distinct>`, by node, with the group's tag: one
         # has to produce a single value (TDC129), said when the walk reaches the member.
         self.group_members: dict[int, str] = {}
-        # Names that are lists — a repeating sequence, a per-row pool's field (TDC260).
+        # The names an expression's list functions read as elements (TDC260).
         self.list_columns: frozenset[str] = frozenset()
 
     def _roots(self) -> list[Path]:
@@ -2838,7 +2838,7 @@ class _Validator:
             column,
         )
 
-    def _collect_row_pools(self, env) -> dict[str, _RowPoolInfo]:
+    def _collect_row_pools(self, env, list_fields: dict[str, list[str]]) -> dict[str, _RowPoolInfo]:
         """The per-row pools of an ``<env>``, by name, collected before the walk so every check
         sees them."""
         found: dict[str, _RowPoolInfo] = {}
@@ -2849,16 +2849,11 @@ class _Validator:
             name = (_attrs(open_el.attr()).get("name") or "").strip()
             if not name:
                 continue
-            list_fields = set()
-            for member in _pool_member_nodes(open_el):
-                field = (_attrs(member.attr()).get("name") or "").strip()
-                if field and _repeats(member):
-                    list_fields.add(field)
             fields = tuple(self.pool_fields.get(name, []))
             attrs = _attrs(open_el.attr())
             per = (attrs.get("per") or "").strip()
             group = "renew" in attrs or per not in ("", "row")
-            found[name] = _RowPoolInfo(fields, frozenset(list_fields), group)
+            found[name] = _RowPoolInfo(fields, frozenset(list_fields.get(name, ())), group)
         return found
 
     def _enter_row_pool(self, pool, row_columns: list[str]) -> None:
@@ -2876,6 +2871,7 @@ class _Validator:
         if renew:
             self.expr_scope = None
             line, column = _at(pool, "renew")
+            self._check_if_expression(renew, line, column, "renew= expression", "a")
             self._defer_build_condition(renew, line, column)
         for member in _pool_member_nodes(pool):
             field = (_attrs(member.attr()).get("name") or "").strip()
@@ -2939,7 +2935,7 @@ class _Validator:
         """TDC321: a list field of a per-row pool read outside an ``each`` over that pool.
 
         ``Lines.qty`` outside ``each`` is the list of every member's qty. When ``tags`` is itself
-        a list on each member, ``Lines.tags`` would be a list of lists, and a line has no way to
+        a list on a member, ``Lines.tags`` would be a list of lists, and a line has no way to
         print one. Inside ``each="Lines"`` it is one member's list, which prints like any other.
         """
         if not self.row_pools:
@@ -2954,7 +2950,7 @@ class _Validator:
                 continue
             self._error(
                 "TDC321",
-                f'${{{{{ref}}}}} is a list on every member of "{pool}", so outside an each over '
+                f'${{{{{ref}}}}} can be a list on one member of "{pool}", so outside an each over '
                 "the pool it is a list of lists",
                 f'Print it inside <line each="{pool}">, where it is one member\'s list.',
                 data.start.line,
@@ -2973,8 +2969,9 @@ class _Validator:
         self._collect_pool_fields(env)
         self._collect_pool_field_values(env)
         self._collect_pool_references(env)
-        self.row_pools = self._collect_row_pools(env)
-        self.list_columns = _collect_list_columns(env, self.row_pools)
+        pool_lists = _collect_pool_list_fields(env)
+        self.row_pools = self._collect_row_pools(env, pool_lists)
+        self.list_columns = _collect_list_columns(env, self.row_pools, pool_lists)
         for child in _elements(env):
             open_el = child.openCloseElement()
             if open_el is None or open_el.name.text not in (
@@ -3501,6 +3498,8 @@ class _Validator:
     def _check_uniq_memory(self, open_el, name: str | None) -> None:
         """Size, not shape: what a uniq column will COST at this run length."""
         if _attrs(open_el.attr()).get("uniq", "").strip().lower() != "true":
+            return
+        if _draws_counter(open_el):
             return
         # Inside a <pool> the column is the pool's, built once before the run: it holds the
         # pool's count of values, whatever the run's count is.
@@ -4062,6 +4061,14 @@ class _Validator:
                     "it draws without replacement from the whole pool, and filter= would narrow "
                     "each draw to different members",
                 )
+            return
+        if _is_counter_type(gen.get("type")) and numbers.parse(gen.get("step", "1")) == 0:
+            self._uniq_unsupported(
+                open_el,
+                label,
+                'a counter with step="0" gives every row the same number',
+                "Give the counter a step other than zero, or drop uniq=.",
+            )
             return
         spec = SimpleNamespace(type=gen.get("type", ""), attrs=gen)
         reason = uniq_simple.unsupported(spec)
@@ -8756,10 +8763,10 @@ class _Validator:
     def _check_at_call(self, node, line: int, column: int) -> None:
         """``at(subject, index)``, checked before the run rather than during it.
 
-        Both halves are provable from the text alone. A name always resolves to a STRING — a
-        ``repeat`` list arrives joined, never as a list — so ``at(Items, 1)`` can only ever answer
-        with nothing, and that nothing is indistinguishable from a legitimately short row. An index
-        written out as ``-1``, ``1.5`` or ``"one"`` is the same kind of mistake one level down.
+        Both halves are provable from the text alone. A name that no ``repeat=`` stands behind is
+        one STRING on every row, so ``at(Items, 1)`` can only ever answer with nothing, and that
+        nothing is indistinguishable from a legitimately short row. An index written out as ``-1``,
+        ``1.5`` or ``"one"`` is the same kind of mistake one level down.
 
         The engine refuses both at run time as well; this is the earlier, better-placed half of the
         same rule, because ``check`` can point at the character.
@@ -8769,7 +8776,7 @@ class _Validator:
             self._error(
                 "TDC260",
                 "at() needs a list, and this argument is a single value",
-                "A repeat list reaches an expression as its joined text, so cut it first: "
+                "Only what repeat= makes is a list. Cut a single value into one first: "
                 'at(split(Items, ","), 1).',
                 line,
                 column,
@@ -9058,7 +9065,7 @@ class _RowPoolInfo:
 
     #: Every field, dotted ones included: ``qty``, ``product.sku``.
     fields: tuple[str, ...]
-    #: Fields that are lists on every member (``repeat=``) — a list of lists outside ``each``.
+    #: Fields that can be a list on one member (``repeat=``) — a list of lists outside ``each``.
     list_fields: frozenset[str]
     #: Shared by a group of rows (``per="Day"``, ``renew=``) rather than built per row. Such a
     #: pool may be drawn from by a ``<gen type="pool">`` below it, and has ``_renewed``.
@@ -9135,44 +9142,130 @@ def _visible_row_columns(attrs: dict[str, str], declared: list[str]) -> list[str
     return list(declared)
 
 
-def _repeats(member) -> bool:
-    """A member whose generator makes a list — ``repeat=`` on any of its ``<gen>``s."""
-    for child in _elements(member):
-        gen = child.selfClosingElement() or child.openCloseElement()
-        if (
-            gen is not None
-            and gen.name.text == "gen"
-            and (_attrs(gen.attr()).get("repeat") or "").strip()
-        ):
+# The names an expression's list functions read as elements, so ``at(Prices, 0)`` is a question
+# with an answer rather than TDC260. The rule is the engine's own (``sequence/list_items.py``): a
+# value is a list when the one ``<gen>`` that made the whole of it repeats. A name is here when
+# SOME row of it can hold a list — one branch, one ``<case>`` — because the other rows are then
+# lists of one.
+
+
+def _collect_pool_list_fields(env) -> dict[str, list[str]]:
+    """Per pool, the fields that hold a list on one member: ``tags``, ``product.tags``.
+
+    Pools stand in declaration order and a member draws from a pool above, so one pass settles
+    what each pool hands to a reference.
+    """
+    by_pool: dict[str, list[str]] = {}
+    for child in _elements(env):
+        pool = child.openCloseElement()
+        if pool is None or pool.name.text != "pool":
+            continue
+        name = (_attrs(pool.attr()).get("name") or "").strip()
+        by_pool[name] = [
+            field
+            for member in _pool_member_nodes(pool)
+            for field in _names_of_lists(member, by_pool)
+        ]
+    return by_pool
+
+
+def _collect_list_columns(
+    env, row_pools: dict[str, _RowPoolInfo], by_pool: dict[str, list[str]]
+) -> frozenset[str]:
+    """Every name in the config that is a list, read from the row, from a pool or inside one."""
+    lists = {f"{pool}.{f}" for pool, info in row_pools.items() for f in info.fields}
+    # A member is read by its bare name inside the pool and in a filter, and as `Pool.member`
+    # inside an `each` over it.
+    for pool, fields in by_pool.items():
+        lists.update(fields, (f"{pool}.{f}" for f in fields))
+    for column in _pool_member_nodes(env):
+        lists.update(_names_of_lists(column, by_pool))
+    return frozenset(lists)
+
+
+def _names_of_lists(column, by_pool: dict[str, list[str]]) -> list[str]:
+    """The names of one column that are lists, the record of a pool it draws included."""
+    name = (_attrs(column.attr()).get("name") or "").strip()
+    if not name:
+        return []
+    drawn = _member_pool_ref(column) if column.name.text == "sequence" else None
+    paths = _list_paths(column) if drawn is None else by_pool.get(drawn, [])
+    return [f"{name}.{path}" if path else name for path in paths]
+
+
+def _list_paths(column) -> list[str]:
+    """Which of a column's own value (``""``) and named fields can be a list."""
+    if column.name.text in ("mix", "switch"):
+        return [""] if _choice_holds_list(column) else []
+    paths: list[str] = []
+    parts = 0
+    own_repeats = False
+    branches = False
+    for attrs, _node in _body_parts(column):
+        field = (attrs.get("name") or "").strip()
+        repeats = bool((attrs.get("repeat") or "").strip())
+        if field:
+            if repeats:
+                paths.append(field)
+            continue
+        parts += 1
+        branches = branches or "if" in attrs
+        own_repeats = own_repeats or repeats
+    # One part makes the value alone, and so does the one branch of several a row takes.
+    if own_repeats and (branches or parts == 1):
+        paths.append("")
+    return paths
+
+
+def _choice_holds_list(choice) -> bool:
+    """Can some ``<case>`` of a ``<mix>`` or ``<switch>`` fill a row with a list?"""
+    for child in _elements(choice):
+        case = child.openCloseElement()
+        parts = [] if case is None else _body_parts(case)
+        if len(parts) != 1:
+            continue
+        attrs, node = parts[0]
+        if (attrs.get("repeat") or "").strip():
+            return True
+        nested = node is not None and node.name.text in ("mix", "switch")
+        if nested and _choice_holds_list(node):
             return True
     return False
 
 
-def _collect_list_columns(env, row_pools: dict[str, _RowPoolInfo]) -> frozenset[str]:
-    """Every name that is a list: a ``<sequence>`` whose generator repeats, and every field of
-    every per-row pool. An expression's list functions read these as elements, so
-    ``at(Prices, 0)`` is a question with an answer rather than TDC260."""
-    lists = {f"{pool}.{f}" for pool, info in row_pools.items() for f in info.fields}
-
-    def visit(node) -> None:
-        name = (_attrs(node.attr()).get("name") or "").strip()
-        if name and node.name.text == "sequence" and _repeats(node):
-            lists.add(name)
-
-    for child in _elements(env):
-        open_el = child.openCloseElement()
-        if open_el is None:
+def _body_parts(node) -> list[tuple[dict[str, str], object]]:
+    """The gens and literals of a body, ``<distinct>`` looked through: the attributes of each and,
+    for a paired tag, the tag. A literal has neither."""
+    out: list[tuple[dict[str, str], object]] = []
+    for child in _elements(node):
+        data = child.dataElement()
+        if data is not None:
+            # A constant field makes no part of the value and is never a list; neither is empty
+            # text.
+            if constant_field_name(data) is None and _data_text(data) != "":
+                out.append(({}, None))
             continue
-        tag = open_el.name.text
-        if tag == "sequence":
-            visit(open_el)
-        if tag not in ("uniq", "distinct"):
+        paired = child.openCloseElement()
+        if paired is not None and paired.name.text == "distinct":
+            out.extend(_body_parts(paired))
             continue
-        for inner in _elements(open_el):
-            wrapped = inner.openCloseElement()
-            if wrapped is not None:
-                visit(wrapped)
-    return frozenset(lists)
+        tag = paired or child.selfClosingElement()
+        if tag is not None:
+            out.append((_attrs(tag.attr()), paired))
+    return out
+
+
+def _is_counter_type(type_: str | None) -> bool:
+    return type_ in ("increment", "decrement")
+
+
+def _draws_counter(sequence) -> bool:
+    """Is the sequence's own value a counter? It never repeats, so ``uniq`` on it holds no column:
+    no row has to remember what another one printed."""
+    drawn = [
+        a for a in (_attrs(tag.attr()) for tag in _child_elements(sequence)) if "name" not in a
+    ]
+    return len(drawn) == 1 and _is_counter_type(drawn[0].get("type"))
 
 
 _INTERPOLATED = re.compile(r"\$\{\{([^}]*)\}\}")

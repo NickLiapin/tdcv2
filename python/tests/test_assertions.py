@@ -154,3 +154,16 @@ def test_every_per_row_assertion_is_checked_not_only_the_first() -> None:
     )
     with pytest.raises(AssertionFailedError, match="over a thousand"):
         run(env, 5)
+
+
+def test_the_failure_names_each_column_once() -> None:
+    with pytest.raises(AssertionFailedError) as caught:
+        run(f'{FEE}<assert each="Fee > -9 && Fee >= 0" says="never negative"/>', 20)
+    assert str(caught.value).endswith("Fee > -9 && Fee >= 0   with Fee = -1")
+
+
+def test_a_failed_claim_about_a_list_says_what_the_list_held() -> None:
+    # count() reads the elements, and the failure still shows the cell they were cut from.
+    tags = '<sequence name="Tags"><gen type="text" value="a,b,c" repeat="2"/></sequence>'
+    with pytest.raises(AssertionFailedError, match=r"with Tags = [abc],[abc]$"):
+        run(f'{tags}<assert each="count(Tags) == 3" says="three tags"/>', 5)

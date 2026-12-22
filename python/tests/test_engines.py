@@ -13,17 +13,15 @@ import json
 from pathlib import Path
 
 import pytest
-from test_cases import CASES, now_millis
+from test_cases import CASES, now_millis, packs_beside
 
 from tdcv2.engine import disk, stream
 from tdcv2.engine.exact_uniq import RepairNeededError
-from tdcv2.packs import DataPacks
 from tdcv2.parser import config_builder, facade
 
 REPO = Path(__file__).resolve().parents[2]
 ENGINES = REPO / "fixtures" / "cross-language" / "engines.json"
 
-_PACKS = DataPacks.for_project(REPO)
 _EXPECTED = json.loads(ENGINES.read_text(encoding="utf-8"))["cases"]
 
 
@@ -49,12 +47,13 @@ def _run(case: dict, engine: int) -> str:
     # the same field the render runner reads.
     data_path = case.get("dataPath")
     base_dir = CASES / data_path if data_path else None
+    packs = packs_beside(data_path)
     if engine == 2:
-        return stream.render(config, _PACKS, now, base_dir)
+        return stream.render(config, packs, now, base_dir)
     # `named=True`: the fixture asked for engine 3 by name, so a uniq the bounded repair cannot
     # place is a refusal, not a quiet handover to the in-memory engine. Without the flag this
     # harness would silently test a different engine than the one the fixture names.
-    return disk.render(config, _PACKS, now, base_dir, named=True)
+    return disk.render(config, packs, now, base_dir, named=True)
 
 
 @pytest.mark.parametrize(("name", "case"), ALL, ids=[name for name, _ in ALL])

@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import TextIO
 
 from . import engine
-from .engine import parallel, router
+from .engine import http_uniq, parallel, router
 from .engine.http_groups import counts_rows_beside_http
 from .errors import Diagnostic, TdcError, has_errors, summarize
 from .generators import file as file_gen
@@ -44,6 +44,7 @@ from .output.atomic import open_atomically
 from .packs import DataPacks, project_config
 from .parser import config_builder, facade
 from .sequence import assertions
+from .sequence.composed import uniq_needs_column
 from .validator import NO_SEED_CODE, validate
 
 # A materialized cell, roughly: a short string plus the slot holding it.
@@ -538,18 +539,7 @@ class TDC:
         else:
             raise ValueError(f'workers must be an int or "auto", not {workers!r}')
 
-        # Engine 1 holds the whole run and has nothing to split. Everything else resolves a row
-        # from its own number — EXCEPT uniq="true" on a sequence, which rearranges the generators
-        # inside one compound column: a worker resolving a row on its own cannot reproduce that.
-        # An env-level <uniq> group is not in that class, and splits: the parent works the
-        # arrangement out once and hands it to the workers.
-        if asked <= 1 or self._config_file is None or self.engine() == 1:
-            return 1
-        if any(spec.uniq for spec in self._config.sequences):
-            return 1
-        # A worker numbers the rows of a group from the first row of the file, which would ask a
-        # web service again for every row above its own.
-        if counts_rows_beside_http(self._config.sequences):
+        if asked <= 1 or self._config_file is None or self.split_refusal() is not None:
             return 1
         # An `each=` assertion does NOT keep a run on one process. The row its failure names is a
         # statement about the whole run, and the split run keeps it: blocks are written in order
@@ -560,20 +550,32 @@ class TDC:
     def split_refusal(self) -> str | None:
         """Why no number of processes can split this run, or ``None`` when it can be split.
 
-        For the command line, which says so when a number was typed: a run that was asked to use
-        eight processes and used one looks slow for no reason the reader can see.
+        The command line says so when a number was typed: a run that was asked to use eight
+        processes and used one looks slow for no reason the reader can see.
+
+        An env-level ``<uniq>`` group is not among the reasons: the parent works the arrangement
+        out once and hands it to the workers. Neither is ``uniq="true"`` on a counter, which has
+        nothing to arrange.
         """
+        # Engine 1 holds the whole run and has nothing to split.
         if self.engine() == 1:
             return (
                 "--jobs needs an engine that resolves each row on its own; this config uses the "
                 "in-memory engine"
             )
-        if any(spec.uniq for spec in self._config.sequences):
+        if any(uniq_needs_column(spec) for spec in self._config.sequences):
             return (
-                "--jobs can't split this config: the config has uniq=\"true\" on a sequence, "
+                '--jobs can\'t split this config: the config has uniq="true" on a sequence, '
                 "which rearranges the generators inside one compound column — a worker resolving "
                 "a row on its own cannot reproduce that"
             )
+        if http_uniq.sequences(self._config):
+            return (
+                '--jobs can\'t split this config: the config has uniq="true" on a '
+                'type="http" sequence, and only a thread that sees every answer of the '
+                "service can tell a repeat"
+            )
+        # A worker numbers the rows of a group from the first row of the file.
         if counts_rows_beside_http(self._config.sequences):
             return (
                 "--jobs can't split this config: the config asks a web service and picks rows by "
@@ -828,7 +830,11 @@ class TDC:
         """
         if any(spec.each for spec in self._config.asserts):
             assertions.check_row(
-                self._config.asserts, result.value, lambda name: name in result.columns, index
+                self._config.asserts,
+                result.value,
+                lambda name: name in result.columns,
+                index,
+                lambda row: lambda name: result.items(name, row),
             )
 
     def _run(self):

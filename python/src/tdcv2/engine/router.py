@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from ..generators import advanced_regex
 from ..model.config import Config, Gen
 from ..packs import DataPacks
+from ..sequence.composed import uniq_fields, uniq_needs_column
 
 #: How each engine is named next to its number.
 ENGINE_LABELS = {1: "in memory", 2: "streaming", 3: "exact, on disk"}
@@ -78,7 +79,7 @@ def explain(config: Config, packs: DataPacks | None = None) -> EngineChoice:
                 'or "3" (exact-on-disk)'
             )
         if forced == "3":
-            disk = _disk_route(config)
+            disk = _disk_route(config, packs)
             if disk.engine == 1:
                 return EngineChoice(1, disk.why, downgraded=True)
         return EngineChoice(int(forced), f'engine="{forced}" on <env>')
@@ -97,10 +98,10 @@ def explain(config: Config, packs: DataPacks | None = None) -> EngineChoice:
         return EngineChoice(2, 'mode="stream" on <env>')
     if mode is not None and mode != "disk":
         raise ValueError(f'invalid mode "{mode}" — expected "memory", "disk" or "sequential"')
-    return _disk_route(config)
+    return _disk_route(config, packs)
 
 
-def _disk_route(config: Config) -> EngineChoice:
+def _disk_route(config: Config, packs: DataPacks | None) -> EngineChoice:
     """``mode="disk"``, the default: the fastest engine the config allows, and why."""
     # No mode at all means disk: a config says how big its run is, not how to hold it, and the
     # engine that can stream is the right default for a generator whose whole point is volume.
@@ -112,14 +113,7 @@ def _disk_route(config: Config) -> EngineChoice:
     if dynamic is not None:
         return EngineChoice(1, f'"{dynamic}" picks its pack per row')
     # weight= with row= draws a linked record to an exact quota, which needs the global total.
-    weighted_row = _gen_owner(
-        config,
-        lambda gen: (
-            gen.type == "file"
-            and _trim_to_none(gen.attrs.get("weight")) is not None
-            and _trim_to_none(gen.attrs.get("row")) is not None
-        ),
-    )
+    weighted_row = _gen_anywhere(config, _links_weighted_row)
     if weighted_row is not None:
         return EngineChoice(
             1, f'"{weighted_row}" draws a weighted row of a file (weight= with row=)'
@@ -132,23 +126,22 @@ def _disk_route(config: Config) -> EngineChoice:
     # `hu.person.male.fullName` column: the in-memory engine wanted 2 GB and died under a 512 MB
     # cap, while the streaming path finished the same run inside 512 MB.
     #
-    # One shape still belongs here — a body carrying its own `<valid>` — and it arrives the way
-    # every other unstreamable config does: the streaming builder refuses it by name.
+    # One shape still belongs here: a body that declares such a share AND carries its own
+    # `<valid>`. It used to be left to the streaming builder's refusal, which came at the first
+    # row, after every fallback had been passed: the run stopped on a config this engine renders.
+    rejecting = _gen_anywhere(config, lambda gen: _rejects_and_apportions(gen, packs, config))
+    if rejecting is not None:
+        return EngineChoice(
+            1, f'"{rejecting}" uses a pack that keeps a share and rejects values (<valid>)'
+        )
     # uniq on a DRAWN value takes WITHOUT REPLACEMENT — simple or composed alike — the pool and the
     # taken-set span the whole column, which only the in-memory engine holds.
-    for s in config.sequences:
-        if s.uniq and (
-            # An http column's uniq checks the answers; it draws nothing, and it streams.
-            s.gen.type not in ("increment", "decrement", "http")
-            if s.gen is not None
-            else any(
-                i.gen is not None
-                and i.field is None
-                and i.gen.type not in ("increment", "decrement")
-                for i in (s.items or [])
-            )
-        ):
-            return EngineChoice(1, f'uniq="true" on "{s.name}"')
+    uniq = _memory_uniq(config)
+    if uniq is not None:
+        return EngineChoice(1, uniq)
+    pooled = _pooled_uniq_group(config)
+    if pooled is not None:
+        return EngineChoice(1, pooled)
     # A `type="http"` column streams: the session fetches it batch by batch as the rows are
     # written, so it stays out of this list — the column is never held whole.
     # A column derived from other rows — a running total, a statistic — is refused by name by
@@ -165,7 +158,7 @@ def _disk_route(config: Config) -> EngineChoice:
     # time. It used to be routed to engine 3, whose lazy build refused it and handed the run to the
     # in-memory engine every time: `check` named an engine that never ran, and under --jobs the
     # refusal reached workers that had nowhere to fall back to (#67).
-    weighted_choice = _weighted_advanced_regex_owner(config)
+    weighted_choice = _gen_anywhere(config, _has_weighted_choice)
     if weighted_choice is not None:
         return EngineChoice(1, f'"{weighted_choice}" has a weighted choice in advanced_regex')
     exact = _exact_reason(config)
@@ -178,7 +171,8 @@ def needs_exact(config: Config) -> bool:
     """Whether disk mode needs the exact engine rather than the streaming one.
 
     Everything here is a case where a per-row answer and a whole-column answer differ, which is
-    ANY uniqueness. Everything else — exact percentages, switch, distinct, parent-child — streams.
+    any uniqueness but a counter's. Everything else — exact percentages, switch, distinct,
+    parent-child — streams.
     A weighted choice inside a pattern is not here: engine 3 cannot build it lazily either, so
     the disk route sends it to engine 1 before this is asked.
 
@@ -193,7 +187,7 @@ def needs_exact(config: Config) -> bool:
 def _exact_reason(config: Config) -> str | None:
     """Why disk mode needs the exact engine, in words; None when it does not."""
     for spec in config.sequences:
-        if spec.uniq and not (spec.gen is not None and spec.gen.type == "http"):
+        if uniq_needs_column(spec):
             return f'uniq="true" on "{spec.name}"'
     if config.env_uniq_groups:
         group = ", ".join(f'"{name}"' for name in config.env_uniq_groups[0])
@@ -201,24 +195,19 @@ def _exact_reason(config: Config) -> str | None:
     return None
 
 
-def _is_weighted_advanced_regex(gen: Gen | None) -> bool:
-    return (
-        gen is not None
-        and gen.type == "advanced_regex"
-        and advanced_regex.has_weighted_choice(gen.attr("value"))
-    )
-
-
-def _weighted_advanced_regex_owner(config: Config) -> str | None:
-    """The first sequence holding a weighted choice in an advanced_regex, wherever in it the
-    ``<gen>`` is written: its own gen, a compound's fields and parts, an ``if=`` branch, and every
-    case of a ``<mix>`` or a ``<switch>`` at any depth.
+def _gen_anywhere(config: Config, test: Callable[[Gen], bool]) -> str | None:
+    """The first sequence holding a ``<gen>`` that passes, wherever in it the ``<gen>`` is
+    written: its own gen, a compound's fields and parts, an ``if=`` branch, and every case of a
+    ``<mix>`` or a ``<switch>`` at any depth.
 
     Every place, because every place is built the same way — the lazy builder refuses the
     generator wherever it meets it. Checking only the column's own gen and a compound's fields
     left a weighted choice inside a ``<mix>`` case routed to engine 2, where it failed under
     --jobs exactly as the top-level one did.
     """
+
+    def holds(gen: Gen | None) -> bool:
+        return gen is not None and test(gen)
 
     def in_switch(sw) -> bool:
         return any(in_case(entry.value) for entry in sw.entries) or in_case(sw.fallback)
@@ -227,7 +216,7 @@ def _weighted_advanced_regex_owner(config: Config) -> str | None:
         if body is None:
             return False
         for part in body.parts:
-            if part.gen is not None and _is_weighted_advanced_regex(part.gen):
+            if holds(part.gen):
                 return True
             if part.mix is not None and any(in_case(inner) for inner in part.mix.cases):
                 return True
@@ -237,18 +226,103 @@ def _weighted_advanced_regex_owner(config: Config) -> str | None:
 
     for spec in config.sequences:
         if (
-            _is_weighted_advanced_regex(spec.gen)
-            or any(_is_weighted_advanced_regex(f.gen) for f in spec.fields or [])
+            holds(spec.gen)
+            or any(holds(f.gen) for f in spec.fields or [])
             or any(
-                _is_weighted_advanced_regex(item.gen)
-                or (item.field is not None and _is_weighted_advanced_regex(item.field.gen))
+                holds(item.gen) or (item.field is not None and holds(item.field.gen))
                 for item in spec.items or []
             )
-            or any(_is_weighted_advanced_regex(b.gen) for b in spec.branches or [])
+            or any(holds(b.gen) for b in spec.branches or [])
             or (spec.mix is not None and any(in_case(c) for c in spec.mix.cases))
             or (spec.switch_spec is not None and in_switch(spec.switch_spec))
         ):
             return spec.name
+    return None
+
+
+def _has_weighted_choice(gen: Gen) -> bool:
+    """A weighted choice in an advanced_regex."""
+    return gen.type == "advanced_regex" and advanced_regex.has_weighted_choice(gen.attr("value"))
+
+
+def _links_weighted_row(gen: Gen) -> bool:
+    """A ``<gen type="file">`` that combines ``weight=`` and ``row=``."""
+    return (
+        gen.type == "file"
+        and _trim_to_none(gen.attrs.get("weight")) is not None
+        and _trim_to_none(gen.attrs.get("row")) is not None
+    )
+
+
+def _rejects_and_apportions(gen: Gen, packs: DataPacks | None, config: Config) -> bool:
+    """A pack whose body both rejects values with a ``<valid>`` of its own and has a share to
+    keep. The share is planned over the whole column and a rejected row is drawn again after it,
+    and that order has no form a row at a time.
+    """
+    if gen.type != "template" or packs is None:
+        return False
+    path = gen.attr("value")
+    if _is_dynamic(path):
+        return False
+    locale = gen.attrs.get("local") or config.locale
+    try:
+        if not packs.exists(path, locale):
+            return False
+        entry = packs.load(path, locale)
+        return (
+            entry.is_generator
+            and _rejects_values(entry.generator or "")
+            and _needs_whole_column(packs, path, locale)
+        )
+    except (ValueError, OSError):
+        return False  # a pack nobody can read is the build's to report
+
+
+def _rejects_values(body: str) -> bool:
+    """Does a generator body carry a ``<valid>``? A lone ``<gen>`` has nowhere to put one."""
+    from ..parser import config_builder
+
+    if "<valid" not in body:
+        return False
+    try:
+        return config_builder.parse_pack_body(body).validate is not None
+    except (ValueError, AttributeError):
+        return False
+
+
+def _memory_uniq(config: Config) -> str | None:
+    """Any ``uniq="true"`` the exact engine cannot lay out, in words.
+
+    A single drawn value — alone or with literals glued to it — is taken from a pool without
+    replacement, and the pool and the taken-set span the whole column. A compound is laid out on
+    disk from its lists of values, so a field that is not a ``text`` list and a compound under a
+    ``parent=`` have nothing to lay out from. Both used to be named for the exact engine, whose
+    build refused them and handed the run to this one in silence — and past the row count where a
+    run splits into parts, the parts had nowhere to hand it.
+    """
+    for spec in config.sequences:
+        if not uniq_needs_column(spec):
+            continue
+        fields = uniq_fields(spec)
+        if not fields:
+            return f'uniq="true" on "{spec.name}"'
+        if spec.parent is not None:
+            return f'uniq="true" on "{spec.name}", which has a parent='
+        other = next((f for f in fields if f.gen.type != "text"), None)
+        if other is not None:
+            return f'uniq="true" on "{spec.name}", whose field "{other.name}" is not a text list'
+    return None
+
+
+def _pooled_uniq_group(config: Config) -> str | None:
+    """A ``<uniq>`` group over references to a pool. The group rearranges which member each row
+    takes, and every row's pick has to be known for that.
+    """
+    references = {s.name for s in config.sequences if s.gen is not None and s.gen.type == "pool"}
+    for group in config.env_uniq_groups:
+        for name in group:
+            if name in references:
+                return f'a <uniq> group over "{name}", which takes members of a pool'
     return None
 
 

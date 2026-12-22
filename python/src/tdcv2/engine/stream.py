@@ -28,6 +28,7 @@ from collections.abc import Callable, Iterator, MutableMapping
 from copy import copy
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import NamedTuple
 
 from ..compute import evaluate_row as compute_row
 from ..date import gen as date_gen
@@ -50,8 +51,9 @@ from ..packs import DataPacks
 from ..pattern import gen as patterns
 from ..prng import permute, seekable
 from ..prng.prng import create
-from ..sequence import assertions
+from ..sequence import assertions, list_items
 from ..sequence import pool as pool_mod
+from ..sequence.composed import composes_own_value, field_gens, uniq_fields, uniq_needs_column
 from ..stats import timeseries
 from . import branch_derived, each, http_uniq, memory, repeat_keyed
 from . import group_pool as group_pool_mod
@@ -64,7 +66,7 @@ from .drawn_values import (
     parent_column,
     printed,
 )
-from .memory import DISTINCT_FUSE, composes_own_value
+from .memory import DISTINCT_FUSE
 from .stream_domain import (
     Column,
     Domain,
@@ -93,12 +95,40 @@ SAFE_UNIQ_CAP = 9007199254740992
 
 @dataclass(frozen=True, slots=True)
 class Built:
-    """One generator's contribution: its column, whether a child may filter on it, and its flag."""
+    """One generator's contribution: its column, whether a child may filter on it, and its flag.
+
+    ``items`` has the elements of each row when a row of the column can hold a list.
+    """
 
     column: Column
     parent: ParentCapable | None = None
     flag_name: str | None = None
     flag: Column | None = None
+    items: list_items.Items | None = None
+
+    def elements(self) -> list_items.Items:
+        """The elements of a row: its list, or its single value as a list of one."""
+        return list_items.items_by(self.column, _no_separator) if self.items is None else self.items
+
+
+class CaseRows(NamedTuple):
+    """One ``<case>`` over its rows: the value it gives a row, and the elements in it."""
+
+    value_at: Callable[[int], str]
+    items_at: list_items.Items
+
+
+class PoolRef(NamedTuple):
+    """A pool reference opened up, so that a ``<distinct>`` group can ask about its pick."""
+
+    name: str
+    pool: str
+    table: pool_mod.PoolTable
+    expression: str
+    equality: tuple[str, str] | None
+    buckets: dict[str, list[int]] | None
+    #: Does this reference cover the row — is the row inside its ``parent=``?
+    covers: Callable[[int], bool]
 
 
 def _draw_pool_member(
@@ -245,6 +275,7 @@ class StreamEngine:
             self.value,
             lambda name: name in self.columns,
             self.count,
+            self._lists_at,
         )
 
     # ── the public shape ────────────────────────────────────────────────────────────────────
@@ -299,7 +330,7 @@ class StreamEngine:
         if stop is None:
             stop = self.count
         fx = self.config.fixtures
-        each_info = self._each_info()
+        each_info = each.each_lists(self.config.sequences)
         self.http.restrict(start, stop)
 
         parts: list[str] = []
@@ -323,6 +354,7 @@ class StreamEngine:
                 self.value,
                 lambda name: name in self.columns,
                 row,
+                self._lists_at,
             )
             self._emit(emit, fx.before_block, row, each_info)
 
@@ -366,41 +398,78 @@ class StreamEngine:
 
     # ── pools ───────────────────────────────────────────────────────────────────────────────
 
-    def _pool_candidates(self, params, row: int) -> list[int]:
+    def _pool_ref(self, spec: SequenceSpec) -> PoolRef | None:
+        """The reference ``spec`` makes to a run-wide pool, or ``None`` when it makes none."""
+        if spec.gen is None or spec.gen.type != "pool":
+            return None
+        pool_name = (spec.gen.attrs.get("value") or "").strip()
+        table = self.pool_tables.get(pool_name)
+        if table is None or table.count < 1:
+            return None  # unknown pool — the validator reports it
+        expression = (spec.gen.attrs.get("filter") or "").strip()
+        equality = (
+            None
+            if not expression
+            else pool_mod.parse_equality_filter(expression, table, lambda n: n in self.columns)
+        )
+        buckets = pool_mod.bucket_by_field(table, equality[0]) if equality else None
+        return PoolRef(
+            spec.name or "", pool_name, table, expression, equality, buckets, self._covers(spec)
+        )
+
+    def _covers(self, spec: SequenceSpec) -> Callable[[int], bool]:
+        """``parent=`` of a pool reference, asked for the first time at a row: a group opens its
+        references up before the parent of a later one is built."""
+        if not spec.parent:
+            return lambda row: True
+        keep: list[Callable[[int], bool]] = []
+
+        def covers(row: int) -> bool:
+            if not keep:
+                keep.append(self._parent_row_filter(spec))
+            return keep[0](row)
+
+        return covers
+
+    def _pool_candidates(self, ref: PoolRef, row: int) -> list[int]:
         """The members row ``row`` may draw from: all of them, or what a ``filter=`` leaves."""
-        _, pool_name, table, expression, equality, buckets = params
-        if not expression:
-            return list(range(table.count))
-        if equality and buckets is not None:
-            driver = self.columns.get(equality[1])
+        if not ref.expression:
+            return list(range(ref.table.count))
+        if ref.equality and ref.buckets is not None:
+            driver = self.columns.get(ref.equality[1])
             wanted = driver(row) if driver else ""
-            eligible = buckets.get(match_key(wanted or ""), [])
-            detail = f''' ({equality[1]}="{wanted or ""}")'''
+            eligible = ref.buckets.get(match_key(wanted or ""), [])
+            detail = f''' ({ref.equality[1]}="{wanted or ""}")'''
         else:
             read: dict[str, str] = {}
             eligible = pool_mod.eligible_members(
-                expression,
-                table,
+                ref.expression,
+                ref.table,
                 lambda n, r=row: (self.columns[n](r) or "") if n in self.columns else None,
                 read,
+                self._lists_at(row),
             )
             detail = pool_mod.row_values_detail(read)
         if not eligible:
-            raise ValueError(pool_mod.no_candidate_message(pool_name, expression, row, detail))
+            raise ValueError(pool_mod.no_candidate_message(ref.pool, ref.expression, row, detail))
         return eligible
 
-    def _pool_member_alone(self, params, row: int) -> int:
+    def _pool_member_alone(self, ref: PoolRef, row: int) -> int:
         """This reference's own pick, with no group having a say."""
         return _draw_pool_member(
-            self.config.seed, params[0], self._pool_candidates(params, row), row, 0
+            self.config.seed, ref.name, self._pool_candidates(ref, row), row, 0
         )
 
-    def _pool_member_in_group(self, group, wanted: str, row: int) -> int:
+    def _pool_member_in_group(self, group: list[PoolRef], wanted: str, row: int) -> int:
         """Walk the group in declaration order; a member already taken is drawn again."""
         taken: list[int] = []
-        for params in group:
-            ref_name = params[0]
-            candidates = self._pool_candidates(params, row)
+        for ref in group:
+            # A row this reference does not cover prints nothing, so it takes nothing: counting
+            # it would let an absent column narrow a present one.
+            if not ref.covers(row):
+                continue
+            ref_name = ref.name
+            candidates = self._pool_candidates(ref, row)
             pick = _draw_pool_member(self.config.seed, ref_name, candidates, row, 0)
             if pick in taken:
                 free = [m for m in candidates if m not in taken]
@@ -415,41 +484,21 @@ class StreamEngine:
             if ref_name == wanted:
                 return pick
             taken.append(pick)
-        return 0
+        return -1
 
-    def _pool_group(self, spec, params):
+    def _pool_group(self, own: PoolRef) -> list[PoolRef] | None:
         """The `<distinct>` group this reference belongs to, whole, or ``None``."""
-        name = spec.name or ""
-        group = next(
-            (g for g in self.config.env_distinct_groups if name in g),
-            None,
-        )
+        group = next((g for g in self.config.env_distinct_groups if own.name in g), None)
         if group is None:
             return None
-        members = []
-        for other_name in group:
-            if other_name == name:
-                members.append(params)
-                continue
-            other = next((s for s in self.config.sequences if s.name == other_name), None)
-            if other is None or other.gen is None or other.gen.type != "pool":
-                continue
-            other_pool = (other.gen.attrs.get("value") or "").strip()
-            other_table = self.pool_tables.get(other_pool)
-            if other_table is None or other_table.count < 1:
-                continue
-            other_expr = (other.gen.attrs.get("filter") or "").strip()
-            other_eq = (
-                None
-                if not other_expr
-                else pool_mod.parse_equality_filter(
-                    other_expr, other_table, lambda n: n in self.columns
-                )
-            )
-            other_buckets = pool_mod.bucket_by_field(other_table, other_eq[0]) if other_eq else None
-            members.append(
-                (other_name, other_pool, other_table, other_expr, other_eq, other_buckets)
-            )
+        by_name = {spec.name: spec for spec in self.config.sequences}
+        members: list[PoolRef] = []
+        for name in group:
+            ref = own if name == own.name else None
+            if ref is None and name in by_name:
+                ref = self._pool_ref(by_name[name])
+            if ref is not None:
+                members.append(ref)
         return members if len(members) >= 2 else None
 
     def _build_pool_reference(self, spec) -> None:
@@ -459,53 +508,64 @@ class StreamEngine:
         engines' bounded memory: what streams is the two thousand patients, not the thirty
         doctors. And because the member pick is seekable by row, row 900,000 gets its doctor
         without the 899,999 before it existing — the same member the in-memory engine hands it.
+
+        ``parent=`` is asked the same way, row by row: outside the parent's rows the reference has
+        no member and prints nothing.
         """
         pool_name = (spec.gen.attrs.get("value") or "").strip()
+        keep = self._parent_row_filter(spec) if spec.parent else None
         lived = self.row_pools.get(pool_name)
         if isinstance(lived, group_pool_mod.GroupPoolAccess):
-            self._build_group_pool_reference(spec, pool_name, lived)
+            self._build_group_pool_reference(spec, pool_name, lived, keep)
             return
-        table = self.pool_tables.get(pool_name)
-        if table is None or table.count < 1:
-            return  # unknown pool — the validator reports it
-
-        name = spec.name or ""
-        expression = (spec.gen.attrs.get("filter") or "").strip()
-        equality = (
-            None
-            if not expression
-            else pool_mod.parse_equality_filter(expression, table, lambda n: n in self.columns)
-        )
-        buckets = pool_mod.bucket_by_field(table, equality[0]) if equality else None
-
-        params = (name, pool_name, table, expression, equality, buckets)
+        ref = self._pool_ref(spec)
+        if ref is None:
+            return
+        name = ref.name
         # If a config-level `<distinct>` holds this reference, remember the whole group
         # against its name. Built from the config, because a sibling's pick is not a column.
-        group = self._pool_group(spec, params)
+        group = self._pool_group(ref)
 
         def member_at(row: int) -> int:
+            if keep is not None and not keep(row):
+                return -1
             # Inside a group the answer is not this reference's alone: the ones declared
             # before it have already taken members out of this row.
             if group is not None:
                 return self._pool_member_in_group(group, name, row)
-            return self._pool_member_alone(params, row)
+            return self._pool_member_alone(ref, row)
 
-        for field_name in table.fields:
-            column = table.columns.get(field_name, [])
+        for field_name in ref.table.fields:
+            key = f"{name}.{field_name}"
+            column = ref.table.columns.get(field_name, [])
 
-            def resolve(row: int, col=column) -> str:
+            def resolve(row: int, col=column) -> str | None:
                 m = member_at(row)
+                if m < 0:
+                    return None
                 return col[m] if m < len(col) else ""
 
-            self.columns[f"{name}.{field_name}"] = resolve
+            self.columns[key] = resolve
+            items = ref.table.lists.get(field_name)
+            if items is not None:
+
+                def elements(row: int, items=items) -> list[str]:
+                    m = member_at(row)
+                    return [] if m < 0 else items(m)
+
+                self.lists[key] = elements
 
     def _build_group_pool_reference(
-        self, spec, pool_name: str, access: group_pool_mod.GroupPoolAccess
+        self,
+        spec,
+        pool_name: str,
+        access: group_pool_mod.GroupPoolAccess,
+        keep: Callable[[int], bool] | None,
     ) -> None:
         """A reference to a group pool: row ``i`` takes one member of its own group's table,
         built on demand by the same access its ``each`` and fields read."""
         name = spec.name or ""
-        member_at = group_pool_mod.group_member_at(
+        member_of_group = group_pool_mod.group_member_at(
             name,
             pool_name,
             (spec.gen.attrs.get("filter") or "").strip(),
@@ -513,9 +573,21 @@ class StreamEngine:
             self.config.seed,
             lambda n: n in self.columns,
             lambda n, row: self.columns[n](row),
+            self._lists_at,
         )
+
+        def member_at(row: int) -> tuple[pool_mod.PoolTable, int] | None:
+            return None if keep is not None and not keep(row) else member_of_group(row)
+
         for field_name in access.fields:
-            self.columns[f"{name}.{field_name}"] = lambda row, f=field_name: member_at(row, f)
+            key = f"{name}.{field_name}"
+            self.columns[key] = lambda row, f=field_name: group_pool_mod.member_text(
+                member_at(row), f
+            )
+            if field_name in access.list_fields:
+                self.lists[key] = lambda row, f=field_name: group_pool_mod.member_items(
+                    member_at(row), f
+                )
 
     # ── columns ─────────────────────────────────────────────────────────────────────────────
 
@@ -546,11 +618,7 @@ class StreamEngine:
                 continue
             # A reference to a <pool>. The table was computed before the run, so only the per-row
             # PICK happens here — and it is seekable, so it costs the streaming engines nothing.
-            # A reference under a parent needs the parent's materialised column to know which rows
-            # exist at all, so that one goes to the in-memory engine rather than being guessed at.
             if spec.gen is not None and spec.gen.type == "pool":
-                if spec.parent:
-                    raise unsupported("a pool reference with parent=", spec.name)
                 # A `<uniq>` over references keeps its promise by REARRANGING the picks, and
                 # an arrangement cannot be found a row at a time — it needs the whole column.
                 # `<distinct>` is settled per row and streams fine; this one goes to memory,
@@ -585,14 +653,16 @@ class StreamEngine:
                 build._build_date_offset(spec)
                 continue
             # An http column's uniq is a check of its answers, not an arrangement — see http_uniq.
-            if spec.uniq and not (spec.gen is not None and spec.gen.type == "http"):
+            # A counter never repeats, so there is nothing to arrange either.
+            if uniq_needs_column(spec):
                 self._build_uniq(spec)
                 continue
             # A column that takes part in a `<uniq>` group is dealt whole-run over its rows, as
             # the in-memory engine deals it — see `stream_domain.Domain`.
             uniq_member = any(spec.name in g for g in self.config.env_uniq_groups)
             if spec.is_conditional:
-                self._build_conditional(spec, uniq_member)
+                # Inside a `<uniq>` a condition is asked about the finished cells.
+                (self if uniq_member else build)._build_conditional(spec, uniq_member)
                 continue
             if spec.is_switch:
                 build._build_switch(spec, uniq_member)
@@ -617,20 +687,19 @@ class StreamEngine:
                 # named that before it was named <mix>, and the stream id is part of the seed
                 # contract.
                 self._register(
-                    spec.name or "", self._build_mix(f"{spec.name}#switch", spec.mix, domain)
+                    spec.name or "", build._build_mix(f"{spec.name}#switch", spec.mix, domain)
                 )
                 continue
             if spec.is_composed:
-                self._build_composed(spec, domain)
+                build._build_composed(spec, domain)
                 continue
             if spec.is_compound:
-                self._build_compound(spec, domain)
+                build._build_compound(spec, domain)
                 continue
             if spec.gen is not None and _is_dynamic_template(spec.gen):
                 build._build_dynamic_template(spec, domain)
                 continue
             self._register(spec.name or "", build._build_gen(spec.name or "", spec.gen, domain))
-            self._list_items(spec)
             self._lazy_instants(spec, domain)
             drawn = drawn_gen(spec, specs)
             if drawn is not None:
@@ -651,6 +720,7 @@ class StreamEngine:
         view = copy(self)
         view.columns = BeforeTheGroup(self.columns, members)
         view.instant_columns = BeforeTheGroup(self.instant_columns, members)
+        view.lists = BeforeTheGroup(self.lists, members)
         return view
 
     def _forget(self, name: str) -> None:
@@ -676,6 +746,7 @@ class StreamEngine:
             lambda name, row: self.columns[name](row) if name in self.columns else None,
             self._instants_of,
             self._condition,
+            self.lists,
         )
         self.row_pools[spec_pool.name] = access
         for field_name in access.fields:
@@ -786,15 +857,6 @@ class StreamEngine:
 
         self.instant_columns[name] = drawn
 
-    def _list_items(self, spec: SequenceSpec) -> None:
-        """A ``repeat=`` column's elements beside its joined text — see the in-memory engine."""
-        parsed = None if spec.gen is None else repeat_gen.parse(spec.gen.attrs)
-        name = spec.name or ""
-        if parsed is None or name not in self.columns:
-            return
-        separator = parsed.separator
-        self.lists[name] = lambda row: repeat_gen.split(self.columns[name](row) or "", separator)
-
     def _lists_at(self, row: int):
         """Row ``row``'s view of the list columns, for the list functions."""
         if not self.lists:
@@ -818,6 +880,8 @@ class StreamEngine:
 
     def _register(self, name: str, built: Built) -> None:
         self.columns[name] = built.column
+        if built.items is not None:
+            self.lists[name] = built.items
         if built.parent is not None:
             self.parents[name] = built.parent
         if built.flag_name is not None and built.flag is not None:
@@ -852,7 +916,7 @@ class StreamEngine:
             if item.field is not None:
                 field_id = f"{spec.name}.{item.field.name}"
                 built = self._build_gen(field_id, item.field.gen, domain)
-                self.columns[field_id] = built.column
+                self._register_field(field_id, built)
                 fields[item.field.name] = built.column
                 if built.parent is not None:
                     field_parents[field_id] = built.parent
@@ -892,7 +956,20 @@ class StreamEngine:
                 return None
             return text
 
-        self.columns[spec.name or ""] = column
+        name = spec.name or ""
+        self.columns[name] = column
+        # The parts above are asked again for the elements, and a repeating one keeps the row it
+        # last answered, so nothing is drawn twice.
+        items = list_items.gen_items(list_items.sole_item(spec.items), column)
+        if items is not None:
+            self.lists[name] = items
+
+    def _register_field(self, field_id: str, built: Built) -> None:
+        """A named field of a compound or composed sequence. A ``parent=`` or an ``anomaly_flag=``
+        pointing at one is not something the reference offers."""
+        self.columns[field_id] = built.column
+        if built.items is not None:
+            self.lists[field_id] = built.items
 
     def _build_compound(self, spec: SequenceSpec, domain: Domain) -> None:
         assert spec.fields is not None
@@ -900,11 +977,10 @@ class StreamEngine:
         field_parents: dict[str, ParentCapable] = {}
         for f in spec.fields:
             # A field's column, and its deck under the dotted name for a `<switch on="P.g">` (see
-            # `stream_domain.advertise_fields`). A parent= or an anomaly_flag= pointing at a field
-            # is still not something the reference offers.
+            # `stream_domain.advertise_fields`).
             field_id = f"{spec.name}.{f.name}"
             built = self._build_gen(field_id, f.gen, domain)
-            self.columns[field_id] = built.column
+            self._register_field(field_id, built)
             fields[f.name] = built.column
             if built.parent is not None:
                 field_parents[field_id] = built.parent
@@ -936,6 +1012,16 @@ class StreamEngine:
     # ── one generator ───────────────────────────────────────────────────────────────────────
 
     def _build_gen(self, stream_id: str, gen: Gen, domain: Domain) -> Built:
+        """One generator over ``domain``: its column, and the elements of a repeating one."""
+        built = self._build_value(stream_id, gen, domain)
+        if list_items.list_separator(gen) is None:
+            return built
+        # The elements are cut from the very cell the line prints, so the cell is kept: asked for
+        # both on one row, it is drawn once.
+        column = _remember_last_row(built.column)
+        return replace(built, column=column, items=list_items.gen_items(gen, column))
+
+    def _build_value(self, stream_id: str, gen: Gen, domain: Domain) -> Built:
         attrs = gen.attrs
         type_ = gen.type
 
@@ -956,8 +1042,7 @@ class StreamEngine:
                 if not domain.has(row):
                     return None
                 prng = seekable.generator(self.seed, stream_id, row)
-                run = replace(self._row_run(prng, row, stream_id), instants_of=self._instants_of)
-                return branch_derived.values(gen, 1, run)[0]
+                return branch_derived.values(gen, 1, self._row_run(prng, row, stream_id))[0]
 
             return Built(measured)
 
@@ -1372,7 +1457,9 @@ class StreamEngine:
                 (self.columns[name](r) or "") if name in self.columns else None
             ),
             has_column=lambda name: name in self.columns,
+            instants_of=self._instants_of,
             http=self.http,
+            lists=self.lists,
         )
 
     def _whole_column_pack_body(self, gen: Gen, stream_id: str) -> Callable[[int], str] | None:
@@ -1664,10 +1751,15 @@ class StreamEngine:
 
         def column(row: int) -> str | None:
             c = part_at(row)
-            return None if c < 0 else resolvers[c](row)
+            return None if c < 0 else resolvers[c].value_at(row)
 
+        def elements(row: int) -> list[str]:
+            c = part_at(row)
+            return [] if c < 0 else resolvers[c].items_at(row)
+
+        items = elements if list_items.mix_holds_list(mix) else None
         if flag_name is None:
-            return Built(column)
+            return Built(column, items=items)
 
         # The label reads the SAME deal the value does, so the two cannot disagree on any row —
         # that is the point of a ground-truth column.
@@ -1675,11 +1767,14 @@ class StreamEngine:
             c = part_at(row)
             return None if c < 0 else str(cases[c].anomaly).lower()
 
-        return Built(column, None, flag_name, flag_column)
+        return Built(column, None, flag_name, flag_column, items)
 
-    def _case_resolver(self, case, stream_id: str, domain: Domain) -> Callable[[int], str]:
+    def _case_resolver(self, case, stream_id: str, domain: Domain) -> CaseRows:
         """A case body assembled from its pieces: literal text, a generator, or a nested mix."""
         parts: list[Column] = []
+        # The elements of the part that is the whole of the value; ``None`` when the value is put
+        # together from several.
+        sole: list_items.Items | None = None
         for p, part in enumerate(case.parts):
             if part.text is not None:
                 # `${{Name}}` here reads the row the case is on, through the same reader a
@@ -1690,18 +1785,24 @@ class StreamEngine:
                     parts.append(lambda row, text=part.text: text)
                 else:
                     parts.append(lambda row, r=read: r(row))
-            elif part.gen is not None:
-                parts.append(self._build_gen(f"{stream_id}#p{p}", part.gen, domain).column)
+                continue
+            if part.gen is not None:
+                built = self._build_gen(f"{stream_id}#p{p}", part.gen, domain)
             elif part.mix is not None:
                 # A nested mix contributes its value only; flag= is a top-level idea.
-                parts.append(self._build_mix(f"{stream_id}#p{p}", part.mix, domain).column)
+                built = self._build_mix(f"{stream_id}#p{p}", part.mix, domain)
             else:
-                parts.append(self._nested_switch(f"{stream_id}#p{p}", part.switch, domain))
+                built = self._nested_switch(f"{stream_id}#p{p}", part.switch, domain)
+            parts.append(built.column)
+            if list_items.is_sole_part(case, part):
+                sole = built.elements()
 
         def resolve(row: int) -> str:
             return "".join(_none_to_empty(part(row)) for part in parts)
 
-        return resolve
+        return CaseRows(
+            resolve, list_items.items_by(resolve, _no_separator) if sole is None else sole
+        )
 
     def _case_run(self) -> memory._Run:
         """The run a `<data>` inside a `<case>` reads its row's columns through."""
@@ -1716,9 +1817,10 @@ class StreamEngine:
             ),
             has_column=lambda name: name in self.columns,
             per_row=True,
+            lists=self.lists,
         )
 
-    def _nested_switch(self, stream_id: str, sw, domain: Domain) -> Column:
+    def _nested_switch(self, stream_id: str, sw, domain: Domain) -> Built:
         """A ``<switch>`` written inside a ``<case>``: the rows of the case it sits in, split by
         its subject, each branch over its own."""
         rows = nested_switch_partition(sw, domain, self._cell, self.count)
@@ -1735,9 +1837,9 @@ class StreamEngine:
         """
         sw = spec.switch_spec
         rows = switch_partition(sw, self._cell, self.parents, self.count, whole_run)
-        self.columns[spec.name or ""] = self._switch_column(sw, spec.name or "", rows)
+        self._register(spec.name or "", self._switch_column(sw, spec.name or "", rows))
 
-    def _switch_column(self, sw, stream_id: str, rows: Partition) -> Column:
+    def _switch_column(self, sw, stream_id: str, rows: Partition) -> Built:
         resolvers = [
             self._case_resolver(body, f"{stream_id}#{branch}", rows.domain(k))
             for k, (branch, body) in enumerate(branch_bodies(sw))
@@ -1746,9 +1848,13 @@ class StreamEngine:
 
         def column(row: int) -> str | None:
             k = part_at(row)
-            return None if k < 0 else resolvers[k](row)
+            return None if k < 0 else resolvers[k].value_at(row)
 
-        return column
+        def elements(row: int) -> list[str]:
+            k = part_at(row)
+            return [] if k < 0 else resolvers[k].items_at(row)
+
+        return Built(column, items=elements if list_items.switch_holds_list(sw) else None)
 
     def _cell(self, name: str, row: int) -> str:
         """What a column prints on a row, blank where it has no value."""
@@ -1784,6 +1890,15 @@ class StreamEngine:
             return None if k < 0 else branches[k](row)
 
         self.columns[name] = column
+        # The branch a row took says whether the row holds a list, and what joins it.
+        if list_items.branches_hold_list(spec.branches):
+            branch_items = [m.elements() for m in made]
+
+            def elements(row: int) -> list[str]:
+                k = winner_at(row)
+                return [] if k < 0 else branch_items[k](row)
+
+            self.lists[name] = elements
 
         # A branch carrying ``anomaly_flag="NAME"`` mints the companion ground-truth column.
         # It answers over the SAME conditions: the row's flag comes from whichever branch
@@ -1831,7 +1946,7 @@ class StreamEngine:
         if not groups:
             return
 
-        gen_by_field = memory.field_gens(spec)
+        gen_by_field = field_gens(spec)
 
         def repair(row: int) -> dict[str, str | None]:
             values = {name: column(row) for name, column in fields.items()}
@@ -1859,39 +1974,36 @@ class StreamEngine:
 
         memo = _RowRepair(repair)
         for field_name in {name for group in groups for name in group}:
-            self.columns[f"{spec.name}.{field_name}"] = lambda row, name=field_name: memo.at(
-                row
-            ).get(name)
+            field_id = f"{spec.name}.{field_name}"
+
+            def repaired(row: int, name: str = field_name) -> str | None:
+                return memo.at(row).get(name)
+
+            self.columns[field_id] = repaired
+            items = list_items.gen_items(gen_by_field.get(field_name), repaired)
+            if items is not None:
+                self.lists[field_id] = items
 
     def _apply_env_distinct(self, group: list[str], by_name) -> None:
         """Env-level ``<distinct>``: the named sequences differ from each other on every row.
 
         Layered over the columns already built rather than folded into them, because the constraint
-        is between sequences that are otherwise independent. A collision redraws on a fresh stream,
-        in a fixed order, so every implementation repairs the same row the same way.
+        is between sequences that are otherwise independent. A member of any shape is redrawn by
+        the in-memory engine's own function, on the same stream, so the two repair a row alike.
         """
-        members: list[str] = []
-        gen_by_name: dict[str, Gen] = {}
-        for name in group:
-            member = by_name.get(name)
-            if member is None or name not in self.columns:
-                continue
-            if member.is_mix:
-                raise unsupported(f'<distinct> member "{name}" is a <mix>', name)
-            if member.is_switch:
-                raise unsupported(f'<distinct> member "{name}" is a <switch>', name)
-            if member.gen is None:
-                raise unsupported(f'<distinct> member "{name}" (must be a simple sequence)', name)
-            members.append(name)
-            gen_by_name[name] = member.gen
+        members = [name for name in group if name in self.columns and name in by_name]
         if len(members) < 2:
             return
 
         base = {name: self.columns[name] for name in members}
-        # A redraw may read a fellow member too: `missing_when=`, a template's address.
+        # A redraw may read a fellow member too: `missing_when=`, a template's address, a switch's
+        # subject.
         drawing = self._before_the_group(members)
+        # What each member drawn again on the row in hand is joined with, when it is a list.
+        redrawn: dict[str, tuple[str | None]] = {}
 
         def repair(row: int) -> dict[str, str | None]:
+            redrawn.clear()
             values = {name: base[name](row) for name in members}
             seen: set[str] = set()
             for name in members:
@@ -1907,14 +2019,29 @@ class StreamEngine:
                             f'sequence "{name}" different from the others after {DISTINCT_FUSE} '
                             "attempts — its source likely has too few distinct values."
                         )
-                    value = drawing._draw(gen_by_name[name], f"{name}#ed{attempt}", row)
+                    stream = f"{name}#ed{attempt}"
+                    prng = seekable.generator(self.seed, stream, row)
+                    value, separator = memory.one_scalar(
+                        by_name[name], drawing._row_run(prng, row, stream)
+                    )
+                    redrawn[name] = (separator,)
                 values[name] = value
                 seen.add(value)
             return values
 
         memo = _RowRepair(repair)
         for name in members:
-            self.columns[name] = lambda row, key=name: memo.at(row).get(key)
+
+            def settled(row: int, key: str = name) -> str | None:
+                return memo.at(row).get(key)
+
+            def redrawn_at(row: int, key: str = name) -> tuple[str | None] | None:
+                memo.at(row)
+                return redrawn.get(key)
+
+            self.columns[name] = settled
+            if name in self.lists:
+                self.lists[name] = list_items.redrawn_items(self.lists[name], settled, redrawn_at)
             self.instant_columns.pop(name, None)
 
     # ── uniq ────────────────────────────────────────────────────────────────────────────────
@@ -2025,16 +2152,15 @@ class StreamEngine:
 
         # Told rather than worked out, when a coordinator already did it — and told back when
         # this IS the coordinator. The label is the key on both sides.
-        plan = None
-        if self.uniq_plan is not None or self.on_uniq_plan is not None:
-            plan = exact_uniq.Plan(
-                preset=(self.uniq_plan or {}).get(label),
-                on_computed=(
-                    None
-                    if self.on_uniq_plan is None
-                    else (lambda moved, key=label: self.on_uniq_plan(key, moved))
-                ),
-            )
+        preset = (self.uniq_plan or {}).get(label)
+        moved = {} if preset is None else preset
+
+        def computed(arrangement: dict[int, list[str]]) -> None:
+            nonlocal moved
+            moved = arrangement
+            if self.on_uniq_plan is not None:
+                self.on_uniq_plan(label, arrangement)
+
         repaired = exact_uniq.repair(
             members,
             resolvers,
@@ -2043,16 +2169,13 @@ class StreamEngine:
             self.base_dir,
             block_of,
             self.on_progress,
-            plan,
+            exact_uniq.Plan(preset, computed),
         )
         for name in members:
             # The dates kept beside the cells are the drawn ones; an offset below measures from
             # what the cell holds now.
             self.instant_columns.pop(name, None)
             fixed = repaired[name]
-            if carrier is None or not can_be_empty(name):
-                self.columns[name] = fixed
-                continue
             original = self.columns[name]
 
             # An outside row is handed its own value back: the carrier holds a private tuple
@@ -2064,7 +2187,12 @@ class StreamEngine:
                 own = outside(row) if value == "" else (value or "").startswith(private)
                 return original(row) if own else value
 
-            self.columns[name] = restored
+            settled = fixed if carrier is None or not can_be_empty(name) else restored
+            self.columns[name] = settled
+            if name in self.lists:
+                self.lists[name] = list_items.moved_items(
+                    self.lists[name], original, settled, lambda: sorted(moved)
+                )
 
     def _build_exact_uniq(self, spec: SequenceSpec) -> None:
         """Each column built to its declared shares, then verified distinct.
@@ -2078,12 +2206,13 @@ class StreamEngine:
         # A simple uniq is a draw WITHOUT REPLACEMENT over the whole column, not an arrangement
         # of fields — state neither disk engine holds. Refused so the caller falls back to the
         # in-memory engine, which is where that draw lives.
-        if not spec.is_compound or not spec.fields:
+        drawn = uniq_fields(spec)
+        if not drawn:
             raise unsupported("uniq on a simple sequence (a whole-column draw)", spec.name)
         if _trim_to_none(spec.parent) is not None:
             raise unsupported("uniq combined with a parent", spec.name)
         fields = []
-        for f in spec.fields:
+        for f in drawn:
             gen = f.gen
             if gen.type != "text":
                 raise unsupported(
@@ -2099,6 +2228,18 @@ class StreamEngine:
             fields, self.count, self.seed, f'"{spec.name}"', self.base_dir, self.on_progress
         ).items():
             self.columns[name] = resolver
+        # Constants and literals beside the fields say the same on every row, whatever moved.
+        items = spec.items or []
+        for item in items:
+            if item.constant_name is not None:
+                self.columns[f"{spec.name}.{item.constant_name}"] = _same_on_every_row(
+                    item.text or ""
+                )
+        if composes_own_value(items):
+            own = "".join(
+                item.text for item in items if item.constant_name is None and item.text is not None
+            )
+            self.columns[spec.name or ""] = _same_on_every_row(own)
 
     # ── modifiers ───────────────────────────────────────────────────────────────────────────
 
@@ -2147,16 +2288,6 @@ class StreamEngine:
         return modify
 
     # ── rendering ───────────────────────────────────────────────────────────────────────────
-
-    def _each_info(self) -> dict[str, repeat_gen.Spec]:
-        out: dict[str, repeat_gen.Spec] = {}
-        for spec in self.config.sequences:
-            if spec.gen is None:
-                continue
-            parsed = repeat_gen.parse(spec.gen.attrs)
-            if parsed is not None and spec.name:
-                out[spec.name] = parsed
-        return out
 
     def _emit(self, emit, lines: list[Line], row: int, each_info) -> None:
         for line in lines:
@@ -2223,6 +2354,7 @@ class StreamEngine:
             lambda name, r: self.value(name, r),
             row,
             value,
+            self.lists,
         )
 
     def _condition(self, expression: str, row: int) -> bool:
@@ -2360,6 +2492,14 @@ def _trim_to_none(value: str | None) -> str | None:
         return None
     trimmed = value.strip()
     return trimmed or None
+
+
+def _no_separator(_row: int) -> None:
+    """What joins a single value: nothing, whatever the row."""
+
+
+def _same_on_every_row(text: str) -> Column:
+    return lambda _row: text
 
 
 def _constant_column(domain: Domain, text: str) -> Column:

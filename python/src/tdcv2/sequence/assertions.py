@@ -20,9 +20,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from collections.abc import Sequence as SequenceType
-from dataclasses import dataclass
 
-from ..expr.evaluate import as_condition
+from ..expr.evaluate import Lists, as_condition
 from ..model.config import AssertSpec, SequenceSpec
 
 #: Built-ins that are the same on every row, so an assertion may read them. ``_count`` is
@@ -36,14 +35,6 @@ _UNSETTLING = ("missing", "anomaly", "if", "repeat")
 
 class AssertionFailedError(RuntimeError):
     """A run whose output did not hold up its own config's claim."""
-
-
-@dataclass(frozen=True, slots=True)
-class _Reading:
-    """One name the expression asked for, and what row 0 held for it."""
-
-    name: str
-    value: str
 
 
 def _constant_by_construction(spec: SequenceSpec | None) -> bool:
@@ -98,61 +89,85 @@ def _constancy(
     return "constant" if seen is not None else "empty-on-some-rows"
 
 
+def _with_lists(value_of: Callable[[str], str], lists: Lists | None) -> Lists | None:
+    """The elements of the row's list columns. A list is read as text as well: that is what writes
+    its name down, for the failure to show and for the whole-run check to ask about.
+    """
+    if lists is None:
+        return None
+
+    def elements(name: str) -> list[str] | None:
+        items = lists(name)
+        if items is not None:
+            value_of(name)
+        return items
+
+    return elements
+
+
+def _describe(claim: str, read: dict[str, str | None]) -> str:
+    """The expression, followed by what each name it read actually held."""
+    if not read:
+        return claim
+    held = (f"{name} = {'(empty)' if value is None else value}" for name, value in read.items())
+    return f"{claim}   with {', '.join(held)}"
+
+
 def check(
     asserts: SequenceType[AssertSpec],
     specs: SequenceType[SequenceSpec],
     value_at: Callable[[str, int], str | None],
     known: Callable[[str], bool],
     count: int,
+    lists_at: Callable[[int], Lists | None],
 ) -> None:
     """Check every assertion against the finished run, raising on the first that fails.
 
-    ``value_at`` and ``known`` are supplied by the engine, because a column is an array on one
-    engine and a function of the row on another — and an assertion has to mean the same thing
-    on both.
+    ``value_at``, ``known`` and ``lists_at`` — a row's list columns by element — are supplied by
+    the engine, because a column is an array on one engine and a function of the row on another —
+    and an assertion has to mean the same thing on both.
     """
     by_name = {spec.name: spec for spec in specs if spec.name}
     for spec in (s for s in asserts if not s.each):
-        read: list[_Reading] = []
+        read: dict[str, str | None] = {}
 
-        def value_of(name: str, sink: list[_Reading] = read) -> str:
+        def value_of(name: str, sink: dict[str, str | None] = read) -> str:
             # Only a real column is recorded. A name that is not declared is not data at all —
             # the expression language reads it as its own literal text, which is what lets
             # `Kind == a` go unquoted — so it has nothing to be constant about, and the
             # validator is the one that asks whether it was a typo.
-            value = value_at(name, 0) or ""
+            value = value_at(name, 0)
             if known(name):
-                sink.append(_Reading(name, value))
-            return value
+                sink[name] = value
+            return value or ""
 
         try:
-            held = as_condition(spec.that, known, value_of)
+            held = as_condition(spec.that, known, value_of, _with_lists(value_of, lists_at(0)))
         except Exception as error:
             raise AssertionFailedError(f'assert: cannot read "{spec.that}" — {error}') from error
 
         # The honesty rule, applied to every name the expression touched. The evaluator walks
         # both sides of `&&` rather than short-circuiting — in all five implementations, since
         # they share this walk — so which names are checked does not depend on operand order.
-        for reading in read:
-            constancy = _constancy(reading.name, value_at, by_name.get(reading.name), count)
+        for name in read:
+            constancy = _constancy(name, value_at, by_name.get(name), count)
             if constancy == "constant":
                 continue
             why = (
-                f'"{reading.name}" is not the same on every row, so this would have checked '
+                f'"{name}" is not the same on every row, so this would have checked '
                 "the first row and called the run verified"
                 if constancy == "varies"
-                else f'"{reading.name}" is empty on some rows, so the run has no single value '
+                else f'"{name}" is empty on some rows, so the run has no single value '
                 "for it — this would have checked whatever the first row happened to hold"
             )
             raise AssertionFailedError(
                 f'assert ("{spec.that}"): {why}. A whole-run assertion reads whole-run values: '
-                f'give it a <gen type="stat" of="{reading.name}" op="…"/> column, or _total. '
+                f'give it a <gen type="stat" of="{name}" op="…"/> column, or _total. '
                 "To state it of every row instead, write each= rather than that=."
             )
 
         if not held:
-            detail = ", ".join(f"{r.name} = {r.value if r.value else '(empty)'}" for r in read)
-            shown = f"{spec.that}   with {detail}" if detail else spec.that
+            shown = _describe(spec.that, read)
             raise AssertionFailedError(f"assert failed: {spec.says}\n  {shown}")
 
 
@@ -161,6 +176,7 @@ def check_row(
     value_at: Callable[[str, int], str | None],
     known: Callable[[str], bool],
     row: int,
+    lists_at: Callable[[int], Lists | None],
 ) -> None:
     """Check every ``each=`` assertion against ONE row, raising on the first that fails.
 
@@ -174,20 +190,20 @@ def check_row(
     first" could not be true of every engine.
     """
     for spec in (s for s in asserts if s.each):
-        read: list[_Reading] = []
+        read: dict[str, str | None] = {}
 
-        def value_of(name: str, sink: list[_Reading] = read, at: int = row) -> str:
+        def value_of(name: str, sink: dict[str, str | None] = read, at: int = row) -> str:
+            # As `if=` reads it: an unset cell is empty text rather than a missing name.
             value = value_at(name, at) or ""
             if known(name):
-                sink.append(_Reading(name, value))
+                sink[name] = value
             return value
 
         try:
-            held = as_condition(spec.each, known, value_of)
+            held = as_condition(spec.each, known, value_of, _with_lists(value_of, lists_at(row)))
         except Exception as error:
             raise AssertionFailedError(f'assert: cannot read "{spec.each}" — {error}') from error
 
         if not held:
-            detail = ", ".join(f"{r.name} = {r.value if r.value else '(empty)'}" for r in read)
-            shown = f"{spec.each}   with {detail}" if detail else spec.each
+            shown = _describe(spec.each, read)
             raise AssertionFailedError(f"assert failed on row {row + 1}: {spec.says}\n  {shown}")
