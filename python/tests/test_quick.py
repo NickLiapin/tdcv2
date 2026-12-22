@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from tdcv2 import TdcQuickError, tdc
+from tdcv2 import TdcError, TdcQuickError, tdc
 from tdcv2.packs import DataPacks
 from tdcv2.quick import RESERVED_PATH_NAMES, RESERVED_ROOT_NAMES
 from tdcv2.quick.draw import BATCH_ROWS, QuickDraw
@@ -231,8 +231,9 @@ class TestSharedVectors:
     def test_every_diagnostic_vector(self) -> None:
         for case in self.VECTORS["diagnostics"]:
             draw = QuickDraw(case["seed"], case["locale"])
-            with pytest.raises(TdcQuickError) as caught:
-                draw.draw("template", {"value": case["address"]}, 1)
+            # A complaint about anything but the address arrives as the engine words it.
+            with pytest.raises((TdcQuickError, TdcError)) as caught:
+                draw.draw("template", {"value": case["address"], **case.get("attrs", {})}, 1)
             message = str(caught.value)
 
             if case["verbatim"]:

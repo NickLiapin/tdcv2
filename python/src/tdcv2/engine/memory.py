@@ -17,7 +17,6 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from ..compute import evaluate_predicate
 from ..compute import evaluate_row as compute_row
 from ..date import gen as date_gen
 from ..date.plain import to_epoch_millis
@@ -43,8 +42,7 @@ from ..generators import repeat as repeat_gen
 from ..generators import stat as stat_gen
 from ..lib.text import split_list
 from ..model.config import Config, Gen, Group, Line, SequenceSpec
-from ..packs import DataPacks
-from ..parser import config_builder
+from ..packs import DataPacks, Entry, template_paths
 from ..pattern import gen as patterns
 from ..prng import permute, seekable
 from ..prng.prng import Sfc32, create
@@ -61,7 +59,15 @@ from ..sequence.composed import (
 )
 from ..stats import dist_params, timeseries
 from ..stats import distribution as dist
-from . import branch_derived, deck_columns, each, http_uniq, per_row, repeat_keyed
+from . import (
+    branch_derived,
+    deck_columns,
+    each,
+    http_uniq,
+    pack_generator,
+    per_row,
+    repeat_keyed,
+)
 from . import group_pool as group_pool_mod
 from . import row_pool as row_pool_mod
 from .drawn_values import drawn_gen, drawn_name, groups_to_settle, parent_column, printed
@@ -75,14 +81,6 @@ DISTINCT_FUSE = 1000
 
 # How many independent redraws before a uniq= config is declared genuinely impossible.
 UNIQ_REDRAW_ATTEMPTS = 8
-
-# How many redraws a <valid> constraint gets before the generator is called impossible.
-VALID_FUSE = 100
-
-# Pack bodies parse once and are then reused, keyed by the body's own TEXT. Not by the address:
-# `person.male.fullName` names a different file under every locale (and under every set of data
-# roots), and keyed by address the first locale a process loaded answered for all of them.
-_PACK_BODIES: dict[str, object] = {}
 
 
 class EngineError(RuntimeError):
@@ -177,10 +175,6 @@ class _Run:
     #: The seed a pack body inside a one-element build is seeded from, when it is not the run's:
     #: one element of a repeat keyed by a DRAWN key hands that key down, as the reference does.
     column_seed: str | None = None
-    #: The rows of the whole run this build belongs to, when the build has a run of its own: what
-    #: a pack body's ``_total`` and ``_last`` answer for. ``None`` on a one-row build lent by the
-    #: streaming engine, which has no run to speak for and answers for its own rows.
-    total: int | None = None
     # A finished column's value at an ABSOLUTE row — what a `<switch>` inside a `<case>` looks
     # its subject up in. A nested switch is not a column and never reaches the registry, so it
     # cannot be resolved the way the env-level form is.
@@ -850,6 +844,19 @@ def _pool_reference(
 # ── columns ─────────────────────────────────────────────────────────────────────────────────
 
 
+def build_body(
+    run: _Run,
+    count: int,
+    body: pack_generator.Build,
+    lists: dict[str, Callable[[int], list[str]]],
+) -> dict[str, list[str | None]]:
+    """The columns of a pack generator's body, or of some of its sequences: see
+    ``engine/pack_generator.py``."""
+    return _build_columns(
+        run.config, count, run.packs, run.now_millis, run.base_dir, {}, lists=lists, body=body
+    )
+
+
 def _build_columns(
     config: Config,
     count: int,
@@ -860,6 +867,7 @@ def _build_columns(
     outer: row_pool_mod.RowColumns | None = None,
     lists: dict[str, Callable[[int], list[str]]] | None = None,
     row_pools: dict[str, row_pool_mod.RowPoolAccess] | None = None,
+    body: pack_generator.Build | None = None,
 ) -> dict[str, list[str | None]]:
     """Every column materialized.
 
@@ -870,7 +878,8 @@ def _build_columns(
     instant a date column kept and the elements of a list. A member reads a name that is not one
     of its fields from there: the visit after the patient's own admission. The validator has made
     sure none of them is also a field (TDC320). ``lists`` and ``row_pools`` are filled for the
-    caller: the list columns' elements, and the per-row pools an ``each`` walks.
+    caller: the list columns' elements, and the per-row pools an ``each`` walks. ``body`` makes this
+    the build of a pack generator's body, or of some of its sequences.
     """
     lists = {} if lists is None else lists
     row_pools = {} if row_pools is None else row_pools
@@ -891,22 +900,28 @@ def _build_columns(
     # impossible at worst — the last form has thrown the year away. So the column that produced
     # it keeps what it actually generated, and an offset measures from THAT. Only the columns
     # named by some `of=` are kept, so a config with no offset in it pays nothing.
-    instants: dict[str, list[int | None]] = {}
+    instants: dict[str, list[int | None]] = {} if body is None else body.instants
+    siblings = config.sequences if body is None else body.siblings
     # An offset inside a `<case>` or an `if=` branch counts too.
-    wants_instant = branch_derived.offset_sources(config.sequences)
+    wants_instant = branch_derived.offset_sources(siblings)
 
-    # The built-ins first. They are positional, consume no randomness, and are therefore
-    # identical for a given count no matter what else the config does.
+    # The built-ins first. They are positional, consume no randomness, and are therefore identical
+    # for a given count no matter what else the config does. `_last` and `_total` speak for the RUN:
+    # a pack's body may be built over fewer rows than the run has.
     columns["_count"] = [str(i + 1) for i in range(count)]
     columns["_first"] = ["true" if i == 0 else "false" for i in range(count)]
-    columns["_last"] = ["true" if i == count - 1 else "false" for i in range(count)]
-    columns["_total"] = [str(count)] * count
+    columns["_last"] = ["true" if i == config.count - 1 else "false" for i in range(count)]
+    columns["_total"] = [str(config.count)] * count
     if outer is not None:
         for name, value in outer[0].items():
             columns[name] = [value] * count
         for name, instant in outer[1].items():
             instants[name] = [instant] * count
         lists.update(outer[2])
+    if body is not None:
+        columns.update(body.above)
+        instants.update(body.above_instants)
+        lists.update(body.above_lists)
 
     def _column_value_at(name: str, row: int) -> str | None:
         # Read lazily, so a nested <switch> sees the subject column whatever order the
@@ -919,8 +934,8 @@ def _build_columns(
         packs,
         now_millis,
         base_dir,
-        create(config.seed),
-        total=count,
+        create(config.seed) if body is None else body.prng,
+        per_row=body is not None and body.one_row,
         value_at=_column_value_at,
         has_column=lambda name: name in columns,
         instants_of=instants.get,
@@ -1112,7 +1127,7 @@ def _build_columns(
             (spec.name or "") in wants_instant,
         )
         _list_items(spec.name or "", spec.gen, columns, lists)
-        drawn = drawn_gen(spec, config.sequences)
+        drawn = drawn_gen(spec, siblings)
         if drawn is not None:
             # Keyed by the column's own name, a second build draws what the first one drew.
             own_run = per_row.with_rows(spec_run, spec.name or "", rows)
@@ -1538,58 +1553,45 @@ def _dynamic_template(
     out: list[str] = []
     for row in rows:
         prng = seekable.generator(run.config.seed, column, row)
-        address = interpolate.apply(template, run.config.inject, lookup_at(row))
-        weighted = _dynamic_weighted_values(address, locale, run)
-        if weighted is not None:
-            out.append(_weighted_pick(prng, *weighted))
+        # An attribute names a column with ${{…}} whatever marker the printed text uses.
+        address = interpolate.apply(template, interpolate.DEFAULT_INJECT, lookup_at(row))
+        entry = _dynamic_pack(template, address, locale, run)
+        # A pack keeps its weights behind an interpolated address. The address is not known until
+        # the row is, so there is no column to lay an exact quota over — but the shares are still
+        # the shares, and a per-row draw can honour them.
+        if entry is not None and entry.weighted and entry.percents:
+            out.append(_weighted_pick(prng, entry.values, entry.percents))
             continue
         # A PLAIN list is one uniform pick off the row's stream. Through the generic build it
         # would be a deck dealt once — a different draw from the one every other engine makes.
-        plain = _dynamic_plain_values(address, locale, run)
-        if plain is not None:
-            out.append(plain[math.floor(prng.next() * len(plain))])
+        if entry is not None and not entry.is_generator and entry.values:
+            out.append(entry.values[math.floor(prng.next() * len(entry.values))])
             continue
+        # The body of a pack that ships a rule is seeded by the column and the row, like any body
+        # built for one row. Without them every row that named the same pack got the same value.
         resolved = Gen("template", {**gen.attrs, "value": address, "local": locale})
-        built = _generate(resolved, 1, replace(run, prng=prng, per_row=True))
+        built = _generate(resolved, 1, per_row.redraw(run, row, column, prng))
         out.append(built[0] if built else "")
     return out
 
 
-def _dynamic_plain_values(address: str, locale: str, run: _Run) -> list[str] | None:
-    """The values of a PLAIN list pack — no weights, no generator — or ``None``."""
-    try:
-        if not run.packs.exists(address, locale):
-            return None
-        entry = run.packs.load(address, locale)
-    except (ValueError, OSError):
-        return None
-    if entry.is_generator or entry.weighted or not entry.values:
-        return None
-    return entry.values
+def _dynamic_pack(template: str, address: str, locale: str, run: _Run) -> Entry | None:
+    """The pack an interpolated address leads to, or ``None`` for an address the engine answers
+    itself.
 
-
-def _dynamic_weighted_values(
-    address: str, locale: str, run: _Run
-) -> tuple[list[str], list[float]] | None:
-    """The values and shares of a WEIGHTED list pack, or ``None`` when this is not one.
-
-    A weighted pack keeps its weights behind an interpolated address. The address is not known
-    until the row is, so there is no column to lay an exact quota over — but the shares are
-    still the shares, and a per-row draw can honour them. Sent through the generic build at a
-    count of ONE it went the other way entirely: the exact layout planned a single slot and gave
-    it to the heaviest value, so `person.${{Sex}}.firstName` was `Mary` and `James` on every
-    row, on 389 shipped packs that declare `weighted: true`, while the SAME file read by a fixed
-    address was exact to the row.
+    The config never wrote this address, so the refusal names the template it came from. One that
+    is right with a broken file behind it is told that file's own fault.
     """
-    try:
-        if not run.packs.exists(address, locale):
-            return None
-        entry = run.packs.load(address, locale)
-    except (ValueError, OSError):
+    if address in template_paths.BUILTIN:
         return None
-    if entry.is_generator or not entry.weighted or not entry.percents:
-        return None
-    return list(entry.values), list(entry.percents)
+    if not run.packs.exists(address, locale):
+        raise EngineError(
+            f'sequence: template value "{template}" resolved to unknown address "{address}"'
+        )
+    fault = run.packs.fault(address, locale, run.config.locale)
+    if fault is not None:
+        raise EngineError(fault)
+    return run.packs.load(address, locale)
 
 
 def _weighted_pick(prng, values: list[str], percents: list[float]) -> str:
@@ -2938,7 +2940,7 @@ def _generate(
             # The pack ships a rule rather than a list. Two shapes: a lone <gen>, or local
             # sequences feeding an output template — which is how an identifier with a check
             # digit is expressed as editable data instead of as engine code.
-            return _run_pack_generator(entry, path, count, run, attrs, locale)
+            return pack_generator.values(entry, gen, count, run)
         # A WEIGHTED pack is dealt from a deck of its own line counts — the same road percent=
         # takes — so `Smith` gets its Census share on the same rows on every engine. A PLAIN
         # pack takes it too, with equal weights, exactly as a plain text list does: a per-row
@@ -3267,270 +3269,6 @@ def _trim_to_none(value: str | None) -> str | None:
     if not trimmed:
         raise EngineError("sequence: file row link must not be empty")
     return trimmed
-
-
-# ── pack generators ─────────────────────────────────────────────────────────────────────────
-
-
-#: Attributes on a `<gen type="template">` that steer the CALL rather than parameterise the
-#: pack behind it. Everything else is a parameter that may replace a same-named local
-#: sequence in the pack body. Kept in step with the reference's RESERVED_TEMPLATE_ATTRS.
-RESERVED_TEMPLATE_ATTRS = frozenset(
-    {
-        "type",
-        "value",
-        "local",
-        "name",
-        "if",
-        "comment",
-        "anomaly",
-        "anomaly_factor",
-        "anomaly_flag",
-        "missing",
-        "missing_as",
-        "mask",
-        "case",
-        "order",
-        "cycle",
-    }
-)
-
-
-def param_overrides(attrs: dict[str, str]) -> dict[str, str]:
-    """The caller's parameters: every attribute that is not a control attribute."""
-    return {k: v for k, v in attrs.items() if k not in RESERVED_TEMPLATE_ATTRS}
-
-
-def _run_pack_generator(
-    entry,
-    path: str,
-    count: int,
-    run: _Run,
-    attrs: dict[str, str] | None = None,
-    locale: str | None = None,
-) -> list[str]:
-    # The body gets a SEED and a stream identity, like every other sequence.
-    #
-    # It used to get neither, and the body's local sequences drew off the prng they were handed.
-    # So a weighted pack column MOVED when an unrelated sequence was added in front of it, the
-    # same pack in two columns drew alike, and with no stream identity the body could not be
-    # planned over a column at all — which is why every whole-column pack went to this engine.
-    #
-    # The ROW is part of the salt when the body is being built for ONE row, and that is not a
-    # detail: a pack that does not need the whole column is built per row, and handed a
-    # column-wide seed at count 1 the body's own exact-layout machinery plans one slot and gives
-    # it to one value, so every row draws the same.
-    #
-    # `run.per_row` is in the test, not the count alone. A count of one does not make a build
-    # per-row: a pack that needs the WHOLE column, in a run of count="1", is a column-wide build
-    # that happens to hold a single row. Salted there, this engine answered a config differently
-    # from the streaming ones, which build such a body their own way and never salt it.
-    # `absolute_row`, not `run.rows[0]`: a build whose positions ARE its rows carries no row
-    # list at all, and reading one off it left a NESTED body — a pack naming a second pack —
-    # without the row on its seed. The reference's inner body is seeded `…|domain|0`; this one
-    # was seeded `…|domain`, and a column of e-mail addresses came out with one domain repeated.
-    body_row = per_row.absolute_row(run, 0) if run.per_row and count == 1 else None
-    # A repeat element keyed by a DRAWN key hands that key down as the column's seed.
-    column_seed = run.column_seed if run.column_seed is not None else run.config.seed
-    body_seed = f"{column_seed}|{run.column_stream_id or run.stream_id or ''}" + (
-        "" if body_row is None else f"|{body_row}"
-    )
-    # The body is built over the column's own rows: the streaming engine resolves a body at the
-    # cell's number in its group, which is the position here.
-    # The body's `_total` and `_last` speak for the run, however few rows it is built over.
-    run_total = run.total if run.total is not None else count
-    # The body inherits whether it is inside a one-row build. The row is already folded into
-    # `body_seed` above; a body that ALSO planned per row would draw from a stream the salt
-    # never meant. The caller's column identity is folded in there too and stops at the body:
-    # a pack the body names is seeded from its OWN sequence, `…|domain|0`, not the caller's.
-    run = replace(
-        run,
-        stream_id=None,
-        rows=None,
-        config=replace(run.config, seed=body_seed),
-        per_row=run.per_row,
-        column_stream_id=None,
-        column_seed=None,
-        whole_run=False,
-        total=run_total,
-    )
-    source = entry.generator
-    body = _PACK_BODIES.get(source)
-    if body is None:
-        # A body holding <sequence> or <data> is composed; anything else is a lone <gen>.
-        body = (
-            config_builder.parse_pack_body(source)
-            if "<sequence" in source or "<data" in source
-            else config_builder.parse_gen_tag(source)
-        )
-        _PACK_BODIES[source] = body
-
-    if isinstance(body, Gen):
-        return (
-            _whole_column_single_body(body, count, run)
-            if _body_needs_whole_column(run.packs, path, locale or run.config.locale)
-            else _generate(body, count, run)
-        )
-    return _run_pack_body(body, count, run, attrs)
-
-
-def _body_needs_whole_column(packs: DataPacks, path: str, locale: str) -> bool:
-    """Whether a pack generator apportions a share over the whole column (see the router)."""
-    from . import router
-
-    try:
-        return router._needs_whole_column(packs, path, locale)
-    except (ValueError, OSError):
-        return False
-
-
-def _whole_column_single_body(body: Gen, count: int, run: _Run) -> list[str]:
-    """A lone ``<gen>`` body that apportions a share, built as the one-sequence body the
-    streaming engine builds from it — one unnamed part of a sequence named ``value`` — so its
-    deck is keyed the same (``value#p0``).
-
-    The reference also hands that body an EMPTY inject, which leaves its ``${{value}}`` output
-    unreplaced on every engine; this builds the value itself, which is what the pack asked for.
-    """
-    return _column_values(body, count, per_row.with_rows(run, "value#p0", list(range(count))))
-
-
-def _run_pack_body(body, count: int, run: _Run, attrs: dict[str, str] | None) -> list[str]:
-    """A composed pack body: its local sequences, then its output template, over ``count``."""
-    overrides = param_overrides(attrs or {})
-    total = run.total if run.total is not None else count
-    # The built-ins first, as in any build: `_count` follows the body's own positions, `_total`
-    # and `_last` speak for the run the body is part of.
-    local: dict[str, list[str | None]] = {
-        "_count": [str(i + 1) for i in range(count)],
-        "_first": ["true" if i == 0 else "false" for i in range(count)],
-        "_last": ["true" if i == total - 1 else "false" for i in range(count)],
-        "_total": [str(total)] * count,
-    }
-    for spec in body.sequences:
-        name = spec.name or ""
-        # A caller attribute whose name matches this local sequence replaces it with a
-        # constant column: `<gen type="template" value="common.internet.email"
-        # domain="example.test"/>` is how a pack is parameterised. It consumes no prng,
-        # so the rest of the body's deterministic stream is exactly where it would be.
-        if name in overrides:
-            local[name] = [overrides[name]] * count
-            continue
-        local.update(_materialize_local(spec, count, run, local))
-
-    if body.validate is not None:
-        _enforce_valid(body, local, count, run, overrides)
-
-    return [
-        interpolate.apply(body.output, run.config.inject, _row_lookup(local, row))
-        for row in range(count)
-    ]
-
-
-def _materialize_local(
-    spec: SequenceSpec, count: int, run: _Run, local
-) -> dict[str, list[str | None]]:
-    """One local sequence of a pack body, as the column or columns it contributes.
-
-    A COMPOUND sequence contributes one column per field, named ``sequence.field`` — the same
-    shape it has in a config, because the reference runs a pack body through the very sequence
-    builder a config goes through. Every ``.tdc`` pack that ships is written this way.
-    """
-    name = spec.name or ""
-    if spec.is_computed:
-        return {
-            name: [compute_row(name, spec.compute, i, _row_lookup(local, i)) for i in range(count)]
-        }
-    if spec.is_compound:
-        assert spec.fields is not None
-        # Declaration order off the shared prng: a pack body is a nested build with no stream
-        # of its own, so the fields of one row draw one after another rather than each keying
-        # itself — which is what pairs a given name with the surname beside it.
-        by_field: dict[str, list[str]] = {}
-        for member in spec.fields:
-            # Through the COLUMN builder, not the raw dispatch: a body sequence is a column
-            # like any other, and the builder is what takes the per-row path off its own stream.
-            # Calling `_generate` here left every pack body drawing from the threaded prng while
-            # the other four implementations drew per row, so this engine disagreed with the
-            # streaming ones on every whole-column pack, at every count.
-            by_field[member.name] = list(
-                _column_values(member.gen, count, replace(run, stream_id=f"{name}.{member.name}"))
-            )
-        # After every field exists, never during: a group's members must all be there before
-        # the constraint between them means anything.
-        if spec.distinct_groups:
-            _enforce_distinct(spec, by_field, list(range(count)), run)
-        return {f"{name}.{member.name}": list(by_field[member.name]) for member in spec.fields}
-    if spec.is_mix:
-        assert spec.mix is not None
-        # A `<mix percent>` is how a pack declares a share of its OWN — 60% of Spanish surnames
-        # are two words. The '#switch' suffix is the key the streaming engine spells, and a pack
-        # body is built there too: the two engines have to agree on the key or they disagree on
-        # the value. Without this branch the sequence was not built at all and the assertion
-        # below took the run down with a stack trace.
-        mix_run = per_row.with_rows(run, f"{name}#switch", list(range(count)))
-        return {name: list(_mix_values(spec.mix, count, mix_run, [False] * count))}
-    assert spec.gen is not None
-    # Keyed by its own name, exactly as a config's sequence is. Without this the body's
-    # sequences had no stream of their own and no whole-column layout could fire inside one.
-    # The column builder, for the reason given in the compound branch above.
-    return {name: list(_column_values(spec.gen, count, replace(run, stream_id=name)))}
-
-
-def _enforce_valid(pack, local, count: int, run: _Run, overrides: dict[str, str]) -> None:
-    """Reject and redraw until the pack's ``<valid>`` predicate holds.
-
-    Some identifiers have combinations that were never issued — a region code that does not exist,
-    a date inside a national ID that never happened. Redrawing appends to the stream, so the
-    result stays deterministic; the fuse is there because a constraint no draw can satisfy would
-    otherwise hang the run rather than report itself.
-
-    A PINNED sequence is never redrawn. A caller parameter replaces a local sequence with a
-    constant, and redrawing it threw that constant away: a config asking for a particular base
-    got values with nothing to do with it and no word of complaint. When the pin is all the guard
-    reads there is nothing left to re-roll either, so the answer is fixed before the first attempt
-    and saying so at once beats a hundred no-ops per row.
-    """
-    pinned = [s.name for s in pack.sequences if not s.is_computed and s.name in overrides]
-    redrawable = any(not s.is_computed and s.name not in overrides for s in pack.sequences)
-
-    for row in range(count):
-        attempts = 0
-        if not redrawable and not evaluate_predicate(pack.validate, _row_lookup(local, row)):
-            named = ", ".join(f'{n}="{overrides[n]}"' for n in pinned) or "the pinned parameters"
-            raise EngineError(
-                f"pack generator <valid> rejects the value built from {named}, and every "
-                "sequence the guard reads is pinned, so there is nothing left to redraw. Pass a "
-                "value the pack accepts, or drop the parameter and let the pack draw its own."
-            )
-        while not evaluate_predicate(pack.validate, _row_lookup(local, row)):
-            if attempts >= VALID_FUSE:
-                raise EngineError(
-                    f"pack generator <valid> constraint could not be satisfied for row {row} "
-                    f"after {VALID_FUSE} attempts — the base cannot produce a valid value"
-                )
-            attempts += 1
-            for spec in pack.sequences:
-                if spec.is_computed or spec.name in overrides:
-                    continue
-                if spec.gen is None:
-                    raise EngineError(
-                        "pack generator <valid> requires simple <gen> base sequences; sequence "
-                        f'"{spec.name}" is not supported'
-                    )
-                one = _finish(
-                    _generate(spec.gen, 1, replace(run, per_row=True)),
-                    spec.gen.attrs,
-                    run.prng,
-                    [False],
-                )
-                local[spec.name][row] = one[0]
-            # Derived values follow their inputs, in declaration order.
-            for spec in pack.sequences:
-                if spec.is_computed:
-                    local[spec.name][row] = compute_row(
-                        spec.name, spec.compute, row, _row_lookup(local, row)
-                    )
 
 
 # ── rendering ───────────────────────────────────────────────────────────────────────────────

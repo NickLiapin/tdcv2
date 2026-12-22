@@ -259,17 +259,9 @@ def _plain_list_values(gen: Gen, run: _Run) -> list[str] | None:
 
 
 def _pack_needs_whole_column(gen: Gen, run: _Run) -> bool:
-    from . import router
-
     address = gen.attrs.get("value", "")
     locale = gen.attrs.get("local") or run.config.locale
-    if not address or not run.packs.exists(address, locale):
-        return False
-    try:
-        return router._needs_whole_column(run.packs, address, locale)
-    except (ValueError, OSError):
-        # An address that does not resolve is the validator's problem, not this one's.
-        return False
+    return address != "" and run.packs.needs_whole_column(address, locale, run.config.locale)
 
 
 def listed_values(gen: Gen, run: _Run) -> tuple[list[str], Sequence[int]] | None:

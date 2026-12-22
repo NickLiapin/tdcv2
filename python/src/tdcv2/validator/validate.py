@@ -32,7 +32,6 @@ from ..date import parse as date_parse
 from ..date.plain import Precision
 from ..distribution import percent_mask
 from ..engine import memory
-from ..engine.memory import RESERVED_TEMPLATE_ATTRS
 from ..errors import Diagnostic, has_errors
 from ..errors.diagnostic import closest_match
 from ..errors.diagnostic import did_you_mean as _did_you_mean
@@ -54,9 +53,9 @@ from ..expr.parse import (
     Str,
     Unary,
 )
+from ..format import interpolate, transforms
 from ..format import mask as mask_lib
 from ..format import mask as mask_mod
-from ..format import transforms
 from ..generators import accumulate as accumulate_gen
 from ..generators import counter as counter_gen
 from ..generators import file as file_gen
@@ -67,7 +66,7 @@ from ..generators import stat as stat_gen
 from ..generators.http_target import dot_segment_of
 from ..lib import numbers
 from ..output import column_type
-from ..packs import DataPacks
+from ..packs import DataPacks, pack_body, template_paths
 from ..parser import attr_quote, config_builder, paired_data
 from ..parser.config_builder import constant_field_name
 from ..parser.generated.TDCParser import TDCParser
@@ -441,43 +440,6 @@ _UNKNOWN_GEN_ATTR = (
     "Check the spelling, or see the attributes reference for what a generator takes."
 )
 
-#: Attributes a <gen> may carry that are NOT pack parameters, so a pack-parameter check must not
-#: mistake them for typos. They are each reported by their own rule instead — `parent=` belongs on
-#: the <sequence>, and `count=`/`flag=` belong to other tags entirely.
-_NOT_A_PACK_PARAM = frozenset({"parent", "count", "flag"})
-
-#: What the ENGINE reads off a <gen type="template"> before the pack runs, plus the
-#: wrappers it applies around the produced value. A pack may claim any OTHER name, so
-#: this — not the union of every generator's attributes — is what the pack-parameter
-#: check may skip. Using the union meant `points=` on a pack that does not declare it
-#: was reported by nobody once the ownership check stopped guessing.
-PACK_WRAPPER_ATTRS = frozenset(
-    {
-        "anomaly",
-        "anomaly_factor",
-        "anomaly_flag",
-        "case",
-        "comment",
-        "count",
-        "cycle",
-        "flag",
-        "if",
-        "local",
-        "mask",
-        "missing",
-        "missing_as",
-        "missing_when",
-        "name",
-        "order",
-        "parent",
-        "repeat",
-        "separator",
-        "type",
-        "value",
-        "distinct",
-    }
-)
-
 #: In the reference's order, which is the tie-break when two names are equally near a
 #: misspelling — the did-you-mean has to name the same one in every implementation.
 GEN_ATTR_ORDER = (
@@ -720,25 +682,6 @@ GEN_TYPES = frozenset(
     }
 )  # fmt: skip
 
-# Template paths that are generators rather than pack files. No pack is named after them, so
-# looking them up on disk would report a missing address for the two paths that always work.
-#: The nine builtin template paths, in the order the reference lists them.
-#:
-#: Named here rather than derived from the pack registry: this is the list a REFUSAL offers when
-#: no path was given at all, and it has to be the same nine everywhere. Offering one example
-#: where the reference offers three told a reader the language is narrower than it is.
-KNOWN_TEMPLATE_PATHS = (
-    "person.male.firstName",
-    "person.female.firstName",
-    "person.lastName",
-    "person.male.diagnosis",
-    "person.female.diagnosis",
-    "person.gender",
-    "person.b_day",
-    "location.country",
-    "date.range",
-)
-
 #: The generator types in the order the reference lists them — the common ones first.
 #:
 #: The order is the answer on a list the refusal CUTS: sorted, the six a reader is shown open with
@@ -763,8 +706,6 @@ GEN_TYPE_ORDER = (
     "stat",
     "formula",
 )
-
-BUILTIN_TEMPLATE_PATHS = frozenset({"person.b_day", "date.range"})
 
 # The document versions this runtime understands.
 SUPPORTED_VERSION = "0.1.0"
@@ -811,6 +752,8 @@ def validate(
     base_dir: Path | None = None,
     packs: DataPacks | None = None,
     count: int | None = None,
+    locale: str | None = None,
+    default_locale: str | None = None,
 ):
     """Every diagnostic the config earns, in the order they were found.
 
@@ -819,13 +762,17 @@ def validate(
     ``count`` is the row count the run will ACTUALLY use, when ``--count`` overrides the one
     in ``<env>``. Several warnings are arithmetic over the count, and one computed over the
     declared value while the run uses another is describing a run that is not happening.
+
+    ``locale`` is the locale the CALLER asked for — ``--locale``, or the argument of that name —
+    which the run takes instead of ``<env local="…">``. Without it a config was checked against one
+    language and rendered in another: refused for a name list the run would never open, or passed
+    and then stopped at the first row. ``default_locale`` is the project's own, from
+    ``tdcv2.config.json``, for a config that names none.
     """
-    v = _Validator(base_dir, packs, count)
+    v = _Validator(base_dir, packs, count, locale, default_locale)
     v.run(document)
     found = list(v.diagnostics)
-    # A pack file the address scan read and could not place — TDC171. Reported after the walk
-    # because the scan is what the walk's own lookups trigger: asking before it has run would
-    # always find nothing.
+    # What is wrong with the pack folders themselves: a file the scan read and could not place.
     if packs is not None:
         found.extend(packs.header_warnings())
     return found
@@ -1186,6 +1133,7 @@ class _Validator:
         "list_columns",
         "list_separators",
         "locale",
+        "locale_override",
         "packs",
         "pending_case_data",
         "pending_expressions",
@@ -1213,12 +1161,16 @@ class _Validator:
         base_dir: Path | None,
         packs: DataPacks | None,
         count_override: int | None = None,
+        locale: str | None = None,
+        default_locale: str | None = None,
     ) -> None:
         self.diagnostics: list[Diagnostic] = []
         self.base_dir = base_dir
         self.packs = packs
         self.document_regex_max_length = regex.DEFAULT_MAX_LENGTH
-        self.locale = "en"
+        # The locale the caller asked for, which the config's own does not change.
+        self.locale_override = locale
+        self.locale = locale if locale is not None else default_locale or "en"
         # The run length from <env count="…">. Needed by checks whose answer
         # depends on SIZE rather than shape — what a uniq column costs is
         # nothing at a hundred rows and gigabytes at ten million.
@@ -1864,7 +1816,8 @@ class _Validator:
 
     def _check_env(self, env) -> None:
         env_attrs = _attrs(env.attr())
-        self.locale = env_attrs.get("local", "en")
+        if self.locale_override is None:
+            self.locale = env_attrs.get("local", "").strip() or self.locale
 
         count = env_attrs.get("count")
         declared_count = None if count is None else self._read_env_count(env, count)
@@ -1879,38 +1832,21 @@ class _Validator:
         # cannot be split, and the renderer quietly stopped interpolating.
         inject = env_attrs.get("inject")
         if inject is not None:
-            # A `%` is a hole only where it has text on BOTH sides, which is what the renderer's
-            # `(.+)%(.+)` asks for. None and the pattern can never split; several and only the
-            # rightmost is the hole, so the others survive as a literal `%` in the wrapper and the
-            # text would have to carry one to match — `inject="[%]-[%]"` with `<data>[Id]-[Id]`
-            # came out as `[Id]-[Id]` in five implementations and was refused by none.
-            holes = sum(1 for i in range(1, len(inject) - 1) if inject[i] == "%")
-            line, column = _at(env, "inject")
-            if holes == 0:
+            fault = interpolate.inject_fault(inject)
+            if fault is not None:
+                line, column = _at(env, "inject")
                 self._error(
                     "TDC021",
-                    (
-                        f'inject pattern "{inject}" has nothing on both sides of its "%" — '
-                        "interpolation will never match"
-                        if "%" in inject
-                        else f'inject pattern "{inject}" has no "%" placeholder — interpolation '
-                        "will never match"
-                    ),
-                    "The `%` is where the sequence name goes, and it needs an opening and a "
-                    'closing part around it: inject="${{%}}", inject="[%]", inject="%{%}%".',
-                    line,
-                    column,
-                )
-            elif holes > 1:
-                self._error(
-                    "TDC021",
-                    f'inject pattern "{inject}" marks {holes} holes — one marker has room for one',
+                    fault,
                     "A `%` is the hole where the sequence name goes, and there is one of them. "
                     "The engine reads the rightmost, so the others stay as a literal `%` in the "
                     "wrapper and your text would have to contain one to match. Write a single "
                     'hole — inject="[%]" — and repeat the name in the <data> instead: '
                     '<data>[Id]-[Id]</data>. inject="%{%}%" is fine, because only its middle `%` '
-                    "has text on both sides.",
+                    "has text on both sides."
+                    if " holes — " in fault
+                    else "The `%` is where the sequence name goes, and it needs an opening and a "
+                    'closing part around it: inject="${{%}}", inject="[%]", inject="%{%}%".',
                     line,
                     column,
                 )
@@ -4211,7 +4147,7 @@ class _Validator:
             generator = uniq_simple.is_generator_template(path) or (
                 self.packs is not None
                 and self.packs.exists(path, locale)
-                and self.packs.load(path, locale).is_generator
+                and self.packs.find(self.packs.resolve(path, locale)).is_generator
             )
             if generator:
                 reason = (
@@ -5124,7 +5060,7 @@ class _Validator:
                 # an override. Getting this wrong refused `base=` on the 39 packs that declare
                 # a `<sequence name="base">`, the whole check-digit family, on configs the
                 # engine would have run correctly.
-                if name not in RESERVED_TEMPLATE_ATTRS:
+                if name not in pack_body.ENGINE_ATTRIBUTES:
                     continue
                 owners = ATTRIBUTE_OWNERS.get(name)
                 if owners is not None and "template" not in owners:
@@ -5247,7 +5183,10 @@ class _Validator:
         if self.template_paths is None:
             addresses = list(self.packs.addresses()) if self.packs is not None else []
             soft = {a[a.find(".") + 1 :] for a in addresses if a.find(".") > 0}
-            self.template_paths = (addresses, frozenset({*KNOWN_TEMPLATE_PATHS, *addresses, *soft}))
+            self.template_paths = (
+                addresses,
+                frozenset({*template_paths.CANONICAL, *addresses, *soft}),
+            )
         return self.template_paths
 
     def _check_template_path(
@@ -5269,7 +5208,7 @@ class _Validator:
             candidates = list(
                 dict.fromkeys(
                     [
-                        *KNOWN_TEMPLATE_PATHS,
+                        *template_paths.CANONICAL,
                         *(
                             p
                             for a in addresses
@@ -5291,7 +5230,7 @@ class _Validator:
                 f'unknown template path "{value}"',
                 f"Beside it: {_candidates(siblings)}."
                 if siblings
-                else f"Known paths: {_candidates(KNOWN_TEMPLATE_PATHS)}.",
+                else f"Known paths: {_candidates(template_paths.CANONICAL)}.",
                 line,
                 column,
                 _did_you_mean(near),
@@ -5331,14 +5270,19 @@ class _Validator:
         """
         if self.packs is None or not path:
             return False
-        declared = self.packs.parameter_names(path, self.locale)
+        # In the locale the pack is picked in: the <gen>'s own `local=`, or the run's.
+        locale = attrs.get("local", "").strip() or self.locale
+        declared = self.packs.parameter_names(path, locale)
         if declared is None:
             return False
 
-        widths = self.packs.parameter_widths(path, self.locale)
+        widths = self.packs.parameter_widths(path, locale)
 
         for name, value in attrs.items():
-            if name in PACK_WRAPPER_ATTRS or name in _NOT_A_PACK_PARAM:
+            # What the ENGINE reads off any template <gen>, or refuses on all of them under a rule
+            # of its own, is no parameter of the pack's. Everything else has to be one the pack
+            # declares.
+            if name in pack_body.ENGINE_ATTRIBUTES:
                 continue
             if name in declared:
                 # A parameter the pack DOES accept, pinned to a value of the wrong width.
@@ -5531,8 +5475,7 @@ class _Validator:
                 self._error(
                     "TDC070",
                     '<gen type="template"> requires a "value" attribute',
-                    f"Use a known template path, e.g. "
-                    f"{_candidates(list(KNOWN_TEMPLATE_PATHS), 3)}.",
+                    f"Use a known template path, e.g. {_candidates(template_paths.CANONICAL, 3)}.",
                     _line(gen),
                     _column(gen),
                 )
@@ -5543,7 +5486,7 @@ class _Validator:
                 self._check_address_names(gen, value)
                 return
             address = value.strip()
-            if address in BUILTIN_TEMPLATE_PATHS or self.packs is None:
+            if address in template_paths.BUILTIN or self.packs is None:
                 return
             line, column = _at(gen, "value")
             # `local=` on the <gen> picks the pack, so it decides which locale this check asks
@@ -5552,13 +5495,13 @@ class _Validator:
             # then died with a raw "unknown template path" from inside the pack reader.
             locale = (attrs.get("local") or "").strip() or self.locale
             if self.packs.exists(address, locale):
-                # The address resolves; whether the file behind it is usable is a separate
-                # question, and one worth answering now. A pack a user wrote themselves is exactly
-                # the kind that is malformed, and finding out on the first row wastes the run.
-                try:
-                    self.packs.load(address, locale)
-                except (ValueError, OSError) as e:
-                    self._error("TDC170", str(e), f'Data pack file for "{address}".', line, column)
+                # The address resolves; whether the file behind it is usable, and every pack that
+                # file draws from, is a separate question, and one worth answering now. A pack a
+                # user wrote themselves is exactly the kind that is malformed, and finding out on
+                # the first row wastes the run.
+                fault = self.packs.fault(address, locale, self.locale)
+                if fault is not None:
+                    self._error("TDC170", fault, "", line, column)
                     return
             self._check_template_path(address, value, locale, line, column)
         elif type_ == "regex":
@@ -6326,8 +6269,7 @@ class _Validator:
                 return
         self._warn(
             "TDC272",
-            f'<env local="{self.locale}"> ships no date translations, so this date renders in '
-            "English",
+            f'locale "{self.locale}" ships no date translations, so this date renders in English',
             f"Built-in date locales: {_candidates(list(date_locales.NAMES))} \u2014 and any "
             "locale whose data pack ships a DATE_LOCALE.json translates its dates too. Use "
             'format="YYYY-MM-DD" \u2014 or any format without month or weekday names \u2014 to '

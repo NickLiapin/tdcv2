@@ -7,9 +7,6 @@ two apart is what lets three engines share one reading of a config.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any
-
 from ..model.config import (
     AssertSpec,
     Branch,
@@ -54,16 +51,7 @@ _FIXTURE_TAGS = (
 )
 
 
-@dataclass(frozen=True, slots=True)
-class PackGenerator:
-    """A composed pack generator: local sequences, an output template, and a ``<valid>`` rule."""
-
-    sequences: list[SequenceSpec]
-    output: str
-    validate: Any = None
-
-
-def _gen_of(child):
+def gen_element(child):
     """A ``<gen>``, whichever way it was punctuated.
 
     Four of the five implementations only ever looked for the SELF-CLOSING form, so
@@ -83,11 +71,11 @@ def build(document: TDCParser.DocumentContext, default_locale: str | None = None
     what the config declares would make a config that says ``local="ru"`` produce English wherever
     a config file existed, which ``init`` always writes.
     """
-    tdc = _find(document, "tdc")
+    tdc = find_element(document, "tdc")
     if tdc is None:
         raise ValueError("document has no <tdc> root element")
 
-    env = _find(tdc.content(), "env")
+    env = find_element(tdc.content(), "env")
     env_attrs = {} if env is None else attributes(env.attr())
     # regex_max_length sits on <tdc>, not <env>: it is a safety limit for the whole document
     # rather than a property of one run's data.
@@ -148,7 +136,7 @@ def build(document: TDCParser.DocumentContext, default_locale: str | None = None
             elif tag in _FIXTURE_TAGS:
                 fixtures[tag] = _lines(open_el.content())
 
-    block = _find(tdc.content(), "block")
+    block = find_element(tdc.content(), "block")
     if block is None:
         raise ValueError("<tdc> has no <block> child — nothing to render")
 
@@ -325,7 +313,7 @@ def _sequence(element) -> SequenceSpec:
                 items.append(Item(text=text))
             continue
 
-        self_el = _gen_of(child)
+        self_el = gen_element(child)
         if self_el is not None:
             gen_attrs = attributes(self_el.attr())
             item, unnamed_gens = _item_of(gen_attrs, unnamed_gens)
@@ -338,7 +326,7 @@ def _sequence(element) -> SequenceSpec:
             # Its children are ordinary fields; the wrapper only records the constraint.
             group: list[str] = []
             for inner in open_el.content().element():
-                inner_gen = _gen_of(inner)
+                inner_gen = gen_element(inner)
                 if inner_gen is not None:
                     gen_attrs = attributes(inner_gen.attr())
                     item, unnamed_gens = _item_of(gen_attrs, unnamed_gens)
@@ -353,7 +341,7 @@ def _sequence(element) -> SequenceSpec:
 
     # A <compute> sequence derives its value instead of drawing one, so it has no <gen> at all.
     # This is how a check digit lives as editable pack data rather than as engine code.
-    compute = _find(element.content(), "compute")
+    compute = find_element(element.content(), "compute")
     if compute is not None:
         return SequenceSpec(name=name, parent=parent, compute=compute)
 
@@ -550,244 +538,40 @@ def _lines(content) -> list:
     return out
 
 
-def parse_gen_tag(source: str) -> Gen:
-    """A lone ``<gen …/>`` tag, as found in the body of a generator pack.
+def body_sequences(body) -> list[SequenceSpec]:
+    """Every sequence an ``<env>``-shaped body declares, in the order of the file: what a pack
+    generator is made of.
 
-    Through the same grammar the rest of the config goes through, rather than a quick regular
-    expression over the attributes. A pack body is config, written by the same people in the same
-    language, and it should fail the same way when it is wrong.
+    A ``<mix>`` and a ``<switch>`` stand beside the sequences and are read by name as they are. A
+    sequence with nothing in it that makes a value declares no name, so a text that prints it is
+    told so.
     """
-    from .facade import parse
-
-    result = parse(source)
-    if not result.ok:
-        raise ValueError(f"pack generator did not parse: {result.problems}")
-    for element in result.tree.element():
-        self_el = element.selfClosingElement()
-        if self_el is not None and self_el.name.text == "gen":
-            attrs = attributes(self_el.attr())
-            type_ = attrs.get("type", "")
-            if not type_:
-                raise ValueError('<gen> in a generator body is missing a "type" attribute')
-            if type_ not in PRIMITIVE_GENERATOR_TYPES:
-                raise ValueError(
-                    f'generator type "{type_}" is not supported as a single-<gen> body '
-                    f"(supported: {', '.join(PRIMITIVE_GENERATOR_TYPES)}); "
-                    "to reference data, use <sequence>\u2026</sequence> + <data>"
-                )
-            return Gen(type_, attrs)
-    raise ValueError(f"pack generator body has no <gen> tag: {source}")
-
-
-def parse_pack_body(body: str) -> PackGenerator:
-    """A composed pack generator: local sequences feeding an output template.
-
-    The body is wrapped in a document before parsing, exactly as the reference does, so a pack
-    written as a fragment goes through the same grammar as everything else.
-    """
-    from .facade import parse
-
-    result = parse(f'<tdc><env count="1">{body}</env></tdc>')
-    if not result.ok:
-        raise ValueError(f"pack generator did not parse: {result.problems}")
-    tdc = _find(result.tree, "tdc")
-    env = None if tdc is None else _find(tdc.content(), "env")
-    if env is None:
-        raise ValueError("pack generator body has no <env>")
-
     sequences: list[SequenceSpec] = []
-    output: str | None = None
-    for child in env.content().element():
+    for child in body.content().element():
         open_el = child.openCloseElement()
-        if open_el is not None and open_el.name.text == "sequence":
-            refused = _whole_column_declaration(open_el) or _unreachable_parameter(open_el)
-            if refused is not None:
-                raise ValueError(refused)
-            refused = _misplaced_in_sequence(open_el)
-            if refused is not None:
-                raise ValueError(refused)
-            refused = _disallowed_gen_type(open_el)
-            if refused is not None:
-                raise ValueError(refused)
+        tag = None if open_el is None else open_el.name.text
+        if tag == "sequence" and _makes_a_value(open_el):
             sequences.append(_sequence(open_el))
-            continue
-        # A standalone `<mix name="…">` or `<switch name="…">` is a SEQUENCE, declared beside
-        # the others rather than inside one — the same reading the config parser gives it two
-        # functions up. Skipping them here left the `${{name}}` in the output template with
-        # nothing to resolve against, so the pack emitted its own placeholder as data:
-        # `${{p}}` on every row, exit 0, and `check` calling it valid. It is a documented shape
-        # ("Exact percentages inside a generator") and two shipped packs use it.
-        if open_el is not None and open_el.name.text in ("mix", "switch"):
-            sequences.append(
-                _mix_sequence(open_el) if open_el.name.text == "mix" else _switch_sequence(open_el)
-            )
-            continue
-        data = child.dataElement()
-        if isinstance(data, TDCParser.DataWithBodyContext):
-            output = paired_data.restore(data.dataContent().getText())
-    if output is None:
-        raise ValueError("a composed pack generator needs a <data>...</data> output template")
-    return PackGenerator(sequences, output, _find(env.content(), "valid"))
+        elif tag == "mix":
+            sequences.append(_mix_sequence(open_el))
+        elif tag == "switch":
+            sequences.append(_switch_sequence(open_el))
+        elif tag in ("uniq", "distinct"):
+            sequences.extend(body_sequences(open_el))
+    return [spec for spec in sequences if spec.name]
 
 
-#: Constructs that belong somewhere other than directly inside a ``<sequence>``.
-#:
-#: The same five the validator refuses in a config with TDC013, and refused here for the same
-#: reason — except that in a pack body nothing was refusing them at all. A ``<mix>`` written
-#: inside a pack's ``<sequence>`` produced no value and no complaint in the reference:
-#: ``${{p.m}}`` reached the output as eight literal characters, which is the one outcome worse
-#: than an error, because the run looks like it worked.
-#:
-#: Distribution is an env-level construct: a pack declares its own shares with a ``<mix>`` at the
-#: top of its body, beside the sequences rather than inside one.
-MISPLACED_IN_SEQUENCE = ("mix", "switch", "case", "default", "map")
-
-
-def _misplaced_in_sequence(sequence) -> str | None:
-    """Why this pack sequence is refused, or ``None`` when its children all belong there."""
-    content = sequence.content()
-    for child in content.element() if content is not None else []:
-        element = child.openCloseElement() or child.selfClosingElement()
-        name = element.name.text if element is not None else None
-        if name is None or name not in MISPLACED_IN_SEQUENCE:
-            continue
-        return (
-            f"generator has <{name}> directly inside <sequence>, which is not allowed. "
-            "A <mix> or <switch> is a named construct of its own — declare it beside the "
-            "sequences in the pack body and reach it as ${{Name}}."
-        )
-    return None
-
-
-#: Generator types a pack may use as its whole body.
-#:
-#: A pack is a value, so its body may only be something that PRODUCES one on its own. What is
-#: missing from this list is what makes it worth having: ``file`` would read a path relative to
-#: nothing in particular, ``http`` would put a network call behind an address that looks like a
-#: word list, and ``template`` would let one pack call another and cycle.
-PRIMITIVE_GENERATOR_TYPES = (
-    "text",
-    "number",
-    "regex",
-    "advanced_regex",
-    "symbol",
-    "date",
-    "increment",
-    "decrement",
-)
-
-#: Types allowed for a ``<gen>`` inside a composed pack's local sequences. ``template`` is allowed
-#: here and not above: a composed body's whole purpose is to join values that come from data lists,
-#: and a data list is a leaf, so no cycle is possible through one.
-COMPOSED_GEN_TYPES = (*PRIMITIVE_GENERATOR_TYPES, "template")
-
-
-def _disallowed_gen_type(element) -> str | None:
-    """The first ``<gen>`` in this subtree whose type a pack may not use, said as a refusal.
-
-    The parse tree is walked rather than the built spec: a ``<mix>`` nested inside a pack's
-    ``<sequence>`` does not reach the spec here, so walking the spec would look straight past the
-    one place a network call is easiest to hide.
-    """
-    for gen in _descendant_elements(element):
-        if gen.name.text != "gen":
-            continue
-        type_ = attributes(gen.attr()).get("type", "")
-        if type_ and type_ not in COMPOSED_GEN_TYPES:
-            return (
-                f'generator uses <gen type="{type_}"> which is not allowed inside a pack generator'
-            )
-    return None
-
-
-def _descendant_elements(element):
-    """Every element below this one, self-closing and paired alike, depth first."""
-    content = element.content() if hasattr(element, "content") else None
-    for child in content.element() if content is not None else []:
-        self_el = child.selfClosingElement()
-        if self_el is not None:
-            yield self_el
-            continue
-        open_el = child.openCloseElement()
-        if open_el is not None:
-            yield open_el
-            yield from _descendant_elements(open_el)
-
-
-#: Whole-COLUMN declarations, which a pack body cannot honour.
-#:
-#: A pack describes how to build ONE value and is asked for one per row. These two say something
-#: about the column as a whole — which values may repeat across rows, and in what order they come
-#: out — and answering that needs the row count and every other row, neither of which a pack has.
-#: Worse, one pack can be drawn from by several sequences in one config, so there is no single
-#: column for the pack to be speaking about.
-#:
-#: ``<distinct>`` is deliberately NOT here. It reads like a sibling of ``uniq=`` and is not one: it
-#: constrains fields against each other WITHIN one row, which is exactly what a pack can answer on
-#: its own — and five shipped full-name packs rely on it to keep a person's two surnames from
-#: coming out the same.
-WHOLE_COLUMN_ATTRS = ("uniq", "order")
-
-
-#: What the ENGINE reads off the calling ``<gen type="template">`` before the pack runs. A
-#: ``<sequence>`` named one of these can never be set by a caller: the parameter simply does not
-#: exist, however plainly the pack declares it. Kept in step with the reference.
-_RESERVED_TEMPLATE_NAMES = frozenset(
-    {
-        "type",
-        "value",
-        "local",
-        "name",
-        "if",
-        "comment",
-        "anomaly",
-        "anomaly_factor",
-        "anomaly_flag",
-        "missing",
-        "missing_as",
-        "missing_when",
-        "mask",
-        "case",
-        "order",
-        "cycle",
-    }
-)
-
-
-def _unreachable_parameter(sequence) -> str | None:
-    """A pack sequence whose name the engine takes for itself, so no caller can set it.
-
-    A pack's parameters ARE its sequence names, and a handful of those names are read by the
-    engine first — ``local=`` is the locale override, ``order=``/``case=``/``mask=`` are wrappers
-    around whatever the pack produces. Measured before this was added: 34 shipped packs were in
-    that state, including ``common.internet.email``, whose documented ``local=`` chose a LOCALE
-    instead of the address's local part.
-    """
-    attrs = attributes(sequence.attr())
-    name = attrs.get("name")
-    if name is None or name not in _RESERVED_TEMPLATE_NAMES:
-        return None
+def _makes_a_value(sequence) -> bool:
+    distinct = find_element(sequence.content(), "distinct")
     return (
-        f'generator declares <sequence name="{name}">, and "{name}" is read by the engine '
-        "off the calling <gen> before this pack runs, so no caller can ever set it. Rename "
-        "the sequence: a pack's parameters are its sequence names, and this one is taken."
+        find_element(sequence.content(), "compute") is not None
+        or _holds_gen(sequence)
+        or (distinct is not None and _holds_gen(distinct))
     )
 
 
-def _whole_column_declaration(sequence) -> str | None:
-    """Why this pack sequence is refused, or ``None`` when there is nothing wrong with it."""
-    attrs = attributes(sequence.attr())
-    named = attrs.get("name")
-    where = "<sequence>" if named is None else f'<sequence name="{named}">'
-    for attr in WHOLE_COLUMN_ATTRS:
-        if attrs.get(attr, "").strip() == "":
-            continue
-        return (
-            f"generator declares {attr}= on {where}, which a pack cannot honour: a pack builds "
-            f"ONE value and is asked for one per row, while {attr}= is a property of the whole "
-            "column. Declare it on the sequence in the config that draws from this pack instead."
-        )
-    return None
+def _holds_gen(parent) -> bool:
+    return any(gen_element(child) is not None for child in parent.content().element())
 
 
 # ── plumbing ────────────────────────────────────────────────────────────────────────────────
@@ -816,7 +600,7 @@ def constant_field_name(data) -> str | None:
     return name or None
 
 
-def _find(parent, name: str):
+def find_element(parent, name: str):
     """The first child element with this tag name, at one level down."""
     if parent is None:
         return None

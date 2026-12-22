@@ -98,6 +98,33 @@ def compile_template(template: str, inject: str) -> list[str | _Reference]:
     return segments
 
 
+def names_in(text: str, inject: str) -> list[str]:
+    """The names a text refers to, in the order it reads, for a check that they exist."""
+    return [
+        segment.name
+        for segment in compile_template(text, inject)
+        if isinstance(segment, _Reference)
+    ]
+
+
+def inject_fault(pattern: str) -> str | None:
+    """What is wrong with an ``inject`` pattern, in words, or ``None`` when it can be used.
+
+    The renderer splits it on ``(.+)%(.+)``, so it needs one ``%`` with text on BOTH sides. A
+    pattern that cannot be split stops interpolation altogether, and every reference reaches the
+    output as it is written. Asked of ``<env inject=>`` and of a pack header's ``inject:`` alike.
+    """
+    holes = pattern[1:-1].count("%")
+    if holes == 1:
+        return None
+    named = f'inject pattern "{pattern}"'
+    if holes > 1:
+        return f"{named} marks {holes} holes — one marker has room for one"
+    if "%" in pattern:
+        return f'{named} has nothing on both sides of its "%" — interpolation will never match'
+    return f'{named} has no "%" placeholder — interpolation will never match'
+
+
 def parse_reference(raw: str) -> tuple[str, list[_Filter]]:
     """``NAME ( "|" filter )*``, where a filter is a bare word or ``word:arg``.
 

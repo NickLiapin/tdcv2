@@ -11,7 +11,16 @@ from pathlib import Path
 
 import pytest
 
-from tdcv2.packs import DataPacks, PackError, Registry, project_config, registry, source, store
+from tdcv2.packs import (
+    DataPacks,
+    PackError,
+    Registry,
+    locales,
+    project_config,
+    registry,
+    source,
+    store,
+)
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -87,7 +96,7 @@ def test_a_weighted_line_with_no_count_is_refused(tmp_path: Path) -> None:
     (root / "xx" / "person" / "lastName.txt").write_text(
         "---\nweighted: true\n---\nSmith\n", encoding="utf-8"
     )
-    with pytest.raises(ValueError, match="has no count"):
+    with pytest.raises(ValueError, match='line "Smith" has no ",count"'):
         DataPacks(root).load("person.lastName", "xx")
 
 
@@ -355,3 +364,11 @@ def test_source_checkout_packs_accepts_a_checkout_from_any_depth(tmp_path: Path)
 
     found = source.source_checkout_packs(tmp_path / "a" / "b" / "c")
     assert found == (tmp_path / "data" / "packs").resolve()
+
+
+# ── the locale list ─────────────────────────────────────────────────────────────────────────
+
+
+def test_the_locale_list_is_the_references() -> None:
+    shared = REPO / "fixtures" / "cross-language" / "pack-locales.json"
+    assert sorted(locales.CANONICAL) == json.loads(shared.read_text(encoding="utf-8"))

@@ -89,16 +89,19 @@ def load(
     if src is None or not src.strip():
         raise ValueError('file generator: "src" is required')
     path = resolve(src.strip(), base_dir, roots)
-    content = _read(path)
-
-    column = _trim_to_none(attrs.get("column"))
-    if "column" in attrs and column is None:
-        raise ValueError("file generator: column must not be empty")
-
-    values = _list_values(content) if column is None else _csv_column(content, column, attrs, path)
+    values = values_of(path, attrs)
     if not values:
         raise ValueError(f'file generator: list at "{path}" is empty')
     return values
+
+
+def values_of(path: Path, attrs: dict[str, str]) -> list[str]:
+    """The values of a file already found: a list, or one column of a table."""
+    content = _read(path)
+    column = _trim_to_none(attrs.get("column"))
+    if "column" in attrs and column is None:
+        raise ValueError("file generator: column must not be empty")
+    return _list_values(content) if column is None else _csv_column(content, column, attrs, path)
 
 
 def load_weighted(
@@ -112,7 +115,16 @@ def load_weighted(
     if column is None:
         raise ValueError(f'file generator: weight="{weight_column}" needs a "column" to weight')
 
-    path = resolve(attrs["src"].strip(), base_dir, roots)
+    return weighted_values_of(resolve(attrs["src"].strip(), base_dir, roots), attrs)
+
+
+def weighted_values_of(path: Path, attrs: dict[str, str]) -> Weighted:
+    """The values and shares of a table already found: what ``weight=`` reads, and what a pack whose
+    header names ``file:``, ``column:`` and ``weight:`` reads."""
+    weight_column = attrs["weight"].strip()
+    column = _trim_to_none(attrs.get("column"))
+    if column is None:
+        raise ValueError("file generator: CSV column must be provided")
     rows = _non_blank_rows(_read(path), parse_delimiter(attrs.get("delimiter")))
     if not rows:
         raise ValueError(f'file generator: CSV file at "{path}" is empty')
@@ -127,15 +139,14 @@ def load_weighted(
 
     values: list[str] = []
     counts: list[float] = []
-    for position, row in enumerate(rows[1:]):
+    for position, row in enumerate(rows[1 if _skips_header(attrs, column) else 0 :]):
         value = _cell(row, value_index)
         # The same refusal the plain path makes, for the same reason.
         if not value:
             raise ValueError(
                 f'file generator: column "{column}" is empty on value row {position + 1} '
                 "— a blank cell would drop that row from the values and quietly change the "
-                "proportions. Fill it in, remove the row, or point column= at a column that "
-                "is complete."
+                "proportions. Fill it in, remove the row, or point column= at a complete column"
             )
         weight = _weight_of(row, weight_index, weight_column, value)
         # A zero weight means never drawn, so carrying it costs memory and buys nothing.
@@ -166,7 +177,7 @@ def load_rows(
         raise ValueError(f'file generator: CSV file at "{src}" is empty')
 
     index = column_index(everything[0], column)
-    skip_header = _parse_header_flag(attrs.get("header")) or not _NUMBERED.match(column)
+    skip_header = _skips_header(attrs, column)
     rows = everything[1:] if skip_header else everything
 
     if not rows:
@@ -397,11 +408,21 @@ def column_index(header_row: list[str], column: str) -> int:
     raise ValueError(f'file generator: CSV column "{column}" was not found in the header row')
 
 
+def _skips_header(attrs: dict[str, str], column: str) -> bool:
+    """A named column implies a header row; a numbered one only skips it when told to, because a
+    file of pure data has no header to skip."""
+    return _parse_header_flag(attrs.get("header")) or not _NUMBERED.match(column)
+
+
+class UnreadableError(ValueError):
+    """The operating system would not hand the file over, in words of its own."""
+
+
 def _read(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8")
     except OSError as e:
-        raise ValueError(f'file generator: cannot read "{path}"') from e
+        raise UnreadableError(f'file generator: cannot read "{path}"') from e
 
 
 def _list_values(content: str) -> list[str]:
@@ -414,9 +435,7 @@ def _csv_column(content: str, column: str, attrs: dict[str, str], path: Path) ->
         raise ValueError(f'file generator: CSV file at "{path}" is empty')
 
     index = column_index(rows[0], column)
-    # A named column implies a header row; a numbered one only skips it when told to, because a
-    # file of pure data has no header to skip.
-    skip_header = _parse_header_flag(attrs.get("header")) or not _NUMBERED.match(column)
+    skip_header = _skips_header(attrs, column)
 
     # A blank cell is REFUSED, not skipped. Dropping it takes the row out of the pool, so the
     # file's own proportions stop being the run's: measured on a three-person CSV with one

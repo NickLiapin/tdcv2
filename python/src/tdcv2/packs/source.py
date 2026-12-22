@@ -135,7 +135,7 @@ class Directory:
 
     def locate(self, relative_path: str) -> str | None:
         path = self.root / relative_path
-        return str(path) if path.is_file() else None
+        return os.path.abspath(path) if path.is_file() else None
 
     def __str__(self) -> str:
         return str(self.root)

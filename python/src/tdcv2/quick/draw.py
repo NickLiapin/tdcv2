@@ -26,13 +26,12 @@ which is what makes the same seed give the same values in both.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import TYPE_CHECKING, Any
+from pathlib import Path
+from typing import Any, NamedTuple
 
-from ..packs import DataPacks
+from ..packs import DataPacks, project_config
+from ..packs.data_packs import base_locale
 from ..tdc import TDC
-
-if TYPE_CHECKING:  # pragma: no cover - typing only
-    from pathlib import Path
 
 #: Rows per underlying run. Small enough that opening a stream is free, large
 #: enough that a test drawing a few hundred values never reopens one.
@@ -80,12 +79,33 @@ def _distance(a: str, b: str) -> int:
     return prev[len(b)]
 
 
-def _known_addresses(cwd: Path | None = None) -> list[str]:
-    """Every address reachable right now — bundled packs plus the project's own."""
+class _Reach(NamedTuple):
+    """What the packs hold when the caller names neither a file nor a language."""
+
+    #: Every address reachable right now — bundled packs plus the project's own.
+    known: list[str]
+    #: The language spoken when nobody names one: the project's own.
+    locale: str
+
+
+def _reach() -> _Reach:
     try:
-        return list(DataPacks.for_project(cwd).addresses())
+        here = Path.cwd()
+        project = project_config.load(here).locale
+        return _Reach(sorted(DataPacks.for_project(here).addresses()), project or "en")
     except Exception:  # pragma: no cover - a broken config must not hide the real error
-        return []
+        return _Reach([], "en")
+
+
+def _resolves(address: str, locale: str, known: list[str]) -> bool:
+    """Does the run find this address: as written, under the locale, or under its base
+    language?"""
+    language = base_locale(locale)
+    return (
+        address in known
+        or f"{locale}.{address}" in known
+        or (language is not None and f"{language}.{address}" in known)
+    )
 
 
 def _nearest(typed: str, locale: str, known: list[str]) -> str | None:
@@ -106,32 +126,28 @@ def _nearest(typed: str, locale: str, known: list[str]) -> str | None:
     return best if best_score <= 3 else None
 
 
-def _uninstalled_pack(address: str, known: list[str]) -> str | None:
-    """The pack an address names, when that pack is real but not on this machine.
+def _uninstalled_pack(address: str, locale: str, known: list[str]) -> str | None:
+    """The pack an address needs, when that pack is not on this machine.
 
-    A wheel carries a starter set — ``common``, ``en``, ``usa`` — and the registry
-    carries the other hundred-odd. So ``tdc.lang.ru.person.lastName()`` on a fresh
-    install fails not because ``ru`` is a typo but because ``ru`` has not been
-    downloaded, and answering it with "did you mean en.person.lastName?" answers a
-    question the caller did not ask: they wanted Russian.
+    A wheel carries a starter set — ``common``, ``en``, ``usa`` — and the registry carries the
+    other hundred-odd. So ``tdc.lang.ru.person.lastName()`` on a fresh install fails not because
+    ``ru`` is a typo but because ``ru`` has not been downloaded, and answering it with "did you
+    mean en.person.lastName?" answers a question the caller did not ask: they wanted Russian. A
+    bare ``person.lastName`` under the locale ``ru`` asks for the very same pack, by the locale.
 
-    The test is structural rather than a table of locale codes, so it holds for
-    packs that do not exist yet: nothing at all sits under the first segment, but
-    the REST of the address resolves somewhere. That is a name standing where a
-    pack goes. A typo in the tail (``ru.person.lastNam`` with ``ru`` installed, or
-    ``persn.lastName``) fails one of the two halves and falls through to the
-    nearest address.
+    The test is structural rather than a table of codes, so it holds for packs that do not exist
+    yet: some installed pack answers the path WITHOUT its own first segment, and the segment it was
+    asked under has nothing at all. The path has to be the whole of what follows a pack's name.
+    ``person.lastName`` is; the ``lastName`` of ``persn.lastName`` is not, and matching it as any
+    address's ending told a caller with a typo to install a pack called ``persn``.
     """
+    heads = {a.partition(".")[0] for a in known}
+    shapes = {a.partition(".")[2] for a in known}
+    if address in shapes:
+        language = base_locale(locale)
+        return None if locale in heads or language in heads else locale
     head, _, tail = address.partition(".")
-    if not head or not tail:
-        return None
-    prefix = f"{head}."
-    if any(a.startswith(prefix) for a in known):
-        return None
-    suffix = f".{tail}"
-    if any(a == tail or a.endswith(suffix) for a in known):
-        return head
-    return None
+    return head if tail in shapes and head and tail and head not in heads else None
 
 
 class QuickDraw:
@@ -195,17 +211,17 @@ class QuickDraw:
         if gen_type != "template":
             return error
         address = attrs.get("value", "")
-        locale = self._locale or "en"
-        known = _known_addresses()
-        missing = _uninstalled_pack(address, known)
+        known, project_locale = _reach()
+        locale = self._locale or project_locale
+        if _resolves(address, locale, known):
+            return error
+        missing = _uninstalled_pack(address, locale, known)
         if missing is not None:
             return TdcQuickError(
                 f'the "{missing}" pack is not installed, so "{address}" cannot be drawn. '
                 f"Install it with `tdcv2 pack add {missing}` "
                 "(run `tdcv2 init` once first, to say where packs go)."
             )
-        if address in known or f"{locale}.{address}" in known:
-            return error
         near = _nearest(address, locale, known)
         hint = "" if near is None else f'. Did you mean "{near}"?'
         return TdcQuickError(f'unknown address "{address}" (locale "{locale}"){hint}')

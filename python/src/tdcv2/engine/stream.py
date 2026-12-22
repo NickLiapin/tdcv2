@@ -47,7 +47,7 @@ from ..generators import formula as formula_gen
 from ..generators import repeat as repeat_gen
 from ..lib import numbers
 from ..lib.text import split_list
-from ..model.config import Config, Gen, Group, Line, SequenceSpec
+from ..model.config import Config, Gen, Group, Item, Line, SequenceSpec
 from ..packs import DataPacks
 from ..pattern import gen as patterns
 from ..prng import permute, seekable
@@ -56,7 +56,7 @@ from ..sequence import assertions, list_items
 from ..sequence import pool as pool_mod
 from ..sequence.composed import composes_own_value, field_gens, uniq_fields, uniq_needs_column
 from ..stats import timeseries
-from . import branch_derived, each, http_uniq, memory, repeat_keyed
+from . import branch_derived, each, http_uniq, memory, pack_generator, repeat_keyed
 from . import group_pool as group_pool_mod
 from . import row_pool as row_pool_mod
 from .drawn_values import (
@@ -1472,52 +1472,41 @@ class StreamEngine:
         """
         if not self._pack_needs_whole_column(gen):
             return None
-        from ..model.config import Item
-        from ..parser import config_builder
-
         address = gen.attrs.get("value", "")
         locale = gen.attrs.get("local") or self.config.locale
-        source = self.packs.load(address, locale).generator or ""
-        if "<sequence" in source or "<data" in source:
-            body = config_builder.parse_pack_body(source)
-            if body.validate is not None:
-                raise UnsupportedError(
-                    f'pack generator "{address}" has a value apportioned across the whole column — '
-                    "either a share its body declares or a weighted list its body draws from — "
-                    'which the streaming engines cannot do row by row. Use mode="memory" or omit '
-                    "the engine override."
-                )
-            sequences, output = list(body.sequences), body.output
-            inject = self.config.inject
+        body = self.packs.load(address, locale).body
+        assert body is not None
+        if body.validate is not None:
+            raise UnsupportedError(
+                f'pack generator "{address}" has a value apportioned across the whole column — '
+                "either a share its body declares or a weighted list its body draws from — "
+                'which the streaming engines cannot do row by row. Use mode="memory" or omit '
+                "the engine override."
+            )
+        inject = body.inject
+        if body.single is None:
+            sequences, output = pack_generator.pin(body.sequences, gen.attrs).specs, body.output
         else:
-            lone = config_builder.parse_gen_tag(source)
-            sequences, output = [SequenceSpec("value", items=[Item(gen=lone)])], "${{value}}"
-            # The output above is written in the default markers, so it is read with them: under
-            # a config's own inject= it would print the literal `${{value}}` on every row.
-            inject = interpolate.DEFAULT_INJECT
+            name = pack_generator.SINGLE_NAME
+            sequences, output = (
+                [SequenceSpec(name, items=[Item(gen=body.single)])],
+                f"${{{{{name}}}}}",
+            )
 
-        # The body's own config: its sequences, and none of the run's groups or assertions —
-        # those name the run's columns, not the body's.
         inner = StreamEngine(
-            replace(
-                self.config,
-                sequences=sequences,
-                seed=f"{self.seed}|{stream_id}",
-                count=self.count,
-                env_uniq_groups=[],
-                env_distinct_groups=[],
-                asserts=[],
-            ),
+            pack_generator.body_config(self.config, f"{self.seed}|{stream_id}", inject, sequences),
             self.packs,
             self.now_millis,
             self.base_dir,
         )
 
         def at(r: int) -> str:
+            # A column with nothing on this row — the child of a value that did not come up — is
+            # empty. A name with no column is what `None` means to the interpolation.
             return interpolate.apply(
                 output,
                 inject,
-                lambda name: inner.columns[name](r) if name in inner.columns else None,
+                lambda name: (inner.columns[name](r) or "") if name in inner.columns else None,
             )
 
         return at
@@ -1530,15 +1519,7 @@ class StreamEngine:
         locale = gen.attrs.get("local") or self.config.locale
         if not address or "${{" in address:
             return False
-        from . import router
-
-        try:
-            if not self.packs.exists(address, locale):
-                return False
-            return router._needs_whole_column(self.packs, address, locale)
-        except (ValueError, OSError):
-            # An address that does not resolve is the validator's problem, not this one's.
-            return False
+        return self.packs.needs_whole_column(address, locale, self.config.locale)
 
     def _plain_list(self, gen: Gen, weight_column: str | None) -> list[str] | None:
         """The value list of a PLAIN pack or a PLAIN file — no weights, no rows, no quantile."""

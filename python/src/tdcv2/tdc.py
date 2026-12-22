@@ -293,7 +293,14 @@ class TDC:
         # bug even when every value either of them produces is right.
         # `--count` decides how many rows there will be, so the warnings that are
         # arithmetic over the count have to be about that number and not <env>'s.
-        problems = validate(parsed.tree, config_dir, self._packs, count)
+        #
+        # The locale comes from outside too: `--locale`, or the project config's for a config that
+        # names none. That is the same file the packs came from, so a project that installed `ru`
+        # and wrote it down gets Russian without repeating itself in every .tdc.
+        project_locale = project_config.load(
+            config_dir if config_dir is not None else Path.cwd()
+        ).locale
+        problems = validate(parsed.tree, config_dir, self._packs, count, locale, project_locale)
         # A seed given from outside — `--seed`, or the `seed` argument — fixes the file after
         # all, so the config's missing one is no longer news.
         if seed is not None:
@@ -302,12 +309,6 @@ class TDC:
             raise TdcError(summarize(problems), problems, source)
         self._diagnostics = problems
 
-        # The project config's `locale` is the fallback for a config that declares none — the
-        # same file the packs came from, so a project that installed `ru` and wrote it down
-        # gets Russian without repeating itself in every .tdc.
-        project_locale = project_config.load(
-            config_dir if config_dir is not None else Path.cwd()
-        ).locale
         built = config_builder.build(parsed.tree, project_locale).override(count, seed, locale)
         self._config = built.with_engine_selection(None if engine is None else str(engine), mode)
 
