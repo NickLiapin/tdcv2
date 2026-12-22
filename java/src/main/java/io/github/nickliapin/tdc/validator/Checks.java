@@ -35,7 +35,10 @@ final class Checks {
    * Read anywhere else they resolved to nothing and were printed as written — refused by the
    * reference, and accepted here.
    */
-  static final Set<String> ROW_BUILTINS = Set.of("_count", "_first", "_last", "_total");
+  static final List<String> ROW_BUILTIN_ORDER = List.of("_count", "_first", "_last", "_total");
+
+  /** The same as a set: an order is only wanted where the nearest name is picked. */
+  static final Set<String> ROW_BUILTINS = Set.copyOf(ROW_BUILTIN_ORDER);
 
   static boolean isRowBuiltin(String name) {
     return ROW_BUILTINS.contains(name);

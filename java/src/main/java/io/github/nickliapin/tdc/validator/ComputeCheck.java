@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.validator;
 
 import io.github.nickliapin.tdc.errors.Diagnostic;
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.parser.generated.TDCParser;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -485,6 +486,26 @@ final class ComputeCheck {
       }
       case "str" -> {
         // A literal string: nothing about it can be wrong here.
+      }
+      case "pad" -> {
+        String width = node.attrs().get("width");
+        if (width != null && !Whitespace.trim(width).matches("[0-9]+")) {
+          report(node, "TDC188",
+              "<pad width=\"" + width + "\"> is not a whole number of characters",
+              "Write the length the value should reach, e.g. <pad width=\"6\" fill=\"0\">. A longer value is left as it is.");
+        }
+        walkSlot(node.children(), scope, node);
+      }
+      case "slice" -> {
+        for (String name : List.of("from", "to")) {
+          String raw = node.attrs().get(name);
+          if (raw != null && !Whitespace.trim(raw).matches("-?[0-9]+")) {
+            report(node, "TDC188",
+                "<slice " + name + "=\"" + raw + "\"> is not a whole number",
+                "Positions are whole numbers counted from zero, and to= is not included: <slice from=\"0\" to=\"3\"> keeps three characters. A negative one counts from the end. Leave to= out to keep the rest.");
+          }
+        }
+        walkSlot(node.children(), scope, node);
       }
       case "group" -> {
         // A size the engine cannot use turns grouping OFF and says nothing, so the column comes

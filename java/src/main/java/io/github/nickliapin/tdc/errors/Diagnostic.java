@@ -67,7 +67,12 @@ public record Diagnostic(
    * word, where saying "did you mean" is worse than saying nothing.
    */
   public static String closestMatch(String needle, Collection<String> candidates) {
-    final int maxDistance = 3;
+    return closestMatch(needle, candidates, 3);
+  }
+
+  /** The same within {@code maxDistance} edits, for a caller that may guess less freely. */
+  public static String closestMatch(
+      String needle, Collection<String> candidates, int maxDistance) {
     if (needle == null || needle.isEmpty() || candidates.isEmpty()) {
       return "";
     }
