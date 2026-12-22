@@ -11,6 +11,7 @@ import { percentWeights } from '../distribution/deck.js';
 import type { SequenceBuildOptions } from './build.js';
 import { buildCaseResolver } from './stream-build.js';
 import { dealtPartition, deckOver, type Domain } from './stream-domain.js';
+import { mixHoldsList } from './list-items.js';
 import { lazy } from './stream-lazy.js';
 import type { MixSpec, Sequence } from './types.js';
 
@@ -68,10 +69,13 @@ export function buildMixSeq(
     ),
   );
 
-  const sequence = lazy(streamId, (i) => {
+  const value = lazy(streamId, (i) => {
     const c = dealt.partAt(i);
-    return c < 0 ? undefined : (caseResolvers[c]?.(i) ?? '');
+    return c < 0 ? undefined : (caseResolvers[c]?.valueAt(i) ?? '');
   });
+  const sequence = mixHoldsList(mixSpec)
+    ? { ...value, items: (i: number) => caseResolvers[dealt.partAt(i)]?.itemsAt(i) ?? [] }
+    : value;
   if (flagName === undefined) return { sequence };
 
   // The label reads the SAME deal the value does, so the two cannot disagree on

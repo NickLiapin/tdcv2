@@ -26,9 +26,16 @@ import { composesOwnValue } from './composed.js';
 import type { SequenceBuildContext } from './context.js';
 import { buildCaseValues, buildMixValues } from './mix-values.js';
 import { redrawCtx } from './per-row.js';
-import { withListItems } from './list-items.js';
+import { listSeparator, movedItems, redrawnItems, type Separator, soleItem } from './list-items.js';
 import { arrangeUnique, uniqGroupMessage, uniqUpperBound, valueCounts } from './uniq.js';
-import { type Sequence, type SequenceSpec, type SwitchSpec, sequenceValueAt } from './types.js';
+import {
+  type CaseSpec,
+  type GenSpec,
+  type Sequence,
+  type SequenceSpec,
+  type SwitchSpec,
+  sequenceValueAt,
+} from './types.js';
 
 /** Maximum redraws for one field of a `<distinct>` group before giving up. */
 const DISTINCT_FUSE = 1000;
@@ -324,14 +331,10 @@ export function enforceEnvUniq(
     members.forEach((name, m) => {
       const values = [...(registry[name]?.values ?? [])];
       for (const row of rows) values[row] = arrangedByRow.get(row)?.[m] ?? '';
-      registry[name] = settledColumn(specByName.get(name), { name, values });
+      const before = registry[name];
+      if (before) registry[name] = movedItems(before, { name, values }, () => rows);
     });
   }
-}
-
-/** A member as its group left it: the new cells, and the elements of a `repeat=` list in them. */
-function settledColumn(spec: SequenceSpec | undefined, column: Sequence): Sequence {
-  return spec ? withListItems(spec, column) : column;
 }
 
 /**
@@ -373,6 +376,9 @@ export function enforceEnvDistinct(
     // Mutable working copies of each member's values.
     const arrays = new Map<string, (string | undefined)[]>();
     for (const name of members) arrays.set(name, [...(registry[name]?.values ?? [])]);
+    // For a member that can hold a list: what joins it on each row drawn again.
+    const redrawn = new Map<string, Map<number, { readonly separator: Separator }>>();
+    for (const name of members) if (registry[name]?.items) redrawn.set(name, new Map());
 
     for (let i = 0; i < count; i++) {
       const seen = new Set<string>();
@@ -395,9 +401,10 @@ export function enforceEnvDistinct(
           const stream = `${name}#ed${String(attempts)}`;
           const draw = keyed ? seekableGen(keyed.seed, stream, i) : prng;
           const oneRow = keyed ? redrawCtx(ctx, i, stream) : ctx;
-          value = memberSpec
-            ? produceOneScalar(memberSpec, draw, locale, now, oneRow, registry, i)
-            : value;
+          if (!memberSpec) continue;
+          const drawn = produceOneScalar(memberSpec, draw, locale, now, oneRow, registry, i);
+          value = drawn.value;
+          redrawn.get(name)?.set(i, drawn);
         }
         values[i] = value;
         seen.add(value);
@@ -405,17 +412,18 @@ export function enforceEnvDistinct(
     }
 
     for (const name of members) {
-      registry[name] = settledColumn(specByName.get(name), {
-        name,
-        values: arrays.get(name) ?? [],
-      });
+      const before = registry[name];
+      const after = { name, values: arrays.get(name) ?? [] };
+      const again = redrawn.get(name);
+      if (before) registry[name] = redrawnItems(before, after, (row) => again?.get(row));
     }
   }
 }
 
 /**
- * Draw one fresh scalar value for a member of a `<distinct>` group, whatever its shape. One
- * function for both engines: the streaming one calls it with the same stream and the same row.
+ * Draw one fresh scalar value for a member of a `<distinct>` group, whatever its shape, and say
+ * what joins it when it is a list. One function for both engines: the streaming one calls it with
+ * the same stream and the same row.
  *
  * A switch needs the ROW, which the other two do not: its branch is chosen by
  * the subject column's value on that row, so a redraw has to land in the same
@@ -435,45 +443,49 @@ export function produceOneScalar(
   ctx: SequenceBuildContext,
   registry: Record<string, Sequence>,
   row: number,
-): string {
+): { readonly value: string; readonly separator: Separator } {
   // One row, so the build must not reach for a whole-column plan — `perRow`
   // is the same mark the streaming engines put on their one-row contexts.
   const oneRow = { ...ctx, perRow: true };
-  if (spec.gen) return buildGenValues(spec.gen, 1, prng, locale, now, oneRow)[0] ?? '';
-  if (spec.mixSpec) return buildMixValues(spec.mixSpec, 1, prng, locale, now, oneRow)[0] ?? '';
-  if (spec.switchSpec)
-    return produceOneSwitch(spec.switchSpec, prng, locale, now, ctx, registry, row);
+  const fromGen = (gen: GenSpec): string =>
+    buildGenValues(gen, 1, prng, locale, now, oneRow)[0] ?? '';
+  if (spec.gen) return { value: fromGen(spec.gen), separator: listSeparator(spec.gen) };
+  const separators: Separator[] = [];
+  if (spec.mixSpec) {
+    const drawn = buildMixValues(spec.mixSpec, 1, prng, locale, now, oneRow, undefined, separators);
+    return { value: drawn[0] ?? '', separator: separators[0] };
+  }
+  if (spec.switchSpec) {
+    const drawn = switchCase(spec.switchSpec, registry, row);
+    if (!drawn) return { value: '', separator: undefined };
+    const values = buildCaseValues(drawn, 1, prng, locale, now, ctx, separators);
+    return { value: values[0] ?? '', separator: separators[0] };
+  }
   // A group takes one generator per member (TDC129), so there is one branch, and a row that holds
   // a value to redraw is a row it took.
   const branch = spec.conditional?.[0];
-  if (branch) return buildGenValues(branch.gen, 1, prng, locale, now, oneRow)[0] ?? '';
+  if (branch) return { value: fromGen(branch.gen), separator: listSeparator(branch.gen) };
   let text = '';
   for (const item of spec.items ?? []) {
     if (item.kind === 'text') text += item.text;
-    else if (item.kind === 'gen')
-      text += buildGenValues(item.gen, 1, prng, locale, now, oneRow)[0] ?? '';
+    else if (item.kind === 'gen') text += fromGen(item.gen);
   }
-  return text;
+  const sole = soleItem(spec.items ?? []);
+  return { value: text, separator: sole && listSeparator(sole) };
 }
 
 /**
- * One fresh value from the branch this row's subject selects — the FIRST entry
- * whose keys hold the subject's value, else `<default>`, else the empty string,
- * exactly the precedence materializeSwitch uses when it builds the column.
+ * The branch this row's subject selects — the FIRST entry whose keys hold the
+ * subject's value, else `<default>`, else none, exactly the precedence
+ * materializeSwitch uses when it builds the column.
  */
-function produceOneSwitch(
+function switchCase(
   switchSpec: SwitchSpec,
-  prng: () => number,
-  locale: string,
-  now: number,
-  ctx: SequenceBuildContext,
   registry: Record<string, Sequence>,
   row: number,
-): string {
+): CaseSpec | undefined {
   const subject = registry[switchSpec.on];
   const key = subject ? (sequenceValueAt(subject, row) ?? '') : '';
   const entry = switchSpec.entries.find((e) => e.keys.includes(key));
-  const chosen = entry?.value ?? switchSpec.fallback;
-  if (chosen === undefined) return '';
-  return buildCaseValues(chosen, 1, prng, locale, now, ctx)[0] ?? '';
+  return entry?.value ?? switchSpec.fallback;
 }

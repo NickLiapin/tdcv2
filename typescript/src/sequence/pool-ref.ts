@@ -46,8 +46,15 @@ export function registerPoolRef(
     const memberAt = groupMemberAt(spec, poolName, lived, registry, seed);
     for (const field of lived.fields) {
       const values = new Array<string | undefined>(count);
-      for (let i = 0; i < count; i++) values[i] = mask[i] ? memberAt(i, field) : undefined;
-      registry[`${spec.name}.${field}`] = { name: `${spec.name}.${field}`, values };
+      for (let i = 0; i < count; i++) values[i] = mask[i] ? memberAt(i, field)?.value : undefined;
+      const key = `${spec.name}.${field}`;
+      registry[key] = {
+        name: key,
+        values,
+        ...(lived.listFields.has(field)
+          ? { items: (i: number) => (mask[i] ? memberAt(i, field)?.items() : undefined) ?? [] }
+          : {}),
+      };
     }
     return;
   }
@@ -74,7 +81,15 @@ export function registerPoolRef(
       const m = members[i] ?? -1;
       values[i] = m < 0 ? undefined : (column[m] ?? '');
     }
-    registry[`${spec.name}.${field}`] = { name: `${spec.name}.${field}`, values };
+    const key = `${spec.name}.${field}`;
+    const list = table.lists?.[field];
+    registry[key] = {
+      name: key,
+      values,
+      ...(list
+        ? { items: (i: number) => (mask[i] ? list(members[i] ?? -1) : undefined) ?? [] }
+        : {}),
+    };
   }
 }
 
@@ -102,10 +117,15 @@ export function lazyPoolRefColumns(
   groupPick?: (i: number) => number,
 ): Record<string, Sequence> {
   const keep = parentRowFilter(spec, registry);
-  const columnOf = (key: string, at: (i: number) => string | undefined): Sequence => ({
+  const columnOf = (
+    key: string,
+    at: (i: number) => string | undefined,
+    items: ((i: number) => readonly string[] | undefined) | undefined,
+  ): Sequence => ({
     name: key,
     values: [],
     resolve: keep ? (i: number) => (keep(i) ? at(i) : undefined) : at,
+    ...(items ? { items: (i: number) => (keep?.(i) === false ? undefined : items(i)) ?? [] } : {}),
   });
   const lived = registry[poolName]?.rowPool;
   if (lived?.group === true) {
@@ -113,7 +133,11 @@ export function lazyPoolRefColumns(
     const columns: Record<string, Sequence> = {};
     for (const field of lived.fields) {
       const key = `${spec.name}.${field}`;
-      columns[key] = columnOf(key, (i) => memberAt(i, field));
+      columns[key] = columnOf(
+        key,
+        (i) => memberAt(i, field)?.value,
+        lived.listFields.has(field) ? (i) => memberAt(i, field)?.items() : undefined,
+      );
     }
     return columns;
   }
@@ -125,7 +149,12 @@ export function lazyPoolRefColumns(
   const columns: Record<string, Sequence> = {};
   for (const field of table.fields) {
     const key = `${spec.name}.${field}`;
-    columns[key] = columnOf(key, (i) => table.columns[field]?.[memberAt(i)] ?? '');
+    const list = table.lists?.[field];
+    columns[key] = columnOf(
+      key,
+      (i) => table.columns[field]?.[memberAt(i)] ?? '',
+      list && ((i) => list(memberAt(i))),
+    );
   }
   return columns;
 }
@@ -175,6 +204,12 @@ function distinctMembers(
   }
 }
 
+/** One field of the member a row took: its text, and its elements when it holds a list. */
+interface MemberCell {
+  readonly value: string;
+  readonly items: () => readonly string[] | undefined;
+}
+
 /**
  * A reference to a group pool: row `i` takes one member of ITS GROUP's table.
  *
@@ -189,7 +224,7 @@ function groupMemberAt(
   access: RowPoolAccess,
   registry: Record<string, Sequence>,
   seed: string,
-): (i: number, field: string) => string | undefined {
+): (i: number, field: string) => MemberCell | undefined {
   let pickerTable: PoolTable | undefined;
   let picker: MemberPicker | undefined;
   let lastRow = -1;
@@ -208,6 +243,8 @@ function groupMemberAt(
       }
       lastRow = i;
     }
-    return last === undefined ? undefined : (last.table.columns[field]?.[last.m] ?? '');
+    if (last === undefined) return undefined;
+    const { table, m } = last;
+    return { value: table.columns[field]?.[m] ?? '', items: () => table.lists?.[field]?.(m) };
   };
 }

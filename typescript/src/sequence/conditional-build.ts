@@ -11,6 +11,7 @@ import { evaluateIf } from '../expr/evaluate.js';
 import { parentRowFilter } from './assemble.js';
 import { buildGenValues } from './build.js';
 import type { SequenceBuildContext } from './context.js';
+import { branchesHoldList, listSeparator, withItems } from './list-items.js';
 import { withRows } from './per-row.js';
 import type { CondBranch, Sequence, SequenceRegistry, SequenceSpec } from './types.js';
 
@@ -104,8 +105,13 @@ export function materializeConditional(
     }
   }
 
+  const column: Sequence = { name: spec.name, values };
+  const separators = branches.map((b) => listSeparator(b.gen));
   return {
-    sequence: { name: spec.name, values },
+    // The branch a row took says whether the row holds a list, and what joins it.
+    sequence: branchesHoldList(branches)
+      ? withItems(column, (row) => separators[winners[row] ?? -1])
+      : column,
     // Beside the value: the anomaly flags, and the constant fields — the same
     // text on every row whichever branch fired, as a constant is in any body.
     columns: [

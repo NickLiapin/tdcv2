@@ -213,7 +213,9 @@ export function eachRegistries(
       };
       for (const field of table.fields) {
         const path = `${name}.${field}`;
-        overlay[path] = constant(path, table.columns[field]?.[m] ?? '');
+        const list = table.lists?.[field];
+        const cell = constant(path, table.columns[field]?.[m] ?? '');
+        overlay[path] = list ? { ...cell, items: () => list(m) } : cell;
       }
       candidates.push({ ...base, ...overlay });
     }

@@ -58,7 +58,7 @@ export function resolveParams(
   for (const name of dynamic) {
     const expr = attrs[name];
     if (expr === undefined) continue;
-    const value = evaluateValueInScope(expr, (ref) => {
+    const cellOf = (ref: string): string | undefined => {
       if (ref === '_count') return String(row + 1);
       const cell = ctx.valueAt?.(ref, row);
       if (ctx.hasColumn?.(ref) === true) {
@@ -71,7 +71,9 @@ export function resolveParams(
           read.text = { name: ref, value: cell ?? '' };
       }
       return cell;
-    });
+    };
+    const scope = Object.assign(cellOf, { list: (ref: string) => ctx.itemsOf?.(ref, row) });
+    const value = evaluateValueInScope(expr, scope);
     if (typeof value === 'bigint') out[name] = value.toString();
     else if (typeof value === 'number' && Number.isFinite(value)) out[name] = String(value);
     // A bare column reference resolves to the cell's TEXT — `mean="M"` where M

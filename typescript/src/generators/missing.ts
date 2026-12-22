@@ -113,10 +113,18 @@ export function missingEligibility(
   when: string | undefined,
   has: (name: string) => boolean,
   valueAt: (name: string, row: number) => string,
+  itemsOf: ((name: string, row: number) => readonly string[] | undefined) | undefined,
 ): ((row: number, value: string) => boolean) | undefined {
   if (when === undefined) return undefined;
   return (row, value) =>
-    evaluateInScope(when, (name) =>
-      name === MISSING_VALUE_NAME ? value : has(name) ? valueAt(name, row) : undefined,
+    evaluateInScope(
+      when,
+      Object.assign(
+        (name: string) =>
+          name === MISSING_VALUE_NAME ? value : has(name) ? valueAt(name, row) : undefined,
+        {
+          list: (name: string) => (name === MISSING_VALUE_NAME ? undefined : itemsOf?.(name, row)),
+        },
+      ),
     );
 }

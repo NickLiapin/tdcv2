@@ -75,7 +75,7 @@ import { pickSequential, sequentialIndex, sequentialList } from './sequential.js
 import { genFormatter } from '../format/transforms.js';
 import type { AttrMap } from '../processor/attrs.js';
 
-import type { GenSpec, Sequence, SequenceRegistry, SequenceSpec, MixSpec } from './types.js';
+import type { GenSpec, Sequence, SequenceRegistry, SequenceSpec } from './types.js';
 import { sequenceValueAt } from './types.js';
 import {
   composesOwnValue,
@@ -85,7 +85,7 @@ import {
   uniqFields,
   uniqNeedsColumn,
 } from './composed.js';
-import { buildMixValues } from './mix-values.js';
+import { materializeMixSequence } from './mix-values.js';
 import { materializeCompute } from './compute-sequence.js';
 import { materializeSwitch } from './switch-build.js';
 import { materializeConditional } from './conditional-build.js';
@@ -102,7 +102,7 @@ import {
 } from './repeat-keyed.js';
 import { ownStream, spreadInstants } from './build-elements.js';
 import { registerLivedPool } from './group-pool.js';
-import { withListItems } from './list-items.js';
+import { soleItem, withGenItems } from './list-items.js';
 import { enforceUniqRedrawing } from './enforce-uniq.js';
 import { enforceEnvDistinct, enforceEnvUniq } from './env-groups.js';
 import { checkEnvUniqCapacity } from './uniq-capacity.js';
@@ -569,15 +569,13 @@ export function buildSequences(
       }
 
       if (composesOwnValue(spec.items)) {
-        registry[spec.name] = assembleAt(spec.name, rows, composed, count);
+        const own = assembleAt(spec.name, rows, composed, count);
+        registry[spec.name] = withGenItems(soleItem(spec.items), own);
       }
+      const gens = fieldGens(spec);
       for (const [fieldName, values] of produced) {
-        registry[`${spec.name}.${fieldName}`] = assembleAt(
-          `${spec.name}.${fieldName}`,
-          rows,
-          values,
-          count,
-        );
+        const key = `${spec.name}.${fieldName}`;
+        registry[key] = withGenItems(gens.get(fieldName), assembleAt(key, rows, values, count));
       }
       continue;
     }
@@ -618,12 +616,9 @@ export function buildSequences(
         );
       }
       for (const field of spec.gens) {
-        registry[`${spec.name}.${field.name}`] = assembleAt(
-          `${spec.name}.${field.name}`,
-          rows,
-          produced.get(field.name) ?? [],
-          count,
-        );
+        const key = `${spec.name}.${field.name}`;
+        const values = produced.get(field.name) ?? [];
+        registry[key] = withGenItems(field.gen, assembleAt(key, rows, values, count));
       }
       continue;
     }
@@ -681,11 +676,12 @@ export function buildSequences(
                 withRows(specCtx, spec.name, rows),
                 flags,
               );
-        registry[spec.name] = withListItems(spec, assembleAt(spec.name, rows, produced, count));
+        const column = assembleAt(spec.name, rows, produced, count);
+        registry[spec.name] = withGenItems(spec.gen, column);
         registry[flagName] = assembleAt(flagName, rows, flags, count);
       } else {
-        registry[spec.name] = withListItems(
-          spec,
+        registry[spec.name] = withGenItems(
+          spec.gen,
           materializeSimple(spec, spec.gen, registry, count, prng, locale, now, specCtx),
         );
       }
@@ -853,60 +849,6 @@ function materializeSimple(
   // now degrades the same safe way.
   const filled = instants?.length === applicableCount;
   return filled ? { ...sequence, instants: spreadInstants(rows, instants, count) } : sequence;
-}
-
-/**
- * Materialize a `<mix>` sequence, plus — when it declares `flag="NAME"` — the
- * ground-truth companion column marking rows that chose an `anomaly="true"`
- * branch. Both share one mask, so the label is `undefined` on exactly the rows
- * the value is.
- */
-function materializeMixSequence(
-  spec: SequenceSpec,
-  mixSpec: MixSpec,
-  registry: SequenceRegistry,
-  count: number,
-  prng: () => number,
-  locale: string,
-  now: number,
-  ctx: SequenceBuildContext,
-): { sequence: Sequence; flag?: { name: string; sequence: Sequence } } {
-  const mask = computeParentMask(spec, registry, count);
-  const rows = rowsIn(mask);
-  const applicableCount = rows.length;
-  const flagName = mixSpec.attrs['flag'];
-  const flags: boolean[] | undefined = flagName ? [] : undefined;
-
-  const produced =
-    applicableCount === 0
-      ? []
-      : buildMixValues(
-          mixSpec,
-          applicableCount,
-          prng,
-          locale,
-          now,
-          // The `#switch` suffix is a stable historical PRNG key — the streaming
-          // engine uses it verbatim so a `<mix>` keeps the values of the
-          // `<switch>` it replaced. Both engines must spell it the same way.
-          withRows(ctx, `${spec.name}#switch`, rows),
-          flags,
-        );
-
-  const sequence = assembleAt(spec.name, rows, produced, count);
-  if (flagName === undefined || flags === undefined) return { sequence };
-  return {
-    sequence,
-    flag: {
-      name: flagName,
-      sequence: assembleAt(
-        flagName,
-        rows,
-        flags.map((b) => (b ? 'true' : 'false')),
-        count,
-      ),
-    },
-  };
 }
 
 /**
@@ -1179,6 +1121,7 @@ function buildGenValuesOnce(
     missing?.when,
     (name) => ctx.hasColumn?.(name) === true,
     (name, row) => ctx.valueAt?.(name, row) ?? '',
+    ctx.itemsOf,
   );
   const eligible =
     test && ((i: number, value: string): boolean => test(absoluteRow(ctx, i), value));

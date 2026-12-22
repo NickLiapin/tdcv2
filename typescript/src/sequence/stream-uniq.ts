@@ -8,7 +8,8 @@
 
 import { repairExactUniq } from './exact-uniq.js';
 import { sequenceValueAt } from './index.js';
-import { withListItems } from './list-items.js';
+import { movedItems } from './list-items.js';
+import type { UniqArrangement } from './build.js';
 import type { Sequence, SequenceBuildOptions, SequenceSpec } from './index.js';
 
 /**
@@ -121,6 +122,7 @@ export function applyEnvUniq(
    * row and it answers the same way every time for a given config and seed, so
    * a thread rendering rows 40,000,000 to 50,000,000 should not repeat it.
    */
+  let moved: UniqArrangement = options.uniqPlan?.[label] ?? {};
   const repaired = repairExactUniq(
     resolvers,
     count,
@@ -140,18 +142,21 @@ export function applyEnvUniq(
     blockOf,
     {
       preset: options.uniqPlan?.[label],
-      onComputed: options.onUniqPlan ? (moved) => options.onUniqPlan?.(label, moved) : undefined,
+      onComputed: (arrangement) => {
+        moved = arrangement;
+        options.onUniqPlan?.(label, arrangement);
+      },
     },
   );
   for (const name of members) {
     const seq = repaired[name];
     const original = registry[name];
-    if (!seq) continue;
+    if (!seq || !original) continue;
     // An outside row is handed its own value back: the carrier holds a private tuple there, and
     // every other member that can be empty holds '' — which is a value, where the row has none.
     // Such a row is never moved, so what the member drew is still what the row holds.
     const settled: Sequence =
-      outside !== undefined && original !== undefined && canBeEmpty(name)
+      outside !== undefined && canBeEmpty(name)
         ? {
             name: seq.name,
             values: [],
@@ -162,7 +167,10 @@ export function applyEnvUniq(
             },
           }
         : seq;
-    const spec = specByName.get(name);
-    registry[name] = spec ? withListItems(spec, settled) : settled;
+    registry[name] = movedItems(original, settled, () =>
+      Object.keys(moved)
+        .map(Number)
+        .sort((a, b) => a - b),
+    );
   }
 }

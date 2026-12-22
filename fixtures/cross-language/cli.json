@@ -1279,16 +1279,16 @@
       ]
     },
     {
-      "name": "a pool reference under a parent is refused in the one refusal sentence",
+      "name": "a pool reference inside a config-level <uniq> is refused in the one refusal sentence",
       "note": "The other shape: a refusal built from the shared template, which names the feature and the sequence that asked for it and then says the same thing every time. `--engine 2` is what makes the wording observable at all — left alone, the router quietly sends this config to the in-memory engine and nobody sees a message.",
       "files": {
-        "poolparent.tdc": "<tdc>\n  <env count=\"4\" seed=\"s\" local=\"en\">\n    <pool name=\"P\" count=\"3\"><sequence name=\"a\"><gen type=\"text\" value=\"x,y,z\"/></sequence></pool>\n    <sequence name=\"C\"><gen type=\"text\" value=\"N,S\"/></sequence>\n    <sequence name=\"R\" parent=\"C.N\"><gen type=\"pool\" value=\"P\"/></sequence>\n  </env>\n  <block><line><data>${{C}}:${{R.a}}</data></line></block>\n</tdc>\n"
+        "pooluniq.tdc": "<tdc><env count=\"4\" seed=\"rt\" local=\"en\"><pool name=\"P\" count=\"5\"><sequence name=\"a\"><gen type=\"text\" value=\"v,w,x,y,z\" order=\"sequential\"/></sequence></pool><uniq><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"S\"><gen type=\"pool\" value=\"P\"/></sequence></uniq></env><block><line><data>${{R.a}}:${{S.a}}</data></line></block></tdc>\n"
       },
-      "argv": ["{dir}/poolparent.tdc", "--engine", "2"],
+      "argv": ["{dir}/pooluniq.tdc", "--engine", "2"],
       "exit": 1,
       "stdout": "",
       "stderrContains": [
-        "tdcv2: stream mode: a pool reference with parent= (\"R\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+        "tdcv2: stream mode: a pool reference inside a config-level <uniq> (\"R\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
       ]
     },
     {
@@ -1382,19 +1382,6 @@
       ]
     },
     {
-      "name": "a feature the streaming engine lacks is refused in the one refusal sentence",
-      "note": "The feature half of the template carries a quoted attribute of its own, so this pins that the two quotings nest the way the reference nests them rather than being collapsed into one.",
-      "files": {
-        "refused.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"N,S\"/></sequence><distinct><sequence name=\"C\"><gen type=\"text\" value=\"x,y,z\"/></sequence><switch name=\"B\" on=\"A\"><case is=\"N\"><gen type=\"text\" value=\"x,y\"/></case><default><gen type=\"text\" value=\"y,z\"/></default></switch></distinct></env><block><line><data>${{A}}${{B}}${{C}}</data></line></block></tdc>\n"
-      },
-      "argv": ["{dir}/refused.tdc", "--engine", "2"],
-      "exit": 1,
-      "stdout": "",
-      "stderrContains": [
-        "tdcv2: stream mode: <distinct> member \"B\" is a <switch> (\"B\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
-      ]
-    },
-    {
       "name": "an advanced_regex weighted choice is refused in the one refusal sentence",
       "files": {
         "advregex.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"advanced_regex\" value=\"(?%{70:yes;30:no})\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>\n"
@@ -1404,31 +1391,8 @@
       "stdout": "",
       "stderrContains": [
         "tdcv2: stream mode: advanced_regex weighted choice \"(?%{…})\" (\"A\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
-      ]
-    },
-    {
-      "name": "a <distinct> member that is a <mix> is refused in the one refusal sentence",
-      "files": {
-        "distinctmix.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><distinct><mix name=\"K\" percent=\"50,50\"><case><gen type=\"text\" value=\"A\"/></case><case><gen type=\"text\" value=\"B\"/></case></mix><sequence name=\"N\"><gen type=\"text\" value=\"A,B\"/></sequence></distinct></env><block><line><data>${{K}}${{N}}</data></line></block></tdc>\n"
-      },
-      "argv": ["{dir}/distinctmix.tdc", "--engine", "2"],
-      "exit": 1,
-      "stdout": "",
-      "stderrContains": [
-        "tdcv2: stream mode: <distinct> member \"K\" is a <mix> (\"K\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
-      ]
-    },
-    {
-      "name": "a <distinct> member that is a <switch> is refused in the one refusal sentence",
-      "files": {
-        "distinctswitch.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><distinct><switch name=\"N\" on=\"G\"><case is=\"M\"><gen type=\"text\" value=\"ann,bob\"/></case><case is=\"F\"><gen type=\"text\" value=\"cat,dot\"/></case></switch><sequence name=\"S\"><gen type=\"text\" value=\"ann,cat\"/></sequence></distinct></env><block><line><data>${{G}}-${{N}}-${{S}}</data></line></block></tdc>\n"
-      },
-      "argv": ["{dir}/distinctswitch.tdc", "--engine", "2"],
-      "exit": 1,
-      "stdout": "",
-      "stderrContains": [
-        "tdcv2: stream mode: <distinct> member \"N\" is a <switch> (\"N\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
-      ]
+      ],
+      "note": "The feature half of the template carries a quotation of its own, so this pins that the two quotings nest the way the reference nests them rather than being collapsed into one."
     },
     {
       "name": "a template address that interpolates a field streams on engine 2",
@@ -2593,6 +2557,314 @@
       "argv": ["{dir}/w.tdc", "--jobs", "2"],
       "exit": 0,
       "stdout": "b -\na DE-17\na RU-38\na RU-02\na DE-36\nb -\n"
+    },
+    {
+      "name": "check names the engine that builds a pool reference under a parent",
+      "files": {
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"p,q\"/></sequence><pool name=\"P\" count=\"5\"><sequence name=\"a\"><gen type=\"text\" value=\"v,w,x,y,z\" order=\"sequential\"/></sequence></pool><sequence name=\"R\" parent=\"G.p\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line><data>${{G}} ${{R.a}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: runs on engine 2 (streaming): every column can be built one row at a time\n"
+      ]
+    },
+    {
+      "name": "--jobs prints what one thread prints for a pool reference under a parent",
+      "files": {
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"p,q\"/></sequence><pool name=\"P\" count=\"5\"><sequence name=\"a\"><gen type=\"text\" value=\"v,w,x,y,z\" order=\"sequential\"/></sequence></pool><sequence name=\"R\" parent=\"G.p\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line><data>${{G}} ${{R.a}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "p y\np x\np y\nq \np w\nq \nq \nq \n"
+    },
+    {
+      "name": "check names the engine that builds a <distinct> over a <mix>",
+      "files": {
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><distinct><mix name=\"M\" percent=\"50,50\"><case><gen type=\"text\" value=\"a,b\"/></case><case><gen type=\"text\" value=\"b,c\"/></case></mix><sequence name=\"B\"><gen type=\"text\" value=\"a,b,c\"/></sequence></distinct></env><block><line><data>${{M}} ${{B}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: runs on engine 2 (streaming): every column can be built one row at a time\n"
+      ]
+    },
+    {
+      "name": "--jobs prints what one thread prints for a <distinct> over a <mix>",
+      "files": {
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><distinct><mix name=\"M\" percent=\"50,50\"><case><gen type=\"text\" value=\"a,b\"/></case><case><gen type=\"text\" value=\"b,c\"/></case></mix><sequence name=\"B\"><gen type=\"text\" value=\"a,b,c\"/></sequence></distinct></env><block><line><data>${{M}} ${{B}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "a c\na c\nb a\nb c\nb c\na b\nc b\na b\n"
+    },
+    {
+      "name": "check names the engine that builds a <distinct> over a <switch>",
+      "files": {
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"p,q\"/></sequence><distinct><switch name=\"W\" on=\"G\"><case is=\"p\"><gen type=\"text\" value=\"a,b\"/></case><default><gen type=\"text\" value=\"b,c\"/></default></switch><sequence name=\"B\"><gen type=\"text\" value=\"a,b,c\"/></sequence></distinct></env><block><line><data>${{G}} ${{W}} ${{B}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: runs on engine 2 (streaming): every column can be built one row at a time\n"
+      ]
+    },
+    {
+      "name": "--jobs prints what one thread prints for a <distinct> over a <switch>",
+      "files": {
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"p,q\"/></sequence><distinct><switch name=\"W\" on=\"G\"><case is=\"p\"><gen type=\"text\" value=\"a,b\"/></case><default><gen type=\"text\" value=\"b,c\"/></default></switch><sequence name=\"B\"><gen type=\"text\" value=\"a,b,c\"/></sequence></distinct></env><block><line><data>${{G}} ${{W}} ${{B}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "p b c\np b c\np a b\nq b c\np a c\nq b a\nq b c\nq b a\n"
+    },
+    {
+      "name": "check names the engine that builds a unique counter",
+      "files": {
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"A\" uniq=\"true\"><data>I</data><gen type=\"increment\" value=\"1\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: runs on engine 2 (streaming): every column can be built one row at a time\n"
+      ]
+    },
+    {
+      "name": "--jobs prints what one thread prints for a unique counter",
+      "files": {
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"A\" uniq=\"true\"><data>I</data><gen type=\"increment\" value=\"1\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "I1\nI2\nI3\nI4\nI5\nI6\nI7\nI8\n"
+    },
+    {
+      "name": "check names the engine that builds a unique record of texts beside a literal",
+      "files": {
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"A\" uniq=\"true\"><gen name=\"a\" type=\"text\" value=\"k,l,m,n\"/><data>-</data><gen name=\"b\" type=\"text\" value=\"1,2,3,4,5\"/></sequence></env><block><line><data>${{A.a}}${{A.b}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: runs on engine 3 (exact, on disk): uniq=\"true\" on \"A\"\n"
+      ]
+    },
+    {
+      "name": "--jobs prints what one thread prints for a unique record of texts beside a literal",
+      "files": {
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"A\" uniq=\"true\"><gen name=\"a\" type=\"text\" value=\"k,l,m,n\"/><data>-</data><gen name=\"b\" type=\"text\" value=\"1,2,3,4,5\"/></sequence></env><block><line><data>${{A.a}}${{A.b}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "m2\nn3\nn1\nk2\nl5\nm1\nk4\nl4\n"
+    },
+    {
+      "name": "check names the engine that builds a unique record with a number",
+      "files": {
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"A\" uniq=\"true\"><gen name=\"a\" type=\"text\" value=\"k,l,m,n\"/><gen name=\"b\" type=\"number\" value=\"1..99\"/></sequence></env><block><line><data>${{A.a}}${{A.b}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: runs on engine 1 (in memory): uniq=\"true\" on \"A\", whose field \"b\" is not a text list\n"
+      ]
+    },
+    {
+      "name": "--jobs prints what one thread prints for a unique record with a number",
+      "files": {
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"A\" uniq=\"true\"><gen name=\"a\" type=\"text\" value=\"k,l,m,n\"/><gen name=\"b\" type=\"number\" value=\"1..99\"/></sequence></env><block><line><data>${{A.a}}${{A.b}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "m87\nn70\nn99\nk89\nl40\nm8\nk14\nl38\n"
+    },
+    {
+      "name": "check names the engine that builds a unique record under a parent",
+      "files": {
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"A\" uniq=\"true\" parent=\"G.p\"><gen name=\"a\" type=\"text\" value=\"k,l,m,n\"/><gen name=\"b\" type=\"text\" value=\"1,2,3,4,5\"/></sequence></env><block><line><data>${{G}} ${{A.a}}${{A.b}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: runs on engine 1 (in memory): uniq=\"true\" on \"A\", which has a parent=\n"
+      ]
+    },
+    {
+      "name": "--jobs prints what one thread prints for a unique record under a parent",
+      "files": {
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"A\" uniq=\"true\" parent=\"G.p\"><gen name=\"a\" type=\"text\" value=\"k,l,m,n\"/><gen name=\"b\" type=\"text\" value=\"1,2,3,4,5\"/></sequence></env><block><line><data>${{G}} ${{A.a}}${{A.b}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "p n2\np l3\np m4\nq \np k1\nq \nq \nq \n"
+    },
+    {
+      "name": "check names the engine that builds a <uniq> over pool references",
+      "files": {
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><pool name=\"P\" count=\"5\"><sequence name=\"a\"><gen type=\"text\" value=\"v,w,x,y,z\" order=\"sequential\"/></sequence></pool><uniq><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"S\"><gen type=\"pool\" value=\"P\"/></sequence></uniq></env><block><line><data>${{R.a}}${{S.a}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: runs on engine 1 (in memory): a <uniq> group over \"R\", which takes members of a pool\n"
+      ]
+    },
+    {
+      "name": "--jobs prints what one thread prints for a <uniq> over pool references",
+      "files": {
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><pool name=\"P\" count=\"5\"><sequence name=\"a\"><gen type=\"text\" value=\"v,w,x,y,z\" order=\"sequential\"/></sequence></pool><uniq><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"S\"><gen type=\"pool\" value=\"P\"/></sequence></uniq></env><block><line><data>${{R.a}}${{S.a}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "yy\nxy\nyz\nzy\nwy\nyv\nzz\nzv\n"
+    },
+    {
+      "name": "check names the engine that builds a pack that keeps a share and rejects values",
+      "files": {
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n",
+        "packs/share-and-valid.txt": "---\naddress: common.demo.share_and_valid\ngenerator: tdc\n---\n<sequence name=\"Kind\"><gen type=\"text\" value=\"A,B\" percent=\"80,20\"/></sequence>\n<sequence name=\"Base\"><gen type=\"number\" value=\"0..9\"/></sequence>\n<sequence name=\"Mod\"><compute><result>\n  <mod><field name=\"Base\"/><int v=\"3\"/></mod>\n</result></compute></sequence>\n<valid><greater_than><field name=\"Mod\"/><int v=\"0\"/></greater_than></valid>\n<data>${{Kind}}${{Base}}</data>\n",
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"P\"><gen type=\"template\" value=\"common.demo.share_and_valid\"/></sequence></env><block><line><data>${{P}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: runs on engine 1 (in memory): \"P\" uses a pack that keeps a share and rejects values (<valid>)\n"
+      ]
+    },
+    {
+      "name": "--jobs prints what one thread prints for a pack that keeps a share and rejects values",
+      "files": {
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n",
+        "packs/share-and-valid.txt": "---\naddress: common.demo.share_and_valid\ngenerator: tdc\n---\n<sequence name=\"Kind\"><gen type=\"text\" value=\"A,B\" percent=\"80,20\"/></sequence>\n<sequence name=\"Base\"><gen type=\"number\" value=\"0..9\"/></sequence>\n<sequence name=\"Mod\"><compute><result>\n  <mod><field name=\"Base\"/><int v=\"3\"/></mod>\n</result></compute></sequence>\n<valid><greater_than><field name=\"Mod\"/><int v=\"0\"/></greater_than></valid>\n<data>${{Kind}}${{Base}}</data>\n",
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"P\"><gen type=\"template\" value=\"common.demo.share_and_valid\"/></sequence></env><block><line><data>${{P}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "A8\nA2\nA8\nA7\nB7\nA1\nA5\nB7\n"
+    },
+    {
+      "name": "check names the engine that builds a weighted row beside a literal",
+      "files": {
+        "c.csv": "city,zip,w\nOslo,1,50\nBergen,2,30\nMoss,3,20\n",
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"X\"><data>x</data><gen type=\"file\" src=\"c.csv\" column=\"city\" weight=\"w\" row=\"r\"/></sequence><sequence name=\"Z\"><gen type=\"file\" src=\"c.csv\" column=\"zip\" weight=\"w\" row=\"r\"/></sequence></env><block><line><data>${{X}} ${{Z}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: runs on engine 1 (in memory): \"X\" draws a weighted row of a file (weight= with row=)\n"
+      ]
+    },
+    {
+      "name": "--jobs prints what one thread prints for a weighted row beside a literal",
+      "files": {
+        "c.csv": "city,zip,w\nOslo,1,50\nBergen,2,30\nMoss,3,20\n",
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"X\"><data>x</data><gen type=\"file\" src=\"c.csv\" column=\"city\" weight=\"w\" row=\"r\"/></sequence><sequence name=\"Z\"><gen type=\"file\" src=\"c.csv\" column=\"zip\" weight=\"w\" row=\"r\"/></sequence></env><block><line><data>${{X}} ${{Z}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "xOslo 1\nxOslo 1\nxOslo 1\nxOslo 1\nxMoss 3\nxOslo 1\nxMoss 3\nxOslo 1\n"
+    },
+    {
+      "name": "check names the engine that builds a weighted row in a named field",
+      "files": {
+        "c.csv": "city,zip,w\nOslo,1,50\nBergen,2,30\nMoss,3,20\n",
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"X\"><gen name=\"c\" type=\"file\" src=\"c.csv\" column=\"city\" weight=\"w\" row=\"r\"/><gen name=\"k\" type=\"text\" value=\"a,b\"/></sequence><sequence name=\"Z\"><gen type=\"file\" src=\"c.csv\" column=\"zip\" weight=\"w\" row=\"r\"/></sequence></env><block><line><data>${{X.c}} ${{Z}} ${{X.k}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: runs on engine 1 (in memory): \"X\" draws a weighted row of a file (weight= with row=)\n"
+      ]
+    },
+    {
+      "name": "--jobs prints what one thread prints for a weighted row in a named field",
+      "files": {
+        "c.csv": "city,zip,w\nOslo,1,50\nBergen,2,30\nMoss,3,20\n",
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"X\"><gen name=\"c\" type=\"file\" src=\"c.csv\" column=\"city\" weight=\"w\" row=\"r\"/><gen name=\"k\" type=\"text\" value=\"a,b\"/></sequence><sequence name=\"Z\"><gen type=\"file\" src=\"c.csv\" column=\"zip\" weight=\"w\" row=\"r\"/></sequence></env><block><line><data>${{X.c}} ${{Z}} ${{X.k}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "Oslo 1 b\nOslo 1 a\nOslo 1 b\nOslo 1 a\nMoss 3 a\nOslo 1 b\nMoss 3 a\nOslo 1 a\n"
+    },
+    {
+      "name": "check names the engine that builds a weighted row in an if= branch",
+      "files": {
+        "c.csv": "city,zip,w\nOslo,1,50\nBergen,2,30\nMoss,3,20\n",
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"X\"><gen if=\"G == 'p'\" type=\"file\" src=\"c.csv\" column=\"city\" weight=\"w\" row=\"r\"/><gen type=\"text\" value=\"-\"/></sequence><sequence name=\"Z\"><gen type=\"file\" src=\"c.csv\" column=\"zip\" weight=\"w\" row=\"r\"/></sequence></env><block><line><data>${{G}} ${{X}} ${{Z}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: runs on engine 1 (in memory): \"X\" draws a weighted row of a file (weight= with row=)\n"
+      ]
+    },
+    {
+      "name": "--jobs prints what one thread prints for a weighted row in an if= branch",
+      "files": {
+        "c.csv": "city,zip,w\nOslo,1,50\nBergen,2,30\nMoss,3,20\n",
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"X\"><gen if=\"G == 'p'\" type=\"file\" src=\"c.csv\" column=\"city\" weight=\"w\" row=\"r\"/><gen type=\"text\" value=\"-\"/></sequence><sequence name=\"Z\"><gen type=\"file\" src=\"c.csv\" column=\"zip\" weight=\"w\" row=\"r\"/></sequence></env><block><line><data>${{G}} ${{X}} ${{Z}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "p Oslo 1\np Oslo 1\np Oslo 1\nq - 1\np Moss 3\nq - 1\nq - 3\nq - 1\n"
+    },
+    {
+      "name": "check names the engine that builds a weighted row in a case of a <mix>",
+      "files": {
+        "c.csv": "city,zip,w\nOslo,1,50\nBergen,2,30\nMoss,3,20\n",
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><mix name=\"X\" percent=\"50,50\"><case><gen type=\"file\" src=\"c.csv\" column=\"city\" weight=\"w\" row=\"r\"/></case><case><gen type=\"text\" value=\"-\"/></case></mix><sequence name=\"Z\"><gen type=\"file\" src=\"c.csv\" column=\"zip\" weight=\"w\" row=\"r\"/></sequence></env><block><line><data>${{X}} ${{Z}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: runs on engine 1 (in memory): \"X\" draws a weighted row of a file (weight= with row=)\n"
+      ]
+    },
+    {
+      "name": "--jobs prints what one thread prints for a weighted row in a case of a <mix>",
+      "files": {
+        "c.csv": "city,zip,w\nOslo,1,50\nBergen,2,30\nMoss,3,20\n",
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><mix name=\"X\" percent=\"50,50\"><case><gen type=\"file\" src=\"c.csv\" column=\"city\" weight=\"w\" row=\"r\"/></case><case><gen type=\"text\" value=\"-\"/></case></mix><sequence name=\"Z\"><gen type=\"file\" src=\"c.csv\" column=\"zip\" weight=\"w\" row=\"r\"/></sequence></env><block><line><data>${{X}} ${{Z}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "- 1\nOslo 1\nOslo 1\n- 1\n- 3\n- 1\n- 3\n- 1\n"
+    },
+    {
+      "name": "check names the engine that builds a weighted row in a branch of a <switch>",
+      "files": {
+        "c.csv": "city,zip,w\nOslo,1,50\nBergen,2,30\nMoss,3,20\n",
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"p,q\"/></sequence><switch name=\"X\" on=\"G\"><case is=\"p\"><gen type=\"file\" src=\"c.csv\" column=\"city\" weight=\"w\" row=\"r\"/></case><default><gen type=\"text\" value=\"-\"/></default></switch><sequence name=\"Z\"><gen type=\"file\" src=\"c.csv\" column=\"zip\" weight=\"w\" row=\"r\"/></sequence></env><block><line><data>${{G}} ${{X}} ${{Z}}</data></line></block></tdc>\n"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: runs on engine 1 (in memory): \"X\" draws a weighted row of a file (weight= with row=)\n"
+      ]
+    },
+    {
+      "name": "--jobs prints what one thread prints for a weighted row in a branch of a <switch>",
+      "files": {
+        "c.csv": "city,zip,w\nOslo,1,50\nBergen,2,30\nMoss,3,20\n",
+        "a.tdc": "<tdc><env count=\"8\" seed=\"rt\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"p,q\"/></sequence><switch name=\"X\" on=\"G\"><case is=\"p\"><gen type=\"file\" src=\"c.csv\" column=\"city\" weight=\"w\" row=\"r\"/></case><default><gen type=\"text\" value=\"-\"/></default></switch><sequence name=\"Z\"><gen type=\"file\" src=\"c.csv\" column=\"zip\" weight=\"w\" row=\"r\"/></sequence></env><block><line><data>${{G}} ${{X}} ${{Z}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/a.tdc", "--jobs", "2"],
+      "exit": 0,
+      "stdout": "p Oslo 1\np Oslo 1\np Oslo 1\nq - 1\np Moss 3\nq - 1\nq - 3\nq - 1\n"
     },
     {
       "name": "--jobs says that the in-memory engine cannot be split",

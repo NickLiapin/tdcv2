@@ -185,7 +185,7 @@ export function checkGenByType(
       checkGenTemplate(gen, ctx);
       break;
     case 'number':
-      checkGenNumber(gen, ctx.diagnostics, ctx.declaredSequences);
+      checkGenNumber(gen, ctx.diagnostics, ctx.declaredSequences, ctx.listColumns);
       break;
     case 'regex':
       checkGenRegex(gen, ctx);

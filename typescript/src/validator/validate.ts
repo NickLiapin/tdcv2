@@ -82,7 +82,12 @@ import {
 } from './placement.js';
 import { checkGenByType, type GenPlace } from './gen-type.js';
 import { MISSING_VALUE_NAME } from '../generators/missing.js';
-import { checkIfExpression, type PendingExpression, runPendingExpressions } from './expr-check.js';
+import {
+  checkIfExpression,
+  type PendingExpression,
+  runPendingExpressions,
+  exprSite,
+} from './expr-check.js';
 import { checkSwitchCaseAttrs, checkSwitchMap } from './switch-body.js';
 import { checkRowLinkOrder, checkRowLinkSource } from './row-link-order.js';
 import { checkSequentialRepeat } from './sequential-repeat.js';
@@ -140,7 +145,6 @@ import { runPendingCaseData } from './data-refs.js';
 import { checkBlock, checkFixtures } from './block.js';
 import {
   checkRowPoolFieldNames,
-  collectListColumns,
   collectRowPools,
   isRowPoolNode,
   rowPoolNames,
@@ -149,6 +153,7 @@ import {
   checkGroupMembersOnGroupPools,
   type RowPoolInfo,
 } from './row-pool.js';
+import { collectListColumns, collectPoolListFields } from './list-names.js';
 
 export interface ValidationResult {
   readonly diagnostics: readonly Diagnostic[];
@@ -601,8 +606,9 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
   ctx.poolFields = collectPoolFields(envEl);
   ctx.poolCounts = collectPoolCounts(envEl);
   ctx.poolFieldValues = collectPoolFieldValues(envEl);
-  ctx.rowPools = collectRowPools(envEl, ctx.poolFields);
-  ctx.listColumns = collectListColumns(envEl, ctx.rowPools);
+  const poolLists = collectPoolListFields(envEl);
+  ctx.rowPools = collectRowPools(envEl, ctx.poolFields, poolLists);
+  ctx.listColumns = collectListColumns(envEl, ctx.rowPools, poolLists);
   const poolsRead = collectPoolReferences(envEl);
   for (const printed of ctx.eachPools) poolsRead.add(printed);
 
@@ -665,8 +671,10 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
       // A renew= condition decides which table a row gets, so it may read only what is built
       // before the pool — the rule `<gen if=>` follows, with the same code for a name below.
       const renewAttr = findAttr(k.node.attr(), 'renew');
-      if (renewAttr && (poolAttrs['renew'] ?? '').trim() !== '') {
-        ctx.rememberBuildCondition(renewAttr, (poolAttrs['renew'] ?? '').trim());
+      const renew = (poolAttrs['renew'] ?? '').trim();
+      if (renewAttr && renew !== '') {
+        checkIfExpression(renewAttr, renew, ctx, exprSite('renew'));
+        ctx.rememberBuildCondition(renewAttr, renew);
       }
       checkRowPoolFieldNames(k.node, rowColumns, ctx.diagnostics);
       ctx.currentPool = poolName;

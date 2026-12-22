@@ -6,7 +6,7 @@ import { PercentMaskError, expandPercentMask } from '../distribution/index.js';
 import jsep from 'jsep';
 
 import { expressionParams, parseDistribution } from '../generators/distribution.js';
-import { checkIfExpression, exprSite } from './expr-check.js';
+import { checkIfExpression, exprSite, type ExprSink } from './expr-check.js';
 import { identifiersOf } from './formula.js';
 import { BUILTIN_SEQUENCES } from './known.js';
 import {
@@ -35,6 +35,8 @@ export function checkGenNumber(
   diagnostics: Diagnostic[],
   /** Every sequence declared before this one — a parameter may only read those. */
   declaredAbove: readonly string[] = [],
+  /** The names that are lists, which `at()` in a parameter may read. */
+  listColumns?: ReadonlySet<string>,
 ): void {
   const attrs = gen.attr();
   const attrMap = extractAttrs(attrs);
@@ -43,7 +45,7 @@ export function checkGenNumber(
   // model, so it is validated on its own and the range checks below are skipped.
   const distAttr = findAttr(attrs, 'distribution');
   if (distAttr && (attrMap['distribution'] ?? '').trim() !== '') {
-    checkDistribution(attrs, attrMap, distAttr, declaredAbove, diagnostics);
+    checkDistribution(attrs, attrMap, distAttr, declaredAbove, { diagnostics, listColumns });
     return;
   }
 
@@ -341,7 +343,7 @@ function checkParamNames(
   attrMap: Record<string, string | undefined>,
   param: string,
   declaredAbove: readonly string[],
-  diagnostics: Diagnostic[],
+  sink: ExprSink,
 ): void {
   const raw = attrMap[param] ?? '';
   let ast: jsep.Expression;
@@ -359,12 +361,14 @@ function checkParamNames(
   // `unknown function "…"`. `if=` has been handing its expression to this
   // checker all along, and the expressions page promises all four homes read
   // the same way.
-  if (attr) checkIfExpression(attr, raw, { diagnostics }, exprSite(param, 'parameter'));
+  if (attr) checkIfExpression(attr, raw, sink, exprSite(param, 'parameter'));
 
   for (const name of identifiersOf(ast)) {
     if (BUILTIN_SEQUENCES.includes(name) || declaredAbove.includes(name)) continue;
+    // A pool with a lifetime is read by its fields only, as in a formula: `count(Lines.total)`.
+    if (declaredAbove.some((d) => d.startsWith(`${name}.`))) continue;
     const suggestion = closestMatch(name, [...declaredAbove]);
-    diagnostics.push({
+    sink.diagnostics.push({
       severity: 'error',
       source: 'validator',
       ...(attr ? attrValueRange(attr) : { line: 1, column: 1 }),
@@ -384,8 +388,9 @@ function checkDistribution(
   attrMap: Record<string, string | undefined>,
   distAttr: AttrContext,
   declaredAbove: readonly string[],
-  diagnostics: Diagnostic[],
+  sink: ExprSink,
 ): void {
+  const { diagnostics } = sink;
   for (const key of DISTRIBUTION_INCOMPATIBLE) {
     const a = findAttr(attrs, key);
     if (a && (attrMap[key] ?? '').trim() !== '') {
@@ -411,7 +416,7 @@ function checkDistribution(
   // `sd`, say — is caught by the run, where the value finally exists, with the
   // same message this check would have produced.
   const dynamic = expressionParams(attrMap);
-  for (const name of dynamic) checkParamNames(attrs, attrMap, name, declaredAbove, diagnostics);
+  for (const name of dynamic) checkParamNames(attrs, attrMap, name, declaredAbove, sink);
   const forCheck: Record<string, string | undefined> =
     dynamic.length === 0
       ? attrMap

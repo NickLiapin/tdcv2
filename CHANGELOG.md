@@ -55,6 +55,21 @@ page — is tracked in that implementation's own changelog:
   `case=` or `mask=` on the parent one config had two answers. A value written in its printed
   spelling (`parent="Kind.ALPHA"` for `value="alpha" case="upper"`) is now the warning
   `TDC216`, which names the drawn spelling.
+- **`check` named an engine that did not run the config.** A column with `uniq="true"` that holds
+  a number, a pack or `parent=`, a weighted row of a file (`weight=` with `row=`) beside a literal,
+  in a field, a branch or a `<case>`, and a pack that both keeps a share and rejects values with
+  `<valid>` were sent to a streaming engine, which refused them and handed the run to engine 1.
+  Nobody saw that on one thread. Split over threads — by `--jobs`, or on its own from 100,000 rows
+  — Python, Java and C# stopped instead. Every such config is now routed to the engine that builds
+  it, `check` says which and why, and a run of any size prints the rows. TypeScript could not
+  draw from that last kind of pack at all.
+- **More configs stream:** a pool reference with `parent=`, `uniq="true"` on a counter, and a
+  `<distinct>` that holds a `<mix>`, a `<switch>`, a value with a literal beside it or a single
+  `<gen if="…">`. They went to engine 1 before, or were refused under `--engine 2`.
+- **`uniq="true"` and `<distinct>`/`<uniq>` groups let repeats through in silence** when a member
+  carried a literal: `<data>x</data>` beside the `<gen>` took the column out of the group, and
+  switched `uniq="true"` off for a record. The same for a member with a single `<gen if="…">`.
+  They are held to the group like any other.
 - **A `<distinct>` inside a `<sequence>` printed different rows in memory and in the stream.**
   The replacement for a repeated value is now drawn from the same numbered stream everywhere.
   Values change in memory (engine 1) on the rows that had a repeat.
@@ -84,9 +99,19 @@ page — is tracked in that implementation's own changelog:
 - **A date measured from a `<distinct>` or `<uniq>` member could start from the date before the
   group changed it** — in Python on every engine, in Rust and C# on engine 1. It starts from the
   date the row prints.
-- **`count()`, `at()` and the other list functions took a list for one element** in two places:
-  below a `<distinct>` or `<uniq>` that holds the list (TypeScript), and in a formula inside a
-  `<case>` or an `if=` branch (TypeScript, and Python on engine 1).
+- **`count()`, `at()`, `sum()` and the other list functions took a list for one element** almost
+  everywhere but in a formula over a plain `repeat=` column, in all five. `count(A)` was 1 for
+  `a;b;c` when the list came from a named field, an `if=` branch, a `<case>` of a `<mix>` or
+  `<switch>`, or a member of a `<pool>`; and when the question stood in `missing_when=`, in
+  `filter=`, in a distribution parameter such as `lambda="count(A) * 100"`, in `<assert>`, or
+  inside a `<pool per="row">`. A value is a list wherever one `<gen>` with `repeat=` made the
+  whole of it, each branch cut at its own `separator=`; on a row where another branch gave a
+  single value, that value is a list of one, and an empty cell is an empty list. `check` follows
+  the same rule, so `at(N.tags, 0)` is no longer refused with `TDC260` on a real list.
+- **`check` did not read `renew=`.** An unknown function or a condition that does not parse was
+  called valid, and the run stopped. It is checked like every other condition, in all five.
+- **A distribution parameter could not read a `<pool per="row">`**: `mean="sum(Lines.price)"`
+  was refused with `TDC240` over the pool's own name, while the same words in `expr=` worked.
 - **`${{P.s.a}}` was printed as written in TypeScript and Rust** when `s` is a member of a
   `<pool per="…">` or `<pool renew="…">` that names one of the parts of its composed value.
 - **A redraw with `missing_when=` asked about the repaired fellow member** on engine 1 in Python

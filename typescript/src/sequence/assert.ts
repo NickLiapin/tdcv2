@@ -40,7 +40,7 @@
  * and `stat` already routes the config to the in-memory engine, out loud.
  */
 
-import { evaluateInScope } from '../expr/evaluate.js';
+import { type ExprScope, evaluateInScope } from '../expr/evaluate.js';
 import { sequenceValueAt } from './types.js';
 import type { Sequence, SequenceRegistry, SequenceSpec } from './types.js';
 
@@ -180,7 +180,7 @@ export function checkAssertions(
 
     let held: boolean;
     try {
-      held = evaluateInScope(spec.that, scope);
+      held = evaluateInScope(spec.that, withLists(scope, registry, 0));
     } catch (error) {
       throw new AssertionError(
         `assert: cannot read "${spec.that}" — ${error instanceof Error ? error.message : String(error)}`,
@@ -211,6 +211,24 @@ export function checkAssertions(
       throw new AssertionError(`assert failed: ${spec.says}\n  ${describe(spec.that, read)}`);
     }
   }
+}
+
+/**
+ * The scope with the elements of its list columns. A list is read as text as well: that is what
+ * writes its name down, for the failure to show and for the whole-run check to ask about.
+ */
+function withLists(
+  scope: (name: string) => string | undefined,
+  registry: SequenceRegistry,
+  row: number,
+): ExprScope {
+  return Object.assign((name: string) => scope(name), {
+    list: (name: string) => {
+      const items = registry[name]?.items?.(row);
+      if (items) scope(name);
+      return items;
+    },
+  });
 }
 
 /** The expression, followed by what each name it read actually held. */
@@ -252,7 +270,7 @@ export function checkRowAssertions(
 
     let held: boolean;
     try {
-      held = evaluateInScope(spec.each, scope);
+      held = evaluateInScope(spec.each, withLists(scope, registry, row));
     } catch (error) {
       throw new AssertionError(
         `assert: cannot read "${spec.each}" — ${error instanceof Error ? error.message : String(error)}`,

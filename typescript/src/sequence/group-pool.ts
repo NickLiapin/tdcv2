@@ -36,13 +36,15 @@ import {
   RowPoolError,
   registerLazyRowPool,
   registerRowPool,
+  outerColumn,
   rowPoolFields,
+  rowPoolListFields,
   rowPoolMaxMembers,
   rowPoolSeed,
   type RowPoolAccess,
   type RowPoolSpec,
 } from './row-pool.js';
-import { sequenceInstantAt, sequenceValueAt } from './types.js';
+import { sequenceValueAt } from './types.js';
 import type { Sequence, SequenceSpec } from './types.js';
 
 /** How long a group pool's table lasts. */
@@ -165,16 +167,7 @@ export function groupPoolAccess(
     for (const name of above) {
       const seq = registry[name];
       if (!seq) continue;
-      const value = cell(name, row);
-      const instant = sequenceInstantAt(seq, row);
-      outer[name] =
-        seq.instants || seq.instantAt
-          ? {
-              name,
-              values: new Array<string | undefined>(size).fill(value),
-              instants: new Array<number | undefined>(size).fill(instant),
-            }
-          : { name, values: new Array<string | undefined>(size).fill(value) };
+      outer[name] = outerColumn(seq, row, size);
     }
     return outer;
   };
@@ -208,6 +201,7 @@ export function groupPoolAccess(
     group: true,
     maxMembers: rowPoolMaxMembers(spec, specs),
     fields: rowPoolFields(spec, pools),
+    listFields: rowPoolListFields(spec, pools),
     tableAt,
     // Asked of the row itself, not by comparing two keys: under renew= that would walk back to
     // the previous row's group start and spoil the forward walk `startOf` keeps.

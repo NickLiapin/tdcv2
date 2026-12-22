@@ -37,7 +37,7 @@ export interface RowPoolInfo {
    * may be drawn from by a `<gen type="pool">` below it, and has `_renewed`.
    */
   readonly group: boolean;
-  /** Fields that are lists on every member (`repeat=`) — a list of lists outside `each`. */
+  /** Fields that can be a list on one member (`repeat=`) — a list of lists outside `each`. */
   readonly listFields: ReadonlySet<string>;
 }
 
@@ -50,6 +50,7 @@ export function isRowPoolNode(node: OpenCloseElementContext): boolean {
 export function collectRowPools(
   env: OpenCloseElementContext | undefined,
   poolFields: ReadonlyMap<string, readonly string[]>,
+  listFields: ReadonlyMap<string, readonly string[]>,
 ): Map<string, RowPoolInfo> {
   const found = new Map<string, RowPoolInfo>();
   if (!env) return found;
@@ -58,15 +59,11 @@ export function collectRowPools(
     if (k?.kind !== 'open' || elementName(k.node) !== 'pool' || !isRowPoolNode(k.node)) continue;
     const name = (extractAttrs(k.node.attr())['name'] ?? '').trim();
     if (name === '') continue;
-    const listFields = new Set<string>();
-    for (const member of memberNodes(k.node)) {
-      const field = (extractAttrs(member.attr())['name'] ?? '').trim();
-      if (field !== '' && repeats(member)) listFields.add(field);
-    }
     const attrs = extractAttrs(k.node.attr());
     const per = (attrs['per'] ?? '').trim();
     const group = attrs['renew'] !== undefined || (per !== '' && per !== 'row');
-    found.set(name, { fields: poolFields.get(name) ?? [], listFields, group });
+    const lists = new Set(listFields.get(name) ?? []);
+    found.set(name, { fields: poolFields.get(name) ?? [], listFields: lists, group });
   }
   return found;
 }
@@ -153,7 +150,7 @@ export function readKeyAsPrinted(
  * TDC321: a list field of a per-row pool read outside an `each` over that pool.
  *
  * `Lines.qty` outside `each` is the list of every member's qty. When `tags` is itself a list on
- * each member, `Lines.tags` would be a list of lists, and a line has no way to print one. Inside
+ * a member, `Lines.tags` would be a list of lists, and a line has no way to print one. Inside
  * `each="Lines"` it is one member's list, which prints like any other.
  */
 export function checkRowPoolListRefs(
@@ -176,7 +173,7 @@ export function checkRowPoolListRefs(
       severity: 'error',
       source: 'validator',
       ...nodeRange(node),
-      message: `\${{${ref}}} is a list on every member of "${pool}", so outside an each over the pool it is a list of lists`,
+      message: `\${{${ref}}} can be a list on one member of "${pool}", so outside an each over the pool it is a list of lists`,
       hint: `Print it inside <line each="${pool}">, where it is one member's list.`,
       code: 'TDC321',
     });
@@ -184,7 +181,7 @@ export function checkRowPoolListRefs(
 }
 
 /** The pool's members, a level of `<uniq>`/`<distinct>` looked through. */
-function* memberNodes(pool: OpenCloseElementContext): Generator<OpenCloseElementContext> {
+export function* memberNodes(pool: OpenCloseElementContext): Generator<OpenCloseElementContext> {
   for (const child of contentElements(pool.content())) {
     const k = elementKind(child);
     if (k?.kind !== 'open') continue;
@@ -201,49 +198,8 @@ function* memberNodes(pool: OpenCloseElementContext): Generator<OpenCloseElement
   }
 }
 
-/** A member whose generator makes a list — `repeat=` on any of its `<gen>`s. */
-function repeats(member: OpenCloseElementContext): boolean {
-  for (const child of contentElements(member.content())) {
-    const k = elementKind(child);
-    if (k && k.kind !== 'data' && elementName(k.node) === 'gen') {
-      if ((extractAttrs(k.node.attr())['repeat'] ?? '').trim() !== '') return true;
-    }
-  }
-  return false;
-}
-
-/**
- * Every name that is a list: a `<sequence>` whose generator repeats, and every field of every
- * per-row pool. An expression's list functions read these as elements, so `at(Prices, 0)` is
- * a question with an answer rather than TDC260.
- */
-export function collectListColumns(
-  env: OpenCloseElementContext | undefined,
-  rowPools: ReadonlyMap<string, RowPoolInfo>,
-): Set<string> {
-  const lists = new Set<string>();
-  for (const [pool, info] of rowPools) for (const f of info.fields) lists.add(`${pool}.${f}`);
-  if (!env) return lists;
-  const visit = (node: OpenCloseElementContext): void => {
-    const name = (extractAttrs(node.attr())['name'] ?? '').trim();
-    if (name !== '' && elementName(node) === 'sequence' && repeats(node)) lists.add(name);
-  };
-  for (const child of contentElements(env.content())) {
-    const k = elementKind(child);
-    if (k?.kind !== 'open') continue;
-    const tag = elementName(k.node);
-    if (tag === 'sequence') visit(k.node);
-    if (tag !== 'uniq' && tag !== 'distinct') continue;
-    for (const inner of contentElements(k.node.content())) {
-      const ik = elementKind(inner);
-      if (ik?.kind === 'open') visit(ik.node);
-    }
-  }
-  return lists;
-}
-
 /** The pool a sequence's `<gen type="pool">` draws from, when it has exactly that. */
-function poolDrawnBy(seqEl: OpenCloseElementContext): string | undefined {
+export function poolDrawnBy(seqEl: OpenCloseElementContext): string | undefined {
   for (const child of contentElements(seqEl.content())) {
     const k = elementKind(child);
     if (!k || k.kind === 'data' || elementName(k.node) !== 'gen') continue;

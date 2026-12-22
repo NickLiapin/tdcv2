@@ -67,6 +67,7 @@ export function missingAnomalyMod(
     missing?.when,
     (name) => options?.hasColumn?.(name) === true,
     (name, row) => options?.valueAt?.(name, row) ?? '',
+    options?.itemsOf,
   );
 
   return (i, v, k = 0) => {
@@ -148,6 +149,7 @@ export function anomalyFlagSequence(
     missing?.when,
     (name) => options.hasColumn?.(name) === true,
     (name, row) => options.valueAt?.(name, row) ?? '',
+    options.itemsOf,
   );
   const blanked = (i: number, value: string): boolean =>
     missing !== undefined &&

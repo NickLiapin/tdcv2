@@ -39,7 +39,7 @@ import {
 import { attrValueRange, nodeRange } from '../errors/source-map.js';
 import { closestMatch } from '../errors/suggestions.js';
 import { matchKey } from '../expr/match-key.js';
-import { checkIfExpression, exprSite } from './expr-check.js';
+import { checkIfExpression, exprSite, type ExprSink } from './expr-check.js';
 import type { GenPlace } from './gen-type.js';
 
 /**
@@ -388,8 +388,9 @@ export function checkFilterAmbiguity(
   gen: OpenCloseElementContext | SelfClosingElementContext,
   poolFields: readonly string[],
   declaredColumns: readonly string[],
-  diagnostics: Diagnostic[],
+  sink: ExprSink,
 ): void {
+  const { diagnostics } = sink;
   const attrs = extractAttrs(gen.attr());
   const expr = attrs['filter'];
   if (expr === undefined || expr.trim() === '') return;
@@ -404,7 +405,7 @@ export function checkFilterAmbiguity(
   // `unknown function "…"`. `if=` has been handing its expression to this
   // checker all along.
   const filterAttr = gen.attr().find((a) => a._attrName?.text === 'filter');
-  if (filterAttr) checkIfExpression(filterAttr, expr, { diagnostics }, exprSite('filter'));
+  if (filterAttr) checkIfExpression(filterAttr, expr, sink, exprSite('filter'));
 
   // A name written `Pool.field` says exactly what it means, so a field the pool
   // does not have is a certain mistake. An UNQUALIFIED unknown name is not:
@@ -778,6 +779,8 @@ export interface PoolRefContext {
   readonly rowPools?: ReadonlyMap<string, { readonly group: boolean }>;
   /** While a per-row pool is walked: the row's columns its members may also read. */
   readonly rowColumns?: readonly string[] | undefined;
+  /** The names that are lists, which `at()` in a filter may read. */
+  readonly listColumns?: ReadonlySet<string> | undefined;
 }
 
 export function registerPoolReference(
@@ -854,7 +857,7 @@ export function registerPoolReference(
             pool: enclosing,
             names: [...(ctx.rowColumns ?? []), ...(poolFields.get(enclosing) ?? [])],
           };
-    checkFilterAmbiguity(gen, fields, scope?.names ?? declaredSequences, diagnostics);
+    checkFilterAmbiguity(gen, fields, scope?.names ?? declaredSequences, ctx);
     const pendingFilter = pendingFilterFor(gen, fields, diagnostics.length, scope);
     if (pendingFilter) pendingPoolFilters.push(pendingFilter);
     for (const field of fields) declaredSequences.push(`${name}.${field}`);

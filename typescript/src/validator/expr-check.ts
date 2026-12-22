@@ -416,11 +416,11 @@ const LIST_RETURNING_FUNCTIONS: readonly string[] = ['split'];
 /**
  * `at(subject, index)`, checked before the run rather than during it.
  *
- * Both halves are provable from the text alone. A name always resolves to a
- * STRING — a `repeat` list arrives joined, never as a list — so `at(Items, 1)`
- * can only ever answer with nothing, and that nothing is indistinguishable from
- * a legitimately short row. An index written out as `-1`, `1.5` or `"one"` is
- * the same kind of mistake one level down.
+ * Both halves are provable from the text alone. A name that no `repeat=` stands
+ * behind is one STRING on every row, so `at(Items, 1)` can only ever answer with
+ * nothing, and that nothing is indistinguishable from a legitimately short row.
+ * An index written out as `-1`, `1.5` or `"one"` is the same kind of mistake one
+ * level down.
  *
  * The engine refuses both at run time as well; this is the earlier, better-placed
  * half of the same rule, because `check` can point at the character.
@@ -433,7 +433,7 @@ function checkAtCall(call: jsep.CallExpression, valRange: Range, sink: ExprSink)
       source: 'validator',
       ...valRange,
       message: 'at() needs a list, and this argument is a single value',
-      hint: 'A repeat list reaches an expression as its joined text, so cut it first: at(split(Items, ","), 1).',
+      hint: 'Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, ","), 1).',
       code: 'TDC260',
     });
   }

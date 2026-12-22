@@ -1,0 +1,11 @@
+---
+address: common.demo.share_and_valid
+generator: tdc
+---
+<sequence name="Kind"><gen type="text" value="A,B" percent="80,20"/></sequence>
+<sequence name="Base"><gen type="number" value="0..9"/></sequence>
+<sequence name="Mod"><compute><result>
+  <mod><field name="Base"/><int v="3"/></mod>
+</result></compute></sequence>
+<valid><greater_than><field name="Mod"/><int v="0"/></greater_than></valid>
+<data>${{Kind}}${{Base}}</data>

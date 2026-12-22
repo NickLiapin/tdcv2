@@ -8,6 +8,7 @@
 
 import { computeParentMask, rowsIn } from './assemble.js';
 import type { SequenceBuildContext } from './context.js';
+import { type Separator, switchHoldsList, withItems } from './list-items.js';
 import { buildCaseValues } from './mix-values.js';
 import { absoluteRow, withRows } from './per-row.js';
 import { branchCount, branchOf } from './switch-branches.js';
@@ -39,6 +40,7 @@ export function materializeSwitch(
 ): Sequence {
   const subject = registry[switchSpec.on];
   const values = new Array<string | undefined>(count).fill(undefined);
+  const separators = switchHoldsList(switchSpec) ? new Map<number, Separator>() : undefined;
   fillBranches(
     switchSpec,
     spec.name,
@@ -48,11 +50,13 @@ export function materializeSwitch(
     locale,
     now,
     ctx,
-    (row, value) => {
+    (row, value, separator) => {
       values[row] = value;
+      separators?.set(row, separator);
     },
   );
-  return { name: spec.name, values };
+  const column = { name: spec.name, values };
+  return separators ? withItems(column, (row) => separators.get(row)) : column;
 }
 
 /**
@@ -70,6 +74,7 @@ export function buildNestedSwitchValues(
   locale: string,
   now: number,
   ctx: SequenceBuildContext,
+  separatorsOut?: Separator[],
 ): string[] {
   const rows = Array.from({ length: count }, (_, i) => absoluteRow(ctx, i));
   const at = new Map(rows.map((row, i) => [row, i]));
@@ -83,8 +88,10 @@ export function buildNestedSwitchValues(
     locale,
     now,
     ctx,
-    (row, value) => {
-      out[at.get(row) ?? -1] = value;
+    (row, value, separator) => {
+      const i = at.get(row) ?? -1;
+      out[i] = value;
+      if (separatorsOut) separatorsOut[i] = separator;
     },
   );
   return out;
@@ -100,7 +107,7 @@ function fillBranches(
   locale: string,
   now: number,
   ctx: SequenceBuildContext,
-  place: (row: number, value: string) => void,
+  place: (row: number, value: string, separator: Separator) => void,
 ): void {
   const branch = branchOf(switchSpec);
   const taken = Array.from({ length: branchCount(switchSpec) }, (): number[] => []);
@@ -112,9 +119,11 @@ function fillBranches(
     // A branch no row chose draws nothing at all.
     if (!body || own.length === 0) return;
     const id = `${streamId}#${entry ? `sw${String(k)}` : 'swdef'}`;
-    const built = buildCaseValues(body, own.length, prng, locale, now, withRows(ctx, id, own));
+    const separators: Separator[] = [];
+    const over = withRows(ctx, id, own);
+    const built = buildCaseValues(body, own.length, prng, locale, now, over, separators);
     own.forEach((row, i) => {
-      place(row, built[i] ?? '');
+      place(row, built[i] ?? '', separators[i]);
     });
   });
 }

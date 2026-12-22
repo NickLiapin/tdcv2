@@ -15,6 +15,8 @@
  * in-memory engine does.
  */
 
+import { fieldGens } from './composed.js';
+import { listSeparator, specHoldsList } from './list-items.js';
 import { sequenceInstantAt, sequenceValueAt } from './types.js';
 import type { Sequence, SequenceSpec } from './types.js';
 import type { PoolSpec, PoolTable, PoolTables } from './pool.js';
@@ -82,7 +84,7 @@ export function rowPoolSize(
 /**
  * Row `row`'s table of `size` members.
  *
- * `outer` holds the row's own columns, one value each, so a member can read the row it belongs
+ * `outer` holds the row's own columns (`outerColumn`), so a member can read the row it belongs
  * to; `pools` holds the run-wide pools, which a member draws from exactly as a row does.
  */
 export function buildRowPool(
@@ -99,33 +101,28 @@ export function buildRowPool(
   return buildPoolTable(spec, size, rowPoolSeed(seed, spec.name, row), locale, now, {
     ...options,
     pools,
-    outer: spreadOuter(outer, size),
+    outer,
   });
 }
 
 /**
- * The row's columns as columns of the pool: the row's one value on every member.
+ * One of the row's columns as a column of the pool: the row's one value on every member.
  *
  * A date keeps its instant beside its text, so a member measuring from the row's date measures
- * from the value and not from whatever format the row printed it in.
+ * from the value and not from whatever format the row printed it in. A list keeps its elements,
+ * so a member that counts them counts the row's list and not one piece of text.
  */
-function spreadOuter(
-  outer: Readonly<Record<string, Sequence>>,
-  size: number,
-): Record<string, Sequence> {
-  const spread: Record<string, Sequence> = {};
-  for (const [name, seq] of Object.entries(outer)) {
-    const value = seq.values[0];
-    const instant = seq.instants?.[0];
-    spread[name] = seq.instants
-      ? {
-          name,
-          values: new Array<string | undefined>(size).fill(value),
-          instants: new Array<number | undefined>(size).fill(instant),
-        }
-      : { name, values: new Array<string | undefined>(size).fill(value) };
-  }
-  return spread;
+export function outerColumn(seq: Sequence, row: number, size: number): Sequence {
+  const items = seq.items?.(row);
+  const instant = sequenceInstantAt(seq, row);
+  return {
+    name: seq.name,
+    values: new Array<string | undefined>(size).fill(sequenceValueAt(seq, row)),
+    ...(seq.instants || seq.instantAt
+      ? { instants: new Array<number | undefined>(size).fill(instant) }
+      : {}),
+    ...(items ? { items: () => items } : {}),
+  };
 }
 
 /** What the row reads its pool through: the table one row built, and the room keys leave for it. */
@@ -135,6 +132,8 @@ export interface RowPoolAccess {
   readonly maxMembers: number;
   /** The fields the row reads, `Lines.<field>`, known before any row is built. */
   readonly fields: readonly string[];
+  /** The fields that can hold a list on ONE member; every field is a list over all of them. */
+  readonly listFields: ReadonlySet<string>;
   /**
    * Set for a pool shared by a group of rows (group-pool.ts). Such a pool has one table for
    * every row of the group, so a `<gen type="pool">` may draw one member from it; a per-row
@@ -167,6 +166,23 @@ export function rowPoolFields(spec: RowPoolSpec, pools: PoolTables): string[] {
     }
   }
   return fields;
+}
+
+/** The fields that can hold a list on one member, by the names `rowPoolFields` gives them. */
+export function rowPoolListFields(spec: RowPoolSpec, pools: PoolTables): Set<string> {
+  const lists = new Set<string>();
+  for (const member of spec.specs) {
+    if (member.gen?.type === 'pool') {
+      const table = pools[(member.gen.attrs['value'] ?? '').trim()];
+      for (const field of Object.keys(table?.lists ?? {})) lists.add(`${member.name}.${field}`);
+      continue;
+    }
+    if (specHoldsList(member)) lists.add(member.name);
+    for (const [field, gen] of fieldGens(member)) {
+      if (listSeparator(gen) !== undefined) lists.add(`${member.name}.${field}`);
+    }
+  }
+  return lists;
 }
 
 /**
@@ -216,23 +232,19 @@ export function rowPoolAccess(
   return {
     maxMembers: rowPoolMaxMembers(spec, specs),
     fields: rowPoolFields(spec, pools),
+    listFields: rowPoolListFields(spec, pools),
     tableAt(row: number): PoolTable {
       if (cached && cachedRow === row) return cached;
       const read = (name: string): string | undefined => {
         const seq = registry[name];
         return seq ? sequenceValueAt(seq, row) : undefined;
       };
+      const size = rowPoolSize(spec, seed, row, read);
       const outer: Record<string, Sequence> = {};
       for (const name of above) {
         const seq = registry[name];
-        if (!seq) continue;
-        const instant = sequenceInstantAt(seq, row);
-        outer[name] =
-          seq.instants || seq.instantAt
-            ? { name, values: [read(name)], instants: [instant] }
-            : { name, values: [read(name)] };
+        if (seq) outer[name] = outerColumn(seq, row, size);
       }
-      const size = rowPoolSize(spec, seed, row, read);
       try {
         cached = buildRowPool(spec, seed, row, size, outer, pools, locale, now, memberOptions);
       } catch (error) {
@@ -266,7 +278,7 @@ export function registerRowPool(
   registry[spec.name] = {
     name: spec.name,
     values: new Array<string | undefined>(count).fill(undefined),
-    rowPool: { tableAt, maxMembers: access.maxMembers, fields: access.fields },
+    rowPool: { ...access, tableAt },
   };
   for (const field of access.fields) {
     const path = `${spec.name}.${field}`;

@@ -123,11 +123,13 @@ export function eligibleMembers(
    * what the filter reads, including through `&&` and a ternary.
    */
   readRowValues?: Map<string, string>,
+  /** The elements of a list column of the row; the candidate's own lists are in `table`. */
+  rowItems?: (name: string) => readonly string[] | undefined,
 ): number[] {
   const prefix = `${table.name}.`;
   const eligible: number[] = [];
   for (let m = 0; m < table.count; m++) {
-    const ok = evaluateInScope(expr, (name) => {
+    const cellOf = (name: string): string | undefined => {
       // Qualified first — `Doctors.clinic` always means the member's field, and
       // it is the escape hatch TDC232 tells the author to reach for when a name
       // is both a field and a column. It has to work, or the hint is a lie.
@@ -143,8 +145,17 @@ export function eligibleMembers(
       const value = rowValue(name);
       if (readRowValues && value !== undefined) readRowValues.set(name, value);
       return value;
-    });
-    if (ok) eligible.push(m);
+    };
+    // The same three places, asked for the elements. The row's column is read as text too, so
+    // that the refusal for "nobody matched" can say what it held.
+    const list = (name: string): readonly string[] | undefined => {
+      const field = name.startsWith(prefix) ? name.slice(prefix.length) : name;
+      if (table.columns[field]) return table.lists?.[field]?.(m);
+      const items = rowItems?.(name);
+      if (items) cellOf(name);
+      return items;
+    };
+    if (evaluateInScope(expr, Object.assign(cellOf, { list }))) eligible.push(m);
   }
   return eligible;
 }

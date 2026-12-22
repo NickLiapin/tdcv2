@@ -52,6 +52,7 @@ export const ARRANGED_DIFFERENTLY: ReadonlySet<string> = new Set([
   'uniq-distinct/a-switched-mix-inside-a-uniq-group',
   'uniq-distinct/a-plain-pack-is-laid-out-not-picked',
   'uniq-distinct/a-parent-child-in-a-uniq-group-keeps-to-its-rows',
+  'list-columns/a-list-in-a-uniq-group',
 ]);
 
 /** One case, as much of it as running the case needs. */

@@ -2481,7 +2481,7 @@
       {
         "code": "TDC260",
         "message": "at() needs a list, and this argument is a single value",
-        "hint": "A repeat list reaches an expression as its joined text, so cut it first: at(split(Items, \",\"), 1)."
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
       }
     ],
     "expressions2.json/at-on-a-repeat-column-reads-its-elements": [],
@@ -3424,6 +3424,85 @@
     ],
     "imperfections.json/a-factor-of-zero-is-not-warned": [],
     "imperfections.json/a-negative-factor-is-not-warned": [],
+    "list-columns.json/at-on-a-list-from-a-field": [],
+    "list-columns.json/at-on-a-list-from-a-if-branches": [],
+    "list-columns.json/at-on-a-list-from-a-mix-case": [],
+    "list-columns.json/at-on-a-list-from-a-nested-case": [],
+    "list-columns.json/at-on-a-list-from-a-switch-branch": [],
+    "list-columns.json/at-on-a-list-from-a-pool-member": [],
+    "list-columns.json/at-on-a-list-from-a-pool-two-down": [],
+    "list-columns.json/at-on-a-list-from-a-group-pool-member": [],
+    "list-columns.json/at-on-a-list-from-a-distinct-member": [],
+    "list-columns.json/at-on-a-list-from-a-distinct-field": [],
+    "list-columns.json/at-on-a-field-without-repeat": [
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      }
+    ],
+    "list-columns.json/at-on-a-mix-with-text-around-the-list": [
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      }
+    ],
+    "list-columns.json/at-on-a-glued-value": [
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      }
+    ],
+    "list-columns.json/at-on-a-case-with-an-empty-literal": [],
+    "list-columns.json/at-in-a-distribution-parameter": [],
+    "list-columns.json/a-distribution-parameter-reads-a-per-row-pool": [],
+    "list-columns.json/at-in-a-pool-filter": [],
+    "list-columns.json/at-in-a-pool-filter-on-a-single-value": [
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      }
+    ],
+    "list-columns.json/renew-with-an-unknown-function": [
+      {
+        "code": "TDC257",
+        "message": "unknown function \"cuont\" in a renew= expression",
+        "hint": "Available: abs, acos, acosh, asin, asinh, at, atan, atan2, atanh, beta, cbrt, ceil, clamp, contains, cos, cosh, count, degrees, digamma, ends_with, erf, erfc, exp, expm1, floor, gamma, gauss, hash, hypot, is_empty, join, len, lerp, lgamma, log, log10, log1p, log2, lower, max, mean, median, min, noise, pow, prev, radians, round, sign, sin, sinh, split, sqrt, starts_with, stddev, sum, tan, tanh, trunc, upper, zeta.",
+        "suggestion": "did you mean \"count\"?"
+      }
+    ],
+    "list-columns.json/renew-that-does-not-parse": [
+      {
+        "code": "TDC100",
+        "message": "invalid renew= expression \"G ==== 1\": Expected expression after === at character 5",
+        "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
+      }
+    ],
+    "list-columns.json/renew-with-at-on-a-single-value": [
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      }
+    ],
+    "list-columns.json/renew-with-at-on-a-list": [],
+    "list-columns.json/a-list-field-of-a-row-pool-member-from-a-mix": [
+      {
+        "code": "TDC321",
+        "message": "${{P.t}} can be a list on one member of \"P\", so outside an each over the pool it is a list of lists",
+        "hint": "Print it inside <line each=\"P\">, where it is one member's list."
+      }
+    ],
+    "list-columns.json/a-named-list-field-of-a-row-pool-member": [
+      {
+        "code": "TDC321",
+        "message": "${{P.s.a}} can be a list on one member of \"P\", so outside an each over the pool it is a list of lists",
+        "hint": "Print it inside <line each=\"P\">, where it is one member's list."
+      }
+    ],
     "misplaced-attrs.json/parent-on-a-gen-instead-of-its-sequence": [
       {
         "code": "TDC015",
@@ -7401,7 +7480,7 @@
       {
         "code": "TDC260",
         "message": "at() needs a list, and this argument is a single value",
-        "hint": "A repeat list reaches an expression as its joined text, so cut it first: at(split(Items, \",\"), 1)."
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
       }
     ],
     "mutations.json/expressions2--at-on-a-repeat-column-reads-its-elements--double-sequence": [
@@ -16126,7 +16205,7 @@
       {
         "code": "TDC260",
         "message": "at() needs a list, and this argument is a single value",
-        "hint": "A repeat list reaches an expression as its joined text, so cut it first: at(split(Items, \",\"), 1)."
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
       }
     ],
     "mutations.json/expressions2--at-on-a-repeat-column-reads-its-elements--misspell-attribute--2": [
@@ -16144,7 +16223,7 @@
       {
         "code": "TDC260",
         "message": "at() needs a list, and this argument is a single value",
-        "hint": "A repeat list reaches an expression as its joined text, so cut it first: at(split(Items, \",\"), 1)."
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
       }
     ],
     "mutations.json/expressions2--an-index-that-is-not-an-index--misspell-tag--2": [
@@ -18744,7 +18823,7 @@
       },
       {
         "code": "TDC321",
-        "message": "${{Lines.tags}} is a list on every member of \"Lines\", so outside an each over the pool it is a list of lists",
+        "message": "${{Lines.tags}} can be a list on one member of \"Lines\", so outside an each over the pool it is a list of lists",
         "hint": "Print it inside <line each=\"Lines\">, where it is one member's list."
       }
     ],
@@ -21232,7 +21311,7 @@
     "row-pool.json/a-list-field-read-outside-each": [
       {
         "code": "TDC321",
-        "message": "${{Lines.tags}} is a list on every member of \"Lines\", so outside an each over the pool it is a list of lists",
+        "message": "${{Lines.tags}} can be a list on one member of \"Lines\", so outside an each over the pool it is a list of lists",
         "hint": "Print it inside <line each=\"Lines\">, where it is one member's list."
       }
     ],

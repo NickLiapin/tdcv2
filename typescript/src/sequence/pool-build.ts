@@ -18,6 +18,7 @@
 import { buildSequences, type SequenceBuildOptions } from './build.js';
 import { createPrng } from '../prng/prng.js';
 import type { PoolSpec, PoolTable, PoolTables } from './pool.js';
+import type { Sequence } from './types.js';
 
 /** The seed a pool's own values are drawn from. Part of the cross-language contract. */
 export function poolSeed(seed: string, poolName: string): string {
@@ -81,22 +82,23 @@ export function buildPoolTable(
 
   const fields: string[] = [];
   const columns: Record<string, readonly string[]> = {};
+  const lists: Record<string, (member: number) => readonly string[] | undefined> = {};
+  const publish = (field: string, column: Sequence): void => {
+    fields.push(field);
+    columns[field] = column.values.map((v) => v ?? '');
+    if (column.items) lists[field] = column.items;
+  };
   for (const spec of pool.specs) {
     const column = registry[spec.name];
-    if (column) {
-      fields.push(spec.name);
-      columns[spec.name] = column.values.map((v) => v ?? '');
-    }
+    if (column) publish(spec.name, column);
     // A compound member column also publishes `Name.Field`; a pool exposes
     // those under the same dotted name, so `${{Doctor.address.city}}` reads
     // the way the config wrote it. A member that references another pool has
     // ONLY these — a record has no scalar value — which is why the loop above
     // may find nothing and this one still runs.
     for (const [key, seq] of Object.entries(registry)) {
-      if (!key.startsWith(`${spec.name}.`)) continue;
-      fields.push(key);
-      columns[key] = seq.values.map((v) => v ?? '');
+      if (key.startsWith(`${spec.name}.`)) publish(key, seq);
     }
   }
-  return { name: pool.name, count, fields, columns };
+  return { name: pool.name, count, fields, columns, lists };
 }

@@ -94,6 +94,8 @@ export interface PoolTable {
   readonly fields: readonly string[];
   /** field → one value per member. */
   readonly columns: Readonly<Record<string, readonly string[]>>;
+  /** field → one member's elements, for the fields that can hold a list (see `list-items.ts`). */
+  readonly lists?: Readonly<Record<string, (member: number) => readonly string[] | undefined>>;
 }
 
 /** Every computed pool, by name. */

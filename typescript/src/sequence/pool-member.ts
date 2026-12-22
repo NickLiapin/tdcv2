@@ -123,6 +123,7 @@ export function memberPicker(
           return seq ? (sequenceValueAt(seq, i) ?? '') : undefined;
         },
         read,
+        (name) => registry[name]?.items?.(i),
       );
       detail = rowValuesDetail(read);
     }

@@ -7,6 +7,7 @@ import { extractPoolSpecs } from '../../src/sequence/pool.js';
 import { buildPoolTables } from '../../src/sequence/pool-build.js';
 import {
   buildRowPool,
+  outerColumn,
   RowPoolError,
   rowPoolSeed,
   rowPoolSize,
@@ -77,7 +78,7 @@ describe('a per-row pool, one row at a time', () => {
 
   it('builds the members a row asks for, each reading its product and its row', () => {
     const { spec, pools } = setUp('Size');
-    const outer = { Bonus: constant('Bonus', '2') };
+    const outer = { Bonus: outerColumn(constant('Bonus', '2'), 0, 2) };
     const table = buildRowPool(spec, 's', 0, 2, outer, pools, 'en', 0, {});
     expect(table.count).toBe(2);
     const qty = table.columns['qty'] ?? [];
@@ -91,7 +92,7 @@ describe('a per-row pool, one row at a time', () => {
 
   it('builds the same row the same way twice, and another row differently', () => {
     const { spec, pools } = setUp('Size');
-    const outer = { Bonus: constant('Bonus', '1') };
+    const outer = { Bonus: outerColumn(constant('Bonus', '1'), 0, 3) };
     const a = buildRowPool(spec, 's', 5, 3, outer, pools, 'en', 0, {});
     const b = buildRowPool(spec, 's', 5, 3, outer, pools, 'en', 0, {});
     const c = buildRowPool(spec, 's', 6, 3, outer, pools, 'en', 0, {});
