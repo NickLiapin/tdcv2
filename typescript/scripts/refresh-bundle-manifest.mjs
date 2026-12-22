@@ -18,7 +18,7 @@
  *             started, not finished, and a catalogue entry is a promise that the address resolves.
  *   country   at least COUNTRY_MIN.
  *
- * `countries/europe` is not a country and travels inside `common`: see COMMON_FOLDERS.
+ * `countries/europe` is not a country and is a set all the same: see NOT_A_COUNTRY.
  *
  * Everything skipped is printed with its reason. A folder that quietly failed to appear would be
  * indistinguishable from one nobody has written yet.
@@ -49,14 +49,21 @@ const LOCALE_MIN = 100;
 const COUNTRY_MIN = 4;
 
 /**
- * What the `common` set carries besides its own folder.
+ * Folders under `countries/` that are not countries, with the words for their set.
  *
- * `europe.tax.vat` is documented and typed like any other address, and no set held it, so no user
- * could install it. Europe is neither a language nor a country, which is exactly what `common` is
- * for; a set of its own would put a one-file entry on the picker's first screen and make every
- * count of countries wrong by one.
+ * `europe.tax.vat` is documented and typed like any other address, and one file is below
+ * COUNTRY_MIN, so no set held it and no user could install it. It has no `country` field: a map
+ * dot and one more in "198 countries" would both be wrong. It cannot travel inside `common`
+ * either. The store records what a set owns by its folders, a set with files under both `common/`
+ * and `countries/` owns all of `countries/`, and removing it would delete every installed country.
  */
-const COMMON_FOLDERS = ['common', 'countries/europe'];
+const NOT_A_COUNTRY = {
+  europe: {
+    name: 'Europe (EU VAT number)',
+    description:
+      'One generator, europe.tax.vat: an EU VAT number, always in its German form. Each member state has its own in the pack of that country.',
+  },
+};
 
 /**
  * Packs past the bar that are still being written, and why. Without this the next run publishes
@@ -505,14 +512,15 @@ const unplaced = [];
 // `common` first: it is neither a language nor a country, and it is what everything else composes
 // with, so it reads first in the catalogue too.
 for (const id of ['common']) {
-  const files = COMMON_FOLDERS.reduce((n, folder) => n + countFiles(join(PACKS, folder)), 0);
+  const dir = join(PACKS, id);
+  const files = countFiles(dir);
   bundles.push({
     id,
     name: 'Common (locale-agnostic)',
     description:
       handWritten.get(id)?.description ??
       'Generators bound to neither a language nor a country: uuid, hashes, ISBN/ISSN, GTIN/UPC/EAN, card PANs, MRZ, IPv4/IPv6/MAC, semver, and more.',
-    packs: COMMON_FOLDERS.map((folder) => `packs/${folder}`),
+    packs: [`packs/${id}`],
     files,
   });
 }
@@ -546,10 +554,14 @@ const countriesDir = join(PACKS, 'countries');
 for (const entry of readdirSync(countriesDir, { withFileTypes: true }).sort((a, b) =>
   a.name.localeCompare(b.name),
 )) {
-  if (!entry.isDirectory() || COMMON_FOLDERS.includes(`countries/${entry.name}`)) continue;
+  if (!entry.isDirectory()) continue;
   const id = entry.name;
   const dir = join(countriesDir, id);
   const files = countFiles(dir);
+  if (NOT_A_COUNTRY[id] !== undefined) {
+    bundles.push({ id, ...NOT_A_COUNTRY[id], packs: [`packs/countries/${id}`], files });
+    continue;
+  }
   if (files < COUNTRY_MIN) {
     skipped.push({
       id,

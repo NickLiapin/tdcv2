@@ -3,8 +3,8 @@ address: europe.tax.vat
 description: EU VAT number in its German form — DE, eight digits and a real mod-11/10 check digit, always German. Every other member state has its own, for example france.tax.vat
 generator: tdc
 ---
-<!-- Written out rather than borrowed from germany.tax.vat: this file ships in the common set,
-     and a reference into a set that is not installed stops every config. -->
+<!-- Written out rather than borrowed from germany.tax.vat: the germany set may not be
+     installed, and a reference into a missing set stops every config. -->
 <sequence name="base"><gen type="regex" value="[1-9][0-9]{7}"/></sequence>
 <sequence name="vat"><compute>
   <let name="product">

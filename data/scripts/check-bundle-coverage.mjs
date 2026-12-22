@@ -128,9 +128,8 @@ const WORK_IN_PROGRESS = new Map([
   ['cv', 'Chuvash — partial; work/ still needs rebalancing away from Russian'],
 ]);
 
-// Asked of the folders the sets carry, not of the ids: `countries/europe` is not a country, has
-// no set of its own and ships inside `common`. By id it needed an exception, and the exception
-// is how `europe.tax.vat` stayed documented and uninstallable.
+// Asked of the folders the sets carry, with no exception for `europe`: there was one, and it is
+// how `europe.tax.vat` stayed documented and uninstallable.
 const carried = new Set(manifest.bundles.flatMap((b) => b.packs));
 const missingLocales = realLocalePacks().filter(
   (c) => !declared.has(c) && !WORK_IN_PROGRESS.has(c),

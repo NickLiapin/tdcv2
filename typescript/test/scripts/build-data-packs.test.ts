@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { bundleOwnedPaths } from '../../src/cli/pack-core.js';
+
 /**
  * The data-pack builder is the release pipeline for the CDN — a bug here ships
  * broken or mislabelled data to every downloader. So the invariants that matter
@@ -145,6 +147,20 @@ describe('build-data-packs', () => {
       }
     }
     expect(borrowed).toEqual([]);
+  });
+
+  it('no set owns a folder that others share', () => {
+    // The store removes and replaces what a set owns. A set with files under both `common/` and
+    // `countries/` would own all of `countries/`, and updating it would delete every country.
+    const owners = new Map<string, string>();
+    for (const b of index.bundles) {
+      const files = Object.keys(unzipSync(new Uint8Array(readFileSync(join(out, b.file)))));
+      for (const path of bundleOwnedPaths(files.map((f) => f.slice(`${b.id}/packs/`.length)))) {
+        expect(path, b.id).not.toBe('countries');
+        expect(owners.get(path), `${path} is owned by ${b.id} too`).toBeUndefined();
+        owners.set(path, b.id);
+      }
+    }
   });
 
   it('carries every folder of data/packs/countries, so each documented address installs', () => {

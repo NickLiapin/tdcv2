@@ -24,7 +24,7 @@ const bundles = JSON.parse(
   readFileSync(join(ROOT, "data", "bundles.json"), "utf8"),
 ).bundles;
 const countries = bundles.filter((b) => b.country).length;
-const languages = bundles.length - countries - 1; // minus `common`
+const languages = bundles.filter((b) => b.locale).length;
 
 /**
  * Files that state a count, and the phrase that carries it.

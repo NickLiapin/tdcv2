@@ -52,7 +52,7 @@ function countsOf(index) {
   return {
     sets: bundles.length,
     countries,
-    languages: bundles.length - countries - 1,
+    languages: bundles.filter((b) => b.locale).length,
   };
 }
 

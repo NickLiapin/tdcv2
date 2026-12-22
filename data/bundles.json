@@ -5,7 +5,7 @@
       "id": "common",
       "name": "Common (locale-agnostic)",
       "description": "Generators bound to neither a language nor a country: uuid, hashes, ISBN/ISSN, GTIN/UPC/EAN, card PANs, MRZ, IPv4/IPv6/MAC, semver, and more.",
-      "packs": ["packs/common", "packs/countries/europe"]
+      "packs": ["packs/common"]
     },
     {
       "id": "af",
@@ -1193,6 +1193,12 @@
       "regions": ["africa"],
       "point": [39.5, 9],
       "packs": ["packs/countries/ethiopia"]
+    },
+    {
+      "id": "europe",
+      "name": "Europe (EU VAT number)",
+      "description": "One generator, europe.tax.vat: an EU VAT number, always in its German form. Each member state has its own in the pack of that country.",
+      "packs": ["packs/countries/europe"]
     },
     {
       "id": "fiji",
