@@ -61,6 +61,19 @@ page — is tracked in that implementation's own changelog:
 - **A `<distinct>` beside the parts of a composed value was not enforced.** With
   `<distinct>…</distinct><data>…</data>` in one sequence, engine 1 left equal fields as they
   were and engines 2 and 3 stopped with "too few distinct values". All of them repair the row.
+- **A member of a `<uniq>` or `<distinct>` that names another member stopped the streaming
+  engines.** `parent="A.2"` or `parent="A"` inside the group ended in a stack overflow, or in
+  other rows than engine 1 gives when `A` had `missing=` or `mask=`. A member now reads the
+  others as they were drawn, on every engine.
+- **A formula, a date offset, or an `if=` sequence below a group followed the wrong value.** Under
+  `parent="A.2"`, with `A` in a `<distinct>` or `<uniq>`, engines 2 and 3 compared the value from
+  before the group settled the row. A bare `parent="C"` also stood on rows where the `<uniq>`
+  member `C` was empty. Both follow the value the row prints.
+- **`<distinct>` gave up after 64 or 100 redraws in Python, C# and Rust**, and after 1000 in
+  TypeScript and Java, so a list with one rare value printed in one language and was refused in
+  another. The limit is 1000 in all five.
+- **C# wrote one `anomaly_flag` per row** for a `repeat=` inside an `if=` branch on engine 1. It
+  writes one per value, as the others do.
 - **`missing_when=` on a `<distinct>` member read the first row's columns** when engine 1
   redrew a repeated value. It reads the row being repaired.
 

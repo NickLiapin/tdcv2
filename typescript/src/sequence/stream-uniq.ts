@@ -146,16 +146,18 @@ export function applyEnvUniq(
     const seq = repaired[name];
     const original = registry[name];
     if (!seq) continue;
-    // The carrier hands an outside row its own value back in place of the private
-    // tuple — the only rows that hold one, since a unique tuple is never moved.
+    // An outside row is handed its own value back: the carrier holds a private tuple there, and
+    // every other member that can be empty holds '' — which is a value, where the row has none.
+    // Such a row is never moved, so what the member drew is still what the row holds.
     registry[name] =
-      name === carrier && original !== undefined
+      outside !== undefined && original !== undefined && canBeEmpty(name)
         ? {
             name: seq.name,
             values: [],
             resolve: (i) => {
               const v = sequenceValueAt(seq, i);
-              return v?.startsWith(PRIVATE) === true ? sequenceValueAt(original, i) : v;
+              const own = v === '' ? outside(i) : v?.startsWith(PRIVATE) === true;
+              return own ? sequenceValueAt(original, i) : v;
             },
           }
         : seq;

@@ -172,8 +172,8 @@ export function buildLazyRegistry(
 
   for (const [index, spec] of specs.entries()) {
     settle(index);
-    // A member of a `<distinct>` that reads another one reads it as it was drawn.
-    const fellows = envGroups.distinct.find((group) => group.includes(spec.name));
+    // A member of a `<distinct>` or `<uniq>` that reads another one reads it as it was drawn.
+    const fellows = [...envGroups.distinct, ...envGroups.uniq].find((g) => g.includes(spec.name));
     const reads = fellows ? beforeTheGroup(registry, fellows) : registry;
     const options = fellows ? readingFrom(runOptions, reads) : runOptions;
     // A reference to a <pool>. The table was computed before the run, so only
@@ -214,7 +214,7 @@ export function buildLazyRegistry(
     // version of this file refused a formula saying the streaming builder
     // "cannot read a sibling column yet", which was never true.
     if (spec.gen?.type === 'formula') {
-      registry[spec.name] = lazyFormula(spec, registry);
+      registry[spec.name] = lazyFormula(spec, reads);
       continue;
     }
     // A date measured from another one streams for the same reason: see `lazyDateOffset`.
@@ -263,7 +263,7 @@ export function buildLazyRegistry(
         locale,
         now,
         options,
-        registry,
+        reads,
         parents,
         uniqMember,
       );

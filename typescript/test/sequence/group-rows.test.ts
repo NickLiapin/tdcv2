@@ -122,12 +122,30 @@ describe('a <distinct> repairs the same row the same way on every engine', () =>
       'a member whose missing_when= asks about a column above':
         N + group(seq('A', NUM), seq('C', HOLE('N > 2'))),
       'a child below the group': `${group(seq('A', NUM), seq('B', NUM))}${seq('C', NUM, 'A.2')}`,
+      'a formula below the group':
+        group(seq('A', NUM), seq('B', NUM)) +
+        seq('C', '<gen type="formula" expr="_count * 2"/>', 'B.2'),
+      'branches below the group':
+        group(seq('A', NUM), seq('B', NUM)) +
+        seq('C', '<gen if="_count > 9" type="increment" value="1"/>', 'B.2'),
+      'a date offset below the group':
+        group(seq('A', NUM), seq('B', NUM)) +
+        seq('X', '<gen type="date" range="2024-01-01..2024-01-09"/>') +
+        seq('C', '<gen type="date" of="X" plus="1d"/>', 'B.2'),
     }),
   )('%s', (_name, body) => {
     const memory = column(body, 1, 300);
     expect(new Set(memory).size).toBeGreaterThan(1);
     expect(column(body, 2, 300)).toEqual(memory);
     expect(column(body, 3, 300)).toEqual(memory);
+  });
+
+  it('repairs a rare value, which takes hundreds of redraws', () => {
+    const rare = '<gen type="text" value="x,y" percent="99,1"/>';
+    const body = group(seq('A', rare), seq('C', rare));
+    const memory = column(body, 1, 300);
+    expect(new Set(memory)).toEqual(new Set(['x', 'y']));
+    expect(column(body, 2, 300)).toEqual(memory);
   });
 
   it.each(
@@ -149,5 +167,26 @@ describe('a <distinct> repairs the same row the same way on every engine', () =>
     expect(memory.filter((pair) => pair.split('/')[0] === pair.split('/')[1])).toEqual([]);
     expect(pairs(2)).toEqual(memory);
     expect(pairs(3)).toEqual(memory);
+  });
+});
+
+describe('a member of a <uniq> reads the others as they were drawn', () => {
+  const WIDE = '<gen type="number" value="1..999999999"/>';
+  const FEW = '<gen type="number" value="1..4"/>';
+
+  it.each(
+    Object.entries({
+      'under a value of another': `<uniq>${seq('A', FEW)}${seq('C', WIDE, 'A.2')}</uniq>`,
+      'under a bare parent': `<uniq>${seq('A', FEW)}${seq('B', WIDE, 'A.2')}${seq('C', WIDE, 'B')}</uniq>`,
+      'under a member with holes': `<uniq>${seq('A', '<gen type="number" value="1..4" missing="0.5"/>')}${seq('C', WIDE, 'A.2')}</uniq>`,
+      'a counter below, on a member that is empty where its own parent is':
+        `<uniq>${seq('A', FEW)}${seq('B', WIDE, 'A.1')}${seq('D', WIDE, 'A.2')}</uniq>` +
+        seq('C', '<gen type="increment" value="1"/>', 'D'),
+    }),
+  )('%s', (_name, body) => {
+    const memory = column(body, 1, 300);
+    expect(new Set(memory).size).toBeGreaterThan(2);
+    expect(memory).toContain('');
+    expect(column(body, 3, 300)).toEqual(memory);
   });
 });

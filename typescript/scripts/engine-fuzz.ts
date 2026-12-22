@@ -359,7 +359,31 @@ function build(index: number): Built {
       `<assert each="${inner}.a != ${inner}.b" says="the fields differ"/>`,
     );
     shown.push(d1, d2, d3, `${inner}.a`, `${inner}.b`, ...(composes === '' ? [] : [inner]));
+    // Columns computed a row at a time, standing under a member the group may have repaired.
+    const [f, b] = [name(), name()];
+    env.push(
+      `<sequence name="${f}" parent="${d3}.2"><gen type="formula" expr="_count * 10"/></sequence>`,
+      `<sequence name="${b}" parent="${d3}"><gen if="_count % 2 == 0" type="increment" value="1"/><gen type="text" value="odd"/></sequence>`,
+    );
+    shown.push(f, b);
     features.add('distinct members that read each other');
+  }
+
+  // The same inside a `<uniq>`. The engines arrange the members differently, so what is compared is
+  // the counter below: it stands on the rows where a member holds a value, and those never move.
+  if (chance(0.3)) {
+    const [u1, u2, u3, below] = [name(), name(), name(), name()];
+    const wide = '<gen type="number" value="1..999999999"/>';
+    const hole = chance(0.5) ? ' missing="0.3"' : '';
+    env.push(
+      `<uniq><sequence name="${u1}"><gen type="number" value="1..3"${hole}/></sequence>` +
+        `<sequence name="${u2}" parent="${pick([`${u1}.2`, u1])}">${wide}</sequence>` +
+        `<sequence name="${u3}" parent="${pick([`${u1}.1`, u2])}">${wide}</sequence></uniq>`,
+      `<sequence name="${below}" parent="${pick([u2, u3])}"><gen type="increment" value="1"/></sequence>`,
+    );
+    shown.push(u1, u2, u3, below);
+    for (const member of [u1, u2, u3]) followers.add(member);
+    features.add('uniq members that read each other');
   }
 
   const data = shown.map((s) => `\${{${s}}}`).join('|');

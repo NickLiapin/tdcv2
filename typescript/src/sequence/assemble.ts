@@ -9,7 +9,7 @@
  * dependency back on it.
  */
 
-import { parentColumn } from './drawn-values.js';
+import { drawnName, parentColumn } from './drawn-values.js';
 import type { Sequence, SequenceRegistry, SequenceSpec } from './types.js';
 import { sequenceValueAt } from './types.js';
 
@@ -96,14 +96,20 @@ export function parentRowFilter(
   const dotIdx = spec.parent.indexOf('.');
   const parentName = dotIdx < 0 ? spec.parent : spec.parent.slice(0, dotIdx);
   const parentValue = dotIdx < 0 ? undefined : spec.parent.slice(dotIdx + 1);
-  const parentSeq = parentColumn(registry, parentName);
-  if (!parentSeq) {
+  if (!parentColumn(registry, parentName)) {
     throw new Error(
       `sequence "${spec.name}" references unknown parent "${parentName}". ` +
         'Parent sequences must be declared before their children.',
     );
   }
+  // The parent is looked up at the row, not here: on the streaming path a `<distinct>` or
+  // `<uniq>` group above replaces its members' columns once every column has been built.
+  const drawn = drawnName(parentName);
+  const parentAt = (i: number): string | undefined => {
+    const parentSeq = registry[drawn] ?? registry[parentName];
+    return parentSeq ? sequenceValueAt(parentSeq, i) : undefined;
+  };
   return parentValue === undefined
-    ? (i) => sequenceValueAt(parentSeq, i) !== undefined
-    : (i) => sequenceValueAt(parentSeq, i) === parentValue;
+    ? (i) => parentAt(i) !== undefined
+    : (i) => parentAt(i) === parentValue;
 }

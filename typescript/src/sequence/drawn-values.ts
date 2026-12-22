@@ -107,9 +107,10 @@ export function groupsToSettle(
 }
 
 /**
- * The registry as a member of an env-level `<distinct>` reads it: its fellow members as they stood
- * before the group repaired them, and every other column as it is. A repaired cell is worked out
- * from all the members of its row, so a member that read a repaired one would wait for itself.
+ * The registry as a member of an env-level `<distinct>` or `<uniq>` reads it: its fellow members as
+ * they stood before the group moved or repaired them, and every other column as it is. A settled
+ * cell is worked out from all the members, so a member that read a settled one would wait for
+ * itself.
  */
 export function beforeTheGroup(
   registry: Record<string, Sequence>,
