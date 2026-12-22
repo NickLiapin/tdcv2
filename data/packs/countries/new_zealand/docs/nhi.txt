@@ -1,7 +1,40 @@
 ---
 address: new_zealand.docs.nhi
-description: New Zealand National Health Index (NHI) number — 3 letters + 4 digits (legacy AAADDDD) or 3 letters + 2 digits + 2 letters (new AAADDAA, in use since 2021). Letters exclude I and O to avoid confusion with 1 and 0. STRUCTURAL ONLY — the NHI carries a weighted-modulus check in its final character that is NOT computed here, so the shape is real but the value will not pass a health-system check.
+description: New Zealand National Health Index (NHI) number — seven characters in one of two formats that coexist: three letters, three digits and a check digit (AAANNNC), or three letters, two digits, a letter and a check letter (AAANNAC). The letters I and O are never used. The six characters in front, letters counting A = 1 to Z = 24, are weighted 7,6,5,4,3,2; the check is 11 minus the remainder mod 11 (10 is written 0) in the first format, and the letter at 23 minus the remainder mod 23 in the second. A remainder of 0 is not issued, so it is redrawn. Numbers starting with Z are kept for testing.
 generator: tdc
 locale: en
 ---
-<gen type="regex" value="([A-HJ-NP-Z]{3}[0-9]{4}|[A-HJ-NP-Z]{3}[0-9]{2}[A-HJ-NP-Z]{2})"/>
+<sequence name="base"><gen type="regex" value="[A-HJ-NP-Z]{3}([0-9]{3}|[0-9]{2}[A-HJ-NP-Z])"/></sequence>
+<!-- 11 for the format that ends in a digit, 23 for the one that ends in a letter. -->
+<sequence name="modulus"><compute><result><choose>
+  <when><test><less_than><to_number><encode as="base36"><slice from="5" to="6"><field name="base"/></slice></encode></to_number><int v="10"/></less_than></test><then><int v="11"/></then></when>
+  <otherwise><int v="23"/></otherwise>
+</choose></result></compute></sequence>
+<sequence name="remainder"><compute>
+  <let name="sum"><reduce>
+    <over><field name="base"/></over>
+    <init><int v="0"/></init>
+    <do><add><acc/><multiply>
+      <choose>
+        <when><test><less_than><to_number><encode as="base36"><current/></encode></to_number><int v="10"/></less_than></test><then><to_number><encode as="base36"><current/></encode></to_number></then></when>
+        <when><test><less_than><to_number><encode as="base36"><current/></encode></to_number><int v="18"/></less_than></test><then><subtract><to_number><encode as="base36"><current/></encode></to_number><int v="9"/></subtract></then></when>
+        <when><test><less_than><to_number><encode as="base36"><current/></encode></to_number><int v="24"/></less_than></test><then><subtract><to_number><encode as="base36"><current/></encode></to_number><int v="10"/></subtract></then></when>
+        <otherwise><subtract><to_number><encode as="base36"><current/></encode></to_number><int v="11"/></subtract></otherwise>
+      </choose>
+      <at><in><list v="7,6,5,4,3,2"/></in><index><current_index/></index></at>
+    </multiply></add></do>
+  </reduce></let>
+  <result><mod><use name="sum"/><to_number><field name="modulus"/></to_number></mod></result>
+</compute></sequence>
+<valid><greater_than><to_number><field name="remainder"/></to_number><int v="0"/></greater_than></valid>
+<!-- The list runs one past what is ever printed: a remainder of 0 is computed
+     through to its letter (Y) before the check above throws the row away. -->
+<sequence name="nhi"><compute>
+  <let name="raw"><subtract><to_number><field name="modulus"/></to_number><to_number><field name="remainder"/></to_number></subtract></let>
+  <let name="check"><choose>
+    <when><test><equals><to_number><field name="modulus"/></to_number><int v="11"/></equals></test><then><mod><use name="raw"/><int v="10"/></mod></then></when>
+    <otherwise><at><in><list><str v="A"/><str v="B"/><str v="C"/><str v="D"/><str v="E"/><str v="F"/><str v="G"/><str v="H"/><str v="J"/><str v="K"/><str v="L"/><str v="M"/><str v="N"/><str v="P"/><str v="Q"/><str v="R"/><str v="S"/><str v="T"/><str v="U"/><str v="V"/><str v="W"/><str v="X"/><str v="Y"/></list></in><index><subtract><use name="raw"/><int v="1"/></subtract></index></at></otherwise>
+  </choose></let>
+  <result><concat><field name="base"/><use name="check"/></concat></result>
+</compute></sequence>
+<data>${{nhi}}</data>

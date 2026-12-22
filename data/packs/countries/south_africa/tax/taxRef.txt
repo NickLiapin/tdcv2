@@ -1,7 +1,25 @@
 ---
 address: south_africa.tax.taxRef
-description: SARS tax reference number — 10 digits, first digit 0/1/2/3/9 (check-digit algorithm not public, so none is computed)
+description: SARS income tax reference number — ten digits: the first is 0, 1, 2, 3 or 9, and the last is the modulus-10 (Luhn) check digit over the nine before it, as SARS sets out in its PAYE reconciliation specification.
 generator: tdc
 locale: en
 ---
-<gen type="regex" value="[01239][0-9]{9}"/>
+<sequence name="base"><gen type="regex" value="[01239][0-9]{8}"/></sequence>
+<sequence name="ref"><compute>
+  <!-- Digits 1, 3, 5, 7 and 9 are doubled and their digits added; the list
+       holds the digit sum of twice each digit. -->
+  <let name="sum"><reduce>
+    <over><field name="base"/></over>
+    <init><int v="0"/></init>
+    <do><add><acc/>
+      <choose>
+        <when><test><equals><mod><current_index/><int v="2"/></mod><int v="0"/></equals></test>
+          <then><at><in><list v="0,2,4,6,8,1,3,5,7,9"/></in><index><current/></index></at></then></when>
+        <otherwise><current/></otherwise>
+      </choose>
+    </add></do>
+  </reduce></let>
+  <let name="check"><mod><subtract><int v="10"/><mod><use name="sum"/><int v="10"/></mod></subtract><int v="10"/></mod></let>
+  <result><concat><field name="base"/><use name="check"/></concat></result>
+</compute></sequence>
+<data>${{ref}}</data>

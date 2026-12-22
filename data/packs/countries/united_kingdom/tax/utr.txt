@@ -1,6 +1,18 @@
 ---
 address: united_kingdom.tax.utr
-description: HMRC Unique Taxpayer Reference — 10 digits. STRUCTURAL ONLY — a UTR carries a leading mod-11 check digit, but HMRC does not publish the weighting, so the check digit is NOT computed here and these values are not guaranteed to validate.
+description: HMRC Unique Taxpayer Reference — ten digits with the check digit in FRONT. The nine digits after it are weighted 6,7,8,9,10,5,4,3,2 and the sum mod 11 picks the first digit from 2,1,9,8,7,6,5,4,3,2,1, so a UTR never starts with 0. The rule is the one in HMRC's own open-source reference checker.
 generator: tdc
 ---
-<gen type="regex" value="[0-9]{10}"/>
+<sequence name="serial"><gen type="regex" value="[0-9]{9}"/></sequence>
+<sequence name="utr"><compute>
+  <let name="sum"><reduce>
+    <over><field name="serial"/></over>
+    <init><int v="0"/></init>
+    <do><add><acc/><multiply><current/>
+      <at><in><list v="6,7,8,9,10,5,4,3,2"/></in><index><current_index/></index></at>
+    </multiply></add></do>
+  </reduce></let>
+  <let name="check"><at><in><list v="2,1,9,8,7,6,5,4,3,2,1"/></in><index><mod><use name="sum"/><int v="11"/></mod></index></at></let>
+  <result><concat><use name="check"/><field name="serial"/></concat></result>
+</compute></sequence>
+<data>${{utr}}</data>

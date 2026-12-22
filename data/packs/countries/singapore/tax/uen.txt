@@ -1,6 +1,6 @@
 ---
 address: singapore.tax.uen
-description: Singapore UEN (Unique Entity Number) — the one number an entity carries across every government agency, and the reason Singapore has no separate company number, tax number and statistics number the way most countries do. Three formats, all shipped here. (A) nnnnnnnnX, 9 characters, for a business registered with ACRA - a sole proprietorship or partnership. (B) yyyynnnnnX, 10 characters, for a local company: the four-digit year of incorporation, five running digits, a check letter. (C) TyyPQnnnnX, 10 characters, for everything else - a leading T, two year digits, a TWO-LETTER agency code, four running digits, a check letter. The two-letter codes are real and each belongs to the agency that issues that kind of entity: LP LL FC PF from ACRA, RF from Enterprise Singapore, MQ MM from MUIS, CC CS MB from MCCY, GA GB from the digital government office, GS from MOE, SS from the Registry of Societies, TU from MOM, TC from MND, DP CP NR from MFA, CM CD MD HS VH CH MH CL XL CX from MOH, FB FN from MAS, PA PB from the People's Association, MC SM from SLA, NB from MCI, FM from MINDEF, RP from MinLaw. WHAT IS NOT REAL HERE IS THE CHECK LETTER. ACRA publishes the FORMATS but not the check-alphabet algorithm, and no verifiable specification of it exists, so the last character is drawn at random and this file makes no checksum claim - unlike singapore.docs.nric, singapore.docs.fin and singapore.vehicle.plate, whose check letters are computed from published algorithms and verified. Only the T variant of format C is generated: the official annex documents T and nothing else, and S- or R-prefixed variants were not confirmed, so they are not invented.
+description: Singapore UEN (Unique Entity Number) — the one number an entity carries across every government agency, and the reason Singapore has no separate company number, tax number and statistics number the way most countries do. Three formats, all shipped here. (A) nnnnnnnnX, 9 characters, for a business registered with ACRA - a sole proprietorship or partnership. (B) yyyynnnnnX, 10 characters, for a local company: the four-digit year of incorporation, five running digits, a check letter. (C) TyyPQnnnnX, 10 characters, for everything else - a leading T, two year digits, a TWO-LETTER agency code, four running digits, a check letter. The two-letter codes are real and each belongs to the agency that issues that kind of entity: LP LL FC PF from ACRA, RF from Enterprise Singapore, MQ MM from MUIS, CC CS MB from MCCY, GA GB from the digital government office, GS from MOE, SS from the Registry of Societies, TU from MOM, TC from MND, DP CP NR from MFA, CM CD MD HS VH CH MH CL XL CX from MOH, FB FN from MAS, PA PB from the People's Association, MC SM from SLA, NB from MCI, FM from MINDEF, RP from MinLaw. THE LAST CHARACTER IS A CHECK LETTER, with its own rule per format. (A) the eight digits weighted 10,4,9,3,8,2,7,1, mod 11, pick a letter from XMKECAWLJDB. (B) the nine digits weighted 10,8,6,4,9,7,5,3,1 pick one from ZKCMDNERGWH. (C) the nine characters weighted 4,3,5,3,10,2,2,5,7, each counted by its place in ABCDEFGHJKLMNPQRSTUVWX0123456789, minus 5, mod 11, give a place in that same alphabet, so the letter is A to L. ACRA publishes the formats and not this arithmetic; it is the rule validators use, and the UENs entities print on their own pages satisfy it. Only the T variant of format C is generated: the official annex documents T and nothing else, and S- or R-prefixed variants were not confirmed, so they are not invented.
 generator: tdc
 locale: en
 ---
@@ -12,17 +12,51 @@ locale: en
 <sequence name="yy"><gen type="number" value="0..25" length="2" first_zero="true"/></sequence>
 <sequence name="pq"><gen type="text" value="LP,LL,FC,PF,RF,MQ,MM,NB,CC,CS,MB,FM,GS,DP,CP,NR,CM,CD,MD,HS,VH,CH,MH,CL,XL,CX,RP,TU,TC,FB,FN,PA,PB,SS,MC,SM,GA,GB"/></sequence>
 <sequence name="pqSerial"><gen type="regex" value="[0-9]{4}"/></sequence>
-<!-- Not a checksum: ACRA does not publish one. See the description. -->
-<sequence name="tail"><gen type="regex" value="[A-Z]"/></sequence>
+<sequence name="business"><compute>
+  <let name="sum"><reduce>
+    <over><field name="biz"/></over>
+    <init><int v="0"/></init>
+    <do><add><acc/><multiply><current/>
+      <at><in><list v="10,4,9,3,8,2,7,1"/></in><index><current_index/></index></at>
+    </multiply></add></do>
+  </reduce></let>
+  <result><concat><field name="biz"/><at><in><list><str v="X"/><str v="M"/><str v="K"/><str v="E"/><str v="C"/><str v="A"/><str v="W"/><str v="L"/><str v="J"/><str v="D"/><str v="B"/></list></in><index><mod><use name="sum"/><int v="11"/></mod></index></at></concat></result>
+</compute></sequence>
+<sequence name="company"><compute>
+  <let name="base"><concat><field name="year"/><field name="coSerial"/></concat></let>
+  <let name="sum"><reduce>
+    <over><use name="base"/></over>
+    <init><int v="0"/></init>
+    <do><add><acc/><multiply><current/>
+      <at><in><list v="10,8,6,4,9,7,5,3,1"/></in><index><current_index/></index></at>
+    </multiply></add></do>
+  </reduce></let>
+  <result><concat><use name="base"/><at><in><list><str v="Z"/><str v="K"/><str v="C"/><str v="M"/><str v="D"/><str v="N"/><str v="E"/><str v="R"/><str v="G"/><str v="W"/><str v="H"/></list></in><index><mod><use name="sum"/><int v="11"/></mod></index></at></concat></result>
+</compute></sequence>
+<sequence name="other"><compute>
+  <let name="base"><concat><str v="T"/><field name="yy"/><field name="pq"/><field name="pqSerial"/></concat></let>
+  <!-- A character counts by its place in the 32-character alphabet: letters
+       without I and O first, digits after them from 22. -->
+  <let name="sum"><reduce>
+    <over><use name="base"/></over>
+    <init><int v="0"/></init>
+    <do><add><acc/><multiply>
+      <choose>
+        <when><test><less_than><to_number><encode as="base36"><current/></encode></to_number><int v="10"/></less_than></test><then><add><to_number><encode as="base36"><current/></encode></to_number><int v="22"/></add></then></when>
+        <when><test><less_than><to_number><encode as="base36"><current/></encode></to_number><int v="18"/></less_than></test><then><subtract><to_number><encode as="base36"><current/></encode></to_number><int v="10"/></subtract></then></when>
+        <when><test><less_than><to_number><encode as="base36"><current/></encode></to_number><int v="24"/></less_than></test><then><subtract><to_number><encode as="base36"><current/></encode></to_number><int v="11"/></subtract></then></when>
+        <otherwise><subtract><to_number><encode as="base36"><current/></encode></to_number><int v="12"/></subtract></otherwise>
+      </choose>
+      <at><in><list v="4,3,5,3,10,2,2,5,7"/></in><index><current_index/></index></at>
+    </multiply></add></do>
+  </reduce></let>
+  <result><concat><use name="base"/><at><in><list><str v="A"/><str v="B"/><str v="C"/><str v="D"/><str v="E"/><str v="F"/><str v="G"/><str v="H"/><str v="J"/><str v="K"/><str v="L"/></list></in><index><mod><subtract><use name="sum"/><int v="5"/></subtract><int v="11"/></mod></index></at></concat></result>
+</compute></sequence>
 <sequence name="uen"><compute><result>
   <choose>
-    <when><test><equals><field name="kind"/><int v="0"/></equals></test>
-      <then><concat><field name="biz"/><field name="tail"/></concat></then></when>
-    <when><test><equals><field name="kind"/><int v="1"/></equals></test>
-      <then><concat><field name="year"/><field name="coSerial"/><field name="tail"/></concat></then></when>
-    <otherwise>
-      <concat><str v="T"/><field name="yy"/><field name="pq"/><field name="pqSerial"/><field name="tail"/></concat>
-    </otherwise>
+    <when><test><equals><field name="kind"/><int v="0"/></equals></test><then><field name="business"/></then></when>
+    <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><field name="company"/></then></when>
+    <otherwise><field name="other"/></otherwise>
   </choose>
 </result></compute></sequence>
 <data>${{uen}}</data>
