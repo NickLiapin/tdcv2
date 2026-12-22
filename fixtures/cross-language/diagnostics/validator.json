@@ -1,0 +1,534 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "single-quoted-attributes-are-the-same-attributes",
+      "demonstrates": "",
+      "description": "type='number' names the generator type=\"number\" does, so mean= and sd= belong to it",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name='A'><gen type='number' distribution='normal' mean='1' sd='1'/></sequence><sequence name='B'><gen type='increment' step='2'/></sequence><sequence name='C'><gen type='text' value='a,b' order='sequential' cycle='true'/></sequence></env><block><line><data>${{A}} ${{B}} ${{C}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-single-quoted-type-still-owns-its-attributes",
+      "demonstrates": "TDC015",
+      "description": "the quote does not hide the type from the check of what belongs to it",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><gen type='text' value='a,b' step='2'/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:83"]
+    },
+    {
+      "name": "a-self-closed-line-is-an-empty-line",
+      "demonstrates": "",
+      "description": "<line/> is <line></line>, in a block, a group and a fixture",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"N\"><gen type=\"increment\"/></sequence><before><line/></before><delimiter_block><line/></delimiter_block></env><block><line/><group><line/></group><line><data>${{N}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-self-closed-group-holds-no-lines",
+      "demonstrates": "",
+      "description": "<group/> is <group></group>",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"N\"><gen type=\"increment\"/></sequence></env><block><group/><line><data>${{N}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "self-closed-branches-are-empty-branches",
+      "demonstrates": "",
+      "description": "<case/> and <default/> are branches with nothing in them",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"N\"><gen type=\"increment\"/></sequence><mix name=\"M\"><case/><case><data>x</data></case></mix><switch name=\"W\" on=\"N\"><case is=\"1\"/><default/></switch></env><block><line><data>${{N}} ${{M}} ${{W}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-self-closed-mix-has-no-cases",
+      "demonstrates": "TDC120",
+      "description": "<mix/> used to vanish from <env> without a word",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"N\"><gen type=\"increment\"/></sequence><mix name=\"M\"/></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC120 1:82"]
+    },
+    {
+      "name": "a-self-closed-mix-inside-a-case-has-no-cases",
+      "demonstrates": "TDC120",
+      "description": "the nested one too, which used to be told it was not allowed where it is",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><mix name=\"M\"><case><mix/></case><case><data>x</data></case></mix></env><block><line><data>${{M}}</data></line></block></tdc>",
+      "expected": ["error TDC120 1:49"]
+    },
+    {
+      "name": "a-self-closed-switch-has-no-entries",
+      "demonstrates": "TDC135",
+      "description": "<switch/> used to vanish from <env> without a word",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"N\"><gen type=\"increment\"/></sequence><switch name=\"W\" on=\"N\"/></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC135 1:82"]
+    },
+    {
+      "name": "self-closed-groups-of-sequences-wrap-nothing",
+      "demonstrates": "TDC221",
+      "description": "<uniq/> and <distinct/> say what their empty bodies say",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"N\"><gen type=\"increment\"/></sequence><uniq/><distinct/></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["warning TDC221 1:82", "warning TDC221 1:89"]
+    },
+    {
+      "name": "a-self-closed-pool-is-never-drawn-from",
+      "demonstrates": "TDC231",
+      "description": "<pool/> is an empty pool",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"N\"><gen type=\"increment\"/></sequence><pool name=\"P\" count=\"2\"/></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["warning TDC231 1:82"]
+    },
+    {
+      "name": "an-assert-with-a-closing-tag-is-checked",
+      "demonstrates": "TDC266",
+      "description": "<assert></assert> is <assert/>: it used to be skipped",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"N\"><gen type=\"increment\"/></sequence><assert that=\"N == 7\"></assert></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC266 1:82"]
+    },
+    {
+      "name": "an-assert-holds-nothing",
+      "demonstrates": "TDC010",
+      "description": "the condition and the message are attributes",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"N\"><gen type=\"increment\"/></sequence><assert that=\"1 == 1\" says=\"never\"><line/></assert></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC010 1:117"]
+    },
+    {
+      "name": "uniq-takes-true-or-false",
+      "demonstrates": "TDC289",
+      "description": "uniq=\"yes\" used to pass and print repeats",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\" uniq=\"yes\"><gen type=\"text\" value=\"a,b,c,d\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC289 1:54"]
+    },
+    {
+      "name": "uniq-is-read-in-any-case",
+      "demonstrates": "",
+      "description": "the run lowercases it and trims it, so the check does",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\" uniq=\" True \"><gen type=\"text\" value=\"a,b,c,d\"/></sequence><sequence name=\"B\" uniq=\"FALSE\"><gen type=\"text\" value=\"a,b\"/></sequence></env><block><line><data>${{A}} ${{B}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "uniq-with-nothing-in-it",
+      "demonstrates": "TDC289",
+      "description": "an empty word is neither",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\" uniq=\"\"><gen type=\"text\" value=\"a,b,c,d\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC289 1:54"]
+    },
+    {
+      "name": "cycle-takes-true-or-false",
+      "demonstrates": "TDC289",
+      "description": "cycle=\"no\" used to walk round again",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><gen type=\"text\" value=\"a,b,c,d\" order=\"sequential\" cycle=\"no\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC289 1:107"]
+    },
+    {
+      "name": "cycle-on-a-date-takes-true-or-false",
+      "demonstrates": "TDC289",
+      "description": "the same on a stepped date",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" value=\"2024-01-01..2024-01-20\" order=\"sequential\" step=\"1d\" cycle=\"False\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC289 1:132"]
+    },
+    {
+      "name": "a-case-marked-anomalous-takes-true-or-false",
+      "demonstrates": "TDC289",
+      "description": "anomaly=\"yes\" on a <case> left the flag false on every row",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><mix name=\"M\" percent=\"50,50\" flag=\"F\"><case anomaly=\"yes\"><data>x</data></case><case><data>y</data></case></mix></env><block><line><data>${{M}} ${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC289 1:83"]
+    },
+    {
+      "name": "timeseries-levels-are-numbers",
+      "demonstrates": "TDC090",
+      "description": "base=, trend= and noise= are read before the run",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><gen type=\"timeseries\" base=\"x\" trend=\"up\" noise=\"some\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC090 1:77",
+        "error TDC090 1:87",
+        "error TDC090 1:98"
+      ]
+    },
+    {
+      "name": "timeseries-waves-are-numbers",
+      "demonstrates": "TDC090",
+      "description": "period= and amplitude= are lists of numbers",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><gen type=\"timeseries\" base=\"1\" period=\"7,x\" amplitude=\"2,3\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC090 1:88"]
+    },
+    {
+      "name": "a-timeseries-amplitude-is-a-number",
+      "demonstrates": "TDC090",
+      "description": "one amplitude for one wave",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><gen type=\"timeseries\" base=\"1\" period=\"7\" amplitude=\"tall\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC090 1:102"]
+    },
+    {
+      "name": "timeseries-noise-is-not-negative",
+      "demonstrates": "TDC090",
+      "description": "a spread below zero is none",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><gen type=\"timeseries\" base=\"1\" noise=\"-1\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC090 1:87"]
+    },
+    {
+      "name": "a-timeseries-period-is-not-negative",
+      "demonstrates": "TDC090",
+      "description": "a wave of minus five rows",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><gen type=\"timeseries\" base=\"1\" period=\"-5\" amplitude=\"2\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC090 1:88"]
+    },
+    {
+      "name": "blank-timeseries-levels-are-defaults",
+      "demonstrates": "",
+      "description": "an empty attribute is an absent one",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><gen type=\"timeseries\" base=\"\" trend=\" \" noise=\"\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "anomaly-factor-is-a-number",
+      "demonstrates": "TDC090",
+      "description": "anomaly_factor=\"x\" used to stop the run instead",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.5\" anomaly_factor=\"x\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC090 1:110"]
+    },
+    {
+      "name": "an-unknown-engine",
+      "demonstrates": "TDC338",
+      "description": "there are three",
+      "config": "<tdc><env count=\"4\" seed=\"s\" engine=\"4\"><sequence name=\"N\"><gen type=\"increment\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC338 1:37"]
+    },
+    {
+      "name": "an-unknown-mode",
+      "demonstrates": "TDC338",
+      "description": "a word the run does not know",
+      "config": "<tdc><env count=\"4\" seed=\"s\" mode=\"fast\"><sequence name=\"N\"><gen type=\"increment\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC338 1:35"]
+    },
+    {
+      "name": "a-mode-is-read-as-written",
+      "demonstrates": "TDC338",
+      "description": "Memory is not memory",
+      "config": "<tdc><env count=\"4\" seed=\"s\" mode=\"Memory\"><sequence name=\"N\"><gen type=\"increment\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC338 1:35"]
+    },
+    {
+      "name": "an-engine-that-cannot-keep-the-order",
+      "demonstrates": "TDC338",
+      "description": "mode=\"sequential\" is a promise only engine 1 keeps",
+      "config": "<tdc><env count=\"4\" seed=\"s\" engine=\"2\" mode=\"sequential\"><sequence name=\"N\"><gen type=\"increment\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC338 1:37"]
+    },
+    {
+      "name": "blank-engine-and-mode-are-absent",
+      "demonstrates": "",
+      "description": "as the run reads them",
+      "config": "<tdc><env count=\"4\" seed=\"s\" engine=\"\" mode=\"\"><sequence name=\"N\"><gen type=\"increment\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "prev-inside-a-pool",
+      "demonstrates": "TDC331",
+      "description": "a member of a pool is not a row, whatever the mode",
+      "config": "<tdc><env count=\"4\" seed=\"s\" mode=\"sequential\"><pool name=\"P\" count=\"3\"><sequence name=\"x\"><gen type=\"formula\" expr=\"prev(x, 0) + 1\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line><data>${{R.x}}</data></line></block></tdc>",
+      "expected": ["error TDC331 1:117"]
+    },
+    {
+      "name": "prev-inside-a-per-row-pool",
+      "demonstrates": "TDC331",
+      "description": "nor is a member of a per-row one",
+      "config": "<tdc><env count=\"4\" seed=\"s\" mode=\"sequential\"><pool name=\"P\" per=\"row\" count=\"2\"><sequence name=\"x\"><gen type=\"formula\" expr=\"prev(x, 0) + 1\"/></sequence></pool></env><block><line><data>${{P.x}}</data></line></block></tdc>",
+      "expected": ["error TDC331 1:127"]
+    },
+    {
+      "name": "a-formula-in-a-group-pool-sees-only-the-key",
+      "demonstrates": "TDC240",
+      "description": "under per=\"Day\" a member reads Day and nothing else of the row; expr= printed Oth1",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><sequence name=\"Oth\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><pool name=\"G\" per=\"Day\" count=\"2\"><sequence name=\"x\"><gen type=\"formula\" expr=\"Oth + 1\"/></sequence></pool></env><block><line><data>${{G.x}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:320"]
+    },
+    {
+      "name": "a-formula-in-a-pool-sees-no-column",
+      "demonstrates": "TDC240",
+      "description": "a pool is built before the rows, so a member reads no column of theirs; expr= printed Oth1",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><sequence name=\"Oth\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><pool name=\"G\" count=\"2\"><sequence name=\"x\"><gen type=\"formula\" expr=\"Oth + 1\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"G\"/></sequence></env><block><line><data>${{R.x}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:310"]
+    },
+    {
+      "name": "a-switch-in-a-group-pool-sees-only-the-key",
+      "demonstrates": "TDC134",
+      "description": "under per=\"Day\" a member reads Day and nothing else of the row; on= took <default> on every row",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><sequence name=\"Oth\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><pool name=\"G\" per=\"Day\" count=\"2\"><switch name=\"x\" on=\"Oth\"><case is=\"1\"><data>one</data></case><default><data>def</data></default></switch></pool></env><block><line><data>${{G.x}}</data></line></block></tdc>",
+      "expected": ["error TDC134 1:296"]
+    },
+    {
+      "name": "a-switch-in-a-pool-sees-no-column",
+      "demonstrates": "TDC134",
+      "description": "a pool is built before the rows, so a member reads no column of theirs; on= took <default> on every row",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><sequence name=\"Oth\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><pool name=\"G\" count=\"2\"><switch name=\"x\" on=\"Oth\"><case is=\"1\"><data>one</data></case><default><data>def</data></default></switch></pool><sequence name=\"R\"><gen type=\"pool\" value=\"G\"/></sequence></env><block><line><data>${{R.x}}</data></line></block></tdc>",
+      "expected": ["error TDC134 1:286"]
+    },
+    {
+      "name": "a-date-offset-in-a-group-pool-sees-only-the-key",
+      "demonstrates": "TDC240",
+      "description": "under per=\"Day\" a member reads Day and nothing else of the row; of= came out empty",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><sequence name=\"Oth\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><pool name=\"G\" per=\"Day\" count=\"2\"><sequence name=\"x\"><gen type=\"date\" of=\"Dt\" plus=\"1d\"/></sequence></pool></env><block><line><data>${{G.x}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:315"]
+    },
+    {
+      "name": "a-date-offset-in-a-pool-sees-no-column",
+      "demonstrates": "TDC240",
+      "description": "a pool is built before the rows, so a member reads no column of theirs; of= came out empty",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><sequence name=\"Oth\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><pool name=\"G\" count=\"2\"><sequence name=\"x\"><gen type=\"date\" of=\"Dt\" plus=\"1d\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"G\"/></sequence></env><block><line><data>${{R.x}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:305"]
+    },
+    {
+      "name": "a-parent-in-a-group-pool-sees-only-the-key",
+      "demonstrates": "TDC035",
+      "description": "under per=\"Day\" a member reads Day and nothing else of the row; parent= stopped the run",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><sequence name=\"Oth\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><pool name=\"G\" per=\"Day\" count=\"2\"><sequence name=\"x\" parent=\"Oth.1\"><gen type=\"text\" value=\"v,w\"/></sequence></pool></env><block><line><data>${{G.x}}</data></line></block></tdc>",
+      "expected": ["error TDC035 1:302"]
+    },
+    {
+      "name": "a-parent-in-a-pool-sees-no-column",
+      "demonstrates": "TDC035",
+      "description": "a pool is built before the rows, so a member reads no column of theirs; parent= stopped the run",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><sequence name=\"Oth\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><pool name=\"G\" count=\"2\"><sequence name=\"x\" parent=\"Oth.1\"><gen type=\"text\" value=\"v,w\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"G\"/></sequence></env><block><line><data>${{R.x}}</data></line></block></tdc>",
+      "expected": ["error TDC035 1:292"]
+    },
+    {
+      "name": "a-distribution-parameter-in-a-group-pool-sees-only-the-key",
+      "demonstrates": "TDC240",
+      "description": "under per=\"Day\" a member reads Day and nothing else of the row; mean= stopped the run",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><sequence name=\"Oth\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><pool name=\"G\" per=\"Day\" count=\"2\"><sequence name=\"x\"><gen type=\"number\" distribution=\"normal\" mean=\"Oth\" sd=\"1\"/></sequence></pool></env><block><line><data>${{G.x}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:341"]
+    },
+    {
+      "name": "a-distribution-parameter-in-a-pool-sees-no-column",
+      "demonstrates": "TDC240",
+      "description": "a pool is built before the rows, so a member reads no column of theirs; mean= stopped the run",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><sequence name=\"Oth\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><pool name=\"G\" count=\"2\"><sequence name=\"x\"><gen type=\"number\" distribution=\"normal\" mean=\"Oth\" sd=\"1\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"G\"/></sequence></env><block><line><data>${{R.x}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:331"]
+    },
+    {
+      "name": "a-checksum-in-a-group-pool-sees-only-the-key",
+      "demonstrates": "TDC182",
+      "description": "under per=\"Day\" a member reads Day and nothing else of the row; a <field> stopped the run",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><sequence name=\"Oth\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><pool name=\"G\" per=\"Day\" count=\"2\"><sequence name=\"x\"><compute><result><field name=\"Oth\"/></result></compute></sequence></pool></env><block><line><data>${{G.x}}</data></line></block></tdc>",
+      "expected": ["error TDC182 1:311"]
+    },
+    {
+      "name": "a-checksum-in-a-pool-sees-no-column",
+      "demonstrates": "TDC182",
+      "description": "a pool is built before the rows, so a member reads no column of theirs; a <field> stopped the run",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><sequence name=\"Oth\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><pool name=\"G\" count=\"2\"><sequence name=\"x\"><compute><result><field name=\"Oth\"/></result></compute></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"G\"/></sequence></env><block><line><data>${{R.x}}</data></line></block></tdc>",
+      "expected": ["error TDC182 1:301"]
+    },
+    {
+      "name": "an-address-in-a-group-pool-sees-only-the-key",
+      "demonstrates": "TDC240",
+      "description": "under per=\"Day\" a member reads Day and nothing else of the row; ${{Oth}} in value= stopped the run",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><sequence name=\"Oth\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><pool name=\"G\" per=\"Day\" count=\"2\"><sequence name=\"x\"><gen type=\"template\" value=\"common.vehicle.model.${{Oth}}\"/></sequence></pool></env><block><line><data>${{G.x}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:322"]
+    },
+    {
+      "name": "an-address-in-a-pool-sees-no-column",
+      "demonstrates": "TDC240",
+      "description": "a pool is built before the rows, so a member reads no column of theirs; ${{Oth}} in value= stopped the run",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><sequence name=\"Oth\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><pool name=\"G\" count=\"2\"><sequence name=\"x\"><gen type=\"template\" value=\"common.vehicle.model.${{Oth}}\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"G\"/></sequence></env><block><line><data>${{R.x}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:312"]
+    },
+    {
+      "name": "a-case-in-a-group-pool-sees-only-the-key",
+      "demonstrates": "TDC193",
+      "description": "under per=\"Day\" a member reads Day and nothing else of the row; ${{Oth}} was printed as written",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><sequence name=\"Oth\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><pool name=\"G\" per=\"Day\" count=\"2\"><mix name=\"x\"><case><data>${{Oth}}</data></case></mix></pool></env><block><line><data>${{G.x}}</data></line></block></tdc>",
+      "expected": ["error TDC193 1:295"]
+    },
+    {
+      "name": "a-case-in-a-pool-sees-no-column",
+      "demonstrates": "TDC193",
+      "description": "a pool is built before the rows, so a member reads no column of theirs; ${{Oth}} was printed as written",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><sequence name=\"Oth\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><pool name=\"G\" count=\"2\"><mix name=\"x\"><case><data>${{Oth}}</data></case></mix></pool><sequence name=\"R\"><gen type=\"pool\" value=\"G\"/></sequence></env><block><line><data>${{R.x}}</data></line></block></tdc>",
+      "expected": ["error TDC193 1:285"]
+    },
+    {
+      "name": "members-of-a-group-pool-read-its-key",
+      "demonstrates": "",
+      "description": "Day is the column the table is shared by",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><sequence name=\"Oth\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><pool name=\"G\" per=\"Day\" count=\"2\"><sequence name=\"x\"><gen type=\"formula\" expr=\"Day == Mon ? early : late\"/></sequence><switch name=\"y\" on=\"Day\"><case is=\"Mon\"><data>1</data></case><default><data>2</data></default></switch><mix name=\"z\"><case><data>${{Day}}${{x}}</data></case></mix></pool></env><block><line><data>${{G.x}} ${{G.y}} ${{G.z}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "members-of-a-per-row-pool-read-the-row",
+      "demonstrates": "",
+      "description": "per=\"row\" sees every column declared above it",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\"/></sequence><sequence name=\"Oth\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Dt\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><pool name=\"G\" per=\"row\" count=\"2\"><sequence name=\"x\"><gen type=\"formula\" expr=\"Oth + 1\"/></sequence><mix name=\"z\"><case><data>${{Oth}}${{x}}</data></case></mix></pool></env><block><line><data>${{G.x}} ${{G.z}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-case-in-a-pool-reads-the-members-above",
+      "demonstrates": "TDC193",
+      "description": "a pool is filled in declaration order, so y is not there yet and ${{y}} was printed as written",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><pool name=\"G\" count=\"2\"><mix name=\"x\"><case><data>${{y}}</data></case></mix><sequence name=\"y\"><gen type=\"text\" value=\"k\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"G\"/></sequence></env><block><line><data>${{R.x}}</data></line></block></tdc>",
+      "expected": ["error TDC193 1:74"]
+    },
+    {
+      "name": "an-address-of-a-column-nobody-declared",
+      "demonstrates": "TDC240",
+      "description": "the run looked for a pack called common.vehicle.model.${{Brnd}}",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Brand\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence name=\"M\"><gen type=\"template\" value=\"common.vehicle.model.${{Brnd}}\"/></sequence></env><block><line><data>${{Brand}} ${{M}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:161"]
+    },
+    {
+      "name": "an-address-of-a-column-declared-below",
+      "demonstrates": "TDC240",
+      "description": "the streaming engine found it and the in-memory one did not",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"M\"><gen type=\"template\" value=\"common.vehicle.model.${{Brand}}\"/></sequence><sequence name=\"Brand\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence></env><block><line><data>${{Brand}} ${{M}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:76"]
+    },
+    {
+      "name": "the-if-of-an-each-line-cannot-read-last",
+      "demonstrates": "TDC215",
+      "description": "it counts the elements this very if= lets through; over a list column it was the word itself, false on every element",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Orders\"><gen type=\"text\" value=\"a,b,c\" repeat=\"3\" separator=\";\" order=\"sequential\"/></sequence></env><block><line each=\"Orders\" if=\"!Orders._last\"><data>${{Orders}}</data></line></block></tdc>",
+      "expected": ["error TDC215 1:177"]
+    },
+    {
+      "name": "the-if-of-an-each-line-cannot-read-first",
+      "demonstrates": "TDC215",
+      "description": "it counts the elements this very if= lets through; over a list column it was the word itself, false on every element",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Orders\"><gen type=\"text\" value=\"a,b,c\" repeat=\"3\" separator=\";\" order=\"sequential\"/></sequence></env><block><line each=\"Orders\" if=\"Orders._first\"><data>${{Orders}}</data></line></block></tdc>",
+      "expected": ["error TDC215 1:177"]
+    },
+    {
+      "name": "the-if-of-an-each-line-cannot-read-item",
+      "demonstrates": "TDC215",
+      "description": "it counts the elements this very if= lets through; over a list column it was the word itself, false on every element",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Orders\"><gen type=\"text\" value=\"a,b,c\" repeat=\"3\" separator=\";\" order=\"sequential\"/></sequence></env><block><line each=\"Orders\" if=\"Orders._item == 1\"><data>${{Orders}}</data></line></block></tdc>",
+      "expected": ["error TDC215 1:177"]
+    },
+    {
+      "name": "the-if-of-an-each-group-cannot-read-last",
+      "demonstrates": "TDC215",
+      "description": "the same on a <group>",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Orders\"><gen type=\"text\" value=\"a,b,c\" repeat=\"3\" separator=\";\" order=\"sequential\"/></sequence></env><block><group each=\"Orders\" if=\"!Orders._last\"><line><data>${{Orders}}</data></line></group></block></tdc>",
+      "expected": ["error TDC215 1:178"]
+    },
+    {
+      "name": "a-line-inside-an-each-group-reads-its-positions",
+      "demonstrates": "",
+      "description": "the group has counted by then",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"Orders\"><gen type=\"text\" value=\"a,b,c\" repeat=\"3\" separator=\";\" order=\"sequential\"/></sequence></env><block><group each=\"Orders\"><line if=\"!Orders._last\"><data>${{Orders}}</data></line></group></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-quoted-value-that-never-comes-up",
+      "demonstrates": "TDC216",
+      "description": "Gender == 'Mal' is the question Gender == Mal asks, and it was answered with silence",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"G\"><gen type=\"text\" value=\"Male,Female\"/></sequence></env><block><line if=\"G == 'Mal'\"><data>${{G}}</data></line><line if=\"G == Mal\"><data>${{G}}</data></line></block></tdc>",
+      "expected": ["warning TDC216 1:120", "warning TDC216 1:168"]
+    },
+    {
+      "name": "a-quoted-value-on-the-left",
+      "demonstrates": "TDC216",
+      "description": "either side may hold it",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"G\"><gen type=\"text\" value=\"Male,Female\"/></sequence></env><block><line if=\"'Mal' == G\"><data>${{G}}</data></line></block></tdc>",
+      "expected": ["warning TDC216 1:120"]
+    },
+    {
+      "name": "a-quoted-value-never-equal-is-every-row",
+      "demonstrates": "TDC216",
+      "description": "!= turns the answer round",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"G\"><gen type=\"text\" value=\"Male,Female\"/></sequence></env><block><line if=\"G != 'Mal'\"><data>${{G}}</data></line></block></tdc>",
+      "expected": ["warning TDC216 1:120"]
+    },
+    {
+      "name": "a-quoted-value-that-comes-up",
+      "demonstrates": "",
+      "description": "and the ones that do are fine",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"G\"><gen type=\"text\" value=\"Male,Female\"/></sequence></env><block><line if=\"G == 'Male'\"><data>${{G}}</data></line><line if=\"'Female' == G\"><data>${{G}}</data></line><line if=\"G === 'Male'\"><data>${{G}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "an-empty-pair-of-quotes-asks-for-a-blank-cell",
+      "demonstrates": "",
+      "description": "missing= may make one",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"G\"><gen type=\"text\" value=\"Male,Female\"/></sequence></env><block><line if=\"G == ''\"><data>${{G}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-quoted-number-is-compared-as-the-operator-does",
+      "demonstrates": "TDC216",
+      "description": "== reads '01' and 1 as one number, === does not",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"I\"><gen type=\"text\" value=\"1,2\"/></sequence></env><block><line if=\"I == '01'\"><data>${{I}}</data></line><line if=\"I === '01'\"><data>${{I}}</data></line></block></tdc>",
+      "expected": ["warning TDC216 1:159"]
+    },
+    {
+      "name": "a-filter-on-a-quoted-value-no-member-holds",
+      "demonstrates": "TDC225",
+      "description": "the bare word was refused and the quoted one stopped the run on row 1",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><pool name=\"P\" count=\"4\"><sequence name=\"f\"><gen type=\"text\" value=\"North,South\"/></sequence><sequence name=\"n\"><gen type=\"text\" value=\"1,2\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"f == 'West'\"/></sequence></env><block><line><data>${{R.f}}</data></line></block></tdc>",
+      "expected": ["error TDC225 1:208"]
+    },
+    {
+      "name": "a-filter-with-the-quoted-value-first",
+      "demonstrates": "TDC225",
+      "description": "either side",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><pool name=\"P\" count=\"4\"><sequence name=\"f\"><gen type=\"text\" value=\"North,South\"/></sequence><sequence name=\"n\"><gen type=\"text\" value=\"1,2\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"'West' == f\"/></sequence></env><block><line><data>${{R.f}}</data></line></block></tdc>",
+      "expected": ["error TDC225 1:208"]
+    },
+    {
+      "name": "a-quoted-value-is-never-a-column",
+      "demonstrates": "TDC225",
+      "description": "South names a value in quotes even where a column has that name",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"West\"><gen type=\"text\" value=\"North\"/></sequence><pool name=\"P\" count=\"4\"><sequence name=\"f\"><gen type=\"text\" value=\"North,South\"/></sequence><sequence name=\"n\"><gen type=\"text\" value=\"1,2\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"f == 'West'\"/></sequence></env><block><line><data>${{R.f}}</data></line></block></tdc>",
+      "expected": ["error TDC225 1:273"]
+    },
+    {
+      "name": "a-filter-on-a-quoted-value-a-member-may-hold",
+      "demonstrates": "",
+      "description": "North, and 01 for 1, as == compares them",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><pool name=\"P\" count=\"4\"><sequence name=\"f\"><gen type=\"text\" value=\"North,South\"/></sequence><sequence name=\"n\"><gen type=\"text\" value=\"1,2\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"f == 'North'\"/></sequence><sequence name=\"Q\"><gen type=\"pool\" value=\"P\" filter=\"n == '01'\"/></sequence></env><block><line><data>${{R.f}} ${{Q.n}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-parent-with-nothing-after-the-dot",
+      "demonstrates": "TDC034",
+      "description": "no row has a blank value, so the column came out empty from top to bottom",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"G\"><gen type=\"text\" value=\"Male,Female\"/></sequence><sequence name=\"A\" parent=\"G.\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC034 1:124"]
+    },
+    {
+      "name": "a-second-tdc",
+      "demonstrates": "TDC270",
+      "description": "two configs in one file: the second was dropped without a word",
+      "config": "<tdc><block><line><data>a</data></line></block></tdc><tdc><block><line><data>b</data></line></block></tdc>",
+      "expected": ["error TDC270 1:53"]
+    },
+    {
+      "name": "an-empty-tdc-before-the-real-one",
+      "demonstrates": "TDC270",
+      "description": "the empty one is the one discarded",
+      "config": "<tdc/><tdc><block><line><data>b</data></line></block></tdc>",
+      "expected": ["error TDC270 1:0"]
+    },
+    {
+      "name": "an-env-outside-tdc",
+      "demonstrates": "TDC013",
+      "description": "everything but the one <tdc> is dropped as well",
+      "config": "<tdc><block><line><data>a</data></line></block></tdc><env count=\"2\"><sequence name=\"G\"><gen type=\"text\" value=\"Male,Female\"/></sequence></env>",
+      "expected": ["error TDC013 1:53"]
+    },
+    {
+      "name": "a-uniq-record-of-text-lists-holds-no-column",
+      "demonstrates": "",
+      "description": "it is laid out on disk, so there is no memory to warn about",
+      "config": "<tdc><env count=\"200000\" seed=\"s\"><sequence name=\"A\" uniq=\"true\"><gen name=\"x\" type=\"text\" value=\"a,b\"/><gen name=\"y\" type=\"text\" value=\"c,d\"/></sequence></env><block><line><data>${{A.x}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-uniq-record-in-the-memory-engine-holds-its-column",
+      "demonstrates": "TDC299",
+      "description": "asked for by name, that engine holds everything",
+      "config": "<tdc><env count=\"200000\" seed=\"s\" mode=\"memory\"><sequence name=\"A\" uniq=\"true\"><gen name=\"x\" type=\"text\" value=\"a,b\"/><gen name=\"y\" type=\"text\" value=\"c,d\"/></sequence></env><block><line><data>${{A.x}}</data></line></block></tdc>",
+      "expected": ["warning TDC299 1:48"]
+    },
+    {
+      "name": "a-uniq-record-with-a-number-holds-its-column",
+      "demonstrates": "TDC299",
+      "description": "a field that is no text list sends the record to the in-memory engine",
+      "config": "<tdc><env count=\"200000\" seed=\"s\"><sequence name=\"A\" uniq=\"true\"><gen name=\"x\" type=\"text\" value=\"a,b\"/><gen name=\"y\" type=\"number\" value=\"1..9000000\"/></sequence></env><block><line><data>${{A.x}}</data></line></block></tdc>",
+      "expected": ["warning TDC299 1:34"]
+    }
+  ]
+}

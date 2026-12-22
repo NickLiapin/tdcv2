@@ -33,7 +33,6 @@ import {
 } from '../errors/index.js';
 import type {
   AttrContext,
-  DataElementContext,
   DocumentContext,
   OpenCloseElementContext,
   SelfClosingElementContext,
@@ -97,7 +96,7 @@ import { checkGroupHttpMember } from './http.js';
 import { checkAssertTag } from './assert.js';
 import { checkSmallShares } from './small-share.js';
 import { checkGenBody, checkGroupBody, openChild } from './container-children.js';
-import { checkOneEnvOneBlock } from './container-children.js';
+import { checkOneEnvOneBlock, checkOneTdc } from './container-children.js';
 import {
   checkPoolIsRead,
   checkPoolRefPlace,
@@ -131,7 +130,10 @@ import { collectListSeparators } from './json-lists.js';
 import { checkGenWeight } from './weight.js';
 import { checkGenMask } from './mask.js';
 import { checkAnomalyFlag, checkGenIfInCase, checkGenImperfections } from './imperfections.js';
+import { checkBooleanAttr } from './boolean-attr.js';
 import { checkDeclName } from './decl-name.js';
+import { asksForMemory, checkEnvEngine } from './env-engine.js';
+import { checkInject } from './inject.js';
 import { checkAllUnknownAttrs, checkUnknownAttrs } from './unknown-attrs.js';
 import { checkAttrInterpolation } from './interpolation.js';
 import { FIXTURE_TAGS, checkFixture } from './fixture.js';
@@ -142,7 +144,7 @@ import { isCaseTransform } from '../format/transforms.js';
 import { checkDocumentVersion } from './version.js';
 import type { PackParams, PackParamWidths } from './pack-params.js';
 import { checkRootRegexMaxLength } from './regex-max-length.js';
-import { runPendingCaseData } from './data-refs.js';
+import { type PendingData, runPendingCaseData } from './data-refs.js';
 import { checkBlock, checkFixtures } from './block.js';
 import {
   checkRowPoolFieldNames,
@@ -230,6 +232,7 @@ export function validate(tree: DocumentContext, options: ValidationOptions = {})
     options.packGenerators,
   );
 
+  checkOneTdc(tree, tdc, diags);
   checkOneEnvOneBlock(tdc, diags);
   const envEl = findChildElement(tdc.content(), 'env');
   const blockEl = findChildElement(tdc.content(), 'block');
@@ -295,6 +298,7 @@ export function validate(tree: DocumentContext, options: ValidationOptions = {})
   // silent no-op, and a near-miss spelling produces plausible, wrong data.
   checkAllUnknownAttrs([...contentElements(tdc.content())], diags);
   checkUnknownAttrs('tdc', tdc.attr(), diags);
+  checkEnvEngine(envEl?.attr() ?? [], diags);
 
   ctx.eachPools = collectPrintedPools(blockEl, envEl, FIXTURE_TAGS);
   ctx.listSeparators = collectListSeparators(envEl);
@@ -420,15 +424,17 @@ class Ctx {
    * for the reason the block's own check states: a case may read a column
    * declared below it, and mid-walk that column does not exist yet.
    */
-  public readonly pendingCaseData: { at: number; node: DataElementContext; text: string }[] = [];
+  public readonly pendingCaseData: PendingData[] = [];
 
   /** Put one aside, remembering where in the report it belongs. */
   public rememberExpression(
     attr: AttrContext,
     expr: string,
     eachBuiltins: readonly string[] = [],
+    withheld: readonly string[] = [],
   ): void {
-    this.pendingExpressions.push({ at: this.diagnostics.length, attr, expr, eachBuiltins });
+    const at = this.diagnostics.length;
+    this.pendingExpressions.push({ at, attr, expr, eachBuiltins, withheld });
   }
 
   /**
@@ -477,6 +483,12 @@ class Ctx {
    * cell. `parent="Kind.alpha"` is a question about the draw.
    */
   public readonly drawnValues = new Map<string, readonly string[]>();
+
+  /** `<env mode="sequential">` — rows computed in order, the one mode `prev()` works in. */
+  public sequential = false;
+
+  /** `<env>` names the in-memory engine, by mode or by number. */
+  public inMemory = false;
 
   /** The env's interpolation pattern; interpolation-filter checks run only when
    * it is the default `${{%}}` (custom delimiters are left unvalidated). */
@@ -549,57 +561,15 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
     }
   }
 
-  // inject: the renderer splits on `(.+)%(.+)`, so the pattern needs a `%`
-  // with something on BOTH sides of it. Counting the `%` alone let `"%%"` and
-  // `"%x"` through: they have one, they cannot be split, and the renderer
-  // quietly stopped interpolating — every `${{Name}}` in the file reached the
-  // output verbatim with nothing said.
   const injectAttr = findAttr(attrs, 'inject');
   if (injectAttr) {
     ctx.inject = attrMap['inject'] ?? '${{%}}';
-    const pattern = attrMap['inject'] ?? '';
-    // A `%` is a hole only where it has text on BOTH sides, which is what the
-    // renderer's `(.+)%(.+)` asks for. Count them: none and the pattern can
-    // never split, several and only the rightmost is the hole.
-    let holes = 0;
-    for (let i = 1; i < pattern.length - 1; i++) if (pattern[i] === '%') holes += 1;
-    if (holes === 0) {
-      const hasPct = pattern.includes('%');
-      ctx.diagnostics.push({
-        severity: 'error',
-        source: 'validator',
-        ...attrValueRange(injectAttr),
-        message: hasPct
-          ? `inject pattern "${pattern}" has nothing on both sides of its "%" — interpolation will never match`
-          : `inject pattern "${pattern}" has no "%" placeholder — interpolation will never match`,
-        hint:
-          'The `%` is where the sequence name goes, and it needs an opening and a closing part ' +
-          'around it: inject="${{%}}", inject="[%]", inject="%{%}%".',
-        code: 'TDC021',
-      });
-    } else if (holes > 1) {
-      // The renderer takes the RIGHTMOST hole, so the others survive as literal
-      // `%` inside the wrapper — and the text would then have to carry a `%` of
-      // its own to match. `inject="[%]-[%]"` with `<data>[Id]-[Id]</data>` came
-      // out as `[Id]-[Id]`, accepted by five implementations and substituted by
-      // none of them.
-      ctx.diagnostics.push({
-        severity: 'error',
-        source: 'validator',
-        ...attrValueRange(injectAttr),
-        message: `inject pattern "${pattern}" marks ${String(holes)} holes — one marker has room for one`,
-        hint:
-          'A `%` is the hole where the sequence name goes, and there is one of them. The engine ' +
-          'reads the rightmost, so the others stay as a literal `%` in the wrapper and your text ' +
-          'would have to contain one to match. Write a single hole — inject="[%]" — and repeat ' +
-          'the name in the <data> instead: <data>[Id]-[Id]</data>. inject="%{%}%" is fine, ' +
-          'because only its middle `%` has text on both sides.',
-        code: 'TDC021',
-      });
-    }
+    checkInject(injectAttr, ctx.inject, ctx.diagnostics);
   }
 
   checkEnvSeed(envEl, ctx.diagnostics);
+  ctx.sequential = attrMap['mode'] === 'sequential';
+  ctx.inMemory = asksForMemory(attrMap);
 
   // Pools first, and only their shape: a reference may stand above the pool it
   // names, and complaining about an unknown field in that case would report a
@@ -679,7 +649,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
       }
       checkRowPoolFieldNames(k.node, rowColumns, ctx.diagnostics);
       ctx.currentPool = poolName;
-      ctx.poolNamesFrom = ctx.declaredSequences.length;
+      ctx.poolNamesFrom = rowColumns.length;
       ctx.rowColumns = rowColumns;
       const leaveGroup = readKeyAsPrinted(poolAttrs, ctx.drawnValues, ctx.finiteValues);
       checkPoolDeclaration(
@@ -708,7 +678,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
       // built before any row exists — so every `if=` written inside is checked
       // against the pool's own field names.
       ctx.currentPool = extractAttrs(k.node.attr())['name']?.trim() ?? '';
-      ctx.poolNamesFrom = ctx.declaredSequences.length;
+      ctx.poolNamesFrom = 0;
       checkPoolDeclaration(
         k.node,
         poolsAbove,
@@ -716,6 +686,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
         checkers,
         ctx.declaredSequences,
         ctx.pendingExpressions,
+        undefined,
       );
       ctx.currentPool = undefined;
       ctx.poolNamesFrom = undefined;
@@ -725,7 +696,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
 
     // `that=` is the if= language, so it takes the same two passes: syntax now,
     // names once every sequence is known.
-    if (name === 'assert' && k.kind === 'self') {
+    if (name === 'assert' && k.kind !== 'data') {
       checkAssertTag(k.node, ctx);
       continue;
     }
@@ -792,6 +763,7 @@ function checkSequence(seqEl: OpenCloseElementContext, ctx: Ctx): void {
 
 function checkSequenceBody(seqEl: OpenCloseElementContext, ctx: Ctx): void {
   checkDeclName(seqEl, ctx, 'sequence');
+  checkBooleanAttr(seqEl.attr(), 'uniq', ctx.diagnostics);
   const name = extractAttrs(seqEl.attr())['name'];
 
   // Size, not shape: what this column will COST. The shape checks below decide
@@ -803,7 +775,8 @@ function checkSequenceBody(seqEl: OpenCloseElementContext, ctx: Ctx): void {
   if (uniq && !drawsCounter(seqEl)) {
     const inPool = ctx.currentPool !== undefined;
     const size = inPool ? ctx.poolCounts.get(ctx.currentPool ?? '') : ctx.count;
-    if (size !== undefined) checkUniqMemory(seqEl, name ?? '?', size, inPool, ctx.diagnostics);
+    const where = { inPool, inMemory: ctx.inMemory };
+    if (size !== undefined) checkUniqMemory(seqEl, name ?? '?', size, where, ctx.diagnostics);
   }
 
   // Compute sequence: the producer is a `<compute>` tree. Validate the tree
@@ -1100,6 +1073,9 @@ function checkGen(
       code: 'TDC191',
     });
   }
+  if (orderVal === 'sequential') {
+    checkBooleanAttr(attrs, 'cycle', ctx.diagnostics, (raw) => raw === 'true' || raw === 'false');
+  }
   checkAnomalyFlag(gen, ctx.diagnostics, ctx.declaredSequences, inCase, inJoinedBody);
   checkGenIfInCase(gen, ctx.diagnostics, inCase);
   // Type-independent: text, file and date all take order="sequential".
@@ -1271,6 +1247,7 @@ function checkCaseContent(caseEl: OpenCloseElementContext, ctx: Ctx): void {
         at: ctx.diagnostics.length,
         node: k.node,
         text: extractDataText(k.node),
+        scope: ctx.currentPool === undefined ? undefined : [...ctx.declaredSequences],
       });
       continue;
     }

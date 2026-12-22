@@ -17,6 +17,7 @@ import type {
 import { extractAttrs } from '../processor/walk.js';
 import { parseCharSet } from '../unicode/charset.js';
 import { RepeatError, parseRepeat, repeatUnsupportedReason } from '../sequence/repeat.js';
+import { checkBooleanAttr } from './boolean-attr.js';
 import { ACCUMULATE_OPS, AccumulateError, parseAccumulate } from '../sequence/accumulate.js';
 
 function findAttr(attrs: readonly AttrContext[], name: string): AttrContext | undefined {
@@ -153,19 +154,9 @@ function checkDistinct(
   const distinctAttr = findAttr(attrs, 'distinct');
   if (!distinctAttr) return;
 
-  const raw = (attrMap['distinct'] ?? '').trim();
-  if (raw !== 'true' && raw !== 'false') {
-    diagnostics.push({
-      severity: 'error',
-      source: 'validator',
-      ...attrValueRange(distinctAttr),
-      message: `"distinct" takes true or false, not "${raw}"`,
-      hint: 'distinct="true" draws a repeat list without replacement. Omit it, or write distinct="false".',
-      code: 'TDC289',
-    });
-    return;
-  }
-  if (raw === 'false') return;
+  const known = (raw: string): boolean => ['true', 'false'].includes(raw.trim());
+  if (!checkBooleanAttr(attrs, 'distinct', diagnostics, known)) return;
+  if ((attrMap['distinct'] ?? '').trim() === 'false') return;
 
   // One value cannot repeat itself, so the attribute would be read and then do
   // nothing — the accepted-and-ignored failure this project keeps closing.

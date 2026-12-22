@@ -12,7 +12,11 @@
  */
 
 import type { Diagnostic } from '../errors/index.js';
-import type { OpenCloseElementContext, SelfClosingElementContext } from '../generated/TDCParser.js';
+import type {
+  DocumentContext,
+  OpenCloseElementContext,
+  SelfClosingElementContext,
+} from '../generated/TDCParser.js';
 import { contentElements, elementKind, elementName } from '../processor/walk.js';
 import { nodeRange } from '../errors/source-map.js';
 
@@ -67,6 +71,38 @@ export function openChild(
 ): { readonly node: OpenCloseElementContext } | undefined {
   const k = elementKind(child);
   return k?.kind === 'open' ? { node: k.node } : undefined;
+}
+
+/**
+ * Anything beside the one `<tdc>` a file holds.
+ *
+ * The run takes one `<tdc>` and looks no further, so a second one — two configs pasted into one
+ * file — was dropped whole, and so was an `<env>` left outside the tag, both from a file `check`
+ * called valid.
+ */
+export function checkOneTdc(
+  doc: DocumentContext,
+  tdc: OpenCloseElementContext,
+  diagnostics: Diagnostic[],
+): void {
+  for (const el of doc.element()) {
+    const node = childNode(el);
+    const name = childTagName(el);
+    if (!node || node === tdc || name === null) continue;
+    const again = name === 'tdc';
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...nodeRange(node),
+      message: again
+        ? 'the file holds more than one <tdc> — only one is read, and this one is discarded whole'
+        : `<${name}> stands outside <tdc>, where nothing reads it`,
+      hint: again
+        ? 'Put it in a file of its own, or move its columns and lines into the other <tdc>.'
+        : `A file holds one <tdc>, with everything inside it. Move <${name}> into it.`,
+      code: again ? 'TDC270' : 'TDC013',
+    });
+  }
 }
 
 /**

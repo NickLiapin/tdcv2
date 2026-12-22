@@ -20,6 +20,7 @@ import { checkGenCounter } from './counter.js';
 import { checkGenDate } from './date.js';
 import { checkGenDrawing, checkGenFile, type FileValidationContext } from './file.js';
 import { callsPrev, checkGenFormula } from './formula.js';
+import { checkPrevInPool } from './prev-in-pool.js';
 import { checkGenHttp, type HttpCheckContext } from './http.js';
 import { checkGenNumber } from './number.js';
 import { checkGenRegex, type RegexValidationContext } from './regex.js';
@@ -51,6 +52,10 @@ export type GenTypeCtx = FileValidationContext &
     /** Names that are lists — a repeating sequence, a per-row pool's field. */
     readonly listColumns?: ReadonlySet<string> | undefined;
     readonly locale: string;
+    /** `<env mode="sequential">`: rows are computed in order, which `prev()` needs. */
+    readonly sequential?: boolean;
+    /** The `<pool>` whose members are being walked, if any. */
+    readonly currentPool?: string | undefined;
   };
 
 /**
@@ -223,6 +228,8 @@ export function checkGenByType(
         ctx.currentSequence,
         ctx.listColumns,
       );
+      // Inside a branch or a record TDC295 has the whole story.
+      if (place === 'sequence') checkPrevInPool(gen, ctx);
       break;
   }
 }

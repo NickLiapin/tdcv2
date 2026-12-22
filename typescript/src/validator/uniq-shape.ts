@@ -84,6 +84,20 @@ export function drawsCounter(seqEl: OpenCloseElementContext): boolean {
   return drawn.length === 1 && isCounterType(drawn[0]);
 }
 
+/**
+ * A compound whose drawn fields are all `type="text"` and that has no `parent=`: the one `uniq`
+ * the disk engine lays out from the lists alone, in memory that does not follow the row count.
+ * The router's own rule (`memoryUniq` in `processor/engine-route.ts`), read from the tags.
+ */
+export function laidOutOnDisk(seqEl: OpenCloseElementContext): boolean {
+  if (extractAttrs(seqEl.attr())['parent'] !== undefined) return false;
+  const drawn = contentElements(seqEl.content()).flatMap((child) => {
+    const k = elementKind(child);
+    return k && k.kind !== 'data' ? [extractAttrs(k.node.attr())] : [];
+  });
+  return drawn.length > 0 && drawn.every((g) => g['name'] !== undefined && g['type'] === 'text');
+}
+
 /** What `checkUniqDraw` needs to resolve a template address the way the run does. */
 export interface UniqDrawCtx {
   readonly locale: string;

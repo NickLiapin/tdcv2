@@ -315,14 +315,14 @@
       {
         "code": "TDC263",
         "message": "${{…}} in value= is not expanded — the braces are literal text here",
-        "hint": "Interpolation reaches the text inside the <data> of a <line> and <gen type=\"template\" value=>, and nowhere else. To make one column depend on another, read it in an if= condition, or build the value in a <compute> sequence."
+        "hint": "Interpolation reaches the text inside the <data> of a <line>, a <case> or a <default>, and <gen type=\"template\" value=>. To make one column depend on another, read it in an if= condition, or build the value in a <compute> sequence."
       }
     ],
     "attributes.json/interpolation-in-a-date-bound": [
       {
         "code": "TDC263",
         "message": "${{…}} in from= is not expanded — the braces are literal text here",
-        "hint": "Interpolation reaches the text inside the <data> of a <line> and <gen type=\"template\" value=>, and nowhere else. To make one column depend on another, read it in an if= condition, or build the value in a <compute> sequence."
+        "hint": "Interpolation reaches the text inside the <data> of a <line>, a <case> or a <default>, and <gen type=\"template\" value=>. To make one column depend on another, read it in an if= condition, or build the value in a <compute> sequence."
       }
     ],
     "attributes.json/date-vocabulary-on-a-number": [
@@ -1659,14 +1659,14 @@
       {
         "code": "TDC281",
         "message": "the range ends before it starts — \"2010-01-01\" is earlier than \"2020-01-01\"",
-        "hint": "Write the smaller bound first: \"2010-01-01\"..\"2020-01-01\". A reversed range used to be swapped silently, which meant drawing from a range nobody wrote."
+        "hint": "Write the earlier bound first: \"2010-01-01\"..\"2020-01-01\"."
       }
     ],
     "dates.json/a-reversed-value-range-is-refused-too": [
       {
         "code": "TDC281",
         "message": "the range ends before it starts — \"2010-12-31\" is earlier than \"2020-01-01\"",
-        "hint": "Write the smaller bound first: \"2010-12-31\"..\"2020-01-01\". A reversed range used to be swapped silently, which meant drawing from a range nobody wrote."
+        "hint": "Write the earlier bound first: \"2010-12-31\"..\"2020-01-01\"."
       }
     ],
     "dates.json/a-range-in-order-is-accepted": [],
@@ -2375,9 +2375,8 @@
     "expressions.json/each-positions-are-not-names-in-the-line-if": [
       {
         "code": "TDC215",
-        "message": "\"Depts._first\" is not a declared sequence — the condition reads it as the literal text \"Depts._first\"",
-        "hint": "Name a sequence declared in <env>. A word on the RIGHT of a comparison is a literal and needs no declaration.",
-        "suggestion": "did you mean \"Depts.id\"?"
+        "message": "\"Depts._first\" cannot be read here — it counts the elements this if= lets through",
+        "hint": "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\"Depts\">."
       }
     ],
     "expressions2.json/malformed-if": [
@@ -2433,7 +2432,7 @@
       {
         "code": "TDC299",
         "message": "uniq on \"Id\" costs about 477 MB at 2,000,000 rows — memory that follows the row count",
-        "hint": "Keeping a promise about the finished column costs memory that follows count, on every engine — the cost belongs to the promise, not to one of them. About 250 bytes a value, measured; a compound uniq measures higher still. A single drawn column pays twice: drawing without replacement cannot be done a row at a time, so that shape also runs in memory whatever mode= asks for. It works — it is worth being deliberate about at this size."
+        "hint": "Never repeating a value means remembering every one taken, so this sequence runs in memory whatever mode= asks for. About 250 bytes a value, measured; a compound measures higher. A compound whose fields are all type=\"text\" is the exception: it is laid out on disk."
       }
     ],
     "expressions2.json/uniq-in-a-small-pool-of-a-long-run": [],
@@ -2446,7 +2445,7 @@
       {
         "code": "TDC299",
         "message": "uniq on \"id\" costs about 48 MB at 200,000 pool members — memory that follows the pool's count",
-        "hint": "Keeping a promise about the finished column costs memory that follows count, on every engine — the cost belongs to the promise, not to one of them. About 250 bytes a value, measured; a compound uniq measures higher still. A single drawn column pays twice: drawing without replacement cannot be done a row at a time, so that shape also runs in memory whatever mode= asks for. It works — it is worth being deliberate about at this size."
+        "hint": "A pool is built in memory before the first row, and a uniq column in it is held whole. About 250 bytes a value, measured; a compound measures higher."
       }
     ],
     "expressions2.json/unknown-function-in-an-if": [
@@ -3872,6 +3871,11 @@
     ],
     "mutations.json/attributes--unsupported-binary-operator--stray-attribute": [
       {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"maybe\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      },
+      {
         "code": "TDC101",
         "message": "unsupported operator \"&\" in an if expression",
         "hint": "Supported binary operators: == != === !== < > <= >= && || + - * / % in. Functions: abs, acos, acosh, asin, asinh, at, atan, atan2, atanh, beta, cbrt, ceil, clamp, contains, cos, cosh, count, degrees, digamma, ends_with, erf, erfc, exp, expm1, floor, gamma, gauss, hash, hypot, is_empty, join, len, lerp, lgamma, log, log10, log1p, log2, lower, max, mean, median, min, noise, pow, prev, radians, round, sign, sin, sinh, split, sqrt, starts_with, stddev, sum, tan, tanh, trunc, upper, zeta. Anything an expression cannot say, a <compute> sequence can — it has integer division, remainders, string surgery and checksums — and the sequence it produces is what if= then compares.",
@@ -4021,7 +4025,7 @@
       {
         "code": "TDC263",
         "message": "${{…}} in value= is not expanded — the braces are literal text here",
-        "hint": "Interpolation reaches the text inside the <data> of a <line> and <gen type=\"template\" value=>, and nowhere else. To make one column depend on another, read it in an if= condition, or build the value in a <compute> sequence."
+        "hint": "Interpolation reaches the text inside the <data> of a <line>, a <case> or a <default>, and <gen type=\"template\" value=>. To make one column depend on another, read it in an if= condition, or build the value in a <compute> sequence."
       }
     ],
     "mutations.json/attributes--interpolation-in-a-date-bound--misspell-tag": [
@@ -4034,7 +4038,7 @@
       {
         "code": "TDC263",
         "message": "${{…}} in from= is not expanded — the braces are literal text here",
-        "hint": "Interpolation reaches the text inside the <data> of a <line> and <gen type=\"template\" value=>, and nowhere else. To make one column depend on another, read it in an if= condition, or build the value in a <compute> sequence."
+        "hint": "Interpolation reaches the text inside the <data> of a <line>, a <case> or a <default>, and <gen type=\"template\" value=>. To make one column depend on another, read it in an if= condition, or build the value in a <compute> sequence."
       }
     ],
     "mutations.json/attributes--date-vocabulary-on-a-number--drop-attribute": [
@@ -4258,6 +4262,11 @@
         "code": "TDC015",
         "message": "<data> inside <sequence> does not read \"type\" — it is ignored",
         "hint": "Inside a <sequence> a <data> is a literal or, with name=\"…\", a constant field. Output types belong on the <data> in the <line>."
+      },
+      {
+        "code": "TDC216",
+        "message": "\"G\" never produces \"M\", so this branch is taken on no row",
+        "hint": "\"G\" produces: ?? 1..x."
       }
     ],
     "mutations.json/attributes--interpolation-in-a-named-data-beside-if-branches-is-printed-as-written--drop-attribute": [
@@ -4495,6 +4504,11 @@
       }
     ],
     "mutations.json/attributes--missing-when-reads-only-columns-above--stray-attribute": [
+      {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"maybe\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      },
       {
         "code": "TDC308",
         "message": "\"B\" is not declared above this one, and the condition is answered before it exists",
@@ -4971,6 +4985,11 @@
     ],
     "mutations.json/compute-attributes--pad-width-misspelled--stray-attribute": [
       {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"maybe\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      },
+      {
         "code": "TDC015",
         "message": "<pad> has no \"widht\" attribute",
         "hint": "Attributes of <pad>: fill, width. Any other name would be ignored, and the value computed as if it were not written.",
@@ -5019,6 +5038,11 @@
       }
     ],
     "mutations.json/compute-attributes--group-size-misspelled--stray-attribute": [
+      {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"maybe\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      },
       {
         "code": "TDC015",
         "message": "<group> has no \"siez\" attribute",
@@ -7320,8 +7344,8 @@
       },
       {
         "code": "TDC215",
-        "message": "\"Depts._first\" is not a declared sequence — the condition reads it as the literal text \"Depts._first\"",
-        "hint": "Name a sequence declared in <env>. A word on the RIGHT of a comparison is a literal and needs no declaration."
+        "message": "\"Depts._first\" cannot be read here — it counts the elements this if= lets through",
+        "hint": "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\"Depts\">."
       }
     ],
     "mutations.json/expressions2--malformed-if--misspell-tag": [
@@ -7404,7 +7428,7 @@
       {
         "code": "TDC299",
         "message": "uniq on \"Id\" costs about 477 MB at 2,000,000 rows — memory that follows the row count",
-        "hint": "Keeping a promise about the finished column costs memory that follows count, on every engine — the cost belongs to the promise, not to one of them. About 250 bytes a value, measured; a compound uniq measures higher still. A single drawn column pays twice: drawing without replacement cannot be done a row at a time, so that shape also runs in memory whatever mode= asks for. It works — it is worth being deliberate about at this size."
+        "hint": "Never repeating a value means remembering every one taken, so this sequence runs in memory whatever mode= asks for. About 250 bytes a value, measured; a compound measures higher. A compound whose fields are all type=\"text\" is the exception: it is laid out on disk."
       },
       {
         "code": "TDC036",
@@ -10606,6 +10630,11 @@
     ],
     "mutations.json/stat--a-statistic-reading-a-column-that-is-not-declared-above-it--stray-attribute": [
       {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"maybe\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      },
+      {
         "code": "TDC240",
         "message": "of=\"Prices\" is not a sequence declared above this one",
         "hint": "Declared above: Price.",
@@ -10763,9 +10792,8 @@
       },
       {
         "code": "TDC215",
-        "message": "\"Depts._last\" is not a declared sequence — the condition reads it as the literal text \"Depts._last\"",
-        "hint": "Name a sequence declared in <env>. A word on the RIGHT of a comparison is a literal and needs no declaration.",
-        "suggestion": "did you mean \"Depts.id\"?"
+        "message": "\"Depts._last\" cannot be read here — it counts the elements this if= lets through",
+        "hint": "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\"Depts\">."
       }
     ],
     "mutations.json/structure--group-holds-a-typed-column--misspell-attribute": [
@@ -11781,6 +11809,11 @@
     ],
     "mutations.json/wording--a-switch-with-only-a-default-has-no-entries--stray-attribute": [
       {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"maybe\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      },
+      {
         "code": "TDC135",
         "message": "<switch> has no entries",
         "hint": "Add a <map>KEY:VALUE, …</map> table and/or <case is=\"…\">…</case> entries."
@@ -11832,6 +11865,11 @@
       }
     ],
     "mutations.json/wording--a-gen-without-type-is-reported-on-the-gen--stray-attribute": [
+      {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"maybe\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      },
       {
         "code": "TDC040",
         "message": "<gen> is missing a required \"type\" attribute",
@@ -12542,14 +12580,19 @@
       {
         "code": "TDC263",
         "message": "${{…}} in value= is not expanded — the braces are literal text here",
-        "hint": "Interpolation reaches the text inside the <data> of a <line> and <gen type=\"template\" value=>, and nowhere else. To make one column depend on another, read it in an if= condition, or build the value in a <compute> sequence."
+        "hint": "Interpolation reaches the text inside the <data> of a <line>, a <case> or a <default>, and <gen type=\"template\" value=>. To make one column depend on another, read it in an if= condition, or build the value in a <compute> sequence."
       }
     ],
     "mutations.json/attributes--interpolation-in-a-date-bound--stray-attribute--2": [
       {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"maybe\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      },
+      {
         "code": "TDC263",
         "message": "${{…}} in from= is not expanded — the braces are literal text here",
-        "hint": "Interpolation reaches the text inside the <data> of a <line> and <gen type=\"template\" value=>, and nowhere else. To make one column depend on another, read it in an if= condition, or build the value in a <compute> sequence."
+        "hint": "Interpolation reaches the text inside the <data> of a <line>, a <case> or a <default>, and <gen type=\"template\" value=>. To make one column depend on another, read it in an if= condition, or build the value in a <compute> sequence."
       }
     ],
     "mutations.json/attributes--date-vocabulary-on-a-number--garble-value--2": [
@@ -14825,7 +14868,7 @@
       {
         "code": "TDC281",
         "message": "the range ends before it starts — \"2010-01-01\" is earlier than \"2020-01-01\"",
-        "hint": "Write the smaller bound first: \"2010-01-01\"..\"2020-01-01\". A reversed range used to be swapped silently, which meant drawing from a range nobody wrote."
+        "hint": "Write the earlier bound first: \"2010-01-01\"..\"2020-01-01\"."
       }
     ],
     "mutations.json/dates--a-reversed-value-range-is-refused-too--drop-attribute--2": [],
@@ -14997,6 +15040,11 @@
       }
     ],
     "mutations.json/dates--a-java-year-on-an-offset--stray-attribute--2": [
+      {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"maybe\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      },
       {
         "code": "TDC152",
         "message": "date format: \"yyyy\" is not a token — write it as [yyyy] if it is meant to be literal text",
@@ -16006,9 +16054,8 @@
       },
       {
         "code": "TDC215",
-        "message": "\"Depts._first\" is not a declared sequence — the condition reads it as the literal text \"Depts._first\"",
-        "hint": "Name a sequence declared in <env>. A word on the RIGHT of a comparison is a literal and needs no declaration.",
-        "suggestion": "did you mean \"Depts.id\"?"
+        "message": "\"Depts._first\" cannot be read here — it counts the elements this if= lets through",
+        "hint": "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\"Depts\">."
       }
     ],
     "mutations.json/expressions2--malformed-if--drop-gen--2": [
@@ -16105,7 +16152,7 @@
       {
         "code": "TDC299",
         "message": "uniq on \"Id\" costs about 477 MB at 2,000,000 rows — memory that follows the row count",
-        "hint": "Keeping a promise about the finished column costs memory that follows count, on every engine — the cost belongs to the promise, not to one of them. About 250 bytes a value, measured; a compound uniq measures higher still. A single drawn column pays twice: drawing without replacement cannot be done a row at a time, so that shape also runs in memory whatever mode= asks for. It works — it is worth being deliberate about at this size."
+        "hint": "Never repeating a value means remembering every one taken, so this sequence runs in memory whatever mode= asks for. About 250 bytes a value, measured; a compound measures higher. A compound whose fields are all type=\"text\" is the exception: it is laid out on disk."
       },
       {
         "code": "TDC218",
@@ -16122,7 +16169,7 @@
       {
         "code": "TDC299",
         "message": "uniq on \"room\" costs about 48 MB at 200,000 rows — memory that follows the row count",
-        "hint": "Keeping a promise about the finished column costs memory that follows count, on every engine — the cost belongs to the promise, not to one of them. About 250 bytes a value, measured; a compound uniq measures higher still. A single drawn column pays twice: drawing without replacement cannot be done a row at a time, so that shape also runs in memory whatever mode= asks for. It works — it is worth being deliberate about at this size."
+        "hint": "Never repeating a value means remembering every one taken, so this sequence runs in memory whatever mode= asks for. About 250 bytes a value, measured; a compound measures higher. A compound whose fields are all type=\"text\" is the exception: it is laid out on disk."
       },
       {
         "code": "TDC193",
@@ -16139,7 +16186,7 @@
       {
         "code": "TDC299",
         "message": "uniq on \"id\" costs about 48 MB at 200,000 pool members — memory that follows the pool's count",
-        "hint": "Keeping a promise about the finished column costs memory that follows count, on every engine — the cost belongs to the promise, not to one of them. About 250 bytes a value, measured; a compound uniq measures higher still. A single drawn column pays twice: drawing without replacement cannot be done a row at a time, so that shape also runs in memory whatever mode= asks for. It works — it is worth being deliberate about at this size."
+        "hint": "A pool is built in memory before the first row, and a uniq column in it is held whole. About 250 bytes a value, measured; a compound measures higher."
       },
       {
         "code": "TDC036",
@@ -18370,6 +18417,11 @@
     ],
     "mutations.json/pool--a-pool-reference-read-without-a-field--stray-attribute--2": [
       {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"maybe\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      },
+      {
         "code": "TDC229",
         "message": "\"R\" draws a whole member from a pool — it has no value of its own to print",
         "hint": "Read a field: ${{R.c}}."
@@ -19069,7 +19121,7 @@
       {
         "code": "TDC269",
         "message": "if= is not read on a <gen> inside a <case>: a case body is several parts joined, so a condition on one part has no value to fall back to",
-        "hint": "Put the condition on the branch — <case if=\"…\"> — or move the <gen> into a <sequence> of its own, where a false condition falls through to the next <gen>."
+        "hint": "Move the <gen> into a <sequence> of its own, above this one, where a false condition falls through to the next <gen>, and name it in the case: <data>${{Name}}</data>."
       }
     ],
     "mutations.json/sequences--a-ranged-repeat-cannot-walk--garble-value--2": [
@@ -19585,9 +19637,8 @@
       },
       {
         "code": "TDC215",
-        "message": "\"Depts._last\" is not a declared sequence — the condition reads it as the literal text \"Depts._last\"",
-        "hint": "Name a sequence declared in <env>. A word on the RIGHT of a comparison is a literal and needs no declaration.",
-        "suggestion": "did you mean \"Depts.id\"?"
+        "message": "\"Depts._last\" cannot be read here — it counts the elements this if= lets through",
+        "hint": "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\"Depts\">."
       }
     ],
     "mutations.json/structure--group-holds-a-typed-column--garble-value--2": [
@@ -20649,6 +20700,11 @@
         "code": "TDC308",
         "message": "\"Z\" is not declared above this one, and the condition is answered before it exists",
         "hint": "Declared above: V.k."
+      },
+      {
+        "code": "TDC216",
+        "message": "\"Z\" never produces \"z\", so this branch is taken on no row",
+        "hint": "\"Z\" produces: ?? 1..x."
       }
     ],
     "mutations.json/wording--an-unnamed-group-pool-reports-its-name-before-its-count--misspell-tag--2": [
@@ -20687,7 +20743,13 @@
         "hint": "Without per= a pool is built once for the whole run. per=\"row\" builds it again for every row; per=\"Day\", with Day a column declared above, builds one table for every value of Day and shares it among the rows that hold it."
       }
     ],
-    "mutations.json/wording--a-per-row-pool-member-may-read-a-later-sibling--stray-attribute--2": [],
+    "mutations.json/wording--a-per-row-pool-member-may-read-a-later-sibling--stray-attribute--2": [
+      {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"maybe\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      }
+    ],
     "mutations.json/wording--an-anomaly-flag-on-an-unnamed-sequence--drop-gen--2": [
       {
         "code": "TDC030",
@@ -21450,7 +21512,7 @@
       {
         "code": "TDC269",
         "message": "if= is not read on a <gen> inside a <case>: a case body is several parts joined, so a condition on one part has no value to fall back to",
-        "hint": "Put the condition on the branch — <case if=\"…\"> — or move the <gen> into a <sequence> of its own, where a false condition falls through to the next <gen>."
+        "hint": "Move the <gen> into a <sequence> of its own, above this one, where a false condition falls through to the next <gen>, and name it in the case: <data>${{Name}}</data>."
       }
     ],
     "sequences.json/a-ranged-repeat-cannot-walk": [
@@ -21813,9 +21875,8 @@
     "structure.json/group-if-reads-its-own-positions": [
       {
         "code": "TDC215",
-        "message": "\"Depts._last\" is not a declared sequence — the condition reads it as the literal text \"Depts._last\"",
-        "hint": "Name a sequence declared in <env>. A word on the RIGHT of a comparison is a literal and needs no declaration.",
-        "suggestion": "did you mean \"Depts.id\"?"
+        "message": "\"Depts._last\" cannot be read here — it counts the elements this if= lets through",
+        "hint": "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\"Depts\">."
       }
     ],
     "structure.json/group-holds-a-typed-column": [
@@ -22095,6 +22156,464 @@
       }
     ],
     "uniq-draw.json/a-uniq-counter-holds-no-column": [],
+    "validator.json/single-quoted-attributes-are-the-same-attributes": [],
+    "validator.json/a-single-quoted-type-still-owns-its-attributes": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"step\" attribute",
+        "hint": "\"step\" belongs to type=\"date\", type=\"decrement\", type=\"increment\" — a type=\"text\" generator ignores it."
+      }
+    ],
+    "validator.json/a-self-closed-line-is-an-empty-line": [],
+    "validator.json/a-self-closed-group-holds-no-lines": [],
+    "validator.json/self-closed-branches-are-empty-branches": [],
+    "validator.json/a-self-closed-mix-has-no-cases": [
+      {
+        "code": "TDC120",
+        "message": "<mix> has no <case> children",
+        "hint": "Add at least one <case>...</case> inside <mix>."
+      }
+    ],
+    "validator.json/a-self-closed-mix-inside-a-case-has-no-cases": [
+      {
+        "code": "TDC120",
+        "message": "<mix> has no <case> children",
+        "hint": "Add at least one <case>...</case> inside <mix>."
+      }
+    ],
+    "validator.json/a-self-closed-switch-has-no-entries": [
+      {
+        "code": "TDC135",
+        "message": "<switch> has no entries",
+        "hint": "Add a <map>KEY:VALUE, …</map> table and/or <case is=\"…\">…</case> entries."
+      }
+    ],
+    "validator.json/self-closed-groups-of-sequences-wrap-nothing": [
+      {
+        "code": "TDC221",
+        "message": "<uniq> wraps no sequences — a group constrains its members against each other, so it does nothing here",
+        "hint": "Put at least two <sequence> members in it, or drop the wrapper and write uniq=\"true\" on the one sequence — that draws without replacement."
+      },
+      {
+        "code": "TDC221",
+        "message": "<distinct> wraps no sequences — a group constrains its members against each other, so it does nothing here",
+        "hint": "Put at least two <sequence> members in it, or drop the wrapper: there is nothing for a single value to differ from."
+      }
+    ],
+    "validator.json/a-self-closed-pool-is-never-drawn-from": [
+      {
+        "code": "TDC231",
+        "message": "pool \"P\" is never drawn from",
+        "hint": "A pool is built in full before the first row and kept in memory for the whole run, so an unread one costs its members for nothing. Read it with <gen type=\"pool\" value=\"P\"/>, or remove it."
+      }
+    ],
+    "validator.json/an-assert-with-a-closing-tag-is-checked": [
+      {
+        "code": "TDC266",
+        "message": "<assert that=\"N == 7\"> has no message — says= is required",
+        "hint": "When this fails, says= is what the reader is told. An expression alone leaves them to work out what it was for, months later, in a CI log."
+      }
+    ],
+    "validator.json/an-assert-holds-nothing": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <assert>: \"<line>\"",
+        "hint": "<assert> holds nothing: its condition goes in that= or each=, its message in says=."
+      }
+    ],
+    "validator.json/uniq-takes-true-or-false": [
+      {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"yes\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      }
+    ],
+    "validator.json/uniq-is-read-in-any-case": [],
+    "validator.json/uniq-with-nothing-in-it": [
+      {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      }
+    ],
+    "validator.json/cycle-takes-true-or-false": [
+      {
+        "code": "TDC289",
+        "message": "\"cycle\" takes true or false, not \"no\"",
+        "hint": "cycle=\"false\" stops the run when an order=\"sequential\" list has no value left; cycle=\"true\", which is also what leaving it out means, starts the list again."
+      }
+    ],
+    "validator.json/cycle-on-a-date-takes-true-or-false": [
+      {
+        "code": "TDC289",
+        "message": "\"cycle\" takes true or false, not \"False\"",
+        "hint": "cycle=\"false\" stops the run when an order=\"sequential\" list has no value left; cycle=\"true\", which is also what leaving it out means, starts the list again."
+      }
+    ],
+    "validator.json/a-case-marked-anomalous-takes-true-or-false": [
+      {
+        "code": "TDC289",
+        "message": "\"anomaly\" takes true or false, not \"yes\"",
+        "hint": "anomaly=\"true\" on a <case> marks its rows in the column flag= names. Omit it, or write anomaly=\"false\"."
+      }
+    ],
+    "validator.json/timeseries-levels-are-numbers": [
+      {
+        "code": "TDC090",
+        "message": "invalid base \"x\" — expected a number"
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid trend \"up\" — expected a number"
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid noise \"some\" — expected a number"
+      }
+    ],
+    "validator.json/timeseries-waves-are-numbers": [
+      {
+        "code": "TDC090",
+        "message": "invalid period \"7,x\" — expected numbers separated by commas"
+      }
+    ],
+    "validator.json/a-timeseries-amplitude-is-a-number": [
+      {
+        "code": "TDC090",
+        "message": "invalid amplitude \"tall\" — expected a number"
+      }
+    ],
+    "validator.json/timeseries-noise-is-not-negative": [
+      {
+        "code": "TDC090",
+        "message": "invalid noise \"-1\" — expected a number, zero or more"
+      }
+    ],
+    "validator.json/a-timeseries-period-is-not-negative": [
+      {
+        "code": "TDC090",
+        "message": "invalid period \"-5\" — expected a number, zero or more"
+      }
+    ],
+    "validator.json/blank-timeseries-levels-are-defaults": [],
+    "validator.json/anomaly-factor-is-a-number": [
+      {
+        "code": "TDC090",
+        "message": "invalid anomaly_factor \"x\" — expected a number"
+      }
+    ],
+    "validator.json/an-unknown-engine": [
+      {
+        "code": "TDC338",
+        "message": "invalid engine \"4\" — expected \"1\" (in-memory), \"2\" (streaming), or \"3\" (exact-on-disk)",
+        "hint": "Leave engine= out and the run picks one from the config."
+      }
+    ],
+    "validator.json/an-unknown-mode": [
+      {
+        "code": "TDC338",
+        "message": "invalid mode \"fast\" — expected \"memory\", \"disk\" or \"sequential\"",
+        "hint": "disk is the default and picks an engine from the config. memory holds the whole run at once; sequential computes rows strictly in order, which is what prev() needs."
+      }
+    ],
+    "validator.json/a-mode-is-read-as-written": [
+      {
+        "code": "TDC338",
+        "message": "invalid mode \"Memory\" — expected \"memory\", \"disk\" or \"sequential\"",
+        "hint": "disk is the default and picks an engine from the config. memory holds the whole run at once; sequential computes rows strictly in order, which is what prev() needs."
+      }
+    ],
+    "validator.json/an-engine-that-cannot-keep-the-order": [
+      {
+        "code": "TDC338",
+        "message": "engine=\"2\" contradicts mode=\"sequential\"",
+        "hint": "Rows must be computed in order, and only engine 1 does that. Drop one of the two."
+      }
+    ],
+    "validator.json/blank-engine-and-mode-are-absent": [],
+    "validator.json/prev-inside-a-pool": [
+      {
+        "code": "TDC331",
+        "message": "prev() cannot be read inside a <pool> — a member of a pool has no row before it",
+        "hint": "Compute the lookback in a <sequence> of <env>, outside the pool, where mode=\"sequential\" gives every row the one before it."
+      }
+    ],
+    "validator.json/prev-inside-a-per-row-pool": [
+      {
+        "code": "TDC331",
+        "message": "prev() cannot be read inside a <pool> — a member of a pool has no row before it",
+        "hint": "Compute the lookback in a <sequence> of <env>, outside the pool, where mode=\"sequential\" gives every row the one before it."
+      }
+    ],
+    "validator.json/a-formula-in-a-group-pool-sees-only-the-key": [
+      {
+        "code": "TDC240",
+        "message": "\"Oth\" in expr= is not a sequence declared above this one",
+        "hint": "Declared above: Day."
+      }
+    ],
+    "validator.json/a-formula-in-a-pool-sees-no-column": [
+      {
+        "code": "TDC240",
+        "message": "\"Oth\" in expr= is not a sequence declared above this one",
+        "hint": "A formula is computed from columns that already exist, so the columns it reads have to come first."
+      }
+    ],
+    "validator.json/a-switch-in-a-group-pool-sees-only-the-key": [
+      {
+        "code": "TDC134",
+        "message": "<switch on=\"Oth\"> refers to an unknown sequence",
+        "hint": "The `on` subject must be a sequence declared earlier in the same <env>."
+      }
+    ],
+    "validator.json/a-switch-in-a-pool-sees-no-column": [
+      {
+        "code": "TDC134",
+        "message": "<switch on=\"Oth\"> refers to an unknown sequence",
+        "hint": "The `on` subject must be a sequence declared earlier in the same <env>."
+      }
+    ],
+    "validator.json/a-date-offset-in-a-group-pool-sees-only-the-key": [
+      {
+        "code": "TDC240",
+        "message": "of=\"Dt\" is not a sequence declared above this one",
+        "hint": "Declared above: Day.",
+        "suggestion": "did you mean \"Day\"?"
+      }
+    ],
+    "validator.json/a-date-offset-in-a-pool-sees-no-column": [
+      {
+        "code": "TDC240",
+        "message": "of=\"Dt\" is not a sequence declared above this one",
+        "hint": "A date is measured from a column that already exists, so the column it reads has to come first."
+      }
+    ],
+    "validator.json/a-parent-in-a-group-pool-sees-only-the-key": [
+      {
+        "code": "TDC035",
+        "message": "parent sequence \"Oth\" is not declared before this sequence",
+        "hint": "Parent sequences must be declared earlier in the same <env>. Forward references and cycles are not supported."
+      }
+    ],
+    "validator.json/a-parent-in-a-pool-sees-no-column": [
+      {
+        "code": "TDC035",
+        "message": "parent sequence \"Oth\" is not declared before this sequence",
+        "hint": "Parent sequences must be declared earlier in the same <env>. Forward references and cycles are not supported."
+      }
+    ],
+    "validator.json/a-distribution-parameter-in-a-group-pool-sees-only-the-key": [
+      {
+        "code": "TDC240",
+        "message": "\"Oth\" in mean= is not a sequence declared above this one",
+        "hint": "Declared above: Day."
+      }
+    ],
+    "validator.json/a-distribution-parameter-in-a-pool-sees-no-column": [
+      {
+        "code": "TDC240",
+        "message": "\"Oth\" in mean= is not a sequence declared above this one",
+        "hint": "A parameter reads columns that already exist, so the columns it reads have to come first."
+      }
+    ],
+    "validator.json/a-checksum-in-a-group-pool-sees-only-the-key": [
+      {
+        "code": "TDC182",
+        "message": "<field name=\"Oth\"> refers to a value that is not in scope"
+      }
+    ],
+    "validator.json/a-checksum-in-a-pool-sees-no-column": [
+      {
+        "code": "TDC182",
+        "message": "<field name=\"Oth\"> refers to a value that is not in scope"
+      }
+    ],
+    "validator.json/an-address-in-a-group-pool-sees-only-the-key": [
+      {
+        "code": "TDC240",
+        "message": "\"Oth\" in value= is not a sequence declared above this one",
+        "hint": "Declared above: Day."
+      }
+    ],
+    "validator.json/an-address-in-a-pool-sees-no-column": [
+      {
+        "code": "TDC240",
+        "message": "\"Oth\" in value= is not a sequence declared above this one",
+        "hint": "An address is looked up with the values of columns that already exist, so the columns it reads have to come first."
+      }
+    ],
+    "validator.json/a-case-in-a-group-pool-sees-only-the-key": [
+      {
+        "code": "TDC193",
+        "message": "\"Oth\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "validator.json/a-case-in-a-pool-sees-no-column": [
+      {
+        "code": "TDC193",
+        "message": "\"Oth\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "validator.json/members-of-a-group-pool-read-its-key": [],
+    "validator.json/members-of-a-per-row-pool-read-the-row": [],
+    "validator.json/a-case-in-a-pool-reads-the-members-above": [
+      {
+        "code": "TDC193",
+        "message": "\"y\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "validator.json/an-address-of-a-column-nobody-declared": [
+      {
+        "code": "TDC240",
+        "message": "\"Brnd\" in value= is not a sequence declared above this one",
+        "hint": "Declared above: Brand.",
+        "suggestion": "did you mean \"Brand\"?"
+      }
+    ],
+    "validator.json/an-address-of-a-column-declared-below": [
+      {
+        "code": "TDC240",
+        "message": "\"Brand\" in value= is not a sequence declared above this one",
+        "hint": "An address is looked up with the values of columns that already exist, so the columns it reads have to come first."
+      }
+    ],
+    "validator.json/the-if-of-an-each-line-cannot-read-last": [
+      {
+        "code": "TDC215",
+        "message": "\"Orders._last\" cannot be read here — it counts the elements this if= lets through",
+        "hint": "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\"Orders\">."
+      }
+    ],
+    "validator.json/the-if-of-an-each-line-cannot-read-first": [
+      {
+        "code": "TDC215",
+        "message": "\"Orders._first\" cannot be read here — it counts the elements this if= lets through",
+        "hint": "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\"Orders\">."
+      }
+    ],
+    "validator.json/the-if-of-an-each-line-cannot-read-item": [
+      {
+        "code": "TDC215",
+        "message": "\"Orders._item\" cannot be read here — it counts the elements this if= lets through",
+        "hint": "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\"Orders\">."
+      }
+    ],
+    "validator.json/the-if-of-an-each-group-cannot-read-last": [
+      {
+        "code": "TDC215",
+        "message": "\"Orders._last\" cannot be read here — it counts the elements this if= lets through",
+        "hint": "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\"Orders\">."
+      }
+    ],
+    "validator.json/a-line-inside-an-each-group-reads-its-positions": [],
+    "validator.json/a-quoted-value-that-never-comes-up": [
+      {
+        "code": "TDC216",
+        "message": "\"G\" never produces \"Mal\", so this branch is taken on no row",
+        "hint": "\"G\" produces: Male, Female.",
+        "suggestion": "did you mean \"Male\"?"
+      },
+      {
+        "code": "TDC216",
+        "message": "\"G\" never produces \"Mal\", so this branch is taken on no row",
+        "hint": "\"G\" produces: Male, Female.",
+        "suggestion": "did you mean \"Male\"?"
+      }
+    ],
+    "validator.json/a-quoted-value-on-the-left": [
+      {
+        "code": "TDC216",
+        "message": "\"G\" never produces \"Mal\", so this branch is taken on no row",
+        "hint": "\"G\" produces: Male, Female.",
+        "suggestion": "did you mean \"Male\"?"
+      }
+    ],
+    "validator.json/a-quoted-value-never-equal-is-every-row": [
+      {
+        "code": "TDC216",
+        "message": "\"G\" never produces \"Mal\", so this branch is taken on every row",
+        "hint": "\"G\" produces: Male, Female.",
+        "suggestion": "did you mean \"Male\"?"
+      }
+    ],
+    "validator.json/a-quoted-value-that-comes-up": [],
+    "validator.json/an-empty-pair-of-quotes-asks-for-a-blank-cell": [],
+    "validator.json/a-quoted-number-is-compared-as-the-operator-does": [
+      {
+        "code": "TDC216",
+        "message": "\"I\" never produces \"01\", so this branch is taken on no row",
+        "hint": "\"I\" produces: 1, 2.",
+        "suggestion": "did you mean \"1\"?"
+      }
+    ],
+    "validator.json/a-filter-on-a-quoted-value-no-member-holds": [
+      {
+        "code": "TDC225",
+        "message": "filter=\"f == 'West'\" can never match — no member of pool \"P\" holds \"f\" = \"West\"",
+        "hint": "\"f\" is drawn from: North, South. A filter narrows the members a row may draw from, and every row would be left with none."
+      }
+    ],
+    "validator.json/a-filter-with-the-quoted-value-first": [
+      {
+        "code": "TDC225",
+        "message": "filter=\"'West' == f\" can never match — no member of pool \"P\" holds \"f\" = \"West\"",
+        "hint": "\"f\" is drawn from: North, South. A filter narrows the members a row may draw from, and every row would be left with none."
+      }
+    ],
+    "validator.json/a-quoted-value-is-never-a-column": [
+      {
+        "code": "TDC225",
+        "message": "filter=\"f == 'West'\" can never match — no member of pool \"P\" holds \"f\" = \"West\"",
+        "hint": "\"f\" is drawn from: North, South. A filter narrows the members a row may draw from, and every row would be left with none."
+      }
+    ],
+    "validator.json/a-filter-on-a-quoted-value-a-member-may-hold": [],
+    "validator.json/a-parent-with-nothing-after-the-dot": [
+      {
+        "code": "TDC034",
+        "message": "invalid parent reference \"G.\"",
+        "hint": "Syntax: parent=\"ParentName\" or parent=\"ParentName.Value\"."
+      }
+    ],
+    "validator.json/a-second-tdc": [
+      {
+        "code": "TDC270",
+        "message": "the file holds more than one <tdc> — only one is read, and this one is discarded whole",
+        "hint": "Put it in a file of its own, or move its columns and lines into the other <tdc>."
+      }
+    ],
+    "validator.json/an-empty-tdc-before-the-real-one": [
+      {
+        "code": "TDC270",
+        "message": "the file holds more than one <tdc> — only one is read, and this one is discarded whole",
+        "hint": "Put it in a file of its own, or move its columns and lines into the other <tdc>."
+      }
+    ],
+    "validator.json/an-env-outside-tdc": [
+      {
+        "code": "TDC013",
+        "message": "<env> stands outside <tdc>, where nothing reads it",
+        "hint": "A file holds one <tdc>, with everything inside it. Move <env> into it."
+      }
+    ],
+    "validator.json/a-uniq-record-of-text-lists-holds-no-column": [],
+    "validator.json/a-uniq-record-in-the-memory-engine-holds-its-column": [
+      {
+        "code": "TDC299",
+        "message": "uniq on \"A\" costs about 48 MB at 200,000 rows — memory that follows the row count",
+        "hint": "The in-memory engine was asked for, and it holds the whole column. About 250 bytes a value, measured; a compound measures higher. Without mode= and engine= this compound is laid out on disk, in memory that does not follow the row count."
+      }
+    ],
+    "validator.json/a-uniq-record-with-a-number-holds-its-column": [
+      {
+        "code": "TDC299",
+        "message": "uniq on \"A\" costs about 48 MB at 200,000 rows — memory that follows the row count",
+        "hint": "Never repeating a value means remembering every one taken, so this sequence runs in memory whatever mode= asks for. About 250 bytes a value, measured; a compound measures higher. A compound whose fields are all type=\"text\" is the exception: it is laid out on disk."
+      }
+    ],
     "wording.json/an-undeclared-parent-suggests-a-declared-name": [
       {
         "code": "TDC035",

@@ -463,8 +463,10 @@ export interface PendingPoolFilter {
   readonly expr: string;
   readonly pool: string;
   readonly field: string;
-  /** The other side of the `==`: a column name, or a bare word read as a literal. */
+  /** The other side of the `==`: a column name, or a word read as a literal. */
   readonly other: string;
+  /** The word is in quotes, so it is a literal whatever the columns are called. */
+  readonly quoted: boolean;
   /**
    * The pool this filter is written INSIDE, with that pool's own field names.
    * A pool's members read each other and nothing from the run, so there the
@@ -476,6 +478,12 @@ export interface PendingPoolFilter {
 
 function isPlainName(s: string): boolean {
   return /^[A-Za-z_][A-Za-z0-9_]*$/.test(s);
+}
+
+/** The text of `'North'` or `"North"` — nothing for a name, a blank pair of quotes or an escape. */
+function quotedText(s: string): string | undefined {
+  const [, single, double] = /^(?:'([^'\\]+)'|"([^"\\]+)")$/.exec(s) ?? [];
+  return single ?? double;
 }
 
 /**
@@ -500,16 +508,25 @@ export function pendingFilterFor(
   if (parts.length !== 2) return undefined;
   const left = (parts[0] ?? '').trim();
   const right = (parts[1] ?? '').trim();
-  if (!isPlainName(left) || !isPlainName(right)) return undefined;
   const pool = (attrs['value'] ?? '').trim();
+  // `dept == 'North'` is `dept == North` with the word marked as one. Only the bare spelling was
+  // read here, so a filter that could never match passed the check and stopped the run.
+  for (const [field, literal] of [
+    [left, quotedText(right)],
+    [right, quotedText(left)],
+  ] as const) {
+    if (literal === undefined || !poolFields.includes(field)) continue;
+    return { at, gen, expr, pool, field, other: literal, quoted: true, scope };
+  }
+  if (!isPlainName(left) || !isPlainName(right)) return undefined;
   const leftIsField = poolFields.includes(left);
   const rightIsField = poolFields.includes(right);
   // Both sides a field compares the candidate with itself, which is a different
   // mistake and not one this check can speak to.
   if (leftIsField === rightIsField) return undefined;
   return leftIsField
-    ? { at, gen, expr, pool, field: left, other: right, scope }
-    : { at, gen, expr, pool, field: right, other: left, scope };
+    ? { at, gen, expr, pool, field: left, other: right, quoted: false, scope }
+    : { at, gen, expr, pool, field: right, other: left, quoted: false, scope };
 }
 
 /**
@@ -547,7 +564,7 @@ export function runPendingPoolFilters(
     // `dept_no == want` with `want` a field beside the reference was read as the
     // word "want" and refused as a filter that can never match.
     const { scope } = item;
-    const isColumn = scope ? scope.names.includes(item.other) : declared.includes(item.other);
+    const isColumn = !item.quoted && (scope ? scope.names : declared).includes(item.other);
     const columnValues = scope
       ? poolFieldValues.get(scope.pool)?.get(item.other)
       : finiteValues.get(item.other);

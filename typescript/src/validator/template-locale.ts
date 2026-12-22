@@ -23,6 +23,7 @@ import { nodeRange } from '../errors/source-map.js';
 import { closestMatch } from '../errors/suggestions.js';
 import { isBlank } from './blank-value.js';
 import {
+  BUILTIN_SEQUENCES,
   KNOWN_TEMPLATE_PATHS,
   candidateTemplatePaths,
   isDynamicTemplateValue,
@@ -51,6 +52,8 @@ export interface TemplateLocaleCtx {
   readonly packAddresses: readonly string[];
   /** Address → why that pack file cannot be used. See `PackEntry.unusable`. */
   readonly packUnusable?: PackLookup<string> | undefined;
+  /** The names a column standing here may read: an address is made of them. */
+  readonly declaredSequences: readonly string[];
   readonly locale: string;
   readonly packParams: PackParams | undefined;
   readonly packParamWidths: PackParamWidths | undefined;
@@ -100,6 +103,35 @@ export function checkTemplateLocale(
   });
 }
 
+/**
+ * The columns named inside an address — `value="common.vehicle.model.${{Brand}}"`.
+ *
+ * A name that is no column used to pass, and then the run looked for a pack called
+ * `common.vehicle.model.${{Brand}}`. A column declared below had two answers: the streaming engine
+ * found it and the in-memory one did not. So the rule is the one a formula follows, with its code.
+ */
+function checkAddressNames(path: string, valueAttr: AttrContext, ctx: TemplateLocaleCtx): void {
+  const above = ctx.declaredSequences;
+  for (const [, inner = ''] of path.matchAll(/\$\{\{([^}]*)\}\}/g)) {
+    const name = (inner.split('|')[0] ?? '').trim();
+    if (name === '' || above.includes(name) || BUILTIN_SEQUENCES.includes(name)) continue;
+    const suggestion = closestMatch(name, [...above]);
+    ctx.diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...attrValueRange(valueAttr),
+      message: `"${name}" in value= is not a sequence declared above this one`,
+      ...(suggestion ? { suggestion: `did you mean "${suggestion}"?` } : {}),
+      hint:
+        above.length === 0
+          ? 'An address is looked up with the values of columns that already exist, so the ' +
+            'columns it reads have to come first.'
+          : `Declared above: ${formatCandidates([...above])}.`,
+      code: 'TDC240',
+    });
+  }
+}
+
 export function checkGenTemplate(
   gen: OpenCloseElementContext | SelfClosingElementContext,
   ctx: TemplateLocaleCtx,
@@ -122,9 +154,11 @@ export function checkGenTemplate(
   }
   const path = attrMap['value'] ?? '';
   // A `${{Field}}`-interpolated address resolves per row at render time; there is
-  // no static path to check here (the field it names is validated as a sequence
-  // reference elsewhere).
-  if (isDynamicTemplateValue(path)) return;
+  // no static path to check here, only the columns it is made of.
+  if (isDynamicTemplateValue(path)) {
+    checkAddressNames(path, valueAttr, ctx);
+    return;
+  }
   // A path whose FILE resolved but cannot be used — empty list, empty or
   // broken generator body. One TDC170, here, at the value= that asked: the
   // position the four ports have always used, and the only place a reader can

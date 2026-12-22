@@ -19,6 +19,7 @@ import {
 } from '../errors/index.js';
 import type { AttrContext } from '../generated/TDCParser.js';
 import { memberExpressionToName } from '../expr/evaluate.js';
+import { matchKey } from '../expr/match-key.js';
 
 import {
   BUILTIN_SEQUENCES,
@@ -522,6 +523,7 @@ export function checkExpressionNames(
   eachBuiltins: readonly string[] = [],
   finiteValues: ReadonlyMap<string, readonly string[]> = new Map(),
   declaredAbove?: readonly string[],
+  withheld: readonly string[] = [],
 ): void {
   let ast: jsep.Expression;
   try {
@@ -573,6 +575,13 @@ export function checkExpressionNames(
     // A whole path the line itself publishes — a pool record's field or a position on an
     // `each` line (`Doctors.dept.id`, `Doctors._last`) — whose root is a pool, not a sequence.
     if (tail.length > 0 && eachBuiltins.includes(parts.join('.'))) return;
+    if (withheld.includes(parts.join('.'))) {
+      complain(
+        `"${parts.join('.')}" cannot be read here — it counts the elements this if= lets through`,
+        `Read it in the <data> of the line, or in the if= of a <line> inside <group each="${root}">.`,
+      );
+      return;
+    }
 
     // A whole dotted name the run publishes under a pool's name — a per-row or group pool's
     // `Lines._length`, `Lines.qty`, `OnDuty._renewed`. The pool itself is no sequence, so its
@@ -683,12 +692,41 @@ export function checkExpressionNames(
    */
   const checkEqualityValue = (bin: jsep.BinaryExpression): void => {
     if (!EQUALITIES.includes(bin.operator)) return;
+    checkQuotedValue(bin);
     if (bin.left.type !== 'Identifier' || bin.right.type !== 'Identifier') return;
     const column = (bin.left as jsep.Identifier).name;
     const word = (bin.right as jsep.Identifier).name;
     if (declared(word)) return; // a column, not a word — nothing to say
     const values = finiteValues.get(column);
     if (!values || values.includes(word)) return;
+    const suggestion = closestMatch(word, values);
+    const never = bin.operator === '==' || bin.operator === '===';
+    complain(
+      `"${column}" never produces "${word}", so this branch is taken on ${never ? 'no' : 'every'} row`,
+      `"${column}" produces: ${values.join(', ')}.`,
+      suggestion ? `did you mean "${suggestion}"?` : undefined,
+      'TDC216',
+    );
+  };
+
+  /**
+   * `Gender == 'Mal'` — the same question with the word in quotes, on either side.
+   *
+   * Quotes settle that a word is meant and not a column, so nothing has to be declared or not:
+   * only the values are asked. They are compared as the operator compares them — `==` reads
+   * `'01'` and `1` as one number, `===` does not. An empty pair of quotes asks whether the cell
+   * is blank, which `missing=` may make it.
+   */
+  const checkQuotedValue = (bin: jsep.BinaryExpression): void => {
+    const [name, literal] =
+      bin.left.type === 'Identifier' ? [bin.left, bin.right] : [bin.right, bin.left];
+    if (name.type !== 'Identifier' || literal.type !== 'Literal') return;
+    const column = (name as jsep.Identifier).name;
+    const word = (literal as jsep.Literal).value;
+    const values = finiteValues.get(column);
+    if (typeof word !== 'string' || word === '' || !values) return;
+    const key = bin.operator.length === 3 ? (v: string): string => v : matchKey;
+    if (values.some((v) => key(v) === key(word))) return;
     const suggestion = closestMatch(word, values);
     const never = bin.operator === '==' || bin.operator === '===';
     complain(
@@ -782,6 +820,14 @@ export interface PendingExpression {
    * the table is finished before any of them is read.
    */
   readonly declaredAbove?: readonly string[] | undefined;
+  /**
+   * The positions of the walk this very condition filters — `Orders._last` in the `if=` of
+   * `<line each="Orders">`. They count the elements the condition keeps, so they are not there yet
+   * when it is asked. For a pool nothing of that name was declared and the condition was refused;
+   * a list IS a sequence, so `Orders._last` read as "is this order the word _last", which is
+   * never true, and the line vanished without a word.
+   */
+  readonly withheld?: readonly string[] | undefined;
 }
 
 /**
@@ -831,6 +877,7 @@ export function runPendingExpressions(
       // A pool has its own name space AND its own order; `scope` already refuses
       // what a member cannot see, so the run's declaration order says nothing there.
       item.scope ? undefined : item.declaredAbove,
+      item.withheld,
     );
     diagnostics.splice(item.at + shift, 0, ...found);
     shift += found.length;

@@ -53,6 +53,7 @@ export function checkGenTimeseries(
   const amplitudes = entries(attrMap['amplitude']);
   const peaks = entries(attrMap['peak_at']);
 
+  checkLevels(attrs, attrMap, diagnostics);
   checkDecimalsAttr(attrs, attrMap, diagnostics);
   checkNoiseCorrelation(attrs, attrMap, diagnostics);
   checkWaveLists(attrs, periods, amplitudes, peaks, diagnostics);
@@ -84,6 +85,37 @@ export function checkGenTimeseries(
       message: `peak_at="${raw}" has no period= on the same <gen> — there is no wave to place a peak on`,
       hint: 'Add period= (the length of one season, in rows), or remove peak_at=.',
       code: 'TDC253',
+    });
+  }
+}
+
+/**
+ * `base`, `trend`, `noise`, `period` and `amplitude` are numbers, the last two one per wave.
+ *
+ * Read only where the series is drawn, so `base="x"` was a valid config that stopped the run with
+ * a sentence carrying no line. Blank is left alone: every one of them has a default, and the run
+ * reads an empty attribute as an absent one.
+ */
+function checkLevels(
+  attrs: readonly AttrContext[],
+  attrMap: Record<string, string>,
+  diagnostics: Diagnostic[],
+): void {
+  for (const name of ['base', 'trend', 'noise', 'period', 'amplitude']) {
+    const attr = findAttr(attrs, name);
+    const raw = attrMap[name] ?? '';
+    if (!attr || raw.trim() === '') continue;
+    const isList = name === 'period' || name === 'amplitude';
+    const values = isList ? entries(raw) : [raw];
+    const negative = (name === 'noise' || name === 'period') && values.some((v) => Number(v) < 0);
+    if (allNumbers(values) && !negative) continue;
+    const wanted = values.length > 1 ? 'numbers separated by commas' : 'a number';
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...attrValueRange(attr),
+      message: `invalid ${name} "${raw}" — expected ${wanted}${negative ? ', zero or more' : ''}`,
+      code: 'TDC090',
     });
   }
 }

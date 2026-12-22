@@ -129,7 +129,7 @@ export function checkLineConditionalColumns(
  * walked name's positions (`Doctors._last`), and — walking a pool — every field of its records.
  *
  * The line's own `if=` gets the same set without the positions, which count the lines that `if=`
- * lets through and so cannot be what decides them.
+ * lets through and so cannot be what decides them — see `ownPositions`.
  */
 export function eachNames(
   each: string | undefined,
@@ -143,4 +143,13 @@ export function eachNames(
     ? []
     : (poolFields.get(name) ?? []).map((f) => `${name}.${f}`);
   return [...EACH_BUILTINS, ...(forIf ? [] : positionNames(name)), ...fields];
+}
+
+/**
+ * The positions a condition on the walking tag itself may not read — unless a group around it
+ * walks the same name, whose positions are settled by then.
+ */
+export function ownPositions(each: string | undefined, outer: readonly string[]): string[] {
+  const name = (each ?? '').trim();
+  return name === '' ? [] : positionNames(name).filter((n) => !outer.includes(n));
 }

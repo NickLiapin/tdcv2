@@ -37,9 +37,10 @@
  */
 
 import type { Diagnostic } from '../errors/index.js';
-import type { OpenCloseElementContext, SelfClosingElementContext } from '../generated/TDCParser.js';
+import type { OpenCloseElementContext } from '../generated/TDCParser.js';
 
 import { nodeRange } from '../errors/source-map.js';
+import { laidOutOnDisk } from './uniq-shape.js';
 
 /**
  * Bytes a value costs while `uniq` is holding the column.
@@ -65,6 +66,26 @@ function megabytes(bytes: number): string {
     : `${Math.round(mb).toLocaleString('en-US')} MB`;
 }
 
+/** Why the column is held, for the shape at hand — and the shape that is not. */
+function whyHeld(inPool: boolean, onDisk: boolean): string {
+  const measured = 'About 250 bytes a value, measured; a compound measures higher.';
+  if (inPool) {
+    return `A pool is built in memory before the first row, and a uniq column in it is held whole. ${measured}`;
+  }
+  if (onDisk) {
+    return (
+      `The in-memory engine was asked for, and it holds the whole column. ${measured} ` +
+      'Without mode= and engine= this compound is laid out on disk, in memory that does not ' +
+      'follow the row count.'
+    );
+  }
+  return (
+    'Never repeating a value means remembering every one taken, so this sequence runs in memory ' +
+    `whatever mode= asks for. ${measured} A compound whose fields are all type="text" is the ` +
+    'exception: it is laid out on disk.'
+  );
+}
+
 /**
  * Warn when a sequence carrying `uniq="true"` will hold a large column.
  *
@@ -73,15 +94,21 @@ function megabytes(bytes: number): string {
  * `<pool>` it is the POOL's count: the table is built once, before the first row,
  * and never grows with the run. Reading the run's count there warned about 48 MB
  * for a thousand doctors.
+ *
+ * Said only where it is true. A compound of text lists is laid out on disk and holds no column,
+ * so it is worth a word only when `<env>` asks for the in-memory engine by name.
  */
 export function checkUniqMemory(
-  node: OpenCloseElementContext | SelfClosingElementContext,
+  node: OpenCloseElementContext,
   name: string,
   count: number,
-  inPool: boolean,
+  where: { readonly inPool: boolean; readonly inMemory: boolean },
   diagnostics: Diagnostic[],
 ): void {
   if (count < WARN_ROWS) return;
+  const { inPool, inMemory } = where;
+  const onDisk = !inPool && laidOutOnDisk(node);
+  if (onDisk && !inMemory) return;
   const what = inPool
     ? "pool members — memory that follows the pool's count"
     : 'rows — memory that follows the row count';
@@ -92,12 +119,7 @@ export function checkUniqMemory(
     message:
       `uniq on "${name}" costs about ${megabytes(count * BYTES_PER_VALUE)} at ` +
       `${count.toLocaleString('en-US')} ${what}`,
-    hint:
-      'Keeping a promise about the finished column costs memory that follows count, on every ' +
-      'engine — the cost belongs to the promise, not to one of them. About 250 bytes a value, ' +
-      'measured; a compound uniq measures higher still. A single drawn column pays twice: ' +
-      'drawing without replacement cannot be done a row at a time, so that shape also runs in ' +
-      'memory whatever mode= asks for. It works — it is worth being deliberate about at this size.',
+    hint: whyHeld(inPool, onDisk),
     code: 'TDC299',
   });
 }

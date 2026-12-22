@@ -12,6 +12,7 @@
 import { type Diagnostic, attrValueRange, nodeRange } from '../errors/index.js';
 import type { AttrContext, OpenCloseElementContext } from '../generated/TDCParser.js';
 import { extractAttrs } from '../processor/walk.js';
+import { checkBooleanAttr } from './boolean-attr.js';
 
 function findAttr(attrs: readonly AttrContext[], name: string): AttrContext | undefined {
   for (const a of attrs) {
@@ -35,6 +36,10 @@ export function checkMixFlag(
   diagnostics: Diagnostic[],
   named: boolean,
 ): void {
+  // A word that is neither says nothing about which branch was meant, so the wiring waits for it.
+  const misread = cases.filter((c) => !checkBooleanAttr(c.attr(), 'anomaly', diagnostics));
+  if (misread.length > 0) return;
+
   const flagAttr = findAttr(mixEl.attr(), 'flag');
   const marked = cases.filter(isMarked);
 

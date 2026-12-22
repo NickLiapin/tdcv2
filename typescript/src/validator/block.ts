@@ -28,7 +28,7 @@ import {
 import { checkData } from './data-element.js';
 import { checkBlockDataRefs } from './data-refs.js';
 import { checkRowPoolListRefs, type RowPoolInfo } from './row-pool.js';
-import { checkLineConditionalColumns, checkLineEach, eachNames } from './each.js';
+import { checkLineConditionalColumns, checkLineEach, eachNames, ownPositions } from './each.js';
 import { checkIfExpression } from './expr-check.js';
 import { childNode, childTagName, reportMisplaced } from './placement.js';
 
@@ -42,7 +42,12 @@ export interface BlockCheckCtx {
   readonly poolReferences: readonly string[];
   readonly listSeparators: ReadonlyMap<string, string>;
   readonly rowPools: ReadonlyMap<string, RowPoolInfo>;
-  rememberExpression(attr: AttrContext, expr: string, eachBuiltins?: readonly string[]): void;
+  rememberExpression(
+    attr: AttrContext,
+    expr: string,
+    eachBuiltins?: readonly string[],
+    withheld?: readonly string[],
+  ): void;
 }
 
 /** The names the groups around a line publish, and the lists they walk. */
@@ -140,10 +145,12 @@ function checkGroup(group: OpenCloseElementContext, ctx: BlockCheckCtx, scope: O
   const ifAttr = findAttr(group.attr(), 'if');
   if (ifAttr) {
     checkIfExpression(ifAttr, attrs['if'] ?? '', ctx);
-    ctx.rememberExpression(ifAttr, attrs['if'] ?? '', [
-      ...scope.names,
-      ...eachNames(each, ctx.declaredSequences, ctx.poolFields, true),
-    ]);
+    ctx.rememberExpression(
+      ifAttr,
+      attrs['if'] ?? '',
+      [...scope.names, ...eachNames(each, ctx.declaredSequences, ctx.poolFields, true)],
+      ownPositions(each, scope.names),
+    );
   }
   checkGroupColumns(group, ctx.diagnostics);
   const name = (each ?? '').trim();
@@ -194,10 +201,12 @@ function checkLine(lineEl: OpenCloseElementContext, ctx: BlockCheckCtx, scope: O
   ];
   if (ifAttr) {
     checkIfExpression(ifAttr, attrMap['if'] ?? '', ctx);
-    ctx.rememberExpression(ifAttr, attrMap['if'] ?? '', [
-      ...scope.names,
-      ...eachNames(each, ctx.declaredSequences, ctx.poolFields, true),
-    ]);
+    ctx.rememberExpression(
+      ifAttr,
+      attrMap['if'] ?? '',
+      [...scope.names, ...eachNames(each, ctx.declaredSequences, ctx.poolFields, true)],
+      ownPositions(each, scope.names),
+    );
     checkLineConditionalColumns(lineEl, ifAttr, ctx.diagnostics);
   }
   const walked = (each ?? '').trim() === '' ? scope.walked : [...scope.walked, (each ?? '').trim()];

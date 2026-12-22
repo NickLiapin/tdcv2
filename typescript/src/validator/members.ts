@@ -68,18 +68,18 @@ export function checkPoolDeclaration(
    * nothing from the run, so every `if=` written inside is narrowed to the
    * pool's own field names before they leave scope.
    */
-  pending?: PendingExpression[],
+  pending: PendingExpression[],
   /**
    * For a per-row pool, the row's columns declared above it: what its `count=` may name, and
    * what an `if=` inside it may read besides the pool's own fields.
    */
-  rowColumns?: readonly string[],
+  rowColumns: readonly string[] | undefined,
 ): void {
   checkPool(pool, diagnostics, rowColumns);
   checkPoolMemberRefs(pool, above, diagnostics);
-  const from = pending?.length ?? 0;
-  checkPoolMembers(pool, diagnostics, checkers, declaredSequences, (names) => {
-    if (pending) scopePending(pending, from, rowColumns ? [...rowColumns, ...names] : names);
+  const from = pending.length;
+  checkPoolMembers(pool, diagnostics, checkers, declaredSequences, rowColumns ?? [], (names) => {
+    scopePending(pending, from, names);
   });
   const declared = extractAttrs(pool.attr())['name'];
   if (!declared) return;
@@ -106,7 +106,10 @@ export function checkPoolMembers(
   diagnostics: Diagnostic[],
   checkers: MemberCheckers,
   declaredSequences: string[],
-  onFields?: (names: readonly string[]) => void,
+  /** The row's columns a member may read: none in a pool built once for the run. */
+  visible: readonly string[],
+  /** Every name the members may read, once they are all known. */
+  onNames: (names: readonly string[]) => void,
 ): void {
   // A pool's members are ITS columns, not the run's. They have to see each
   // other while the pool is walked — `if="Gender.Male"` inside a pool reads
@@ -114,7 +117,12 @@ export function checkPoolMembers(
   // holding an `id` would collide with the run's own `id` and be refused for a
   // clash that does not exist. Reading one from a row is what `${{Ref.field}}`
   // is for, and that name is registered by the reference instead.
-  const outerNames = declaredSequences.length;
+  //
+  // What they may not read is put away for the walk rather than left in sight. A formula, a
+  // `<switch on=>`, an `of=`, a `parent=` and a `<compute>` all ask this list what is declared,
+  // so `expr="Price + 1"` naming a column no member can see was a valid config — and the run
+  // read the name as a word and printed `Price1`. Only `if=` was ever told the difference.
+  const outer = declaredSequences.splice(0, declaredSequences.length, ...visible);
   for (const child of contentElements(pool.content())) {
     const k = elementKind(child);
     if (!k) continue;
@@ -147,8 +155,8 @@ export function checkPoolMembers(
   // Handed over BEFORE the truncation below: an `if=` written inside the pool is
   // checked later, when these names are gone, and it has to be checked against
   // them rather than against the run's.
-  onFields?.(declaredSequences.slice(outerNames));
-  declaredSequences.length = outerNames;
+  onNames([...declaredSequences]);
+  declaredSequences.splice(0, declaredSequences.length, ...outer);
 }
 
 /**

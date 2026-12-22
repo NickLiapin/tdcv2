@@ -26,6 +26,19 @@ const INTERP_REF = /\$\{\{([^}]*)\}\}/g;
  * `inject` pattern. This check stands down whenever inject is not the default,
  * so that case is already covered.
  */
+/** One `<data>` of a `<case>` put aside, and where its complaint belongs in the report. */
+export interface PendingData {
+  readonly at: number;
+  readonly node: DataElementContext;
+  readonly text: string;
+  /**
+   * Inside a `<pool>`, the names its members may read here: its own, declared above, and the
+   * columns of the row a pool with a lifetime sees. A pool is filled in declaration order by
+   * every engine, so a name below reached the output as the text `${{Name}}`.
+   */
+  readonly scope?: readonly string[] | undefined;
+}
+
 /**
  * The same check for a `<data>` written inside a `<case>`.
  *
@@ -36,7 +49,7 @@ const INTERP_REF = /\$\{\{([^}]*)\}\}/g;
  * them in the order the file reads.
  */
 export function runPendingCaseData(
-  pending: readonly { at: number; node: DataElementContext; text: string }[],
+  pending: readonly PendingData[],
   diagnostics: Diagnostic[],
   inject: string,
   declared: readonly string[],
@@ -45,7 +58,7 @@ export function runPendingCaseData(
   let shift = 0;
   for (const item of pending) {
     const found: Diagnostic[] = [];
-    checkBlockDataRefs(item.text, item.node, inject, declared, found, [], records);
+    checkBlockDataRefs(item.text, item.node, inject, item.scope ?? declared, found, [], records);
     diagnostics.splice(item.at + shift, 0, ...found);
     shift += found.length;
   }

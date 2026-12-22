@@ -49,7 +49,9 @@ export function checkParentRef(
   const parentName = dotIdx < 0 ? raw : raw.slice(0, dotIdx);
   const known = [...ctx.declared, ...BUILTIN_SEQUENCES];
 
-  if (parentName.length === 0) {
+  // `parent="Gender."` asks for a row whose Gender is nothing at all, which no row is: the column
+  // came out blank from top to bottom. A dot promises a value.
+  if (parentName.length === 0 || dotIdx === raw.length - 1) {
     ctx.diagnostics.push({
       severity: 'error',
       source: 'validator',
