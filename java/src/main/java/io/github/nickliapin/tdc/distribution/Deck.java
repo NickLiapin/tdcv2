@@ -30,7 +30,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>What it costs: a share is exact in every FULL window — at 100, 1,000, 10,000 rows for
  * whole-number percents — and approximate in the last partial one, which is the head of a full
- * window, a sample without replacement from the deck.
+ * window, a sample without replacement from the deck. The rows of a group are numbered in file
+ * order ({@link Tally}), so the same holds inside one.
  *
  * <p><b>The arithmetic, which every implementation reproduces exactly.</b> Weights are
  * non-negative integers. They are reduced by their gcd; when their sum {@code S} is past 2^30 they
@@ -56,9 +57,6 @@ public final class Deck {
    * · W / S}), and the slots {@code [lo_v, hi_v)} each value owns.
    */
   public record Shape(int[] a, int sum, int window, int[] q, int[] lo, int[] hi) {}
-
-  /** The value a row is dealt, and the row's index among that value's rows. */
-  public record Dealt(int v, long r) {}
 
   /**
    * Shapes by the weights array they were computed from — by identity, since an array's equality
@@ -295,23 +293,6 @@ public final class Deck {
   /** The value row {@code idx} is dealt. */
   public int categoryAt(long idx) {
     return valueOfSlot(slotAt(idx));
-  }
-
-  /**
-   * The value row {@code idx} is dealt, and the row's index among that value's rows: {@code r = w ·
-   * q_v + (slot − lo_v)}.
-   *
-   * <p>This is how a sub-population is numbered — a {@code parent=} child, a {@code <mix>} case, a
-   * {@code <switch>} branch. For each value it is a bijection onto 0, 1, 2 …, and like everything
-   * else here it never reads the run's length, so a child's rows keep their numbers however long
-   * the run grows. Over full windows the numbers are contiguous; in the last partial window some are
-   * not dealt yet.
-   */
-  public Dealt rankAt(long idx) {
-    long w = idx / shape.window();
-    int slot = Permute.permute((int) (idx - w * shape.window()), shape.window(), windowKey(key, w));
-    int v = valueOfSlot(slot);
-    return new Dealt(v, w * shape.q()[v] + (slot - shape.lo()[v]));
   }
 
   /**

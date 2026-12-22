@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.generators;
 
 import io.github.nickliapin.tdc.distribution.Deck;
+import io.github.nickliapin.tdc.distribution.Tally;
 import io.github.nickliapin.tdc.prng.Permute;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,10 +15,9 @@ import java.util.Map;
  *
  * <p>The whole difficulty is that a row has to be computable without computing the rows before
  * it. A variable number of values would mean a variable number of draws, which breaks that. The
- * way out is to decide the <b>lengths first</b>, as an exact quota over the whole run: once the
- * lengths are known the total number of value slots is a fixed number, so nothing is generated
- * and discarded, and a row finds its slice from its own position rather than from a running
- * total over its predecessors.
+ * way out is to decide the <b>lengths first</b>, dealt from a deck: every window of rows then
+ * holds a known number of value slots, so nothing is generated and discarded, and a row finds its
+ * slice by adding up the lengths of its own window alone — see {@link #deal}.
  *
  * <p>Deciding lengths first also keeps {@code percent=} exact. The obvious alternative — give
  * every row {@code max} slots and throw away the extras — spends quota on the discarded slots,
@@ -162,6 +162,9 @@ public final class Repeat {
   public interface Deal {
     /** The row at population index {@code p}: how many values it keeps, and its first slot. */
     Slots at(long p);
+
+    /** How many values it keeps, for a reader that has no use for the slots. */
+    int keepAt(long p);
   }
 
   /**
@@ -174,31 +177,32 @@ public final class Repeat {
    * window holds a known {@code L_W = Σ q_j · (min + j)} value slots, and the values deck is dealt
    * over those slots.
    *
-   * <p>Row independence survives because slots are grouped BY LENGTH inside each window: all rows
-   * of length L in window {@code w} share one contiguous block, and a row's place in it is its rank
-   * {@code r} among the rows of that length — so the row's first slot is {@code w · L_W + Σ_{u<j}
-   * q_u · (min + u) + (r − w · q_j) · (min + j)}, from its own population index alone, and the
-   * same in a run of any length.
+   * <p>The slots follow the rows of the file: a row's first slot is the number of values the rows
+   * above it keep, {@code w · L_W} plus the length of each earlier row of window {@code w}. So the
+   * values, read down the file, are the deck's cards in order, and every hundred of them holds each
+   * share exactly. The sum never reads a row below, so it is the same in a run of any length.
    */
   public static Deal deal(Spec spec, String seed, String streamId) {
-    int groups = spec.max() - spec.min() + 1;
+    int lengths = spec.max() - spec.min() + 1;
     long[] weights =
-        spec.lengths() != null ? Deck.decimalWeights(spec.lengths()) : Deck.equalWeights(groups);
+        spec.lengths() != null ? Deck.decimalWeights(spec.lengths()) : Deck.equalWeights(lengths);
     Deck deck = Deck.of(weights, Permute.key(seed, streamId + "#replen"));
-    // Where each length's block starts inside a window, and how many slots a window holds.
-    long[] blockStart = new long[groups];
-    long perWindow = 0;
-    for (int j = 0; j < groups; j++) {
-      blockStart[j] = perWindow;
-      perWindow += (long) deck.q()[j] * (spec.min() + j);
+    int[] values = new int[lengths];
+    for (int j = 0; j < lengths; j++) {
+      values[j] = spec.min() + j;
     }
-    long slotsPerWindow = perWindow;
-    return p -> {
-      long w = p / deck.window();
-      Deck.Dealt dealt = deck.rankAt(p);
-      int keep = spec.min() + dealt.v();
-      long inBlock = dealt.r() - w * deck.q()[dealt.v()];
-      return new Slots(keep, w * slotsPerWindow + blockStart[dealt.v()] + inBlock * keep);
+    // One count over every row, to which a row adds the number of values it keeps.
+    Tally slots = Tally.of(deck, 1, new int[lengths], values);
+    return new Deal() {
+      @Override
+      public Slots at(long p) {
+        return new Slots(keepAt(p), slots.before(p));
+      }
+
+      @Override
+      public int keepAt(long p) {
+        return spec.min() + slots.card(p);
+      }
     };
   }
 

@@ -262,7 +262,7 @@ class DeckPrefixTest {
                         + "</case></mix></default></switch>",
                     "G",
                     "S"),
-                true),
+                false),
             new Construct(
                 "if= branches",
                 tdc(
@@ -341,7 +341,7 @@ class DeckPrefixTest {
   /*
    * EXCLUDED from the prefix property: every column that takes part in a uniq — a field of a
    * compound uniq="true", a member of a <uniq> group (env-level or inside a <pool>), and anything
-   * numbered by such a column. uniq rearranges rows by looking at the whole run, so it can never
+   * built over the rows such a column picks. uniq rearranges rows by looking at the whole run, so it can never
    * be the head of a longer run, and its columns keep one deck dealt over the whole population.
    * What still holds for them is pinned below.
    */

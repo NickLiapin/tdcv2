@@ -10,15 +10,17 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.distribution.PercentMask;
+import io.github.nickliapin.tdc.distribution.Tally;
 import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.prng.Permute;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -67,6 +69,11 @@ class DeckVectorsTest {
     return out;
   }
 
+  /** Every value counted on its own. */
+  private static int[] ownLanes(Deck deck) {
+    return IntStream.range(0, deck.size()).toArray();
+  }
+
   /** A shape as the file states it: {@code a}, {@code S}, {@code W}, {@code q}. */
   private static void assertShape(JsonNode expected, Deck.Shape shape, String label) {
     assertArrayEquals(ints(expected.get("a")), shape.a(), label + ": a");
@@ -81,7 +88,15 @@ class DeckVectorsTest {
     JsonNode doc = vectors();
     assertEquals(1, doc.get("schemaVersion").asInt());
     for (String section :
-        List.of("windowKey", "permuteKey", "weights", "rescale", "deals", "repeats", "wholeRun")) {
+        List.of(
+            "windowKey",
+            "permuteKey",
+            "weights",
+            "rescale",
+            "deals",
+            "tallies",
+            "repeats",
+            "wholeRun")) {
       assertTrue(doc.get(section).size() > 0, section + " is empty");
     }
   }
@@ -144,14 +159,37 @@ class DeckVectorsTest {
       assertEquals(v.get("key").asLong(), Integer.toUnsignedLong(key));
       Deck deck = Deck.of(longs(v.get("weights")), key);
       assertEquals(v.get("W").asInt(), deck.window());
+      Tally tally = Tally.of(deck, deck.size(), ownLanes(deck));
       for (JsonNode row : v.get("rows")) {
         long idx = row.get("idx").asLong();
         String label = v.get("stream").asText() + " at " + idx;
         assertEquals(row.get("slot").asInt(), deck.slotAt(idx), label);
         assertEquals(row.get("category").asInt(), deck.categoryAt(idx), label);
-        Deck.Dealt dealt = deck.rankAt(idx);
-        assertEquals(row.get("category").asInt(), dealt.v(), label);
-        assertEquals(row.get("rank").asLong(), dealt.r(), label);
+        // Left out where counting the earlier rows would walk a very long window.
+        if (row.has("rank")) {
+          assertEquals(row.get("rank").asLong(), tally.before(idx), label);
+        }
+      }
+    }
+  }
+
+  @Test
+  @DisplayName("the rows of a group are counted in the order of the file")
+  void tallies() throws IOException {
+    for (JsonNode v : vectors().get("tallies")) {
+      Deck deck =
+          Deck.of(
+              longs(v.get("weights")),
+              Permute.key(v.get("seed").asText(), v.get("stream").asText()));
+      int[] laneOf = ints(v.get("lanes"));
+      int lanes = Arrays.stream(laneOf).max().orElse(-1) + 1;
+      Tally tally = Tally.of(deck, lanes, laneOf);
+      for (JsonNode row : v.get("rows")) {
+        long idx = row.get("idx").asLong();
+        String label = v.get("stream").asText() + " at " + idx;
+        long before = row.get("before").isNull() ? Tally.NONE : row.get("before").asLong();
+        assertEquals(before, tally.before(idx), label);
+        assertArrayEquals(longs(row.get("totals")), tally.totals(idx), label);
       }
     }
   }
@@ -172,12 +210,12 @@ class DeckVectorsTest {
         sum += q;
       }
       assertEquals(n, sum);
+      Tally tally = Tally.of(deck, deck.size(), ownLanes(deck));
       for (JsonNode row : v.get("rows")) {
         long idx = row.get("idx").asLong();
         assertEquals(row.get("slot").asInt(), deck.slotAt(idx));
-        Deck.Dealt dealt = deck.rankAt(idx);
-        assertEquals(row.get("category").asInt(), dealt.v());
-        assertEquals(row.get("rank").asLong(), dealt.r());
+        assertEquals(row.get("category").asInt(), deck.categoryAt(idx));
+        assertEquals(row.get("rank").asLong(), tally.before(idx));
       }
     }
   }
@@ -266,25 +304,6 @@ class DeckVectorsTest {
       }
     }
     assertTrue(differ > deck.window() / 2);
-  }
-
-  @Test
-  @DisplayName("each value's rows are numbered 0, 1, 2 … with no gaps over full windows")
-  void ranksAreDense() {
-    Deck deck = Deck.of(new long[] {60, 25, 15}, KEY);
-    List<List<Long>> ranks = List.of(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
-    for (int i = 0; i < 4 * deck.window(); i++) {
-      Deck.Dealt dealt = deck.rankAt(i);
-      assertEquals(deck.categoryAt(i), dealt.v());
-      ranks.get(dealt.v()).add(dealt.r());
-    }
-    for (int v = 0; v < 3; v++) {
-      Set<Long> seen = new HashSet<>(ranks.get(v));
-      assertEquals(4 * deck.q()[v], seen.size());
-      for (long k = 0; k < 4L * deck.q()[v]; k++) {
-        assertTrue(seen.contains(k), "rank " + k + " of value " + v);
-      }
-    }
   }
 
   @Test

@@ -5,6 +5,7 @@ import io.github.nickliapin.tdc.prng.Prng;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntUnaryOperator;
 
 /**
  * {@code <gen type="timeseries" .../>} — a value that depends on when it happened.
@@ -92,6 +93,15 @@ public final class Timeseries {
   private Timeseries() {}
 
   public static List<String> generate(Map<String, String> attrs, int count, Prng.Sfc32 prng) {
+    return generate(attrs, count, prng, i -> i);
+  }
+
+  /**
+   * The same over the rows {@code rowAt} names: the series is read at the ROW, so one value redrawn
+   * for row 7 is still row 7 of the wave.
+   */
+  public static List<String> generate(
+      Map<String, String> attrs, int count, Prng.Sfc32 prng, IntUnaryOperator rowAt) {
     Spec spec = parse(attrs);
     boolean noisy = spec.hasNoise();
     // The window's draws, kept in a ring: walking forward, 63 of the 64 terms were drawn for the
@@ -106,7 +116,7 @@ public final class Timeseries {
       // budget has to be exactly this, or a column declared after this one shifts.
       final int here = i;
       double z = noisy ? correlatedNoise(spec, here, k -> ring.read(here, k, draw)) : 0;
-      out.add(format(valueAt(spec, i, z), spec.decimals()));
+      out.add(format(valueAt(spec, rowAt.applyAsInt(i), z), spec.decimals()));
     }
     return out;
   }

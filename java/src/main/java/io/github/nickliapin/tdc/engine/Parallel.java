@@ -115,31 +115,46 @@ public final class Parallel {
     return Math.min(spare, count / ROWS_PER_WORKER);
   }
 
+  /** Whether this run can be split at all — see {@link #blockReason}. */
+  public static boolean canSplit(Config config, DataPacks packs) {
+    return blockReason(config, packs) == null;
+  }
+
   /**
-   * Whether this run can be split at all.
+   * Why this run cannot be split, in the words the command line prints, or {@code null} when it
+   * can.
    *
    * <p>Engine 1 holds the whole run and has nothing to split. Everything else resolves a row
    * from its own number — that is what the seekable generator buys — EXCEPT {@code uniq="true"}
    * on a sequence, which rearranges the generators inside one compound column: a worker
-   * resolving a row on its own cannot reproduce that.
+   * resolving a row on its own cannot reproduce that. A web service is the other exception: see
+   * {@link HttpGroups}.
    *
    * <p>An env-level {@code <uniq>} group is not in that class and used to be excluded anyway,
    * because this asked for engine 2 and every uniq routes to engine 3. It splits now: the
    * coordinator works the arrangement out once and hands it to the workers.
    */
-  public static boolean canSplit(Config config, DataPacks packs) {
+  public static String blockReason(Config config, DataPacks packs) {
     if (EngineRouter.resolve(config, packs) == 1) {
-      return false;
+      return "--jobs needs an engine that resolves each row on its own; this config uses the "
+          + "in-memory engine";
     }
     for (Config.SequenceSpec spec : config.sequences()) {
       if (spec.uniq()) {
-        return false;
+        return "--jobs can't split this config: the config has uniq=\"true\" on a sequence, which "
+            + "rearranges the generators inside one compound column — a worker resolving a row on "
+            + "its own cannot reproduce that";
       }
+    }
+    if (HttpGroups.countsRowsBesideHttp(config.sequences())) {
+      return "--jobs can't split this config: the config asks a web service and picks rows by "
+          + "something other than a plain list, so a worker would ask the service again for every "
+          + "row above its own";
     }
     // An `each=` assertion used to be excluded here: its message names the FIRST failing row, and
     // workers raced to report theirs. It splits now, because the run reports the failure of the
     // earliest BLOCK that failed, which is the row one thread stops on — see claimFailure.
-    return true;
+    return null;
   }
 
   /**

@@ -141,8 +141,8 @@ public final class Quantile {
    * hundred rows and in a run of ten million, and every full hundred covers the distribution once
    * over. A sweep over the whole run moved every row whenever the run grew.
    *
-   * <p>{@code idx} is the row's population index — inside a {@code parent=} filter, its rank in the
-   * parent's deck — which every engine hands in alike.
+   * <p>{@code idx} is the row's population index — inside a {@code parent=} filter, how many of the
+   * child's rows stand above it — which every engine hands in alike.
    */
   public static String exactAt(Source source, int decimals, String seed, String streamId, int idx) {
     Deck deck = Deck.of(STRATA, Permute.key(seed, streamId));

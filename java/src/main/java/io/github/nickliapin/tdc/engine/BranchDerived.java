@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.IntFunction;
 
 /**
  * A formula or a date offset standing in a BRANCH — inside a {@code <case>}, or as one of the
@@ -35,7 +36,7 @@ final class BranchDerived {
     return gen != null && ("formula".equals(gen.type()) || DateOffset.isOffset(gen));
   }
 
-  /** The branch's values, one per position — {@code ""} for a row the build will not keep. */
+  /** The branch's values, one per row it holds. */
   static List<String> values(
       Config.Gen gen,
       int count,
@@ -56,9 +57,6 @@ final class BranchDerived {
       Integer decimals = Formula.decimalsOf(gen.attrs());
       for (int i = 0; i < count; i++) {
         final int row = stream == null ? i : stream.rowAt(i);
-        if (stream != null && !stream.keeps(row)) {
-          continue;
-        }
         // A column this row does not have leaves the cell empty, as it does for a formula that
         // is a whole column: a zero nobody generated is not an answer. No previous row: prev()
         // makes a formula a whole column, which TDC295 keeps out of a branch.
@@ -94,24 +92,11 @@ final class BranchDerived {
       // Its own `local=`, read here as it is on the whole-column offset: this builder is the
       // only one an offset inside a `<case>` meets, so the language it prints in is chosen here.
       String printIn = gen.attrs().getOrDefault("local", locale);
-      Long[] kept =
-          stream == null || stream.instants() == null ? null : stream.instants().get(source);
-      String column = stream == null ? "" : stream.id().split("#", -1)[0];
-      // In the order of the file, not of the layout that dealt the rows to this branch: each
-      // row's draw is keyed by the row, so the order changes no value — only which failing row a
-      // refusal names first, and the streaming engine meets the rows in file order.
-      Integer[] positions = new Integer[count];
+      IntFunction<Long> kept =
+          stream == null || stream.instants() == null ? null : stream.instants().apply(source);
+      String column = stream == null ? "" : stream.builtFor().split("#", -1)[0];
       for (int i = 0; i < count; i++) {
-        positions[i] = i;
-      }
-      java.util.Arrays.sort(
-          positions,
-          java.util.Comparator.comparingInt(i -> stream == null ? i : stream.rowAt(i)));
-      for (int i : positions) {
         int row = stream == null ? i : stream.rowAt(i);
-        if (stream != null && !stream.keeps(row)) {
-          continue;
-        }
         String text = siblings.at().apply(source, row);
         if (text == null || text.trim().isEmpty()) {
           continue;
@@ -131,7 +116,8 @@ final class BranchDerived {
           landed = DateStep.addStep(start, byColumn.unit(), steps);
         } else {
           DateStep.OffsetSpec offset = parsed.offset();
-          Prng.Sfc32 draw = stream == null ? prng : PerRow.rowGenerator(stream, row);
+          Prng.Sfc32 draw =
+              stream == null || stream.id() == null ? prng : PerRow.rowGenerator(stream, row);
           landed = DateStep.applyOffset(start, offset, DateOffset.drawSteps(offset, draw));
         }
         if (!Calendar.inPrintableYears(landed)) {

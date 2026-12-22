@@ -15,7 +15,7 @@ import java.util.Map;
  * {@code repeat=} built in memory the way the streaming engine builds it.
  *
  * <p>A repeating column has two deals, not one. How MANY values a row keeps is dealt from the
- * lengths deck ({@code #replen}, see {@link Repeat#deal}), by the row's own population index. What
+ * lengths deck ({@code #replen}, see {@link Repeat#deal}), by the row's number in its group. What
  * those values ARE then depends on the generator: a list is dealt from a values deck over the slot
  * space and read at the row's slots, while anything drawn takes one seekable sub-stream per
  * element, {@code #e0}, {@code #e1}, and so on.
@@ -60,7 +60,7 @@ final class RepeatKeyed {
     List<String> out = new ArrayList<>(count);
     for (int i = 0; i < count; i++) {
       int row = stream == null ? i : stream.rowAt(i);
-      int keep = deal.at(stream == null ? i : stream.popAt(i)).keep();
+      int keep = deal.keepAt(i);
       List<String> parts = new ArrayList<>(keep);
       List<String> marks = new ArrayList<>(keep);
       for (int k = 0; k < keep; k++) {
@@ -96,8 +96,8 @@ final class RepeatKeyed {
    * A repeating column of LISTED values.
    *
    * <p>The values deck is dealt over the slot space — every element of every row — and a row reads
-   * the slots its length deal gave it. Both decks are read by population index, so a longer run
-   * deals the same slots to the same rows.
+   * the slots its length deal gave it. Both decks are read by the row's number in its group, so a
+   * longer run deals the same slots to the same rows.
    */
   static List<String> buildLayout(
       Repeat.Spec spec,
@@ -121,8 +121,6 @@ final class RepeatKeyed {
     List<String> out = new ArrayList<>(count);
     for (int i = 0; i < count; i++) {
       int row = stream == null ? i : stream.rowAt(i);
-      Repeat.Slots slots = deal.at(stream == null ? i : stream.popAt(i));
-      int keep = slots.keep();
       List<String> raws;
       if (distinctAt != null) {
         int[] at = {0};
@@ -130,12 +128,13 @@ final class RepeatKeyed {
             Repeat.drawDistinct(
                 values,
                 distinctWeights,
-                keep,
+                deal.keepAt(i),
                 () -> distinctAt.at(row, at[0]++),
                 "the value list");
       } else {
-        raws = new ArrayList<>(keep);
-        for (int k = 0; k < keep; k++) {
+        Repeat.Slots slots = deal.at(i);
+        raws = new ArrayList<>(slots.keep());
+        for (int k = 0; k < slots.keep(); k++) {
           int v = deck.categoryAt(slots.start() + k);
           raws.add(v < values.size() ? values.get(v) : "");
         }

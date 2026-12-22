@@ -6,8 +6,6 @@ import io.github.nickliapin.tdc.prng.Seekable;
 import io.github.nickliapin.tdc.sequence.Pool;
 import io.github.nickliapin.tdc.sequence.RowPool;
 import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -110,11 +108,11 @@ final class GroupPools {
       this.lifetime = spec.lifetime();
       this.count = RowPool.parseCount(spec.count());
       // A per-Day pool's members see the day and nothing else of the row: the rows of the group
-      // differ in every other column, and the table is the group's, not one row's.
+      // differ in every other column, and the table is the group's, not one row's. That includes
+      // what the day drew: two draws that print alike are one group.
+      // Under renew= they see the whole row the group started on.
       this.above =
-          lifetime instanceof Config.GroupLifetime.Per per
-              ? List.of(per.column())
-              : List.copyOf(above);
+          lifetime instanceof Config.GroupLifetime.Per per ? List.of(per.column()) : above;
       this.valueAt = valueAt;
       this.instantAt = instantAt;
       this.keepsInstants = keepsInstants;
@@ -203,14 +201,6 @@ final class GroupPools {
       }
       int size = sizeOf(group);
       int readRow = group.readRow();
-      Map<String, String> values = new LinkedHashMap<>();
-      Map<String, Long> instants = new HashMap<>();
-      for (String name : above) {
-        values.put(name, valueAt.apply(name, readRow));
-        if (keepsInstants.test(name)) {
-          instants.put(name, instantAt.apply(name, readRow));
-        }
-      }
       Pool.Table table;
       try {
         table =
@@ -223,7 +213,7 @@ final class GroupPools {
                 nowMillis,
                 baseDir,
                 pools,
-                new MemoryEngine.Outer(values, instants));
+                RowPools.rowSeen(above, valueAt, keepsInstants, instantAt, readRow));
       } catch (Pool.UniqError e) {
         throw new RowPool.Error(
             "pool \"" + spec.name() + "\" on row " + (readRow + 1) + ": " + e.getMessage());

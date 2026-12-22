@@ -33,10 +33,10 @@ class PackBodyModifiersTest {
       List.of(
           "10-charlie Delta|30|false|(o) 10-Alpha brav|20-CHARLIE DELTA|",
           "NULL|20|false|(o) 30-Alpha brav|10-ALPHA BRAVO|",
-          "10-Alpha bravo|200|true|(a) 10-charlie Delt|10-CHARLIE DELTA|10-charlie delta",
+          "10-Alpha bravo|200|true|(a) 10-charlie Delt|10-CHARLIE DELTA|30-charlie delta",
           "10-Alpha bravo|30|false|(a) 10-charlie Delt|10-ALPHA BRAVO|",
           "NULL|200|true|(o) 10-Alpha brav|30-ALPHA BRAVO|",
-          "20-Alpha bravo|20|false|(o) 30-Alpha brav|10-ALPHA BRAVO|10-charlie delta",
+          "20-Alpha bravo|20|false|(o) 30-Alpha brav|10-ALPHA BRAVO|30-alpha bravo",
           "10-Alpha bravo|30|false|(a) 10-charlie Delt|20-ALPHA BRAVO|",
           "20-Alpha bravo|100|true|(o) 20-Alpha brav|20-CHARLIE DELTA|",
           "NULL|100|true|(o) 10-Alpha brav|30-CHARLIE DELTA|",

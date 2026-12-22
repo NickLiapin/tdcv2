@@ -40,8 +40,8 @@ class RepeatEachTest {
         """
         customer 1 tags=
         customer 2 tags=
-        customer 3 tags=a
-          item 7 pos=1 of 3: a
+        customer 3 tags=c
+          item 7 pos=1 of 3: c
         customer 4 tags=a
           item 10 pos=1 of 4: a
         """,

@@ -60,15 +60,29 @@ public final class PatternGen {
 
   public static List<String> generate(
       Map<String, String> attrs, int count, java.nio.file.Path baseDir, Prng.Sfc32 prng) {
+    return generate(attrs, count, baseDir, prng, i -> i, count);
+  }
+
+  /**
+   * The same over the rows {@code rowAt} names, the drawing stretched over a run of {@code total}:
+   * one value redrawn for row 7 is read where row 7 stands on the curve.
+   */
+  public static List<String> generate(
+      Map<String, String> attrs,
+      int count,
+      java.nio.file.Path baseDir,
+      Prng.Sfc32 prng,
+      java.util.function.IntUnaryOperator rowAt,
+      int total) {
     PatternGen gen = of(attrs, baseDir);
     boolean draws = gen.draws();
     List<String> out = new ArrayList<>(count);
     // The drawing is stretched over the run: row i reads it at i/(count-1), and one row covers
     // 1/(count-1) of its width.
-    double denom = count > 1 ? count - 1 : 1;
+    double denom = total > 1 ? total - 1 : 1;
     for (int i = 0; i < count; i++) {
       double u = draws ? Distribution.openUnit(prng.next()) : 0;
-      out.add(gen.valueAt(i / denom, u));
+      out.add(gen.valueAt(rowAt.applyAsInt(i) / denom, u));
     }
     return out;
   }

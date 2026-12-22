@@ -39,6 +39,34 @@ final class RowPools {
   record Walk(
       IntFunction<Pool.Table> tableAt, int maxMembers, List<String> fields, boolean group) {}
 
+  /**
+   * The row a pool's members read, one value for each column of {@code above}: the names a config
+   * can write, and beside them what a column DREW, which is what a member's {@code parent=} asks
+   * about.
+   */
+  static MemoryEngine.Outer rowSeen(
+      List<String> above,
+      BiFunction<String, Integer, String> valueAt,
+      Predicate<String> keepsInstants,
+      BiFunction<String, Integer, Long> instantAt,
+      int row) {
+    Map<String, String> values = new LinkedHashMap<>();
+    Map<String, Long> instants = new HashMap<>();
+    for (String name : above) {
+      String value = valueAt.apply(name, row);
+      // What a column drew is kept only until the group the column stands in moves its values;
+      // from then on the cell itself is what a member asks about.
+      if (value == null && DrawnValues.isInternal(name)) {
+        continue;
+      }
+      values.put(name, value);
+      if (keepsInstants.test(name)) {
+        instants.put(name, instantAt.apply(name, row));
+      }
+    }
+    return new MemoryEngine.Outer(values, instants);
+  }
+
   /** One row's table, kept whole so a reader never sees one row's number beside another's table. */
   private record Built(int row, Pool.Table table) {}
 
@@ -114,14 +142,6 @@ final class RowPools {
       if (seen != null && seen.row() == row) {
         return seen.table();
       }
-      Map<String, String> values = new LinkedHashMap<>();
-      Map<String, Long> instants = new HashMap<>();
-      for (String name : above) {
-        values.put(name, valueAt.apply(name, row));
-        if (keepsInstants.test(name)) {
-          instants.put(name, instantAt.apply(name, row));
-        }
-      }
       int size = RowPool.size(spec.name(), count, config.seed(), row, name -> valueAt.apply(name, row));
       Pool.Table table;
       try {
@@ -135,7 +155,7 @@ final class RowPools {
                 nowMillis,
                 baseDir,
                 pools,
-                new MemoryEngine.Outer(values, instants));
+                rowSeen(above, valueAt, keepsInstants, instantAt, row));
       } catch (Pool.UniqError e) {
         throw new RowPool.Error(
             "pool \"" + spec.name() + "\" on row " + (row + 1) + ": " + e.getMessage());

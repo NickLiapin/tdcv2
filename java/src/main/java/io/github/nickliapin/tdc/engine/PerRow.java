@@ -6,12 +6,11 @@ import io.github.nickliapin.tdc.prng.Permute;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Seekable;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.IntToLongFunction;
+import java.util.function.Function;
+import java.util.function.IntFunction;
 
 /**
  * How the in-memory engine derives a column the way the streaming engine does.
@@ -74,57 +73,73 @@ final class PerRow {
   }
 
   /**
-   * What a column's deck gave each row — kept so a child can be numbered the way the streaming
-   * engine numbers it: a child's population index inside its parent's subset is its RANK among the
-   * rows dealt the same value, not its ordinal among the matching rows.
-   */
-  record ExactLayout(List<String> values, Map<Integer, Integer> rankByRow) {}
-
-  /**
    * The column a build belongs to: the seed it derives from, its name on the wire, and — when it
    * does not cover every row — the ABSOLUTE row each drawn position belongs to.
    *
-   * <p>{@code pops} is the POPULATION index of each drawn position, parallel to {@code rows}, when
-   * it is not the position itself — see {@link #popAt}. {@code wholeRun} is set while building a
-   * column that takes part in a {@code uniq}: its layouts are then dealt over the positions being
-   * built as one whole-run deck rather than in windows (see {@link #layoutDeal}).
+   * <p>The rows come in the order of the file, so a position IS the row's number in its group:
+   * what a deck deals by, a counter counts by, a walk steps by. The streaming engines count the
+   * same rows to the same number ({@link StreamDomain}), and a longer run only extends the list.
+   *
+   * <p>{@code wholeRun} is set while building a column that takes part in a {@code uniq}: its
+   * layouts are then dealt over the positions being built as one whole-run deck rather than in
+   * windows (see {@link #layoutDeck}).
+   *
+   * <p>{@code id} is null for one row built off a PRNG of its own — see {@link #oneRow(String,
+   * String, int)} — and {@code column} then says which stream that PRNG came from.
    */
   record Stream(
       String seed,
       String id,
       List<Integer> rows,
       boolean oneRow,
-      Set<Integer> kept,
-      Map<String, Long[]> instants,
-      List<Integer> pops,
-      boolean wholeRun) {
+      Function<String, IntFunction<Long>> instants,
+      boolean wholeRun,
+      String column) {
 
     /** A stream over a whole column — the ordinary case. */
     Stream(String seed, String id, List<Integer> rows) {
-      this(seed, id, rows, false, null, null, null, false);
+      this(seed, id, rows, false, null, false, null);
     }
 
-    Stream(String seed, String id, List<Integer> rows, boolean oneRow) {
-      this(seed, id, rows, oneRow, null, null, null, false);
-    }
-
-    /** A sequence's own stream over the rows it builds, with their population indices. */
-    static Stream of(String seed, String id, Ordered ordered, boolean wholeRun) {
-      return new Stream(seed, id, ordered.rows(), false, null, null, ordered.pops(), wholeRun);
-    }
-
-    /** The same stream under a different name, keeping the row list and its population indices. */
-    Stream named(String other) {
-      return new Stream(seed, other, rows, oneRow, kept, instants, pops, wholeRun);
+    /** A sequence's own stream over the rows it builds. */
+    static Stream of(String seed, String id, List<Integer> rows, boolean wholeRun) {
+      return new Stream(seed, id, rows, false, null, wholeRun, null);
     }
 
     /**
-     * The same stream under another name, over {@code rowsAt} with their population indices — a
-     * {@code <mix>} case, a {@code <switch>} branch, a child under a parent. {@code null} pops mean
-     * the positions are their own population indices.
+     * One value on one row, drawn off a PRNG the caller took from the stream {@code column}: the
+     * cell of a streaming column, or the replacement a {@code <distinct>} redraws.
+     *
+     * <p>It has no name of its own, so nothing is laid out over a column of one — a deck keyed by
+     * the column would hand back the very value being replaced. The row stays named, because a
+     * generator may read other columns on it ({@code missing_when=}, a distribution's parameter),
+     * and so does the stream, because a pack generator seeds its body from it.
      */
-    Stream over(String other, List<Integer> rowsAt, List<Integer> popsAt) {
-      return new Stream(seed, other, rowsAt, oneRow, kept, instants, popsAt, wholeRun);
+    static Stream oneRow(String seed, String column, int row) {
+      return new Stream(seed, null, List.of(row), true, null, false, column);
+    }
+
+    /** What a pack body is seeded from and a message names: the column this build is for. */
+    String builtFor() {
+      return column != null ? column : id;
+    }
+
+    /** The same stream under a different name, keeping the row list. */
+    Stream named(String other) {
+      return new Stream(seed, other, rows, oneRow, instants, wholeRun, column);
+    }
+
+    /** Part {@code p} of a {@code <case>}: a stream of its own, where the case has a name. */
+    Stream part(int p) {
+      return id == null ? this : named(id + "#p" + p);
+    }
+
+    /**
+     * The same stream under another name, over {@code rowsAt} — a {@code <mix>} case, a {@code
+     * <switch>} branch, an {@code if=} branch.
+     */
+    Stream over(String other, List<Integer> rowsAt) {
+      return new Stream(seed, other, rowsAt, oneRow, instants, wholeRun, column);
     }
 
     /**
@@ -132,51 +147,15 @@ final class PerRow {
      * a single row of the column that names it.
      */
     Stream forOneRow() {
-      return new Stream(seed, id, rows, true, kept, instants, pops, wholeRun);
-    }
-
-    /** The same stream, dealing its layouts whole-run — a column that takes part in a uniq. */
-    Stream asWholeRun() {
-      return new Stream(seed, id, rows, oneRow, kept, instants, pops, true);
-    }
-
-    /**
-     * The same stream, keeping only {@code keep} of what it builds — narrowed, never widened.
-     *
-     * <p>A {@code <switch>} branch that cannot be numbered, a nested switch and an {@code if=}
-     * branch are built over the whole run and picked from. A formula or a date offset draws
-     * nothing that depends on the other rows, but it CAN fail on one — {@code Y / X} where X is
-     * zero — and a refusal on a row nobody keeps is one the streaming engine never raises. So
-     * those two compute only these rows. Nothing else reads it.
-     */
-    Stream keeping(Iterable<Integer> keep) {
-      Set<Integer> narrowed = new java.util.HashSet<>();
-      for (Integer row : keep) {
-        if (kept == null || kept.contains(row)) {
-          narrowed.add(row);
-        }
-      }
-      return new Stream(seed, id, rows, oneRow, narrowed, instants, pops, wholeRun);
-    }
-
-    /** The same stream, keeping what {@code outer} keeps and reading the instants it reads. */
-    Stream inside(Stream outer) {
-      return outer == null
-          ? this
-          : new Stream(seed, id, rows, oneRow, outer.kept, outer.instants, pops, wholeRun);
+      return new Stream(seed, id, rows, true, instants, wholeRun, column);
     }
 
     /**
      * The same stream, able to read the instants behind the date columns some offset measures
      * from — what a date offset inside a {@code <case>} or an {@code if=} branch reads.
      */
-    Stream withInstants(Map<String, Long[]> kept) {
-      return new Stream(seed, id, rows, oneRow, this.kept, kept, pops, wholeRun);
-    }
-
-    /** Will this build keep {@code row}? */
-    boolean keeps(int row) {
-      return kept == null || kept.contains(row);
+    Stream withInstants(Function<String, IntFunction<Long>> kept) {
+      return new Stream(seed, id, rows, oneRow, kept, wholeRun, column);
     }
 
     /**
@@ -190,24 +169,6 @@ final class PerRow {
         return position;
       }
       return position < rows.size() ? rows.get(position) : position;
-    }
-
-    /**
-     * The POPULATION index of a drawn position — what a layout deals from, what a counter counts
-     * and what a walk steps through.
-     *
-     * <p>For a column over every row it is the row's position. Inside a subset — a {@code
-     * parent=} child, a {@code <mix>} case, a {@code <switch>} branch — it is the row's rank in the
-     * deck that chose it, exactly what the streaming engine hands the same cell. Ranks are not the
-     * positions 0, 1, 2 … of a compacted subset: the last partial window of the parent's deck
-     * leaves gaps, and reading the position instead would make a child's values move whenever the
-     * run grew.
-     */
-    int popAt(int position) {
-      if (pops == null) {
-        return position;
-      }
-      return position < pops.size() ? pops.get(position) : position;
     }
   }
 
@@ -312,155 +273,40 @@ final class PerRow {
   }
 
   /**
-   * Each position's index in population ORDER, 0 … count − 1: the rank of its population index
-   * among all of them. A whole-run deck has exactly {@code count} cards, so it is read at these
-   * rather than at the population indices themselves, which skip numbers wherever a windowed
-   * parent's last window was only partly dealt. Under a whole-run parent the population indices
-   * already are 0 … count − 1, and this returns them unchanged.
-   */
-  static int[] denseIndexes(List<Integer> pops) {
-    Integer[] order = new Integer[pops.size()];
-    for (int i = 0; i < order.length; i++) {
-      order[i] = i;
-    }
-    Arrays.sort(
-        order,
-        (x, y) -> {
-          int byPop = Integer.compare(pops.get(x), pops.get(y));
-          return byPop != 0 ? byPop : Integer.compare(x, y);
-        });
-    int[] out = new int[pops.size()];
-    for (int rank = 0; rank < order.length; rank++) {
-      out[order[rank]] = rank;
-    }
-    return out;
-  }
-
-  /** A deck, and the index each position of a build reads it at. */
-  record Deal(Deck deck, IntToLongFunction at) {}
-
-  /**
-   * The deck a layout over {@code count} positions deals from, and the index each position reads
-   * it at.
+   * The deck a layout over {@code count} positions deals from, read at the positions.
    *
-   * <p>Windowed, at the population index, everywhere but inside a uniq; there, whole-run over the
-   * positions, at their dense index (see {@link #dealsWholeRun}). A listed column, a {@code <mix>}
-   * and a number's length groups take their deck from here, so each has one road whichever kind it
-   * gets. A weighted choice inside an advanced_regex, repeat lengths and exact quantile sweeps stay
-   * windowed even inside a uniq, as in the reference.
+   * <p>Windowed everywhere but inside a uniq; there, whole-run over the positions (see {@link
+   * #dealsWholeRun}). A listed column, a {@code <mix>} and a number's length groups take their
+   * deck from here, so each has one road whichever kind it gets. A weighted choice inside an
+   * advanced_regex, repeat lengths and exact quantile sweeps stay windowed even inside a uniq, as
+   * in the reference.
    */
-  static Deal layoutDeal(Stream stream, int count, long[] weights, Draws draws) {
-    if (!dealsWholeRun(stream, count)) {
-      return new Deal(
-          Deck.of(weights, Permute.key(draws.seed(), draws.id())),
-          i -> stream == null ? i : stream.popAt(i));
-    }
-    int[] dense = stream.pops() != null ? denseIndexes(stream.pops()) : null;
-    return new Deal(
-        Deck.forWholeRun(count, weights, draws.seed(), draws.id()),
-        dense != null ? i -> dense[i] : i -> i);
+  static Deck layoutDeck(Stream stream, int count, long[] weights, Draws draws) {
+    return dealsWholeRun(stream, count)
+        ? Deck.forWholeRun(count, weights, draws.seed(), draws.id())
+        : Deck.of(weights, Permute.key(draws.seed(), draws.id()));
   }
 
   /**
    * A list of values dealt from a deck, the way the streaming engine deals it.
    *
    * <p>{@code weights} are the deck's integer weights — a mask's, a pack's line counts, equal ones
-   * for a plain list. Row {@code i} gets the value its population index is dealt (see {@link
-   * Deck}), so nothing here reads {@code count} except to know how many positions to fill: a
-   * longer run deals the same cards to the same rows and more after them.
-   *
-   * <p>The rank each row got is remembered in {@code layouts} for any child that filters on this
-   * column: it is the child's population index, and the streaming engine hands a child exactly that
-   * number. Only a column's own deck is remembered — a key drawn from the PRNG names no column.
+   * for a plain list. Position {@code i} gets the card its number is dealt (see {@link Deck}), so
+   * nothing here reads {@code count} except to know how many positions to fill: a longer run deals
+   * the same cards to the same rows and more after them.
    */
   static List<String> exactTextLayout(
-      List<String> values,
-      long[] weights,
-      int count,
-      Stream stream,
-      Map<String, ExactLayout> layouts,
-      Prng.Sfc32 prng) {
+      List<String> values, long[] weights, int count, Stream stream, Prng.Sfc32 prng) {
     List<String> out = new ArrayList<>(Math.max(0, count));
     if (count <= 0) {
       return out;
     }
-    Draws draws = layoutDraws(stream, count, prng);
-    Deal deal = layoutDeal(stream, count, weights, draws);
-    Map<Integer, Integer> rankByRow =
-        layouts != null && stream != null && draws.id().equals(stream.id())
-            ? new HashMap<>()
-            : null;
+    Deck deck = layoutDeck(stream, count, weights, layoutDraws(stream, count, prng));
     for (int i = 0; i < count; i++) {
-      Deck.Dealt dealt = deal.deck().rankAt(deal.at().applyAsLong(i));
-      out.add(dealt.v() < values.size() ? values.get(dealt.v()) : "");
-      if (rankByRow != null) {
-        rankByRow.put(stream.rowAt(i), (int) dealt.r());
-      }
-    }
-    if (rankByRow != null) {
-      layouts.put(draws.id(), new ExactLayout(List.copyOf(values), rankByRow));
+      int v = deck.categoryAt(i);
+      out.add(v < values.size() ? values.get(v) : "");
     }
     return out;
-  }
-
-  /** A parented column's rows in row order, and each row's population index when it has one. */
-  record Ordered(List<Integer> rows, List<Integer> pops) {}
-
-  /**
-   * The rows a sequence builds, and the population index of each.
-   *
-   * <p>For an unparented column that is simply every row, each its own index. For a child it is
-   * the rows the parent selected, in row order, each numbered by its RANK in the parent's deck —
-   * the number the streaming engine hands the same cell, and one that does not move when the run
-   * grows.
-   *
-   * <p>{@code pops} is left out when the parent kept no deck — a bare {@code parent="Name"} with
-   * no value, or a parent the streaming engine would refuse as a parent anyway — and the child is
-   * then numbered by its ordinal in row order, which a longer run only extends.
-   */
-  static Ordered orderedRows(String parent, boolean[] mask, Map<String, ExactLayout> layouts) {
-    List<Integer> rows = rowsOf(mask);
-    if (parent == null) {
-      return new Ordered(rows, null);
-    }
-    int dot = parent.indexOf('.');
-    if (dot < 0) {
-      return new Ordered(rows, null);
-    }
-    ExactLayout plan = layouts.get(parent.substring(0, dot));
-    if (plan == null || !plan.values().contains(parent.substring(dot + 1))) {
-      return new Ordered(rows, null);
-    }
-    return new Ordered(rows, subsetRanks(rows, plan));
-  }
-
-  /**
-   * Drop the decks a compound's fields were dealt from once {@code <distinct>} or {@code
-   * uniq="true"} has rearranged them: a deck no longer says which row holds which value, so a
-   * {@code <switch on="P.g">} must not be numbered by it. The streaming engine never advertises
-   * such a field as a parent either ({@code StreamEngine#advertiseFields}).
-   */
-  static void forgetFieldLayouts(
-      Config.SequenceSpec spec, Iterable<String> fieldNames, Map<String, ExactLayout> layouts) {
-    if (layouts == null || (spec.distinctGroups() == null && !spec.uniq())) {
-      return;
-    }
-    for (String name : fieldNames) {
-      layouts.remove(spec.name() + "." + name);
-    }
-  }
-
-  /** Each row's rank in a deck, or {@code null} when the deck never dealt one of them. */
-  static List<Integer> subsetRanks(List<Integer> rows, ExactLayout plan) {
-    List<Integer> pops = new ArrayList<>(rows.size());
-    for (int row : rows) {
-      Integer rank = plan.rankByRow().get(row);
-      if (rank == null) {
-        return null;
-      }
-      pops.add(rank);
-    }
-    return pops;
   }
 
   /** The uniform of {@code row} on one of the column's own purpose streams ({@code #anom}, {@code #miss}). */

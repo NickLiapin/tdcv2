@@ -1,8 +1,6 @@
 package io.github.nickliapin.tdc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -24,10 +22,8 @@ import org.junit.jupiter.api.Test;
  * condition turned away included — and whatever subset the condition kept came out near the share,
  * never on it.
  *
- * <p>An {@code if=} branch now follows the {@code <switch>} rule: a branch keyed on ONE value of a
- * plain list is the subset {@code parent="G.Male"} names, numbered by the rank in G's deck on every
- * engine, so it streams; any other branch with a share is numbered in row order, which only the
- * in-memory engine can do, and the router sends the config there.
+ * <p>An {@code if=} branch now follows the {@code <switch>} rule: its rows are counted in the order
+ * of the file and the branch is dealt over them, whatever the condition reads and on every engine.
  *
  * <p>One seed proves nothing — the old behaviour landed on the right count by luck now and then —
  * so each test sweeps seeds and asks for the same count every time.
@@ -150,10 +146,7 @@ class IfBranchShareTest {
   @DisplayName("a branch keyed on a compound's field")
   class CompoundField {
 
-    // A compound's field is dealt from its own deck, and both engines number a branch by it — the
-    // in-memory engine from the field's layout, the streaming engine from the field advertised as
-    // a parent. 200 rows: P.g is M on exactly 100, and the branch deals a,b,c,d over those hundred
-    // ranks, 25 each.
+    // 200 rows: P.g is M on exactly 100, and the branch deals a,b,c,d over those hundred, 25 each.
     private static final String P =
         "<sequence name=\"P\"><gen name=\"g\" type=\"text\" value=\"M,F\"/>"
             + "<gen name=\"h\" type=\"number\" value=\"1..9\"/></sequence>";
@@ -188,7 +181,7 @@ class IfBranchShareTest {
     }
 
     @Test
-    @DisplayName("is not numbered by a field <distinct> rearranged, on either engine")
+    @DisplayName("follows the field <distinct> rearranged, not the one it was dealt")
     void distinctCompound() {
       // After <distinct> the field's deck no longer says which row holds which value.
       String body =
@@ -203,8 +196,8 @@ class IfBranchShareTest {
   }
 
   @Nested
-  @DisplayName("a share inside an if= branch the streaming engines cannot number")
-  class NotNumberable {
+  @DisplayName("a share inside any other if= branch")
+  class AnyOtherCondition {
 
     /** Four values a quarter each; the branch takes two of them — a hundred rows of 200. */
     private String union(String seed, String engine) {
@@ -222,12 +215,9 @@ class IfBranchShareTest {
     }
 
     @Test
-    @DisplayName("is refused by the streaming engine rather than approximated")
-    void refusedWhenStreaming() {
-      RuntimeException e = assertThrows(RuntimeException.class, () -> rowsOf(union("s0", "2")));
-      assertTrue(
-          e.getMessage().contains("a percentage inside the if= branch if=\"X == 'a' || X == 'b'\""),
-          e.getMessage());
+    @DisplayName("prints the same rows on the in-memory and the streaming engine")
+    void sameOnBothEngines() {
+      assertEquals(perSeedRows(s -> union(s, "1"), 20), perSeedRows(s -> union(s, "2"), 20));
     }
 
     @Test
@@ -301,7 +291,7 @@ class IfBranchShareTest {
   }
 
   @Nested
-  @DisplayName("which engine a share inside an if= branch routes to")
+  @DisplayName("a share inside a branch streams, whatever picks its rows")
   class Routing {
 
     private static final String G =
@@ -319,14 +309,14 @@ class IfBranchShareTest {
     }
 
     @Test
-    @DisplayName("keyed on one value of a plain list — streams, as a single-key <case> does")
+    @DisplayName("keyed on one value of a plain list, as a single-key <case>")
     void oneValue() {
       assertEquals(
           2, engineFor(G + "<sequence name=\"D\"><gen " + SHARE + " if=\"G == 'M'\"/></sequence>"));
     }
 
     @Test
-    @DisplayName("the spellings the docs use — G.M, a bare word, != over two values — stream")
+    @DisplayName("the spellings the docs use — G.M, a bare word, != over two values")
     void spellings() {
       for (String cond : List.of("G.M", "G == M", "G != 'F'", "'M' === G")) {
         assertEquals(
@@ -337,11 +327,11 @@ class IfBranchShareTest {
     }
 
     @Test
-    @DisplayName("a second column or a function in the condition — in-memory")
+    @DisplayName("a second column or a function in the condition")
     void secondColumnOrCall() {
       for (String cond : List.of("G == 'M' && H == 'M'", "abs(G) == 1", "G == H")) {
         assertEquals(
-            1,
+            2,
             engineFor(
                 G + "<sequence name=\"H\"><gen type=\"text\" value=\"M,F\"/></sequence>"
                     + "<sequence name=\"D\"><gen " + SHARE + " if=\"" + cond + "\"/></sequence>"),
@@ -350,7 +340,7 @@ class IfBranchShareTest {
     }
 
     @Test
-    @DisplayName("a later branch keyed on one value of the same list — streams")
+    @DisplayName("a later branch keyed on one value of the same list")
     void laterBranch() {
       assertEquals(
           2,
@@ -360,25 +350,25 @@ class IfBranchShareTest {
     }
 
     @Test
-    @DisplayName("any other condition — in-memory")
+    @DisplayName("two values of one list, a comparison of a number")
     void otherConditions() {
       assertEquals(
-          1,
+          2,
           engineFor(
               G + "<sequence name=\"D\"><gen " + SHARE + " if=\"G == 'M' || G == 'F'\"/>"
                   + "</sequence>"));
       assertEquals(
-          1,
+          2,
           engineFor(
               "<sequence name=\"A\">" + DRAWN + "</sequence><sequence name=\"D\"><gen " + SHARE
                   + " if=\"A > 5\"/></sequence>"));
     }
 
     @Test
-    @DisplayName("a field of a compound — in-memory: the router reads plain columns only")
+    @DisplayName("a field of a compound")
     void compoundField() {
       assertEquals(
-          1,
+          2,
           engineFor(
               "<sequence name=\"P\"><gen name=\"g\" type=\"text\" value=\"M,F\"/>"
                   + "<gen name=\"h\" type=\"number\" value=\"1..9\"/></sequence>"
@@ -386,27 +376,63 @@ class IfBranchShareTest {
     }
 
     @Test
-    @DisplayName("a condition that fails on a value is not rankable, and routing does not fail")
+    @DisplayName("a condition that fails on a value — the rows report it, the router does not fail on it")
     void failingCondition() {
       assertEquals(
-          1,
+          2,
           engineFor(
               "<sequence name=\"G\"><gen type=\"text\" value=\"1,2\"/></sequence>"
                   + "<sequence name=\"D\"><gen " + SHARE + " if=\"G % 0 == 1\"/></sequence>"));
     }
 
     @Test
-    @DisplayName("the fallback branch — in-memory")
+    @DisplayName("the branch with no if=")
     void fallback() {
       assertEquals(
-          1,
+          2,
           engineFor(
               G + "<sequence name=\"D\"><gen type=\"text\" value=\"m\" if=\"G == 'M'\"/><gen "
                   + SHARE + "/></sequence>"));
     }
 
     @Test
-    @DisplayName("a branch with no share, whatever its condition — streams")
+    @DisplayName("a <case> with several keys, <default>, a <switch> on a number or inside a <case>")
+    void switchBranches() {
+      String share = "<gen " + SHARE + "/>";
+      String subjects =
+          G + "<sequence name=\"H\"><gen type=\"text\" value=\"M,F\"/></sequence>"
+              + "<sequence name=\"N\">" + DRAWN + "</sequence>";
+      for (String body :
+          List.of(
+              "<switch name=\"D\" on=\"G\"><case is=\"M|F\">" + share + "</case></switch>",
+              "<switch name=\"D\" on=\"G\"><case is=\"M\"><data>m</data></case><default>" + share
+                  + "</default></switch>",
+              "<switch name=\"D\" on=\"N\"><case is=\"3\">" + share + "</case></switch>",
+              "<switch name=\"D\" on=\"G\"><case is=\"M\"><switch on=\"H\"><case is=\"M\">" + share
+                  + "</case></switch></case></switch>")) {
+        assertEquals(2, engineFor(subjects + body), body);
+      }
+    }
+
+    @Test
+    @DisplayName("a parent= with a value, a bare one, one with a trailing dot, one that is a number")
+    void parents() {
+      for (String parent : List.of("G.M", "G", "G.")) {
+        assertEquals(
+            2,
+            engineFor(
+                G + "<sequence name=\"C\" parent=\"" + parent + "\">" + DRAWN + "</sequence>"),
+            parent);
+      }
+      assertEquals(
+          2,
+          engineFor(
+              "<sequence name=\"N\">" + DRAWN + "</sequence><sequence name=\"C\" parent=\"N.3\">"
+                  + "<gen " + SHARE + "/></sequence>"));
+    }
+
+    @Test
+    @DisplayName("a branch with no share, whatever its condition")
     void noShare() {
       assertEquals(
           2,

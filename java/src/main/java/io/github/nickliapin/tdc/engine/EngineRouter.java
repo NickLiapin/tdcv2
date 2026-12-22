@@ -4,9 +4,7 @@ import io.github.nickliapin.tdc.generators.AdvancedRegexGen;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Predicate;
 
 /**
@@ -176,17 +174,6 @@ public final class EngineRouter {
     }
     // A `type="http"` column streams: the session fetches it batch by batch as the rows are
     // written, so it stays out of this list — the column is never held whole.
-    // A <switch> or if= branch that declares a share the streaming engines cannot lay over the
-    // right rows. They refuse such a branch rather than apportion it over the wrong denominator,
-    // and a refusal reached at build time is not a fallback for every caller. Decide it here,
-    // statically, where every path sees the same answer.
-    String switchShare = unstreamableSwitchPercent(config);
-    if (switchShare == null) {
-      switchShare = unstreamableIfPercent(config);
-    }
-    if (switchShare != null) {
-      return new Choice(1, "a share inside \"" + switchShare + "\" needs the whole column");
-    }
     // A column derived from other rows — a running total, a statistic — is refused by name by
     // the streaming builder. Deciding it here keeps that refusal from reaching a parallel worker,
     // which has nothing to fall back to. A date offset reads only its own row, and streams.
@@ -197,19 +184,6 @@ public final class EngineRouter {
     String stat = genOwner(config, gen -> "stat".equals(gen.type()));
     if (stat != null) {
       return new Choice(1, "\"" + stat + "\" is computed over every row");
-    }
-    // parent="Name" with no value narrows a column to the rows where the parent produced
-    // anything, which needs the parent's whole column. Same reason as the two above.
-    for (Config.SequenceSpec spec : config.sequences()) {
-      String parent = trimmed(spec.parent());
-      if (parent.isEmpty()) {
-        continue;
-      }
-      int dot = parent.indexOf('.');
-      if (dot < 0 || parent.substring(dot + 1).isEmpty()) {
-        return new Choice(
-            1, "\"" + spec.name() + "\" has parent=\"" + parent + "\" with no value");
-      }
     }
     // A weighted choice inside an advanced_regex is a quota over the rows that REACH it, and which
     // rows those are is known only as the pattern is walked. No engine builds that a row at a
@@ -226,177 +200,13 @@ public final class EngineRouter {
         : new Choice(2, "every column can be built one row at a time");
   }
 
-  /** Does this {@code <case>} body declare a share that the denominator has to be right for? */
-  private static boolean caseCarriesPercent(Config.Case body) {
-    if (body == null) {
-      return false;
-    }
-    for (Config.CasePart part : body.parts()) {
-      if (part.mix() != null && !trimmed(part.mix().percent()).isEmpty()) {
-        return true;
-      }
-      if (part.gen() != null && !trimmed(part.gen().attrs().get("percent")).isEmpty()) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  private static String trimmed(String value) {
-    return value == null ? "" : value.trim();
-  }
-
-  /**
-   * A {@code <switch>} branch whose share the streaming engines cannot honour.
-   *
-   * <p>They can subset a branch keyed on ONE value of a plain values list — the same bijection
-   * {@code parent="Gender.Male"} uses. They cannot rank a multi-key branch ({@code US|CA|MX} is a
-   * union, and ranks across a union do not compose from the per-value ranks), nor
-   * {@code <default>} (a complement, which nothing enumerates), nor any branch whose subject is
-   * not a finite values list.
-   *
-   * <p>Deliberately conservative: anything it cannot prove streamable goes to engine 1, which
-   * costs speed on an exotic config and never costs correctness.
-   */
-  /** Every {@code <switch>} written inside this {@code <case>} body, at any depth. */
-  private static void nestedSwitches(Config.Case body, List<Config.Switch> found) {
-    if (body == null) {
-      return;
-    }
-    for (Config.CasePart part : body.parts()) {
-      if (part.switchSpec() != null) {
-        found.add(part.switchSpec());
-        for (Config.SwitchEntry entry : part.switchSpec().entries()) {
-          nestedSwitches(entry.value(), found);
-        }
-        nestedSwitches(part.switchSpec().fallback(), found);
-      } else if (part.mix() != null) {
-        for (Config.Case inner : part.mix().cases()) {
-          nestedSwitches(inner, found);
-        }
-      }
-    }
-  }
-
-  private static String unstreamableSwitchPercent(Config config) {
-    for (Config.SequenceSpec spec : config.sequences()) {
-      // A NESTED switch is never rankable — its branch covers an intersection of two partitions,
-      // and there is no O(1) rank inside one. So any share it declares, at any depth, decides
-      // engine 1.
-      List<Config.Case> bodies = new ArrayList<>();
-      if (spec.switchSpec() != null) {
-        for (Config.SwitchEntry entry : spec.switchSpec().entries()) {
-          bodies.add(entry.value());
-        }
-        bodies.add(spec.switchSpec().fallback());
-      }
-      if (spec.mix() != null) {
-        bodies.addAll(spec.mix().cases());
-      }
-      List<Config.Switch> nested = new ArrayList<>();
-      for (Config.Case body : bodies) {
-        nestedSwitches(body, nested);
-      }
-      for (Config.Switch inner : nested) {
-        if (caseCarriesPercent(inner.fallback())) {
-          return spec.name();
-        }
-        for (Config.SwitchEntry entry : inner.entries()) {
-          if (caseCarriesPercent(entry.value())) {
-            return spec.name();
-          }
-        }
-      }
-
-      Config.Switch sw = spec.switchSpec();
-      if (sw == null) {
-        continue;
-      }
-      if (caseCarriesPercent(sw.fallback())) {
-        return spec.name();
-      }
-      List<String> values = plainListValues(config, sw.on());
-      for (Config.SwitchEntry entry : sw.entries()) {
-        if (!caseCarriesPercent(entry.value())) {
-          continue;
-        }
-        if (entry.keys().size() != 1 || values == null || !values.contains(entry.keys().get(0))) {
-          return spec.name();
-        }
-      }
-    }
-    return null;
-  }
-
-  /**
-   * An {@code if=} branch whose share the streaming engines cannot honour — the {@code <switch>}
-   * question above, asked of a conditional sequence (#74).
-   *
-   * <p>A branch keyed on ONE value of a plain list ({@code if="G == 'M'"}, every branch before it
-   * a test of the same column) is that value's rows, and streams. Any other condition, the
-   * fallback branch, and a branch under {@code parent=} take rows only counting can number, so a
-   * share there goes to engine 1.
-   */
-  private static String unstreamableIfPercent(Config config) {
-    List<Config.SequenceSpec> specs = config.sequences();
-    for (int at = 0; at < specs.size(); at++) {
-      Config.SequenceSpec spec = specs.get(at);
-      if (!spec.isConditional()) {
-        continue;
-      }
-      // The columns a condition can read are the ones declared above it.
-      java.util.Set<String> above = new java.util.HashSet<>();
-      for (Config.SequenceSpec earlier : specs.subList(0, at)) {
-        above.add(earlier.name());
-      }
-      boolean underParent = spec.parent() != null && !spec.parent().isEmpty();
-      List<Config.Branch> branches = spec.branches();
-      for (int k = 0; k < branches.size(); k++) {
-        Config.Gen gen = branches.get(k).gen();
-        if (!IfBranchKey.genCarriesPercent(gen) || BranchDerived.isRowLocal(gen)) {
-          continue;
-        }
-        if (underParent
-            || IfBranchKey.of(branches, k, name -> plainListValues(config, name), above::contains)
-                == null) {
-          return spec.name();
-        }
-      }
-    }
-    return null;
-  }
-
-  /** The values of a plain {@code <gen type="text" value="a,b,c">} sequence, or null. */
-  private static List<String> plainListValues(Config config, String name) {
-    for (Config.SequenceSpec spec : config.sequences()) {
-      if (!name.equals(spec.name())) {
-        continue;
-      }
-      Config.Gen gen = spec.gen();
-      if (gen == null || !"text".equals(gen.type())) {
-        return null;
-      }
-      if ("sequential".equals(gen.attrs().get("order"))
-          || !trimmed(gen.attrs().get("repeat")).isEmpty()) {
-        return null;
-      }
-      List<String> values = new ArrayList<>();
-      for (String value : trimmed(gen.attrs().get("value")).split(",", -1)) {
-        values.add(value.trim());
-      }
-      return values;
-    }
-    return null;
-  }
-
   /**
    * Whether disk mode needs the exact engine rather than the streaming one.
    *
-   * <p>Everything here is a case where a per-row answer and a whole-column answer differ: ANY
-   * uniqueness, a child of a parent whose values are not a finite list. Ordinary exact
-   * percentages, switch, distinct and text parent-child all stream. A weighted choice inside a
-   * pattern is not here: engine 3 cannot build it lazily either, so the disk route sends it to
-   * engine 1 before this is asked.
+   * <p>It does for one thing the streaming engine cannot answer a row at a time, which is ANY
+   * uniqueness. Everything else — exact percentages, switch, distinct, parent-child — streams. A
+   * weighted choice inside a pattern is not here: engine 3 cannot build it lazily either, so the
+   * disk route sends it to engine 1 before this is asked.
    */
   public static boolean needsExact(Config config) {
     return exactReason(config) != null;
@@ -404,28 +214,9 @@ public final class EngineRouter {
 
   /** Why disk mode needs the exact engine, in words; null when it does not. */
   private static String exactReason(Config config) {
-    Map<String, Config.SequenceSpec> byName = new HashMap<>();
-    for (Config.SequenceSpec spec : config.sequences()) {
-      byName.put(spec.name(), spec);
-    }
-
     for (Config.SequenceSpec spec : config.sequences()) {
       if (spec.uniq() && !(spec.gen() != null && "http".equals(spec.gen().type()))) {
         return "uniq=\"true\" on \"" + spec.name() + "\"";
-      }
-      // A formula, a date offset and a sequence with if= branches compute row i from row i and
-      // keep or blank it by reading the parent's value there, so a parent that is a <switch> or a
-      // <mix> asks nothing of them. Every other child draws over the parent's subset, and its rank
-      // inside it comes from a listed parent's layout.
-      // As written, as the reference reads it here; only the bare-parent test above trims.
-      String parent = spec.parent() == null || spec.parent().isEmpty() ? null : spec.parent();
-      boolean readsParentPerRow =
-          spec.isConditional()
-              || (spec.gen() != null
-                  && ("formula".equals(spec.gen().type())
-                      || io.github.nickliapin.tdc.generators.DateOffset.isOffset(spec.gen())));
-      if (parent != null && !parentIsFiniteText(byName, parent) && !readsParentPerRow) {
-        return "\"" + spec.name() + "\" has parent=\"" + parent + "\", which is not a list of values";
       }
     }
     // A group REARRANGES the columns it covers — every column keeps its multiset, so every
@@ -440,13 +231,6 @@ public final class EngineRouter {
       return "a <uniq> group over " + String.join(", ", names);
     }
     return null;
-  }
-
-  private static boolean parentIsFiniteText(
-      Map<String, Config.SequenceSpec> byName, String reference) {
-    int dot = reference.indexOf('.');
-    Config.SequenceSpec parent = byName.get(dot < 0 ? reference : reference.substring(0, dot));
-    return parent != null && parent.gen() != null && "text".equals(parent.gen().type());
   }
 
   private static boolean isWeightedAdvancedRegex(Config.Gen gen) {
@@ -535,13 +319,6 @@ public final class EngineRouter {
     }
     return false;
   }
-
-  private static boolean hasPercent(Config.Gen gen) {
-    String percent = gen.attrs().get("percent");
-    return percent != null && !percent.isEmpty();
-  }
-
-
 
   /** {@code common.vehicle.model.${{Brand}}} — an address that is not known until the row is. */
   private static boolean isDynamic(String value) {

@@ -789,6 +789,13 @@ public final class Validator {
    * {@link #finiteTextValues}.
    */
   private final Map<String, List<String>> finiteValues = new LinkedHashMap<>();
+  /**
+   * The same, for what a sequence DRAWS before {@code case=} or {@code mask=} reshapes the cell.
+   * {@code parent="Kind.alpha"} is a question about the draw.
+   */
+  private final Map<String, List<String>> drawnValues = new LinkedHashMap<>();
+  /** What the column a {@code per="Day"} pool is shared by drew, while the walk is inside it. */
+  private Map<String, List<String>> keyDrew = Map.of();
 
   /**
    * Every {@code if=} seen, where its complaint belongs in the report, and whether the builtins of
@@ -1961,14 +1968,19 @@ public final class Validator {
             Diagnostic.closestMatch(parentName, known));
       } else {
         // parent="Gender.Male" where Gender produces M and F: the child is drawn on no row. The
-        // same question if="Gender.Male" asks, warned with the same code.
+        // same question if="Gender.Male" asks, warned with the same code. A parent written with
+        // case="upper" is compared by what it drew, so the printed spelling lands here too.
         String wanted = parent.contains(".") ? parent.substring(parent.indexOf('.') + 1) : "";
-        List<String> parentValues = finiteValues.get(parentName);
+        List<String> parentValues = drawnValues.get(parentName);
         if (!wanted.isEmpty() && parentValues != null && !parentValues.contains(wanted)) {
           warnNear("TDC216",
               "\"" + parentName + "\" never produces \"" + wanted
                   + "\", so this sequence is drawn on no row",
-              "\"" + parentName + "\" produces: " + String.join(", ", parentValues) + ".",
+              finiteValues.containsKey(parentName)
+                  ? "\"" + parentName + "\" produces: " + String.join(", ", parentValues) + "."
+                  : "\"" + parentName + "\" draws: " + String.join(", ", parentValues)
+                      + ". parent= compares the value drawn, before case= or mask= changes how it "
+                      + "prints.",
               at(open, "parent")[0], at(open, "parent")[1],
               Diagnostic.closestMatch(wanted, parentValues));
         }
@@ -2790,6 +2802,7 @@ public final class Validator {
   private void enterRowPool(TDCParser.OpenCloseElementContext pool) {
     Map<String, String> poolAttrs = attributes(pool.attr());
     List<String> rowColumns = visibleRowColumns(poolAttrs, rowNames);
+    readKeyAsPrinted(groupColumn(poolAttrs));
     String poolName = poolAttrs.getOrDefault("name", "");
     // A renew= condition decides which table a row gets, so it may read only what is built before
     // the pool — the rule <gen if=> follows, with the same code for a name below. Read against the
@@ -2815,6 +2828,8 @@ public final class Validator {
 
   /** The walk is past a per-row pool's members: the row reads it, by its fields, from here on. */
   private void leaveRowPool(TDCParser.OpenCloseElementContext pool) {
+    drawnValues.putAll(keyDrew);
+    keyDrew = Map.of();
     String poolName = attributes(pool.attr()).getOrDefault("name", "").trim();
     RowPoolInfo info = rowPools.get(poolName);
     if (info == null) {
@@ -2843,11 +2858,37 @@ public final class Validator {
    */
   private static List<String> visibleRowColumns(
       Map<String, String> attrs, java.util.Collection<String> declared) {
-    String per = attrs.getOrDefault("per", "").trim();
-    if (!attrs.containsKey("renew") && !per.isEmpty() && !"row".equals(per)) {
+    String per = groupColumn(attrs);
+    if (per != null) {
       return declared.contains(per) ? new ArrayList<>(List.of(per)) : new ArrayList<>();
     }
     return new ArrayList<>(declared);
+  }
+
+  /**
+   * The column a {@code per="Day"} pool shares its table by; {@code null} for {@code per="row"} and
+   * {@code renew=}.
+   */
+  private static String groupColumn(Map<String, String> attrs) {
+    String per = attrs.getOrDefault("per", "").trim();
+    return attrs.containsKey("renew") || per.isEmpty() || "row".equals(per) ? null : per;
+  }
+
+  /**
+   * Inside a {@code per="Day"} pool {@code parent="Day.…"} is asked about the Day the rows share,
+   * which is the one they print, so TDC216 looks at the printed values there. What Day drew is put
+   * aside in {@link #keyDrew} until the walk leaves the pool.
+   */
+  private void readKeyAsPrinted(String per) {
+    List<String> drew = per == null ? null : drawnValues.remove(per);
+    if (drew == null) {
+      return;
+    }
+    keyDrew = Map.of(per, drew);
+    List<String> printed = finiteValues.get(per);
+    if (printed != null) {
+      drawnValues.put(per, printed);
+    }
   }
 
   /**
@@ -4269,6 +4310,10 @@ public final class Validator {
       List<String> values = finiteTextValues(gens.get(0));
       if (values != null) {
         finiteValues.put(name, values);
+      }
+      List<String> drawn = insideGroup(open) ? values : drawnTextValues(gens.get(0));
+      if (drawn != null) {
+        drawnValues.put(name, drawn);
       }
     }
   }
@@ -8842,13 +8887,16 @@ public final class Validator {
    * Any of the three, and the values stop being knowable from here.
    */
   private static List<String> finiteTextValues(Map<String, String> gen) {
-    if (!"text".equals(gen.get("type"))) {
+    return gen.containsKey("case") || gen.containsKey("mask") ? null : drawnTextValues(gen);
+  }
+
+  /**
+   * The same for what the generator DRAWS, which is what {@code parent=} compares: there {@code
+   * case=} and {@code mask=} change nothing.
+   */
+  private static List<String> drawnTextValues(Map<String, String> gen) {
+    if (!"text".equals(gen.get("type")) || gen.containsKey("repeat")) {
       return null;
-    }
-    for (String rewrites : List.of("case", "mask", "repeat")) {
-      if (gen.containsKey(rewrites)) {
-        return null;
-      }
     }
     String raw = gen.get("value");
     if (raw == null || raw.isBlank()) {
@@ -8859,6 +8907,22 @@ public final class Validator {
       values.add(piece.trim());
     }
     return values;
+  }
+
+  /**
+   * Is this sequence written inside a {@code <distinct>} or {@code <uniq>}? The group rearranges its
+   * members' finished cells, so a child of one compares what the cell prints, not what was drawn.
+   */
+  private static boolean insideGroup(TDCParser.OpenCloseElementContext open) {
+    org.antlr.v4.runtime.RuleContext up = open.getParent();
+    while (up != null && !(up instanceof TDCParser.OpenCloseElementContext)) {
+      up = up.getParent();
+    }
+    if (!(up instanceof TDCParser.OpenCloseElementContext around)) {
+      return false;
+    }
+    String tag = around.name.getText();
+    return "distinct".equals(tag) || "uniq".equals(tag);
   }
 
   private void checkExpressionName(String path, int line, int column, boolean each) {
