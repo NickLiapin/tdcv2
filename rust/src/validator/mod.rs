@@ -10523,11 +10523,11 @@ fn add_member_fields(
     match nested {
         None => {
             fields.push(name.to_string());
-            // A COMPOUND member publishes `Name.Field` for each of its named gens, and the
-            // pool exposes those under the same dotted name — the engine does it, so the
-            // CLI must accept it. `${{Seen.addr.city}}` printed `Paris` on a run and was
-            // TDC193 on a check.
-            for gen in node.children.iter().filter(|c| c.name == "gen") {
+            // A COMPOUND member publishes `Name.Field` for each of its named gens, the ones in a
+            // `<distinct>` too, and the pool exposes those under the same dotted name — the
+            // engine does it, so the CLI must accept it. `${{Seen.addr.city}}` printed `Paris`
+            // on a run and was TDC193 on a check.
+            for gen in sequence_gens(node) {
                 if let Some(field) = gen.attr_value("name") {
                     if !field.trim().is_empty() {
                         fields.push(format!("{name}.{}", field.trim()));

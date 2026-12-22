@@ -75,6 +75,12 @@ page — is tracked in that implementation's own changelog:
   the `Day` the rows print, and `parent="Day.…"` is about that one.
 - **A `type="pattern"` member of a `<distinct>` differed between engines** once a value had to be
   redrawn: engines 2 and 3 read the curve as if the run were one row long.
+- **Rust redrew a `type="timeseries"` or `type="pattern"` member of a `<distinct>` at the first
+  row** of the series, whichever row was being repaired.
+- **`${{R.s.a}}` was called a typo in Python, Java, C# and Rust** when the pool member `s` keeps
+  its fields `a` and `b` inside a `<distinct>`. TypeScript printed it, and now all five do.
+- **An empty cell in `lambda="M"` or another distribution parameter stopped the run in Python** on
+  engine 1. The row comes out empty, as in the other languages.
 - **`<distinct>` gave up after 64 or 100 redraws in Python, C# and Rust**, and after 1000 in
   TypeScript and Java, so a list with one rare value printed in one language and was refused in
   another. The limit is 1000 in all five.
