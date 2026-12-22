@@ -122,6 +122,7 @@ import { arrangeExactUniq, type ExactUniqField } from './exact-uniq.js';
 import { counterValueAt } from './stream-resolve.js';
 import {
   buildComposedStream,
+  type BuildPart,
   composesOwnValue,
   fieldGens,
   uniqFields,
@@ -330,12 +331,15 @@ export function buildLazyRegistry(
       // Composed sequence: the body in declaration order, each part on a stream
       // of its own so the row stays a function of its index.
       const fieldParents = new Map<string, ParentCapable>();
-      const { sequence, fields: base } = buildComposedStream(spec.name, spec.items, (id, item) => {
+      const part: BuildPart = (id, item) => {
         const built = build(id, item.gen, domain, seed, locale, now, options);
         // Only a named field has a name a `<switch on=…>` can give.
         if (item.kind === 'field' && built.parentCapable) fieldParents.set(id, built.parentCapable);
         return built.sequence;
-      });
+      };
+      const applies = parentRowFilter(spec, registry);
+      const composed = buildComposedStream(spec.name, spec.items, part, applies);
+      const { sequence, fields: base } = composed;
       const fields = spec.distinctGroups
         ? applyDistinct(spec, base, seed, locale, now, options)
         : base;

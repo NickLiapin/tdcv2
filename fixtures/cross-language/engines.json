@@ -26002,6 +26002,50 @@
         ]
       }
     },
+    "structure/a-constant-is-blank-outside-its-parent": {
+      "engine2": {
+        "lines": [
+          "S=x A=p/kk B=b-q/bb C=2/cc D=d",
+          "S=x A=p/kk B=b-q/bb C=1/cc D=d",
+          "S=x A=q/kk B=b-p/bb C=2/cc D=d",
+          "S=x A=q/kk B=b-p/bb C=2/cc D=d",
+          "S=y A=/ B=/ C=/cc D=d",
+          "S=y A=/ B=/ C=/cc D=d"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "S=x A=p/kk B=b-q/bb C=2/cc D=d",
+          "S=x A=p/kk B=b-q/bb C=1/cc D=d",
+          "S=x A=q/kk B=b-p/bb C=2/cc D=d",
+          "S=x A=q/kk B=b-p/bb C=2/cc D=d",
+          "S=y A=/ B=/ C=/cc D=d",
+          "S=y A=/ B=/ C=/cc D=d"
+        ]
+      }
+    },
+    "structure/a-literal-stays-beside-a-field-that-went-missing": {
+      "engine2": {
+        "lines": [
+          "S=x B=lit/ C=//",
+          "S=x B=lit/ C=//",
+          "S=x B=lit/ C=//",
+          "S=x B=lit/q C=//",
+          "S=y B=lit/q C=lit/p/cc",
+          "S=y B=lit/p C=lit/p/cc"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "S=x B=lit/ C=//",
+          "S=x B=lit/ C=//",
+          "S=x B=lit/ C=//",
+          "S=x B=lit/q C=//",
+          "S=y B=lit/q C=lit/p/cc",
+          "S=y B=lit/p C=lit/p/cc"
+        ]
+      }
+    },
     "uniq-distinct/distinct-pair": {
       "engine2": {
         "lines": [

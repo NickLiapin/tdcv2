@@ -66,6 +66,9 @@ page — is tracked in that implementation's own changelog:
 - **More configs stream:** a pool reference with `parent=`, `uniq="true"` on a counter, and a
   `<distinct>` that holds a `<mix>`, a `<switch>`, a value with a literal beside it or a single
   `<gen if="…">`. They went to engine 1 before, or were refused under `--engine 2`.
+- **A named `<data>` beside a `parent=` printed on every row** when TypeScript streamed the run.
+  `<data name="c">` belongs to its sequence, so it is blank on a row the parent leaves out, as the
+  other fields are and as the other four implementations print it.
 - **A `uniq="true"` counter kept a run on one thread.** `--jobs` said the config held a compound
   column and could not be split. A counter gives every row a number of its own, so the run now
   splits, on its own from 100,000 rows. `uniq="true"` on a `type="http"` sequence still keeps one

@@ -79,23 +79,21 @@ export interface ComposedStream {
  *
  * Parts are numbered among the UNNAMED ones (`#p0`, `#p1`, …), so adding a
  * literal between two gens moves nothing.
+ *
+ * `applies` says which rows the sequence has a value on, for one with a `parent=`. The parts that
+ * draw know it from the rows they were built over; the text that draws nothing has to ask.
  */
 export function buildComposedStream(
   name: string,
   items: readonly SequenceItem[],
   build: BuildPart,
+  applies?: (row: number) => boolean,
 ): ComposedStream {
   const parts: (Sequence | string)[] = [];
   const fields = new Map<string, Sequence>();
   let unnamed = 0;
-  /**
-   * A named field that draws, if the body has one.
-   *
-   * Only consulted when NO unnamed gen does. It answers the one question the
-   * literals cannot — whether this row is inside the parent's filter — and it
-   * is read at most once per row, so the ordinary path costs nothing.
-   */
-  let witness: Sequence | undefined;
+  const textOf = (text: string, row: number): string | undefined =>
+    applies && !applies(row) ? undefined : text;
 
   for (const item of items) {
     if (item.kind === 'text') {
@@ -103,13 +101,12 @@ export function buildComposedStream(
       continue;
     }
     if (item.kind === 'constant') {
-      fields.set(item.name, { name: `${name}.${item.name}`, values: [], resolve: () => item.text });
+      const resolve = (row: number): string | undefined => textOf(item.text, row);
+      fields.set(item.name, { name: `${name}.${item.name}`, values: [], resolve });
       continue;
     }
     if (item.kind === 'field') {
-      const field = build(`${name}.${item.name}`, item);
-      fields.set(item.name, field);
-      witness ??= field;
+      fields.set(item.name, build(`${name}.${item.name}`, item));
       continue;
     }
     parts.push(build(`${name}#p${String(unnamed++)}`, item));
@@ -139,9 +136,7 @@ export function buildComposedStream(
         if (drawn > 0) return active ? text : undefined;
         // Nothing unnamed draws here, so the value is the literals alone —
         // constant, but still absent on a row this sequence does not apply to.
-        // A named field draws for exactly those rows and is asked instead.
-        if (witness && sequenceValueAt(witness, row) === undefined) return undefined;
-        return text;
+        return textOf(text, row);
       },
     },
   };

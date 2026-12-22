@@ -486,6 +486,30 @@
         "[say \"hi\"] it's D </data>",
         "plain: [plain] it's P </data>"
       ]
+    },
+    {
+      "name": "a-constant-is-blank-outside-its-parent",
+      "config": "<tdc><env count=\"6\" seed=\"k1\" local=\"en\">\n<sequence name=\"S\"><gen type=\"text\" value=\"x,y\"/></sequence>\n<sequence name=\"A\" parent=\"S.x\"><gen name=\"f\" type=\"text\" value=\"p,q\"/><data name=\"c\">kk</data></sequence>\n<sequence name=\"B\" parent=\"S.x\"><data>b-</data><gen type=\"text\" value=\"p,q\"/><data name=\"c\">bb</data></sequence>\n<sequence name=\"C\"><gen if=\"S == 'x'\" type=\"text\" value=\"1,2\"/><data name=\"c\">cc</data></sequence>\n<mix name=\"D\"><case><data>d</data></case></mix>\n</env><block><line><data>S=${{S}} A=${{A.f}}/${{A.c}} B=${{B}}/${{B.c}} C=${{C}}/${{C.c}} D=${{D}}</data></line></block></tdc>\n",
+      "expected": [
+        "S=x A=p/kk B=b-q/bb C=2/cc D=d",
+        "S=x A=p/kk B=b-q/bb C=1/cc D=d",
+        "S=x A=q/kk B=b-p/bb C=2/cc D=d",
+        "S=x A=q/kk B=b-p/bb C=2/cc D=d",
+        "S=y A=/ B=/ C=/cc D=d",
+        "S=y A=/ B=/ C=/cc D=d"
+      ]
+    },
+    {
+      "name": "a-literal-stays-beside-a-field-that-went-missing",
+      "config": "<tdc><env count=\"6\" seed=\"k1\" local=\"en\">\n<sequence name=\"S\"><gen type=\"text\" value=\"x,y\"/></sequence>\n<sequence name=\"B\"><data>lit</data><gen name=\"f\" type=\"text\" value=\"p,q\" missing=\"0.5\"/></sequence>\n<sequence name=\"C\" parent=\"S.y\"><data>lit</data><gen name=\"f\" type=\"text\" value=\"p,q\" missing=\"0.5\"/><data name=\"c\">cc</data></sequence>\n</env><block><line><data>S=${{S}} B=${{B}}/${{B.f}} C=${{C}}/${{C.f}}/${{C.c}}</data></line></block></tdc>\n",
+      "expected": [
+        "S=x B=lit/ C=//",
+        "S=x B=lit/ C=//",
+        "S=x B=lit/ C=//",
+        "S=x B=lit/q C=//",
+        "S=y B=lit/q C=lit/p/cc",
+        "S=y B=lit/p C=lit/p/cc"
+      ]
     }
   ]
 }
