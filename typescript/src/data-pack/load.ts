@@ -954,6 +954,26 @@ export function packParameterWidths(packs: PackRegistry): PackLookup<ReadonlyMap
 }
 
 /**
+ * Everything the validator asks about packs, from the registry a run would use. The library and
+ * the language server both validate with this, so neither can know a pack fact the other misses.
+ */
+export function packFacts(packs: PackRegistry): {
+  readonly packAddresses: readonly string[];
+  readonly packUnusable: PackLookup<string>;
+  readonly packParams: PackLookup<ReadonlySet<string>>;
+  readonly packParamWidths: PackLookup<ReadonlyMap<string, number>>;
+  readonly packGenerators: PackLookup<true>;
+} {
+  return {
+    packAddresses: [...packs.keys()],
+    packUnusable: unusablePacks(packs),
+    packParams: packParameterNames(packs),
+    packParamWidths: packParameterWidths(packs),
+    packGenerators: generatorPacks(packs),
+  };
+}
+
+/**
  * Split an inline weighted body (`weighted: true`) into parallel values and
  * percents. Each line is `value<delimiter>count` where count is a non-negative
  * integer; the split is on the LAST occurrence of the delimiter, so a value may

@@ -26,14 +26,7 @@ import { dirname, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 
 import { loadConfig } from '../config/config.js';
-import {
-  type PackRegistry,
-  generatorPacks,
-  packParameterNames,
-  packParameterWidths,
-  scanPacks,
-  unusablePacks,
-} from '../data-pack/index.js';
+import { type PackRegistry, packFacts, scanPacks } from '../data-pack/index.js';
 import { type Diagnostic, TdcDiagnosticError, hasErrors } from '../errors/index.js';
 
 import { estimateMemoryUsage, memoryWarning } from '../errors/memory-estimate.js';
@@ -235,11 +228,7 @@ export class TDC {
 
     const validation = validate(parseResult.tree, {
       dataSources: { baseDir: resolved.baseDir, dataPaths: effective.dataPaths },
-      packAddresses: [...this.packs.keys()],
-      packUnusable: unusablePacks(this.packs),
-      packParams: packParameterNames(this.packs),
-      packParamWidths: packParameterWidths(this.packs),
-      packGenerators: generatorPacks(this.packs),
+      ...packFacts(this.packs),
       // `--count` decides how many rows there will be, so the warnings that are
       // arithmetic over the count have to be about that number and not the one
       // in <env>.

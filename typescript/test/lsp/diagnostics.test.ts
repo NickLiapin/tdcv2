@@ -44,13 +44,16 @@ describe('computeDiagnostics', () => {
     </tdc>`;
     // Without the pack it's unknown…
     expect(computeDiagnostics(src).some((d) => d.code === 'TDC071')).toBe(true);
-    // …with the address supplied, it is accepted.
-    const withPack = computeDiagnostics(src, { packAddresses: ['demo.city'] });
+    // …with the pack supplied, it is accepted.
+    const packs = new Map([['demo.city', { address: 'demo.city', values: ['Oslo'] }]]);
+    const withPack = computeDiagnostics(src, { packs: packs as never });
     expect(withPack.some((d) => d.code === 'TDC071')).toBe(false);
   });
 
   it('reports a diagnostic for a structurally broken document', () => {
-    expect(computeDiagnostics('<tdc><env count="1"></env>').length).toBeGreaterThan(0);
+    const [first] = computeDiagnostics('<tdc><env count="1"></env>');
+    // The code `check` prints for it, and the one the errors page is indexed by.
+    expect(first?.code).toBe('TDC001');
   });
 
   it('does not flood the whole file with TDC002 when syntax is broken', () => {

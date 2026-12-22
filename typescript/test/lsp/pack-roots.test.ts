@@ -17,12 +17,12 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import {
+  directoriesOf,
+  packInfosOf,
   packRootsFor,
-  packViewOf,
   rootsChanged,
   stampRoots,
   uriToPath,
-  workspaceRootsFrom,
 } from '../../src/lsp/pack-roots.js';
 
 const made: string[] = [];
@@ -139,41 +139,36 @@ describe('a workspace folder as a directory', () => {
   });
 
   it('keeps the folders it can resolve and ignores the rest', () => {
-    const { dir, store } = workspace({ dataPaths: ['./installed-packs'] });
-    const roots = workspaceRootsFrom([
-      { uri: 'vscode-vfs://github/nick/tdc' },
-      { uri: `file://${dir}` },
-    ]);
-    expect(roots).toContain(store);
+    const { dir } = workspace();
+    const folders = [{ uri: 'vscode-vfs://github/nick/tdc' }, { uri: `file://${dir}` }];
+    expect(directoriesOf(folders)).toEqual([dir]);
   });
 
-  it('no folders at all is not an error — the bundled packs are still there', () => {
-    expect(workspaceRootsFrom(undefined)).toEqual(workspaceRootsFrom([]));
+  it('no folders at all is not an error', () => {
+    expect(directoriesOf(undefined)).toEqual([]);
   });
 });
 
-describe('a registry as the editor answers from it', () => {
+describe('a registry as completion lists it', () => {
   const registry = new Map([
     ['a.b', { address: 'a.b', description: 'first' }],
     ['c.d', { address: 'c.d' }],
   ]);
 
-  it('gives diagnostics the addresses and completion the descriptions', () => {
-    const view = packViewOf(registry as never);
-    expect(view.addresses).toEqual(['a.b', 'c.d']);
-    expect(view.infos).toEqual([{ address: 'a.b', description: 'first' }, { address: 'c.d' }]);
+  it('gives an address with its description', () => {
+    expect(packInfosOf(registry as never)).toEqual([
+      { address: 'a.b', description: 'first' },
+      { address: 'c.d' },
+    ]);
   });
 
   it('omits a description rather than carrying an empty one', () => {
     // The list shows `address — description`; an empty one leaves a dangling separator on
     // every row of a pack that has none.
-    const view = packViewOf(registry as never);
-    expect(Object.hasOwn(view.infos[1] ?? {}, 'description')).toBe(false);
+    expect(Object.hasOwn(packInfosOf(registry as never)[1] ?? {}, 'description')).toBe(false);
   });
 
   it('an empty registry is an empty answer, not a crash', () => {
-    const view = packViewOf(new Map() as never);
-    expect(view.addresses).toEqual([]);
-    expect(view.infos).toEqual([]);
+    expect(packInfosOf(new Map() as never)).toEqual([]);
   });
 });

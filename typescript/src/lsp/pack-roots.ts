@@ -115,47 +115,26 @@ export function uriToPath(uri: string): string | undefined {
 }
 
 /**
- * The pack roots for a set of workspace folders, straight from what `initialize` sent.
+ * The workspace folders `initialize` sent, as directories.
  *
  * Takes the folders rather than the whole `InitializeParams` so this module never imports the
  * LSP packages — they are OPTIONAL peer dependencies, absent from a plain `npm install tdcv2`,
  * and a module that is measured and tested must not need them.
  */
-export function workspaceRootsFrom(
+export function directoriesOf(
   folders: readonly { readonly uri: string }[] | undefined,
 ): readonly string[] {
-  return packRootsFor(workspaceDirsFrom(folders));
-}
-
-/** The folders on disk an editor has open. */
-export function workspaceDirsFrom(
-  folders: readonly { readonly uri: string }[] | undefined,
-): readonly string[] {
-  const dirs: string[] = [];
-  for (const folder of folders ?? []) {
-    const dir = uriToPath(folder.uri);
-    if (dir !== undefined) dirs.push(dir);
-  }
-  return dirs;
+  return (folders ?? []).map((f) => uriToPath(f.uri)).filter((dir) => dir !== undefined);
 }
 
 /**
- * A scanned registry as the two shapes the editor answers from.
- *
- * Addresses feed diagnostics — so a known pack template is not flagged as unknown — and the
- * richer infos feed completion, where the description is what tells one address from another in
- * the list. A pack without a description contributes none rather than an empty one, or the list
+ * A scanned registry as completion lists it, where the description is what tells one address from
+ * another. A pack without a description contributes none rather than an empty one, or the list
  * shows a dangling separator against half its rows.
  */
-export function packViewOf(registry: PackRegistry): {
-  readonly addresses: readonly string[];
-  readonly infos: readonly PackAddressInfo[];
-} {
-  return {
-    addresses: [...registry.keys()],
-    infos: [...registry.values()].map((entry) => ({
-      address: entry.address,
-      ...(entry.description !== undefined ? { description: entry.description } : {}),
-    })),
-  };
+export function packInfosOf(registry: PackRegistry): readonly PackAddressInfo[] {
+  return [...registry.values()].map((entry) => ({
+    address: entry.address,
+    ...(entry.description !== undefined ? { description: entry.description } : {}),
+  }));
 }

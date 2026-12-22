@@ -8,12 +8,14 @@
  * wants to SHOW errors live, not fail.
  *
  * Pack scanning is NOT done here (it walks the filesystem — too expensive
- * per keystroke). The server scans packs once and passes their addresses in
- * via `packAddresses`, so a `template` referencing a loaded pack is not
- * flagged as unknown. Pack-file problems belong on the pack files, not on
- * the document being edited, so they are intentionally omitted.
+ * per keystroke). The server scans packs and passes the registry in, so a
+ * `template` referencing a loaded pack is not flagged as unknown, and its
+ * parameters are checked as a run checks them. Pack-file problems belong on
+ * the pack files, not on the document being edited, so they are intentionally
+ * omitted.
  */
 
+import { packFacts, type PackRegistry } from '../data-pack/index.js';
 import type { DataSourceOptions } from '../data-source/index.js';
 import type { Diagnostic } from '../errors/diagnostic.js';
 import { parse } from '../parser/index.js';
@@ -23,8 +25,8 @@ import { toLspDiagnostic } from './convert.js';
 import type { LspDiagnostic } from './types.js';
 
 export interface DiagnosticsContext {
-  /** Dotted addresses of loaded data packs — accepted as valid templates. */
-  readonly packAddresses?: readonly string[];
+  /** The data packs a run of this document would load. */
+  readonly packs?: PackRegistry;
   /** Base dir / data paths for resolving `<gen type="file" src="…">`. */
   readonly dataSources?: DataSourceOptions;
   /** The project's own language, for a config that names none — see `ValidationOptions`. */
@@ -35,10 +37,11 @@ export function computeDiagnostics(text: string, ctx: DiagnosticsContext = {}): 
   const parseResult = parse(text);
 
   // Parser/lexer findings carry position but no rich range/code; normalise
-  // to our Diagnostic shape (same as the library does before rendering).
+  // to our Diagnostic shape, under the code the library gives them.
   const parserDiagnostics: Diagnostic[] = parseResult.diagnostics.map((d) => ({
     severity: 'error',
     source: d.source,
+    code: 'TDC001',
     line: d.line,
     column: d.column,
     message: d.message,
@@ -48,7 +51,7 @@ export function computeDiagnostics(text: string, ctx: DiagnosticsContext = {}): 
   // validator is lenient and surfaces the semantic problems an author cares
   // about (unknown gen types, bad template paths, undeclared parents, …).
   const validation = validate(parseResult.tree, {
-    packAddresses: ctx.packAddresses ?? [],
+    ...(ctx.packs ? packFacts(ctx.packs) : {}),
     defaultLocale: ctx.defaultLocale,
     ...(ctx.dataSources ? { dataSources: ctx.dataSources } : {}),
   });

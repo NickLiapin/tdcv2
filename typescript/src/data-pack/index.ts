@@ -26,6 +26,7 @@ export {
   type PackEntry,
   type PackRegistry,
   generatorPacks,
+  packFacts,
   packParameterNames,
   packParameterWidths,
   unusablePacks,

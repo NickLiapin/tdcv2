@@ -19,8 +19,10 @@
  */
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -200,6 +202,50 @@ describe('the language server over stdio', () => {
     );
     // An empty list, not silence: the editor has to be told to clear what it drew before.
     expect(published.params?.diagnostics).toEqual([]);
+  });
+
+  it('looks for files and packs from the folder of the document, not from its own', async () => {
+    // The server runs in typescript/. The document sits in a project of its own, with a list
+    // beside it and a pack its tdcv2.config.json points at.
+    const project = mkdtempSync(join(tmpdir(), 'tdc-lsp-project-'));
+    try {
+      mkdirSync(join(project, 'configs'));
+      mkdirSync(join(project, 'store', 'zz', 'person'), { recursive: true });
+      writeFileSync(join(project, 'tdcv2.config.json'), '{ "dataPaths": ["store"] }');
+      writeFileSync(join(project, 'configs', 'cities.txt'), 'Oslo\nBergen\n');
+      writeFileSync(
+        join(project, 'store', 'zz', 'person', 'nick.txt'),
+        '---\ndescription: x\nlocale: zz\n---\nAa\nBb\n',
+      );
+      const uri = pathToFileURL(join(project, 'configs', 'people.tdc')).href;
+      const text = (src: string): string =>
+        `<tdc><env count="3" seed="s"><sequence name="City"><gen type="file" src="${src}"/></sequence>` +
+        '<sequence name="Nick"><gen type="template" value="zz.person.nick"/></sequence></env>' +
+        '<block><line><data>${{City}} ${{Nick}}</data></line></block></tdc>';
+      const open = async (version: number, src: string): Promise<(string | undefined)[]> => {
+        client.send({
+          jsonrpc: '2.0',
+          method: version === 1 ? 'textDocument/didOpen' : 'textDocument/didChange',
+          params:
+            version === 1
+              ? { textDocument: { uri, languageId: 'tdc', version, text: text(src) } }
+              : { textDocument: { uri, version }, contentChanges: [{ text: text(src) }] },
+        });
+        let nth = 0;
+        const published = await client.next(
+          (m) =>
+            m.method === 'textDocument/publishDiagnostics' &&
+            m.params?.uri === uri &&
+            ++nth === version,
+          'diagnostics for the project',
+        );
+        return (published.params?.diagnostics ?? []).map((d) => d.code);
+      };
+      expect(await open(1, 'cities.txt')).toEqual([]);
+      expect(await open(2, 'towns.txt')).toHaveLength(1);
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
   });
 
   it('answers hover, and answers it about the right document', async () => {
