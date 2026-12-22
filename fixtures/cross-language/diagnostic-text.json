@@ -2311,6 +2311,261 @@
         "hint": "A `%` is the hole where the sequence name goes, and there is one of them. The engine reads the rightmost, so the others stay as a literal `%` in the wrapper and your text would have to contain one to match. Write a single hole — inject=\"[%]\" — and repeat the name in the <data> instead: <data>[Id]-[Id]</data>. inject=\"%{%}%\" is fine, because only its middle `%` has text on both sides."
       }
     ],
+    "expr.json/split-as-a-value": [
+      {
+        "code": "TDC259",
+        "message": "split() makes a list, and a single value is read here",
+        "hint": "Take one part with at(split(Items, \",\"), 0), count them with count(split(Items, \",\")), or write them back as text with join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look in."
+      }
+    ],
+    "expr.json/split-compared-with-a-text": [
+      {
+        "code": "TDC259",
+        "message": "split() makes a list, and a single value is read here",
+        "hint": "Take one part with at(split(Items, \",\"), 0), count them with count(split(Items, \",\")), or write them back as text with join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look in."
+      }
+    ],
+    "expr.json/split-inside-a-string-function": [
+      {
+        "code": "TDC259",
+        "message": "split() makes a list, and a single value is read here",
+        "hint": "Take one part with at(split(Items, \",\"), 0), count them with count(split(Items, \",\")), or write them back as text with join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look in."
+      }
+    ],
+    "expr.json/split-among-the-values-of-max": [
+      {
+        "code": "TDC259",
+        "message": "split() makes a list, and a single value is read here",
+        "hint": "Take one part with at(split(Items, \",\"), 0), count them with count(split(Items, \",\")), or write them back as text with join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look in."
+      }
+    ],
+    "expr.json/split-where-a-list-is-read": [],
+    "expr.json/prev-without-the-mode-that-gives-rows-an-order": [
+      {
+        "code": "TDC331",
+        "message": "prev() needs rows computed in order — add mode=\"sequential\" to <env>. Without it the engine may compute any row without the one before it."
+      }
+    ],
+    "expr.json/prev-with-the-mode": [],
+    "expr.json/prev-in-a-condition": [
+      {
+        "code": "TDC331",
+        "message": "prev() cannot be read from a condition — an if=, filter= or assert is answered per row and the engine may take the rows in any order. Compute the lookback in a <gen type=\"formula\"> and test that column instead."
+      }
+    ],
+    "expr.json/prev-in-a-distribution-parameter": [
+      {
+        "code": "TDC331",
+        "message": "prev() cannot be read from a distribution parameter — a draw is made per row and the engine may take the rows in any order. Compute the lookback in a <gen type=\"formula\"> and name that column here."
+      }
+    ],
+    "expr.json/a-word-near-a-column-in-a-ternary-branch": [
+      {
+        "code": "TDC330",
+        "message": "\"Pricee\" in expr= names no column, so it is read as the text \"Pricee\"",
+        "hint": "For the column, write Price. If the word itself is meant, quote it — 'Pricee' — and this warning goes away.",
+        "suggestion": "did you mean \"Price\"?"
+      }
+    ],
+    "expr.json/a-word-near-a-column-beside-equals": [
+      {
+        "code": "TDC330",
+        "message": "\"Pirce\" in if= names no column, so it is read as the text \"Pirce\"",
+        "hint": "For the column, write Price. If the word itself is meant, quote it — 'Pirce' — and this warning goes away.",
+        "suggestion": "did you mean \"Price\"?"
+      }
+    ],
+    "expr.json/a-word-near-a-column-inside-a-function": [
+      {
+        "code": "TDC330",
+        "message": "\"Ownr\" in if= names no column, so it is read as the text \"Ownr\"",
+        "hint": "For the column, write Owner. If the word itself is meant, quote it — 'Ownr' — and this warning goes away.",
+        "suggestion": "did you mean \"Owner\"?"
+      }
+    ],
+    "expr.json/a-word-near-a-builtin": [
+      {
+        "code": "TDC330",
+        "message": "\"_cuont\" in expr= names no column, so it is read as the text \"_cuont\"",
+        "hint": "For the column, write _count. If the word itself is meant, quote it — '_cuont' — and this warning goes away.",
+        "suggestion": "did you mean \"_count\"?"
+      }
+    ],
+    "expr.json/a-quoted-word-near-a-column": [],
+    "expr.json/a-label-far-from-every-column": [],
+    "expr.json/a-word-the-compared-column-produces": [],
+    "expr.json/a-missing-field-of-a-per-row-pool-in-a-formula": [
+      {
+        "code": "TDC215",
+        "message": "\"LP.zz\" in expr= is not a field of \"LP\"",
+        "hint": "Fields of \"LP\": n, _length.",
+        "suggestion": "did you mean \"LP.n\"?"
+      }
+    ],
+    "expr.json/a-per-row-pool-named-without-a-field": [
+      {
+        "code": "TDC215",
+        "message": "\"LP\" in expr= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: LP.n, LP._length."
+      }
+    ],
+    "expr.json/a-missing-field-of-a-group-pool-in-a-formula": [
+      {
+        "code": "TDC215",
+        "message": "\"LP.nn\" in expr= is not a field of \"LP\"",
+        "hint": "Fields of \"LP\": n, _length, _renewed.",
+        "suggestion": "did you mean \"LP.n\"?"
+      }
+    ],
+    "expr.json/a-missing-field-of-a-per-row-pool-in-a-parameter": [
+      {
+        "code": "TDC215",
+        "message": "\"LP.zz\" in mean= is not a field of \"LP\"",
+        "hint": "Fields of \"LP\": n, _length.",
+        "suggestion": "did you mean \"LP.n\"?"
+      }
+    ],
+    "expr.json/a-per-row-pool-named-without-a-field-in-a-parameter": [
+      {
+        "code": "TDC215",
+        "message": "\"LP\" in mean= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: LP.n, LP._length."
+      }
+    ],
+    "expr.json/a-missing-field-of-a-per-row-pool-inside-a-function": [
+      {
+        "code": "TDC215",
+        "message": "\"LP.zz\" in if= is not a field of \"LP\"",
+        "hint": "Fields of \"LP\": n, _length.",
+        "suggestion": "did you mean \"LP.n\"?"
+      }
+    ],
+    "expr.json/a-missing-field-of-a-pool-record-in-a-formula": [
+      {
+        "code": "TDC215",
+        "message": "\"R.zz\" in expr= is not a field of \"R\"",
+        "hint": "Fields of \"R\": n.",
+        "suggestion": "did you mean \"R.n\"?"
+      }
+    ],
+    "expr.json/a-missing-field-of-a-compound-in-a-ternary-branch": [
+      {
+        "code": "TDC215",
+        "message": "\"C.zz\" in expr= is not a field of \"C\"",
+        "hint": "Fields of \"C\": a, b.",
+        "suggestion": "did you mean \"C.a\"?"
+      }
+    ],
+    "expr.json/a-record-without-a-field-in-a-condition": [
+      {
+        "code": "TDC215",
+        "message": "\"C\" in if= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: C.a, C.b."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"C\" in if= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: C.a, C.b."
+      }
+    ],
+    "expr.json/the-fields-of-a-record-in-every-place": [],
+    "expr.json/a-pad-width-that-is-not-a-number": [
+      {
+        "code": "TDC188",
+        "message": "<pad width=\"abc\"> is not a whole number of characters",
+        "hint": "Write the length the value should reach, e.g. <pad width=\"6\" fill=\"0\">. A longer value is left as it is."
+      }
+    ],
+    "expr.json/a-pad-width-with-a-fraction": [
+      {
+        "code": "TDC188",
+        "message": "<pad width=\"2.5\"> is not a whole number of characters",
+        "hint": "Write the length the value should reach, e.g. <pad width=\"6\" fill=\"0\">. A longer value is left as it is."
+      }
+    ],
+    "expr.json/a-slice-from-a-fraction": [
+      {
+        "code": "TDC188",
+        "message": "<slice from=\"1.5\"> is not a whole number",
+        "hint": "Positions are whole numbers counted from zero, and to= is not included: <slice from=\"0\" to=\"3\"> keeps three characters. A negative one counts from the end. Leave to= out to keep the rest."
+      }
+    ],
+    "expr.json/a-slice-with-both-ends-wrong": [
+      {
+        "code": "TDC188",
+        "message": "<slice from=\"a\"> is not a whole number",
+        "hint": "Positions are whole numbers counted from zero, and to= is not included: <slice from=\"0\" to=\"3\"> keeps three characters. A negative one counts from the end. Leave to= out to keep the rest."
+      },
+      {
+        "code": "TDC188",
+        "message": "<slice to=\"\"> is not a whole number",
+        "hint": "Positions are whole numbers counted from zero, and to= is not included: <slice from=\"0\" to=\"3\"> keeps three characters. A negative one counts from the end. Leave to= out to keep the rest."
+      }
+    ],
+    "expr.json/a-slice-with-whole-ends": [],
+    "expr.json/decimals-on-a-bit": [
+      {
+        "code": "TDC277",
+        "message": "decimals=\"2\" has nothing to round — value=\"bit\" is a 0 or a 1",
+        "hint": "Drop decimals= to keep the flag. For a fraction between the two, name the range: value=\"0..1\" decimals=\"2\"."
+      }
+    ],
+    "expr.json/decimals-zero-on-a-bit": [],
+    "expr.json/a-range-bound-past-64-bits": [
+      {
+        "code": "TDC081",
+        "message": "invalid number range \"1..99999999999999999999\"",
+        "hint": "Expected \"bit\", a single number like \"50\", a list like \"10,20,35\", a range \"MIN..MAX\", or a mix of those: \"0,10..20,99\"."
+      }
+    ],
+    "expr.json/a-range-of-the-whole-64-bit-domain": [],
+    "expr.json/an-excluded-value-past-64-bits": [
+      {
+        "code": "TDC087",
+        "message": "number generator: invalid exclude \"99999999999999999999\"",
+        "hint": "Use integers or ranges, e.g. exclude=\"3\" or exclude=\"3,7,40..60\"."
+      }
+    ],
+    "expr.json/first-zero-false-that-negative-values-satisfy": [],
+    "expr.json/first-zero-false-that-no-value-satisfies": [
+      {
+        "code": "TDC279",
+        "message": "first_zero=\"false\" cannot be honoured — no value in \"-50..50\" reaches 4 digits, so every draw has to be padded",
+        "hint": "The widest value the range offers is -50. Widen the range — value=\"1000..9999\" — or drop length=, or allow the zero."
+      }
+    ],
+    "expr.json/first-zero-false-wider-than-any-range": [
+      {
+        "code": "TDC279",
+        "message": "first_zero=\"false\" cannot be honoured — no value in \"-50..50\" reaches 20 digits, so every draw has to be padded",
+        "hint": "The widest value the range offers is -50. Drop length=, or allow the zero."
+      }
+    ],
+    "expr.json/a-counter-that-is-not-a-number": [
+      {
+        "code": "TDC090",
+        "message": "invalid value \"0x10\" — expected a number"
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid step \"abc\" — expected a number"
+      }
+    ],
+    "expr.json/a-counter-past-64-bits": [
+      {
+        "code": "TDC090",
+        "message": "value \"9223372036854775808\" has more digits than a counter can hold",
+        "hint": "A counter counts in units of its last decimal place — the longer of value= and step= — and that number has to fit a signed 64-bit integer: 9223372036854775807 for a whole counter, 92233720368547758.07 for one with two decimals."
+      }
+    ],
+    "expr.json/a-fractional-counter-past-64-bits": [
+      {
+        "code": "TDC090",
+        "message": "value \"9000000000000000000\" has more digits than a counter can hold",
+        "hint": "A counter counts in units of its last decimal place — the longer of value= and step= — and that number has to fit a signed 64-bit integer: 9223372036854775807 for a whole counter, 92233720368547758.07 for one with two decimals."
+      }
+    ],
+    "expr.json/a-counter-written-with-an-exponent": [],
     "expressions.json/each-names-nothing": [
       {
         "code": "TDC206",
@@ -7025,6 +7280,10 @@
         "code": "TDC231",
         "message": "pool \"P\" is never drawn from",
         "hint": "A pool is built in full before the first row and kept in memory for the whole run, so an unread one costs its members for nothing. Read it with <gen type=\"pool\" value=\"P\"/>, or remove it."
+      },
+      {
+        "code": "TDC331",
+        "message": "prev() needs rows computed in order — add mode=\"sequential\" to <env>. Without it the engine may compute any row without the one before it."
       }
     ],
     "mutations.json/derived-place--a-formula-reading-prev-as-a-part-of-a-composed-sequence--stray-attribute": [
@@ -10971,6 +11230,12 @@
         "code": "TDC036",
         "message": "<sequence name=\"A\"> has no <gen> child",
         "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC330",
+        "message": "\"a\" in if= names no column, so it is read as the text \"a\"",
+        "hint": "For the column, write A. If the word itself is meant, quote it — 'a' — and this warning goes away.",
+        "suggestion": "did you mean \"A\"?"
       }
     ],
     "mutations.json/switch--switch-without-on--double-sequence": [
@@ -18822,6 +19087,11 @@
         "code": "TDC318",
         "message": "count=\"10001\" is not a number of members for one row",
         "hint": "A per-row pool takes count=\"3\", count=\"1..4\" (the smaller bound first) or the name of a column declared above it, whose whole number sizes each row — from 0 to 10,000."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"product.price\" in expr= is not a field of \"product\"",
+        "hint": "Fields of \"product\": sku."
       }
     ],
     "mutations.json/row-pool--count-names-a-column-declared-below--garble-value--2": [

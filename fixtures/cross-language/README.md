@@ -22,6 +22,12 @@ same files and reproduce the same values byte-for-byte.
   double nearest the true answer, worked out by mpmath, and the reference is held
   to 4 ulp of it. Regenerate `value` with `node scripts/math-vectors.mjs` from
   `typescript/`, after a build.
+- `filter-vectors.json` stores what each `${{X|filter}}` makes of a value, and
+  `number-vectors.json` the text a double is printed as — ECMAScript's
+  `Number.prototype.toString`, the one rule for every place a number becomes
+  text. A double is given there by its 64 bits, so no parser stands between the
+  vector and the printer. Regenerate with `npm run fixtures:filters` and
+  `npm run fixtures:numbers`.
 - `quick-vectors.json` stores the quick API's values — the one-call, no-config
   surface — including a 600-value draw that crosses the 512-row batch boundary,
   draws under five locales, and the messages the API raises when it cannot draw

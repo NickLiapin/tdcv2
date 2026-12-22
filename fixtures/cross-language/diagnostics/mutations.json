@@ -2361,7 +2361,7 @@
       "demonstrates": "",
       "description": "drop-gen applied to derived-place.json / a-formula-reading-prev-as-the-fallback-branch",
       "config": "<tdc><env count=\"4\" seed=\"p\" local=\"en\"><pool name=\"P\" count=\"3\"><sequence name=\"n\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"D\"><gen type=\"date\" value=\"2020-01-01..2020-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"K\"><gen type=\"text\" value=\"a,b\"/></sequence><sequence name=\"C\"><gen type=\"formula\" expr=\"prev(N, 0) + 1\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
-      "expected": ["warning TDC231 1:40"]
+      "expected": ["warning TDC231 1:40", "error TDC331 1:402"]
     },
     {
       "name": "derived-place--a-formula-reading-prev-as-a-part-of-a-composed-sequence--stray-attribute",
@@ -5352,7 +5352,7 @@
       "demonstrates": "",
       "description": "drop-gen applied to structure.json / fixture-lines-read-the-run-names",
       "config": "<tdc><env count=\"1\" seed=\"s\" local=\"en\"><pool name=\"P\" count=\"2\"><sequence name=\"id\"><gen type=\"increment\" value=\"1\"/></sequence></pool><sequence name=\"A\"></sequence><before><line if=\"A == a\"><data>${{A}}</data><data if=\"A != b\">!</data></line><group each=\"P\"><line><data>${{P.id}} ${{_item}}</data></line></group></before></env><block><line><data>${{A}}</data></line></block></tdc>",
-      "expected": ["error TDC036 1:136"]
+      "expected": ["error TDC036 1:136", "warning TDC330 1:184"]
     },
     {
       "name": "switch--switch-without-on--double-sequence",
@@ -10644,7 +10644,7 @@
       "demonstrates": "",
       "description": "move-sequence-last applied to row-pool.json / count-past-the-row-limit",
       "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Size\"><gen type=\"number\" value=\"0..3\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"10001\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence></pool><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></env><block><line><data>${{Id}} [${{Lines.qty}}] ${{Lines._length}}</data></line><line each=\"Lines\"><data>  ${{_item_id}} ${{Lines.product.sku}} ${{Lines.total}}</data></line></block></tdc>",
-      "expected": ["error TDC318 1:317"]
+      "expected": ["error TDC318 1:317", "error TDC215 1:509"]
     },
     {
       "name": "row-pool--count-names-a-column-declared-below--garble-value--2",

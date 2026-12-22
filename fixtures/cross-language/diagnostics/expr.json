@@ -1,0 +1,306 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "split-as-a-value",
+      "demonstrates": "TDC259",
+      "description": "split() prints nothing on its own: it makes a list, and a cell holds a value.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"formula\" expr=\"split('a,b', ',')\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC259 1:86"]
+    },
+    {
+      "name": "split-compared-with-a-text",
+      "demonstrates": "TDC259",
+      "description": "A list is not equal to the text it was cut from, in a formula or a condition.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen if=\"split('a,b', ',') == 'a,b'\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"0\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC259 1:69"]
+    },
+    {
+      "name": "split-inside-a-string-function",
+      "demonstrates": "TDC259",
+      "description": "len() measures a text; count() counts a list.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"formula\" expr=\"len(split('a,b', ','))\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC259 1:86"]
+    },
+    {
+      "name": "split-among-the-values-of-max",
+      "demonstrates": "TDC259",
+      "description": "max() ranges over one list, or over loose values — not over a mixture.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"formula\" expr=\"max(split('1,2', ','), 3)\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC259 1:86"]
+    },
+    {
+      "name": "split-where-a-list-is-read",
+      "demonstrates": "",
+      "description": "Every place a list may stand: a list function, the right of in, a ternary standing in either.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"formula\" expr=\"count(split('a,b', ',')) + max(split('1,2', ',')) + ('a' in split('a,b', ',') ? 1 : 0) + count(_count > 1 ? split('a,b', ',') : split('a', ','))\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "prev-without-the-mode-that-gives-rows-an-order",
+      "demonstrates": "TDC331",
+      "description": "The run stopped with this sentence after check had called the config valid.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"Price\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"prev(Price, 0) + 1\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC331 1:153"]
+    },
+    {
+      "name": "prev-with-the-mode",
+      "demonstrates": "",
+      "description": "The same formula where rows are computed in order.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\" mode=\"sequential\"><sequence name=\"Price\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"prev(Price, 0) + 1\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "prev-in-a-condition",
+      "demonstrates": "TDC331",
+      "description": "A condition is answered per row, whatever the mode.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\" mode=\"sequential\"><sequence name=\"Price\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"F\"><gen if=\"prev(Price, 0) > 1\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"0\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC331 1:154"]
+    },
+    {
+      "name": "prev-in-a-distribution-parameter",
+      "demonstrates": "TDC331",
+      "description": "A draw is made per row too.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\" mode=\"sequential\"><sequence name=\"Price\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"F\"><gen type=\"number\" distribution=\"normal\" mean=\"prev(Price, 0)\" sd=\"1\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC331 1:192"]
+    },
+    {
+      "name": "a-word-near-a-column-in-a-ternary-branch",
+      "demonstrates": "TDC330",
+      "description": "`Pricee` prints as the word on half the rows. It may be a label, so it is a warning that names the column.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"Price\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"_count > 1 ? Pricee : 0\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["warning TDC330 1:153"]
+    },
+    {
+      "name": "a-word-near-a-column-beside-equals",
+      "demonstrates": "TDC330",
+      "description": "`Owner == Pirce` compares with the word, not with the column.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"Price\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Owner\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"F\"><gen if=\"Owner == Pirce\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"0\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["warning TDC330 1:203"]
+    },
+    {
+      "name": "a-word-near-a-column-inside-a-function",
+      "demonstrates": "TDC330",
+      "description": "A function in a condition may take a word, so the same question is asked there.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"Owner\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"F\"><gen if=\"len(Ownr) > 1\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"0\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["warning TDC330 1:136"]
+    },
+    {
+      "name": "a-word-near-a-builtin",
+      "demonstrates": "TDC330",
+      "description": "`_cuont` is one swap away from `_count`.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"Price\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"Price > 5 ? _cuont : 0\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["warning TDC330 1:153"]
+    },
+    {
+      "name": "a-quoted-word-near-a-column",
+      "demonstrates": "",
+      "description": "Quotes say the word itself is meant.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"Price\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"_count > 1 ? 'Pricee' : 'Prices'\"/></sequence><sequence name=\"G\"><gen if=\"Price == 'Pirce'\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"0\"/></sequence></env><block><line><data>${{F}}${{G}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-label-far-from-every-column",
+      "demonstrates": "",
+      "description": "Labels stay labels: `over`, `Male` and `N` are no slip of `Price`, `Name` or `A`.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"Price\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Name\"><gen type=\"template\" value=\"person.male.firstName\"/></sequence><sequence name=\"Sex\"><gen type=\"template\" value=\"person.gender\"/></sequence><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"Price > 5 ? over : under\"/></sequence><sequence name=\"G\"><gen if=\"Sex == Male\" type=\"text\" value=\"1\"/><gen if=\"Sex == Nx\" type=\"text\" value=\"2\"/><gen type=\"text\" value=\"0\"/></sequence></env><block><line><data>${{Name}}${{A}}${{F}}${{G}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-word-the-compared-column-produces",
+      "demonstrates": "",
+      "description": "`Side == Lift` where Side produces Lift: the word is a value, whatever column is near it.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"List\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Side\"><gen type=\"text\" value=\"Lift,Drop\"/></sequence><sequence name=\"F\"><gen if=\"Side == Lift\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"0\"/></sequence><sequence name=\"G\"><gen type=\"formula\" expr=\"Side == Lift ? 1 : 0\"/></sequence></env><block><line><data>${{List}}${{F}}${{G}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-missing-field-of-a-per-row-pool-in-a-formula",
+      "demonstrates": "TDC215",
+      "description": "`count(LP.zz)` counted the five characters \"LP.zz\": one, on every row.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><pool name=\"LP\" per=\"row\" count=\"1..2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><sequence name=\"F\"><gen type=\"formula\" expr=\"count(LP.zz)\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC215 1:195"]
+    },
+    {
+      "name": "a-per-row-pool-named-without-a-field",
+      "demonstrates": "TDC215",
+      "description": "`count(LP)` counts nothing the pool holds; `count(LP.n)` or `LP._length` does.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><pool name=\"LP\" per=\"row\" count=\"1..2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><sequence name=\"F\"><gen type=\"formula\" expr=\"count(LP)\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC215 1:195"]
+    },
+    {
+      "name": "a-missing-field-of-a-group-pool-in-a-formula",
+      "demonstrates": "TDC215",
+      "description": "A pool shared by a group of rows is read by its fields too.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"Day\"><gen type=\"text\" value=\"a,b\"/></sequence><pool name=\"LP\" per=\"Day\" count=\"1..2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><sequence name=\"F\"><gen type=\"formula\" expr=\"max(LP.nn)\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC215 1:257"]
+    },
+    {
+      "name": "a-missing-field-of-a-per-row-pool-in-a-parameter",
+      "demonstrates": "TDC215",
+      "description": "A distribution parameter reads names the way a formula does.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><pool name=\"LP\" per=\"row\" count=\"1..2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><sequence name=\"F\"><gen type=\"number\" distribution=\"normal\" mean=\"count(LP.zz)\" sd=\"1\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC215 1:216"]
+    },
+    {
+      "name": "a-per-row-pool-named-without-a-field-in-a-parameter",
+      "demonstrates": "TDC215",
+      "description": "The run stopped with \"mean is required and must be a number\".",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><pool name=\"LP\" per=\"row\" count=\"1..2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><sequence name=\"F\"><gen type=\"number\" distribution=\"normal\" mean=\"LP\" sd=\"1\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC215 1:216"]
+    },
+    {
+      "name": "a-missing-field-of-a-per-row-pool-inside-a-function",
+      "demonstrates": "TDC215",
+      "description": "`if=\"count(LP.zz) == 1\"` was true on every row.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><pool name=\"LP\" per=\"row\" count=\"1..2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><sequence name=\"F\"><gen if=\"count(LP.zz) == 1\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"0\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC215 1:178"]
+    },
+    {
+      "name": "a-missing-field-of-a-pool-record-in-a-formula",
+      "demonstrates": "TDC215",
+      "description": "The formula printed the word \"R.zz\". A condition refused the same name.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><pool name=\"P\" count=\"3\"><sequence name=\"n\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"R.zz\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC215 1:239"]
+    },
+    {
+      "name": "a-missing-field-of-a-compound-in-a-ternary-branch",
+      "demonstrates": "TDC215",
+      "description": "A record is never a label.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"C\"><gen name=\"a\" type=\"number\" value=\"1..9\"/><gen name=\"b\" type=\"number\" value=\"1..9\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"_count > 1 ? C.zz : 0\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC215 1:200"]
+    },
+    {
+      "name": "a-record-without-a-field-in-a-condition",
+      "demonstrates": "TDC215",
+      "description": "`C == 1` compared the word \"C\".",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"C\"><gen name=\"a\" type=\"number\" value=\"1..9\"/><gen name=\"b\" type=\"number\" value=\"1..9\"/></sequence><sequence name=\"F\"><gen if=\"C == 1\" type=\"text\" value=\"1\"/><gen if=\"2 == C\" type=\"text\" value=\"2\"/><gen type=\"text\" value=\"0\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC215 1:183", "error TDC215 1:223"]
+    },
+    {
+      "name": "the-fields-of-a-record-in-every-place",
+      "demonstrates": "",
+      "description": "Fields that exist, wherever a name may stand.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><pool name=\"LP\" per=\"row\" count=\"1..2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><pool name=\"P\" count=\"3\"><sequence name=\"n\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"C\"><gen name=\"a\" type=\"number\" value=\"1..9\"/><gen name=\"b\" type=\"number\" value=\"1..9\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"count(LP.n) + LP._length + R.n + (C.a > 5 ? C.b : R.n)\"/></sequence><sequence name=\"G\"><gen if=\"C.a == C.b && max(LP.n, R.n) > 1\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"0\"/></sequence></env><block><line><data>${{F}}${{G}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-pad-width-that-is-not-a-number",
+      "demonstrates": "TDC188",
+      "description": "Three implementations refused it at run time and two printed something else.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"T\"><gen type=\"text\" value=\"abc\"/></sequence><sequence name=\"F\"><compute><pad width=\"abc\"><field name=\"T\"/></pad></compute></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC188 1:129"]
+    },
+    {
+      "name": "a-pad-width-with-a-fraction",
+      "demonstrates": "TDC188",
+      "description": "Two and a half characters.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"T\"><gen type=\"text\" value=\"abc\"/></sequence><sequence name=\"F\"><compute><pad width=\"2.5\"><field name=\"T\"/></pad></compute></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC188 1:129"]
+    },
+    {
+      "name": "a-slice-from-a-fraction",
+      "demonstrates": "TDC188",
+      "description": "A position is a whole number.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"T\"><gen type=\"text\" value=\"abc\"/></sequence><sequence name=\"F\"><compute><slice from=\"1.5\"><field name=\"T\"/></slice></compute></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC188 1:129"]
+    },
+    {
+      "name": "a-slice-with-both-ends-wrong",
+      "demonstrates": "TDC188",
+      "description": "Each end is named on its own.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"T\"><gen type=\"text\" value=\"abc\"/></sequence><sequence name=\"F\"><compute><slice from=\"a\" to=\"\"><field name=\"T\"/></slice></compute></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC188 1:129", "error TDC188 1:129"]
+    },
+    {
+      "name": "a-slice-with-whole-ends",
+      "demonstrates": "",
+      "description": "Negative ends count from the back.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"T\"><gen type=\"text\" value=\"abc\"/></sequence><sequence name=\"F\"><compute><slice from=\"-3\" to=\" 2 \"><pad width=\"5\"><field name=\"T\"/></pad></slice></compute></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "decimals-on-a-bit",
+      "demonstrates": "TDC277",
+      "description": "A bit is 0 or 1. With decimals= it came out as 0.78.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"number\" value=\"bit\" decimals=\"2\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC277 1:101"]
+    },
+    {
+      "name": "decimals-zero-on-a-bit",
+      "demonstrates": "",
+      "description": "decimals=\"0\" asks for nothing.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"number\" value=\"bit\" decimals=\"0\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-range-bound-past-64-bits",
+      "demonstrates": "TDC081",
+      "description": "Two implementations drew numbers no 64-bit column can hold.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"number\" value=\"1..99999999999999999999\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC081 1:86"]
+    },
+    {
+      "name": "a-range-of-the-whole-64-bit-domain",
+      "demonstrates": "",
+      "description": "The bounds themselves are in it.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"number\" value=\"-9223372036854775808..9223372036854775807\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "an-excluded-value-past-64-bits",
+      "demonstrates": "TDC087",
+      "description": "The same limit for exclude=.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"number\" value=\"1..5\" exclude=\"99999999999999999999\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC087 1:101"]
+    },
+    {
+      "name": "first-zero-false-that-negative-values-satisfy",
+      "demonstrates": "",
+      "description": "-5000 fills five characters, so an unpadded draw exists.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"number\" value=\"-5000..50\" length=\"4\" first_zero=\"false\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "first-zero-false-that-no-value-satisfies",
+      "demonstrates": "TDC279",
+      "description": "-50 is three characters wide, and nothing in the range is four.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"number\" value=\"-50..50\" length=\"4\" first_zero=\"false\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC279 1:118"]
+    },
+    {
+      "name": "first-zero-false-wider-than-any-range",
+      "demonstrates": "TDC279",
+      "description": "Twenty digits are more than a 64-bit bound has, so there is no wider range to propose.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"number\" value=\"-50..50\" length=\"20\" first_zero=\"false\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC279 1:119"]
+    },
+    {
+      "name": "a-counter-that-is-not-a-number",
+      "demonstrates": "TDC090",
+      "description": "Both attributes are read the way the run reads them.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"increment\" value=\"0x10\" step=\"abc\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC090 1:89", "error TDC090 1:101"]
+    },
+    {
+      "name": "a-counter-past-64-bits",
+      "demonstrates": "TDC090",
+      "description": "A counter counts in units of its last decimal place, and that number has to fit.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"increment\" value=\"9223372036854775808\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC090 1:89"]
+    },
+    {
+      "name": "a-fractional-counter-past-64-bits",
+      "demonstrates": "TDC090",
+      "description": "Nine quintillion halves do not fit either.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"increment\" value=\"9000000000000000000\" step=\"0.5\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC090 1:89"]
+    },
+    {
+      "name": "a-counter-written-with-an-exponent",
+      "demonstrates": "",
+      "description": "1e3 and 1e-2 are decimal numbers.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"increment\" value=\"1e3\" step=\"1e-2\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": []
+    }
+  ]
+}

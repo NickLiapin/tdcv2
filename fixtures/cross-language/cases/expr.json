@@ -1,0 +1,329 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "a-large-number-prints-its-shortest-digits",
+      "description": "A double from 2^63 up. Rust clamped it to 9223372036854775807 — a wrong number — and the others chose between digits, `E+19` and `e19`. The rule is ECMAScript's Number.prototype.toString: plain digits below 1e21, an exponent from there.",
+      "config": "<tdc><env count=\"1\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"F0\"><gen type=\"formula\" expr=\"pow(2, 63)\"/></sequence><sequence name=\"F1\"><gen type=\"formula\" expr=\"pow(2, 64)\"/></sequence><sequence name=\"F2\"><gen type=\"formula\" expr=\"pow(10, 20)\"/></sequence><sequence name=\"F3\"><gen type=\"formula\" expr=\"pow(10, 21)\"/></sequence><sequence name=\"F4\"><gen type=\"formula\" expr=\"trunc(-1 * pow(10, 19))\"/></sequence><sequence name=\"F5\"><gen type=\"formula\" expr=\"exp(50)\"/></sequence><sequence name=\"F6\"><gen type=\"formula\" expr=\"0 - pow(2, 63)\"/></sequence></env><block><line><data>${{F0}} ${{F1}} ${{F2}} ${{F3}} ${{F4}} ${{F5}} ${{F6}}</data></line></block></tdc>",
+      "expected": [
+        "9223372036854776000 18446744073709552000 100000000000000000000 1e+21 -10000000000000000000 5.184705528587072e+21 -9223372036854776000"
+      ]
+    },
+    {
+      "name": "a-small-number-stays-plain-down-to-one-millionth",
+      "description": "The other end of the same rule: plain notation down to 1e-6, an exponent below it. Java left plain notation at 0.001 and Python and C# at 0.0001.",
+      "config": "<tdc><env count=\"3\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"F0\"><gen type=\"formula\" expr=\"_count / 2000\"/></sequence><sequence name=\"F1\"><gen type=\"formula\" expr=\"_count / 1000000\"/></sequence><sequence name=\"F2\"><gen type=\"formula\" expr=\"_count / 10000000\"/></sequence><sequence name=\"F3\"><gen type=\"formula\" expr=\"_count / 3000000\"/></sequence><sequence name=\"F4\"><gen type=\"formula\" expr=\"exp(-50)\"/></sequence><sequence name=\"F5\"><gen type=\"formula\" expr=\"0 - _count / 10000000\"/></sequence></env><block><line><data>${{F0}} ${{F1}} ${{F2}} ${{F3}} ${{F4}} ${{F5}}</data></line></block></tdc>",
+      "expected": [
+        "0.0005 0.000001 1e-7 3.3333333333333335e-7 1.9287498479639178e-22 -1e-7",
+        "0.001 0.000002 2e-7 6.666666666666667e-7 1.9287498479639178e-22 -2e-7",
+        "0.0015 0.000003 3e-7 0.000001 1.9287498479639178e-22 -3e-7"
+      ]
+    },
+    {
+      "name": "decimals-on-a-number-past-1e21",
+      "description": "Rounding a number that has no fraction left: from 1e21 up it prints the exponent form, decimals= or not.",
+      "config": "<tdc><env count=\"1\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"F0\"><gen type=\"formula\" expr=\"pow(1000, 7)\" decimals=\"2\"/></sequence><sequence name=\"F1\"><gen type=\"formula\" expr=\"pow(10, 20)\" decimals=\"2\"/></sequence><sequence name=\"F2\"><gen type=\"formula\" expr=\"_count / 3\" decimals=\"2\"/></sequence></env><block><line><data>${{F0}} ${{F1}} ${{F2}}</data></line></block></tdc>",
+      "expected": ["1e+21 100000000000000000000.00 0.33"]
+    },
+    {
+      "name": "a-whole-number-keeps-all-its-digits",
+      "description": "The integers of an expression are 64-bit, not doubles, and print every digit.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"F\"><gen type=\"formula\" expr=\"9223372036854775807 - _count + 1\"/></sequence><sequence name=\"G\"><gen type=\"formula\" expr=\"-9223372036854775807 - 1\"/></sequence></env><block><line><data>${{F}} ${{G}}</data></line></block></tdc>",
+      "expected": [
+        "9223372036854775807 -9223372036854775808",
+        "9223372036854775806 -9223372036854775808"
+      ]
+    },
+    {
+      "name": "a-string-function-reads-a-whole-number-as-its-digits",
+      "description": "`starts_with(Pan, 4)` is how a card scheme is asked about. The reference refused a number written without quotes — \"a string function was given a list\" — where the ports read its digits.",
+      "config": "<tdc><env count=\"3\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"Pan\"><gen type=\"text\" value=\"4105,5105,4205\" order=\"sequential\"/></sequence><sequence name=\"F0\"><gen type=\"formula\" expr=\"starts_with(Pan, 4)\"/></sequence><sequence name=\"F1\"><gen type=\"formula\" expr=\"ends_with(Pan, 5)\"/></sequence><sequence name=\"F2\"><gen type=\"formula\" expr=\"contains(Pan, 10)\"/></sequence><sequence name=\"F3\"><gen type=\"formula\" expr=\"len(Pan)\"/></sequence><sequence name=\"F4\"><gen type=\"formula\" expr=\"len(10)\"/></sequence><sequence name=\"F5\"><gen type=\"formula\" expr=\"len(-3)\"/></sequence><sequence name=\"F6\"><gen type=\"formula\" expr=\"upper(5)\"/></sequence><sequence name=\"F7\"><gen type=\"formula\" expr=\"is_empty(0)\"/></sequence><sequence name=\"F8\"><gen type=\"formula\" expr=\"len(9007199254740993)\"/></sequence></env><block><line><data>${{F0}} ${{F1}} ${{F2}} ${{F3}} ${{F4}} ${{F5}} ${{F6}} ${{F7}} ${{F8}}</data></line></block></tdc>",
+      "expected": [
+        "true true true 4 2 2 5 false 16",
+        "false true true 4 2 2 5 false 16",
+        "true true false 4 2 2 5 false 16"
+      ]
+    },
+    {
+      "name": "a-condition-may-ask-whether-a-text-starts-with-a-number",
+      "description": "The same function in if=.",
+      "config": "<tdc><env count=\"4\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"Pan\"><gen type=\"text\" value=\"4105,5105\" order=\"sequential\"/></sequence><sequence name=\"Kind\"><gen if=\"starts_with(Pan, 4)\" type=\"text\" value=\"visa\"/><gen type=\"text\" value=\"mc\"/></sequence></env><block><line><data>${{Pan}} ${{Kind}}</data></line></block></tdc>",
+      "expected": ["4105 visa", "5105 mc", "4105 visa", "5105 mc"]
+    },
+    {
+      "name": "text-plus-a-fraction-joins-as-text-plus-a-whole-number-does",
+      "description": "`Name + 5` joined and `Name + 5.5` stopped the run. A `+` with a text on either side joins.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"Name\"><gen type=\"text\" value=\"James,Ann\" order=\"sequential\"/></sequence><sequence name=\"F0\"><gen type=\"formula\" expr=\"Name + 5\"/></sequence><sequence name=\"F1\"><gen type=\"formula\" expr=\"Name + 5.5\"/></sequence><sequence name=\"F2\"><gen type=\"formula\" expr=\"5.5 + Name\"/></sequence><sequence name=\"F3\"><gen type=\"formula\" expr=\"Name + ' ' + 0.1\"/></sequence><sequence name=\"F4\"><gen type=\"formula\" expr=\"(_count > 1) + 0.5\"/></sequence></env><block><line><data>${{F0}}|${{F1}}|${{F2}}|${{F3}}|${{F4}}</data></line></block></tdc>",
+      "expected": [
+        "James5|James5.5|5.5James|James 0.1|false0.5",
+        "Ann5|Ann5.5|5.5Ann|Ann 0.1|true0.5"
+      ]
+    },
+    {
+      "name": "upper-in-an-expression-is-the-upper-of-the-filter",
+      "description": "One word, one answer: the expression function, the filter and the compute tag all map ß to SS and the dotless ı to I.",
+      "config": "<tdc><env count=\"1\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"T\"><gen type=\"text\" value=\"straße ı\"/></sequence><sequence name=\"F0\"><gen type=\"formula\" expr=\"upper('straße')\"/></sequence><sequence name=\"F1\"><gen type=\"formula\" expr=\"upper('ıi')\"/></sequence><sequence name=\"F2\"><gen type=\"formula\" expr=\"lower('ÀÉ')\"/></sequence><sequence name=\"C\"><compute><upper><field name=\"T\"/></upper></compute></sequence></env><block><line><data>${{F0}} ${{F1}} ${{F2}} ${{T|upper}} ${{C}}</data></line></block></tdc>",
+      "expected": ["STRASSE II àé STRASSE I STRASSE I"]
+    },
+    {
+      "name": "a-power-that-divides-by-zero-is-infinity-in-a-condition",
+      "description": "`pow(0, -1)` and `gauss(x, c, 0)` follow IEEE arithmetic: an infinity and a zero to compare, not the end of the run.",
+      "config": "<tdc><env count=\"1\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><gen if=\"pow(0, -1) > 5\" type=\"text\" value=\"yes\"/><gen type=\"text\" value=\"no\"/></sequence><sequence name=\"B\"><gen if=\"gauss(1, 0, 0) > 0\" type=\"text\" value=\"yes\"/><gen type=\"text\" value=\"no\"/></sequence><sequence name=\"C\"><gen if=\"gauss(1, 1, 0) > 0\" type=\"text\" value=\"yes\"/><gen type=\"text\" value=\"no\"/></sequence></env><block><line><data>${{A}} ${{B}} ${{C}}</data></line></block></tdc>",
+      "expected": ["yes no no"]
+    },
+    {
+      "name": "a-statistic-of-an-empty-list-leaves-the-cell-empty",
+      "description": "A row whose pool drew no members has no largest one. The cell is empty, as it is for a blank operand; `sum` and `count` still answer 0.",
+      "config": "<tdc><env count=\"8\" seed=\"ex\" local=\"en\" mode=\"memory\"><pool name=\"L\" per=\"row\" count=\"0..2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><sequence name=\"F0\"><gen type=\"formula\" expr=\"max(L.n)\"/></sequence><sequence name=\"F1\"><gen type=\"formula\" expr=\"min(L.n)\"/></sequence><sequence name=\"F2\"><gen type=\"formula\" expr=\"mean(L.n)\"/></sequence><sequence name=\"F3\"><gen type=\"formula\" expr=\"median(L.n)\"/></sequence><sequence name=\"F4\"><gen type=\"formula\" expr=\"stddev(L.n)\"/></sequence><sequence name=\"F5\"><gen type=\"formula\" expr=\"sum(L.n)\"/></sequence><sequence name=\"F6\"><gen type=\"formula\" expr=\"count(L.n)\"/></sequence></env><block><line><data>[${{F0}}|${{F1}}|${{F2}}|${{F3}}|${{F4}}|${{F5}}|${{F6}}]</data></line></block></tdc>",
+      "expected": [
+        "[8|4|6|6|2|12|2]",
+        "[|||||0|0]",
+        "[4|1|2.5|2.5|1.5|5|2]",
+        "[|||||0|0]",
+        "[|||||0|0]",
+        "[1|1|1|1|0|1|1]",
+        "[5|5|5|5|0|5|1]",
+        "[3|3|3|3|0|3|1]"
+      ]
+    },
+    {
+      "name": "a-condition-on-a-statistic-of-an-empty-list-is-false",
+      "description": "In a condition nothing is printed, so the comparison simply does not hold.",
+      "config": "<tdc><env count=\"8\" seed=\"ex\" local=\"en\" mode=\"memory\"><pool name=\"L\" per=\"row\" count=\"0..2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><sequence name=\"Big\"><gen if=\"max(L.n) > 0\" type=\"text\" value=\"some\"/><gen type=\"text\" value=\"none\"/></sequence></env><block><line><data>${{L._length}} ${{Big}}</data></line></block></tdc>",
+      "expected": [
+        "2 some",
+        "0 none",
+        "2 some",
+        "0 none",
+        "0 none",
+        "1 some",
+        "1 some",
+        "1 some"
+      ]
+    },
+    {
+      "name": "a-distribution-over-a-statistic-of-an-empty-list-draws-nothing",
+      "description": "A parameter with no value leaves the cell empty, as a parameter naming an empty column does.",
+      "config": "<tdc><env count=\"8\" seed=\"ex\" local=\"en\" mode=\"memory\"><pool name=\"L\" per=\"row\" count=\"0..2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><sequence name=\"X\"><gen type=\"number\" distribution=\"normal\" mean=\"max(L.n)\" sd=\"1\" decimals=\"1\"/></sequence></env><block><line><data>${{L._length}} [${{X}}]</data></line></block></tdc>",
+      "expected": [
+        "2 [7.8]",
+        "0 []",
+        "2 [4.4]",
+        "0 []",
+        "0 []",
+        "1 [1.3]",
+        "1 [4.8]",
+        "1 [3.3]"
+      ]
+    },
+    {
+      "name": "a-statistic-of-an-empty-list-in-a-switch-branch",
+      "description": "A formula inside a branch follows the same rule.",
+      "config": "<tdc><env count=\"8\" seed=\"ex\" local=\"en\" mode=\"memory\"><pool name=\"L\" per=\"row\" count=\"0..2\"><sequence name=\"n\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><sequence name=\"K\"><gen type=\"text\" value=\"a,b\" order=\"sequential\"/></sequence><switch name=\"V\" on=\"K\"><case is=\"a\"><gen type=\"formula\" expr=\"max(L.n)\"/></case><default><gen type=\"text\" value=\"-\"/></default></switch></env><block><line><data>${{K}} [${{V}}]</data></line></block></tdc>",
+      "expected": [
+        "a [8]",
+        "b [-]",
+        "a [4]",
+        "b [-]",
+        "a []",
+        "b [-]",
+        "a [5]",
+        "b [-]"
+      ]
+    },
+    {
+      "name": "a-fractional-counter-counts-in-decimals",
+      "description": "A price falling by fifty cents. Doubles gave 1.4900000000000002 at row 18, and a column of prices lost its zeros. A counter counts in units of the last decimal place written, and prints that many decimals on every row.",
+      "config": "<tdc><env count=\"22\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><gen type=\"decrement\" value=\"9.99\" step=\"0.50\"/></sequence><sequence name=\"B\"><gen type=\"increment\" value=\"0\" step=\"0.1\"/></sequence><sequence name=\"C\"><gen type=\"increment\" value=\"1.50\" step=\"0.50\"/></sequence><sequence name=\"D\"><gen type=\"decrement\" value=\"0.05\" step=\"0.05\"/></sequence></env><block><line><data>${{A}} ${{B}} ${{C}} ${{D}}</data></line></block></tdc>",
+      "expected": [
+        "9.99 0.0 1.50 0.05",
+        "9.49 0.1 2.00 0.00",
+        "8.99 0.2 2.50 -0.05",
+        "8.49 0.3 3.00 -0.10",
+        "7.99 0.4 3.50 -0.15",
+        "7.49 0.5 4.00 -0.20",
+        "6.99 0.6 4.50 -0.25",
+        "6.49 0.7 5.00 -0.30",
+        "5.99 0.8 5.50 -0.35",
+        "5.49 0.9 6.00 -0.40",
+        "4.99 1.0 6.50 -0.45",
+        "4.49 1.1 7.00 -0.50",
+        "3.99 1.2 7.50 -0.55",
+        "3.49 1.3 8.00 -0.60",
+        "2.99 1.4 8.50 -0.65",
+        "2.49 1.5 9.00 -0.70",
+        "1.99 1.6 9.50 -0.75",
+        "1.49 1.7 10.00 -0.80",
+        "0.99 1.8 10.50 -0.85",
+        "0.49 1.9 11.00 -0.90",
+        "-0.01 2.0 11.50 -0.95",
+        "-0.51 2.1 12.00 -1.00"
+      ]
+    },
+    {
+      "name": "a-counter-may-be-written-with-an-exponent",
+      "description": "`1e3` is 1000 and `1e-2` has two decimals; a counter accepts any decimal number.",
+      "config": "<tdc><env count=\"3\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><gen type=\"increment\" value=\"1e3\" step=\"1e-2\"/></sequence><sequence name=\"B\"><gen type=\"increment\" value=\".5\" step=\"+2\"/></sequence><sequence name=\"C\"><gen type=\"decrement\" value=\"-1.0\"/></sequence></env><block><line><data>${{A}} ${{B}} ${{C}}</data></line></block></tdc>",
+      "expected": ["1000.00 0.5 -1.0", "1000.01 2.5 -2.0", "1000.02 4.5 -3.0"]
+    },
+    {
+      "name": "a-counter-past-2-53-does-not-repeat-a-number",
+      "description": "A double skips integers above 2^53, so two rows shared one id.",
+      "config": "<tdc><env count=\"5\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><gen type=\"increment\" value=\"9007199254740990\"/></sequence><sequence name=\"B\"><gen type=\"decrement\" value=\"9223372036854775807\" step=\"3\"/></sequence></env><block><line><data>${{A}} ${{B}}</data></line></block></tdc>",
+      "expected": [
+        "9007199254740990 9223372036854775807",
+        "9007199254740991 9223372036854775804",
+        "9007199254740992 9223372036854775801",
+        "9007199254740993 9223372036854775798",
+        "9007199254740994 9223372036854775795"
+      ]
+    },
+    {
+      "name": "a-counter-inside-a-mix-counts-in-decimals",
+      "description": "The branch counts its own rows, and prints as the column does.",
+      "config": "<tdc><env count=\"12\" seed=\"ex\" local=\"en\" mode=\"memory\"><mix name=\"M\" percent=\"50,50\"><case><gen type=\"increment\" value=\"0.10\" step=\"0.10\"/></case><case><gen type=\"text\" value=\"-\"/></case></mix></env><block><line><data>${{M}}</data></line></block></tdc>",
+      "expected": [
+        "0.10",
+        "-",
+        "-",
+        "0.20",
+        "-",
+        "-",
+        "0.30",
+        "0.40",
+        "-",
+        "-",
+        "-",
+        "-"
+      ]
+    },
+    {
+      "name": "a-negative-number-is-padded-after-its-minus",
+      "description": "`length` is a display width, so -45 at length 4 is `-045`: four characters, and still a number. It used to print `0-45`.",
+      "config": "<tdc><env count=\"8\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><gen type=\"number\" value=\"-50..50\" length=\"4\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"-5000..-1000\" length=\"5\" first_zero=\"false\"/></sequence></env><block><line><data>${{A}} ${{B}}</data></line></block></tdc>",
+      "expected": [
+        "-005 -1760",
+        "-050 -4070",
+        "-044 -4564",
+        "-029 -1204",
+        "-015 -3704",
+        "-037 -1790",
+        "-041 -1727",
+        "-026 -4683"
+      ]
+    },
+    {
+      "name": "a-range-written-with-leading-zeros-keeps-its-width-below-zero",
+      "description": "The width a range is written with counts digits, on both sides of zero: `-05..05` gives `-03` and `03`.",
+      "config": "<tdc><env count=\"10\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><gen type=\"number\" value=\"-05..05\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"007..012\"/></sequence><sequence name=\"C\"><gen type=\"number\" value=\"-010..-001\" exclude=\"-5\"/></sequence></env><block><line><data>${{A}} ${{B}} ${{C}}</data></line></block></tdc>",
+      "expected": [
+        "-01 011 -007",
+        "-05 008 -003",
+        "-05 007 -009",
+        "-03 012 -007",
+        "-02 008 -003",
+        "-04 011 -002",
+        "-04 011 -001",
+        "-03 007 -010",
+        "05 012 -008",
+        "00 010 -010"
+      ]
+    },
+    {
+      "name": "a-range-past-2-53-is-drawn-exactly",
+      "description": "Every number of the range can come up, its bounds included, up to the 64-bit limits. The reference drew these from doubles, which skip integers there.",
+      "config": "<tdc><env count=\"6\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9007199254740993\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"9007199254740993..9007199254740995\"/></sequence><sequence name=\"C\"><gen type=\"number\" value=\"9223372036854775800..9223372036854775807\"/></sequence><sequence name=\"D\"><gen type=\"number\" value=\"-9223372036854775808..9223372036854775807\"/></sequence></env><block><line><data>${{A}} ${{B}} ${{C}} ${{D}}</data></line></block></tdc>",
+      "expected": [
+        "4032174858698753 9007199254740995 9223372036854775803 8779496078870315008",
+        "5873806082049 9007199254740993 9223372036854775805 -8691888727535910912",
+        "557911449272321 9007199254740993 9223372036854775801 346232672533610496",
+        "1892330936205313 9007199254740995 9223372036854775803 7071311882157555712",
+        "3130425780207617 9007199254740993 9223372036854775806 4760023150765277184",
+        "1190654994546689 9007199254740995 9223372036854775806 -4586788406545088512"
+      ]
+    },
+    {
+      "name": "a-range-past-2-53-with-a-hole-in-it",
+      "description": "exclude= over the widest range there is, and a decimal range as wide.",
+      "config": "<tdc><env count=\"6\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><gen type=\"number\" value=\"-9223372036854775808..9223372036854775807\" exclude=\"0,5..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"-9223372036854775808..9223372036854775807\" decimals=\"10\"/></sequence><sequence name=\"C\"><gen type=\"number\" value=\"9007199254740990..9007199254740999\" include=\"1\" exclude=\"9007199254740993\"/></sequence></env><block><line><data>${{A}} ${{B}} ${{C}}</data></line></block></tdc>",
+      "expected": [
+        "-965477926239731715 5717752964592959487.1900399907 9007199254740992",
+        "-9211342481998741505 -4933960860872736768.2325294458 9007199254740996",
+        "-8080769388745064449 -7212021350146244608.1090355392 9007199254740990",
+        "-5347878279506296834 8278460076180635647.0512237801 9007199254740994",
+        "-2812260038989578243 -3245751015160414208.3240474849 9007199254740997",
+        "-6784910608023158785 5580682540789792767.1974705933 9007199254740998"
+      ]
+    },
+    {
+      "name": "a-narrow-range-high-up-stays-inside-its-bounds",
+      "description": "The draw is added to the lower bound as an integer. Added inside the multiplication it could round past the upper one.",
+      "config": "<tdc><env count=\"10\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><gen type=\"number\" value=\"4503599627370400..4503599627370409\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"-0..0\" decimals=\"2\"/></sequence></env><block><line><data>${{A}} ${{B}}</data></line></block></tdc>",
+      "expected": [
+        "4503599627370404 0.00",
+        "4503599627370400 0.00",
+        "4503599627370400 0.00",
+        "4503599627370402 0.00",
+        "4503599627370403 0.00",
+        "4503599627370401 0.00",
+        "4503599627370400 0.00",
+        "4503599627370402 0.00",
+        "4503599627370409 0.00",
+        "4503599627370404 0.00"
+      ]
+    },
+    {
+      "name": "group-leaves-the-minus-out-of-the-count",
+      "description": "The sign is not a digit: -123 is `-123` and -1234567 is `-1,234,567`. It used to print `-,123`.",
+      "config": "<tdc><env count=\"6\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"N\"><gen type=\"text\" value=\"-123,-1234,-1234567,+100000,-1234.5,1234\" order=\"sequential\"/></sequence><sequence name=\"G\"><compute><group size=\"3\" sep=\",\"><field name=\"N\"/></group></compute></sequence></env><block><line><data>${{N|group:3,_}} ${{G}}</data></line></block></tdc>",
+      "expected": [
+        "-123 -123",
+        "-1_234 -1,234",
+        "-1_234_567 -1,234,567",
+        "+100_000 +100,000",
+        "-1_234.5 -1,234.5",
+        "1_234 1,234"
+      ]
+    },
+    {
+      "name": "a-mask-from-the-second-to-the-last-of-a-short-value-is-empty",
+      "description": "`w[1..-1]` is everything after the first word. For a name of one word that is nothing, and the mask printed the word it had left out.",
+      "config": "<tdc><env count=\"3\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"N\"><gen type=\"text\" value=\"Cher,Ann Lee,Ann Bee Lee\" order=\"sequential\"/></sequence></env><block><line><data>[${{N|mask:w[1..-1]}}] [${{N|mask:x[5..-1]}}] [${{N|mask:x[3..0]}}] [${{N|mask:x[-1..0]}}]</data></line></block></tdc>",
+      "expected": [
+        "[] [] [rehC] [rehC]",
+        "[Lee] [ee] [ nnA] [eeL nnA]",
+        "[Bee Lee] [ee Lee] [ nnA] [eeL eeB nnA]"
+      ]
+    },
+    {
+      "name": "one-definition-of-whitespace",
+      "description": "A no-break space and an ideographic space are whitespace to `trim` and `title`, the way they are to ECMAScript.",
+      "config": "<tdc><env count=\"1\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"N\"><gen type=\"text\" value=\" new york　\"/></sequence><sequence name=\"T\"><gen type=\"text\" value=\"new york　city\" case=\"title\"/></sequence><sequence name=\"C\"><compute><trim><field name=\"N\"/></trim></compute></sequence></env><block><line><data>[${{N|trim}}] [${{T}}] [${{C}}] [${{N|title}}]</data></line></block></tdc>",
+      "expected": ["[new york] [New York　City] [new york] [New York]"]
+    },
+    {
+      "name": "compact-converts-any-64-bit-id",
+      "description": "`compact` stopped at 2^53 in two implementations and went on in three.",
+      "config": "<tdc><env count=\"5\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"N\"><gen type=\"text\" value=\"9007199254740993,9223372036854775807,-9223372036854775808,9223372036854775808,00012\" order=\"sequential\"/></sequence></env><block><line><data>${{N|compact}} ${{N|compact:16}}</data></line></block></tdc>",
+      "expected": [
+        "2gosa7pa2gx 20000000000001",
+        "1y2p0ij32e8e7 7fffffffffffffff",
+        "-1y2p0ij32e8e8 -8000000000000000",
+        "9223372036854775808 9223372036854775808",
+        "c c"
+      ]
+    },
+    {
+      "name": "at-with-a-default-and-an-index-past-32-bits",
+      "description": "An index past the end of the list gives the default, however far past it is.",
+      "config": "<tdc><env count=\"1\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><compute><at default=\"0\"><in><list v=\"1,2\"/></in><index><int v=\"3000000000\"/></index></at></compute></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["0"]
+    },
+    {
+      "name": "a-ternary-of-lists-may-stand-where-a-list-does",
+      "description": "split() is a list wherever one is read: the argument of a list function, the right of `in`, and the branches of a ternary standing there.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><gen type=\"text\" value=\"x;y\" order=\"sequential\"/></sequence><sequence name=\"N\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"C\"><gen type=\"formula\" expr=\"count(N > 1 ? split(A, ';') : split('p,q,r', ','))\"/></sequence><sequence name=\"J\"><gen type=\"formula\" expr=\"join(split(A, ';'), '+')\"/></sequence><sequence name=\"I\"><gen type=\"formula\" expr=\"'x' in split(A, ';') ? 1 : 0\"/></sequence></env><block><line><data>${{C}} ${{J}} ${{I}}</data></line></block></tdc>",
+      "expected": ["3 x+y 1", "2 x+y 1"]
+    }
+  ]
+}

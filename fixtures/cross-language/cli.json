@@ -3212,6 +3212,114 @@
       "exit": 1,
       "stdout": "",
       "stderrContains": ["error[TDC001]", "aborted: 1 error"]
+    },
+    {
+      "name": "--engine 3 beside mode=\"sequential\" names the two that contradict",
+      "note": "It used to say \"add mode=\"sequential\" to <env>\" to a config that carries it.",
+      "files": {
+        "c.tdc": "<tdc><env count=\"3\" seed=\"s\" local=\"en\" mode=\"sequential\"><sequence name=\"F\"><gen type=\"formula\" expr=\"prev(F, 1) + 1\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/c.tdc", "--engine", "3"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: engine=\"3\" contradicts mode=\"sequential\": rows must be computed in order, and only engine 1 does that. Drop one of the two.\n"
+    },
+    {
+      "name": "--stream beside mode=\"sequential\" is refused the same way",
+      "files": {
+        "c.tdc": "<tdc><env count=\"3\" seed=\"s\" local=\"en\" mode=\"sequential\"><sequence name=\"F\"><gen type=\"formula\" expr=\"prev(F, 1) + 1\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/c.tdc", "--stream"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: engine=\"2\" contradicts mode=\"sequential\": rows must be computed in order, and only engine 1 does that. Drop one of the two.\n"
+    },
+    {
+      "name": "--mode disk leaves mode=\"sequential\" its row order",
+      "note": "--mode picks between memory and disk. The order of the rows is the config's.",
+      "files": {
+        "c.tdc": "<tdc><env count=\"3\" seed=\"s\" local=\"en\" mode=\"sequential\"><sequence name=\"F\"><gen type=\"formula\" expr=\"prev(F, 1) + 1\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/c.tdc", "--mode", "disk"],
+      "exit": 0,
+      "stdout": "2\n3\n4\n"
+    },
+    {
+      "name": "a remainder by zero in a condition says what is wrong",
+      "files": {
+        "c.tdc": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"F\"><gen if=\"N % 0 == 1\" type=\"text\" value=\"x\"/><gen type=\"text\" value=\"y\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/c.tdc"],
+      "exit": 1,
+      "stderr": "tdcv2: the right side of % must not be zero\n"
+    },
+    {
+      "name": "a remainder by zero in a formula says the same",
+      "files": {
+        "c.tdc": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"N % 0\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/c.tdc"],
+      "exit": 1,
+      "stderr": "tdcv2: the right side of % must not be zero\n"
+    },
+    {
+      "name": "a per-row assertion shows an absent value as (empty)",
+      "note": "Each name is listed once, however often the expression reads it.",
+      "files": {
+        "c.tdc": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"B\" parent=\"A.9\"><gen type=\"text\" value=\"x\"/></sequence><assert each=\"A > 0 && A < 3 && B == ''\" says=\"small\"/></env><block><line><data>${{A}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/c.tdc"],
+      "exit": 1,
+      "stdout": "1\n2\n",
+      "stderr": "tdcv2: assert failed on row 3: small\n  A > 0 && A < 3 && B == ''   with A = 3, B = (empty)\n"
+    },
+    {
+      "name": "the absolute value of the smallest whole number is an overflow",
+      "files": {
+        "c.tdc": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"F\"><gen type=\"formula\" expr=\"abs(-9223372036854775807 - 1)\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/c.tdc"],
+      "exit": 1,
+      "stderr": "tdcv2: integer overflow: 9223372036854775808 is outside the signed 64-bit range\n"
+    },
+    {
+      "name": "a hash of a text is refused, not a number out of nowhere",
+      "files": {
+        "c.tdc": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"text\" value=\"James\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"hash(N, 1)\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/c.tdc"],
+      "exit": 1,
+      "stderrContains": [
+        "column \"N\" holds \"James\", which is text rather than a number"
+      ]
+    },
+    {
+      "name": "a counter that runs out of 64 bits says where it stopped",
+      "files": {
+        "c.tdc": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"F\"><gen type=\"increment\" value=\"9223372036854775806\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/c.tdc"],
+      "exit": 1,
+      "stdout": "9223372036854775806\n9223372036854775807\n",
+      "stderr": "tdcv2: a counter cannot reach 9223372036854775808: it is outside the signed 64-bit range\n"
+    },
+    {
+      "name": "a compute <split> of a number names the type it got",
+      "files": {
+        "c.tdc": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"F\"><compute><join sep=\"-\"><split sep=\",\"><int v=\"5\"/></split></join></compute></sequence></env><block><line><data>${{F}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/c.tdc"],
+      "exit": 1,
+      "stderrContains": ["expected a string, got a number"]
+    },
+    {
+      "name": "a compute <int> past 64 bits is an overflow",
+      "files": {
+        "c.tdc": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"F\"><compute><int v=\"9223372036854775808\"/></compute></sequence></env><block><line><data>${{F}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/c.tdc"],
+      "exit": 1,
+      "stderrContains": ["integer overflow"]
     }
   ],
   "gaps": {
