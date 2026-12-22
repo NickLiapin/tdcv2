@@ -3,7 +3,6 @@ package io.github.nickliapin.tdc.engine;
 import io.github.nickliapin.tdc.generators.AdvancedRegexGen;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
-import io.github.nickliapin.tdc.parser.ConfigBuilder;
 import io.github.nickliapin.tdc.sequence.Composed;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -193,7 +192,7 @@ public final class EngineRouter {
     // time. It used to be routed to engine 3, whose lazy build refused it and handed the run to the
     // in-memory engine every time: `check` named an engine that never ran, and under --jobs the
     // refusal reached workers that had nowhere to fall back to (#67).
-    String weightedChoice = genAnywhere(config, EngineRouter::hasWeightedChoice);
+    String weightedChoice = genAnywhere(config, gen -> hasWeightedChoice(gen, config, packs));
     if (weightedChoice != null) {
       return new Choice(1, "\"" + weightedChoice + "\" has a weighted choice in advanced_regex");
     }
@@ -237,9 +236,13 @@ public final class EngineRouter {
   }
 
   /** A weighted choice in an advanced_regex. */
-  private static boolean hasWeightedChoice(Config.Gen gen) {
+  private static boolean hasWeightedChoice(Config.Gen gen, Config config, DataPacks packs) {
+    String value = gen.attr("value", "");
     return "advanced_regex".equals(gen.type())
-        && AdvancedRegexGen.hasWeightedChoice(gen.attr("value", ""));
+        ? AdvancedRegexGen.hasWeightedChoice(value)
+        : "template".equals(gen.type())
+            && packs != null
+            && packs.hasWeightedChoice(value, gen.attr("local", config.locale()), config.locale());
   }
 
   /** A {@code <gen type="file">} that combines {@code weight=} and {@code row=}. */
@@ -262,14 +265,8 @@ public final class EngineRouter {
     if (path.isEmpty() || isDynamic(path)) {
       return false;
     }
-    String locale = gen.attr("local", config.locale());
-    if (!packs.exists(path, locale) || !packs.needsWholeColumn(path, locale)) {
-      return false;
-    }
-    String source = packs.load(path, locale).generator();
-    // A body of one bare <gen> has nowhere to write a <valid>.
-    return (source.contains("<sequence") || source.contains("<data"))
-        && ConfigBuilder.parsePackBody(source).validate() != null;
+    return packs.rejectsAndApportions(
+        path, gen.attr("local", config.locale()), config.locale());
   }
 
   /**

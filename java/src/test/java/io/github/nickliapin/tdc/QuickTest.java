@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -293,14 +294,16 @@ class QuickTest {
 
     for (JsonNode c : root.get("diagnostics")) {
       String name = c.get("name").asText();
-      TdcQuickException caught =
+      Map<String, String> params = new LinkedHashMap<>();
+      c.path("attrs").fields().forEachRemaining(a -> params.put(a.getKey(), a.getValue().asText()));
+      RuntimeException caught =
           assertThrows(
-              TdcQuickException.class,
+              RuntimeException.class,
               () ->
                   Quick.tdc()
                       .seed(c.get("seed").asText())
                       .locale(c.get("locale").asText())
-                      .get(c.get("address").asText()),
+                      .get(c.get("address").asText(), params),
               name);
       String message = caught.getMessage();
 

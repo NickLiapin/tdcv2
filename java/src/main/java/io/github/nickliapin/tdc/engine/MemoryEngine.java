@@ -25,6 +25,7 @@ import io.github.nickliapin.tdc.generators.RegexGen;
 import io.github.nickliapin.tdc.generators.SymbolGen;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
+import io.github.nickliapin.tdc.packs.TemplatePaths;
 import io.github.nickliapin.tdc.pattern.PatternGen;
 import io.github.nickliapin.tdc.parser.ConfigBuilder;
 import io.github.nickliapin.tdc.parser.generated.TDCParser;
@@ -1136,10 +1137,18 @@ public final class MemoryEngine {
               return column != null && row < column.length ? column[row] : null;
             });
     try {
-      return buildColumnsInto(columns, config, count, packs, nowMillis, baseDir, prebuilt, outer);
+      return buildColumnsInto(
+          columns, config, count, packs, nowMillis, baseDir, prebuilt, outer, null);
     } finally {
       session.close();
     }
+  }
+
+  /** The columns of a pack generator's body, or of some of its sequences: see {@link PackGenerator}. */
+  static RunColumns buildBody(PackGenerator.Run run, int count, PackGenerator.Build body) {
+    return buildColumnsInto(
+        new RunColumns(), run.config(), count, run.packs(), run.nowMillis(), run.baseDir(),
+        Map.of(), null, body);
   }
 
   private static RunColumns buildColumnsInto(
@@ -1150,7 +1159,8 @@ public final class MemoryEngine {
       long nowMillis,
       Path baseDir,
       Map<String, Pool.Table> prebuilt,
-      Outer outer) {
+      Outer outer,
+      PackGenerator.Build body) {
     // Before a single row exists: can the uniq groups cover `count` at all? The post-build check
     // asks the same question over the finished columns, which means reaching it costs the
     // allocation this refusal is meant to save.
@@ -1167,16 +1177,18 @@ public final class MemoryEngine {
     // impossible at worst — the last form has thrown the year away. So the column that produced
     // it keeps what it actually generated, and an offset measures from THAT. Only the columns
     // named by some `of=` are kept, so a config with no offset in it pays nothing.
-    Map<String, Long[]> instants = new LinkedHashMap<>();
+    Map<String, Long[]> instants = body != null ? body.instants() : new LinkedHashMap<>();
+    List<Config.SequenceSpec> siblings = body != null ? body.siblings() : config.sequences();
     // An offset inside a `<case>` or an `if=` branch counts too.
-    Set<String> wantsInstant = BranchDerived.offsetSources(config);
+    Set<String> wantsInstant = BranchDerived.offsetSources(siblings);
 
     // Row links are shared across the whole render: two sequences naming one key must land on
     // the same rows, whichever sequence reaches it first.
     Map<String, RowLinkPlan> rowLinks = new LinkedHashMap<>();
 
     // Built-ins first. They are positional, consume no randomness, and are therefore
-    // identical for a given count no matter what else the config does.
+    // identical for a given count no matter what else the config does. `_last` and `_total` speak
+    // for the RUN: a pack's body may be built over fewer rows than the run has.
     String[] counts = new String[count];
     String[] first = new String[count];
     String[] last = new String[count];
@@ -1184,8 +1196,8 @@ public final class MemoryEngine {
     for (int i = 0; i < count; i++) {
       counts[i] = String.valueOf(i + 1);
       first[i] = i == 0 ? "true" : "false";
-      last[i] = i == count - 1 ? "true" : "false";
-      total[i] = String.valueOf(count);
+      last[i] = i == config.count() - 1 ? "true" : "false";
+      total[i] = String.valueOf(config.count());
     }
     columns.put("_count", counts);
     columns.put("_first", first);
@@ -1211,7 +1223,13 @@ public final class MemoryEngine {
       }
     }
 
-    Prng.Sfc32 prng = Prng.create(config.seed());
+    if (body != null) {
+      columns.putAll(body.above());
+      columns.items.putAll(body.above().items);
+      instants.putAll(body.aboveInstants());
+    }
+
+    Prng.Sfc32 prng = body != null ? body.prng() : Prng.create(config.seed());
 
     // Pools first, and off a DERIVED seed. A pool must be invisible to every column it does not
     // feed: adding one leaves the ids, the ages and the names exactly where they were, so an old
@@ -1242,7 +1260,11 @@ public final class MemoryEngine {
       // In the order of the file: a row's place in this list is its number in the group, which is
       // what the streaming engine counts for the same cell.
       List<Integer> rows = PerRow.rowsOf(mask);
-      boolean wholeRun = uniqMembers.contains(spec.name()) || !Composed.uniqFields(spec).isEmpty();
+      PerRow.Keys keys =
+          new PerRow.Keys(
+              config.seed(),
+              uniqMembers.contains(spec.name()) || !Composed.uniqFields(spec).isEmpty(),
+              body != null && body.oneRow());
       int applicable = rows.size();
       // A pool built again for every row, standing among the sequences: it reads the columns
       // above it and the ones below read it, by its fields.
@@ -1367,7 +1389,7 @@ public final class MemoryEngine {
               item.field() != null
                   ? spec.name() + "." + item.field().name()
                   : spec.name() + "#p" + unnamed++;
-          PerRow.Stream part = PerRow.Stream.of(config.seed(), partId, rows, wholeRun);
+          PerRow.Stream part = keys.stream(partId, rows);
           List<String> values;
           if (applicable == 0) {
             values = new ArrayList<>();
@@ -1442,8 +1464,7 @@ public final class MemoryEngine {
                       columnValues(
                           field.gen(), applicable, prng, packs, config, nowMillis, baseDir,
                           rowLinks,
-                          PerRow.Stream.of(
-                              config.seed(), spec.name() + "." + field.name(), rows, wholeRun),
+                          keys.stream(spec.name() + "." + field.name(), rows),
                           null,
                           Siblings.of(columns))));
         }
@@ -1480,7 +1501,7 @@ public final class MemoryEngine {
                     flags,
                     // The '#switch' suffix is a stable historical key: the streaming engine
                     // spells it that way so a <mix> keeps the values of the <switch> it replaced.
-                    PerRow.Stream.of(config.seed(), spec.name() + "#switch", rows, wholeRun)
+                    keys.stream(spec.name() + "#switch", rows)
                         .withInstants(readerOf(instants)),
                     Siblings.of(columns),
                     separators);
@@ -1511,7 +1532,7 @@ public final class MemoryEngine {
         String[] chosen =
             switchValues(
                 spec.switchSpec(), count, prng, packs, config, nowMillis, baseDir, rowLinks,
-                Siblings.of(columns), spec.name(), instants, wholeRun, separators);
+                Siblings.of(columns), spec.name(), instants, keys, separators);
         if (separators == null) {
           columns.put(spec.name(), chosen);
         } else {
@@ -1525,16 +1546,7 @@ public final class MemoryEngine {
         // in the row, so it takes nothing from the stream and adding one shifts nothing.
         String[] values = new String[count];
         for (int i = 0; i < count; i++) {
-          final int row = i;
-          values[i] =
-              Compute.evaluateRow(
-                  spec.name(),
-                  (TDCParser.OpenCloseElementContext) spec.compute(),
-                  row,
-                  name -> {
-                    String[] column = columns.get(name);
-                    return column == null ? null : column[row];
-                  });
+          values[i] = computeRow(spec, columns, i);
         }
         columns.put(spec.name(), values);
         continue;
@@ -1549,7 +1561,7 @@ public final class MemoryEngine {
         String[] won =
             conditional(
                     spec, count, prng, packs, config, nowMillis, baseDir, rowLinks, columns,
-                    instants, mask, wholeRun, separators)
+                    instants, mask, keys, separators)
                 .toArray(new String[0]);
         if (separators == null) {
           columns.put(spec.name(), won);
@@ -1598,14 +1610,14 @@ public final class MemoryEngine {
                 : UniqSimple.build(
                     spec.name(), spec.gen(), applicable, ownStream(config, spec.name()), packs,
                     config.locale(), baseDir, config.regexMaxLength(),
-                    PerRow.Stream.of(config.seed(), spec.name(), rows, wholeRun));
+                    keys.stream(spec.name(), rows));
         columns.putDrawn(spec.name(), spec.gen(), spread(rows, unique, count));
         continue;
       }
 
       boolean[] anomalyFlags = new boolean[applicable];
       Repeat.Spec repeat = Repeat.parse(spec.gen().attrs());
-      PerRow.Stream stream = PerRow.Stream.of(config.seed(), spec.name(), rows, wholeRun);
+      PerRow.Stream stream = keys.stream(spec.name(), rows);
       String flagName = spec.gen().attrs().get("anomaly_flag");
       boolean flagNamed = flagName != null && !flagName.isBlank();
 
@@ -1648,7 +1660,7 @@ public final class MemoryEngine {
         }
       }
       columns.putDrawn(spec.name(), spec.gen(), spread(rows, produced, count));
-      Config.Gen drawnGen = DrawnValues.drawnGen(spec, specs);
+      Config.Gen drawnGen = DrawnValues.drawnGen(spec, siblings);
       if (drawnGen != null) {
         // Keyed by the column's own name, a second build draws what the first one drew.
         List<String> drawn =
@@ -2839,12 +2851,12 @@ public final class MemoryEngine {
       Siblings columns,
       String name,
       Map<String, Long[]> instants,
-      boolean wholeRun,
+      PerRow.Keys keys,
       String[] separatorsOut) {
     String[] out = new String[count];
     fillBranches(
         spec, count, prng, packs, config, nowMillis, baseDir, rowLinks,
-        PerRow.Stream.of(config.seed(), name, null, wholeRun).withInstants(readerOf(instants)),
+        keys.stream(name, null).withInstants(readerOf(instants)),
         columns,
         out,
         separatorsOut);
@@ -2965,7 +2977,7 @@ public final class MemoryEngine {
       Map<String, String[]> columns,
       Map<String, Long[]> instants,
       boolean[] parentMask,
-      boolean wholeRun,
+      PerRow.Keys keys,
       String[] separatorsOut) {
     if (count == 0) {
       return List.of();
@@ -3007,7 +3019,7 @@ public final class MemoryEngine {
         continue;
       }
       PerRow.Stream stream =
-          PerRow.Stream.of(config.seed(), spec.name() + "#if" + b, rows, wholeRun)
+          keys.stream(spec.name() + "#if" + b, rows)
               .withInstants(readerOf(instants));
       Siblings siblings = columns == null ? null : Siblings.of(columns);
       Repeat.Spec repeat = BranchDerived.isRowLocal(gen) ? null : Repeat.parse(gen.attrs());
@@ -3098,7 +3110,7 @@ public final class MemoryEngine {
    * <p>Without a {@code stream} — an inline generator, a nested pack body — all three collapse to
    * the last, which is what those callers want.
    */
-  private static List<String> columnValues(
+  static List<String> columnValues(
       Config.Gen gen,
       int count,
       Prng.Sfc32 prng,
@@ -3696,7 +3708,7 @@ public final class MemoryEngine {
    * {@code Smith} is the heaviest line of the weighted ENGLISH file, so the column came out a
    * CONSTANT, and {@code check} called it valid.
    */
-  private static String packLocale(Config.Gen gen, Config config) {
+  static String packLocale(Config.Gen gen, Config config) {
     String local = gen.attrs().get("local");
     return local == null || local.isBlank() ? config.locale() : local;
   }
@@ -3718,7 +3730,7 @@ public final class MemoryEngine {
    * Whether a pack GENERATOR apportions a share over the whole column. Its values are computed
    * rather than listed, so there is no list to lay out.
    */
-  private static boolean packNeedsWholeColumn(Config.Gen gen, DataPacks packs, Config config) {
+  static boolean packNeedsWholeColumn(Config.Gen gen, DataPacks packs, Config config) {
     if (!"template".equals(gen.type())) {
       return false;
     }
@@ -3726,7 +3738,7 @@ public final class MemoryEngine {
     String locale = packLocale(gen, config);
     return !path.isEmpty()
         && packs.exists(path, locale)
-        && packs.needsWholeColumn(path, locale);
+        && packs.needsWholeColumn(path, locale, config.locale());
   }
 
   /**
@@ -4300,242 +4312,8 @@ public final class MemoryEngine {
     return out;
   }
 
-  /**
-   * Pack bodies parse once per body text and are then reused; a pack does not change mid-run.
-   *
-   * <p>Keyed by the text rather than the address: one relative address names a different pack
-   * under every locale, so {@code person.male.fullName} read under {@code hu} and then under
-   * {@code es} in the same process handed the Spanish column the Hungarian body.
-   */
-  private static final Map<String, Object> PACK_BODIES = new java.util.concurrent.ConcurrentHashMap<>();
-
-  /** How many redraws a {@code <valid>} constraint gets before the generator is called impossible. */
-  private static final int VALID_FUSE = 100;
-
-  /**
-   * Attributes on a {@code <gen type="template">} that steer the CALL rather than parameterise
-   * the pack behind it. Everything else may replace a same-named local sequence.
-   */
-  private static final java.util.Set<String> RESERVED_TEMPLATE_ATTRS =
-      java.util.Set.of(
-          "type", "value", "local", "name", "if", "comment", "anomaly", "anomaly_factor",
-          "anomaly_flag", "missing", "missing_as", "mask", "case", "order", "cycle");
-
-  /**
-   * One value of a pack generator's body per position.
-   *
-   * <p>The streaming engine resolves a body's own sequences at the cell's number in its group,
-   * which is the position here.
-   *
-   * <p>{@code runTotal} is the run's row count: the body's {@code _total} and {@code _last} speak
-   * for the run, however few rows it is built over.
-   */
-  private static List<String> runPackGenerator(
-      DataPacks.Entry entry,
-      String path,
-      int count,
-      Prng.Sfc32 prng,
-      DataPacks packs,
-      Config config,
-      long nowMillis,
-      Path baseDir,
-      Map<String, RowLinkPlan> rowLinks,
-      Map<String, String> callerAttrs,
-      // The body is being built for ONE row of the column that named it. The row is already
-      // folded into the body seed; a body that ALSO planned per row would draw from a stream
-      // the salt never meant.
-      boolean oneRow,
-      int runTotal) {
-    Object body =
-        PACK_BODIES.computeIfAbsent(
-            entry.generator(),
-            source ->
-                // A body holding <sequence> or <data> is composed; anything else is a lone <gen>.
-                source.contains("<sequence") || source.contains("<data")
-                    ? ConfigBuilder.parsePackBody(source)
-                    : ConfigBuilder.parseGenTag(source));
-
-    if (body instanceof Config.Gen gen) {
-      if (entry.generator() != null && packs.needsWholeColumn(path, packLocaleOf(callerAttrs, config))) {
-        // A lone <gen> that apportions a share is built as the one-sequence body the streaming
-        // engine builds from it — one unnamed part of a sequence called `value` — so its deck is
-        // keyed the same on every engine.
-        return columnValues(
-            gen, count, prng, packs, config, nowMillis, baseDir, rowLinks,
-            bodyStream(config.seed(), "value#p0", count, oneRow), new boolean[count], null);
-      }
-      return generate(gen, count, prng, packs, config, nowMillis, baseDir, rowLinks);
-    }
-
-    ConfigBuilder.PackGenerator pack = (ConfigBuilder.PackGenerator) body;
-    Map<String, String[]> local = new LinkedHashMap<>();
-    Map<String, String> pinned = new LinkedHashMap<>();
-    // The built-in positional columns, as every sequence build has them. `_total` and `_last`
-    // describe the RUN: a body built over a subset of the rows still says how many the run has
-    // and which of them is its last.
-    String[] counts = new String[count];
-    String[] first = new String[count];
-    String[] last = new String[count];
-    String[] total = new String[count];
-    for (int i = 0; i < count; i++) {
-      counts[i] = String.valueOf(i + 1);
-      first[i] = i == 0 ? "true" : "false";
-      last[i] = i == runTotal - 1 ? "true" : "false";
-      total[i] = String.valueOf(runTotal);
-    }
-    local.put("_count", counts);
-    local.put("_first", first);
-    local.put("_last", last);
-    local.put("_total", total);
-    for (Config.SequenceSpec spec : pack.sequences()) {
-      // A caller attribute whose name matches this local sequence replaces it with a constant
-      // column: `<gen type="template" value="common.internet.email" domain="example.test"/>` is
-      // how a pack is parameterised. It draws nothing, so the rest of the body's deterministic
-      // stream is exactly where it would otherwise be.
-      String overridden =
-          callerAttrs == null || RESERVED_TEMPLATE_ATTRS.contains(spec.name())
-              ? null
-              : callerAttrs.get(spec.name());
-      if (overridden != null) {
-        String[] constant = new String[count];
-        java.util.Arrays.fill(constant, overridden);
-        local.put(spec.name(), constant);
-        pinned.put(spec.name(), overridden);
-        continue;
-      }
-      local.putAll(
-          materializeLocal(
-              spec, count, prng, packs, config, nowMillis, baseDir, rowLinks, local, oneRow));
-    }
-
-    if (pack.validate() != null) {
-      enforceValid(
-          pack, local, count, prng, packs, config, nowMillis, baseDir, rowLinks, pinned);
-    }
-
-    List<String> out = new ArrayList<>(count);
-    for (int row = 0; row < count; row++) {
-      out.add(Interpolate.apply(pack.output(), config.inject(), lookup(local, row)));
-    }
-    return out;
-  }
-
-  /** A stream for one sequence of a pack body, carrying whether the body is a single row. */
-  private static PerRow.Stream bodyStream(String seed, String id, int count, boolean oneRow) {
-    PerRow.Stream stream = new PerRow.Stream(seed, id, allRows(count));
-    return oneRow ? stream.forOneRow() : stream;
-  }
-
-  /** The locale a pack named by a caller's attributes resolves in — see {@link #packLocale}. */
-  private static String packLocaleOf(Map<String, String> attrs, Config config) {
-    String local = attrs == null ? null : attrs.get("local");
-    return local == null || local.isBlank() ? config.locale() : local;
-  }
-
-  /**
-   * One local sequence of a pack body, as the column or columns it contributes.
-   *
-   * <p>A COMPOUND sequence contributes one column per field, named {@code sequence.field} — the
-   * same shape it has in a config, because the reference runs a pack body through the very
-   * sequence builder a config goes through. Every {@code .tdc} pack that ships is written this
-   * way.
-   */
-  private static Map<String, String[]> materializeLocal(
-      Config.SequenceSpec spec,
-      int count,
-      Prng.Sfc32 prng,
-      DataPacks packs,
-      Config config,
-      long nowMillis,
-      Path baseDir,
-      Map<String, RowLinkPlan> rowLinks,
-      Map<String, String[]> local,
-      boolean oneRow) {
-    Map<String, String[]> produced = new LinkedHashMap<>();
-    if (spec.isComputed()) {
-      String[] values = new String[count];
-      for (int i = 0; i < count; i++) {
-        values[i] = computeRow(spec, local, i);
-      }
-      produced.put(spec.name(), values);
-      return produced;
-    }
-    if (spec.fields() != null) {
-      // Each field keyed by its own name, exactly as a config's compound field is. The body
-      // used to be a nested build with no stream of its own, so its fields drew one after
-      // another off the shared prng — and no whole-column layout could fire inside one.
-      Map<String, List<String>> byField = new LinkedHashMap<>();
-      for (Config.Field field : spec.fields()) {
-        List<String> values =
-            columnValues(
-                field.gen(),
-                count,
-                prng,
-                packs,
-                config,
-                nowMillis,
-                baseDir,
-                rowLinks,
-                bodyStream(config.seed(), spec.name() + "." + field.name(), count, oneRow),
-                new boolean[count],
-                null);
-        byField.put(field.name(), new ArrayList<>(values));
-      }
-      // After every field exists, never during: a group's members must all be there before the
-      // constraint between them means anything.
-      if (spec.distinctGroups() != null) {
-        enforceDistinct(
-            spec, byField, count, packs, config, nowMillis, baseDir, List.of(), null, null);
-      }
-      for (Config.Field field : spec.fields()) {
-        produced.put(
-            spec.name() + "." + field.name(), byField.get(field.name()).toArray(new String[0]));
-      }
-      return produced;
-    }
-    if (spec.isMix()) {
-      // A `<mix percent>` is how a pack declares a share of its OWN — 60% of Spanish surnames
-      // are two words. The '#switch' suffix is the key the streaming engine spells, and a pack
-      // body is built there too: the two engines have to agree on the key or they disagree on
-      // the value. Without this branch the sequence was not built at all, and the `spec.gen()`
-      // below took the run down with a null dereference.
-      List<String> mixed =
-          mixValues(
-              spec.mix(), count, prng, packs, config, nowMillis, baseDir, rowLinks,
-              new boolean[count],
-              bodyStream(config.seed(), spec.name() + "#switch", count, oneRow),
-              Siblings.of(Map.of()),
-              null);
-      produced.put(spec.name(), mixed.toArray(new String[0]));
-      return produced;
-    }
-    List<String> values =
-        columnValues(
-            spec.gen(),
-            count,
-            prng,
-            packs,
-            config,
-            nowMillis,
-            baseDir,
-            rowLinks,
-            bodyStream(config.seed(), spec.name(), count, oneRow),
-            new boolean[count],
-            null);
-    produced.put(spec.name(), values.toArray(new String[0]));
-    return produced;
-  }
-
-  /** Every row of a body's own column, which covers the whole of it. */
-  private static List<Integer> allRows(int count) {
-    List<Integer> rows = new ArrayList<>(count);
-    for (int i = 0; i < count; i++) {
-      rows.add(i);
-    }
-    return rows;
-  }
-
-  private static String computeRow(Config.SequenceSpec spec, Map<String, String[]> local, int row) {
+  /** One row of a value worked out from the columns above it. */
+  static String computeRow(Config.SequenceSpec spec, Map<String, String[]> local, int row) {
     return Compute.evaluateRow(
         spec.name(),
         (TDCParser.OpenCloseElementContext) spec.compute(),
@@ -4545,101 +4323,6 @@ public final class MemoryEngine {
           return column == null ? null : column[row];
         });
   }
-
-  /**
-   * Reject and redraw until the pack's {@code <valid>} predicate holds.
-   *
-   * <p>Some identifiers have combinations that were never issued — a region code that does not
-   * exist, a date inside a national ID that never happened. Redrawing appends to the stream, so
-   * the result stays deterministic; the fuse is there because a constraint no draw can satisfy
-   * would otherwise hang the run rather than report itself.
-   */
-  private static void enforceValid(
-      ConfigBuilder.PackGenerator pack,
-      Map<String, String[]> local,
-      int count,
-      Prng.Sfc32 prng,
-      DataPacks packs,
-      Config config,
-      long nowMillis,
-      Path baseDir,
-      Map<String, RowLinkPlan> rowLinks,
-      Map<String, String> pinned) {
-    // A PINNED sequence is never redrawn. A caller parameter replaces a local sequence with a
-    // constant, and redrawing it threw that constant away: a config asking for a particular base
-    // got values with nothing to do with it and no word of complaint. When the pin is all the
-    // guard reads there is nothing left to re-roll either, so the answer is fixed before the
-    // first attempt and saying so at once beats a hundred no-ops per row.
-    boolean redrawable =
-        pack.sequences().stream()
-            .anyMatch(s -> !s.isComputed() && !pinned.containsKey(s.name()));
-
-    for (int row = 0; row < count; row++) {
-      int attempts = 0;
-      if (!redrawable && !holds(pack, local, row)) {
-        StringBuilder named = new StringBuilder();
-        for (Map.Entry<String, String> e : pinned.entrySet()) {
-          if (named.length() > 0) {
-            named.append(", ");
-          }
-          named.append(e.getKey()).append("=\"").append(e.getValue()).append('"');
-        }
-        throw new IllegalStateException(
-            "pack generator <valid> rejects the value built from "
-                + (named.length() == 0 ? "the pinned parameters" : named)
-                + ", and every sequence the guard reads is pinned, so there is nothing left to"
-                + " redraw. Pass a value the pack accepts, or drop the parameter and let the pack"
-                + " draw its own.");
-      }
-      while (!holds(pack, local, row)) {
-        if (attempts >= VALID_FUSE) {
-          throw new IllegalStateException(
-              "pack generator <valid> constraint could not be satisfied for row "
-                  + row
-                  + " after "
-                  + VALID_FUSE
-                  + " attempts — the base cannot produce a valid value");
-        }
-        attempts++;
-        for (Config.SequenceSpec spec : pack.sequences()) {
-          // A pinned sequence keeps its constant.
-          if (spec.isComputed() || pinned.containsKey(spec.name())) {
-            continue;
-          }
-          if (spec.gen() == null) {
-            throw new IllegalStateException(
-                "pack generator <valid> requires simple <gen> base sequences; sequence \""
-                    + spec.name()
-                    + "\" is not supported");
-          }
-          List<String> one =
-              finish(
-                  generate(spec.gen(), 1, prng, packs, config, nowMillis, baseDir, rowLinks),
-                  spec.gen().attrs(),
-                  prng,
-                  new boolean[1]);
-          local.get(spec.name())[row] = one.get(0);
-        }
-        // Derived values follow their inputs, in declaration order.
-        for (Config.SequenceSpec spec : pack.sequences()) {
-          if (spec.isComputed()) {
-            local.get(spec.name())[row] = computeRow(spec, local, row);
-          }
-        }
-      }
-    }
-  }
-
-  private static boolean holds(
-      ConfigBuilder.PackGenerator pack, Map<String, String[]> local, int row) {
-    return Compute.evaluatePredicate(
-        pack.validate(),
-        name -> {
-          String[] column = local.get(name);
-          return column == null ? null : column[row];
-        });
-  }
-
 
   /** Which rows a column applies to. */
   private static boolean[] parentMask(
@@ -4702,10 +4385,11 @@ public final class MemoryEngine {
       locale = config.locale();
     }
     Prng.Sfc32 prng = Seekable.generator(config.seed(), column, row);
+    // An attribute names a column with ${{…}} whatever marker the printed text uses.
     String address =
         Interpolate.apply(
             template,
-            config.inject(),
+            ConfigBuilder.DEFAULT_INJECT,
             new Interpolate.Lookup() {
               @Override
               public boolean has(String name) {
@@ -4718,7 +4402,23 @@ public final class MemoryEngine {
                 return v == null ? "" : v;
               }
             });
-    DataPacks.Entry listed = dynamicListedEntry(address, locale, packs);
+    boolean builtin = TemplatePaths.BUILTIN.contains(address);
+    if (!builtin) {
+      // The config never wrote this address, so the refusal names the template it came from. One that
+      // is right with a broken file behind it is told that file's own fault.
+      String fault =
+          packs.exists(address, locale)
+              ? packs.fault(address, locale, config.locale())
+              : "sequence: template value \""
+                  + template
+                  + "\" resolved to unknown address \""
+                  + address
+                  + "\"";
+      if (fault != null) {
+        throw new IllegalArgumentException(fault);
+      }
+    }
+    DataPacks.Entry listed = builtin ? null : dynamicListedEntry(address, locale, packs);
     if (listed != null && listed.weighted()) {
       return weightedPick(prng, listed.values(), listed.percents());
     }
@@ -4729,8 +4429,12 @@ public final class MemoryEngine {
       return listed.values().get((int) Math.floor(prng.next() * listed.values().size()));
     }
     Config.Gen resolved = new Config.Gen("template", withValue(gen.attrs(), address));
+    // The body of a pack that ships a rule is seeded by the column and the row, like any body built for
+    // one row. Without them every row that named the same pack got the same value.
     List<String> built =
-        generate(resolved, 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>());
+        generate(
+            resolved, 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>(), null, null,
+            position -> row, column, true);
     return built.isEmpty() ? "" : built.get(0);
   }
 
@@ -4758,16 +4462,8 @@ public final class MemoryEngine {
    */
   private static DataPacks.Entry dynamicListedEntry(
       String address, String locale, DataPacks packs) {
-    if (address.isEmpty() || packs == null || !packs.exists(address, locale)) {
-      return null;
-    }
-    DataPacks.Entry entry;
-    try {
-      entry = packs.load(address, locale);
-    } catch (RuntimeException e) {
-      return null;
-    }
-    return entry.isGenerator() || entry.values().isEmpty() ? null : entry;
+    DataPacks.Entry entry = packs.load(address, locale);
+    return entry.isGenerator() ? null : entry;
   }
 
   /**
@@ -5195,19 +4891,14 @@ public final class MemoryEngine {
                   + "|"
                   + streamId
                   + (perRow && count == 1 && rowAt != null ? "|" + rowAt.applyAsInt(0) : "");
-          return runPackGenerator(
+          return PackGenerator.values(
               entry,
-              path,
+              gen,
               count,
               prng,
-              packs,
-              config.override(null, bodySeed, null),
-              nowMillis,
-              baseDir,
-              rowLinks,
-              gen.attrs(),
-              perRow && count == 1 && rowAt != null,
-              config.count());
+              new PackGenerator.Run(config, packs, nowMillis, baseDir),
+              bodySeed,
+              perRow && count == 1 && rowAt != null);
         }
         // A weighted pack is dealt from a deck of its line counts as written; a plain one from a
         // deck of equal weights, exactly as a text list without percent= is. One mechanism for
@@ -5292,7 +4983,7 @@ public final class MemoryEngine {
   }
 
   /** One row's view of the columns, shared by the interpolator and the {@code if} evaluator. */
-  private static Interpolate.Lookup lookup(Map<String, String[]> columns, int row) {
+  static Interpolate.Lookup lookup(Map<String, String[]> columns, int row) {
     return new Interpolate.Lookup() {
       @Override
       public boolean has(String name) {

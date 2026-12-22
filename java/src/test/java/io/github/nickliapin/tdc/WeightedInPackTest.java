@@ -101,7 +101,7 @@ class WeightedInPackTest {
   @DisplayName("a pack drawing a weighted list is marked whole-column")
   void markedWholeColumn(String locale, String address) {
     assertTrue(
-        DataPacks.bundled().needsWholeColumn(address, locale),
+        DataPacks.bundled().needsWholeColumn(address, locale, locale),
         address + " draws a weighted list and is not flagged");
   }
 
@@ -116,7 +116,7 @@ class WeightedInPackTest {
     for (String address : List.of("de.person.male.fullName", "pl.person.male.fullName")) {
       String locale = address.substring(0, 2);
       assertFalse(
-          DataPacks.bundled().needsWholeColumn(address, locale),
+          DataPacks.bundled().needsWholeColumn(address, locale, locale),
           address + " was flagged whole-column and draws no weights");
       assertTrue(distinct(locale, address, 40) > 5, address + " stopped varying");
     }
@@ -132,7 +132,7 @@ class WeightedInPackTest {
   void weightedListIsNotFlagged() {
     assertTrue(DataPacks.bundled().load("hu.person.lastName", "hu").weighted());
     assertFalse(
-        DataPacks.bundled().needsWholeColumn("hu.person.lastName", "hu"),
+        DataPacks.bundled().needsWholeColumn("hu.person.lastName", "hu", "hu"),
         "a weighted list is laid out per row by index; only a GENERATOR over one needs the column");
   }
 
@@ -158,7 +158,7 @@ class WeightedInPackTest {
             + "<sequence name=\"s\"><gen type=\"template\" value=\"xx.a\"/></sequence>\n"
             + "<data>${{s}}</data>\n");
     DataPacks packs = new DataPacks(root);
-    assertFalse(packs.needsWholeColumn("xx.a", "xx"), "a cycle reaches no weighted list");
+    assertFalse(packs.needsWholeColumn("xx.a", "xx", "xx"), "a cycle reaches no weighted list");
   }
 
   /**

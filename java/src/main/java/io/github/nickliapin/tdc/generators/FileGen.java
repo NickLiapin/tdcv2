@@ -75,13 +75,23 @@ public final class FileGen {
     if (weightColumn == null) {
       return null;
     }
-    String column = trimToNull(attrs.get("column"));
-    if (column == null) {
+    if (trimToNull(attrs.get("column")) == null) {
       throw new IllegalArgumentException(
           "file generator: weight=\"" + weightColumn + "\" needs a \"column\" to weight");
     }
+    return weightedValuesOf(resolve(attrs.get("src").trim(), baseDir, roots), attrs);
+  }
 
-    Path path = resolve(attrs.get("src").trim(), baseDir, roots);
+  /**
+   * The values and shares of a table already found: what {@code weight=} reads, and what a pack
+   * whose header names {@code file:}, {@code column:} and {@code weight:} reads.
+   */
+  public static Weighted weightedValuesOf(Path path, Map<String, String> attrs) {
+    String weightColumn = attrs.get("weight").trim();
+    String column = trimToNull(attrs.get("column"));
+    if (column == null) {
+      throw new IllegalArgumentException("file generator: CSV column must be provided");
+    }
     char delimiter = parseDelimiter(attrs.get("delimiter"));
     List<List<String>> rows = new ArrayList<>();
     for (List<String> row : parseRows(read(path), delimiter)) {
@@ -111,14 +121,16 @@ public final class FileGen {
     List<String> values = new ArrayList<>();
     List<Double> counts = new ArrayList<>();
     double total = 0;
-    for (int i = 1; i < rows.size(); i++) {
+    int first = skipsHeader(attrs, column) ? 1 : 0;
+    for (int i = first; i < rows.size(); i++) {
       List<String> row = rows.get(i);
       String value = valueIndex < row.size() ? row.get(valueIndex).trim() : "";
       // The same refusal the plain path makes, for the same reason.
       if (value.isEmpty()) {
         throw new IllegalArgumentException(
-            "file generator: column \"" + column + "\" is empty on value row " + i
-                + " — a blank cell would drop that row from the values and quietly change the proportions. Fill it in, remove the row, or point column= at a column that is complete.");
+            "file generator: column \"" + column + "\" is empty on value row " + (i - first + 1)
+                + " — a blank cell would drop that row from the values and quietly change the"
+                + " proportions. Fill it in, remove the row, or point column= at a complete column");
       }
       String raw = weightIndex < row.size() ? row.get(weightIndex).trim() : "";
       // A blank cell must not slide through as a weight of zero, which would delete the value
@@ -211,8 +223,7 @@ public final class FileGen {
     }
 
     int columnIndex = columnIndex(all.get(0), column);
-    boolean numbered = column.matches("^[1-9][0-9]*$");
-    boolean skipHeader = parseHeaderFlag(attrs.get("header")) || !numbered;
+    boolean skipHeader = skipsHeader(attrs, column);
     List<List<String>> rows = skipHeader ? all.subList(1, all.size()) : all;
 
     if (rows.isEmpty()) {
@@ -320,19 +331,29 @@ public final class FileGen {
       throw new IllegalArgumentException("file generator: \"src\" is required");
     }
     Path path = resolve(src.trim(), baseDir, roots);
-    String content = read(path);
-
-    String column = trimToNull(attrs.get("column"));
-    if (attrs.containsKey("column") && column == null) {
-      throw new IllegalArgumentException("file generator: column must not be empty");
-    }
-
-    List<String> values =
-        column == null ? listValues(content) : csvColumn(content, column, attrs, path);
+    List<String> values = valuesOf(path, attrs);
     if (values.isEmpty()) {
       throw new IllegalArgumentException("file generator: list at \"" + path + "\" is empty");
     }
     return values;
+  }
+
+  /** The values of a file already found: a list, or one column of a table. */
+  public static List<String> valuesOf(Path path, Map<String, String> attrs) {
+    String content = read(path);
+    String column = trimToNull(attrs.get("column"));
+    if (attrs.containsKey("column") && column == null) {
+      throw new IllegalArgumentException("file generator: column must not be empty");
+    }
+    return column == null ? listValues(content) : csvColumn(content, column, attrs, path);
+  }
+
+  /**
+   * A named column implies a header row; a numbered one only skips it when told to, because a file
+   * of pure data has no header to skip.
+   */
+  private static boolean skipsHeader(Map<String, String> attrs, String column) {
+    return parseHeaderFlag(attrs.get("header")) || !column.matches("^[1-9][0-9]*$");
   }
 
   /**
@@ -517,10 +538,7 @@ public final class FileGen {
     }
 
     int columnIndex = columnIndex(rows.get(0), column);
-    boolean numbered = column.matches("^[1-9][0-9]*$");
-    // A named column implies a header row; a numbered one only skips it when told to, because
-    // a file of pure data has no header to skip.
-    boolean skipHeader = parseHeaderFlag(attrs.get("header")) || !numbered;
+    boolean skipHeader = skipsHeader(attrs, column);
 
     // A blank cell is REFUSED, not skipped. Dropping it takes the row out of the pool, so the
     // file's own proportions stop being the run's: measured on a three-person CSV with one

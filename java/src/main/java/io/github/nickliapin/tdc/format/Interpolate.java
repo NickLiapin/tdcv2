@@ -73,6 +73,42 @@ public final class Interpolate {
     return out.toString();
   }
 
+  /** The names a text refers to, in the order it reads, for a check that they exist. */
+  public static List<String> namesIn(String text, String inject) {
+    Pattern pattern = pattern(inject);
+    return pattern == null
+        ? List.of()
+        : pattern.matcher(text).results().map(m -> parseReference(m.group(1)).name()).toList();
+  }
+
+  /**
+   * What is wrong with an {@code inject} pattern, in words, or {@code null} when it can be used.
+   *
+   * <p>The renderer splits it on {@code (.+)%(.+)}, so it needs one {@code %} with text on BOTH
+   * sides. A pattern that cannot be split stops interpolation altogether, and every reference
+   * reaches the output as it is written. Asked of {@code <env inject=>} and of a pack header's
+   * {@code inject:} alike.
+   */
+  public static String injectFault(String pattern) {
+    int holes = 0;
+    for (int i = 1; i + 1 < pattern.length(); i++) {
+      if (pattern.charAt(i) == '%') {
+        holes++;
+      }
+    }
+    if (holes == 1) {
+      return null;
+    }
+    String named = "inject pattern \"" + pattern + "\"";
+    if (holes > 1) {
+      return named + " marks " + holes + " holes — one marker has room for one";
+    }
+    return pattern.contains("%")
+        ? named
+            + " has nothing on both sides of its \"%\" — interpolation will never match"
+        : named + " has no \"%\" placeholder — interpolation will never match";
+  }
+
   private record Filter(String kind, String arg) {}
 
   private record Reference(String name, List<Filter> filters) {}

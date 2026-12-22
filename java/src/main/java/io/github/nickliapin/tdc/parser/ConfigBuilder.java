@@ -276,293 +276,49 @@ public final class ConfigBuilder {
   }
 
   /**
-   * Parse a lone {@code <gen .../>} tag, as found in the body of a generator pack.
+   * Every sequence an {@code <env>}-shaped body declares, in the order of the file: what a pack
+   * generator is made of.
    *
-   * <p>Through the same grammar the rest of the config goes through, rather than a quick regular
-   * expression over the attributes. A pack body is config, written by the same people in the
-   * same language, and it should fail the same way when it is wrong.
+   * <p>A {@code <mix>} and a {@code <switch>} stand beside the sequences and are read by name as
+   * they are. A sequence with nothing in it that makes a value declares no name, so a text that
+   * prints it is told so.
    */
-  public static Config.Gen parseGenTag(String source) {
-    TdcParserFacade.Result parsed = TdcParserFacade.parse(source);
-    if (!parsed.ok()) {
-      throw new IllegalArgumentException("pack generator did not parse: " + parsed.problems());
-    }
-    for (TDCParser.ElementContext element : parsed.tree().element()) {
-      TDCParser.SelfClosingElementContext self = element.selfClosingElement();
-      if (self != null && "gen".equals(self.name.getText())) {
-        Map<String, String> attrs = attributes(self.attr());
-        String type = attrs.getOrDefault("type", "");
-        if (type.isEmpty()) {
-          throw new IllegalArgumentException(
-              "<gen> in a generator body is missing a \"type\" attribute");
-        }
-        if (!List.of(PRIMITIVE_GENERATOR_TYPES).contains(type)) {
-          throw new IllegalArgumentException(
-              "generator type \""
-                  + type
-                  + "\" is not supported as a single-<gen> body (supported: "
-                  + String.join(", ", PRIMITIVE_GENERATOR_TYPES)
-                  + "); to reference data, use <sequence>\u2026</sequence> + <data>");
-        }
-        return new Config.Gen(type, attrs);
-      }
-    }
-    throw new IllegalArgumentException("pack generator body has no <gen> tag: " + source);
-  }
-
-  /**
-   * A composed pack generator: local sequences, an output template, and an optional
-   * {@code <valid>} predicate.
-   *
-   * <p>The body is wrapped in a document before parsing, exactly as the reference does, so a
-   * pack is written in the same language as a config and parsed by the same grammar.
-   */
-  public record PackGenerator(
-      List<Config.SequenceSpec> sequences,
-      String output,
-      TDCParser.OpenCloseElementContext validate) {}
-
-  public static PackGenerator parsePackBody(String body) {
-    TdcParserFacade.Result parsed = TdcParserFacade.parse("<tdc><env count=\"1\">" + body + "</env></tdc>");
-    if (!parsed.ok()) {
-      throw new IllegalArgumentException("pack generator did not parse: " + parsed.problems());
-    }
-    TDCParser.OpenCloseElementContext tdc = findElement(parsed.tree(), "tdc");
-    TDCParser.OpenCloseElementContext env = tdc == null ? null : findElement(tdc.content(), "env");
-    if (env == null) {
-      throw new IllegalArgumentException("pack generator body did not parse");
-    }
-
+  public static List<Config.SequenceSpec> bodySequences(TDCParser.OpenCloseElementContext body) {
     List<Config.SequenceSpec> sequences = new ArrayList<>();
-    String output = null;
-    for (TDCParser.ElementContext child : env.content().element()) {
+    for (TDCParser.ElementContext child : body.content().element()) {
       TDCParser.OpenCloseElementContext open = child.openCloseElement();
-      if (open != null && "sequence".equals(open.name.getText())) {
-        String refused = wholeColumnDeclaration(open);
-        if (refused == null) {
-          refused = unreachableParameter(open);
+      if (open == null) {
+        continue;
+      }
+      switch (open.name.getText()) {
+        case "sequence" -> {
+          if (makesAValue(open)) {
+            sequences.add(sequence(open));
+          }
         }
-        if (refused != null) {
-          throw new IllegalArgumentException(refused);
+        case "mix" -> sequences.add(mixSequence(open));
+        case "switch" -> sequences.add(switchSequence(open));
+        case "uniq", "distinct" -> sequences.addAll(bodySequences(open));
+        default -> {
+          // `<data>` and `<valid>` are read by whoever asked.
         }
-        String misplaced = misplacedInSequence(open);
-        if (misplaced != null) {
-          throw new IllegalArgumentException(misplaced);
-        }
-        String badType = disallowedGenType(open);
-        if (badType != null) {
-          throw new IllegalArgumentException(badType);
-        }
-        sequences.add(sequence(open));
-        continue;
-      }
-      // A standalone `<mix name="…">` or `<switch name="…">` is a SEQUENCE, declared beside the
-      // others rather than inside one — the same reading the config parser gives it above.
-      // Skipping them here left the `${{name}}` in the output template with nothing to resolve
-      // against, so the pack emitted its own placeholder as data: `${{p}}` on every row, exit 0,
-      // and `check` calling it valid. It is a documented shape ("Exact percentages inside a
-      // generator") and two shipped packs use it.
-      if (open != null && ("mix".equals(open.name.getText()) || "switch".equals(open.name.getText()))) {
-        sequences.add(
-            "mix".equals(open.name.getText()) ? mixSequence(open) : switchSequence(open));
-        continue;
-      }
-      TDCParser.DataElementContext data = child.dataElement();
-      if (data instanceof TDCParser.DataWithBodyContext withBody) {
-        output = PairedData.restore(withBody.dataContent().getText());
       }
     }
-    if (output == null) {
-      throw new IllegalArgumentException(
-          "a composed pack generator needs a <data>...</data> output template");
-    }
-    return new PackGenerator(sequences, output, findElement(env.content(), "valid"));
+    sequences.removeIf(spec -> spec.name() == null || spec.name().isEmpty());
+    return sequences;
   }
 
-  /**
-   * Constructs that belong somewhere other than directly inside a {@code <sequence>}.
-   *
-   * <p>The same five the validator refuses in a config with TDC013, and refused here for the same
-   * reason — except that in a pack body nothing was refusing them at all. A {@code <mix>} written
-   * inside a pack's {@code <sequence>} produced no value and no complaint in the reference: the
-   * interpolation reached the output as eight literal characters, which is the one outcome worse
-   * than an error, because the run looks like it worked.
-   *
-   * <p>Distribution is an env-level construct: a pack declares its own shares with a
-   * {@code <mix>} at the top of its body, beside the sequences rather than inside one.
-   */
-  private static final List<String> MISPLACED_IN_SEQUENCE =
-      List.of("mix", "switch", "case", "default", "map");
-
-  /** Why this pack sequence is refused, or null when its children all belong there. */
-  private static String misplacedInSequence(TDCParser.OpenCloseElementContext sequence) {
-    if (sequence.content() == null) {
-      return null;
-    }
-    for (TDCParser.ElementContext child : sequence.content().element()) {
-      TDCParser.OpenCloseElementContext open = child.openCloseElement();
-      TDCParser.SelfClosingElementContext self = child.selfClosingElement();
-      String name = open != null ? open.name.getText() : self != null ? self.name.getText() : null;
-      if (name == null || !MISPLACED_IN_SEQUENCE.contains(name)) {
-        continue;
-      }
-      return "generator has <"
-          + name
-          + "> directly inside <sequence>, which is not allowed. A <mix> or <switch> is a named"
-          + " construct of its own — declare it beside the sequences in the pack body and reach it"
-          + " as ${{Name}}.";
-    }
-    return null;
+  private static boolean makesAValue(TDCParser.OpenCloseElementContext sequence) {
+    return findElement(sequence.content(), "compute") != null
+        || holdsGen(sequence)
+        || sequence.content().element().stream()
+            .map(TDCParser.ElementContext::openCloseElement)
+            .anyMatch(
+                open -> open != null && "distinct".equals(open.name.getText()) && holdsGen(open));
   }
 
-  /**
-   * Generator types a pack may use as its whole body.
-   *
-   * <p>A pack is a value, so its body may only be something that PRODUCES one on its own. What is
-   * missing from this list is what makes it worth having: {@code file} would read a path relative
-   * to nothing in particular, {@code http} would put a network call behind an address that looks
-   * like a word list, and {@code template} would let one pack call another and cycle.
-   */
-  private static final String[] PRIMITIVE_GENERATOR_TYPES = {
-    "text", "number", "regex", "advanced_regex", "symbol", "date", "increment", "decrement"
-  };
-
-  /**
-   * Types allowed for a {@code <gen>} inside a composed pack's local sequences. {@code template} is
-   * allowed here and not above: a composed body's whole purpose is to join values that come from
-   * data lists, and a data list is a leaf, so no cycle is possible through one.
-   */
-  private static final List<String> COMPOSED_GEN_TYPES =
-      List.of(
-          "text",
-          "number",
-          "regex",
-          "advanced_regex",
-          "symbol",
-          "date",
-          "increment",
-          "decrement",
-          "template");
-
-  /**
-   * The first {@code <gen>} in this subtree whose type a pack may not use, said as a refusal, or
-   * null when every one of them is allowed.
-   *
-   * <p>The parse tree is walked rather than the built spec: a {@code <mix>} nested inside a pack's
-   * {@code <sequence>} does not reach the spec here, so walking the spec would look straight past
-   * the one place a network call is easiest to hide.
-   */
-  private static String disallowedGenType(TDCParser.OpenCloseElementContext element) {
-    for (ParserRuleContext node : descendants(element)) {
-      String name;
-      Map<String, String> attrs;
-      if (node instanceof TDCParser.SelfClosingElementContext self) {
-        name = self.name.getText();
-        attrs = attributes(self.attr());
-      } else if (node instanceof TDCParser.OpenCloseElementContext open) {
-        name = open.name.getText();
-        attrs = attributes(open.attr());
-      } else {
-        continue;
-      }
-      if (!"gen".equals(name)) {
-        continue;
-      }
-      String type = attrs.getOrDefault("type", "");
-      if (!type.isEmpty() && !COMPOSED_GEN_TYPES.contains(type)) {
-        return "generator uses <gen type=\"" + type + "\"> which is not allowed inside a pack generator";
-      }
-    }
-    return null;
-  }
-
-  /** Every element below this one, self-closing and paired alike, depth first. */
-  private static List<ParserRuleContext> descendants(TDCParser.OpenCloseElementContext element) {
-    List<ParserRuleContext> found = new ArrayList<>();
-    if (element.content() == null) {
-      return found;
-    }
-    for (TDCParser.ElementContext child : element.content().element()) {
-      TDCParser.SelfClosingElementContext self = child.selfClosingElement();
-      if (self != null) {
-        found.add(self);
-        continue;
-      }
-      TDCParser.OpenCloseElementContext open = child.openCloseElement();
-      if (open != null) {
-        found.add(open);
-        found.addAll(descendants(open));
-      }
-    }
-    return found;
-  }
-
-  /**
-   * Whole-COLUMN declarations, which a pack body cannot honour.
-   *
-   * <p>A pack describes how to build ONE value and is asked for one per row. These two say
-   * something about the column as a whole — which values may repeat across rows, and in what order
-   * they come out — and answering that needs the row count and every other row, neither of which a
-   * pack has. Worse, one pack can be drawn from by several sequences in one config, so there is no
-   * single column for the pack to be speaking about.
-   *
-   * <p>{@code <distinct>} is deliberately NOT here. It reads like a sibling of {@code uniq=} and is
-   * not one: it constrains fields against each other WITHIN one row, which is exactly what a pack
-   * can answer on its own — and five shipped full-name packs rely on it to keep a person's two
-   * surnames from coming out the same.
-   */
-  private static final String[] WHOLE_COLUMN_ATTRS = {"uniq", "order"};
-
-  /**
-   * What the ENGINE reads off the calling {@code <gen type="template">} before the pack runs.
-   *
-   * <p>A {@code <sequence>} named one of these can never be set by a caller: the parameter
-   * simply does not exist, however plainly the pack declares it.
-   */
-  private static final java.util.Set<String> RESERVED_TEMPLATE_NAMES =
-      java.util.Set.of(
-          "type", "value", "local", "name", "if", "comment", "anomaly", "anomaly_factor",
-          "anomaly_flag", "missing", "missing_as", "missing_when", "mask", "case", "order", "cycle");
-
-  /**
-   * A pack sequence whose name the engine takes for itself, so no caller can set it.
-   *
-   * <p>Measured before this was added: 34 shipped packs were in that state, including
-   * {@code common.internet.email}, whose documented {@code local=} chose a LOCALE instead of
-   * the address's local part.
-   */
-  private static String unreachableParameter(TDCParser.OpenCloseElementContext sequence) {
-    String name = attributes(sequence.attr()).get("name");
-    if (name == null || !RESERVED_TEMPLATE_NAMES.contains(name)) {
-      return null;
-    }
-    return "generator declares <sequence name=\"" + name + "\">, and \"" + name
-        + "\" is read by the engine off the calling <gen> before this pack runs, so no caller "
-        + "can ever set it. Rename the sequence: a pack's parameters are its sequence names, "
-        + "and this one is taken.";
-  }
-
-  /** Why this pack sequence is refused, or null when there is nothing wrong with it. */
-  private static String wholeColumnDeclaration(TDCParser.OpenCloseElementContext sequence) {
-    Map<String, String> attrs = attributes(sequence.attr());
-    String named = attrs.get("name");
-    String where = named == null ? "<sequence>" : "<sequence name=\"" + named + "\">";
-    for (String attr : WHOLE_COLUMN_ATTRS) {
-      String value = attrs.get(attr);
-      if (value == null || value.isBlank()) {
-        continue;
-      }
-      return "generator declares "
-          + attr
-          + "= on "
-          + where
-          + ", which a pack cannot honour: a pack builds ONE value and is asked for one per row,"
-          + " while "
-          + attr
-          + "= is a property of the whole column. Declare it on the sequence in the config that"
-          + " draws from this pack instead.";
-    }
-    return null;
+  private static boolean holdsGen(TDCParser.OpenCloseElementContext parent) {
+    return parent.content().element().stream().anyMatch(child -> genAttrsOf(child) != null);
   }
 
   /** One {@code <gen>} as a body item: a field when named, a drawn part otherwise. */
@@ -976,7 +732,7 @@ public final class ConfigBuilder {
     return out;
   }
 
-  private static Map<String, String> attributes(List<TDCParser.AttrContext> attrs) {
+  public static Map<String, String> attributes(List<TDCParser.AttrContext> attrs) {
     Map<String, String> out = new LinkedHashMap<>();
     for (TDCParser.AttrContext attr : attrs) {
       String raw = attr.attrValue.getText();
@@ -986,7 +742,7 @@ public final class ConfigBuilder {
     return out;
   }
 
-  private static TDCParser.OpenCloseElementContext findElement(ParseTree parent, String name) {
+  public static TDCParser.OpenCloseElementContext findElement(ParseTree parent, String name) {
     for (int i = 0; i < parent.getChildCount(); i++) {
       ParseTree child = parent.getChild(i);
       TDCParser.OpenCloseElementContext open = null;
@@ -1010,7 +766,7 @@ public final class ConfigBuilder {
    * seen as a generator at all, and the sequence was blamed for having none: "has no
    * &lt;gen&gt; child", about a &lt;gen&gt; standing in plain sight.
    */
-  private static List<TDCParser.AttrContext> genAttrsOf(TDCParser.ElementContext child) {
+  public static List<TDCParser.AttrContext> genAttrsOf(TDCParser.ElementContext child) {
     TDCParser.SelfClosingElementContext self = child.selfClosingElement();
     if (self != null && "gen".equals(self.name.getText())) {
       return self.attr();

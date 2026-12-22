@@ -4,6 +4,7 @@ import io.github.nickliapin.tdc.expr.MatchKey;
 import io.github.nickliapin.tdc.date.DateParse;
 import io.github.nickliapin.tdc.date.DateStep;
 import io.github.nickliapin.tdc.errors.Diagnostic;
+import io.github.nickliapin.tdc.format.Interpolate;
 import io.github.nickliapin.tdc.distribution.PercentMask;
 import io.github.nickliapin.tdc.generators.Imperfections;
 import io.github.nickliapin.tdc.generators.Accumulate;
@@ -11,6 +12,8 @@ import io.github.nickliapin.tdc.generators.HttpTarget;
 import io.github.nickliapin.tdc.generators.RegexGen;
 import io.github.nickliapin.tdc.generators.Stat;
 import io.github.nickliapin.tdc.generators.Repeat;
+import io.github.nickliapin.tdc.packs.PackBody;
+import io.github.nickliapin.tdc.packs.TemplatePaths;
 import io.github.nickliapin.tdc.parser.ConfigBuilder;
 import io.github.nickliapin.tdc.parser.PairedData;
 import io.github.nickliapin.tdc.parser.generated.TDCParser;
@@ -64,19 +67,6 @@ public final class Validator {
           "running",
           "stat",
           "formula");
-
-  /** The nine builtin template paths, in the order the reference lists them. */
-  private static final List<String> KNOWN_TEMPLATE_PATHS =
-      List.of(
-          "person.male.firstName",
-          "person.female.firstName",
-          "person.lastName",
-          "person.male.diagnosis",
-          "person.female.diagnosis",
-          "person.gender",
-          "person.b_day",
-          "location.country",
-          "date.range");
 
   private static final Set<String> TDC_CHILDREN = Set.of("env", "block");
 
@@ -132,30 +122,6 @@ public final class Validator {
    * whether it means anything for THIS one. Without it a {@code min=}/{@code max=} on a number
    * and a {@code range=} on anything but a date pass silently and are dropped.
    */
-  /**
-   * What the ENGINE reads off a {@code <gen type="template">} before the pack runs.
-   *
-   * <p>Kept in step with {@code MemoryEngine.RESERVED_TEMPLATE_ATTRS}. A pack may claim any
-   * OTHER name, which is why the ownership table has no jurisdiction there: it refused
-   * {@code base=} on the 39 packs that declare a {@code <sequence name="base">} — the whole
-   * check-digit family — on configs the engine would have run.
-   */
-  private static final java.util.Set<String> RESERVED_TEMPLATE_ATTRS =
-      java.util.Set.of("type", "value", "local", "name", "if", "comment", "anomaly",
-          "anomaly_factor", "anomaly_flag", "missing", "missing_as", "missing_when", "mask", "case", "order",
-          "cycle");
-
-  /**
-   * What the pack-parameter check may skip: the engine-reserved names plus the wrappers applied
-   * around the produced value. Using the union of EVERY generator's attributes instead meant a
-   * name like {@code points=} was reported by nobody once the ownership check stopped guessing.
-   */
-  private static final java.util.Set<String> PACK_WRAPPER_ATTRS =
-      java.util.Set.of(
-          "anomaly", "anomaly_factor", "anomaly_flag", "case", "comment", "count", "cycle", "flag",
-          "if", "local", "mask", "missing", "missing_as", "missing_when", "name", "order", "parent",
-          "repeat", "separator", "type", "value", "distinct");
-
   /**
    * The output wrappers a generator type does NOT put its value through.
    *
@@ -533,7 +499,7 @@ public final class Validator {
    * hard pack address, or a soft shape some {@code <locale>.<path>} ships.
    */
   private static boolean templatePathKnown(String path, java.util.Set<String> addresses) {
-    if (BUILTIN_TEMPLATE_PATHS.contains(path) || KNOWN_TEMPLATE_PATHS.contains(path)
+    if (TemplatePaths.BUILTIN.contains(path) || TemplatePaths.CANONICAL.contains(path)
         || addresses.contains(path)) {
       return true;
     }
@@ -551,7 +517,7 @@ public final class Validator {
    * address and its locale-free shape.
    */
   private static List<String> candidateTemplatePaths(java.util.Set<String> addresses) {
-    java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>(KNOWN_TEMPLATE_PATHS);
+    java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>(TemplatePaths.CANONICAL);
     for (String address : new java.util.TreeSet<>(addresses)) {
       out.add(address);
       int dot = address.indexOf('.');
@@ -621,9 +587,6 @@ public final class Validator {
   private static final String UNKNOWN_GEN_ATTR =
       "Check the spelling, or see the attributes reference for what a generator takes.";
 
-  /** Attributes a &lt;gen&gt; may carry that are not pack parameters. */
-  private static final Set<String> NOT_A_PACK_PARAM = Set.of("parent", "count", "flag");
-
   private static final Set<String> GEN_ATTRS =
       ordered(
           "name", "type", "value", "if", "comment", "case", "mask", "order", "cycle", "repeat",
@@ -644,14 +607,6 @@ public final class Validator {
           "increment", "decrement", "timeseries", "pattern", "http", "pool", "running",
           "stat", "formula");
 
-  /**
-   * Template paths that are generators rather than pack files.
-   *
-   * <p>No pack is named after them, so looking them up on disk would report a missing address
-   * for the two paths that always work.
-   */
-  private static final Set<String> BUILTIN_TEMPLATE_PATHS = Set.of("person.b_day", "date.range");
-
   /** The document versions this runtime understands. */
   private static final String SUPPORTED_VERSION = "0.1.0";
 
@@ -659,7 +614,10 @@ public final class Validator {
   private final java.nio.file.Path baseDir;
   private final io.github.nickliapin.tdc.packs.DataPacks packs;
   private int documentRegexMaxLength = RegexGen.DEFAULT_MAX_LENGTH;
-  private String locale = "en";
+  private String locale;
+
+  /** The locale the caller asked for, which the config's own does not change. */
+  private final String localeOverride;
 
   /**
    * The run length from {@code <env count="…">}. Needed by checks whose answer depends on SIZE
@@ -1013,10 +971,14 @@ public final class Validator {
   private Validator(
       java.nio.file.Path baseDir,
       io.github.nickliapin.tdc.packs.DataPacks packs,
-      Long countOverride) {
+      Long countOverride,
+      String locale,
+      String defaultLocale) {
     this.baseDir = baseDir;
     this.packs = packs;
     this.countOverride = countOverride;
+    this.localeOverride = locale;
+    this.locale = locale != null ? locale : defaultLocale != null ? defaultLocale : "en";
   }
 
   public static List<Diagnostic> validate(TDCParser.DocumentContext document) {
@@ -1042,12 +1004,30 @@ public final class Validator {
       java.nio.file.Path baseDir,
       io.github.nickliapin.tdc.packs.DataPacks packs,
       Long count) {
-    Validator v = new Validator(baseDir, packs, count);
+    return validate(document, baseDir, packs, count, null, null);
+  }
+
+  /**
+   * The same, plus the locale the run will use.
+   *
+   * @param locale the locale the CALLER asked for — {@code --locale}, or the option of that name —
+   *     which the run takes instead of {@code <env local="…">}. Without it a config was checked
+   *     against one language and rendered in another: refused for a name list the run would never
+   *     open, or passed and then stopped at the first row.
+   * @param defaultLocale the project's own, from {@code tdcv2.config.json}, for a config that names
+   *     none
+   */
+  public static List<Diagnostic> validate(
+      TDCParser.DocumentContext document,
+      java.nio.file.Path baseDir,
+      io.github.nickliapin.tdc.packs.DataPacks packs,
+      Long count,
+      String locale,
+      String defaultLocale) {
+    Validator v = new Validator(baseDir, packs, count, locale, defaultLocale);
     v.run(document);
     List<Diagnostic> found = new java.util.ArrayList<>(v.diagnostics);
-    // A pack file the address scan read and could not place — TDC171. Reported after the walk
-    // because the scan is what the walk's own lookups trigger: asking before it has run would
-    // always find nothing.
+    // What is wrong with the pack folders themselves: a file the scan read and could not place.
     if (packs != null) {
       found.addAll(packs.headerWarnings());
     }
@@ -1682,7 +1662,12 @@ public final class Validator {
 
   private void checkEnv(TDCParser.OpenCloseElementContext env) {
     Map<String, String> envAttrs = attributes(env.attr());
-    locale = envAttrs.getOrDefault("local", "en");
+    String envLocale = envAttrs.getOrDefault("local", "").trim();
+    if (localeOverride != null) {
+      locale = localeOverride;
+    } else if (!envLocale.isEmpty()) {
+      locale = envLocale;
+    }
 
     // `--count` decides what the run does, so it decides what the arithmetic checks are about.
     // The declared one still has to parse: an override does not excuse `count="x"`.
@@ -1700,35 +1685,20 @@ public final class Validator {
     // to match. inject="[%]-[%]" with <data>[Id]-[Id]</data> came out as [Id]-[Id] in five
     // implementations and was refused by none.
     String inject = envAttrs.get("inject");
-    if (inject != null) {
-      int holes = 0;
-      for (int i = 1; i + 1 < inject.length(); i++) {
-        if (inject.charAt(i) == '%') {
-          holes++;
-        }
-      }
-      if (holes == 0) {
-        error("TDC021",
-            inject.contains("%")
-                ? "inject pattern \"" + inject
-                    + "\" has nothing on both sides of its \"%\" — interpolation will never match"
-                : "inject pattern \"" + inject
-                    + "\" has no \"%\" placeholder — interpolation will never match",
-            "The `%` is where the sequence name goes, and it needs an opening and a closing part "
-                + "around it: inject=\"${{%}}\", inject=\"[%]\", inject=\"%{%}%\".",
-            at(env, "inject")[0], at(env, "inject")[1]);
-      } else if (holes > 1) {
-        error("TDC021",
-            "inject pattern \"" + inject + "\" marks " + holes
-                + " holes — one marker has room for one",
-            "A `%` is the hole where the sequence name goes, and there is one of them. The engine "
-                + "reads the rightmost, so the others stay as a literal `%` in the wrapper and "
-                + "your text would have to contain one to match. Write a single hole — "
-                + "inject=\"[%]\" — and repeat the name in the <data> instead: "
-                + "<data>[Id]-[Id]</data>. inject=\"%{%}%\" is fine, because only its middle `%` "
-                + "has text on both sides.",
-            at(env, "inject")[0], at(env, "inject")[1]);
-      }
+    String injectFault = inject == null ? null : Interpolate.injectFault(inject);
+    if (injectFault != null) {
+      error("TDC021",
+          injectFault,
+          injectFault.contains(" holes — ")
+              ? "A `%` is the hole where the sequence name goes, and there is one of them. The engine "
+                  + "reads the rightmost, so the others stay as a literal `%` in the wrapper and "
+                  + "your text would have to contain one to match. Write a single hole — "
+                  + "inject=\"[%]\" — and repeat the name in the <data> instead: "
+                  + "<data>[Id]-[Id]</data>. inject=\"%{%}%\" is fine, because only its middle `%` "
+                  + "has text on both sides."
+              : "The `%` is where the sequence name goes, and it needs an opening and a closing part "
+                  + "around it: inject=\"${{%}}\", inject=\"[%]\", inject=\"%{%}%\".",
+          at(env, "inject")[0], at(env, "inject")[1]);
     }
 
     // No seed=: a file that will not come out the same twice. A warning, because fresh data
@@ -5661,7 +5631,7 @@ public final class Validator {
         // judges it with the registry in hand. The line is drawn by what the ENGINE reads
         // before the pack runs; everything else is handed to the pack as an override.
         java.util.Set<String> owns =
-            RESERVED_TEMPLATE_ATTRS.contains(name) ? ATTRIBUTE_OWNERS.get(name) : null;
+            PackBody.ENGINE_ATTRIBUTES.contains(name) ? ATTRIBUTE_OWNERS.get(name) : null;
         if (owns != null && !owns.contains("template")) {
           List<String> sortedOwners = new ArrayList<>(owns);
           java.util.Collections.sort(sortedOwners);
@@ -6115,7 +6085,7 @@ public final class Validator {
           io.github.nickliapin.tdc.engine.UniqSimple.isGeneratorTemplate(path)
               || (packs != null
                   && packs.exists(path, genLocale)
-                  && packs.load(path, genLocale).isGenerator());
+                  && packs.find(packs.resolve(path, genLocale)).isGenerator());
       if (generator) {
         reason =
             "template \"" + path + "\" is a generator \u2014 it composes each value when asked "
@@ -6200,17 +6170,19 @@ public final class Validator {
     if (packs == null || path.isEmpty()) {
       return false;
     }
-    java.util.Set<String> declared = packs.parameterNames(path, locale);
+    // In the locale the pack is picked in: the <gen>'s own `local=`, or the run's.
+    String own = attrs.getOrDefault("local", "").trim();
+    String packLocale = own.isEmpty() ? locale : own;
+    java.util.Set<String> declared = packs.parameterNames(path, packLocale);
     if (declared == null) {
       return false;
     }
-    java.util.Map<String, Integer> widths = packs.parameterWidths(path, locale);
+    java.util.Map<String, Integer> widths = packs.parameterWidths(path, packLocale);
 
     for (Map.Entry<String, String> attr : attrs.entrySet()) {
-      // parent, count and flag may sit on a <gen> and are each reported by their own rule;
-      // a pack-parameter check must not read them as typos.
-      if (PACK_WRAPPER_ATTRS.contains(attr.getKey())
-          || NOT_A_PACK_PARAM.contains(attr.getKey())) {
+      // What the ENGINE reads off any template <gen>, or refuses on all of them under a rule of its
+      // own, is no parameter of the pack's. Everything else has to be one the pack declares.
+      if (PackBody.ENGINE_ATTRIBUTES.contains(attr.getKey())) {
         continue;
       }
       if (declared.contains(attr.getKey())) {
@@ -6323,27 +6295,25 @@ public final class Validator {
         String tLocale = genLocal == null || genLocal.isBlank() ? locale : genLocal.trim();
         if (missing) {
           error("TDC070", "<gen type=\"template\"> requires a \"value\" attribute",
-              "Use a known template path, e.g. " + candidates(KNOWN_TEMPLATE_PATHS, 3) + ".",
+              "Use a known template path, e.g. " + candidates(TemplatePaths.CANONICAL, 3) + ".",
               line(gen), column(gen));
         } else if (value.contains("${{")) {
           // An address that names a field is not known until the row is, so there is nothing
           // to look up here but the columns it is made of.
           checkAddressNames(gen, value);
           return;
-        } else if (!BUILTIN_TEMPLATE_PATHS.contains(value.trim())
+        } else if (!TemplatePaths.BUILTIN.contains(value.trim())
             && packs != null
             && packs.exists(value.trim(), tLocale)) {
-          // The address resolves; whether the file behind it is usable is a separate question,
-          // and one worth answering now. A pack a user wrote themselves is exactly the kind that
-          // is malformed, and finding out on the first row wastes the run.
-          try {
-            packs.load(value.trim(), tLocale);
-          } catch (RuntimeException e) {
-            error("TDC170", e.getMessage(),
-                "Data pack file for \"" + value.trim() + "\".",
-                at(gen, "value")[0], at(gen, "value")[1]);
+          // The address resolves; whether the file behind it is usable, and every pack that file
+          // draws from, is a separate question, and one worth answering now. A pack a user wrote
+          // themselves is exactly the kind that is malformed, and finding out on the first row
+          // wastes the run.
+          String fault = packs.fault(value.trim(), tLocale, locale);
+          if (fault != null) {
+            error("TDC170", fault, "", at(gen, "value")[0], at(gen, "value")[1]);
           }
-        } else if (!BUILTIN_TEMPLATE_PATHS.contains(value.trim())
+        } else if (!TemplatePaths.BUILTIN.contains(value.trim())
             && packs != null
             && !packs.exists(value.trim(), tLocale)) {
           String path = value.trim();
@@ -6366,7 +6336,7 @@ public final class Validator {
             }
             errorNear("TDC071", "unknown template path \"" + value + "\"",
                 siblings.isEmpty()
-                    ? "Known paths: " + candidates(KNOWN_TEMPLATE_PATHS, 6) + "."
+                    ? "Known paths: " + candidates(TemplatePaths.CANONICAL, 6) + "."
                     : "Beside it: " + candidates(siblings, 6) + ".",
                 at(gen, "value")[0], at(gen, "value")[1],
                 Diagnostic.closestMatch(path, siblings.isEmpty() ? known : siblings));
@@ -7328,8 +7298,7 @@ public final class Validator {
       }
     }
     warn("TDC272",
-        "<env local=\"" + locale + "\"> ships no date translations, so this date renders in "
-            + "English",
+        "locale \"" + locale + "\" ships no date translations, so this date renders in English",
         "Built-in date locales: "
             + candidates(io.github.nickliapin.tdc.date.DateLocales.NAMES, 6)
             + " \u2014 and any locale whose data pack ships a DATE_LOCALE.json translates its "

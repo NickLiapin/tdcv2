@@ -4,9 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -56,5 +59,14 @@ class PackDiscoveryTest {
     Files.createDirectories(deep);
 
     assertEquals(root.resolve("data").resolve("packs"), DataPacks.sourceCheckoutPacks(deep));
+  }
+
+  @Test
+  @DisplayName("knows the locales the reference knows")
+  void localeListIsTheReferences() throws IOException {
+    Path shared = Path.of("").toAbsolutePath().resolve("../fixtures/cross-language/pack-locales.json");
+    List<String> expected = new ArrayList<>();
+    new ObjectMapper().readTree(Files.readString(shared)).forEach(l -> expected.add(l.asText()));
+    assertEquals(expected, Locales.CANONICAL.stream().sorted().toList());
   }
 }

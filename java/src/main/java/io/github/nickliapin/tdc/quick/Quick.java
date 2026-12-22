@@ -2,8 +2,10 @@ package io.github.nickliapin.tdc.quick;
 
 import io.github.nickliapin.tdc.TDC;
 import io.github.nickliapin.tdc.packs.DataPacks;
+import io.github.nickliapin.tdc.packs.ProjectConfig;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -264,10 +266,14 @@ public final class Quick {
       return error;
     }
     String address = attrs.getOrDefault("value", "");
-    String activeLocale = locale == null ? "en" : locale;
-    List<String> known = knownAddresses();
+    Reach reach = reach();
+    List<String> known = reach.known();
+    String activeLocale = locale == null ? reach.locale() : locale;
+    if (resolves(address, activeLocale, known)) {
+      return error;
+    }
 
-    String missing = uninstalledPack(address, known);
+    String missing = uninstalledPack(address, activeLocale, known);
     if (missing != null) {
       // The command as a JAVA user can run it. Maven puts nothing on the PATH, so the `tdcv2`
       // the other four implementations name does not exist here until someone aliases it — and
@@ -280,54 +286,72 @@ public final class Quick {
               + "` — or `tdcv2 pack add " + missing + "` if you have aliased the CLI jar — after"
               + " `java -jar tdcv2-cli.jar init` once, to say where packs go.");
     }
-    if (known.contains(address) || known.contains(activeLocale + "." + address)) {
-      return error;
-    }
     String near = nearest(address, activeLocale, known);
     String hint = near == null ? "" : ". Did you mean \"" + near + "\"?";
     return new TdcQuickException(
         "unknown address \"" + address + "\" (locale \"" + activeLocale + "\")" + hint);
   }
 
-  private static List<String> knownAddresses() {
+  /**
+   * Every address reachable right now, and the language spoken when nobody names one: the project's
+   * own.
+   */
+  private record Reach(List<String> known, String locale) {}
+
+  private static Reach reach() {
     try {
-      return new ArrayList<>(
-          DataPacks.forProject(java.nio.file.Path.of(System.getProperty("user.dir"))).addressList());
+      java.nio.file.Path here = java.nio.file.Path.of(System.getProperty("user.dir"));
+      String project = ProjectConfig.load(here).locale();
+      return new Reach(
+          new ArrayList<>(DataPacks.forProject(here).addressList()),
+          project == null ? "en" : project);
     } catch (RuntimeException ignored) {
       // A broken project config must not hide the real error behind its own.
-      return List.of();
+      return new Reach(List.of(), "en");
     }
   }
 
+  /** Does the run find this address: as written, under the locale, or under its base language? */
+  private static boolean resolves(String address, String locale, List<String> known) {
+    String language = DataPacks.baseLocale(locale);
+    return known.contains(address)
+        || known.contains(locale + "." + address)
+        || (language != null && known.contains(language + "." + address));
+  }
+
   /**
-   * The pack an address names, when that pack is real but not on this machine.
+   * The pack an address needs, when that pack is not on this machine.
    *
-   * <p>The jar carries a starter set and the registry carries the other hundred-odd, so {@code
-   * ru.person.lastName} fails not because {@code ru} is a typo but because {@code ru} has not been
-   * downloaded. The test is structural rather than a table of locale codes, so it holds for packs
-   * that do not exist yet: nothing at all under the first segment, but the REST of the address
-   * resolves somewhere.
+   * <p>The jar carries a starter set — {@code common}, {@code en}, {@code usa} — and the registry
+   * carries the other hundred-odd, so {@code ru.person.lastName} on a fresh checkout fails not
+   * because {@code ru} is a typo but because {@code ru} has not been downloaded. A bare {@code
+   * person.lastName} under the locale {@code ru} asks for the very same pack, by the locale.
+   *
+   * <p>The test is structural rather than a table of codes, so it holds for packs that do not exist
+   * yet: some installed pack answers the path WITHOUT its own first segment, and the segment it was
+   * asked under has nothing at all. The path has to be the whole of what follows a pack's name.
+   * {@code person.lastName} is; the {@code lastName} of {@code persn.lastName} is not, and matching
+   * it as any address's ending told a caller with a typo to install a pack called {@code persn}.
    */
-  private static String uninstalledPack(String address, List<String> known) {
+  private static String uninstalledPack(String address, String locale, List<String> known) {
+    Set<String> heads = new HashSet<>();
+    Set<String> shapes = new HashSet<>();
+    for (String candidate : known) {
+      int dot = candidate.indexOf('.');
+      heads.add(dot < 0 ? candidate : candidate.substring(0, dot));
+      shapes.add(candidate.substring(dot + 1));
+    }
+    if (shapes.contains(address)) {
+      String language = DataPacks.baseLocale(locale);
+      boolean installed = heads.contains(locale) || (language != null && heads.contains(language));
+      return installed ? null : locale;
+    }
     int dot = address.indexOf('.');
-    if (dot <= 0 || dot == address.length() - 1) {
-      return null;
-    }
-    String head = address.substring(0, dot);
-    String tail = address.substring(dot + 1);
-    String prefix = head + ".";
-    for (String candidate : known) {
-      if (candidate.startsWith(prefix)) {
-        return null;
-      }
-    }
-    String suffix = "." + tail;
-    for (String candidate : known) {
-      if (candidate.equals(tail) || candidate.endsWith(suffix)) {
-        return head;
-      }
-    }
-    return null;
+    return dot > 0
+            && !heads.contains(address.substring(0, dot))
+            && shapes.contains(address.substring(dot + 1))
+        ? address.substring(0, dot)
+        : null;
   }
 
   /**

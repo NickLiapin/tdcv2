@@ -73,6 +73,21 @@ final class PerRow {
   }
 
   /**
+   * What every stream of one sequence shares: the seed, and how the build it belongs to lays values
+   * out.
+   *
+   * @param wholeRun the sequence takes part in a {@code uniq}, so it is dealt over the whole run
+   * @param oneRow the build is ONE ROW of a bigger one: the body of a pack generator, asked for a
+   *     single row of the column that names it
+   */
+  record Keys(String seed, boolean wholeRun, boolean oneRow) {
+
+    Stream stream(String id, List<Integer> rows) {
+      return new Stream(seed, id, rows, oneRow, null, wholeRun, null);
+    }
+  }
+
+  /**
    * The column a build belongs to: the seed it derives from, its name on the wire, and — when it
    * does not cover every row — the ABSOLUTE row each drawn position belongs to.
    *

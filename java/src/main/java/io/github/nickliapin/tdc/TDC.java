@@ -383,13 +383,19 @@ public final class TDC {
             : options.configFile != null ? options.configFile.toAbsolutePath().getParent() : null;
     // `--count` decides how many rows there will be, so the warnings that are arithmetic over
     // the count have to be about that number and not the one in <env>.
+    // The locale comes from outside too: `--locale`, or the project config's for a config that names
+    // none. That is the same file the packs came from, so a project that installed `ru` and wrote it
+    // down gets Russian without repeating itself in every .tdc.
+    String projectLocale = ProjectConfig.load(projectDir).locale();
     List<Diagnostic> problems =
         new ArrayList<>(
             Validator.validate(
                 parsed.tree(),
                 configDir,
                 packs,
-                options.count == null ? null : Long.valueOf(options.count.longValue())));
+                options.count == null ? null : Long.valueOf(options.count.longValue()),
+                options.locale,
+                projectLocale));
     // A seed given from outside — `--seed`, or the `seed` option — fixes the file after all, so
     // the config's missing one is no longer news.
     if (options.seed != null) {
@@ -401,11 +407,8 @@ public final class TDC {
     this.diagnostics = problems;
     this.source = source;
 
-    // The project config's `locale` is the fallback for a config that declares none — the same
-    // file the packs came from, so a project that installed `ru` and wrote it down gets Russian
-    // without repeating itself in every .tdc.
     Config built =
-        ConfigBuilder.build(parsed.tree(), ProjectConfig.load(projectDir).locale())
+        ConfigBuilder.build(parsed.tree(), projectLocale)
             .override(options.count, options.seed, options.locale);
     Config chosen =
         built.withEngineSelection(

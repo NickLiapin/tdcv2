@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * Where pack files come from.
@@ -134,7 +135,12 @@ public interface PackSource {
     private final List<PackSource> sources;
 
     public Layered(List<PackSource> sources) {
-      this.sources = List.copyOf(sources);
+      // What a checkout discovers is layered already. Kept nested it would pass for one folder of
+      // the user's own, and every one of the shipped files would be read for its header.
+      this.sources =
+          sources.stream()
+              .flatMap(s -> s instanceof Layered nested ? nested.sources.stream() : Stream.of(s))
+              .toList();
     }
 
     /**
@@ -161,6 +167,11 @@ public interface PackSource {
         }
       }
       return out;
+    }
+
+    /** The folders themselves, lowest priority first. */
+    List<PackSource> sources() {
+      return sources;
     }
 
     private PackSource owning(String relativePath) {
@@ -235,6 +246,10 @@ public interface PackSource {
       this.root = root;
     }
 
+    Path root() {
+      return root;
+    }
+
     @Override
     public boolean has(String relativePath) {
       return Files.exists(root.resolve(relativePath));
@@ -294,8 +309,9 @@ public interface PackSource {
 
     @Override
     public String locate(String relativePath) {
+      // Absolute, so that a complaint names one file wherever it is read.
       Path path = root.resolve(relativePath);
-      return Files.isRegularFile(path) ? path.toString() : null;
+      return Files.isRegularFile(path) ? path.toAbsolutePath().normalize().toString() : null;
     }
 
     @Override

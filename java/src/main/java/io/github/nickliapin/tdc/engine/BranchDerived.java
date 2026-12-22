@@ -139,8 +139,13 @@ final class BranchDerived {
    * generated, so the offset works from the value whatever {@code format=} spelled it as.
    */
   static Set<String> offsetSources(Config config) {
+    return offsetSources(config.sequences());
+  }
+
+  /** The same over a list of sequences: a pack's body. */
+  static Set<String> offsetSources(List<Config.SequenceSpec> specs) {
     Set<String> out = new LinkedHashSet<>();
-    offsetSources(config.sequences(), out);
+    offsetSources(specs, out);
     return out;
   }
 

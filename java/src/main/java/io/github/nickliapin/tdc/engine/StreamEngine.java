@@ -25,6 +25,7 @@ import io.github.nickliapin.tdc.generators.NumberGen;
 import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
+import io.github.nickliapin.tdc.packs.PackBody;
 import io.github.nickliapin.tdc.pattern.PatternGen;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Seekable;
@@ -2255,45 +2256,26 @@ public final class StreamEngine {
   private Built wholeColumnPackBody(
       Config.Gen gen, String streamId, Domain domain, Modifier mod) {
     String address = gen.attrs().getOrDefault("value", "");
-    DataPacks.Entry entry;
-    try {
-      entry = packs.load(address, localeOf(gen.attrs()));
-    } catch (RuntimeException e) {
+    PackBody body = packs.load(address, localeOf(gen.attrs())).body();
+    if (body == null || body.validate() != null) {
       return null;
     }
-    String source = entry.generator();
-    if (source == null) {
-      return null;
-    }
-    List<Config.SequenceSpec> sequences;
-    String output;
-    String inject;
-    if (source.contains("<sequence") || source.contains("<data")) {
-      io.github.nickliapin.tdc.parser.ConfigBuilder.PackGenerator body =
-          io.github.nickliapin.tdc.parser.ConfigBuilder.parsePackBody(source);
-      if (body.validate() != null) {
-        return null;
-      }
-      sequences = body.sequences();
-      output = body.output();
-      inject = config.inject();
-    } else {
-      // A body that is ONE `<gen percent="…">` is built as one unnamed part of a sequence called
-      // `value` — stream `value#p0`, the stream the in-memory engine deals the same share on — and
-      // the cell is that sequence's own value. Refused here before, so engines 2 and 3 never
-      // printed it while engine 1 did.
-      Config.Gen lone = io.github.nickliapin.tdc.parser.ConfigBuilder.parseGenTag(source);
-      sequences =
-          List.of(
-              Config.SequenceSpec.composed(
-                  "value", null, List.of(Config.Item.ofGen(lone)), null, false));
-      output = "${{value}}";
-      inject = io.github.nickliapin.tdc.parser.ConfigBuilder.DEFAULT_INJECT;
-    }
-
+    // A body that is ONE `<gen percent="…">` is built as one unnamed part of a sequence called
+    // `value` — stream `value#p0`, the stream the in-memory engine deals the same share on — and the
+    // cell is that sequence's own value.
+    List<Config.SequenceSpec> sequences =
+        body.single() == null
+            ? PackGenerator.pin(body.sequences(), gen.attrs()).specs()
+            : List.of(
+                Config.SequenceSpec.composed(
+                    PackGenerator.SINGLE_NAME, null, List.of(Config.Item.ofGen(body.single())), null,
+                    false));
+    String output =
+        body.single() == null ? body.output() : "${{" + PackGenerator.SINGLE_NAME + "}}";
+    String inject = body.inject();
     StreamEngine inner =
         new StreamEngine(
-            bodyConfig(config.override(null, seed + "|" + streamId, null), sequences),
+            PackGenerator.bodyConfig(config, seed + "|" + streamId, inject, sequences),
             packs,
             nowMillis,
             baseDir,
@@ -2308,36 +2290,9 @@ public final class StreamEngine {
           if (at < 0) {
             return null;
           }
-          return Interpolate.apply(
-              output,
-              inject,
-              new Interpolate.Lookup() {
-                @Override
-                public boolean has(String name) {
-                  return inner.columns.containsKey(name);
-                }
-
-                @Override
-                public String value(String name) {
-                  Column column = inner.columns.get(name);
-                  return column == null ? null : column.valueAt(at);
-                }
-              });
+          return Interpolate.apply(output, inject, inner.lookup(at));
         };
     return inlineBuilt(mod, raw, streamId, gen, domain);
-  }
-
-  /** The same config with the pack body's sequences in place of the run's own. */
-  private static Config bodyConfig(Config base, java.util.List<Config.SequenceSpec> sequences) {
-    return new Config(
-        base.count(),
-        base.seed(),
-        base.locale(),
-        base.inject(),
-        base.regexMaxLength(),
-        sequences,
-        base.block(),
-        base.fixtures());
   }
 
   private boolean wholeColumnTemplatePack(Config.Gen gen) {
@@ -2351,7 +2306,7 @@ public final class StreamEngine {
     if (address.isEmpty() || !packs.exists(address, locale)) {
       return false;
     }
-    return packs.needsWholeColumn(address, locale);
+    return packs.needsWholeColumn(address, locale, config.locale());
   }
 
   /** A {@code <gen type="template">} pointing at a pack that carries its own shares. */
