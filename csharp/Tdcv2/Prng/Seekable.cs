@@ -78,8 +78,18 @@ public static class Seekable
     /// standard and printing an integer as hex is exact everywhere. The mixing is
     /// cyrb128 and the stream is sfc32 — the PRNG the rest of TDC already runs on.
     /// </summary>
+    /// <remarks>
+    /// Text where a number belongs arrives as NaN, and the answer to it is NaN, as in every other
+    /// function. Hashing its bits gave one plausible number on every row, and a different one in a
+    /// language whose NaN has the sign bit set.
+    /// </remarks>
     public static double HashUnit(double n, double salt) =>
-        Generator("hash", BitsHex(n) + "|" + BitsHex(salt), 0).Next();
+        double.IsNaN(n) || double.IsNaN(salt)
+            ? double.NaN
+            : Generator("hash", BitsHex(Unsigned(n)) + "|" + BitsHex(Unsigned(salt)), 0).Next();
+
+    /// <summary>Zero has two bit patterns and one meaning, so <c>-0</c> draws what <c>0</c> draws.</summary>
+    private static double Unsigned(double x) => x == 0 ? 0 : x;
 
     /// <summary>
     /// Smooth one-dimensional value noise — <c>noise(t, scale, salt)</c>.

@@ -235,14 +235,7 @@ public static class Imperfections
         double scale = Math.Pow(10, places);
         double scaled = spiked * scale;
         double rounded = scaled < 0 ? -Math.Floor(-scaled + 0.5) : Math.Floor(scaled + 0.5);
-        string text = (rounded / scale).ToString(
-            "F" + places.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
-        // A spike that rounds to zero prints as zero, without a sign, as `decimals=` prints it
-        // everywhere else: `-3 × 0.1` is `0`, not `-0`, in all five.
-        if (text.StartsWith('-') && text.AsSpan(1).TrimStart('0').TrimStart('.').TrimStart('0').IsEmpty)
-        {
-            text = text[1..];
-        }
+        string text = Stats.Distribution.ToFixed(rounded / scale, places);
 
         // Only a value that was ZERO-PADDED has a width to preserve. `12.89` is five
         // characters wide because the number is, not because the column asked for five.
@@ -260,17 +253,6 @@ public static class Imperfections
         string whole = cut < 0 ? body : body[..cut];
         string rest = cut < 0 ? "" : body[cut..];
         return (negative ? "-" : "") + whole.PadLeft(wholePart.Length, '0') + rest;
-    }
-
-    /// <summary><c>String(n)</c> as JavaScript writes it: a whole number carries no decimal point.</summary>
-    private static string NumberToString(double n)
-    {
-        if (n == Math.Round(n, MidpointRounding.ToEven) && Math.Abs(n) < 1e21)
-        {
-            return ((long)n).ToString(CultureInfo.InvariantCulture);
-        }
-
-        return n.ToString("R", CultureInfo.InvariantCulture);
     }
 
     private static double Probability(string raw, string label)

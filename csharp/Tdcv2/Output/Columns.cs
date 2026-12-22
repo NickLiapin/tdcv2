@@ -1,4 +1,5 @@
 using System.Globalization;
+using Tdcv2.Generators;
 using Tdcv2.Model;
 
 namespace Tdcv2.Output;
@@ -283,8 +284,7 @@ public static class Columns
                 // cell fractional, and calling that an int64 does not merely mislabel it: the
                 // Parquet writer refuses the first row and the run dies, on a config that
                 // prints perfectly well as text.
-                bool fractional = IsFractional(gen.Attrs.GetValueOrDefault("value"))
-                    || IsFractional(gen.Attrs.GetValueOrDefault("step"));
+                bool fractional = Counter.Of(gen.Attrs, gen.Type == "increment").Decimals > 0;
                 return WithNullable(fractional ? "double" : "int64", nullable);
             }
             case "running":
@@ -477,20 +477,6 @@ public static class Columns
                 yield return field.Gen;
             }
         }
-    }
-
-    /// <summary>
-    /// A written number with a fractional part — <c>9.99</c> and <c>0.50</c>, but not <c>10</c>
-    /// or an attribute that was never given.
-    /// </summary>
-    private static bool IsFractional(string? text)
-    {
-        string body = (text ?? "").Trim();
-        return body.Length > 0
-            && double.TryParse(
-                body, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
-            && !double.IsNaN(value) && !double.IsInfinity(value)
-            && value != Math.Truncate(value);
     }
 
     private static ColumnType WithNullable(string type, bool nullable) =>

@@ -1282,7 +1282,7 @@ public static class MemoryEngine
             // streams.
             if (spec.Gen is not null && spec.Gen.Type == "formula")
             {
-                FormulaColumn(spec, columns, count, config.Mode?.Trim() == "sequential", mask);
+                FormulaColumn(spec, columns, count, config.InOrder, mask);
                 continue;
             }
 
@@ -3057,13 +3057,15 @@ public static class MemoryEngine
 
             try
             {
-                long total = 0;
+                System.Numerics.BigInteger total = 0;
                 foreach (NumberGen.Range range in NumberGen.ParseRanges(source))
                 {
-                    total += range.Max - range.Min + 1;
+                    total += (System.Numerics.BigInteger)range.Max - range.Min + 1;
                 }
 
-                return total > 0 ? total : null;
+                // The whole 64-bit domain holds one number more than a long counts to, and either
+                // way it is more than any run asks for.
+                return (long)System.Numerics.BigInteger.Min(total, long.MaxValue);
             }
             catch (Exception)
             {

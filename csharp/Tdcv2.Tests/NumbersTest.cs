@@ -1,0 +1,49 @@
+using System.Globalization;
+using System.Text.Json;
+using Tdcv2.Generators;
+using Tdcv2.Stats;
+
+namespace Tdcv2.Tests;
+
+/// <summary>How a number becomes text: a double against the shared vectors, a counter at its edges.</summary>
+public class NumbersTest
+{
+    [Fact]
+    public void ADoublePrintsAsTheReferencePrintsIt()
+    {
+        string path = Path.Combine(PrngVectorsTest.FixturesDir(), "number-vectors.json");
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+        int count = 0;
+        foreach (JsonElement v in document.RootElement.GetProperty("vectors").EnumerateArray())
+        {
+            string bits = v.GetProperty("bits").GetString()!;
+            double value = BitConverter.Int64BitsToDouble(
+                unchecked((long)ulong.Parse(bits, NumberStyles.HexNumber, CultureInfo.InvariantCulture)));
+            Assert.Equal($"{bits} {v.GetProperty("text").GetString()}", $"{bits} {Numbers.ToText(value)}");
+            count++;
+        }
+
+        Assert.True(count > 400);
+    }
+
+    [Theory]
+    [InlineData("0", "9223372036854775807", 1, true, "9223372036854775807")]
+    [InlineData("9223372036854775807", "9223372036854775807", 2, false, "-9223372036854775807")]
+    [InlineData("0", "-9223372036854775808", 1, true, "-9223372036854775808")]
+    public void ACounterReachesTheEndsOfSixtyFourBits(
+        string value, string step, long row, bool up, string expected) =>
+        Assert.Equal(expected, Counter.ValueAt(Attrs(value, step), row, up));
+
+    [Fact]
+    public void ACounterPastTheEndIsRefusedByName()
+    {
+        var e = Assert.Throws<ArgumentException>(
+            () => Counter.ValueAt(Attrs("0", "-9223372036854775808"), 1, false));
+        Assert.Equal(
+            "a counter cannot reach 9223372036854775808: it is outside the signed 64-bit range",
+            e.Message);
+    }
+
+    private static Dictionary<string, string> Attrs(string value, string step) =>
+        new() { ["value"] = value, ["step"] = step };
+}

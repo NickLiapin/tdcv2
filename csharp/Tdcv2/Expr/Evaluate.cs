@@ -60,7 +60,32 @@ public static class Evaluate
         /// the printed text would make two.
         /// </remarks>
         IReadOnlyList<string>? List(string name) => null;
+
+        /// <summary>Told when a statistic was asked of a list with nothing in it.</summary>
+        /// <remarks>
+        /// <c>max()</c> of no members has no answer, which is a blank rather than a mistake: a
+        /// formula leaves the cell empty, as it does for a blank operand. A condition needs no
+        /// telling — it compares with NaN and says no.
+        /// </remarks>
+        void EmptyList()
+        {
+        }
     }
+
+    /// <summary>The run's sentences about <c>prev()</c>, shared with <c>check</c> (TDC331) so the two say one thing.</summary>
+    internal const string PrevNeedsOrder =
+        "prev() needs rows computed in order — add mode=\"sequential\" to <env>. Without it the "
+        + "engine may compute any row without the one before it.";
+
+    internal const string PrevNotInCondition =
+        "prev() cannot be read from a condition — an if=, filter= or assert is answered per row "
+        + "and the engine may take the rows in any order. Compute the lookback in a "
+        + "<gen type=\"formula\"> and test that column instead.";
+
+    internal const string PrevNotInParameter =
+        "prev() cannot be read from a distribution parameter — a draw is made per row and the "
+        + "engine may take the rows in any order. Compute the lookback in a <gen type=\"formula\"> "
+        + "and name that column here.";
 
     /// <summary>A scope seen through a condition.</summary>
     /// <remarks>
@@ -98,34 +123,6 @@ public static class Evaluate
     public static object? AsValue(string source, IScope scope) =>
         Eval(Cache.GetOrAdd(source, Expr.Parse), scope);
 
-    /// <summary>The same, for a caller that has closures rather than a scope object.</summary>
-    public static object? AsValue(
-        string source, Func<string, bool> has, Func<string, string> value,
-        Func<string, IReadOnlyList<string>?>? items = null)
-        => AsValue(source, new FuncScope(has, value, items));
-
-    private sealed class FuncScope : IScope
-    {
-        private readonly Func<string, bool> _has;
-        private readonly Func<string, string> _value;
-        private readonly Func<string, IReadOnlyList<string>?>? _items;
-
-        internal FuncScope(
-            Func<string, bool> has, Func<string, string> value,
-            Func<string, IReadOnlyList<string>?>? items)
-        {
-            _has = has;
-            _value = value;
-            _items = items;
-        }
-
-        public bool Has(string name) => _has(name);
-
-        public string Value(string name) => _value(name);
-
-        public IReadOnlyList<string>? List(string name) => _items?.Invoke(name);
-    }
-
     private static object? Eval(Expr node, IScope scope) => node switch
     {
         Expr.Num n => n.Value,
@@ -140,15 +137,12 @@ public static class Evaluate
         Expr.Binary b => BinaryOp(b.Op, Eval(b.Left, scope), Eval(b.Right, scope)),
         Expr.Call c => c.Callee == "prev"
             ? EvalPrev(c, scope)
-            : CallFunction(
-                c.Callee,
-                c.Args.Select(a => (ListTaking.Contains(c.Callee) ? NamedList(a, scope) : null)
-                    ?? Eval(a, scope)).ToArray()),
+            : Call(c, scope),
         Expr.Arr a => a.Items.Select(i => Eval(i, scope)).ToList(),
         Expr.Conditional t => ToBoolean(Eval(t.Test, scope))
             ? Eval(t.Consequent, scope)
             : Eval(t.Alternate, scope),
-        _ => throw new InvalidOperationException($"if expression: unhandled node {node}"),
+        _ => throw new InvalidOperationException($"unhandled node {node}"),
     };
 
     /// <summary>
@@ -159,6 +153,30 @@ public static class Evaluate
     {
         "sum", "mean", "median", "stddev", "count", "at", "join", "min", "max",
     };
+
+    /// <summary>
+    /// The statistics an empty list has no answer to. <c>sum</c> and <c>count</c> are not here:
+    /// nothing adds up to zero, and there are zero of them.
+    /// </summary>
+    private static readonly HashSet<string> NeedsAnElement = new(StringComparer.Ordinal)
+    {
+        "max", "min", "mean", "median", "stddev",
+    };
+
+    private static object Call(Expr.Call call, IScope scope)
+    {
+        bool lists = ListTaking.Contains(call.Callee);
+        object?[] args = call.Args
+            .Select(a => (lists ? NamedList(a, scope) : null) ?? Eval(a, scope))
+            .ToArray();
+        if (NeedsAnElement.Contains(call.Callee) && args.Length > 0
+            && args[0] is List<object?> { Count: 0 })
+        {
+            scope.EmptyList();
+        }
+
+        return CallFunction(call.Callee, args);
+    }
 
     /// <summary>The elements behind <paramref name="node"/> when it names a list column; <c>null</c> otherwise.</summary>
     private static List<object?>? NamedList(Expr node, IScope scope)
@@ -194,17 +212,7 @@ public static class Evaluate
 
         if (!scope.HasPrevious)
         {
-            if (scope.InCondition)
-            {
-                throw new ArgumentException(
-                    "prev() cannot be read from a condition — an if=, filter= or assert is answered "
-                    + "per row and the engine may take the rows in any order. Compute the lookback "
-                    + "in a <gen type=\"formula\"> and test that column instead.");
-            }
-
-            throw new ArgumentException(
-                "prev() needs rows computed in order — add mode=\"sequential\" to <env>. Without it "
-                + "the engine may compute any row without the one before it.");
+            throw new ArgumentException(scope.InCondition ? PrevNotInCondition : PrevNeedsOrder);
         }
 
         string? earlier = scope.Previous(target.Value);
@@ -250,7 +258,7 @@ public static class Evaluate
             ? CheckedNegate(negatable)
             : -AsNumber(arg),
         "+" => AsExactInt(arg) ?? (object)AsNumber(arg),
-        _ => throw new ArgumentException($"if expression: unsupported operator {op}"),
+        _ => throw new ArgumentException($"unsupported operator {op}"),
     };
 
     private static object BinaryOp(string op, object? left, object? right) => op switch
@@ -287,7 +295,7 @@ public static class Evaluate
         "in" => right is List<object?> items
             ? items.Any(candidate => LooseEquals(left, candidate))
             : LooseEquals(left, right),
-        _ => throw new ArgumentException($"if expression: unsupported operator {op}"),
+        _ => throw new ArgumentException($"unsupported operator {op}"),
     };
 
     /// <summary>
@@ -301,7 +309,7 @@ public static class Evaluate
     {
         if (b == 0)
         {
-            throw new ArgumentException("if expression: the right side of % must not be zero");
+            throw new ArgumentException("the right side of % must not be zero");
         }
 
         double magnitude = Math.Abs(b);
@@ -323,7 +331,7 @@ public static class Evaluate
     {
         if (args.Length == 0)
         {
-            throw new ArgumentException("if expression: a function needs at least one argument");
+            throw new ArgumentException("a function needs at least one argument");
         }
 
         // Each family coerces its own arguments. The string functions must NOT be numbered:
@@ -332,21 +340,22 @@ public static class Evaluate
         double Num(int i) => i < args.Length
             ? AsNumber(args[i])
             : throw new ArgumentException(
-                "if expression: a function was given too few arguments");
+                "a function was given too few arguments");
         string Str(int i)
         {
             if (i >= args.Length)
             {
                 throw new ArgumentException(
-                    "if expression: a function was given too few arguments");
+                    "a function was given too few arguments");
             }
 
             if (args[i] is List<object?>)
             {
-                throw new ArgumentException("if expression: a string function was given a list");
+                throw new ArgumentException("a string function was given a list");
             }
 
-            return Text(args[i]);
+            // A whole number by its own digits: `starts_with(Pan, 4)` asks about the digit 4.
+            return StrictText(args[i]);
         }
 
         switch (name)
@@ -388,8 +397,8 @@ public static class Evaluate
 
                 return (double)count;
             }
-            case "lower": return Str(0).ToLowerInvariant();
-            case "upper": return Str(0).ToUpperInvariant();
+            case "lower": return Format.Transforms.Lower(Str(0));
+            case "upper": return Format.Transforms.Upper(Str(0));
             // Lists inside one row. A sequence with repeat= puts several values in one field,
             // and an expression sees the JOINED text because that is what the field holds — so
             // `split` is the bridge and everything else works on lists. No grammar changed: the
@@ -461,7 +470,7 @@ public static class Evaluate
             case "tanh": return Maths.TdcMath.Tanh(Num(0));
             case "tan": return Maths.TdcMath.Tan(Num(0));
             default:
-                throw new ArgumentException($"if expression: unknown function \"{name}\"");
+                throw new ArgumentException($"unknown function \"{name}\"");
         }
     }
 
@@ -696,7 +705,7 @@ public static class Evaluate
     {
         if (index >= args.Length)
         {
-            throw new ArgumentException("if expression: a function was given too few arguments");
+            throw new ArgumentException("a function was given too few arguments");
         }
 
         return args[index] switch
@@ -720,7 +729,7 @@ public static class Evaluate
     {
         if (index >= args.Length)
         {
-            throw new ArgumentException("if expression: a function was given too few arguments");
+            throw new ArgumentException("a function was given too few arguments");
         }
 
         if (args[index] is List<object?> items)
@@ -738,7 +747,7 @@ public static class Evaluate
     {
         if (index >= args.Length)
         {
-            throw new ArgumentException("if expression: a function was given too few arguments");
+            throw new ArgumentException("a function was given too few arguments");
         }
 
         object? raw = args[index];
@@ -910,10 +919,16 @@ public static class Evaluate
         double? ln = NumericOperand(left);
         double? rn = NumericOperand(right);
         if (ln.HasValue && rn.HasValue) return ln.Value + rn.Value;
-        return left is double || right is double
-            ? AsNumber(left) + AsNumber(right)
-            : Text(left) + Text(right);
+        // One side is text, so the two are joined — whatever the other side is. A whole number
+        // used to join (`Name + 5`) and a decimal to be refused (`Name + 5.5`). A calculation with
+        // no answer stays one: `Name + 0/0` must not print the word "NaN".
+        return HasNoAnswer(left) || HasNoAnswer(right)
+            ? double.NaN
+            : StrictText(left) + StrictText(right);
     }
+
+    /// <summary>A calculation that came to nothing printable: NaN or an infinity.</summary>
+    private static bool HasNoAnswer(object? v) => v is double d && !double.IsFinite(d);
 
     private static object WholeSubtract(object? left, object? right)
     {
@@ -958,7 +973,7 @@ public static class Evaluate
         if (v is int i) return i;
         if (v is string s)
         {
-            string t = s.Trim();
+            string t = Format.Whitespace.Trim(s);
             if (t.Length == 0) return null;
             double parsed = JsNumber(t);
             return double.IsNaN(parsed) ? null : parsed;
@@ -970,7 +985,7 @@ public static class Evaluate
     /// <summary><c>Number(x)</c> as JavaScript defines it: blank is zero, unreadable is NaN.</summary>
     internal static double JsNumber(string raw)
     {
-        string s = raw.Trim();
+        string s = Format.Whitespace.Trim(raw);
         if (s.Length == 0)
         {
             return 0;
@@ -1005,12 +1020,7 @@ public static class Evaluate
 
         if (v is double d)
         {
-            if (d == Math.Round(d, MidpointRounding.ToEven) && !double.IsInfinity(d))
-            {
-                return ((long)d).ToString(CultureInfo.InvariantCulture);
-            }
-
-            return d.ToString("R", CultureInfo.InvariantCulture);
+            return Stats.Numbers.ToText(d);
         }
 
         if (v is bool b)

@@ -111,7 +111,8 @@ public static class DistParams
                 return cell;
             }
 
-            object? answer = Evaluate.AsValue(source, Has, Value, itemsOf);
+            object? answer = Evaluate.AsValue(
+                source, new ParameterScope(Has, Value, itemsOf, () => sawEmpty = true));
             empty = empty || sawEmpty;
 
             string? written = answer switch
@@ -142,5 +143,38 @@ public static class DistParams
         }
 
         return new Resolved(result, empty);
+    }
+
+    /// <summary>One row's names, for a parameter that is an expression.</summary>
+    private sealed class ParameterScope : Evaluate.IScope
+    {
+        private readonly Func<string, bool> _has;
+        private readonly Func<string, string> _value;
+        private readonly Func<string, IReadOnlyList<string>?> _items;
+        private readonly Action _onEmptyList;
+
+        internal ParameterScope(
+            Func<string, bool> has, Func<string, string> value,
+            Func<string, IReadOnlyList<string>?> items, Action onEmptyList)
+        {
+            _has = has;
+            _value = value;
+            _items = items;
+            _onEmptyList = onEmptyList;
+        }
+
+        public bool Has(string name) => _has(name);
+
+        public string Value(string name) => _value(name);
+
+        public IReadOnlyList<string>? List(string name) => _items(name);
+
+        public void EmptyList() => _onEmptyList();
+
+        // Refused even with mode="sequential": the reader is not told to add an attribute the
+        // config carries.
+        public bool HasPrevious => true;
+
+        public string? Previous(string name) => throw new ArgumentException(Evaluate.PrevNotInParameter);
     }
 }

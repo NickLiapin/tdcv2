@@ -176,7 +176,7 @@ public static class Distribution
     {
         if (double.IsNaN(value) || double.IsInfinity(value) || Math.Abs(value) >= 1e21)
         {
-            return value.ToString("R", CultureInfo.InvariantCulture);
+            return Numbers.ToText(value);
         }
 
         // A value that rounds to zero prints as zero, below. JavaScript's toFixed keeps the input's

@@ -1644,9 +1644,7 @@ public static class AdvancedRegexGen
 
         /// <summary>A whole number prints without a decimal point, as the other three do.</summary>
         private static string Text(double v) =>
-            v == Math.Floor(v) && double.IsFinite(v)
-                ? ((long)v).ToString(CultureInfo.InvariantCulture)
-                : v.ToString("R", CultureInfo.InvariantCulture);
+            Numbers.ToText(v);
     }
 
     private static Node Chars(IReadOnlyList<string> values) => new Node.Chars(Distinct(values));

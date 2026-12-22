@@ -441,10 +441,7 @@ public static class ProjectConfig
                 return;
 
             case double number:
-                output.Append(
-                    number == Math.Floor(number) && double.IsFinite(number)
-                        ? ((long)number).ToString(CultureInfo.InvariantCulture)
-                        : number.ToString("R", CultureInfo.InvariantCulture));
+                output.Append(Stats.Numbers.ToText(number));
                 return;
 
             default:

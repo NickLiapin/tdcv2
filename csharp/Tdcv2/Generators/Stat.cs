@@ -154,24 +154,7 @@ internal static class Stat
             "median" => Median(figures),
             _ => StdDev(figures),
         };
-        return decimals is null ? ToText(answer) : Fixed(answer, decimals.Value);
-    }
-
-    /// <summary>
-    /// A double as JavaScript prints it — a whole number without a decimal point.
-    /// </summary>
-    /// <remarks>
-    /// The reference writes <c>String(x)</c> and the four ports each imitate it; this is C#'s
-    /// copy, kept beside its one caller rather than added to a shared helper nothing else needs.
-    /// </remarks>
-    private static string ToText(double value)
-    {
-        if (double.IsNaN(value) || double.IsInfinity(value) || value != Math.Floor(value))
-        {
-            return value.ToString("R", CultureInfo.InvariantCulture);
-        }
-
-        return ((long)value).ToString(CultureInfo.InvariantCulture);
+        return decimals is null ? Stats.Numbers.ToText(answer) : Fixed(answer, decimals.Value);
     }
 
     /// <summary>A cell as a number. The column it reads is numeric by construction.</summary>
@@ -211,7 +194,7 @@ internal static class Stat
     /// </remarks>
     private static string Fixed(double value, int decimals) =>
         double.IsNaN(value) || double.IsInfinity(value)
-            ? ToText(value)
+            ? Stats.Numbers.ToText(value)
             : Stats.Distribution.ToFixed(value, decimals);
 }
 

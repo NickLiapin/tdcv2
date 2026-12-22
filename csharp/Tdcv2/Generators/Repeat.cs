@@ -145,7 +145,7 @@ public static class Repeat
         {
             throw new ArgumentException(
                 "lengths: shares sum to "
-                + total.ToString("R", CultureInfo.InvariantCulture) + ", expected 100");
+                + Stats.Numbers.ToText(total) + ", expected 100");
         }
 
         return values;

@@ -1,8 +1,10 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using System.Text.RegularExpressions;
 using Tdcv2.Distribution;
 using Tdcv2.Prng;
+using Tdcv2.Stats;
 
 namespace Tdcv2.Generators;
 
@@ -29,7 +31,10 @@ public static class NumberGen
     private static readonly Regex LengthRange = new(@"^(\d+)\s*-\s*(\d+)$", RegexOptions.Compiled);
     private static readonly Regex SingleInt = new(@"^-?\d+$", RegexOptions.Compiled);
 
-    /// <summary>An inclusive integer range; <c>Width</c> is the zero-padding the source implied.</summary>
+    /// <summary>
+    /// An inclusive integer range; <c>Width</c> is how many DIGITS its bounds were written with when
+    /// one has a leading zero — <c>007..012</c> is 3 — and 0 otherwise.
+    /// </summary>
     public readonly record struct Range(long Min, long Max, int Width);
 
     /// <summary>One entry of <c>length="2,10-12"</c>: a fixed width, or a range of them.</summary>
@@ -85,13 +90,33 @@ public static class NumberGen
         int decimals = ParseDecimals(attrs.GetValueOrDefault("decimals"));
         if (decimals > 0 && ranges.Count > 0 && allowed is null)
         {
+            IntRange grid = DecimalGrid(ranges, decimals);
             var decimalValues = new List<string>(count);
             for (int i = 0; i < count; i++)
             {
-                decimalValues.Add(RandomDecimal(ranges, decimals, prng));
+                decimalValues.Add(Numbers.WithPoint(grid.Draw(prng), decimals));
             }
 
             return decimalValues;
+        }
+
+        // Every number that is left is as likely as any other: `value="0..9" exclude="3"` is
+        // uniform over the nine, so the intervals are drawn from as one set.
+        IntRange? left = allowed is null
+            ? null
+            : new IntRange(allowed.Select(iv => new IntRange.Span(iv.Min, iv.Max)));
+        IntRange[] spans = left is null
+            ? ranges.Select(r => IntRange.Of(r.Min, r.Max)).ToArray()
+            : Array.Empty<IntRange>();
+        string DrawNumber(int width)
+        {
+            if (left is not null)
+            {
+                return Padded(left.Draw(prng), width, allowedWidth);
+            }
+
+            int picked = spans.Length == 1 ? 0 : Rand.NextInt(prng, 0, spans.Length);
+            return Padded(spans[picked].Draw(prng), width, ranges[picked].Width);
         }
 
         int[] widths = MaterializeWidths(count, lengthChoices, percent, prng);
@@ -99,11 +124,19 @@ public static class NumberGen
         for (int i = 0; i < count; i++)
         {
             int width = widths[i];
-            result.Add(allowed is not null
-                ? DrawGuarded(allowed, width > 0 ? width : allowedWidth, allowLeadingZero, prng)
-                : ranges.Count == 0
-                    ? DigitString(width, allowLeadingZero, prng)
-                    : DrawGuardedRange(ranges, width, allowLeadingZero, prng));
+            if (ranges.Count == 0)
+            {
+                result.Add(DigitString(width, allowLeadingZero, prng));
+                continue;
+            }
+
+            string text = DrawNumber(width);
+            for (int guard = 0; !allowLeadingZero && LeadsWithZero(text) && guard < 100; guard++)
+            {
+                text = DrawNumber(width);
+            }
+
+            result.Add(text);
         }
 
         return result;
@@ -247,9 +280,9 @@ public static class NumberGen
 
     private static Range MakeRange(string minText, string maxText, string source)
     {
-        long min = long.Parse(minText, CultureInfo.InvariantCulture);
-        long max = long.Parse(maxText, CultureInfo.InvariantCulture);
-        if (min > max)
+        if (!long.TryParse(minText, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long min)
+            || !long.TryParse(maxText, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long max)
+            || min > max)
         {
             throw new ArgumentException($"number generator: invalid numeric range \"{source}\"");
         }
@@ -260,16 +293,12 @@ public static class NumberGen
     /// <summary>Zero-padding is implied by the way the bounds were written, never by magnitude.</summary>
     private static int InferWidth(string minText, string maxText)
     {
-        if (minText.StartsWith("-", StringComparison.Ordinal)
-            || maxText.StartsWith("-", StringComparison.Ordinal))
-        {
-            return 0;
-        }
-
+        // The minus is not a digit: `-05..05` is two digits wide on both sides of zero.
+        string min = minText.TrimStart('-');
+        string max = maxText.TrimStart('-');
         bool hasLeadingZeros =
-            (minText.Length > 1 && minText.StartsWith("0", StringComparison.Ordinal))
-            || (maxText.Length > 1 && maxText.StartsWith("0", StringComparison.Ordinal));
-        return hasLeadingZeros ? Math.Max(minText.Length, maxText.Length) : 0;
+            (min.Length > 1 && min.StartsWith('0')) || (max.Length > 1 && max.StartsWith('0'));
+        return hasLeadingZeros ? Math.Max(min.Length, max.Length) : 0;
     }
 
     public static IReadOnlyList<LengthChoice> ParseLengthChoices(string source)
@@ -371,7 +400,7 @@ public static class NumberGen
 
     // ── include / exclude ────────────────────────────────────────────────────────────────────
 
-    private readonly record struct Interval(long Min, long Max);
+    internal readonly record struct Interval(long Min, long Max);
 
     /// <summary>
     /// <c>(base ∪ include) − exclude</c>, as disjoint intervals.
@@ -380,7 +409,7 @@ public static class NumberGen
     /// Interval arithmetic rather than enumeration: <c>value="1..1000000000" exclude="7"</c> has to
     /// stay instant, and listing a billion values to remove one of them would not be.
     /// </remarks>
-    private static IReadOnlyList<Interval> ComputeAllowed(
+    internal static IReadOnlyList<Interval> ComputeAllowed(
         IReadOnlyList<Range> baseRanges, string? include, string? exclude)
     {
         var combined = baseRanges.Select(r => new Interval(r.Min, r.Max)).ToList();
@@ -404,7 +433,7 @@ public static class NumberGen
         return merged;
     }
 
-    private static List<Interval> ParseIntervalList(string source, string label)
+    internal static List<Interval> ParseIntervalList(string source, string label)
     {
         string spec = source.Trim();
         if (spec.Length == 0)
@@ -416,18 +445,13 @@ public static class NumberGen
         foreach (string raw in spec.Split(','))
         {
             string part = raw.Trim();
-            if (long.TryParse(part, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long n)
-                && SingleInt.IsMatch(part))
-            {
-                result.Add(new Interval(n, n));
-                continue;
-            }
-
             Match m = RangePattern.Match(part);
-            if (m.Success)
+            string from = m.Success ? m.Groups[1].Value : part;
+            string to = m.Success ? m.Groups[2].Value : part;
+            if ((m.Success || SingleInt.IsMatch(part))
+                && long.TryParse(from, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long a)
+                && long.TryParse(to, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long b))
             {
-                long a = long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
-                long b = long.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
                 if (a > b)
                 {
                     throw new ArgumentException(
@@ -451,7 +475,8 @@ public static class NumberGen
         var merged = new List<Interval>();
         foreach (Interval iv in sorted)
         {
-            if (merged.Count > 0 && iv.Min <= merged[^1].Max + 1)
+            // Subtracted rather than added: `Max + 1` leaves the domain at its very end.
+            if (merged.Count > 0 && (iv.Min <= merged[^1].Max || iv.Min - 1 == merged[^1].Max))
             {
                 Interval last = merged[^1];
                 merged[^1] = new Interval(last.Min, Math.Max(last.Max, iv.Max));
@@ -497,46 +522,6 @@ public static class NumberGen
         return result;
     }
 
-    private static string DrawGuarded(
-        IReadOnlyList<Interval> intervals, int width, bool allowLeadingZero, Sfc32 prng)
-    {
-        string s = DrawWeighted(intervals, width, prng);
-        for (int guard = 0; !allowLeadingZero && s.StartsWith('0') && guard < 100; guard++)
-        {
-            s = DrawWeighted(intervals, width, prng);
-        }
-
-        return s;
-    }
-
-    /// <summary>One draw over the total size, then map it into whichever interval holds that index.</summary>
-    private static string DrawWeighted(
-        IReadOnlyList<Interval> intervals, int width, Sfc32 prng)
-    {
-        long total = 0;
-        foreach (Interval iv in intervals)
-        {
-            total += iv.Max - iv.Min + 1;
-        }
-
-        long k = NextLong(prng, 0, total);
-        long n = intervals[0].Min;
-        foreach (Interval iv in intervals)
-        {
-            long size = iv.Max - iv.Min + 1;
-            if (k < size)
-            {
-                n = iv.Min + k;
-                break;
-            }
-
-            k -= size;
-        }
-
-        string s = n.ToString(CultureInfo.InvariantCulture);
-        return width > 0 ? Pad(s, width) : s;
-    }
-
     private static int ParseDecimals(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
@@ -553,29 +538,6 @@ public static class NumberGen
         return n;
     }
 
-    private static string DrawGuardedRange(
-        IReadOnlyList<Range> ranges, int width, bool allowLeadingZero, Sfc32 prng)
-    {
-        string s = DrawRange(ranges, width, prng);
-        for (int guard = 0;
-             !allowLeadingZero && s.StartsWith("0", StringComparison.Ordinal) && guard < 100;
-             guard++)
-        {
-            s = DrawRange(ranges, width, prng);
-        }
-
-        return s;
-    }
-
-    private static string DrawRange(IReadOnlyList<Range> ranges, int width, Sfc32 prng)
-    {
-        Range range = ranges.Count == 1 ? ranges[0] : ranges[Rand.NextInt(prng, 0, ranges.Count)];
-        long n = NextLong(prng, range.Min, range.Max + 1);
-        string s = n.ToString(CultureInfo.InvariantCulture);
-        int actualWidth = width > 0 ? width : range.Width;
-        return actualWidth > 0 ? Pad(s, actualWidth) : s;
-    }
-
     private static string DigitString(int width, bool allowLeadingZero, Sfc32 prng)
     {
         var result = new StringBuilder(width);
@@ -589,50 +551,40 @@ public static class NumberGen
     }
 
     /// <summary>
-    /// A uniform draw over the decimal grid of the range.
+    /// The decimal grid of the ranges, to draw from uniformly.
     /// </summary>
     /// <remarks>
     /// Scaling by a power of ten and drawing one integer costs the same single draw an integer
     /// range costs. Drawing the whole part and the fraction separately would cost two and would
-    /// over-represent the endpoints.
+    /// over-represent the endpoints. The integer is printed with the point put back, so the last
+    /// decimal is as exact as the first however large the range.
     /// </remarks>
-    private static string RandomDecimal(IReadOnlyList<Range> ranges, int decimals, Sfc32 prng)
+    private static IntRange DecimalGrid(IReadOnlyList<Range> ranges, int decimals)
     {
-        double scale = Math.Pow(10, decimals);
-        var lo = new long[ranges.Count];
-        var size = new long[ranges.Count];
-        long total = 0;
-        for (int i = 0; i < ranges.Count; i++)
-        {
-            lo[i] = (long)Math.Round(ranges[i].Min * scale, MidpointRounding.AwayFromZero);
-            size[i] = (long)Math.Round(ranges[i].Max * scale, MidpointRounding.AwayFromZero) - lo[i] + 1;
-            total += size[i];
-        }
-
-        long pick = (long)Math.Floor(prng.Next() * total);
-        for (int i = 0; i < ranges.Count; i++)
-        {
-            if (pick < size[i])
-            {
-                return Fixed(lo[i] + pick, scale, decimals);
-            }
-
-            pick -= size[i];
-        }
-
-        int last = ranges.Count - 1;
-        return Fixed(lo[last] + size[last] - 1, scale, decimals);
+        BigInteger scale = BigInteger.Pow(10, decimals);
+        return new IntRange(ranges.Select(r => new IntRange.Span(r.Min * scale, r.Max * scale)));
     }
 
-    private static string Fixed(long scaled, double scale, int decimals) =>
-        (scaled / scale).ToString("F" + decimals.ToString(CultureInfo.InvariantCulture),
-            CultureInfo.InvariantCulture);
+    /// <summary>The first DIGIT is a zero — the sign is not one.</summary>
+    private static bool LeadsWithZero(string text) =>
+        text.StartsWith('0') || text.StartsWith("-0", StringComparison.Ordinal);
 
-    /// <summary><c>[min, max)</c> over longs — the range form can exceed what an int holds.</summary>
-    private static long NextLong(Sfc32 prng, long min, long max) =>
-        (long)Math.Floor((prng.Next() * (max - min)) + min);
-
-    private static string Pad(string s, int width) => s.Length >= width ? s : s.PadLeft(width, '0');
+    /// <summary>
+    /// A drawn number at its width, the zeros between the sign and the digits: <c>-045</c>, never
+    /// <c>0-45</c>.
+    /// </summary>
+    /// <remarks>
+    /// <c>length</c> is a display width, so it counts characters: at <c>length="4"</c> both
+    /// <c>0045</c> and <c>-045</c> are four wide and the column lines up. The width a range was
+    /// WRITTEN with counts digits, so <c>-05..05</c> prints <c>-03</c> and <c>03</c>, the way its
+    /// own bounds are spelled.
+    /// </remarks>
+    private static string Padded(string text, int length, int digits)
+    {
+        string sign = text.StartsWith('-') ? "-" : "";
+        int width = length > 0 ? length - sign.Length : digits;
+        return sign + text[sign.Length..].PadLeft(Math.Max(width, 0), '0');
+    }
 }
 
 /// <summary>Draws shaped the way the reference shapes them.</summary>

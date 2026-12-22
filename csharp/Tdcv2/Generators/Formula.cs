@@ -24,7 +24,7 @@ internal static class Formula
     /// <summary>What one row's evaluation read, so a refusal can point at the cause.</summary>
     internal sealed class ColumnsRead
     {
-        /// <summary>A referenced column was empty on this row.</summary>
+        /// <summary>A referenced column was empty on this row, or a statistic was asked of an empty list.</summary>
         internal bool Empty { get; set; }
 
         /// <summary>The first column that held TEXT rather than a number, and what it held.</summary>
@@ -163,7 +163,7 @@ internal static class Formula
 
         // A list column handed to a list function is read element by element and never through
         // Value, so a row with no elements sums to 0 rather than being taken for an empty cell.
-        object? answer = Evaluate.AsValue(source, new RowScope(Has, Value, previousAt, listAt));
+        object? answer = Evaluate.AsValue(source, new RowScope(Has, Value, previousAt, listAt, read));
         return read.Empty ? null : Render(answer, decimals, read);
     }
 
@@ -174,17 +174,20 @@ internal static class Formula
         private readonly Func<string, string> _value;
         private readonly Func<string, string?>? _previousAt;
         private readonly Func<string, IReadOnlyList<string>?>? _listAt;
+        private readonly ColumnsRead _read;
 
         internal RowScope(
             Func<string, bool> has,
             Func<string, string> value,
             Func<string, string?>? previousAt,
-            Func<string, IReadOnlyList<string>?>? listAt)
+            Func<string, IReadOnlyList<string>?>? listAt,
+            ColumnsRead read)
         {
             _has = has;
             _value = value;
             _previousAt = previousAt;
             _listAt = listAt;
+            _read = read;
         }
 
         public bool Has(string name) => _has(name);
@@ -196,5 +199,7 @@ internal static class Formula
         public string? Previous(string name) => _previousAt?.Invoke(name);
 
         public IReadOnlyList<string>? List(string name) => _listAt?.Invoke(name);
+
+        public void EmptyList() => _read.Empty = true;
     }
 }
