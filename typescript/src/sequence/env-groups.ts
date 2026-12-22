@@ -25,6 +25,7 @@ import { buildGenValues } from './build.js';
 import type { SequenceBuildContext } from './context.js';
 import { buildCaseValues, buildMixValues } from './mix-values.js';
 import { redrawCtx } from './per-row.js';
+import { withListItems } from './list-items.js';
 import { arrangeUnique, uniqGroupMessage, uniqUpperBound, valueCounts } from './uniq.js';
 import { type Sequence, type SequenceSpec, type SwitchSpec, sequenceValueAt } from './types.js';
 
@@ -310,9 +311,14 @@ export function enforceEnvUniq(
     members.forEach((name, m) => {
       const values = [...(registry[name]?.values ?? [])];
       for (const row of rows) values[row] = arrangedByRow.get(row)?.[m] ?? '';
-      registry[name] = { name, values };
+      registry[name] = settledColumn(specByName.get(name), { name, values });
     });
   }
+}
+
+/** A member as its group left it: the new cells, and the elements of a `repeat=` list in them. */
+function settledColumn(spec: SequenceSpec | undefined, column: Sequence): Sequence {
+  return spec ? withListItems(spec, column) : column;
 }
 
 /**
@@ -386,7 +392,10 @@ export function enforceEnvDistinct(
     }
 
     for (const name of members) {
-      registry[name] = { name, values: arrays.get(name) ?? [] };
+      registry[name] = settledColumn(specByName.get(name), {
+        name,
+        values: arrays.get(name) ?? [],
+      });
     }
   }
 }

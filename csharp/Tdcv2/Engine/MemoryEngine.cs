@@ -2657,6 +2657,9 @@ public static class MemoryEngine
             foreach (string name in members)
             {
                 repaired[name].CopyTo(columns[name], 0);
+
+                // The dates the member DREW; an offset below measures from the cell the row prints.
+                ctx.Instants?.Remove(name);
             }
         }
     }
@@ -2837,6 +2840,8 @@ public static class MemoryEngine
                 {
                     values[row] = byRow[row][m];
                 }
+
+                ctx.Instants?.Remove(members[m]);
             }
         }
     }

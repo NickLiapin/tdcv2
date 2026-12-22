@@ -112,6 +112,8 @@ export interface SequenceBuildContext {
    * streaming engine passes the same function over its own lazy columns.
    */
   readonly valueAt?: ((name: string, row: number) => string | undefined) | undefined;
+  /** A list column's elements at an absolute row; `undefined` for a column that is no list. */
+  readonly itemsOf?: ((name: string, row: number) => readonly string[] | undefined) | undefined;
   /**
    * Is this name a COLUMN at all?
    *

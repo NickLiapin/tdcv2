@@ -72,11 +72,14 @@ function branchFormula(gen: GenSpec, count: number, ctx: SequenceBuildContext): 
   for (let i = 0; i < count; i++) {
     const row = absoluteRow(ctx, i);
     const read: ColumnsRead = {};
-    const scope = columnScope(
-      row,
-      (name) => ctx.hasColumn?.(name) === true,
-      (name) => ctx.valueAt?.(name, row),
-      read,
+    const scope = Object.assign(
+      columnScope(
+        row,
+        (name) => ctx.hasColumn?.(name) === true,
+        (name) => ctx.valueAt?.(name, row),
+        read,
+      ),
+      { list: (name: string) => ctx.itemsOf?.(name, row) },
     );
     const answer = evaluateValueInScope(expr, scope, PREV_IN_BRANCH);
     // A column this row does not have leaves the cell empty, as it does for a

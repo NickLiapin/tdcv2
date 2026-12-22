@@ -58,7 +58,8 @@ def _formula(gen, count: int, run) -> list[str]:
             row,
             read,
         )
-        answer = as_value(source, has, value, _prev_in_branch)
+        lists = per_row.lists_at(run.lists, row)
+        answer = as_value(source, has, value, _prev_in_branch, lists)
         # A column this row does not have leaves the cell empty, as it does for a formula that is
         # a whole column: a zero nobody generated is not an answer.
         out[i] = "" if read.empty else formula_gen.render(answer, decimals, read)

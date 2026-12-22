@@ -81,6 +81,17 @@ page — is tracked in that implementation's own changelog:
   its fields `a` and `b` inside a `<distinct>`. TypeScript printed it, and now all five do.
 - **An empty cell in `lambda="M"` or another distribution parameter stopped the run in Python** on
   engine 1. The row comes out empty, as in the other languages.
+- **A date measured from a `<distinct>` or `<uniq>` member could start from the date before the
+  group changed it** — in Python on every engine, in Rust and C# on engine 1. It starts from the
+  date the row prints.
+- **`count()`, `at()` and the other list functions took a list for one element** in two places:
+  below a `<distinct>` or `<uniq>` that holds the list (TypeScript), and in a formula inside a
+  `<case>` or an `if=` branch (TypeScript, and Python on engine 1).
+- **`${{P.s.a}}` was printed as written in TypeScript and Rust** when `s` is a member of a
+  `<pool per="…">` or `<pool renew="…">` that names one of the parts of its composed value.
+- **A redraw with `missing_when=` asked about the repaired fellow member** on engine 1 in Python
+  and C#, where the other languages ask about the one drawn. C# also redrew a `repeat=` member of
+  a `<distinct>` with the elements of the first row.
 - **`<distinct>` gave up after 64 or 100 redraws in Python, C# and Rust**, and after 1000 in
   TypeScript and Java, so a list with one rare value printed in one language and was refused in
   another. The limit is 1000 in all five.

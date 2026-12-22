@@ -159,7 +159,12 @@ export function rowPoolFields(spec: RowPoolSpec, pools: PoolTables): string[] {
       continue;
     }
     fields.push(member.name);
-    for (const field of member.gens ?? []) fields.push(`${member.name}.${field.name}`);
+    // Named gens, whether they are the whole body or stand among the parts of a composed value.
+    for (const field of member.gens ?? member.items ?? []) {
+      if (!('kind' in field) || field.kind === 'field') {
+        fields.push(`${member.name}.${field.name}`);
+      }
+    }
   }
   return fields;
 }

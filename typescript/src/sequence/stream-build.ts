@@ -407,6 +407,7 @@ function readingFrom(
       const seq = reads[name];
       return seq ? sequenceValueAt(seq, row) : undefined;
     },
+    itemsOf: (name, row) => reads[name]?.items?.(row),
     hasColumn: (name) => reads[name] !== undefined,
     instantsOf: (name) => (reads[name] ? instantReader(reads[name]) : undefined),
   };
@@ -1037,7 +1038,9 @@ function applyEnvDistinct(
   };
 
   for (const name of members) {
-    registry[name] = lazy(name, (i) => repairedRow(i).get(name));
+    const spec = specByName.get(name);
+    const settled = lazy(name, (i) => repairedRow(i).get(name));
+    registry[name] = spec ? withListItems(spec, settled) : settled;
   }
 }
 

@@ -2995,7 +2995,7 @@ def _formula(
             lambda name: name in columns,
             i,
             previous_row if sequential else None,
-            _lists_at(lists, i),
+            per_row.lists_at(lists, i),
         )
         values.append("" if answer is None else answer)
     columns[own] = values
@@ -3451,18 +3451,6 @@ def _row_lookup(columns, row: int):
     return lookup
 
 
-def _lists_at(lists, row: int):
-    """Row ``row``'s view of the list columns, for the list functions — or nothing to read."""
-    if not lists:
-        return None
-
-    def elements(name: str) -> list[str] | None:
-        found = lists.get(name)
-        return None if found is None else found(row)
-
-    return elements
-
-
 def _condition(expr: str, columns, row: int, lists=None) -> bool:
     """An ``if`` evaluated against one row.
 
@@ -3474,7 +3462,7 @@ def _condition(expr: str, columns, row: int, lists=None) -> bool:
         expr,
         lambda name: name in columns,
         lambda name: columns[name][row] if columns[name][row] is not None else "",
-        _lists_at(lists, row),
+        per_row.lists_at(lists, row),
     )
 
 
@@ -3497,7 +3485,7 @@ def _render_line(
             pools,
             _row_lookup(columns, row),
             lambda name: name in columns,
-            _lists_at(lists, row),
+            per_row.lists_at(lists, row),
         )
     list_name = None if line.each is None else line.each.strip()
     if list_name:
@@ -3510,7 +3498,7 @@ def _render_line(
             pools,
             _row_lookup(columns, row),
             lambda name: name in columns,
-            _lists_at(lists, row),
+            per_row.lists_at(lists, row),
         )
     template = "".join(
         part.text

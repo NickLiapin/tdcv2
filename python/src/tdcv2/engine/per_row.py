@@ -359,3 +359,15 @@ def exact_text_layout(
         return []
     dealt = layout_deck(run, count, weights, layout_draws(run, count, prng))
     return [values[card] for card in deck.categories(dealt, 0, count)]
+
+
+def lists_at(lists, row: int):
+    """Row ``row``'s view of the list columns, for the list functions — or nothing to read."""
+    if not lists:
+        return None
+
+    def elements(name: str) -> list[str] | None:
+        found = lists.get(name)
+        return None if found is None else found(row)
+
+    return elements

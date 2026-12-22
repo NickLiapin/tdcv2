@@ -206,6 +206,8 @@ export interface SequenceBuildOptions {
    * registry; the in-memory engine passes the same shape on its context.
    */
   readonly valueAt?: ((name: string, row: number) => string | undefined) | undefined;
+  /** A list column's elements at an absolute row. See `SequenceBuildContext.itemsOf`. */
+  readonly itemsOf?: ((name: string, row: number) => readonly string[] | undefined) | undefined;
   /** A sibling column's instants, read lazily — what an offset inside a `<case>` measures from. */
   readonly instantsOf?:
     ((name: string) => ((row: number) => number | undefined) | undefined) | undefined;
@@ -386,6 +388,7 @@ export function buildSequences(
       const seq = registry[name];
       return seq ? sequenceValueAt(seq, row) : undefined;
     },
+    itemsOf: (name, row) => registry[name]?.items?.(row),
     hasColumn: (name) => registry[name] !== undefined,
     instantsOf: (name) => {
       const seq = registry[name];
@@ -995,6 +998,7 @@ export function streamCtx(options: SequenceBuildOptions): SequenceBuildContext {
     // and a distribution parameter written as an expression needs exactly the
     // same thing, so it is carried through rather than invented again.
     valueAt: options.valueAt,
+    itemsOf: options.itemsOf,
     hasColumn: options.hasColumn,
     instantsOf: options.instantsOf,
     inject: options.inject,

@@ -192,6 +192,12 @@ impl<'a> Env<'a> {
             .insert(name.to_string(), instants.to_vec());
     }
 
+    /// Forget a column's instants: they are the dates it DREW, and its group has changed the cells.
+    /// A date offset below then measures from the cell itself.
+    fn forget_instants(&self, name: &str) {
+        self.offset_instants.borrow_mut().remove(name);
+    }
+
     /// The instants a kept column carries, or `None` for a column that keeps none.
     pub(super) fn sibling_instants(&self, name: &str) -> Option<Vec<Option<i64>>> {
         self.offset_instants.borrow().get(name).cloned()
@@ -1317,7 +1323,7 @@ fn build_columns_with(
     // earlier moves no other column.
     let mut groups = PendingGroups::of(env.config);
     for (index, spec) in env.config.sequences.iter().enumerate() {
-        groups.settle(env, &mut columns, count, index)?;
+        groups.settle(env, &mut columns, &mut instants, count, index)?;
         // Everything published so far, kept only if an expression somewhere can name it.
         // At the TOP of the iteration rather than the bottom: several shapes below finish
         // with `continue`, and one place every path passes through cannot forget a column.
@@ -1847,7 +1853,13 @@ fn build_columns_with(
     }
 
     // Whatever is left: a group whose last member is the last sequence.
-    groups.settle(env, &mut columns, count, env.config.sequences.len())?;
+    groups.settle(
+        env,
+        &mut columns,
+        &mut instants,
+        count,
+        env.config.sequences.len(),
+    )?;
     // What a column drew was kept for the children built above; it is no column of the config's.
     columns.retain(|name, _| !is_kept_beside(name));
 
@@ -1891,6 +1903,7 @@ impl PendingGroups {
         &mut self,
         env: &Env,
         columns: &mut BTreeMap<String, Vec<Option<String>>>,
+        instants: &mut BTreeMap<String, Vec<Option<i64>>>,
         count: usize,
         index: usize,
     ) -> EngineResult<()> {
@@ -1907,10 +1920,10 @@ impl PendingGroups {
             columns.remove(&drawn_name(name));
         }
         if !distinct.is_empty() {
-            enforce_env_distinct(env, columns, count, &distinct)?;
+            enforce_env_distinct(env, columns, instants, count, &distinct)?;
         }
         if !uniq.is_empty() {
-            enforce_env_uniq(env.config, columns, count, &uniq)?;
+            enforce_env_uniq(env, columns, instants, count, &uniq)?;
         }
         for name in distinct.iter().chain(uniq.iter()).flatten() {
             if let Some(column) = columns.get(name) {
@@ -2130,6 +2143,7 @@ fn uniq_signature(produced: &[(String, Vec<String>)]) -> String {
 fn enforce_env_distinct(
     env: &Env,
     columns: &mut BTreeMap<String, Vec<Option<String>>>,
+    instants: &mut BTreeMap<String, Vec<Option<i64>>>,
     count: usize,
     groups: &[Vec<String>],
 ) -> EngineResult<()> {
@@ -2180,6 +2194,8 @@ fn enforce_env_distinct(
             }
         }
         for (name, values) in members.into_iter().zip(repaired) {
+            instants.remove(&name);
+            env.forget_instants(&name);
             columns.insert(name, values);
         }
     }
@@ -2189,11 +2205,13 @@ fn enforce_env_distinct(
 /// Env-level `<uniq>`: no two rows carry the same tuple across the wrapped
 /// sequences.
 fn enforce_env_uniq(
-    config: &Config,
+    env: &Env,
     columns: &mut BTreeMap<String, Vec<Option<String>>>,
+    instants: &mut BTreeMap<String, Vec<Option<i64>>>,
     count: usize,
     groups: &[Vec<String>],
 ) -> EngineResult<()> {
+    let config = env.config;
     for group in groups {
         let members = scalar_members(group, config, columns);
         if members.len() < 2 {
@@ -2333,6 +2351,8 @@ fn enforce_env_uniq(
         }
 
         for (m, name) in members.iter().enumerate() {
+            instants.remove(name);
+            env.forget_instants(name);
             if let Some(column) = columns.get_mut(name) {
                 for row in &rows {
                     if let Some(values) = by_row.get(row) {

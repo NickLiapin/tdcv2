@@ -8,6 +8,7 @@
 
 import { repairExactUniq } from './exact-uniq.js';
 import { sequenceValueAt } from './index.js';
+import { withListItems } from './list-items.js';
 import type { Sequence, SequenceBuildOptions, SequenceSpec } from './index.js';
 
 /**
@@ -149,7 +150,7 @@ export function applyEnvUniq(
     // An outside row is handed its own value back: the carrier holds a private tuple there, and
     // every other member that can be empty holds '' — which is a value, where the row has none.
     // Such a row is never moved, so what the member drew is still what the row holds.
-    registry[name] =
+    const settled: Sequence =
       outside !== undefined && original !== undefined && canBeEmpty(name)
         ? {
             name: seq.name,
@@ -161,5 +162,7 @@ export function applyEnvUniq(
             },
           }
         : seq;
+    const spec = specByName.get(name);
+    registry[name] = spec ? withListItems(spec, settled) : settled;
   }
 }

@@ -20,7 +20,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::model::{RowPoolCount, RowPoolSpec, SequenceSpec, Source};
+use crate::model::{Field, Item, RowPoolCount, RowPoolSpec, SequenceSpec, Source};
 use crate::prng::seekable;
 use crate::sequence::pool::{self, PoolTable};
 
@@ -168,10 +168,20 @@ pub fn fields_of(spec: &RowPoolSpec, pools: &BTreeMap<String, PoolTable>) -> Vec
             }
         }
         fields.push(member.name.clone());
-        if let Source::Fields(compound) = &member.source {
-            for field in compound {
-                fields.push(format!("{}.{}", member.name, field.name));
-            }
+        // Named gens, whether they are the whole body or stand among the parts of a composed value.
+        let named: Vec<&Field> = match &member.source {
+            Source::Fields(compound) => compound.iter().collect(),
+            Source::Items(items) => items
+                .iter()
+                .filter_map(|item| match item {
+                    Item::Field(field) => Some(field),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        for field in named {
+            fields.push(format!("{}.{}", member.name, field.name));
         }
     }
     fields
