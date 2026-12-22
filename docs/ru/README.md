@@ -32,6 +32,7 @@
 - [Последовательности](./core-concepts/sequences.md#top)
 - [Вывод и форматирование](./core-concepts/output-formatting.md#top)
 - [Детерминизм и пропорции](./core-concepts/determinism.md#top)
+- [Три движка](./core-concepts/engines.md#top)
 
 ## Генераторы
 

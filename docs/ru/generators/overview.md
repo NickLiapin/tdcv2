@@ -4,7 +4,7 @@
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/generators/overview)**
 
-← Назад: [Детерминизм и пропорции](../core-concepts/determinism.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [text](./text.md#top) →
+← Назад: [Три движка](../core-concepts/engines.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [text](./text.md#top) →
 
 ---
 
@@ -297,6 +297,6 @@ created,paid,shipped,delivered
 
 ---
 
-← Назад: [Детерминизм и пропорции](../core-concepts/determinism.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [text](./text.md#top) →
+← Назад: [Три движка](../core-concepts/engines.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [text](./text.md#top) →
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/generators/overview)**

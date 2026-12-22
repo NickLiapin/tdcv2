@@ -278,14 +278,14 @@ flag says whether element _k_ of the value was spiked.
 `tdcv2 amounts.tdc`
 
 ```
-200,200,100 | false,false,true
-200,100,20 | false,true,false
-200,200,20 | true,false,false
-10,100,200 | false,true,true
+10,10,200 | false,false,true
+200,2000,10 | false,true,false
+2000,20,20 | true,false,false
+200,200,200 | false,true,true
 ```
 
-The first `200` on row 3 is a spiked `20`; the `200` values on row 1 were drawn as they
-are. Only the flag tells them apart. The list form holds for every repeating column: a
+On row 4, the first `200` was drawn as it is; the other two are spiked `20`s. Only the
+flag tells them apart. The list form holds for every repeating column: a
 text list, a pack, a file, or a drawn value. Before 0.6.0, a repeating text, pack, or file
 column printed no flag on the in-memory engine and a single `false` on the streaming
 engines, even beside a spike.

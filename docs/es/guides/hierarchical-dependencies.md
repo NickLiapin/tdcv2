@@ -89,7 +89,7 @@ France: Lyon
 France: Paris
 France: Paris
 France: Paris
-Russia: Moscow
+Russia: Kazan
 France: Lyon
 Russia: Moscow
 ```
@@ -133,7 +133,7 @@ femeninos. Un único generador de nombres compartido no puede hacerlo — no con
 género de la fila. Dos generadores de nombres, cada uno bajo su propio `parent`, sí:
 
 ```xml
-<env count="8" seed="demo">
+<env count="8" seed="users">
     <sequence name="Gender"><gen type="text" value="Hombre,Mujer" percent="60,40"/></sequence>
     <sequence name="MaleName" parent="Gender.Hombre"><gen type="template" value="person.male.firstName"/></sequence>
     <sequence name="FemaleName" parent="Gender.Mujer"><gen type="template" value="person.female.firstName"/></sequence>
@@ -144,14 +144,14 @@ género de la fila. Dos generadores de nombres, cada uno bajo su propio `parent`
 `tdcv2 demo.tdc`
 
 ```
-Mujer: Eleanor
-Hombre: Milo
-Mujer: London
-Hombre: Perry
-Mujer: Clare
-Hombre: Daniel
-Hombre: Dale
-Hombre: Jeffrey
+Mujer: Michelle
+Hombre: Derek
+Mujer: Lisa
+Hombre: Edward
+Hombre: Xavier
+Hombre: Zackary
+Hombre: Ian
+Mujer: Monica
 ```
 
 - `Gender` con `count="8"` produce 5 `Hombre` + 3 `Mujer`. Ocho filas son el comienzo de
@@ -183,14 +183,14 @@ aplicará a las filas filtradas:
 `tdcv2 demo.tdc  (first 10 rows)`
 
 ```
-RU -> [No]
-US -> []
-US -> []
-US -> []
-US -> []
-RU -> [No]
-US -> []
 RU -> [Yes]
+US -> []
+US -> []
+US -> []
+US -> []
+RU -> [No]
+US -> []
+RU -> [No]
 US -> []
 RU -> [Yes]
 ```
@@ -285,7 +285,7 @@ UK |
 UK |
 UK |
 UK |
-US | Chicago 53976
+US | New York 53976
 UK |
 US | Chicago 19038
 ```
@@ -338,14 +338,14 @@ explícita del padre:
 `tdcv2 demo.tdc`
 
 ```
-RU No
-US
-US
-US
-US
-RU No
-US
 RU Yes BUY
+US
+US
+US
+US
+RU No
+US
+RU No
 ```
 
 `Ticket` se renderiza solo donde `FootballFan == Yes`. Las filas US tienen un

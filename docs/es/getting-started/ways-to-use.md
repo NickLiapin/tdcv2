@@ -127,8 +127,8 @@ import { TDC } from "tdcv2";
 
 const rows = new TDC({ configFile: "customers.tdc" }).toArray();
 
-rows[0];       // { Id: '1', Gender: 'Male', First: 'Carter', Last: 'Butler', Plan: 'pro' }
-rows[0].First; // 'Carter'
+rows[0];       // { Id: '1', Gender: 'Male', First: 'Samuel', Last: 'Butler', Plan: 'pro' }
+rows[0].First; // 'Samuel'
 ```
 
 #### Python
@@ -138,8 +138,8 @@ from tdcv2 import TDC
 
 rows = list(TDC("customers.tdc"))
 
-rows[0]           # {'Id': '1', 'Gender': 'Male', 'First': 'Carter', 'Last': 'Butler', 'Plan': 'pro'}
-rows[0]["First"]  # 'Carter'
+rows[0]           # {'Id': '1', 'Gender': 'Male', 'First': 'Samuel', 'Last': 'Butler', 'Plan': 'pro'}
+rows[0]["First"]  # 'Samuel'
 ```
 
 #### Java
@@ -150,8 +150,8 @@ import java.util.List;
 
 List<TDC.Row> rows = new TDC("customers.tdc").toArray();
 
-rows.get(0);               // {Id=1, Gender=Male, First=Carter, Last=Butler, Plan=pro}
-rows.get(0).get("First");  // "Carter"
+rows.get(0);               // {Id=1, Gender=Male, First=Samuel, Last=Butler, Plan=pro}
+rows.get(0).get("First");  // "Samuel"
 ```
 
 #### C#
@@ -161,8 +161,8 @@ using Tdcv2;
 
 var rows = new Tdc("customers.tdc").ToArray();
 
-Console.WriteLine(rows[0]);           // {Id=1, Gender=Male, First=Carter, Last=Butler, Plan=pro}
-Console.WriteLine(rows[0]["First"]);  // Carter
+Console.WriteLine(rows[0]);           // {Id=1, Gender=Male, First=Samuel, Last=Butler, Plan=pro}
+Console.WriteLine(rows[0]["First"]);  // Samuel
 ```
 
 #### Rust
@@ -173,7 +173,7 @@ use tdcv2::Tdc;
 let data = Tdc::from_file("customers.tdc")?;
 let rows = data.to_array();
 
-rows[0].get("First");  // Some("Carter")
+rows[0].get("First");  // Some("Samuel")
 ```
 
 Una columna que no corresponde a una fila, como una declarada con `parent=`, no tiene
@@ -207,10 +207,10 @@ const users = new TDC({
 });
 
 users.toArray();
-// [ { Gender: 'Female', Name: 'Cassandra', Age: '59' },
-//   { Gender: 'Male',   Name: 'George',    Age: '18' },
-//   { Gender: 'Female', Name: 'Barbara',   Age: '53' },
-//   { Gender: 'Male',   Name: 'Frank',     Age: '24' } ]
+// [ { Gender: 'Female', Name: 'Linda',    Age: '59' },
+//   { Gender: 'Male',   Name: 'Gage',     Age: '18' },
+//   { Gender: 'Female', Name: 'Lorraine', Age: '53' },
+//   { Gender: 'Male',   Name: 'Enrique',  Age: '24' } ]
 ```
 
 Dentro de una plantilla literal de JavaScript, escriba `\${{` en lugar de `${{`. Si no,
@@ -236,10 +236,10 @@ config = """
 """
 
 TDC(config_string=config).to_array()
-# [{'Gender': 'Female', 'Name': 'Cassandra', 'Age': '59'},
-#  {'Gender': 'Male', 'Name': 'George', 'Age': '18'},
-#  {'Gender': 'Female', 'Name': 'Barbara', 'Age': '53'},
-#  {'Gender': 'Male', 'Name': 'Frank', 'Age': '24'}]
+# [{'Gender': 'Female', 'Name': 'Linda', 'Age': '59'},
+#  {'Gender': 'Male', 'Name': 'Gage', 'Age': '18'},
+#  {'Gender': 'Female', 'Name': 'Lorraine', 'Age': '53'},
+#  {'Gender': 'Male', 'Name': 'Enrique', 'Age': '24'}]
 ```
 
 #### Java
@@ -262,8 +262,8 @@ String config = """
     """;
 
 TDC.options().configString(config).build().toArray();
-// [{Gender=Female, Name=Cassandra, Age=59}, {Gender=Male, Name=George, Age=18},
-//  {Gender=Female, Name=Barbara, Age=53}, {Gender=Male, Name=Frank, Age=24}]
+// [{Gender=Female, Name=Linda, Age=59}, {Gender=Male, Name=Gage, Age=18},
+//  {Gender=Female, Name=Lorraine, Age=53}, {Gender=Male, Name=Enrique, Age=24}]
 ```
 
 #### C#
@@ -286,8 +286,8 @@ var config = """
     """;
 
 new Tdc(new Tdc.Options { ConfigString = config }).ToArray();
-// {Gender=Female, Name=Cassandra, Age=59}, {Gender=Male, Name=George, Age=18},
-// {Gender=Female, Name=Barbara, Age=53}, {Gender=Male, Name=Frank, Age=24}
+// {Gender=Female, Name=Linda, Age=59}, {Gender=Male, Name=Gage, Age=18},
+// {Gender=Female, Name=Lorraine, Age=53}, {Gender=Male, Name=Enrique, Age=24}
 ```
 
 La cadena sin procesar `"""` requiere C# 11, el valor predeterminado a partir del SDK de .NET 7.
@@ -311,7 +311,7 @@ let config = r#"
 </tdc>"#;
 
 let users = Tdc::from_string(config)?;
-users.get_at(0).unwrap().get("Name");  // Some("Cassandra")
+users.get_at(0).unwrap().get("Name");  // Some("Linda")
 ```
 
 Un `src=` relativo en un archivo de configuración se lee desde la carpeta de ese

@@ -129,7 +129,7 @@ el nombre se toma de una lista masculina o femenina según el género (el atribu
 
 ```xml
 <tdc>
-    <env count="5" seed="demo">
+    <env count="5" seed="team">
         <sequence name="Gender">
             <gen type="text" value="Hombre,Mujer" percent="50,50"/>
         </sequence>
@@ -156,11 +156,11 @@ el nombre se toma de una lista masculina o femenina según el género (el atribu
 `tdcv2 people.tdc`
 
 ```
-1. Mujer — Clare, edad 72
-2. Hombre — Milo, edad 18
-3. Mujer — June, edad 64
-4. Hombre — Perry, edad 26
-5. Mujer — Sandra, edad 32
+1. Hombre — Andrew, edad 74
+2. Mujer — Anna, edad 18
+3. Mujer — Christie, edad 52
+4. Mujer — Beverly, edad 29
+5. Hombre — Gene, edad 28
 ```
 
 Aquí hay dos cosas nuevas:

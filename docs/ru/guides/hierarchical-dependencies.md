@@ -87,7 +87,7 @@ France: Lyon
 France: Paris
 France: Paris
 France: Paris
-Russia: Moscow
+Russia: Kazan
 France: Lyon
 Russia: Moscow
 ```
@@ -130,7 +130,7 @@ Russia: Moscow
 каждый под своим `parent`, умеют:
 
 ```xml
-<env count="8" seed="demo" local="ru">
+<env count="8" seed="users" local="ru">
     <sequence name="Gender"><gen type="text" value="Мужчина,Женщина" percent="60,40"/></sequence>
     <sequence name="MaleName" parent="Gender.Мужчина"><gen type="template" value="person.male.firstName"/></sequence>
     <sequence name="FemaleName" parent="Gender.Женщина"><gen type="template" value="person.female.firstName"/></sequence>
@@ -141,14 +141,14 @@ Russia: Moscow
 `tdcv2 demo.tdc`
 
 ```
-Женщина: Марина
-Мужчина: Максим
-Женщина: Алина
-Мужчина: Илья
-Женщина: Анастасия
-Мужчина: Антон
+Женщина: Таисия
 Мужчина: Сергей
-Мужчина: Михаил
+Женщина: Вера
+Мужчина: Андрей
+Мужчина: Павел
+Мужчина: Владимир
+Мужчина: Максим
+Женщина: Алиса
 ```
 
 - `Gender` при `count="8"` даёт 5 `Мужчина` + 3 `Женщина`. Восемь строк — это начало
@@ -179,14 +179,14 @@ Russia: Moscow
 `tdcv2 demo.tdc  (первые 10 строк)`
 
 ```
-RU -> [No]
-US -> []
-US -> []
-US -> []
-US -> []
-RU -> [No]
-US -> []
 RU -> [Yes]
+US -> []
+US -> []
+US -> []
+US -> []
+RU -> [No]
+US -> []
+RU -> [No]
 US -> []
 RU -> [Yes]
 ```
@@ -281,7 +281,7 @@ UK |
 UK |
 UK |
 UK |
-US | Chicago 53976
+US | New York 53976
 UK |
 US | Chicago 19038
 ```
@@ -331,14 +331,14 @@ US | Chicago 19038
 `tdcv2 demo.tdc`
 
 ```
-RU No
-US
-US
-US
-US
-RU No
-US
 RU Yes BUY
+US
+US
+US
+US
+RU No
+US
+RU No
 ```
 
 `Ticket` рендерится только там, где `FootballFan == Yes`. У US-строк `FootballFan`

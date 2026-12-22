@@ -85,7 +85,7 @@ France: Lyon
 France: Paris
 France: Paris
 France: Paris
-Russia: Moscow
+Russia: Kazan
 France: Lyon
 Russia: Moscow
 ```
@@ -129,7 +129,7 @@ generator can't do it — it doesn't know the row's gender. Two name generators,
 under its own `parent`, can:
 
 ```xml
-<env count="8" seed="demo">
+<env count="8" seed="users">
     <sequence name="Gender"><gen type="text" value="Male,Female" percent="60,40"/></sequence>
     <sequence name="MaleName" parent="Gender.Male"><gen type="template" value="person.male.firstName"/></sequence>
     <sequence name="FemaleName" parent="Gender.Female"><gen type="template" value="person.female.firstName"/></sequence>
@@ -140,14 +140,14 @@ under its own `parent`, can:
 `tdcv2 demo.tdc`
 
 ```
-Female: Eleanor
-Male: Milo
-Female: London
-Male: Perry
-Female: Clare
-Male: Daniel
-Male: Dale
-Male: Jeffrey
+Female: Michelle
+Male: Derek
+Female: Lisa
+Male: Edward
+Male: Xavier
+Male: Zackary
+Male: Ian
+Female: Monica
 ```
 
 - `Gender` at `count="8"` yields 5 `Male` + 3 `Female`. Eight rows are the start of a
@@ -177,14 +177,14 @@ Male: Jeffrey
 `tdcv2 demo.tdc  (first 10 rows)`
 
 ```
-RU -> [No]
-US -> []
-US -> []
-US -> []
-US -> []
-RU -> [No]
-US -> []
 RU -> [Yes]
+US -> []
+US -> []
+US -> []
+US -> []
+RU -> [No]
+US -> []
+RU -> [No]
 US -> []
 RU -> [Yes]
 ```
@@ -279,7 +279,7 @@ UK |
 UK |
 UK |
 UK |
-US | Chicago 53976
+US | New York 53976
 UK |
 US | Chicago 19038
 ```
@@ -330,14 +330,14 @@ where that child never fired, without an explicit parent check:
 `tdcv2 demo.tdc`
 
 ```
-RU No
-US
-US
-US
-US
-RU No
-US
 RU Yes BUY
+US
+US
+US
+US
+RU No
+US
+RU No
 ```
 
 The ` BUY` tag is printed only where `FootballFan == Yes`. US rows have an empty

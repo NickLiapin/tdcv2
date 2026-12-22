@@ -79,12 +79,12 @@ género, y el nombre se toma de manera que coincida con él a través de
 `tdcv2 person.tdc`
 
 ```
-Mujer: Teodora Hoyos, 27.02.1986
-Hombre: Omar Roldán, 29.11.2001
-Mujer: Luz Tinoco, 25.07.1984
-Hombre: Enrique Marcos, 19.08.1998
-Hombre: Arnaldo Colmenares, 27.11.1981
-Mujer: Diana Madrigal, 19.07.1970
+Mujer: Balbina Corral, 19.08.1987
+Hombre: Armando Peña, 28.02.1990
+Mujer: Lucía Reina, 02.12.1979
+Hombre: Calixto Flores, 26.07.1960
+Mujer: Ivana Villarreal, 07.08.1993
+Hombre: Onésimo Pagán, 28.07.1970
 ```
 
 Las filas masculinas reciben nombres masculinos y las femeninas nombres femeninos — y

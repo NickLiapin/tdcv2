@@ -337,12 +337,12 @@ primeras 6 de 1000 filas:
 `tdcv2 parent.tdc   (primeras 6 de 1000)`
 
 ```
-F,,María
+M,Juan,
+M,Juan,
 M,Carlos,
+M,Miguel,
+M,Juan,
 F,,Elena
-F,,María
-F,,María
-F,,María
 ```
 
 La distribución es exacta en todos los niveles — sin arreglos, cada fila calculada a partir

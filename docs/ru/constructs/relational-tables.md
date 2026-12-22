@@ -65,7 +65,7 @@
 а на строку с заказом поставьте `each` — и она сработает по разу на каждый заказ:
 
 ```xml
-<env count="4" seed="each-demo" inject="${{%}}" local="ru">
+<env count="4" seed="children" inject="${{%}}" local="ru">
     <sequence name="Id"><gen type="increment" value="1"/></sequence>
     <sequence name="Name"><gen type="template" value="person.male.firstName"/></sequence>
     <sequence name="Tier"><gen type="text" value="VIP,обычный" percent="50,50"/></sequence>
@@ -88,20 +88,20 @@
 `tdcv2 each-demo.tdc`
 
 ```
-INSERT INTO customers VALUES (1, 'Евгений', 'обычный');
-INSERT INTO orders VALUES (4, 1, 433);
-INSERT INTO orders VALUES (5, 1, 474);
-INSERT INTO customers VALUES (2, 'Герман', 'обычный');
-INSERT INTO orders VALUES (9, 2, 947);
-INSERT INTO customers VALUES (3, 'Леонид', 'VIP');
-INSERT INTO orders VALUES (11, 3, 2460);
-INSERT INTO orders VALUES (12, 3, 5137);
-INSERT INTO orders VALUES (13, 3, 7717);
-INSERT INTO customers VALUES (4, 'Николай', 'обычный');
+INSERT INTO customers VALUES (1, 'Яков', 'обычный');
+INSERT INTO orders VALUES (4, 1, 233);
+INSERT INTO customers VALUES (2, 'Гавриил', 'обычный');
+INSERT INTO orders VALUES (9, 2, 283);
+INSERT INTO orders VALUES (10, 2, 282);
+INSERT INTO customers VALUES (3, 'Александр', 'VIP');
+INSERT INTO orders VALUES (11, 3, 2132);
+INSERT INTO orders VALUES (12, 3, 9627);
+INSERT INTO orders VALUES (13, 3, 7493);
+INSERT INTO customers VALUES (4, 'Максим', 'обычный');
 ```
 
 Строка с заказом написана в конфиге **один раз**, а печатается столько раз, сколько
-заказов у клиента. У клиента №4 (`Николай`) выпало **ноль** заказов — поэтому строк
+заказов у клиента. У клиента №4 (`Максим`) выпало **ноль** заказов — поэтому строк
 с его заказами нет вовсе, и никакой пустой заглушки не осталось. `VIP`-клиент
 берёт заказы из `VipOrders`, обычные — из `StdOrders`, и на каждой строке обходится
 именно нужный список, потому что [`parent`](../guides/hierarchical-dependencies.md#top) уже отобрал,
@@ -149,7 +149,7 @@ INSERT INTO customers VALUES (4, 'Николай', 'обычный');
 
 ## Про номера заказов
 
-Посмотрите на первичные ключи: `4, 5`, потом `9`, потом `11, 12, 13`. Они
+Посмотрите на первичные ключи: `4`, потом `9, 10`, потом `11, 12, 13`. Они
 **растут**, но с пропусками.
 
 Так сделано осознанно. `_item_id` вычисляется из номера карточки, поэтому строку можно
@@ -159,8 +159,8 @@ INSERT INTO customers VALUES (4, 'Николай', 'обычный');
 ключа это совершенно нормально: в настоящих базах номера тоже редко идут подряд.
 
 Уникальность при этом железная, в том числе между **несколькими** списками: `StdOrders`
-занял `4, 5` и `9`, а `VipOrders` — `11, 12, 13`, и эти два пространства ключей никогда не
-пересекаются. На большей проверке 2000 карточек дали 3490 заказов с 3490 различными ключами
+занял `4`, `9` и `10`, а `VipOrders` — `11, 12, 13`, и эти два пространства ключей никогда не
+пересекаются. На большей проверке 2000 карточек дали 3494 заказов с 3494 различными ключами
 и ноль заказов, указывающих на несуществующего клиента.
 
 **Зачем/когда:** полагайтесь на `_item_id` как на стабильный, уникальный, безопасный

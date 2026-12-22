@@ -49,10 +49,10 @@ fila se rellena exactamente una, así que en la salida van simplemente una junto
 
 ```
 Gender,Name
-Female,Clare
-Male,Milo
-Female,June
-Male,Perry
+Female,Norma
+Male,John
+Female,Ashley
+Male,Franklin
 ```
 
 Anular desde el código — estos le ganan a `<env>`:
@@ -171,12 +171,12 @@ console.log(tdc.getAt(1)); // una fila Male
   Gender: 'Female',
   Person: { Code: '7541' },
   MaleName: undefined,
-  FemaleName: 'Clare'
+  FemaleName: 'Norma'
 }
 {
   Gender: 'Male',
   Person: { Code: '1506' },
-  MaleName: 'Milo',
+  MaleName: 'John',
   FemaleName: undefined
 }
 ```

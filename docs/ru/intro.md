@@ -21,7 +21,7 @@ TDC нужен там, где строка из случайных значен�
 > [!IMPORTANT]
 > **Об этой документации**
 >
-> Описывает TDC **0.6.0**, последнее обновление — **20 декабря 2026**: дата
+> Описывает TDC **0.6.0**, последнее обновление — **21 декабря 2026**: дата
 > последнего изменения любой из страниц, а не дата сборки сайта.
 
 ## Три шага: начните как с Faker, дальше по мере надобности
@@ -93,11 +93,11 @@ demo.person.lastName.many(3); // [ 'Bush', 'Armstrong', 'Andrews' ]
 
 ```
 id,name,email,gender,plan
-1,Carter Butler,carter.butler@example.com,Male,pro
-2,Kay James,kay.james@example.com,Female,free
+1,Samuel Butler,samuel.butler@example.com,Male,pro
+2,Jaclyn James,jaclyn.james@example.com,Female,free
 3,Randolph Foley,randolph.foley@example.com,Male,free
-4,Tina Miranda,tina.miranda@example.com,Female,free
-5,William Henry,william.henry@example.com,Male,free
+4,Kara Miranda,kara.miranda@example.com,Female,free
+5,Nicholas Henry,nicholas.henry@example.com,Male,free
 ```
 
 Каждое имя совпадает с полом своей строки, каждая почта собрана из имени этой строки. Доли
@@ -127,7 +127,7 @@ cut -d, -f4 customers.csv | tail -n +2 | sort | uniq -c
 from tdcv2 import TDC
 
 rows = list(TDC("customers.tdc"))
-rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'Carter', 'Last': 'Butler', 'Plan': 'pro'}
+rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'Samuel', 'Last': 'Butler', 'Plan': 'pro'}
 ```
 
 Из TypeScript:
@@ -136,7 +136,7 @@ rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'Carter', 'Last': 'Butler', 'P
 import { TDC } from "tdcv2";
 
 const rows = new TDC({ configFile: "customers.tdc" }).toArray();
-rows[0]; // { Id: '1', Gender: 'Male', First: 'Carter', Last: 'Butler', Plan: 'pro' }
+rows[0]; // { Id: '1', Gender: 'Male', First: 'Samuel', Last: 'Butler', Plan: 'pro' }
 ```
 
 <details>
@@ -144,17 +144,17 @@ rows[0]; // { Id: '1', Gender: 'Male', First: 'Carter', Last: 'Butler', Plan: 'p
 
 ```java
 List<TDC.Row> rows = new TDC("customers.tdc").toArray();
-rows.get(0); // {Id=1, Gender=Male, First=Carter, Last=Butler, Plan=pro}
+rows.get(0); // {Id=1, Gender=Male, First=Samuel, Last=Butler, Plan=pro}
 ```
 
 ```csharp
 var rows = new Tdc("customers.tdc").ToArray();
-Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=Carter, Last=Butler, Plan=pro}
+Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=Samuel, Last=Butler, Plan=pro}
 ```
 
 ```rust
 let data = tdcv2::Tdc::from_file("customers.tdc")?;
-data.get_at(0).unwrap().get("First"); // Some("Carter")
+data.get_at(0).unwrap().get("First"); // Some("Samuel")
 ```
 
 </details>
@@ -180,10 +180,10 @@ const users = new TDC({
 });
 
 users.toArray();
-// [ { Gender: 'Female', Name: 'Cassandra', Age: '59' },
-//   { Gender: 'Male',   Name: 'George',    Age: '18' },
-//   { Gender: 'Female', Name: 'Barbara',   Age: '53' },
-//   { Gender: 'Male',   Name: 'Frank',     Age: '24' } ]
+// [ { Gender: 'Female', Name: 'Linda',    Age: '59' },
+//   { Gender: 'Male',   Name: 'Gage',     Age: '18' },
+//   { Gender: 'Female', Name: 'Lorraine', Age: '53' },
+//   { Gender: 'Male',   Name: 'Enrique',  Age: '24' } ]
 ```
 
 В шаблонной строке JavaScript пишите `\${{`, а не `${{`. Иначе JavaScript прочитает

@@ -21,7 +21,7 @@ random values that contradict each other is worse than no data at all.
 > [!IMPORTANT]
 > **This documentation**
 >
-> Covers TDC **0.6.0**, last updated **20 December 2026** — the date of the newest
+> Covers TDC **0.6.0**, last updated **21 December 2026** — the date of the newest
 > change to any page, not the date this site was built.
 
 ## Three steps: start the way you would with Faker, go further when you need to
@@ -94,11 +94,11 @@ once, and `<block>` lays out every row: `${{First}}` inserts a column, and
 
 ```
 id,name,email,gender,plan
-1,Carter Butler,carter.butler@example.com,Male,pro
-2,Kay James,kay.james@example.com,Female,free
+1,Samuel Butler,samuel.butler@example.com,Male,pro
+2,Jaclyn James,jaclyn.james@example.com,Female,free
 3,Randolph Foley,randolph.foley@example.com,Male,free
-4,Tina Miranda,tina.miranda@example.com,Female,free
-5,William Henry,william.henry@example.com,Male,free
+4,Kara Miranda,kara.miranda@example.com,Female,free
+5,Nicholas Henry,nicholas.henry@example.com,Male,free
 ```
 
 Every first name matches its row's gender, and every email is built from that row's name.
@@ -128,7 +128,7 @@ every value is text. From Python:
 from tdcv2 import TDC
 
 rows = list(TDC("customers.tdc"))
-rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'Carter', 'Last': 'Butler', 'Plan': 'pro'}
+rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'Samuel', 'Last': 'Butler', 'Plan': 'pro'}
 ```
 
 From TypeScript:
@@ -137,7 +137,7 @@ From TypeScript:
 import { TDC } from "tdcv2";
 
 const rows = new TDC({ configFile: "customers.tdc" }).toArray();
-rows[0]; // { Id: '1', Gender: 'Male', First: 'Carter', Last: 'Butler', Plan: 'pro' }
+rows[0]; // { Id: '1', Gender: 'Male', First: 'Samuel', Last: 'Butler', Plan: 'pro' }
 ```
 
 <details>
@@ -145,17 +145,17 @@ rows[0]; // { Id: '1', Gender: 'Male', First: 'Carter', Last: 'Butler', Plan: 'p
 
 ```java
 List<TDC.Row> rows = new TDC("customers.tdc").toArray();
-rows.get(0); // {Id=1, Gender=Male, First=Carter, Last=Butler, Plan=pro}
+rows.get(0); // {Id=1, Gender=Male, First=Samuel, Last=Butler, Plan=pro}
 ```
 
 ```csharp
 var rows = new Tdc("customers.tdc").ToArray();
-Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=Carter, Last=Butler, Plan=pro}
+Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=Samuel, Last=Butler, Plan=pro}
 ```
 
 ```rust
 let data = tdcv2::Tdc::from_file("customers.tdc")?;
-data.get_at(0).unwrap().get("First"); // Some("Carter")
+data.get_at(0).unwrap().get("First"); // Some("Samuel")
 ```
 
 </details>
@@ -181,10 +181,10 @@ const users = new TDC({
 });
 
 users.toArray();
-// [ { Gender: 'Female', Name: 'Cassandra', Age: '59' },
-//   { Gender: 'Male',   Name: 'George',    Age: '18' },
-//   { Gender: 'Female', Name: 'Barbara',   Age: '53' },
-//   { Gender: 'Male',   Name: 'Frank',     Age: '24' } ]
+// [ { Gender: 'Female', Name: 'Linda',    Age: '59' },
+//   { Gender: 'Male',   Name: 'Gage',     Age: '18' },
+//   { Gender: 'Female', Name: 'Lorraine', Age: '53' },
+//   { Gender: 'Male',   Name: 'Enrique',  Age: '24' } ]
 ```
 
 Inside a JavaScript template literal, write `\${{` rather than `${{`. Otherwise JavaScript

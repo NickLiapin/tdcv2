@@ -768,6 +768,15 @@ value="now"   format="YYYY-MM-DDTHH:mm:ss.SSS"   2026-04-23T12:00:00.000
 > error[TDC152]: date format: "hh" is not a token — write it as [hh] if it is meant to be literal text
 > ```
 >
+> То же с токенами из других языков. `yyyy` — это год в Java и .NET, здесь год пишется `YYYY`;
+> `Do` в Moment означает «11th», здесь такого токена нет. Для года и порядкового числа ошибка
+> подсказывает замену:
+>
+> ```
+> error[TDC152]: date format: "yyyy" is not a token — write it as [yyyy] if it is meant to be literal text
+> help: did you mean "YYYY"?
+> ```
+>
 > Обычные слова не затронуты — их буквы не входят в набор токенов: `DD of MM` по-прежнему
 > даёт `05 of 03`. Всё, что нужно сохранить дословно, берите в скобки — это и так правило
 > [ниже](#литеральный-текст-в-скобках).

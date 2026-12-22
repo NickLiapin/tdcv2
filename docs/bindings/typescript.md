@@ -49,10 +49,10 @@ can put them back to back and still print a single name.
 
 ```
 Gender,Name
-Female,Clare
-Male,Milo
-Female,June
-Male,Perry
+Female,Norma
+Male,John
+Female,Ashley
+Male,Franklin
 ```
 
 Overriding from code — these take precedence over `<env>`:
@@ -169,12 +169,12 @@ console.log(tdc.getAt(1)); // a Male row
   Gender: 'Female',
   Person: { Code: '7541' },
   MaleName: undefined,
-  FemaleName: 'Clare'
+  FemaleName: 'Norma'
 }
 {
   Gender: 'Male',
   Person: { Code: '1506' },
-  MaleName: 'Milo',
+  MaleName: 'John',
   FemaleName: undefined
 }
 ```

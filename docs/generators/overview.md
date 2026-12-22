@@ -4,7 +4,7 @@
 
 📖 **[Read this on the documentation site →](https://nickliapin.github.io/tdcv2/docs/generators/overview)**
 
-← Previous: [Determinism & proportions](../core-concepts/determinism.md#top) · **[Contents](../README.md#top)** · Next: [Text](./text.md#top) →
+← Previous: [Three engines](../core-concepts/engines.md#top) · **[Contents](../README.md#top)** · Next: [Text](./text.md#top) →
 
 ---
 
@@ -292,6 +292,6 @@ unchanged, and a list with no numbers at all is refused outright. Full rules on
 
 ---
 
-← Previous: [Determinism & proportions](../core-concepts/determinism.md#top) · **[Contents](../README.md#top)** · Next: [Text](./text.md#top) →
+← Previous: [Three engines](../core-concepts/engines.md#top) · **[Contents](../README.md#top)** · Next: [Text](./text.md#top) →
 
 📖 **[Read this on the documentation site →](https://nickliapin.github.io/tdcv2/docs/generators/overview)**

@@ -117,7 +117,7 @@ list, depending on the gender the row landed on. That is what the `parent` attri
 
 ```xml
 <tdc>
-    <env count="5" seed="demo">
+    <env count="5" seed="team">
         <sequence name="Gender">
             <gen type="text" value="Male,Female" percent="50,50"/>
         </sequence>
@@ -144,11 +144,11 @@ list, depending on the gender the row landed on. That is what the `parent` attri
 `tdcv2 people.tdc`
 
 ```
-1. Female — Clare, age 72
-2. Male — Milo, age 18
-3. Female — June, age 64
-4. Male — Perry, age 26
-5. Female — Sandra, age 32
+1. Male — Andrew, age 74
+2. Female — Anna, age 18
+3. Female — Christie, age 52
+4. Female — Beverly, age 29
+5. Male — Gene, age 28
 ```
 
 Two things are new here:

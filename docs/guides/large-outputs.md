@@ -321,12 +321,12 @@ On `M` rows the `Male` field is filled; on `F` rows the `Female` field is. First
 `tdcv2 parent.tdc   (first 6 of 1000)`
 
 ```
-F,,Emma
 M,James,
-F,,Mary
-F,,Mary
+M,James,
+M,William,
 M,Robert,
 M,James,
+F,,Emma
 ```
 
 The distribution is exact at every level — no arrays, each row computed from its number:

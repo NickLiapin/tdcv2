@@ -4,7 +4,7 @@
 
 📖 **[Abrir en el sitio de documentación →](https://nickliapin.github.io/tdcv2/es/docs/generators/overview)**
 
-← Anterior: [Determinismo y proporciones](../core-concepts/determinism.md#top) · **[Contenido](../README.md#top)** · Siguiente: [text](./text.md#top) →
+← Anterior: [Tres motores](../core-concepts/engines.md#top) · **[Contenido](../README.md#top)** · Siguiente: [text](./text.md#top) →
 
 ---
 
@@ -300,6 +300,6 @@ de plano. Las reglas completas están en
 
 ---
 
-← Anterior: [Determinismo y proporciones](../core-concepts/determinism.md#top) · **[Contenido](../README.md#top)** · Siguiente: [text](./text.md#top) →
+← Anterior: [Tres motores](../core-concepts/engines.md#top) · **[Contenido](../README.md#top)** · Siguiente: [text](./text.md#top) →
 
 📖 **[Abrir en el sitio de documentación →](https://nickliapin.github.io/tdcv2/es/docs/generators/overview)**

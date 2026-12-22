@@ -48,10 +48,10 @@ console.log(tdc.toString());
 
 ```
 Пол,Имя
-Женщина,Анастасия
-Мужчина,Максим
-Женщина,Любовь
-Мужчина,Илья
+Женщина,Людмила
+Мужчина,Андрей
+Женщина,Вера
+Мужчина,Игорь
 ```
 
 Переопределение из кода — эти значения бьют `<env>`:
@@ -167,12 +167,12 @@ console.log(tdc.getAt(1)); // мужская строка
   Gender: 'Женщина',
   Person: { Code: '7541' },
   MaleName: undefined,
-  FemaleName: 'Анастасия'
+  FemaleName: 'Людмила'
 }
 {
   Gender: 'Мужчина',
   Person: { Code: '1506' },
-  MaleName: 'Максим',
+  MaleName: 'Андрей',
   FemaleName: undefined
 }
 ```

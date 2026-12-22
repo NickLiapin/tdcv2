@@ -32,6 +32,7 @@
 - [Sequences](./core-concepts/sequences.md#top)
 - [Output & formatting](./core-concepts/output-formatting.md#top)
 - [Determinism & proportions](./core-concepts/determinism.md#top)
+- [Three engines](./core-concepts/engines.md#top)
 
 ## Generators
 

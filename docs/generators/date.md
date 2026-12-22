@@ -764,6 +764,15 @@ unpadded pairs differ visibly:
 > error[TDC152]: date format: "hh" is not a token — write it as [hh] if it is meant to be literal text
 > ```
 >
+> The same goes for tokens from other languages. `yyyy` is the year in Java and .NET, and here
+> the year is `YYYY`; `Do` in Moment means "11th", and there is no such token here. For a year
+> and an ordinal the error names the token to write:
+>
+> ```
+> error[TDC152]: date format: "yyyy" is not a token — write it as [yyyy] if it is meant to be literal text
+> help: did you mean "YYYY"?
+> ```
+>
 > Ordinary words are untouched, because their letters are not token letters: `DD of MM`
 > still gives `05 of 03`. Bracket anything you want kept verbatim, which is the rule
 > [below](#literal-text-with-brackets) anyway.

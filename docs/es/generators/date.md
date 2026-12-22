@@ -778,6 +778,15 @@ Todos los tokens sobre un mismo instante fijo — **martes 5 de marzo de 2024,
 > error[TDC152]: date format: "hh" is not a token — write it as [hh] if it is meant to be literal text
 > ```
 >
+> Lo mismo pasa con los tokens de otros lenguajes. `yyyy` es el año en Java y .NET, y aquí el
+> año es `YYYY`; `Do` en Moment significa «11th», y aquí no existe ese token. Para el año y el
+> ordinal, el error nombra el token que hay que escribir:
+>
+> ```
+> error[TDC152]: date format: "yyyy" is not a token — write it as [yyyy] if it is meant to be literal text
+> help: did you mean "YYYY"?
+> ```
+>
 > Las palabras corrientes no se ven afectadas, porque sus letras no son letras de token:
 > `DD of MM` sigue dando `05 of 03`. Ponga entre corchetes lo que quiera conservar literal,
 > que es la regla [de abajo](#texto-literal-entre-corchetes) de todos modos.

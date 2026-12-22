@@ -64,7 +64,7 @@ Give the orders their own [`repeat`](../reference/attributes.md#top) list, then 
 `each` on the order line so it fires once per order:
 
 ```xml
-<env count="4" seed="each-demo" inject="${{%}}">
+<env count="4" seed="children" inject="${{%}}">
     <sequence name="Id"><gen type="increment" value="1"/></sequence>
     <sequence name="Name"><gen type="template" value="person.male.firstName"/></sequence>
     <sequence name="Tier"><gen type="text" value="VIP,standard" percent="50,50"/></sequence>
@@ -87,20 +87,20 @@ Give the orders their own [`repeat`](../reference/attributes.md#top) list, then 
 `tdcv2 each-demo.tdc`
 
 ```
-INSERT INTO customers VALUES (1, 'James', 'standard');
-INSERT INTO orders VALUES (4, 1, 433);
-INSERT INTO orders VALUES (5, 1, 474);
-INSERT INTO customers VALUES (2, 'Archie', 'standard');
-INSERT INTO orders VALUES (9, 2, 947);
-INSERT INTO customers VALUES (3, 'Glenn', 'VIP');
-INSERT INTO orders VALUES (11, 3, 2460);
-INSERT INTO orders VALUES (12, 3, 5137);
-INSERT INTO orders VALUES (13, 3, 7717);
-INSERT INTO customers VALUES (4, 'William', 'standard');
+INSERT INTO customers VALUES (1, 'Raymond', 'standard');
+INSERT INTO orders VALUES (4, 1, 233);
+INSERT INTO customers VALUES (2, 'Brett', 'standard');
+INSERT INTO orders VALUES (9, 2, 283);
+INSERT INTO orders VALUES (10, 2, 282);
+INSERT INTO customers VALUES (3, 'Logan', 'VIP');
+INSERT INTO orders VALUES (11, 3, 2132);
+INSERT INTO orders VALUES (12, 3, 9627);
+INSERT INTO orders VALUES (13, 3, 7493);
+INSERT INTO customers VALUES (4, 'Lawrence', 'standard');
 ```
 
 The order line is written **once** in the config, yet it prints as many times as the
-customer has orders. Customer 4 (`William`) drew **zero** orders, so there are no
+customer has orders. Customer 4 (`Lawrence`) drew **zero** orders, so there are no
 order rows for him at all and no empty placeholder left behind. The `VIP`
 customer draws from `VipOrders` and the standard customers from `StdOrders`, and each
 row iterates the right list because
@@ -149,7 +149,7 @@ printed.
 
 ## About the order numbers
 
-Look at the primary keys: `4, 5`, then `9`, then `11, 12, 13`. They **rise**, but
+Look at the primary keys: `4`, then `9, 10`, then `11, 12, 13`. They **rise**, but
 with gaps.
 
 That's deliberate. `_item_id` is computed from the record's number, so a row can be
@@ -159,8 +159,8 @@ run. The price is a gap wherever a record has fewer orders than the maximum. For
 key that's perfectly fine — real databases rarely have gap-free IDs either.
 
 Uniqueness is still ironclad, including across **multiple** lists — `StdOrders` uses
-`4, 5` and `9` while `VipOrders` uses `11, 12, 13`, and the two ranges never collide. In a
-larger check, 2000 records produced 3490 orders with 3490 distinct keys, and zero orders
+`4`, `9` and `10` while `VipOrders` uses `11, 12, 13`, and the two ranges never collide. In a
+larger check, 2000 records produced 3494 orders with 3494 distinct keys, and zero orders
 pointing at a nonexistent customer.
 
 **Why/when:** trust `_item_id` as a stable, unique, parallel-safe surrogate key.

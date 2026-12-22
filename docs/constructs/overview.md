@@ -77,12 +77,12 @@ a variable number of tags in one cell, and a word that appears only on paid rows
 `tdcv2 tour.tdc`
 
 ```
-1 free $0 [web]
-2 pro $12 [api;api;db] paid
-3 pro $12 [cli;cli] paid
+1 free $0 [cli]
+2 pro $12 [db;api;cli] paid
+3 pro $12 [web;web] paid
 4 pro $12 [api] paid
-5 pro $12 [web;cli] paid
-6 pro $12 [db;api;api] paid
+5 pro $12 [db;db] paid
+6 pro $12 [api;cli;cli] paid
 ```
 
 Read the output against the config and every construct is visible in it. Only the first of
