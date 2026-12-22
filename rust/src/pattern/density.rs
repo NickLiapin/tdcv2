@@ -10,9 +10,10 @@
 //! from a list — which matters when the real shape has two peaks, or a long tail
 //! on one side only, and no named distribution fits.
 
-use super::curve::Curve;
+use super::curve::{Curve, Interp};
 
-/// How finely the drawing is integrated; every drawn vertex is kept on top of this.
+/// How finely a sloping drawing is integrated; every drawn vertex is kept on top
+/// of this.
 const GRID: usize = 512;
 
 #[derive(Clone, Debug)]
@@ -36,25 +37,52 @@ impl Density {
     /// the deepest part of the drawing is the value that never appears. A drawing
     /// with no height at all has nothing to weight by, and becomes a flat
     /// distribution rather than an error.
+    ///
+    /// Where the drawing JUMPS — between two bars of `interp="step"`, or on a
+    /// vertical line — the grid holds that x twice, once with the height on each
+    /// side. The cell between the two has no width and so no share. With one
+    /// height per x the jump was read as a slope one cell wide, and values turned
+    /// up where nothing was drawn.
     pub fn of(curve: &Curve) -> Density {
         let vertices = curve.xs();
-        let x_max = vertices[vertices.len() - 1];
+        let drawn = curve.ys();
 
-        let mut grid: Vec<f64> = Vec::new();
-        let per = (GRID as f64 / (vertices.len() - 1).max(1) as f64).ceil() as usize;
-        let per = per.max(1);
+        let mut xs: Vec<f64> = Vec::new();
+        let mut heights: Vec<f64> = Vec::new();
+        // A bar is level from end to end, so it is one cell and needs no
+        // subdivision.
+        let step = curve.interp() == Interp::Step;
+        let per = if step {
+            1
+        } else {
+            let per = (GRID as f64 / (vertices.len() - 1).max(1) as f64).ceil() as usize;
+            per.max(1)
+        };
+        let mut reached: Option<f64> = None;
         for i in 0..vertices.len() - 1 {
             let (a, b) = (vertices[i], vertices[i + 1]);
-            for k in 0..per {
-                grid.push(a + (b - a) * k as f64 / per as f64);
+            if b <= a {
+                continue; // a vertical line: a jump, with no width to hold a value
             }
+            let left = drawn[i];
+            if reached != Some(left) {
+                xs.push(a);
+                heights.push(left);
+            }
+            for k in 1..per {
+                let x = a + (b - a) * k as f64 / per as f64;
+                xs.push(x);
+                heights.push(curve.height_on_segment(i, x));
+            }
+            let right = if step { left } else { drawn[i + 1] };
+            xs.push(b);
+            heights.push(right);
+            reached = Some(right);
         }
-        grid.push(x_max);
 
-        let xs = grid;
-        let dens: Vec<f64> = xs
+        let dens: Vec<f64> = heights
             .iter()
-            .map(|x| (curve.height_at_x(*x) - curve.y_min()).max(0.0))
+            .map(|height| (height - curve.y_min()).max(0.0))
             .collect();
 
         let mut cum = vec![0.0; xs.len()];
@@ -66,23 +94,13 @@ impl Density {
         }
 
         if total <= 0.0 {
-            let n = xs.len();
-            let flat = vec![1.0; n];
-            let uniform: Vec<f64> = (0..n)
-                .map(|i| {
-                    if n > 1 {
-                        i as f64 / (n - 1) as f64
-                    } else {
-                        0.0
-                    }
-                })
-                .collect();
             let first = xs[0];
+            let width = xs[xs.len() - 1] - first;
             return Density {
+                dens: vec![1.0; xs.len()],
+                cdf: xs.iter().map(|x| (x - first) / width).collect(),
                 xs,
-                dens: flat,
-                cdf: uniform,
-                area: x_max - first,
+                area: width,
                 y_range: curve.y_range(),
                 decimals: curve.decimals(),
             };

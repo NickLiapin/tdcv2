@@ -18,7 +18,9 @@ namespace Tdcv2.Pattern;
 /// </remarks>
 public sealed class Density
 {
-    /// <summary>How finely the drawing is integrated; every drawn vertex is kept on top of this.</summary>
+    /// <summary>
+    /// How finely a sloping drawing is integrated; every drawn vertex is kept on top of this.
+    /// </summary>
     private const int Grid = 512;
 
     private readonly double[] _xs;
@@ -45,35 +47,64 @@ public sealed class Density
     /// Turn a curve into a distribution.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Zero probability is the drawing's own floor — the lowest point on it — so the deepest part
     /// of the drawing is the value that never appears. A drawing with no height at all has nothing
     /// to weight by, and becomes a flat distribution rather than an error.
+    /// </para>
+    /// <para>
+    /// Where the drawing JUMPS — between two bars of <c>interp="step"</c>, or on a vertical line —
+    /// the grid holds that x twice, once with the height on each side. The cell between the two
+    /// has no width and so no share. With one height per x the jump was read as a slope one cell
+    /// wide, and values turned up where nothing was drawn.
+    /// </para>
     /// </remarks>
     public static Density Of(Curve curve)
     {
         double[] vertices = curve.Xs;
-        double xMax = vertices[^1];
+        double[] drawn = curve.Ys;
 
         var grid = new List<double>();
-        int per = Math.Max(1, (int)Math.Ceiling((double)Grid / Math.Max(1, vertices.Length - 1)));
+        var heights = new List<double>();
+        // A bar is level from end to end, so it is one cell and needs no subdivision.
+        bool step = curve.Interpolation == Interp.Step;
+        int per = step
+            ? 1
+            : Math.Max(1, (int)Math.Ceiling((double)Grid / Math.Max(1, vertices.Length - 1)));
+        double reached = double.NaN;
         for (int i = 0; i < vertices.Length - 1; i++)
         {
             double a = vertices[i];
             double b = vertices[i + 1];
-            for (int k = 0; k < per; k++)
+            if (b <= a)
             {
-                grid.Add(a + ((b - a) * k / per));
+                continue; // a vertical line: a jump, with no width to hold a value
             }
+
+            double left = drawn[i];
+            if (reached != left)
+            {
+                grid.Add(a);
+                heights.Add(left);
+            }
+
+            for (int k = 1; k < per; k++)
+            {
+                double x = a + ((b - a) * k / per);
+                grid.Add(x);
+                heights.Add(curve.HeightOnSegment(i, x));
+            }
+
+            reached = step ? left : drawn[i + 1];
+            grid.Add(b);
+            heights.Add(reached);
         }
 
-        grid.Add(xMax);
-
-        var xs = new double[grid.Count];
-        var dens = new double[grid.Count];
-        for (int i = 0; i < grid.Count; i++)
+        double[] xs = grid.ToArray();
+        var dens = new double[xs.Length];
+        for (int i = 0; i < xs.Length; i++)
         {
-            xs[i] = grid[i];
-            dens[i] = Math.Max(0, curve.HeightAtX(xs[i]) - curve.YMin);
+            dens[i] = Math.Max(0, heights[i] - curve.YMin);
         }
 
         var cum = new double[xs.Length];
@@ -89,13 +120,14 @@ public sealed class Density
         {
             var flat = new double[xs.Length];
             var uniform = new double[xs.Length];
+            double width = xs[^1] - xs[0];
             for (int i = 0; i < xs.Length; i++)
             {
                 flat[i] = 1;
-                uniform[i] = xs.Length > 1 ? (double)i / (xs.Length - 1) : 0;
+                uniform[i] = (xs[i] - xs[0]) / width;
             }
 
-            return new Density(xs, flat, uniform, xMax - xs[0], curve.YRange, curve.Decimals);
+            return new Density(xs, flat, uniform, width, curve.YRange, curve.Decimals);
         }
 
         var cdf = new double[cum.Length];

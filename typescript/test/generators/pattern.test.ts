@@ -328,6 +328,50 @@ describe('mode="density" — the drawing as a distribution, not a trajectory', (
     expect(right / left).toBeLessThan(2.4);
   });
 
+  /*
+   * Two bars with nothing between them. The jump used to be read as a slope one
+   * grid cell wide, and a handful of values landed where no bar stands.
+   */
+  it('nothing lands where step has drawn no bar, and the shares are the areas', () => {
+    const bars = nums(
+      'points="0,0 50,100 100,100" y_range="0..100" decimals="4" interp="step" mode="density"',
+      { now: NOW, engine: 1 },
+      20000,
+    );
+    expect(Math.min(...bars)).toBeGreaterThanOrEqual(50);
+
+    // 25 wide at 10, 5 wide at 60, 20 wide at 30, over a floor of 0: 250 : 300 : 600.
+    const three = nums(
+      'points="0,10 25,60 30,0 80,30 100,0" y_range="0..100" decimals="4" interp="step" mode="density"',
+      { now: NOW, engine: 1 },
+      20000,
+    );
+    const share = (lo: number, hi: number): number =>
+      three.filter((v) => v >= lo && v < hi).length / three.length;
+    expect(share(0, 25)).toBeCloseTo(250 / 1150, 1);
+    expect(share(25, 30)).toBeCloseTo(300 / 1150, 1);
+    expect(share(30, 80)).toBe(0);
+    expect(share(80, 100)).toBeCloseTo(600 / 1150, 1);
+  });
+
+  it('a line drawn straight up is a jump, not a slope beside it', () => {
+    const xs = nums(
+      'points="0,0 50,0 50,100 100,100" y_range="0..100" decimals="4" mode="density"',
+      { now: NOW, engine: 1 },
+      20000,
+    );
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(50);
+  });
+
+  it('a line along the floor is a flat spread wherever its points stand', () => {
+    const xs = nums(
+      'points="0,0 1,0 100,0" y_range="0..100" mode="density"',
+      { now: NOW, engine: 1 },
+      20000,
+    );
+    expect(xs.filter((v) => v < 10).length / xs.length).toBeCloseTo(0.1, 1);
+  });
+
   it('a drawing with no height at all degrades to a uniform spread', () => {
     const xs = nums(
       'points="0,10 100,10" y_range="0..100" mode="density"',

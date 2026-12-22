@@ -68,6 +68,15 @@ public final class Curve {
     return xs;
   }
 
+  /** The drawn heights, one for each of {@link #xs()}. */
+  double[] ys() {
+    return ys;
+  }
+
+  Interp interp() {
+    return interp;
+  }
+
   public double yMin() {
     return yMin;
   }
@@ -176,7 +185,11 @@ public final class Curve {
 
   /** The drawn height at a horizontal coordinate. */
   double heightAtX(double x) {
-    int k = segmentAt(xs, x);
+    return heightOnSegment(segmentAt(xs, x), x);
+  }
+
+  /** The same, read off the stretch between the drawn points k and k + 1. */
+  double heightOnSegment(int k, double x) {
     double xa = xs[k];
     double xb = xs[k + 1];
     double ya = ys[k];

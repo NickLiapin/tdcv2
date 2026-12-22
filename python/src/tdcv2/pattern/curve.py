@@ -298,9 +298,9 @@ def format_value(value: float, decimals: int) -> str:
     return numbers.to_fixed(value, decimals)
 
 
-def height_at(curve: Curve, x: float) -> float:
-    """The drawn height at a horizontal coordinate — what a density integrates."""
-    return _height_at(curve, x)
+def height_on_segment(curve: Curve, k: int, x: float) -> float:
+    """The drawn height between the points k and k + 1 — what a density integrates."""
+    return _height_on_segment(curve, k, x)
 
 
 def segment_at(xs: tuple[float, ...], x: float) -> int:
@@ -345,7 +345,10 @@ def _segment_at(xs: tuple[float, ...], x: float) -> int:
 
 
 def _height_at(curve: Curve, x: float) -> float:
-    k = _segment_at(curve.xs, x)
+    return _height_on_segment(curve, _segment_at(curve.xs, x), x)
+
+
+def _height_on_segment(curve: Curve, k: int, x: float) -> float:
     xa, xb = curve.xs[k], curve.xs[k + 1]
     ya, yb = curve.ys[k], curve.ys[k + 1]
     dx = xb - xa

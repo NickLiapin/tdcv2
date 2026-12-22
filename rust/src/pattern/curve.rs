@@ -121,6 +121,15 @@ impl Curve {
         &self.xs
     }
 
+    /// The drawn heights, one for each of `xs()`.
+    pub fn ys(&self) -> &[f64] {
+        &self.ys
+    }
+
+    pub fn interp(&self) -> Interp {
+        self.interp
+    }
+
     pub fn y_min(&self) -> f64 {
         self.y_min
     }
@@ -135,7 +144,11 @@ impl Curve {
 
     /// The drawn height at a horizontal coordinate.
     pub fn height_at_x(&self, x: f64) -> f64 {
-        let k = segment_at(&self.xs, x);
+        self.height_on_segment(segment_at(&self.xs, x), x)
+    }
+
+    /// The same, read off the stretch between the drawn points k and k + 1.
+    pub fn height_on_segment(&self, k: usize, x: f64) -> f64 {
         let (xa, xb) = (self.xs[k], self.xs[k + 1]);
         let (ya, yb) = (self.ys[k], self.ys[k + 1]);
         let dx = xb - xa;

@@ -311,8 +311,12 @@ function segmentAt(xs: readonly number[], x: number): number {
 
 /** Curve height at a horizontal coordinate, honouring the interpolation mode. */
 function heightAtX(curve: SignalCurve, x: number): number {
+  return heightOnSegment(curve, segmentAt(curve.xs, x), x);
+}
+
+/** The same, read off the stretch between the drawn points k and k + 1. */
+function heightOnSegment(curve: SignalCurve, k: number, x: number): number {
   const { xs, ys } = curve;
-  const k = segmentAt(xs, x);
   const xa = xs[k] ?? 0;
   const xb = xs[k + 1] ?? 0;
   const ya = ys[k] ?? 0;
@@ -413,6 +417,11 @@ export function formatSignal(v: number, curve: SignalCurve): string {
  * the baseline there, and `cdf` the normalized running area — inverting it turns
  * a uniform draw into a value. The grid keeps every drawn vertex and subdivides
  * between them, so `interp="smooth"` shapes the distribution too.
+ *
+ * Where the drawing JUMPS — between two bars of `interp="step"`, or on a vertical
+ * line — the grid holds that x twice, once with the height on each side. The cell
+ * between the two has no width and so no share. With one height per x the jump was
+ * read as a slope one cell wide, and values turned up where nothing was drawn.
  */
 export interface Density {
   readonly xs: readonly number[];
@@ -425,7 +434,7 @@ export interface Density {
   readonly decimals: number;
 }
 
-/** How many grid points the density is integrated on (vertices are all kept). */
+/** How many cells a sloping drawing is integrated on (vertices are all kept). */
 const DENSITY_GRID = 512;
 
 /**
@@ -436,20 +445,32 @@ const DENSITY_GRID = 512;
  * by and degrades to a uniform distribution rather than an error.
  */
 export function buildDensity(curve: SignalCurve): Density {
-  const { xs: vertices } = curve;
-  const xMax = vertices[vertices.length - 1] ?? 0;
+  const { xs: vertices, ys } = curve;
 
-  // Grid = the drawn vertices plus enough subdivision to resolve curvature.
+  // Grid = the drawn vertices plus enough subdivision to resolve curvature. A bar
+  // is level from end to end, so it is one cell and needs none.
   const grid: number[] = [];
-  const per = Math.max(1, Math.ceil(DENSITY_GRID / Math.max(1, vertices.length - 1)));
+  const dens: number[] = [];
+  const add = (x: number, y: number): void => {
+    grid.push(x);
+    dens.push(Math.max(0, y - curve.yMin));
+  };
+  const step = curve.interp === 'step';
+  const per = step ? 1 : Math.max(1, Math.ceil(DENSITY_GRID / Math.max(1, vertices.length - 1)));
+  let reached: number | undefined;
   for (let i = 0; i < vertices.length - 1; i++) {
     const a = vertices[i] ?? 0;
     const b = vertices[i + 1] ?? 0;
-    for (let k = 0; k < per; k++) grid.push(a + ((b - a) * k) / per);
+    if (b <= a) continue; // a vertical line: a jump, with no width to hold a value
+    const left = ys[i] ?? 0;
+    if (reached !== left) add(a, left);
+    for (let k = 1; k < per; k++) {
+      const x = a + ((b - a) * k) / per;
+      add(x, heightOnSegment(curve, i, x));
+    }
+    reached = step ? left : (ys[i + 1] ?? 0);
+    add(b, reached);
   }
-  grid.push(xMax);
-
-  const dens = grid.map((x) => Math.max(0, heightAtX(curve, x) - curve.yMin));
   const cum: number[] = [0];
   let total = 0;
   for (let i = 0; i < grid.length - 1; i++) {
@@ -459,13 +480,13 @@ export function buildDensity(curve: SignalCurve): Density {
   }
   if (total <= 0) {
     // Nothing to weight by: every value equally likely.
-    const flat = grid.map(() => 1);
-    const uniform = grid.map((_, i) => (grid.length > 1 ? i / (grid.length - 1) : 0));
+    const x0 = grid[0] ?? 0;
+    const width = (grid[grid.length - 1] ?? 0) - x0;
     return {
       xs: grid,
-      dens: flat,
-      cdf: uniform,
-      area: xMax - (grid[0] ?? 0),
+      dens: grid.map(() => 1),
+      cdf: grid.map((x) => (x - x0) / width),
+      area: width,
       ...(curve.yRange ? { yRange: curve.yRange } : {}),
       decimals: curve.decimals,
     };

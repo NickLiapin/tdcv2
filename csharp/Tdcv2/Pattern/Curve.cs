@@ -63,6 +63,11 @@ public sealed class Curve
 
     public double[] Xs => _xs;
 
+    /// <summary>The drawn heights, one for each of <see cref="Xs"/>.</summary>
+    internal double[] Ys => _ys;
+
+    internal Interp Interpolation => _interp;
+
     public double YMin => _yMin;
 
     public double[]? YRange => _yRange;
@@ -182,9 +187,11 @@ public sealed class Curve
     }
 
     /// <summary>The drawn height at a horizontal coordinate.</summary>
-    internal double HeightAtX(double x)
+    internal double HeightAtX(double x) => HeightOnSegment(SegmentAt(_xs, x), x);
+
+    /// <summary>The same, read off the stretch between the drawn points k and k + 1.</summary>
+    internal double HeightOnSegment(int k, double x)
     {
-        int k = SegmentAt(_xs, x);
         double xa = _xs[k];
         double xb = _xs[k + 1];
         double ya = _ys[k];

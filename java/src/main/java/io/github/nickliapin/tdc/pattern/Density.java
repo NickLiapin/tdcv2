@@ -17,7 +17,7 @@ import java.util.List;
  */
 public final class Density {
 
-  /** How finely the drawing is integrated; every drawn vertex is kept on top of this. */
+  /** How finely a sloping drawing is integrated; every drawn vertex is kept on top of this. */
   private static final int GRID = 512;
 
   private final double[] xs;
@@ -47,27 +47,51 @@ public final class Density {
    * <p>Zero probability is the drawing's own floor — the lowest point on it — so the deepest
    * part of the drawing is the value that never appears. A drawing with no height at all has
    * nothing to weight by, and becomes a flat distribution rather than an error.
+   *
+   * <p>Where the drawing JUMPS — between two bars of {@code interp="step"}, or on a vertical line —
+   * the grid holds that x twice, once with the height on each side. The cell between the two has no
+   * width and so no share. With one height per x the jump was read as a slope one cell wide, and
+   * values turned up where nothing was drawn.
    */
   public static Density of(Curve curve) {
     double[] vertices = curve.xs();
-    double xMax = vertices[vertices.length - 1];
+    double[] drawn = curve.ys();
 
     List<Double> grid = new ArrayList<>();
-    int per = Math.max(1, (int) Math.ceil((double) GRID / Math.max(1, vertices.length - 1)));
+    List<Double> heights = new ArrayList<>();
+    // A bar is level from end to end, so it is one cell and needs no subdivision.
+    boolean step = curve.interp() == Curve.Interp.STEP;
+    int per =
+        step
+            ? 1
+            : Math.max(1, (int) Math.ceil((double) GRID / Math.max(1, vertices.length - 1)));
+    double reached = Double.NaN;
     for (int i = 0; i < vertices.length - 1; i++) {
       double a = vertices[i];
       double b = vertices[i + 1];
-      for (int k = 0; k < per; k++) {
-        grid.add(a + (b - a) * k / per);
+      if (b <= a) {
+        continue; // a vertical line: a jump, with no width to hold a value
       }
+      double left = drawn[i];
+      if (reached != left) {
+        grid.add(a);
+        heights.add(left);
+      }
+      for (int k = 1; k < per; k++) {
+        double x = a + (b - a) * k / per;
+        grid.add(x);
+        heights.add(curve.heightOnSegment(i, x));
+      }
+      reached = step ? left : drawn[i + 1];
+      grid.add(b);
+      heights.add(reached);
     }
-    grid.add(xMax);
 
     double[] xs = new double[grid.size()];
     double[] dens = new double[grid.size()];
     for (int i = 0; i < grid.size(); i++) {
       xs[i] = grid.get(i);
-      dens[i] = Math.max(0, curve.heightAtX(xs[i]) - curve.yMin());
+      dens[i] = Math.max(0, heights.get(i) - curve.yMin());
     }
 
     double[] cum = new double[xs.length];
@@ -81,11 +105,12 @@ public final class Density {
     if (total <= 0) {
       double[] flat = new double[xs.length];
       double[] uniform = new double[xs.length];
+      double width = xs[xs.length - 1] - xs[0];
       for (int i = 0; i < xs.length; i++) {
         flat[i] = 1;
-        uniform[i] = xs.length > 1 ? (double) i / (xs.length - 1) : 0;
+        uniform[i] = (xs[i] - xs[0]) / width;
       }
-      return new Density(xs, flat, uniform, xMax - xs[0], curve.yRange(), curve.decimals());
+      return new Density(xs, flat, uniform, width, curve.yRange(), curve.decimals());
     }
 
     double[] cdf = new double[cum.length];

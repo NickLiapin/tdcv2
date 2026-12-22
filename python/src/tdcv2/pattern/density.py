@@ -16,10 +16,10 @@ import math
 from dataclasses import dataclass
 
 from ..lib import numbers
-from .curve import Curve, height_at
+from .curve import Curve, height_on_segment
 
-# How many grid points the drawing is integrated on. Every drawn vertex is kept regardless; this
-# only decides how finely the space between them is subdivided.
+# How many grid points a sloping drawing is integrated on. Every drawn vertex is kept
+# regardless; this only decides how finely the space between them is subdivided.
 GRID = 512
 
 
@@ -44,19 +44,37 @@ def build(curve: Curve) -> Density:
     point otherwise — so the deepest part of the drawing is the value that never appears. A drawing
     with no height at all is not an error: it has nothing to weight by, so it degrades to a
     uniform distribution.
+
+    Where the drawing JUMPS — between two bars of ``interp="step"``, or on a vertical line — the
+    grid holds that x twice, once with the height on each side. The cell between the two has no
+    width and so no share. With one height per x the jump was read as a slope one cell wide, and
+    values turned up where nothing was drawn.
     """
-    vertices = curve.xs
-    x_max = vertices[-1]
+    vertices, drawn = curve.xs, curve.ys
 
     grid: list[float] = []
-    per = max(1, math.ceil(GRID / max(1, len(vertices) - 1)))
+    heights: list[float] = []
+    # A bar is level from end to end, so it is one cell and needs no subdivision.
+    step = curve.interp == "step"
+    per = 1 if step else max(1, math.ceil(GRID / max(1, len(vertices) - 1)))
+    reached: float | None = None
     for i in range(len(vertices) - 1):
         a, b = vertices[i], vertices[i + 1]
-        for k in range(per):
-            grid.append(a + (b - a) * k / per)
-    grid.append(x_max)
+        if b <= a:
+            continue  # a vertical line: a jump, with no width to hold a value
+        left = drawn[i]
+        if reached != left:
+            grid.append(a)
+            heights.append(left)
+        for k in range(1, per):
+            x = a + (b - a) * k / per
+            grid.append(x)
+            heights.append(height_on_segment(curve, i, x))
+        reached = left if step else drawn[i + 1]
+        grid.append(b)
+        heights.append(reached)
 
-    dens = [max(0.0, height_at(curve, x) - curve.y_min) for x in grid]
+    dens = [max(0.0, height - curve.y_min) for height in heights]
     cumulative = [0.0]
     total = 0.0
     for i in range(len(grid) - 1):
@@ -65,10 +83,11 @@ def build(curve: Curve) -> Density:
         cumulative.append(total)
 
     if total <= 0:
+        width = grid[-1] - grid[0]
         flat = [1.0] * len(grid)
-        uniform = [(i / (len(grid) - 1) if len(grid) > 1 else 0.0) for i in range(len(grid))]
+        uniform = [(x - grid[0]) / width for x in grid]
         return Density(
-            tuple(grid), tuple(flat), tuple(uniform), x_max - grid[0], curve.y_range, curve.decimals
+            tuple(grid), tuple(flat), tuple(uniform), width, curve.y_range, curve.decimals
         )
 
     return Density(
