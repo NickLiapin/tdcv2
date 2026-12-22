@@ -334,7 +334,7 @@ function evalElement(el: ElementContext, scope: EvalScope): Value {
     case 'to_number':
       return int(parseIntStrict(coerceStr(evalSlot(n.children, scope))));
     case 'pad': {
-      const width = Number(attrOf(n.attrs, 'pad', 'width') ?? '0');
+      const width = wholeAttr('pad', 'width', attrOf(n.attrs, 'pad', 'width') ?? '0');
       const fill = attrOf(n.attrs, 'pad', 'fill') ?? '0';
       return str(padStartByCodePoint(coerceStr(evalSlot(n.children, scope)), width, fill));
     }
@@ -356,8 +356,8 @@ function evalElement(el: ElementContext, scope: EvalScope): Value {
       return str(
         applySlice(
           coerceStr(evalSlot(n.children, scope)),
-          Number(attrOf(n.attrs, 'slice', 'from') ?? '0'),
-          to === undefined ? undefined : Number(to),
+          wholeAttr('slice', 'from', attrOf(n.attrs, 'slice', 'from') ?? '0'),
+          to === undefined ? undefined : wholeAttr('slice', 'to', to),
         ),
       );
     }
@@ -478,6 +478,17 @@ export function evaluateComputePredicate(
   const pred = contentElements(validEl.content()).find((c) => nodeName(c) !== '');
   if (pred === undefined) throw new ComputeError('<valid> requires a predicate child');
   return evalPredicate(pred, { fields, vars: new Map() });
+}
+
+/**
+ * A position or a width. `Number()` read `width="abc"` as NaN and `width="2.5"` as two and a half
+ * characters, and each language made something else of them. The validator refuses the same
+ * values first (TDC188); this is for a caller that skipped it.
+ */
+function wholeAttr(tag: string, name: string, raw: string): number {
+  const text = raw.trim();
+  if (!/^-?\d+$/.test(text)) throw new ComputeError(`<${tag}>: "${name}" must be a whole number`);
+  return Number(text);
 }
 
 /**

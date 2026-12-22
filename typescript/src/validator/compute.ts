@@ -712,12 +712,42 @@ function walkExpr(el: ElementContext, scope: VScope, diags: Diagnostic[]): void 
     case 'split':
     case 'length':
     case 'to_number':
-    case 'pad':
+    case 'pad': {
+      const width = n.attrs['width'];
+      if (width !== undefined && !/^\d+$/.test(width.trim())) {
+        report(
+          diags,
+          n.node,
+          'TDC188',
+          `<pad width="${width}"> is not a whole number of characters`,
+          'Write the length the value should reach, e.g. <pad width="6" fill="0">. A longer ' +
+            'value is left as it is.',
+        );
+      }
+      walkSlot(n.children, scope, diags, n);
+      return;
+    }
+    case 'slice': {
+      for (const name of ['from', 'to']) {
+        const raw = n.attrs[name];
+        if (raw === undefined || /^-?\d+$/.test(raw.trim())) continue;
+        report(
+          diags,
+          n.node,
+          'TDC188',
+          `<slice ${name}="${raw}"> is not a whole number`,
+          'Positions are whole numbers counted from zero, and to= is not included: ' +
+            '<slice from="0" to="3"> keeps three characters. A negative one counts from the ' +
+            'end. Leave to= out to keep the rest.',
+        );
+      }
+      walkSlot(n.children, scope, diags, n);
+      return;
+    }
     case 'upper':
     case 'lower':
     case 'capitalize':
     case 'title':
-    case 'slice':
     case 'replace':
     case 'trim':
     case 'result':

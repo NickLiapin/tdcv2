@@ -69,6 +69,54 @@
       "expected": "Cee, Ann"
     },
     {
+      "kind": "mask",
+      "arg": "[<]w[1..-1][>]",
+      "input": "Cher",
+      "expected": "[<][>]"
+    },
+    {
+      "kind": "mask",
+      "arg": "[<]w[1..-1][>]",
+      "input": "Ann Bee Cee",
+      "expected": "[<]Bee Cee[>]"
+    },
+    {
+      "kind": "mask",
+      "arg": "[<]x[2..-2][>]",
+      "input": "ab",
+      "expected": "[<][>]"
+    },
+    {
+      "kind": "mask",
+      "arg": "[<]x[2..-2][>]",
+      "input": "abcde",
+      "expected": "[<]cd[>]"
+    },
+    {
+      "kind": "mask",
+      "arg": "x[3..0]",
+      "input": "abcdef",
+      "expected": "dcba"
+    },
+    {
+      "kind": "mask",
+      "arg": "x[3..0]",
+      "input": "ab",
+      "expected": "ba"
+    },
+    {
+      "kind": "mask",
+      "arg": "x[-1..0]",
+      "input": "abc",
+      "expected": "cba"
+    },
+    {
+      "kind": "mask",
+      "arg": "x[-1..-3]",
+      "input": "abcdef",
+      "expected": "fed"
+    },
+    {
       "kind": "upper",
       "arg": "",
       "input": "straße",
@@ -91,6 +139,66 @@
       "arg": "",
       "input": "mcDonald and sons",
       "expected": "McDonald And Sons"
+    },
+    {
+      "kind": "upper",
+      "arg": "",
+      "input": "ıi",
+      "expected": "II"
+    },
+    {
+      "kind": "capitalize",
+      "arg": "",
+      "input": "ıi",
+      "expected": "Ii"
+    },
+    {
+      "kind": "title",
+      "arg": "",
+      "input": "new york",
+      "expected": "New York"
+    },
+    {
+      "kind": "title",
+      "arg": "",
+      "input": "a　b cd\u001ce",
+      "expected": "A　B Cd\u001ce"
+    },
+    {
+      "kind": "mask",
+      "arg": "w[1]",
+      "input": "new york",
+      "expected": "york"
+    },
+    {
+      "kind": "trim",
+      "arg": "",
+      "input": " Austin ",
+      "expected": "Austin"
+    },
+    {
+      "kind": "trim",
+      "arg": "",
+      "input": "﻿\t\n\u000b\f\r       　x﻿",
+      "expected": "x"
+    },
+    {
+      "kind": "trim",
+      "arg": "",
+      "input": "x",
+      "expected": "x"
+    },
+    {
+      "kind": "trim",
+      "arg": "",
+      "input": "\u001cx\u001f",
+      "expected": "\u001cx\u001f"
+    },
+    {
+      "kind": "trim",
+      "arg": "",
+      "input": "​x᠎",
+      "expected": "​x᠎"
     },
     {
       "kind": "slice",
@@ -135,6 +243,36 @@
       "expected": "12 3456 7890"
     },
     {
+      "kind": "group",
+      "arg": "3,_",
+      "input": "-123",
+      "expected": "-123"
+    },
+    {
+      "kind": "group",
+      "arg": "3,_",
+      "input": "-1234567",
+      "expected": "-1_234_567"
+    },
+    {
+      "kind": "group",
+      "arg": "3,_",
+      "input": "+1234",
+      "expected": "+1_234"
+    },
+    {
+      "kind": "group",
+      "arg": "3,_",
+      "input": "-1234.5678",
+      "expected": "-1_234.5678"
+    },
+    {
+      "kind": "group",
+      "arg": "3,_",
+      "input": "-12-34",
+      "expected": "-12_-34"
+    },
+    {
       "kind": "compact",
       "arg": "",
       "input": "1000000",
@@ -151,6 +289,42 @@
       "arg": "",
       "input": "not a number",
       "expected": "not a number"
+    },
+    {
+      "kind": "compact",
+      "arg": "",
+      "input": "9007199254740993",
+      "expected": "2gosa7pa2gx"
+    },
+    {
+      "kind": "compact",
+      "arg": "",
+      "input": "-9007199254740993",
+      "expected": "-2gosa7pa2gx"
+    },
+    {
+      "kind": "compact",
+      "arg": "",
+      "input": "9223372036854775807",
+      "expected": "1y2p0ij32e8e7"
+    },
+    {
+      "kind": "compact",
+      "arg": "16",
+      "input": "-9223372036854775808",
+      "expected": "-8000000000000000"
+    },
+    {
+      "kind": "compact",
+      "arg": "",
+      "input": "9223372036854775808",
+      "expected": "9223372036854775808"
+    },
+    {
+      "kind": "compact",
+      "arg": "2",
+      "input": "-5",
+      "expected": "-101"
     },
     {
       "kind": "csv",

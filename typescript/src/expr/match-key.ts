@@ -28,11 +28,10 @@
  * front, and everything else keys by itself.
  */
 
+import { isInt64 } from '../lib/int64.js';
+
 /** Digits, optionally signed, and nothing else — the same test the evaluator uses. */
 const WHOLE_NUMBER = /^[+-]?\d+$/;
-
-const INT64_MIN = -9223372036854775808n;
-const INT64_MAX = 9223372036854775807n;
 
 /**
  * `"01"` and `"1"` share the key `"1"`; `"1.0"` and `"1"` do not share one,
@@ -43,6 +42,6 @@ export function matchKey(value: string): string {
   const parsed = BigInt(value);
   // Outside the exact domain the evaluator stops treating it as a whole number,
   // and so does this.
-  if (parsed < INT64_MIN || parsed > INT64_MAX) return value;
+  if (!isInt64(parsed)) return value;
   return parsed.toString();
 }

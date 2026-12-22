@@ -7,6 +7,8 @@
  * docs/specs/2026-07-18-output-formatting-and-ordering-design.md.
  */
 
+import { isInt64 } from '../lib/int64.js';
+
 export const CASE_TRANSFORMS = ['upper', 'lower', 'capitalize', 'title'] as const;
 
 /**
@@ -79,15 +81,15 @@ export function applyTrim(s: string): string {
 /** Group characters from the RIGHT into chunks of `size`, joined by `sep`. */
 export function applyGroup(s: string, size: number, sep: string): string {
   if (!Number.isFinite(size) || size <= 0 || s.length === 0) return s;
-  // A decimal number is grouped where a person groups one: the digits BEFORE
-  // the separator, and nowhere else. Chunking the whole string from the right
-  // put the space in the fraction — `1234.56` came out `1 234 .56`, which is a
-  // number in no locale, and nothing said so. Only this exact shape is treated
-  // as a number: `group:4` on a card number stays the blocks it was written for,
-  // and so does every other string.
-  const decimal = /^([+-]?)(\d+)(\.\d+)$/.exec(s);
-  if (decimal) {
-    const [, sign = '', whole = '', fraction = ''] = decimal;
+  // A number is grouped where a person groups one: the digits BEFORE the point,
+  // and neither the fraction nor the sign. Chunking the whole string from the
+  // right put the space in the fraction — `1234.56` came out `1 234 .56` — and
+  // counted the minus as a digit, so `-123` came out `-,123`. Plain digits read
+  // the same either way: `group:4` on a card number gives the blocks it was
+  // written for, and any other string is chunked whole.
+  const number = /^([+-]?)(\d+)(\.\d+)?$/.exec(s);
+  if (number) {
+    const [, sign = '', whole = '', fraction = ''] = number;
     return sign + chunkFromRight(whole, size, sep) + fraction;
   }
   return chunkFromRight(s, size, sep);
@@ -273,7 +275,9 @@ function wordSpans(chars: readonly string[]): { start: number; end: number }[] {
  * have left. So the same notation reads as a move when nothing else picks that
  * position up, and as a copy when something does.
  *
- * Lenient by design: an out-of-range index emits nothing, silently — the input
+ * Lenient by design: an out-of-range index emits nothing, silently — so does a range
+ * whose end, counted from the back, falls before its start (`w[1..-1]` of one word).
+ * The input
  * length is unknown until render time, so there is nothing to validate against,
  * and aborting a million-row run over one short value is worse than a gap.
  */
@@ -292,6 +296,11 @@ export function applyMask(pattern: string, input: string): string {
   const walk = (from: number, to: number, len: number): number[] => {
     const a = resolve(from, len);
     const b = resolve(to, len);
+    // `w[1..-1]` is "from the second to the last", and on a value of one word there is nothing
+    // there. The end resolved to 0 and the range ran BACKWARDS onto word 0, so the mask printed
+    // the very word it left out. Written descending on purpose — `x[3..0]`, `x[-1..0]` — it
+    // still descends.
+    if (from >= 0 && to < 0 && b < a) return [];
     const step = a <= b ? 1 : -1;
     const out: number[] = [];
     for (let i = a; step > 0 ? i <= b : i >= b; i += step) {
@@ -386,9 +395,10 @@ export function applyCompact(value: string, base: number): string {
   const text = value.trim();
   if (!/^-?\d+$/.test(text)) return value;
   if (!Number.isInteger(base) || base < 2 || base > 36) return value;
-  const n = Number(text);
-  if (!Number.isSafeInteger(n)) return value;
-  return (n < 0 ? '-' : '') + Math.abs(n).toString(base);
+  // Every whole number a counter or an id can hold — signed 64-bit, the domain of the whole
+  // engine. A double stops at 2^53, and ids past it came out unshortened.
+  const n = BigInt(text);
+  return isInt64(n) ? n.toString(base) : value;
 }
 
 /**

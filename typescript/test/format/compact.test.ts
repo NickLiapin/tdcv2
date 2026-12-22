@@ -68,9 +68,13 @@ describe('applyCompact', () => {
     expect(applyCompact('-1000000', 36)).toBe('-lfls');
   });
 
-  it('refuses to mangle a number too large to be exact', () => {
-    // Beyond 2^53 a JS number cannot represent every integer, so converting
-    // would quietly map different ids onto the same text.
-    expect(applyCompact('9007199254740993', 36)).toBe('9007199254740993');
+  it('converts every whole number a column can hold, past where a double is exact', () => {
+    expect(applyCompact('9007199254740993', 36)).toBe('2gosa7pa2gx');
+    expect(applyCompact('9223372036854775807', 36)).toBe('1y2p0ij32e8e7');
+    expect(applyCompact('-9223372036854775808', 16)).toBe('-8000000000000000');
+  });
+
+  it('leaves a number past 64 bits as it was written', () => {
+    expect(applyCompact('9223372036854775808', 36)).toBe('9223372036854775808');
   });
 });

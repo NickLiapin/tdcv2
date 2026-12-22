@@ -15,6 +15,10 @@
  * caught earlier by the validator (`checkCompute`).
  */
 
+import { INT64_MAX, INT64_MIN, isInt64 } from '../lib/int64.js';
+
+export { INT64_MAX, INT64_MIN };
+
 export type Value =
   | { readonly t: 'int'; readonly v: bigint }
   | { readonly t: 'str'; readonly v: string }
@@ -27,11 +31,6 @@ export class ComputeError extends Error {
     this.name = 'ComputeError';
   }
 }
-
-// Signed 64-bit bounds. Kept explicit so overflow is a deterministic error in
-// every language implementation rather than a silent wrap.
-export const INT64_MIN = -(2n ** 63n);
-export const INT64_MAX = 2n ** 63n - 1n;
 
 /** Wrap a BigInt as an `int` value, guarding the signed 64-bit range. */
 export function int(v: bigint): Value {
@@ -50,7 +49,7 @@ export function list(v: readonly Value[]): Value {
 
 /** Throw if `v` leaves the signed 64-bit range; otherwise return it unchanged. */
 export function guard64(v: bigint): bigint {
-  if (v < INT64_MIN || v > INT64_MAX) {
+  if (!isInt64(v)) {
     throw new ComputeError(`integer overflow: ${v.toString()} is outside the signed 64-bit range`);
   }
   return v;
