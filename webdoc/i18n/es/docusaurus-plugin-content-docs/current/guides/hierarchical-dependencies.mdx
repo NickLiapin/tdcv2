@@ -118,9 +118,24 @@ que `${{CityRU}}${{CityFR}}` produce una sola ciudad.
 [capa de formato](../guides/masks-and-case.mdx), así que compara contra el valor que
 produjo el generador del padre, no contra el que imprime la fila. Un padre escrito
 `<gen type="text" value="alpha,beta" case="upper"/>` imprime `ALPHA`, y el hijo que lo
-sigue debe decir igualmente `parent="Kind.alpha"`. Escribir la forma impresa no coincide
-en silencio: detiene la corrida con _filters on parent value "Kind.ALPHA", which the
-parent never produces_. Lo mismo vale para `mask=`.
+sigue debe decir igualmente `parent="Kind.alpha"`. La forma impresa no coincide en ninguna
+fila, y TDC lo advierte:
+
+```text
+warning[TDC216]: "Kind" never produces "ALPHA", so this sequence is drawn on no row
+help: did you mean "alpha"?
+note: "Kind" draws: alpha, beta. parent= compares the value drawn, before case= or mask= changes how it prints.
+```
+
+Lo mismo vale para `mask=`, `missing=` y `anomaly=`: el hijo mira el valor anterior a ellos.
+
+La excepción es una columna de un grupo [`<uniq>` o `<distinct>`](../constructs/unique-values.mdx)
+a nivel de `<env>`. El grupo puede reemplazar el valor sacado, así que un hijo declarado debajo
+del grupo sigue el valor que el grupo dejó en la fila.
+
+Dentro de [`<pool per="Day">`](../pools/per-group.mdx) rige la misma excepción: una sola tabla
+sirve a todas las filas que imprimen el mismo día, así que `parent="Day.…"` mira el valor
+impreso.
 
 :::
 

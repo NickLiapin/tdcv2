@@ -429,8 +429,6 @@ international   100
 
 Three hundred records match `US|CA|MX`, and `90 + 210 = 300` — 30% of the branch, to the
 record.
-A share inside a branch costs you the streaming engine in two cases; see
-[Deterministic across engines](#deterministic-across-engines).
 
 ## A `<switch>` inside a `<case>`
 
@@ -483,14 +481,6 @@ works, and `<default>` covers the rows of THAT BRANCH which matched no inner key
 
 The same `<case>` sits inside [`<mix>`](./mix.md#top), so a nested `<switch>` works there too:
 the mix decides whether a record is an invoice, the switch decides which tax it names.
-
-> [!NOTE]
-> **A share inside a nested branch does not stream**
->
-> A branch of a nested switch covers an intersection of two partitions — the enclosing
-> branch's rows and the inner subject's — which the streaming engines cannot number one row at
-> a time. A [share](#a-share-inside-a-branch) written there is exact, and TDC routes the config
-> to the in-memory engine to keep it so.
 
 ## Selection rules
 
@@ -569,28 +559,9 @@ A branch that **generates** its value draws like any other generator. The result
 fixed by the `seed`, and all three engines (memory / stream / disk) produce the same rows,
 but the value is no longer decided by the subject alone.
 
-Two shapes give up the streaming engine, and both are about a **share** inside a branch:
-
-- the branch is keyed on more than one value (`is="US|CA|MX"`), or it is `<default>`;
-- or the `<switch>` **subject** is not a plain `value=` list — a pack, a file, a
-  `order="sequential"` or a `repeat=` column. Then even a branch keyed on a single value
-  loses it, because the engine cannot enumerate the subject's values ahead of the rows.
-
-Either way those rows are a subset the streaming engine cannot number one row at a time,
-and a share inside the branch needs that numbering. TDC routes such a config to the
-in-memory engine on its own: you get the share as written, and the memory cost of
-holding the run. A branch keyed
-on a **single** value over a plain `value=` list streams normally.
-
-Forcing the streaming engine on one of those configs says so rather than approximating:
-
-`tdcv2 shipping.tdc (engine="2" forced)`
-
-```
-tdcv2: stream mode: a percentage inside <case is="US|CA|MX"> of <switch on="Country">
-("Shipping") is not supported yet — use mode="disk" instead (the router then picks an
-engine that can), or remove it.
-```
+A share inside a branch is exact and streams in any branch: one key, several keys
+(`is="US|CA|MX"`), `<default>`, or a nested `<switch>`. The column that picks the branch can be
+a list, a number, a pack, or a file.
 
 See [Large outputs](../guides/large-outputs.md#top) for the streaming path, and
 [Determinism](../core-concepts/determinism.md#top) for the guarantee.

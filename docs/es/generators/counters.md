@@ -33,19 +33,33 @@ aleatorios), así que la secuencia es idéntica en cada ejecución — las salid
 página son exactas, no solo ilustrativas.
 
 > [!NOTE]
-> **Bajo `parent=` los números siguen siendo 1..N, en un orden que elige la semilla**
+> **Bajo `parent=`, un contador numera en orden las filas del grupo**
 >
 > Un contador en una [secuencia hija](../guides/hierarchical-dependencies.md#top) numera solo las
-> filas que el padre conservó, y un contador dentro de un caso de
-> [`<mix>`](../constructs/mix.md#top) solo las filas que recibió ese caso. Esas filas llevan exactamente `1..N` sin huecos ni repeticiones,
-> pero CUÁL de ellas recibe qué número lo decide la semilla, así que al leer el archivo de
-> arriba abajo puede ver 6, 4, 5, 1, 2, 3 en lugar de 1, 2, 3, 4, 5, 6.
+> filas que el padre conservó, y un contador dentro de una rama de
+> [`<mix>`](../constructs/mix.md#top), de [`<switch>`](../constructs/switch.md#top) o de `if=`, solo las
+> filas de esa rama. De arriba abajo en el archivo son 1, 2, 3 …, sin huecos ni repeticiones:
 >
-> Ese es el precio de un valor que cualquier motor calcula solo a partir de la fila. Numerar
-> las filas conservadas en orden de archivo exigiría contar las conservadas ANTES de cada una,
-> y el motor de streaming no lleva esa suma acumulada — responde por la fila 900.000 sin que
-> existan las 899.999 anteriores. Donde también necesite el orden del archivo, dé al padre
-> `order="sequential"` para que las filas conservadas queden contiguas.
+> ```xml
+> <env count="8" seed="demo">
+>   <sequence name="Gender"><gen type="text" value="M,F" percent="50,50"/></sequence>
+>   <sequence name="Nth" parent="Gender.M"><gen type="increment" value="1"/></sequence>
+> </env>
+> <block><line><data>${{Gender}} ${{Nth}}</data></line></block>
+> ```
+>
+> `tdcv2 demo.tdc`
+>
+> ```
+> F
+> M 1
+> F
+> M 2
+> F
+> M 3
+> M 4
+> F
+> ```
 
 ## `increment` — un contador que sube
 

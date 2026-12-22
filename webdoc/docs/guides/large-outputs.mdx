@@ -38,9 +38,8 @@ Two engines run under "disk", and TDC picks between them **from your config**:
   [`parent`](hierarchical-dependencies.mdx) dependencies, [`<mix>`](../reference/tags.mdx),
   [`<distinct>`](../constructs/unique-values.mdx) — all on the fly.
 - **The exact on-disk engine** — for a promise about the **finished** column rather than
-  the current row: an env-level [`<uniq>`](../constructs/unique-values.mdx) group,
-  [`uniq="true"`](../constructs/unique-values.mdx) on a compound sequence or on a counter,
-  and a [`parent`](hierarchical-dependencies.mdx) whose parent is not a text sequence.
+  the current row: an env-level [`<uniq>`](../constructs/unique-values.mdx) group
+  and [`uniq="true"`](../constructs/unique-values.mdx) on a compound sequence or on a counter.
   It guarantees the result exactly, and it pays for that by checking every tuple and
   repairing the few that repeat. Memory stays bounded while the repeats stay under the
   repair's cap; past that the run hands itself to the in-memory engine and the memory
@@ -58,10 +57,10 @@ Two engines run under "disk", and TDC picks between them **from your config**:
   compound column, which a worker resolving a row on its own has no way to reproduce. That
   one stays on a single thread and says so.
 
-Disk mode has a third destination, and it is the one worth knowing about: seven config
+Disk mode has a third destination, and it is the one worth knowing about: five config
 shapes send the run back to the small in-memory engine, where memory grows with `count`.
 One of them is the commonest way of writing `uniq`. [Which engine runs your
-config](#which-engine-runs-your-config) lists all seven.
+config](#which-engine-runs-your-config) lists all five.
 
 The choice is **deterministic — based on the config, not the hardware** — so the same
 config gives the same result on every machine (reproducibility across machines is a core
@@ -70,16 +69,14 @@ TDC guarantee).
 ## Which engine runs your config
 
 `mode="disk"` asks for bounded memory. It does not always get it. TDC reads the config
-first, and seven shapes route the run to the **small in-memory engine**, whose memory grows
+first, and five shapes route the run to the **small in-memory engine**, whose memory grows
 with the row count. They are checked in this order.
 
 | Shape                                                                                                                                                                | Why it cannot stream                                                                                                                           |
 | :------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`weight=`](../generators/file.mdx) and [`row=`](../generators/file.mdx) on the same `file` generator                                                                | Weighting a linked row draw to an exact quota needs the file's totals up front. **`weight=` on its own streams** — it is the pair that cannot.                                                                |
 | `uniq="true"` on a single drawn column, alone or beside literal text                                                                                                 | The draw is **without replacement**, so the pool and the set already taken both span the whole column.                                         |
-| A `percent=` inside a [`<switch>`](../constructs/switch.mdx#a-share-inside-a-branch) branch keyed on several values — `is="US\|CA\|MX"` — or inside `<default>`; or inside an `if=` branch whose condition is not one value of one list (`if="Gender.Male"` is) | The share is a quota over the branch's own rows, and those rows are a union of subsets, what every other branch left behind, or the rows a condition chose. None of them can be numbered one row at a time. |
 | A [running total](../generators/running.mdx) or a [statistic](../generators/stat.mdx) | A running total adds up the rows before its own, and a statistic is computed over every row of the run. |
-| A bare [`parent="Name"`](../guides/hierarchical-dependencies.mdx) with no value                                                                                       | It narrows a column to the rows where the parent produced anything, and that is not knowable without the parent's whole column. |
 | A weighted choice `(?%{…})` in [`advanced_regex`](../generators/advanced-regex.mdx) — in the column itself, in one part of a composed value, in an `if=` branch, a `<mix>` or a `<switch>` | The share is a quota over the rows that **reach** the choice, and which rows those are is known only once the pattern has been walked for every row. |
 | A pack body carrying its own [`<valid>`](../compute/conditionals.mdx#valid--reject-and-retry) | Rejecting a drawn row and drawing again is a decision about the whole column with no row-at-a-time form. The streaming builder refuses it by name, and the refusal routes the run here. |
 
@@ -145,7 +142,7 @@ config that asked for streaming is told rather than handed data that quietly rep
 You normally never see a message like that. The router picks the engine itself, and a
 refusal only surfaces when a config _names_ a streaming engine and so has asked to be told.
 
-A downgrade is not a bug. Each of the seven shapes is a promise about a whole column, and an
+A downgrade is not a bug. Each of the five shapes is a promise about a whole column, and an
 engine that answered it from one row would emit data that looks right and is not. What it
 costs is memory: on the in-memory engine the whole column is held, so a run using one of
 these shapes is bounded by RAM rather than by disk. [`preflight()`](#preflight--a-memory-risk-estimate)
@@ -286,10 +283,6 @@ column and this engine only ever sees one row, so every `uniq` goes elsewhere �
 exact on-disk engine or to the in-memory one, depending on how it is written. [Which
 engine runs your config](#which-engine-runs-your-config) says which.
 
-(In the fast engine `parent` works only when the parent is a sequence with a finite list
-of values — a [`text`](../generators/text.mdx) sequence. Inheriting from a numeric range
-sends the config to the exact engine instead.)
-
 ### Parent dependencies in the stream
 
 A child sequence with [`parent="Parent.Value"`](hierarchical-dependencies.mdx) is active
@@ -332,13 +325,9 @@ Exactly 700 `M` and 300 `F`; inside the 700 males exactly 350/210/140 (50/30/20 
 inside the 300 females exactly 180/120 (60/40 of 300). On "foreign" rows the child field
 is blank — `Male` is empty on female rows, `Female` on male rows.
 
-A child that draws over the subset, as these two do, needs a parent that is a listed
-`<sequence>`: its place among the parent's rows comes from that list. A
-[formula](../generators/formula.mdx), a [date offset](../generators/date.mdx) and a
-[sequence with `if=` branches](../core-concepts/sequences.mdx#a-conditional-sequence) do not
-draw over the subset. Each computes a row from that row, and keeps or blanks it by reading
-the parent's value there, so its parent may also be a `<switch>` or a `<mix>`, and it still
-streams.
+The parent can be any column: a list, a number, a pack, a file, a
+[formula](../generators/formula.mdx), a `<mix>`, or a `<switch>`. Its rows are counted down the
+file, and the share is exact in every hundred of them.
 
 ### Uniqueness across the whole dataset (`uniq`)
 
@@ -568,6 +557,11 @@ workers, and the two files are byte-identical, exactly as `--jobs` promises.
 Auto stays quiet when it cannot split, but if you asked for `--jobs` explicitly, TDC tells
 you why. The output is correct either way.
 
+A config that calls a web service ([`type="http"`](../generators/http.mdx)) and picks rows by
+something other than a plain list — by the service's answer, by a number, or by an `if=`
+condition — does not split either. To learn a row's number in its group, a worker would have to
+ask the service again for every row above its own.
+
 **Nor does it below 100,000 rows.** Under that, spawning the threads and joining the
 pieces costs more than the split saves, so auto stays on one. The number is worth knowing
 for one reason: it is the only thing that changes between a run of 99,999 rows and one of
@@ -730,7 +724,7 @@ const diagnostic = tdc.preflight({ output: "streaming" });
 
 Both disk engines keep nothing extra in memory. Materialization happens in the **small
 in-RAM engine** — reached by the object API (`toArray`/`iterate`/`getAt`), by an explicit
-`mode="memory"`, and by any of the [seven config shapes that route a disk run back to
+`mode="memory"`, and by any of the [five config shapes that route a disk run back to
 it](#which-engine-runs-your-config). There it holds, up front:
 
 - the built-ins `_count`, `_first`, `_last`, `_total`;
@@ -765,7 +759,7 @@ takes two sequence slots: `Person.FirstName` and `Person.LastName`.
 - A pipe works like a file: `tdcv2 big.tdc | gzip > big.csv.gz` holds one row at a time.
   If a row fails partway, every complete row before it has already gone down the pipe; with
   `-o` the file is left as it was.
-- Before a very large run, check the config against [the seven shapes that route it back
+- Before a very large run, check the config against [the five shapes that route it back
   into memory](#which-engine-runs-your-config). Simple `uniq="true"` is the one to watch.
 - To speed up a big run, add [`--jobs N`](../reference/cli.mdx) (on the fast engine).
 - `toString()` suits tests and small results, but collects all text into one

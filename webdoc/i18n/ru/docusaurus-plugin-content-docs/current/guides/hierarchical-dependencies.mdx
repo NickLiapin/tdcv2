@@ -115,9 +115,24 @@ Russia: Moscow`}
 поэтому сравнивается со значением, которое выдал генератор родителя, а не с тем, что
 печатает строка. Родитель, написанный как
 `<gen type="text" value="alpha,beta" case="upper"/>`, печатает `ALPHA`, а потомок за ним
-всё равно должен говорить `parent="Kind.alpha"`. Напечатанное написание не совпадает
-молча, а останавливает прогон: _filters on parent value "Kind.ALPHA", which the parent
-never produces_. То же самое верно для `mask=`.
+всё равно должен говорить `parent="Kind.alpha"`. Напечатанное написание не совпадёт ни на
+одной строке, и TDC об этом предупредит:
+
+```text
+warning[TDC216]: "Kind" never produces "ALPHA", so this sequence is drawn on no row
+help: did you mean "alpha"?
+note: "Kind" draws: alpha, beta. parent= compares the value drawn, before case= or mask= changes how it prints.
+```
+
+То же верно для `mask=`, `missing=` и `anomaly=`: потомок смотрит на значение до них.
+
+Исключение — столбец из группы [`<uniq>` или `<distinct>`](../constructs/unique-values.mdx) на
+уровне `<env>`. Группа может заменить вытянутое значение, поэтому потомок, объявленный ниже
+группы, следует за тем значением, которое она оставила в строке.
+
+Внутри [`<pool per="День">`](../pools/per-group.mdx) действует то же исключение: таблица общая
+для строк, которые печатают один и тот же день, поэтому `parent="День.…"` смотрит на
+напечатанное значение.
 
 :::
 

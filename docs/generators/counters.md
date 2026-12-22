@@ -31,19 +31,33 @@ entirely (unlike the random generators), so the sequence is identical on every r
 the outputs on this page are exact, not just illustrative.
 
 > [!NOTE]
-> **Under `parent=` the numbers are still 1..N, in an order the seed picks**
+> **Under `parent=` a counter numbers the rows of the group in order**
 >
 > A counter on a [child sequence](../guides/hierarchical-dependencies.md#top) numbers only the
-> rows the parent kept, and a counter inside a [`<mix>`](../constructs/mix.md#top) case only the
-> rows that case got. Those rows carry exactly `1..N` with no gaps and no repeats — but
-> WHICH kept row gets which number is decided by the seed, so reading down the file you may
-> see 6, 4, 5, 1, 2, 3 rather than 1, 2, 3, 4, 5, 6.
+> rows the parent kept, and a counter inside a branch of a [`<mix>`](../constructs/mix.md#top), a
+> [`<switch>`](../constructs/switch.md#top), or an `if=` numbers only the rows of that branch. Down
+> the file they read 1, 2, 3 …, with no gaps and no repeats:
 >
-> That is the price of a value every engine can compute from the row alone. Numbering the
-> kept rows in file order would mean counting the kept rows BEFORE each one, and the
-> streaming engine has no such running total — it answers row 900,000 without the 899,999
-> before it existing. Where you need the file order too, add `order="sequential"` to the
-> parent so the kept rows are contiguous.
+> ```xml
+> <env count="8" seed="demo">
+>   <sequence name="Gender"><gen type="text" value="M,F" percent="50,50"/></sequence>
+>   <sequence name="Nth" parent="Gender.M"><gen type="increment" value="1"/></sequence>
+> </env>
+> <block><line><data>${{Gender}} ${{Nth}}</data></line></block>
+> ```
+>
+> `tdcv2 demo.tdc`
+>
+> ```
+> F
+> M 1
+> F
+> M 2
+> F
+> M 3
+> M 4
+> F
+> ```
 
 ## `increment` — a rising counter
 

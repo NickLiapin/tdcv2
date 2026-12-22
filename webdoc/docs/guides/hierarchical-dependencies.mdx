@@ -114,9 +114,24 @@ single city.
 [formatting layer](../guides/masks-and-case.mdx) runs, so it compares against the value
 the parent's generator produced — not the one the row prints. A parent written
 `<gen type="text" value="alpha,beta" case="upper"/>` prints `ALPHA`, and the child that
-follows it must still say `parent="Kind.alpha"`. Writing the printed spelling stops the
-run rather than silently matching nothing: _filters on parent value "Kind.ALPHA", which
-the parent never produces_. The same holds for `mask=`.
+follows it must still say `parent="Kind.alpha"`. The printed spelling matches no row, and TDC
+warns about it:
+
+```text
+warning[TDC216]: "Kind" never produces "ALPHA", so this sequence is drawn on no row
+help: did you mean "alpha"?
+note: "Kind" draws: alpha, beta. parent= compares the value drawn, before case= or mask= changes how it prints.
+```
+
+The same holds for `mask=`, `missing=`, and `anomaly=`: the child looks at the value from
+before them.
+
+A column in an env-level [`<uniq>` or `<distinct>`](../constructs/unique-values.mdx) group is
+the exception. The group can replace the drawn value, so a child declared below the group
+follows the value the group left in the row.
+
+The same exception applies inside [`<pool per="Day">`](../pools/per-group.mdx). One table
+serves every row that prints the same day, so `parent="Day.…"` looks at the printed value.
 
 :::
 

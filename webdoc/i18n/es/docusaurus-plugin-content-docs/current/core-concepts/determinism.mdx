@@ -349,8 +349,13 @@ usuarios activos es 70/30 _de las filas de ese padre_, calculado de forma indepe
 por grupo. Ese es el fundamento de las
 [dependencias jerárquicas](../guides/hierarchical-dependencies.mdx).
 
-Las proporciones dentro de una rama `if=` o de un `<case>` de `<switch>` se cuentan igual,
-sobre las filas que toma esa rama.
+Las proporciones dentro de una rama `if=`, de un `<case>` de `<switch>` o de un `<case>` de
+`<mix>` se cuentan igual, sobre las filas que toma esa rama.
+
+Las filas de un grupo se cuentan de arriba abajo en el archivo, y las proporciones son exactas
+en **cada centenar seguido**: las primeras 100 filas del grupo, las 100 siguientes, y así
+sucesivamente. Con `percent="33,33,34"`, cualquiera de esos centenares contiene exactamente 33,
+33 y 34, sin importar cuántas filas del archivo abarque.
 
 ### En `<mix>`
 

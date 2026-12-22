@@ -39,10 +39,9 @@ configuración**:
   exactos, dependencias [`parent`](hierarchical-dependencies.md#top),
   [`<mix>`](../reference/tags.md#top), [`<distinct>`](../constructs/unique-values.md#top) — todo al vuelo.
 - **El motor exacto en disco** — para una promesa sobre la columna **terminada** y no sobre
-  la fila actual: un grupo [`<uniq>`](../constructs/unique-values.md#top) a nivel de env,
-  [`uniq="true"`](../constructs/unique-values.md#top) en una secuencia compuesta o en un
-  contador, y un [`parent`](hierarchical-dependencies.md#top) cuyo padre no es una secuencia
-  de texto. Garantiza el resultado de forma exacta y lo paga revisando los datos con un
+  la fila actual: un grupo [`<uniq>`](../constructs/unique-values.md#top) a nivel de env
+  y [`uniq="true"`](../constructs/unique-values.md#top) en una secuencia compuesta o en un
+  contador. Garantiza el resultado de forma exacta y lo paga revisando los datos con un
   ordenamiento externo y una pasada de reparación — una revisión que **se vuelve
   drásticamente más lenta a medida que crece el número de filas** (vea la advertencia
   abajo).
@@ -64,10 +63,10 @@ configuración**:
   columna compuesta, algo que un worker que resuelve una fila por su cuenta no puede
   reproducir. Esa forma se queda en un solo hilo y lo dice.
 
-El modo disco tiene un tercer destino, y es el que conviene conocer: siete formas de
+El modo disco tiene un tercer destino, y es el que conviene conocer: cinco formas de
 configuración mandan la corrida de vuelta al motor pequeño en memoria, donde la memoria
 crece con `count`. Una de ellas es la manera más común de escribir `uniq`. [Qué motor corre
-su configuración](#qué-motor-corre-su-configuración) lista las siete.
+su configuración](#qué-motor-corre-su-configuración) lista las cinco.
 
 La elección es **determinista — se basa en la configuración, no en el hardware** — así que
 la misma configuración da el mismo resultado en cualquier máquina (la reproducibilidad
@@ -76,16 +75,14 @@ entre máquinas es una garantía central de TDC).
 ## Qué motor corre su configuración
 
 `mode="disk"` pide memoria acotada. No siempre la consigue. TDC lee primero la
-configuración, y siete formas rutean la corrida al **motor pequeño en memoria**, cuya
+configuración, y cinco formas rutean la corrida al **motor pequeño en memoria**, cuya
 memoria crece con la cantidad de filas. Se revisan en este orden.
 
 | Forma                                                                                                                                                                                              | Por qué no puede correr en streaming                                                                                                                             |
 | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`weight=`](../generators/file.md#top) y [`row=`](../generators/file.md#top) en el mismo generador `file`                                                                                                | Ponderar un sorteo de fila enlazada hasta una cuota exacta necesita los totales del archivo por adelantado. **`weight=` por sí solo sí transmite** — lo que no puede es la pareja.                                                      |
 | `uniq="true"` sobre una sola columna sorteada, sola o junto a texto literal                                                                                                                        | El sorteo corre **sin reemplazo**, así que tanto la bolsa como el conjunto de lo ya tomado abarcan la columna entera.                                            |
-| Un `percent=` dentro de una rama de [`<switch>`](../constructs/switch.md#una-proporción-dentro-de-una-rama) con varias claves — `is="US\|CA\|MX"` — o dentro de `<default>`; o dentro de una rama `if=` cuya condición no es un valor de una lista (`if="Gender.Male"` lo es) | La proporción es una cuota sobre las filas propias de la rama, y esas filas son una unión de subconjuntos, lo que dejaron las demás ramas, o las filas que eligió una condición. Ninguna se puede numerar fila a fila. |
 | Un [total acumulado](../generators/running.md#top) o un [estadístico](../generators/stat.md#top) | Un total acumulado suma las filas anteriores a la suya, y un estadístico se calcula sobre todas las filas de la ejecución. |
-| Un [`parent="Nombre"`](../guides/hierarchical-dependencies.md#top) pelado sin valor | Reduce la columna a las filas donde el padre produjo algo, y eso no se sabe sin la columna entera del padre. |
 | Una elección ponderada `(?%{…})` en [`advanced_regex`](../generators/advanced-regex.md#top) — en la columna misma, en una parte de un valor compuesto, en una rama `if=`, un `<mix>` o un `<switch>` | La proporción es una cuota sobre las filas que **llegan** a la elección, y cuáles son esas filas solo se sabe cuando el patrón se ha recorrido para cada fila. |
 | Un cuerpo de paquete con su propio [`<valid>`](../compute/conditionals.md#valid--rechazar-y-reintentar) | Rechazar una fila sorteada y volver a sortear es una decisión sobre la columna entera y no tiene forma fila a fila. El constructor en streaming la rechaza por nombre, y el rechazo rutea la corrida aquí. |
 
@@ -157,7 +154,7 @@ Normalmente usted nunca ve un mensaje así. El ruteo elige el motor por su cuent
 rechazo solo sale a la luz cuando una configuración _nombra_ un motor de streaming y con
 eso pidió que se le dijera.
 
-Una bajada de motor no es un error. Cada una de las siete formas es una promesa sobre una
+Una bajada de motor no es un error. Cada una de las cinco formas es una promesa sobre una
 columna entera, y un motor que la respondiera desde una sola fila emitiría datos que se
 ven bien y no lo son. Lo que cuesta es memoria: en el motor en memoria se retiene la
 columna entera, así que una corrida con una de estas formas queda acotada por la RAM y no
@@ -312,10 +309,6 @@ terminada y este motor solo ve una fila a la vez, así que todo `uniq` se va a o
 al motor exacto en disco o al motor en memoria, según cómo esté escrito. [Qué motor corre
 su configuración](#qué-motor-corre-su-configuración) dice cuál.
 
-(En el motor rápido, `parent` funciona solo cuando el padre es una secuencia con una lista
-finita de valores — una secuencia [`text`](../generators/text.md#top). Heredar de un rango
-numérico manda la configuración al motor exacto.)
-
 ### Dependencias parent en el stream
 
 Una secuencia hija con [`parent="Parent.Value"`](hierarchical-dependencies.md#top) está activa
@@ -365,13 +358,9 @@ de 700), y dentro de las 300 mujeres, exactamente 180/120 (60/40 de 300). En las
 «ajenas» el campo hijo queda en blanco — `Male` está vacío en las filas femeninas, y
 `Female` en las masculinas.
 
-Un hijo que sortea sobre el subconjunto, como estos dos, necesita un padre que sea una
-`<sequence>` con lista de valores: su lugar entre las filas del padre sale de esa lista. Una
-[fórmula](../generators/formula.md#top), un [desplazamiento de fecha](../generators/date.md#top) y
-una [secuencia con ramas `if=`](../core-concepts/sequences.md#una-secuencia-condicional) no
-sortean sobre el subconjunto. Calculan cada fila a partir de esa fila, y la conservan o la
-dejan en blanco según el valor del padre en ella, así que su padre también puede ser un
-`<switch>` o un `<mix>`, y siguen en streaming.
+El padre puede ser cualquier columna: una lista, un número, un pack, un archivo, una
+[fórmula](../generators/formula.md#top), un `<mix>` o un `<switch>`. Sus filas se cuentan de arriba
+abajo en el archivo, y la proporción es exacta en cada centenar de ellas.
 
 ### Unicidad en todo el conjunto de datos (`uniq`)
 
@@ -615,6 +604,12 @@ ocho workers, y los dos archivos son idénticos byte a byte, tal como promete `-
 Auto se queda callado cuando no puede repartir, pero si pidió `--jobs` explícitamente TDC
 le dice por qué. La salida es correcta de cualquier forma.
 
+Tampoco se reparte una configuración que llama a un servicio web
+([`type="http"`](../generators/http.md#top)) y elige filas por algo que no es una lista corriente:
+por la respuesta del servicio, por un número o por una condición `if=`. Para saber el número de
+una fila en su grupo, un worker tendría que volver a pedir al servicio todas las filas
+anteriores a la suya.
+
 **Tampoco entra por debajo de 100 000 filas.** Por debajo de esa cifra levantar los hilos y
 unir las piezas cuesta más de lo que ahorra el reparto, así que auto se queda en uno. Vale
 la pena saber el número por una razón: es lo único que cambia entre una corrida de 99 999
@@ -787,7 +782,7 @@ const diagnostic = tdc.preflight({ output: "streaming" });
 Los dos motores de disco no guardan nada extra en memoria. La materialización ocurre en el
 **motor pequeño en RAM** — al que se llega por la API de objetos
 (`toArray`/`iterate`/`getAt`), por un `mode="memory"` explícito y por cualquiera de las
-[siete formas de configuración que rutean una corrida a disco de vuelta a
+[cinco formas de configuración que rutean una corrida a disco de vuelta a
 él](#qué-motor-corre-su-configuración). Ahí retiene, de entrada:
 
 - los integrados `_count`, `_first`, `_last`, `_total`;
@@ -825,7 +820,7 @@ ocupa dos ranuras de secuencia: `Person.FirstName` y `Person.LastName`.
 - Una tubería funciona como un archivo: `tdcv2 big.tdc | gzip > big.csv.gz` retiene una fila
   a la vez. Si una fila falla a mitad de la corrida, todas las filas completas anteriores ya
   salieron por la tubería; con `-o` el archivo queda como estaba.
-- Antes de una corrida muy grande, revise la configuración contra [las siete formas que la
+- Antes de una corrida muy grande, revise la configuración contra [las cinco formas que la
   rutean de vuelta a memoria](#qué-motor-corre-su-configuración). El `uniq="true"` simple
   es la que hay que vigilar.
 - Para acelerar muchas filas, agregue [`--jobs N`](../reference/cli.md#top) (en el motor

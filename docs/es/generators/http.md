@@ -153,7 +153,9 @@ orden.
 
 `--jobs` reparte una corrida así entre procesos solo cuando usted le da un número: cada
 proceso pide sus propios lotes, así que el servicio recibe esas peticiones a la vez. Sin
-`--jobs`, un config que llama a un servicio corre como un solo proceso, por grande que sea.
+`--jobs`, un config que llama a un servicio corre como un solo proceso, por grande que sea. Un
+config que además elige filas por algo que no es una lista corriente no se reparte nunca; vea
+[Salidas grandes](../guides/large-outputs.md#paralelismo--automático).
 
 ## Un servicio entero, en cinco lenguajes
 

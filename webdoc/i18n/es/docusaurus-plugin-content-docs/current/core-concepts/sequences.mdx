@@ -291,12 +291,9 @@ En 200 filas:
 
 Una elección ponderada `(?%{…})` de `advanced_regex` dentro de una rama se cuenta igual.
 
-Una rama que elige **un valor de una lista** (`Gender.Male`, `Gender == 'Male'`,
-`Gender == Male`) corre en el motor de streaming, como un `<case>` de `<switch>` con una sola
-clave. Una proporción en una rama con cualquier otra condición (`Age > 60`, dos columnas, dos
-valores), o en la rama sin `if=`, pasa la ejecución al motor en memoria. La proporción sigue
-siendo exacta, pero la memoria crece con `count`; vea
-[Salidas grandes](../guides/large-outputs.mdx#qué-motor-corre-su-configuración).
+La condición de la rama puede ser un valor de una lista, `Age > 60`, dos columnas a la vez o
+ninguna: la proporción es exacta en cada centenar de filas que toma la rama, y la ejecución va
+en flujo.
 
 Un `<gen>` junto a ramas `if=` no lleva `name=` (`TDC015`): la secuencia tiene un solo valor, el
 de la rama que se cumplió, no un campo por rama.

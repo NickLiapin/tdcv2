@@ -422,8 +422,7 @@ international   100`}
 </Terminal>
 
 Trescientos registros coinciden con `US|CA|MX`, y `90 + 210 = 300` — el 30% de la rama,
-al registro. Una proporción dentro de una rama le cuesta el motor de flujo en dos casos; vea
-[Determinista en todos los motores](#determinista-en-todos-los-motores).
+al registro.
 
 ## Un `<switch>` dentro de un `<case>`
 
@@ -475,13 +474,6 @@ en el nivel superior: el sujeto debe ser una secuencia declarada antes, `<map>` 
 El mismo `<case>` está dentro de [`<mix>`](./mix.mdx), así que un `<switch>` anidado también
 funciona allí: el mix decide si un registro es una factura, el switch decide qué impuesto
 nombra.
-
-:::note[Una proporción dentro de una rama anidada no fluye]
-Una rama de un switch anidado cubre la intersección de dos particiones — las filas de la rama
-que la envuelve y las del sujeto interior — que los motores de flujo no pueden numerar fila a
-fila. Una [proporción](#una-proporción-dentro-de-una-rama) escrita ahí es exacta, y TDC dirige
-la configuración al motor en memoria para que siga siéndolo.
-:::
 
 ## Reglas de selección
 
@@ -556,28 +548,9 @@ Una rama que **genera** su valor lo sortea como cualquier otro generador. El res
 sigue fijado por el `seed`, y los tres motores (memoria / flujo / disco) producen las
 mismas filas, pero el valor ya no lo decide el sujeto por sí solo.
 
-Dos formas le cuestan el motor de flujo, y ambas son sobre una **proporción** dentro de
-una rama:
-
-- la rama tiene más de una clave (`is="US|CA|MX"`), o es `<default>`;
-- o el **sujeto** del `<switch>` no es una lista `value=` simple: un pack, un archivo,
-  una columna con `order="sequential"` o con `repeat=`. Entonces hasta una rama con una
-  sola clave lo pierde, porque el motor no puede enumerar los valores del sujeto antes
-  que las filas.
-
-En ambos casos esas filas son un subconjunto que el motor de flujo no puede numerar fila
-a fila, y una proporción dentro de la rama necesita justo esa numeración. TDC dirige esa
-configuración al motor en memoria por su cuenta: obtiene la proporción tal como la
-escribió y paga con la memoria que exige mantener la ejecución. Una rama con una **sola** clave sobre una lista `value=`
-simple sigue en flujo con normalidad.
-
-Forzar el motor de flujo en una de esas configuraciones lo dice en vez de aproximar:
-
-<Terminal title="tdcv2 shipping.tdc (engine=&quot;2&quot; forzado)">
-{`tdcv2: stream mode: a percentage inside <case is="US|CA|MX"> of <switch on="Country">
-("Shipping") is not supported yet — use mode="disk" instead (the router then picks an
-engine that can), or remove it.`}
-</Terminal>
+Una proporción dentro de una rama es exacta y va en flujo en cualquier rama: con una clave, con
+varias (`is="US|CA|MX"`), en `<default>` y en un `<switch>` anidado. La columna que elige la
+rama puede ser una lista, un número, un pack o un archivo.
 
 Vea [Salidas grandes](../guides/large-outputs.mdx) para el camino de streaming, y
 [Determinismo](../core-concepts/determinism.mdx) para la garantía.

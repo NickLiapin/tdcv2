@@ -341,8 +341,12 @@ the filtered subset**, not across the whole run. A 70/30 split of active users i
 _of that parent's rows_, computed independently for each group. That's the foundation of
 [hierarchical dependencies](../guides/hierarchical-dependencies.mdx).
 
-A share inside an `if=` branch or a `<switch>` case is counted the same way, over the rows
-that branch takes.
+A share inside an `if=` branch, a `<switch>` case, or a `<case>` of a `<mix>` is counted the
+same way, over the rows that branch takes.
+
+The rows of a group are counted down the file, and the shares are exact in **every hundred of
+them**: the first 100 rows of the group, the next 100, and so on. With `percent="33,33,34"`,
+any such hundred holds exactly 33, 33, and 34, however many rows of the file it spans.
 
 ### On `<mix>`
 

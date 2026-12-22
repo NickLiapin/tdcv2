@@ -139,11 +139,8 @@ coherentes para marcas de autos, `food.cuisine`, `medical.specialtyCoherent`,
 - **Cada valor del padre necesita un archivo hijo que le corresponda**, o la dirección
   no se resolverá y saldrá un error. Por eso la lista del padre suele contener
   exactamente los valores que tienen archivo (como `common.vehicle.brand`).
-- **Motor.** Una configuración así siempre corre en el motor en memoria (el único que
-  resuelve una dirección por fila), así que la memoria crece con `count`. Se trata de
-  coherencia realista, no de generar gigabytes en streaming; [Qué motor corre su
-  configuración](large-outputs.mdx#qué-motor-corre-su-configuración) enumera esta forma y
-  las otras cinco que se encaminan igual.
+- **Motor.** Una configuración así va en flujo. Una fila arma la dirección con el valor de su
+  propio padre y no necesita nada de las demás, así que la memoria no crece con `count`.
 
 ## El pariente CSV — `row` + `weight`
 

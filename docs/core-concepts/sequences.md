@@ -297,11 +297,8 @@ Over 200 rows:
 
 A weighted choice `(?%{…})` in `advanced_regex` inside a branch is counted the same way.
 
-A branch that picks **one value of one list** (`Gender.Male`, `Gender == 'Male'`,
-`Gender == Male`) runs on the streaming engine, like a single-key `<switch>` case. A share in
-a branch with any other condition (`Age > 60`, two columns, two values), or in the branch with
-no `if=`, hands the run to the in-memory engine. The share stays exact, but memory grows with
-`count`; see [Large outputs](../guides/large-outputs.md#which-engine-runs-your-config).
+The condition can be one value of a list, `Age > 60`, two columns at once, or no `if=` at all:
+the share is exact in every hundred rows the branch takes, and the run streams.
 
 A `<gen>` beside `if=` branches takes no `name=` (`TDC015`): the sequence has one value, the
 branch that fired, not a field per branch.

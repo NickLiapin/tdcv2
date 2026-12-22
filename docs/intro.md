@@ -21,7 +21,7 @@ random values that contradict each other is worse than no data at all.
 > [!IMPORTANT]
 > **This documentation**
 >
-> Covers TDC **0.6.0**, last updated **21 December 2026** — the date of the newest
+> Covers TDC **0.6.0**, last updated **22 December 2026** — the date of the newest
 > change to any page, not the date this site was built.
 
 ## Three steps: start the way you would with Faker, go further when you need to

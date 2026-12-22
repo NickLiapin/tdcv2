@@ -150,7 +150,9 @@ that can take them; the rows still come out in order.
 
 `--jobs` splits such a run across processes only when you give it a number: each process
 asks for its own batches, so the service gets that many requests at once. Without `--jobs`
-a config that calls a service runs as one process, however large.
+a config that calls a service runs as one process, however large. A config that also picks rows
+by something other than a plain list is never split; see
+[Large outputs](../guides/large-outputs.md#parallelism--automatic).
 
 ## A whole service, in five languages
 
