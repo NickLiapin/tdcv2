@@ -15,8 +15,8 @@ called on the wire, and the exact layout a list of values gets.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Sequence
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from ..distribution import deck
@@ -28,20 +28,6 @@ from ..prng.prng import Sfc32
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ..model import Gen
     from .memory import _Run
-
-
-@dataclass(frozen=True, slots=True)
-class ExactLayout:
-    """What a column's deck gave each row.
-
-    Kept so a child that filters on this column can be numbered the way the streaming engine
-    numbers it: a child's population index inside its parent's subset is its RANK in the
-    parent's deck, not its ordinal among the matching rows.
-    """
-
-    values: list[str]
-    #: Each row's rank among the rows dealt the same value: its child's population index.
-    rank_by_row: dict[int, int]
 
 
 def for_stream(run: _Run, stream_id: str, mask: list[bool] | None = None) -> _Run:
@@ -56,28 +42,37 @@ def for_stream(run: _Run, stream_id: str, mask: list[bool] | None = None) -> _Ru
     streaming engine derives it at the row's real index.
     """
     rows = rows_of(mask) if mask is not None and not all(mask) else None
-    return replace(run, stream_id=stream_id, rows=rows, pops=None)
+    return replace(run, stream_id=stream_id, rows=rows)
 
 
-def with_rows(run: _Run, stream_id: str, rows: list[int], pops: list[int] | None = None) -> _Run:
+def with_rows(run: _Run, stream_id: str, rows: list[int]) -> _Run:
     """The run for a column whose drawn positions are known rows outright.
 
     A ``<mix>`` case is the reason this exists: its rows are not a contiguous run and not a
-    mask over the whole set either — they are whichever rows the deck dealt that case. ``pops``
-    are their population indices, when they are not simply the positions.
+    mask over the whole set either — they are whichever rows the deck dealt that case. They come
+    in the order of the file, so a position is the row's number in its group.
     """
-    return replace(run, stream_id=stream_id, rows=list(rows), pops=pops)
+    return replace(run, stream_id=stream_id, rows=list(rows))
 
 
-def redraw(run: _Run) -> _Run:
+def redraw(run: _Run, row: int, stream_id: str, prng: Sfc32) -> _Run:
     """The run a REDRAW happens under: one row, no column name of its own.
 
     A ``<distinct>`` repair asks a generator for another value, and the streaming engine asks
     with a context like this — so no whole-column layout can fire on a build of one row and
-    hand back the same value it was trying to replace. The caller supplies the stream through
-    the PRNG it passes.
+    hand back the same value it was trying to replace. The stream arrives as the PRNG drawn from
+    it. The row stays named: a generator may read other columns on it (``missing_when=``, a
+    distribution's parameter), and it is the redrawn row's cells it has to read.
     """
-    return replace(run, stream_id=None, rows=None, pops=None, layouts=None, per_row=True)
+    return replace(
+        run,
+        stream_id=None,
+        rows=[row],
+        per_row=True,
+        column_seed=None,
+        column_stream_id=stream_id,
+        prng=prng,
+    )
 
 
 def rows_of(mask: list[bool]) -> list[int]:
@@ -107,22 +102,6 @@ def absolute_row(run: _Run, position: int) -> int:
     if run.rows is None:
         return position
     return run.rows[position] if position < len(run.rows) else position
-
-
-def pop_index(run: _Run, position: int) -> int:
-    """The POPULATION index of a drawn position — what a deck deals from, what a counter counts
-    and what a walk steps through.
-
-    For a column over every row it is the row. Inside a subset — a ``parent=`` child, a
-    ``<mix>`` case, a ``<switch>`` branch — it is the row's rank in the deck that chose it, which
-    is exactly the number the streaming engine hands the same cell. Ranks are not the positions
-    0, 1, 2 … of a compacted subset: the last partial window of the parent's deck leaves gaps,
-    and reading the position instead would make a child's values move whenever the run grew.
-    """
-    pops = run.pops
-    if pops is None:
-        return position
-    return pops[position] if position < len(pops) else position
 
 
 #: Generators whose value for a row depends on nothing but that row. The streaming engine
@@ -353,40 +332,17 @@ def deals_whole_run(run: _Run, count: int) -> bool:
     return run.whole_run and not (run.per_row and count == 1)
 
 
-def dense_indexes(pops: list[int]) -> list[int]:
-    """Each position's index in population ORDER, 0 … count − 1: the rank of its population
-    index among all of them.
+def layout_deck(run: _Run, count: int, weights: Sequence[int], draws: tuple[str, str]) -> deck.Deck:
+    """The deck a layout over ``count`` positions deals from, read at the positions.
 
-    A whole-run deck has exactly ``count`` cards, so it is read at these rather than at the
-    population indices themselves, which skip numbers wherever a windowed parent's last window
-    was only partly dealt. Under a whole-run parent the population indices already are
-    0 … count − 1, and this returns them unchanged — the numbers the streaming engine reads.
-    """
-    order = sorted(range(len(pops)), key=lambda i: (pops[i], i))
-    out = [0] * len(pops)
-    for rank, position in enumerate(order):
-        out[position] = rank
-    return out
-
-
-def layout_deal(
-    run: _Run, count: int, weights: Sequence[int], draws: tuple[str, str]
-) -> tuple[deck.Deck, Callable[[int], int]]:
-    """The deck a layout over ``count`` positions deals from, and the index each position reads.
-
-    Windowed, at the population index, everywhere but inside a uniq; there, whole-run over the
-    positions, at their dense index (see :func:`deals_whole_run`). A listed column, a ``<mix>``
-    and a number's length groups take their deck from here, so each has one road whichever kind
-    it gets.
+    Windowed everywhere but inside a uniq; there, whole-run over the positions (see
+    :func:`deals_whole_run`). A listed column, a ``<mix>`` and a number's length groups take
+    their deck from here, so each has one road whichever kind it gets.
     """
     seed, stream_id = draws
-    if not deals_whole_run(run, count):
-        return deck.deck_of(weights, permute.key(seed, stream_id)), lambda i: pop_index(run, i)
-    whole = deck.deck_for_whole_run(count, weights, seed, stream_id)
-    if run.pops is None:
-        return whole, lambda i: i
-    dense = dense_indexes(run.pops)
-    return whole, lambda i: dense[i] if i < len(dense) else i
+    if deals_whole_run(run, count):
+        return deck.deck_for_whole_run(count, weights, seed, stream_id)
+    return deck.deck_of(weights, permute.key(seed, stream_id))
 
 
 def exact_text_layout(
@@ -395,79 +351,11 @@ def exact_text_layout(
     """A list of values dealt from a deck, the way the streaming engine deals it.
 
     ``weights`` are the deck's integer weights — a mask's, a pack's line counts, equal ones for a
-    plain list. Row ``i`` gets the value its population index is dealt (see
-    ``distribution/deck.py``), so nothing here reads ``count`` except to know how many positions
-    to fill: a longer run deals the same cards to the same rows and more after them.
-
-    The rank each row got is remembered for any child that filters on this column: it is the
-    child's population index, and the streaming engine hands a child exactly that number.
+    plain list. Position ``i`` gets the card its number is dealt (see ``distribution/deck.py``),
+    so nothing here reads ``count`` except to know how many positions to fill: a longer run deals
+    the same cards to the same rows and more after them.
     """
     if count <= 0:
         return []
-    draws = layout_draws(run, count, prng)
-    dealt, at = layout_deal(run, count, weights, draws)
-    # Only a column's own deck is remembered: a key drawn from the PRNG names no column.
-    remember = run.layouts is not None and draws[1] == run.stream_id
-    rank_by_row: dict[int, int] = {}
-    out: list[str] = []
-    for i in range(count):
-        v, r = deck.rank_at(dealt, at(i))
-        out.append(values[v])
-        if remember:
-            rank_by_row[absolute_row(run, i)] = r
-    if remember:
-        assert run.layouts is not None
-        run.layouts[draws[1]] = ExactLayout(list(values), rank_by_row)
-    return out
-
-
-def ordered_rows(
-    spec, mask: list[bool], layouts: dict[str, ExactLayout] | None
-) -> tuple[list[int], list[int] | None]:
-    """The rows a sequence builds, and the population index of each.
-
-    For an unparented column that is simply every row, each its own index. For a child it is the
-    rows the parent selected, in row order, each numbered by its RANK in the parent's deck — the
-    number the streaming engine hands the same cell, and one that does not move when the run
-    grows. Numbering a child by its ordinal among the matching rows instead would agree with
-    nothing: a parented column would deal its own deck over a different numbering and land every
-    value on the wrong row.
-
-    The population indices are ``None`` when the parent kept no deck — a bare ``parent="Name"``
-    with no value, or a parent the streaming engine would refuse as a parent anyway — and the
-    child is then numbered by its ordinal in row order, which a longer run only extends.
-    """
-    rows = rows_of(mask)
-    parent = getattr(spec, "parent", None)
-    if not parent or "." not in parent:
-        return rows, None
-    name, _, value = parent.partition(".")
-    plan = layouts.get(name) if layouts is not None else None
-    if plan is None or value not in plan.values:
-        return rows, None
-    return rows, subset_ranks(rows, plan)
-
-
-def forget_field_layouts(
-    spec, field_names: Iterable[str], layouts: dict[str, ExactLayout] | None
-) -> None:
-    """Drop the decks a compound's fields were dealt from once ``<distinct>`` or ``uniq="true"``
-    has rearranged them: a deck no longer says which row holds which value, so a
-    ``<switch on="P.g">`` must not be numbered by it. The streaming engines never advertise such
-    a field as a parent either (``stream._advertise_fields``).
-    """
-    if layouts is None or (spec.distinct_groups is None and spec.uniq is not True):
-        return
-    for name in field_names:
-        layouts.pop(f"{spec.name}.{name}", None)
-
-
-def subset_ranks(rows: list[int], plan: ExactLayout) -> list[int] | None:
-    """Each row's rank in a deck, or ``None`` when the deck never dealt one of them."""
-    pops: list[int] = []
-    for row in rows:
-        rank = plan.rank_by_row.get(row)
-        if rank is None:
-            return None
-        pops.append(rank)
-    return pops
+    dealt = layout_deck(run, count, weights, layout_draws(run, count, prng))
+    return [values[card] for card in deck.categories(dealt, 0, count)]

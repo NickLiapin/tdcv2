@@ -1,10 +1,9 @@
 """A pack body's ``_total`` and ``_last`` under a subset speak for the run.
 
-A body that apportions a share is built over every population index its column reaches. Under a
-subset — a ``parent=`` child, a switch case, a mix case, an ``if=`` branch — that span is neither
-the run nor the subset, and the in-memory engine of the reference used to report it as
-``_total`` (50 rows of a 6-row run) where the streaming engines, which build the body over the run,
-reported 6. Every engine now prints the run's total, under every kind of subset.
+A body that apportions a share is built, in memory, over the rows its column covers. Under a
+subset — a ``parent=`` child, a switch case, a mix case, an ``if=`` branch — those are fewer than
+the run, and the streaming engines build the body over the run. ``_total`` and ``_last`` are the
+run's on every engine, under every kind of subset.
 
 The port of the reference's ``a body's _total and _last under a subset`` (data-pack generator
 tests). It cannot be a shared case: it needs a pack of its own on disk.

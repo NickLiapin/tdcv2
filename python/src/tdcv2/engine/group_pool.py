@@ -80,7 +80,8 @@ class GroupPoolAccess(RowPoolAccess):
         fields: list[str],
     ) -> None:
         # A per-Day pool's members see the day and nothing else of the row: the rows of the group
-        # differ in every other column, and the table is the group's, not one row's.
+        # differ in every other column, and the table is the group's, not one row's. That includes
+        # what the day drew: two draws that print alike are one group.
         visible = [lifetime.column] if lifetime.kind == "per" else above
         super().__init__(spec, seed, visible, read, instants_of, build, max_members, fields)
         self._lifetime = lifetime

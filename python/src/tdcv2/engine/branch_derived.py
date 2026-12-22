@@ -13,9 +13,6 @@ nature, and the validator keeps them out of branches (TDC295, TDC268). They neve
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from dataclasses import replace
-
 from ..date.calendar import add_step, apply_offset, parse_column_offset, parse_offset
 from ..date.formatter import format_date_time
 from ..date.plain import in_printable_years, to_epoch_millis
@@ -40,7 +37,7 @@ def _prev_in_branch(_name: str) -> str | None:
 
 
 def values(gen, count: int, run, instants_out: list[int | None] | None = None) -> list[str]:
-    """The branch's values, one per position — ``""`` for a row the build will not keep."""
+    """The branch's values, one per row it holds."""
     if gen.type == "formula":
         return _formula(gen, count, run)
     return _date_offset(gen, count, run, instants_out)
@@ -54,8 +51,6 @@ def _formula(gen, count: int, run) -> list[str]:
     decimals = formula_gen.decimals_of(gen.attrs)
     for i in range(count):
         row = per_row.absolute_row(run, i)
-        if run.kept_rows is not None and row not in run.kept_rows:
-            continue
         read = formula_gen.ColumnsRead()
         has, value = formula_gen.row_scope(
             lambda name, r=row: run.value_at(name, r) if run.value_at else None,
@@ -92,14 +87,8 @@ def _date_offset(gen, count: int, run, instants_out: list[int | None] | None) ->
         # `_Run.column_stream_id`).
         column = (run.stream_id or run.column_stream_id or "").split("#")[0]
         keyed = per_row.keyed(run)
-        # In the order of the file, not of the layout that dealt the rows to this branch: each
-        # row's draw is keyed by the row, so the order changes no value — only which failing row a
-        # refusal names first, and the streaming engines meet the rows in file order.
-        positions = sorted(range(count), key=lambda i: per_row.absolute_row(run, i))
-        for i in positions:
+        for i in range(count):
             row = per_row.absolute_row(run, i)
-            if run.kept_rows is not None and row not in run.kept_rows:
-                continue
             text = run.value_at(source, row) if run.value_at else None
             if text is None or text.strip() == "":
                 continue
@@ -125,12 +114,6 @@ def _date_offset(gen, count: int, run, instants_out: list[int | None] | None) ->
     if instants_out is not None:
         instants_out.extend(stamps)
     return out
-
-
-def keeping_only(run, rows: Iterable[int]):
-    """The run, keeping only ``rows`` of what it builds — narrowed, never widened."""
-    kept = frozenset(r for r in rows if run.kept_rows is None or r in run.kept_rows)
-    return replace(run, kept_rows=kept)
 
 
 def offset_sources(sequences) -> set[str]:

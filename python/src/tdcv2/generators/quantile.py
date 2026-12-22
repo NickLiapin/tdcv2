@@ -140,8 +140,8 @@ def exact_at(
     What used to be an exact sweep over the whole run (``(slot + 0.5) / count``) moved every row
     whenever the run grew.
 
-    ``idx`` is the row's population index — inside a ``parent=`` filter, its rank in the parent's
-    deck — which every engine hands in alike.
+    ``idx`` is the row's number in its group — inside a ``parent=`` filter, how many of the
+    parent's rows stand above it — which every engine hands in alike.
     """
     strata = deck.deck_of(_STRATA, permute_mod.key(seed, stream_id))
     jitter = seekable.next_value(seed, f"{stream_id}#qj", idx)

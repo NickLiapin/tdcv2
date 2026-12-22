@@ -23,16 +23,11 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from .memory import _Run
 
 
-def counter_values(gen: Gen, count: int, run: _Run) -> list[str]:
-    """An ``increment``/``decrement`` column, counted by population index.
-
-    Inside a subset the population index is the row's rank in the parent's deck, which is what
-    the streaming engine counts by too. A child's counter can skip a number where the parent's
-    last window is only partly dealt; it never renumbers a row that was already written when the
-    run grows.
-    """
+def counter_values(gen: Gen, count: int) -> list[str]:
+    """An ``increment``/``decrement`` column. Inside a group it counts the group's rows as they
+    stand in the file, on every engine."""
     ascending = gen.type != "decrement"
-    return [counter.value_at(gen.attrs, per_row.pop_index(run, i), ascending) for i in range(count)]
+    return [counter.value_at(gen.attrs, i, ascending) for i in range(count)]
 
 
 #: Builds ONE value of a gen for one row — the caller's own column builder, handed in so this
@@ -61,7 +56,7 @@ def number_length_values(
     """``<gen type="number" length="2,10-12" percent="85,15">``: the length GROUP is dealt from a
     deck, the digits are the row's own draw.
 
-    The deck is keyed by ``{stream}#lenpct`` and read at the row's population index, exactly as
+    The deck is keyed by ``{stream}#lenpct`` and read at the row's number in its group, exactly as
     the streaming engine reads it; the digits come from the row's seekable stream through the
     same one-row build the streaming engine runs on the gen pinned to that group. Without a
     column of its own (an inline build), the key comes from the PRNG and the digits follow it in
@@ -73,7 +68,7 @@ def number_length_values(
     from ..model import Gen as GenType
 
     seed, stream_id = per_row.layout_draws(run, count, run.prng)
-    dealt, at = per_row.layout_deal(
+    dealt = per_row.layout_deck(
         run,
         count,
         deck.percent_weights(gen.attrs.get("percent"), len(lengths)),
@@ -82,7 +77,7 @@ def number_length_values(
     keyed = stream_id == run.stream_id
     out: list[str] = []
     for i in range(count):
-        group = lengths[deck.category_at(dealt, at(i))]
+        group = lengths[deck.category_at(dealt, i)]
         pinned = GenType(gen.type, number.pin_length(gen.attrs, group))
         if keyed:
             row = per_row.absolute_row(run, i)
@@ -90,7 +85,6 @@ def number_length_values(
                 run,
                 prng=seekable.generator(seed, stream_id, row),
                 rows=[row],
-                pops=None,
                 per_row=True,
             )
         else:

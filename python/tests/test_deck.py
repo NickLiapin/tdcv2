@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from tdcv2.distribution import deck
+from tdcv2.distribution import deck, tally
 from tdcv2.generators import repeat as repeat_gen
 from tdcv2.prng import permute
 
@@ -29,9 +29,15 @@ def _shape(weights: list[int]) -> dict:
     return {"a": list(shape.a), "S": shape.S, "W": shape.W, "q": list(shape.q)}
 
 
+def _ranks(dealt: deck.Deck) -> tally.Tally:
+    """Every category a group of its own."""
+    count = len(dealt.q)
+    return tally.deck_tally(dealt, count, range(count))
+
+
 def test_the_file_uses_schema_1_and_pins_every_section() -> None:
     assert VECTORS["schemaVersion"] == 1
-    for section in ("windowKey", "permuteKey", "weights", "rescale", "deals", "repeats"):
+    for section in ("windowKey", "permuteKey", "weights", "rescale", "deals", "tallies", "repeats"):
         assert VECTORS[section], section
     assert VECTORS["wholeRun"]
 
@@ -73,10 +79,22 @@ def test_a_deck_deals_the_pinned_slot_category_and_rank(v: dict) -> None:
     assert key == v["key"]
     dealt = deck.deck_of(v["weights"], key)
     assert v["W"] == dealt.W
+    ranks = _ranks(dealt)
     for row in v["rows"]:
         assert deck.slot_at(dealt, row["idx"]) == row["slot"], row
         assert deck.category_at(dealt, row["idx"]) == row["category"], row
-        assert deck.rank_at(dealt, row["idx"]) == (row["category"], row["rank"]), row
+        # A row far down the file has no pinned rank: the ranks are counted from the first row.
+        if "rank" in row:
+            assert ranks.before(row["idx"]) == row["rank"], row
+
+
+@pytest.mark.parametrize("v", VECTORS["tallies"], ids=lambda v: json.dumps(v["lanes"]))
+def test_the_rows_of_a_group_are_counted_in_the_order_of_the_file(v: dict) -> None:
+    dealt = deck.deck_of(v["weights"], permute.key(v["seed"], v["stream"]))
+    counted = tally.deck_tally(dealt, max(v["lanes"]) + 1, v["lanes"])
+    for row in v["rows"]:
+        assert counted.before(row["idx"]) == row["before"], row
+        assert list(counted.totals(row["idx"])) == row["totals"], row
 
 
 @pytest.mark.parametrize("v", VECTORS["wholeRun"], ids=lambda v: f"{v['n']}-{v['stream']}")
@@ -86,16 +104,18 @@ def test_a_uniq_member_is_dealt_from_one_window_the_size_of_its_population(v: di
     assert v["n"] == dealt.W
     assert list(dealt.q) == v["q"]
     assert sum(v["q"]) == v["n"]
+    ranks = _ranks(dealt)
     for row in v["rows"]:
         assert deck.slot_at(dealt, row["idx"]) == row["slot"], row
-        assert deck.rank_at(dealt, row["idx"]) == (row["category"], row["rank"]), row
+        assert deck.category_at(dealt, row["idx"]) == row["category"], row
+        assert ranks.before(row["idx"]) == row["rank"], row
 
 
 @pytest.mark.parametrize("v", VECTORS["repeats"], ids=lambda v: json.dumps(v["repeat"]))
 def test_repeat_slots_follow_the_lengths_deck(v: dict) -> None:
     spec = v["repeat"]
     lengths = spec.get("lengths")
-    deal = repeat_gen.repeat_deal(
+    deal = repeat_gen.RepeatDeal(
         repeat_gen.Spec(
             spec["min"],
             spec["max"],
@@ -106,4 +126,5 @@ def test_repeat_slots_follow_the_lengths_deck(v: dict) -> None:
         v["stream"],
     )
     for row in v["rows"]:
-        assert deal(row["p"]) == (row["keep"], row["start"]), row
+        assert deal.at(row["p"]) == (row["keep"], row["start"]), row
+        assert deal.keep_at(row["p"]) == row["keep"], row

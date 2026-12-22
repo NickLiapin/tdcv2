@@ -3,10 +3,9 @@
 An order has line items, a person has phone numbers. Without this a config has to invent a fixed
 number of columns and leave most of them empty, which is not what the data looks like.
 
-The lengths are dealt from a deck rather than flipped per row, and each length group owns one
-contiguous block of slots in every window of that deck. That is what lets a row's slice follow
-from its own rank instead of from a running total over its predecessors — the same property that
-makes the streaming engine possible (see ``repeat_deal``).
+The lengths are dealt from a deck rather than flipped per row, so a full window of rows holds a
+known number of values and a row's slice follows from the rows of its own window alone — the
+property that makes the streaming engine possible (see ``RepeatDeal``).
 """
 
 from __future__ import annotations
@@ -15,7 +14,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from ..distribution import deck
+from ..distribution import deck, tally
 from ..lib import numbers
 from ..prng import permute
 from . import accumulate as accumulate_gen
@@ -234,7 +233,7 @@ def join(parts: list[str], spec: Spec) -> str:
     return spec.separator.join(running)
 
 
-def repeat_deal(spec: Spec, seed: str, stream_id: str) -> Callable[[int], tuple[int, int]]:
+class RepeatDeal:
     """Lengths first, then filling — the deal that makes a VARIABLE repeat keep exact shares.
 
     The naive way gives every row ``max`` slots and throws away the ones past its length. The
@@ -244,38 +243,40 @@ def repeat_deal(spec: Spec, seed: str, stream_id: str) -> Callable[[int], tuple[
     holds a known ``L_W = sum(q_j * (min + j))`` value slots, and the values deck is dealt over
     those slots.
 
-    Row independence survives because slots are grouped BY LENGTH inside each window: all rows of
-    length L in window ``w`` share one contiguous block, and a row's place in it is its rank ``r``
-    among the rows of that length — so the row's first slot is
+    The slots follow the rows of the file: a row's first slot is the number of values the rows
+    above it keep,
 
-        w * L_W + sum(q_u * (min + u) for u < j) + (r - w * q_j) * (min + j)
+        w * L_W + the length of each earlier row of window w
 
-    from its own population index alone, and the same in a run of any length.
-
-    Returns ``at(p) -> (keep, start)``: how many values the row at population index ``p`` keeps,
-    and its first value slot.
+    so the values, read down the file, are the deck's cards in order, and every hundred of them
+    holds each share exactly. The sum never reads a row below, so it is the same in a run of any
+    length.
     """
-    groups = spec.max - spec.min + 1
-    weights = (
-        deck.decimal_weights(spec.lengths)
-        if spec.lengths is not None
-        else deck.equal_weights(groups)
-    )
-    lengths = deck.deck_of(weights, permute.key(seed, f"{stream_id}#replen"))
-    # Where each length's block starts inside a window, and how many slots a window holds.
-    block_start: list[int] = []
-    per_window = 0
-    for j in range(groups):
-        block_start.append(per_window)
-        per_window += lengths.q[j] * (spec.min + j)
 
-    def at(p: int) -> tuple[int, int]:
-        w = p // lengths.W
-        v, r = deck.rank_at(lengths, p)
-        keep = spec.min + v
-        return keep, w * per_window + block_start[v] + (r - w * lengths.q[v]) * keep
+    __slots__ = ("_min", "_slots")
 
-    return at
+    def __init__(self, spec: Spec, seed: str, stream_id: str) -> None:
+        groups = spec.max - spec.min + 1
+        weights = (
+            deck.decimal_weights(spec.lengths)
+            if spec.lengths is not None
+            else deck.equal_weights(groups)
+        )
+        self._min = spec.min
+        self._slots = tally.deck_tally(
+            deck.deck_of(weights, permute.key(seed, f"{stream_id}#replen")),
+            1,
+            (0,) * groups,
+            range(spec.min, spec.max + 1),
+        )
+
+    def at(self, p: int) -> tuple[int, int]:
+        """How many values the row numbered ``p`` keeps, and its first value slot."""
+        return self._min + self._slots.card(p), self._slots.before(p) or 0
+
+    def keep_at(self, p: int) -> int:
+        """How many values it keeps, for a reader that has no use for the slots."""
+        return self._min + self._slots.card(p)
 
 
 def without(attrs: dict[str, str]) -> dict[str, str]:

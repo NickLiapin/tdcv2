@@ -16,6 +16,11 @@ What it costs: a share is exact in every FULL window — at 100, 1,000, 10,000 r
 whole-number percents — and approximate in the last partial one, which is the head of a full
 window, a sample without replacement from the deck.
 
+A share inside a group — the rows ``parent=`` selects, a ``<mix>`` or ``<switch>`` case, an
+``if=`` branch — is dealt from a deck of its own, read at the row's number among the group's rows.
+Those rows are numbered 0, 1, 2 … in the order of the file, so the share is exact on every full
+window of them: the in-memory engine counts the rows it holds, the streaming ones ask ``tally.py``.
+
 **The arithmetic, which every implementation reproduces exactly.** Weights are non-negative
 integers. They are reduced by their gcd; when their sum ``S`` is past 2^30 they are rescaled to
 2^30 seats (largest remainders, ties to the lowest index) and reduced again. The window is
@@ -236,19 +241,20 @@ def category_at(deck: Deck, idx: int) -> int:
     return bisect_right(deck.hi, slot_at(deck, idx))
 
 
-def rank_at(deck: Deck, idx: int) -> tuple[int, int]:
-    """The value row ``idx`` is dealt, and the row's index among that value's rows.
-
-    ``r = w * q[v] + (slot - lo[v])``. This is how a sub-population is numbered — a ``parent=``
-    child, a ``<mix>`` case, a ``<switch>`` branch. For each value it is a bijection onto 0, 1,
-    2 …, and like everything else here it never reads the run's length, so a child's rows keep
-    their numbers however long the run grows. Over full windows the numbers are contiguous; in
-    the last partial window some are not dealt yet.
-    """
-    w = idx // deck.W
-    slot = permute.permute(idx - w * deck.W, deck.W, window_key(deck.key, w))
-    v = bisect_right(deck.hi, slot)
-    return v, w * deck.q[v] + (slot - deck.lo[v])
+def categories(deck: Deck, start: int, stop: int) -> list[int]:
+    """The values rows ``[start, stop)`` are dealt: ``category_at`` for a run of rows, with each
+    window's key worked out once."""
+    out: list[int] = []
+    hi = deck.hi
+    rows = deck.W
+    while start < stop:
+        w = start // rows
+        base = w * rows
+        end = min(stop, base + rows)
+        slots = permute.permute_run(start - base, end - base, rows, window_key(deck.key, w))
+        out += [bisect_right(hi, slot) for slot in slots]
+        start = end
+    return out
 
 
 _EQUAL: dict[int, tuple[int, ...]] = {}

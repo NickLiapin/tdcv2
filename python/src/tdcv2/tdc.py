@@ -33,6 +33,7 @@ from typing import TextIO
 
 from . import engine
 from .engine import parallel, router
+from .engine.http_groups import counts_rows_beside_http
 from .errors import Diagnostic, TdcError, has_errors, summarize
 from .generators import file as file_gen
 from .generators import http_column
@@ -546,6 +547,10 @@ class TDC:
             return 1
         if any(spec.uniq for spec in self._config.sequences):
             return 1
+        # A worker numbers the rows of a group from the first row of the file, which would ask a
+        # web service again for every row above its own.
+        if counts_rows_beside_http(self._config.sequences):
+            return 1
         # An `each=` assertion does NOT keep a run on one process. The row its failure names is a
         # statement about the whole run, and the split run keeps it: blocks are written in order
         # and the run stops at the first block that failed, on the row one process names (see
@@ -568,6 +573,12 @@ class TDC:
                 "--jobs can't split this config: the config has uniq=\"true\" on a sequence, "
                 "which rearranges the generators inside one compound column — a worker resolving "
                 "a row on its own cannot reproduce that"
+            )
+        if counts_rows_beside_http(self._config.sequences):
+            return (
+                "--jobs can't split this config: the config asks a web service and picks rows by "
+                "something other than a plain list, so a worker would ask the service again for "
+                "every row above its own"
             )
         return None
 

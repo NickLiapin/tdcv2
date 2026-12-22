@@ -41,6 +41,24 @@ def permute(index: int, n: int, key_value: int) -> int:
             return x
 
 
+def permute_run(start: int, stop: int, n: int, key_value: int) -> list[int]:
+    """The slots of rows ``[start, stop)`` — ``permute`` for a run of rows under one key.
+
+    A reader that walks a window asks for every row of it, and the frame around each question
+    costs as much as the question.
+    """
+    if n <= 1:
+        return [0] * (stop - start)
+    half_size = _half_size_for(n)
+    out: list[int] = []
+    for index in range(start, stop):
+        x = _forward(index, half_size, key_value)
+        while x >= n:
+            x = _forward(x, half_size, key_value)
+        out.append(x)
+    return out
+
+
 def unpermute(slot: int, n: int, key_value: int) -> int:
     """The inverse: which row owns ``slot``."""
     if n <= 1:

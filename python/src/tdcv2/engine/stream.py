@@ -12,6 +12,10 @@ own index and never from the run's length. The same deal carries everything that
 into shares: ``percent=``, ``<mix>``, weighted packs, weighted file columns, ``repeat=`` lengths,
 the length groups of a weighted number, and ``sample="exact"``.
 
+A group of rows — a ``parent=`` child, a ``<mix>`` case, a ``<switch>`` or ``if=`` branch — numbers
+its rows 0, 1, 2 … in the order of the file, as the in-memory engine does by building the group's
+rows alone. ``stream_domain.py`` finds that number by counting (``distribution/tally.py``).
+
 What this engine will not do, it refuses BY NAME rather than approximating. A weighted choice
 inside ``advanced_regex``, a percent-weighted ``uniq``: each needs the whole column at once, and
 answering from one row would produce data that looks right and is not. Those configs belong to
@@ -20,8 +24,8 @@ another engine, and the router sends them there.
 
 from __future__ import annotations
 
-from bisect import bisect_left
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, MutableMapping
+from copy import copy
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -41,7 +45,7 @@ from ..generators import file as file_gen
 from ..generators import formula as formula_gen
 from ..generators import repeat as repeat_gen
 from ..lib import numbers
-from ..model.config import Case, Config, Gen, Group, Line, SequenceSpec
+from ..model.config import Config, Gen, Group, Line, SequenceSpec
 from ..packs import DataPacks
 from ..pattern import gen as patterns
 from ..prng import permute, seekable
@@ -51,133 +55,40 @@ from ..sequence import pool as pool_mod
 from ..stats import timeseries
 from . import branch_derived, each, http_uniq, memory, repeat_keyed
 from . import group_pool as group_pool_mod
-from . import if_branch_key as if_key
 from . import row_pool as row_pool_mod
-from .memory import composes_own_value
+from .drawn_values import (
+    BeforeTheGroup,
+    drawn_gen,
+    drawn_name,
+    groups_to_settle,
+    parent_column,
+    printed,
+)
+from .memory import DISTINCT_FUSE, composes_own_value
+from .stream_domain import (
+    Column,
+    Domain,
+    ParentCapable,
+    Partition,
+    advertise_fields,
+    dealt_partition,
+    deck_over,
+    domain_of,
+    full_domain,
+)
+from .stream_errors import StreamError, UnsupportedError, unsupported
+from .stream_partitions import (
+    conditional_partition,
+    nested_switch_partition,
+    switch_partition,
+)
+from .switch_branches import branch_bodies
 
 # The types whose value is built here, and whose modifiers therefore apply here too.
 INLINE_TYPES = frozenset({"text", "increment", "decrement", "timeseries", "pattern"})
 
-# How many redraws <distinct> gets before it gives up. A fuse, not a tuning knob: without one,
-# three fields over a pool of two values would loop for as long as the run lasts and look like a
-# hang rather than the impossible request it is.
-DISTINCT_FUSE = 64
-
 # Beyond this many combinations a uniq index no longer fits a double exactly.
 SAFE_UNIQ_CAP = 9007199254740992
-
-
-class UnsupportedError(RuntimeError):
-    """A config this engine cannot answer row by row; the router picks another.
-
-    The message is carried verbatim. A prefix added here would reach the user only because of
-    which package they installed, and would land on refusals that already word themselves fully
-    — which is how one refusal came to read four ways across the five implementations.
-    """
-
-
-def unsupported(feature: str, name: str) -> UnsupportedError:
-    """The one refusal sentence, worded as the reference words it."""
-    return UnsupportedError(
-        f'stream mode: {feature} ("{name}") is not supported yet — '
-        'use mode="disk" instead (the router then picks an engine that can), or remove it.'
-    )
-
-
-class StreamError(RuntimeError):
-    """A config this engine understands and still cannot satisfy."""
-
-
-Column = Callable[[int], "str | None"]
-
-
-def _case_carries_percent(case: Case | None) -> bool:
-    """Does this ``<case>`` body declare a share that the denominator has to be right for?"""
-    if case is None:
-        return False
-    return any(
-        (part.mix is not None and (part.mix.percent or "").strip() != "")
-        or (part.gen is not None and part.gen.attr("percent").strip() != "")
-        for part in case.parts
-    )
-
-
-@dataclass(frozen=True, slots=True)
-class Domain:
-    """The rows a sequence applies to, and where a given row sits among them.
-
-    There is deliberately no size here. A layout dealt over a domain reads the population index
-    and nothing else — a deck has no use for the number of rows it will be asked about, and a
-    layout that read it would move every row the moment the run grew.
-
-    ``whole_run`` is the one exception: set when the column takes part in a uniq, whose layouts
-    are dealt over this many rows at once (``deck.deck_for_whole_run``), with ``pop_index_at``
-    handing out exactly ``0 … whole_run - 1``.
-    """
-
-    pop_index_at: Callable[[int], int | None]
-    whole_run: int | None = None
-
-
-# The whole run: every row is its own population index. Compared by identity — a listed column
-# over it may number a value's rows densely, which a column over a subset may not.
-FULL_DOMAIN = Domain(lambda row: row)
-
-
-@dataclass(frozen=True, slots=True)
-class DenseRanks:
-    """A value's rows numbered ``0 … size - 1``, from the ranks the parent deals them."""
-
-    size: int
-    at: Callable[[int], int]
-
-
-@dataclass(frozen=True, slots=True)
-class Parent:
-    """What a column has to expose to be a parent: its values and a child's rank.
-
-    The rank is the row's rank in the parent's deck among the rows dealt that value.
-    ``dense_of`` numbers those rows densely — a uniq member under this parent is dealt whole-run
-    over exactly them, so it needs both their count and a rank's place. ``None`` where neither can
-    be answered a row at a time; the in-memory engine then runs the config.
-    """
-
-    has_value: Callable[[str], bool]
-    child_rank_at: Callable[[int, str], int | None]
-    dense_of: Callable[[str], DenseRanks | None] | None = None
-    #: The list's values, in order — what an ``if=`` condition on this column is asked about to
-    #: learn which value's rows a branch takes (see ``if_branch_key``).
-    values: list[str] | None = None
-
-
-def _dense_domain(rank_at: Callable[[int], int | None], dense: DenseRanks) -> Domain:
-    """A subset's rows renumbered ``0 … size - 1`` and dealt whole-run over them."""
-
-    def pop_index_at(row: int) -> int | None:
-        r = rank_at(row)
-        return None if r is None else dense.at(r)
-
-    return Domain(pop_index_at, dense.size)
-
-
-def _windowed_dense(dealt: deck.Deck, v: int, n: int) -> DenseRanks:
-    """The rows of a windowed column over ``[0, n)`` that hold value ``v``, numbered densely.
-
-    Every full window holds all ``q_v`` of its ranks, so a rank there keeps its number; the last,
-    partial window holds whichever of its ranks its rows were dealt, and those are counted once —
-    at most one window's rows — and numbered after the full windows in rank order, which is the
-    order the in-memory engine numbers the same rows in.
-    """
-    full = n // dealt.W
-    base = full * dealt.q[v]
-    tail = sorted(
-        r for idx in range(full * dealt.W, n) for (c, r) in (deck.rank_at(dealt, idx),) if c == v
-    )
-
-    def at(r: int) -> int:
-        return r if r < base else base + bisect_left(tail, r)
-
-    return DenseRanks(base + len(tail), at)
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,7 +96,7 @@ class Built:
     """One generator's contribution: its column, whether a child may filter on it, and its flag."""
 
     column: Column
-    parent: Parent | None = None
+    parent: ParentCapable | None = None
     flag_name: str | None = None
     flag: Column | None = None
 
@@ -290,8 +201,8 @@ class StreamEngine:
         self.base_dir = base_dir
         self.seed = config.seed
         self.count = config.count
-        self.columns: dict[str, Column] = {}
-        self.parents: dict[str, Parent] = {}
+        self.columns: MutableMapping[str, Column] = {}
+        self.parents: dict[str, ParentCapable] = {}
         self.exact_uniq = exact_uniq
         self.on_progress = on_progress
         # Every `type="http"` column of the run, fetched batch by batch as rows are read.
@@ -339,7 +250,7 @@ class StreamEngine:
     # ── the public shape ────────────────────────────────────────────────────────────────────
 
     def sequence_names(self) -> list[str]:
-        return [name for name in self.columns if not name.startswith("_")]
+        return [name for name in printed(self.columns) if not name.startswith("_")]
 
     def value(self, column: str, row: int) -> str | None:
         found = self.columns.get(column)
@@ -615,9 +526,21 @@ class StreamEngine:
         self.columns["_last"] = lambda row: "true" if row == count - 1 else "false"
         self.columns["_total"] = lambda row: str(count)
 
-        by_name = {spec.name: spec for spec in self.config.sequences}
+        specs = self.config.sequences
+        by_name = {spec.name: spec for spec in specs}
+        # A column declared below a `<distinct>` or `<uniq>` group reads the values the group left
+        # behind, so the deck a member was dealt from no longer says which row holds which value.
+        settle = groups_to_settle(
+            [*self.config.env_distinct_groups, *self.config.env_uniq_groups], specs, self._forget
+        )
 
-        for spec in self.config.sequences:
+        groups = [*self.config.env_distinct_groups, *self.config.env_uniq_groups]
+        for index, spec in enumerate(specs):
+            settle(index)
+            # A member of a `<distinct>` or `<uniq>` that reads another one reads it as it was
+            # drawn.
+            fellows = next((g for g in groups if spec.name in g), None)
+            build = self if fellows is None else self._before_the_group(fellows)
             if spec.row_pool is not None:
                 self._build_row_pool(spec)
                 continue
@@ -659,59 +582,61 @@ class StreamEngine:
             # A date measured from another date needs only the SAME row of its source, so it
             # streams: see `date_offset_gen.lazy`.
             if date_offset_gen.is_offset(spec.gen):
-                self._build_date_offset(spec)
+                build._build_date_offset(spec)
                 continue
             # An http column's uniq is a check of its answers, not an arrangement — see http_uniq.
             if spec.uniq and not (spec.gen is not None and spec.gen.type == "http"):
                 self._build_uniq(spec)
                 continue
             # A column that takes part in a `<uniq>` group is dealt whole-run over its rows, as
-            # the in-memory engine deals it — see `Domain.whole_run`.
+            # the in-memory engine deals it — see `stream_domain.Domain`.
             uniq_member = any(spec.name in g for g in self.config.env_uniq_groups)
             if spec.is_conditional:
                 self._build_conditional(spec, uniq_member)
                 continue
             if spec.is_switch:
-                self._build_switch(spec, uniq_member)
+                build._build_switch(spec, uniq_member)
                 continue
             if spec.is_computed:
                 # Derived from other columns and nothing else, so it resolves per row for free.
                 self.columns[spec.name or ""] = self._computed_column(spec)
                 continue
+            if spec.gen is not None and spec.gen.type == "formula" and spec.parent:
+                # A formula reads only its own row, so its parent is a question about that row and
+                # nothing has to be counted.
+                every = full_domain(count)
+                base = build._build_gen(spec.name or "", spec.gen, every).column
+                keep = build._parent_row_filter(spec)
+                self.columns[spec.name or ""] = lambda row, _b=base, _k=keep: (
+                    _b(row) if _k(row) else None
+                )
+                continue
+            domain = domain_of(spec, self.parents, build.columns, count, uniq_member)
             if spec.is_mix:
                 # "#switch" is what the reference keys a top-level mix by — the construct was
                 # named that before it was named <mix>, and the stream id is part of the seed
                 # contract.
                 self._register(
-                    spec.name or "",
-                    self._build_mix(
-                        f"{spec.name}#switch", spec.mix, self._column_domain(spec, uniq_member)
-                    ),
+                    spec.name or "", self._build_mix(f"{spec.name}#switch", spec.mix, domain)
                 )
                 continue
             if spec.is_composed:
-                self._build_composed(spec, self._column_domain(spec, uniq_member))
+                self._build_composed(spec, domain)
                 continue
             if spec.is_compound:
-                self._build_compound(spec, self._column_domain(spec, uniq_member))
+                self._build_compound(spec, domain)
                 continue
-            if spec.gen is not None and spec.gen.type == "formula" and spec.parent:
-                # A formula reads only its own row, so its parent is a question about that row,
-                # asked of the lazy registry as the reference does — not a quota of a finite
-                # parent, which a bare parent="Name" or a numeric parent does not have.
-                base = self._build_gen(spec.name or "", spec.gen, FULL_DOMAIN).column
-                keep = self._parent_row_filter(spec)
-                self.columns[spec.name or ""] = lambda row, _b=base, _k=keep: (
-                    _b(row) if _k(row) else None
-                )
-                continue
-            domain = self._column_domain(spec, uniq_member)
             if spec.gen is not None and _is_dynamic_template(spec.gen):
-                self._build_dynamic_template(spec, domain)
+                build._build_dynamic_template(spec, domain)
                 continue
-            self._register(spec.name or "", self._build_gen(spec.name or "", spec.gen, domain))
+            self._register(spec.name or "", build._build_gen(spec.name or "", spec.gen, domain))
             self._list_items(spec)
             self._lazy_instants(spec, domain)
+            drawn = drawn_gen(spec, specs)
+            if drawn is not None:
+                self.columns[drawn_name(spec.name or "")] = build._build_gen(
+                    spec.name or "", drawn, domain
+                ).column
 
         for group in self.config.env_distinct_groups:
             self._apply_env_distinct(group, by_name)
@@ -720,6 +645,18 @@ class StreamEngine:
         # constraint is about a tuple, so every member has to exist before it can be looked at.
         for group in self.config.env_uniq_groups:
             self._apply_env_uniq(group, by_name)
+
+    def _before_the_group(self, members: list[str]) -> StreamEngine:
+        """This engine, reading the members of a group as they stand now."""
+        view = copy(self)
+        view.columns = BeforeTheGroup(self.columns, members)
+        view.instant_columns = BeforeTheGroup(self.instant_columns, members)
+        return view
+
+    def _forget(self, name: str) -> None:
+        """What ``name`` drew, once a group above has changed what its rows hold."""
+        self.columns.pop(drawn_name(name), None)
+        self.parents.pop(name, None)
 
     def _build_row_pool(self, spec: SequenceSpec) -> None:
         """A per-row pool, read lazily: each field resolves row ``i`` by building that row's
@@ -790,7 +727,7 @@ class StreamEngine:
         run = self._case_run()
 
         def column(row: int) -> str | None:
-            if domain.pop_index_at(row) is None:
+            if not domain.has(row):
                 return None
             return memory._dynamic_template(gen, name, [row], self._lookup, run)[0]
 
@@ -814,8 +751,12 @@ class StreamEngine:
         ):
             return
 
+        # The column as it was just built: a group may put a repaired one in its place, and this
+        # is asked about the draw.
+        text_at = self.columns[name]
+
         def blank(row: int) -> bool:
-            return (self.columns[name](row) or "") == ""
+            return (text_at(row) or "") == ""
 
         if gen.attrs.get("order") == "sequential":
             axis = date_gen.date_axis(
@@ -892,7 +833,7 @@ class StreamEngine:
         assert spec.items is not None
         parts: list[str | Column] = []
         fields: dict[str, Column] = {}
-        field_parents: dict[str, Parent] = {}
+        field_parents: dict[str, ParentCapable] = {}
         unnamed = 0
         # A named field that draws, read only when no unnamed part does. It answers the one
         # question the literals cannot — whether this row is inside the parent's filter — so the
@@ -923,7 +864,7 @@ class StreamEngine:
             parts.append(built.column)
 
         self._apply_distinct(spec, fields)
-        _advertise_fields(spec, field_parents, self.parents)
+        advertise_fields(spec, field_parents, self.parents)
 
         if not composes_own_value(spec.items):
             return
@@ -956,11 +897,11 @@ class StreamEngine:
     def _build_compound(self, spec: SequenceSpec, domain: Domain) -> None:
         assert spec.fields is not None
         fields: dict[str, Column] = {}
-        field_parents: dict[str, Parent] = {}
+        field_parents: dict[str, ParentCapable] = {}
         for f in spec.fields:
             # A field's column, and its deck under the dotted name for a `<switch on="P.g">` (see
-            # `_advertise_fields`). A parent= or an anomaly_flag= pointing at a field is still not
-            # something the reference offers.
+            # `stream_domain.advertise_fields`). A parent= or an anomaly_flag= pointing at a field
+            # is still not something the reference offers.
             field_id = f"{spec.name}.{f.name}"
             built = self._build_gen(field_id, f.gen, domain)
             self.columns[field_id] = built.column
@@ -968,86 +909,29 @@ class StreamEngine:
             if built.parent is not None:
                 field_parents[field_id] = built.parent
         self._apply_distinct(spec, fields)
-        _advertise_fields(spec, field_parents, self.parents)
+        advertise_fields(spec, field_parents, self.parents)
 
     def _parent_row_filter(self, spec: SequenceSpec) -> Callable[[int], bool]:
-        """``parent=`` as a question about one row: the parent produced exactly this value, or,
-        for a bare ``parent="Name"``, any value at all — the in-memory engine's mask, row by row.
+        """``parent=`` as a question about one row: the parent drew exactly this value, or, for a
+        bare ``parent="Name"``, any value at all — the in-memory engine's mask, row by row.
         """
-        reference = spec.parent or ""
-        dot = reference.find(".")
-        parent_name = reference if dot < 0 else reference[:dot]
-        wanted = None if dot < 0 else reference[dot + 1 :]
-        parent = self.columns.get(parent_name)
-        if parent is None:
+        parent_name, dot, wanted = (spec.parent or "").partition(".")
+        columns = self.columns
+        if parent_column(columns, parent_name) is None:
             raise StreamError(
                 f'sequence "{spec.name}" references unknown parent "{parent_name}". '
                 "Parent sequences must be declared before their children."
             )
-        if wanted is None:
-            return lambda row: parent(row) is not None
-        return lambda row: parent(row) == wanted
 
-    def _domain_of(self, spec: SequenceSpec) -> Domain:
-        """The rows a sequence covers.
+        # The parent is looked up at the row, not here: a `<distinct>` or `<uniq>` group above
+        # replaces its members' columns once every column has been built.
+        def parent_at(row: int) -> str | None:
+            parent = parent_column(columns, parent_name)
+            return None if parent is None else parent(row)
 
-        A child of ``parent="Gender.Male"`` exists only on the male rows, and its own draws are
-        numbered WITHIN that subset — otherwise the values it produces would depend on how many
-        rows the parent happened to give it, which is not knowable one row at a time.
-        """
-        reference = _trim_to_none(spec.parent)
-        if reference is None:
-            return FULL_DOMAIN
-        dot = reference.find(".")
-        if dot < 0:
-            raise unsupported(f'bare parent="{reference}" (use parent="Name.Value")', spec.name)
-        parent_name = reference[:dot]
-        parent_value = reference[dot + 1 :]
-
-        parent = self.parents.get(parent_name)
-        if parent is None:
-            raise unsupported(
-                f'parent "{parent_name}" (the parent must be a finite-value '
-                "<sequence> declared earlier)",
-                spec.name,
-            )
-        if not parent.has_value(parent_value):
-            raise StreamError(
-                f'sequence "{spec.name}" filters on parent value "{reference}", '
-                "which the parent never produces."
-            )
-        return Domain(lambda row: parent.child_rank_at(row, parent_value))
-
-    def _column_domain(self, spec: SequenceSpec, uniq_member: bool) -> Domain:
-        """The domain a column deals over: its own, or — inside a ``<uniq>`` group — whole-run."""
-        return self._whole_run_domain_of(spec) if uniq_member else self._domain_of(spec)
-
-    def _whole_run_domain_of(self, spec: SequenceSpec) -> Domain:
-        """The domain of a column that takes part in a uniq: the same rows, dealt whole-run.
-
-        Over the whole run that is every row; under ``parent="P.v"`` it is the rows dealt ``v``,
-        numbered densely by the parent (``dense_of``). A parent that cannot number them a row at a
-        time is refused rather than dealt from a deck of the wrong size, and the in-memory engine
-        runs the config.
-        """
-        reference = _trim_to_none(spec.parent)
-        if reference is None:
-            return Domain(lambda row: row, self.count)
-        domain = self._domain_of(spec)
-        dot = reference.find(".")
-        parent = self.parents.get(reference[:dot])
-        dense = (
-            parent.dense_of(reference[dot + 1 :])
-            if parent is not None and parent.dense_of is not None
-            else None
-        )
-        if dense is None:
-            raise unsupported(
-                f'a uniq member under parent="{reference}", whose rows cannot be numbered a row '
-                "at a time",
-                spec.name or "",
-            )
-        return _dense_domain(domain.pop_index_at, dense)
+        if not dot:
+            return lambda row: parent_at(row) is not None
+        return lambda row: parent_at(row) == wanted
 
     # ── one generator ───────────────────────────────────────────────────────────────────────
 
@@ -1069,14 +953,10 @@ class StreamEngine:
         if date_offset_gen.is_offset(gen):
 
             def measured(row: int) -> str | None:
-                if domain.pop_index_at(row) is None:
+                if not domain.has(row):
                     return None
                 prng = seekable.generator(self.seed, stream_id, row)
-                run = replace(
-                    self._row_run(prng, row, stream_id),
-                    has_column=lambda name: name in self.columns,
-                    instants_of=self._instants_of,
-                )
+                run = replace(self._row_run(prng, row, stream_id), instants_of=self._instants_of)
                 return branch_derived.values(gen, 1, run)[0]
 
             return Built(measured)
@@ -1093,9 +973,9 @@ class StreamEngine:
         mod = self._modifier_for(stream_id, attrs, 1 if repeat is None else repeat.max)
 
         # A pack whose BODY apportions a share over the whole column. It is not a special case; it
-        # is this engine again, over the body's own sequences, read at the cell's POPULATION
-        # index — inside a subset its rank, the index the in-memory engine reads the body at too.
-        # The seed is the one the in-memory engine gives the body, so both assemble the same rows.
+        # is this engine again, over the body's own sequences, read at the cell's number in its
+        # group, where the in-memory engine reads the body too. The seed is the one the in-memory
+        # engine gives the body, so both assemble the same rows.
         #
         # With `repeat=` the body is not built over the column: each element is drawn off the
         # row's own `#e{k}` stream below, as on any other generator pack. Taking this road with it
@@ -1174,11 +1054,10 @@ class StreamEngine:
             # for term.
             ts_innovations = timeseries.innovation_ring(ts_draw)
 
-            # The value is read at the ROW, not at the population index a subset hands out: the
-            # time axis is the run's, so a ``<mix>`` case or a ``parent=`` child continues the
-            # same wave.
+            # The value is read at the ROW, not at the row's number in its group: the time axis is
+            # the run's, so a ``<mix>`` case or a ``parent=`` child continues the same wave.
             def series(row: int) -> str | None:
-                if domain.pop_index_at(row) is None:
+                if not domain.has(row):
                     return None
                 z = 0.0
                 if noisy:
@@ -1197,7 +1076,7 @@ class StreamEngine:
             denom = self.count - 1 if self.count > 1 else 1
 
             def drawn(row: int) -> str | None:
-                if domain.pop_index_at(row) is None:
+                if not domain.has(row):
                     return None
                 u = seekable.uniforms(self.seed, f"{stream_id}:pat", row, 1)[0] if draws else 0.0
                 return patterns.value_at(drawing, row / denom, u)
@@ -1212,8 +1091,7 @@ class StreamEngine:
             decimals = formula_gen.decimals_of(attrs)
 
             def computed(row: int) -> str | None:
-                r = domain.pop_index_at(row)
-                if r is None:
+                if not domain.has(row):
                     return None
                 answer = formula_gen.value_at_row(
                     source,
@@ -1258,7 +1136,7 @@ class StreamEngine:
             link_stream = f"filerowlink|{row_key}"
 
             def linked(row: int) -> str | None:
-                if domain.pop_index_at(row) is None:
+                if not domain.has(row):
                     return None
                 index = seekable.next_int(self.seed, link_stream, row, len(source.rows))
                 return file_gen.cell_at(source, index)
@@ -1266,7 +1144,7 @@ class StreamEngine:
             return self._inline_built(mod, linked, stream_id, gen, domain)
 
         # A LISTED column — text, a weighted file column, a weighted pack, a PLAIN pack or a
-        # PLAIN file list — dealt from a deck at the row's population index. A quantile read is a
+        # PLAIN file list — dealt from a deck at the row's number in its group. A quantile read is a
         # distribution, not a bag, and keeps its own path; an unreadable file is the row's failure
         # to report, not the plan's.
         plain_list = self._plain_list(gen, weight_column)
@@ -1290,7 +1168,7 @@ class StreamEngine:
             return self._listed_column(stream_id, values, weights, domain, repeat, mod, gen)
 
         # `length="2,10-12" percent="85,15"`: the LENGTH GROUP is dealt from a deck on `#lenpct`
-        # at the row's population index; the digits still come from the row's own seekable draw,
+        # at the row's number in its group; the digits still come from the row's own seekable draw,
         # through the per-row build handed a spec pinned to that one group. The in-memory engine
         # deals it the same way (`deck_columns.number_length_values`).
         # With `repeat=` each element is drawn on its own stream below, as for any number. Taken
@@ -1299,28 +1177,15 @@ class StreamEngine:
         length_choices = None if repeat is not None else number.weighted_length_choices(attrs)
         if length_choices is not None:
             length_weights = deck.percent_weights(attrs.get("percent"), len(length_choices))
-            lengths = (
-                deck.deck_for_whole_run(
-                    domain.whole_run, length_weights, self.seed, f"{stream_id}#lenpct"
-                )
-                if domain.whole_run is not None
-                else deck.deck_of(length_weights, permute.key(self.seed, f"{stream_id}#lenpct"))
-            )
+            lengths = deck_over(domain, length_weights, self.seed, f"{stream_id}#lenpct")
 
             def by_length(row: int) -> str | None:
                 r = domain.pop_index_at(row)
                 if r is None:
                     return None
-                group = length_choices[deck.category_at(lengths, r)]
+                group = length_choices[deck.category_at(lengths(), r)]
                 pinned = Gen(type_, number.pin_length(attrs, group))
-                return _first(
-                    self._gen_values(
-                        pinned,
-                        seekable.generator(self.seed, stream_id, row),
-                        None,
-                        stream_id=stream_id,
-                    )
-                )
+                return self._draw(pinned, stream_id, row)
 
             return self._inline_built(mod, by_length, stream_id, gen, domain)
 
@@ -1328,7 +1193,7 @@ class StreamEngine:
         # the cell is reproducible without the row ever knowing what its neighbours produced.
         if repeat is not None:
             single = Gen(type_, repeat_gen.without(attrs))
-            deal = repeat_gen.repeat_deal(repeat, self.seed, stream_id)
+            deal = repeat_gen.RepeatDeal(repeat, self.seed, stream_id)
 
             def repeated(row: int) -> str | None:
                 p = domain.pop_index_at(row)
@@ -1338,18 +1203,10 @@ class StreamEngine:
                 # sampling on fresh sub-streams — the same ids the reference uses, so the
                 # two agree value for value.
                 parts: list[str] = []
-                for k in range(deal(p)[0]):
+                for k in range(deal.keep_at(p)):
 
                     def draw_at(suffix: str, k: int = k, row: int = row) -> str:
-                        return _first(
-                            self._gen_values(
-                                single,
-                                seekable.generator(self.seed, f"{stream_id}#e{k}{suffix}", row),
-                                None,
-                                row=row,
-                                stream_id=f"{stream_id}#e{k}{suffix}",
-                            )
-                        )
+                        return self._draw(single, f"{stream_id}#e{k}{suffix}", row)
 
                     parts.append(
                         repeat_gen.redraw_until_fresh(parts, type_, draw_at)
@@ -1374,31 +1231,17 @@ class StreamEngine:
                 # the first attempt would flag a value that was thrown away.
                 flags = []
                 seen: list[str] = []
-                for k in range(deal(p)[0]):
+                for k in range(deal.keep_at(p)):
                     suffix = ""
                     if repeat.distinct:
 
                         def draw_at(s: str, k: int = k, row: int = row) -> str:
-                            return _first(
-                                self._gen_values(
-                                    single,
-                                    seekable.generator(self.seed, f"{stream_id}#e{k}{s}", row),
-                                    None,
-                                    row=row,
-                                    stream_id=f"{stream_id}#e{k}{s}",
-                                )
-                            )
+                            return self._draw(single, f"{stream_id}#e{k}{s}", row)
 
                         chosen, suffix = repeat_gen.redraw_until_fresh_at(seen, type_, draw_at)
                         seen.append(chosen)
                     spiked = [False]
-                    self._gen_values(
-                        single,
-                        seekable.generator(self.seed, f"{stream_id}#e{k}{suffix}", row),
-                        spiked,
-                        row=row,
-                        stream_id=f"{stream_id}#e{k}{suffix}",
-                    )
+                    self._draw(single, f"{stream_id}#e{k}{suffix}", row, spiked)
                     flags.append(str(spiked[0]).lower())
                 return repeat.separator.join(flags)
 
@@ -1407,14 +1250,9 @@ class StreamEngine:
         # Everything else draws independently, from a generator private to the row. Those types
         # apply their own modifiers inside, so this path must not wrap them again.
         def drawn_alone(row: int) -> str | None:
-            r = domain.pop_index_at(row)
-            if r is None:
+            if not domain.has(row):
                 return None
-            return _first(
-                self._gen_values(
-                    gen, seekable.generator(self.seed, stream_id, row), None, row, stream_id
-                )
-            )
+            return self._draw(gen, stream_id, row)
 
         return Built(
             drawn_alone,
@@ -1470,7 +1308,7 @@ class StreamEngine:
             missing = None
 
         def flag(row: int) -> str | None:
-            if domain.pop_index_at(row) is None:
+            if not domain.has(row):
                 return None
             if inline:
                 drawn = seekable.uniforms(self.seed, f"{stream_id}#anom", row, 1)[0]
@@ -1499,49 +1337,16 @@ class StreamEngine:
             # `missing_when=` that reads another column read row 0's: the flag said `true` beside
             # a cell the value build had blanked, wherever the two rows' conditions differed.
             spiked = [False]
-            self._gen_values(
-                gen,
-                seekable.generator(self.seed, stream_id, row),
-                spiked,
-                row=row,
-                stream_id=stream_id,
-            )
+            self._draw(gen, stream_id, row, spiked)
             return str(spiked[0]).lower()
 
         return flag
 
-    def _gen_values(
-        self,
-        gen: Gen,
-        prng,
-        flags_out: list[bool] | None,
-        row: int | None = None,
-        stream_id: str | None = None,
-    ) -> list[str]:
-        """One row's worth of an independently-drawn generator.
-
-        The values and the modifiers come off the SAME generator, in that order, because that is
-        the order the in-memory engine takes them in. Splitting them across two streams would give
-        a different column for the same seed, which is the one thing neither engine may do.
-        """
-        run = self._row_run(prng, row, stream_id)
-        repeat = repeat_gen.parse(gen.attrs)
-        if repeat is None:
-            return memory._finish(
-                memory._generate(gen, 1, run),
-                gen.attrs,
-                prng,
-                [False] if flags_out is None else flags_out,
-                # `reader`, not `run`: the last argument hands `missing_when` the column
-                # reader built above, without switching on the keyed-inline anomaly draw
-                # that passing this as `run` would. A MAR condition reads another column
-                # here exactly as it does on the in-memory engine, over the lazy columns
-                # this engine resolves one row at a time.
-                reader=run,
-            )
-        # A repeating cell built for one row is the in-memory engine's own one-row repeat: its
-        # lengths and values dealt from decks keyed by a draw off this row's stream.
-        return memory._repeat_values(gen, repeat, 1, run)
+    def _draw(self, gen: Gen, stream_id: str, row: int, flags_out: list[bool] | None = None) -> str:
+        """One row's cell of an independently-drawn generator, off a stream private to the row —
+        the in-memory engine's own one-row build, so the two give the same cell."""
+        prng = seekable.generator(self.seed, stream_id, row)
+        return memory.one_value(gen, self._row_run(prng, row, stream_id), flags_out)
 
     def _row_run(self, prng, row: int | None, stream_id: str | None) -> memory._Run:
         """The in-memory engine's run for ONE row of a column, drawing from ``prng``."""
@@ -1566,12 +1371,13 @@ class StreamEngine:
             value_at=lambda name, r: (
                 (self.columns[name](r) or "") if name in self.columns else None
             ),
+            has_column=lambda name: name in self.columns,
             http=self.http,
         )
 
     def _whole_column_pack_body(self, gen: Gen, stream_id: str) -> Callable[[int], str] | None:
-        """A pack body that apportions a share over the whole column, as a reader of one
-        population index — or ``None`` when ``gen`` is not such a pack.
+        """A pack body that apportions a share over the whole column, as a reader of one of its
+        rows — or ``None`` when ``gen`` is not such a pack.
 
         A nested engine over the body's own sequences, over the run's count and under a seed
         salted with this column's stream — the seed the in-memory engine gives the body, so the
@@ -1736,81 +1542,42 @@ class StreamEngine:
     def _listed_column(self, stream_id, values, weights, domain, repeat, mod, gen: Gen) -> Built:
         """A LISTED column dealt from a deck, resolved one row at a time.
 
-        Without ``repeat``, row ``i`` is dealt the card at its population index, and the column is
-        published as a parent: what it deals a row is also the rank that row holds inside its
-        value's sub-population, which is the population index a ``parent=`` child, a ``<switch>``
-        branch and a ``<mix>`` case are numbered by. With ``repeat``, the row reads the value slots
-        its length deal gave it (see ``repeat_gen.repeat_deal``) — or, under ``distinct``, chooses
-        from the pool off its own stream, since a row that must not repeat itself cannot read a
-        dealt slot.
-
-        Inside a uniq (``domain.whole_run``) the deck is dealt whole-run over that many rows; a
-        repeating column deals its slots in windows on either engine, uniq or not.
+        Without ``repeat``, row ``i`` is dealt the card at its number in the domain, and the column
+        is published as a parent. With ``repeat``, the row reads the value slots its length deal
+        gave it (see ``repeat_gen.RepeatDeal``) — or, under ``distinct``, chooses from the pool off
+        its own stream, since a row that must not repeat itself cannot read a dealt slot.
         """
-        whole_run = domain.whole_run
-        # Over every row of the run, a windowed deck can number a value's rows densely.
-        run_count = self.count if domain is FULL_DOMAIN else None
-        dealt = (
-            deck.deck_for_whole_run(whole_run, weights, self.seed, stream_id)
-            if whole_run is not None and repeat is None
-            else deck.deck_of(weights, permute.key(self.seed, stream_id))
-        )
         flag_name = _anomaly_flag_name(gen.attrs)
 
         if repeat is None:
+            deck_at = deck_over(domain, weights, self.seed, stream_id)
+            pop_index_at = domain.pop_index_at
 
             def base(row: int) -> str | None:
-                r = domain.pop_index_at(row)
-                return None if r is None else values[deck.category_at(dealt, r)]
+                r = pop_index_at(row)
+                return None if r is None else values[deck.category_at(deck_at(), r)]
 
-            def child_rank_at(row: int, value: str) -> int | None:
-                r = domain.pop_index_at(row)
-                if r is None:
-                    return None
-                v, rank = deck.rank_at(dealt, r)
-                return rank if values[v] == value else None
-
-            dense_cache: dict[int, DenseRanks] = {}
-
-            def dense_of(value: str) -> DenseRanks | None:
-                if value not in values:
-                    return None
-                at = values.index(value)
-                # A value listed twice is two values' worth of ranks, which never number its rows
-                # densely.
-                if len(values) - 1 - values[::-1].index(value) != at:
-                    return None
-                if whole_run is not None:
-                    return DenseRanks(dealt.q[at], lambda r: r)
-                if run_count is None:
-                    return None
-                dense = dense_cache.get(at)
-                if dense is None:
-                    dense = _windowed_dense(dealt, at, run_count)
-                    dense_cache[at] = dense
-                return dense
-
-            parent = Parent(lambda value: value in values, child_rank_at, dense_of, list(values))
             # The flag is decided off the keyed `#anom` draw that spiked the value and the keyed
             # `#miss` draw that may have blanked it after — the rule every laid-out column follows.
             # Deciding the spike alone wrote `true` beside a cell `missing=` had emptied.
             return Built(
                 _wrap(mod, base),
-                parent,
+                ParentCapable(deck_at, domain, values, mod is None),
                 flag_name,
                 self._anomaly_flag_column(stream_id, gen, domain, base),
             )
 
         # A repeating column holds a LIST ("a,b,c"), so `parent="Name.value"` has nothing
         # coherent to match against — it is not advertised as a parent.
-        deal = repeat_gen.repeat_deal(repeat, self.seed, stream_id)
+        deal = repeat_gen.RepeatDeal(repeat, self.seed, stream_id)
+        # Its slots are dealt in windows on either engine, uniq or not.
+        dealt = deck.deck_of(weights, permute.key(self.seed, stream_id))
 
         def raws_at(row: int) -> list[str] | None:
             """The elements a row was dealt, before any modifier touched them."""
             p = domain.pop_index_at(row)
             if p is None:
                 return None
-            keep, start = deal(p)
             # `distinct`: one uniform per pick off the row's own `#dist` stream, budgeted at the
             # maximum length, so the row still resolves alone and the in-memory engine lands on
             # the same values.
@@ -1824,8 +1591,9 @@ class StreamEngine:
                     return draws[at] if at < len(draws) else 1.0
 
                 return repeat_gen.draw_distinct(
-                    values, weights, keep, next_uniform, lambda: "the value list"
+                    values, weights, deal.keep_at(p), next_uniform, lambda: "the value list"
                 )
+            keep, start = deal.at(p)
             return [values[deck.category_at(dealt, start + k)] for k in range(keep)]
 
         def column(row: int) -> str | None:
@@ -1862,51 +1630,41 @@ class StreamEngine:
     def _build_mix(self, stream_id: str, mix, domain: Domain) -> Built:
         """``<mix>``: several ways to build one value, in stated proportions.
 
-        The same shape as a weighted text column — a case is dealt from a deck at the row's
-        population index — with one addition: each case gets a DOMAIN of its own, numbering its
-        rows by their rank among the rows dealt that case, so a generator inside it is numbered
-        within them. Without that, two cases drawing from the same pack would take the same values
-        in the same order.
+        The same shape as a weighted text column — a case is dealt from a deck at the row's number
+        in the domain — with one addition: each case gets a DOMAIN of its own, the rows dealt that
+        case numbered in the order of the file, so a share inside it is exact over them and nests
+        to any depth.
         """
         cases = mix.cases
         flag_name = _trim_to_none(mix.flag)
+        has = domain.has
 
         if not cases:
 
             def empty(row: int) -> str | None:
-                return None if domain.pop_index_at(row) is None else ""
+                return "" if has(row) else None
 
             def flag(row: int) -> str | None:
-                return None if domain.pop_index_at(row) is None else "false"
+                return "false" if has(row) else None
 
             return Built(empty, None, flag_name, None if flag_name is None else flag)
 
         weights = deck.percent_weights(mix.percent, len(cases))
-        # Inside a uniq the cases are dealt whole-run, and each case's rows are then numbered
-        # 0 … q_c - 1 — the whole-run domain its own body deals over.
-        dealt = (
-            deck.deck_for_whole_run(domain.whole_run, weights, self.seed, stream_id)
-            if domain.whole_run is not None
-            else deck.deck_of(weights, permute.key(self.seed, stream_id))
+        dealt = dealt_partition(
+            deck_over(domain, weights, self.seed, stream_id),
+            domain,
+            len(cases),
+            range(len(cases)),
         )
-
-        def dealt_at(row: int) -> tuple[int, int] | None:
-            r = domain.pop_index_at(row)
-            return None if r is None else deck.rank_at(dealt, r)
-
-        resolvers = []
-        for c in range(len(cases)):
-
-            def case_rank(row: int, c: int = c) -> int | None:
-                got = dealt_at(row)
-                return got[1] if got is not None and got[0] == c else None
-
-            case_domain = Domain(case_rank, None if domain.whole_run is None else dealt.q[c])
-            resolvers.append(self._case_resolver(cases[c], f"{stream_id}#c{c}", case_domain))
+        part_at = dealt.part_at
+        resolvers = [
+            self._case_resolver(case, f"{stream_id}#c{c}", dealt.domain(c))
+            for c, case in enumerate(cases)
+        ]
 
         def column(row: int) -> str | None:
-            got = dealt_at(row)
-            return None if got is None else resolvers[got[0]](row)
+            c = part_at(row)
+            return None if c < 0 else resolvers[c](row)
 
         if flag_name is None:
             return Built(column)
@@ -1914,8 +1672,8 @@ class StreamEngine:
         # The label reads the SAME deal the value does, so the two cannot disagree on any row —
         # that is the point of a ground-truth column.
         def flag_column(row: int) -> str | None:
-            got = dealt_at(row)
-            return None if got is None else str(cases[got[0]].anomaly).lower()
+            c = part_at(row)
+            return None if c < 0 else str(cases[c].anomaly).lower()
 
         return Built(column, None, flag_name, flag_column)
 
@@ -1961,143 +1719,88 @@ class StreamEngine:
         )
 
     def _nested_switch(self, stream_id: str, sw, domain: Domain) -> Column:
-        """A ``<switch>`` written inside a ``<case>`` — the nested form.
+        """A ``<switch>`` written inside a ``<case>``: the rows of the case it sits in, split by
+        its subject, each branch over its own."""
+        rows = nested_switch_partition(sw, domain, self._cell, self.count)
+        return self._switch_column(sw, stream_id, rows)
 
-        Every branch resolves over the SAME domain as the case it sits in. A branch's own rows
-        are an intersection of two partitions — the enclosing branch's and the inner subject's
-        — and there is no O(1) rank inside an intersection, which is what an exact share would
-        need. So a nested branch that declares one is refused here and the router sends the
-        config to the in-memory engine. A branch that declares none needs no rank: the row
-        decides which branch answers, and both engines read the same row.
+    def _build_switch(self, spec: SequenceSpec, whole_run: bool) -> None:
+        """A ``<switch>``: the FIRST entry whose keys hold the subject's value produces the row;
+        no match gives the ``<default>``'s, else nothing.
+
+        Each branch draws over THE ROWS THAT CHOSE IT, not over the whole run. Drawn over the
+        run, a ``<mix percent="20,80">`` inside ``<case is="Male">`` handed its 20% out over all
+        the rows, and the ones that landed on female rows were lost: on 10 rows split 5/5, every
+        fourth run had no special man at all while the config asked for one in five.
         """
+        sw = spec.switch_spec
+        rows = switch_partition(sw, self._cell, self.parents, self.count, whole_run)
+        self.columns[spec.name or ""] = self._switch_column(sw, spec.name or "", rows)
 
-        def refuse(where: str):
-            return unsupported(
-                f'a percentage inside {where} of a nested <switch on="{sw.on}">', stream_id
-            )
-
-        entries = []
-        for e, entry in enumerate(sw.entries):
-            if _case_carries_percent(entry.value):
-                raise refuse(f'<case is="{"|".join(entry.keys)}">')
-            entries.append(
-                (entry.keys, self._case_resolver(entry.value, f"{stream_id}#sw{e}", domain))
-            )
-        if _case_carries_percent(sw.fallback):
-            raise refuse("<default>")
-        fallback = (
-            None
-            if sw.fallback is None
-            else self._case_resolver(sw.fallback, f"{stream_id}#swdef", domain)
-        )
+    def _switch_column(self, sw, stream_id: str, rows: Partition) -> Column:
+        resolvers = [
+            self._case_resolver(body, f"{stream_id}#{branch}", rows.domain(k))
+            for k, (branch, body) in enumerate(branch_bodies(sw))
+        ]
+        part_at = rows.part_at
 
         def column(row: int) -> str | None:
-            key = _none_to_empty(self.value(sw.on, row))
-            for keys, resolve in entries:
-                if key in keys:
-                    return resolve(row)
-            return None if fallback is None else fallback(row)
+            k = part_at(row)
+            return None if k < 0 else resolvers[k](row)
 
         return column
 
+    def _cell(self, name: str, row: int) -> str:
+        """What a column prints on a row, blank where it has no value."""
+        return self.value(name, row) or ""
+
     def _build_conditional(self, spec: SequenceSpec, whole_run: bool) -> None:
-        # The FIRST branch whose `if` holds (or the fallback with no `if`) produces the row's
-        # value. A branch keyed on one value of a plain list draws over that value's rows; every
-        # other branch draws over all rows, without the parent mask, and the condition decides
-        # which branch's value is used. `parent=` is asked first, row by row, as the in-memory
-        # engine asks it: outside the parent's rows no branch fires, and the flags and constants
-        # are empty too. A branch with no subset of its own draws over the whole run, so inside a
-        # uniq it is dealt whole-run over it.
+        """The FIRST branch whose ``if`` holds (or the fallback with no ``if``) produces the row's
+        value, drawing over the rows it takes.
+
+        ``parent=`` is asked first, row by row, as the in-memory engine asks it: outside the
+        parent's rows no branch fires, and the flags and constants are empty too.
+        """
         assert spec.branches is not None
-        branches_spec = spec.branches
         name = spec.name or ""
-        full = Domain(lambda row: row, self.count) if whole_run else FULL_DOMAIN
-
-        def domain_of(k: int, branch) -> Domain:
-            """A branch keyed on ONE value of a plain list takes that value's rows — the subset
-            ``parent="G.Male"`` names — and draws over them, numbered by their rank in the
-            subject's deck, as the in-memory engine numbers them. A share in any other branch
-            needs the branch's rows counted in row order, which no engine can do a row at a time:
-            refused, and the router sends it to memory (#74).
-            """
-            if branch_derived.is_row_local_derived(branch.gen):
-                return full
-            key = (
-                None
-                if spec.parent
-                else if_key.if_branch_key(
-                    branches_spec,
-                    k,
-                    lambda n: None if n not in self.parents else self.parents[n].values,
-                    lambda n: n in self.columns,
-                )
-            )
-            subject = None if key is None else self.parents.get(key.on)
-            if key is not None and subject is not None:
-                value = key.key
-
-                def rank(row: int) -> int | None:
-                    return subject.child_rank_at(row, value)
-
-                if not whole_run:
-                    return Domain(rank)
-                dense = None if subject.dense_of is None else subject.dense_of(value)
-                if dense is None:
-                    raise unsupported(
-                        f'a <uniq> member whose if= branch tests "{key.on}", whose rows cannot be '
-                        "numbered a row at a time",
-                        name,
-                    )
-                return _dense_domain(rank, dense)
-            if if_key.gen_carries_percent(branch.gen):
-                where = (
-                    "the branch with no if="
-                    if branch.if_expr is None
-                    else f'the if= branch if="{branch.if_expr}"'
-                )
-                raise unsupported(f"a percentage inside {where}", name)
-            return full
-
+        keep = self._parent_row_filter(spec) if spec.parent else None
+        winner_at, domain_of_branch = conditional_partition(
+            spec.branches,
+            keep,
+            self._condition,
+            lambda n: n in self.columns,
+            self.parents,
+            self.count,
+            whole_run,
+        )
         made = [
-            self._build_gen(f"{name}#if{b}", branch.gen, domain_of(b, branch))
-            for b, branch in enumerate(branches_spec)
+            self._build_gen(f"{name}#if{k}", branch.gen, domain_of_branch(k))
+            for k, branch in enumerate(spec.branches)
         ]
         branches = [m.column for m in made]
-        keep = self._parent_row_filter(spec) if spec.parent else None
 
         def column(row: int) -> str | None:
-            if keep is not None and not keep(row):
-                return None
-            for b, branch in enumerate(spec.branches):
-                if branch.if_expr is None or self._condition(branch.if_expr, row):
-                    return branches[b](row)
-            return None
+            k = winner_at(row)
+            return None if k < 0 else branches[k](row)
 
-        self.columns[spec.name or ""] = column
+        self.columns[name] = column
 
         # A branch carrying ``anomaly_flag="NAME"`` mints the companion ground-truth column.
         # It answers over the SAME conditions: the row's flag comes from whichever branch
         # produced the row's value. A branch that did not declare this name answers ``false``
         # — not empty — because the row IS covered and "no outlier" is the truth about it;
         # a row no branch matched gets None, masking the flag exactly like the value.
-        declared: list[str] = []
-        for m in made:
-            name = (m.flag_name or "").strip()
-            if name and name not in declared:
-                declared.append(name)
-        for flag_name in declared:
+        owners = [(m.flag_name or "").strip() for m in made]
+        for flag_name in dict.fromkeys(owner for owner in owners if owner):
 
             def flag_column(row: int, flag_name: str = flag_name) -> str | None:
-                if keep is not None and not keep(row):
+                k = winner_at(row)
+                if k < 0:
                     return None
-                for b, branch in enumerate(spec.branches):
-                    if branch.if_expr is not None and not self._condition(branch.if_expr, row):
-                        continue
-                    owner = (made[b].flag_name or "").strip()
-                    if owner != flag_name or made[b].flag is None:
-                        return "false"
-                    return made[b].flag(row) or "false"
-                return None
+                flag = made[k].flag
+                if owners[k] != flag_name or flag is None:
+                    return "false"
+                return flag(row) or "false"
 
             self.columns[flag_name] = flag_column
 
@@ -2109,84 +1812,7 @@ class StreamEngine:
             def constant_column(row: int, text: str = constant.text) -> str | None:
                 return None if keep is not None and not keep(row) else text
 
-            self.columns[f"{spec.name}.{constant.name}"] = constant_column
-
-    def _build_switch(self, spec: SequenceSpec, whole_run: bool) -> None:
-        sw = spec.switch_spec
-        full = Domain(lambda row: row, self.count) if whole_run else FULL_DOMAIN
-        subject = self.parents.get(sw.on)
-
-        def branch_domain(keys: list[str]) -> Domain | None:
-            """The rows that chose this branch, numbered within themselves.
-
-            Every branch used to get ``full``, which made a ``<mix percent="20,80">`` inside
-            ``<case is="Male">`` apportion its 20% over ALL the rows; the ones that landed on
-            female rows were then discarded. The subset was never out of reach — ``Parent``
-            answers both questions a branch needs, and ``_domain_of`` uses them for
-            ``parent="Gender.Male"`` today.
-
-            One key only. A multi-key entry (``US|CA|MX``) is the union of subsets, and ranks
-            across a union do not compose from the per-value ranks — the interleaving is what
-            decides them. Refused below rather than approximated.
-            """
-            if subject is None or len(keys) != 1:
-                return None
-            key = keys[0]
-            if not subject.has_value(key):
-                return None
-            parent = subject
-
-            def rank(row: int) -> int | None:
-                return parent.child_rank_at(row, key)
-
-            if not whole_run:
-                return Domain(rank)
-            # Inside a uniq the branch is dealt whole-run over its rows, numbered densely.
-            dense = None if parent.dense_of is None else parent.dense_of(key)
-            if dense is None:
-                raise unsupported(
-                    f'a <uniq> member switched on "{sw.on}", whose rows cannot be numbered a row '
-                    "at a time",
-                    spec.name or "",
-                )
-            return _dense_domain(rank, dense)
-
-        entries = []
-        for e, entry in enumerate(sw.entries):
-            domain = branch_domain(entry.keys)
-            if domain is None and _case_carries_percent(entry.value):
-                # Cannot be resolved lazily over the right subset, and resolving it over the
-                # wrong one is what this change exists to stop. Refuse, and the run falls back
-                # to the in-memory engine, which can.
-                raise unsupported(
-                    f'a percentage inside <case is="{"|".join(entry.keys)}"> of '
-                    f'<switch on="{sw.on}">',
-                    spec.name,
-                )
-            entries.append(
-                self._case_resolver(
-                    entry.value, f"{spec.name}#sw{e}", full if domain is None else domain
-                )
-            )
-
-        if _case_carries_percent(sw.fallback):
-            # <default> holds the rows no entry matched — a complement, which Parent does not
-            # enumerate. Same refusal, same fallback.
-            raise unsupported(f'a percentage inside <default> of <switch on="{sw.on}">', spec.name)
-        fallback = (
-            None
-            if sw.fallback is None
-            else self._case_resolver(sw.fallback, f"{spec.name}#swdef", full)
-        )
-
-        def column(row: int) -> str | None:
-            key = _none_to_empty(self.value(sw.on, row))
-            for e, entry in enumerate(sw.entries):
-                if key in entry.keys:
-                    return entries[e](row)
-            return None if fallback is None else fallback(row)
-
-        self.columns[spec.name or ""] = column
+            self.columns[f"{name}.{constant.name}"] = constant_column
 
     # ── distinct ────────────────────────────────────────────────────────────────────────────
 
@@ -2205,8 +1831,7 @@ class StreamEngine:
         if not groups:
             return
 
-        assert spec.fields is not None
-        gen_by_field = {f.name: f.gen for f in spec.fields}
+        gen_by_field = memory.field_gens(spec)
 
         def repair(row: int) -> dict[str, str | None]:
             values = {name: column(row) for name, column in fields.items()}
@@ -2227,15 +1852,7 @@ class StreamEngine:
                                 f"after {DISTINCT_FUSE} attempts — its source likely has too few "
                                 "distinct values."
                             )
-                        key = f"{spec.name}.{field_name}#d{attempt}"
-                        value = _first(
-                            self._gen_values(
-                                gen,
-                                seekable.generator(self.seed, key, row),
-                                None,
-                                stream_id=key,
-                            )
-                        )
+                        value = self._draw(gen, f"{spec.name}.{field_name}#d{attempt}", row)
                     values[field_name] = value
                     seen.add(value)
             return values
@@ -2271,6 +1888,8 @@ class StreamEngine:
             return
 
         base = {name: self.columns[name] for name in members}
+        # A redraw may read a fellow member too: `missing_when=`, a template's address.
+        drawing = self._before_the_group(members)
 
         def repair(row: int) -> dict[str, str | None]:
             values = {name: base[name](row) for name in members}
@@ -2288,14 +1907,7 @@ class StreamEngine:
                             f'sequence "{name}" different from the others after {DISTINCT_FUSE} '
                             "attempts — its source likely has too few distinct values."
                         )
-                    value = _first(
-                        self._gen_values(
-                            gen_by_name[name],
-                            seekable.generator(self.seed, f"{name}#ed{attempt}", row),
-                            None,
-                            stream_id=f"{name}#ed{attempt}",
-                        )
-                    )
+                    value = drawing._draw(gen_by_name[name], f"{name}#ed{attempt}", row)
                 values[name] = value
                 seen.add(value)
             return values
@@ -2303,6 +1915,7 @@ class StreamEngine:
         memo = _RowRepair(repair)
         for name in members:
             self.columns[name] = lambda row, key=name: memo.at(row).get(key)
+            self.instant_columns.pop(name, None)
 
     # ── uniq ────────────────────────────────────────────────────────────────────────────────
 
@@ -2433,17 +2046,23 @@ class StreamEngine:
             plan,
         )
         for name in members:
+            # The dates kept beside the cells are the drawn ones; an offset below measures from
+            # what the cell holds now.
+            self.instant_columns.pop(name, None)
             fixed = repaired[name]
-            if name != carrier:
+            if carrier is None or not can_be_empty(name):
                 self.columns[name] = fixed
                 continue
             original = self.columns[name]
 
-            # The carrier hands an outside row its own value back in place of the private tuple
-            # — the only rows that hold one, since a unique tuple is never moved.
+            # An outside row is handed its own value back: the carrier holds a private tuple
+            # there, and every other member that can be empty holds "" — which is a value, where
+            # the row has none. Such a row is never moved, so what the member drew is still what
+            # the row holds.
             def restored(row: int, fixed=fixed, original=original) -> str | None:
                 value = fixed(row)
-                return original(row) if value is not None and value.startswith(private) else value
+                own = outside(row) if value == "" else (value or "").startswith(private)
+                return original(row) if own else value
 
             self.columns[name] = restored
 
@@ -2706,10 +2325,6 @@ def _split_text(value: str) -> list[str]:
     return [part.strip() for part in value.split(",")]
 
 
-def _first(values: list[str]) -> str:
-    return values[0] if values else ""
-
-
 def _pick_sequential(values: list[str], index: int, cycle: bool) -> str:
     if not values:
         return ""
@@ -2747,25 +2362,10 @@ def _trim_to_none(value: str | None) -> str | None:
     return trimmed or None
 
 
-def _advertise_fields(
-    spec: SequenceSpec, fields: dict[str, Parent], parents: dict[str, Parent]
-) -> None:
-    """Advertise a compound's fields as parents under their dotted names (``P.g``), so a
-    ``<switch on="P.g">`` or an ``if="P.g == 'M'"`` branch is numbered by the field's deck — the
-    same ranks the in-memory engine keeps for the field. A compound with ``<distinct>`` or
-    ``uniq="true"`` rearranges its fields after the draw, so the deck no longer says which row
-    holds which value, and none of its fields is advertised. The in-memory engine forgets the same
-    decks (``per_row.forget_field_layouts``).
-    """
-    if spec.distinct_groups is not None or spec.uniq is True:
-        return
-    parents.update(fields)
-
-
 def _constant_column(domain: Domain, text: str) -> Column:
     """A constant field: the same value on every row the sequence covers, and no draw at all."""
 
     def column(row: int) -> str | None:
-        return None if domain.pop_index_at(row) is None else text
+        return text if domain.has(row) else None
 
     return column

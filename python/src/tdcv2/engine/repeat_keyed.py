@@ -1,10 +1,10 @@
 """``repeat=`` built in memory the way the streaming engine builds it.
 
 A repeating column has two deals, not one. How MANY values a row keeps is dealt from the lengths
-deck (``#replen``, see ``generators/repeat.repeat_deal``), by the row's own population index.
-What those values ARE then depends on the generator: a list is dealt from a values deck over the
-slot space and read at the row's slots, while anything drawn takes one seekable sub-stream per
-element, ``#e0``, ``#e1``, and so on.
+deck (``#replen``, see ``generators/repeat.RepeatDeal``), by the row's number among the column's
+rows — its position here. What those values ARE then depends on the generator: a list is dealt from
+a values deck over the slot space and read at the row's slots, while anything drawn takes one
+seekable sub-stream per element, ``#e0``, ``#e1``, and so on.
 
 Both halves are keyed by ``(seed, stream_id)`` and mirror the reference's ``repeat-keyed.ts``. A
 build with nothing to key by — an inline generator inside a pack body — is handed a key drawn
@@ -45,12 +45,12 @@ def build_draws(
     alone — which is also what lets a worker render a range of rows without seeing the rest.
     ``one`` builds and finishes one value for a one-row build, as the column builder does.
     """
-    deal = repeat_gen.repeat_deal(spec, seed, stream_id)
+    deal = repeat_gen.RepeatDeal(spec, seed, stream_id)
     single = _without_repeat(gen)
     out: list[str] = []
     for i in range(count):
         row = per_row.absolute_row(run, i)
-        keep, _ = deal(per_row.pop_index(run, i))
+        keep = deal.keep_at(i)
         parts: list[str] = []
         marks: list[str] = []
         for k in range(keep):
@@ -74,11 +74,6 @@ def build_draws(
                     # list inside the pack, laid out over its one row, gave the same value
                     # each time: `common.internet.email` repeated on one domain word.
                     rows=[row],
-                    # `pops` goes for the same reason `rows` is narrowed: under `parent=` the
-                    # subset's population indices rode along, and a pack body built for this
-                    # one row read the FIRST of them — every element answered for the subset's
-                    # first row.
-                    pops=None,
                     column_seed=seed,
                     column_stream_id=element,
                 )
@@ -118,7 +113,7 @@ def build_layout(
     ``flag_text_out`` as a list parallel to the values, exactly as a drawn repeat labels its own.
     This path used to leave the flag column empty.
     """
-    deal = repeat_gen.repeat_deal(spec, seed, stream_id)
+    deal = repeat_gen.RepeatDeal(spec, seed, stream_id)
     values_deck = deck.deck_of(weights, permute.key(seed, stream_id))
 
     # `distinct` leaves the deck behind: a row that must not repeat itself has to CHOOSE from
@@ -129,7 +124,7 @@ def build_layout(
     out: list[str] = []
     for i in range(count):
         row = per_row.absolute_row(run, i)
-        keep, start = deal(per_row.pop_index(run, i))
+        keep, start = deal.at(i)
         parts = []
         if distinct_at is not None:
             counter = [0]

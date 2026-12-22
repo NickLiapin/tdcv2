@@ -1125,6 +1125,8 @@ class _Validator:
         "declared_order",
         "diagnostics",
         "document_regex_max_length",
+        "drawn_key",
+        "drawn_values",
         "duplicate_fields",
         "each_pools",
         "env_count",
@@ -1224,6 +1226,12 @@ class _Validator:
         # if="Gender.Mail" be caught: the dot on a plain sequence asks about a VALUE, and here the
         # values are known. Only recorded where nothing rewrites them — see _finite_text_values.
         self.finite_values: dict[str, list[str]] = {}
+        # The same, for what a sequence DRAWS before case= or mask= reshapes the cell:
+        # parent="Kind.alpha" is a question about the draw.
+        self.drawn_values: dict[str, list[str]] = {}
+        # The column a `per="Day"` pool is shared by, and what it draws, while the walk is inside
+        # that pool.
+        self.drawn_key: tuple[str, list[str]] | None = None
         # Every if= seen, where its complaint belongs in the report, and whether the builtins of
         # an each= line are in scope. The names cannot be checked as the walk passes: an
         # expression may name a sequence declared BELOW it, and the run resolves that happily.
@@ -1987,13 +1995,17 @@ class _Validator:
                     # no row, and the two engines disagreed about what to do with that. Warned
                     # with the words `if="Gender.Male"` gets, because it is the same question.
                     wanted = parent.split(".", 1)[1] if "." in parent else ""
-                    values = self.finite_values.get(parent_name)
+                    values = self.drawn_values.get(parent_name)
                     if wanted and values is not None and wanted not in values:
+                        listed = ", ".join(values)
                         self._warn(
                             "TDC216",
                             f'"{parent_name}" never produces "{wanted}", so this sequence is '
                             "drawn on no row",
-                            f'"{parent_name}" produces: {", ".join(values)}.',
+                            f'"{parent_name}" produces: {listed}.'
+                            if parent_name in self.finite_values
+                            else f'"{parent_name}" draws: {listed}. parent= compares the value '
+                            "drawn, before case= or mask= changes how it prints.",
                             line,
                             column,
                             _did_you_mean(closest_match(wanted, values)),
@@ -2483,9 +2495,8 @@ class _Validator:
             # pool exposes those under the same dotted name — the engine does it, so the CLI
             # must accept it. ``${{Seen.addr.city}}`` printed ``Paris`` on a run and was
             # TDC193 on a check.
-            for gen in _child_elements(node):
-                if _element_name(gen) != "gen":
-                    continue
+            # A field inside a <distinct> is a field like any other.
+            for gen in _sequence_gens(node):
                 field = (_attrs(gen.attr()).get("name") or "").strip()
                 if field:
                     fields.append(f"{name}.{field}")
@@ -2882,6 +2893,7 @@ class _Validator:
                 line,
                 column,
             )
+        self._read_key_as_printed(attrs)
         self._check_pool(pool, row_columns)
         self.row_pool_columns[pool_name] = row_columns
         # In order, the row's columns first: a near name is the FIRST closest one, and a set
@@ -2890,9 +2902,28 @@ class _Validator:
         for member in _pool_member_nodes(pool):
             self.pool_member_scope[id(member)] = scope
 
+    def _read_key_as_printed(self, attrs: dict[str, str]) -> None:
+        """Inside a ``per="Day"`` pool ``parent="Day.…"`` is asked about the Day the rows share,
+        which is the one they print, so TDC216 looks at the printed values there. The drawn ones
+        come back when the walk leaves the pool."""
+        per = _group_column(attrs)
+        drawn = None if per is None else self.drawn_values.get(per)
+        if per is None or drawn is None:
+            return
+        self.drawn_key = (per, drawn)
+        printed = self.finite_values.get(per)
+        if printed is None:
+            del self.drawn_values[per]
+        else:
+            self.drawn_values[per] = printed
+
     def _leave_row_pool(self, pool, declared: list[str]) -> None:
         """The row reads a per-row pool back by its fields, ``Lines.qty``, and its size,
         ``Lines._length`` — from every column and line declared below it."""
+        if self.drawn_key is not None:
+            per, drawn = self.drawn_key
+            self.drawn_values[per] = drawn
+            self.drawn_key = None
         pool_name = (_attrs(pool.attr()).get("name") or "").strip()
         info = self.row_pools.get(pool_name)
         if info is None:
@@ -3664,6 +3695,12 @@ class _Validator:
             values = _finite_text_values(gens[0])
             if values is not None:
                 self.finite_values[name] = values
+            # A <distinct> or <uniq> rearranges its members' finished cells, so a child of one
+            # compares what the cell prints, not what was drawn.
+            if id(open_el) not in self.group_members:
+                values = _finite_text_values(gens[0], drawn=True)
+            if values is not None:
+                self.drawn_values[name] = values
 
     def _check_conditional_sequence_data(self, open_el) -> None:
         """TDC327: a ``<data>`` literal beside ``<gen if="…">`` branches.
@@ -9080,13 +9117,20 @@ def _is_row_pool(node) -> bool:
     return declares_lifetime(_attrs(node.attr()))
 
 
+def _group_column(attrs: dict[str, str]) -> str | None:
+    """The column a ``per="Day"`` pool shares its table by; ``None`` for ``per="row"`` and
+    ``renew=``."""
+    per = (attrs.get("per") or "").strip()
+    return per if "renew" not in attrs and per not in ("", "row") else None
+
+
 def _visible_row_columns(attrs: dict[str, str], declared: list[str]) -> list[str]:
     """The row's columns a pool with a lifetime may read: every column declared above it, except
     under ``per="Day"``, where a table is shared by rows that differ in everything but Day — so
     its members see Day alone. A Day that is not declared above leaves nothing; TDC317 says why.
     """
-    per = (attrs.get("per") or "").strip()
-    if "renew" not in attrs and per not in ("", "row"):
+    per = _group_column(attrs)
+    if per is not None:
         return [per] if per in declared else []
     return list(declared)
 
@@ -9327,7 +9371,7 @@ def _is_probability(raw: str) -> bool:
     return _is_number(raw) and 0.0 <= float(raw) <= 1.0
 
 
-def _finite_text_values(attrs: dict[str, str]) -> list[str] | None:
+def _finite_text_values(attrs: dict[str, str], drawn: bool = False) -> list[str] | None:
     """The values a sequence will actually produce, when the config says so outright.
 
     Only one unnamed ``<gen type="text" value="a,b,c">`` qualifies — a text generator's list is
@@ -9338,10 +9382,13 @@ def _finite_text_values(attrs: dict[str, str]) -> list[str] | None:
     then be wrong in both directions — flagging a config that works and accepting one that never
     matches. ``repeat=`` makes the value a list rather than a word. Any of the three, and the
     values stop being knowable from here.
+
+    ``drawn`` asks what the generator draws instead of what the cell prints, which is what
+    ``parent=`` compares: there ``case=`` and ``mask=`` change nothing.
     """
     if attrs.get("type") != "text":
         return None
-    if any(key in attrs for key in ("case", "mask", "repeat")):
+    if any(key in attrs for key in (("repeat",) if drawn else ("case", "mask", "repeat"))):
         return None
     raw = attrs.get("value")
     if raw is None or not raw.strip():

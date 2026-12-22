@@ -19,11 +19,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..generators import advanced_regex
-from ..generators import date_offset as date_offset_gen
 from ..model.config import Config, Gen
 from ..packs import DataPacks
-from . import branch_derived
-from .if_branch_key import gen_carries_percent, if_branch_key
 
 #: How each engine is named next to its number.
 ENGINE_LABELS = {1: "in memory", 2: "streaming", 3: "exact, on disk"}
@@ -154,15 +151,6 @@ def _disk_route(config: Config) -> EngineChoice:
             return EngineChoice(1, f'uniq="true" on "{s.name}"')
     # A `type="http"` column streams: the session fetches it batch by batch as the rows are
     # written, so it stays out of this list — the column is never held whole.
-    # A <switch> or if= branch that declares a share the streaming engines cannot lay over the
-    # right rows. They refuse such a branch rather than apportion it over the wrong denominator,
-    # and a refusal reached at build time is not a fallback for every caller. Decide it here,
-    # statically, where every path sees the same answer.
-    switch_share = _unstreamable_switch_percent(config)
-    if switch_share is None:
-        switch_share = _unstreamable_if_percent(config)
-    if switch_share is not None:
-        return EngineChoice(1, f'a share inside "{switch_share}" needs the whole column')
     # A column derived from other rows — a running total, a statistic — is refused by name by
     # the streaming builder. Deciding it here keeps that refusal from reaching a parallel worker,
     # which has nothing to fall back to.
@@ -172,12 +160,6 @@ def _disk_route(config: Config) -> EngineChoice:
     stat = _gen_owner(config, lambda gen: gen.type == "stat")
     if stat is not None:
         return EngineChoice(1, f'"{stat}" is computed over every row')
-    # `parent="Name"` with no value narrows a column to the rows where the parent produced
-    # anything, which needs the parent's whole column. Same reason as the two above.
-    for spec in config.sequences:
-        parent = (spec.parent or "").strip()
-        if parent and ("." not in parent or parent[parent.index(".") + 1 :] == ""):
-            return EngineChoice(1, f'"{spec.name}" has parent="{parent}" with no value')
     # A weighted choice inside an advanced_regex is a quota over the rows that REACH it, and which
     # rows those are is known only as the pattern is walked. No engine builds that a row at a
     # time. It used to be routed to engine 3, whose lazy build refused it and handed the run to the
@@ -192,134 +174,13 @@ def _disk_route(config: Config) -> EngineChoice:
     return EngineChoice(2, "every column can be built one row at a time")
 
 
-def _case_carries_percent(case) -> bool:
-    """Does this ``<case>`` body declare a share that the denominator has to be right for?"""
-    if case is None:
-        return False
-    return any(
-        (part.mix is not None and (part.mix.percent or "").strip() != "")
-        or (part.gen is not None and part.gen.attr("percent").strip() != "")
-        for part in case.parts
-    )
-
-
-def _plain_list_values(by_name, name: str) -> list[str] | None:
-    """The values of a plain ``text`` list column, or ``None`` for any other column."""
-    subject = by_name.get(name)
-    gen = None if subject is None else subject.gen
-    if gen is None or gen.type != "text":
-        return None
-    if gen.attr("order") == "sequential" or gen.attr("repeat").strip() != "":
-        return None
-    return [v.strip() for v in gen.attr("value").split(",")]
-
-
-def _unstreamable_if_percent(config: Config) -> str | None:
-    """An ``if=`` branch whose share the streaming engines cannot honour — the ``<switch>``
-    question below, asked of a conditional sequence (#74).
-
-    A branch keyed on ONE value of a plain list (``if="G == 'M'"``, every branch before it a test
-    of the same column) is that value's rows, and streams. Any other condition, the fallback
-    branch, and a branch under ``parent=`` take rows only counting can number, so a share there
-    goes to engine 1.
-    """
-    by_name = {spec.name: spec for spec in config.sequences}
-    above: set[str] = set()
-    for spec in config.sequences:
-        branches = spec.branches or []
-        for k, branch in enumerate(branches):
-            if not gen_carries_percent(branch.gen) or branch_derived.is_row_local_derived(
-                branch.gen
-            ):
-                continue
-            # The columns a condition can read are the ones declared above it.
-            if spec.parent or (
-                if_branch_key(
-                    branches,
-                    k,
-                    lambda name: _plain_list_values(by_name, name),
-                    lambda name: name in above,
-                )
-                is None
-            ):
-                return spec.name
-        above.add(spec.name)
-    return None
-
-
-def _unstreamable_switch_percent(config: Config) -> str | None:
-    """A ``<switch>`` branch whose share the streaming engines cannot honour.
-
-    They can subset a branch keyed on ONE value of a plain values list — the same bijection
-    ``parent="Gender.Male"`` uses. They cannot rank a multi-key branch (``US|CA|MX`` is a union,
-    and ranks across a union do not compose from the per-value ranks), nor ``<default>`` (a
-    complement, which nothing enumerates), nor any branch whose subject is not a finite values
-    list to begin with.
-
-    Deliberately conservative: anything it cannot prove streamable goes to engine 1, which costs
-    speed on an exotic config and never costs correctness.
-    """
-    by_name = {spec.name: spec for spec in config.sequences}
-
-    def nested_switches(case) -> list:
-        """Every ``<switch>`` written inside this ``<case>`` body, at any depth."""
-        found: list = []
-
-        def visit(body) -> None:
-            if body is None:
-                return
-            for part in body.parts:
-                if part.switch is not None:
-                    found.append(part.switch)
-                    for entry in part.switch.entries:
-                        visit(entry.value)
-                    visit(part.switch.fallback)
-                elif part.mix is not None:
-                    for inner in part.mix.cases:
-                        visit(inner)
-
-        visit(case)
-        return found
-
-    for spec in config.sequences:
-        sw = spec.switch_spec
-        bodies = []
-        if sw is not None:
-            bodies.extend(entry.value for entry in sw.entries)
-            bodies.append(sw.fallback)
-        if spec.mix is not None:
-            bodies.extend(spec.mix.cases)
-        # A NESTED switch is never rankable — its branch covers an intersection of two
-        # partitions, and there is no O(1) rank inside one. So any share it declares, at any
-        # depth, decides engine 1.
-        for body in bodies:
-            for nested in nested_switches(body):
-                if _case_carries_percent(nested.fallback) or any(
-                    _case_carries_percent(e.value) for e in nested.entries
-                ):
-                    return spec.name
-
-        if sw is None:
-            continue
-        if _case_carries_percent(sw.fallback):
-            return spec.name
-        values = _plain_list_values(by_name, sw.on)
-        for entry in sw.entries:
-            if not _case_carries_percent(entry.value):
-                continue
-            if len(entry.keys) != 1 or values is None or entry.keys[0] not in values:
-                return spec.name
-    return None
-
-
 def needs_exact(config: Config) -> bool:
     """Whether disk mode needs the exact engine rather than the streaming one.
 
-    Everything here is a case where a per-row answer and a whole-column answer differ: ANY
-    uniqueness, a child of a parent whose values are not a finite list. Ordinary exact
-    percentages, switch, distinct and text parent-child all stream. A weighted choice inside a
-    pattern is not here: engine 3 cannot build it lazily either, so the disk route sends it to
-    engine 1 before this is asked.
+    Everything here is a case where a per-row answer and a whole-column answer differ, which is
+    ANY uniqueness. Everything else — exact percentages, switch, distinct, parent-child — streams.
+    A weighted choice inside a pattern is not here: engine 3 cannot build it lazily either, so
+    the disk route sends it to engine 1 before this is asked.
 
     ``uniq`` is here in full, and that is a deliberate cost. A group REARRANGES the columns it
     covers — every column keeps its multiset, so every declared share survives — and that cannot
@@ -331,41 +192,13 @@ def needs_exact(config: Config) -> bool:
 
 def _exact_reason(config: Config) -> str | None:
     """Why disk mode needs the exact engine, in words; None when it does not."""
-    by_name = {spec.name: spec for spec in config.sequences}
-
     for spec in config.sequences:
         if spec.uniq and not (spec.gen is not None and spec.gen.type == "http"):
             return f'uniq="true" on "{spec.name}"'
-        # A formula, a date offset and a sequence with if= branches compute row i from row i
-        # and keep or blank it by reading the parent's value there, so a parent that is a
-        # <switch> or a <mix> asks nothing of them. Every other child draws over the parent's
-        # subset, and its rank inside it comes from a listed parent's layout.
-        parent = _trim_to_none(spec.parent)
-        if (
-            parent is not None
-            and not _parent_is_finite_text(by_name, parent)
-            and not _reads_parent_per_row(spec)
-        ):
-            return f'"{spec.name}" has parent="{parent}", which is not a list of values'
     if config.env_uniq_groups:
         group = ", ".join(f'"{name}"' for name in config.env_uniq_groups[0])
         return f"a <uniq> group over {group}"
     return None
-
-
-def _reads_parent_per_row(spec: object) -> bool:
-    """A formula, a date offset or a sequence with if= branches: row i from row i, kept or
-    blanked by the parent on that row."""
-    if getattr(spec, "branches", None) is not None:
-        return True
-    gen = getattr(spec, "gen", None)
-    return gen is not None and (gen.type == "formula" or date_offset_gen.is_offset(gen))
-
-
-def _parent_is_finite_text(by_name, reference: str) -> bool:
-    dot = reference.find(".")
-    parent = by_name.get(reference if dot < 0 else reference[:dot])
-    return parent is not None and parent.gen is not None and parent.gen.type == "text"
 
 
 def _is_weighted_advanced_regex(gen: Gen | None) -> bool:

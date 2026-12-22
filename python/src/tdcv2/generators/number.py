@@ -113,7 +113,7 @@ def weighted_length_choices(attrs: dict[str, str]) -> list[LengthChoice] | None:
     """The length groups ``percent=`` apportions between, or ``None`` when there is no split.
 
     Which group a row lands in is dealt from a deck keyed by the column, so every engine reads it
-    at the row's population index rather than drawing it — with one row to apportion, the largest
+    at the row's number in its group rather than drawing it — with one row to apportion, the largest
     share would take everything and an 85/15 split would silently become 100/0.
     """
     length = attrs.get("length")

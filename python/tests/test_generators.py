@@ -144,17 +144,26 @@ def test_symbols_come_from_the_named_set() -> None:
 # ── repeat ──────────────────────────────────────────────────────────────────────────────────
 
 
-def test_repeat_deals_lengths_from_a_deck_and_slots_past_each_other() -> None:
+def test_repeat_deals_lengths_from_a_deck_and_slots_one_row_after_another() -> None:
     # Equal shares over the three lengths give a window of lcm(3, 100) = 300 rows holding each
-    # length a hundred times. The rows' value slots tile the window's 600 slots exactly: no slot
-    # is dealt twice and none is skipped, whatever order the rows were dealt in.
+    # length a hundred times. A row takes the slots after the ones the rows above it took: read
+    # down the file, the values are the deck's cards in order, which is what makes every hundred
+    # of them hold each share exactly.
     spec = repeat.parse({"repeat": "1..3", "separator": "-"})
     assert spec is not None
-    deal = repeat.repeat_deal(spec, "unit-test", "R")
-    cells = [deal(p) for p in range(300)]
-    assert sorted(keep for keep, _ in cells) == [1] * 100 + [2] * 100 + [3] * 100
-    taken = sorted(slot for keep, start in cells for slot in range(start, start + keep))
-    assert taken == list(range(600))
+    deal = repeat.RepeatDeal(spec, "unit-test", "R")
+    cells = [deal.at(p) for p in range(900)]
+    assert sorted(keep for keep, _ in cells[:300]) == [1] * 100 + [2] * 100 + [3] * 100
+    taken = 0
+    for p, cell in enumerate(cells):
+        assert cell == (deal.keep_at(p), taken)
+        taken += cell[0]
+
+
+def test_a_fixed_repeat_takes_n_slots_a_row() -> None:
+    deal = repeat.RepeatDeal(repeat.Spec(3, 3, ","), "unit-test", "R")
+    for p in (0, 1, 99, 100, 12_345):
+        assert deal.at(p) == (3, 3 * p)
 
 
 def test_a_repeat_above_the_ceiling_is_refused() -> None:

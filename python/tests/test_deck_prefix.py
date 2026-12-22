@@ -184,7 +184,7 @@ CONSTRUCTS: dict[str, tuple[str, bool]] = {
             "<case><data>n</data></case></mix></default></switch>",
             ["G", "S"],
         ),
-        True,
+        False,
     ),
     "if= branches": (
         tdc(
@@ -245,7 +245,7 @@ def test_a_run_is_the_head_of_every_longer_run(name: str) -> None:
 
 # EXCLUDED from the prefix property: every column that takes part in a uniq — a field of a
 # compound `uniq="true"`, a member of an env-level `<uniq>` group or of a `<uniq>` inside a
-# `<pool>`, and therefore anything that numbers its rows by such a column. uniq rearranges rows by
+# `<pool>`, and therefore anything built over the rows such a column picks. uniq rearranges rows by
 # looking at the whole run for tuples that repeat, so it can never be the head of a longer run,
 # and its columns keep the layout that makes a small group feasible: one deck dealt over the whole
 # population, each share exact over the run. What still holds for them is pinned below.
