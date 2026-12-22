@@ -41,12 +41,7 @@ public final class TdcMath {
   private static final double LN2_LO = 1.9082149292705877e-10;
   private static final double LN2 = 0.6931471805599453;
 
-  // pi/2 in three pieces: a single rounded pi/2 loses most of the significant
-  // digits of sin(1000) before the series starts.
   private static final double PIO2 = 1.5707963267948966;
-  private static final double PIO2_1 = 1.5707963267341256;
-  private static final double PIO2_2 = 6.077100506506192e-11;
-  private static final double PIO2_3 = 2.0222662487959506e-21;
 
   // pi/4 and 3pi/4 — the quadrant answers atan2 returns.
   private static final double PIO4 = 0.7853981633974483;
@@ -188,9 +183,6 @@ public final class TdcMath {
   private static final double EXP_OVERFLOW = 709.782712893384;
   private static final double EXP_UNDERFLOW = -745.1332191019411;
 
-  /** The most halvings that keep a value near 1 inside the normal range. */
-  private static final long DEEPEST_NORMAL_HALVING = 1021;
-
   private TdcMath() {}
 
   /** Horner over z, ascending coefficients — the shape every series here uses. */
@@ -218,42 +210,6 @@ public final class TdcMath {
     return x < 0 ? Math.ceil(x) : Math.floor(x);
   }
 
-  /** Halve {@code value} exactly {@code count} times. Exact while the result stays normal. */
-  private static double halveTimes(double value, long count) {
-    double out = value;
-    for (long i = 0; i < count; i += 1) {
-      out /= 2;
-    }
-    return out;
-  }
-
-  /**
-   * {@code value * 2^n} for a value near 1.
-   *
-   * <p>Stepping one power at a time is exact — while the numbers stay normal. Below 2^-1022 they
-   * are not: a subnormal has fewer bits than it started with, and every further halving rounds
-   * again. Halving all the way down that way threw away most of the answer — {@code exp(-730)}
-   * came back 9.22631e-318 against a true 9.226315e-318, and {@code exp(-745)} came back 0 against
-   * 5e-324.
-   *
-   * <p>So a deep scaling is split: down to the edge of the normal range in exact steps, then ONE
-   * multiplication by a small power of two — itself exact, being no smaller than 2^-54.
-   */
-  private static double scaleByPowerOfTwo(double value, long n) {
-    if (n >= -DEEPEST_NORMAL_HALVING) {
-      double out = value;
-      long k = n;
-      while (k > 0) {
-        out *= 2;
-        k -= 1;
-      }
-      return halveTimes(out, -k);
-    }
-    double atTheEdge = halveTimes(value, DEEPEST_NORMAL_HALVING);
-    double remainder = halveTimes(1, -(n + DEEPEST_NORMAL_HALVING));
-    return atTheEdge * remainder;
-  }
-
   /** {@code exp(x)} — range-reduced to 2^k * e^r with |r| &lt;= ln2/2, then Taylor. */
   public static double exp(double x) {
     if (Double.isNaN(x)) {
@@ -267,7 +223,7 @@ public final class TdcMath {
     }
     double k = trunc(x / LN2 + (x >= 0 ? 0.5 : -0.5));
     double r = x - k * LN2_HI - k * LN2_LO;
-    return scaleByPowerOfTwo(horner(EXP_COEFF, r), (long) k);
+    return DoubleDouble.scaleByPowerOfTwo(horner(EXP_COEFF, r), (long) k);
   }
 
   /** {@code log(x)} — x = m * 2^e by exact halving, then 2*atanh((m-1)/(m+1)). */
@@ -332,20 +288,15 @@ public final class TdcMath {
       // A NEGATIVE power has to be built from the positive one and inverted.
       // pow(10, -2) squares 1/10, and a tenth is not exact in binary, so the
       // square misses 0.01; 1 / pow(10, 2) is one rounding of an exact 100.
-      double p = whole >= 0 ? pow(10, whole) : 1 / pow(10, -whole);
+      double p =
+          whole >= 0
+              ? repeatedSquaring(10, (long) whole)
+              : 1 / repeatedSquaring(10, (long) -whole);
       if (p == x) {
         return whole;
       }
     }
     return r;
-  }
-
-  /** The quadrant (0-3) and the remainder in [-pi/4, pi/4], packed so both cross one return. */
-  private static double[] reduceByQuarterTurn(double x) {
-    double k = trunc(x / PIO2 + (x >= 0 ? 0.5 : -0.5));
-    double remainder = x - k * PIO2_1 - k * PIO2_2 - k * PIO2_3;
-    long q = (long) k;
-    return new double[] {((q % 4) + 4) % 4, remainder};
   }
 
   private static double sinCore(double r) {
@@ -362,9 +313,9 @@ public final class TdcMath {
     if (Double.isNaN(x) || Double.isInfinite(x)) {
       return Double.NaN;
     }
-    double[] reduced = reduceByQuarterTurn(x);
-    int quadrant = (int) reduced[0];
-    double remainder = reduced[1];
+    QuarterTurn turned = QuarterTurn.of(x);
+    int quadrant = turned.quadrant();
+    double remainder = turned.remainder();
     if (quadrant == 0) {
       return sinCore(remainder);
     }
@@ -381,9 +332,9 @@ public final class TdcMath {
     if (Double.isNaN(x) || Double.isInfinite(x)) {
       return Double.NaN;
     }
-    double[] reduced = reduceByQuarterTurn(x);
-    int quadrant = (int) reduced[0];
-    double remainder = reduced[1];
+    QuarterTurn turned = QuarterTurn.of(x);
+    int quadrant = turned.quadrant();
+    double remainder = turned.remainder();
     if (quadrant == 0) {
       return cosCore(remainder);
     }
@@ -404,17 +355,33 @@ public final class TdcMath {
     if (Double.isNaN(x) || Double.isInfinite(x)) {
       return Double.NaN;
     }
-    double[] reduced = reduceByQuarterTurn(x);
-    int quadrant = (int) reduced[0];
-    double remainder = reduced[1];
+    QuarterTurn turned = QuarterTurn.of(x);
+    int quadrant = turned.quadrant();
+    double remainder = turned.remainder();
     double s = sinCore(remainder);
     double c = cosCore(remainder);
     return quadrant % 2 == 0 ? s / c : -c / s;
   }
 
+  /** The whole exponents where multiplying out costs under three ulp. */
+  private static final double MULTIPLIED_OUT = 3;
+
+  /** Past these the answer is larger, or smaller, than every double. */
+  private static final double POW_OVERFLOW = 750;
+
+  private static final double POW_UNDERFLOW = -760;
+
   /**
-   * An integer exponent goes through repeated squaring, so {@code pow(10, 3)} is exactly 1000
-   * rather than 999.9999999999998.
+   * {@code pow(x, y)}.
+   *
+   * <p>A square, a cube and a square root are what configs write, and they are done directly: at
+   * most five roundings, and no logarithm to pay for.
+   *
+   * <p>Everything else is {@code exp(y * log x)} with the logarithm and the product carried in two
+   * doubles. In one, exp turns the ABSOLUTE error of its argument into a RELATIVE error of its
+   * answer, so the drift grew with |y * log x| — 457 ulp at 400 — and squaring repeatedly was no way
+   * out, because each squaring doubles the error it is handed. Carried wide, the answer is the true
+   * one rounded once, and so a whole answer comes out whole.
    */
   public static double pow(double x, double y) {
     if (Double.isNaN(y)) {
@@ -426,26 +393,44 @@ public final class TdcMath {
     if (Double.isNaN(x)) {
       return Double.NaN;
     }
-    if (y == trunc(y) && !Double.isInfinite(y) && Math.abs(y) <= 1024) {
+    boolean wholeExponent = y == trunc(y) && !Double.isInfinite(y);
+    if (wholeExponent && Math.abs(y) <= MULTIPLIED_OUT) {
       return repeatedSquaring(y < 0 ? 1 / x : x, (long) Math.abs(y));
     }
-    if (x < 0) {
+    // A negative base with a fractional exponent has no real answer, and saying so is better than
+    // returning whatever the general route would produce.
+    if (x < 0 && !wholeExponent) {
       return Double.NaN;
     }
     if (x == 0) {
       return y > 0 ? 0 : Double.POSITIVE_INFINITY;
     }
-    // A half-integer exponent is the fractional one people actually write, and
-    // x^(n/2) is (sqrt x)^n — both halves exact. Without this, pow(100, 0.5)
-    // came back 9.999999999999998 and pow(9, 1.5) 26.99999999999999.
-    double half = 2 * y;
-    if (half == trunc(half) && Math.abs(half) <= 2048) {
-      double root = Math.sqrt(x);
-      return repeatedSquaring(half < 0 ? 1 / root : root, (long) Math.abs(half));
+    if (y == 0.5) {
+      return Math.sqrt(x);
     }
-    return exp(y * log(x));
+    if (y == -0.5) {
+      return 1 / Math.sqrt(x);
+    }
+    double a = Math.abs(x);
+    double sign = x < 0 && y % 2 != 0 ? -1 : 1;
+    if (a == 1) {
+      return sign;
+    }
+    // One double is enough to see that there is nothing to compute, and it is what answers for an
+    // infinite x or y.
+    double size = y * log(a);
+    if (size > POW_OVERFLOW) {
+      return sign * Double.POSITIVE_INFINITY;
+    }
+    if (size < POW_UNDERFLOW) {
+      return 0;
+    }
+    DoubleDouble.Scaled e =
+        DoubleDouble.of(y).times(DoubleDouble.of(a).ln(DoubleDouble.LN_BRISK)).exp();
+    return sign * e.m().toDouble(e.k());
   }
 
+  /** Whole-number power by squaring: exact for as long as the results fit a double. */
   private static double repeatedSquaring(double base, long exponent) {
     double result = 1;
     double b = base;
@@ -591,6 +576,12 @@ public final class TdcMath {
     return PIO2 - asinSmall(Math.abs(x)) * (x < 0 ? -1 : 1);
   }
 
+  /** {@code e^a / 2} for an a whose exponential overflows; a/2 is exact. */
+  private static double halfExpLarge(double a) {
+    double half = exp(a / 2);
+    return half / 2 * half;
+  }
+
   /** {@code sinh(x)} — below a half the exponential route would cancel the answer away. */
   public static double sinh(double x) {
     if (Double.isNaN(x) || Double.isInfinite(x)) {
@@ -601,10 +592,11 @@ public final class TdcMath {
       return x * horner(SINH_COEFF, x * x);
     }
     double sign = x < 0 ? -1 : 1;
-    // Past this point e^x overflows but sinh(x) still fits, so the halving is
-    // folded into the exponent rather than applied after it.
+    // Past this point e^x overflows but sinh(x) still fits, so it is built from two halves.
+    // Folding the half into the exponent instead, as a - ln 2, rounded the argument and cost
+    // 494 ulp.
     if (a > 709) {
-      return sign * exp(a - LN2);
+      return sign * halfExpLarge(a);
     }
     double t = exp(a);
     return sign * (t - 1 / t) / 2;
@@ -623,7 +615,7 @@ public final class TdcMath {
       return horner(COSH_COEFF, x * x);
     }
     if (a > 709) {
-      return exp(a - LN2);
+      return halfExpLarge(a);
     }
     double t = exp(a);
     return (t + 1 / t) / 2;
@@ -681,7 +673,7 @@ public final class TdcMath {
     for (int i = 0; i < 6; i += 1) {
       y = (2 * y + a / (y * y)) / 3;
     }
-    return sign * scaleByPowerOfTwo(y, e);
+    return sign * DoubleDouble.scaleByPowerOfTwo(y, e);
   }
 
   // ── The third wave: the shapes that exist to avoid cancellation ────────────
@@ -886,69 +878,78 @@ public final class TdcMath {
 
   // ── The fourth wave: statistics ────────────────────────────────────────────
   //
-  // erf, erfc, gamma and lgamma. These are the first functions here whose
-  // accuracy is bounded by something other than the series that computes them,
-  // and each one says so where it lives.
+  // erf, erfc and the bell gauss. Gamma and what is built on it live in GammaFamily.
 
   private static final double TWO_OVER_SQRT_PI = 1.1283791670955126;
+  private static final DoubleDouble TWO_OVER_SQRT_PI_DD =
+      new DoubleDouble(1.1283791670955126, 1.533545961316588e-17);
   private static final double ONE_OVER_SQRT_PI = 0.5641895835477563;
-  private static final double LOG_SQRT_2PI = 0.9189385332046728;
-  private static final double SQRT_2PI = 2.5066282746310002;
 
   /** 2^27 + 1 — Dekker's splitting constant. */
   private static final double SPLIT = 134217729;
 
-  /** Taylor coefficients for erf(x)*sqrt(pi)/2 over x^2, ascending. */
-  private static final double[] ERF_COEFF = {
-    1.0,
-    -1.0 / 3.0,
-    1.0 / 10.0,
-    -1.0 / 42.0,
-    1.0 / 216.0,
-    -1.0 / 1320.0,
-    1.0 / 9360.0,
-    -1.0 / 75600.0,
-    1.0 / 685440.0,
-    -1.0 / 6894720.0,
-    1.0 / 76204800.0,
-    -1.0 / 918086400.0,
-    1.0 / 11975040000.0,
-    -1.0 / 168129561600.0,
-    1.0 / 2528170444800.0,
-    -1.0 / 40537905525000.0,
-    1.0 / 691118486016000.0,
-    -1.0 / 12460033493760000.0,
+  /** ±n!(2n+1): erf(x)*sqrt(pi)/2 is x times the sum of x^2n over these. */
+  private static final double[] ERF_DENOMINATOR = {
+    1.0, -3.0, 10.0, -42.0, 216.0, -1320.0, 9360.0, -75600.0, 685440.0, -6894720.0, 76204800.0,
+    -918086400.0, 11975040000.0, -168129561600.0, 2528170444800.0, -40537905408000.0,
+    690452066304000.0, -12449059983360000.0,
   };
+
+  /** The first six coefficients are carried to thirty-two digits, for 1 - erf. */
+  private static final int ERF_WIDE = 6;
+
+  private static final double[] ERF_COEFF = new double[ERF_DENOMINATOR.length];
+  private static final DoubleDouble[] ERF_COEFF_DD = new DoubleDouble[ERF_DENOMINATOR.length];
+
+  static {
+    for (int n = 0; n < ERF_DENOMINATOR.length; n += 1) {
+      ERF_COEFF[n] = 1 / ERF_DENOMINATOR[n];
+      ERF_COEFF_DD[n] =
+          n < ERF_WIDE
+              ? DoubleDouble.ONE.over(DoubleDouble.of(ERF_DENOMINATOR[n]))
+              : DoubleDouble.of(ERF_COEFF[n]);
+    }
+  }
 
   /** How deep the continued fraction for erfc runs. */
-  private static final int ERFC_DEPTH = 200;
-
-  /** Lanczos coefficients, g = 7, n = 9 — the classic set. */
-  private static final double[] LANCZOS = {
-    0.99999999999980993,
-    676.5203681218851,
-    -1259.1392167224028,
-    771.32342877765313,
-    -176.61502916214059,
-    12.507343278686905,
-    -0.13857109526572012,
-    9.9843695780195716e-6,
-    1.5056327351493116e-7,
-  };
+  private static final int ERFC_DEPTH = 160;
 
   /**
-   * {@code e^(-x*x)}, computed so the rounding of x*x never reaches the exponent.
+   * {@code e^(-(x + dx)^2)}, computed so the rounding of the square never reaches the exponent.
+   * {@code dx} is what x lost when it was rounded, or zero.
    *
-   * <p>This is the whole accuracy story for erfc. Squaring x rounds by about x^2 * 2^-53; exp then
-   * turns that ABSOLUTE error in its argument into a RELATIVE error in its answer, so at x = 23 the
-   * result drifts by about 6e-14 — four hundred ulp. Measured before this existed: 445 ulp. After:
-   * 5. The high part keeps 26 significant bits, so its square needs 52 and is exact.
+   * <p>This is the whole accuracy story for erfc and gauss. Squaring x rounds by about x^2 * 2^-53;
+   * exp then turns that ABSOLUTE error in its argument into a RELATIVE error in its answer, so at x
+   * = 23 the result drifts by about 6e-14 — four hundred ulp. The high part keeps 26 significant
+   * bits, so its square needs 52 and is exact.
    */
-  private static double expNegSquare(double x) {
+  private static double expNegSquare(double x, double dx) {
     double s = SPLIT * x;
     double hi = s - (s - x);
     double lo = x - hi;
-    return exp(-hi * hi) * (1 + expm1(-(2 * hi * lo + lo * lo)));
+    return exp(-hi * hi) * (1 + expm1(-(2 * hi * lo + lo * lo + 2 * x * dx)));
+  }
+
+  /** Past this {@code e^(-t*t)} is below the smallest double. */
+  private static final double BELL_ENDS = 28;
+
+  /**
+   * {@code gauss(x, c, w)} = e^(-((x - c)/w)^2) — the bell centred on c.
+   *
+   * <p>The exponential multiplies the relative error of (x - c)/w by twice its square, so what the
+   * subtraction and the division rounded away is carried along rather than dropped: seven widths out
+   * it would cost a hundred ulp.
+   */
+  public static double gauss(double x, double c, double w) {
+    DoubleDouble d = DoubleDouble.twoSum(x, -c);
+    double t = d.hi() / w;
+    if (!(Math.abs(t) < BELL_ENDS)) {
+      return exp(-(t * t));
+    }
+    DoubleDouble p = DoubleDouble.twoProd(t, w);
+    double dt = (d.hi() - p.hi() - p.lo() + d.lo()) / w;
+    // A width too large to split has a quotient too small to matter.
+    return expNegSquare(t, Math.abs(dt) < 1 ? dt : 0);
   }
 
   /** erf on [0, 1] — no exponential involved, so nothing amplifies. */
@@ -957,16 +958,28 @@ public final class TdcMath {
   }
 
   /**
-   * erfc for x &gt; 1, by continued fraction. Two hundred levels rather than a convergence test: a
-   * FIXED depth is one less thing for five implementations to agree about. The depth is set by the
-   * slowest point, just above x = 1, where 100 levels leave 29645 ulp and 200 leave 5.
+   * {@code 1 - erf(x)} on [0, 1]. At x = 1 erf is 0.84 and what is left is 0.16, so the subtraction
+   * multiplies the error of erf by ten. Carried in two doubles it has none to multiply.
+   */
+  private static double erfcSmall(double x) {
+    DoubleDouble series =
+        DoubleDouble.horner(ERF_COEFF_DD, DoubleDouble.twoProd(x, x), ERF_WIDE);
+    DoubleDouble erf = TWO_OVER_SQRT_PI_DD.times(DoubleDouble.of(x)).times(series);
+    return DoubleDouble.ONE.plus(erf.negated()).hi();
+  }
+
+  /**
+   * erfc for x &gt; 1, by continued fraction. A FIXED number of levels rather than a convergence
+   * test is one less thing for five implementations to agree about. It starts from the value the
+   * fraction settles towards, f = k/2 / (x + f) solved for f, instead of from zero: at the slowest
+   * point, just above x = 1, two hundred levels from zero still left five ulp.
    */
   private static double erfcLarge(double x) {
-    double f = 0;
+    double f = (Math.sqrt(x * x + 2 * ERFC_DEPTH) - x) / 2;
     for (int k = ERFC_DEPTH; k >= 1; k -= 1) {
       f = k / 2.0 / (x + f);
     }
-    return ONE_OVER_SQRT_PI * expNegSquare(x) / (x + f);
+    return ONE_OVER_SQRT_PI * expNegSquare(x, 0) / (x + f);
   }
 
   /**
@@ -1007,142 +1020,43 @@ public final class TdcMath {
       return 2 - erfc(-x);
     }
     if (x <= 1) {
-      return 1 - erfSmall(x);
+      return erfcSmall(x);
     }
     return erfcLarge(x);
   }
 
   /**
-   * {@code sin(pi*x)}, taken from the distance to the nearest whole number.
-   *
-   * <p>The reflection formula for gamma needs this near the integers, where sin(pi*x) approaches
-   * zero. Computing sin(PI * x) directly puts the rounding of PI * x — absolute, and growing with
-   * x — right next to a zero: at x = -4.00006 the answer came out 28582 ulp wrong.
-   */
-  private static double sinPi(double x) {
-    double n = Math.floor(x + 0.5);
-    double r = x - n;
-    double s = sin(PI * r);
-    return (long) n % 2 == 0 ? s : -s;
-  }
-
-  private static double lanczosSum(double z) {
-    double a = LANCZOS[0];
-    for (int i = 1; i < 9; i += 1) {
-      a += LANCZOS[i] / (z + i);
-    }
-    return a;
-  }
-
-  /**
-   * {@code lgamma(x)} — the natural logarithm of |gamma(x)|.
-   *
-   * <p>Away from x = 1 and x = 2 it is within 32 ulp. AT those two points lgamma is ZERO, and a
-   * relative bound there is not a statement about this code — no method that sums terms of size 1
-   * can be relatively accurate about their cancelling to nothing. What holds is the ABSOLUTE error,
-   * measured under 1e-13 on a bounded range.
+   * {@code lgamma(x)} — the natural logarithm of |gamma(x)|. Both of its positive zeros come out
+   * exactly zero, and what is next to them keeps its digits.
    */
   public static double lgamma(double x) {
-    if (Double.isNaN(x)) {
-      return Double.NaN;
-    }
-    if (x == Double.POSITIVE_INFINITY) {
-      return Double.POSITIVE_INFINITY;
-    }
-    // The poles: every whole number at or below zero.
-    if (x <= 0 && x == trunc(x)) {
-      return Double.POSITIVE_INFINITY;
-    }
-    if (x < 0.5) {
-      return log(PI / Math.abs(sinPi(x))) - lgamma(1 - x);
-    }
-    double z = x - 1;
-    double t = z + 7.5;
-    return LOG_SQRT_2PI + (z + 0.5) * log(t) - t + log(lanczosSum(z));
+    return GammaFamily.lgamma(x);
   }
 
-  /**
-   * {@code gamma(x)} — the factorial extended to the reals.
-   *
-   * <p>Gamma of a whole number is a factorial, and multiplying it out is exact for the first
-   * twenty-three and within 7 ulp for all 171 that fit in a double. The general route ends in an
-   * exponential, and exp turns the absolute error of its argument into a relative error of its
-   * answer, so the drift grows with log gamma(x) — about 2000 ulp near x = 146.
-   */
+  /** {@code gamma(x)} — the factorial extended to the reals. */
   public static double gamma(double x) {
-    if (Double.isNaN(x)) {
-      return Double.NaN;
-    }
-    if (x == Double.POSITIVE_INFINITY) {
-      return Double.POSITIVE_INFINITY;
-    }
-    if (x == Double.NEGATIVE_INFINITY) {
-      return Double.NaN;
-    }
-    // Every whole number at or below zero is a pole, with no value to give.
-    if (x <= 0 && x == trunc(x)) {
-      return Double.NaN;
-    }
-    if (x == trunc(x) && x >= 1 && x <= 171) {
-      double result = 1;
-      for (double k = 2; k < x; k += 1) {
-        result *= k;
-      }
-      return result;
-    }
-    if (x < 0.5) {
-      return PI / (sinPi(x) * gamma(1 - x));
-    }
-    double z = x - 1;
-    double t = z + 7.5;
-    // One exponential rather than t^(z+0.5) * e^(-t): that product overflows on
-    // its first factor near x = 150, while gamma(x) is still finite to 171.
-    return SQRT_2PI * lanczosSum(z) * exp((z + 0.5) * log(t) - t);
+    return GammaFamily.gamma(x);
   }
 
-  // ── The fifth wave: what was left ──────────────────────────────────────────
-  //
-  // Two conversions, and three functions each defined in terms of what came
-  // before.
+  /** {@code beta(a, b)} — the Euler beta function, gamma(a)*gamma(b)/gamma(a+b). */
+  public static double beta(double a, double b) {
+    return GammaFamily.beta(a, b);
+  }
+
+  /** {@code digamma(x)} — psi(x), the derivative of log gamma(x). */
+  public static double digamma(double x) {
+    return GammaFamily.digamma(x);
+  }
+
+  /** {@code zeta(s)} — the Riemann zeta function, for real s. */
+  public static double zeta(double s) {
+    return GammaFamily.zeta(s);
+  }
+
+  // ── The fifth wave: two conversions ────────────────────────────────────────
 
   private static final double DEGREES_PER_RADIAN = 57.29577951308232;
   private static final double RADIANS_PER_DEGREE = 0.017453292519943295;
-
-  /**
-   * Asymptotic coefficients for digamma, ascending in 1/x^2: -B_2k/(2k). The series is asymptotic,
-   * not convergent — adding terms forever makes it worse, not better.
-   */
-  private static final double[] DIGAMMA_COEFF = {
-    -1.0 / 12.0,
-    1.0 / 120.0,
-    -1.0 / 252.0,
-    1.0 / 240.0,
-    -1.0 / 132.0,
-    691.0 / 32760.0,
-    -1.0 / 12.0,
-    3617.0 / 8160.0,
-  };
-
-  /**
-   * Where the recurrence stops shifting. Ten, and larger is WORSE: each step of
-   * psi(x) = psi(x+1) - 1/x adds its own rounding. Measured against the exact value at whole
-   * numbers — psi(n) = -gamma + H(n-1) — ten gives 3 ulp, fourteen gives 12.
-   */
-  private static final double DIGAMMA_SHIFT = 10;
-
-  /** B_2k/(2k)! for k = 1..7 — the Euler-Maclaurin tail for zeta. */
-  private static final double[] ZETA_BERNOULLI = {
-    1.0 / 12.0,
-    -1.0 / 720.0,
-    1.0 / 30240.0,
-    -1.0 / 1209600.0,
-    1.0 / 47900160.0,
-    -691.0 / 1307674368000.0,
-    1.0 / 74724249600.0,
-  };
-
-  private static final int ZETA_TERMS = 12;
-  private static final int ZETA_CORRECTIONS = 6;
 
   /**
    * {@code degrees(x)} — one multiplication, so all five agree trivially. It exists because every
@@ -1155,95 +1069,5 @@ public final class TdcMath {
   /** {@code radians(x)} — the other direction, same single rounding. */
   public static double radians(double x) {
     return x * RADIANS_PER_DEGREE;
-  }
-
-  /**
-   * {@code beta(a, b)} — the Euler beta function, gamma(a)*gamma(b)/gamma(a+b).
-   *
-   * <p>Taken directly from the gammas while they fit. Past a+b = 171 the numerator overflows
-   * although the answer is small — beta SHRINKS as its arguments grow — so up there it goes
-   * through logarithms.
-   */
-  public static double beta(double a, double b) {
-    if (Double.isNaN(a) || Double.isNaN(b)) {
-      return Double.NaN;
-    }
-    if (a > 0 && b > 0 && a + b > 171) {
-      return exp(lgamma(a) + lgamma(b) - lgamma(a + b));
-    }
-    return gamma(a) * gamma(b) / gamma(a + b);
-  }
-
-  /**
-   * {@code digamma(x)} — the derivative of log gamma(x).
-   *
-   * <p>Small arguments are lifted by the recurrence until the asymptotic series is usable;
-   * negatives come back through the reflection psi(1-x) - psi(x) = pi*cot(pi*x).
-   */
-  public static double digamma(double x) {
-    if (Double.isNaN(x)) {
-      return Double.NaN;
-    }
-    if (x == Double.POSITIVE_INFINITY) {
-      return Double.POSITIVE_INFINITY;
-    }
-    // Every whole number at or below zero is a pole, as it is for gamma itself.
-    if (x <= 0 && x == trunc(x)) {
-      return Double.NaN;
-    }
-    if (x < 0.5) {
-      return digamma(1 - x) - PI / tan(PI * x);
-    }
-    double shifted = x;
-    double correction = 0;
-    while (shifted < DIGAMMA_SHIFT) {
-      correction -= 1 / shifted;
-      shifted += 1;
-    }
-    double f = 1 / (shifted * shifted);
-    return correction + log(shifted) - 0.5 / shifted + f * horner(DIGAMMA_COEFF, f);
-  }
-
-  /** zeta(s) for s &gt; 1, by Euler-Maclaurin. */
-  private static double zetaSum(double s) {
-    double total = 0;
-    for (int n = 1; n < ZETA_TERMS; n += 1) {
-      total += pow(n, -s);
-    }
-    double tail = pow(ZETA_TERMS, -s);
-    total += tail / 2 + ZETA_TERMS * tail / (s - 1);
-    // Then the Bernoulli corrections, each a rising factorial over a growing power.
-    double rising = s;
-    double power = tail / ZETA_TERMS;
-    for (int k = 1; k <= ZETA_CORRECTIONS; k += 1) {
-      total += ZETA_BERNOULLI[k - 1] * rising * power;
-      rising *= (s + 2 * k - 1) * (s + 2 * k);
-      power /= (double) ZETA_TERMS * ZETA_TERMS;
-    }
-    return total;
-  }
-
-  /**
-   * {@code zeta(s)} — the Riemann zeta function, for real s.
-   *
-   * <p>Above 1 the sum converges and Euler-Maclaurin makes twelve terms behave like thousands.
-   * Below it the functional equation reflects the argument across s = 1/2, which is why this needs
-   * gamma and sin. zeta(1) is the pole; zeta(0) is -1/2, which the reflection cannot give because
-   * it meets 0 * infinity there.
-   */
-  public static double zeta(double s) {
-    if (Double.isNaN(s)) {
-      return Double.NaN;
-    }
-    if (s == 1) {
-      return Double.POSITIVE_INFINITY;
-    }
-    if (s == 0) {
-      return -0.5;
-    }
-    if (s > 1) {
-      return zetaSum(s);
-    }
-    return pow(2, s) * pow(PI, s - 1) * sin(PI * s / 2) * gamma(1 - s) * zetaSum(1 - s);
   }
 }

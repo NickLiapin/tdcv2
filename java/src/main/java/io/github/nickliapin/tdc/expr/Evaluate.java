@@ -494,13 +494,10 @@ public final class Evaluate {
         return io.github.nickliapin.tdc.mathx.TdcMath.atanh(num(args, 0));
       case "expm1":
         return io.github.nickliapin.tdc.mathx.TdcMath.expm1(num(args, 0));
-      // exp(-((x - centre) / width)^2). `t * t`, not pow(t, 2): multiplication is
-      // exact under IEEE-754 and pow is not, so this is cheaper and identical in
-      // all five for free.
-      case "gauss": {
-        double g = (num(args, 0) - num(args, 1)) / num(args, 2);
-        return io.github.nickliapin.tdc.mathx.TdcMath.exp(-(g * g));
-      }
+      // exp(-((x - centre) / width)^2)
+      case "gauss":
+        return io.github.nickliapin.tdc.mathx.TdcMath.gauss(
+            num(args, 0), num(args, 1), num(args, 2));
       // The replacement for the shader sin-trick: cyrb128 + sfc32 keyed by the two
       // arguments' IEEE-754 bit patterns, so no transcendental call per row.
       case "hash":

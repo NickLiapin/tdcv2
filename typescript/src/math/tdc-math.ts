@@ -42,6 +42,24 @@
  * for free.
  */
 
+import {
+  ddAdd,
+  ddDiv,
+  ddExp,
+  ddHorner,
+  ddLn,
+  ddMul,
+  fromScaled,
+  LN_BRISK,
+  scaleByPowerOfTwo,
+  twoProd,
+  twoSum,
+  type DD,
+} from './double-double.js';
+import { reduceByQuarterTurn } from './quarter-turn.js';
+
+export { beta, digamma, gamma, lgamma, zeta } from './gamma-family.js';
+
 /** π and e as their nearest doubles. */
 export const PI = 3.141592653589793;
 export const E = 2.718281828459045;
@@ -53,12 +71,7 @@ const LN2_HI = 0.6931471803691238;
 const LN2_LO = 1.9082149292705877e-10;
 const LN2 = 0.6931471805599453;
 
-// π/2 in three pieces, for the same reason: reducing `sin(1000)` by a single
-// rounded π/2 loses most of the significant digits before the series starts.
 const PIO2 = 1.5707963267948966;
-const PIO2_1 = 1.5707963267341256;
-const PIO2_2 = 6.077100506506192e-11;
-const PIO2_3 = 2.0222662487959506e-21;
 
 /**
  * Taylor coefficients for (sin(r) − r)/r³ over r², ascending: ∓1/(2n+3)!.
@@ -142,47 +155,6 @@ export function sqrt(x: number): number {
   return Math.sqrt(x);
 }
 
-/** Halve `value` exactly `count` times. Exact while the result stays normal. */
-function halveTimes(value: number, count: number): number {
-  let out = value;
-  for (let i = 0; i < count; i += 1) {
-    out /= 2;
-  }
-  return out;
-}
-
-/** The most halvings that keep a value near 1 inside the normal range. */
-const DEEPEST_NORMAL_HALVING = 1021;
-
-/**
- * `value · 2^n` for an integer n, with `value` near 1.
- *
- * Stepping one power at a time is exact — while the numbers stay normal. Below
- * 2⁻¹⁰²² they do not: a subnormal has fewer bits than it started with, and
- * every further halving rounds again. Halving all the way down from 1 to 2⁻¹⁰⁷⁴
- * that way threw away most of the answer — `exp(-730)` came back
- * 9.22631e-318 against a true 9.226315e-318, and `exp(-745)` came back 0
- * against 5e-324.
- *
- * So a deep scaling is split: down to the edge of the normal range in exact
- * steps, then ONE multiplication by a small power of two — itself exact, being
- * no smaller than 2⁻⁵⁴ — which rounds once and only once.
- */
-function scaleByPowerOfTwo(value: number, n: number): number {
-  if (n >= -DEEPEST_NORMAL_HALVING) {
-    let out = value;
-    let k = n;
-    while (k > 0) {
-      out *= 2;
-      k -= 1;
-    }
-    return halveTimes(out, -k);
-  }
-  const atTheEdge = halveTimes(value, DEEPEST_NORMAL_HALVING);
-  const remainder = halveTimes(1, -(n + DEEPEST_NORMAL_HALVING));
-  return atTheEdge * remainder;
-}
-
 /**
  * `exp(x)` — range-reduced to `2^k · e^r` with |r| ≤ ln2/2, then Taylor.
  *
@@ -263,8 +235,8 @@ const EXACT_POWER_OF_TEN = 22;
  * — so the whole answer is checked instead: if raising ten back to it returns
  * the argument unchanged, it was exact and is given as a whole number.
  *
- * The check needs no tolerance. `pow` with a whole exponent goes through
- * repeated squaring, so the equality is the test.
+ * The check needs no tolerance. Ten squared and multiplied up to 10²² is exact at
+ * every step, so the equality is the test.
  */
 export function log10(x: number): number {
   const r = log(x) / 2.302585092994046;
@@ -274,23 +246,10 @@ export function log10(x: number): number {
     // `pow(10, -2)` squares 1/10, and a tenth is not exact in binary, so the
     // square misses 0.01; `1 / pow(10, 2)` is one rounding of an exact 100 and
     // lands on the double that 1e-2 denotes.
-    const p = whole >= 0 ? pow(10, whole) : 1 / pow(10, -whole);
+    const p = whole >= 0 ? repeatedSquaring(10, whole) : 1 / repeatedSquaring(10, -whole);
     if (p === x) return whole;
   }
   return r;
-}
-
-/**
- * Range reduction for the circular functions.
- *
- * Returns the quadrant (0–3) and the remainder in [−π/4, π/4]. Subtracting π/2
- * in three pieces rather than one is what keeps `sin(1000)` accurate: a single
- * rounded π/2 would have thrown away the low bits before the series began.
- */
-function reduceByQuarterTurn(x: number): { quadrant: number; remainder: number } {
-  const k = Math.trunc(x / PIO2 + (x >= 0 ? 0.5 : -0.5));
-  const remainder = x - k * PIO2_1 - k * PIO2_2 - k * PIO2_3;
-  return { quadrant: ((k % 4) + 4) % 4, remainder };
 }
 
 function sinCore(r: number): number {
@@ -344,14 +303,7 @@ export function tan(x: number): number {
   return quadrant % 2 === 0 ? s / c : -c / s;
 }
 
-/**
- * `pow(x, y)`.
- *
- * An integer exponent goes through repeated squaring, which is both faster and
- * more accurate than the general route — `pow(10, 3)` lands on exactly 1000
- * rather than 999.9999999999998, and a config that compares against a round
- * number would notice the difference. Everything else is `exp(y · log(x))`.
- */
+/** Whole-number power by squaring: exact for as long as the results fit a double. */
 function repeatedSquaring(base: number, exponent: number): number {
   let result = 1;
   let b = base;
@@ -364,27 +316,49 @@ function repeatedSquaring(base: number, exponent: number): number {
   return result;
 }
 
+/** The whole exponents where multiplying out costs under three ulp. */
+const MULTIPLIED_OUT = 3;
+/** Past these the answer is larger, or smaller, than every double. */
+const POW_OVERFLOW = 750;
+const POW_UNDERFLOW = -760;
+
+/**
+ * `pow(x, y)`.
+ *
+ * A square, a cube and a square root are what configs write, and they are done
+ * directly: at most five roundings, and no logarithm to pay for.
+ *
+ * Everything else is `exp(y · log x)` with the logarithm and the product carried
+ * in two doubles. In one, `exp` turns the ABSOLUTE error of its argument into a
+ * RELATIVE error of its answer, so the drift grew with `|y · log x|` — 457 ulp at
+ * 400 — and squaring repeatedly was no way out, because each squaring doubles the
+ * error it is handed. Carried wide, the answer is the true one rounded once, and
+ * so a whole answer comes out whole: `pow(10, 15)` is 1000000000000000.
+ */
 export function pow(x: number, y: number): number {
   if (Number.isNaN(y)) return Number.NaN;
   if (y === 0) return 1;
   if (Number.isNaN(x)) return Number.NaN;
-  if (Number.isInteger(y) && Math.abs(y) <= 1024) {
+  const wholeExponent = Number.isInteger(y);
+  if (wholeExponent && Math.abs(y) <= MULTIPLIED_OUT) {
     return repeatedSquaring(y < 0 ? 1 / x : x, Math.abs(y));
   }
   // A negative base with a fractional exponent has no real answer, and saying
   // so is better than returning whatever the general route would produce.
-  if (x < 0) return Number.NaN;
+  if (x < 0 && !wholeExponent) return Number.NaN;
   if (x === 0) return y > 0 ? 0 : Number.POSITIVE_INFINITY;
-  // A half-integer exponent is the fractional one people actually write, and
-  // `x^(n/2)` is `(√x)^n` — both halves exact. Without this, `pow(100, 0.5)`
-  // came back 9.999999999999998 and `pow(9, 1.5)` 26.99999999999999, which is
-  // the same round-number problem the integer path exists to avoid.
-  const half = 2 * y;
-  if (Number.isInteger(half) && Math.abs(half) <= 2048) {
-    const root = Math.sqrt(x);
-    return repeatedSquaring(half < 0 ? 1 / root : root, Math.abs(half));
-  }
-  return exp(y * log(x));
+  if (y === 0.5) return Math.sqrt(x);
+  if (y === -0.5) return 1 / Math.sqrt(x);
+  const a = Math.abs(x);
+  const sign_ = x < 0 && y % 2 !== 0 ? -1 : 1;
+  if (a === 1) return sign_;
+  // One double is enough to see that there is nothing to compute, and it is what
+  // answers for an infinite x or y.
+  const size = y * log(a);
+  if (size > POW_OVERFLOW) return sign_ * Number.POSITIVE_INFINITY;
+  if (size < POW_UNDERFLOW) return 0;
+  const e = ddExp(ddMul([y, 0], ddLn([a, 0], LN_BRISK)));
+  return sign_ * fromScaled(e.m, e.k);
 }
 
 /* ── The second wave: inverses and hyperbolics ────────────────────────────────
@@ -573,6 +547,12 @@ export function acos(x: number): number {
   return PIO2 - asinSmall(Math.abs(x)) * (x < 0 ? -1 : 1);
 }
 
+/** `eᵃ / 2` for an a whose exponential overflows; a/2 is exact. */
+function halfExpLarge(a: number): number {
+  const half = exp(a / 2);
+  return (half / 2) * half;
+}
+
 /**
  * `sinh(x)` — the hyperbolic sine.
  *
@@ -585,9 +565,10 @@ export function sinh(x: number): number {
   const a = Math.abs(x);
   if (a < 0.5) return x * horner(SINH_COEFF, x * x);
   const sign = x < 0 ? -1 : 1;
-  // Past this point eˣ overflows but sinh(x) still fits, so the halving is
-  // folded into the exponent rather than applied after it.
-  if (a > 709) return sign * exp(a - LN2);
+  // Past this point eˣ overflows but sinh(x) still fits, so it is built from two
+  // halves. Folding the ½ into the exponent instead, as `a − ln 2`, rounded the
+  // argument and cost 494 ulp.
+  if (a > 709) return sign * halfExpLarge(a);
   const t = exp(a);
   return (sign * (t - 1 / t)) / 2;
 }
@@ -603,7 +584,7 @@ export function cosh(x: number): number {
   if (!Number.isFinite(x)) return Number.POSITIVE_INFINITY;
   const a = Math.abs(x);
   if (a < 0.5) return horner(COSH_COEFF, x * x);
-  if (a > 709) return exp(a - LN2);
+  if (a > 709) return halfExpLarge(a);
   const t = exp(a);
   return (t + 1 / t) / 2;
 }
@@ -834,66 +815,73 @@ export function atanh(x: number): number {
 
 /* ── The fourth wave: statistics ──────────────────────────────────────────────
  *
- * `erf`, `erfc`, `gamma` and `lgamma`. These are the first functions here whose
- * accuracy is bounded by something other than the series that computes them,
- * and each one says so where it lives.
+ * `erf`, `erfc` and the bell `gauss`. Γ and what is built on it live in
+ * `gamma-family.ts`.
  */
 
-/** 2/√π and 1/√π. */
+/** 2/√π, the same to thirty-two digits, and 1/√π. */
 const TWO_OVER_SQRT_PI = 1.1283791670955126;
+const TWO_OVER_SQRT_PI_DD: DD = [1.1283791670955126, 1.533545961316588e-17];
 const ONE_OVER_SQRT_PI = 0.5641895835477563;
-
-/** log √(2π) and √(2π), for the Lanczos form. */
-const LOG_SQRT_2PI = 0.9189385332046728;
-const SQRT_2PI = 2.5066282746310002;
 
 /** 2²⁷ + 1 — Dekker's splitting constant. */
 const SPLIT = 134217729;
 
 /**
- * `e^(−x²)`, computed so the rounding of `x²` never reaches the exponent.
+ * `e^(−(x + dx)²)`, computed so the rounding of the square never reaches the
+ * exponent. `dx` is what x lost when it was rounded, or zero.
  *
- * This is the whole accuracy story for `erfc`. Squaring x rounds by about
- * x²·2⁻⁵³; `exp` then turns that ABSOLUTE error in its argument into a RELATIVE
- * error in its answer, so at x = 23 — where x² is 529 — the result drifts by
- * 529·2⁻⁵³ ≈ 6·10⁻¹⁴, which is four hundred ulp. Measured, before this existed:
- * 445 ulp. After: 5.
+ * This is the whole accuracy story for `erfc` and `gauss`. Squaring x rounds by
+ * about x²·2⁻⁵³; `exp` then turns that ABSOLUTE error in its argument into a
+ * RELATIVE error in its answer, so at x = 23 — where x² is 529 — the result drifts
+ * by 529·2⁻⁵³ ≈ 6·10⁻¹⁴, which is four hundred ulp.
  *
  * The fix is to split x so that the high part squares EXACTLY: `hi` keeps 26
  * significant bits, so `hi·hi` needs 52 and fits. What is left over is tiny, and
  * `expm1` turns it into a correction factor without losing it.
  */
-function expNegSquare(x: number): number {
+function expNegSquare(x: number, dx: number): number {
   const s = SPLIT * x;
   const hi = s - (s - x);
   const lo = x - hi;
-  return exp(-hi * hi) * (1 + expm1(-(2 * hi * lo + lo * lo)));
+  return exp(-hi * hi) * (1 + expm1(-(2 * hi * lo + lo * lo + 2 * x * dx)));
 }
 
-/** Taylor coefficients for erf(x)·√π/2 over x², ascending: ∓1/(n!(2n+1)). */
-const ERF_COEFF = [
-  1,
-  -1 / 3,
-  1 / 10,
-  -1 / 42,
-  1 / 216,
-  -1 / 1320,
-  1 / 9360,
-  -1 / 75600,
-  1 / 685440,
-  -1 / 6894720,
-  1 / 76204800,
-  -1 / 918086400,
-  1 / 11975040000,
-  -1 / 168129561600,
-  1 / 2528170444800,
-  -1 / 40537905525000,
-  1 / 691118486016000,
-  -1 / 12460033493760000,
+/** Past this `e^(−t²)` is below the smallest double. */
+const BELL_ENDS = 28;
+
+/**
+ * `gauss(x, c, w)` = e^(−((x − c)/w)²) — the bell centred on c.
+ *
+ * The exponential multiplies the relative error of `(x − c)/w` by twice its
+ * square, so what the subtraction and the division rounded away is carried along
+ * rather than dropped: seven widths out it would cost a hundred ulp.
+ */
+export function gauss(x: number, c: number, w: number): number {
+  const [d, lost] = twoSum(x, -c);
+  const t = d / w;
+  if (!(Math.abs(t) < BELL_ENDS)) return exp(-(t * t));
+  const [p, e] = twoProd(t, w);
+  const dt = (d - p - e + lost) / w;
+  // A width too large to split has a quotient too small to matter.
+  return expNegSquare(t, Math.abs(dt) < 1 ? dt : 0);
+}
+
+/** ±n!(2n+1): erf(x)·√π/2 is x·Σ x²ⁿ over these. */
+const ERF_DENOMINATOR = [
+  1, -3, 10, -42, 216, -1320, 9360, -75600, 685440, -6894720, 76204800, -918086400, 11975040000,
+  -168129561600, 2528170444800, -40537905408000, 690452066304000, -12449059983360000,
 ];
+const ERF_COEFF = ERF_DENOMINATOR.map((d) => 1 / d);
+
+/** The first six of them to thirty-two digits, for `1 − erf`. */
+const ERF_WIDE = 6;
+const ERF_COEFF_DD: readonly DD[] = ERF_COEFF.map((c, n) =>
+  n < ERF_WIDE ? ddDiv([1, 0], [ERF_DENOMINATOR[n] ?? 1, 0]) : [c, 0],
+);
 
 /** How deep the continued fraction for `erfc` runs. */
-const ERFC_DEPTH = 200;
+const ERFC_DEPTH = 160;
 
 /** `erf` on [0, 1] — no exponential involved, so nothing amplifies. */
 function erfSmall(x: number): number {
@@ -901,20 +889,31 @@ function erfSmall(x: number): number {
 }
 
 /**
+ * `1 − erf(x)` on [0, 1].
+ *
+ * At x = 1 erf is 0.84 and what is left is 0.16, so the subtraction multiplies
+ * the error of erf by ten. Carried in two doubles it has none to multiply.
+ */
+function erfcSmall(x: number): number {
+  const series = ddHorner(ERF_COEFF_DD, twoProd(x, x), ERF_WIDE);
+  const [h, l] = ddMul(ddMul(TWO_OVER_SQRT_PI_DD, [x, 0]), series);
+  return ddAdd([1, 0], [-h, -l])[0];
+}
+
+/**
  * `erfc` for x > 1, by continued fraction.
  *
- * Two hundred levels rather than a convergence test: a loop that stops when the
- * change falls below a threshold would still be deterministic, but a FIXED
- * depth is one less thing for five implementations to agree about. The depth is
- * set by the slowest point, just above x = 1; measured, 100 levels leave 29645
- * ulp there and 200 leave 5.
+ * A FIXED number of levels rather than a convergence test: one less thing for five
+ * implementations to agree about. It starts from the value the fraction settles
+ * towards, `f = k/2 / (x + f)` solved for f, instead of from zero: at the slowest
+ * point, just above x = 1, two hundred levels from zero still left five ulp.
  */
 function erfcLarge(x: number): number {
-  let f = 0;
+  let f = (Math.sqrt(x * x + 2 * ERFC_DEPTH) - x) / 2;
   for (let k = ERFC_DEPTH; k >= 1; k -= 1) {
     f = k / 2 / (x + f);
   }
-  return (ONE_OVER_SQRT_PI * expNegSquare(x)) / (x + f);
+  return (ONE_OVER_SQRT_PI * expNegSquare(x, 0)) / (x + f);
 }
 
 /**
@@ -944,113 +943,11 @@ export function erfc(x: number): number {
   if (x === Number.POSITIVE_INFINITY) return 0;
   if (x === Number.NEGATIVE_INFINITY) return 2;
   if (x < 0) return 2 - erfc(-x);
-  if (x <= 1) return 1 - erfSmall(x);
+  if (x <= 1) return erfcSmall(x);
   return erfcLarge(x);
 }
 
-/**
- * `sin(πx)`, taken from the distance to the nearest whole number.
- *
- * The reflection formula for Γ needs this, and needs it near the integers,
- * where sin(πx) approaches zero. Computing `sin(PI * x)` directly puts the
- * rounding of `PI * x` — absolute, and growing with x — right next to a zero:
- * at x = −4.00006 the answer came out 28582 ulp wrong. Subtracting the whole
- * part first is exact, and the sine then sees a small argument.
- */
-function sinPi(x: number): number {
-  const n = Math.floor(x + 0.5);
-  const r = x - n;
-  const s = sin(PI * r);
-  return n % 2 === 0 ? s : -s;
-}
-
-/**
- * Lanczos coefficients, g = 7, n = 9 — the classic set.
- *
- * They give about fifteen correct digits of Γ, which is what makes a series of
- * nine terms competitive with a minimax polynomial twice the length.
- */
-const LANCZOS = [
-  0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313,
-  -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6,
-  1.5056327351493116e-7,
-];
-
-function lanczosSum(z: number): number {
-  let a = LANCZOS[0] ?? 0;
-  for (let i = 1; i < 9; i += 1) {
-    a += (LANCZOS[i] ?? 0) / (z + i);
-  }
-  return a;
-}
-
-/** Is x a whole number in the range where Γ(x) = (x−1)! can be multiplied out? */
-function isSmallWholeNumber(x: number): boolean {
-  return x === Math.trunc(x) && x >= 1 && x <= 171;
-}
-
-/**
- * `lgamma(x)` — the natural logarithm of |Γ(x)|.
- *
- * ── What its accuracy actually is ────────────────────────────────────────────
- * Away from x = 1 and x = 2 it is within 3 ulp. AT those two points lgamma is
- * ZERO, and a relative bound there is not a statement about this code — no
- * method that sums terms of size 1 can be relatively accurate about their
- * cancelling to nothing. What holds everywhere is the ABSOLUTE error, measured
- * under 10⁻¹³, and both zeros come out exactly zero.
- */
-export function lgamma(x: number): number {
-  if (Number.isNaN(x)) return Number.NaN;
-  if (x === Number.POSITIVE_INFINITY) return Number.POSITIVE_INFINITY;
-  // The poles: every whole number at or below zero.
-  if (x <= 0 && x === Math.trunc(x)) return Number.POSITIVE_INFINITY;
-  if (x < 0.5) {
-    return log(PI / Math.abs(sinPi(x))) - lgamma(1 - x);
-  }
-  const z = x - 1;
-  const t = z + 7.5;
-  return LOG_SQRT_2PI + (z + 0.5) * log(t) - t + log(lanczosSum(z));
-}
-
-/**
- * `gamma(x)` — Γ(x), the factorial extended to the reals.
- *
- * ── Why a whole number takes a different route ───────────────────────────────
- * Γ of a whole number is a factorial, and multiplying it out is both exact for
- * the first twenty-three and within 7 ulp for all 171 that fit in a double. The
- * general route cannot match that: it ends in an exponential, and `exp` turns
- * the absolute error of its argument into a relative error of its answer — so
- * the drift grows with log Γ(x) itself, reaching about 2000 ulp near x = 146.
- * The same amplification `pow` has, for the same reason.
- */
-export function gamma(x: number): number {
-  if (Number.isNaN(x)) return Number.NaN;
-  if (x === Number.POSITIVE_INFINITY) return Number.POSITIVE_INFINITY;
-  if (x === Number.NEGATIVE_INFINITY) return Number.NaN;
-  // Every whole number at or below zero is a pole, with no value to give.
-  if (x <= 0 && x === Math.trunc(x)) return Number.NaN;
-  if (isSmallWholeNumber(x)) {
-    let result = 1;
-    for (let k = 2; k < x; k += 1) {
-      result *= k;
-    }
-    return result;
-  }
-  if (x < 0.5) {
-    return PI / (sinPi(x) * gamma(1 - x));
-  }
-  const z = x - 1;
-  const t = z + 7.5;
-  // One exponential rather than `t^(z+0.5) · e^(−t)`: that product overflows
-  // near x = 150 on its first factor, while Γ(x) itself is still finite to 171.
-  return SQRT_2PI * lanczosSum(z) * exp((z + 0.5) * log(t) - t);
-}
-
-/* ── The fifth wave: what was left ────────────────────────────────────────────
- *
- * Two conversions, and three functions that are each defined in terms of what
- * came before.
- */
+/* ── The fifth wave: two conversions ─────────────────────────────────────── */
 
 /** 180/π and π/180. */
 const DEGREES_PER_RADIAN = 57.29577951308232;
@@ -1071,122 +968,4 @@ export function degrees(x: number): number {
 
 export function radians(x: number): number {
   return x * RADIANS_PER_DEGREE;
-}
-
-/**
- * `beta(a, b)` — the Euler beta function, Γ(a)Γ(b)/Γ(a+b).
- *
- * Taken directly from the gammas while they fit, because that is the accurate
- * route. Past a+b = 171 the numerator overflows although the answer is small —
- * beta SHRINKS as its arguments grow — so up there it goes through logarithms
- * instead, at the cost of the usual exponential amplification.
- */
-export function beta(a: number, b: number): number {
-  if (Number.isNaN(a) || Number.isNaN(b)) return Number.NaN;
-  if (a > 0 && b > 0 && a + b > 171) {
-    return exp(lgamma(a) + lgamma(b) - lgamma(a + b));
-  }
-  return (gamma(a) * gamma(b)) / gamma(a + b);
-}
-
-/**
- * Asymptotic coefficients for digamma, ascending in 1/x²: −B₂ₖ/(2k).
- *
- * The series is asymptotic, not convergent — adding terms forever makes it
- * worse, not better. Eight is what the shift below can carry.
- */
-const DIGAMMA_COEFF = [
-  -1 / 12,
-  1 / 120,
-  -1 / 252,
-  1 / 240,
-  -1 / 132,
-  691 / 32760,
-  -1 / 12,
-  3617 / 8160,
-];
-
-/**
- * Where the recurrence stops shifting.
- *
- * Ten, and larger is WORSE: each step of `ψ(x) = ψ(x+1) − 1/x` adds its own
- * rounding, so pushing to 14 or 20 to help the series costs more than it buys.
- * Measured against the exact value at whole numbers — ψ(n) = −γ + H(n−1) — ten
- * gives 3 ulp, fourteen gives 12.
- */
-const DIGAMMA_SHIFT = 10;
-
-/**
- * `digamma(x)` — ψ(x), the derivative of log Γ(x).
- *
- * Small arguments are lifted by the recurrence until the asymptotic series is
- * usable; negatives come back through the reflection ψ(1−x) − ψ(x) = π·cot(πx).
- */
-export function digamma(x: number): number {
-  if (Number.isNaN(x)) return Number.NaN;
-  if (x === Number.POSITIVE_INFINITY) return Number.POSITIVE_INFINITY;
-  // Every whole number at or below zero is a pole, as it is for Γ itself.
-  if (x <= 0 && x === Math.trunc(x)) return Number.NaN;
-  if (x < 0.5) {
-    return digamma(1 - x) - PI / tan(PI * x);
-  }
-  let shifted = x;
-  let correction = 0;
-  while (shifted < DIGAMMA_SHIFT) {
-    correction -= 1 / shifted;
-    shifted += 1;
-  }
-  const f = 1 / (shifted * shifted);
-  return correction + log(shifted) - 0.5 / shifted + f * horner(DIGAMMA_COEFF, f);
-}
-
-/** B₂ₖ/(2k)! for k = 1…7 — the Euler–Maclaurin tail for ζ. */
-const ZETA_BERNOULLI = [
-  1 / 12,
-  -1 / 720,
-  1 / 30240,
-  -1 / 1209600,
-  1 / 47900160,
-  -691 / 1307674368000,
-  1 / 74724249600,
-];
-
-/** How far the direct sum runs before Euler–Maclaurin takes over, and how many correction terms follow. */
-const ZETA_TERMS = 12;
-const ZETA_CORRECTIONS = 6;
-
-/** ζ(s) for s > 1, by Euler–Maclaurin. */
-function zetaSum(s: number): number {
-  let total = 0;
-  for (let n = 1; n < ZETA_TERMS; n += 1) {
-    total += pow(n, -s);
-  }
-  const tail = pow(ZETA_TERMS, -s);
-  total += tail / 2 + (ZETA_TERMS * tail) / (s - 1);
-  // Then the Bernoulli corrections, each a rising factorial over a growing power.
-  let rising = s;
-  let power = tail / ZETA_TERMS;
-  for (let k = 1; k <= ZETA_CORRECTIONS; k += 1) {
-    total += (ZETA_BERNOULLI[k - 1] ?? 0) * rising * power;
-    rising *= (s + 2 * k - 1) * (s + 2 * k);
-    power /= ZETA_TERMS * ZETA_TERMS;
-  }
-  return total;
-}
-
-/**
- * `zeta(s)` — the Riemann zeta function, for real s.
- *
- * Above 1 the sum converges and Euler–Maclaurin makes twelve terms behave like
- * thousands. Below it the functional equation reflects the argument across
- * s = ½, which is why this needs Γ and sin and could not have been written
- * before them. ζ(1) is the pole; ζ(0) is −½, which the reflection cannot give
- * because it meets 0 · ∞ there.
- */
-export function zeta(s: number): number {
-  if (Number.isNaN(s)) return Number.NaN;
-  if (s === 1) return Number.POSITIVE_INFINITY;
-  if (s === 0) return -0.5;
-  if (s > 1) return zetaSum(s);
-  return pow(2, s) * pow(PI, s - 1) * sin((PI * s) / 2) * gamma(1 - s) * zetaSum(1 - s);
 }

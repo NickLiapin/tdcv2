@@ -24,6 +24,32 @@ from __future__ import annotations
 
 import math
 
+from .double_double import (
+    DD,
+    LN_BRISK,
+    ONE,
+    dd_add,
+    dd_div,
+    dd_exp,
+    dd_horner,
+    dd_ln,
+    dd_mul,
+    dd_neg,
+    from_scaled,
+    scale_by_power_of_two,
+    two_prod,
+    two_sum,
+)
+
+# Gamma and what is built on it live in gamma_family; the expression language finds every function
+# here.
+from .gamma_family import beta as beta
+from .gamma_family import digamma as digamma
+from .gamma_family import gamma as gamma
+from .gamma_family import lgamma as lgamma
+from .gamma_family import zeta as zeta
+from .quarter_turn import reduce_by_quarter_turn
+
 PI = 3.141592653589793
 E = 2.718281828459045
 
@@ -34,12 +60,7 @@ _LN2_HI = 0.6931471803691238
 _LN2_LO = 1.9082149292705877e-10
 _LN2 = 0.6931471805599453
 
-# pi/2 in three pieces, for the same reason: a single rounded pi/2 loses most of
-# the significant digits of sin(1000) before the series starts.
 _PIO2 = 1.5707963267948966
-_PIO2_1 = 1.5707963267341256
-_PIO2_2 = 6.077100506506192e-11
-_PIO2_3 = 2.0222662487959506e-21
 
 # pi/4 and 3pi/4 — the quadrant answers atan2 returns.
 _PIO4 = 0.7853981633974483
@@ -153,9 +174,6 @@ _COSH_COEFF = (
 _EXP_OVERFLOW = 709.782712893384
 _EXP_UNDERFLOW = -745.1332191019411
 
-# The most halvings that keep a value near 1 inside the normal range.
-_DEEPEST_NORMAL_HALVING = 1021
-
 # The largest k for which 10^k and 10^-k are both exactly doubles. Past 10^22 a
 # power of ten is no longer representable, so beyond here "exact" has nothing to
 # mean and the general formula takes over.
@@ -203,37 +221,6 @@ def sqrt(x: float) -> float:
     return math.sqrt(x)
 
 
-def _halve_times(value: float, count: int) -> float:
-    """Halve ``value`` exactly ``count`` times. Exact while the result stays normal."""
-    out = value
-    for _ in range(count):
-        out /= 2
-    return out
-
-
-def _scale_by_power_of_two(value: float, n: int) -> float:
-    """``value * 2**n`` for ``value`` near 1.
-
-    Stepping one power at a time is exact — while the numbers stay normal. Below 2^-1022 they are
-    not: a subnormal has fewer bits than it started with, and every further halving rounds again.
-    Halving all the way down that way threw away most of the answer: exp(-730) came back
-    9.22631e-318 against a true 9.226315e-318, and exp(-745) came back 0 against 5e-324.
-
-    So a deep scaling is split: down to the edge of the normal range in exact steps, then ONE
-    multiplication by a small power of two — itself exact, being no smaller than 2^-54.
-    """
-    if n >= -_DEEPEST_NORMAL_HALVING:
-        out = value
-        k = n
-        while k > 0:
-            out *= 2
-            k -= 1
-        return _halve_times(out, -k)
-    at_the_edge = _halve_times(value, _DEEPEST_NORMAL_HALVING)
-    remainder = _halve_times(1.0, -(n + _DEEPEST_NORMAL_HALVING))
-    return at_the_edge * remainder
-
-
 def exp(x: float) -> float:
     """``exp(x)`` — range-reduced to ``2^k * e^r`` with |r| <= ln2/2, then Taylor."""
     if x != x:
@@ -244,7 +231,7 @@ def exp(x: float) -> float:
         return 0.0
     k = math.trunc(x / _LN2 + (0.5 if x >= 0 else -0.5))
     r = x - k * _LN2_HI - k * _LN2_LO
-    return _scale_by_power_of_two(_horner(_EXP_COEFF, r), k)
+    return scale_by_power_of_two(_horner(_EXP_COEFF, r), k)
 
 
 def _atanh_series(s2: float, highest_odd_power: int) -> float:
@@ -289,26 +276,20 @@ def log10(x: float) -> float:
     ``log2`` separates a power of two — a double is binary — so the whole answer is checked
     instead: if raising ten back to it returns the argument unchanged, it was exact.
 
-    The check needs no tolerance: ``pow`` with a whole exponent goes through repeated squaring, so
-    the equality IS the test.
+    The check needs no tolerance: ten is squared up exactly, so the equality IS the test.
     """
     r = log(x) / 2.302585092994046
+    if not math.isfinite(r):
+        return r
     whole = _round_half_away(r)
     if abs(whole) <= _EXACT_POWER_OF_TEN:
         # A NEGATIVE power has to be built from the positive one and inverted.
         # pow(10, -2) squares 1/10, and a tenth is not exact in binary, so the
         # square misses 0.01; 1 / pow(10, 2) is one rounding of an exact 100.
-        p = pow(10.0, whole) if whole >= 0 else 1 / pow(10.0, -whole)
+        p = _repeated_squaring(10.0, whole) if whole >= 0 else 1 / _repeated_squaring(10.0, -whole)
         if p == x:
             return float(whole)
     return r
-
-
-def _reduce_by_quarter_turn(x: float) -> tuple[int, float]:
-    """The quadrant (0-3) and the remainder in [-pi/4, pi/4]."""
-    k = math.trunc(x / _PIO2 + (0.5 if x >= 0 else -0.5))
-    remainder = x - k * _PIO2_1 - k * _PIO2_2 - k * _PIO2_3
-    return ((k % 4) + 4) % 4, remainder
 
 
 def _sin_core(r: float) -> float:
@@ -324,7 +305,7 @@ def _cos_core(r: float) -> float:
 def sin(x: float) -> float:
     if x != x or math.isinf(x):
         return math.nan
-    quadrant, remainder = _reduce_by_quarter_turn(x)
+    quadrant, remainder = reduce_by_quarter_turn(x)
     if quadrant == 0:
         return _sin_core(remainder)
     if quadrant == 1:
@@ -337,7 +318,7 @@ def sin(x: float) -> float:
 def cos(x: float) -> float:
     if x != x or math.isinf(x):
         return math.nan
-    quadrant, remainder = _reduce_by_quarter_turn(x)
+    quadrant, remainder = reduce_by_quarter_turn(x)
     if quadrant == 0:
         return _cos_core(remainder)
     if quadrant == 1:
@@ -351,13 +332,14 @@ def tan(x: float) -> float:
     """One reduction shared by both halves, so the two can never come from different quadrants."""
     if x != x or math.isinf(x):
         return math.nan
-    quadrant, remainder = _reduce_by_quarter_turn(x)
+    quadrant, remainder = reduce_by_quarter_turn(x)
     s = _sin_core(remainder)
     c = _cos_core(remainder)
     return s / c if quadrant % 2 == 0 else -c / s
 
 
 def _repeated_squaring(base: float, exponent: int) -> float:
+    """Whole-number power by squaring: exact for as long as the results fit a double."""
     result = 1.0
     b = base
     n = exponent
@@ -369,12 +351,37 @@ def _repeated_squaring(base: float, exponent: int) -> float:
     return result
 
 
+# The whole exponents where multiplying out costs under three ulp.
+_MULTIPLIED_OUT = 3
+
+# Past these the answer is larger, or smaller, than every double.
+_POW_OVERFLOW = 750
+_POW_UNDERFLOW = -760
+
+
+def _is_whole(x: float) -> bool:
+    return not math.isinf(x) and x == math.trunc(x)
+
+
+def _inverse(x: float) -> float:
+    """``1 / x``, with the infinity IEEE-754 gives for a zero instead of an exception."""
+    return 1 / x if x != 0 else math.copysign(math.inf, x)
+
+
 def pow(x: float, y: float) -> float:
     """``pow(x, y)``.
 
-    An integer exponent goes through repeated squaring: pow(10, 3) is exactly 1000. The name
-    shadows the builtin inside this module, deliberately: it is the name the expression language
-    uses, and nothing here calls the builtin.
+    A square, a cube and a square root are what configs write, and they are done directly: at most
+    five roundings, and no logarithm to pay for.
+
+    Everything else is ``exp(y * log x)`` with the logarithm and the product carried in two doubles.
+    In one, exp turns the ABSOLUTE error of its argument into a RELATIVE error of its answer, so the
+    drift grew with |y * log x| — 457 ulp at 400 — and squaring repeatedly was no way out, because
+    each squaring doubles the error it is handed. Carried wide, the answer is the true one rounded
+    once, and so a whole answer comes out whole.
+
+    The name shadows the builtin inside this module, deliberately: it is the name the expression
+    language uses, and nothing here calls the builtin.
     """
     if y != y:
         return math.nan
@@ -382,22 +389,32 @@ def pow(x: float, y: float) -> float:
         return 1.0
     if x != x:
         return math.nan
-    if y == math.trunc(y) and not math.isinf(y) and abs(y) <= 1024:
-        return _repeated_squaring(1 / x if y < 0 else x, int(abs(y)))
+    whole_exponent = _is_whole(y)
+    if whole_exponent and abs(y) <= _MULTIPLIED_OUT:
+        return _repeated_squaring(_inverse(x) if y < 0 else x, int(abs(y)))
     # A negative base with a fractional exponent has no real answer, and saying
     # so is better than returning whatever the general route would produce.
-    if x < 0:
+    if x < 0 and not whole_exponent:
         return math.nan
     if x == 0:
         return 0.0 if y > 0 else math.inf
-    # A half-integer exponent is the fractional one people actually write, and
-    # x^(n/2) is (sqrt x)^n — both halves exact. Without this, pow(100, 0.5) came
-    # back 9.999999999999998 and pow(9, 1.5) 26.99999999999999.
-    half = 2 * y
-    if half == math.trunc(half) and abs(half) <= 2048:
-        root = math.sqrt(x)
-        return _repeated_squaring(1 / root if half < 0 else root, int(abs(half)))
-    return exp(y * log(x))
+    if y == 0.5:
+        return math.sqrt(x)
+    if y == -0.5:
+        return 1 / math.sqrt(x)
+    a = abs(x)
+    sign_ = -1.0 if x < 0 and y % 2 != 0 else 1.0
+    if a == 1:
+        return sign_
+    # One double is enough to see that there is nothing to compute, and it is what
+    # answers for an infinite x or y.
+    size = y * log(a)
+    if size > _POW_OVERFLOW:
+        return sign_ * math.inf
+    if size < _POW_UNDERFLOW:
+        return 0.0
+    m, k = dd_exp(dd_mul((float(y), 0.0), dd_ln((a, 0.0), LN_BRISK)))
+    return sign_ * from_scaled(m, k)
 
 
 # ── The second wave: inverses and hyperbolics ─────────────────────────────────
@@ -509,6 +526,12 @@ def acos(x: float) -> float:
     return _PIO2 - _asin_small(abs(x)) * (-1 if x < 0 else 1)
 
 
+def _half_exp_large(a: float) -> float:
+    """``e^a / 2`` for an a whose exponential overflows; a/2 is exact."""
+    half = exp(a / 2)
+    return half / 2 * half
+
+
 def sinh(x: float) -> float:
     """``sinh(x)`` — below a half the exponential route would cancel the answer away."""
     if x != x or math.isinf(x):
@@ -517,10 +540,11 @@ def sinh(x: float) -> float:
     if a < 0.5:
         return x * _horner(_SINH_COEFF, x * x)
     sign = -1 if x < 0 else 1
-    # Past this point e^x overflows but sinh(x) still fits, so the halving is
-    # folded into the exponent rather than applied after it.
+    # Past this point e^x overflows but sinh(x) still fits, so it is built from two halves.
+    # Folding the half into the exponent instead, as a - ln 2, rounded the argument and cost
+    # 494 ulp.
     if a > 709:
-        return sign * exp(a - _LN2)
+        return sign * _half_exp_large(a)
     t = exp(a)
     return sign * (t - 1 / t) / 2
 
@@ -535,7 +559,7 @@ def cosh(x: float) -> float:
     if a < 0.5:
         return _horner(_COSH_COEFF, x * x)
     if a > 709:
-        return exp(a - _LN2)
+        return _half_exp_large(a)
     t = exp(a)
     return (t + 1 / t) / 2
 
@@ -580,7 +604,7 @@ def cbrt(x: float) -> float:
     y = 1 + (a - 1) / 7
     for _ in range(6):
         y = (2 * y + a / (y * y)) / 3
-    return sign * _scale_by_power_of_two(y, e)
+    return sign * scale_by_power_of_two(y, e)
 
 
 # ── The third wave: the shapes that exist to avoid cancellation ───────────────
@@ -747,69 +771,83 @@ def atanh(x: float) -> float:
 
 # ── The fourth wave: statistics ───────────────────────────────────────────────
 #
-# erf, erfc, gamma and lgamma. These are the first functions here whose accuracy
-# is bounded by something other than the series that computes them, and each one
-# says so where it lives.
+# erf, erfc and the bell gauss. Gamma and what is built on it live in gamma_family.
 
 _TWO_OVER_SQRT_PI = 1.1283791670955126
+_TWO_OVER_SQRT_PI_DD: DD = (1.1283791670955126, 1.533545961316588e-17)
 _ONE_OVER_SQRT_PI = 0.5641895835477563
-_LOG_SQRT_2PI = 0.9189385332046728
-_SQRT_2PI = 2.5066282746310002
 
 # 2^27 + 1 — Dekker's splitting constant.
-_SPLIT = 134217729
+_SPLIT = 134217729.0
 
-# Taylor coefficients for erf(x)*sqrt(pi)/2 over x^2, ascending: -+1/(n!(2n+1)).
-_ERF_COEFF = (
+# +-n!(2n+1): erf(x)*sqrt(pi)/2 is x times the sum of x^2n over these.
+_ERF_DENOMINATOR = (
     1,
-    -1 / 3,
-    1 / 10,
-    -1 / 42,
-    1 / 216,
-    -1 / 1320,
-    1 / 9360,
-    -1 / 75600,
-    1 / 685440,
-    -1 / 6894720,
-    1 / 76204800,
-    -1 / 918086400,
-    1 / 11975040000,
-    -1 / 168129561600,
-    1 / 2528170444800,
-    -1 / 40537905525000,
-    1 / 691118486016000,
-    -1 / 12460033493760000,
+    -3,
+    10,
+    -42,
+    216,
+    -1320,
+    9360,
+    -75600,
+    685440,
+    -6894720,
+    76204800,
+    -918086400,
+    11975040000,
+    -168129561600,
+    2528170444800,
+    -40537905408000,
+    690452066304000,
+    -12449059983360000,
+)
+
+# The first six coefficients are carried to thirty-two digits, for 1 - erf.
+_ERF_WIDE = 6
+_ERF_COEFF = tuple(1 / d for d in _ERF_DENOMINATOR)
+_ERF_COEFF_DD: tuple[DD, ...] = tuple(
+    dd_div(ONE, (float(d), 0.0)) if n < _ERF_WIDE else (1 / d, 0.0)
+    for n, d in enumerate(_ERF_DENOMINATOR)
 )
 
 # How deep the continued fraction for erfc runs.
-_ERFC_DEPTH = 200
-
-# Lanczos coefficients, g = 7, n = 9 — the classic set, good for ~15 digits.
-_LANCZOS = (
-    0.99999999999980993,
-    676.5203681218851,
-    -1259.1392167224028,
-    771.32342877765313,
-    -176.61502916214059,
-    12.507343278686905,
-    -0.13857109526572012,
-    9.9843695780195716e-6,
-    1.5056327351493116e-7,
-)
+_ERFC_DEPTH = 160
 
 
-def _exp_neg_square(x: float) -> float:
-    """``e^(-x*x)``, computed so the rounding of x*x never reaches the exponent.
+def _exp_neg_square(x: float, dx: float) -> float:
+    """``e^(-(x + dx)^2)``, computed so the rounding of the square never reaches the exponent.
+    ``dx`` is what x lost when it was rounded, or zero.
 
-    This is the whole accuracy story for erfc. Squaring x rounds by about x^2 * 2^-53; exp then
-    turns that ABSOLUTE error in its argument into a RELATIVE error in its answer, so at x = 23 the
-    result drifts by about 6e-14 — four hundred ulp. Measured before this existed: 445 ulp. After:
-    5. The high part keeps 26 significant bits, so its square needs 52 and is exact.
+    This is the whole accuracy story for erfc and gauss. Squaring x rounds by about x^2 * 2^-53; exp
+    then turns that ABSOLUTE error in its argument into a RELATIVE error in its answer, so at x = 23
+    the result drifts by about 6e-14 — four hundred ulp. The high part keeps 26 significant bits, so
+    its square needs 52 and is exact.
     """
     s = _SPLIT * x
     hi = s - (s - x)
     lo = x - hi
-    return exp(-hi * hi) * (1 + expm1(-(2 * hi * lo + lo * lo)))
+    return exp(-hi * hi) * (1 + expm1(-(2 * hi * lo + lo * lo + 2 * x * dx)))
+
+
+# Past this e^(-t*t) is below the smallest double.
+_BELL_ENDS = 28
+
+
+def gauss(x: float, c: float, w: float) -> float:
+    """``gauss(x, c, w)`` = e^(-((x - c)/w)^2) — the bell centred on c.
+
+    The exponential multiplies the relative error of (x - c)/w by twice its square, so what the
+    subtraction and the division rounded away is carried along rather than dropped: seven widths out
+    it would cost a hundred ulp.
+    """
+    d, lost = two_sum(x, -c)
+    t = d * _inverse(w) if w == 0 else d / w
+    if not abs(t) < _BELL_ENDS:
+        return exp(-(t * t))
+    p, e = two_prod(t, w)
+    dt = (d - p - e + lost) / w
+    # A width too large to split has a quotient too small to matter.
+    return _exp_neg_square(t, dt if abs(dt) < 1 else 0.0)
 
 
 def _erf_small(x: float) -> float:
@@ -817,17 +855,26 @@ def _erf_small(x: float) -> float:
     return _TWO_OVER_SQRT_PI * x * _horner(_ERF_COEFF, x * x)
 
 
+def _erfc_small(x: float) -> float:
+    """``1 - erf(x)`` on [0, 1]. At x = 1 erf is 0.84 and what is left is 0.16, so the subtraction
+    multiplies the error of erf by ten. Carried in two doubles it has none to multiply."""
+    series = dd_horner(_ERF_COEFF_DD, two_prod(x, x), _ERF_WIDE)
+    erf_ = dd_mul(dd_mul(_TWO_OVER_SQRT_PI_DD, (x, 0.0)), series)
+    return dd_add(ONE, dd_neg(erf_))[0]
+
+
 def _erfc_large(x: float) -> float:
     """``erfc`` for x > 1, by continued fraction.
 
-    Two hundred levels rather than a convergence test: a FIXED depth is one less thing for five
-    implementations to agree about. The depth is set by the slowest point, just above x = 1, where
-    100 levels leave 29645 ulp and 200 leave 5.
+    A FIXED number of levels rather than a convergence test is one less thing for five
+    implementations to agree about. It starts from the value the fraction settles towards,
+    f = k/2 / (x + f) solved for f, instead of from zero: at the slowest point, just above x = 1,
+    two hundred levels from zero still left five ulp.
     """
-    f = 0.0
+    f = (math.sqrt(x * x + 2 * _ERFC_DEPTH) - x) / 2
     for k in range(_ERFC_DEPTH, 0, -1):
         f = k / 2 / (x + f)
-    return _ONE_OVER_SQRT_PI * _exp_neg_square(x) / (x + f)
+    return _ONE_OVER_SQRT_PI * _exp_neg_square(x, 0.0) / (x + f)
 
 
 def erf(x: float) -> float:
@@ -862,115 +909,14 @@ def erfc(x: float) -> float:
     if x < 0:
         return 2 - erfc(-x)
     if x <= 1:
-        return 1 - _erf_small(x)
+        return _erfc_small(x)
     return _erfc_large(x)
 
 
-def _sin_pi(x: float) -> float:
-    """``sin(pi*x)``, taken from the distance to the nearest whole number.
-
-    The reflection formula for gamma needs this near the integers, where sin(pi*x) approaches zero.
-    Computing sin(PI * x) directly puts the rounding of PI * x — absolute, and growing with x —
-    right next to a zero: at x = -4.00006 the answer came out 28582 ulp wrong.
-    """
-    n = math.floor(x + 0.5)
-    r = x - n
-    s = sin(PI * r)
-    return s if n % 2 == 0 else -s
-
-
-def _lanczos_sum(z: float) -> float:
-    a = _LANCZOS[0]
-    for i in range(1, 9):
-        a += _LANCZOS[i] / (z + i)
-    return a
-
-
-def lgamma(x: float) -> float:
-    """``lgamma(x)`` — the natural logarithm of |gamma(x)|.
-
-    Away from x = 1 and x = 2 it is within 32 ulp. AT those two points lgamma is ZERO, and a
-    relative bound there is not a statement about this code — no method that sums terms of size 1
-    can be relatively accurate about their cancelling to nothing. What holds is the ABSOLUTE error,
-    measured under 1e-13 on a bounded range, and both zeros come out exactly zero.
-    """
-    if x != x:
-        return math.nan
-    if x == math.inf:
-        return math.inf
-    # The poles: every whole number at or below zero.
-    if x <= 0 and x == math.trunc(x):
-        return math.inf
-    if x < 0.5:
-        return log(PI / abs(_sin_pi(x))) - lgamma(1 - x)
-    z = x - 1
-    t = z + 7.5
-    return _LOG_SQRT_2PI + (z + 0.5) * log(t) - t + log(_lanczos_sum(z))
-
-
-def gamma(x: float) -> float:
-    """``gamma(x)`` — the factorial extended to the reals.
-
-    Gamma of a whole number is a factorial, and multiplying it out is exact for the first
-    twenty-three and within 7 ulp for all 171 that fit in a double. The general route cannot match
-    that: it ends in an exponential, and exp turns the absolute error of its argument into a
-    relative error of its answer, so the drift grows with log gamma(x) — about 2000 ulp near
-    x = 146. The same amplification pow has, for the same reason.
-    """
-    if x != x:
-        return math.nan
-    if x == math.inf:
-        return math.inf
-    if x == -math.inf:
-        return math.nan
-    # Every whole number at or below zero is a pole, with no value to give.
-    if x <= 0 and x == math.trunc(x):
-        return math.nan
-    if x == math.trunc(x) and 1 <= x <= 171:
-        result = 1.0
-        k = 2
-        while k < x:
-            result *= k
-            k += 1
-        return result
-    if x < 0.5:
-        return PI / (_sin_pi(x) * gamma(1 - x))
-    z = x - 1
-    t = z + 7.5
-    # One exponential rather than t^(z+0.5) * e^(-t): that product overflows on
-    # its first factor near x = 150, while gamma(x) is still finite to 171.
-    return _SQRT_2PI * _lanczos_sum(z) * exp((z + 0.5) * log(t) - t)
-
-
-# ── The fifth wave: what was left ─────────────────────────────────────────────
-#
-# Two conversions, and three functions each defined in terms of what came before.
+# ── The fifth wave: two conversions ───────────────────────────────────────────
 
 _DEGREES_PER_RADIAN = 57.29577951308232
 _RADIANS_PER_DEGREE = 0.017453292519943295
-
-# Asymptotic coefficients for digamma, ascending in 1/x^2: -B_2k/(2k). The series
-# is asymptotic, not convergent — adding terms forever makes it worse.
-_DIGAMMA_COEFF = (-1 / 12, 1 / 120, -1 / 252, 1 / 240, -1 / 132, 691 / 32760, -1 / 12, 3617 / 8160)
-
-# Where the recurrence stops shifting. Ten, and larger is WORSE: each step of
-# psi(x) = psi(x+1) - 1/x adds its own rounding. Measured against the exact value
-# at whole numbers — psi(n) = -gamma + H(n-1) — ten gives 3 ulp, fourteen gives 12.
-_DIGAMMA_SHIFT = 10
-
-# B_2k/(2k)! for k = 1..7 — the Euler-Maclaurin tail for zeta.
-_ZETA_BERNOULLI = (
-    1 / 12,
-    -1 / 720,
-    1 / 30240,
-    -1 / 1209600,
-    1 / 47900160,
-    -691 / 1307674368000,
-    1 / 74724249600,
-)
-
-_ZETA_TERMS = 12
-_ZETA_CORRECTIONS = 6
 
 
 def degrees(x: float) -> float:
@@ -985,77 +931,3 @@ def degrees(x: float) -> float:
 def radians(x: float) -> float:
     """``radians(x)`` — the other direction, same single rounding."""
     return x * _RADIANS_PER_DEGREE
-
-
-def beta(a: float, b: float) -> float:
-    """``beta(a, b)`` — the Euler beta function, gamma(a)*gamma(b)/gamma(a+b).
-
-    Taken directly from the gammas while they fit, because that is the accurate route. Past
-    a+b = 171 the numerator overflows although the answer is small — beta SHRINKS as its arguments
-    grow — so up there it goes through logarithms instead.
-    """
-    if a != a or b != b:
-        return math.nan
-    if a > 0 and b > 0 and a + b > 171:
-        return exp(lgamma(a) + lgamma(b) - lgamma(a + b))
-    return gamma(a) * gamma(b) / gamma(a + b)
-
-
-def digamma(x: float) -> float:
-    """``digamma(x)`` — the derivative of log gamma(x).
-
-    Small arguments are lifted by the recurrence until the asymptotic series is usable; negatives
-    come back through the reflection psi(1-x) - psi(x) = pi*cot(pi*x).
-    """
-    if x != x:
-        return math.nan
-    if x == math.inf:
-        return math.inf
-    # Every whole number at or below zero is a pole, as it is for gamma itself.
-    if x <= 0 and x == math.trunc(x):
-        return math.nan
-    if x < 0.5:
-        return digamma(1 - x) - PI / tan(PI * x)
-    shifted = x
-    correction = 0.0
-    while shifted < _DIGAMMA_SHIFT:
-        correction -= 1 / shifted
-        shifted += 1
-    f = 1 / (shifted * shifted)
-    return correction + log(shifted) - 0.5 / shifted + f * _horner(_DIGAMMA_COEFF, f)
-
-
-def _zeta_sum(s: float) -> float:
-    """zeta(s) for s > 1, by Euler-Maclaurin."""
-    total = 0.0
-    for n in range(1, _ZETA_TERMS):
-        total += pow(float(n), -s)
-    tail = pow(float(_ZETA_TERMS), -s)
-    total += tail / 2 + _ZETA_TERMS * tail / (s - 1)
-    # Then the Bernoulli corrections, each a rising factorial over a growing power.
-    rising = s
-    power = tail / _ZETA_TERMS
-    for k in range(1, _ZETA_CORRECTIONS + 1):
-        total += _ZETA_BERNOULLI[k - 1] * rising * power
-        rising *= (s + 2 * k - 1) * (s + 2 * k)
-        power /= _ZETA_TERMS * _ZETA_TERMS
-    return total
-
-
-def zeta(s: float) -> float:
-    """``zeta(s)`` — the Riemann zeta function, for real s.
-
-    Above 1 the sum converges and Euler-Maclaurin makes twelve terms behave like thousands. Below
-    it the functional equation reflects the argument across s = 1/2, which is why this needs gamma
-    and sin and could not have been written before them. zeta(1) is the pole; zeta(0) is -1/2,
-    which the reflection cannot give because it meets 0 * infinity there.
-    """
-    if s != s:
-        return math.nan
-    if s == 1:
-        return math.inf
-    if s == 0:
-        return -0.5
-    if s > 1:
-        return _zeta_sum(s)
-    return pow(2.0, s) * pow(PI, s - 1) * sin(PI * s / 2) * gamma(1 - s) * _zeta_sum(1 - s)

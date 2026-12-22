@@ -435,10 +435,8 @@ public static class Evaluate
             case "exp": return Maths.TdcMath.Exp(Num(0));
             case "expm1": return Maths.TdcMath.Expm1(Num(0));
             case "gamma": return Maths.TdcMath.Gamma(Num(0));
-            // exp(-((x - centre) / width)^2). `t * t`, not Pow(t, 2): multiplication is
-            // exact under IEEE-754 and pow is not, so this is cheaper and identical in
-            // all five for free.
-            case "gauss": { var g = (Num(0) - Num(1)) / Num(2); return Maths.TdcMath.Exp(-(g * g)); }
+            // exp(-((x - centre) / width)^2)
+            case "gauss": return Maths.TdcMath.Gauss(Num(0), Num(1), Num(2));
             // The replacement for the shader sin-trick: cyrb128 + sfc32 keyed by the two
             // arguments' IEEE-754 bit patterns, so no transcendental call per row.
             case "hash": return Prng.Seekable.HashUnit(Num(0), Num(1));

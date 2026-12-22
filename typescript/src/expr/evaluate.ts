@@ -606,14 +606,9 @@ const FUNCTIONS: Readonly<Record<string, (args: readonly unknown[]) => unknown>>
    * gauss(x, centre, width) = exp(-((x - centre) / width)^2)
    *
    * The bell every wave in a synthesised signal is built from, written out nine
-   * times per config before this existed. The square is `t * t` rather than
-   * `pow(t, 2)`: multiplication is exact under IEEE-754 and pow is not, so this
-   * is both cheaper and the same in all five implementations for free.
+   * times per config before this existed.
    */
-  gauss: (a) => {
-    const t = (num(a, 0) - num(a, 1)) / num(a, 2);
-    return TdcMath.exp(-(t * t));
-  },
+  gauss: (a) => TdcMath.gauss(num(a, 0), num(a, 1), num(a, 2)),
   /*
    * hash(n, salt) — a deterministic value in [0, 1) from a pair of numbers.
    *

@@ -38,12 +38,7 @@ internal static class TdcMath
     private const double Ln2Lo = 1.9082149292705877e-10;
     private const double Ln2 = 0.6931471805599453;
 
-    // pi/2 in three pieces: a single rounded pi/2 loses most of the significant
-    // digits of sin(1000) before the series starts.
     private const double PiOver2 = 1.5707963267948966;
-    private const double PiOver2A = 1.5707963267341256;
-    private const double PiOver2B = 6.077100506506192e-11;
-    private const double PiOver2C = 2.0222662487959506e-21;
 
     // pi/4 and 3pi/4 — the quadrant answers Atan2 returns.
     private const double PiOver4 = 0.7853981633974483;
@@ -171,9 +166,6 @@ internal static class TdcMath
     private const double ExpOverflow = 709.782712893384;
     private const double ExpUnderflow = -745.1332191019411;
 
-    /// <summary>The most halvings that keep a value near 1 inside the normal range.</summary>
-    private const long DeepestNormalHalving = 1021;
-
     /// <summary>Taylor coefficients for (eˣ − 1)/x over x, ascending: 1/(n+1)!.</summary>
     private static readonly double[] Expm1Coeff =
     {
@@ -216,48 +208,6 @@ internal static class TdcMath
         return System.Math.Sqrt(x);
     }
 
-    /// <summary>Halve <paramref name="value"/> exactly <paramref name="count"/> times.</summary>
-    private static double HalveTimes(double value, long count)
-    {
-        double outValue = value;
-        for (long i = 0; i < count; i += 1)
-        {
-            outValue /= 2;
-        }
-        return outValue;
-    }
-
-    /// <summary>
-    /// <c>value * 2^n</c> for a value near 1.
-    ///
-    /// <para>Stepping one power at a time is exact — while the numbers stay normal. Below 2⁻¹⁰²²
-    /// they are not: a subnormal has fewer bits than it started with, and every further halving
-    /// rounds again. Halving all the way down that way threw away most of the answer —
-    /// <c>Exp(-730)</c> came back 9.22631e-318 against a true 9.226315e-318, and <c>Exp(-745)</c>
-    /// came back 0 against 5e-324.</para>
-    ///
-    /// <para>So a deep scaling is split: down to the edge of the normal range in exact steps,
-    /// then ONE multiplication by a small power of two — itself exact, being no smaller than
-    /// 2⁻⁵⁴ — which rounds once and only once.</para>
-    /// </summary>
-    private static double ScaleByPowerOfTwo(double value, long n)
-    {
-        if (n >= -DeepestNormalHalving)
-        {
-            double outValue = value;
-            long k = n;
-            while (k > 0)
-            {
-                outValue *= 2;
-                k -= 1;
-            }
-            return HalveTimes(outValue, -k);
-        }
-        double atTheEdge = HalveTimes(value, DeepestNormalHalving);
-        double remainder = HalveTimes(1, -(n + DeepestNormalHalving));
-        return atTheEdge * remainder;
-    }
-
     /// <summary><c>exp(x)</c> — range-reduced to 2^k · e^r with |r| &lt;= ln2/2, then Taylor.</summary>
     public static double Exp(double x)
     {
@@ -266,7 +216,7 @@ internal static class TdcMath
         if (x < ExpUnderflow) return 0;
         double k = System.Math.Truncate((x / Ln2) + (x >= 0 ? 0.5 : -0.5));
         double r = x - (k * Ln2Hi) - (k * Ln2Lo);
-        return ScaleByPowerOfTwo(Horner(ExpCoeff, r), (long)k);
+        return DoubleDouble.ScaleByPowerOfTwo(Horner(ExpCoeff, r), (long)k);
     }
 
     /// <summary><c>log(x)</c> — x = m · 2^e by exact halving, then 2·atanh((m−1)/(m+1)).</summary>
@@ -334,19 +284,12 @@ internal static class TdcMath
             // A NEGATIVE power has to be built from the positive one and inverted.
             // Pow(10, -2) squares 1/10, and a tenth is not exact in binary, so the
             // square misses 0.01; 1 / Pow(10, 2) is one rounding of an exact 100.
-            double p = whole >= 0 ? Pow(10, whole) : 1 / Pow(10, -whole);
+            double p = whole >= 0
+                ? RepeatedSquaring(10, (long)whole)
+                : 1 / RepeatedSquaring(10, (long)-whole);
             if (p == x) return whole;
         }
         return r;
-    }
-
-    /// <summary>The quadrant (0-3) and the remainder in [−π/4, π/4].</summary>
-    private static (int Quadrant, double Remainder) ReduceByQuarterTurn(double x)
-    {
-        double k = System.Math.Truncate((x / PiOver2) + (x >= 0 ? 0.5 : -0.5));
-        double remainder = x - (k * PiOver2A) - (k * PiOver2B) - (k * PiOver2C);
-        long q = (long)k;
-        return ((int)(((q % 4) + 4) % 4), remainder);
     }
 
     private static double SinCore(double r)
@@ -364,7 +307,7 @@ internal static class TdcMath
     public static double Sin(double x)
     {
         if (double.IsNaN(x) || double.IsInfinity(x)) return double.NaN;
-        var (quadrant, remainder) = ReduceByQuarterTurn(x);
+        var (quadrant, remainder) = QuarterTurn.Of(x);
         if (quadrant == 0) return SinCore(remainder);
         if (quadrant == 1) return CosCore(remainder);
         if (quadrant == 2) return -SinCore(remainder);
@@ -374,7 +317,7 @@ internal static class TdcMath
     public static double Cos(double x)
     {
         if (double.IsNaN(x) || double.IsInfinity(x)) return double.NaN;
-        var (quadrant, remainder) = ReduceByQuarterTurn(x);
+        var (quadrant, remainder) = QuarterTurn.Of(x);
         if (quadrant == 0) return CosCore(remainder);
         if (quadrant == 1) return -SinCore(remainder);
         if (quadrant == 2) return -CosCore(remainder);
@@ -388,12 +331,13 @@ internal static class TdcMath
     public static double Tan(double x)
     {
         if (double.IsNaN(x) || double.IsInfinity(x)) return double.NaN;
-        var (quadrant, remainder) = ReduceByQuarterTurn(x);
+        var (quadrant, remainder) = QuarterTurn.Of(x);
         double s = SinCore(remainder);
         double c = CosCore(remainder);
         return quadrant % 2 == 0 ? s / c : -c / s;
     }
 
+    /// <summary>Whole-number power by squaring: exact for as long as the results fit a double.</summary>
     private static double RepeatedSquaring(double baseValue, long exponent)
     {
         double result = 1;
@@ -408,33 +352,52 @@ internal static class TdcMath
         return result;
     }
 
+    /// <summary>The whole exponents where multiplying out costs under three ulp.</summary>
+    private const double MultipliedOut = 3;
+
+    /// <summary>Past these the answer is larger, or smaller, than every double.</summary>
+    private const double PowOverflow = 750;
+    private const double PowUnderflow = -760;
+
     /// <summary>
-    /// An integer exponent goes through repeated squaring, so <c>Pow(10, 3)</c> is exactly 1000
-    /// rather than 999.9999999999998.
+    /// <c>pow(x, y)</c>.
+    ///
+    /// <para>A square, a cube and a square root are what configs write, and they are done
+    /// directly: at most five roundings, and no logarithm to pay for.</para>
+    ///
+    /// <para>Everything else is <c>exp(y · log x)</c> with the logarithm and the product carried
+    /// in two doubles. In one, Exp turns the ABSOLUTE error of its argument into a RELATIVE error
+    /// of its answer, so the drift grew with |y · log x| — 457 ulp at 400 — and squaring
+    /// repeatedly was no way out, because each squaring doubles the error it is handed. Carried
+    /// wide, the answer is the true one rounded once, and so a whole answer comes out whole.</para>
     /// </summary>
     public static double Pow(double x, double y)
     {
         if (double.IsNaN(y)) return double.NaN;
         if (y == 0) return 1;
         if (double.IsNaN(x)) return double.NaN;
-        if (y == System.Math.Truncate(y) && !double.IsInfinity(y) && System.Math.Abs(y) <= 1024)
+        bool wholeExponent = y == System.Math.Truncate(y) && !double.IsInfinity(y);
+        if (wholeExponent && System.Math.Abs(y) <= MultipliedOut)
         {
             return RepeatedSquaring(y < 0 ? 1 / x : x, (long)System.Math.Abs(y));
         }
         // A negative base with a fractional exponent has no real answer, and saying
         // so is better than returning whatever the general route would produce.
-        if (x < 0) return double.NaN;
+        if (x < 0 && !wholeExponent) return double.NaN;
         if (x == 0) return y > 0 ? 0 : double.PositiveInfinity;
-        // A half-integer exponent is the fractional one people actually write, and
-        // x^(n/2) is (√x)^n — both halves exact. Without this, Pow(100, 0.5) came
-        // back 9.999999999999998 and Pow(9, 1.5) 26.99999999999999.
-        double half = 2 * y;
-        if (half == System.Math.Truncate(half) && System.Math.Abs(half) <= 2048)
-        {
-            double root = System.Math.Sqrt(x);
-            return RepeatedSquaring(half < 0 ? 1 / root : root, (long)System.Math.Abs(half));
-        }
-        return Exp(y * Log(x));
+        if (y == 0.5) return System.Math.Sqrt(x);
+        if (y == -0.5) return 1 / System.Math.Sqrt(x);
+        double a = System.Math.Abs(x);
+        double sign = x < 0 && y % 2 != 0 ? -1 : 1;
+        if (a == 1) return sign;
+        // One double is enough to see that there is nothing to compute, and it is what
+        // answers for an infinite x or y.
+        double size = y * Log(a);
+        if (size > PowOverflow) return sign * double.PositiveInfinity;
+        if (size < PowUnderflow) return 0;
+        DoubleDouble.Power e =
+            DoubleDouble.Of(y).Times(DoubleDouble.Of(a).Ln(DoubleDouble.LnBrisk)).Exp();
+        return sign * e.M.ToDouble(e.K);
     }
 
     // ── The second wave: inverses and hyperbolics ────────────────────────────
@@ -531,6 +494,13 @@ internal static class TdcMath
         return PiOver2 - (AsinSmall(System.Math.Abs(x)) * (x < 0 ? -1 : 1));
     }
 
+    /// <summary>e^a / 2 for an a whose exponential overflows; a/2 is exact.</summary>
+    private static double HalfExpLarge(double a)
+    {
+        double half = Exp(a / 2);
+        return half / 2 * half;
+    }
+
     /// <summary><c>sinh(x)</c> — below a half the exponential route would cancel the answer away.</summary>
     public static double Sinh(double x)
     {
@@ -538,9 +508,10 @@ internal static class TdcMath
         double a = System.Math.Abs(x);
         if (a < 0.5) return x * Horner(SinhCoeff, x * x);
         double sign = x < 0 ? -1 : 1;
-        // Past this point e^x overflows but sinh(x) still fits, so the halving is
-        // folded into the exponent rather than applied after it.
-        if (a > 709) return sign * Exp(a - Ln2);
+        // Past this point e^x overflows but sinh(x) still fits, so it is built from two
+        // halves. Folding the half into the exponent instead, as a - ln 2, rounded the
+        // argument and cost 494 ulp.
+        if (a > 709) return sign * HalfExpLarge(a);
         double t = Exp(a);
         return sign * (t - (1 / t)) / 2;
     }
@@ -552,7 +523,7 @@ internal static class TdcMath
         if (double.IsInfinity(x)) return double.PositiveInfinity;
         double a = System.Math.Abs(x);
         if (a < 0.5) return Horner(CoshCoeff, x * x);
-        if (a > 709) return Exp(a - Ln2);
+        if (a > 709) return HalfExpLarge(a);
         double t = Exp(a);
         return (t + (1 / t)) / 2;
     }
@@ -608,7 +579,7 @@ internal static class TdcMath
         {
             y = ((2 * y) + (a / (y * y))) / 3;
         }
-        return sign * ScaleByPowerOfTwo(y, e);
+        return sign * DoubleDouble.ScaleByPowerOfTwo(y, e);
     }
 
     // ── The third wave: the shapes that exist to avoid cancellation ──────────
@@ -768,91 +739,115 @@ internal static class TdcMath
 
     // ── The fourth wave: statistics ──────────────────────────────────────────
     //
-    // Erf, Erfc, Gamma and Lgamma. These are the first functions here whose
-    // accuracy is bounded by something other than the series that computes
-    // them, and each one says so where it lives.
+    // Erf, Erfc and the bell Gauss. Gamma and what is built on it live in GammaFamily.
 
     private const double TwoOverSqrtPi = 1.1283791670955126;
+    private static readonly DoubleDouble TwoOverSqrtPiWide =
+        new(1.1283791670955126, 1.533545961316588e-17);
     private const double OneOverSqrtPi = 0.5641895835477563;
-    private const double LogSqrt2Pi = 0.9189385332046728;
-    private const double Sqrt2Pi = 2.5066282746310002;
 
     /// <summary>2²⁷ + 1 — Dekker's splitting constant.</summary>
     private const double Split = 134217729;
 
-    /// <summary>Taylor coefficients for erf(x)·√π/2 over x², ascending.</summary>
-    private static readonly double[] ErfCoeff =
+    /// <summary>±n!(2n+1): erf(x)·√π/2 is x times the sum of x²ⁿ over these.</summary>
+    private static readonly double[] ErfDenominator =
     {
-        1.0,
-        -1.0 / 3.0,
-        1.0 / 10.0,
-        -1.0 / 42.0,
-        1.0 / 216.0,
-        -1.0 / 1320.0,
-        1.0 / 9360.0,
-        -1.0 / 75600.0,
-        1.0 / 685440.0,
-        -1.0 / 6894720.0,
-        1.0 / 76204800.0,
-        -1.0 / 918086400.0,
-        1.0 / 11975040000.0,
-        -1.0 / 168129561600.0,
-        1.0 / 2528170444800.0,
-        -1.0 / 40537905525000.0,
-        1.0 / 691118486016000.0,
-        -1.0 / 12460033493760000.0,
+        1.0, -3.0, 10.0, -42.0, 216.0, -1320.0, 9360.0, -75600.0, 685440.0, -6894720.0,
+        76204800.0, -918086400.0, 11975040000.0, -168129561600.0, 2528170444800.0,
+        -40537905408000.0, 690452066304000.0, -12449059983360000.0,
     };
+
+    /// <summary>The first six coefficients are carried to thirty-two digits, for 1 − erf.</summary>
+    private const int ErfWide = 6;
+
+    private static readonly double[] ErfCoeff =
+        System.Array.ConvertAll(ErfDenominator, d => 1 / d);
+
+    private static readonly DoubleDouble[] ErfCoeffWide = WideErfCoefficients();
+
+    private static DoubleDouble[] WideErfCoefficients()
+    {
+        var wide = new DoubleDouble[ErfDenominator.Length];
+        for (int n = 0; n < wide.Length; n += 1)
+        {
+            wide[n] = n < ErfWide
+                ? DoubleDouble.One.Over(DoubleDouble.Of(ErfDenominator[n]))
+                : DoubleDouble.Of(ErfCoeff[n]);
+        }
+        return wide;
+    }
 
     /// <summary>How deep the continued fraction for Erfc runs.</summary>
-    private const int ErfcDepth = 200;
-
-    /// <summary>Lanczos coefficients, g = 7, n = 9 — the classic set.</summary>
-    private static readonly double[] Lanczos =
-    {
-        0.99999999999980993,
-        676.5203681218851,
-        -1259.1392167224028,
-        771.32342877765313,
-        -176.61502916214059,
-        12.507343278686905,
-        -0.13857109526572012,
-        9.9843695780195716e-6,
-        1.5056327351493116e-7,
-    };
+    private const int ErfcDepth = 160;
 
     /// <summary>
-    /// <c>e^(−x²)</c>, computed so the rounding of x² never reaches the exponent.
+    /// <c>e^(−(x + dx)²)</c>, computed so the rounding of the square never reaches the exponent.
+    /// <paramref name="dx"/> is what x lost when it was rounded, or zero.
     ///
-    /// <para>This is the whole accuracy story for Erfc. Squaring x rounds by about x²·2⁻⁵³; Exp
-    /// then turns that ABSOLUTE error in its argument into a RELATIVE error in its answer, so at
-    /// x = 23 the result drifts by about 6e-14 — four hundred ulp. Measured before this existed:
-    /// 445 ulp. After: 5. The high part keeps 26 significant bits, so its square needs 52 and is
-    /// exact.</para>
+    /// <para>This is the whole accuracy story for Erfc and Gauss. Squaring x rounds by about
+    /// x²·2⁻⁵³; Exp then turns that ABSOLUTE error in its argument into a RELATIVE error in its
+    /// answer, so at x = 23 the result drifts by about 6e-14 — four hundred ulp. The high part
+    /// keeps 26 significant bits, so its square needs 52 and is exact.</para>
     /// </summary>
-    private static double ExpNegSquare(double x)
+    private static double ExpNegSquare(double x, double dx)
     {
         double s = Split * x;
         double hi = s - (s - x);
         double lo = x - hi;
-        return Exp(-hi * hi) * (1 + Expm1(-((2 * hi * lo) + (lo * lo))));
+        return Exp(-hi * hi) * (1 + Expm1(-((2 * hi * lo) + (lo * lo) + (2 * x * dx))));
+    }
+
+    /// <summary>Past this <c>e^(−t²)</c> is below the smallest double.</summary>
+    private const double BellEnds = 28;
+
+    /// <summary>
+    /// <c>gauss(x, c, w)</c> = e^(−((x − c)/w)²) — the bell centred on c.
+    ///
+    /// <para>The exponential multiplies the relative error of (x − c)/w by twice its square, so
+    /// what the subtraction and the division rounded away is carried along rather than dropped:
+    /// seven widths out it would cost a hundred ulp.</para>
+    /// </summary>
+    public static double Gauss(double x, double c, double w)
+    {
+        DoubleDouble d = DoubleDouble.TwoSum(x, -c);
+        double t = d.Hi / w;
+        if (!(System.Math.Abs(t) < BellEnds)) return Exp(-(t * t));
+        DoubleDouble p = DoubleDouble.TwoProd(t, w);
+        double dt = (d.Hi - p.Hi - p.Lo + d.Lo) / w;
+        // A width too large to split has a quotient too small to matter.
+        return ExpNegSquare(t, System.Math.Abs(dt) < 1 ? dt : 0);
     }
 
     /// <summary>Erf on [0, 1] — no exponential involved, so nothing amplifies.</summary>
     private static double ErfSmall(double x) => TwoOverSqrtPi * x * Horner(ErfCoeff, x * x);
 
     /// <summary>
-    /// Erfc for x &gt; 1, by continued fraction. Two hundred levels rather than a convergence
-    /// test: a FIXED depth is one less thing for five implementations to agree about. The depth is
-    /// set by the slowest point, just above x = 1, where 100 levels leave 29645 ulp and 200 leave 5.
+    /// 1 − erf(x) on [0, 1]. At x = 1 erf is 0.84 and what is left is 0.16, so the subtraction
+    /// multiplies the error of erf by ten. Carried in two doubles it has none to multiply.
+    /// </summary>
+    private static double ErfcSmall(double x)
+    {
+        DoubleDouble series =
+            DoubleDouble.Horner(ErfCoeffWide, DoubleDouble.TwoProd(x, x), ErfWide);
+        DoubleDouble erf = TwoOverSqrtPiWide.Times(DoubleDouble.Of(x)).Times(series);
+        return DoubleDouble.One.Plus(erf.Negated()).Hi;
+    }
+
+    /// <summary>
+    /// Erfc for x &gt; 1, by continued fraction. A FIXED number of levels rather than a
+    /// convergence test is one less thing for five implementations to agree about. It starts from
+    /// the value the fraction settles towards, f = k/2 / (x + f) solved for f, instead of from
+    /// zero: at the slowest point, just above x = 1, two hundred levels from zero still left five
+    /// ulp.
     /// </summary>
     private static double ErfcLarge(double x)
     {
-        double f = 0;
+        double f = (System.Math.Sqrt((x * x) + (2 * ErfcDepth)) - x) / 2;
         for (int k = ErfcDepth; k >= 1; k -= 1)
         {
             f = k / 2.0 / (x + f);
         }
-        return OneOverSqrtPi * ExpNegSquare(x) / (x + f);
+        return OneOverSqrtPi * ExpNegSquare(x, 0) / (x + f);
     }
 
     /// <summary>
@@ -880,132 +875,32 @@ internal static class TdcMath
         if (double.IsPositiveInfinity(x)) return 0;
         if (double.IsNegativeInfinity(x)) return 2;
         if (x < 0) return 2 - Erfc(-x);
-        if (x <= 1) return 1 - ErfSmall(x);
+        if (x <= 1) return ErfcSmall(x);
         return ErfcLarge(x);
     }
 
     /// <summary>
-    /// <c>sin(πx)</c>, taken from the distance to the nearest whole number.
-    ///
-    /// <para>The reflection formula for Γ needs this near the integers, where sin(πx) approaches
-    /// zero. Computing Sin(Pi * x) directly puts the rounding of Pi * x — absolute, and growing
-    /// with x — right next to a zero: at x = −4.00006 the answer came out 28582 ulp wrong.</para>
+    /// <c>lgamma(x)</c> — the natural logarithm of |Γ(x)|. Both of its positive zeros come out
+    /// exactly zero, and what is next to them keeps its digits.
     /// </summary>
-    private static double SinPi(double x)
-    {
-        double n = System.Math.Floor(x + 0.5);
-        double r = x - n;
-        double s = Sin(Pi * r);
-        return (long)n % 2 == 0 ? s : -s;
-    }
+    public static double Lgamma(double x) => GammaFamily.Lgamma(x);
 
-    private static double LanczosSum(double z)
-    {
-        double a = Lanczos[0];
-        for (int i = 1; i < 9; i += 1)
-        {
-            a += Lanczos[i] / (z + i);
-        }
-        return a;
-    }
+    /// <summary><c>gamma(x)</c> — the factorial extended to the reals.</summary>
+    public static double Gamma(double x) => GammaFamily.Gamma(x);
 
-    /// <summary>
-    /// <c>lgamma(x)</c> — the natural logarithm of |Γ(x)|.
-    ///
-    /// <para>Away from x = 1 and x = 2 it is within 32 ulp. AT those two points lgamma is ZERO,
-    /// and a relative bound there is not a statement about this code — no method that sums terms
-    /// of size 1 can be relatively accurate about their cancelling to nothing. What holds is the
-    /// ABSOLUTE error, measured under 1e-13 on a bounded range.</para>
-    /// </summary>
-    public static double Lgamma(double x)
-    {
-        if (double.IsNaN(x)) return double.NaN;
-        if (double.IsPositiveInfinity(x)) return double.PositiveInfinity;
-        // The poles: every whole number at or below zero.
-        if (x <= 0 && x == System.Math.Truncate(x)) return double.PositiveInfinity;
-        if (x < 0.5) return Log(Pi / System.Math.Abs(SinPi(x))) - Lgamma(1 - x);
-        double z = x - 1;
-        double t = z + 7.5;
-        return LogSqrt2Pi + ((z + 0.5) * Log(t)) - t + Log(LanczosSum(z));
-    }
+    /// <summary><c>beta(a, b)</c> — the Euler beta function, Γ(a)Γ(b)/Γ(a+b).</summary>
+    public static double Beta(double a, double b) => GammaFamily.Beta(a, b);
 
-    /// <summary>
-    /// <c>gamma(x)</c> — the factorial extended to the reals.
-    ///
-    /// <para>Γ of a whole number is a factorial, and multiplying it out is exact for the first
-    /// twenty-three and within 7 ulp for all 171 that fit in a double. The general route ends in
-    /// an exponential, and Exp turns the absolute error of its argument into a relative error of
-    /// its answer, so the drift grows with log Γ(x) — about 2000 ulp near x = 146.</para>
-    /// </summary>
-    public static double Gamma(double x)
-    {
-        if (double.IsNaN(x)) return double.NaN;
-        if (double.IsPositiveInfinity(x)) return double.PositiveInfinity;
-        if (double.IsNegativeInfinity(x)) return double.NaN;
-        // Every whole number at or below zero is a pole, with no value to give.
-        if (x <= 0 && x == System.Math.Truncate(x)) return double.NaN;
-        if (x == System.Math.Truncate(x) && x >= 1 && x <= 171)
-        {
-            double result = 1;
-            for (double k = 2; k < x; k += 1)
-            {
-                result *= k;
-            }
-            return result;
-        }
-        if (x < 0.5) return Pi / (SinPi(x) * Gamma(1 - x));
-        double z = x - 1;
-        double t = z + 7.5;
-        // One exponential rather than t^(z+0.5) · e^(−t): that product overflows
-        // on its first factor near x = 150, while Γ(x) is still finite to 171.
-        return Sqrt2Pi * LanczosSum(z) * Exp(((z + 0.5) * Log(t)) - t);
-    }
+    /// <summary><c>digamma(x)</c> — ψ(x), the derivative of log Γ(x).</summary>
+    public static double Digamma(double x) => GammaFamily.Digamma(x);
 
-    // ── The fifth wave: what was left ────────────────────────────────────────
-    //
-    // Two conversions, and three functions each defined in terms of what came
-    // before.
+    /// <summary><c>zeta(s)</c> — the Riemann zeta function, for real s.</summary>
+    public static double Zeta(double s) => GammaFamily.Zeta(s);
+
+    // ── The fifth wave: two conversions ──────────────────────────────────────
 
     private const double DegreesPerRadian = 57.29577951308232;
     private const double RadiansPerDegree = 0.017453292519943295;
-
-    /// <summary>
-    /// Asymptotic coefficients for digamma, ascending in 1/x²: −B₂ₖ/(2k). The series is
-    /// asymptotic, not convergent — adding terms forever makes it worse, not better.
-    /// </summary>
-    private static readonly double[] DigammaCoeff =
-    {
-        -1.0 / 12.0,
-        1.0 / 120.0,
-        -1.0 / 252.0,
-        1.0 / 240.0,
-        -1.0 / 132.0,
-        691.0 / 32760.0,
-        -1.0 / 12.0,
-        3617.0 / 8160.0,
-    };
-
-    /// <summary>
-    /// Where the recurrence stops shifting. Ten, and larger is WORSE: each step of
-    /// ψ(x) = ψ(x+1) − 1/x adds its own rounding. Measured against the exact value at whole
-    /// numbers — ψ(n) = −γ + H(n−1) — ten gives 3 ulp, fourteen gives 12.
-    /// </summary>
-    private const double DigammaShift = 10;
-
-    /// <summary>B₂ₖ/(2k)! for k = 1…7 — the Euler–Maclaurin tail for ζ.</summary>
-    private static readonly double[] ZetaBernoulli =
-    {
-        1.0 / 12.0,
-        -1.0 / 720.0,
-        1.0 / 30240.0,
-        -1.0 / 1209600.0,
-        1.0 / 47900160.0,
-        -691.0 / 1307674368000.0,
-        1.0 / 74724249600.0,
-    };
-
-    private const int ZetaTerms = 12;
-    private const int ZetaCorrections = 6;
 
     /// <summary>
     /// <c>degrees(x)</c> — one multiplication, so all five agree trivially. It exists because
@@ -1015,83 +910,4 @@ internal static class TdcMath
 
     /// <summary><c>radians(x)</c> — the other direction, same single rounding.</summary>
     public static double Radians(double x) => x * RadiansPerDegree;
-
-    /// <summary>
-    /// <c>beta(a, b)</c> — the Euler beta function, Γ(a)Γ(b)/Γ(a+b).
-    ///
-    /// <para>Taken directly from the gammas while they fit. Past a+b = 171 the numerator
-    /// overflows although the answer is small — beta SHRINKS as its arguments grow — so up there
-    /// it goes through logarithms.</para>
-    /// </summary>
-    public static double Beta(double a, double b)
-    {
-        if (double.IsNaN(a) || double.IsNaN(b)) return double.NaN;
-        if (a > 0 && b > 0 && a + b > 171)
-        {
-            return Exp(Lgamma(a) + Lgamma(b) - Lgamma(a + b));
-        }
-        return Gamma(a) * Gamma(b) / Gamma(a + b);
-    }
-
-    /// <summary>
-    /// <c>digamma(x)</c> — the derivative of log Γ(x). Small arguments are lifted by the
-    /// recurrence until the asymptotic series is usable; negatives come back through the
-    /// reflection ψ(1−x) − ψ(x) = π·cot(πx).
-    /// </summary>
-    public static double Digamma(double x)
-    {
-        if (double.IsNaN(x)) return double.NaN;
-        if (double.IsPositiveInfinity(x)) return double.PositiveInfinity;
-        // Every whole number at or below zero is a pole, as it is for Γ itself.
-        if (x <= 0 && x == System.Math.Truncate(x)) return double.NaN;
-        if (x < 0.5) return Digamma(1 - x) - (Pi / Tan(Pi * x));
-        double shifted = x;
-        double correction = 0;
-        while (shifted < DigammaShift)
-        {
-            correction -= 1 / shifted;
-            shifted += 1;
-        }
-        double f = 1 / (shifted * shifted);
-        return correction + Log(shifted) - (0.5 / shifted) + (f * Horner(DigammaCoeff, f));
-    }
-
-    /// <summary>ζ(s) for s &gt; 1, by Euler–Maclaurin.</summary>
-    private static double ZetaSum(double s)
-    {
-        double total = 0;
-        for (int n = 1; n < ZetaTerms; n += 1)
-        {
-            total += Pow(n, -s);
-        }
-        double tail = Pow(ZetaTerms, -s);
-        total += (tail / 2) + (ZetaTerms * tail / (s - 1));
-        // Then the Bernoulli corrections, each a rising factorial over a growing power.
-        double rising = s;
-        double power = tail / ZetaTerms;
-        for (int k = 1; k <= ZetaCorrections; k += 1)
-        {
-            total += ZetaBernoulli[k - 1] * rising * power;
-            rising *= (s + (2 * k) - 1) * (s + (2 * k));
-            power /= (double)ZetaTerms * ZetaTerms;
-        }
-        return total;
-    }
-
-    /// <summary>
-    /// <c>zeta(s)</c> — the Riemann zeta function, for real s.
-    ///
-    /// <para>Above 1 the sum converges and Euler–Maclaurin makes twelve terms behave like
-    /// thousands. Below it the functional equation reflects the argument across s = ½, which is
-    /// why this needs Γ and Sin. ζ(1) is the pole; ζ(0) is −½, which the reflection cannot give
-    /// because it meets 0 · ∞ there.</para>
-    /// </summary>
-    public static double Zeta(double s)
-    {
-        if (double.IsNaN(s)) return double.NaN;
-        if (s == 1) return double.PositiveInfinity;
-        if (s == 0) return -0.5;
-        if (s > 1) return ZetaSum(s);
-        return Pow(2, s) * Pow(Pi, s - 1) * Sin(Pi * s / 2) * Gamma(1 - s) * ZetaSum(1 - s);
-    }
 }

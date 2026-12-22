@@ -16,6 +16,12 @@ same files and reproduce the same values byte-for-byte.
   boundaries, the repeat slot arithmetic over the lengths deck, and the
   one-window deck a uniq member is dealt from (`wholeRun`). Regenerate with
   `npx tsx scripts/deck-vectors.ts` from `typescript/`.
+- `math-vectors.json` stores what every function of the expression language returns
+  at 605 awkward arguments — next to zeros and poles, and very far out. `value` is
+  the double every implementation has to return, bit for bit; `nearest` is the
+  double nearest the true answer, worked out by mpmath, and the reference is held
+  to 4 ulp of it. Regenerate `value` with `node scripts/math-vectors.mjs` from
+  `typescript/`, after a build.
 - `quick-vectors.json` stores the quick API's values — the one-call, no-config
   surface — including a 600-value draw that crosses the 512-row batch boundary,
   draws under five locales, and the messages the API raises when it cannot draw

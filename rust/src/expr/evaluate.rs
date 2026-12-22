@@ -395,13 +395,8 @@ fn call_function(name: &str, args: &[V]) -> EngineResult<V> {
         "exp" => V::Num(crate::math::exp(num(0)?)),
         "expm1" => V::Num(crate::math::expm1(num(0)?)),
         "gamma" => V::Num(crate::math::gamma(num(0)?)),
-        // exp(-((x - centre) / width)^2). `t * t`, not powf(t, 2.0): multiplication
-        // is exact under IEEE-754 and pow is not, so this is cheaper and identical
-        // in all five for free.
-        "gauss" => {
-            let t = (num(0)? - num(1)?) / num(2)?;
-            V::Num(crate::math::exp(-(t * t)))
-        }
+        // exp(-((x - centre) / width)^2)
+        "gauss" => V::Num(crate::math::gauss(num(0)?, num(1)?, num(2)?)),
         // The replacement for the shader sin-trick: cyrb128 + sfc32 keyed by the
         // two arguments' IEEE-754 bit patterns, so no transcendental call per row.
         "hash" => V::Num(crate::prng::seekable::hash_unit(num(0)?, num(1)?)),

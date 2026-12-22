@@ -413,10 +413,8 @@ _FUNCTIONS: dict[str, Callable[[list], object]] = {
     "exp": lambda a: tdc_math.exp(_num(a, 0)),
     "expm1": lambda a: tdc_math.expm1(_num(a, 0)),
     "gamma": lambda a: tdc_math.gamma(_num(a, 0)),
-    # exp(-((x - centre) / width)^2). `t * t`, not pow(t, 2): multiplication is
-    # exact under IEEE-754 and pow is not, so this is cheaper and identical in
-    # all five for free.
-    "gauss": lambda a: tdc_math.exp(-(((_num(a, 0) - _num(a, 1)) / _num(a, 2)) ** 2)),
+    # exp(-((x - centre) / width)^2)
+    "gauss": lambda a: tdc_math.gauss(_num(a, 0), _num(a, 1), _num(a, 2)),
     # The replacement for the shader sin-trick: cyrb128 + sfc32 keyed by the two
     # arguments' IEEE-754 bit patterns, so no transcendental call per row.
     "hash": lambda a: seekable.hash_unit(_num(a, 0), _num(a, 1)),

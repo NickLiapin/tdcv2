@@ -89,6 +89,20 @@ class TdcMathAccuracyTest {
     return out;
   }
 
+  /**
+   * Angles of every size: near nothing, near each zero and pole of the first two thousand quarter
+   * turns, and out to where a double steps over whole turns. The reduction changes method at 2^20
+   * quarter turns, so both sides of it are here.
+   */
+  private static double[] angles() {
+    double[] quarters = new double[2000];
+    for (int k = 0; k < quarters.length; k++) {
+      quarters[k] = k * Math.PI / 2;
+    }
+    return join(grid(-100, 100, 2001), grid(-1, 1, 501), byRatio(1e-300, 1e300, 1001), quarters,
+        grid(1647000, 1647200, 401));
+  }
+
   private record Case(String name, DoubleUnaryOperator mine, DoubleUnaryOperator host,
       double[] points) {}
 
@@ -99,11 +113,9 @@ class TdcMathAccuracyTest {
             new Case("log", TdcMath::log, Math::log,
                 join(grid(1e-9, 1e9, 2001), grid(0.5, 2, 501))),
             new Case("log10", TdcMath::log10, Math::log10, grid(1e-9, 1e9, 2001)),
-            new Case("sin", TdcMath::sin, Math::sin,
-                join(grid(-100, 100, 2001), grid(-1, 1, 501))),
-            new Case("cos", TdcMath::cos, Math::cos,
-                join(grid(-100, 100, 2001), grid(-1, 1, 501))),
-            new Case("tan", TdcMath::tan, Math::tan, grid(-10, 10, 2001)),
+            new Case("sin", TdcMath::sin, Math::sin, angles()),
+            new Case("cos", TdcMath::cos, Math::cos, angles()),
+            new Case("tan", TdcMath::tan, Math::tan, angles()),
             new Case("atan", TdcMath::atan, Math::atan,
                 join(grid(-50, 50, 2001), grid(-1, 1, 501))),
             new Case("asin", TdcMath::asin, Math::asin, grid(-1, 1, 2001)),
@@ -192,35 +204,29 @@ class TdcMathAccuracyTest {
   }
 
   /**
-   * {@code pow} is measured differently, because two mechanisms widen it and neither is a
-   * defect: a whole exponent goes through repeated squaring, which doubles whatever relative
-   * error it was handed, and any other goes through exp(y·log x), where an absolute error in
-   * the argument becomes a relative one in the answer.
-   *
-   * <p>What is asserted instead is the thing a config actually depends on: twelve correct
-   * significant digits, everywhere.
+   * {@code pow} in one double would drift with the exponent: {@code exp} turns an absolute error in
+   * y·log x into a relative one in the answer. It carries the logarithm and the product in two, so
+   * the ceiling is the same one everything else has.
    */
   @Test
-  @DisplayName("pow keeps twelve significant digits over the whole grid")
-  void powKeepsTwelveDigits() {
+  @DisplayName("pow stays within the ceiling over the whole grid")
+  void powStaysWithinTheCeiling() {
     double worst = 0;
     String at = "";
     for (double x : grid(0.01, 100, 301)) {
-      for (double y : grid(-1024, 1024, 401)) {
+      for (double y : join(grid(-1024, 1024, 401), grid(-20, 20, 81))) {
         double host = Math.pow(x, y);
-        // A subnormal result has fewer than twelve significant digits to keep: down there the
-        // claim is about the double, not about pow.
-        if (!Double.isFinite(host) || Math.abs(host) < 2.3e-308) continue;
-        double relative = Math.abs((TdcMath.pow(x, y) - host) / host);
-        if (relative > worst) {
-          worst = relative;
+        if (!Double.isFinite(host)) continue;
+        double d = ulpsApart(TdcMath.pow(x, y), host);
+        if (d > worst) {
+          worst = d;
           at = x + "^" + y;
         }
       }
     }
     double measured = worst;
     String where = at;
-    assertTrue(measured < 1e-12, () -> "worst " + measured + " at " + where);
+    assertTrue(measured <= CEILING, () -> "worst " + measured + " ulp at " + where);
   }
 
   /**

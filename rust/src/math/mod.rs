@@ -31,6 +31,17 @@
 // one that says FRAC_PI_2 in one of them is not.
 #![allow(clippy::approx_constant)]
 
+mod double_double;
+mod gamma_family;
+mod quarter_turn;
+
+use double_double::{scale_by_power_of_two, two_prod, two_sum, Dd};
+use quarter_turn::reduce_by_quarter_turn;
+
+// Γ and what is built on it live in a file of their own; the expression language
+// finds every function here.
+pub use gamma_family::{beta, digamma, gamma, lgamma, zeta};
+
 pub const PI: f64 = 3.141592653589793;
 pub const E: f64 = 2.718281828459045;
 
@@ -41,12 +52,7 @@ const LN2_HI: f64 = 0.693_147_180_369_123_8;
 const LN2_LO: f64 = 1.908_214_929_270_587_7e-10;
 const LN2: f64 = 0.693_147_180_559_945_3;
 
-// pi/2 in three pieces: a single rounded pi/2 loses most of the significant
-// digits of sin(1000) before the series starts.
 const PIO2: f64 = 1.570_796_326_794_896_6;
-const PIO2_1: f64 = 1.570_796_326_734_125_6;
-const PIO2_2: f64 = 6.077_100_506_506_192e-11;
-const PIO2_3: f64 = 2.022_266_248_795_950_6e-21;
 
 // pi/4 and 3pi/4 — the quadrant answers `atan2` returns.
 const PIO4: f64 = 0.785_398_163_397_448_3;
@@ -167,9 +173,6 @@ const COSH_COEFF: [f64; 8] = [
 const EXP_OVERFLOW: f64 = 709.782_712_893_384;
 const EXP_UNDERFLOW: f64 = -745.133_219_101_941_1;
 
-/// The most halvings that keep a value near 1 inside the normal range.
-const DEEPEST_NORMAL_HALVING: i64 = 1021;
-
 /// Taylor coefficients for `(e^x - 1)/x` over x, ascending: 1/(n+1)!.
 const EXPM1_COEFF: [f64; 16] = [
     1.0,
@@ -206,43 +209,6 @@ pub fn sqrt(x: f64) -> f64 {
         return f64::NAN;
     }
     x.sqrt()
-}
-
-/// Halve `value` exactly `count` times. Exact while the result stays normal.
-fn halve_times(value: f64, count: i64) -> f64 {
-    let mut out = value;
-    let mut i = 0;
-    while i < count {
-        out /= 2.0;
-        i += 1;
-    }
-    out
-}
-
-/// `value * 2^n` for `value` near 1.
-///
-/// Stepping one power at a time is exact — while the numbers stay normal. Below
-/// 2^-1022 they are not: a subnormal has fewer bits than it started with, and
-/// every further halving rounds again. Halving all the way down that way threw
-/// away most of the answer — `exp(-730)` came back 9.22631e-318 against a true
-/// 9.226315e-318, and `exp(-745)` came back 0 against 5e-324.
-///
-/// So a deep scaling is split: down to the edge of the normal range in exact
-/// steps, then ONE multiplication by a small power of two — itself exact, being
-/// no smaller than 2^-54 — which rounds once and only once.
-fn scale_by_power_of_two(value: f64, n: i64) -> f64 {
-    if n >= -DEEPEST_NORMAL_HALVING {
-        let mut out = value;
-        let mut k = n;
-        while k > 0 {
-            out *= 2.0;
-            k -= 1;
-        }
-        return halve_times(out, -k);
-    }
-    let at_the_edge = halve_times(value, DEEPEST_NORMAL_HALVING);
-    let remainder = halve_times(1.0, -(n + DEEPEST_NORMAL_HALVING));
-    at_the_edge * remainder
 }
 
 /// `exp(x)` — range-reduced to `2^k * e^r` with |r| <= ln2/2, then Taylor.
@@ -327,23 +293,15 @@ pub fn log10(x: f64) -> f64 {
         // `pow(10, -2)` squares 1/10, and a tenth is not exact in binary, so the
         // square misses 0.01; `1 / pow(10, 2)` is one rounding of an exact 100.
         let p = if whole >= 0.0 {
-            pow(10.0, whole)
+            repeated_squaring(10.0, whole as i64)
         } else {
-            1.0 / pow(10.0, -whole)
+            1.0 / repeated_squaring(10.0, -whole as i64)
         };
         if p == x {
             return whole;
         }
     }
     r
-}
-
-/// The quadrant (0-3) and the remainder in `[-pi/4, pi/4]`.
-fn reduce_by_quarter_turn(x: f64) -> (i64, f64) {
-    let k = (x / PIO2 + if x >= 0.0 { 0.5 } else { -0.5 }).trunc();
-    let remainder = x - k * PIO2_1 - k * PIO2_2 - k * PIO2_3;
-    let q = k as i64;
-    (((q % 4) + 4) % 4, remainder)
 }
 
 fn sin_core(r: f64) -> f64 {
@@ -398,6 +356,7 @@ pub fn tan(x: f64) -> f64 {
     }
 }
 
+/// Whole-number power by squaring: exact for as long as the results fit a double.
 fn repeated_squaring(base: f64, exponent: i64) -> f64 {
     let mut result = 1.0f64;
     let mut b = base;
@@ -412,8 +371,24 @@ fn repeated_squaring(base: f64, exponent: i64) -> f64 {
     result
 }
 
-/// An integer exponent goes through repeated squaring, so `pow(10, 3)` is
-/// exactly 1000 rather than 999.999_999_999_999_8.
+/// The whole exponents where multiplying out costs under three ulp.
+const MULTIPLIED_OUT: f64 = 3.0;
+
+/// Past these the answer is larger, or smaller, than every double.
+const POW_OVERFLOW: f64 = 750.0;
+const POW_UNDERFLOW: f64 = -760.0;
+
+/// `pow(x, y)`.
+///
+/// A square, a cube and a square root are what configs write, and they are done
+/// directly: at most five roundings, and no logarithm to pay for.
+///
+/// Everything else is `exp(y * log x)` with the logarithm and the product
+/// carried in two doubles. In one, `exp` turns the ABSOLUTE error of its argument
+/// into a RELATIVE error of its answer, so the drift grew with |y * log x| — 457
+/// ulp at 400 — and squaring repeatedly was no way out, because each squaring
+/// doubles the error it is handed. Carried wide, the answer is the true one
+/// rounded once, and so a whole answer comes out whole.
 pub fn pow(x: f64, y: f64) -> f64 {
     if y.is_nan() {
         return f64::NAN;
@@ -424,29 +399,40 @@ pub fn pow(x: f64, y: f64) -> f64 {
     if x.is_nan() {
         return f64::NAN;
     }
-    if y == y.trunc() && y.is_finite() && y.abs() <= 1024.0 {
+    let whole_exponent = y.is_finite() && y == y.trunc();
+    if whole_exponent && y.abs() <= MULTIPLIED_OUT {
         return repeated_squaring(if y < 0.0 { 1.0 / x } else { x }, y.abs() as i64);
     }
     // A negative base with a fractional exponent has no real answer, and saying
     // so is better than returning whatever the general route would produce.
-    if x < 0.0 {
+    if x < 0.0 && !whole_exponent {
         return f64::NAN;
     }
     if x == 0.0 {
         return if y > 0.0 { 0.0 } else { f64::INFINITY };
     }
-    // A half-integer exponent is the fractional one people actually write, and
-    // `x^(n/2)` is `(sqrt x)^n` — both halves exact. Without this, `pow(100, 0.5)`
-    // came back 9.999999999999998 and `pow(9, 1.5)` 26.99999999999999.
-    let half = 2.0 * y;
-    if half == half.trunc() && half.abs() <= 2048.0 {
-        let root = x.sqrt();
-        return repeated_squaring(
-            if half < 0.0 { 1.0 / root } else { root },
-            half.abs() as i64,
-        );
+    if y == 0.5 {
+        return x.sqrt();
     }
-    exp(y * log(x))
+    if y == -0.5 {
+        return 1.0 / x.sqrt();
+    }
+    let a = x.abs();
+    let sign = if x < 0.0 && y % 2.0 != 0.0 { -1.0 } else { 1.0 };
+    if a == 1.0 {
+        return sign;
+    }
+    // One double is enough to see that there is nothing to compute, and it is
+    // what answers for an infinite x or y.
+    let size = y * log(a);
+    if size > POW_OVERFLOW {
+        return sign * f64::INFINITY;
+    }
+    if size < POW_UNDERFLOW {
+        return 0.0;
+    }
+    let e = Dd::of(y).times(Dd::of(a).ln(double_double::LN_BRISK)).exp();
+    sign * e.m.to_double(e.k)
 }
 
 // ── The second wave: inverses and hyperbolics ────────────────────────────────
@@ -582,6 +568,12 @@ pub fn acos(x: f64) -> f64 {
     PIO2 - asin_small(x.abs()) * if x < 0.0 { -1.0 } else { 1.0 }
 }
 
+/// `e^a / 2` for an a whose exponential overflows; a/2 is exact.
+fn half_exp_large(a: f64) -> f64 {
+    let half = exp(a / 2.0);
+    half / 2.0 * half
+}
+
 /// `sinh(x)` — below a half the exponential route would cancel the answer away.
 pub fn sinh(x: f64) -> f64 {
     if x.is_nan() || x.is_infinite() {
@@ -592,10 +584,11 @@ pub fn sinh(x: f64) -> f64 {
         return x * horner(&SINH_COEFF, x * x);
     }
     let sign = if x < 0.0 { -1.0 } else { 1.0 };
-    // Past this point e^x overflows but sinh(x) still fits, so the halving is
-    // folded into the exponent rather than applied after it.
+    // Past this point e^x overflows but sinh(x) still fits, so it is built from
+    // two halves. Folding the half into the exponent instead, as a - ln 2, rounded
+    // the argument and cost 494 ulp.
     if a > 709.0 {
-        return sign * exp(a - LN2);
+        return sign * half_exp_large(a);
     }
     let t = exp(a);
     sign * (t - 1.0 / t) / 2.0
@@ -614,7 +607,7 @@ pub fn cosh(x: f64) -> f64 {
         return horner(&COSH_COEFF, x * x);
     }
     if a > 709.0 {
-        return exp(a - LN2);
+        return half_exp_large(a);
     }
     let t = exp(a);
     (t + 1.0 / t) / 2.0
@@ -862,89 +855,126 @@ pub fn atanh(x: f64) -> f64 {
 
 // ── The fourth wave: statistics ──────────────────────────────────────────────
 //
-// `erf`, `erfc`, `gamma` and `lgamma`. These are the first functions here whose
-// accuracy is bounded by something other than the series that computes them,
-// and each one says so where it lives.
+// `erf`, `erfc` and the bell `gauss`. Γ and what is built on it live in
+// `gamma_family`.
 
 const TWO_OVER_SQRT_PI: f64 = 1.128_379_167_095_512_6;
+const TWO_OVER_SQRT_PI_WIDE: Dd = Dd::new(1.1283791670955126, 1.533545961316588e-17);
 const ONE_OVER_SQRT_PI: f64 = 0.564_189_583_547_756_3;
-const LOG_SQRT_2PI: f64 = 0.918_938_533_204_672_8;
-const SQRT_2PI: f64 = 2.506_628_274_631_000_2;
 
 /// 2^27 + 1 — Dekker's splitting constant.
 const SPLIT: f64 = 134_217_729.0;
 
-/// Taylor coefficients for `erf(x)*sqrt(pi)/2` over `x^2`, ascending.
-const ERF_COEFF: [f64; 18] = [
+/// ±n!(2n+1): `erf(x)*sqrt(pi)/2` is x times the sum of `x^2n` over these.
+const ERF_DENOMINATOR: [f64; 18] = [
     1.0,
-    -1.0 / 3.0,
-    1.0 / 10.0,
-    -1.0 / 42.0,
-    1.0 / 216.0,
-    -1.0 / 1320.0,
-    1.0 / 9360.0,
-    -1.0 / 75600.0,
-    1.0 / 685_440.0,
-    -1.0 / 6_894_720.0,
-    1.0 / 76_204_800.0,
-    -1.0 / 918_086_400.0,
-    1.0 / 11_975_040_000.0,
-    -1.0 / 168_129_561_600.0,
-    1.0 / 2_528_170_444_800.0,
-    -1.0 / 40_537_905_525_000.0,
-    1.0 / 691_118_486_016_000.0,
-    -1.0 / 12_460_033_493_760_000.0,
+    -3.0,
+    10.0,
+    -42.0,
+    216.0,
+    -1320.0,
+    9360.0,
+    -75600.0,
+    685_440.0,
+    -6_894_720.0,
+    76_204_800.0,
+    -918_086_400.0,
+    11_975_040_000.0,
+    -168_129_561_600.0,
+    2_528_170_444_800.0,
+    -40_537_905_408_000.0,
+    690_452_066_304_000.0,
+    -12_449_059_983_360_000.0,
 ];
+
+/// The first six coefficients are carried to thirty-two digits, for `1 - erf`.
+const ERF_WIDE: usize = 6;
+
+struct ErfCoefficients {
+    plain: [f64; ERF_DENOMINATOR.len()],
+    wide: [Dd; ERF_DENOMINATOR.len()],
+}
+
+fn erf_coefficients() -> &'static ErfCoefficients {
+    static TABLE: std::sync::OnceLock<ErfCoefficients> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        let plain = ERF_DENOMINATOR.map(|d| 1.0 / d);
+        let mut wide = plain.map(Dd::of);
+        for (c, d) in wide.iter_mut().zip(ERF_DENOMINATOR).take(ERF_WIDE) {
+            *c = double_double::ONE.over(Dd::of(d));
+        }
+        ErfCoefficients { plain, wide }
+    })
+}
 
 /// How deep the continued fraction for `erfc` runs.
-const ERFC_DEPTH: i32 = 200;
+const ERFC_DEPTH: i32 = 160;
 
-/// Lanczos coefficients, g = 7, n = 9 — the classic set, good for ~15 digits.
-const LANCZOS: [f64; 9] = [
-    0.999_999_999_999_809_93,
-    676.520_368_121_885_1,
-    -1259.139_216_722_402_8,
-    771.323_428_777_653_13,
-    -176.615_029_162_140_59,
-    12.507_343_278_686_905,
-    -0.138_571_095_265_720_12,
-    9.984_369_578_019_571_6e-6,
-    1.505_632_735_149_311_6e-7,
-];
-
-/// `e^(-x*x)`, computed so the rounding of `x*x` never reaches the exponent.
+/// `e^(-(x + dx)^2)`, computed so the rounding of the square never reaches the
+/// exponent. `dx` is what x lost when it was rounded, or zero.
 ///
-/// This is the whole accuracy story for `erfc`. Squaring x rounds by about
-/// x^2 · 2^-53; `exp` then turns that ABSOLUTE error in its argument into a
+/// This is the whole accuracy story for `erfc` and `gauss`. Squaring x rounds by
+/// about x^2 · 2^-53; `exp` then turns that ABSOLUTE error in its argument into a
 /// RELATIVE error in its answer, so at x = 23 the result drifts by about
-/// 6e-14 — four hundred ulp. Measured before this existed: 445 ulp. After: 5.
-/// The high part keeps 26 significant bits, so its square needs 52 and is exact.
-fn exp_neg_square(x: f64) -> f64 {
+/// 6e-14 — four hundred ulp. The high part keeps 26 significant bits, so its
+/// square needs 52 and is exact.
+fn exp_neg_square(x: f64, dx: f64) -> f64 {
     let s = SPLIT * x;
     let hi = s - (s - x);
     let lo = x - hi;
-    exp(-hi * hi) * (1.0 + expm1(-(2.0 * hi * lo + lo * lo)))
+    exp(-hi * hi) * (1.0 + expm1(-(2.0 * hi * lo + lo * lo + 2.0 * x * dx)))
+}
+
+/// Past this `e^(-t*t)` is below the smallest double.
+const BELL_ENDS: f64 = 28.0;
+
+/// `gauss(x, c, w)` = `e^(-((x - c)/w)^2)` — the bell centred on c.
+///
+/// The exponential multiplies the relative error of (x - c)/w by twice its
+/// square, so what the subtraction and the division rounded away is carried
+/// along rather than dropped: seven widths out it would cost a hundred ulp.
+pub fn gauss(x: f64, c: f64, w: f64) -> f64 {
+    let d = two_sum(x, -c);
+    let t = d.hi / w;
+    if t.is_nan() || t.abs() >= BELL_ENDS {
+        return exp(-(t * t));
+    }
+    let p = two_prod(t, w);
+    let dt = (d.hi - p.hi - p.lo + d.lo) / w;
+    // A width too large to split has a quotient too small to matter.
+    exp_neg_square(t, if dt.abs() < 1.0 { dt } else { 0.0 })
 }
 
 /// `erf` on [0, 1] — no exponential involved, so nothing amplifies.
 fn erf_small(x: f64) -> f64 {
-    TWO_OVER_SQRT_PI * x * horner(&ERF_COEFF, x * x)
+    TWO_OVER_SQRT_PI * x * horner(&erf_coefficients().plain, x * x)
+}
+
+/// `1 - erf(x)` on [0, 1].
+///
+/// At x = 1 erf is 0.84 and what is left is 0.16, so the subtraction multiplies
+/// the error of `erf` by ten. Carried in two doubles it has none to multiply.
+fn erfc_small(x: f64) -> f64 {
+    let series = double_double::horner(&erf_coefficients().wide, two_prod(x, x), ERF_WIDE);
+    let erf = TWO_OVER_SQRT_PI_WIDE.times(Dd::of(x)).times(series);
+    double_double::ONE.plus(erf.negated()).hi
 }
 
 /// `erfc` for x > 1, by continued fraction.
 ///
-/// Two hundred levels rather than a convergence test: a FIXED depth is one less
-/// thing for five implementations to agree about. The depth is set by the
-/// slowest point, just above x = 1, where 100 levels leave 29645 ulp and 200
-/// leave 5.
+/// A FIXED number of levels rather than a convergence test is one less thing for
+/// five implementations to agree about. It starts from the value the fraction
+/// settles towards, f = k/2 / (x + f) solved for f, instead of from zero: at the
+/// slowest point, just above x = 1, two hundred levels from zero still left five
+/// ulp.
 fn erfc_large(x: f64) -> f64 {
-    let mut f = 0.0f64;
+    let mut f = ((x * x + 2.0 * f64::from(ERFC_DEPTH)).sqrt() - x) / 2.0;
     let mut k = ERFC_DEPTH;
     while k >= 1 {
         f = f64::from(k) / 2.0 / (x + f);
         k -= 1;
     }
-    ONE_OVER_SQRT_PI * exp_neg_square(x) / (x + f)
+    ONE_OVER_SQRT_PI * exp_neg_square(x, 0.0) / (x + f)
 }
 
 /// `erf(x)` — the error function.
@@ -984,146 +1014,15 @@ pub fn erfc(x: f64) -> f64 {
         return 2.0 - erfc(-x);
     }
     if x <= 1.0 {
-        return 1.0 - erf_small(x);
+        return erfc_small(x);
     }
     erfc_large(x)
 }
 
-/// `sin(pi*x)`, taken from the distance to the nearest whole number.
-///
-/// The reflection formula for Γ needs this near the integers, where sin(pi·x)
-/// approaches zero. Computing `sin(PI * x)` directly puts the rounding of
-/// `PI * x` — absolute, and growing with x — right next to a zero: at
-/// x = -4.00006 the answer came out 28582 ulp wrong.
-fn sin_pi(x: f64) -> f64 {
-    let n = (x + 0.5).floor();
-    let r = x - n;
-    let s = sin(PI * r);
-    if (n as i64) % 2 == 0 {
-        s
-    } else {
-        -s
-    }
-}
-
-fn lanczos_sum(z: f64) -> f64 {
-    let mut a = LANCZOS[0];
-    for i in 1..9 {
-        a += LANCZOS[i] / (z + i as f64);
-    }
-    a
-}
-
-/// `lgamma(x)` — the natural logarithm of |Γ(x)|.
-///
-/// Away from x = 1 and x = 2 it is within 32 ulp. AT those two points lgamma is
-/// ZERO, and a relative bound there is not a statement about this code — no
-/// method that sums terms of size 1 can be relatively accurate about their
-/// cancelling to nothing. What holds is the ABSOLUTE error, measured under
-/// 1e-13 on a bounded range, and both zeros come out exactly zero.
-pub fn lgamma(x: f64) -> f64 {
-    if x.is_nan() {
-        return f64::NAN;
-    }
-    if x == f64::INFINITY {
-        return f64::INFINITY;
-    }
-    // The poles: every whole number at or below zero.
-    if x <= 0.0 && x == x.trunc() {
-        return f64::INFINITY;
-    }
-    if x < 0.5 {
-        return log(PI / sin_pi(x).abs()) - lgamma(1.0 - x);
-    }
-    let z = x - 1.0;
-    let t = z + 7.5;
-    LOG_SQRT_2PI + (z + 0.5) * log(t) - t + log(lanczos_sum(z))
-}
-
-/// `gamma(x)` — the factorial extended to the reals.
-///
-/// Γ of a whole number is a factorial, and multiplying it out is exact for the
-/// first twenty-three and within 7 ulp for all 171 that fit in a double. The
-/// general route cannot match that: it ends in an exponential, and `exp` turns
-/// the absolute error of its argument into a relative error of its answer, so
-/// the drift grows with log Γ(x) — about 2000 ulp near x = 146. The same
-/// amplification `pow` has, for the same reason.
-pub fn gamma(x: f64) -> f64 {
-    if x.is_nan() {
-        return f64::NAN;
-    }
-    if x == f64::INFINITY {
-        return f64::INFINITY;
-    }
-    if x == f64::NEG_INFINITY {
-        return f64::NAN;
-    }
-    // Every whole number at or below zero is a pole, with no value to give.
-    if x <= 0.0 && x == x.trunc() {
-        return f64::NAN;
-    }
-    if x == x.trunc() && (1.0..=171.0).contains(&x) {
-        let mut result = 1.0f64;
-        let mut k = 2.0f64;
-        while k < x {
-            result *= k;
-            k += 1.0;
-        }
-        return result;
-    }
-    if x < 0.5 {
-        return PI / (sin_pi(x) * gamma(1.0 - x));
-    }
-    let z = x - 1.0;
-    let t = z + 7.5;
-    // One exponential rather than `t^(z+0.5) · e^(-t)`: that product overflows
-    // on its first factor near x = 150, while Γ(x) is still finite to 171.
-    SQRT_2PI * lanczos_sum(z) * exp((z + 0.5) * log(t) - t)
-}
-
-// ── The fifth wave: what was left ────────────────────────────────────────────
-//
-// Two conversions, and three functions each defined in terms of what came
-// before.
+// ── The fifth wave: two conversions ──────────────────────────────────────────
 
 const DEGREES_PER_RADIAN: f64 = 57.295_779_513_082_32;
 const RADIANS_PER_DEGREE: f64 = 0.017_453_292_519_943_295;
-
-/// Asymptotic coefficients for digamma, ascending in 1/x^2: -B_2k/(2k).
-///
-/// The series is asymptotic, not convergent — adding terms forever makes it
-/// worse, not better.
-const DIGAMMA_COEFF: [f64; 8] = [
-    -1.0 / 12.0,
-    1.0 / 120.0,
-    -1.0 / 252.0,
-    1.0 / 240.0,
-    -1.0 / 132.0,
-    691.0 / 32760.0,
-    -1.0 / 12.0,
-    3617.0 / 8160.0,
-];
-
-/// Where the recurrence stops shifting.
-///
-/// Ten, and larger is WORSE: each step of `psi(x) = psi(x+1) - 1/x` adds its
-/// own rounding. Measured against the exact value at whole numbers —
-/// psi(n) = -gamma + H(n-1) — ten gives 3 ulp, fourteen gives 12.
-const DIGAMMA_SHIFT: f64 = 10.0;
-
-/// B_2k/(2k)! for k = 1..7 — the Euler-Maclaurin tail for zeta.
-const ZETA_BERNOULLI: [f64; 7] = [
-    1.0 / 12.0,
-    -1.0 / 720.0,
-    1.0 / 30240.0,
-    -1.0 / 1_209_600.0,
-    1.0 / 47_900_160.0,
-    -691.0 / 1_307_674_368_000.0,
-    1.0 / 74_724_249_600.0,
-];
-
-const ZETA_TERMS: i32 = 12;
-const ZETA_CORRECTIONS: i32 = 6;
 
 /// `degrees(x)` — one multiplication, so all five agree trivially.
 ///
@@ -1136,94 +1035,4 @@ pub fn degrees(x: f64) -> f64 {
 /// `radians(x)` — the other direction, same single rounding.
 pub fn radians(x: f64) -> f64 {
     x * RADIANS_PER_DEGREE
-}
-
-/// `beta(a, b)` — the Euler beta function, Γ(a)Γ(b)/Γ(a+b).
-///
-/// Taken directly from the gammas while they fit, because that is the accurate
-/// route. Past a+b = 171 the numerator overflows although the answer is small —
-/// beta SHRINKS as its arguments grow — so up there it goes through logarithms.
-pub fn beta(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        return f64::NAN;
-    }
-    if a > 0.0 && b > 0.0 && a + b > 171.0 {
-        return exp(lgamma(a) + lgamma(b) - lgamma(a + b));
-    }
-    gamma(a) * gamma(b) / gamma(a + b)
-}
-
-/// `digamma(x)` — the derivative of log Γ(x).
-///
-/// Small arguments are lifted by the recurrence until the asymptotic series is
-/// usable; negatives come back through the reflection
-/// `psi(1-x) - psi(x) = pi*cot(pi*x)`.
-pub fn digamma(x: f64) -> f64 {
-    if x.is_nan() {
-        return f64::NAN;
-    }
-    if x == f64::INFINITY {
-        return f64::INFINITY;
-    }
-    // Every whole number at or below zero is a pole, as it is for Γ itself.
-    if x <= 0.0 && x == x.trunc() {
-        return f64::NAN;
-    }
-    if x < 0.5 {
-        return digamma(1.0 - x) - PI / tan(PI * x);
-    }
-    let mut shifted = x;
-    let mut correction = 0.0f64;
-    while shifted < DIGAMMA_SHIFT {
-        correction -= 1.0 / shifted;
-        shifted += 1.0;
-    }
-    let f = 1.0 / (shifted * shifted);
-    correction + log(shifted) - 0.5 / shifted + f * horner(&DIGAMMA_COEFF, f)
-}
-
-/// ζ(s) for s > 1, by Euler-Maclaurin.
-fn zeta_sum(s: f64) -> f64 {
-    let mut total = 0.0f64;
-    let mut n = 1;
-    while n < ZETA_TERMS {
-        total += pow(f64::from(n), -s);
-        n += 1;
-    }
-    let tail = pow(f64::from(ZETA_TERMS), -s);
-    total += tail / 2.0 + f64::from(ZETA_TERMS) * tail / (s - 1.0);
-    // Then the Bernoulli corrections, each a rising factorial over a growing power.
-    let mut rising = s;
-    let mut power = tail / f64::from(ZETA_TERMS);
-    let mut k = 1;
-    while k <= ZETA_CORRECTIONS {
-        total += ZETA_BERNOULLI[(k - 1) as usize] * rising * power;
-        rising *= (s + f64::from(2 * k - 1)) * (s + f64::from(2 * k));
-        power /= f64::from(ZETA_TERMS) * f64::from(ZETA_TERMS);
-        k += 1;
-    }
-    total
-}
-
-/// `zeta(s)` — the Riemann zeta function, for real s.
-///
-/// Above 1 the sum converges and Euler-Maclaurin makes twelve terms behave like
-/// thousands. Below it the functional equation reflects the argument across
-/// s = 1/2, which is why this needs Γ and sin and could not have been written
-/// before them. ζ(1) is the pole; ζ(0) is -1/2, which the reflection cannot
-/// give because it meets 0 · ∞ there.
-pub fn zeta(s: f64) -> f64 {
-    if s.is_nan() {
-        return f64::NAN;
-    }
-    if s == 1.0 {
-        return f64::INFINITY;
-    }
-    if s == 0.0 {
-        return -0.5;
-    }
-    if s > 1.0 {
-        return zeta_sum(s);
-    }
-    pow(2.0, s) * pow(PI, s - 1.0) * sin(PI * s / 2.0) * gamma(1.0 - s) * zeta_sum(1.0 - s)
 }
