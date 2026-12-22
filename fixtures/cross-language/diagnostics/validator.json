@@ -529,6 +529,209 @@
       "description": "a field that is no text list sends the record to the in-memory engine",
       "config": "<tdc><env count=\"200000\" seed=\"s\"><sequence name=\"A\" uniq=\"true\"><gen name=\"x\" type=\"text\" value=\"a,b\"/><gen name=\"y\" type=\"number\" value=\"1..9000000\"/></sequence></env><block><line><data>${{A.x}}</data></line></block></tdc>",
       "expected": ["warning TDC299 1:34"]
+    },
+    {
+      "name": "a-walk-that-ends-before-the-rows-do",
+      "demonstrates": "TDC340",
+      "description": "three values for two hundred thousand rows: the run stopped at row 4",
+      "config": "<tdc><env count=\"200000\" seed=\"s\"><sequence name=\"A\"><gen type=\"text\" value=\"a,b,c\" order=\"sequential\" cycle=\"false\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC340 1:110"]
+    },
+    {
+      "name": "a-walk-as-long-as-the-run",
+      "demonstrates": "",
+      "description": "four for four",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><gen type=\"text\" value=\"a,b,c,d\" order=\"sequential\" cycle=\"false\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-walk-that-may-start-again",
+      "demonstrates": "",
+      "description": "cycle=\"true\" and no cycle= both do",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><gen type=\"text\" value=\"a,b\" order=\"sequential\" cycle=\"true\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"a,b\" order=\"sequential\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-walk-under-a-repeat-takes-several-a-row",
+      "demonstrates": "TDC340",
+      "description": "five values, two a row: row 3 runs out",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><gen type=\"text\" value=\"a,b,c,d,e\" order=\"sequential\" cycle=\"false\" repeat=\"2\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC340 1:109"]
+    },
+    {
+      "name": "a-walk-of-a-date-range-that-ends-early",
+      "demonstrates": "TDC340",
+      "description": "three days for four rows",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" value=\"2024-01-01..2024-01-03\" order=\"sequential\" cycle=\"false\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC340 1:122"]
+    },
+    {
+      "name": "a-walk-of-an-open-date-range-never-ends",
+      "demonstrates": "",
+      "description": "no end, no last row",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2024-01-01\" order=\"sequential\" cycle=\"false\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-walk-in-a-record-ends-as-early",
+      "demonstrates": "TDC340",
+      "description": "a field is walked like a column",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><gen name=\"x\" type=\"text\" value=\"a,b\" order=\"sequential\" cycle=\"false\"/><gen name=\"y\" type=\"increment\"/></sequence></env><block><line><data>${{A.x}}</data></line></block></tdc>",
+      "expected": ["error TDC340 1:112"]
+    },
+    {
+      "name": "a-walk-in-a-composed-value-ends-as-early",
+      "demonstrates": "TDC340",
+      "description": "and so is a part of a value",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><data>n-</data><gen type=\"text\" value=\"a,b\" order=\"sequential\" cycle=\"false\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC340 1:118"]
+    },
+    {
+      "name": "a-walk-under-a-parent-is-left-to-the-run",
+      "demonstrates": "",
+      "description": "how many rows it has is known when the parent is drawn",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"G\"><gen type=\"text\" value=\"x,y\"/></sequence><sequence name=\"A\" parent=\"G.x\"><gen type=\"text\" value=\"a,b,c\" order=\"sequential\" cycle=\"false\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-walk-in-a-pool-is-as-long-as-the-pool",
+      "demonstrates": "TDC340",
+      "description": "the pool has five members, whatever the run has",
+      "config": "<tdc><env count=\"2\" seed=\"s\"><pool name=\"P\" count=\"5\"><sequence name=\"n\"><gen type=\"text\" value=\"a,b,c\" order=\"sequential\" cycle=\"false\"/></sequence></pool><sequence name=\"A\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line><data>${{A.n}}</data></line></block></tdc>",
+      "expected": ["error TDC340 1:130"]
+    },
+    {
+      "name": "a-walk-in-a-small-pool-of-a-long-run",
+      "demonstrates": "",
+      "description": "three members, three values, a thousand rows",
+      "config": "<tdc><env count=\"1000\" seed=\"s\"><pool name=\"P\" count=\"3\"><sequence name=\"n\"><gen type=\"text\" value=\"a,b,c\" order=\"sequential\" cycle=\"false\"/></sequence></pool><sequence name=\"A\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line><data>${{A.n}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-walk-without-a-count-has-ten-rows",
+      "demonstrates": "TDC340",
+      "description": "ten is what a run without count= makes",
+      "config": "<tdc><env seed=\"s\"><sequence name=\"A\"><gen type=\"text\" value=\"a,b,c\" order=\"sequential\" cycle=\"false\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC340 1:95"]
+    },
+    {
+      "name": "a-uniq-group-that-cannot-reach-the-count",
+      "demonstrates": "TDC341",
+      "description": "five by three is fifteen, and the run asks for twenty",
+      "config": "<tdc><env count=\"20\" seed=\"s\"><uniq><sequence name=\"A\"><gen type=\"text\" value=\"a,b,c,d,e\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"x,y,z\"/></sequence></uniq></env><block><line><data>${{A}} ${{B}}</data></line></block></tdc>",
+      "expected": ["error TDC341 1:30"]
+    },
+    {
+      "name": "a-uniq-group-that-just-reaches-the-count",
+      "demonstrates": "",
+      "description": "fifteen of fifteen",
+      "config": "<tdc><env count=\"15\" seed=\"s\"><uniq><sequence name=\"A\"><gen type=\"text\" value=\"a,b,c,d,e\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"x,y,z\"/></sequence></uniq></env><block><line><data>${{A}} ${{B}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-uniq-group-over-a-range",
+      "demonstrates": "TDC341",
+      "description": "a range is counted too",
+      "config": "<tdc><env count=\"7\" seed=\"s\"><uniq><sequence name=\"A\"><gen type=\"text\" value=\"a,b\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..3\"/></sequence></uniq></env><block><line><data>${{A}} ${{B}}</data></line></block></tdc>",
+      "expected": ["error TDC341 1:29"]
+    },
+    {
+      "name": "a-uniq-group-that-cannot-be-counted",
+      "demonstrates": "",
+      "description": "a decimal has more values than the check will count",
+      "config": "<tdc><env count=\"7\" seed=\"s\"><uniq><sequence name=\"A\"><gen type=\"text\" value=\"a,b\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..2\" decimals=\"2\"/></sequence></uniq></env><block><line><data>${{A}} ${{B}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "an-address-with-a-column-in-it-cannot-be-a-field-of-a-record",
+      "demonstrates": "TDC295",
+      "description": "the address is looked up row by row, which only a whole <sequence> does; every engine stopped the run",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence name=\"A\"><gen name=\"m\" type=\"template\" value=\"common.vehicle.model.${{B}}\"/><gen name=\"n\" type=\"increment\"/></sequence></env><block><line><data>${{B}} ${{A.m}}</data></line></block></tdc>",
+      "expected": ["error TDC295 1:166"]
+    },
+    {
+      "name": "an-address-with-a-column-in-it-cannot-be-a-part-of-a-value",
+      "demonstrates": "TDC295",
+      "description": "the address is looked up row by row, which only a whole <sequence> does; every engine stopped the run",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence name=\"A\"><data>x </data><gen type=\"template\" value=\"common.vehicle.model.${{B}}\"/></sequence></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC295 1:172"]
+    },
+    {
+      "name": "an-address-with-a-column-in-it-cannot-be-an-if-branch",
+      "demonstrates": "TDC295",
+      "description": "the address is looked up row by row, which only a whole <sequence> does; every engine stopped the run",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence name=\"A\"><gen if=\"_count == 1\" type=\"template\" value=\"common.vehicle.model.${{B}}\"/><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC295 1:174"]
+    },
+    {
+      "name": "an-address-with-a-column-in-it-cannot-be-the-fallback-branch",
+      "demonstrates": "TDC295",
+      "description": "the address is looked up row by row, which only a whole <sequence> does; every engine stopped the run",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence name=\"A\"><gen if=\"_count == 1\" type=\"text\" value=\"x\"/><gen type=\"template\" value=\"common.vehicle.model.${{B}}\"/></sequence></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC295 1:202"]
+    },
+    {
+      "name": "an-address-with-a-column-in-it-cannot-be-a-case-of-a-mix",
+      "demonstrates": "TDC295",
+      "description": "the address is looked up row by row, which only a whole <sequence> does; every engine stopped the run",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><mix name=\"A\"><case><gen type=\"template\" value=\"common.vehicle.model.${{B}}\"/></case><case><data>-</data></case></mix></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC295 1:158"]
+    },
+    {
+      "name": "an-address-with-a-column-in-it-cannot-be-a-default-of-a-switch",
+      "demonstrates": "TDC295",
+      "description": "the address is looked up row by row, which only a whole <sequence> does; every engine stopped the run",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><switch name=\"A\" on=\"B\"><case is=\"Kia\"><data>k</data></case><default><gen type=\"template\" value=\"common.vehicle.model.${{B}}\"/></default></switch></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC295 1:207"]
+    },
+    {
+      "name": "a-column-of-its-own-may-have-one-and-a-case-reads-it",
+      "demonstrates": "",
+      "description": "the way the hint says",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence name=\"M\"><gen type=\"template\" value=\"common.vehicle.model.${{B}}\"/></sequence><mix name=\"A\"><case><data>${{M}}</data></case><case><data>-</data></case></mix></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-count-in-powers-of-ten-is-not-a-whole-number",
+      "demonstrates": "TDC020",
+      "description": "read as a number by one implementation and refused by the others",
+      "config": "<tdc><env count=\"1e3\" seed=\"s\"><sequence name=\"N\"><gen type=\"increment\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17"]
+    },
+    {
+      "name": "a-count-in-hexadecimal-is-not-a-whole-number",
+      "demonstrates": "TDC020",
+      "description": "read as a number by one implementation and refused by the others",
+      "config": "<tdc><env count=\"0x10\" seed=\"s\"><sequence name=\"N\"><gen type=\"increment\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17"]
+    },
+    {
+      "name": "a-count-with-a-decimal-point-is-not-a-whole-number",
+      "demonstrates": "TDC020",
+      "description": "read as a number by one implementation and refused by the others",
+      "config": "<tdc><env count=\"5.0\" seed=\"s\"><sequence name=\"N\"><gen type=\"increment\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17"]
+    },
+    {
+      "name": "a-count-left-empty-is-not-a-whole-number",
+      "demonstrates": "TDC020",
+      "description": "read as a number by one implementation and refused by the others",
+      "config": "<tdc><env count=\"\" seed=\"s\"><sequence name=\"N\"><gen type=\"increment\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17"]
+    },
+    {
+      "name": "a-count-in-other-digits-is-not-a-whole-number",
+      "demonstrates": "TDC020",
+      "description": "read as a number by one implementation and refused by the others",
+      "config": "<tdc><env count=\"٥\" seed=\"s\"><sequence name=\"N\"><gen type=\"increment\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17"]
+    },
+    {
+      "name": "a-count-with-spaces-around-it-is-read",
+      "demonstrates": "",
+      "description": "",
+      "config": "<tdc><env count=\" 5 \" seed=\"s\"><sequence name=\"N\"><gen type=\"increment\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": []
     }
   ]
 }

@@ -22614,6 +22614,148 @@
         "hint": "Never repeating a value means remembering every one taken, so this sequence runs in memory whatever mode= asks for. About 250 bytes a value, measured; a compound measures higher. A compound whose fields are all type=\"text\" is the exception: it is laid out on disk."
       }
     ],
+    "validator.json/a-walk-that-ends-before-the-rows-do": [
+      {
+        "code": "TDC340",
+        "message": "cycle=\"false\" ends the walk after 3 values, so row 4 of 200000 has none",
+        "hint": "Ask for 3 with count=, lengthen the list, or drop cycle=\"false\" and the walk starts again from the first value."
+      }
+    ],
+    "validator.json/a-walk-as-long-as-the-run": [],
+    "validator.json/a-walk-that-may-start-again": [],
+    "validator.json/a-walk-under-a-repeat-takes-several-a-row": [
+      {
+        "code": "TDC340",
+        "message": "cycle=\"false\" ends the walk after 5 values, so row 3 of 4 has none",
+        "hint": "Ask for 2 with count=, lengthen the list, or drop cycle=\"false\" and the walk starts again from the first value."
+      }
+    ],
+    "validator.json/a-walk-of-a-date-range-that-ends-early": [
+      {
+        "code": "TDC340",
+        "message": "cycle=\"false\" ends the walk after 3 values, so row 4 of 4 has none",
+        "hint": "Ask for 3 with count=, lengthen the range, or drop cycle=\"false\" and the walk starts again from the first value."
+      }
+    ],
+    "validator.json/a-walk-of-an-open-date-range-never-ends": [],
+    "validator.json/a-walk-in-a-record-ends-as-early": [
+      {
+        "code": "TDC340",
+        "message": "cycle=\"false\" ends the walk after 2 values, so row 3 of 4 has none",
+        "hint": "Ask for 2 with count=, lengthen the list, or drop cycle=\"false\" and the walk starts again from the first value."
+      }
+    ],
+    "validator.json/a-walk-in-a-composed-value-ends-as-early": [
+      {
+        "code": "TDC340",
+        "message": "cycle=\"false\" ends the walk after 2 values, so row 3 of 4 has none",
+        "hint": "Ask for 2 with count=, lengthen the list, or drop cycle=\"false\" and the walk starts again from the first value."
+      }
+    ],
+    "validator.json/a-walk-under-a-parent-is-left-to-the-run": [],
+    "validator.json/a-walk-in-a-pool-is-as-long-as-the-pool": [
+      {
+        "code": "TDC340",
+        "message": "cycle=\"false\" ends the walk after 3 values, so member 4 of 5 has none",
+        "hint": "Ask for 3 with count=, lengthen the list, or drop cycle=\"false\" and the walk starts again from the first value."
+      }
+    ],
+    "validator.json/a-walk-in-a-small-pool-of-a-long-run": [],
+    "validator.json/a-walk-without-a-count-has-ten-rows": [
+      {
+        "code": "TDC340",
+        "message": "cycle=\"false\" ends the walk after 3 values, so row 4 of 10 has none",
+        "hint": "Ask for 3 with count=, lengthen the list, or drop cycle=\"false\" and the walk starts again from the first value."
+      }
+    ],
+    "validator.json/a-uniq-group-that-cannot-reach-the-count": [
+      {
+        "code": "TDC341",
+        "message": "uniq: group \"A × B\" cannot produce 20 unique combinations — the values drawn for these sequences allow at most 15 distinct rows. Add more values to a member (more distinct names, wider ranges…) or lower the count."
+      }
+    ],
+    "validator.json/a-uniq-group-that-just-reaches-the-count": [],
+    "validator.json/a-uniq-group-over-a-range": [
+      {
+        "code": "TDC341",
+        "message": "uniq: group \"A × B\" cannot produce 7 unique combinations — the values drawn for these sequences allow at most 6 distinct rows. Add more values to a member (more distinct names, wider ranges…) or lower the count."
+      }
+    ],
+    "validator.json/a-uniq-group-that-cannot-be-counted": [],
+    "validator.json/an-address-with-a-column-in-it-cannot-be-a-field-of-a-record": [
+      {
+        "code": "TDC295",
+        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot be a field of a compound <sequence>",
+        "hint": "Declare it as a <sequence> of its own and put it into the record where the record is printed: <data>${{Model}}</data>."
+      }
+    ],
+    "validator.json/an-address-with-a-column-in-it-cannot-be-a-part-of-a-value": [
+      {
+        "code": "TDC295",
+        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot be one part of a composed <sequence>",
+        "hint": "Declare it as a <sequence> of its own and put it into the record where the record is printed: <data>${{Model}}</data>."
+      }
+    ],
+    "validator.json/an-address-with-a-column-in-it-cannot-be-an-if-branch": [
+      {
+        "code": "TDC295",
+        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot carry if=",
+        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
+      }
+    ],
+    "validator.json/an-address-with-a-column-in-it-cannot-be-the-fallback-branch": [
+      {
+        "code": "TDC295",
+        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot be the fallback branch of a conditional sequence",
+        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
+      }
+    ],
+    "validator.json/an-address-with-a-column-in-it-cannot-be-a-case-of-a-mix": [
+      {
+        "code": "TDC295",
+        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot sit inside a <case>",
+        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
+      }
+    ],
+    "validator.json/an-address-with-a-column-in-it-cannot-be-a-default-of-a-switch": [
+      {
+        "code": "TDC295",
+        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot sit inside a <case>",
+        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
+      }
+    ],
+    "validator.json/a-column-of-its-own-may-have-one-and-a-case-reads-it": [],
+    "validator.json/a-count-in-powers-of-ten-is-not-a-whole-number": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"1e3\" — expected a non-negative integer"
+      }
+    ],
+    "validator.json/a-count-in-hexadecimal-is-not-a-whole-number": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"0x10\" — expected a non-negative integer"
+      }
+    ],
+    "validator.json/a-count-with-a-decimal-point-is-not-a-whole-number": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"5.0\" — expected a non-negative integer"
+      }
+    ],
+    "validator.json/a-count-left-empty-is-not-a-whole-number": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"\" — expected a non-negative integer"
+      }
+    ],
+    "validator.json/a-count-in-other-digits-is-not-a-whole-number": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"٥\" — expected a non-negative integer"
+      }
+    ],
+    "validator.json/a-count-with-spaces-around-it-is-read": [],
     "wording.json/an-undeclared-parent-suggests-a-declared-name": [
       {
         "code": "TDC035",

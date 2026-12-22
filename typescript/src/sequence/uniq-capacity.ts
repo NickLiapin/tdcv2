@@ -72,44 +72,49 @@ function staticCapacity(spec: SequenceSpec): number | undefined {
 }
 
 /**
+ * Why this `<uniq>` group cannot possibly cover `count` rows, or undefined when it may.
+ *
+ * An answer only when every member's capacity is known and their product is short of `count`.
+ */
+export function uniqGroupShortfall(
+  group: readonly string[],
+  specs: readonly SequenceSpec[],
+  count: number,
+): string | undefined {
+  const members = group
+    .map((name) => specs.find((spec) => spec.name === name))
+    .filter((spec): spec is SequenceSpec => spec !== undefined && isScalarSpec(spec));
+  if (members.length < 2) return undefined;
+
+  // A parent filter means fewer rows carry the tuple than `count`, so the
+  // group is asked for less than the whole run — the exact number is not known
+  // until the parent is built, and refusing on `count` here could turn away a
+  // config that fits.
+  if (members.some((spec) => spec.parent !== undefined)) return undefined;
+
+  let ceiling = 1;
+  for (const spec of members) {
+    const capacity = staticCapacity(spec);
+    if (capacity === undefined) return undefined;
+    ceiling *= capacity;
+    if (ceiling >= count) return undefined; // already enough — no need to finish multiplying
+  }
+  return uniqGroupMessage(group.join(' × '), count, ceiling);
+}
+
+/**
  * Refuse a `<uniq>` group whose members cannot possibly cover `count` rows.
  *
- * Called before any column is materialised. Silent unless every member's
- * capacity is known and their product is short of `count`.
+ * Called before any column is materialised. `check` asks the same question of the same function
+ * (TDC341), so a run started from a config reaches this only with a count it was given later.
  */
 export function checkEnvUniqCapacity(
   groups: readonly (readonly string[])[],
   specs: readonly SequenceSpec[],
   count: number,
 ): void {
-  const byName = new Map<string, SequenceSpec>();
-  for (const spec of specs) byName.set(spec.name, spec);
-
   for (const group of groups) {
-    const members = group
-      .map((name) => byName.get(name))
-      .filter((spec): spec is SequenceSpec => spec !== undefined && isScalarSpec(spec));
-    if (members.length < 2) continue;
-
-    // A parent filter means fewer rows carry the tuple than `count`, so the
-    // group is asked for less than the whole run — the exact number is not known
-    // until the parent is built, and refusing on `count` here could turn away a
-    // config that fits.
-    if (members.some((spec) => spec.parent !== undefined)) continue;
-
-    let ceiling = 1;
-    for (const spec of members) {
-      const capacity = staticCapacity(spec);
-      if (capacity === undefined) {
-        ceiling = Number.POSITIVE_INFINITY;
-        break;
-      }
-      ceiling *= capacity;
-      if (ceiling >= count) break; // already enough — no need to finish multiplying
-    }
-
-    if (count > ceiling) {
-      throw new Error(uniqGroupMessage(group.join(' × '), count, ceiling));
-    }
+    const message = uniqGroupShortfall(group, specs, count);
+    if (message !== undefined) throw new Error(message);
   }
 }

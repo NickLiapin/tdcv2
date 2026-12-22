@@ -28,7 +28,7 @@ describe('order="sequential" — text', () => {
 
   it('cycle="false" errors once the data runs out', () => {
     expect(() => new TDC({ configString: cfg(5, ' cycle="false"'), now: NOW }).toString()).toThrow(
-      /only 3 values/,
+      /ends the walk after 3 values/,
     );
     // exactly N rows is fine
     expect(lines(new TDC({ configString: cfg(3, ' cycle="false"'), now: NOW }).toString())).toEqual(

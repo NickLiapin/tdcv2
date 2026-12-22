@@ -29,6 +29,7 @@ import {
   attrValueRange,
   closestMatch,
   formatCandidates,
+  hasErrors,
   nodeRange,
 } from '../errors/index.js';
 import type {
@@ -62,6 +63,7 @@ import {
 
 import {
   BUILTIN_SEQUENCES,
+  DEFAULT_COUNT,
   KNOWN_CASE_CHILDREN,
   KNOWN_DISTINCT_CHILDREN,
   KNOWN_ENV_GROUP_CHILDREN,
@@ -139,6 +141,8 @@ import { checkAttrInterpolation } from './interpolation.js';
 import { FIXTURE_TAGS, checkFixture } from './fixture.js';
 import { checkData } from './data-element.js';
 import { checkDataEntities } from './data-entities.js';
+import { checkUniqGroupsFit, checkWalkIsLongEnough, type ColumnSize } from './too-few.js';
+import { readEnvCount } from './env-count.js';
 import { checkEnvSeed } from './env-seed.js';
 import { isCaseTransform } from '../format/transforms.js';
 import { checkDocumentVersion } from './version.js';
@@ -337,6 +341,9 @@ export function validate(tree: DocumentContext, options: ValidationOptions = {})
   // a <data> stands, so the pass does not care where that is.
   checkDataEntities(tdc, diags);
 
+  // Asked of a config that is right in every other way: it reads the columns as the run does.
+  if (envEl && !hasErrors(diags)) checkUniqGroupsFit(envEl, ctx.rows, diags);
+
   return { diagnostics: diags };
 }
 
@@ -508,6 +515,17 @@ class Ctx {
    */
   public count = 0;
 
+  /** How many rows the run makes, whoever says so: `--count`, `<env count=>` or neither. */
+  public rows = DEFAULT_COUNT;
+
+  /** How many values the column being walked has: the run's rows, or its pool's members. */
+  public columnSize(): ColumnSize {
+    const pool = this.currentPool;
+    return pool === undefined
+      ? { count: this.rows, of: 'row' }
+      : { count: this.poolCounts.get(pool) ?? 0, of: 'member' };
+  }
+
   public constructor(
     public readonly diagnostics: Diagnostic[],
     public readonly regexMaxLength: number,
@@ -540,26 +558,12 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
   const declaredLocale = (attrMap['local'] ?? '').trim();
   if (declaredLocale !== '') ctx.locale = declaredLocale;
 
-  // count: must parse as positive integer when present.
   const countAttr = findAttr(attrs, 'count');
-  if (countAttr) {
-    const raw = attrMap['count'] ?? '';
-    const n = Number(raw);
-    if (Number.isFinite(n) && Number.isInteger(n) && n >= 0) ctx.count = n;
-    // `--count` decides what the run does, so it decides what the arithmetic
-    // warnings are about. Applied after the declared value is read, because the
-    // declared one still has to parse — an override does not excuse `count="x"`.
-    if (ctx.countOverride !== undefined) ctx.count = ctx.countOverride;
-    if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) {
-      ctx.diagnostics.push({
-        severity: 'error',
-        source: 'validator',
-        ...attrValueRange(countAttr),
-        message: `invalid count "${raw}" — expected a non-negative integer`,
-        code: 'TDC020',
-      });
-    }
-  }
+  const declared = countAttr && readEnvCount(countAttr, attrMap['count'] ?? '', ctx.diagnostics);
+  // `--count` decides what the run does, so it decides what the arithmetic checks are about. The
+  // declared one still has to parse: an override does not excuse `count="x"`.
+  ctx.rows = ctx.countOverride ?? declared ?? DEFAULT_COUNT;
+  if (countAttr) ctx.count = ctx.countOverride ?? declared ?? 0;
 
   const injectAttr = findAttr(attrs, 'inject');
   if (injectAttr) {
@@ -927,6 +931,8 @@ function checkSequenceBody(seqEl: OpenCloseElementContext, ctx: Ctx): void {
       // Register `Parent.Field` so a later reference to the field resolves.
       if (name) ctx.declaredSequences.push(`${name}.${fieldName}`);
     }
+
+    checkWalkIsLongEnough(seqEl, gens, ctx.columnSize(), ctx.locale, ctx.diagnostics);
 
     // A named `<data>` is a field too — a constant one. It is not a `<gen>`, so
     // the loop above never sees it, and without this a reference to a constant

@@ -83,9 +83,14 @@ describe('a walked list with a fixed repeat', () => {
   it('runs out loudly under cycle="false", naming the element as well as the row', () => {
     // The message has to name a position in the WALK, not a row number that is
     // really an element index — that would send a reader to the wrong attribute.
-    expect(() => rows(walked('a,b,c,d,e', ' repeat="2" cycle="false"'), 5)).toThrow(
-      /row 3 runs out at element 2/,
-    );
+    //
+    // Under a parent, because how many rows it has is known only once it is drawn: without one
+    // `check` counts them and the run never starts (TDC340).
+    const under =
+      '<sequence name="P"><gen type="text" value="x"/></sequence>' +
+      walked('a,b,c,d,e', ' repeat="2" cycle="false"').replace('"V"', '"V" parent="P.x"');
+    expect(() => rows(under, 5)).toThrow(/row 3 runs out at element 2/);
+    expect(() => rows(walked('a,b,c,d,e', ' repeat="2" cycle="false"'), 5)).toThrow(/row 3 of 5/);
   });
 });
 

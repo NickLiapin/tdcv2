@@ -104,18 +104,24 @@ function envWrapperGroups(env: OpenCloseElementContext | undefined, tag: string)
   for (const child of contentElements(env.content())) {
     const k = elementKind(child);
     if (k?.kind !== 'open' || elementName(k.node) !== tag) continue;
-    const names: string[] = [];
-    for (const inner of contentElements(k.node.content())) {
-      const ik = elementKind(inner);
-      if (ik?.kind !== 'open') continue;
-      const innerName = elementName(ik.node);
-      if (innerName !== 'sequence' && innerName !== 'mix' && innerName !== 'switch') continue;
-      const nm = extractAttrs(ik.node.attr())['name'];
-      if (nm) names.push(nm);
-    }
+    const names = wrapperMembers(k.node);
     if (names.length >= 2) groups.push(names);
   }
   return groups;
+}
+
+/** The columns an env-level `<distinct>` or `<uniq>` wraps, by name. */
+export function wrapperMembers(wrapper: OpenCloseElementContext): string[] {
+  const names: string[] = [];
+  for (const inner of contentElements(wrapper.content())) {
+    const ik = elementKind(inner);
+    if (ik?.kind !== 'open') continue;
+    const innerName = elementName(ik.node);
+    if (innerName !== 'sequence' && innerName !== 'mix' && innerName !== 'switch') continue;
+    const nm = extractAttrs(ik.node.attr())['name'];
+    if (nm) names.push(nm);
+  }
+  return names;
 }
 
 /**

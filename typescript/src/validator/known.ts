@@ -266,6 +266,9 @@ export const PLANNED_EXPR_FUNCTIONS: readonly string[] = [
   'polygamma',
 ] as const;
 
+/** How many rows a config without `count=` makes. */
+export const DEFAULT_COUNT = 10;
+
 export const BUILTIN_SEQUENCES: readonly string[] = [
   '_count',
   '_first',
