@@ -8,10 +8,19 @@
  */
 
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { parquetMetadata, parquetReadObjects } from 'hyparquet';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -665,6 +674,35 @@ describe('--jobs end-to-end (real worker threads)', () => {
     expect(rows.some((r) => r['v'] === null)).toBe(true);
     expect(rows.every((r) => Array.isArray(r['t']))).toBe(true);
   }, 180_000);
+
+  it('names the repair of a <uniq> group only where there is one', async () => {
+    const built = (await import(
+      pathToFileURL(join(pkgRoot, 'dist', 'cli', 'parallel.js')).href
+    )) as typeof import('../../src/cli/parallel.js');
+    const phases = async (env: string): Promise<string[]> => {
+      const seen = new Set<string>();
+      const fd = openSync(join(dir, 'phases.txt'), 'w');
+      try {
+        await built.runParallel({
+          source: `<tdc><env count="4000" seed="s">${env}</env><block><line><data>\${{A}}</data></line></block></tdc>`,
+          seed: 's',
+          count: 4000,
+          locale: undefined,
+          now: 0,
+          jobs: 2,
+          destFd: fd,
+          onProgress: (p) => seen.add(p.phase),
+        });
+      } finally {
+        closeSync(fd);
+      }
+      return [...seen];
+    };
+    const column = (name: string): string =>
+      `<sequence name="${name}"><gen type="number" value="1..9000"/></sequence>`;
+    expect(await phases(column('A'))).toEqual(['render']);
+    expect(await phases(`<uniq>${column('A')}${column('B')}</uniq>`)).toContain('uniq-repair');
+  }, 60_000);
 
   afterAll(() => {
     if (dir) rmSync(dir, { recursive: true, force: true });

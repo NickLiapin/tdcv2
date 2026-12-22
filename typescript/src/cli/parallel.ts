@@ -283,7 +283,9 @@ export async function runParallel(params: ParallelParams): Promise<void> {
     // No counters: the arrangement is worked out in one call rather than in
     // steps that could be counted, and a total invented here would be a bar
     // that stalls rather than one that fills.
-    params.onProgress?.({ phase: 'uniq-repair', done: 0, total: 0 });
+    // And only where there is a group to repair: a watcher was told of one on
+    // every parallel run, with or without a `<uniq>`.
+    if (needsScratch) params.onProgress?.({ phase: 'uniq-repair', done: 0, total: 0 });
     const planned = planUniq(params, found.fingerprints, found.excess);
     params.onProgress?.({ phase: 'render', done: 0, total: params.count });
     if (planned === 'in-memory') {
