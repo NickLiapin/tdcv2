@@ -155,11 +155,11 @@ import {
   collectRowPools,
   isRowPoolNode,
   rowPoolNames,
-  readKeyAsPrinted,
   visibleRowColumns,
   checkGroupMembersOnGroupPools,
   type RowPoolInfo,
 } from './row-pool.js';
+import { enterPool } from './pool-scope.js';
 import { collectListColumns, collectPoolListFields } from './list-names.js';
 
 export interface ValidationResult {
@@ -651,10 +651,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
         ctx.rememberBuildCondition(renewAttr, renew);
       }
       checkRowPoolFieldNames(k.node, rowColumns, ctx.diagnostics);
-      ctx.currentPool = poolName;
-      ctx.poolNamesFrom = rowColumns.length;
-      ctx.rowColumns = rowColumns;
-      const leaveGroup = readKeyAsPrinted(poolAttrs, ctx.drawnValues, ctx.finiteValues);
+      const leavePool = enterPool(ctx, poolAttrs, rowColumns);
       checkPoolDeclaration(
         k.node,
         poolsAbove,
@@ -664,10 +661,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
         ctx.pendingExpressions,
         rowColumns,
       );
-      leaveGroup();
-      ctx.currentPool = undefined;
-      ctx.poolNamesFrom = undefined;
-      ctx.rowColumns = undefined;
+      leavePool();
       const info = ctx.rowPools.get(poolName);
       if (info) ctx.declaredSequences.push(...rowPoolNames(poolName, info));
       continue;
@@ -680,8 +674,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
       // A pool's members read each other and nothing from the run — the table is
       // built before any row exists — so every `if=` written inside is checked
       // against the pool's own field names.
-      ctx.currentPool = extractAttrs(k.node.attr())['name']?.trim() ?? '';
-      ctx.poolNamesFrom = 0;
+      const leavePool = enterPool(ctx, extractAttrs(k.node.attr()));
       checkPoolDeclaration(
         k.node,
         poolsAbove,
@@ -691,8 +684,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
         ctx.pendingExpressions,
         undefined,
       );
-      ctx.currentPool = undefined;
-      ctx.poolNamesFrom = undefined;
+      leavePool();
       checkPoolIsRead(k.node, poolsRead, ctx.diagnostics);
       continue;
     }

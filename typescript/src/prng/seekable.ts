@@ -98,7 +98,12 @@ export function hashUnit(n: number, salt: number): number {
   if (Number.isNaN(n) || Number.isNaN(salt)) return Number.NaN;
   // Both numbers go into the key, so a different salt is a different stream
   // over the same n — which is the whole point of the second argument.
-  return seekableGen('hash', `${bitsHex(n)}|${bitsHex(salt)}`, 0)();
+  return seekableGen('hash', `${bitsHex(unsigned(n))}|${bitsHex(unsigned(salt))}`, 0)();
+}
+
+/** Zero has two bit patterns and one meaning, so `-0` draws what `0` draws. */
+function unsigned(x: number): number {
+  return x === 0 ? 0 : x;
 }
 
 /**

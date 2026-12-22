@@ -2566,6 +2566,37 @@
       }
     ],
     "expr.json/a-counter-written-with-an-exponent": [],
+    "expr.json/an-include-that-is-no-list": [
+      {
+        "code": "TDC087",
+        "message": "number generator: invalid include \"abc\"",
+        "hint": "Use integers or ranges, e.g. exclude=\"3\" or exclude=\"3,7,40..60\"."
+      }
+    ],
+    "expr.json/an-exclude-range-the-wrong-way-round": [
+      {
+        "code": "TDC087",
+        "message": "number generator: exclude range \"4..2\" is reversed",
+        "hint": "Use integers or ranges, e.g. exclude=\"3\" or exclude=\"3,7,40..60\"."
+      }
+    ],
+    "expr.json/an-exclude-that-leaves-nothing": [
+      {
+        "code": "TDC087",
+        "message": "number generator: the range is empty after include/exclude",
+        "hint": "Make sure include/exclude do not remove every value from the range."
+      }
+    ],
+    "expr.json/a-pool-member-reads-a-field-its-reference-lacks": [
+      {
+        "code": "TDC215",
+        "message": "\"product.price\" in expr= is not a field of \"product\"",
+        "hint": "Fields of \"product\": sku."
+      }
+    ],
+    "expr.json/a-column-named-like-a-pool-reference-inside-a-pool": [],
+    "expr.json/a-column-named-like-a-pool-member-has-its-own-values": [],
+    "expr.json/a-pool-member-named-like-a-column-of-the-run": [],
     "expressions.json/each-names-nothing": [
       {
         "code": "TDC206",

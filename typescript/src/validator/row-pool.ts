@@ -128,22 +128,19 @@ function groupColumn(attrs: Readonly<Record<string, string>>): string | undefine
 
 /**
  * Inside a `per="Day"` pool `parent="Day.…"` is asked about the Day the rows share, which is the
- * one they print, so TDC216 has to look at the printed values there. Returns the way back.
+ * one they print, so TDC216 has to look at the printed values there. `enterPool` puts the drawn
+ * ones back.
  */
 export function readKeyAsPrinted(
   attrs: Readonly<Record<string, string>>,
   drawnValues: Map<string, readonly string[]>,
   finiteValues: ReadonlyMap<string, readonly string[]>,
-): () => void {
+): void {
   const per = groupColumn(attrs);
-  const drawn = per === undefined ? undefined : drawnValues.get(per);
-  if (per === undefined || drawn === undefined) return () => undefined;
+  if (per === undefined || !drawnValues.has(per)) return;
   const printed = finiteValues.get(per);
   if (printed) drawnValues.set(per, printed);
   else drawnValues.delete(per);
-  return () => {
-    drawnValues.set(per, drawn);
-  };
 }
 
 /**

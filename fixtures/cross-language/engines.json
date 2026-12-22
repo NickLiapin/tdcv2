@@ -5228,6 +5228,28 @@
         "lines": ["yes no no"]
       }
     },
+    "expr/the-functions-answer-at-their-edges": {
+      "engine2": {
+        "lines": ["yes yes yes no no"]
+      },
+      "engine3": {
+        "lines": ["yes yes yes no no"]
+      }
+    },
+    "expr/a-negative-zero-draws-what-zero-draws": {
+      "engine2": {
+        "lines": [
+          "0 0.04123668326064944 0.04123668326064944 0.04123668326064944",
+          "1 0.21169858425855637 0.04767024703323841 0.0483920752517879"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "0 0.04123668326064944 0.04123668326064944 0.04123668326064944",
+          "1 0.21169858425855637 0.04767024703323841 0.0483920752517879"
+        ]
+      }
+    },
     "expr/a-statistic-of-an-empty-list-leaves-the-cell-empty": {
       "engine2": {
         "lines": [

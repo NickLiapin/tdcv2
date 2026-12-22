@@ -301,6 +301,55 @@
       "description": "1e3 and 1e-2 are decimal numbers.",
       "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"increment\" value=\"1e3\" step=\"1e-2\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
       "expected": []
+    },
+    {
+      "name": "an-include-that-is-no-list",
+      "demonstrates": "TDC087",
+      "description": "A word in include= is refused by check, as the run refuses it.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"number\" value=\"1..5\" include=\"abc\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC087 1:101"]
+    },
+    {
+      "name": "an-exclude-range-the-wrong-way-round",
+      "demonstrates": "TDC087",
+      "description": "Said once for the list, and nothing more about the set it would have made.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"number\" value=\"1..5\" include=\"7\" exclude=\"4..2\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC087 1:113"]
+    },
+    {
+      "name": "an-exclude-that-leaves-nothing",
+      "demonstrates": "TDC087",
+      "description": "Every value of the range is taken out.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"number\" value=\"1..5\" exclude=\"0..9\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
+      "expected": ["error TDC087 1:60"]
+    },
+    {
+      "name": "a-pool-member-reads-a-field-its-reference-lacks",
+      "demonstrates": "TDC215",
+      "description": "Inside a pool too, a member that draws from another pool is read by its fields.",
+      "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><pool name=\"Products\" count=\"3\"><sequence name=\"sku\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><pool name=\"Lines\" per=\"row\" count=\"2\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"product.price + 1\"/></sequence></pool></env><block><line><data>${{Lines.total}}</data></line></block></tdc>",
+      "expected": ["error TDC215 1:304"]
+    },
+    {
+      "name": "a-column-named-like-a-pool-reference-inside-a-pool",
+      "demonstrates": "none",
+      "description": "What a name is inside a pool says nothing about the run's own column of that name.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><pool name=\"Q\" count=\"4\"><sequence name=\"sku\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><pool name=\"P\" count=\"4\"><sequence name=\"product\"><gen type=\"pool\" value=\"Q\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"product\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"H\" parent=\"product.3\"><gen type=\"text\" value=\"three\"/></sequence></env><block><line><data>${{R.product.sku}} ${{product}} ${{H}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-column-named-like-a-pool-member-has-its-own-values",
+      "demonstrates": "none",
+      "description": "The member draws red or blue; the run's column of the same name is a number.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><pool name=\"P\" count=\"4\"><sequence name=\"color\"><gen type=\"text\" value=\"red,blue\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"color\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"G\"><gen if=\"color == 5\" type=\"text\" value=\"big\"/><gen type=\"text\" value=\"small\"/></sequence><sequence name=\"H\" parent=\"color.3\"><gen type=\"text\" value=\"three\"/></sequence></env><block><line><data>${{R.color}} ${{color}} ${{G}} ${{H}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-pool-member-named-like-a-column-of-the-run",
+      "demonstrates": "none",
+      "description": "The other way round: the run's column above draws red or blue, the member of that name is a number.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"color\"><gen type=\"text\" value=\"red,blue\"/></sequence><pool name=\"P\" count=\"4\"><sequence name=\"color\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"H\" parent=\"color.3\"><gen type=\"text\" value=\"three\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line><data>${{color}} ${{R.color}} ${{R.H}}</data></line></block></tdc>",
+      "expected": []
     }
   ]
 }
