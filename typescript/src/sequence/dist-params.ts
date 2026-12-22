@@ -22,7 +22,7 @@ import {
   sampleDistribution,
 } from '../generators/distribution.js';
 import { openUnit } from '../prng/seekable.js';
-import { evaluateValueInScope } from '../expr/index.js';
+import { evaluateValueInScope, PREV_NOT_IN_PARAMETER } from '../expr/evaluate.js';
 import { absoluteRow } from './per-row.js';
 import { FormulaError, NUMERIC } from './formula.js';
 import type { AttrMap } from '../processor/attrs.js';
@@ -72,8 +72,13 @@ export function resolveParams(
       }
       return cell;
     };
-    const scope = Object.assign(cellOf, { list: (ref: string) => ctx.itemsOf?.(ref, row) });
-    const value = evaluateValueInScope(expr, scope);
+    const scope = Object.assign(cellOf, {
+      list: (ref: string) => ctx.itemsOf?.(ref, row),
+      emptyList: () => void (read.empty = true),
+    });
+    const value = evaluateValueInScope(expr, scope, () => {
+      throw new Error(PREV_NOT_IN_PARAMETER);
+    });
     if (typeof value === 'bigint') out[name] = value.toString();
     else if (typeof value === 'number' && Number.isFinite(value)) out[name] = String(value);
     // A bare column reference resolves to the cell's TEXT — `mean="M"` where M

@@ -7,7 +7,7 @@ import jsep from 'jsep';
 
 import { expressionParams, parseDistribution } from '../generators/distribution.js';
 import { checkIfExpression, exprSite, type ExprSink } from './expr-check.js';
-import { identifiersOf } from './formula.js';
+import { checkRecordRead, checkWordNearColumn, readsOf, type VisibleNames } from './expr-reads.js';
 import { BUILTIN_SEQUENCES } from './known.js';
 import {
   computeAllowedIntervals,
@@ -34,7 +34,7 @@ export function checkGenNumber(
   gen: OpenCloseElementContext | SelfClosingElementContext,
   diagnostics: Diagnostic[],
   /** Every sequence declared before this one — a parameter may only read those. */
-  declaredAbove: readonly string[] = [],
+  names: VisibleNames,
   /** The names that are lists, which `at()` in a parameter may read. */
   listColumns?: ReadonlySet<string>,
 ): void {
@@ -45,7 +45,7 @@ export function checkGenNumber(
   // model, so it is validated on its own and the range checks below are skipped.
   const distAttr = findAttr(attrs, 'distribution');
   if (distAttr && (attrMap['distribution'] ?? '').trim() !== '') {
-    checkDistribution(attrs, attrMap, distAttr, declaredAbove, { diagnostics, listColumns });
+    checkDistribution(attrs, attrMap, distAttr, names, { diagnostics, listColumns });
     return;
   }
 
@@ -240,6 +240,22 @@ function checkDecimalsReachSomething(
     return;
   }
 
+  // A bit is one of two whole numbers. `decimals=` turned it into the range 0..1 without a word,
+  // so a flag column came out holding 0.78 and 0.59.
+  if (range === 'bit') {
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...attrValueRange(decimalsAttr),
+      message: `decimals="${decimals}" has nothing to round — value="bit" is a 0 or a 1`,
+      hint:
+        'Drop decimals= to keep the flag. For a fraction between the two, name the range: ' +
+        'value="0..1" decimals="2".',
+      code: 'TDC277',
+    });
+    return;
+  }
+
   const lengthAttr = findAttr(attrs, 'length');
   if (lengthAttr && (attrMap['length'] ?? '').trim() !== '') {
     diagnostics.push({
@@ -283,20 +299,22 @@ function checkFirstZeroIsReachable(
   if (raw === '' || lengthRaw === '') return;
 
   let widths: number[];
-  let biggest: number;
+  let widest: string;
   try {
     widths = parseNumberLengthChoices(lengthRaw).flatMap((c) =>
       Array.from({ length: c.max - c.min + 1 }, (_, i) => c.min + i),
     );
-    biggest = Math.max(...parseNumberRanges(raw).map((r) => r.max));
+    // Every value lies between the bounds, so none is printed wider than one of them. The sign
+    // counts, as it does in `length`: `-50` fills three characters.
+    widest = parseNumberRanges(raw)
+      .flatMap((r) => [r.max.toString(), r.min.toString()])
+      .reduce((a, b) => (b.length > a.length ? b : a));
   } catch {
     return; // a malformed range or length is already reported above
   }
-  if (widths.length === 0 || !Number.isFinite(biggest)) return;
 
-  // A value renders without a leading zero at width W only if it has at least
-  // W digits of its own, which needs max >= 10^(W-1).
-  const unreachable = widths.filter((w) => w > 1 && biggest < 10 ** (w - 1));
+  // A value renders without a leading zero at width W only if it fills W on its own.
+  const unreachable = widths.filter((w) => w > 1 && widest.length < w);
   if (unreachable.length === 0) return;
 
   diagnostics.push({
@@ -309,7 +327,7 @@ function checkFirstZeroIsReachable(
         : `${String(Math.min(...unreachable))} digits`
     }, so every draw has to be padded`,
     hint:
-      `The widest value the range offers is ${String(biggest)}. Widen the range — ` +
+      `The widest value the range offers is ${widest}. Widen the range — ` +
       `value="${String(10 ** (Math.min(...unreachable) - 1))}..${String(10 ** Math.min(...unreachable) - 1)}" — or drop length=, or allow the zero.`,
     code: 'TDC279',
   });
@@ -342,9 +360,10 @@ function checkParamNames(
   attrs: readonly AttrContext[],
   attrMap: Record<string, string | undefined>,
   param: string,
-  declaredAbove: readonly string[],
+  names: VisibleNames,
   sink: ExprSink,
 ): void {
+  const declaredAbove = names.declared;
   const raw = attrMap[param] ?? '';
   let ast: jsep.Expression;
   try {
@@ -353,6 +372,7 @@ function checkParamNames(
     return; // not an expression at all — parseDistribution reports it
   }
   const attr = findAttr(attrs, param);
+  if (!attr) return;
 
   // The little language itself — its operators, its functions, its constructs.
   // The name loop below is about which COLUMNS a parameter reads; it says
@@ -361,17 +381,22 @@ function checkParamNames(
   // `unknown function "…"`. `if=` has been handing its expression to this
   // checker all along, and the expressions page promises all four homes read
   // the same way.
-  if (attr) checkIfExpression(attr, raw, sink, exprSite(param, 'parameter'));
+  checkIfExpression(attr, raw, sink, exprSite(param, 'parameter'));
 
-  for (const name of identifiersOf(ast)) {
-    if (BUILTIN_SEQUENCES.includes(name) || declaredAbove.includes(name)) continue;
-    // A pool with a lifetime is read by its fields only, as in a formula: `count(Lines.total)`.
-    if (declaredAbove.some((d) => d.startsWith(`${name}.`))) continue;
+  const site = { attribute: param, at: attrValueRange(attr), diagnostics: sink.diagnostics };
+  const reads = readsOf(ast);
+  const reported = new Set<string>();
+  for (const read of reads.names) {
+    const name = read.root;
+    if (BUILTIN_SEQUENCES.includes(name)) continue;
+    if (checkRecordRead(read, names, site) || declaredAbove.includes(name)) continue;
+    if (reported.has(name)) continue;
+    reported.add(name);
     const suggestion = closestMatch(name, [...declaredAbove]);
     sink.diagnostics.push({
       severity: 'error',
       source: 'validator',
-      ...(attr ? attrValueRange(attr) : { line: 1, column: 1 }),
+      ...site.at,
       message: `"${name}" in ${param}= is not a sequence declared above this one`,
       ...(suggestion ? { suggestion: `did you mean "${suggestion}"?` } : {}),
       hint:
@@ -381,13 +406,16 @@ function checkParamNames(
       code: 'TDC240',
     });
   }
+  for (const word of reads.words) {
+    if (!checkRecordRead(word, names, site)) checkWordNearColumn(word, names, site);
+  }
 }
 
 function checkDistribution(
   attrs: readonly AttrContext[],
   attrMap: Record<string, string | undefined>,
   distAttr: AttrContext,
-  declaredAbove: readonly string[],
+  names: VisibleNames,
   sink: ExprSink,
 ): void {
   const { diagnostics } = sink;
@@ -416,7 +444,7 @@ function checkDistribution(
   // `sd`, say — is caught by the run, where the value finally exists, with the
   // same message this check would have produced.
   const dynamic = expressionParams(attrMap);
-  for (const name of dynamic) checkParamNames(attrs, attrMap, name, declaredAbove, sink);
+  for (const name of dynamic) checkParamNames(attrs, attrMap, name, names, sink);
   const forCheck: Record<string, string | undefined> =
     dynamic.length === 0
       ? attrMap

@@ -234,7 +234,11 @@ function withLists(
 /** The expression, followed by what each name it read actually held. */
 function describe(that: string, read: ReadonlyMap<string, string | undefined>): string {
   if (read.size === 0) return that;
-  const parts = [...read].map(([name, value]) => `${name} = ${value ?? '(empty)'}`);
+  // A cell this row does not have reads as an empty text, and `B = ` tells the reader nothing.
+  const parts = [...read].map(([name, value]) => {
+    const shown = value === undefined || value === '' ? '(empty)' : value;
+    return `${name} = ${shown}`;
+  });
   return `${that}   with ${parts.join(', ')}`;
 }
 

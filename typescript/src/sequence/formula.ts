@@ -202,7 +202,7 @@ export function registerFormula(
  * refusal that names its cause.
  */
 export interface ColumnsRead {
-  /** A referenced column was empty on this row. */
+  /** A referenced column was empty on this row, or a statistic was asked of an empty list. */
   empty?: boolean;
   /** The first non-numeric column value the expression read. */
   text?: { name: string; value: string };
@@ -230,7 +230,10 @@ export function rowScope(
       },
       read,
     ),
-    { list: (name: string) => registry[name]?.items?.(iteration) },
+    {
+      list: (name: string) => registry[name]?.items?.(iteration),
+      ...(read ? { emptyList: () => void (read.empty = true) } : {}),
+    },
   );
 }
 

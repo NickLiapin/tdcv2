@@ -79,7 +79,10 @@ function branchFormula(gen: GenSpec, count: number, ctx: SequenceBuildContext): 
         (name) => ctx.valueAt?.(name, row),
         read,
       ),
-      { list: (name: string) => ctx.itemsOf?.(name, row) },
+      {
+        list: (name: string) => ctx.itemsOf?.(name, row),
+        emptyList: () => void (read.empty = true),
+      },
     );
     const answer = evaluateValueInScope(expr, scope, PREV_IN_BRANCH);
     // A column this row does not have leaves the cell empty, as it does for a

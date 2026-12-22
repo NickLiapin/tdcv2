@@ -29,18 +29,28 @@ import { attrValueRange, closestMatch, formatCandidates, nodeRange } from '../er
 import { extractAttrs } from '../processor/walk.js';
 import { FormulaError, formulaDecimals } from '../sequence/formula.js';
 import { BUILTIN_SEQUENCES } from './known.js';
+import { PREV_NEEDS_ORDER } from '../expr/evaluate.js';
 import { checkIfExpression, exprSite, xmlEntity } from './expr-check.js';
+import { checkRecordRead, checkWordNearColumn, readsOf, type VisibleNames } from './expr-reads.js';
+
+export interface FormulaContext {
+  /** The sequence this formula belongs to — the one name `prev()` may add. */
+  readonly ownName?: string | undefined;
+  /** Names that are lists, which `at()` may read without `split()` (TDC260). */
+  readonly listColumns?: ReadonlySet<string> | undefined;
+  /** `<env mode="sequential">` — without it no row has a previous one to look back to. */
+  readonly sequential?: boolean | undefined;
+}
 
 /** Everything a formula cannot do without, and the names it is allowed to read. */
 export function checkGenFormula(
   gen: OpenCloseElementContext | SelfClosingElementContext,
-  declaredAbove: readonly string[],
+  names: VisibleNames,
   diagnostics: Diagnostic[],
-  /** The sequence this formula belongs to — the one name `prev()` may add. */
-  ownName?: string,
-  /** Names that are lists, which `at()` may read without `split()` (TDC260). */
-  listColumns?: ReadonlySet<string>,
+  context: FormulaContext = {},
 ): void {
+  const { ownName, listColumns } = context;
+  const declaredAbove = names.declared;
   const attrs = extractAttrs(gen.attr());
   if (attrs['type'] !== 'formula') return;
 
@@ -118,6 +128,16 @@ export function checkGenFormula(
     checkIfExpression(exprAttr, expr, { diagnostics, listColumns }, exprSite('expr'));
   }
 
+  if (context.sequential !== true && callsPrev(expr)) {
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...at,
+      message: PREV_NEEDS_ORDER,
+      code: 'TDC331',
+    });
+  }
+
   /*
    * `prev(RR, 700)` may name THIS column, and only there.
    *
@@ -129,13 +149,15 @@ export function checkGenFormula(
    * declaration-order rule, and from nothing else.
    */
   const ownPrev = ownName !== undefined && prevTargets(ast).has(ownName) ? [ownName] : [];
-  for (const name of identifiersOf(ast)) {
-    if (BUILTIN_SEQUENCES.includes(name)) continue;
-    if (declaredAbove.includes(name)) continue;
-    // A per-row pool is read by its fields only — `Lines.total` — so the pool's own name is
-    // declared through them rather than on its own.
-    if (declaredAbove.some((d) => d.startsWith(`${name}.`))) continue;
-    if (ownPrev.includes(name)) continue;
+  const site = { attribute: 'expr', at, diagnostics };
+  const reads = readsOf(ast);
+  const reported = new Set<string>();
+  for (const read of reads.names) {
+    const name = read.root;
+    if (BUILTIN_SEQUENCES.includes(name) || ownPrev.includes(name)) continue;
+    if (checkRecordRead(read, names, site) || declaredAbove.includes(name)) continue;
+    if (reported.has(name)) continue;
+    reported.add(name);
     const suggestion = closestMatch(name, [...declaredAbove]);
     diagnostics.push({
       severity: 'error',
@@ -151,83 +173,9 @@ export function checkGenFormula(
       code: 'TDC240',
     });
   }
-}
-
-/**
- * Every NAME the expression reads.
- *
- * A formula has no bare-word case to protect: `if="Gender == Male"` needs
- * `Male` to stay a word, but nothing is compared here — the whole expression is
- * arithmetic whose answer is printed. So every identifier is a column
- * reference, and one that is not a column is a typo rather than a word.
- *
- * The one exception is the branches of a ternary, which is how a formula writes
- * a LABEL — `expr="BMI > 25 ? over : normal"`. Those two are words on purpose,
- * so they are skipped, exactly as the right-hand side of a comparison is.
- */
-export function identifiersOf(node: jsep.Expression): string[] {
-  const found: string[] = [];
-  const walk = (n: jsep.Expression | null | undefined, bareWordsAllowed: boolean): void => {
-    if (!n) return;
-    switch (n.type) {
-      case 'Identifier':
-        if (!bareWordsAllowed) found.push((n as jsep.Identifier).name);
-        return;
-      case 'MemberExpression': {
-        // `Person.Age` — the ROOT is the column; the tail is its field, and a
-        // field cannot be known from the config alone.
-        const root = rootOf(n as jsep.MemberExpression);
-        if (root !== undefined && !bareWordsAllowed) found.push(root);
-        return;
-      }
-      case 'BinaryExpression': {
-        const b = n as jsep.BinaryExpression;
-        // The right of a comparison may be a bare word, the same reading `if=`
-        // gives it. Arithmetic has no such case: both sides are numbers.
-        const compare = ['==', '!=', '===', '!==', '<', '>', '<=', '>='].includes(b.operator);
-        walk(b.left, false);
-        walk(b.right, compare || bareWordsAllowed);
-        return;
-      }
-      case 'LogicalExpression': {
-        const l = n as unknown as { left: jsep.Expression; right: jsep.Expression };
-        walk(l.left, bareWordsAllowed);
-        walk(l.right, bareWordsAllowed);
-        return;
-      }
-      case 'UnaryExpression':
-        walk((n as jsep.UnaryExpression).argument, bareWordsAllowed);
-        return;
-      case 'ConditionalExpression': {
-        const c = n as jsep.ConditionalExpression;
-        walk(c.test, false);
-        // Both branches may be labels — see the note above.
-        walk(c.consequent, true);
-        walk(c.alternate, true);
-        return;
-      }
-      case 'CallExpression': {
-        const call = n as jsep.CallExpression;
-        for (const arg of call.arguments) walk(arg, false);
-        return;
-      }
-      case 'ArrayExpression': {
-        const arr = n as unknown as { elements: jsep.Expression[] };
-        for (const el of arr.elements) walk(el, true);
-        return;
-      }
-      default:
-        return;
-    }
-  };
-  walk(node, false);
-  return [...new Set(found)];
-}
-
-function rootOf(node: jsep.MemberExpression): string | undefined {
-  let cur: jsep.Expression = node;
-  while (cur.type === 'MemberExpression') cur = (cur as jsep.MemberExpression).object;
-  return cur.type === 'Identifier' ? (cur as jsep.Identifier).name : undefined;
+  for (const word of reads.words) {
+    if (!checkRecordRead(word, names, site)) checkWordNearColumn(word, names, site);
+  }
 }
 
 /**

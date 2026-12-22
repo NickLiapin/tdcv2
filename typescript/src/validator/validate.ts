@@ -555,8 +555,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
 
   // Recorded before anything else: the template check below resolves its
   // addresses against it.
-  const declaredLocale = (attrMap['local'] ?? '').trim();
-  if (declaredLocale !== '') ctx.locale = declaredLocale;
+  if (attrMap['local']?.trim()) ctx.locale = attrMap['local'].trim();
 
   const countAttr = findAttr(attrs, 'count');
   const declared = countAttr && readEnvCount(countAttr, attrMap['count'] ?? '', ctx.diagnostics);

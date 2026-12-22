@@ -19,6 +19,7 @@ import { checkGenAdvancedRegex, type AdvancedRegexValidationContext } from './ad
 import { checkGenCounter } from './counter.js';
 import { checkGenDate } from './date.js';
 import { checkGenDrawing, checkGenFile, type FileValidationContext } from './file.js';
+import type { VisibleNames } from './expr-reads.js';
 import { callsPrev, checkGenFormula } from './formula.js';
 import { isDynamicTemplateValue } from './known.js';
 import { checkPrevInPool } from './prev-in-pool.js';
@@ -46,6 +47,11 @@ export type GenTypeCtx = FileValidationContext &
   HttpCheckContext & {
     readonly diagnostics: Diagnostic[];
     readonly declaredSequences: readonly string[];
+    /** Of those, the records — fields and no value of their own. */
+    readonly valuelessSequences: readonly string[];
+    readonly finiteValues: ReadonlyMap<string, readonly string[]>;
+    /** `<env mode="sequential">`: rows are computed in order, so `prev()` has a row to read. */
+    readonly sequential: boolean;
     /** The sequence this gen belongs to, for `prev()` naming its own column. */
     readonly currentSequence?: string | undefined;
     /** Of those, the ones whose `<gen>` repeats — a LIST in one cell. */
@@ -53,8 +59,6 @@ export type GenTypeCtx = FileValidationContext &
     /** Names that are lists — a repeating sequence, a per-row pool's field. */
     readonly listColumns?: ReadonlySet<string> | undefined;
     readonly locale: string;
-    /** `<env mode="sequential">`: rows are computed in order, which `prev()` needs. */
-    readonly sequential?: boolean;
     /** The `<pool>` whose members are being walked, if any. */
     readonly currentPool?: string | undefined;
   };
@@ -203,6 +207,14 @@ function derivedPlaceMessage(
     : `${what} is computed from other columns, so it cannot ${where}`;
 }
 
+function visibleNames(ctx: GenTypeCtx): VisibleNames {
+  return {
+    declared: ctx.declaredSequences,
+    records: ctx.valuelessSequences,
+    finiteValues: ctx.finiteValues,
+  };
+}
+
 export function checkGenByType(
   gen: OpenCloseElementContext | SelfClosingElementContext,
   type: string | undefined,
@@ -224,7 +236,7 @@ export function checkGenByType(
       checkGenTemplate(gen, ctx);
       break;
     case 'number':
-      checkGenNumber(gen, ctx.diagnostics, ctx.declaredSequences, ctx.listColumns);
+      checkGenNumber(gen, ctx.diagnostics, visibleNames(ctx), ctx.listColumns);
       break;
     case 'regex':
       checkGenRegex(gen, ctx);
@@ -255,14 +267,12 @@ export function checkGenByType(
       checkGenStat(gen, ctx.declaredSequences, ctx.diagnostics);
       break;
     case 'formula':
-      checkGenFormula(
-        gen,
-        ctx.declaredSequences,
-        ctx.diagnostics,
-        ctx.currentSequence,
-        ctx.listColumns,
-      );
-      // Inside a branch or a record TDC295 has the whole story.
+      checkGenFormula(gen, visibleNames(ctx), ctx.diagnostics, {
+        ownName: ctx.currentSequence,
+        listColumns: ctx.listColumns,
+        // Inside a branch or a record TDC295 has the whole story, whatever the mode.
+        sequential: ctx.sequential || place !== 'sequence',
+      });
       if (place === 'sequence') checkPrevInPool(gen, ctx);
       break;
   }

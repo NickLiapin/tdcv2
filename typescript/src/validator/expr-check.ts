@@ -18,8 +18,19 @@ import {
   type Range,
 } from '../errors/index.js';
 import type { AttrContext } from '../generated/TDCParser.js';
-import { memberExpressionToName } from '../expr/evaluate.js';
+import {
+  memberExpressionToName,
+  PREV_NOT_IN_CONDITION,
+  PREV_NOT_IN_PARAMETER,
+} from '../expr/evaluate.js';
 import { matchKey } from '../expr/match-key.js';
+import {
+  checkRecordRead,
+  checkWordNearColumn,
+  comparedColumn,
+  COMPARISONS,
+  readOf,
+} from './expr-reads.js';
 
 import {
   BUILTIN_SEQUENCES,
@@ -122,15 +133,26 @@ export interface ExprSite {
   readonly label: string;
   /** Its article, for the two messages that need one. */
   readonly article: string;
+  /** Why `prev()` cannot be read here, when it cannot. A formula answers for itself. */
+  readonly noPrev?: string | undefined;
 }
 
-const IF_SITE: ExprSite = { label: 'if expression', article: 'an' };
+const IF_SITE: ExprSite = {
+  label: 'if expression',
+  article: 'an',
+  noPrev: PREV_NOT_IN_CONDITION,
+};
 
 /** The site's noun phrase, for an attribute that holds an expression. */
-export function exprSite(attribute: string, kind = 'expression'): ExprSite {
+export function exprSite(
+  attribute: string,
+  kind: 'expression' | 'parameter' = 'expression',
+): ExprSite {
+  const noPrev = kind === 'parameter' ? PREV_NOT_IN_PARAMETER : PREV_NOT_IN_CONDITION;
   return {
     label: `${attribute}= ${kind}`,
     article: /^[aeiou]/i.test(attribute) ? 'an' : 'a',
+    noPrev: attribute === 'expr' ? undefined : noPrev,
   };
 }
 
@@ -242,6 +264,8 @@ export function checkIfExpression(
   // The arrays that sit where an array belongs — the right side of `in`. Every
   // other one is flagged, so `if="[1,2]"` cannot reach the evaluator.
   const inMembership = new Set<jsep.Expression>();
+  // And the places a list MADE by a function may stand — see `markListPlace`.
+  const listPlaces = new Set<jsep.Expression>();
 
   // Walk AST and collect unsupported operators.
   const walk = (node: jsep.Expression): void => {
@@ -249,7 +273,10 @@ export function checkIfExpression(
       case 'BinaryExpression':
       case 'LogicalExpression': {
         const bin = node as jsep.BinaryExpression;
-        if (bin.operator === 'in') inMembership.add(bin.right);
+        if (bin.operator === 'in') {
+          inMembership.add(bin.right);
+          markListPlace(bin.right, listPlaces);
+        }
         if (!SUPPORTED_BINARY_OPERATORS.includes(bin.operator)) {
           const suggestion = closestMatch(bin.operator, SUPPORTED_BINARY_OPERATORS);
           sink.diagnostics.push({
@@ -383,7 +410,34 @@ export function checkIfExpression(
             code: 'TDC258',
           });
         }
+        if (LIST_RETURNING_FUNCTIONS.includes(name) && !listPlaces.has(node)) {
+          sink.diagnostics.push({
+            severity: 'error',
+            source: 'validator',
+            ...valRange,
+            message: `${name}() makes a list, and a single value is read here`,
+            hint:
+              'Take one part with at(split(Items, ","), 0), count them with ' +
+              'count(split(Items, ",")), or write them back as text with ' +
+              'join(split(Items, ","), " "). On the right of "in" it is the list to look in.',
+            code: 'TDC259',
+          });
+        }
+        if (name === 'prev' && site.noPrev !== undefined) {
+          sink.diagnostics.push({
+            severity: 'error',
+            source: 'validator',
+            ...valRange,
+            message: site.noPrev,
+            code: 'TDC331',
+          });
+        }
         if (name === 'at') checkAtCall(call, valRange, sink);
+        const [subject, ...others] = call.arguments;
+        const readsList =
+          LIST_READING_FUNCTIONS.includes(name) ||
+          (LIST_OR_VALUES_FUNCTIONS.includes(name) && others.length === 0);
+        if (subject && readsList) markListPlace(subject, listPlaces);
         for (const arg of call.arguments) walk(arg);
         return;
       }
@@ -413,6 +467,29 @@ export interface ExprSink {
  * today; when a second joins, it goes here and the check below stays put.
  */
 const LIST_RETURNING_FUNCTIONS: readonly string[] = ['split'];
+
+/** The functions whose first argument is a list. */
+const LIST_READING_FUNCTIONS: readonly string[] = [
+  'at',
+  'count',
+  'join',
+  'mean',
+  'median',
+  'stddev',
+  'sum',
+];
+
+/** These range over a list given alone, and over loose values otherwise. */
+const LIST_OR_VALUES_FUNCTIONS: readonly string[] = ['max', 'min'];
+
+/** `node` may be a list — and, when it is a ternary, so may either of its branches. */
+function markListPlace(node: jsep.Expression, places: Set<jsep.Expression>): void {
+  places.add(node);
+  if (node.type !== 'ConditionalExpression') return;
+  const { consequent, alternate } = node as jsep.ConditionalExpression;
+  markListPlace(consequent, places);
+  markListPlace(alternate, places);
+}
 
 /**
  * `at(subject, index)`, checked before the run rather than during it.
@@ -631,7 +708,11 @@ export function checkExpressionNames(
       }
     }
 
-    if (tail.length === 0) return;
+    if (tail.length === 0) {
+      // A record compared or tested on its own was its own name as text on every row.
+      if (compounds.includes(root) && !eachBuiltins.includes(root)) checkWord(node);
+      return;
+    }
 
     // On a plain sequence the tail is a VALUE — `Gender.Male` asks whether Gender
     // came out Male — and where the config says outright what it produces, a
@@ -737,13 +818,41 @@ export function checkExpressionNames(
     );
   };
 
+  /**
+   * A place where a word may be meant as text: the right of a comparison, a function's argument,
+   * a ternary's branch. A record's name or a field it lacks is refused there too, and a word one
+   * slip away from a column is worth a warning.
+   */
+  const names = { declared: everything, records: compounds, finiteValues };
+  const site = {
+    attribute: attr._attrName?.text ?? 'if',
+    at: valRange,
+    diagnostics: sink.diagnostics,
+  };
+  const checkWord = (node: jsep.Expression, beside?: string): void => {
+    const read = readOf(node, beside);
+    if (!read || eachBuiltins.includes(read.text)) return;
+    if (!checkRecordRead(read, names, site)) checkWordNearColumn(read, names, site);
+  };
+
   /** `asName` says whether an identifier here is a reference or a bare word. */
-  const walk = (node: jsep.Expression, asName: boolean): void => {
+  const walk = (node: jsep.Expression, asName: boolean, beside?: string): void => {
     switch (node.type) {
       case 'Identifier':
       case 'MemberExpression':
         if (asName) checkName(node);
+        else checkWord(node, beside);
         return;
+      case 'CallExpression':
+        for (const arg of (node as jsep.CallExpression).arguments) walk(arg, false);
+        return;
+      case 'ConditionalExpression': {
+        const cond = node as jsep.ConditionalExpression;
+        walk(cond.test, true);
+        walk(cond.consequent, false);
+        walk(cond.alternate, false);
+        return;
+      }
       case 'UnaryExpression':
         walk((node as jsep.UnaryExpression).argument, asName);
         return;
@@ -761,7 +870,7 @@ export function checkExpressionNames(
         checkEqualityValue(bin);
         // Arithmetic on a bare word is meaningless, so both sides are names
         // there; on a comparison the right side may be the word to match.
-        walk(bin.right, !comparison);
+        walk(bin.right, !comparison, comparison ? comparedColumn(bin.left) : undefined);
         return;
       }
       default:
@@ -771,9 +880,6 @@ export function checkExpressionNames(
 
   walk(ast, true);
 }
-
-/** Operators whose right side may be a bare word rather than a name. */
-const COMPARISONS: readonly string[] = ['==', '!=', '===', '!==', '<', '>', '<=', '>='];
 
 /** The four that ask whether a column IS a value — the only ones a list can judge. */
 const EQUALITIES: readonly string[] = ['==', '!=', '===', '!=='];

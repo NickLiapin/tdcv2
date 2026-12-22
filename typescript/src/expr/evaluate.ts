@@ -22,6 +22,7 @@
 
 import jsep from 'jsep';
 
+import { isInt64 } from '../lib/int64.js';
 import * as TdcMath from '../math/tdc-math.js';
 import { hashUnit, noiseUnit } from '../prng/seekable.js';
 import { sequenceValueAt } from '../sequence/types.js';
@@ -85,6 +86,12 @@ export type ExprScope = ((name: string) => string | undefined) & {
    * list functions read these instead of the joined text; nothing else does.
    */
   readonly list?: (name: string) => readonly string[] | undefined;
+  /**
+   * Told when a statistic was asked of a list with nothing in it. `max()` of no members has no
+   * answer, which is a blank rather than a mistake: a formula leaves the cell empty, as it does
+   * for a blank operand. A condition needs no telling — it compares with NaN and says no.
+   */
+  readonly emptyList?: () => void;
 };
 
 /**
@@ -102,6 +109,12 @@ const LIST_TAKING = new Set([
   'min',
   'max',
 ]);
+
+/**
+ * The statistics an empty list has no answer to. `sum` and `count` are not here: nothing adds up
+ * to zero, and there are zero of them.
+ */
+const NEEDS_AN_ELEMENT = new Set(['max', 'min', 'mean', 'median', 'stddev']);
 
 /** The elements behind `node` when it names a list column; `undefined` for anything else. */
 function namedList(node: jsep.Expression, scope: ExprScope): unknown[] | undefined {
@@ -128,6 +141,19 @@ function namedList(node: jsep.Expression, scope: ExprScope): unknown[] | undefin
  */
 export type PrevScope = (name: string) => string | undefined;
 
+/** The run's sentences about `prev()`, shared with `check` (TDC331) so the two say one thing. */
+export const PREV_NEEDS_ORDER =
+  'prev() needs rows computed in order — add mode="sequential" to <env>. Without it the engine ' +
+  'may compute any row without the one before it.';
+export const PREV_NOT_IN_CONDITION =
+  'prev() cannot be read from a condition — an if=, filter= or assert is answered per row and the ' +
+  'engine may take the rows in any order. Compute the lookback in a <gen type="formula"> and test ' +
+  'that column instead.';
+export const PREV_NOT_IN_PARAMETER =
+  'prev() cannot be read from a distribution parameter — a draw is made per row and the engine may ' +
+  'take the rows in any order. Compute the lookback in a <gen type="formula"> and name that column ' +
+  'here.';
+
 /**
  * `prev()` reached from a condition — `if=`, `filter=`, `assert that=`.
  *
@@ -137,11 +163,7 @@ export type PrevScope = (name: string) => string | undefined;
  * an attribute their config already carries is worse than not answering.
  */
 const PREV_IN_CONDITION: PrevScope = () => {
-  throw new Error(
-    'prev() cannot be read from a condition — an if=, filter= or assert is answered ' +
-      'per row and the engine may take the rows in any order. Compute the lookback in a ' +
-      '<gen type="formula"> and test that column instead.',
-  );
+  throw new Error(PREV_NOT_IN_CONDITION);
 };
 
 /** Evaluate `expr` with names resolved by `scope`, as a boolean. */
@@ -214,21 +236,14 @@ function toBoolean(v: unknown): boolean {
  * the same words compute uses, not a quiet slide into floating point.
  */
 
-const INT64_MIN = -9223372036854775808n;
-const INT64_MAX = 9223372036854775807n;
-
 /** Digits, optionally signed, and nothing else — no point, no exponent. */
 const WHOLE_NUMBER = /^[+-]?\d+$/;
-
-function withinInt64(v: bigint): boolean {
-  return v >= INT64_MIN && v <= INT64_MAX;
-}
 
 /** A literal's own text as an exact whole number, or null if it is not one. */
 function exactIntegerLiteral(raw: string | undefined): bigint | null {
   if (raw === undefined || !WHOLE_NUMBER.test(raw)) return null;
   const v = BigInt(raw);
-  return withinInt64(v) ? v : null;
+  return isInt64(v) ? v : null;
 }
 
 /**
@@ -244,14 +259,14 @@ function asExactInteger(v: unknown): bigint | null {
   if (typeof v === 'number') return Number.isSafeInteger(v) ? BigInt(v) : null;
   if (typeof v === 'string' && WHOLE_NUMBER.test(v)) {
     const parsed = BigInt(v);
-    return withinInt64(parsed) ? parsed : null;
+    return isInt64(parsed) ? parsed : null;
   }
   return null;
 }
 
 /** The result of whole-number arithmetic, refused rather than rounded if it leaves the domain. */
 function checkedInteger(v: bigint): bigint {
-  if (!withinInt64(v)) {
+  if (!isInt64(v)) {
     throw new Error(`integer overflow: ${v.toString()} is outside the signed 64-bit range`);
   }
   return v;
@@ -336,10 +351,7 @@ function walk(node: JsepNode, scope: ExprScope, prev?: PrevScope): unknown {
           );
         }
         if (prev === undefined) {
-          throw new Error(
-            'prev() needs rows computed in order — add mode="sequential" to <env>. Without it ' +
-              'the engine may compute any row without the one before it.',
-          );
+          throw new Error(PREV_NEEDS_ORDER);
         }
         const earlier = prev((target as jsep.Identifier).name);
         // No earlier row (the first one), or a cell that row did not have: the
@@ -353,11 +365,14 @@ function walk(node: JsepNode, scope: ExprScope, prev?: PrevScope): unknown {
       const fn = FUNCTIONS[name];
       if (!fn) throw new Error(`unknown function "${name}"`);
       const lists = LIST_TAKING.has(name);
-      return fn(
-        call.arguments.map(
-          (a) => (lists ? namedList(a, scope) : undefined) ?? walk(a, scope, prev),
-        ),
+      const args = call.arguments.map(
+        (a) => (lists ? namedList(a, scope) : undefined) ?? walk(a, scope, prev),
       );
+      const [only] = args;
+      if (NEEDS_AN_ELEMENT.has(name) && Array.isArray(only) && only.length === 0) {
+        scope.emptyList?.();
+      }
+      return fn(args);
     }
     case 'ArrayExpression': {
       // Only ever the right side of `in`, where it is a set of values to test
@@ -735,13 +750,13 @@ function num(args: readonly unknown[], index: number): number {
   return asNumber(at(args, index));
 }
 
-/** An argument as text. A list never reaches here — only `in` produces one. */
+/** An argument as text, a whole number by its own digits. The validator keeps a list away. */
 function text(args: readonly unknown[], index: number): string {
   const value = at(args, index);
   if (value === null || value === undefined) return '';
   if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  throw new Error('a string function was given a list');
+  if (Array.isArray(value)) throw new Error('a string function was given a list');
+  return strictText(value);
 }
 
 /**
@@ -860,9 +875,11 @@ function applyBinary(op: string, left: unknown, right: unknown): unknown {
       const ln = numericOperand(left);
       const rn = numericOperand(right);
       if (ln !== undefined && rn !== undefined) return ln + rn;
-      return typeof left === 'number' || typeof right === 'number'
-        ? asNumber(left) + asNumber(right)
-        : String(left) + String(right);
+      // One side is text, so the two are joined — whatever the other side is. A whole number
+      // used to join (`Name + 5`) and a decimal to be refused (`Name + 5.5`). A calculation
+      // with no answer stays one: `Name + 0/0` must not print the word "NaN".
+      if (hasNoAnswer(left) || hasNoAnswer(right)) return Number.NaN;
+      return strictText(left) + strictText(right);
     }
     case '-': {
       const whole = bothWhole(left, right);
@@ -1067,6 +1084,11 @@ function numericOperand(v: unknown): number | undefined {
     return Number.isNaN(n) ? undefined : n;
   }
   return undefined;
+}
+
+/** A calculation that came to nothing printable: NaN or an infinity. */
+function hasNoAnswer(v: unknown): boolean {
+  return typeof v === 'number' && !Number.isFinite(v);
 }
 
 function asNumber(v: unknown): number {

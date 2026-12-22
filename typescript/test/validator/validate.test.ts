@@ -639,7 +639,7 @@ describe('validator — if-expression checks', () => {
   });
 
   it('accepts the ternary and a list on the right of in', () => {
-    const r = run(wrap('if="(x > 1 ? x : 0) in [1, 2, 3]"'));
+    const r = run(wrap('if="(_count > 1 ? _count : 0) in [1, 2, 3]"'));
     expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
   });
 

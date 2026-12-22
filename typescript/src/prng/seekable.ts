@@ -92,6 +92,10 @@ export function seekableUniforms(
  * already identical in five implementations. Nothing new to port but the bits.
  */
 export function hashUnit(n: number, salt: number): number {
+  // Text where a number belongs arrives as NaN, and the answer to it is NaN, as in every other
+  // function. Hashing its bits gave one plausible number on every row, and a different one in a
+  // language whose NaN has the sign bit set.
+  if (Number.isNaN(n) || Number.isNaN(salt)) return Number.NaN;
   // Both numbers go into the key, so a different salt is a different stream
   // over the same n — which is the whole point of the second argument.
   return seekableGen('hash', `${bitsHex(n)}|${bitsHex(salt)}`, 0)();
