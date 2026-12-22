@@ -1,6 +1,7 @@
 ---
 address: ireland.tax.vat
-description: Irish VAT (IE + 7 digits + 1 uppercase letter)
+description: Irish VAT number — IE followed by seven digits and a mod-23 check letter, the same check a PPS number carries, so the value is drawn from ireland.docs.pps. The letter comes from "WABCDEFGHIJKLMNOPQRSTUV" by (digits weighted 8,7,6,5,4,3,2) mod 23. This is the eight-character form companies hold; the nine-character form with a trailing A or H, and the pre-1991 form with a letter in second place, are not generated.
 generator: tdc
 ---
-<gen type="regex" value="IE[0-9]{7}[A-Z]"/>
+<sequence name="number"><gen type="template" value="ireland.docs.pps"/></sequence>
+<data>IE${{number}}</data>

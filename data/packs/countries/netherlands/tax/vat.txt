@@ -1,11 +1,11 @@
 ---
 address: netherlands.tax.vat
-description: Dutch VAT / BTW (NL + 9 digits + B + 2-digit branch 01-99, no checksum)
+description: Dutch VAT number (btw-identificatienummer) — NL, the nine-digit RSIN, B and a two-digit branch 01-99. The RSIN passes the same elfproef as a BSN (weights 9,8,7,6,5,4,3,2,-1 sum to a multiple of 11), so it is drawn from netherlands.docs.bsn. This is the form a legal entity holds. A sole trader's number has carried a mod-97 check instead since 2020 and is not generated.
 generator: tdc
 ---
-<sequence name="serial"><gen type="regex" value="[0-9]{9}"/></sequence>
+<sequence name="rsin"><gen type="template" value="netherlands.docs.bsn"/></sequence>
 <!-- Branch 01-99 as a number, not an alternation: `(?:0[1-9]|[1-9][0-9])`
      picks each side half the time, so nine values would carry the weight of
      ninety. -->
 <sequence name="branch"><gen type="number" value="1..99" length="2" first_zero="true"/></sequence>
-<data>NL${{serial}}B${{branch}}</data>
+<data>NL${{rsin}}B${{branch}}</data>

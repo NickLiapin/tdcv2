@@ -132,9 +132,7 @@ describe('bundled EU VAT preset packs', () => {
     ['bulgaria.tax.vat', /^BG\d{9,10}$/],
     ['cyprus.tax.vat', /^CY\d{8}[A-Z]$/],
     ['czechia.tax.vat', /^CZ\d{8,10}$/],
-    ['denmark.tax.vat', /^DK\d{8}$/],
     ['estonia.tax.vat', /^EE\d{9}$/],
-    ['ireland.tax.vat', /^IE\d{7}[A-Z]$/],
     ['lithuania.tax.vat', /^LT(?:\d{9}|\d{12})$/],
     ['luxembourg.tax.vat', /^LU\d{8}$/],
     ['latvia.tax.vat', /^LV\d{11}$/],
@@ -150,9 +148,25 @@ describe('bundled EU VAT preset packs', () => {
     });
   }
 
-  it('netherlands.tax.vat matches NL + 9 digits + B + 01-99', () => {
+  it('denmark.tax.vat is DK + a CVR number that passes its mod-11 check', () => {
+    for (const v of render('denmark.tax.vat')) {
+      expect(v).toMatch(/^DK[1-9]\d{7}$/);
+      expect(weighted(v.slice(2), [2, 7, 6, 5, 4, 3, 2, 1]) % 11).toBe(0);
+    }
+  });
+
+  it('ireland.tax.vat is IE + 7 digits + the mod-23 check letter', () => {
+    for (const v of render('ireland.tax.vat')) {
+      expect(v).toMatch(/^IE\d{7}[A-W]$/);
+      const index = weighted(v.slice(2, 9), [8, 7, 6, 5, 4, 3, 2]) % 23;
+      expect(v[9]).toBe('WABCDEFGHIJKLMNOPQRSTUV'[index]);
+    }
+  });
+
+  it('netherlands.tax.vat is NL + an RSIN passing the elfproef + B + 01-99', () => {
     for (const v of render('netherlands.tax.vat')) {
       expect(v).toMatch(/^NL\d{9}B\d{2}$/);
+      expect(weighted(v.slice(2, 11), [9, 8, 7, 6, 5, 4, 3, 2, -1]) % 11).toBe(0);
       const branch = Number(v.slice(-2));
       expect(branch).toBeGreaterThanOrEqual(1);
       expect(branch).toBeLessThanOrEqual(99);

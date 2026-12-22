@@ -1,6 +1,7 @@
 ---
 address: denmark.tax.vat
-description: Danish VAT / CVR (DK + 8 digits, no checksum)
+description: Danish VAT number (momsnummer) — DK followed by the company's CVR number, eight digits whose last one is a mod-11 check digit (weights 2,7,6,5,4,3,2,1 over all eight sum to a multiple of 11). Drawn from denmark.docs.cvr.
 generator: tdc
 ---
-<gen type="regex" value="DK[0-9]{8}"/>
+<sequence name="cvr"><gen type="template" value="denmark.docs.cvr"/></sequence>
+<data>DK${{cvr}}</data>
