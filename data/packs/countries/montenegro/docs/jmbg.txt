@@ -5,7 +5,7 @@ generator: tdc
 locale: en
 ---
 <sequence name="dob"><gen type="date" from="1935-01-01" to="2010-12-31" format="YYYYMMDD"/></sequence>
-<sequence name="reg"><gen type="text" value="21,22,23,24,25,26,27,28,29"/></sequence>
+<sequence name="region"><gen type="text" value="21,22,23,24,25,26,27,28,29"/></sequence>
 <sequence name="serial"><gen type="regex" value="[0-9]{3}"/></sequence>
 <sequence name="check"><compute>
   <!-- The drawn date arrives as YYYYMMDD; the JMBG wants DD MM GGG. -->
@@ -18,7 +18,7 @@ locale: en
     <at><in><use name="d"/></in><index><int v="1"/></index></at>
     <at><in><use name="d"/></in><index><int v="2"/></index></at>
     <at><in><use name="d"/></in><index><int v="3"/></index></at>
-    <field name="reg"/>
+    <field name="region"/>
     <field name="serial"/>
   </concat></let>
   <let name="sum"><reduce>
@@ -48,7 +48,7 @@ locale: en
     <at><in><use name="d"/></in><index><int v="1"/></index></at>
     <at><in><use name="d"/></in><index><int v="2"/></index></at>
     <at><in><use name="d"/></in><index><int v="3"/></index></at>
-    <field name="reg"/>
+    <field name="region"/>
     <field name="serial"/>
     <field name="check"/>
   </concat></result>
