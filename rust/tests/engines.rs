@@ -16,8 +16,8 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use common::{all_cases, base_dir_of, config_of, now_of, print_excused, Case};
-use tdcv2::engine::{self, EngineError};
+use common::{all_cases, config_of, print_excused, render_config, Case};
+use tdcv2::engine::EngineError;
 use tdcv2::json::Value;
 
 /// What the reference does with a case on one engine.
@@ -60,7 +60,7 @@ fn render_on(case: &Case, engine: &str) -> Result<String, EngineError> {
     let config = config_of(case)?.with_engine(engine);
     // From the case's own folder, so a `dataPath` case finds its sample file — the same
     // resolution the CLI does from the config's directory.
-    engine::render_in(&config, now_of(case)?, base_dir_of(case).as_deref())
+    render_config(case, &config)
 }
 
 #[test]

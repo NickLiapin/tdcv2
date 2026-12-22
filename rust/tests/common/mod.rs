@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use tdcv2::engine::{self, EngineError};
 use tdcv2::json::{self, Value};
 use tdcv2::model::Config;
+use tdcv2::packs::DataPacks;
 use tdcv2::parser::{self, config_builder};
 use tdcv2::Severity;
 
@@ -51,7 +52,8 @@ pub struct Case {
     pub now: Option<String>,
     /// The folder a `type="file"` case's samples live in, relative to the cases
     /// directory. Every implementation's runner reads the same field, so file
-    /// reading can be pinned across languages like anything else.
+    /// reading can be pinned across languages like anything else. It is a layer of packs too, as
+    /// `--data-path` makes it on the command line.
     pub data_path: Option<String>,
 }
 
@@ -60,6 +62,14 @@ pub fn base_dir_of(case: &Case) -> Option<String> {
     case.data_path
         .as_ref()
         .map(|rel| fixtures_dir().join("cases").join(rel).display().to_string())
+}
+
+/// The packs a case draws from: the repository's, and its own folder's on top.
+pub fn packs_of(case: &Case) -> Option<DataPacks> {
+    match base_dir_of(case) {
+        Some(dir) => DataPacks::for_project(Some(&dir), std::slice::from_ref(&dir)).ok(),
+        None => DataPacks::discover().ok(),
+    }
 }
 
 pub fn all_cases() -> Vec<Case> {
@@ -138,15 +148,12 @@ pub fn config_of(case: &Case) -> Result<Config, EngineError> {
     // With the PACKS, as the command line has them. A pack declares its own parameters —
     // `domain=` on `common.internet.email` is one — and a validator that cannot see the pack
     // reports the parameter as an unknown attribute, so no shared case could name one.
-    let refusals: Vec<String> = tdcv2::validator::validate_in(
-        &parsed.tree,
-        tdcv2::packs::DataPacks::discover().ok(),
-        base_dir.as_deref(),
-    )
-    .into_iter()
-    .filter(|d| d.severity == Severity::Error)
-    .map(|d| format!("{} {}", d.code, d.message))
-    .collect();
+    let refusals: Vec<String> =
+        tdcv2::validator::validate_in(&parsed.tree, packs_of(case), base_dir.as_deref())
+            .into_iter()
+            .filter(|d| d.severity == Severity::Error)
+            .map(|d| format!("{} {}", d.code, d.message))
+            .collect();
     if !refusals.is_empty() {
         return Err(EngineError::Invalid(format!(
             "the validator refuses a shared case: {}",
@@ -173,11 +180,16 @@ pub fn now_of(case: &Case) -> Result<i64, EngineError> {
 
 /// What a case renders, or why it could not.
 pub fn render(case: &Case) -> Result<String, EngineError> {
-    engine::render_in(
-        &config_of(case)?,
-        now_of(case)?,
-        base_dir_of(case).as_deref(),
-    )
+    render_config(case, &config_of(case)?)
+}
+
+/// `config`, rendered the way `case` is: at its instant, from its own folder and with its packs.
+pub fn render_config(case: &Case, config: &Config) -> Result<String, EngineError> {
+    let now = now_of(case)?;
+    let (Some(dir), Some(packs)) = (base_dir_of(case), packs_of(case)) else {
+        return engine::render_in(config, now, None);
+    };
+    Ok(engine::run_in(config, &packs, now, Some(&dir))?.text())
 }
 
 /// Every case a scoreboard let through as "not ported yet", by name.

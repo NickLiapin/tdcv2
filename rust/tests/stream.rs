@@ -97,6 +97,47 @@ fn a_row_asked_in_the_middle_of_a_renewed_group_reads_the_table_its_group_began_
 }
 
 #[test]
+fn a_list_asked_for_in_the_middle_of_the_file_is_cut_as_the_whole_run_cuts_it() {
+    // Which gen joined a cell is worked out for the row alone: from the branch it took, from the
+    // draw a `<distinct>` made again, from the member its reference took. A fresh engine is asked
+    // each row FIRST, as a split run's worker or a seek asks it.
+    let lists = r#"type="text" value="a,b,c" repeat="1..2""#;
+    let choice = |name: &str| {
+        format!(
+            "<mix name=\"{name}\" percent=\"50,50\"><case><gen {lists} separator=\";\"/></case>\
+             <case><gen {lists} separator=\"|\"/></case></mix>"
+        )
+    };
+    let text = format!(
+        "<tdc><env count=\"60\" seed=\"cut\" local=\"en\">\
+         <sequence name=\"G\"><gen type=\"text\" value=\"x,y,z\"/></sequence>\
+         <pool name=\"P\" count=\"3\"><sequence name=\"tags\"><gen {lists}/></sequence></pool>\
+         <sequence name=\"R\" parent=\"G.x\"><gen type=\"pool\" value=\"P\"/></sequence>\
+         <sequence name=\"B\"><gen if=\"G == 'x'\" {lists} separator=\"/\"/>\
+         <gen type=\"text\" value=\"one\"/></sequence>\
+         <distinct>{}{}</distinct></env><block><line><data>x</data></line></block></tdc>",
+        choice("D1"),
+        choice("D2")
+    );
+    let parsed = parser::parse(&text);
+    assert!(parsed.ok(), "did not parse: {text}");
+    let config = config_builder::build(&parsed.tree, None).expect("builds");
+    let packs = tdcv2::packs::DataPacks::discover().expect("the repository's packs");
+    let whole = engine::memory::run_in(&config, &packs, 0, None).expect("the in-memory run");
+    for row in [3usize, 17, 31, 59] {
+        let seeking = engine::stream::StreamEngine::build(&config, &packs, 0, None)
+            .expect("the streaming engine");
+        for column in ["R.tags", "B", "D1", "D2"] {
+            let want = engine::RowSource::items(&whole, column, row);
+            assert!(want.is_some(), "{column} holds lists");
+            let got = seeking.members(column, row).expect("the elements");
+            assert_eq!(got, want, "{column} on row {}, asked first", row + 1);
+        }
+        assert_eq!(seeking.members("G", row), Ok(None), "G holds none");
+    }
+}
+
+#[test]
 fn an_exact_share_survives_being_answered_one_row_at_a_time() {
     // 1000 rows at 70/20/10, and the counts are exact — not "about". This is the
     // reason percent= goes through a permuted quota rather than a per-row draw,
@@ -537,5 +578,60 @@ mod a_branch_keyed_on_a_compounds_field {
             let text = config(seed, body, "Q.g");
             assert_eq!(rows_of(&text, "1"), rows_of(&text, "2"), "seed {seed}");
         }
+    }
+}
+
+/// A cell that cannot be made is a refusal for whoever reads it. Read as a blank one it lets an
+/// assertion hold over data that does not exist, and a pool filter pick members by it.
+#[test]
+fn a_reader_of_a_cell_that_cannot_be_made_is_told_why() {
+    let render = |body: &str, printed: &str| {
+        let text = format!(
+            "<tdc><env count=\"6\" seed=\"s\" local=\"en\">\
+             <sequence name=\"S\"><gen type=\"text\" value=\"x,y\"/></sequence>\
+             <pool name=\"P\" count=\"2\"><sequence name=\"k\"><gen type=\"text\" value=\"x\"/></sequence>\
+             <sequence name=\"n\"><gen type=\"number\" value=\"1..5\"/></sequence>\
+             <sequence name=\"t\"><gen type=\"text\" value=\"1,2\" repeat=\"2\"/></sequence></pool>\
+             <sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"k == S\"/></sequence>\
+             {body}</env><block><line><data>{printed}</data></line></block></tdc>"
+        );
+        let parsed = parser::parse(&text);
+        assert!(parsed.ok(), "did not parse: {text}");
+        let config = config_builder::build(&parsed.tree, None).expect("builds");
+        engine::render(&config.with_engine("2"), 0)
+    };
+    // `R` has no member to take on a row whose S is "y", and nothing prints it.
+    let cases = [
+        (r#"<assert each="R.n != 9" says="m"/>"#, "${{S}}"),
+        (r#"<assert each="count(R.t) != 9" says="m"/>"#, "${{S}}"),
+        (r#"<assert that="count(R.t) != 9" says="m"/>"#, "${{S}}"),
+        (
+            r#"<sequence name="Q"><gen type="pool" value="P" filter="R.k != n"/></sequence>"#,
+            "${{Q.n}}",
+        ),
+        (
+            r#"<sequence name="Q"><gen type="pool" value="P" filter="count(R.t) != n"/></sequence>"#,
+            "${{Q.n}}",
+        ),
+        (
+            r#"<sequence name="C"><compute><result><concat><str v="a"/><field name="R.k"/></concat></result></compute></sequence>"#,
+            "${{C}}",
+        ),
+        (
+            r#"<sequence name="F"><gen type="text" value="h,i" missing="0.8" missing_when="R.n > 0"/></sequence><assert that="F != 'q'" says="m"/>"#,
+            "${{S}}",
+        ),
+        (
+            r#"<sequence name="F"><gen type="number" distribution="normal" mean="R.n" sd="1"/></sequence><assert each="F != 'q'" says="m"/>"#,
+            "${{S}}",
+        ),
+    ];
+    for (body, printed) in cases {
+        let refused = render(body, printed).expect_err(body);
+        assert!(
+            refused.message().contains("no member satisfies filter="),
+            "{body}: {}",
+            refused.message()
+        );
     }
 }

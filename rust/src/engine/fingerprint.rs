@@ -31,6 +31,7 @@ use std::collections::HashSet;
 use std::fs::File;
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::prng::cyrb128;
 
@@ -181,14 +182,26 @@ pub fn write_piles(
     Ok(paths)
 }
 
+/// A folder of its own under `root`, for the files of one hunt.
+///
+/// Named by the process and a count of the folders it made: two runs at once in one process each
+/// remove their folder when they finish, and with a shared one the first to finish would take the
+/// other's files away.
+pub fn new_dir(root: &Path, label: &str) -> std::io::Result<PathBuf> {
+    static MADE: AtomicU64 = AtomicU64::new(0);
+    let number = MADE.fetch_add(1, Ordering::Relaxed);
+    let dir = root.join(format!("{label}-{}-{number}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
 /// Sort any number of fingerprint files into ONE sorted file. Returns the count.
 ///
 /// The records are sorted AS BYTES. Because the encoding is big-endian and
 /// fixed width, that is exactly `(hi, lo, index)` ascending — no comparator to
 /// reproduce, and no way for two implementations to disagree about the order.
 pub fn sort_files(inputs: &[PathBuf], out_path: &Path, tmp_root: &Path) -> Result<usize, String> {
-    let dir = tmp_root.join(format!("tdc-fp-sort-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let dir = new_dir(tmp_root, "tdc-fp-sort").map_err(|e| e.to_string())?;
     let mut runs: Vec<PathBuf> = Vec::new();
     let mut total = 0usize;
     let mut batch: Vec<[u8; RECORD_BYTES]> = Vec::new();

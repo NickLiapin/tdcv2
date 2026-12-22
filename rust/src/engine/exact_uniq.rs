@@ -503,8 +503,7 @@ fn fingerprint_scan(
         return Ok(None);
     }
 
-    let directory = tmp_dir.join(format!("tdc-fp-{}", std::process::id()));
-    std::fs::create_dir_all(&directory)
+    let directory = fingerprint::new_dir(tmp_dir, "tdc-fp")
         .map_err(|e| EngineError::Unsupported(format!("uniq fingerprint dir: {e}")))?;
 
     let join = JOIN.to_string();

@@ -80,6 +80,7 @@ struct WatchedScope<'a> {
     row: usize,
     has_column: &'a dyn Fn(&str) -> bool,
     value_at: &'a dyn Fn(&str) -> Option<String>,
+    list_at: &'a dyn Fn(&str) -> Option<Vec<String>>,
     seen: std::cell::RefCell<Seen>,
 }
 
@@ -109,6 +110,12 @@ impl Scope for WatchedScope<'_> {
         }
         cell
     }
+
+    /// The elements of a column that can hold a list. An empty list is an answer — `count` of it
+    /// is 0 — so it does not mark the row empty, as an empty cell read by its name does.
+    fn list(&self, name: &str) -> Option<Vec<String>> {
+        (self.list_at)(name)
+    }
 }
 
 /// `attrs` with each expression parameter evaluated on this row.
@@ -118,6 +125,7 @@ pub fn resolve(
     row: usize,
     has_column: &dyn Fn(&str) -> bool,
     value_at: &dyn Fn(&str) -> Option<String>,
+    list_at: &dyn Fn(&str) -> Option<Vec<String>>,
 ) -> EngineResult<Resolved> {
     let mut out = attrs.clone();
     let mut empty = false;
@@ -130,6 +138,7 @@ pub fn resolve(
             row,
             has_column,
             value_at,
+            list_at,
             seen: std::cell::RefCell::new(Seen::default()),
         };
         let answer = as_value(source, &scope)?;

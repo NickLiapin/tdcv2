@@ -18,10 +18,12 @@
 //! without the rows before it — and so what lets the streaming engines produce the bytes the
 //! in-memory engine does.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::model::{Field, Item, RowPoolCount, RowPoolSpec, SequenceSpec, Source};
+use crate::model::{Field, RowPoolCount, RowPoolSpec, SequenceSpec, Source};
 use crate::prng::seekable;
+use crate::sequence::composed::named_fields;
+use crate::sequence::list_items::{list_separator, spec_holds_list};
 use crate::sequence::pool::{self, PoolTable};
 
 /// The most members one row's pool may hold. Only that row's table is in memory at a time.
@@ -168,23 +170,44 @@ pub fn fields_of(spec: &RowPoolSpec, pools: &BTreeMap<String, PoolTable>) -> Vec
             }
         }
         fields.push(member.name.clone());
-        // Named gens, whether they are the whole body or stand among the parts of a composed value.
-        let named: Vec<&Field> = match &member.source {
-            Source::Fields(compound) => compound.iter().collect(),
-            Source::Items(items) => items
-                .iter()
-                .filter_map(|item| match item {
-                    Item::Field(field) => Some(field),
-                    _ => None,
-                })
-                .collect(),
-            _ => Vec::new(),
-        };
-        for field in named {
+        for field in named_gens(member) {
             fields.push(format!("{}.{}", member.name, field.name));
         }
     }
     fields
+}
+
+/// The fields that can hold a list on ONE member, by the names [`fields_of`] gives them.
+pub fn list_fields_of(spec: &RowPoolSpec, pools: &BTreeMap<String, PoolTable>) -> BTreeSet<String> {
+    let mut lists = BTreeSet::new();
+    for member in &spec.pool.sequences {
+        if let Some(gen) = member.gen().filter(|gen| gen.gen_type == "pool") {
+            if let Some(table) = pools.get(gen.attr_or("value", "").trim()) {
+                let named = |field| format!("{}.{field}", member.name);
+                lists.extend(table.lists.keys().map(named));
+            }
+            continue;
+        }
+        if spec_holds_list(member) {
+            lists.insert(member.name.clone());
+        }
+        for field in named_gens(member) {
+            if list_separator(&field.gen).is_some() {
+                lists.insert(format!("{}.{}", member.name, field.name));
+            }
+        }
+    }
+    lists
+}
+
+/// A member's named gens, whether they are its whole body or stand among the parts of a composed
+/// value.
+fn named_gens(member: &SequenceSpec) -> Vec<&Field> {
+    match &member.source {
+        Source::Fields(compound) => compound.iter().collect(),
+        Source::Items(items) => named_fields(items).collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// The most members a row can get: the fixed count, the top of the range, or — sized by a

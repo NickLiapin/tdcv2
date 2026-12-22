@@ -122,6 +122,31 @@ fn the_carrier_does_not_change_the_answer() {
     }
 }
 
+/// Each repair keeps its piles in a folder of its own and removes it at the end, so runs side by
+/// side in one process never take each other's files away.
+#[test]
+fn repairs_at_the_same_time_in_one_process_do_not_share_files() {
+    let repaired = || {
+        let (_, count, sources) = cases().swap_remove(0);
+        let tmp = std::env::temp_dir();
+        let label = "\"A × B\"";
+        (0..3)
+            .map(|_| {
+                exact_uniq::repair_with_buckets(&sources, count, label, &tmp, None, None, 8)
+                    .map(|moves| rows_of(&moves, &sources, count))
+                    .expect("the fingerprint repair should succeed")
+            })
+            .collect::<Vec<_>>()
+    };
+    let alone = repaired();
+    std::thread::scope(|scope| {
+        let side_by_side: Vec<_> = (0..4).map(|_| scope.spawn(&repaired)).collect();
+        for run in side_by_side {
+            assert_eq!(run.join().expect("a repair stopped"), alone);
+        }
+    });
+}
+
 #[test]
 fn a_hash_collision_between_different_tuples_never_becomes_a_duplicate() {
     // Pinned directly, because at these sizes a real 64-bit collision does not

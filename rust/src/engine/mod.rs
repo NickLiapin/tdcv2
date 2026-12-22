@@ -158,9 +158,9 @@ pub trait RowSource {
     /// The whole run as text — what the config's `<block>` produces.
     fn text(&self) -> String;
 
-    /// A list column's elements on one record, when the run knows them better than its joined
-    /// text does: a per-row pool's field keeps a member value holding a comma as ONE element,
-    /// where splitting the text would make two. `None` for anything else.
+    /// The elements of a column that can hold a list on one record, which the run knows better
+    /// than its joined text does: a per-row pool's field keeps a member value holding a comma as
+    /// ONE element, where splitting the text would make two. `None` for any other column.
     fn items(&self, _column: &str, _row: usize) -> Option<Vec<String>> {
         None
     }

@@ -10,6 +10,7 @@
 
 use crate::engine::{invalid, EngineError, EngineResult, RowSource};
 use crate::format::interpolate::{self, Lookup};
+use crate::generators::repeat;
 use crate::model::{AssertSpec, Config};
 use crate::output::column_type::ColumnType;
 use crate::output::columns::{self, Declared};
@@ -45,9 +46,8 @@ pub trait Cells {
     /// The value, or `None` when the column does not apply to that row.
     fn value(&self, name: &str, row: usize) -> Option<String>;
 
-    /// A list column's elements, when the run keeps them beside the joined text — a per-row
-    /// pool's field, whose member value holding a comma is one element. `None` otherwise, and
-    /// the text is split instead.
+    /// The elements of a column that can hold a list: each row's own, wherever it was cut. `None`
+    /// for any other column, and the text is split instead.
     fn items(&self, _name: &str, _row: usize) -> Option<Vec<String>> {
         None
     }
@@ -91,7 +91,8 @@ impl Cells for SourceCells<'_> {
     fn check_row(&self, row: usize) -> EngineResult<()> {
         crate::sequence::assertions::check_row(
             self.asserts,
-            &|name, at| self.value(name, at),
+            &|name, at| Ok(self.value(name, at)),
+            &|name, at| Ok(self.items(name, at)),
             &|name| self.has(name, row),
             row,
         )
@@ -417,15 +418,12 @@ fn cell_of(
     };
 
     if ty.is_list() {
-        // An empty cell is an EMPTY LIST, not a list holding one blank —
-        // splitting "" on a comma would otherwise conjure a phantom element.
         let kept = plan.soles[i]
             .as_deref()
             .and_then(|sole| rows.items(sole, row));
         let elements = match kept {
             Some(members) => members,
-            None if text.is_empty() => Vec::new(),
-            None => split(&text, plan.separators[i].as_deref().unwrap_or(",")),
+            None => repeat::split(Some(&text), plan.separators[i].as_deref().unwrap_or(",")),
         };
         return Ok(Cell::Elements(elements));
     }
@@ -459,12 +457,4 @@ impl Lookup for RowLookup<'_> {
     fn value(&self, name: &str) -> String {
         self.rows.value(name, self.row).unwrap_or_default()
     }
-}
-
-/// A literal split, not a regular expression — the separator is a piece of data.
-fn split(text: &str, separator: &str) -> Vec<String> {
-    if separator.is_empty() {
-        return vec![text.to_string()];
-    }
-    text.split(separator).map(str::to_string).collect()
 }

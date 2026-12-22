@@ -238,10 +238,13 @@ pub fn join(parts: &[String], spec: &Spec) -> EngineResult<String> {
 /// An empty cell is an EMPTY list, not a list holding one blank. Splitting `""`
 /// would invent a phantom element and emit an order row for a customer who
 /// placed none.
+///
+/// Nothing joins a list written with `separator=""`, so nothing marks where an element ends: the
+/// cell reads as its characters.
 pub fn split(cell: Option<&str>, separator: &str) -> Vec<String> {
     match cell {
         None | Some("") => Vec::new(),
-        Some(cell) if separator.is_empty() => vec![cell.to_string()],
+        Some(cell) if separator.is_empty() => cell.chars().map(String::from).collect(),
         Some(cell) => cell.split(separator).map(str::to_string).collect(),
     }
 }

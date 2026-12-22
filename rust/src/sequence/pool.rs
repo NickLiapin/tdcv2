@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 use crate::expr::match_key::match_key;
 use crate::prng::seekable;
+use crate::sequence::list_items::Cuts;
 
 /// Measured on the reference: ~320 bytes a member with four fields.
 pub const POOL_WARN_MEMBERS: i64 = 100_000;
@@ -31,6 +32,17 @@ pub struct PoolTable {
     pub fields: Vec<String>,
     /// field → one value per member.
     pub columns: BTreeMap<String, Vec<String>>,
+    /// field → where each member's value is cut, for the fields that can hold a list.
+    pub lists: BTreeMap<String, Cuts>,
+}
+
+impl PoolTable {
+    /// One member's elements of `field`, or `None` when the field never holds a list.
+    pub fn items(&self, field: &str, member: usize) -> Option<Vec<String>> {
+        let cell = self.columns.get(field).and_then(|c| c.get(member));
+        let cuts = self.lists.get(field)?;
+        Some(cuts.items(member, cell.map(String::as_str)))
+    }
 }
 
 /// The seed a pool's own values are drawn from. Part of the cross-language

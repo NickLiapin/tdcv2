@@ -25,6 +25,7 @@ use crate::expr::evaluate;
 use crate::format::interpolate::{self, Lookup};
 use crate::generators::repeat;
 use crate::model::Line;
+use crate::sequence::list_items::{items_of_cell, Separator};
 use crate::sequence::pool::PoolTable;
 
 /// The table a name walks on one row: a run-wide pool, or THIS row's table of a per-row pool.
@@ -170,18 +171,18 @@ fn overlays(
     each_info: &[(String, repeat::Spec)],
     pools: PoolOf<'_>,
     base: &dyn Lookup,
-) -> EngineResult<Vec<Vec<(String, String)>>> {
-    let mut candidates: Vec<Vec<(String, String)>> = Vec::new();
+) -> EngineResult<Vec<Vec<(String, Laid)>>> {
+    let mut candidates: Vec<Vec<(String, Laid)>> = Vec::new();
     // A sequence of the same name wins over a pool, as it does everywhere a name is read.
     match pools(name, row).filter(|_| !base.has(name)) {
         Some(walked) => {
             let table = walked.table();
             for m in 0..table.count {
                 let mut overlay = vec![
-                    ("_item".to_string(), (m + 1).to_string()),
+                    ("_item".to_string(), Laid::text(m + 1)),
                     (
                         "_item_id".to_string(),
-                        (walked.key_base() + m + 1).to_string(),
+                        Laid::text(walked.key_base() + m + 1),
                     ),
                 ];
                 for field in &table.fields {
@@ -191,7 +192,13 @@ fn overlays(
                         .and_then(|c| c.get(m))
                         .cloned()
                         .unwrap_or_default();
-                    overlay.push((format!("{name}.{field}"), value));
+                    // One member's own list keeps its elements: `count(Lines.tags)` here asks about
+                    // the member being printed.
+                    let laid = match table.lists.get(field) {
+                        Some(cuts) => Laid::List(value, cuts.separator_at(m)),
+                        None => Laid::Text(value),
+                    };
+                    overlay.push((format!("{name}.{field}"), laid));
                 }
                 candidates.push(overlay);
             }
@@ -218,9 +225,9 @@ fn overlays(
             for (k, element) in elements.into_iter().enumerate() {
                 let key = repeat::item_key(row as i64 + 1, (k + 1) as i64, lane, stride);
                 candidates.push(vec![
-                    (name.to_string(), element),
-                    ("_item".to_string(), (k + 1).to_string()),
-                    ("_item_id".to_string(), key.to_string()),
+                    (name.to_string(), Laid::Text(element)),
+                    ("_item".to_string(), Laid::text(k + 1)),
+                    ("_item_id".to_string(), Laid::text(key)),
                 ]);
             }
         }
@@ -238,9 +245,9 @@ fn overlays(
     }
     let total = kept.len();
     for (k, overlay) in kept.iter_mut().enumerate() {
-        overlay.push((format!("{name}._item"), (k + 1).to_string()));
-        overlay.push((format!("{name}._first"), (k == 0).to_string()));
-        overlay.push((format!("{name}._last"), (k + 1 == total).to_string()));
+        overlay.push((format!("{name}._item"), Laid::text(k + 1)));
+        overlay.push((format!("{name}._first"), Laid::text(k == 0)));
+        overlay.push((format!("{name}._last"), Laid::text(k + 1 == total)));
     }
     Ok(kept)
 }
@@ -252,13 +259,26 @@ fn holds(expression: Option<&str>, view: &Overlay<'_>) -> EngineResult<bool> {
     }
 }
 
+/// What an element puts under one of its names.
+enum Laid {
+    Text(String),
+    /// One member's cell of a column that can hold a list, and what joins it when it does.
+    List(String, Option<Separator>),
+}
+
+impl Laid {
+    fn text(value: impl ToString) -> Self {
+        Laid::Text(value.to_string())
+    }
+}
+
 /// The scope around, with one element's names laid over it.
 ///
 /// Shallow on purpose: every other column still resolves per record, which is exactly what
 /// makes a foreign key on the repeated line point at the right parent on every emitted row.
 struct Overlay<'a> {
     base: &'a dyn Lookup,
-    values: &'a [(String, String)],
+    values: &'a [(String, Laid)],
 }
 
 impl Lookup for Overlay<'_> {
@@ -268,18 +288,21 @@ impl Lookup for Overlay<'_> {
 
     fn value(&self, name: &str) -> String {
         match self.values.iter().find(|(n, _)| n == name) {
-            Some((_, v)) => v.clone(),
+            Some((_, Laid::Text(v) | Laid::List(v, _))) => v.clone(),
             None => self.base.value(name),
         }
     }
 
-    /// A name the element lays over is one value of it, not a list; anything else is the
-    /// scope around's.
+    /// A name the element lays over is that element's own value, and a list only when the value
+    /// itself is one; anything else is the scope around's.
     fn list(&self, name: &str) -> Option<Vec<String>> {
-        if self.values.iter().any(|(n, _)| n == name) {
-            return None;
+        match self.values.iter().find(|(n, _)| n == name) {
+            Some((_, Laid::List(cell, separator))) => {
+                Some(items_of_cell(Some(cell), separator.as_deref()))
+            }
+            Some((_, Laid::Text(_))) => None,
+            None => self.base.list(name),
         }
-        self.base.list(name)
     }
 }
 

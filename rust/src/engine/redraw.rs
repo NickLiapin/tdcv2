@@ -6,17 +6,16 @@
 //! because a generator may read other columns there — `missing_when=`, a distribution's
 //! parameter, a `${{Name}}` in a case — and it is the redrawn row's cells it has to read.
 
-use std::collections::BTreeMap;
-
-use super::memory::{self, Env, Neighbours, RowLookup, SiblingScope, Siblings};
+use super::memory::{self, Around, Beside, BesideRow, Env, Neighbours, SiblingScope, Siblings};
 use super::per_row::{self, Stream};
 use super::switch_branches::Branches;
 use super::EngineResult;
 use crate::distribution::deck;
 use crate::format::interpolate;
 use crate::generators::repeat;
-use crate::model::{Case, CasePart, Gen, Mix, SequenceSpec, Source};
+use crate::model::{Case, CasePart, Gen, Item, Mix, SequenceSpec, Source, Switch};
 use crate::prng::{seekable, Sfc32};
+use crate::sequence::list_items::{list_separator, sole_item, sole_part, Separator};
 
 /// The cell being built: the stream it draws from, its row, and where it reads the columns
 /// beside it.
@@ -26,6 +25,13 @@ pub(super) struct Cell<'a, 'e> {
     pub row: usize,
     pub env: &'a Env<'e>,
     pub siblings: &'a dyn Siblings,
+}
+
+/// One value drawn afresh, and what joins it when it is a list.
+#[derive(Default)]
+pub(super) struct Drawn {
+    pub value: String,
+    pub separator: Option<Separator>,
 }
 
 impl Cell<'_, '_> {
@@ -77,98 +83,126 @@ impl Cell<'_, '_> {
         Ok((first(done), spiked[0]))
     }
 
-    /// One value of a whole sequence: a generator, a `<mix>`, or the branch of a `<switch>` the
-    /// row's subject selects — a `<case is="p">` row comes back with another p value.
-    pub fn of_sequence(
-        &self,
-        spec: &SequenceSpec,
-        columns: &BTreeMap<String, Vec<Option<String>>>,
-    ) -> EngineResult<String> {
+    /// One value of a whole sequence, whatever its shape: a generator, one with a literal glued to
+    /// it, an `if=` branch, a `<mix>`, or the branch of a `<switch>` the row's subject selects — a
+    /// `<case is="p">` row comes back with another p value.
+    pub fn of_sequence(&self, spec: &SequenceSpec, columns: &dyn Beside) -> EngineResult<Drawn> {
         let mut prng = self.generator();
         match &spec.source {
-            Source::Gen(gen) => Ok(self.of_gen(gen, &mut prng)?.0),
+            Source::Gen(gen) => self.of_list_gen(gen, &mut prng),
             Source::Mix(mix) => self.of_mix(mix, &mut prng, columns),
             Source::Switch(sw) => match branch_on_row(sw, columns, self.row) {
                 Some((_, case)) => self.of_case(case, &mut prng, columns),
-                None => Ok(String::new()),
+                None => Ok(Drawn::default()),
             },
-            _ => Ok(String::new()),
+            // A group takes one generator per member (TDC129), so there is one branch, and a row
+            // that holds a value to redraw is a row it took.
+            Source::Branches(branches, _) => match branches.first() {
+                Some(branch) => self.of_list_gen(&branch.gen, &mut prng),
+                None => Ok(Drawn::default()),
+            },
+            Source::Items(items) => {
+                let mut value = String::new();
+                for item in items {
+                    match item {
+                        Item::Text(text) => value.push_str(text),
+                        Item::Gen(gen) => value.push_str(&self.of_gen(gen, &mut prng)?.0),
+                        Item::Field(_) | Item::Constant { .. } => {}
+                    }
+                }
+                let separator = sole_item(items).and_then(list_separator);
+                Ok(Drawn { value, separator })
+            }
+            Source::Fields(_) | Source::Compute(_) | Source::RowPool(_) => Ok(Drawn::default()),
         }
+    }
+
+    fn of_list_gen(&self, gen: &Gen, prng: &mut Sfc32) -> EngineResult<Drawn> {
+        let (value, _) = self.of_gen(gen, prng)?;
+        let separator = list_separator(gen);
+        Ok(Drawn { value, separator })
     }
 
     /// The case a draw picks, and its value. One card of a deck keyed by that draw is an exactly
     /// weighted pick.
-    fn of_mix(
-        &self,
-        mix: &Mix,
-        prng: &mut Sfc32,
-        columns: &BTreeMap<String, Vec<Option<String>>>,
-    ) -> EngineResult<String> {
+    fn of_mix(&self, mix: &Mix, prng: &mut Sfc32, columns: &dyn Beside) -> EngineResult<Drawn> {
         if mix.cases.is_empty() {
-            return Ok(String::new());
+            return Ok(Drawn::default());
         }
         let weights = deck::percent_weights(mix.percent.as_deref(), mix.cases.len())?;
         let dealt = per_row::layout_deck(None, 1, &weights, &per_row::layout_draws(None, 1, prng))?;
         match mix.cases.get(dealt.category_at(0)) {
             Some(case) => self.of_case(case, prng, columns),
-            None => Ok(String::new()),
+            None => Ok(Drawn::default()),
         }
     }
 
-    fn of_case(
-        &self,
-        case: &Case,
-        prng: &mut Sfc32,
-        columns: &BTreeMap<String, Vec<Option<String>>>,
-    ) -> EngineResult<String> {
-        let mut text = String::new();
-        for part in &case.parts {
-            text.push_str(&match part {
-                CasePart::Text(literal) => interpolate::apply(
-                    literal,
-                    self.env.config.inject.as_deref(),
-                    &RowLookup {
-                        columns,
-                        row: self.row,
-                        lists: None,
-                    },
-                )?,
-                CasePart::Gen(gen) => self.of_gen(gen, prng)?.0,
-                CasePart::Mix(mix) => self.of_mix(mix, prng, columns)?,
-                CasePart::Switch(sw) => match branch_on_row(sw, columns, self.row) {
-                    // The nested form names a stream for its branch, so its body is built as a
-                    // column of one row.
-                    Some((id, case)) => {
-                        let one = Stream::for_row(self.seed, &format!("#{id}"), self.row);
-                        first(memory::case_values(
-                            case,
-                            1,
-                            prng,
-                            self.env,
-                            Some(&one),
-                            columns,
-                        )?)
+    fn of_case(&self, case: &Case, prng: &mut Sfc32, columns: &dyn Beside) -> EngineResult<Drawn> {
+        let sole = sole_part(case);
+        let mut drawn = Drawn::default();
+        for (p, part) in case.parts.iter().enumerate() {
+            let made = match part {
+                CasePart::Text(literal) => {
+                    let row = self.row;
+                    let beside = BesideRow { columns, row };
+                    let inject = self.env.config.inject.as_deref();
+                    Drawn {
+                        value: interpolate::apply(literal, inject, &beside)?,
+                        separator: None,
                     }
-                    None => String::new(),
-                },
-            });
+                }
+                CasePart::Gen(gen) => self.of_list_gen(gen, prng)?,
+                CasePart::Mix(mix) => self.of_mix(mix, prng, columns)?,
+                CasePart::Switch(sw) => self.of_nested_switch(sw, prng, columns)?,
+            };
+            drawn.value.push_str(&made.value);
+            if sole == Some(p) {
+                drawn.separator = made.separator;
+            }
         }
-        Ok(text)
+        Ok(drawn)
+    }
+
+    /// The nested form names a stream for its branch, so its body is built as a column of one row.
+    fn of_nested_switch(
+        &self,
+        sw: &Switch,
+        prng: &mut Sfc32,
+        columns: &dyn Beside,
+    ) -> EngineResult<Drawn> {
+        let Some((id, case)) = branch_on_row(sw, columns, self.row) else {
+            return Ok(Drawn::default());
+        };
+        let one = Some(Stream::for_row(self.seed, &format!("#{id}"), self.row));
+        let mut separators = [None];
+        let values = memory::case_values(
+            case,
+            1,
+            prng,
+            self.env,
+            one.as_ref(),
+            Around {
+                columns,
+                siblings: self.siblings,
+            },
+            Some(&mut separators),
+        )?;
+        let [separator] = separators;
+        Ok(Drawn {
+            value: first(values),
+            separator,
+        })
     }
 }
 
 /// The branch of a `<switch>` that `row` takes, with the name its stream goes by.
 fn branch_on_row<'a>(
-    sw: &'a crate::model::Switch,
-    columns: &BTreeMap<String, Vec<Option<String>>>,
+    sw: &'a Switch,
+    columns: &dyn Beside,
     row: usize,
 ) -> Option<(String, &'a Case)> {
-    let key = columns
-        .get(&sw.on)
-        .and_then(|c| c.get(row))
-        .and_then(|v| v.as_deref())
-        .unwrap_or("");
-    let part = usize::try_from(Branches::of(sw).at(key)).ok()?;
+    let key = columns.text(&sw.on, row).unwrap_or_default();
+    let part = usize::try_from(Branches::of(sw).at(&key)).ok()?;
     super::switch_branches::bodies(sw).nth(part)
 }
 

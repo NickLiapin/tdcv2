@@ -18,7 +18,7 @@
 
 use std::cell::RefCell;
 
-use crate::engine::{invalid, EngineResult};
+use crate::engine::{invalid, EngineError, EngineResult};
 use crate::expr::evaluate::{as_condition, Scope};
 use crate::model::config::{AssertSpec, SequenceSpec};
 
@@ -38,15 +38,62 @@ enum Constancy {
     EmptyOnSomeRows,
 }
 
+/// A column's text on a row, from the engine: `None` for a blank cell or no such column.
+type ReadCell<'a> = &'a dyn Fn(&str, usize) -> EngineResult<Option<String>>;
+
+/// A column's elements on a row: `None` for a column that holds no lists.
+type ReadList<'a> = &'a dyn Fn(&str, usize) -> EngineResult<Option<Vec<String>>>;
+
 /// A scope that answers from row 0 and remembers every real column it was asked
 /// for — the whole discovery mechanism, and the reason no parser changes.
 struct Recording<'a> {
-    value_at: &'a dyn Fn(&str, usize) -> Option<String>,
+    value_at: ReadCell<'a>,
+    list_at: ReadList<'a>,
     known: &'a dyn Fn(&str) -> bool,
     read: RefCell<Vec<(String, String)>>,
+    /// The first cell that could not be made. A scope answers with a string and has nowhere to
+    /// put an error, and a cell read as empty would let the assertion hold over it.
+    failure: RefCell<Option<EngineError>>,
     /// The row it answers from: 0 for a whole-run assertion, the current row
     /// for a per-row one.
     row: usize,
+}
+
+impl<'a> Recording<'a> {
+    fn new(
+        value_at: ReadCell<'a>,
+        list_at: ReadList<'a>,
+        known: &'a dyn Fn(&str) -> bool,
+        row: usize,
+    ) -> Self {
+        Self {
+            value_at,
+            list_at,
+            known,
+            read: RefCell::new(Vec::new()),
+            failure: RefCell::new(None),
+            row,
+        }
+    }
+
+    fn made<T>(&self, cell: EngineResult<Option<T>>) -> Option<T> {
+        cell.unwrap_or_else(|e| {
+            self.failure.borrow_mut().get_or_insert(e);
+            None
+        })
+    }
+
+    /// Whether the assertion holds. A cell that could not be made is the reason it cannot be
+    /// read, ahead of anything the expression made of the blank left in its place.
+    fn holds(&self, expression: &str) -> EngineResult<bool> {
+        let held = as_condition(expression, self);
+        let why = match (self.failure.borrow_mut().take(), held) {
+            (Some(e), _) => e.message().to_string(),
+            (None, Err(e)) => e.message().to_string(),
+            (None, Ok(held)) => return Ok(held),
+        };
+        invalid(&format!("assert: cannot read \"{expression}\" — {why}"))
+    }
 }
 
 impl Scope for Recording<'_> {
@@ -55,7 +102,9 @@ impl Scope for Recording<'_> {
     }
 
     fn value(&self, name: &str) -> String {
-        let found = (self.value_at)(name, self.row).unwrap_or_default();
+        let found = self
+            .made((self.value_at)(name, self.row))
+            .unwrap_or_default();
         // Only a real column is recorded. A name that is not declared is not
         // data at all — the expression language reads it as its own literal
         // text, which is what lets `Kind == a` go unquoted — so it has nothing
@@ -68,6 +117,14 @@ impl Scope for Recording<'_> {
             }
         }
         found
+    }
+
+    /// A list is read as text as well: that is what writes its name down, for the failure to show
+    /// and for the whole-run check to ask about.
+    fn list(&self, name: &str) -> Option<Vec<String>> {
+        let items = self.made((self.list_at)(name, self.row))?;
+        self.value(name);
+        Some(items)
     }
 }
 
@@ -105,62 +162,49 @@ fn constant_by_construction(spec: Option<&SequenceSpec>) -> bool {
 /// and the condition would compare against whatever row 0 happened to hold.
 fn constancy(
     name: &str,
-    value_at: &dyn Fn(&str, usize) -> Option<String>,
+    value_at: ReadCell<'_>,
     spec: Option<&SequenceSpec>,
     count: usize,
-) -> Constancy {
+) -> EngineResult<Constancy> {
     if WHOLE_RUN_BUILTINS.contains(&name) || constant_by_construction(spec) {
-        return Constancy::Constant;
+        return Ok(Constancy::Constant);
     }
     let mut seen: Option<String> = None;
     for row in 0..count {
-        let value = value_at(name, row).unwrap_or_default();
+        let value = value_at(name, row)?.unwrap_or_default();
         if value.is_empty() {
-            return Constancy::EmptyOnSomeRows;
+            return Ok(Constancy::EmptyOnSomeRows);
         }
         match seen.as_deref() {
             None => seen = Some(value),
-            Some(first) if first != value => return Constancy::Varies,
+            Some(first) if first != value => return Ok(Constancy::Varies),
             Some(_) => {}
         }
     }
-    if seen.is_some() {
+    Ok(if seen.is_some() {
         Constancy::Constant
     } else {
         Constancy::EmptyOnSomeRows
-    }
+    })
 }
 
 /// Check every assertion against the finished run, refusing on the first that
 /// does not hold.
 ///
-/// `value_at` and `known` come from the engine, because a column is a vector on
+/// `value_at`, `list_at` and `known` come from the engine, because a column is a vector on
 /// one engine and a function of the row on another — and an assertion has to
 /// mean the same thing on both.
 pub fn check(
     asserts: &[AssertSpec],
     specs: &[SequenceSpec],
-    value_at: &dyn Fn(&str, usize) -> Option<String>,
+    value_at: ReadCell<'_>,
+    list_at: ReadList<'_>,
     known: &dyn Fn(&str) -> bool,
     count: usize,
 ) -> EngineResult<()> {
     for spec in asserts.iter().filter(|s| s.each.is_empty()) {
-        let scope = Recording {
-            value_at,
-            known,
-            read: RefCell::new(Vec::new()),
-            row: 0,
-        };
-        let held = match as_condition(&spec.that, &scope) {
-            Ok(held) => held,
-            Err(e) => {
-                return invalid(&format!(
-                    "assert: cannot read \"{}\" — {}",
-                    spec.that,
-                    e.message()
-                ))
-            }
-        };
+        let scope = Recording::new(value_at, list_at, known, 0);
+        let held = scope.holds(&spec.that)?;
         let read = scope.read.into_inner();
 
         // The honesty rule, applied to every name the expression touched. The
@@ -169,7 +213,7 @@ pub fn check(
         // are checked does not depend on operand order.
         for (name, _) in &read {
             let declared = specs.iter().find(|s| s.name == *name);
-            let why = match constancy(name, value_at, declared, count) {
+            let why = match constancy(name, value_at, declared, count)? {
                 Constancy::Constant => continue,
                 Constancy::Varies => format!(
                     "\"{name}\" is not the same on every row, so this would have checked the \
@@ -221,28 +265,14 @@ pub fn check(
 /// where "checks the whole file first" could not be true of every engine.
 pub fn check_row(
     asserts: &[AssertSpec],
-    value_at: &dyn Fn(&str, usize) -> Option<String>,
+    value_at: ReadCell<'_>,
+    list_at: ReadList<'_>,
     known: &dyn Fn(&str) -> bool,
     row: usize,
 ) -> EngineResult<()> {
     for spec in asserts.iter().filter(|s| !s.each.is_empty()) {
-        let scope = Recording {
-            value_at,
-            known,
-            read: RefCell::new(Vec::new()),
-            row,
-        };
-        let held = match as_condition(&spec.each, &scope) {
-            Ok(held) => held,
-            Err(e) => {
-                return invalid(&format!(
-                    "assert: cannot read \"{}\" — {}",
-                    spec.each,
-                    e.message()
-                ))
-            }
-        };
-        if held {
+        let scope = Recording::new(value_at, list_at, known, row);
+        if scope.holds(&spec.each)? {
             continue;
         }
         let read = scope.read.into_inner();

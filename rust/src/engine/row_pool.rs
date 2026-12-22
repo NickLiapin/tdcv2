@@ -41,25 +41,27 @@
 //! `<gen type="pool">` below the pool takes one member of the row's group table.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use super::memory;
 use super::{EngineError, EngineResult};
-use crate::generators::repeat;
-use crate::model::{Config, GroupLifetime, RowPoolSpec, Source};
+use crate::model::{Config, GroupLifetime, RowPoolSpec};
 use crate::packs::DataPacks;
+use crate::sequence::list_items::Cuts;
 use crate::sequence::pool::{self, PoolTable};
 use crate::sequence::row_pool;
 
 /// The row's own columns laid over a member build: the row's one value on every member.
 ///
 /// A date keeps its instant beside its text, so a member measuring from the row's date measures
-/// from the value and not from whatever format the row printed it in.
+/// from the value and not from whatever format the row printed it in. A list keeps its elements,
+/// so a member that counts them counts the row's list and not one piece of text.
 #[derive(Default)]
 pub(super) struct Outer {
     pub columns: BTreeMap<String, Vec<Option<String>>>,
     pub instants: BTreeMap<String, Vec<Option<i64>>>,
+    pub lists: BTreeMap<String, Vec<String>>,
 }
 
 /// What the builder needs from the engine to build one row's table.
@@ -81,6 +83,8 @@ pub(super) trait Rows {
     fn cell(&self, name: &str, row: usize) -> EngineResult<Option<String>>;
     /// The instant a date column kept on `row` — `None` for a column that keeps none.
     fn instant(&self, name: &str, row: usize) -> Option<Option<i64>>;
+    /// The elements a column that can hold a list has on `row` — `None` for any other column.
+    fn list(&self, name: &str, row: usize) -> EngineResult<Option<Vec<String>>>;
     /// A `renew=` condition, asked of `row` as an `if=` is.
     fn holds(&self, condition: &str, row: usize) -> EngineResult<bool>;
 }
@@ -103,6 +107,7 @@ fn empty(name: &str) -> PoolTable {
         count: 0,
         fields: Vec::new(),
         columns: BTreeMap::new(),
+        lists: BTreeMap::new(),
     }
 }
 
@@ -124,6 +129,8 @@ pub(super) struct Access {
     pub max_members: usize,
     /// The fields the row reads, `Lines.<field>`, known before any row is built.
     pub fields: Vec<String>,
+    /// The fields that can hold a list on ONE member; every field is a list over all of them.
+    pub list_fields: BTreeSet<String>,
     /// The last table built and whose it was. A row reads its pool's fields several times, and
     /// the rows of one group follow each other — so one build serves them all.
     last: RefCell<Option<(Key, Rc<PoolTable>)>>,
@@ -162,6 +169,7 @@ impl Access {
             body: RefCell::new(memory::pool_config(run, &spec.pool)),
             max_members: row_pool::max_members(spec, &run.sequences),
             fields: row_pool::fields_of(spec, &tables),
+            list_fields: row_pool::list_fields_of(spec, &tables),
             spec: spec.clone(),
             tables,
             above,
@@ -287,6 +295,9 @@ impl Access {
                 if let Some(kept) = rows.instant(column, read_row) {
                     outer.instants.insert(column.clone(), vec![kept; size]);
                 }
+                if let Some(items) = rows.list(column, read_row)? {
+                    outer.lists.insert(column.clone(), items);
+                }
                 outer.columns.insert(column.clone(), vec![value; size]);
             }
         }
@@ -330,45 +341,34 @@ pub struct Built {
     pub tables: Vec<Rc<PoolTable>>,
     pub max_members: usize,
     pub fields: Vec<String>,
+    /// The fields that can hold a list on one member — see [`Access::list_fields`].
+    pub list_fields: BTreeSet<String>,
     /// Shared by a group of rows — see [`Access::is_group`].
     pub group: bool,
 }
 
-/// Which columns are lists, and where a row's elements come from.
-///
-/// A `repeat=` column splits its own cell on its separator — an element holding the separator
-/// is two elements here, as it always was in a printed list. A per-row pool's field hands over
-/// the members' values exactly.
+/// Which columns can hold a list, and where a row's elements come from: the cuts of its own
+/// cells (see `sequence::list_items`), or — for a per-row pool's field — the members' values
+/// exactly.
 #[derive(Clone, Default)]
 pub struct Lists {
-    separators: BTreeMap<String, String>,
+    cuts: BTreeMap<String, Cuts>,
     pools: BTreeMap<String, Rc<Built>>,
 }
 
 impl Lists {
-    /// The `repeat=` columns of `config`. A reference to a pool with `repeat=` is left out: it
-    /// publishes the member's fields, never a cell of its own to split.
-    pub fn of(config: &Config) -> Self {
-        let mut separators = BTreeMap::new();
-        for spec in &config.sequences {
-            let Source::Gen(gen) = &spec.source else {
-                continue;
-            };
-            if gen.gen_type == "pool" {
-                continue;
-            }
-            if let Ok(Some(spec_repeat)) = repeat::parse(&gen.attrs) {
-                separators.insert(spec.name.clone(), spec_repeat.separator);
-            }
-        }
-        Self {
-            separators,
-            pools: BTreeMap::new(),
-        }
-    }
-
     pub fn add(&mut self, built: Rc<Built>) {
         self.pools.insert(built.name.clone(), built);
+    }
+
+    /// Keep where a finished column is cut.
+    pub fn put(&mut self, name: &str, cuts: Cuts) {
+        self.cuts.insert(name.to_string(), cuts);
+    }
+
+    /// Where a column is cut, `None` for one that never holds a list.
+    pub fn cuts(&self, name: &str) -> Option<&Cuts> {
+        self.cuts.get(name)
     }
 
     /// The per-row pool of that name, built.
@@ -378,7 +378,7 @@ impl Lists {
 
     /// Row `row`'s elements of `name`, or `None` when it is not a list.
     ///
-    /// `cell` answers a repeat column's text on the row, `None` only when no such column exists.
+    /// `cell` answers a column's text on the row, `None` only when no such column exists.
     pub fn at(
         &self,
         name: &str,
@@ -398,26 +398,9 @@ impl Lists {
                 }
             }
         }
-        let separator = self.separators.get(name)?;
-        Some(split_cell(&cell(name)?, separator))
+        let cuts = self.cuts.get(name)?;
+        Some(cuts.items(row, Some(&cell(name)?)))
     }
-
-    /// The separator of a `repeat=` column — for the streaming engine, which reads the cell
-    /// itself.
-    pub fn separator(&self, name: &str) -> Option<&str> {
-        self.separators.get(name).map(String::as_str)
-    }
-}
-
-/// A list cell's elements. An empty cell is an EMPTY list, not a list holding one blank.
-pub fn split_cell(text: &str, separator: &str) -> Vec<String> {
-    if text.is_empty() {
-        return Vec::new();
-    }
-    if separator.is_empty() {
-        return vec![text.to_string()];
-    }
-    text.split(separator).map(str::to_string).collect()
 }
 
 /// The in-memory engine's per-row pool: every row's table built in row order, and the columns
@@ -483,6 +466,7 @@ pub(super) fn register(
         tables: built,
         max_members: access.max_members,
         fields: access.fields.clone(),
+        list_fields: access.list_fields.clone(),
         group: access.is_group(),
     }))
 }
@@ -507,6 +491,10 @@ impl Rows for Materialized<'_, '_> {
         self.instants
             .get(name)
             .map(|c| c.get(row).copied().flatten())
+    }
+
+    fn list(&self, name: &str, row: usize) -> EngineResult<Option<Vec<String>>> {
+        Ok(self.env.items_at(name, self.columns, row))
     }
 
     fn holds(&self, condition: &str, row: usize) -> EngineResult<bool> {

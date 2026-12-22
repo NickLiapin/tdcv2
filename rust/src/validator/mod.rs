@@ -15,6 +15,7 @@
 //! divergence this file is meant to prevent.
 
 mod compute_check;
+mod list_names;
 mod tables;
 
 use crate::expr::match_key::match_key;
@@ -260,8 +261,8 @@ struct Validator {
     key_draws: Option<(String, Vec<String>)>,
     /// The `<pool>` whose member is being walked, if any.
     current_pool: Option<String>,
-    /// Names that are lists — a repeating sequence, a per-row pool's field — which the list
-    /// functions read as elements, so `at()` may take them without `split()` (TDC260).
+    /// Names that can hold a list, which the list functions read as elements, so `at()` may take
+    /// them without `split()` (TDC260) — see [`list_names`].
     list_columns: BTreeSet<String>,
 }
 
@@ -304,7 +305,7 @@ struct PoolScope {
 struct RowPoolInfo {
     /// Every field, dotted ones included: `qty`, `product.sku`.
     fields: Vec<String>,
-    /// Fields that are lists on every member (`repeat=`) — a list of lists outside `each`.
+    /// Fields that can be a list on one member (`repeat=`) — a list of lists outside `each`.
     list_fields: BTreeSet<String>,
     /// Shared by a group of rows (`per="Day"`, `renew=`) rather than built per row. Such a pool
     /// may be drawn from by a `<gen type="pool">` below it, and has `_renewed`.
@@ -358,11 +359,22 @@ fn group_column(pool: &Element) -> Option<&str> {
     (pool.attr("renew").is_none() && !per.is_empty() && per != "row").then_some(per)
 }
 
-/// A member whose generator makes a list — `repeat=` on any of its `<gen>`s.
-fn repeats(member: &Element) -> bool {
-    member.children.iter().any(|child| {
-        child.name == "gen" && !child.attr_value("repeat").unwrap_or("").trim().is_empty()
-    })
+/// Is this a counter's `type=`?
+fn is_counter_type(gen_type: Option<&str>) -> bool {
+    matches!(gen_type, Some("increment" | "decrement"))
+}
+
+/// Is the sequence's own value a counter? It never repeats, so `uniq` on it holds no column: no
+/// row has to remember what another one printed.
+fn draws_counter(sequence: &Element) -> bool {
+    let mut drawn = sequence
+        .children
+        .iter()
+        .filter(|child| child.kind != Kind::Data && child.attr("name").is_none());
+    match (drawn.next(), drawn.next()) {
+        (Some(only), None) => is_counter_type(only.attr_value("type")),
+        _ => false,
+    }
 }
 
 /// The way out for a `uniq="true"` value that has no list to draw from.
@@ -1546,7 +1558,7 @@ impl Validator {
                         Some(pool) => pool_size(env, pool),
                         None => Some(self.env_count),
                     };
-                    if let Some(size) = size {
+                    if let Some(size) = size.filter(|_| !draws_counter(open)) {
                         self.check_uniq_memory(open, named, size, in_pool);
                     }
                     self.check_sequence_body(open, named, declaration.wrapped_in_group.is_some());
@@ -1794,13 +1806,10 @@ impl Validator {
         );
     }
 
-    /// The per-row pools of an `<env>` and every name that is a list, gathered before the walk
-    /// so every check sees them.
-    ///
-    /// A list is a `<sequence>` whose generator repeats and every field of every per-row pool:
-    /// an expression's list functions read these as elements, so `at(Prices, 0)` is a question
-    /// with an answer rather than TDC260.
+    /// The per-row pools of an `<env>` and every name that can hold a list, gathered before the
+    /// walk so every check sees them.
     fn collect_row_pools(&mut self, env: &Element) {
+        let pool_lists = list_names::pool_list_fields(env);
         for child in &env.children {
             if !is_row_pool_node(child) {
                 continue;
@@ -1809,49 +1818,14 @@ impl Validator {
             if name.is_empty() {
                 continue;
             }
-            let list_fields: BTreeSet<String> = pool_member_nodes(child)
-                .into_iter()
-                .filter(|member| repeats(member))
-                .filter_map(|member| member.attr_value("name").map(|n| n.trim().to_string()))
-                .filter(|field| !field.is_empty())
-                .collect();
-            let fields = self.pool_fields.get(&name).cloned().unwrap_or_default();
-            self.row_pools.insert(
-                name,
-                RowPoolInfo {
-                    fields,
-                    list_fields,
-                    group: is_group_pool_node(child),
-                },
-            );
+            let info = RowPoolInfo {
+                fields: self.pool_fields.get(&name).cloned().unwrap_or_default(),
+                list_fields: pool_lists.get(&name).cloned().unwrap_or_default(),
+                group: is_group_pool_node(child),
+            };
+            self.row_pools.insert(name, info);
         }
-        for (pool, info) in &self.row_pools {
-            for field in &info.fields {
-                self.list_columns.insert(format!("{pool}.{field}"));
-            }
-        }
-        let mut sequences: Vec<&Element> = Vec::new();
-        for child in &env.children {
-            if child.kind != Kind::OpenClose {
-                continue;
-            }
-            match child.name.as_str() {
-                "sequence" => sequences.push(child),
-                "uniq" | "distinct" => sequences.extend(
-                    child
-                        .children
-                        .iter()
-                        .filter(|c| c.kind == Kind::OpenClose && c.name == "sequence"),
-                ),
-                _ => {}
-            }
-        }
-        for sequence in sequences {
-            let name = sequence.attr_value("name").unwrap_or("").trim();
-            if !name.is_empty() && repeats(sequence) {
-                self.list_columns.insert(name.to_string());
-            }
-        }
+        self.list_columns = list_names::list_columns(env, &self.row_pools, &pool_lists);
     }
 
     /// Where a pool with a lifetime opens in the walk: its `per=`, `renew=` and `count=`, and its
@@ -1870,7 +1844,9 @@ impl Validator {
         {
             self.expr_scope = None;
             self.current_pool = None;
-            self.defer_build_condition(condition.to_string(), pool.at("renew"), None);
+            let at = pool.at("renew");
+            self.check_expression_at(condition, at, "renew= expression", "a");
+            self.defer_build_condition(condition.to_string(), at, None);
         }
         // TDC320. Inside the pool both are readable, so `Id` would be the member's field in one
         // expression and the row's column in the reader's head. Refused rather than resolved by
@@ -2035,7 +2011,7 @@ impl Validator {
     /// TDC321: a list field of a per-row pool read outside an `each` over that pool.
     ///
     /// `Lines.qty` outside `each` is the list of every member's qty. When `tags` is itself a
-    /// list on each member, `Lines.tags` would be a list of lists, and a line has no way to print
+    /// list on a member, `Lines.tags` would be a list of lists, and a line has no way to print
     /// one. Inside `each="Lines"` it is one member's list, which prints like any other.
     fn check_row_pool_list_refs(&mut self, text: &str, walked: &[String], at: Pos) {
         if self.row_pools.is_empty() {
@@ -2056,8 +2032,8 @@ impl Validator {
             self.error(
                 "TDC321",
                 format!(
-                    "${{{{{reference}}}}} is a list on every member of \"{pool}\", so outside an \
-                     each over the pool it is a list of lists"
+                    "${{{{{reference}}}}} can be a list on one member of \"{pool}\", so outside \
+                     an each over the pool it is a list of lists"
                 ),
                 &format!("Print it inside <line each=\"{pool}\">, where it is one member's list."),
                 at,
@@ -3827,6 +3803,18 @@ impl Validator {
                      each draw to different members",
                 );
             }
+            return;
+        }
+        // A step written as nothing is no number, which TDC090 says; here it moves nothing.
+        let step = attrs.get("step").map_or("1", |step| step.trim());
+        let still = step.is_empty() || step.parse::<f64>().is_ok_and(|step| step == 0.0);
+        if is_counter_type(attrs.get("type").map(String::as_str)) && still {
+            self.uniq_unsupported_with(
+                open,
+                name,
+                "a counter with step=\"0\" gives every row the same number",
+                "Give the counter a step other than zero, or drop uniq=.",
+            );
             return;
         }
         let spec = crate::model::config::Gen::new(
@@ -9325,11 +9313,11 @@ impl Validator {
 
     /// `at(subject, index)`, checked before the run rather than during it.
     ///
-    /// Both halves are provable from the text alone. A name always resolves to a
-    /// STRING — a `repeat` list arrives joined, never as a list — so
-    /// `at(Items, 1)` can only ever answer with nothing, and that nothing is
-    /// indistinguishable from a legitimately short row. An index written out as
-    /// `-1`, `1.5` or `"one"` is the same kind of mistake one level down.
+    /// Both halves are provable from the text alone. A name that no `repeat=`
+    /// stands behind is one STRING on every row, so `at(Items, 1)` can only ever
+    /// answer with nothing, and that nothing is indistinguishable from a
+    /// legitimately short row. An index written out as `-1`, `1.5` or `"one"` is
+    /// the same kind of mistake one level down.
     ///
     /// The engine refuses both at run time as well; this is the earlier,
     /// better-placed half of the same rule, because `check` points at the
@@ -9342,7 +9330,7 @@ impl Validator {
             self.error(
                 "TDC260",
                 "at() needs a list, and this argument is a single value".to_string(),
-                "A repeat list reaches an expression as its joined text, so cut it first: \
+                "Only what repeat= makes is a list. Cut a single value into one first: \
                  at(split(Items, \",\"), 1).",
                 at,
             );

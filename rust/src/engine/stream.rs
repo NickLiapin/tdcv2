@@ -26,6 +26,7 @@
 //! produce data that looks right and is not. Those configs belong to another
 //! engine, and the router sends them there.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -33,7 +34,7 @@ use std::sync::Arc;
 use super::drawn_values::{drawn_gen, drawn_name, GroupsToSettle};
 use super::memory::{self, Env, DISTINCT_FUSE};
 use super::per_row;
-use super::redraw::Cell;
+use super::redraw::{Cell, Drawn};
 use super::row_pool;
 use super::stream_domain::{
     dealt_partition, domain_of, parent_of, Domain, LaidDeck, ParentCapable, ParentQuestion,
@@ -62,6 +63,10 @@ use crate::packs::DataPacks;
 use crate::parser::ast::Element;
 use crate::pattern::PatternGen;
 use crate::prng::seekable;
+use crate::sequence::composed::{composes_own_value, named_fields, uniq_fields, uniq_needs_column};
+use crate::sequence::list_items::{
+    items_of_cell, list_separator, sole_item, sole_part, source_rows, Separator,
+};
 use crate::sequence::pool::{self, PoolTable};
 use crate::stats::timeseries;
 
@@ -148,6 +153,51 @@ struct PoolRefParams {
     filter: String,
     equality: Option<(String, String)>,
     buckets: Option<std::rc::Rc<BTreeMap<String, Vec<usize>>>>,
+    /// The rows the reference covers: every one, or the ones its `parent=` names.
+    domain: Domain,
+}
+
+/// Where the cells of a column that can hold a list are cut, answered one row at a time — the
+/// streaming form of [`list_items::Cuts`](crate::sequence::list_items::Cuts).
+///
+/// Kept beside the column and never inside it: only a list function asks, so every other read of
+/// the column costs what it did.
+#[derive(Clone, Debug)]
+enum Cut {
+    /// One `<gen>` made every row.
+    Same(Separator),
+    /// The branch or the case a row took says; `None` for one that makes a single value.
+    Parts {
+        rows: std::rc::Rc<Partition>,
+        parts: Vec<Option<Cut>>,
+    },
+    /// A member of an env-level `<distinct>`: a row drawn again is joined as its new draw is.
+    Distinct {
+        group: std::rc::Rc<DistinctGroup>,
+        at: usize,
+        before: Box<Cut>,
+    },
+    /// A member of an env-level `<uniq>`: a row holds the cell of row `from[row]`.
+    Moved {
+        before: Box<Cut>,
+        from: std::rc::Rc<HashMap<usize, usize>>,
+        drawn: Overlay,
+    },
+}
+
+impl Cut {
+    fn of_gen(gen: &Gen) -> Option<Self> {
+        list_separator(gen).map(Self::Same)
+    }
+
+    /// `None` when no part makes a list, so the column holds none at all.
+    fn of_parts(rows: &std::rc::Rc<Partition>, parts: Vec<Option<Self>>) -> Option<Self> {
+        let rows = rows.clone();
+        parts
+            .iter()
+            .any(Option::is_some)
+            .then_some(Self::Parts { rows, parts })
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -170,6 +220,7 @@ enum Column {
         /// `field == Column` bucketed once, so a row costs a map lookup.
         equality: Option<(String, String)>,
         buckets: Option<std::rc::Rc<BTreeMap<String, Vec<usize>>>>,
+        domain: Domain,
     },
     /// `read="quantile" sample="exact"` — the row's point on the sorted sample comes
     /// from a scatter over the WHOLE run, so it cannot go down the generic per-row path
@@ -437,6 +488,7 @@ enum Column {
         field: String,
         filter: String,
         pick: std::rc::Rc<GroupPick>,
+        domain: Domain,
     },
     /// `<gen type="date" of="…">` — a date measured from row `i` of another column and nothing
     /// else, so it is answered a row at a time like a formula.
@@ -467,8 +519,15 @@ struct Offset {
     last: RefCell<Option<(i32, Option<date::PlainDateTime>)>>,
 }
 
-/// Columns that stand before the run's own while something is being read.
-type Overlay = std::rc::Rc<BTreeMap<String, Column>>;
+/// Columns that stand before the run's own while something is being read, with where their lists
+/// are cut.
+#[derive(Debug)]
+struct Shelf {
+    columns: BTreeMap<String, Column>,
+    lists: BTreeMap<String, Cut>,
+}
+
+type Overlay = std::rc::Rc<Shelf>;
 
 /// What the names of the value being read mean, when they are not all the run's columns.
 enum Scope {
@@ -505,17 +564,35 @@ enum Part {
     Column(Box<Column>),
 }
 
-/// One member of a `<distinct>` group: the column it would have had, and the
-/// generator it redraws from when it collides.
+/// One member of a `<distinct>` group: the column it would have had, and what it
+/// is drawn from again when it collides.
 #[derive(Clone, Debug)]
 struct DistinctMember {
     /// The column's name in the run — `Name`, or `Name.field` — and the one the refusal gives.
     column: String,
     name: String,
     base: Box<Column>,
-    gen: Gen,
+    /// A named field is a sequence of its one generator here, so both kinds of group redraw a
+    /// member through the same code — the in-memory engine's own.
+    spec: SequenceSpec,
     /// The stream a redraw takes, with the attempt number appended.
     stream: String,
+}
+
+/// One member's cell in a repaired row.
+enum Repaired {
+    /// The value it had; `None` on a row its `parent=` leaves out.
+    Kept(Option<String>),
+    Redrawn(Drawn),
+}
+
+impl Repaired {
+    fn into_value(self) -> Option<String> {
+        match self {
+            Repaired::Kept(value) => value,
+            Repaired::Redrawn(drawn) => Some(drawn.value),
+        }
+    }
 }
 
 /// The `<distinct>` groups of one compound column, or one env-level group.
@@ -586,8 +663,9 @@ pub struct StreamEngine<'a> {
     /// The per-row pools, by name — what an `each` over one walks, and what a list function
     /// reads a field's members from.
     row_pools: BTreeMap<String, std::rc::Rc<row_pool::Access>>,
-    /// The `repeat=` columns, whose cell a list function reads as its elements.
-    lists: row_pool::Lists,
+    /// Where the columns that can hold a list are cut, for the list functions. A pool's fields are
+    /// not here: their elements come from the table.
+    lists: BTreeMap<String, Cut>,
     /// For a reference inside a config-level `<distinct>`, the whole group in
     /// declaration order — including itself.
     ///
@@ -736,7 +814,7 @@ pub struct StreamRows {
     count: usize,
     sequence_names: Vec<String>,
     values: BTreeMap<String, Vec<Option<String>>>,
-    /// A per-row pool field's members on every row, kept beside its joined text.
+    /// The elements of every column that can hold a list, kept beside its joined text.
     items: BTreeMap<String, Vec<Vec<String>>>,
     text: String,
 }
@@ -752,13 +830,16 @@ impl StreamRows {
                 cells.push(engine.value_of(column, row)?);
             }
             values.insert(name.clone(), cells);
-            if let Column::RowPoolField { pool, field } = column {
-                let mut members = Vec::with_capacity(engine.count.max(0) as usize);
-                for row in 0..engine.count {
-                    let table = engine.row_pool_table(pool, row)?;
-                    members.push(table.columns.get(field).cloned().unwrap_or_default());
+            let mut lists = Vec::new();
+            for row in 0..engine.count {
+                // A column that can hold a list answers on every row, so the first row settles it.
+                match engine.elements_at(name, row)? {
+                    Some(elements) => lists.push(elements),
+                    None => break,
                 }
-                items.insert(name.clone(), members);
+            }
+            if !lists.is_empty() {
+                items.insert(name.clone(), lists);
             }
         }
         Ok(Self {
@@ -836,7 +917,7 @@ impl<'a> StreamEngine<'a> {
             // moves.
             pool_groups: BTreeMap::new(),
             row_pools: BTreeMap::new(),
-            lists: row_pool::Lists::of(config),
+            lists: BTreeMap::new(),
             pool_tables: super::memory::build_pool_tables(&Env::new(
                 config, packs, now_millis, base_dir,
             ))?
@@ -862,7 +943,8 @@ impl<'a> StreamEngine<'a> {
         crate::sequence::assertions::check(
             &config.asserts,
             &config.sequences,
-            &|name, row| engine.value_at(name, row as i32).ok().flatten(),
+            &|name, row| engine.value_at(name, row as i32),
+            &|name, row| engine.elements_at(name, row as i32),
             &|name| engine.columns.contains_key(name),
             config.count.max(0) as usize,
         )?;
@@ -885,6 +967,13 @@ impl<'a> StreamEngine<'a> {
         self.last_read.borrow_mut().clear();
         for ring in self.input_rings.values() {
             ring.borrow_mut().fill((-1, None));
+        }
+    }
+
+    /// Keep where a column is cut, for the ones that can hold a list.
+    fn keep_cut(&mut self, name: &str, cut: Option<Cut>) {
+        if let Some(cut) = cut {
+            self.lists.insert(name.to_string(), cut);
         }
     }
 
@@ -915,9 +1004,9 @@ impl<'a> StreamEngine<'a> {
                 self.build_row_pool(row_pool_spec, config)?;
                 continue;
             }
-            // An http column's uniq is a check of its answers, not an arrangement.
-            let http = matches!(&spec.source, crate::model::config::Source::Gen(g) if g.gen_type == "http");
-            if spec.uniq && !http {
+            // An http column's uniq is a check of its answers, not an arrangement, and a counter
+            // never repeats: neither needs anything the row does not have.
+            if uniq_needs_column(spec) {
                 self.build_uniq(spec)?;
                 continue;
             }
@@ -927,14 +1016,9 @@ impl<'a> StreamEngine<'a> {
                 .env_uniq_groups
                 .iter()
                 .any(|g| g.contains(&spec.name));
-            // A reference to a <pool>. A reference under a parent needs the
-            // parent's materialised column to know which rows exist at all, so
-            // that one goes to the in-memory engine rather than being guessed at.
+            // A reference to a <pool>.
             if let Source::Gen(gen) = &spec.source {
                 if gen.gen_type == "pool" {
-                    if spec.parent.is_some() {
-                        return here("a pool reference with parent=", &spec.name);
-                    }
                     // A `<uniq>` over references keeps its promise by REARRANGING
                     // the picks, and an arrangement cannot be found a row at a
                     // time — it needs the whole column. `<distinct>` is settled
@@ -1023,16 +1107,19 @@ impl<'a> StreamEngine<'a> {
                     // the construct was named that before it was named <mix>,
                     // and the stream id is part of the seed contract.
                     let domain = self.column_domain(spec, uniq_member)?;
-                    let built = self.build_mix(&format!("{}#switch", spec.name), mix, domain)?;
+                    let (built, cut) =
+                        self.build_mix(&format!("{}#switch", spec.name), mix, domain)?;
                     self.put(&spec.name, built.column);
+                    self.keep_cut(&spec.name, cut);
                     if let (Some(name), Some(flag)) = (built.flag_name, built.flag) {
                         self.put(&name, flag);
                     }
                 }
                 Source::Switch(sw) => {
                     let rows = switch_partition(sw, &self.parents, self.count);
-                    let column = self.switch_cases(&spec.name, sw, rows, uniq_member)?;
+                    let (column, cut) = self.switch_cases(&spec.name, sw, rows, uniq_member)?;
                     self.put(&spec.name, column);
+                    self.keep_cut(&spec.name, cut);
                 }
                 Source::Branches(branches, constants) => {
                     self.build_branches(spec, branches, constants, uniq_member)?;
@@ -1069,6 +1156,7 @@ impl<'a> StreamEngine<'a> {
                                     field_parents.push((stream.clone(), parent));
                                 }
                                 self.put(&stream, built.column);
+                                self.keep_cut(&stream, Cut::of_gen(&field.gen));
                             }
                             Item::Gen(gen) => {
                                 let stream = format!("{}#p{unnamed}", spec.name);
@@ -1079,20 +1167,15 @@ impl<'a> StreamEngine<'a> {
                             }
                         }
                     }
-                    let fields: Vec<Field> = items
-                        .iter()
-                        .filter_map(|item| match item {
-                            Item::Field(field) => Some(field.clone()),
-                            _ => None,
-                        })
-                        .collect();
+                    let fields: Vec<&Field> = named_fields(items).collect();
                     self.apply_distinct(spec, &fields)?;
                     self.advertise_fields(spec, field_parents);
-                    if memory::composes_own_value(items) {
+                    if composes_own_value(items) {
                         // The witness is kept only when nothing unnamed draws;
                         // otherwise the unnamed parts already answer for the row.
                         let witness = (unnamed == 0).then_some(witness).flatten();
                         self.put(&spec.name, Column::Composed { parts, witness });
+                        self.keep_cut(&spec.name, sole_item(items).and_then(Cut::of_gen));
                     }
                 }
 
@@ -1111,8 +1194,9 @@ impl<'a> StreamEngine<'a> {
                             field_parents.push((name.clone(), parent));
                         }
                         self.put(&name, built.column);
+                        self.keep_cut(&name, Cut::of_gen(&field.gen));
                     }
-                    self.apply_distinct(spec, fields)?;
+                    self.apply_distinct(spec, &fields.iter().collect::<Vec<_>>())?;
                     self.advertise_fields(spec, field_parents);
                 }
                 // A template whose address interpolates a field, as a whole column: each row
@@ -1139,6 +1223,7 @@ impl<'a> StreamEngine<'a> {
                     };
                     let built = self.build_gen(&spec.name, gen, domain)?;
                     self.put(&spec.name, built.column);
+                    self.keep_cut(&spec.name, Cut::of_gen(gen));
                     if let Some(parent) = built.parent {
                         self.parents.insert(spec.name.clone(), parent);
                     }
@@ -1270,36 +1355,108 @@ impl<'a> StreamEngine<'a> {
         pool.table_at(row.max(0) as usize, &reach, &LiveRows { engine: self })
     }
 
-    /// Row `row`'s elements of a list column — a per-row pool's field, or a `repeat=` column's
-    /// cell split on its separator. `None` for anything that is not a list.
+    /// Row `row`'s elements of a column that can hold a list, or `None` for any other.
     ///
     /// A failure is recorded and raised by the caller that can report it, as a lookup's is.
     fn list_at(&self, name: &str, row: i32) -> Option<Vec<String>> {
-        if let Some((pool, field)) = name.split_once('.') {
-            if let Some(access) = self.row_pools.get(pool) {
-                if access.fields.iter().any(|f| f == field) {
-                    return Some(match self.row_pool_table(access, row) {
-                        Ok(table) => table.columns.get(field).cloned().unwrap_or_default(),
-                        Err(e) => {
-                            self.remember(e);
-                            Vec::new()
-                        }
-                    });
-                }
-            }
-        }
-        let separator = self.lists.separator(name)?;
-        if !self.columns.contains_key(name) {
-            return None;
-        }
-        let cell = match self.value_at(name, row) {
-            Ok(value) => value.unwrap_or_default(),
+        match self.elements_at(name, row) {
+            Ok(elements) => elements,
             Err(e) => {
                 self.remember(e);
-                String::new()
+                Some(Vec::new())
+            }
+        }
+    }
+
+    /// The same, with the failure.
+    ///
+    /// A per-row pool's field is its members' values, and a reference's field is what its member
+    /// holds; any other column's cell is cut where the generator that made the row joined it.
+    fn elements_at(&self, name: &str, row: i32) -> EngineResult<Option<Vec<String>>> {
+        let overlay = self.overlay_of(name);
+        let (columns, lists) = match &overlay {
+            Some(shelf) => (&shelf.columns, &shelf.lists),
+            None => (&self.columns, &self.lists),
+        };
+        let taken = match columns.get(name) {
+            None => return Ok(None),
+            Some(Column::RowPoolField { pool, field }) => {
+                let table = self.row_pool_table(pool, row)?;
+                return Ok(Some(table.columns.get(field).cloned().unwrap_or_default()));
+            }
+            Some(Column::PoolField {
+                table,
+                reference,
+                field,
+                filter,
+                equality,
+                buckets,
+                domain,
+            }) if table.lists.contains_key(field) => {
+                if self.has_row(domain, row)? {
+                    let m = self.pool_member(table, reference, filter, equality, buckets, row)?;
+                    table.items(field, m)
+                } else {
+                    None
+                }
+            }
+            Some(Column::GroupPoolField {
+                pool,
+                reference,
+                field,
+                filter,
+                pick,
+                domain,
+            }) if pool.list_fields.contains(field) => {
+                if self.has_row(domain, row)? {
+                    self.group_member(pool, reference, filter, pick, row)?
+                        .and_then(|(table, m)| table.items(field, m))
+                } else {
+                    None
+                }
+            }
+            Some(_) => {
+                let Some(cut) = lists.get(name) else {
+                    return Ok(None);
+                };
+                let Some(cell) = self.value_at(name, row)? else {
+                    return Ok(Some(Vec::new()));
+                };
+                let separator = self.separator_at(cut, row)?;
+                return Ok(Some(items_of_cell(Some(&cell), separator.as_deref())));
             }
         };
-        Some(row_pool::split_cell(&cell, separator))
+        // A row the reference took no member on holds an empty list.
+        Ok(Some(taken.unwrap_or_default()))
+    }
+
+    /// What joins the list row `row` holds, `None` when it holds a single value.
+    fn separator_at(&self, cut: &Cut, row: i32) -> EngineResult<Option<Separator>> {
+        match cut {
+            Cut::Same(separator) => Ok(Some(separator.clone())),
+            Cut::Parts { rows, parts } => {
+                match self.part_at(rows, row)?.and_then(|part| parts.get(part)) {
+                    Some(Some(cut)) => self.separator_at(cut, row),
+                    _ => Ok(None),
+                }
+            }
+            Cut::Distinct { group, at, before } => {
+                match self.repaired_row(group, row)?.into_iter().nth(*at) {
+                    Some(Repaired::Redrawn(drawn)) => Ok(drawn.separator),
+                    _ => self.as_drawn(group, || self.separator_at(before, row)),
+                }
+            }
+            Cut::Moved {
+                before,
+                from,
+                drawn,
+            } => {
+                let held = from.get(&(row.max(0) as usize)).map_or(row, |r| *r as i32);
+                self.within(Scope::Fellows(drawn.clone()), || {
+                    self.separator_at(before, held)
+                })
+            }
+        }
     }
 
     /// The rows a top-level column is built over: every one, or the ones its `parent=` names —
@@ -1847,7 +2004,12 @@ impl StreamEngine<'_> {
         })
     }
 
-    fn build_mix(&self, stream_id: &str, mix: &Mix, domain: Domain) -> EngineResult<Built> {
+    fn build_mix(
+        &self,
+        stream_id: &str,
+        mix: &Mix,
+        domain: Domain,
+    ) -> EngineResult<(Built, Option<Cut>)> {
         let flag_name = trim_to_none(mix.flag.as_deref()).map(str::to_string);
 
         if mix.cases.is_empty() {
@@ -1855,7 +2017,7 @@ impl StreamEngine<'_> {
                 domain: domain.clone(),
                 text: "false".to_string(),
             });
-            return Ok(Built {
+            let built = Built {
                 column: Column::Constant {
                     domain,
                     text: String::new(),
@@ -1863,7 +2025,8 @@ impl StreamEngine<'_> {
                 parent: None,
                 flag_name,
                 flag,
-            });
+            };
+            return Ok((built, None));
         }
 
         let weights = deck::percent_weights(mix.percent.as_deref(), mix.cases.len())?;
@@ -1874,54 +2037,73 @@ impl StreamEngine<'_> {
         let rows = dealt_partition(dealt, domain, mix.cases.len(), own);
 
         let mut cases = Vec::with_capacity(mix.cases.len());
+        let mut cuts = Vec::with_capacity(mix.cases.len());
         for (c, case) in mix.cases.iter().enumerate() {
             let over = rows.domain(c, whole_run);
-            cases.push(self.case_parts(case, &format!("{stream_id}#c{c}"), over)?);
+            let (parts, cut) = self.case_parts(case, &format!("{stream_id}#c{c}"), over)?;
+            cases.push(parts);
+            cuts.push(cut);
         }
+        let cut = Cut::of_parts(&rows, cuts);
         let flag = flag_name.as_ref().map(|_| Column::MixFlag {
             rows: rows.clone(),
             anomaly: mix.cases.iter().map(|c| c.anomaly).collect(),
         });
-        Ok(Built {
+        let built = Built {
             column: Column::Cases { rows, cases },
             parent: None,
             flag_name,
             flag,
-        })
+        };
+        Ok((built, cut))
     }
 
     /// A case body assembled from its pieces: literal text, a generator, or a
-    /// nested mix.
+    /// nested mix — and where its value is cut, when one piece is the whole of it.
     fn case_parts(
         &self,
         case: &Case,
         stream_id: &str,
         domain: Domain,
-    ) -> EngineResult<Vec<Column>> {
+    ) -> EngineResult<(Vec<Column>, Option<Cut>)> {
+        let sole = sole_part(case);
+        let mut whole = None;
         let mut parts = Vec::with_capacity(case.parts.len());
         for (p, part) in case.parts.iter().enumerate() {
             let stream = format!("{stream_id}#p{p}");
-            parts.push(match part {
+            let (column, cut) = match part {
                 // `${{Name}}` in a case body reads the row the case is on. A plain
                 // literal keeps the cheaper variant.
                 CasePart::Text(text) => {
-                    if interpolate::has_reference(text, self.env.config.inject.as_deref()) {
-                        Column::CaseText(text.clone())
-                    } else {
-                        Column::Text(text.clone())
-                    }
+                    let column =
+                        if interpolate::has_reference(text, self.env.config.inject.as_deref()) {
+                            Column::CaseText(text.clone())
+                        } else {
+                            Column::Text(text.clone())
+                        };
+                    (column, None)
                 }
-                CasePart::Gen(gen) => self.build_gen(&stream, gen, domain.clone())?.column,
+                CasePart::Gen(gen) => {
+                    let built = self.build_gen(&stream, gen, domain.clone())?;
+                    (built.column, Cut::of_gen(gen))
+                }
                 // A nested mix contributes its value only; `flag=` is a
                 // top-level idea.
-                CasePart::Mix(mix) => self.build_mix(&stream, mix, domain.clone())?.column,
+                CasePart::Mix(mix) => {
+                    let (built, cut) = self.build_mix(&stream, mix, domain.clone())?;
+                    (built.column, cut)
+                }
                 CasePart::Switch(sw) => {
                     let rows = nested_switch_partition(sw, &domain, self.count);
                     self.switch_cases(&stream, sw, rows, domain.whole_run)?
                 }
-            });
+            };
+            parts.push(column);
+            if sole == Some(p) {
+                whole = cut;
+            }
         }
-        Ok(parts)
+        Ok((parts, whole))
     }
 
     /// A `<switch>`, each of its branches built over THE ROWS THAT CHOSE IT, not over the whole
@@ -1933,13 +2115,17 @@ impl StreamEngine<'_> {
         sw: &Switch,
         rows: std::rc::Rc<Partition>,
         whole_run: bool,
-    ) -> EngineResult<Column> {
+    ) -> EngineResult<(Column, Option<Cut>)> {
         let mut cases = Vec::with_capacity(sw.entries.len() + 1);
+        let mut cuts = Vec::with_capacity(sw.entries.len() + 1);
         for (k, (id, case)) in bodies(sw).enumerate() {
             let over = rows.domain(k, whole_run);
-            cases.push(self.case_parts(case, &format!("{stream_id}#{id}"), over)?);
+            let (parts, cut) = self.case_parts(case, &format!("{stream_id}#{id}"), over)?;
+            cases.push(parts);
+            cuts.push(cut);
         }
-        Ok(Column::Cases { rows, cases })
+        let cut = Cut::of_parts(&rows, cuts);
+        Ok((Column::Cases { rows, cases }, cut))
     }
 
     /// `<gen if="…">` branches: the first one whose condition holds — or the one with no `if=` —
@@ -1979,6 +2165,8 @@ impl StreamEngine<'_> {
                 branches: columns,
             },
         );
+        let cuts = branches.iter().map(|branch| Cut::of_gen(&branch.gen));
+        self.keep_cut(&spec.name, Cut::of_parts(&rows, cuts.collect()));
 
         // One column per distinct `anomaly_flag` name: branches sharing a name share the column.
         let mut named: Vec<String> = Vec::new();
@@ -2042,12 +2230,7 @@ impl StreamEngine<'_> {
             // the exact engine; this is the backstop for a forced one.
             return here("uniq (a whole-column rearrangement)", &spec.name);
         }
-        let Source::Fields(fields) = &spec.source else {
-            return here(
-                "uniq on a simple sequence (a whole-column draw)",
-                &spec.name,
-            );
-        };
+        let fields = uniq_fields(spec);
         if fields.is_empty() {
             return here(
                 "uniq on a simple sequence (a whole-column draw)",
@@ -2058,7 +2241,34 @@ impl StreamEngine<'_> {
             return here("uniq combined with a parent", &spec.name);
         }
 
-        self.build_exact_uniq(spec, fields)
+        self.build_exact_uniq(spec, &fields)?;
+
+        // Constants and literals beside the fields say the same on every row, whatever moved.
+        if let Source::Items(items) = &spec.source {
+            let everywhere = |text: String| Column::Constant {
+                domain: Domain::full(self.count, false),
+                text,
+            };
+            let mut beside = Vec::new();
+            let mut own = String::new();
+            for item in items {
+                match item {
+                    Item::Constant { name, text } => {
+                        let name = format!("{}.{name}", spec.name);
+                        beside.push((name, everywhere(text.clone())));
+                    }
+                    Item::Text(text) => own.push_str(text),
+                    Item::Field(_) | Item::Gen(_) => {}
+                }
+            }
+            if composes_own_value(items) {
+                beside.push((spec.name.clone(), everywhere(own)));
+            }
+            for (name, column) in beside {
+                self.put(&name, column);
+            }
+        }
+        Ok(())
     }
 
     /// The exact-engine version: each column built to its declared shares, then
@@ -2067,7 +2277,7 @@ impl StreamEngine<'_> {
     /// Where the streaming version trades exact percentages for uniqueness, this
     /// one keeps both — at the cost of a pass over the run to check, and a
     /// repair when the check finds collisions.
-    fn build_exact_uniq(&mut self, spec: &SequenceSpec, fields: &[Field]) -> EngineResult<()> {
+    fn build_exact_uniq(&mut self, spec: &SequenceSpec, fields: &[&Field]) -> EngineResult<()> {
         let mut built = Vec::with_capacity(fields.len());
         for field in fields {
             let gen = &field.gen;
@@ -2277,12 +2487,7 @@ impl StreamEngine<'_> {
             return Ok(());
         }
 
-        let as_drawn: Overlay = std::rc::Rc::new(
-            members
-                .iter()
-                .filter_map(|name| Some((name.clone(), self.columns.get(name)?.clone())))
-                .collect(),
-        );
+        let as_drawn = self.shelve(&members);
         for (j, name) in members.iter().enumerate() {
             let mut moved: BTreeMap<i32, String> = BTreeMap::new();
             for (row, values) in &overrides {
@@ -2292,6 +2497,28 @@ impl StreamEngine<'_> {
                     continue;
                 }
                 moved.insert(*row, values[j].clone());
+            }
+            // An element list moves with its cell.
+            if let Some(before) = self.lists.get(name).cloned() {
+                let mut held = HashMap::new();
+                for row in moved.keys() {
+                    let cell = self.within(Scope::Fellows(as_drawn.clone()), || {
+                        self.value_at(name, *row)
+                    })?;
+                    held.insert(*row as usize, cell.unwrap_or_default());
+                }
+                let rows: Vec<usize> = moved.keys().map(|row| *row as usize).collect();
+                let from = source_rows(
+                    &rows,
+                    |row| held[&row].clone(),
+                    |row| moved[&(row as i32)].clone(),
+                );
+                let cut = Cut::Moved {
+                    before: Box::new(before),
+                    from: std::rc::Rc::new(from),
+                    drawn: as_drawn.clone(),
+                };
+                self.keep_cut(name, Some(cut));
             }
             let base = self.columns[name].clone();
             self.put(
@@ -2304,6 +2531,18 @@ impl StreamEngine<'_> {
             );
         }
         Ok(())
+    }
+
+    /// The columns by these names as they stand now, set aside before a group replaces them.
+    fn shelve(&self, names: &[String]) -> Overlay {
+        fn of<T: Clone>(names: &[String], from: &BTreeMap<String, T>) -> BTreeMap<String, T> {
+            let kept = |name: &String| Some((name.clone(), from.get(name)?.clone()));
+            names.iter().filter_map(kept).collect()
+        }
+        std::rc::Rc::new(Shelf {
+            columns: of(names, &self.columns),
+            lists: of(names, &self.lists),
+        })
     }
 
     /// A column's value as drawn, `None` where the row has none, with the first failure put
@@ -2356,7 +2595,7 @@ impl StreamEngine<'_> {
     /// be their own manager. The repair is per row and needs nothing else: a
     /// colliding field redraws on a fresh stream until it differs, and every
     /// implementation redraws in the same order on the same streams.
-    fn apply_distinct(&mut self, spec: &SequenceSpec, fields: &[Field]) -> EngineResult<()> {
+    fn apply_distinct(&mut self, spec: &SequenceSpec, fields: &[&Field]) -> EngineResult<()> {
         let mut names: Vec<String> = Vec::new();
         let mut groups: Vec<Vec<String>> = Vec::new();
         for group in &spec.distinct_groups {
@@ -2391,9 +2630,15 @@ impl StreamEngine<'_> {
                 DistinctMember {
                     base: Box::new(self.columns[&column].clone()),
                     stream: format!("{column}#d"),
-                    column,
                     name: name.clone(),
-                    gen,
+                    spec: SequenceSpec {
+                        name: column.clone(),
+                        parent: None,
+                        source: Source::Gen(gen),
+                        distinct_groups: Vec::new(),
+                        uniq: false,
+                    },
+                    column,
                 }
             })
             .collect();
@@ -2410,7 +2655,8 @@ impl StreamEngine<'_> {
     ///
     /// Layered over the columns already built rather than folded into them,
     /// because the constraint is between sequences that are otherwise
-    /// independent.
+    /// independent. A member of any shape is drawn again by the in-memory engine's own
+    /// function, on the same stream, so the two engines repair a row alike.
     fn apply_env_distinct(
         &mut self,
         group: &[String],
@@ -2425,26 +2671,11 @@ impl StreamEngine<'_> {
             if !self.columns.contains_key(name) {
                 continue;
             }
-            match &member.source {
-                Source::Mix(_) => {
-                    return here(&format!("<distinct> member \"{name}\" is a <mix>"), name)
-                }
-                Source::Switch(_) => {
-                    return here(&format!("<distinct> member \"{name}\" is a <switch>"), name)
-                }
-                _ => {}
-            }
-            let Some(gen) = member.gen() else {
-                return here(
-                    &format!("<distinct> member \"{name}\" (must be a simple sequence)"),
-                    name,
-                );
-            };
             members.push(DistinctMember {
                 column: name.clone(),
                 name: name.clone(),
                 base: Box::new(self.columns[name].clone()),
-                gen: gen.clone(),
+                spec: (*member).clone(),
                 stream: format!("{name}#ed"),
             });
             names.push(name.clone());
@@ -2453,15 +2684,12 @@ impl StreamEngine<'_> {
             return Ok(());
         }
 
-        let groups = vec![names.clone()];
+        let drawn = self.shelve(&names);
+        let groups = vec![names];
         let complaint =
             "stream mode: <distinct> across sequences: could not find a value for sequence"
                 .to_string();
-        let drawn = members
-            .iter()
-            .map(|member| (member.column.clone(), (*member.base).clone()))
-            .collect();
-        self.put_distinct(members, &groups, complaint, Some(std::rc::Rc::new(drawn)));
+        self.put_distinct(members, &groups, complaint, Some(drawn));
         Ok(())
     }
 
@@ -2491,6 +2719,13 @@ impl StreamEngine<'_> {
         });
         for (at, name) in columns.iter().enumerate() {
             let group = group.clone();
+            // A named field is one generator on every row, so it is cut where it always was.
+            let before = self.lists.get(name).cloned();
+            if let (Some(before), true) = (before, group.drawn.is_some()) {
+                let before = Box::new(before);
+                let group = group.clone();
+                self.keep_cut(name, Some(Cut::Distinct { group, at, before }));
+            }
             self.put(name, Column::Distinct { group, at });
         }
     }
@@ -2698,20 +2933,16 @@ impl StreamEngine<'_> {
     pub fn check_row_assertions(&self, row: usize) -> EngineResult<()> {
         crate::sequence::assertions::check_row(
             &self.env.config.asserts,
-            &|name, at| self.value_at(name, at as i32).ok().flatten(),
+            &|name, at| self.value_at(name, at as i32),
+            &|name, at| self.elements_at(name, at as i32),
             &|name| self.columns.contains_key(name),
             row,
         )
     }
 
-    /// A per-row pool field's members on one row — the elements its cell joins with a comma.
-    /// `None` for any other column.
+    /// The elements a column that can hold a list has on one row. `None` for any other column.
     pub fn members(&self, name: &str, row: usize) -> EngineResult<Option<Vec<String>>> {
-        let Some(Column::RowPoolField { pool, field }) = self.columns.get(name) else {
-            return Ok(None);
-        };
-        let table = self.row_pool_table(pool, row as i32)?;
-        Ok(Some(table.columns.get(field).cloned().unwrap_or_default()))
+        self.elements_at(name, row as i32)
     }
 
     /// The parts a share-declaring pack body is planned from: its own sequences and the text
@@ -2792,7 +3023,10 @@ impl StreamEngine<'_> {
             false,
             None,
         )?;
-        let columns = std::rc::Rc::new(inner.columns);
+        let columns = std::rc::Rc::new(Shelf {
+            columns: inner.columns,
+            lists: inner.lists,
+        });
         let body = |modifier: Option<Modifier>| Column::PackBody {
             domain: domain.clone(),
             columns: columns.clone(),
@@ -2818,8 +3052,8 @@ impl StreamEngine<'_> {
         for scope in self.scopes.borrow().iter().rev() {
             match scope {
                 Scope::Body { columns, .. } => return Some(columns.clone()),
-                Scope::Fellows(columns) if columns.contains_key(name) => {
-                    return Some(columns.clone())
+                Scope::Fellows(shelf) if shelf.columns.contains_key(name) => {
+                    return Some(shelf.clone())
                 }
                 Scope::Fellows(_) => {}
             }
@@ -2830,14 +3064,14 @@ impl StreamEngine<'_> {
     /// Is there a column by this name — in the pack body being read, or in the run?
     fn has_column(&self, name: &str) -> bool {
         match self.overlay_of(name) {
-            Some(columns) => columns.contains_key(name),
+            Some(shelf) => shelf.columns.contains_key(name),
             None => self.columns.contains_key(name),
         }
     }
 
     fn value_at(&self, name: &str, row: i32) -> EngineResult<Option<String>> {
-        if let Some(columns) = self.overlay_of(name) {
-            return match columns.get(name) {
+        if let Some(shelf) = self.overlay_of(name) {
+            return match shelf.columns.get(name) {
                 Some(column) => self.value_of(column, row),
                 None => Ok(None),
             };
@@ -2923,6 +3157,10 @@ impl StreamEngine<'_> {
     ) -> EngineResult<usize> {
         let mut taken: Vec<usize> = Vec::new();
         for r in group {
+            // A row the reference does not cover prints nothing, so it takes nothing.
+            if !self.has_row(&r.domain, row)? {
+                continue;
+            }
             let candidates =
                 self.pool_candidates(&r.table, &r.filter, &r.equality, &r.buckets, row)?;
             let mut pick = draw_pool_member(&self.drawing_seed(), &r.name, &candidates, row, 0);
@@ -2987,7 +3225,8 @@ impl StreamEngine<'_> {
                         row,
                         read: &read,
                     };
-                    if evaluate::as_condition(filter, &scope)? {
+                    let taken = evaluate::as_condition(filter, &scope).map_err(EngineError::from);
+                    if self.settled(taken)? {
                         found.push(m);
                     }
                 }
@@ -3022,6 +3261,7 @@ impl StreamEngine<'_> {
         {
             let filter = gen.attr_or("filter", "").trim().to_string();
             let pick = std::rc::Rc::new(GroupPick::default());
+            let domain = self.asked_domain(spec);
             for field in access.fields.clone() {
                 self.put(
                     &format!("{}.{}", spec.name, field),
@@ -3031,6 +3271,7 @@ impl StreamEngine<'_> {
                         field,
                         filter: filter.clone(),
                         pick: pick.clone(),
+                        domain: domain.clone(),
                     },
                 );
             }
@@ -3062,6 +3303,7 @@ impl StreamEngine<'_> {
             filter: filter.clone(),
             equality: equality.clone(),
             buckets: buckets.clone(),
+            domain: self.asked_domain(spec),
         };
         self.remember_pool_group(spec, &params, &known, config);
 
@@ -3076,6 +3318,7 @@ impl StreamEngine<'_> {
                     filter: filter.clone(),
                     equality: equality.clone(),
                     buckets: buckets.clone(),
+                    domain: params.domain.clone(),
                 },
             );
         }
@@ -3139,6 +3382,7 @@ impl StreamEngine<'_> {
                 filter,
                 equality,
                 buckets,
+                domain: self.asked_domain(other),
             });
         }
         if members.len() < 2 {
@@ -3173,7 +3417,11 @@ impl StreamEngine<'_> {
                 filter,
                 equality,
                 buckets,
+                domain,
             } => {
+                if !self.has_row(domain, row)? {
+                    return Ok(None);
+                }
                 let m = self.pool_member(table, reference, filter, equality, buckets, row)?;
                 Ok(Some(
                     table
@@ -3205,15 +3453,21 @@ impl StreamEngine<'_> {
                 field,
                 filter,
                 pick,
-            } => Ok(self
-                .group_member(pool, reference, filter, pick, row)?
-                .map(|(table, m)| {
-                    table
-                        .columns
-                        .get(field)
-                        .and_then(|c| c.get(m).cloned())
-                        .unwrap_or_default()
-                })),
+                domain,
+            } => {
+                if !self.has_row(domain, row)? {
+                    return Ok(None);
+                }
+                Ok(self
+                    .group_member(pool, reference, filter, pick, row)?
+                    .map(|(table, m)| {
+                        table
+                            .columns
+                            .get(field)
+                            .and_then(|c| c.get(m).cloned())
+                            .unwrap_or_default()
+                    }))
+            }
             Column::Count => Ok(Some((row + 1).to_string())),
             Column::First => Ok(Some(bool_text(row == 0))),
             Column::Last => Ok(Some(bool_text(row == self.count - 1))),
@@ -3520,7 +3774,7 @@ impl StreamEngine<'_> {
                         // the spike, exactly as the in-memory pass does.
                         let value = outlier.unwrap_or(before);
                         let here = [row.max(0) as usize];
-                        let eligible = memory::missing_row_eligible(
+                        let eligible = self.settled(memory::missing_row_eligible(
                             missing.when.as_deref(),
                             Some(memory::Neighbours {
                                 siblings: self,
@@ -3528,7 +3782,7 @@ impl StreamEngine<'_> {
                             }),
                             here[0],
                             &value,
-                        )?;
+                        ))?;
                         if eligible
                             && seekable::uniforms(
                                 &self.drawing_seed(),
@@ -3586,13 +3840,8 @@ impl StreamEngine<'_> {
             }
 
             Column::Distinct { group, at } => {
-                let repaired = match &group.drawn {
-                    Some(drawn) => self.within(Scope::Fellows(drawn.clone()), || {
-                        self.repair_distinct(group, row)
-                    }),
-                    None => self.repair_distinct(group, row),
-                };
-                Ok(repaired?.into_iter().nth(*at).flatten())
+                let cell = self.repaired_row(group, row)?.into_iter().nth(*at);
+                Ok(cell.and_then(Repaired::into_value))
             }
 
             Column::Composed { parts, witness } => {
@@ -3635,9 +3884,8 @@ impl StreamEngine<'_> {
 
             Column::Compute { name, tree } => {
                 let fields = StreamFields { engine: self, row };
-                compute::evaluate_row(name, tree, row.max(0) as usize, &fields)
-                    .map(Some)
-                    .map_err(|e| EngineError::Invalid(e.message))
+                let made = compute::evaluate_row(name, tree, row.max(0) as usize, &fields);
+                self.settled(made.map(Some).map_err(|e| EngineError::Invalid(e.message)))
             }
 
             Column::PackBody {
@@ -3663,11 +3911,11 @@ impl StreamEngine<'_> {
                 };
                 let lookup = BodyLookup {
                     engine: self,
-                    columns,
+                    columns: &columns.columns,
                     row: r,
                 };
                 let result = self.within(scope, || {
-                    interpolate::apply(output, inject.as_deref(), &lookup)
+                    self.settled(interpolate::apply(output, inject.as_deref(), &lookup))
                 });
                 // Only now, with the body's seed off again: the modifier belongs to the column
                 // that NAMED the pack, and draws on that column's keyed streams.
@@ -3701,30 +3949,23 @@ impl StreamEngine<'_> {
                     &StreamLookup { engine: self, row },
                     &self.drawing_seed(),
                     &self.env,
-                )?;
-                self.raise_pending()?;
-                Ok(Some(value))
+                );
+                self.settled(value).map(Some)
             }
 
             Column::Formula { domain, .. } if !self.has_row(domain, row)? => Ok(None),
-            Column::Formula { expr, decimals, .. } => formula::value_at_row(
+            Column::Formula { expr, decimals, .. } => self.settled(formula::value_at_row(
                 expr,
                 *decimals,
                 row.max(0) as usize,
                 &|name| self.has_column(name),
-                &|name| match self.value_at(name, row) {
-                    Ok(value) => value,
-                    Err(e) => {
-                        self.remember(e);
-                        None
-                    }
-                },
+                &|name| self.made(self.value_at(name, row)),
                 // No previous row here, ever: this engine resolves ANY row without
                 // touching the one before it — that is its whole design — so `prev()`
                 // is refused rather than answered from a row it never computed.
                 None,
                 Some(&|name| self.list_at(name, row)),
-            ),
+            )),
         }
     }
 
@@ -3846,7 +4087,7 @@ impl StreamEngine<'_> {
                 rows: &here,
             }),
         )?;
-        Ok(instants.first().copied().flatten())
+        self.settled(Ok(instants.first().copied().flatten()))
     }
 
     /// The whole group's values for one row, with collisions redrawn.
@@ -3854,28 +4095,28 @@ impl StreamEngine<'_> {
     /// Computed once per member asked rather than memoised: the repair is a pure
     /// function of the row, so recomputing gives the same answer, and a memo
     /// would need interior mutability for no change in the data.
-    fn repair_distinct(
-        &self,
-        group: &DistinctGroup,
-        row: i32,
-    ) -> EngineResult<Vec<Option<String>>> {
+    fn repair_distinct(&self, group: &DistinctGroup, row: i32) -> EngineResult<Vec<Repaired>> {
         let DistinctGroup {
             members,
             groups,
             complaint,
             ..
         } = group;
-        let mut values: Vec<Option<String>> = Vec::with_capacity(members.len());
+        let mut cells: Vec<Repaired> = Vec::with_capacity(members.len());
         for member in members {
-            values.push(self.value_of(&member.base, row)?);
+            cells.push(Repaired::Kept(self.value_of(&member.base, row)?));
         }
 
         for group in groups {
             let mut seen: Vec<String> = Vec::new();
             for at in group {
                 let member = &members[*at];
+                let held = match &cells[*at] {
+                    Repaired::Kept(value) => value.clone(),
+                    Repaired::Redrawn(drawn) => Some(drawn.value.clone()),
+                };
                 // An inactive row, filtered out by its parent.
-                let Some(mut value) = values[*at].clone() else {
+                let Some(mut value) = held else {
                     continue;
                 };
                 let mut attempt = 0usize;
@@ -3888,14 +4129,39 @@ impl StreamEngine<'_> {
                             member.name
                         ));
                     }
-                    let stream = format!("{}{attempt}", member.stream);
-                    value = self.one_value(&member.gen, &stream, row)?.0;
+                    let drawn = self.redraw(member, attempt, row)?;
+                    value = drawn.value.clone();
+                    cells[*at] = Repaired::Redrawn(drawn);
                 }
-                seen.push(value.clone());
-                values[*at] = Some(value);
+                seen.push(value);
             }
         }
-        Ok(values)
+        Ok(cells)
+    }
+
+    /// Member `member`'s cell on `row`, drawn again for the `attempt`-th time.
+    fn redraw(&self, member: &DistinctMember, attempt: usize, row: i32) -> EngineResult<Drawn> {
+        let cell = Cell {
+            seed: &self.drawing_seed(),
+            stream_id: &format!("{}{attempt}", member.stream),
+            row: row.max(0) as usize,
+            env: &self.env,
+            siblings: self,
+        };
+        self.settled(cell.of_sequence(&member.spec, self))
+    }
+
+    /// The group's row, its members reading one another as they were drawn.
+    fn repaired_row(&self, group: &DistinctGroup, row: i32) -> EngineResult<Vec<Repaired>> {
+        self.as_drawn(group, || self.repair_distinct(group, row))
+    }
+
+    /// Read something while the members of an env-level group are what they were before it.
+    fn as_drawn<T>(&self, group: &DistinctGroup, read: impl FnOnce() -> T) -> T {
+        match &group.drawn {
+            Some(drawn) => self.within(Scope::Fellows(drawn.clone()), read),
+            None => read(),
+        }
     }
 
     /// A case body: its pieces, concatenated. A piece that does not apply on
@@ -4073,7 +4339,7 @@ impl StreamEngine<'_> {
             env: &self.env,
             siblings: self,
         };
-        cell.of_gen(gen, &mut cell.generator())
+        self.settled(cell.of_gen(gen, &mut cell.generator()))
     }
 
     /// The per-row passes an inline-built value still needs.
@@ -4109,7 +4375,7 @@ impl StreamEngine<'_> {
             // The eligibility test comes BEFORE the draw and reads the SPIKED value, both
             // exactly as the in-memory pass does — see `apply_missing`.
             let here = [row.max(0) as usize];
-            let eligible = memory::missing_row_eligible(
+            let eligible = self.settled(memory::missing_row_eligible(
                 missing.when.as_deref(),
                 Some(memory::Neighbours {
                     siblings: self,
@@ -4117,7 +4383,7 @@ impl StreamEngine<'_> {
                 }),
                 here[0],
                 &result,
-            )?;
+            ))?;
             let u = seekable::uniforms(
                 &self.drawing_seed(),
                 &format!("{}#miss", modifier.stream),
@@ -4284,19 +4550,17 @@ impl StreamEngine<'_> {
                 .map(|t| super::each::Walked::Run(t.as_ref()))
         };
         if line.items.is_some() {
-            let lines = super::each::render_group(
+            return self.settled(super::each::render_group(
                 line,
                 row.max(0) as usize,
                 inject,
                 each_info,
                 &pools,
                 &lookup,
-            )?;
-            self.raise_pending()?;
-            return Ok(lines);
+            ));
         }
         if let Some(name) = trim_to_none(line.each.as_deref()) {
-            let lines = super::each::render(
+            return self.settled(super::each::render(
                 line,
                 name,
                 row.max(0) as usize,
@@ -4304,9 +4568,7 @@ impl StreamEngine<'_> {
                 each_info,
                 &pools,
                 &lookup,
-            )?;
-            self.raise_pending()?;
-            return Ok(lines);
+            ));
         }
         let mut template = String::new();
         for part in &line.parts {
@@ -4318,17 +4580,30 @@ impl StreamEngine<'_> {
                 template.push_str(&part.text);
             }
         }
-        let mut text = interpolate::apply(&template, inject, &lookup)?;
-        self.raise_pending()?;
+        let mut text = self.settled(interpolate::apply(&template, inject, &lookup))?;
         text.push('\n');
         Ok(vec![text])
     }
 
     fn condition(&self, expression: &str, row: i32) -> EngineResult<bool> {
         let scope = StreamLookup { engine: self, row };
-        let answer = evaluate::as_condition(expression, &scope)?;
+        self.settled(evaluate::as_condition(expression, &scope).map_err(EngineError::from))
+    }
+
+    /// A reader's answer, unless a cell it read could not be made. That is the reason then,
+    /// whatever the reader made of the blank left in its place.
+    fn settled<T>(&self, answer: EngineResult<T>) -> EngineResult<T> {
         self.raise_pending()?;
-        Ok(answer)
+        answer
+    }
+
+    /// A cell for a reader that has nowhere to put an error: blank, with the failure kept for
+    /// [`Self::raise_pending`].
+    fn made<T>(&self, cell: EngineResult<Option<T>>) -> Option<T> {
+        cell.unwrap_or_else(|e| {
+            self.remember(e);
+            None
+        })
     }
 
     fn remember(&self, error: EngineError) {
@@ -4378,6 +4653,10 @@ impl row_pool::Rows for LiveRows<'_, '_> {
         }
     }
 
+    fn list(&self, name: &str, row: usize) -> EngineResult<Option<Vec<String>>> {
+        self.engine.elements_at(name, row as i32)
+    }
+
     fn holds(&self, condition: &str, row: usize) -> EngineResult<bool> {
         self.engine.condition(condition, row as i32)
     }
@@ -4423,6 +4702,21 @@ impl memory::Siblings for StreamEngine<'_> {
             }
         }
     }
+
+    fn list(&self, name: &str, row: usize) -> Option<Vec<String>> {
+        self.list_at(name, row as i32)
+    }
+}
+
+/// The columns beside a `<case>` a `<distinct>` draws again.
+impl memory::Beside for StreamEngine<'_> {
+    fn has(&self, name: &str) -> bool {
+        self.has_column(name)
+    }
+
+    fn text(&self, name: &str, row: usize) -> Option<Cow<'_, str>> {
+        memory::Siblings::at(self, name, row).map(Cow::Owned)
+    }
 }
 
 impl evaluate::Scope for StreamLookup<'_, '_> {
@@ -4464,9 +4758,11 @@ impl BodyLookup<'_, '_> {
         match column {
             Column::Compute { tree, .. } => {
                 let fields = BodyFields { body: self };
-                compute::evaluate(tree, &fields).ok()
+                let made = compute::evaluate(tree, &fields);
+                self.engine
+                    .made(made.map(Some).map_err(|e| EngineError::Invalid(e.message)))
             }
-            other => self.engine.value_of(other, self.row).ok().flatten(),
+            other => self.engine.made(self.engine.value_of(other, self.row)),
         }
     }
 }
@@ -4493,7 +4789,7 @@ impl compute::Fields for BodyFields<'_, '_, '_> {
 
 impl compute::Fields for StreamFields<'_, '_> {
     fn get(&self, name: &str) -> Option<String> {
-        self.engine.value_at(name, self.row).ok().flatten()
+        self.engine.made(self.engine.value_at(name, self.row))
     }
 }
 
@@ -4543,13 +4839,18 @@ struct StreamMemberScope<'a> {
 }
 
 impl StreamMemberScope<'_> {
+    /// The member's field `name` stands for, qualified or not.
+    fn field_name<'n>(&self, name: &'n str) -> Option<&'n str> {
+        let field = name
+            .strip_prefix(self.table.name.as_str())
+            .and_then(|rest| rest.strip_prefix('.'))
+            .unwrap_or(name);
+        self.table.columns.contains_key(field).then_some(field)
+    }
+
     fn field(&self, name: &str) -> Option<String> {
-        let prefix = format!("{}.", self.table.name);
-        let key = name.strip_prefix(&prefix).unwrap_or(name);
-        self.table
-            .columns
-            .get(key)
-            .map(|c| c.get(self.member).cloned().unwrap_or_default())
+        let column = self.table.columns.get(self.field_name(name)?)?;
+        Some(column.get(self.member).cloned().unwrap_or_default())
     }
 }
 
@@ -4564,9 +4865,7 @@ impl evaluate::Scope for StreamMemberScope<'_> {
         }
         let value = self
             .engine
-            .value_at(name, self.row)
-            .ok()
-            .flatten()
+            .made(self.engine.value_at(name, self.row))
             .unwrap_or_default();
         if self.engine.columns.contains_key(name) {
             self.read
@@ -4574,5 +4873,16 @@ impl evaluate::Scope for StreamMemberScope<'_> {
                 .insert(name.to_string(), value.clone());
         }
         value
+    }
+
+    /// The same places, asked for the elements. The row's column is read as text too, so that the
+    /// refusal for "nobody matched" can say what it held.
+    fn list(&self, name: &str) -> Option<Vec<String>> {
+        if let Some(field) = self.field_name(name) {
+            return self.table.items(field, self.member);
+        }
+        let items = self.engine.made(self.engine.elements_at(name, self.row))?;
+        self.value(name);
+        Some(items)
     }
 }

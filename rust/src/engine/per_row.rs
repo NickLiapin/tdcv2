@@ -67,6 +67,13 @@ impl Stream {
         }
     }
 
+    /// A build with no column of its own that is still dealt over the whole run: the fields of a
+    /// compound `uniq="true"` drawn again. Its layouts take their key from the PRNG, as any build
+    /// without a column does.
+    pub fn redrawn_over_the_run(seed: &str) -> Self {
+        Self::new(seed, "").dealt_whole_run(true)
+    }
+
     /// The same stream, marked as one row of a bigger build.
     #[must_use]
     pub fn for_one_row(mut self) -> Self {
@@ -291,8 +298,8 @@ pub struct Draws {
 ///
 /// A column's own, when the build has one and covers more than a single row — the same pair the
 /// streaming engine keys the same column by, so both deal the same deck. A build that has no
-/// column of its own (an inline generator inside a pack body) or that is building ONE row draws
-/// a key from its own PRNG instead.
+/// column of its own (an inline generator inside a pack body, a field drawn again) or that is
+/// building ONE row draws a key from its own PRNG instead.
 ///
 /// The one-row case is the one that matters. A per-row build hands every row the column's
 /// identity and a count of one; keyed by the column, every row would read card 0 of the same
@@ -300,7 +307,7 @@ pub struct Draws {
 /// deck dealt once is an exactly weighted pick.
 pub fn layout_draws(stream: Option<&Stream>, count: usize, prng: &mut Sfc32) -> Draws {
     match stream {
-        Some(s) if !(s.one_row && count == 1) => Draws {
+        Some(s) if !s.id.is_empty() && !(s.one_row && count == 1) => Draws {
             seed: s.seed.clone(),
             id: s.id.clone(),
         },

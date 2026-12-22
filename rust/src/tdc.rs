@@ -37,6 +37,7 @@ use crate::output::parquet_output;
 use crate::packs::{project, DataPacks};
 use crate::parser::lexer::Pos;
 use crate::parser::{self, config_builder};
+use crate::sequence::composed::uniq_needs_column;
 use crate::validator;
 
 /// Why a run could not be built.
@@ -824,11 +825,18 @@ impl Plan {
             );
         }
         let specs = &self.config.sequences;
-        if specs.iter().any(|spec| spec.uniq) {
+        if specs.iter().any(uniq_needs_column) {
             return Some(
                 "--jobs can't split this config: the config has uniq=\"true\" on a sequence, \
                  which rearranges the generators inside one compound column — a worker resolving \
                  a row on its own cannot reproduce that",
+            );
+        }
+        if !engine::http_uniq::sequences(&self.config).is_empty() {
+            return Some(
+                "--jobs can't split this config: the config has uniq=\"true\" on a type=\"http\" \
+                 sequence, and only a thread that sees every answer of the service can tell a \
+                 repeat",
             );
         }
         engine::http_groups::counts_rows_beside_http(specs).then_some(
