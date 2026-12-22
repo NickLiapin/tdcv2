@@ -237,12 +237,12 @@ public sealed class Tdc
         /// Run on one named engine — 1 in memory, 2 streaming, 3 exact on disk.
         /// </summary>
         /// <remarks>
-        /// Overrides everything the config says. NAMING an engine means it refuses rather than
-        /// quietly running another — including engine 3 on a <c>&lt;uniq&gt;</c> too tight for its
-        /// bounded repair, which used to fall back to the in-memory engine without a word, so a
-        /// benchmark of engine 3 was a benchmark of engine 1. <c>mode="disk"</c> says what the run
-        /// may COST instead, and a config that says that may still be handed to another engine.
-        /// Naming one is what makes this useful for a benchmark and wrong for ordinary use.
+        /// Overrides everything the config says, <see cref="Mode"/> included. Engine 2 throws on a
+        /// config it cannot stream. Engine 3 hands a config it cannot build to engine 1, and
+        /// <see cref="EngineChoice"/> says so in <c>Downgraded</c>. It refuses in one case: a
+        /// <c>&lt;uniq&gt;</c> group too tight for its bounded repair, because running that in
+        /// memory would give up the very thing engine 3 was named for. Naming an engine suits a
+        /// benchmark; for ordinary use <see cref="Mode"/> says what the run may cost instead.
         /// </remarks>
         public int? Engine { get; set; }
 

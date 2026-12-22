@@ -56,7 +56,8 @@ implementations:
 alias tdcv2='java -jar /absolute/path/to/tdcv2-<version>-cli.jar'
 ```
 
-`tdcv2 init` writes a starter config and three worked examples into `tdcv2-examples/`.
+`tdcv2 init` writes a project config, `tdcv2.config.json`, and three worked examples into
+`tdcv2-examples/`.
 
 ## Three steps: start the way you would with Faker, go further when you need to
 
@@ -77,12 +78,12 @@ tdc.get("person.lastName"); // a different surname on every run
 // …or pin a seed, and the same values come back every time:
 Quick demo = Quick.seeded("demo");
 
-demo.get("person.lastName"); // "Jones"
-demo.get("person.female.firstName"); // "Linda"
-demo.get("usa.geo.city"); // "Los Angeles"
-demo.get("commerce.department"); // "Movies"
+demo.get("person.lastName"); // "Price"
+demo.get("person.female.firstName"); // "Martha"
+demo.get("usa.geo.city"); // "Tulsa"
+demo.get("commerce.department"); // "Kids"
 demo.gen("number", "18..80"); // "66"
-demo.many("person.lastName", 3); // [Bush, Armstrong, Andrews]
+demo.many("person.lastName", 3); // [Vargas, Jones, Waller]
 ```
 
 There is no config and no file to write: the starter data ships inside the jar. A seed gives
@@ -177,9 +178,10 @@ rows.get(0).get("First"); // "Samuel"
 - **Fields that agree.** A column can depend on another: a first name on the gender, a city
   on the country, a diagnosis on the age. Faker produces each field on its own, so keeping a
   row consistent is code you write yourself.
-- **Exact shares.** `percent="60,40"` over 1,000 rows gives 600 and 400 on every run. A
-  count that does not divide evenly is rounded to whole rows by rule, never left to chance.
-  Shares nest: a 30% split inside the male rows is exactly 30% of the male rows.
+- **Exact shares.** `percent="60,40"` over 1,000 rows gives 600 and 400 on every run: every
+  100 rows hold exactly 60 and 40. A last part shorter than 100 rows comes close to the
+  shares, and the seed decides which way. Shares nest: a 30% split inside the male rows is
+  exact in every 100 male rows.
 - **The same file, every time.** The seed fixes every value. All five implementations
   produce identical bytes, and a shared test suite in
   [`fixtures/cross-language/`](https://github.com/NickLiapin/tdcv2/tree/main/fixtures/cross-language)
@@ -217,7 +219,7 @@ import java.nio.file.Path;
 var data = new TDC("customers.tdc");
 
 for (TDC.Row row : data.iterate()) {
-    System.out.println(row.get("Gender")); // Male, Male, Female, …
+    System.out.println(row.get("Gender")); // Male, Female, Male, …
 }
 
 data.writeFile(Path.of("customers.csv")); // one thread

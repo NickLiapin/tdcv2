@@ -6,6 +6,10 @@ on:
     paths:
       - "typescript/**"
       - "webdoc/**"
+      - "README*.md"
+      - "*/README.md"
+      - "scripts/check-readme-values.mjs"
+      - "scripts/doc-examples.mjs"
       - "grammar/**"
       - "fixtures/**"
       - "data/**"
@@ -17,6 +21,10 @@ on:
     paths:
       - "typescript/**"
       - "webdoc/**"
+      - "README*.md"
+      - "*/README.md"
+      - "scripts/check-readme-values.mjs"
+      - "scripts/doc-examples.mjs"
       - "grammar/**"
       - "fixtures/**"
       - "data/**"
@@ -125,12 +133,12 @@ jobs:
         if: matrix.node-version == '24.x'
         run: npm run check --workspace=typescript
 
-      # The root `npm run check` has four steps the workspace one does not, and
-      # two of them ran in no workflow at all. The other two do have a home:
-      # `ports:build` is what five-ways.yml exists for, and `docs:check` runs in
-      # docs.yml. These two had none, so a name the engine implements could lose
-      # its last shared case, or a generated pack could drift from its source,
-      # and every workflow stayed green. Together they take under a second.
+      # The root `npm run check` has steps the workspace one does not. Two of
+      # them have a home: the ports run in five-ways.yml, and `docs:check` runs
+      # in docs.yml. The three below have none, so without them a name the engine
+      # implements could lose its last shared case, a generated pack could drift
+      # from its source, or a README could show a value the engine no longer
+      # draws, and every workflow would stay green. Together they take seconds.
       - name: Every engine name still has a shared case
         if: matrix.node-version == '24.x'
         run: npm run audit:fixtures
@@ -138,6 +146,10 @@ jobs:
       - name: Generated packs still match their sources
         if: matrix.node-version == '24.x'
         run: npm run packs:generated
+
+      - name: Values in the READMEs and the docs are the real ones
+        if: matrix.node-version == '24.x'
+        run: npm run docs:values
 
       - name: Docs cover the engine
         if: matrix.node-version == '24.x'

@@ -46,12 +46,12 @@ tdc.person.lastName(); // a different surname on every run
 // …or pin a seed, and the same values come back every time:
 const demo = tdc.seed("demo");
 
-demo.person.lastName(); // 'Jones'
-demo.person.female.firstName(); // 'Linda'
-demo.country.usa.geo.city(); // 'Los Angeles'
-demo.commerce.department(); // 'Movies'
+demo.person.lastName(); // 'Price'
+demo.person.female.firstName(); // 'Martha'
+demo.country.usa.geo.city(); // 'Tulsa'
+demo.commerce.department(); // 'Kids'
 demo.gen.number("18..80"); // '66'
-demo.person.lastName.many(3); // [ 'Bush', 'Armstrong', 'Andrews' ]
+demo.person.lastName.many(3); // [ 'Vargas', 'Jones', 'Waller' ]
 ```
 
 The same from Python: `from tdcv2 import tdc`, then the same calls with the same results.
@@ -206,9 +206,10 @@ tests.
 - **Fields that agree.** A column can depend on another: a first name on the gender, a city
   on the country, a diagnosis on the age. Faker produces each field on its own, so keeping a
   row consistent is code you write yourself.
-- **Exact shares.** `percent="60,40"` over 1,000 rows gives 600 and 400 on every run. A
-  count that does not divide evenly is rounded to whole rows by rule, never left to chance.
-  Shares nest: a 30% split inside the male rows is exactly 30% of the male rows.
+- **Exact shares.** `percent="60,40"` over 1,000 rows gives 600 and 400 on every run: every
+  100 rows hold exactly 60 and 40. A last part shorter than 100 rows comes close to the
+  shares, and the seed decides which way. Shares nest: a 30% split inside the male rows is
+  exact in every 100 male rows.
 - **The same file, every time.** The seed fixes every value. All five implementations
   produce identical bytes, and a shared test suite in
   [`fixtures/cross-language/`](fixtures/cross-language/) checks it on every push. A file
@@ -273,9 +274,10 @@ Instead of points, you can give a picture: a PNG or SVG with a curve or a band.
 | NuGet         | `dotnet tool install -g Tdcv2.Cli`                                           |
 | Maven Central | library `io.github.nickliapin:tdcv2`, command line `tdcv2-<version>-cli.jar` |
 
-Runtimes: Node 22.22.2+ or 24.15+, Python 3.10+, Rust 1.82+, .NET 6+, Java 17+.
+Runtimes: Node 22.22.2+ in the 22 line, 24.15+ in the 24 line, or 26+, Python 3.10+, Rust 1.82+, .NET 6+, Java 17+.
 
-`tdcv2 init` writes a starter config and three worked examples into `tdcv2-examples/`.
+`tdcv2 init` writes a project config, `tdcv2.config.json`, and three worked examples into
+`tdcv2-examples/`.
 English data ships with every package. `tdcv2 pack add <language or country>`, such as
 `tdcv2 pack add germany`, downloads more from the project's public pack registry.
 [Installation](https://nickliapin.github.io/tdcv2/docs/getting-started/installation) has

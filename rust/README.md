@@ -45,12 +45,12 @@ tdc.get("person.lastName")?; // a different surname on every run
 // …or pin a seed, and the same values come back every time:
 let mut demo = Quick::seeded("demo");
 
-demo.get("person.lastName")?; // "Jones"
-demo.get("person.female.firstName")?; // "Linda"
-demo.get("usa.geo.city")?; // "Los Angeles"
-demo.get("commerce.department")?; // "Movies"
+demo.get("person.lastName")?; // "Price"
+demo.get("person.female.firstName")?; // "Martha"
+demo.get("usa.geo.city")?; // "Tulsa"
+demo.get("commerce.department")?; // "Kids"
 demo.gen("number", &[("value", "18..80")])?; // "66"
-demo.many("person.lastName", 3)?; // ["Bush", "Armstrong", "Andrews"]
+demo.many("person.lastName", 3)?; // ["Vargas", "Jones", "Waller"]
 ```
 
 There is no config and no file to write: the data ships with the crate. A seed gives the
@@ -152,9 +152,10 @@ writes it to disk.
 - **Fields that agree.** A column can depend on another: a first name on the gender, a city
   on the country, a diagnosis on the age. Faker produces each field on its own, so keeping a
   row consistent is code you write yourself.
-- **Exact shares.** `percent="60,40"` over 1,000 rows gives 600 and 400 on every run. A
-  count that does not divide evenly is rounded to whole rows by rule, never left to chance.
-  Shares nest: a 30% split inside the male rows is exactly 30% of the male rows.
+- **Exact shares.** `percent="60,40"` over 1,000 rows gives 600 and 400 on every run: every
+  100 rows hold exactly 60 and 40. A last part shorter than 100 rows comes close to the
+  shares, and the seed decides which way. Shares nest: a 30% split inside the male rows is
+  exact in every 100 male rows.
 - **The same file, every time.** The seed fixes every value. All five implementations
   produce identical bytes, and a shared test suite in
   [`fixtures/cross-language/`](https://github.com/NickLiapin/tdcv2/tree/main/fixtures/cross-language)
@@ -165,8 +166,10 @@ writes it to disk.
 - **Any output format.** You lay out the output yourself: a header, the rows, and a footer.
   The same rows can become CSV, JSON, SQL inserts, HL7 messages, or any text format you
   define. Parquet is built in.
-- **Millions of rows in constant memory.** For most configs, the engine streams rows to disk,
-  and memory does not grow with the row count. The Rust build runs on one thread: it accepts
+- **Millions of rows in constant memory.** For most configs, the `tdcv2` command streams rows
+  to disk, and memory does not grow with the row count. From code, a `Tdc` holds the finished
+  run; [a plan](https://nickliapin.github.io/tdcv2/docs/bindings/rust#a-run-bigger-than-memory)
+  writes a file without holding it. The Rust build runs on one thread: it accepts
   `--jobs`, so the same command works in all five, and ignores the number. The other four
   can spread a run across CPU cores.
   [Large outputs](https://nickliapin.github.io/tdcv2/docs/guides/large-outputs) has the
@@ -193,7 +196,7 @@ every output format work without it.
 
 **Data packs.** The `common`, `en`, and USA packs are compiled into the binary, so
 `cargo install tdcv2` works with nothing downloaded. `tdcv2 init` writes a
-`tdcv2.config.json`, a starter config, and three worked examples into `tdcv2-examples/`.
+`tdcv2.config.json` and three worked examples into `tdcv2-examples/`.
 `tdcv2 pack add <language or country>`, such as `tdcv2 pack add germany`, downloads more
 from the project's public pack registry. All five implementations share that registry and
 that store, so a pack installed from here is one the others find. A folder on disk wins over

@@ -47,12 +47,12 @@ tdc.person.lastName(); // un apellido distinto en cada ejecución
 // …o fije una semilla, y los mismos valores vuelven siempre:
 const demo = tdc.seed("demo");
 
-demo.person.lastName(); // 'Jones'
-demo.person.female.firstName(); // 'Linda'
-demo.country.usa.geo.city(); // 'Los Angeles'
-demo.commerce.department(); // 'Movies'
+demo.person.lastName(); // 'Price'
+demo.person.female.firstName(); // 'Martha'
+demo.country.usa.geo.city(); // 'Tulsa'
+demo.commerce.department(); // 'Kids'
 demo.gen.number("18..80"); // '66'
-demo.person.lastName.many(3); // [ 'Bush', 'Armstrong', 'Andrews' ]
+demo.person.lastName.many(3); // [ 'Vargas', 'Jones', 'Waller' ]
 ```
 
 Lo mismo desde Python: `from tdcv2 import tdc`, y después las mismas llamadas con los mismos
@@ -209,9 +209,9 @@ el tamaño y la semilla desde el código, y pruebas.
   ciudad del país, un diagnóstico de la edad. Faker produce cada campo por separado, así que
   mantener una fila coherente es código que usted escribe.
 - **Proporciones exactas.** `percent="60,40"` sobre 1000 filas da 600 y 400 en cada
-  ejecución. Un total que no se divide exactamente se redondea a filas enteras según una
-  regla, nunca al azar. Las proporciones se anidan: un 30 % dentro de las filas masculinas es
-  exactamente el 30 % de esas filas.
+  ejecución: cada 100 filas llevan exactamente 60 y 40. Una última parte de menos de 100 filas
+  queda cerca de las proporciones, y la semilla decide hacia qué lado. Las proporciones se
+  anidan: un 30 % dentro de las filas masculinas es exacto en cada 100 filas masculinas.
 - **El mismo archivo, siempre.** La semilla fija cada valor. Las cinco implementaciones
   producen bytes idénticos, y un conjunto de pruebas compartido en
   [`fixtures/cross-language/`](fixtures/cross-language/) lo comprueba en cada cambio. Un
@@ -277,9 +277,9 @@ En lugar de puntos, puede dar una imagen: un PNG o un SVG con una curva o una ba
 | NuGet         | `dotnet tool install -g Tdcv2.Cli`                                                   |
 | Maven Central | biblioteca `io.github.nickliapin:tdcv2`, línea de comandos `tdcv2-<version>-cli.jar` |
 
-Entornos: Node 22.22.2+ o 24.15+, Python 3.10+, Rust 1.82+, .NET 6+, Java 17+.
+Entornos: Node 22.22.2+ en la línea 22, 24.15+ en la línea 24, o 26+, Python 3.10+, Rust 1.82+, .NET 6+, Java 17+.
 
-`tdcv2 init` escribe una configuración inicial y tres ejemplos completos en
+`tdcv2 init` escribe la configuración del proyecto, `tdcv2.config.json`, y tres ejemplos completos en
 `tdcv2-examples/`. Los datos en inglés vienen con cada paquete. `tdcv2 pack add <idioma o
 país>`, por ejemplo `tdcv2 pack add germany`, descarga el resto del registro público de
 paquetes del proyecto. [Instalación](https://nickliapin.github.io/tdcv2/es/docs/getting-started/installation) tiene los pasos exactos

@@ -46,12 +46,12 @@ tdc.person.lastName(); // каждый запуск — другая фамил�
 // …или закрепите сид, и значения будут теми же всегда:
 const demo = tdc.seed("demo");
 
-demo.person.lastName(); // 'Jones'
-demo.person.female.firstName(); // 'Linda'
-demo.country.usa.geo.city(); // 'Los Angeles'
-demo.commerce.department(); // 'Movies'
+demo.person.lastName(); // 'Price'
+demo.person.female.firstName(); // 'Martha'
+demo.country.usa.geo.city(); // 'Tulsa'
+demo.commerce.department(); // 'Kids'
 demo.gen.number("18..80"); // '66'
-demo.person.lastName.many(3); // [ 'Bush', 'Armstrong', 'Andrews' ]
+demo.person.lastName.many(3); // [ 'Vargas', 'Jones', 'Waller' ]
 ```
 
 То же из Python: `from tdcv2 import tdc`, и дальше те же вызовы с тем же результатом.
@@ -205,9 +205,10 @@ users.toArray();
 - **Поля согласованы.** Колонка может зависеть от другой: имя от пола, город от страны,
   диагноз от возраста. Faker выдаёт каждое поле само по себе, и согласовывать строку
   приходится вашим кодом.
-- **Точные доли.** `percent="60,40"` на 1 000 строк даёт 600 и 400 на каждом запуске. Если
-  число строк не делится нацело, остаток раскладывается по правилу, а не по случаю. Доли
-  вкладываются: 30% внутри мужских строк — это ровно 30% мужских строк.
+- **Точные доли.** `percent="60,40"` на 1 000 строк даёт 600 и 400 на каждом запуске: в каждой
+  сотне строк ровно 60 и 40. Последняя неполная сотня выходит близкой к долям, а в какую
+  сторону — решает сид. Доли вкладываются: 30% внутри мужских строк точны в каждой сотне
+  мужских строк.
 - **Каждый раз тот же файл.** Сид задаёт каждое значение. Все пять реализаций дают одинаковые
   байты, и общий набор тестов в `fixtures/cross-language/` проверяет это на каждом изменении.
   Файл, сделанный в Python, совпадает с файлом из Java.
@@ -270,9 +271,9 @@ users.toArray();
 | NuGet         | `dotnet tool install -g Tdcv2.Cli`                                                  |
 | Maven Central | библиотека `io.github.nickliapin:tdcv2`, командная строка `tdcv2-<version>-cli.jar` |
 
-Нужно: Node 22.22.2+ или 24.15+, Python 3.10+, Rust 1.82+, .NET 6+, Java 17+.
+Нужно: Node 22.22.2+ в линейке 22, 24.15+ в линейке 24 или 26+, Python 3.10+, Rust 1.82+, .NET 6+, Java 17+.
 
-`tdcv2 init` записывает стартовый конфиг и три готовых примера в `tdcv2-examples/`. Английские
+`tdcv2 init` записывает настройки проекта, `tdcv2.config.json`, и три готовых примера в `tdcv2-examples/`. Английские
 данные идут с каждым пакетом. `tdcv2 pack add <язык или страна>`, например
 `tdcv2 pack add germany`, скачивает остальное из открытого каталога пакетов проекта.
 [Установка](https://nickliapin.github.io/tdcv2/ru/docs/getting-started/installation) — точные

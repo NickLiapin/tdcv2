@@ -25,8 +25,8 @@ such as .NET 8. The two packages always carry the same version number, and the s
 on NuGet and on npm produces the same bytes for the same config and seed.
 
 The English data is embedded in the library, so both packages work with nothing else
-installed. `tdcv2 init` writes a starter config and three worked examples into
-`tdcv2-examples/`. `tdcv2 pack add <language or country>`, such as `tdcv2 pack add germany`,
+installed. `tdcv2 init` writes a project config, `tdcv2.config.json`, and three worked
+examples into `tdcv2-examples/`. `tdcv2 pack add <language or country>`, such as `tdcv2 pack add germany`,
 downloads more from the project's public pack registry.
 
 TDC is at 0.x. A new version can change the values a seed produces, and the
@@ -51,12 +51,12 @@ tdc.person.lastName(); // a different surname on every run
 // …or pin a seed, and the same values come back every time:
 dynamic demo = Quick.Seed("demo");
 
-demo.person.lastName(); // "Jones"
-demo.person.female.firstName(); // "Linda"
-demo.country.usa.geo.city(); // "Los Angeles"
-demo.commerce.department(); // "Movies"
+demo.person.lastName(); // "Price"
+demo.person.female.firstName(); // "Martha"
+demo.country.usa.geo.city(); // "Tulsa"
+demo.commerce.department(); // "Kids"
 demo.gen.number("18..80"); // "66"
-demo.person.lastName.many(3); // a List<string>: "Bush", "Armstrong", "Andrews"
+demo.person.lastName.many(3); // a List<string>: "Vargas", "Jones", "Waller"
 ```
 
 There is no config and no file to write: the data ships with the package. A seed gives the
@@ -151,9 +151,10 @@ string? first = rows[0]["First"]; // "Samuel"
 - **Fields that agree.** A column can depend on another: a first name on the gender, a city
   on the country, a diagnosis on the age. Faker produces each field on its own, so keeping a
   row consistent is code you write yourself.
-- **Exact shares.** `percent="60,40"` over 1,000 rows gives 600 and 400 on every run. A
-  count that does not divide evenly is rounded to whole rows by rule, never left to chance.
-  Shares nest: a 30% split inside the male rows is exactly 30% of the male rows.
+- **Exact shares.** `percent="60,40"` over 1,000 rows gives 600 and 400 on every run: every
+  100 rows hold exactly 60 and 40. A last part shorter than 100 rows comes close to the
+  shares, and the seed decides which way. Shares nest: a 30% split inside the male rows is
+  exact in every 100 male rows.
 - **The same file, every time.** The seed fixes every value. All five implementations
   produce identical bytes, and a shared test suite in
   [`fixtures/cross-language/`](https://github.com/NickLiapin/tdcv2/tree/main/fixtures/cross-language)

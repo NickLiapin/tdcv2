@@ -18,7 +18,7 @@ random values that contradict each other is worse than no data at all.
 npm install -D tdcv2
 ```
 
-Runtime: Node 22.22.2+ or 24.15+.
+Runtime: Node 22.22.2+ in the 22 line, 24.15+ in the 24 line, or 26+.
 
 The `tdcv2` command comes with the package, and so does the English data: the `common`, `en`,
 and USA packs. `npx tdcv2 init` writes a project config, `tdcv2.config.json`, and three worked
@@ -52,12 +52,12 @@ tdc.person.lastName(); // a different surname on every run
 // …or pin a seed, and the same values come back every time:
 const demo = tdc.seed('demo');
 
-demo.person.lastName(); // 'Jones'
-demo.person.female.firstName(); // 'Linda'
-demo.country.usa.geo.city(); // 'Los Angeles'
-demo.commerce.department(); // 'Movies'
+demo.person.lastName(); // 'Price'
+demo.person.female.firstName(); // 'Martha'
+demo.country.usa.geo.city(); // 'Tulsa'
+demo.commerce.department(); // 'Kids'
 demo.gen.number('18..80'); // '66'
-demo.person.lastName.many(3); // [ 'Bush', 'Armstrong', 'Andrews' ]
+demo.person.lastName.many(3); // [ 'Vargas', 'Jones', 'Waller' ]
 ```
 
 There is no config and no file to write: the data ships with the package. A seed gives the
@@ -149,9 +149,10 @@ rows[0]; // { Id: '1', Gender: 'Male', First: 'Samuel', Last: 'Butler', Plan: 'p
 - **Fields that agree.** A column can depend on another: a first name on the gender, a city
   on the country, a diagnosis on the age. Faker produces each field on its own, so keeping a
   row consistent is code you write yourself.
-- **Exact shares.** `percent="60,40"` over 1,000 rows gives 600 and 400 on every run. A
-  count that does not divide evenly is rounded to whole rows by rule, never left to chance.
-  Shares nest: a 30% split inside the male rows is exactly 30% of the male rows.
+- **Exact shares.** `percent="60,40"` over 1,000 rows gives 600 and 400 on every run: every
+  100 rows hold exactly 60 and 40. A last part shorter than 100 rows comes close to the
+  shares, and the seed decides which way. Shares nest: a 30% split inside the male rows is
+  exact in every 100 male rows.
 - **The same file, every time.** The seed fixes every value. All five implementations
   produce identical bytes, and a shared test suite in
   [`fixtures/cross-language/`](https://github.com/NickLiapin/tdcv2/tree/main/fixtures/cross-language)
@@ -190,12 +191,14 @@ for (const row of run.iterate()) {
 }
 ```
 
-- `getAt(index)` does one row's work, whatever the index. Row nine million of a ten-million-row
-  run costs one row, not nine million.
+- For most configs `getAt(index)` does one row's work, whatever the index: row nine million of
+  a ten-million-row run costs one row. With a `<uniq>` group or a running total, every call
+  costs about as much as `toArray()`, so call `toArray()` or `iterate()` once instead.
 - `configString` takes the config as a string instead of a file. `seed`, `count`, `locale`,
   and `dataPaths` in the constructor override what `<env>` says.
-- `preflight()` returns a diagnostic when a run looks too large for memory, and `undefined`
-  when it does not.
+- `preflight()` returns a diagnostic when a config that runs in memory looks too large for the
+  machine, and `undefined` otherwise. It does not count what your own `toArray()` or
+  `toString()` holds on a streaming config.
 - Every Quick API address is a typed property. A misspelling such as `tdc.person.lastNam()`
   fails to compile, and the editor offers the addresses as you type.
 - The command line splits a big run across worker threads by itself, and the file is the same
