@@ -18,16 +18,7 @@ use crate::engine::{invalid, EngineResult};
 use crate::numbers;
 use crate::prng::{seekable, Sfc32};
 
-/// How many past rows the correlated noise remembers.
-///
-/// The textbook AR(1) is written `e(t) = φ·e(t−1) + z(t)` — a recurrence, which a
-/// seekable engine cannot evaluate: row 900,000 would have to replay 900,000
-/// rows. Written out, that recurrence is a weighted sum of the past innovations,
-/// `Σ φ^k·z(t−k)`, and the weights fall off geometrically — so this generator
-/// defines the noise as that sum over a FIXED window and evaluates it directly.
-/// Both engines then run the same arithmetic in the same order and cannot drift
-/// apart, and any row is computable on its own.
-pub const NOISE_WINDOW: usize = 63;
+use super::correlated_noise::CorrelatedNoise;
 
 /// One seasonal wave: how long it is, how far it swings, and where it peaks.
 #[derive(Clone, Copy, Debug)]
@@ -39,8 +30,8 @@ pub struct Wave {
     /// A plain `sin(2π·i/period)` crosses zero at row 0 and peaks a QUARTER
     /// PERIOD later, so a year of daily rows peaks in early April — the one
     /// season nobody means by "warmer in summer". `peak_at` names the ROW rather
-    /// than a shift, because the row is what the author knows: 182 of 365 is the
-    /// first of July.
+    /// than a shift, because the row is what the author knows: 181 of 365 is the
+    /// first of July, the first row being 0.
     pub peak_at: Option<f64>,
 }
 
@@ -57,19 +48,33 @@ pub struct Spec {
     pub waves: Vec<Wave>,
     /// Standard deviation of the noise; zero means no noise, and no draws.
     pub noise_sd: f64,
-    /// How strongly one row's noise carries into the next, in (−1, 1).
+    /// How strongly one row's noise carries into the next, in (−1, 1): rows
+    /// h apart correlate at ρ^h.
     ///
-    /// Zero is the independent (white) noise this generator has always produced.
+    /// Zero is independent (white) noise.
     /// Real measurement error is rarely independent: a sensor reading high today
     /// tends to read high tomorrow, and a model tested only against white noise
     /// has never met the case it will actually fail on.
     pub noise_correlation: f64,
+    /// The noise that remembers, when `noise_correlation` asks for it.
+    memory: Option<CorrelatedNoise>,
     pub decimals: usize,
 }
 
 impl Spec {
     pub fn has_noise(&self) -> bool {
         self.noise_sd != 0.0
+    }
+
+    /// The noise layer at one row: the row's own draw, or the remembering kind.
+    pub fn noise(&self, row: i64, draw: impl Fn(i64) -> f64) -> f64 {
+        if !self.has_noise() {
+            return 0.0;
+        }
+        match &self.memory {
+            None => draw(row),
+            Some(memory) => memory.at(row, draw),
+        }
     }
 }
 
@@ -83,28 +88,29 @@ pub fn generate(
 ) -> EngineResult<Vec<String>> {
     let spec = parse(attrs)?;
     let noisy = spec.has_noise();
-    // The window's draws, kept in a ring: walking forward, 63 of the 64 terms
-    // were drawn for the row before. It is a cache and nothing else — the sum is
-    // the same terms in the same order either way.
-    let mut ring = Ring::new();
+    let spread = ((1.0 - spec.noise_correlation) * (1.0 + spec.noise_correlation)).sqrt();
+    let mut noise = 0.0;
     let mut result = Vec::with_capacity(count);
     for i in 0..count {
         // Two uniforms per row when there is noise, none at all when there is
         // not — the draw budget has to be exactly this, or a column declared
         // after this one shifts.
-        let z = if noisy {
-            let mut draw = |_row: usize| {
-                standard_normal(
-                    seekable::open_unit(prng.next()),
-                    seekable::open_unit(prng.next()),
-                )
+        if noisy {
+            let own = standard_normal(
+                seekable::open_unit(prng.next()),
+                seekable::open_unit(prng.next()),
+            );
+            // A shared stream has no rows to seek to and is only ever read in
+            // order, so the textbook recurrence serves: the same process
+            // `CorrelatedNoise` builds where there are rows.
+            noise = if i == 0 {
+                own
+            } else {
+                spec.noise_correlation * noise + spread * own
             };
-            correlated_noise(&spec, i, |k| ring.read(i, k, &mut draw))
-        } else {
-            0.0
-        };
+        }
         result.push(numbers::to_fixed(
-            value_at(&spec, row_at(i) as i64, z),
+            value_at(&spec, row_at(i) as i64, noise),
             spec.decimals,
         ));
     }
@@ -171,6 +177,7 @@ pub fn parse(attrs: &BTreeMap<String, String>) -> EngineResult<Spec> {
         waves,
         noise_sd,
         noise_correlation,
+        memory: (noise_correlation != 0.0).then(|| CorrelatedNoise::new(noise_correlation)),
         decimals,
     })
 }
@@ -178,87 +185,6 @@ pub fn parse(attrs: &BTreeMap<String, String>) -> EngineResult<Spec> {
 /// A standard normal deviate by Box–Muller, from two uniforms in (0,1).
 pub fn standard_normal(u1: f64, u2: f64) -> f64 {
     (-2.0 * crate::math::log(u1)).sqrt() * crate::math::cos(2.0 * std::f64::consts::PI * u2)
-}
-
-/// The correlated noise at row `i`, from the innovations of rows `i − k`.
-///
-/// `past(k)` hands back the innovation of row `i − k`; the caller decides where
-/// it comes from, which is what lets a sequential walk keep a ring of 64 and a
-/// random access pay for 64 lookups. The ARITHMETIC is the same either way — the
-/// same terms, added in the same order — so the two engines cannot disagree.
-///
-/// The sum is divided by the length of its own weight vector, so **every row has
-/// the same spread**. Without that the first rows of a column would be visibly
-/// quieter than the rest — the window has fewer terms to add there — and a series
-/// that settles down after sixty rows is an artefact of the method, not of
-/// anything the config asked for.
-pub fn correlated_noise<F: FnMut(usize) -> f64>(spec: &Spec, i: usize, mut past: F) -> f64 {
-    if spec.noise_correlation == 0.0 {
-        return past(0);
-    }
-    let reach = i.min(NOISE_WINDOW);
-    let mut sum = 0.0;
-    let mut squares = 0.0;
-    let mut weight = 1.0;
-    for k in 0..=reach {
-        sum += weight * past(k);
-        squares += weight * weight;
-        weight *= spec.noise_correlation;
-    }
-    sum / squares.sqrt()
-}
-
-/// The window's innovations, kept so a forward walk draws each row once.
-///
-/// A cache and nothing else: the arithmetic never changes, so an engine that
-/// seeks and an engine that walks produce one series. `draw` is asked only for
-/// rows the walk has reached, in order, which is what lets the in-memory engine
-/// hand it a SEQUENTIAL generator — on that path there is no row to seek to, and
-/// the ring is the only reason the window can be read at all.
-pub struct Ring {
-    slots: [f64; NOISE_WINDOW + 1],
-    /// The highest row in the ring; rows `have - NOISE_WINDOW ..= have` are live.
-    have: i64,
-}
-
-impl Default for Ring {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Ring {
-    pub fn new() -> Self {
-        Self {
-            slots: [0.0; NOISE_WINDOW + 1],
-            have: -1,
-        }
-    }
-
-    pub fn read<F: FnMut(usize) -> f64>(&mut self, row: usize, k: usize, draw: &mut F) -> f64 {
-        let size = NOISE_WINDOW + 1;
-        let row_i = row as i64;
-        if row_i > self.have {
-            // Forward by one on a sequential walk; a first touch deep into the
-            // column fills the whole window at once.
-            let from = (row_i - NOISE_WINDOW as i64).max(self.have + 1).max(0);
-            for r in from..=row_i {
-                self.slots[r as usize % size] = draw(r as usize);
-            }
-            self.have = row_i;
-        }
-        let want = row_i - k as i64;
-        if want < 0 {
-            return 0.0; // before row zero there is nothing to remember
-        }
-        // A jump backwards past the window re-draws, which costs one hash and
-        // cannot give a different number.
-        if want > self.have - size as i64 {
-            self.slots[want as usize % size]
-        } else {
-            draw(want as usize)
-        }
-    }
 }
 
 pub fn value_at(spec: &Spec, i: i64, e: f64) -> f64 {

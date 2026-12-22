@@ -32,6 +32,7 @@ import io.github.nickliapin.tdc.sequence.Assertions;
 import io.github.nickliapin.tdc.sequence.Composed;
 import io.github.nickliapin.tdc.sequence.ListItems;
 import io.github.nickliapin.tdc.sequence.Pool;
+import io.github.nickliapin.tdc.stats.CorrelatedNoise;
 import io.github.nickliapin.tdc.stats.Timeseries;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -1853,36 +1854,22 @@ public final class StreamEngine {
 
     if ("timeseries".equals(type)) {
       Timeseries.Spec spec = Timeseries.parse(attrs);
-      boolean noisy = spec.hasNoise();
+      CorrelatedNoise.Draw noise =
+          Timeseries.noiseAt(
+              spec,
+              r -> {
+                double[] u = Seekable.uniforms(seed, streamId + ":ts", r, 2);
+                return Timeseries.standardNormal(u[0], u[1]);
+              });
       return inlineBuilt(
           mod,
               // The value is read at the ROW, not at the population index a subset hands out: the
               // time axis is the run's, so a `<mix>` case or a `parent=` child continues the
               // same wave.
-              row -> {
-                if (!domain.has(row)) {
-                  return null;
-                }
-                double z = 0;
-                if (noisy) {
-                  // One row at a time and no state to keep between calls, so the window is read
-                  // straight through: 64 draws when `noise_correlation` is set, one when it is
-                  // not. The SUM is the in-memory engine's, term for term.
-                  final int here = Math.max(0, row);
-                  z =
-                      Timeseries.correlatedNoise(
-                          spec,
-                          here,
-                          k -> {
-                            if (k > here) {
-                              return 0;
-                            }
-                            double[] u = Seekable.uniforms(seed, streamId + ":ts", here - k, 2);
-                            return Timeseries.standardNormal(u[0], u[1]);
-                          });
-                }
-                return format(Timeseries.valueAt(spec, row, z), spec.decimals());
-              },
+              row ->
+                  domain.has(row)
+                      ? format(Timeseries.valueAt(spec, row, noise.at(row)), spec.decimals())
+                      : null,
           streamId,
           gen,
           domain);

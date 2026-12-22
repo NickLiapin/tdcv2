@@ -1127,29 +1127,19 @@ class StreamEngine:
 
         if type_ == "timeseries":
             spec = timeseries.parse(attrs)
-            noisy = spec.has_noise()
 
             def ts_draw(row: int, _stream_id: str = stream_id) -> float:
                 u = seekable.uniforms(self.seed, f"{_stream_id}:ts", row, 2)
                 return timeseries.standard_normal(u[0], u[1])
 
-            # The window's draws, kept in a ring. A chunk walks its rows in order, so this is one
-            # draw a row; a jump — a ``parent=`` filter, another column asking out of turn —
-            # refills the window and costs 64. Either way the SUM is the in-memory engine's, term
-            # for term.
-            ts_innovations = timeseries.innovation_ring(ts_draw)
+            noise = timeseries.noise_at(spec, ts_draw)
 
             # The value is read at the ROW, not at the row's number in its group: the time axis is
             # the run's, so a ``<mix>`` case or a ``parent=`` child continues the same wave.
             def series(row: int) -> str | None:
                 if not domain.has(row):
                     return None
-                z = 0.0
-                if noisy:
-                    z = timeseries.correlated_noise(
-                        spec, row, lambda k, _r=row: ts_innovations(_r, k)
-                    )
-                return numbers.to_fixed(timeseries.value_at(spec, row, z), spec.decimals)
+                return numbers.to_fixed(timeseries.value_at(spec, row, noise(row)), spec.decimals)
 
             return self._inline_built(mod, series, stream_id, gen, domain)
 

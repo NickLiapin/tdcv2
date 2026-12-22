@@ -20,7 +20,7 @@ public final class Seekable {
   private Seekable() {}
 
   /** A generator private to one row of one stream. */
-  public static Prng.Sfc32 generator(String seed, String streamId, int index) {
+  public static Prng.Sfc32 generator(String seed, String streamId, long index) {
     int[] s = Prng.cyrb128(seed + "|" + streamId + "|" + index);
     return new Prng.Sfc32(s[0], s[1], s[2], s[3]);
   }
@@ -48,7 +48,7 @@ public final class Seekable {
   }
 
   /** {@code count} uniforms in (0,1) for one row — what a fixed-draw sampler needs. */
-  public static double[] uniforms(String seed, String streamId, int index, int count) {
+  public static double[] uniforms(String seed, String streamId, long index, int count) {
     Prng.Sfc32 gen = generator(seed, streamId, index);
     double[] out = new double[count];
     for (int k = 0; k < count; k++) {

@@ -1709,7 +1709,11 @@ public sealed partial class StreamEngine
         if (type == "timeseries")
         {
             Timeseries.Spec spec = Timeseries.Parse(attrs);
-            bool noisy = spec.HasNoise;
+            Func<long, double> noise = Timeseries.NoiseAt(spec, r =>
+            {
+                double[] u = Seekable.Uniforms(_seed, streamId + ":ts", r, 2);
+                return Timeseries.StandardNormal(u[0], u[1]);
+            });
             // The value is read at the ROW, not at the population index a subset hands out: the
             // time axis is the run's, so a `<mix>` case or a `parent=` child continues the same
             // wave.
@@ -1720,27 +1724,8 @@ public sealed partial class StreamEngine
                     return null;
                 }
 
-                double z = 0;
-                if (noisy)
-                {
-                    // One row at a time and no state to keep between calls, so the window is
-                    // read straight through: 64 draws when `noise_correlation` is set, one when
-                    // it is not. The SUM is the in-memory engine's, term for term.
-                    int here = Math.Max(0, row);
-                    z = Timeseries.CorrelatedNoise(spec, here, k =>
-                    {
-                        if (k > here)
-                        {
-                            return 0;
-                        }
-
-                        double[] u = Seekable.Uniforms(_seed, streamId + ":ts", here - k, 2);
-                        return Timeseries.StandardNormal(u[0], u[1]);
-                    });
-                }
-
                 return Stats.Distribution.ToFixed(
-                    Timeseries.ValueAt(spec, row, z), spec.Decimals);
+                    Timeseries.ValueAt(spec, row, noise(row)), spec.Decimals);
             }, streamId, gen, domain);
         }
 

@@ -38,10 +38,9 @@ import { symbolGenerator } from '../generators/symbol.js';
 import {
   formatTimeseries,
   parseTimeseries,
-  correlatedNoise,
-  innovationRing,
+  noiseAt,
+  noiseWalk,
   standardNormal,
-  timeseriesHasNoise,
   timeseriesValueAt,
 } from '../generators/timeseries.js';
 import { resolveTemplate } from '../templates/resolver.js';
@@ -1399,26 +1398,25 @@ function buildGenValuesRaw(
       // not the 7th slot the subset was dealt. Noise is a per-row standard-normal
       // draw (2 uniforms) when present.
       const spec = parseTimeseries(gen.attrs);
-      const noisy = timeseriesHasNoise(spec);
       const keyed = keyedDraws(ctx);
-      // The value follows the position; the noise follows the ROW, on the
-      // dedicated `:ts` stream the streaming engine uses. Same two names, same
-      // two uniforms, same series. `noise_correlation` reads the rows before it
-      // through the ring — one draw a row while the walk goes forward.
-      const innovations = innovationRing((row) => {
-        const [u1 = 0.5, u2 = 0.5] = keyed
-          ? seekableUniforms(keyed.seed, `${keyed.streamId}:ts`, row, 2)
-          : [openUnit(prng()), openUnit(prng())];
-        return standardNormal(u1, u2);
-      });
+      // The noise follows the ROW as well, on the dedicated `:ts` stream the
+      // streaming engine uses. Same two names, same two uniforms, same series. A
+      // build with no column of its own has nothing to key by, and walks.
+      const noise = keyed
+        ? noiseAt(spec, (row) => {
+            const [u1 = 0.5, u2 = 0.5] = seekableUniforms(
+              keyed.seed,
+              `${keyed.streamId}:ts`,
+              row,
+              2,
+            );
+            return standardNormal(u1, u2);
+          })
+        : noiseWalk(spec, () => standardNormal(openUnit(prng()), openUnit(prng())));
       const out = new Array<string>(count);
       for (let i = 0; i < count; i++) {
-        let z = 0;
-        if (noisy) {
-          const row = keyed ? absoluteRow(ctx, i) : i;
-          z = correlatedNoise(spec, row, (k) => innovations(row, k));
-        }
-        out[i] = formatTimeseries(timeseriesValueAt(spec, absoluteRow(ctx, i), z), spec.decimals);
+        const row = absoluteRow(ctx, i);
+        out[i] = formatTimeseries(timeseriesValueAt(spec, row, noise(row)), spec.decimals);
       }
       return out;
     }

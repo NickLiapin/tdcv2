@@ -5040,30 +5040,20 @@ public static class MemoryEngine
         IReadOnlyDictionary<string, string> attrs, int count, PerRow.Stream stream)
     {
         Stats.Timeseries.Spec spec = Stats.Timeseries.Parse(attrs);
-        bool noisy = spec.HasNoise;
-        // `noise_correlation` reads the rows before it through the ring — one draw a row while
-        // the walk goes forward, which is all a sequential build ever asks for.
-        var ring = new Stats.Timeseries.Ring();
-        double Draw(int r)
+        Func<long, double> noise = Stats.Timeseries.NoiseAt(spec, r =>
         {
             double[] u = Seekable.Uniforms(stream.Seed, $"{stream.Id}:ts", r, 2);
             return Stats.Timeseries.StandardNormal(u[0], u[1]);
-        }
+        });
 
         var result = new List<string>(count);
         for (int i = 0; i < count; i++)
         {
-            double z = 0;
-            if (noisy)
-            {
-                int row = stream.RowAt(i);
-                z = Stats.Timeseries.CorrelatedNoise(spec, row, k => ring.Read(row, k, Draw));
-            }
-
             // Read at the ROW: inside a `parent=` child or a `<mix>` case, row 7 is still row 7 of
             // the run, not the 7th slot the subset was dealt.
+            int row = stream.RowAt(i);
             result.Add(Distributions.ToFixed(
-                Stats.Timeseries.ValueAt(spec, stream.RowAt(i), z), spec.Decimals));
+                Stats.Timeseries.ValueAt(spec, row, noise(row)), spec.Decimals));
         }
 
         return result;

@@ -10,7 +10,7 @@
  * ── Why a row and not an angle ───────────────────────────────────────────────
  * `period` is already counted in rows. A shift measured in radians would be a
  * second unit in one idea, and would ask the author to convert something they
- * already know: the peak is in July, July is row 182 of 365. `peak_at` takes
+ * already know: the first of July is row 181 of 365, counting from 0. `peak_at` takes
  * the row.
  *
  * ── Why the old outputs cannot move ──────────────────────────────────────────
@@ -148,7 +148,7 @@ describe('through the engines', () => {
 describe('the seasonal lists have to line up', () => {
   it('accepts one entry per period', () => {
     expect(
-      codes('<gen type="timeseries" base="15" period="7,365" amplitude="1,2" peak_at="5,182"/>'),
+      codes('<gen type="timeseries" base="15" period="7,365" amplitude="1,2" peak_at="5,181"/>'),
     ).toEqual([]);
   });
 

@@ -35,6 +35,7 @@ import io.github.nickliapin.tdc.prng.Permute;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Seekable;
 import io.github.nickliapin.tdc.sequence.Uniq;
+import io.github.nickliapin.tdc.stats.CorrelatedNoise;
 import io.github.nickliapin.tdc.stats.DistParams;
 import io.github.nickliapin.tdc.stats.Distribution;
 import io.github.nickliapin.tdc.stats.Timeseries;
@@ -3734,27 +3735,21 @@ public final class MemoryEngine {
   private static List<String> timeseriesKeyed(
       Map<String, String> attrs, int count, PerRow.Stream stream) {
     Timeseries.Spec spec = Timeseries.parse(attrs);
-    boolean noisy = spec.hasNoise();
-    // `noise_correlation` reads the rows before it through the ring — one draw a row while the
-    // walk goes forward, which is all a sequential build ever asks for.
-    Timeseries.Ring ring = new Timeseries.Ring();
-    Timeseries.Draw draw =
-        r -> {
-          double[] u = Seekable.uniforms(stream.seed(), stream.id() + ":ts", r, 2);
-          return Timeseries.standardNormal(u[0], u[1]);
-        };
+    CorrelatedNoise.Draw noise =
+        Timeseries.noiseAt(
+            spec,
+            r -> {
+              double[] u = Seekable.uniforms(stream.seed(), stream.id() + ":ts", r, 2);
+              return Timeseries.standardNormal(u[0], u[1]);
+            });
     List<String> out = new ArrayList<>(count);
     for (int i = 0; i < count; i++) {
-      double z = 0;
-      if (noisy) {
-        final int row = stream.rowAt(i);
-        z = Timeseries.correlatedNoise(spec, row, k -> ring.read(row, k, draw));
-      }
       // Read at the ROW: inside a `parent=` child or a `<mix>` case, row 7 is still row 7 of the
       // run, not the 7th slot the subset was dealt.
+      int row = stream.rowAt(i);
       out.add(
           io.github.nickliapin.tdc.lib.Fixed.toFixed(
-              Timeseries.valueAt(spec, stream.rowAt(i), z), spec.decimals()));
+              Timeseries.valueAt(spec, row, noise.at(row)), spec.decimals()));
     }
     return out;
   }

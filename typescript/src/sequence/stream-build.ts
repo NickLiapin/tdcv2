@@ -38,10 +38,8 @@ import { patternGenDraws, patternGenValue } from '../generators/pattern.js';
 import {
   formatTimeseries,
   parseTimeseries,
-  correlatedNoise,
-  innovationRing,
+  noiseAt,
   standardNormal,
-  timeseriesHasNoise,
   timeseriesValueAt,
 } from '../generators/timeseries.js';
 import { parseAnomaly } from '../generators/anomaly.js';
@@ -748,18 +746,14 @@ function buildValueSequence(
     // `parent=` child continues the same wave. The noise draw is seekable per
     // row on a dedicated stream.
     const spec = parseTimeseries(gen.attrs);
-    const noisy = timeseriesHasNoise(spec);
-    // The window's draws, kept in a ring: forward is one draw a row, a jump refills
-    // it. Same SUM as the in-memory engine either way, term for term.
-    const innovations = innovationRing((row) => {
+    const noise = noiseAt(spec, (row) => {
       const [u1 = 0.5, u2 = 0.5] = seekableUniforms(seed, `${streamId}:ts`, row, 2);
       return standardNormal(u1, u2);
     });
     return {
       sequence: wrapLazy((i) => {
         if (!has(i)) return undefined;
-        const z = noisy ? correlatedNoise(spec, i, (k) => innovations(i, k)) : 0;
-        return formatTimeseries(timeseriesValueAt(spec, i, z), spec.decimals);
+        return formatTimeseries(timeseriesValueAt(spec, i, noise(i)), spec.decimals);
       }),
     };
   }

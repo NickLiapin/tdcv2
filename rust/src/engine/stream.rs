@@ -3590,30 +3590,14 @@ impl StreamEngine<'_> {
                 if !self.has_row(domain, row)? {
                     return Ok(None);
                 }
-                let z = if spec.has_noise() {
-                    // One row at a time and no state to keep between calls, so the
-                    // window is read straight through: 64 draws when
-                    // `noise_correlation` is set, one when it is not. The SUM is
-                    // the in-memory engine's, term for term.
-                    let seed = self.drawing_seed();
+                let row_number = i64::from(row);
+                let noise = spec.noise(row_number, |r| {
                     let purpose = format!("{stream}:ts");
-                    let draw = |r: usize| {
-                        let u = seekable::uniforms(&seed, &purpose, r as i32, 2);
-                        timeseries::standard_normal(u[0], u[1])
-                    };
-                    let here = row.max(0) as usize;
-                    timeseries::correlated_noise(spec, here, |k| {
-                        if k > here {
-                            0.0
-                        } else {
-                            draw(here - k)
-                        }
-                    })
-                } else {
-                    0.0
-                };
+                    let u = seekable::uniforms(&self.drawing_seed(), &purpose, r, 2);
+                    timeseries::standard_normal(u[0], u[1])
+                });
                 let value =
-                    numbers::to_fixed(timeseries::value_at(spec, i64::from(row), z), spec.decimals);
+                    numbers::to_fixed(timeseries::value_at(spec, row_number, noise), spec.decimals);
                 self.modify(modifier, row, Some(value), 0)
             }
 

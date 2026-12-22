@@ -14,6 +14,7 @@
  */
 
 import { toFixedText } from '../lib/fixed.js';
+import { correlatedNoise, correlatedWalk } from './correlated-noise.js';
 import * as TdcMath from '../math/tdc-math.js';
 
 /** One seasonal wave: how long it is, how far it swings, and where it peaks. */
@@ -26,7 +27,8 @@ export interface Wave {
    * A plain `sin(2π·i/period)` crosses zero at row 0 and peaks a QUARTER PERIOD
    * later, so a year of daily rows peaks in early April — the one season nobody
    * means by "warmer in summer". `peak_at` names the row instead of a shift,
-   * because the row is what the author knows: 182 of 365 is the first of July.
+   * because the row is what the author knows: 181 of 365 is the first of July,
+   * rows being counted from zero.
    */
   readonly peakAt: number | undefined;
 }
@@ -46,8 +48,8 @@ export interface TimeseriesSpec {
   /** Standard deviation of the noise; 0 disables noise. */
   readonly noiseSd: number;
   /**
-   * How strongly one row's noise carries into the next, in (−1, 1). 0 is the
-   * independent (white) noise this generator has always produced.
+   * How strongly one row's noise carries into the next, in (−1, 1): rows h apart
+   * correlate at ρ^h. 0 is independent (white) noise. See `correlated-noise.ts`.
    *
    * Real measurement error is rarely independent: a sensor reading high today
    * tends to read high tomorrow, and a model tested only against white noise has
@@ -56,22 +58,6 @@ export interface TimeseriesSpec {
   readonly noiseCorrelation: number;
   readonly decimals: number;
 }
-
-/**
- * How many past rows the correlated noise remembers.
- *
- * The textbook AR(1) is written `e(t) = φ·e(t−1) + z(t)` — a recurrence, which a
- * seekable engine cannot evaluate: row 900,000 would have to replay 900,000
- * rows. Written out, that recurrence is a weighted sum of the past innovations,
- * `Σ φ^k·z(t−k)`, and the weights fall off geometrically — so this generator
- * defines the noise as that sum over a FIXED window and evaluates it directly.
- * Both engines then run the same arithmetic in the same order and cannot drift
- * apart, and any row is computable on its own.
- *
- * 64 terms, because that is where the cost stops mattering: with the window's
- * draws kept in a ring the whole sum costs about 20 ns a row over plain noise.
- */
-export const NOISE_WINDOW = 63;
 
 export function parseTimeseries(attrs: Record<string, string | undefined>): TimeseriesSpec {
   const num = (key: string, def: number): number => {
@@ -151,35 +137,20 @@ export function standardNormal(u1: number, u2: number): number {
 }
 
 /**
- * The correlated noise at row `i`, from the innovations of rows `i−k`.
- *
- * `past(k)` hands back the innovation of row `i − k`; the caller decides where
- * it comes from, which is what lets a sequential walk keep a ring of 64 and a
- * random access pay for 64 lookups. The ARITHMETIC is the same either way — the
- * same terms, added in the same order — so the two engines cannot disagree.
- *
- * The sum is divided by the length of its own weight vector, so **every row has
- * the same spread**. Without that the first rows of a column would be visibly
- * quieter than the rest — the window has fewer terms to add there — and a series
- * that settles down after sixty rows is an artefact of the method, not of
- * anything the config asked for.
+ * The noise layer of one column, `row → e(row)`: the row's own draw, or the
+ * remembering kind when `noise_correlation` asks for it.
  */
-export function correlatedNoise(
+export function noiseAt(
   spec: TimeseriesSpec,
-  i: number,
-  past: (k: number) => number,
-): number {
-  if (spec.noiseCorrelation === 0) return past(0);
-  const reach = Math.min(i, NOISE_WINDOW);
-  let sum = 0;
-  let squares = 0;
-  let weight = 1;
-  for (let k = 0; k <= reach; k++) {
-    sum += weight * past(k);
-    squares += weight * weight;
-    weight *= spec.noiseCorrelation;
-  }
-  return sum / Math.sqrt(squares);
+  draw: (row: number) => number,
+): (row: number) => number {
+  if (spec.noiseSd === 0) return () => 0;
+  return spec.noiseCorrelation === 0 ? draw : correlatedNoise(spec.noiseCorrelation, draw);
+}
+
+/** The same for a build that has no rows to key by, asked in order. */
+export function noiseWalk(spec: TimeseriesSpec, draw: () => number): () => number {
+  return spec.noiseSd === 0 ? () => 0 : correlatedWalk(spec.noiseCorrelation, draw);
 }
 
 /** The layered value at row `i` with noise sample `e` (already correlated). */
@@ -201,49 +172,4 @@ export function timeseriesValueAt(spec: TimeseriesSpec, i: number, e: number): n
 
 export function formatTimeseries(v: number, decimals: number): string {
   return toFixedText(v, decimals);
-}
-
-/**
- * A reader for the window's innovations that keeps them in a ring.
- *
- * The sum in `correlatedNoise` wants the innovations of the last 64 rows, and
- * drawing each one costs a hash — 64 hashes a row would make correlated noise
- * forty times the price of plain noise (measured: 13.9 µs a row against 0.32).
- * Walking forward, though, 63 of those 64 were drawn for the row before, so the
- * ring turns it back into ONE draw a row: 0.35 µs, which is free.
- *
- * It is a cache and nothing else. The arithmetic never changes — the same terms
- * are added in the same order whether they came from the ring or from a fresh
- * draw — so an engine that seeks and an engine that walks produce one series.
- *
- * `draw` is asked only for rows the walk has reached, in order, which is what
- * lets the in-memory engine hand it a SEQUENTIAL generator: on that path there
- * is no row to seek to, and the ring is the only reason the window can be read
- * at all.
- */
-export function innovationRing(draw: (row: number) => number): (row: number, k: number) => number {
-  const size = NOISE_WINDOW + 1;
-  const ring = new Float64Array(size);
-  // The highest row in the ring; rows `have - NOISE_WINDOW .. have` are live.
-  let have = -1;
-  return (row, k) => {
-    if (row > have) {
-      // Forward by one on a sequential walk; a first touch deep into the column
-      // fills the whole window at once, which is what a seeking engine wants.
-      for (let r = Math.max(0, Math.max(row - NOISE_WINDOW, have + 1)); r <= row; r++) {
-        ring[r % size] = draw(r);
-      }
-      have = row;
-    }
-    const want = row - k;
-    if (want < 0) return 0; // before row zero there is nothing to remember
-    // A jump backwards past the window re-draws, which costs one hash and cannot
-    // give a different number.
-    return want > have - size ? (ring[want % size] ?? 0) : draw(want);
-  };
-}
-
-/** Whether this spec draws noise (and thus consumes uniforms) at all. */
-export function timeseriesHasNoise(spec: TimeseriesSpec): boolean {
-  return spec.noiseSd !== 0;
 }

@@ -19,20 +19,7 @@ from dataclasses import dataclass
 
 from ..lib import numbers
 from ..math import tdc_math
-
-NOISE_WINDOW = 63
-"""How many past rows the correlated noise remembers.
-
-The textbook AR(1) is written ``e(t) = φ·e(t−1) + z(t)`` — a recurrence, which a seekable engine
-cannot evaluate: row 900,000 would have to replay 900,000 rows. Written out, that recurrence is a
-weighted sum of the past innovations, ``Σ φ^k·z(t−k)``, and the weights fall off geometrically —
-so this generator defines the noise as that sum over a FIXED window and evaluates it directly.
-Both engines then run the same arithmetic in the same order and cannot drift apart, and any row is
-computable on its own.
-
-64 terms, because that is where the cost stops mattering: with the window's draws kept in a ring
-the whole sum costs about 20 ns a row over plain noise.
-"""
+from .correlated_noise import correlated_noise, correlated_walk
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,7 +34,7 @@ class Wave:
     A plain ``sin(2π·i/period)`` crosses zero at row 0 and peaks a QUARTER PERIOD later, so a
     year of daily rows peaks in early April — the one season nobody means by "warmer in
     summer". ``peak_at`` names the ROW instead of a shift, because the row is what the author
-    knows: 182 of 365 is the first of July.
+    knows: 181 of 365 is the first of July, the first row being 0.
     """
 
 
@@ -68,9 +55,10 @@ class Spec:
     """The standard deviation of the noise; zero switches it off."""
 
     noise_correlation: float
-    """How strongly one row's noise carries into the next, in (−1, 1).
+    """How strongly one row's noise carries into the next, in (−1, 1): rows h apart
+    correlate at ρ^h.
 
-    Zero is the independent (white) noise this generator has always produced. Real measurement
+    Zero is independent (white) noise. See ``correlated_noise``. Real measurement
     error is rarely independent: a sensor reading high today tends to read high tomorrow, and a
     model tested only against white noise has never met the case it will actually fail on.
     """
@@ -161,68 +149,19 @@ def standard_normal(u1: float, u2: float) -> float:
     return math.sqrt(-2 * tdc_math.log(u1)) * tdc_math.cos(2 * math.pi * u2)
 
 
-def correlated_noise(spec: Spec, i: int, past: Callable[[int], float]) -> float:
-    """The correlated noise at row ``i``, from the innovations of rows ``i − k``.
-
-    ``past(k)`` hands back the innovation of row ``i − k``; the caller decides where it comes
-    from, which is what lets a sequential walk keep a ring of 64 and a random access pay for 64
-    lookups. The ARITHMETIC is the same either way — the same terms, added in the same order — so
-    the two engines cannot disagree.
-
-    The sum is divided by the length of its own weight vector, so **every row has the same
-    spread**. Without that the first rows of a column would be visibly quieter than the rest —
-    the window has fewer terms to add there — and a series that settles down after sixty rows is
-    an artefact of the method, not of anything the config asked for.
-    """
-    if spec.noise_correlation == 0:
-        return past(0)
-    reach = min(i, NOISE_WINDOW)
-    total = 0.0
-    squares = 0.0
-    weight = 1.0
-    for k in range(reach + 1):
-        total += weight * past(k)
-        squares += weight * weight
-        weight *= spec.noise_correlation
-    return total / math.sqrt(squares)
+def noise_at(spec: Spec, draw: Callable[[int], float]) -> Callable[[int], float]:
+    """The noise layer of one column, ``row → e(row)``: the row's own draw, or the remembering kind
+    when ``noise_correlation`` asks for it."""
+    if not spec.has_noise():
+        return lambda _row: 0.0
+    return draw if spec.noise_correlation == 0 else correlated_noise(spec.noise_correlation, draw)
 
 
-def innovation_ring(draw: Callable[[int], float]) -> Callable[[int, int], float]:
-    """A reader for the window's innovations that keeps them in a ring.
-
-    The sum in :func:`correlated_noise` wants the innovations of the last 64 rows, and drawing
-    each one costs a hash — 64 hashes a row would make correlated noise forty times the price of
-    plain noise. Walking forward, though, 63 of those 64 were drawn for the row before, so the
-    ring turns it back into ONE draw a row.
-
-    It is a cache and nothing else. The arithmetic never changes — the same terms are added in the
-    same order whether they came from the ring or from a fresh draw — so an engine that seeks and
-    an engine that walks produce one series.
-
-    ``draw`` is asked only for rows the walk has reached, in order, which is what lets the
-    in-memory engine hand it a SEQUENTIAL generator: on that path there is no row to seek to, and
-    the ring is the only reason the window can be read at all.
-    """
-    size = NOISE_WINDOW + 1
-    ring = [0.0] * size
-    have = -1  # the highest row in the ring; rows ``have - NOISE_WINDOW .. have`` are live
-
-    def read(row: int, k: int) -> float:
-        nonlocal have
-        if row > have:
-            # Forward by one on a sequential walk; a first touch deep into the column fills the
-            # whole window at once, which is what a seeking engine wants.
-            for r in range(max(0, max(row - NOISE_WINDOW, have + 1)), row + 1):
-                ring[r % size] = draw(r)
-            have = row
-        want = row - k
-        if want < 0:
-            return 0.0  # before row zero there is nothing to remember
-        # A jump backwards past the window re-draws, which costs one hash and cannot give a
-        # different number.
-        return ring[want % size] if want > have - size else draw(want)
-
-    return read
+def noise_walk(spec: Spec, draw: Callable[[], float]) -> Callable[[], float]:
+    """The same layer where there are no rows to key by, only a stream read in order."""
+    if not spec.has_noise():
+        return lambda: 0.0
+    return draw if spec.noise_correlation == 0 else correlated_walk(spec.noise_correlation, draw)
 
 
 def value_at(spec: Spec, i: int, e: float) -> float:

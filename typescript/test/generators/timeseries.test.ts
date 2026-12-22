@@ -70,7 +70,7 @@ describe('timeseries — end to end, both engines', () => {
  */
 describe('stacked seasonal waves', () => {
   const stacked = `<tdc><env count="21" seed="two" local="en">
-    <sequence name="S"><gen type="timeseries" base="1000" period="7,365" amplitude="120,400" peak_at="5,182" decimals="0"/></sequence>
+    <sequence name="S"><gen type="timeseries" base="1000" period="7,365" amplitude="120,400" peak_at="5,181" decimals="0"/></sequence>
   </env><block><line><data>\${{S}}</data></line></block></tdc>`;
 
   it('peaks on the row peak_at names, every period', () => {
@@ -96,8 +96,8 @@ describe('stacked seasonal waves', () => {
         .filter(Boolean)
         .map(Number);
     const week = only('period="7" amplitude="120" peak_at="5"');
-    const year = only('period="365" amplitude="400" peak_at="182"');
-    const both = only('period="7,365" amplitude="120,400" peak_at="5,182"');
+    const year = only('period="365" amplitude="400" peak_at="181"');
+    const both = only('period="7,365" amplitude="120,400" peak_at="5,181"');
     for (let i = 0; i < both.length; i++) {
       // base counted once, so the two waves add on top of one base.
       expect(both[i]).toBeCloseTo(week[i]! + year[i]! - 1000, 5);
@@ -148,16 +148,20 @@ describe('noise_correlation — noise that remembers', () => {
   };
 
   /*
-   * The promise is AR(1), whose autocorrelation at lag h is φ^h. Measuring that
-   * is the only test worth writing: asserting the values would pin the sample
-   * rather than the property, and a wrong window or a missing normaliser would
-   * still pass.
+   * The promise is AR(1), whose autocorrelation at lag h is φ^h. Here it is
+   * measured on the column a config prints; `correlated-noise.test.ts` holds the
+   * arithmetic to it exactly. 0.999 is the case that matters: noise that forgot
+   * after sixty rows printed 0.50 at lag 32, where φ asks for 0.97.
    */
   it('reproduces the autocorrelation of an AR(1) process', () => {
     const v = series('0.9');
     expect(autocorrelation(v, 1)).toBeCloseTo(0.9, 1);
     expect(autocorrelation(v, 2)).toBeCloseTo(0.81, 1);
     expect(autocorrelation(v, 5)).toBeCloseTo(0.9 ** 5, 1);
+
+    const near = series('0.999', 60000);
+    expect(autocorrelation(near, 32)).toBeGreaterThan(0.94);
+    expect(autocorrelation(near, 64)).toBeGreaterThan(0.89);
   });
 
   it('leaves the spread alone — correlation is not amplification', () => {
@@ -165,8 +169,7 @@ describe('noise_correlation — noise that remembers', () => {
       const mean = v.reduce((a, b) => a + b, 0) / v.length;
       return Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / v.length);
     };
-    // A running sum would grow with φ; this stays put, which is what the
-    // normaliser in `correlatedNoise` is for.
+    // A running sum would grow with φ; this stays put.
     expect(sd(series('0'))).toBeCloseTo(1, 1);
     expect(sd(series('0.5'))).toBeCloseTo(1, 1);
     expect(sd(series('0.9'))).toBeCloseTo(1, 1);
@@ -184,7 +187,7 @@ describe('noise_correlation — noise that remembers', () => {
     ).toBe(render(parseStrict(plain), { now: NOW }));
   });
 
-  it('the engines agree, including across the window boundary', () => {
+  it('the engines agree, including across the edge of a block', () => {
     const config =
       `<tdc><env count="300" seed="two-engines" local="en"><sequence name="C">` +
       `<gen type="timeseries" base="100" trend="0.1" period="7,90" amplitude="5,20" noise="2" noise_correlation="0.85" decimals="4"/></sequence></env>` +

@@ -22,7 +22,7 @@ public static class Seekable
     private const double HalfUlp = 0.5 / 4294967296.0;
 
     /// <summary>A generator private to one row of one stream.</summary>
-    public static Sfc32 Generator(string seed, string streamId, int index)
+    public static Sfc32 Generator(string seed, string streamId, long index)
     {
         int[] s = Prng.Cyrb128(seed + "|" + streamId + "|" + index.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return new Sfc32(s[0], s[1], s[2], s[3]);
@@ -52,7 +52,7 @@ public static class Seekable
     public static double OpenUnit(double u) => Math.Min(1 - HalfUlp, Math.Max(HalfUlp, u + HalfUlp));
 
     /// <summary><c>count</c> uniforms in (0,1) for one row — what a fixed-draw sampler needs.</summary>
-    public static double[] Uniforms(string seed, string streamId, int index, int count)
+    public static double[] Uniforms(string seed, string streamId, long index, int count)
     {
         Sfc32 gen = Generator(seed, streamId, index);
         var result = new double[count];

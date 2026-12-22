@@ -3708,28 +3708,18 @@ fn timeseries_keyed(
     stream: &per_row::Stream,
 ) -> EngineResult<Vec<String>> {
     let spec = timeseries::parse(attrs)?;
-    let noisy = spec.has_noise();
     let purpose = format!("{}:ts", stream.id);
-    // The value follows the POSITION; the noise follows the ROW, on the dedicated
-    // `:ts` stream the streaming engine uses. `noise_correlation` reads the rows
-    // before it through the ring — one draw a row while the walk goes forward.
-    let mut ring = timeseries::Ring::new();
     let mut result = Vec::with_capacity(count);
     for i in 0..count {
-        let z = if noisy {
-            let row = stream.row_at(i);
-            let mut draw = |r: usize| {
-                let u = seekable::uniforms(&stream.seed, &purpose, r as i32, 2);
-                timeseries::standard_normal(u[0], u[1])
-            };
-            timeseries::correlated_noise(&spec, row, |k| ring.read(row, k, &mut draw))
-        } else {
-            0.0
-        };
         // Read at the ROW: inside a `parent=` child or a `<mix>` case, row 7 is
         // still row 7 of the run, not the 7th slot the subset was dealt.
+        let row = stream.row_at(i) as i64;
+        let noise = spec.noise(row, |r| {
+            let u = seekable::uniforms(&stream.seed, &purpose, r, 2);
+            timeseries::standard_normal(u[0], u[1])
+        });
         result.push(crate::numbers::to_fixed(
-            timeseries::value_at(&spec, stream.row_at(i) as i64, z),
+            timeseries::value_at(&spec, row, noise),
             spec.decimals,
         ));
     }

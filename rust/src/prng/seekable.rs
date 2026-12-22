@@ -16,7 +16,8 @@ use super::{cyrb128, Sfc32};
 const HALF_ULP: f64 = 0.5 / 4294967296.0;
 
 /// A generator private to one row of one stream.
-pub fn generator(seed: &str, stream_id: &str, index: i32) -> Sfc32 {
+pub fn generator(seed: &str, stream_id: &str, index: impl Into<i64>) -> Sfc32 {
+    let index: i64 = index.into();
     let key = format!("{seed}|{stream_id}|{index}");
     let s = cyrb128(&key);
     Sfc32::new(s[0], s[1], s[2], s[3])
@@ -44,7 +45,7 @@ pub fn open_unit(u: f64) -> f64 {
 }
 
 /// `count` uniforms in `(0, 1)` for one row — what a fixed-draw sampler needs.
-pub fn uniforms(seed: &str, stream_id: &str, index: i32, count: usize) -> Vec<f64> {
+pub fn uniforms(seed: &str, stream_id: &str, index: impl Into<i64>, count: usize) -> Vec<f64> {
     let mut gen = generator(seed, stream_id, index);
     (0..count).map(|_| open_unit(gen.next())).collect()
 }

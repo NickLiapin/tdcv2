@@ -23,18 +23,6 @@ import java.util.function.IntUnaryOperator;
  */
 public final class Timeseries {
 
-  /**
-   * How many past rows the correlated noise remembers.
-   *
-   * <p>The textbook AR(1) is written {@code e(t) = φ·e(t−1) + z(t)} — a recurrence, which a
-   * seekable engine cannot evaluate: row 900,000 would have to replay 900,000 rows. Written out,
-   * that recurrence is a weighted sum of the past innovations, {@code Σ φ^k·z(t−k)}, and the
-   * weights fall off geometrically — so this generator defines the noise as that sum over a FIXED
-   * window and evaluates it directly. Both engines then run the same arithmetic in the same order
-   * and cannot drift apart, and any row is computable on its own.
-   */
-  public static final int NOISE_WINDOW = 63;
-
   /** One seasonal wave: how long it is, how far it swings, and where it peaks. */
   public record Wave(
       double period,
@@ -45,7 +33,7 @@ public final class Timeseries {
        * <p>A plain {@code sin(2π·i/period)} crosses zero at row 0 and peaks a QUARTER PERIOD
        * later, so a year of daily rows peaks in early April — the one season nobody means by
        * "warmer in summer". {@code peak_at} names the ROW rather than a shift, because the row
-       * is what the author knows: 182 of 365 is the first of July.
+       * is what the author knows: 181 of 365 is the first of July, the first row being 0.
        */
       Double peakAt) {}
 
@@ -63,9 +51,10 @@ public final class Timeseries {
       /** Standard deviation of the noise; zero means no noise, and no draws. */
       double noiseSd,
       /**
-       * How strongly one row's noise carries into the next, in (−1, 1).
+       * How strongly one row's noise carries into the next, in (−1, 1): rows h apart correlate at
+       * ρ^h.
        *
-       * <p>Zero is the independent (white) noise this generator has always produced. Real
+       * <p>Zero is independent (white) noise. See {@link CorrelatedNoise}. Real
        * measurement error is rarely independent: a sensor reading high today tends to read high
        * tomorrow, and a model tested only against white noise has never met the case it will
        * actually fail on.
@@ -76,18 +65,6 @@ public final class Timeseries {
     public boolean hasNoise() {
       return noiseSd != 0;
     }
-  }
-
-  /** Where the window's innovations come from: the innovation of row {@code row − k}. */
-  @FunctionalInterface
-  public interface Past {
-    double at(int k);
-  }
-
-  /** How a row's own innovation is drawn — a hash on the streaming side, the prng on the other. */
-  @FunctionalInterface
-  public interface Draw {
-    double at(int row);
   }
 
   private Timeseries() {}
@@ -104,19 +81,21 @@ public final class Timeseries {
       Map<String, String> attrs, int count, Prng.Sfc32 prng, IntUnaryOperator rowAt) {
     Spec spec = parse(attrs);
     boolean noisy = spec.hasNoise();
-    // The window's draws, kept in a ring: walking forward, 63 of the 64 terms were drawn for the
-    // row before. It is a cache and nothing else — the sum is the same terms in the same order.
-    Ring ring = new Ring();
-    Draw draw =
-        row ->
-            standardNormal(Distribution.openUnit(prng.next()), Distribution.openUnit(prng.next()));
+    double spread =
+        Math.sqrt((1 - spec.noiseCorrelation()) * (1 + spec.noiseCorrelation()));
+    double noise = 0;
     List<String> out = new ArrayList<>(count);
     for (int i = 0; i < count; i++) {
       // Two uniforms per row when there is noise, none at all when there is not — the draw
       // budget has to be exactly this, or a column declared after this one shifts.
-      final int here = i;
-      double z = noisy ? correlatedNoise(spec, here, k -> ring.read(here, k, draw)) : 0;
-      out.add(format(valueAt(spec, rowAt.applyAsInt(i), z), spec.decimals()));
+      if (noisy) {
+        double own =
+            standardNormal(Distribution.openUnit(prng.next()), Distribution.openUnit(prng.next()));
+        // A shared stream has no rows to seek to and is only ever read in order, so the textbook
+        // recurrence serves: the same process CorrelatedNoise builds where there are rows.
+        noise = i == 0 ? own : spec.noiseCorrelation() * noise + spread * own;
+      }
+      out.add(format(valueAt(spec, rowAt.applyAsInt(i), noise), spec.decimals()));
     }
     return out;
   }
@@ -181,66 +160,16 @@ public final class Timeseries {
   }
 
   /**
-   * The correlated noise at row {@code i}, from the innovations of rows {@code i − k}.
-   *
-   * <p>{@code past} hands back the innovation of row {@code i − k}; the caller decides where it
-   * comes from, which is what lets a sequential walk keep a ring of 64 and a random access pay for
-   * 64 lookups. The ARITHMETIC is the same either way — the same terms, added in the same order —
-   * so the two engines cannot disagree.
-   *
-   * <p>The sum is divided by the length of its own weight vector, so <b>every row has the same
-   * spread</b>. Without that the first rows of a column would be visibly quieter than the rest —
-   * the window has fewer terms to add there — and a series that settles down after sixty rows is
-   * an artefact of the method, not of anything the config asked for.
+   * The noise layer of one column, {@code row → e(row)}: the row's own draw, or the remembering kind
+   * when {@code noise_correlation} asks for it.
    */
-  public static double correlatedNoise(Spec spec, int i, Past past) {
-    if (spec.noiseCorrelation() == 0) {
-      return past.at(0);
+  public static CorrelatedNoise.Draw noiseAt(Spec spec, CorrelatedNoise.Draw draw) {
+    if (!spec.hasNoise()) {
+      return row -> 0;
     }
-    int reach = Math.min(i, NOISE_WINDOW);
-    double sum = 0;
-    double squares = 0;
-    double weight = 1;
-    for (int k = 0; k <= reach; k++) {
-      sum += weight * past.at(k);
-      squares += weight * weight;
-      weight *= spec.noiseCorrelation();
-    }
-    return sum / Math.sqrt(squares);
-  }
-
-  /**
-   * The window's innovations, kept so a forward walk draws each row once.
-   *
-   * <p>A cache and nothing else: the arithmetic never changes, so an engine that seeks and an
-   * engine that walks produce one series. {@code draw} is asked only for rows the walk has
-   * reached, in order, which is what lets the in-memory engine hand it a SEQUENTIAL generator —
-   * on that path there is no row to seek to, and the ring is the only reason the window can be
-   * read at all.
-   */
-  public static final class Ring {
-    private final double[] slots = new double[NOISE_WINDOW + 1];
-    /** The highest row in the ring; rows {@code have - NOISE_WINDOW .. have} are live. */
-    private long have = -1;
-
-    public double read(int row, int k, Draw draw) {
-      int size = NOISE_WINDOW + 1;
-      if (row > have) {
-        // Forward by one on a sequential walk; a first touch deep into the column fills the whole
-        // window at once, which is what a seeking engine wants.
-        for (long r = Math.max(0, Math.max(row - (long) NOISE_WINDOW, have + 1)); r <= row; r++) {
-          slots[(int) (r % size)] = draw.at((int) r);
-        }
-        have = row;
-      }
-      long want = row - (long) k;
-      if (want < 0) {
-        return 0; // before row zero there is nothing to remember
-      }
-      // A jump backwards past the window re-draws, which costs one hash and cannot give a
-      // different number.
-      return want > have - size ? slots[(int) (want % size)] : draw.at((int) want);
-    }
+    return spec.noiseCorrelation() == 0
+        ? draw
+        : new CorrelatedNoise(spec.noiseCorrelation(), draw)::at;
   }
 
   /** A standard normal deviate by Box–Muller, from two uniforms in (0,1). */

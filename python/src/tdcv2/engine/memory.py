@@ -3004,28 +3004,25 @@ def _timeseries(attrs: dict[str, str], count: int, run: _Run) -> list[str]:
     spec = timeseries.parse(attrs)
     key_pair = per_row.keyed(run)
 
+    # The value follows the position; the noise follows the ROW, on the dedicated ':ts' stream the
+    # streaming engine uses. Same two names, same two uniforms, same series.
     def draw(row: int) -> float:
-        # The value follows the position; the noise follows the ROW, on the dedicated ':ts'
-        # stream the streaming engine uses. Same two names, same two uniforms, same series.
-        if key_pair is not None:
-            seed, stream_id = key_pair
-            u1, u2 = seekable.uniforms(seed, f"{stream_id}:ts", row, 2)
-        else:
-            u1, u2 = open_unit(run.prng.next()), open_unit(run.prng.next())
+        seed, stream_id = key_pair
+        u1, u2 = seekable.uniforms(seed, f"{stream_id}:ts", row, 2)
         return timeseries.standard_normal(u1, u2)
 
-    # ``noise_correlation`` reads the rows before it through the ring — one draw a row while the
-    # walk goes forward, which is the only shape the sequential PRNG above can serve.
-    innovations = timeseries.innovation_ring(draw)
+    def next_draw() -> float:
+        u1, u2 = open_unit(run.prng.next()), open_unit(run.prng.next())
+        return timeseries.standard_normal(u1, u2)
+
+    noise = timeseries.noise_at(spec, draw)
+    walk = timeseries.noise_walk(spec, next_draw)
     out = []
     for i in range(count):
-        z = 0.0
-        if spec.has_noise():
-            row = per_row.absolute_row(run, i) if key_pair is not None else i
-            z = timeseries.correlated_noise(spec, row, lambda k, r=row: innovations(r, k))
         # Read at the ROW: inside a ``parent=`` child or a ``<mix>`` case, row 7 is still row 7 of
         # the run, not the 7th slot the subset was dealt.
         at = per_row.absolute_row(run, i)
+        z = walk() if key_pair is None else noise(at)
         out.append(timeseries.format_value(timeseries.value_at(spec, at, z), spec.decimals))
     return out
 
