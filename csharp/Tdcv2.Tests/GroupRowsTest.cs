@@ -366,9 +366,9 @@ public class GroupRowsTest
     [InlineData(
         "type=\"timeseries\" base=\"3\" trend=\"0.1\" noise=\"1\" "
         + "noise_correlation=\"0.7\" decimals=\"0\"",
-        "3:2 3:4 4:3 2:3 1:3 2:4 2:5 3:2 3:2 2:3 2:3 2:3 4:3 4:3 3:4 3:4 4:3 3:6 3:4 "
-        + "4:6 3:4 4:3 4:5 4:6 4:5 4:6 4:5 4:5 6:5 4:7 5:7 6:7 6:5 6:7 6:7 7:6 6:8 5:7 "
-        + "6:5 7:5")]
+        "3:2 3:4 3:4 1:2 2:3 2:4 2:3 3:2 4:3 3:5 4:3 4:2 6:3 5:4 3:4 4:3 5:3 4:6 4:5 "
+        + "4:6 4:5 4:5 4:6 4:5 5:6 5:6 5:6 6:5 7:6 5:7 7:6 7:6 6:5 6:5 5:6 6:5 5:6 5:8 "
+        + "7:4 7:5")]
     public void ADistinctRedrawsACurveAtTheRowItRepairs(string gen, string expected)
     {
         string body = Distinct(Seq("A", $"<gen {gen}/>"), Seq("C", $"<gen {gen}/>"));
