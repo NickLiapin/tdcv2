@@ -34,10 +34,14 @@ import {
   type InitializeParams,
   type InitializeResult,
   type Location,
+  LSPErrorCodes,
   MarkupKind,
   ProposedFeatures,
+  type PrepareRenameParams,
+  type Range as ProtocolRange,
   type ReferenceParams,
   type RenameParams,
+  ResponseError,
   type TextDocumentChangeEvent,
   TextDocuments,
   TextDocumentSyncKind,
@@ -58,7 +62,14 @@ import { formatTdc } from '../formatter/format.js';
 
 import { computeCompletions, type PackAddressInfo } from './completion.js';
 import { computeDiagnostics } from './diagnostics.js';
-import { computeDefinition, computeHover, computeReferences, computeRename } from './navigation.js';
+import {
+  computeDefinition,
+  computeHover,
+  computeReferences,
+  computeRename,
+  computeRenameTarget,
+  RenameRefused,
+} from './navigation.js';
 
 const connection = createConnection(ProposedFeatures.all);
 const documents = new TextDocuments(TextDocument);
@@ -108,7 +119,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       hoverProvider: true,
       definitionProvider: true,
       referencesProvider: true,
-      renameProvider: true,
+      renameProvider: { prepareProvider: true },
       documentFormattingProvider: true,
     },
   };
@@ -186,11 +197,24 @@ connection.onReferences((params: ReferenceParams): Location[] => {
   }));
 });
 
-connection.onRenameRequest((params: RenameParams): WorkspaceEdit | null => {
+connection.onPrepareRename((params: PrepareRenameParams): ProtocolRange | null => {
+  const doc = documents.get(params.textDocument.uri);
+  return doc ? computeRenameTarget(doc.getText(), params.position) : null;
+});
+
+connection.onRenameRequest((params: RenameParams): WorkspaceEdit | null | ResponseError => {
   const doc = documents.get(params.textDocument.uri);
   if (!doc) return null;
-  const edits = computeRename(doc.getText(), params.position, params.newName);
-  return edits.length > 0 ? { changes: { [params.textDocument.uri]: edits } } : null;
+  try {
+    const edits = computeRename(doc.getText(), params.position, params.newName);
+    return edits.length > 0 ? { changes: { [params.textDocument.uri]: edits } } : null;
+  } catch (err) {
+    // The editor shows this message where the new name was typed.
+    if (err instanceof RenameRefused) {
+      return new ResponseError(LSPErrorCodes.RequestFailed, err.message);
+    }
+    throw err;
+  }
 });
 
 documents.onDidChangeContent((event: TextDocumentChangeEvent<TextDocument>) => {

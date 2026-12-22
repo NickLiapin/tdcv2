@@ -128,7 +128,22 @@ interface Filter {
 
 /** A compiled template piece: a literal chunk, or a `${{ref}}` reference. */
 type Segment =
-  string | { readonly name: string; readonly filters: readonly Filter[]; readonly orig: string };
+  | string
+  | {
+      readonly name: string;
+      readonly filters: readonly Filter[];
+      readonly orig: string;
+      /** Where the name starts in the template — an editor renames exactly that span. */
+      readonly at: number;
+    };
+
+/** Every name a template reads, and where it is written. For the editor's Rename and References. */
+export function referencesIn(
+  text: string,
+  inject: string,
+): readonly { readonly name: string; readonly at: number }[] {
+  return compileTemplate(text, inject).filter((s) => typeof s !== 'string');
+}
 
 /** Apply the interpolation filter chain (mask, case, slice/replace/trim/group). */
 function applyFilters(value: string, filters: readonly Filter[]): string {
@@ -173,17 +188,20 @@ function compileTemplate(text: string, inject: string): readonly Segment[] {
   const cached = templateCache.get(cacheKey);
   if (cached) return cached;
 
-  const pattern = injectPattern(inject);
+  const compiled = injectPattern(inject);
   const segments: Segment[] = [];
-  if (!pattern) {
+  if (!compiled) {
     segments.push(text);
   } else {
+    const { pattern, open } = compiled;
     pattern.lastIndex = 0;
     let last = 0;
     let m: RegExpExecArray | null;
     while ((m = pattern.exec(text)) !== null) {
       if (m.index > last) segments.push(text.slice(last, m.index));
-      segments.push({ ...parseRef(m[1] ?? ''), orig: m[0] });
+      const inside = m[1] ?? '';
+      const at = m.index + open + (inside.length - inside.trimStart().length);
+      segments.push({ ...parseRef(inside), orig: m[0], at });
       last = m.index + m[0].length;
       if (m[0].length === 0) pattern.lastIndex += 1; // guard against zero-width matches
     }
@@ -206,21 +224,30 @@ function compileTemplate(text: string, inject: string): readonly Segment[] {
  * A cached `null` means "no `%` slot" — a no-op. The cache distinguishes
  * "absent" (`undefined`) from "known no pattern" (`null`).
  */
-const INJECT_PATTERN_CACHE = new Map<string, RegExp | null>();
+interface InjectPattern {
+  readonly pattern: RegExp;
+  /** How many characters open a reference: 3 for `${{`. */
+  readonly open: number;
+}
 
-function injectPattern(inject: string): RegExp | null {
+const INJECT_PATTERN_CACHE = new Map<string, InjectPattern | null>();
+
+function injectPattern(inject: string): InjectPattern | null {
   const cached = INJECT_PATTERN_CACHE.get(inject);
   if (cached !== undefined) return cached;
 
   const patternMatch = /(.+)%(.+)/.exec(inject);
-  let compiled: RegExp | null;
+  let compiled: InjectPattern | null;
   if (!patternMatch) {
     compiled = null;
   } else {
     const prefix = patternMatch[1] ?? '';
     const suffix = patternMatch[2] ?? '';
     const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    compiled = new RegExp(`${escape(prefix)}(.+?)${escape(suffix)}`, 'g');
+    compiled = {
+      pattern: new RegExp(`${escape(prefix)}(.+?)${escape(suffix)}`, 'g'),
+      open: prefix.length,
+    };
   }
   INJECT_PATTERN_CACHE.set(inject, compiled);
   return compiled;
