@@ -22061,6 +22061,19 @@
         "hint": "Write uniq=\"true\" on an http sequence of its own — the run then checks every answer and stops at the first repeat — and build the composed value from it."
       }
     ],
+    "uniq-draw.json/a-uniq-counter-that-never-moves": [
+      {
+        "code": "TDC218",
+        "message": "uniq=\"true\" is not allowed on <sequence name=\"A\">: a counter with step=\"0\" gives every row the same number",
+        "hint": "Give the counter a step other than zero, or drop uniq=."
+      },
+      {
+        "code": "TDC218",
+        "message": "uniq=\"true\" is not allowed on <sequence name=\"B\">: a counter with step=\"0\" gives every row the same number",
+        "hint": "Give the counter a step other than zero, or drop uniq=."
+      }
+    ],
+    "uniq-draw.json/a-uniq-counter-holds-no-column": [],
     "wording.json/an-undeclared-parent-suggests-a-declared-name": [
       {
         "code": "TDC035",

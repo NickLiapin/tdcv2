@@ -108,6 +108,9 @@ page — is tracked in that implementation's own changelog:
   whole of it, each branch cut at its own `separator=`; on a row where another branch gave a
   single value, that value is a list of one, and an empty cell is an empty list. `check` follows
   the same rule, so `at(N.tags, 0)` is no longer refused with `TDC260` on a real list.
+- **`uniq="true"` on a counter with `step="0"` printed one number on every row.** It is refused
+  with `TDC218`. The memory warning `TDC299` is no longer given for a counter, which holds no
+  column.
 - **`check` did not read `renew=`.** An unknown function or a condition that does not parse was
   called valid, and the run stopped. It is checked like every other condition, in all five.
 - **A distribution parameter could not read a `<pool per="row">`**: `mean="sum(Lines.price)"`

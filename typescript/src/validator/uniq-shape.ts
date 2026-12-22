@@ -66,6 +66,24 @@ export function checkUniqUnsupported(
   });
 }
 
+function isCounterType(type: string | undefined): boolean {
+  return type === 'increment' || type === 'decrement';
+}
+
+/**
+ * Is the sequence's own value a counter? It never repeats, so `uniq` on it holds no column: no row
+ * has to remember what another one printed.
+ */
+export function drawsCounter(seqEl: OpenCloseElementContext): boolean {
+  const drawn = contentElements(seqEl.content()).flatMap((child) => {
+    const k = elementKind(child);
+    if (!k || k.kind === 'data') return [];
+    const attrs = extractAttrs(k.node.attr());
+    return attrs['name'] === undefined ? [attrs['type']] : [];
+  });
+  return drawn.length === 1 && isCounterType(drawn[0]);
+}
+
 /** What `checkUniqDraw` needs to resolve a template address the way the run does. */
 export interface UniqDrawCtx {
   readonly locale: string;
@@ -140,6 +158,16 @@ export function checkUniqDraw(
       'it draws without replacement from the whole pool, and filter= would narrow each draw ' +
         'to different members',
       diagnostics,
+    );
+    return;
+  }
+  if (isCounterType(type) && Number(attrs['step'] ?? '1') === 0) {
+    checkUniqUnsupported(
+      seqEl,
+      name,
+      'a counter with step="0" gives every row the same number',
+      diagnostics,
+      'Give the counter a step other than zero, or drop uniq=.',
     );
     return;
   }

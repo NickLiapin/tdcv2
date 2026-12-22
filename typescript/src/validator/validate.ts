@@ -123,6 +123,7 @@ import {
   checkUniqOnComposed,
   checkUniqUnsupported,
   checkUniqWithDistinct,
+  drawsCounter,
 } from './uniq-shape.js';
 import { checkMixFlag } from './mix-flag.js';
 import { checkGenRepeat, checkMixRepeat } from './repeat.js';
@@ -798,7 +799,8 @@ function checkSequenceBody(seqEl: OpenCloseElementContext, ctx: Ctx): void {
   // memory, which only the run length can answer.
   // Inside a <pool> the column is the pool's, built once before the run: it holds
   // the pool's count of values, whatever the run's count is.
-  if ((extractAttrs(seqEl.attr())['uniq'] ?? '').trim().toLowerCase() === 'true') {
+  const uniq = (extractAttrs(seqEl.attr())['uniq'] ?? '').trim().toLowerCase() === 'true';
+  if (uniq && !drawsCounter(seqEl)) {
     const inPool = ctx.currentPool !== undefined;
     const size = inPool ? ctx.poolCounts.get(ctx.currentPool ?? '') : ctx.count;
     if (size !== undefined) checkUniqMemory(seqEl, name ?? '?', size, inPool, ctx.diagnostics);

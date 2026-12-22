@@ -112,6 +112,20 @@
       "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"A\" uniq=\"true\"><data>ID-</data><gen type=\"http\" src=\"http://127.0.0.1:9/\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
       "demonstrates": "TDC218",
       "expected": ["error TDC218 1:65"]
+    },
+    {
+      "name": "a-uniq-counter-that-never-moves",
+      "demonstrates": "TDC218",
+      "description": "step=\"0\" gives every row the same number, so uniq=\"true\" on it could only be broken.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"A\" uniq=\"true\"><gen type=\"increment\" value=\"1\" step=\"0\"/></sequence><sequence name=\"B\" uniq=\"true\"><data>I</data><gen type=\"decrement\" value=\"9\" step=\"0.0\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC218 1:65", "error TDC218 1:149"]
+    },
+    {
+      "name": "a-uniq-counter-holds-no-column",
+      "demonstrates": "",
+      "description": "A counter never repeats, so uniq=\"true\" on it costs no memory at any count, bare or beside a literal. A drawn column of the same size does.",
+      "config": "<tdc><env count=\"2000000\" seed=\"s\" local=\"en\"><sequence name=\"A\" uniq=\"true\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"B\" uniq=\"true\"><data>I</data><gen type=\"decrement\" value=\"-1\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": []
     }
   ]
 }
