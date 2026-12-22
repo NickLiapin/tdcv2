@@ -5544,6 +5544,77 @@
         ]
       }
     },
+    "draws/an-emoji-in-a-regex-class-is-one-character": {
+      "engine2": {
+        "lines": [
+          "😀😂😂 😀😀-😂😂 😀  𠀀𠀀",
+          "😂😂😂 😀😀-😂😀 𝒳y𝒳y  𠀁𠀁",
+          "😀😀😀 😀😀-😁😀 𝒳y𝒳y  𠀀𠀀",
+          "😀😀😂 😀😀-😂😂 𝒳y𝒳y  𠀀𠀀",
+          "😀😀😀 😀😀-😂😁 𝒳y𝒳y  𠀀𠀀",
+          "😀😀😀 😀😀-😀😀 😀  𠀁𠀁"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "😀😂😂 😀😀-😂😂 😀  𠀀𠀀",
+          "😂😂😂 😀😀-😂😀 𝒳y𝒳y  𠀁𠀁",
+          "😀😀😀 😀😀-😁😀 𝒳y𝒳y  𠀀𠀀",
+          "😀😀😂 😀😀-😂😂 𝒳y𝒳y  𠀀𠀀",
+          "😀😀😀 😀😀-😂😁 𝒳y𝒳y  𠀀𠀀",
+          "😀😀😀 😀😀-😀😀 😀  𠀁𠀁"
+        ]
+      }
+    },
+    "draws/an-emoji-in-an-advanced-regex": {
+      "engine2": {
+        "refused": "stream mode: advanced_regex weighted choice \"(?%{…})\" (\"B\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "😀😂😁😁😁 😂😂 😀smile",
+          "😂😂😁😁😂 𝒳z 😂tears",
+          "😀😀😁😁😁 𝒳z 😂tears",
+          "😀😀😁😁😂 😀😂 😂tears",
+          "😀😀😁😁😀 z 😂tears",
+          "😀😀😁😁😂 😀😀 😀smile"
+        ]
+      }
+    },
+    "draws/regex-max-length-counts-characters": {
+      "engine2": {
+        "lines": ["😀😀 😂😁", "😀😀 😂😁", "😀😀 😂😁"]
+      },
+      "engine3": {
+        "lines": ["😀😀 😂😁", "😀😀 😂😁", "😀😀 😂😁"]
+      }
+    },
+    "draws/uniq-counts-the-emoji-of-a-class": {
+      "engine2": {
+        "refused": "stream mode: uniq (a whole-column rearrangement) (\"A\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": ["😀😂", "😂😀", "😂😂", "😀😀"]
+      }
+    },
+    "draws/an-emoji-through-symbol-masks-filters-and-compute": {
+      "engine2": {
+        "lines": [
+          "😂😀😀 😀😂-b 3 **😂😀😀 😀 😂-😀-😀 -😀😂",
+          "😀😂😀 😂😀-b 3 **😀😂😀 😂 😀-😂-😀 -😂😀",
+          "😂😀😂 😀😂-b 3 **😂😀😂 😀 😂-😀-😂 -😀😂",
+          "😀😀😂 😀😀-b 3 **😀😀😂 😀 😀-😀-😂 -😀😀"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "😂😀😀 😀😂-b 3 **😂😀😀 😀 😂-😀-😀 -😀😂",
+          "😀😂😀 😂😀-b 3 **😀😂😀 😂 😀-😂-😀 -😂😀",
+          "😂😀😂 😀😂-b 3 **😂😀😂 😀 😂-😀-😂 -😀😂",
+          "😀😀😂 😀😀-b 3 **😀😀😂 😀 😀-😀-😂 -😀😀"
+        ]
+      }
+    },
     "engine-routes/a-pool-reference-under-a-parent": {
       "engine2": {
         "lines": [

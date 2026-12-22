@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "regex-offset-counts-characters",
+      "demonstrates": "TDC097",
+      "description": "An offset in a pattern counts characters, so it lands on the same one in every language: the star after two emoji stands at 2.",
+      "config": "<tdc><env count=\"1\" seed=\"draws\" local=\"en\"><sequence name=\"A\"><gen type=\"regex\" value=\"😀😂*\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC097 1:88"]
+    },
+    {
+      "name": "advanced-regex-offset-counts-characters",
+      "demonstrates": "TDC130",
+      "description": "The same in advanced_regex.",
+      "config": "<tdc><env count=\"1\" seed=\"draws\" local=\"en\"><sequence name=\"A\"><gen type=\"advanced_regex\" value=\"[😀😂]😁+\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC130 1:97"]
+    }
+  ]
+}

@@ -390,6 +390,55 @@
         "A1,A4 | A5,B7",
         "A8,A1 | A8,B7"
       ]
+    },
+    {
+      "name": "an-emoji-in-a-regex-class-is-one-character",
+      "description": "A class, a range, a quantifier, a group and a back-reference take an emoji whole. It was cut in half where text is stored as UTF-16, and a range over two of them was refused.",
+      "config": "<tdc><env count=\"6\" seed=\"draws\" local=\"en\"><sequence name=\"A\"><gen type=\"regex\" value=\"[😀😂]{3}\"/></sequence><sequence name=\"B\"><gen type=\"regex\" value=\"😀{2}-[😀-😂]{2}\"/></sequence><sequence name=\"C\"><gen type=\"regex\" value=\"(😀|𝒳y)\\1?[^!-~]\"/></sequence><sequence name=\"D\"><gen type=\"regex\" value=\"(?<e>[𠀀𠀁])\\k<e>\"/></sequence></env><block><line><data>${{A}} ${{B}} ${{C}} ${{D}}</data></line></block></tdc>",
+      "expected": [
+        "😀😂😂 😀😀-😂😂 😀  𠀀𠀀",
+        "😂😂😂 😀😀-😂😀 𝒳y𝒳y  𠀁𠀁",
+        "😀😀😀 😀😀-😁😀 𝒳y𝒳y  𠀀𠀀",
+        "😀😀😂 😀😀-😂😂 𝒳y𝒳y  𠀀𠀀",
+        "😀😀😀 😀😀-😂😁 𝒳y𝒳y  𠀀𠀀",
+        "😀😀😀 😀😀-😀😀 😀  𠀁𠀁"
+      ]
+    },
+    {
+      "name": "an-emoji-in-an-advanced-regex",
+      "description": "The same in advanced_regex, on its own and inside the branches of a weighted choice.",
+      "config": "<tdc><env count=\"6\" seed=\"draws\" local=\"en\"><sequence name=\"A\"><gen type=\"advanced_regex\" value=\"[😀😂]{2}😁{2}[😀-😂]\"/></sequence><sequence name=\"B\"><gen type=\"advanced_regex\" value=\"(?%{50:[😀😂]{2};50:𝒳?z})\"/></sequence><sequence name=\"C\"><gen type=\"advanced_regex\" value=\"(?<m>😀|😂)(?if{m=😀:smile;*:tears})\"/></sequence></env><block><line><data>${{A}} ${{B}} ${{C}}</data></line></block></tdc>",
+      "expected": [
+        "😀😂😁😁😁 😂😂 😀smile",
+        "😂😂😁😁😂 𝒳z 😂tears",
+        "😀😀😁😁😁 𝒳z 😂tears",
+        "😀😀😁😁😂 😀😂 😂tears",
+        "😀😀😁😁😀 z 😂tears",
+        "😀😀😁😁😂 😀😀 😀smile"
+      ]
+    },
+    {
+      "name": "regex-max-length-counts-characters",
+      "description": "regex_max_length= counts characters: two emoji fit a limit of two.",
+      "config": "<tdc><env count=\"3\" seed=\"draws\" local=\"en\"><sequence name=\"A\"><gen type=\"regex\" value=\"😀{2}\" regex_max_length=\"2\"/></sequence><sequence name=\"B\"><gen type=\"advanced_regex\" value=\"[😀😂]😁\" regex_max_length=\"2\"/></sequence></env><block><line><data>${{A}} ${{B}}</data></line></block></tdc>",
+      "expected": ["😀😀 😂😁", "😀😀 😂😁", "😀😀 😂😁"]
+    },
+    {
+      "name": "uniq-counts-the-emoji-of-a-class",
+      "description": "uniq=\"true\" counts the space of a class by character: two emoji taken twice make four values.",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><sequence name=\"A\" uniq=\"true\"><gen type=\"regex\" value=\"[😀😂]{2}\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["😀😂", "😂😀", "😂😂", "😀😀"]
+    },
+    {
+      "name": "an-emoji-through-symbol-masks-filters-and-compute",
+      "description": "What reads a value character by character sees the same characters: symbol, len, mask, slice, group, case, and the compute tags that count and pad.",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><sequence name=\"S\"><gen type=\"symbol\" value=\"[😀-😂]\" length=\"3\" exclude=\"😁\"/></sequence><sequence name=\"M\"><gen type=\"regex\" value=\"[😀😂]b[😀😂]\" mask=\"x[-1]x-*\"/></sequence><sequence name=\"L\"><gen type=\"formula\" expr=\"len(S)\"/></sequence><sequence name=\"P\"><compute><result><pad width=\"5\" fill=\"*\"><field name=\"S\"/></pad></result></compute></sequence></env><block><line><data>${{S}} ${{M}} ${{L}} ${{P}} ${{S|slice:1,2}} ${{S|group:1,-}} ${{M|mask:x[2]w}}</data></line></block></tdc>",
+      "expected": [
+        "😂😀😀 😀😂-b 3 **😂😀😀 😀 😂-😀-😀 -😀😂",
+        "😀😂😀 😂😀-b 3 **😀😂😀 😂 😀-😂-😀 -😂😀",
+        "😂😀😂 😀😂-b 3 **😂😀😂 😀 😂-😀-😂 -😀😂",
+        "😀😀😂 😀😀-b 3 **😀😀😂 😀 😀-😀-😂 -😀😀"
+      ]
     }
   ]
 }

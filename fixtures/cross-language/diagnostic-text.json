@@ -2383,6 +2383,20 @@
         "hint": "Draw the member in a <sequence> of its own — <sequence name=\"Doc\"><gen type=\"pool\" value=\"Doctors\"/></sequence> — and read its fields where they are needed: ${{Doc.name}}."
       }
     ],
+    "draws.json/regex-offset-counts-characters": [
+      {
+        "code": "TDC097",
+        "message": "invalid regex generator pattern: regex: unbounded \"*\" quantifier is not allowed; use \"{0,n}\" at offset 2",
+        "hint": "Use finite regex: bounded quantifiers such as {n} or {n,m}; unbounded *, +, and {n,} are rejected."
+      }
+    ],
+    "draws.json/advanced-regex-offset-counts-characters": [
+      {
+        "code": "TDC130",
+        "message": "invalid advanced_regex generator pattern: advanced_regex: unbounded \"+\" quantifier is not allowed; use \"{1,n}\" at offset 5",
+        "hint": "Use finite advanced regex. Weighted choice syntax is (?%{70:A;30:B}); branch percentages must sum to 100."
+      }
+    ],
     "dsl-version.json/the-current-dialect-is-accepted": [],
     "dsl-version.json/a-newer-dialect-is-refused": [
       {

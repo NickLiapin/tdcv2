@@ -284,7 +284,12 @@ class RegexParser {
   private readonly closedNames = new Map<string, number>();
   public captureCount = 0;
 
-  public constructor(private readonly pattern: string) {}
+  /** The pattern by character, not by UTF-16 unit: 😀 is one of them, to a class and a quantifier. */
+  private readonly chars: readonly string[];
+
+  public constructor(pattern: string) {
+    this.chars = Array.from(pattern);
+  }
 
   public get captureMaxLengths(): ReadonlyMap<number, number> {
     return this.mutableCaptureMaxLengths;
@@ -406,13 +411,13 @@ class RegexParser {
     let capturing = true;
     let name: string | undefined;
     if (this.peek() === '?') {
-      if (this.pattern.startsWith('?:', this.pos)) {
+      if (this.ahead('?:')) {
         this.pos += 2;
         capturing = false;
-      } else if (this.pattern.startsWith('?(', this.pos)) {
+      } else if (this.ahead('?(')) {
         this.pos += 2;
         return this.parseConditional();
-      } else if (this.pattern.startsWith('?<', this.pos) && !this.atLookbehind()) {
+      } else if (this.ahead('?<') && !this.atLookbehind()) {
         this.pos += 2;
         name = this.parseGroupName();
       } else {
@@ -440,14 +445,14 @@ class RegexParser {
 
   /** `(?<=` and `(?<!` are lookbehind, not a group whose name begins with "=". */
   private atLookbehind(): boolean {
-    return this.pattern.startsWith('?<=', this.pos) || this.pattern.startsWith('?<!', this.pos);
+    return this.ahead('?<=') || this.ahead('?<!');
   }
 
   /** The `name` of `(?<name>…)`, up to the closing `>`. */
   private parseGroupName(): string {
     const start = this.pos;
     while (!this.atEnd() && this.peek() !== '>') this.pos += 1;
-    const name = this.pattern.slice(start, this.pos);
+    const name = this.textFrom(start);
     this.expect('>');
     if (name.length === 0) throw this.error('a named group needs a name: (?<area>...)');
     if (!GROUP_NAME.test(name)) {
@@ -466,7 +471,7 @@ class RegexParser {
   private parseConditional(): RegexNode {
     const start = this.pos;
     while (!this.atEnd() && this.peek() !== ')') this.pos += 1;
-    const test = this.pattern.slice(start, this.pos);
+    const test = this.textFrom(start);
     this.expect(')');
     const index = this.resolveConditionalTest(test);
 
@@ -664,7 +669,7 @@ class RegexParser {
     this.pos += 1;
     const start = this.pos;
     while (!this.atEnd() && this.peek() !== '>') this.pos += 1;
-    const name = this.pattern.slice(start, this.pos);
+    const name = this.textFrom(start);
     this.expect('>');
     const index = this.closedNames.get(name);
     if (index === undefined) {
@@ -731,16 +736,28 @@ class RegexParser {
     this.pos += 1;
   }
 
+  /** Does `text` (plain ASCII) stand at the current position? */
+  private ahead(text: string): boolean {
+    for (let i = 0; i < text.length; i++) {
+      if (this.chars[this.pos + i] !== text[i]) return false;
+    }
+    return true;
+  }
+
+  private textFrom(start: number): string {
+    return this.chars.slice(start, this.pos).join('');
+  }
+
   private atEnd(): boolean {
-    return this.pos >= this.pattern.length;
+    return this.pos >= this.chars.length;
   }
 
   private peek(): string | undefined {
-    return this.pattern[this.pos];
+    return this.chars[this.pos];
   }
 
   private peekNext(): string | undefined {
-    return this.pattern[this.pos + 1];
+    return this.chars[this.pos + 1];
   }
 
   private error(message: string): RegexGeneratorError {
