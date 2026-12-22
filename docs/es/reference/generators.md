@@ -38,13 +38,13 @@ Estos funcionan con casi cualquier generador (vea [Máscaras y mayúsculas](../g
 - `case=` / `mask=` — mayúsculas/minúsculas y máscaras de despliegue;
 - `missing=` — deja en blanco una parte de las celdas.
 
-Cuatro tipos los rechazan los tres ([TDC015](errors.md#top)), y por una sola razón:
+Cuatro tipos rechazan los tres, y también `anomaly=` ([TDC015](errors.md#top)):
 [`formula`](../generators/formula.md#top), [`running`](../generators/running.md#top) y
 [`stat`](../generators/stat.md#top) se resuelven en orden de declaración, antes de que corra
 la capa de formato, y [`pool`](../pools/overview.md#top) entrega a la fila un miembro entero
-y no un valor propio. Se rechazan en vez de ignorarse porque la respuesta existe un paso
-después y es mejor: el filtro de interpolación corre donde el valor se IMPRIME, así que
-`${{Weight|mask:x}}` y `${{Doctor.name|upper}}` ya funcionan hoy.
+y no un valor propio. Una [`date`](../generators/date.md#top) con `of=` también los rechaza. Dé
+formato a estos valores donde se imprimen: allí corre el filtro de interpolación, así que
+`${{Weight|mask:x}}` y `${{Doctor.name|upper}}` funcionan.
 
 Estos dos necesitan que el generador produzca algo sobre lo que puedan actuar, y a
 partir de ahí se separan: `order=`/`cycle=` se RECHAZAN en los demás casos, mientras que
@@ -63,8 +63,9 @@ partir de ahí se separan: `order=`/`cycle=` se RECHAZAN en los demás casos, mi
   como número, incluida una cadena numérica de [`text`](../generators/text.md#top),
   [`file`](../generators/file.md#top) o un pack. Un valor no numérico junto a otros que sí lo
   son — un nombre en una lista mixta — pasa sin cambios, porque para eso no existe un «más
-  afuera». Una lista **sin** ningún número se rechaza ([TDC243](errors.md#top)): allí nada
-  podría empujarse fuera de rango, así que el atributo no haría nada en ninguna fila.
+  afuera». Una lista escrita en la configuración **sin** ningún número se rechaza
+  ([TDC243](errors.md#top)). Los nombres que vienen de un archivo, de un pack o de una regex no
+  se comprueban: pasan sin cambios y sin aviso.
   Vea [Anomalías y valores faltantes](../guides/anomalies.md#top).
 
 Vea también la [descripción general de los generadores](../generators/overview.md#top).

@@ -83,15 +83,18 @@ The rest of the constructor's options are less common but no less real:
 | `locale`        | **Overrides** `<env local=…>` — the config loses                                     |
 | `defaultLocale` | Only fills in when `<env>` declares no locale at all. The `locale` key in `tdcv2.config.json` becomes **this**, not the override |
 | `mode`          | `"memory"` or `"disk"` — the same choice as [`--mode`](../reference/cli.mdx)         |
-| `engine`        | `1`, `2` or `3` — forces one engine, and fails rather than falling back              |
+| `engine`        | `1`, `2` or `3` — asks for one engine. `2` fails on a config it cannot stream; `3` hands a config it cannot build to engine 1 |
 | `stream`        | Legacy alias for `engine: 2`                                                          |
 
 That `locale` / `defaultLocale` split is worth a second look: a `"locale": "ru"` in the
 project config does **not** beat a `local="en"` in the config file, and nothing reports
 it. Only the constructor's own `locale` and the CLI's `--locale` override.
 
-`preflight(opts?)` takes one option of its own: `output`, either `"materialized"` (the
-default — the whole run held at once, what `toArray()` does) or `"streaming"`.
+`preflight(opts?)` takes one option of its own: `output`. `"materialized"` (the default) counts
+the whole output text held as one string, as `toString()` holds it; `"streaming"` leaves it out,
+as `writeFile()` does. The option matters for a config that runs in memory (engine 1). On a
+streaming engine the estimate never includes the output, so `preflight()` does not warn about a
+`toString()` or a `toArray()` too big for the machine.
 
 ## Terminal methods
 
@@ -99,7 +102,7 @@ default — the whole run held at once, what `toArray()` does) or `"streaming"`.
 | :----------------- | :------------------------------------ | :----------------------------- |
 | `toString()`       | the whole output as one string        | small / medium results         |
 | `writeFile(path)`  | writes the output to a file (chunks)  | a file of any size             |
-| `toIterator()`     | a generator of lines (one per record) | large text, no full string     |
+| `toIterator()`     | a generator of strings: one per record, plus the `<before>` and `<after>` text | large text, no full string     |
 | `toStream()`       | a Node.js `Readable`                  | `pipe` to a file / HTTP / gzip |
 | `toColumns()`      | columns; numbers as `Float64Array` (`double[]` in Java and C#, `Vec<f64>` in Rust, `array('d')` in Python) | numeric pipelines, many runs   |
 | `toArray()`        | an array of row objects               | small object fixtures          |
@@ -107,18 +110,18 @@ default — the whole run held at once, what `toArray()` does) or `"streaming"`.
 | `getAt(index)`     | one row object by index               | point access                   |
 | `preflight(opts?)` | a memory diagnostic, or `undefined`   | a check before a big run       |
 | `seedInfo()`       | `{ seed, generated }`                 | read / log the seed            |
-| `toStringAsync()`  | the whole output, as a promise        | code written for 0.3           |
-| `writeFileAsync(path)` | writes the output, as a promise   | code written for 0.3           |
+| `toStringAsync()`  | the whole output, as a promise        | code that expects a promise    |
+| `writeFileAsync(path)` | writes the output, as a promise   | code that expects a promise    |
 | `usesHttp()`       | `true` when the config makes a call   | deciding whether to split a run |
 
-`toString`, `writeFile`, `toIterator`, and `toStream` all produce text through the
-disk-backed engine, and their memory use is O(number of fields). See **[Large
-outputs](../guides/large-outputs.mdx)** for measurements.
+`writeFile`, `toIterator`, and `toStream` hand the text over piece by piece. On a streaming
+engine their memory use is O(number of fields), whatever the row count. `toString` holds the
+whole output, and a config that runs in memory (engine 1) holds its columns whichever method
+you call. See **[Large outputs](../guides/large-outputs.mdx)** for measurements.
 
 A config holding a [`<gen type="http">`](../generators/http.mdx) works with every one
-of them. Up to 0.3 such a config had to go through the async pair; since 0.4 every path
-waits for the service batch by batch, and `toStringAsync()` / `writeFileAsync()` are
-`toString()` / `writeFile()` wrapped in a promise, kept so that older code still runs.
+of them: each waits for the service batch by batch. `toStringAsync()` / `writeFileAsync()`
+are `toString()` / `writeFile()` wrapped in a promise.
 What a service does change is reproducibility: a run that calls one is only as repeatable
 as the service is. `usesHttp()` answers whether a config calls one without running
 anything — the CLI asks it before splitting a run across processes.
@@ -134,9 +137,12 @@ only the materialized `<sequence>`s:
 - a compound sequence becomes a **nested** object;
 - a parent-filtered sequence is `undefined` on rows where it doesn't apply.
 
-`getAt(index)` is **one row's work** and the index does not matter: on a 200 000-row
-config, `getAt(0)` and `getAt(199999)` both return in about 2 ms, where `toArray()` takes
-around 210 ms for the same run. `iterate()` costs the same as `toArray()` in total but
+On a streaming config (engine 2) `getAt(index)` is **one row's work** and the index does not
+matter: on 200,000 rows `getAt(199999)` costs what `getAt(0)` does. On the other two engines,
+where a `<uniq>` group or a running total sends a config, every `getAt()` call builds the
+whole run or works out the whole arrangement again, and costs about as much as `toArray()`.
+To read many rows of such a config, call `toArray()` or `iterate()` once. `tdcv2 check` names
+the engine. `iterate()` costs the same as `toArray()` in total but
 never holds the array.
 
 ```ts
@@ -179,9 +185,9 @@ on that row. That's what a parent filter looks like in object output.
 
 :::note[Same values, one row at a time]
 The object methods read from whichever engine the config routes to — the same one
-`toString()` uses — so the values agree, and `getAt(index)` costs one row rather
-than the whole run before it. Asking for row nine million of a ten-million-row
-config is a single row's work.
+`toString()` uses — so the values agree. On a streaming config `getAt(index)` costs one row
+rather than the whole run before it: row nine million of a ten-million-row config is a
+single row's work.
 :::
 
 ## One value, without a config
@@ -192,14 +198,15 @@ a config reads — no file, no `<env>`, one call:
 ```ts
 import { tdc } from "tdcv2";
 
-tdc.person.lastName(); // Jones
-tdc.country.usa.docs.ssn(); // 699209702, with its real check digits
+tdc.person.lastName(); // Price
+tdc.country.usa.finance.aba_routing(); // 119939949, with its real check digit
 tdc.person.lastName.many(5); // five of them
 tdc.seed("demo").locale("ru").person.lastName(); // pinned and in Russian
 ```
 
-Every bundled address is a real property on the type, so a misspelling is a compile
-error and completion works with no plugin. [One value at a
+The last line reads the Russian pack, which you install first: `tdcv2 pack add ru`. Every
+bundled address is a real property on the type, so a misspelling is a compile error and
+completion works with no plugin. [One value at a
 time](../getting-started/quick-api.mdx) is the whole surface.
 
 ## The packs a run can see

@@ -58,7 +58,7 @@ declare a named sequence and reference it with `${{Name}}` — see
 
 ## Common attributes
 
-These work on **every** generator; the rest depend on `type`.
+These are shared between generators; the rest depend on `type`.
 
 | Attribute | Required | What it does                                                                                                                                                                               |
 | :-------- | :------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -66,6 +66,11 @@ These work on **every** generator; the rest depend on `type`.
 | `name`    | no       | Makes this generator a **field** of its sequence, read as `${{Sequence.Field}}`. Without it the value joins the [sequence's own value](../core-concepts/sequences.mdx#a-composed-sequence) |
 | `if`      | no       | Branch condition inside a [conditional sequence](../core-concepts/sequences.mdx) — the first true `<gen>` wins                                                                             |
 | `comment` | no       | Free-form comment, ignored by the engine                                                                                                                                                   |
+
+`type` and `comment` work everywhere. [`running`](running.mdx), [`stat`](stat.mdx) and
+[`pool`](../pools/overview.mdx) take neither `name` nor `if`; [`formula`](formula.mdx) and a
+[`date` with `of=`](date.mdx#an-interval-a-date-measured-from-another-date) take `if` but not
+`name`. Each has a sequence of its own, so refer to that sequence instead.
 
 ## The generators
 
@@ -85,26 +90,26 @@ Each type has its own page, with every parameter and worked examples.
 | [`timeseries`](timeseries.mdx)            | A time series — trend + seasonality + noise                         |
 | [`pattern`](pattern.mdx)                  | A distribution shaped like a drawn curve                            |
 | [`http`](http.mdx)                        | Values answered by your own service, batch by batch                 |
+| [`pool`](../pools/overview.mdx)           | One whole member of a `<pool>` — a record, not a value              |
 | [`running`](running.mdx)                  | A total that carries down the column — a balance, a high-water mark |
 | [`stat`](stat.mdx)                        | One number for the whole run — an average, a total, a largest        |
 | [`formula`](formula.mdx)                  | Arithmetic over the other columns of the same row                   |
 
-**On presets.** The old `type="preset"` no longer exists. Algorithmic identifiers —
-UUIDs, IBANs, credit-card numbers, git SHAs, national IDs — are now
-[`template`](template.mdx) paths: global ones under the `common.` prefix (for example
+**Identifiers are templates.** UUIDs, IBANs, credit-card numbers, git SHAs, and national IDs
+are [`template`](template.mdx) paths: global ones under the `common.` prefix (for example
 `common.id.uuid`), country ones under their country (for example `usa.docs.ssn`). The
-full catalog lives on the [`template`](template.mdx) and
-[generators reference](../reference/generators.mdx) pages.
+[`template`](template.mdx) page and the [identifier catalog](../reference/identifiers.mdx)
+list the paths; the [pack catalogue](../data-packs/catalogue.mdx) shows which pack holds
+what.
 
 ## Declared shares, or a draw from a source
 
 Two kinds of generator sit side by side in that table, and they answer "how often does
 each value appear?" differently. It is worth knowing which one you are holding.
 
-**You declared the shares — you get them exactly.** Where the values are written out in
-the config, TDC deals the shares in windows of rows and shuffles the order inside each
-window. `percent="30,70"` is 30 and 70 in every 100 rows, not "about". Left unset, the
-shares are equal, and equal is exact too:
+**You declared the shares — you get them exactly.** TDC deals the shares in windows of
+rows and shuffles the order inside each window. `percent="30,70"` is 30 and 70 in every
+100 rows, not "about". Left unset, the shares are equal, and equal is exact too:
 
 <Terminal title="10 values over 1000 rows">
 {`text:  100 100 100 100 100 100 100 100 100 100`}
@@ -129,10 +134,10 @@ values, which is 20%, not the 10% asked for. If you need an exact number of a va
 finished file, keep `missing=` off that generator.
 :::
 
-A plain numeric range is the other kind. `value="1..10"` draws, and over a thousand rows
-the ten values come out `108 93 110 90 83 95 110 101 101 109` — the spread of a draw, not
-a quota. The rule is what the config wrote down: shares written out are honored exactly,
-a range is reached into.
+A [`number`](number.mdx) value is the other kind. `value="1..10"` draws, and over a
+thousand rows the ten values come out `108 93 110 90 83 95 110 101 101 109` — the spread of
+a draw, not a quota. A list in `number`, such as `value="10,20,35"`, is drawn from the same
+way. When the counts matter, write the list in `text`.
 
 **You pointed at a pool — you get a draw.** A [pool](../pools/overview.mdx) is a set you
 reach into, once per row, independently. Over the same 1000 rows the counts land where
@@ -154,11 +159,15 @@ items has its frequencies in the file, not in your config. When the weights add 
 large number, the window is that long too, and in practice the result is a weighted random
 choice.
 
-## Formatting on any generator
+## Formatting a generated value
 
-A handful of attributes work on **any** `type`. The value is generated as usual,
+A handful of attributes work on almost any `type`. The value is generated as usual,
 then reshaped on its way out. The generator itself is unaffected by which of these
 you attach.
+
+`formula`, `running`, `stat`, `pool`, and a `date` with `of=` refuse the attributes below
+(`TDC015`). Format those where the value is printed: `${{Total|mask:x}}`. See the
+[generator reference](../reference/generators.mdx) for the rule.
 
 ### `case=` / `mask=` — letter case and display masks
 
@@ -181,9 +190,9 @@ the columns line up.
 
 <Terminal title="tdcv2 cities.tdc">
 {`New York  ->  lower: new york  |  upper: NEW YORK
-Chicago   ->  lower: chicago   |  upper: CHICAGO
-Denver    ->  lower: denver    |  upper: DENVER
-Austin    ->  lower: austin    |  upper: AUSTIN`}
+Chicago  ->  lower: chicago  |  upper: CHICAGO
+Denver  ->  lower: denver  |  upper: DENVER
+Austin  ->  lower: austin  |  upper: AUSTIN`}
 </Terminal>
 
 `mask=` does the same for identifiers that should read as formatted: a bare
@@ -267,10 +276,10 @@ cells (missing-completely-at-random gaps); `anomaly=` injects outliers so a
 downstream pipeline or model has something abnormal to cope with. Both attach to the
 generator like `case=` and are applied after the value is produced.
 
-Both attach to any generator and change what the column looks like as a whole — some
+Both change what the column looks like as a whole — some
 cells empty, a few values far out of range — rather than how the underlying value is
 drawn. They differ in what they can act on: `missing=` blanks a cell whatever was in it,
 while `anomaly=` **multiplies**, so it only bites on values that read as numbers. A
 numeric string from a `text` list is multiplied; a name beside it is passed through
-unchanged, and a list with no numbers at all is refused outright. Full rules on
+unchanged, and a `text` list with no numbers at all is refused. Full rules on
 **[Anomalies & missing values](../guides/anomalies.mdx)**.

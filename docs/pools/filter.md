@@ -152,8 +152,8 @@ Nobody buys above their budget, and nothing had to be listed by hand.
 > [!WARNING]
 > **Write `<=` and `&&` directly**
 >
-> TDC does not expand XML entities. `filter="price &lt;= Budget"` reaches the parser as
-> those nine characters and fails. Type the operator you mean.
+> TDC does not expand XML entities. In `filter="price &lt;= Budget"` the `&lt;` stays four
+> literal characters, and the config is refused (`TDC100`). Type the operator you mean.
 
 ### What it costs
 

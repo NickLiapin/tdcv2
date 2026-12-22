@@ -10,22 +10,12 @@
 
 # Su primer conjunto de datos
 
-Los datos de prueba hacen falta a cada rato: para poblar una base de datos antes de
-una demo, para mover una prueba de carga, para revisar una exportación a CSV, para
-mostrarle una tabla a un cliente. Escribirlos a mano es lento y el resultado sale
-desbalanceado y previsible. Los generadores de datos falsos de siempre entregan
-valores sueltos, pero lo difícil es coserlos en un registro **coherente**: un nombre
-que corresponda al género, una ciudad que corresponda al país.
+Usted describe de qué se compone una fila y el motor construye tantas filas como le pida. El
+mismo `seed` siempre devuelve la misma salida, y la forma de esa salida —texto plano, CSV, JSON,
+SQL— la define usted con una plantilla de fila.
 
-TDC le da vuelta al problema: se **describe** de qué se compone una fila y el motor
-arma tantas filas **verosímiles** y **reproducibles** como se quieran. El mismo
-`seed` siempre entrega la misma salida, que es justo lo que conviene tanto para las
-pruebas como para los ejemplos de la documentación. La forma de la salida —texto
-plano, CSV, JSON, SQL— la define usted con una plantilla de fila.
-
-Esta página es un «Hola, TDC» de tres minutos. Va a escribir una configuración
-pequeña, ejecutarla y ver una salida reproducible; después dará un paso más hacia la
-función estrella de TDC, los campos dependientes.
+Esta página recorre una configuración pequeña: escribirla, ejecutarla, cambiarla desde la línea
+de comandos y, después, hacer que un campo dependa de otro.
 
 ## Paso 1 — Escribir la configuración más simple
 
@@ -86,9 +76,9 @@ Como `seed="demo"` fija la aleatoriedad, la salida es la misma en cada ejecució
 `tdcv2 demo.tdc`
 
 ```
-Elena, edad 59
+Diego, edad 59
 Diego, edad 18
-Carlos, edad 53
+Ana, edad 53
 ```
 
 > [!IMPORTANT]
@@ -110,11 +100,11 @@ npx tdcv2 demo.tdc --count 5 --seed alt
 `tdcv2 demo.tdc --count 5 --seed alt`
 
 ```
-Ana, edad 20
-Beatriz, edad 48
-Carlos, edad 65
+Elena, edad 20
+Elena, edad 48
+Elena, edad 65
+Carlos, edad 22
 Elena, edad 22
-Diego, edad 22
 ```
 
 Una semilla nueva da un conjunto distinto, pero igual de reproducible: vuelva a

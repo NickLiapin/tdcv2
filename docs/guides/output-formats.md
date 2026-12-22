@@ -81,7 +81,7 @@ only shows up when a program reads it back.
 
 ```
 # looks fine to the eye:
-7,"Knife set, 3 pcs",Kitchen,32.00
+7,Knife set, 3 pcs,Kitchen,32.00
 
 # what a CSV reader actually sees — 5 fields, not 4:
 
@@ -506,14 +506,14 @@ those of the department being printed.
 ```
 [
   {"name": "Cardiology", "doctors": [
-    {"name": "Williams",
+    {"name": "Jones",
      "languages": ["English", "Polish"]}
   ]},
   {"name": "Neurology", "doctors": [
-    {"name": "Smith",
-     "languages": ["English"]},
-    {"name": "Johnson",
-     "languages": ["English"]}
+    {"name": "Gilbert",
+     "languages": ["English", "Polish"]},
+    {"name": "Villalobos",
+     "languages": ["English", "Polish"]}
   ]}
 ]
 ```
@@ -662,7 +662,7 @@ psql -f shop.sql
 
 For related tables — orders that reference existing customers, with the foreign key always
 valid — generate one line per list element with [`each`](../reference/attributes.md#top). See
-[Coherent & relational data](coherent-data.md#top) for the full pattern.
+[Relational tables](../constructs/relational-tables.md#top) for the full pattern.
 
 ## Anything else
 
@@ -692,11 +692,12 @@ The same three pieces build any text shape you like — you control every charac
 ```
 | id | name  | city    |
 |----|-------|---------|
-| 1  | James | Chicago |
-| 2  | Mary  | Austin  |
+| 1 | James | Chicago |
+| 2 | Mary | Austin |
 ```
 
-TDC just fills in the values — the format is whatever you wrote.
+TDC just fills in the values — the format is whatever you wrote. The columns line up once the
+table is rendered; the text itself has no padding.
 
 ## See also
 
@@ -706,8 +707,10 @@ TDC just fills in the values — the format is whatever you wrote.
   in full.
 - **[Reading files & CSV](files-and-csv.md#top)** — pull your own values from a file with the
   [`file`](../generators/file.md#top) generator.
-- **[Coherent & relational data](coherent-data.md#top)** — related tables, foreign keys, and
-  the `each` / `weight` / `row` attributes.
+- **[Relational tables](../constructs/relational-tables.md#top)** — a parent and a child table,
+  foreign keys, and `each`.
+- **[Coherent & relational data](coherent-data.md#top)** — fields that belong together, and the
+  `weight` / `row` attributes.
 - **[Large outputs & streaming](large-outputs.md#top)** — millions of rows and NDJSON on disk.
 
 ---

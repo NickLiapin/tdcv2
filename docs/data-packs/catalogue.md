@@ -14,7 +14,7 @@ Every pack that ships, generated from the same manifest the installer reads. If 
 language or a country is not on this page it is not finished — an entry is a promise
 that every address under it resolves.
 
-**239 sets today: `common`, 86 languages and 152 countries.** Open one to see what it
+**294 sets today: `common`, 95 languages and 198 countries.** Open one to see what it
 holds and how to install it.
 
 > [!NOTE]

@@ -32,7 +32,8 @@ fila, con el valor ofensivo subrayado y la ruta real más cercana como sugerenci
 Con [`text`](text.md#top) tendría que **escribir** los nombres a mano — una lista corta
 que se repite y que no está localizada. `template` en cambio mete la mano en un
 enorme conjunto integrado, en el idioma correcto, sin una sola línea de datos en su
-configuración:
+configuración. Los ejemplos de esta página usan `local="es"`; instale antes el paquete
+español: `tdcv2 pack add es`.
 
 ```xml
 <sequence name="Manual"><gen type="text" value="Juan,María,Ana"/></sequence>
@@ -95,27 +96,31 @@ plantillas con salida real.
 
 | Ruta                      | Produce                                         | Depende del locale |
 | :------------------------ | :---------------------------------------------- | :----------------: |
-| `person.male.firstName`   | Un nombre de pila masculino                     |         86         |
-| `person.female.firstName` | Un nombre de pila femenino                      |         86         |
-| `person.lastName`         | Un apellido (masculinos + comunes del locale)   |         86         |
-| `person.male.diagnosis`   | Un diagnóstico masculino + los comunes          |         86         |
-| `person.female.diagnosis` | Un diagnóstico femenino + los comunes           |         86         |
-| `person.gender`           | Un género al azar; la etiqueta viene del locale |         86         |
+| `person.male.firstName`   | Un nombre de pila masculino                     |         sí         |
+| `person.female.firstName` | Un nombre de pila femenino                      |         sí         |
+| `person.lastName`         | Un apellido (vea la nota de abajo)              |         sí         |
+| `person.male.diagnosis`   | Un diagnóstico masculino + los comunes          |         sí         |
+| `person.female.diagnosis` | Un diagnóstico femenino + los comunes           |         sí         |
+| `person.gender`           | Un género al azar; la etiqueta viene del locale |         sí         |
 | `person.b_day`            | Una fecha de nacimiento en el formato dado      |  solo el formato   |
 
-Las seis vienen en cada uno de los **86 paquetes de idioma** del registro — la lista está en
-el [catálogo](../data-packs/catalogue.md#top).
-Cualquier otro locale recibe [TDC217](../reference/errors.md#top), que nombra los locales que
-sí traen la ruta en lugar de dejar que la corrida adivine.
+Las seis primeras vienen en todos los paquetes de idioma del registro; la lista está en el
+[catálogo](../data-packs/catalogue.md#top). **Con el programa solo viene `en`.** Instale
+cualquier otro idioma antes de usarlo, por ejemplo `tdcv2 pack add es`
+([Instalar paquetes](../data-packs/installing-packs.md#top)). Un locale sin paquete instalado
+recibe [TDC217](../reference/errors.md#top), que nombra los locales que sí traen la ruta. Una
+variante regional como `en-gb` lee el paquete de su idioma.
 
 > [!NOTE]
-> **Por qué `lastName` mezcla dos conjuntos**
+> **Apellidos que cambian según el género**
 >
-> `person.lastName` combina los apellidos masculinos con los apellidos **comunes** del
-> locale (los que comparten ambos géneros). En algunos locales esa distinción importa
-> —los apellidos que se declinan tienen formas masculina y femenina separadas, mientras
-> que los indeclinables son comunes—, así que el conjunto se arma a propósito de esta
-> manera en vez de ser estrictamente «solo masculino».
+> En la mayoría de los idiomas `person.lastName` es una sola lista para todos. Donde el apellido
+> cambia según el género, como en polaco, checo o lituano, contiene la forma que lleva un hombre,
+> y `person.female.lastName` la que lleva una mujer.
+>
+> El ruso (`ru`) y el ucraniano (`uk`) son distintos: allí `person.lastName` contiene solo los
+> apellidos iguales para un hombre y una mujer. Los que cambian están en
+> `person.male.lastName` y `person.female.lastName`.
 
 ### Nombres de pila — masculinos y femeninos
 
@@ -225,7 +230,7 @@ es el predeterminado si no pone `local`.
 
 | Ruta               | Produce           | Depende del locale |
 | :----------------- | :---------------- | :----------------: |
-| `location.country` | Un nombre de país |  los 86 paquetes   |
+| `location.country` | Un nombre de país |         sí         |
 
 ```xml
 <sequence name="C"><gen type="template" value="location.country"/></sequence>
@@ -250,10 +255,10 @@ país en los tres locales; lo que se conserva es la reproducibilidad dentro de c
 > [!NOTE]
 > **Cada locale que tiene un paquete**
 >
-> `location.country` viene en los **86** paquetes de idioma que trae el registro. Las listas no
-> son todas del mismo largo: un paquete nombra los países para los que su idioma tiene nombre,
-> así que van de 23 entradas a 247, con 206 en medio y 237 en inglés. Un locale sin paquete
-> tampoco tiene lista: ahí la ruta da un error en vez de caer al inglés.
+> `location.country` viene en todos los paquetes de idioma del registro. Las listas no son todas
+> del mismo largo: un paquete nombra los países para los que su idioma tiene nombre, así que la
+> más corta tiene un par de docenas y la inglesa 237. Un locale sin paquete instalado no tiene
+> lista: ahí la ruta es un error, no un paso silencioso al inglés.
 
 No existe `location.city`. Las ciudades, las regiones y los códigos postales viven bajo
 [`geo.*`](#geo--geografía-de-los-paquetes-de-país) — la sección siguiente — porque vienen de
@@ -301,42 +306,49 @@ sencillamente donde usted se lo encuentra primero.
 
 ## `geo.*` — geografía de los paquetes de país
 
-`location.*` es el paquete de **idioma** hablando: nombres de países en el idioma del lector —
-los mismos 233 en todos los locales salvo el inglés, que trae 237. `geo.*` es un paquete de **país** hablando: los lugares
-dentro de un país, y una lista de países ponderada por cuánta gente vive en ellos.
+`location.*` es el paquete de **idioma** hablando: nombres de países en el idioma del lector.
+En `geo.*` hay dos clases de datos. Unas rutas vienen del paquete de idioma: una lista de
+países ponderada por cuánta gente vive en ellos, las capitales y las monedas. Las demás vienen
+de un paquete de **país**: los lugares dentro de un país.
 
 | Ruta                          | De dónde viene    | Qué produce                                     |
 | :---------------------------- | :---------------- | :---------------------------------------------- |
 | `geo.country`                 | paquete de idioma | Un país, **ponderado por población**            |
-| `geo.capitalByCountry`        | paquete de idioma | Una capital, con el país como clave             |
-| `geo.currencyByCountry`       | paquete de idioma | Un nombre de moneda, con el país como clave     |
-| `geo.currencyCodeByCountry`   | paquete de idioma | Un código ISO de moneda, con el país como clave |
-| `geo.direction`               | paquete de idioma | `north`, `south-east`, …                        |
+| `geo.capitalByCountry.<País>` | paquete de idioma | La capital de ese país |
+| `geo.currencyByCountry.<País>` | paquete de idioma | La moneda de ese país, por nombre |
+| `geo.currencyCodeByCountry.<País>` | paquete de idioma | La moneda de ese país, como código ISO |
+| `geo.direction` | paquete de idioma | `North`, `Southeast`, `West-Southwest`, … en el idioma del paquete |
 | `<país>.geo.city`             | paquete de país   | Una ciudad de ese país                          |
 | `<país>.geo.<división>`       | paquete de país   | Una división, **con la palabra de ese país**    |
 | `<país>.geo.<código postal>`  | paquete de país   | Un código postal, también con su propia palabra |
 | `<país>.geo.streetName`       | paquete de país   | El nombre de una calle                          |
 
-Las cinco filas del paquete de idioma existen hoy en **`en` y `ru`**; pida `geo.country`
-con `local="es"` y la ejecución se detiene con TDC217, nombrando las locales que sí lo
-traen. Las filas de país son donde la tabla tiene que quedarse vaga, y la razón es el
-tema mismo: **un paquete de país nombra sus divisiones como las nombra ese país.**
+Las tres rutas `…ByCountry` terminan en el nombre de un país, escrito como lo escribe
+`geo.country`: `geo.capitalByCountry.Argentina` da `Buenos Aires`. Para que siga a un país
+sorteado, ponga ahí su secuencia: `value="geo.capitalByCountry.${{Country}}"`
+([Datos coherentes](../guides/coherent-data.md#top)).
 
-| Hoja              | Paquetes de país que la traen |
-| :---------------- | :---------------------------- |
-| `geo.city`        | 147 de 152                    |
-| `geo.postalCode`  | 76                            |
-| `geo.region`      | 68                            |
-| `geo.streetName`  | 45 (más 38 con `geo.streetNamed`) |
-| `geo.province`    | 35                            |
-| `geo.municipality`| 21                            |
-| `geo.district`    | 21                            |
-| `geo.zip`         | 16                            |
+No todos los paquetes de idioma traen las cinco filas: `en` y `ru` sí, `es` no. Pida
+`geo.country` con `local="es"` y la ejecución se detiene con TDC217, nombrando los locales que
+sí lo traen.
 
-Alguna división existe en 137 de los 152 paquetes de país y un código postal en 92, bajo
-nombres como `department`, `canton`, `governorate`, `voivodeship`, `prefecture`, `zip`,
-`postalCode`, `eircode`, `cep`, `cap` y `cpa`. Por eso `usa.geo.province` no es una ruta: Estados Unidos tiene
-`usa.geo.state` y `usa.geo.zip`.
+Instale un paquete de país antes de usarlo: `tdcv2 pack add mexico`. Con el programa solo viene
+`usa`. **Un paquete de país nombra sus divisiones como las nombra ese país**, así que la última
+parte de la ruta cambia de un país a otro:
+
+| Hoja | Ejemplos |
+| :--- | :------- |
+| `geo.city` | Casi todos los paquetes de país |
+| `geo.postalCode`, `geo.zip`, `geo.postcode`, `geo.cep` | `germany.geo.postalCode`, `usa.geo.zip`, `united_kingdom.geo.postcode`, `brazil.geo.cep` |
+| `geo.region` | `france.geo.region`, `italy.geo.region` |
+| `geo.province` | `canada.geo.province`, `spain.geo.province` |
+| `geo.state`, `geo.county` | `usa.geo.state`, `usa.geo.county` |
+| `geo.district`, `geo.municipality` | `turkey.geo.district`, `norway.geo.municipality` |
+| `geo.department`, `geo.canton`, `geo.prefecture` | `colombia.geo.department`, `switzerland.geo.canton`, `japan.geo.prefecture` |
+| `geo.streetName`, `geo.streetNamed` | `usa.geo.streetName`, y `usa.geo.streetNamed` solo para calles con nombre, sin números |
+
+Por eso `usa.geo.province` no es una ruta: Estados Unidos tiene `usa.geo.state` y
+`usa.geo.zip`.
 
 **Adivinar es la forma prevista de averiguarlo.** Escriba la hoja que espera y ejecute
 `check` — el diagnóstico enumera lo que hay de verdad:
@@ -530,10 +542,18 @@ verificador. Dos reglas de nomenclatura:
 La mayoría de los identificadores «con pinta de número» llevan un **dígito
 verificador** calculado a partir del resto del número (Luhn, mod-11, ISO 7064, …).
 Diez dígitos al azar reprueban la primerísima validación de formato, así que las
-pruebas construidas sobre ellos no sirven de nada. Estas plantillas emiten valores que
-**pasan su checksum** y que a la vez son deliberadamente no reales —rangos reservados
-para pruebas, prefijos ficticios—, de modo que se pueden meter sin riesgo en demos,
-fixtures y CI.
+pruebas construidas sobre ellos no sirven de nada. Estas plantillas calculan el dígito
+verificador, así que el valor **pasa su checksum**.
+
+> [!CAUTION]
+> **Un número válido puede ser el de alguien**
+>
+> El resto del número se sortea al azar, así que un SSN, un CPF, un PESEL, un número fiscal, un
+> IBAN o un teléfono generado **puede pertenecer a una persona o empresa real**. No llame ni
+> escriba a los teléfonos generados, no envíe dinero a las cuentas generadas y no presente los
+> identificadores generados a un servicio real. Solo unas pocas rutas usan un rango apartado para
+> ejemplos o pruebas:
+> [Rutas que nunca dan un número real](../reference/identifiers.md#rutas-que-nunca-dan-un-número-real).
 
 ### IDs e internet
 
@@ -556,8 +576,8 @@ common.system.semver    7.0.7
 ```
 
 Los correos y dominios usan TLD reservados por la IANA (`.test`, `.invalid`,
-`.example`) y las IP usan rangos privados, así que nada de aquí puede chocar con una
-dirección real. También están disponibles: `common.id.nanoid`,
+`.example`) y las IP usan rangos privados, así que no llegan a un buzón, un sitio o un
+equipo real. También están disponibles: `common.id.nanoid`,
 `common.id.object_id`, `common.internet.url`, `common.internet.mac`,
 `common.internet.slug`, `common.internet.username`.
 
@@ -579,10 +599,10 @@ common.payment.card.pan   4242420270136385
 usa.finance.aba_routing   650270138
 ```
 
-El IBAN lleva una verificación ISO 7064 mod-97 válida, el PAN de la tarjeta una
-verificación Luhn válida dentro del rango de pruebas de Visa (`4242…`), y el número de
-ruteo ABA una verificación mod-10 `[3,7,1]` válida — cada uno pasa la validación de
-formato sin dejar de ser no real.
+El IBAN lleva una verificación ISO 7064 mod-97 válida, el PAN de la tarjeta una verificación
+Luhn válida, y el número de ruteo ABA una verificación mod-10 `[3,7,1]` válida. El PAN empieza
+por `411111` o `424242`, pero eso no lo convierte en una tarjeta de prueba: para el modo de
+prueba de un proveedor de pagos, use los números exactos que publica ese proveedor.
 
 ### Productos y dispositivos
 
@@ -628,10 +648,11 @@ También están disponibles: `common.security.jwt`, `common.security.md5`,
 
 ### Números telefónicos
 
-`common.phone.e164` elige un país al azar; cada país tiene además su propia ruta.
-Todos emiten en forma E.164, y donde un país reserva números para la ficción y las
-pruebas, la ruta los usa: un código de área real de Estados Unidos con `555-0100` a
-`555-0199`, el `07700 900xxx` de la Ofcom británica, …:
+`common.phone.e164` elige un país al azar; cada país tiene además su propia ruta. Todas emiten
+la forma E.164. Las de Estados Unidos, Canadá y el Reino Unido usan números reservados para la
+ficción, como `555-0100` a `555-0199` tras un código de área real de EE. UU. **La mayoría de
+las demás construye números móviles corrientes que pueden estar en servicio**, y
+`common.phone.e164` mezcla los dos tipos, así que nunca llame ni escriba a ellos:
 
 ```xml
 <gen type="template" value="usa.phone"/>
@@ -649,8 +670,9 @@ common.phone.e164   +447700900302
 
 ### Números fiscales y de documentos nacionales
 
-Cada país tiene su propia familia de números con dígito verificador. El conjunto de
-Estados Unidos por sí solo cubre la mayoría de las necesidades comunes:
+Cada país tiene sus propios números fiscales y de documentos. El conjunto de Estados Unidos por
+sí solo cubre la mayoría de las necesidades comunes. El SSN, el EIN y el ITIN no llevan dígito
+verificador; el programa sigue solo su estructura:
 
 ```xml
 <gen type="template" value="usa.docs.ssn"/>
@@ -668,9 +690,10 @@ usa.tax.itin   970620136
 usa.geo.zip    77093
 ```
 
-Hay decenas de países más disponibles con el mismo patrón — `mexico.docs.curp`,
-`mexico.tax.rfc`, `mexico.finance.clabe`, `spain.docs.dni`, `brazil.tax.cpf`,
-`poland.docs.pesel`, `germany.tax.vat`, `france.tax.siren`, y muchos otros:
+Otros países siguen el mismo patrón — `mexico.docs.curp`, `mexico.tax.rfc`,
+`mexico.finance.clabe`, `spain.docs.dni`, `brazil.tax.cpf`, `poland.docs.pesel` — una vez
+instalado su paquete: `tdcv2 pack add mexico`. El [catálogo](../data-packs/catalogue.md#top)
+enumera todas las direcciones, país por país:
 
 ```xml
 <gen type="template" value="mexico.docs.curp"/>
@@ -689,9 +712,8 @@ mexico.docs.nss        20419418189
 ```
 
 La CURP lleva su dígito verificador mod-10 (pesos 18..2), la CLABE su verificación
-mod-10 `[3,7,1]`, y el RFC su carácter de control mod-11 — igual que el resto, pasan la
-validación de formato sin corresponder a ninguna persona real. El catálogo completo,
-país por país, está en la [Referencia](../reference/generators.md#top).
+mod-10 `[3,7,1]`, y el RFC su carácter de control mod-11. Todos pasan la validación de
+formato, y cualquiera puede corresponder a una persona real.
 
 ### Parámetros
 
@@ -723,12 +745,11 @@ un error claro (`TDC072`), nunca silencioso — TDC le dice qué acepta realment
 ruta.
 
 > [!NOTE]
-> **Variantes simplificadas**
+> **Solo dígitos**
 >
-> Cuando estos generadores se mudaron a paquetes editables, algunos parámetros poco
-> usados y algunas variantes «con formato» (con corchetes o guiones) se redujeron a la
-> forma simple. Los checksums y el formato base se conservan; lo único que se quitó fue
-> la envoltura cosmética.
+> Los números de EE. UU. salen como dígitos sin más. Para imprimir separadores, añada una
+> [máscara](../guides/masks-and-case.md#top): `mask="xxx-xx-xxxx"` convierte `691768257` en
+> `691-76-8257`.
 
 ### Cómo se construyen los dígitos verificadores
 
@@ -741,12 +762,17 @@ paquete.
 
 ## Dónde viven los datos de las plantillas
 
-Hoy los conjuntos de plantillas vienen empaquetados con la biblioteca y se exponen a
-través de las rutas integradas que se listaron arriba. El plan es poder cargar
-_cualquier_ archivo de datos de forma «declarativa» —con metadatos que describan qué
-es, cómo está delimitado y qué clase lo parsea—, para que usted pueda registrar sus
-propios conjuntos igual que están registrados los integrados. Hasta entonces, las
-plantillas disponibles son exactamente las integradas que se documentan aquí.
+En [paquetes de datos](../data-packs/overview.md#top): archivos de texto corrientes, uno por ruta.
+Con el programa vienen tres: `common`, `en` y `usa`. Cualquier otro idioma o país se instala
+con un comando:
+
+```sh
+tdcv2 pack add es mexico
+```
+
+También puede escribir el suyo. Una lista de valores en un archivo de texto se convierte en una
+ruta propia, y un generador con dígitos verificadores también puede vivir en un paquete: vea
+[Escribir su propio paquete](../data-packs/writing-your-own.md#top).
 
 ## Vea también
 

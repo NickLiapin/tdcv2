@@ -20,22 +20,19 @@ languages.
 | **2 — streaming** | Computes each row from its number and writes it at once | Does not grow with the number of rows |
 | **3 — exact, on disk** | Computes rows as the streaming engine does, and finds and repairs repeats through files on disk | Does not grow while repeats are few |
 
-Engine 3 has one exception: `uniq="true"` on a [counter](../generators/counters.md#top) holds
-the whole column in memory, and the memory grows with `count`.
-
 ## Which engine your config gets
 
 One question decides it: **can a row be computed without looking at the others?**
 
 - **It can** — the streaming engine. Almost everything works this way: lists with
   [`percent`](determinism.md#percent--exact-proportions), numbers, dates, templates,
-  counters, [`parent`](../guides/hierarchical-dependencies.md#top),
+  counters (with `uniq="true"` too), [`parent`](../guides/hierarchical-dependencies.md#top),
   [`<mix>`](../constructs/mix.md#top), [formulas](../generators/formula.md#top).
 - **It can't, but the check can run on disk** — the exact engine. That covers a
   [`<uniq>`](../constructs/unique-values.md#top) group at the `<env>` level, and `uniq="true"`
-  on a compound sequence or on a counter.
+  on a compound sequence made of [`text`](../generators/text.md#top) lists.
 - **The whole column is needed at once** — the in-memory engine. That covers `uniq="true"`
-  on a plain column, a [running total](../generators/running.md#top), a
+  on one drawn column, a [running total](../generators/running.md#top), a
   [statistic](../generators/stat.md#top), and a few more cases. The full list is on the
   [Large outputs](../guides/large-outputs.md#which-engine-runs-your-config) page.
 
@@ -64,11 +61,12 @@ tdcv2: runs on engine 1 (in memory): uniq="true" on "K"
 
 - **`mode="disk"`** is the default. TDC picks from the three engines itself and takes the
   in-memory one only when nothing else can do the job.
-- **`mode="memory"`** always means engine 1. It suits small runs.
+- **`mode="memory"`** means engine 1. It suits small runs.
 
 There is also `engine="1"`, `"2"`, or `"3"` (`--engine` on the command line), which names the
-engine directly. A streaming engine named this way refuses a config it cannot build instead
-of handing it to another engine. You usually need this only for benchmarks.
+engine directly and wins over `mode`. If engine 2 cannot build the config, the run stops with
+an error. If engine 3 cannot, engine 1 runs the config, and a note on stderr says so. You
+usually need this only for benchmarks.
 
 ## When a run is split across cores
 
@@ -83,9 +81,10 @@ cores. The output bytes stay the same.
 | C# | from 100,000 rows | threads inside one process |
 | Rust | never | always one thread |
 
-On its own, TDC takes every core but one. Java takes fewer on short runs: one thread per
-25,000 rows, which is four at 100,000. `--jobs N` sets the number by hand, and then there is
-no threshold. These runs are not split:
+On its own, TDC takes every core but one. TypeScript and Python take fewer when that many
+workers would not fit in memory. Java takes fewer on short runs: one thread per 25,000 rows,
+which is four at 100,000. `--jobs N` sets the number by hand, and then there is no threshold.
+These runs are not split:
 
 - a run on the in-memory engine;
 - `uniq="true"` on a compound sequence;

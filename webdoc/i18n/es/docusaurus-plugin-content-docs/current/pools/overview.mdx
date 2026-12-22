@@ -59,7 +59,7 @@ garantía.
 :::
 
 Cuatro médicos atienden a ocho pacientes, y los tres campos de cada médico se mantienen
-juntos. Thomas Lin está en el consultorio 186 en todas las filas donde aparece, porque la
+juntos. Thomas Lin está en el consultorio 186 en todas las filas con ese médico, porque la
 fila eligió a **Lin** — no «un nombre, un apellido y un consultorio».
 
 <Figure
@@ -82,12 +82,16 @@ Todo lo demás en esta página se sigue de esas dos frases.
 ## De un vistazo
 
 `<pool>` vive **directamente en [`<env>`](../core-concepts/configuration.mdx)**, junto a
-`<sequence>`. Nunca se lee directamente: una secuencia sortea de él.
+`<sequence>`. Una fila lo lee a través de una secuencia que sortea de él. La tabla entera también
+se puede imprimir, con
+[`<line each="Doctors">`](../constructs/relational-tables.mdx#un-pool-entero-registro-a-registro).
 
 | En `<pool>` | Obligatorio | Qué hace                                               |
 | :---------- | :---------- | :----------------------------------------------------- |
 | `name`      | sí          | El nombre que un `<gen type="pool">` indica en `value` |
 | `count`     | sí          | Cuántos miembros tiene la tabla                        |
+| `per`       | no          | Construye la tabla de nuevo para [cada fila](per-row.mdx) (`per="row"`) o para [un grupo de filas](per-group.mdx) (`per="Day"`) |
+| `renew`     | no          | Una condición: cada fila donde se cumple empieza [una tabla nueva](per-group.mdx#una-tabla-nueva-cuando-pasa-algo-renew) |
 | `comment`   | no          | Nota libre                                             |
 
 | En `<gen type="pool">` | Obligatorio | Qué hace                                                                       |
@@ -130,7 +134,8 @@ El pool tiene `name`; la secuencia que sortea de él, también. Son cosas distin
 <sequence name="Seen"><gen type="pool" value="Doctors"/></sequence>
 ```
 
-- `Doctors` es la **tabla**. Nada en `<block>` se refiere a ella.
+- `Doctors` es la **tabla**. En `<block>` solo la nombra `each`, para imprimirla registro a
+  registro.
 - `Seen` es la **columna** que contiene un médico por fila. Sus campos se leen como
   `${{Seen.firstName}}`.
 
@@ -172,7 +177,7 @@ exactamente igual que en el nivel superior. El treinta por ciento de los médico
 cirujanos:
 
 ```xml
-<pool name="Doctors" count="10">
+<pool name="Doctors" count="100">
   <mix name="role" percent="30,70">
     <case><gen type="text" value="surgeon"/></case>
     <case><gen type="text" value="therapist"/></case>
@@ -181,10 +186,12 @@ cirujanos:
 </pool>
 ```
 
-La proporción se aplica a los **diez miembros**, no a las filas. Tres médicos son
-cirujanos; con qué frecuencia se les visita depende de cómo sorteen las filas — y de
-[`filter`](filter.mdx), que es lo que convierte «tres de los médicos son cirujanos» en
-«los pacientes que necesitan un cirujano reciben uno».
+La proporción se aplica a los **miembros**, no a las filas. Es exacta en cada centenar de ellos,
+así que aquí treinta médicos son cirujanos. Un pool de diez es solo una muestra de la misma
+proporción: tiene tres cirujanos en promedio, y dos o cinco con otra semilla. Con qué frecuencia se
+visita a los cirujanos depende de cómo sorteen las filas — y de [`filter`](filter.mdx), que es lo
+que convierte «treinta de los médicos son cirujanos» en «los pacientes que necesitan un cirujano
+reciben uno».
 
 ## Miembros que difieren entre sí
 
@@ -212,11 +219,11 @@ Un pool llamado `Doctors` en una ejecución con `seed="main"` se construye a par
 `main#pool:Doctors`. `<pool>` no tiene atributo `seed` — la derivación es todo el
 mecanismo, y escribir uno se reporta (`TDC015`).
 
-**Por qué se deriva en vez de tomarse.** Si el pool sorteara del flujo principal, añadir
-uno desplazaría **todas las columnas declaradas debajo**: los id se quedarían y las
-edades, los nombres y las fechas se moverían, y la instantánea de ayer dejaría de
-coincidir por un motivo invisible en el diff. Una semilla derivada hace que un pool sea
-invisible para todo lo que no alimenta.
+**Por qué se deriva.** Un valor sale de la semilla, del nombre de la columna y del número de fila.
+Una semilla propia separa los campos del pool de todo lo que se llama igual: un campo `name` en
+`Doctors`, un campo `name` en `Nurses` y una columna `name` de la ejecución reciben cada uno sus
+propios valores. Y un pool es invisible para todo lo que no alimenta: añadir uno no mueve ninguna
+columna de la ejecución.
 
 Dos consecuencias que conviene conocer:
 

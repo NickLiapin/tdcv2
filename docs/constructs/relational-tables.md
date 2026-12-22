@@ -101,7 +101,7 @@ INSERT INTO customers VALUES (4, 'Lawrence', 'standard');
 
 The order line is written **once** in the config, yet it prints as many times as the
 customer has orders. Customer 4 (`Lawrence`) drew **zero** orders, so there are no
-order rows for him at all and no empty placeholder left behind. The `VIP`
+order rows for that customer at all and no empty placeholder left behind. The `VIP`
 customer draws from `VipOrders` and the standard customers from `StdOrders`, and each
 row iterates the right list because
 [`parent`](../guides/hierarchical-dependencies.md#top) already settled which list is
@@ -120,7 +120,7 @@ element**, and two extra built-ins become available:
 | :--------------- | :--------------------------------------------------------------------------------------- |
 | `${{VipOrders}}` | the **current** element. Outside the `each` line, the same name is the whole joined list |
 | `${{_item}}`     | position within the record: `1`, `2`, `3`                                                |
-| `${{_item_id}}`  | a global, unique number across the whole run — your primary key                          |
+| `${{_item_id}}`  | on a line walking a list: a unique number across the whole run — your primary key       |
 | everything else  | as usual: `${{Id}}`, [`${{_count}}`](../reference/builtins.md#top), any other sequence      |
 
 This is exactly why the foreign key works: `${{Id}}` still means the **customer** on
@@ -162,6 +162,15 @@ Uniqueness is still ironclad, including across **multiple** lists — `StdOrders
 `4`, `9` and `10` while `VipOrders` uses `11, 12, 13`, and the two ranges never collide. In a
 larger check, 2000 records produced 3494 orders with 3494 distinct keys, and zero orders
 pointing at a nonexistent customer.
+
+`repeat=` lists share this numbering. Pools do not:
+
+- A pool built [for every row](../pools/per-row.md#top) or [for a group of
+  rows](../pools/per-group.md#top) counts its own lines from 1. The keys are unique within that
+  pool, but the same numbers can stand on the lines of a list or of another pool.
+- On a line walking a pool that is built once, `_item_id` is the member's position, `1`, `2`,
+  `3`, the same on every record. For a key there, give the pool a field of its own, like `id`
+  in the next section.
 
 **Why/when:** trust `_item_id` as a stable, unique, parallel-safe surrogate key.
 Reach for `_item` instead when you want a per-record sequence number (`1, 2, 3` that
@@ -261,14 +270,14 @@ The `Depts` and `Doctors` pools are the ones from
 ```
 [
   {"name": "Cardiology", "doctors": [
-    {"name": "Williams",
+    {"name": "Jones",
      "languages": ["English", "Polish"]}
   ]},
   {"name": "Neurology", "doctors": [
-    {"name": "Smith",
-     "languages": ["English"]},
-    {"name": "Johnson",
-     "languages": ["English"]}
+    {"name": "Gilbert",
+     "languages": ["English", "Polish"]},
+    {"name": "Villalobos",
+     "languages": ["English", "Polish"]}
   ]}
 ]
 ```

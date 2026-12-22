@@ -152,11 +152,6 @@ directly in a `<line>` — declare a named [`<sequence>`](sequences.md#top) (or 
 [`<mix>`](../reference/tags.md#top)) in [`<env>`](configuration.md#top) and reference it with
 `${{Name}}`. This keeps _what the data is_ separate from _how it's laid out_.
 
-There's a related limit: an [`advanced_regex`](../generators/advanced-regex.md#top)
-generator used from inside the output can't use the weighted-choice form `(?%{...})`,
-because exact percentages need a sequence context with a known `count`. Declare it as a
-named sequence in `<env>` instead.
-
 ## `<data>` — raw text
 
 `<data>` holds **raw text**. Everything between the opening `<data>` and its `</data>`
@@ -334,8 +329,11 @@ The full set — `mask`, `upper`/`lower`/`capitalize`/`title`, `slice`, `replace
 
 ### Where interpolation does _not_ run
 
-- **Not in attributes.** Interpolation happens only in `<data>` text, never inside a
-  tag's attribute value.
+- **Not in attributes, with one exception.** The `value=` of a
+  [`template`](../generators/template.md#top) generator may name a column,
+  `value="common.vehicle.model.${{Brand}}"`; see
+  [Coherent & relational data](../guides/coherent-data.md#top). In any other attribute the
+  braces are literal text, and `check` refuses them (`TDC263`).
 - **No nesting.** Interpolation is single-pass. If a sequence value itself contains
   `${{Something}}`, that inner marker is **not** processed again — it goes out as-is.
 
@@ -419,17 +417,14 @@ All fixtures live inside [`<env>`](configuration.md#top) and, like the block, ho
 The `[` printed exactly once at the top and the `]` exactly once at the bottom, whether
 `count` is 3 or 3,000.
 
-Two caveats, both enforced:
+Three rules:
 
 - **Interpolation DOES run in fixtures.** A `${{Name}}` reads the row the fixture stands
-  beside: `<before>` sees the first row, `<after>` the last, and the per-card and per-line
+  beside: `<before>` sees the first row, `<after>` the last, and the per-record and per-line
   fixtures the row they wrap. That is what lets a record put its own fields around a nested
-  list. (This is one of the few behaviours the reference implementation had to be corrected
-  on: it printed the braces literally while all four ports expanded them.)
-- **Generators don't run in fixtures either.** A `<gen>`, `<mix>`, or `<switch>` inside
-  a fixture is error `TDC131`. This used to fail silently: a `value="500..999"`
-  generator in a fixture always emitted `500`, the low bound, which looked like a real
-  value.
+  list.
+- **Generators don't run in fixtures.** A `<gen>`, `<mix>`, or `<switch>` inside a fixture
+  is error `TDC131`.
 - **Conditions work in fixtures, and fixtures are checked.** A `<line if="…">` or a
   `<data if="…">` in a fixture reads the same row as its `${{Name}}` — `<before>` the first,
   `<after>` the last — so `<before><line if="Mode == full">` prints a header only when the

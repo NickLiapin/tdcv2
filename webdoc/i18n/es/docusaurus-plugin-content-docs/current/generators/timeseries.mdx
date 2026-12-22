@@ -18,10 +18,11 @@ baja), una estación que se repite (semanal, anual) y ruido aleatorio encima.
 `timeseries` arma el valor de una fila exactamente así:
 
 ```text
-value(i) = base + trend·i + amplitude·sin(2π·i / period) + noise·random
+value(i) = base + trend·i + amplitude·cos(2π·(i − peak_at) / period) + noise·random
 ```
 
-donde `i` es el número de fila (el eje del tiempo), contado desde cero — así que la
+donde `i` es el número de fila (el eje del tiempo), contado desde cero. `peak_at` vale por
+omisión un cuarto de `period`, así que la onda empieza a media altura, y sin `noise` la
 primera fila (`i = 0`) es exactamente `base`.
 
 Las salidas de ejemplo de abajo son ilustrativas: los dígitos exactos pueden variar
@@ -88,8 +89,8 @@ hace cada una y cuándo conviene echarle mano.
 
 ### `base` — el nivel inicial
 
-`base` fija el valor de la primerísima fila (`i = 0`) y el nivel desde el que se mide
-todo lo demás. Por sí solo — sin `trend`, sin onda, sin `noise` — es apenas una línea
+`base` es el nivel desde el que se mide todo lo demás. Si `noise` o `peak_at` no la mueven,
+la primerísima fila (`i = 0`) es exactamente `base`. Por sí solo — sin `trend`, sin onda, sin `noise` — es apenas una línea
 plana.
 
 ```xml
@@ -209,7 +210,7 @@ Nada más se movió: el mismo `base`, la misma `amplitude`, el mismo ciclo de do
 Solo cambió el mes en el que cae el máximo.
 
 **Es una fila, no un ángulo.** `period` ya se cuenta en filas, así que `peak_at` también:
-182 de 365 es el primero de julio, y ese número sale de un calendario y no de los radianes.
+181 de 365 es el primero de julio, y ese número sale de un calendario y no de los radianes.
 Un valor más allá del período da la vuelta, así que `peak_at="18"` con `period="12"` es lo
 mismo que `6`, y se admite una fracción cuando el máximo cae entre dos filas.
 
@@ -245,7 +246,7 @@ la diferencia entre una curva de libro de texto y una medición real.
 </Terminal>
 
 Compare con la onda limpia de arriba: la forma es la misma, pero cada punto tiembla un
-poco (`1000 → 985`). Súbalo para un sensor ruidoso, bájelo para un agregado suave. El
+poco (`1000 → 1048` en la primera fila). Súbalo para un sensor ruidoso, bájelo para un agregado suave. El
 temblor es reproducible — vea [Detalles](#detalles).
 
 ### `decimals` — valores fraccionarios
@@ -346,7 +347,8 @@ day 15: 536`}
 </Terminal>
 
 Los máximos semanales se ven a simple vista — días 5, 12 y 19 — y cada semana queda un
-poco más alta que la anterior, porque la onda anual todavía sube hacia el día 182.
+poco más alta que la anterior: `trend` suma 14 por semana, y la onda anual todavía sube
+hacia el día 182.
 
 Las tres listas describen **las mismas ondas, posición por posición**, así que tienen
 que cuadrar: `period="7,365"` necesita dos amplitudes. La única abreviatura es una sola
@@ -404,9 +406,11 @@ cambia cómo se mueve el ruido, no cuán grande es.
   ven los lazos de control sobrecorregidos.
 - **Los dos motores, cualquier tamaño.** El valor correlacionado se sigue calculando a
   partir del número de fila, así que una corrida en streaming de mil millones de filas
-  produce el mismo archivo que una en memoria, y la memoria no crece. Recuerda las
-  últimas 64 filas: lo bastante lejos para que el peso de lo más viejo sea despreciable,
-  y lo bastante cerca para que cueste unos 20 nanosegundos por fila.
+  produce el mismo archivo que una en memoria, y la memoria no crece.
+- **Recuerda las últimas 64 filas.** Con `0.9`, lo más viejo pesaría un 0.1%, así que no se
+  pierde nada. Más cerca de 1 la memoria es más corta de lo que sugiere el número: con
+  `0.99`, las filas a distancia 32 tienen una correlación de 0.47 en vez de 0.72, y a
+  distancia 64 no tienen ninguna.
 
 ## Detalles
 

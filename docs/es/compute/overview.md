@@ -44,8 +44,8 @@ fila se construye en el orden en que la escribió el config.
 > lee, o envuélvalas en [`<uniq>`](../constructs/unique-values.md#top).
 >
 > Todos los data packs que construyen un identificador funcionan así: los `<gen>` hermanos
-> hacen el sorteo y el `<compute>` deriva el dígito de control. De los 188 packs incluidos
-> que usan `<compute>`, ninguno prescinde de un `<gen>` al lado.
+> hacen el sorteo y el `<compute>` deriva el dígito de control. Todo pack incluido que
+> usa `<compute>` tiene un `<gen>` al lado.
 >
 > Por eso una `<sequence>` lleva **una cosa o la otra, nunca las dos**: un `<compute>` junto
 > a un `<gen>` es [`TDC219`](../reference/errors.md#top). Mueva el `<compute>` a su propia
@@ -152,10 +152,10 @@ así que cada una recibe su propia etiqueta:
 0 → 100
 ```
 
-`<in>` e `<index>` son ranuras de `<at>`. Por sí solas no significan nada, no aparecen en
-ningún otro lugar, e intercambiar su orden no cambia nada — el significado lo lleva el
-nombre, no la posición. Catorce de las etiquetas de estas páginas son ranuras o variables
-de bucle como estas, y cada una se presenta junto a la etiqueta que la posee.
+`<in>` e `<index>` son ranuras de `<at>`. Por sí solas no significan nada, e intercambiar su
+orden no cambia nada — el significado lo lleva el nombre, no la posición. En estas páginas hay
+otras ranuras y variables de bucle como estas, y cada una se presenta junto a la etiqueta que
+la posee.
 
 ![](../../img/compute/studio-at-slots-light.png)
 
@@ -256,7 +256,8 @@ no deducida.
 | `<replace from="[ab]"/>`             | una expresión regular              | una coincidencia literal, así que no se reemplaza nada   |
 | `<replace from="a" to="X"/>` sobre `banana` | la primera `a`            | `bXnXnX` — todas las apariciones                         |
 | `<replace from="a"/>` sobre `banana`, sin `to=` | nada, o un error       | `bnn` — cada coincidencia se borra                       |
-| `<equals>` de `5` y `"5"`            | tipos distintos, no son iguales    | son iguales                                              |
+| `<equals>` de `5` y `"5"`            | tipos distintos, no son iguales    | son iguales — un string de un dígito se lee como número  |
+| `<equals>` de `10` y `"10"`          | son iguales, como `5` y `"5"`      | un error: envuelva antes `"10"` en `<to_number>`         |
 | `<slice from="99">` sobre `abc`      | un error                           | un string vacío, en silencio                             |
 | `<pad width="2">` sobre `12345`      | `12`                               | `12345` — `width` es un mínimo, nunca un recorte         |
 | `<each>` donde se espera un string   | un string                          | un error: `cannot use a list where a string is expected` |
@@ -414,8 +415,8 @@ A lo largo de miles de filas, ninguna tendrá un valor de control de 10 — cada
 emitido **por este config** son diez dígitos limpios.
 
 El `common.book.isbn10` incluido hace deliberadamente lo contrario: no lleva `<valid>` y
-escribe la `X`, porque eso es lo que hace un ISBN-10 real. Cerca de uno de cada diez
-termina en `X` — medido, 30 de 300. Añada el predicado de arriba cuando una columna deba
+escribe la `X`, porque eso es lo que hace un ISBN-10 real. Cerca de uno de cada once
+termina en `X`. Añada el predicado de arriba cuando una columna deba
 quedar numérica; déjelo fuera cuando quiera el estándar.
 
 `tdcv2 isbn.tdc`

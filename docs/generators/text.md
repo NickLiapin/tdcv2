@@ -202,7 +202,7 @@ Tails
 Heads
 ```
 
-Here the split is `2 + 1`. Under other seeds it is `1 + 2`, and in about one run in five
+Here the split is `2 + 1`. Under other seeds it is `1 + 2`, and in about one run in four
 all three rows carry the same value.
 
 The sample matters most when a share is **small**. `percent="10"` over 5 rows asks for
@@ -264,8 +264,7 @@ everywhere it appears.
 
 ## Formatting
 
-Like any generator, `text` accepts `case=` / `mask=` and `order=` to transform its
-output — for example uppercasing the picked word, or forcing sequential order. See
+`text` accepts `case=` / `mask=` and `order=` to transform its output — for example uppercasing the picked word, or forcing sequential order. See
 **[Masks & case](../guides/masks-and-case.md#top)**.
 
 ## Next

@@ -62,7 +62,7 @@ declare una secuencia con nombre y refiérase a ella con `${{Nombre}}` — vea
 
 ## Atributos comunes
 
-Estos atributos funcionan en **todos** los generadores; el resto dependen de `type`.
+Estos atributos son comunes a los generadores; el resto dependen de `type`.
 
 | Atributo  | Obligatorio | Qué hace                                                                                                                                                                                                                     |
 | :-------- | :---------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -70,6 +70,11 @@ Estos atributos funcionan en **todos** los generadores; el resto dependen de `ty
 | `name`    | no          | Convierte el generador en un **campo** de su secuencia, que se lee como `${{Secuencia.Campo}}`. Sin él, el valor se suma al [valor propio de la secuencia](../core-concepts/sequences.md#una-secuencia-compuesta-por-valor) |
 | `if`      | no          | Condición de rama dentro de una [secuencia condicional](../core-concepts/sequences.md#top) — gana el primer `<gen>` verdadero                                                                                                   |
 | `comment` | no          | Comentario libre, el motor lo ignora                                                                                                                                                                                         |
+
+`type` y `comment` funcionan en todas partes. [`running`](running.md#top), [`stat`](stat.md#top) y
+[`pool`](../pools/overview.md#top) no aceptan ni `name` ni `if`; [`formula`](formula.md#top) y una
+[`date` con `of=`](date.md#un-intervalo-una-fecha-medida-desde-otra-fecha) aceptan `if` pero no `name`. Cada uno tiene su propia
+secuencia: refiérase a ella.
 
 ## Los generadores
 
@@ -89,26 +94,26 @@ Cada tipo tiene su propia página, con todos sus parámetros y ejemplos resuelto
 | [`timeseries`](timeseries.md#top)            | Una serie de tiempo — tendencia + estacionalidad + ruido            |
 | [`pattern`](pattern.md#top)                  | Una distribución con la forma de una curva dibujada                 |
 | [`http`](http.md#top)                        | Valores que responde su propio servicio, por lotes                  |
+| [`pool`](../pools/overview.md#top)           | Un miembro entero de un `<pool>` — un registro, no un valor         |
 | [`running`](running.md#top)                  | Un total que se arrastra por la columna — un saldo, un máximo       |
 | [`stat`](stat.md#top)                        | Un número para toda la ejecución — una media, un total, un máximo   |
 | [`formula`](formula.md#top)                  | Aritmética sobre las demás columnas de la misma fila                |
 
-**Sobre los presets.** El viejo `type="preset"` ya no existe. Los identificadores
-algorítmicos —UUID, IBAN, números de tarjeta de crédito, SHA de git, identificaciones
-nacionales— ahora son rutas de [`template`](template.md#top): las globales bajo el
+**Los identificadores son plantillas.** Los UUID, los IBAN, los números de tarjeta de
+crédito, los SHA de git y las identificaciones nacionales son rutas de
+[`template`](template.md#top): las globales bajo el
 prefijo `common.` (por ejemplo `common.id.uuid`) y las de cada país bajo su país (por
-ejemplo `usa.docs.ssn`). El catálogo completo está en las páginas de
-[`template`](template.md#top) y de la
-[referencia de generadores](../reference/generators.md#top).
+ejemplo `usa.docs.ssn`). Las rutas están en la página de [`template`](template.md#top) y en el
+[catálogo de identificadores](../reference/identifiers.md#top); el
+[catálogo de packs](../data-packs/catalogue.md#top) muestra qué contiene cada pack.
 
 ## Proporciones declaradas, o un sorteo de una fuente
 
 En esa tabla conviven generadores de dos clases, y responden de forma distinta a «¿con qué
 frecuencia aparece cada valor?». Vale la pena saber cuál tiene en la mano.
 
-**Declaró las proporciones — las obtiene exactas.** Donde los valores están escritos
-en la propia configuración, TDC reparte las partes por ventanas de filas y baraja el orden
-dentro de cada ventana. `percent="30,70"` es 30 y 70 en cada 100 filas, no «más o menos».
+**Declaró las proporciones — las obtiene exactas.** TDC reparte las partes por ventanas de
+filas y baraja el orden dentro de cada ventana. `percent="30,70"` es 30 y 70 en cada 100 filas, no «más o menos».
 Si no las indica, son iguales, y iguales también es exacto:
 
 `10 valores sobre 1000 filas`
@@ -137,10 +142,10 @@ mitad de una ventana obtiene partes aproximadas en esa última ventana; vea
 > 100 de los 500 valores supervivientes, es decir un 20 %, no el 10 % pedido. Si necesita un
 > número exacto de un valor en el archivo terminado, no ponga `missing=` en ese generador.
 
-Un rango numérico simple es de la otra clase. `value="1..10"` sortea, y sobre mil filas
-los diez valores salen `108 93 110 90 83 95 110 101 101 109` — la dispersión de un sorteo,
-no una cuota. La regla es lo que escribió el config: las proporciones escritas se cumplen
-exactamente, en un rango se mete la mano.
+Un valor de [`number`](number.md#top) es de la otra clase. `value="1..10"` sortea, y sobre mil
+filas los diez valores salen `108 93 110 90 83 95 110 101 101 109` — la dispersión de un
+sorteo, no una cuota. Una lista en `number`, como `value="10,20,35"`, se sortea igual. Si
+los conteos importan, escriba la lista en `text`.
 
 **Apuntó a un pool — obtiene un sorteo.** Un [pool](../pools/overview.md#top) es un conjunto
 en el que mete la mano una vez por fila, de forma independiente. Sobre esas mismas 1000
@@ -164,11 +169,15 @@ por ventanas como con `percent`. Ese es el lugar honesto para los números: un c
 pesos suman un número grande, la ventana es igual de larga, y en la práctica el resultado
 es una elección aleatoria por peso.
 
-## Formato en cualquier generador
+## Dar formato al valor generado
 
-Un puñado de atributos funciona en **cualquier** `type`. El valor se genera como
+Un puñado de atributos funciona en casi cualquier `type`. El valor se genera como
 siempre y luego se reacomoda de salida — al generador no le importa cuál de estos
 atributos se le haya puesto.
+
+`formula`, `running`, `stat`, `pool` y una `date` con `of=` rechazan los atributos de abajo
+(`TDC015`). Dé formato a esos valores donde se imprimen: `${{Total|mask:x}}`. La regla está
+en la [referencia de generadores](../reference/generators.md#top).
 
 ### `case=` / `mask=` — mayúsculas/minúsculas y máscaras de presentación
 
@@ -195,9 +204,9 @@ columnas queden alineadas.
 
 ```
 New York  ->  lower: new york  |  upper: NEW YORK
-Chicago   ->  lower: chicago   |  upper: CHICAGO
-Denver    ->  lower: denver    |  upper: DENVER
-Austin    ->  lower: austin    |  upper: AUSTIN
+Chicago  ->  lower: chicago  |  upper: CHICAGO
+Denver  ->  lower: denver  |  upper: DENVER
+Austin  ->  lower: austin  |  upper: AUSTIN
 ```
 
 Una `mask=` hace el mismo truco para identificadores «bonitos»: un
@@ -278,7 +287,7 @@ un recorrido avanza un número fijo de valores por fila, y una fila cuya longitu
 la [cuota de longitudes](../constructs/multiple-values.md#top) no tiene ese número. **Una
 `date` recorrida** (`TDC254`): lleva un instante junto a su texto, y una fila con varias
 fechas no tiene uno solo que dar a `of=` y `plus=`. `distinct="true"` también se rechaza
-(`TDC307`): una fila que camina no toma nada, así que no hay nada que tomar sin
+(`TDC307`): una fila recorrida no sortea nada, así que no hay sorteo que hacer sin
 reemplazo.
 
 ### `missing=` / `anomaly=` — vacíos y valores atípicos
@@ -290,12 +299,11 @@ inyecta celdas vacías (huecos que faltan de manera completamente aleatoria);
 algo anormal con qué lidiar. Ambos se ponen en el generador igual que `case=` y se
 aplican después de producir el valor.
 
-Estas perillas modelan el realismo más que el valor base, y se enganchan a cualquier
-generador. Se diferencian en aquello sobre lo que pueden actuar: `missing=` vacía la
+Estas perillas modelan el realismo más que el valor base. Se diferencian en aquello sobre lo que pueden actuar: `missing=` vacía la
 celda sea cual sea su contenido, mientras que `anomaly=` **multiplica**, así que solo
 muerde en valores que se leen como números. Una cadena numérica de una lista `text` se
-multiplica; un nombre a su lado pasa sin cambios, y una lista sin ningún número se rechaza
-de plano. Las reglas completas están en
+multiplica; un nombre a su lado pasa sin cambios, y una lista `text` sin ningún número se
+rechaza. Las reglas completas están en
 **[Anomalías y valores faltantes](../guides/anomalies.md#top)**.
 
 ---

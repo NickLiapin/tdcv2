@@ -14,9 +14,8 @@ import Terminal from '@site/src/components/Terminal';
 **Por omisión, TDC genera directo a disco** y funciona a cualquier tamaño — hasta miles de
 millones de filas. La memoria **no** crece con la cantidad de filas: cada fila se calcula
 al vuelo a partir de su número, no se guarda en un arreglo. Sin preparación especial —
-así es simplemente como funciona una corrida normal. Un puñado de formas de configuración
-son la excepción y están listadas en [Qué motor corre su
-configuración](#qué-motor-corre-su-configuración).
+así es simplemente como funciona una corrida normal. Las excepciones son las formas de la tabla
+en [Qué motor corre su configuración](#qué-motor-corre-su-configuración).
 
 Las salidas de ejemplo de esta página son ilustrativas y pueden variar entre versiones del
 core; donde la página hace una afirmación numérica («exactamente 70/30», «128 MB planos»),
@@ -42,16 +41,14 @@ configuración**:
   [`<mix>`](../reference/tags.mdx), [`<distinct>`](../constructs/unique-values.mdx) — todo al vuelo.
 - **El motor exacto en disco** — para una promesa sobre la columna **terminada** y no sobre
   la fila actual: un grupo [`<uniq>`](../constructs/unique-values.mdx) a nivel de env
-  y [`uniq="true"`](../constructs/unique-values.mdx) en una secuencia compuesta o en un
-  contador. Garantiza el resultado de forma exacta y lo paga revisando los datos con un
-  ordenamiento externo y una pasada de reparación — una revisión que **se vuelve
-  drásticamente más lenta a medida que crece el número de filas** (vea la advertencia
-  abajo).
+  y [`uniq="true"`](../constructs/unique-values.mdx) en una secuencia compuesta de listas
+  `text`. Garantiza el resultado de forma exacta y lo paga revisando cada tupla y reparando las
+  pocas que se repiten.
 
   La memoria se mantiene acotada mientras las repeticiones queden por debajo del tope de la
-  reparación; pasado ese tope la corrida se entrega al motor en memoria y la memoria vuelve a
-  seguir a `count`. Vea la tabla de abajo: lo que hay que razonar es el tope, no el número
-  de filas.
+  reparación. Pasado ese tope, una corrida de hasta 20.000.000 de filas se entrega al motor en
+  memoria, y la memoria sigue a `count`; una más larga se detiene con un error. Vea la tabla de
+  abajo: lo que hay que razonar es el tope, no el número de filas.
 
   La unicidad es una promesa sobre el **conjunto terminado**, no sobre una fila, y no se
   puede resolver fila a fila. Un worker sólo ve su propio rango de filas y no distinguiría un
@@ -61,14 +58,14 @@ configuración**:
   `<env>` se reparte con `--jobs` como cualquier otra cosa, en toda implementación que divide la
   corrida.
 
-  `uniq="true"` sobre una secuencia no, y no puede: reordena los generadores dentro de una
-  columna compuesta, algo que un worker que resuelve una fila por su cuenta no puede
+  `uniq="true"` sobre una secuencia compuesta no, y no puede: reordena los generadores dentro de
+  una sola columna, algo que un worker que resuelve una fila por su cuenta no puede
   reproducir. Esa forma se queda en un solo hilo y lo dice.
 
-El modo disco tiene un tercer destino, y es el que conviene conocer: cinco formas de
+El modo disco tiene un tercer destino, y es el que conviene conocer: algunas formas de
 configuración mandan la corrida de vuelta al motor pequeño en memoria, donde la memoria
-crece con `count`. Una de ellas es la manera más común de escribir `uniq`. [Qué motor corre
-su configuración](#qué-motor-corre-su-configuración) lista las cinco.
+crece con `count`. Una de ellas es la manera más común de escribir `uniq`. La tabla de [Qué motor
+corre su configuración](#qué-motor-corre-su-configuración) las lista todas.
 
 La elección es **determinista — se basa en la configuración, no en el hardware** — así que
 la misma configuración da el mismo resultado en cualquier máquina (la reproducibilidad
@@ -77,16 +74,18 @@ entre máquinas es una garantía central de TDC).
 ## Qué motor corre su configuración
 
 `mode="disk"` pide memoria acotada. No siempre la consigue. TDC lee primero la
-configuración, y cinco formas rutean la corrida al **motor pequeño en memoria**, cuya
-memoria crece con la cantidad de filas. Se revisan en este orden.
+configuración, y cualquiera de las formas de la tabla de abajo rutea la corrida al **motor
+pequeño en memoria**, cuya memoria crece con la cantidad de filas.
 
 | Forma                                                                                                                                                                                              | Por qué no puede correr en streaming                                                                                                                             |
 | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`weight=`](../generators/file.mdx) y [`row=`](../generators/file.mdx) en el mismo generador `file`                                                                                                | Ponderar un sorteo de fila enlazada hasta una cuota exacta necesita los totales del archivo por adelantado. **`weight=` por sí solo sí transmite** — lo que no puede es la pareja.                                                      |
-| `uniq="true"` sobre una sola columna sorteada, sola o junto a texto literal                                                                                                                        | El sorteo corre **sin reemplazo**, así que tanto la bolsa como el conjunto de lo ya tomado abarcan la columna entera.                                            |
+| `uniq="true"` sobre una sola columna sorteada, sola o junto a texto literal; sobre una secuencia compuesta donde al menos un campo no es una lista `text`; sobre una secuencia compuesta con [`parent=`](hierarchical-dependencies.mdx) | Para no repetirse hay que recordar todo lo que ya salió. En disco eso lo sabe hacer el motor exacto, pero solo con campos de lista `text` y sin `parent=`. |
+| Un grupo [`<uniq>`](../constructs/unique-values.mdx) sobre [referencias a un pool](../pools/linking.mdx) | El grupo decide qué miembro del pool le toca a cada fila, y para eso hacen falta todas las filas a la vez. |
 | Un [total acumulado](../generators/running.mdx) o un [estadístico](../generators/stat.mdx) | Un total acumulado suma las filas anteriores a la suya, y un estadístico se calcula sobre todas las filas de la ejecución. |
 | Una elección ponderada `(?%{…})` en [`advanced_regex`](../generators/advanced-regex.mdx) — en la columna misma, en una parte de un valor compuesto, en una rama `if=`, un `<mix>` o un `<switch>` | La proporción es una cuota sobre las filas que **llegan** a la elección, y cuáles son esas filas solo se sabe cuando el patrón se ha recorrido para cada fila. |
-| Un cuerpo de paquete con su propio [`<valid>`](../compute/conditionals.mdx#valid--rechazar-y-reintentar) | Rechazar una fila sorteada y volver a sortear es una decisión sobre la columna entera y no tiene forma fila a fila. El constructor en streaming la rechaza por nombre, y el rechazo rutea la corrida aquí. |
+| Un paquete que mantiene proporciones exactas y además rechaza valores con su propio [`<valid>`](../compute/conditionals.mdx#valid--rechazar-y-reintentar) | Las proporciones se cuentan sobre la columna entera, y una fila rechazada se vuelve a sortear después de eso. |
+| `mode="sequential"` en `<env>`, que [`prev()`](../reference/expressions.mdx) necesita | Cada fila puede leer la anterior, así que las filas se construyen estrictamente en orden y se retienen. |
 
 Una fórmula, una fecha medida desde otra columna y una plantilla cuya dirección lee otra columna
 no están en la lista. Cada una lee solo su propia fila, y su sorteo, si lo tiene, va ligado a la
@@ -99,13 +98,17 @@ Así que `uniq` cae en dos motores distintos según cómo esté escrito:
 
 | `uniq` escrito como                                                                  | Motor           | Memoria           |
 | :----------------------------------------------------------------------------------- | :-------------- | :---------------- |
-| `uniq="true"` sobre una sola columna sorteada — `text`, `number`, `date`, `template` | en memoria      | crece con `count` |
-| `uniq="true"` sobre una columna hecha de una parte sorteada y literales `<data>`     | en memoria      | crece con `count` |
-| `uniq="true"` sobre un [contador](../generators/counters.mdx)                        | exacto en disco | crece con `count` |
-| `uniq="true"` sobre una secuencia compuesta (campos `<gen>` con nombre)              | exacto en disco | **acotada** mientras haya pocas repeticiones |
+| `uniq="true"` sobre un [contador](../generators/counters.mdx), solo o junto a texto literal | streaming | **no crece** |
+| `uniq="true"` sobre una sola columna sorteada, sola o junto a texto literal          | en memoria      | crece con `count` |
+| `uniq="true"` sobre una secuencia compuesta de listas `text`                         | exacto en disco | **acotada** mientras haya pocas repeticiones |
+| `uniq="true"` sobre una secuencia compuesta con otro tipo de campo (un número, una fecha, un paquete) o con `parent=` | en memoria | crece con `count` |
 | Un grupo [`<uniq>`](../constructs/unique-values.mdx) a nivel de env                  | exacto en disco | **acotada** mientras haya pocas repeticiones |
+| Un grupo `<uniq>` a nivel de env sobre referencias a un pool                         | en memoria      | crece con `count` |
 
-Las dos últimas están acotadas, y el límite se demostró PROHIBIENDO la memoria en vez de
+Un contador no tiene nada que recordar: no se repite por sí solo. Una corrida de 4.000.000 de
+filas terminó con el heap limitado a 64 MB.
+
+Las dos filas marcadas como **acotada** se demostraron PROHIBIENDO la memoria en vez de
 observarla: a cada corrida de abajo se le puso un techo duro de heap y tuvo que terminar
 dentro de él.
 
@@ -115,15 +118,16 @@ uniq compuesto            4.800.000 filas   terminó con el heap limitado a 256 
 grupo <uniq> de env      10.000.000 filas   terminó con el heap limitado a 512 MB
 ```
 
-Observar en vez de prohibir es justo lo que dejó mal esta tabla antes. Sin límite, la corrida
-de 4.800.000 filas llega a un pico de unos 850 MB — pero termina en 256 MB cuando no se le
+Observar a secas engañaría. Sin límite, la corrida de 4.800.000 filas del grupo llega a un pico
+de unos 850 MB — pero termina en 256 MB cuando no se le
 permite más, porque un entorno con recolector de basura toma el sitio que le dan. La memoria
 residente máxima mide lo que el entorno ELIGIÓ; el techo mide lo que la corrida NECESITA.
 
 **Lo que rompe el límite son las repeticiones, no las filas.** La reparación trabaja con las
-filas cuyas tuplas chocan, y las sostiene; pasadas `max(20.000, count / 1000)` se detiene y
-entrega la corrida al motor en memoria, donde la memoria vuelve a seguir a `count`. Las mismas
-4.800.000 filas, dos espacios de valores:
+filas cuyas tuplas chocan, y las sostiene. Pasadas `max(20.000, count / 1000)` se detiene. Una
+corrida de hasta 20.000.000 de filas va entonces al motor en memoria, donde la memoria vuelve a
+seguir a `count`; una más larga se detiene con un error, porque tantas filas no cabrían en
+memoria. Las mismas 4.800.000 filas, dos espacios de valores:
 
 ```
 20.000 x 20.000 valores → falló incluso con el heap limitado a 512 MB
@@ -137,14 +141,12 @@ cumpleaños — una corrida de 6.000.000 de filas sobre 900.000.000 de pares pos
 verificador 19.851 grupos candidatos donde la fórmula predice unos 20.000 —, pero lo que eso
 cuesta en tiempo no. Ejecútelo y mire `--progress`.
 
-Las que de verdad siguen a `count` son las dos filas en memoria, y
-[`TDC299`](../reference/errors.mdx) avisa de ellas a partir de 100.000 filas. Un contador
-también crece: 2.000.000 de filas necesitaron 512 MB y 4.000.000 necesitaron 1 GB, medido de
-la misma manera.
+[`TDC299`](../reference/errors.mdx) avisa de todo `uniq="true"`, salvo el de un contador, a
+partir de 100.000 filas.
 
-**Ninguna forma de `uniq` corre en el motor rápido de streaming.** Rechaza `uniq` por su
-nombre, así que a una configuración que pidió streaming se le dice, en vez de entregarle
-datos que se repiten en silencio:
+**Salvo un contador, ninguna forma de `uniq` va al motor rápido de streaming.** Si usted mismo
+nombra ese motor, rechaza `uniq="true"` sobre una secuencia en vez de entregarle datos que se
+repiten en silencio:
 
 <Terminal title="tdcv2 uniq.tdc --engine 2">
 {`tdcv2: stream mode: uniq (a whole-column rearrangement) ("K") is not supported yet — use mode="disk" instead (the router then picks an engine that can), or remove it.`}
@@ -154,19 +156,16 @@ Normalmente usted nunca ve un mensaje así. El ruteo elige el motor por su cuent
 rechazo solo sale a la luz cuando una configuración _nombra_ un motor de streaming y con
 eso pidió que se le dijera.
 
-Una bajada de motor no es un error. Cada una de las cinco formas es una promesa sobre una
-columna entera, y un motor que la respondiera desde una sola fila emitiría datos que se
-ven bien y no lo son. Lo que cuesta es memoria: en el motor en memoria se retiene la
+Una bajada de motor no es un error. Cada forma de la primera tabla necesita más que su propia
+fila, y un motor que respondiera desde una sola fila emitiría datos que se ven bien y no lo son.
+Lo que cuesta es memoria: en el motor en memoria se retiene la
 columna entera, así que una corrida con una de estas formas queda acotada por la RAM y no
 por el disco. [`preflight()`](#preflight--una-estimación-del-riesgo-de-memoria) lo estima
 antes de la corrida.
 
-La lista de arriba se decide **antes** de la corrida, y eso importa para `--jobs`: una
-corrida paralela le da a cada worker un motor de flujo forzado, y un worker no tiene
-adónde caer. Queda igual una red de último recurso, para un caso límite raro de
-`uniq`/`distinct`/`parent` que la lista no ve: una corrida a disco ruteada automáticamente
-cae de vuelta al motor en memoria en lugar de fallar. Un `--engine 2` **forzado** igual
-falla, que es justamente el punto de forzarlo:
+La lista de arriba se decide **antes** de la corrida. Si usted nombra `--engine 2`, una
+configuración con una de esas formas se detiene con un error, que es justamente el punto de
+nombrarlo:
 
 <Terminal title="tdcv2 report.tdc --engine 2">
 {`tdcv2: a statistic ("Avg") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)`}
@@ -188,15 +187,16 @@ tomada con `--engine 3` sobre alguna de ellas es una lectura del motor 1:
 Una elección solo se puede hacer una vez empezada la corrida: si un grupo `<uniq>` cabe en la
 reparación acotada del motor 3. `check` nombra el motor 3 para él, porque depende de cuántas
 filas pueden llenar los valores del grupo, y eso solo lo averigua la corrida. Cuando el grupo
-es demasiado estrecho para las filas pedidas, una corrida automática lo pasa al motor en
-memoria, cuya memoria crece entonces con el número de filas, y lo dice en stderr:
+es demasiado estrecho para las filas pedidas, una corrida automática de hasta 20.000.000 de
+filas lo pasa al motor en memoria, cuya memoria crece entonces con el número de filas, y lo dice
+en stderr:
 
 <Terminal title="tdcv2 tight.tdc">
 {`tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count`}
 </Terminal>
 
-Los datos son los mismos en ambos casos. Para mantener una corrida así en disco, dé a las
-columnas del grupo más valores que combinar.
+La promesa se cumple en ambos casos: ninguna combinación se repite. Para mantener una corrida así
+en disco, dé a las columnas del grupo más valores que combinar.
 
 ### Lo que sí hace streaming aunque no lo parezca
 
@@ -215,31 +215,27 @@ sabe producir:
 La línea divisoria no es «sorteado o calculado», sino si la respuesta necesita alguna
 fila distinta de esta.
 
-:::danger[`uniq` sobre una salida enorme es LENTO — y `uniq` + `percent` es lo más lento que hace TDC]
-Garantizar que **ninguna fila se repita** en un archivo enorme es fundamentalmente caro:
-el motor exacto genera, luego **ordena toda la salida y repara cada colisión**, y ese
-trabajo crece **más rápido que linealmente** con el número de filas. Cientos de miles de
-filas únicas ya tardan **minutos**; los millones pueden correr **horas o más**. La memoria
-se mantiene plana — **el tiempo no**.
+:::danger[`uniq` sobre una salida enorme cuesta tiempo, y lo que más cuesta son las repeticiones]
+Garantizar que **ninguna fila se repita** es un trabajo que una corrida normal no hace: el motor
+exacto compara cada combinación con todas las demás y luego **repara las que se repiten**. La
+revisión sigue al número de filas; la reparación, al número de repeticiones.
 
-**El peor caso, por lejos, es `uniq` y `percent` sobre las mismas columnas.** Acertar
-proporciones exactas _y_ no repetir a la vez es un problema de acomodo con restricciones
-encima del ordenamiento, así que es dramáticamente más lento otra vez: una corrida que
-sería rápida sin uno de los dos puede tardar un tiempo irrazonable con ambos. Si puede
-soltar la exactitud (deje que las proporciones sean aproximadas) o la unicidad, hágalo.
+Con pocas repeticiones, `uniq` es práctico a escala de gigabytes: 9.700.571 filas únicas tardaron
+55 s en 11 hilos y 211 s en uno, y 194.011.420 filas tardaron 84 minutos en un solo hilo. La tabla
+está en [Rendimiento](performance.mdx#unicidad-a-escala-de-gigabytes). Cuanto más se acerca
+`count` al número de combinaciones que sus valores pueden formar, más repeticiones hay y más tarda
+la corrida.
 
-Para unicidad a escala, prefiera lo que es barato **por construcción**: un
-[contador](../generators/counters.mdx), o un rango [`number`](../generators/number.mdx) lo
-bastante amplio como para que una colisión sea prácticamente imposible. Reserve
-`uniq="true"` — y sobre todo `uniq` + `percent` — para los tamaños donde pueda permitirse
-la espera. Una corrida normal (sin `uniq`) de cualquier tamaño sigue siendo rápida.
+Si una corrida es demasiado lenta, **dé más valores a las columnas**: una lista más larga, un
+rango más amplio, una columna más en el grupo. Si solo necesita algo que nunca se repita, tome un
+[contador](../generators/counters.mdx): es único **por construcción** y no cuesta nada. Una corrida
+normal (sin `uniq`) de cualquier tamaño sigue siendo rápida.
 :::
 
 :::note[Escotillas de escape avanzadas]
-El viejo `mode="disk"` ahora es el valor por omisión — no hace falta ninguna bandera.
-`mode="memory"` corre un motor **pequeño** en RAM (exacto, pero que no escala) — el mismo
-que está detrás de la API de objetos
-([`toArray`/`iterate`/`getAt`](../bindings/typescript.mdx)). Fuerce un motor específico con
+`mode="disk"` es el valor por omisión — no hace falta ninguna bandera.
+`mode="memory"` corre un motor **pequeño** en RAM (exacto, pero que no escala). Fuerce un motor
+específico con
 [`--engine 1|2|3`](../reference/cli.mdx); `--stream` es un alias heredado del motor rápido
 de streaming.
 :::
@@ -271,11 +267,10 @@ Cambie `count="1000000000"` por `count="8"` para verlo rápido y obtendrá exact
 ocho filas de arriba: con la misma semilla, una corrida corta es el comienzo de una larga.
 Las partes son exactas en cada 100 filas, así que ocho filas son solo una muestra de
 70/30: aquí, seis `M` y dos `F`. Un `count` pequeño comprueba el formato, que los campos
-concuerden y qué valor caerá en la fila 5 de la corrida real. Solo `uniq` y los nombres
-integrados que describen toda la ejecución, como `_total`, cambian con el conteo; vea
+concuerden y qué valor caerá en la fila 5 de la corrida real. Solo cambian con el conteo las
+combinaciones que `uniq` mantiene únicas y todo lo que describe la ejecución entera, como
+`_total`; vea
 [Determinismo y proporciones](../core-concepts/determinism.mdx#una-ejecución-larga-empieza-por-la-corta).
-Antes de la 0.6.0, un `count` más pequeño volvía a repartir la columna con `percent` y
-daba filas distintas.
 :::
 
 Aquí TDC usa el motor rápido de streaming (no hay uniq pesado). **No** materializa un
@@ -292,11 +287,11 @@ simples y compuestas, generadores independientes
 los [integrados](../reference/builtins.mdx) (`_count`/`_first`/`_last`/`_total`),
 dependencias [`parent`](hierarchical-dependencies.mdx) (a cualquier profundidad),
 [`<distinct>`](../constructs/unique-values.mdx) y [`<mix>`](../reference/tags.mdx) — todo al vuelo,
-exacto y en paralelo. Lo que no hace es ninguna forma de
-[`uniq`](../constructs/unique-values.mdx). La unicidad es una promesa sobre la columna
-terminada y este motor solo ve una fila a la vez, así que todo `uniq` se va a otra parte —
-al motor exacto en disco o al motor en memoria, según cómo esté escrito. [Qué motor corre
-su configuración](#qué-motor-corre-su-configuración) dice cuál.
+exacto y en paralelo. La única forma de [`uniq`](../constructs/unique-values.mdx) que toma es la
+de un contador, que no puede repetirse. Cualquier otra es una promesa sobre la columna
+terminada, y este motor solo ve una fila a la vez, así que se va a otra parte — al motor exacto en
+disco o al motor en memoria, según cómo esté escrita. [Qué motor corre su
+configuración](#qué-motor-corre-su-configuración) dice cuál.
 
 ### Dependencias parent en el stream
 
@@ -351,9 +346,9 @@ abajo en el archivo, y la proporción es exacta en cada centenar de ellas.
 
 [`uniq="true"`](../constructs/unique-values.mdx) en una secuencia compuesta hace que la **tupla de todos
 sus campos sea única en todo el conjunto de datos**. Eso es una promesa sobre la columna
-terminada, así que corre en el motor exacto en disco y no en el de streaming. Cada columna
-se reparte hasta su cuota exacta y luego las tuplas se comparan entre sí; cuando una sola
-columna ya le da a cada fila un valor distinto, la comparación se omite.
+terminada. Cuando todos los campos son listas `text` y no hay `parent=`, corre en el motor exacto
+en disco: cada columna se reparte hasta su cuota exacta y luego las tuplas se comparan entre sí.
+Con cualquier otro campo lo hace el motor en memoria.
 
 ```xml
 <env count="6" seed="s">
@@ -367,12 +362,12 @@ columna ya le da a cada fila un valor distinto, la comparación se omite.
 Las 6 filas son distintas — ese es el espacio completo de `3 × 2`:
 
 <Terminal title="tdcv2 uniq.tdc   (las 6 filas)">
-{`C,2
-A,1
+{`C,1
+B,1
 B,2
-A,2
-C,1
-B,1`}
+C,2
+A,1
+A,2`}
 </Terminal>
 
 Lo mismo vale para el [`<uniq>`](../constructs/unique-values.mdx) a nivel de env, donde la tupla única se
@@ -388,21 +383,21 @@ construye a partir de secuencias **separadas** en vez de campos de una sola:
 ```
 
 <Terminal title="tdcv2 env-uniq.tdc   (las 6 combinaciones de 3 x 2)">
-{`z,n
-x,n
+{`y,m
 x,m
-y,n
-y,m
-z,m`}
+z,n
+z,m
+x,n
+y,n`}
 </Terminal>
 
-La memoria se mantiene acotada en las dos formas: las columnas se resuelven a partir del
-número de fila, y la revisión de duplicados corre por fuera en vez de retener el conjunto
-de datos. Lo que cuesta es tiempo, no RAM — vea la advertencia arriba.
+En estos dos casos la memoria se mantiene acotada mientras haya pocas repeticiones: las columnas
+se resuelven a partir del número de fila, y la revisión de duplicados corre en disco en vez de
+retener el conjunto de datos. Lo que cuesta es tiempo, no RAM — vea la advertencia arriba.
 
 **La capacidad se revisa antes de que empiece la corrida.** Si pide más filas únicas de
-las que los datos pueden producir, TDC falla de inmediato con un error claro — no ocho
-horas después, a media escritura del archivo:
+las que los datos pueden producir, TDC falla de inmediato con un error claro, no a media
+escritura del archivo:
 
 <Terminal title="tdcv2 oversized-uniq.tdc">
 {`tdcv2: uniq: group "K1 × K2" cannot produce 10000000 unique combinations — the values drawn for these sequences allow at most 100 distinct rows. Add more values to a member (more distinct names, wider ranges…) or lower the count.`}
@@ -417,8 +412,7 @@ que no va a conseguir.
 
 Lo único que no hace es adivinar. Si la capacidad de algún miembro no se puede saber por su
 escritura — una regex, un sorteo de un pack, un fichero — el grupo queda sin cota aquí y la
-respuesta viene del chequeo sobre las columnas ya construidas, igual que antes. Un rechazo
-es siempre una prueba.
+respuesta viene del chequeo sobre las columnas ya construidas. Un rechazo es siempre una prueba.
 :::
 
 ### `<mix>` en el stream
@@ -443,9 +437,9 @@ Las primeras 6 de 1000 filas:
 
 <Terminal title="tdcv2 mix.tdc   (primeras 6 de 1000)">
 {`active-1
+active-2
 new
 active-3
-closed
 active-1
 closed`}
 </Terminal>
@@ -456,12 +450,14 @@ solo en las filas del padre.
 
 ## Por qué `percent` + `uniq` es la pareja cara
 
-Los porcentajes exactos se reparten sobre la columna entera; la unicidad se revisa sobre la
-columna entera. Cada cosa por separado es asequible. Pedir las dos a la vez es un problema
-de acomodo con restricciones encima de la revisión, y eso es o materialización total o una
-búsqueda NP-difícil. El motor exacto en disco lo hace igual, a cualquier tamaño, reteniendo
-el acomodo y reparando las colisiones que encuentra — de forma correcta, y mucho más
-lentamente que cualquiera de las dos restricciones por separado.
+Cada cosa por separado es asequible. Juntas dan más repeticiones, y en las repeticiones es donde
+el motor exacto gasta su tiempo. Una columna en la que un valor tiene una parte grande da menos
+combinaciones distintas: dos valores al 50/50 combinados con otros diez forman 20 filas únicas, y
+los mismos dos al 70/30 forman 15 como mucho.
+
+La reparación tampoco puede sortear sin más un valor nuevo para una fila repetida, porque eso
+rompería las proporciones. Intercambia valores entre filas hasta que ninguna combinación se
+repite, y las proporciones siguen siendo exactas.
 
 ## Paralelismo — automático
 
@@ -469,8 +465,8 @@ La generación está **limitada por CPU**, no por disco (escribir es mucho más 
 calcular filas), y las filas del motor de streaming son independientes (cada una sale de su
 propio número), así que TDC las calcula en varios núcleos — gratis, por arquitectura.
 
-**Usted no configura nada.** Si la configuración es divisible (motor rápido, sin
-generadores integrados en línea) y el archivo es lo bastante grande, TDC usa
+**Usted no configura nada.** Si la configuración se puede dividir y el archivo es lo bastante
+grande, TDC usa
 `núcleos − 1` (7 en una máquina de 8 núcleos); si no, corre calladamente en un solo núcleo:
 
 ```bash
@@ -491,10 +487,6 @@ dividida se puede enviar a una tubería:
 npx tdcv2 customers.tdc --count 50000000 | zstd -q -o customers.csv.zst
 ```
 
-Las versiones anteriores escribían primero la parte de cada núcleo en un archivo temporal
-y unían los archivos al final: hacía falta tanto espacio libre como la salida entera, y a
-la tubería no llegaba nada hasta que terminaba el último núcleo. Python, Java y C# solo
-dividían entonces una ejecución con `-o`; ahora dividen también la que va a stdout.
 
 La cantidad automática también se recorta para caber en memoria, y esa suele ser la
 respuesta a «¿por qué no va más rápido?». A cada worker se le cobra una cantidad fija
@@ -545,7 +537,7 @@ eso alcanza a los cuatro lentos. La misma configuración de seis campos, medida 
 | 12       | 6,40 s |
 | auto     | 6,07 s |
 
-Auto queda 21 % del mejor, y el pico es ×1,8 en vez de ×4,4. En una columna cara en CPU
+Auto queda un 21 % por detrás del mejor, y el pico es ×1,8 en vez de ×4,4. En una columna cara en CPU
 puede ir peor: una `formula` con `sin`, `log` y `gauss` sobre 1 000 000 de filas tomó 3,05 s
 en un hilo y 4,71 s en auto — más lenta en tiempo y seis veces la CPU.
 
@@ -567,11 +559,10 @@ npx tdcv2 customers.tdc --jobs 8 -o customers.csv
 
 A veces el paralelismo **no** entra en acción, y la regla es más angosta de lo que parece.
 Los dos motores fila a fila reparten una corrida entre núcleos — el rápido de streaming y el
-exacto en disco — así que una configuración que solo cayó del motor 2 al 3 sigue usando
-todos los núcleos. Lo que no se puede repartir es una corrida en el motor **en memoria**, y
-una forma en particular: `uniq="true"` sobre una secuencia, que reordena los generadores
-dentro de una columna compuesta, y un worker que resuelve una fila por su cuenta no puede
-reproducir eso.
+exacto en disco — así que una configuración con un grupo `<uniq>` sigue usando todos los
+núcleos. Lo que no se puede repartir es una corrida en el motor **en memoria**, y una forma del
+exacto: `uniq="true"` sobre una secuencia compuesta, que reordena los generadores dentro de una
+sola columna, y un worker que resuelve una fila por su cuenta no puede reproducir eso.
 
 Un GRUPO `<uniq>` a nivel de `<env>` no es esa forma y sí se paraleliza. Medido sobre
 1 500 000 filas: `--jobs 1` gastó 17,4 s de CPU, `--jobs 8` gastó 52,0 s repartidos entre
@@ -710,8 +701,9 @@ const diagnostic = tdc.preflight();
 ```
 
 En una corrida normal (a disco) ni siquiera medio millón de filas representa riesgo —
-`preflight()` devuelve `undefined`. Solo advierte cuando hay un `mode="memory"` explícito
-con un `count` grande, donde los datos sí se materializan de verdad:
+`preflight()` devuelve `undefined`. Advierte cuando la corrida retiene sus columnas en memoria con
+un `count` grande: con un `mode="memory"` explícito, o con una configuración que [va por sí sola al
+motor en memoria](#qué-motor-corre-su-configuración):
 
 ```ts
 // disk (default), 500,000 rows:
@@ -735,10 +727,9 @@ d.hint      This will still run; for very large datasets mode="disk"
             keeps memory flat regardless of count.`}
 </Terminal>
 
-Así que en una corrida ordinaria a disco preflight prácticamente nunca se dispara: el motor
-de streaming retiene O(campos), no O(filas), así que mil millones de filas pasan tan
-tranquilas — para eso está hecho. La estimación es solo un **consejo**; no cambia de motor
-ni altera la salida.
+En el motor de streaming y en el exacto preflight nunca se dispara: retienen O(campos), no
+O(filas), así que mil millones de filas pasan sin queja. La estimación es solo un **consejo**; no
+cambia de motor ni altera la salida.
 
 Si sabe que va a consumir la salida del streaming con `toString()`, nombre el escenario
 explícitamente:
@@ -750,9 +741,8 @@ const diagnostic = tdc.preflight({ output: "streaming" });
 ## Qué se materializa en RAM
 
 Los dos motores de disco no guardan nada extra en memoria. La materialización ocurre en el
-**motor pequeño en RAM** — al que se llega por la API de objetos
-(`toArray`/`iterate`/`getAt`), por un `mode="memory"` explícito y por cualquiera de las
-[cinco formas de configuración que rutean una corrida a disco de vuelta a
+**motor pequeño en RAM** — al que se llega por un `mode="memory"` explícito y por cualquiera de
+las [formas de configuración que rutean una corrida a disco de vuelta a
 él](#qué-motor-corre-su-configuración). Ahí retiene, de entrada:
 
 - los integrados `_count`, `_first`, `_last`, `_total`;
@@ -788,11 +778,11 @@ ocupa dos ranuras de secuencia: `Person.FirstName` y `Person.LastName`.
 - Una tubería funciona como un archivo: `tdcv2 big.tdc | gzip > big.csv.gz` retiene una fila
   a la vez. Si una fila falla a mitad de la corrida, todas las filas completas anteriores ya
   salieron por la tubería; con `-o` el archivo queda como estaba.
-- Antes de una corrida muy grande, revise la configuración contra [las cinco formas que la
-  rutean de vuelta a memoria](#qué-motor-corre-su-configuración). El `uniq="true"` simple
-  es la que hay que vigilar.
-- Para acelerar muchas filas, agregue [`--jobs N`](../reference/cli.mdx) (en el motor
-  rápido).
+- Antes de una corrida muy grande, revise la configuración contra [las formas que la rutean de
+  vuelta a memoria](#qué-motor-corre-su-configuración), o pregunte a `tdcv2 check`, que nombra el
+  motor. La que hay que vigilar es `uniq="true"` sobre una sola columna sorteada.
+- Para acelerar muchas filas, agregue [`--jobs N`](../reference/cli.mdx) (en los dos motores de
+  disco).
 - `toString()` es cómodo para pruebas y resultados chicos, pero junta todo el texto en una
   sola cadena — no sirve para archivos grandes.
 - `toArray()` devuelve todas las filas como objetos, así que su memoria es el arreglo

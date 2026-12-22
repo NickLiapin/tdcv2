@@ -86,6 +86,37 @@ afirmaría que sí lo tiene y que resulta estar en blanco.
 | `packs_dir`, `data_paths`       | Dónde se buscan los packs y las fuentes `@data/…`                              |
 | `base_dir`                      | Respecto a qué es relativo un `src=` relativo                                  |
 
+## Una corrida más grande que la memoria
+
+Un `Tdc` es la corrida terminada: `Tdc::new` y `Tdc::from_file` construyen todos los registros
+y los mantienen en memoria, y `rows()` recorre lo que ya está ahí. Para escribir un archivo sin
+sostener la corrida entera, parta de un plan:
+
+```rust
+use std::path::Path;
+use tdcv2::{Options, Tdc};
+
+let plan = Tdc::plan(Options {
+    config_file: Some("users.tdc".into()),
+    ..Options::default()
+})?;
+
+if let Some(warning) = plan.preflight(false) {
+    eprintln!("{}", warning.message);
+}
+if !plan.write_streaming(Path::new("users.csv"))? {
+    plan.build()?.write_file("users.csv")?;
+}
+```
+
+`write_streaming` mantiene un registro a la vez. Devuelve `false` cuando la corrida no se puede
+transmitir — un archivo Parquet o una configuración que corre en memoria — y entonces la última
+línea la construye. `preflight` recibe un argumento: si toda la salida se va a sostener como una
+sola cadena. Preguntado al plan, responde antes de construir nada; preguntado a un `Tdc`,
+después. El comando `tdcv2` transmite por su cuenta.
+
+## Configuraciones rechazadas y advertencias
+
 Una configuración rechazada vuelve como `TdcError::Refused`, que lleva los diagnósticos **y**
 el fuente al que apuntan, de modo que quien llama puede mostrar la línea con el error en
 lugar de solo citar el mensaje. `diagnostics()` en una corrida exitosa lleva aquello de lo
@@ -102,11 +133,13 @@ use tdcv2::quick::Quick;
 
 let mut tdc = Quick::new();
 
-tdc.get("person.lastName")?;      // Jones
-tdc.get("usa.docs.ssn")?;         // 699209702, con sus dígitos de control reales
-tdc.many("person.lastName", 5)?;  // cinco de ellos
+tdc.get("person.lastName")?;          // Price
+tdc.get("usa.finance.aba_routing")?;  // 119939949, con su dígito de control real
+tdc.many("person.lastName", 5)?;      // cinco de ellos
 Quick::seeded("demo").locale("ru").get("person.lastName")?;  // fijado y en ruso
 ```
+
+La última línea lee el paquete ruso, que se instala primero: `tdcv2 pack add ru`.
 
 Aquí la dirección es una cadena, mientras que TypeScript, Python y C# la recorren como
 miembros. La forma con miembros necesita una función generada por dirección, y una
@@ -129,8 +162,9 @@ tocar una línea de TDC.
 
 La única excepción es HTTPS, que necesita una pila TLS que nadie debería escribir a mano.
 `tdcv2 pack` y [`<gen type="http">`](../generators/http.md#top) ejecutan **curl** como proceso
-hijo; si no está, el comando lo dice e imprime la línea de instalación para la plataforma
-en la que corre. Todo lo demás — generar datos, leer packs locales, cualquier formato de
+hijo. Si no está, `tdcv2 pack` lo dice y enumera cómo instalarlo en cada plataforma; una
+configuración con un generador `http` se detiene y avisa de que no hay curl en el PATH. Todo lo
+demás — generar datos, leer packs locales, cualquier formato de
 salida — funciona sin él.
 
 ## Los mismos nombres en todos los lenguajes

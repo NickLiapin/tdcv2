@@ -49,16 +49,16 @@ exactamente la misma salida.
 > omisión, el exacto en disco para la unicidad, y el pequeño en RAM bajo `mode="memory"` y
 > para las formas que necesitan una columna entera de una vez. El API de objetos no es una de
 > ellas: `toArray`, `iterate` y `getAt` corren en el motor que eligió el router, igual que la
-> salida de texto. **Los tres producen los mismos valores con la misma semilla.** El
-> valor de una fila se deriva de `(seed, nombre de la columna, número de fila)`, así que no
-> depende de qué motor lo calculó, ni de lo que sacaron las columnas vecinas, ni de cuántos
-> hilos escribieron el archivo.
+> salida de texto. El valor de una fila se deriva de `(seed, nombre de la columna, número de
+> fila)`, así que no depende de qué motor lo calculó, ni de lo que sacaron las columnas vecinas,
+> ni de cuántos hilos escribieron el archivo.
 >
-> Conviene decirlo con claridad porque antes no era así: los motores sacaban los valores en
-> distinto orden, y un mismo objeto respondía de forma distinta según llamara a
-> `toString()` o a `iterate()`. Ahora coinciden, y cada fixture compartido se comprueba en
-> los tres. Cómo se elige el motor está en [Salidas grandes](../guides/large-outputs.md#top):
-> es cuestión de velocidad y memoria, no de qué datos obtiene.
+> **La excepción es una combinación que se mantiene única**: un grupo
+> [`<uniq>`](../constructs/unique-values.md#top), o `uniq="true"` sobre una secuencia compuesta. El
+> motor en memoria y el exacto acomodan esas filas de manera distinta. TDC elige siempre el mismo
+> motor para la misma configuración, así que la diferencia solo se ve cuando usted mismo nombra un
+> motor, con `engine=`, `--engine` o `mode="memory"`. Cómo se elige el motor está en
+> [Salidas grandes](../guides/large-outputs.md#top).
 
 `seed` se define en [`<env>`](configuration.md#top). Su valor es cualquier string (una cadena
 de texto): un hash, una palabra, un número escrito como texto; internamente se normaliza a
@@ -157,8 +157,9 @@ milisegundos desde la época: `now` en `TdcOptions` (TypeScript), `now=` en `TDC
 
 `count` es cuántas veces se renderiza el bloque. Se define en
 [`<env>`](configuration.md#top), vale **10** por omisión y lo sobrescriben la opción
-`--count` del CLI o la opción `{ count }` de la API. El valor es un entero positivo
-escrito como cadena de texto.
+`--count` del CLI o la opción `{ count }` de la API. El valor es un número entero, 0 o mayor,
+escrito como cadena de texto. `count="0"` no imprime ningún registro, solo el texto de `<before>`
+y `<after>`.
 
 ```xml
 <env count="1000" seed="demo" local="en">
@@ -225,14 +226,13 @@ práctica es una elección aleatoria por peso: los nombres frecuentes salen más
 
 **Las excepciones dependen de `count` por definición:**
 
-- [`uniq`](../constructs/unique-values.md#top). Para que nada se repita, TDC acomoda una
-  columna con `uniq` a lo largo de toda la ejecución, así que cambia con `count`.
+- [`uniq`](../constructs/unique-values.md#top) sobre una combinación de campos: un grupo `<uniq>`, o
+  `uniq="true"` sobre una secuencia compuesta. Para que las combinaciones no se repitan, TDC las
+  acomoda a lo largo de toda la ejecución. `uniq="true"` sobre una sola columna no depende de
+  `count`, salvo en un [`advanced_regex`](../generators/advanced-regex.md#top).
 - `_total`, `_last`, las [estadísticas](../generators/stat.md#top), un
   [`pattern`](../generators/pattern.md#top) estirado sobre la ejecución y el total que se le
   comunica a un servicio [`http`](../generators/http.md#top).
-
-**Antes de la 0.6.0**, las partes se contaban sobre todo el `count`, y al cambiarlo las
-filas se rebarajaban.
 
 ### Nombres integrados que dependen del total
 
@@ -281,7 +281,7 @@ Mujer
 Hombre
 ```
 
-Pero cuente **las** 100 filas y el reparto es parejo hasta el último registro:
+Pero cuente **las** 100 filas y el reparto es exacto hasta el último registro:
 
 `tdcv2 gender.tdc  (count=100)`
 

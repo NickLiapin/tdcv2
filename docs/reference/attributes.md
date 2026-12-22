@@ -12,9 +12,9 @@
 
 Every attribute in the tag DSL, with a one-line description and where it's covered.
 
-The `<compute>` tags have attributes of their own (`v`, `sep`, `as`, `width`, `fill`,
-`from`, `to`, `size`, `pattern`, `default`). Each one belongs to a single tag and is
-covered where that tag is explained — see the [compute reference](compute.md#top).
+The `<compute>` tags have attributes of their own (`v`, `name`, `sep`, `as`, `width`,
+`fill`, `from`, `to`, `size`, `pattern`, `default`). Each is covered where its tags are
+explained — see the [compute reference](compute.md#top).
 
 ## Writing a value
 
@@ -34,10 +34,10 @@ belongs in a `<data>` body, which takes every character as written.
 
 | Attribute       | What it sets                                  | See                                                           |
 | :-------------- | :-------------------------------------------- | :------------------------------------------------------------ |
-| `version` / `v` | The DSL version the file requires             | [Configuration](../core-concepts/configuration.md#top)           |
+| `version` / `v` | The version of the TDC language the file is written in, not of the program: `v="0.1"` | [Configuration](../core-concepts/configuration.md#top) |
 | `count`         | Number of records                             | [Determinism](../core-concepts/determinism.md#top)               |
 | `seed`          | RNG seed, for reproducibility                 | [Determinism](../core-concepts/determinism.md#top)               |
-| `local`         | Locale for template data — on `<env>` for the whole run, and on one `<gen type="template">` to override it for that sequence alone | [Template](../generators/template.md#top)                        |
+| `local` | Locale for template data and date formats — on `<env>` for the whole run, and on one `<gen type="template">` or `<gen type="date">` to override it for that sequence alone | [Template](../generators/template.md#top), [Date](../generators/date.md#top) |
 | `inject`        | Custom interpolation marker                   | [Output & formatting](../core-concepts/output-formatting.md#top) |
 | `mode`          | `memory` / `disk` — which engine family; `stream` is a legacy alias that forces engine 2; `sequential` is a fourth value that `prev()` requires | [Large outputs](../guides/large-outputs.md#top), [Expressions](expressions.md#a-column-that-reads-its-own-past) |
 | `engine`        | `1` / `2` / `3` — force one engine (advanced) | [Large outputs](../guides/large-outputs.md#top)                  |
@@ -47,8 +47,8 @@ belongs in a `<data>` body, which takes every character as written.
 
 | Attribute   | What it sets                                                                                                                                                | See                                                                  |
 | :---------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------- |
-| `name`      | On `<sequence>`: its name. On `<gen>`: makes it a field, `Sequence.Field`. On `<data>` inside a sequence: a constant field, the only one that costs no draw | [Sequences](../core-concepts/sequences.md#a-constant-field)         |
-| `parent`    | Parent filter, `Parent.Value`                                                                                                                               | [Hierarchical dependencies](../guides/hierarchical-dependencies.md#top) |
+| `name` | On `<sequence>`: its name. On `<gen>`: makes it a field, `Sequence.Field`. On `<data>` inside a sequence: a constant field. On `<data>` inside a `<line>`: the column name in typed output | [Sequences](../core-concepts/sequences.md#a-constant-field) |
+| `parent` | Parent filter: `Parent.Value` for one value of the parent, or `Parent` alone | [Hierarchical dependencies](../guides/hierarchical-dependencies.md#top) |
 | `uniq`      | Combination that must be unique across all rows                                                                                                             | [Unique values](../constructs/unique-values.md#top)                     |
 | `on` / `is` | Subject / branch key for `<switch>`                                                                                                                         | [Switch](../constructs/switch.md#top)                                   |
 | `filter`    | On `<gen type="pool">`: which members this row may draw from                                                                                                | [Coherent records](../pools/filter.md#top)                              |
@@ -66,7 +66,7 @@ belongs in a `<data>` body, which takes every character as written.
 
 | Attribute             | What it sets                                                                              | See                                                                                                       |
 | :-------------------- | :---------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
-| `type`                | Which generator to use                                                                    | [Generators](../generators/overview.md#top)                                                                  |
+| `type` | On `<gen>`: which generator to use. On `<data name="…">` in a `<line>`: the output column type, such as `int64` | [Generators](../generators/overview.md#top), [Typed output](../guides/typed-output-parquet.md#top) |
 | `value`               | The generator's main value (type-specific)                                                | [Generators](../generators/overview.md#top)                                                                  |
 | `percent`             | Exact distribution of the values                                                          | [Text](../generators/text.md#top)                                                                            |
 | `accumulate`          | Replace a `repeat` list with its running total, or say how a `running` column accumulates | [Several values in a cell](../constructs/multiple-values.md#accumulate--a-running-total-across-the-list) |
@@ -75,14 +75,14 @@ belongs in a `<data>` body, which takes every character as written.
 | `first_zero`          | Allow a leading zero                                                                      | [Number](../generators/number.md#top)                                                                        |
 | `weekdays`            | Which weekdays a walked date axis keeps: `mon..fri`, `sun,wed`                            | [Date](../generators/date.md#top)                                                                          |
 | `step`                | Counter stride, or how far a walked date axis advances: `15m`, `1h30m`, `3mo`             | [Counters](../generators/counters.md#top), [Date](../generators/date.md#top)                                     |
-| `regex_max_length`    | Length cap for a regex                                                                    | [Regex](../generators/regex.md#top)                                                                          |
+| `regex_max_length` | Length cap for a regex — on one `<gen>`, or on `<tdc>` for the whole file | [Regex](../generators/regex.md#top) |
 | `include` / `exclude` | Keep or drop values from the pool                                                         | [Number](../generators/number.md#top)                                                                        |
 | `decimals`            | Digits after the decimal point                                                            | [Number](../generators/number.md#top)                                                                        |
 | `oldest` / `youngest` | Birthday age window                                                                       | [Date](../generators/date.md#top)                                                                            |
 | `format`              | Date output format                                                                        | [Date](../generators/date.md#top)                                                                            |
 | `from` / `to`         | Range endpoints, given separately                                                         | [Date](../generators/date.md#top)                                                                            |
 | `precision`           | Step size for a date-time range                                                           | [Date](../generators/date.md#top)                                                                            |
-| `range`               | Date range for `date.range`                                                               | [Template](../generators/template.md#top)                                                                    |
+| `range` | Date range. On `<gen type="date">`: `2020-01-01..2020-12-31`. On the `date.range` template: `2020.01.01 - 2020.12.31` | [Date](../generators/date.md#top), [Template](../generators/template.md#top) |
 
 ## Statistical shape
 
@@ -93,7 +93,7 @@ belongs in a `<data>` body, which takes every character as written.
 | `missing`        | Share of rows left empty                 | [Missing data](../guides/missing-data.md#top)               |
 | `missing_as`     | How an empty cell is written             | [Missing data](../guides/missing-data.md#top)               |
 | `missing_when`   | Which rows may go missing (MAR / MNAR)   | [Missing data](../guides/missing-data.md#top)               |
-| `anomaly`        | Share of rows turned into outliers       | [Anomalies](../guides/anomalies.md#top)                     |
+| `anomaly` | Share of rows turned into outliers. On a `<case>`, `anomaly="true"` marks the branch that holds the outliers, for `flag=` | [Anomalies](../guides/anomalies.md#top), [Mix](../constructs/mix.md#marking-outliers-with-flag) |
 | `anomaly_factor` | How far an outlier is pushed             | [Anomalies](../guides/anomalies.md#top)                     |
 | `anomaly_flag`   | Answer column that marks the outliers    | [Anomalies](../guides/anomalies.md#top)                     |
 
@@ -118,7 +118,7 @@ and `max`. Each is explained, with a histogram, on the
 
 | Attribute   | What it sets                 | See                                        |
 | :---------- | :--------------------------- | :----------------------------------------- |
-| `base`      | Starting level of the series | [Timeseries](../generators/timeseries.md#top) |
+| `base` | Starting level of the series. On `<gen type="running">`: the amount the total starts from | [Timeseries](../generators/timeseries.md#top), [Running total](../generators/running.md#top) |
 | `trend`     | Drift per step               | [Timeseries](../generators/timeseries.md#top) |
 | `period`    | Length of one seasonal cycle | [Timeseries](../generators/timeseries.md#top) |
 | `amplitude` | Height of the seasonal swing | [Timeseries](../generators/timeseries.md#top) |

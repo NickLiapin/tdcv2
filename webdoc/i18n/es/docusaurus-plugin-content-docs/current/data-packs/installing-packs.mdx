@@ -11,20 +11,18 @@ import Terminal from '@site/src/components/Terminal';
 Los nombres, las ciudades, los estados, las empresas y demás listas son
 [**paquetes de datos**](overview.mdx). Se distribuyen **aparte del motor**, así que
 actualizar la biblioteca nunca sobrescribe sus datos y los conjuntos pesados no inflan
-cada instalación. Un conjunto razonable por omisión viene incluido en la caja (por
-ejemplo, los 1000 nombres de pila más frecuentes); los conjuntos completos y los
-adicionales se descargan cuando hacen falta, con `tdcv2 pack`.
+cada instalación. Con el programa vienen tres conjuntos: `common`, `en` y `usa`; cualquier
+otro idioma o país se descarga cuando hace falta, con `tdcv2 pack`.
 
-Todo el flujo son dos comandos:
+Todo el flujo son dos comandos, y el orden importa:
 
-1. `tdcv2 init` una sola vez: define **dónde** van los datos y cuál es el locale por
-   omisión.
+1. `tdcv2 init`, **una vez por proyecto**: decide **dónde** viven los datos descargados.
 2. `tdcv2 pack add …`: descarga los conjuntos que realmente necesita.
 
 `init` va primero porque responde una pregunta que `pack` no puede resolver: cuál carpeta
 es _suya_. Los packs a propósito no viven dentro de la biblioteca instalada: si vivieran
 ahí, cada `npm update`, cada `pip install -U` o cada actualización de dependencias
-borraría un gigabyte de datos que usted eligió. `init` anota una carpeta que pertenece a
+borraría los datos que usted eligió. `init` anota una carpeta que pertenece a
 su proyecto, y todas las implementaciones leen ese mismo archivo, así que un pack
 descargado una vez lo encuentran todas.
 

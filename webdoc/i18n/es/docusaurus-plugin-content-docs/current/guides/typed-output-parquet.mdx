@@ -72,7 +72,7 @@ El formato se elige **por la extensión del archivo** — no hay bandera nueva:
 
 ```bash
 tdcv2 data.tdc -o data.parquet     # binario, tipado
-tdcv2 data.tdc -o data.csv         # texto, exactamente como antes
+tdcv2 data.tdc -o data.csv         # texto
 ```
 
 Esto es lo que ve quien abre el archivo: un esquema (un tipo por columna) y luego las
@@ -120,8 +120,8 @@ poner a prueba un detector de anomalías.
 | `enum`           | texto enumerado         | `RED` — un string, pero etiquetado        |
 | `uint8/16/32/64` | entero sin signo        | `255` — rechaza un negativo               |
 
-Agregue `\|null` después del tipo para que la columna acepte nulos:
-`type="int64\|null"`. Sin eso, un valor vacío es un **error** — una puerta de calidad
+Agregue `|null` después del tipo para que la columna acepte nulos:
+`type="int64|null"`. Sin eso, un valor vacío es un **error** — una puerta de calidad
 gratis: si una columna no debería quedar vacía, TDC se lo dice.
 
 :::note[`decimal` nunca redondea en silencio]
@@ -173,8 +173,8 @@ born   INT32                REQUIRED  {"type":"DATE"}
 key    FIXED_LEN_BYTE_ARRAY REQUIRED  {"type":"UUID"}
 flag   BOOLEAN              REQUIRED
 
-{"id":1,"price":230,"qty":63, "born":"1996-05-25","key":"e96b21bc-...","flag":true}
-{"id":2,"price":589,"qty":null,"born":"2000-05-01","key":"85caccad-...","flag":false}`}
+{"id":1,"price":230.57,"qty":63, "born":"1996-05-25","key":"e96b21bc-...","flag":true}
+{"id":2,"price":588.5,"qty":null,"born":"2000-05-01","key":"85caccad-...","flag":false}`}
 
 </Terminal>
 
@@ -254,7 +254,7 @@ En los tres casos ponga `type=` a mano si sabe lo que está haciendo.
 TDC nunca escribe un archivo corrupto: se detiene y dice exactamente dónde:
 
 <Terminal title="tdcv2 bad.tdc -o bad.parquet">
-{`tdc: column "n", row 1: "abc" is not an integer (int64)`}
+{`tdcv2: column "n", row 1: "abc" is not an integer (int64)`}
 </Terminal>
 
 Un error de dedo en el **nombre del tipo mismo** lo atrapa el validador **antes** de que
@@ -294,21 +294,27 @@ quiere; los bytes son los mismos de cualquier forma.
 
 Una columna puede guardar una **lista de valores** en vez de uno solo:
 `type="[]int64"`, o simplemente [`repeat`](../reference/attributes.mdx) en el generador —
-y entonces el tipo se infiere. Las listas vacías y un `null` dentro de una lista se
-registran con honestidad.
+y entonces el tipo se infiere. Se escriben tanto las listas vacías como un `null` dentro de una
+lista. Para el `null`, el tipo necesita `|null`: `type="[]int64|null"`. Sin él, un elemento
+faltante detiene la corrida. Un tipo inferido lo recibe por sí solo de `missing=`.
 
 ```xml
-<data name="scores" type="[]int64">${{Scores}}</data>
+<sequence name="Scores"><gen type="number" value="40..70" repeat="0..3" missing="0.2"/></sequence>
+...
+<data name="scores" type="[]int64|null">${{Scores}}</data>
 ```
 
 <Terminal title="tdcv2 lists.tdc -o lists.parquet">
 {`scores  INT64  OPTIONAL  (repeated)
 
-{"scores":[45,52,61]}
 {"scores":[]}
-{"scores":[70,null,55]}`}
+{"scores":[49,70,null]}
+{"scores":[50,58,43]}`}
 
 </Terminal>
+
+Una celda vacía es una lista vacía. Por eso una lista cuyo único elemento falta se escribe como
+`[]` y no como `[null]`: su celda no tiene ningún texto.
 
 ## Consultas rápidas — estadísticas por columna
 
@@ -323,8 +329,7 @@ ASCII — un orden estable y portable en el que todos los lectores de Parquet co
 
 El archivo además declara ese orden en su pie (`column_orders`). Sin esa declaración el
 formato exige que un lector **ignore** los límites, por correctos que sean: los lectores
-basados en Java descartan directamente el min/max de las cadenas. TDC escribía límites
-correctos que nadie tenía permiso de usar; ahora escribe la declaración junto a ellos.
+basados en Java descartan directamente el min/max de las cadenas.
 
 ## Los valores repetidos se guardan una sola vez
 
@@ -341,7 +346,7 @@ chico que apunta a ella. La decisión es automática, tomada a partir de los dat
 
 A una columna de valores únicos un diccionario solo le haría daño, así que TDC no aplica
 ninguno ahí. La regla es simple: use diccionario cuando la cantidad de valores distintos
-sea la mitad del número de filas o menos — **salvo un `bool`, que nunca recibe uno**. Un
+sea la mitad del número de celdas que no son `null`, o menos — **salvo un `bool`, que nunca recibe uno**. Un
 booleano ya cuesta un bit, así que un diccionario solo podría añadir una página. Dos
 valores distintos sobre 2000 filas están muy por debajo de la mitad y aun así quedan en
 `PLAIN` a secas, mientras que un `int64` y un `string` al lado reciben `RLE_DICTIONARY`.
@@ -359,8 +364,9 @@ now:                            1.99 MB      <- casi la tercera parte del tamañ
 La compresión se elige **por columna, y solo cuando conviene**. Snappy tiene bytes de
 sobrecarga, y en una página muy chica cuestan más de lo que ahorran — TDC deja esa
 columna sin comprimir. Una columna de ciudad con 5 valores sobre 50 000 filas toma ese
-camino: 18 839 bytes de entrada, 18 839 de salida, códec `UNCOMPRESSED`. Una columna uuid
-sobre las mismas filas va al revés y snappy ahorra 209 KB de 2 MB.
+camino: 18 839 bytes de entrada, 18 839 de salida, códec `UNCOMPRESSED`. También una columna uuid,
+que son 16 bytes aleatorios por valor. Los mismos uuid escritos como texto, con `type="string"`,
+van al revés: snappy ahorra unos 210 KB de 2 MB.
 
 La decisión se toma sobre la página, no sobre el fragmento, así que un fragmento que se
 comprime a casi nada puede terminar un par de bytes más grande de lo que entró — un caso
@@ -463,10 +469,6 @@ una lista.
 - **Tipos geométricos** — se van agregando de uno en uno; cada uno es apenas una etiqueta
   sobre los mismos bytes.
 
-:::note
-`float`, `float16` y `enum` aparecían aquí como no implementados; ya funcionan y producen
-los tipos lógicos correctos (`FLOAT`, `FLOAT16`, `ENUM`).
-:::
 
 ## Vea también
 

@@ -90,13 +90,15 @@ completo está en [Tablas relacionales](../constructs/relational-tables.md#top):
 
 | Nombre     | Valor                                                                        |
 | :--------- | :--------------------------------------------------------------------------- |
-| `_item`    | La posición **dentro de esta tarjeta** — `1`, `2`, `3`, reiniciando cada una |
-| `_item_id` | Un número **único en todo el run** — una clave primaria lista para usar      |
+| `_item`    | La posición **dentro de este registro** — `1`, `2`, `3`, desde 1 en cada uno |
+| `_item_id` | Un número **único en todo el run**, entre todas tus listas — una clave primaria lista para usar |
 
 Existen solo en una línea con `each=`. En una línea común el nombre no resuelve a nada, y
 [TDC193](errors.md#top) rechaza la configuración en vez de imprimir `${{_item}}` literalmente.
-En una línea que recorre un [pool](../pools/overview.md#top), ambos son la posición del registro
-en el pool.
+En una línea que recorre un [pool](../pools/overview.md#top) que se construye una sola vez, ambos son
+la posición del registro en el pool. Un pool que se construye [para cada
+fila](../pools/per-row.md#top) o [para un grupo](../pools/per-group.md#top) numera sus líneas desde 1: su
+`_item_id` es único solo dentro de ese pool.
 
 ### Las posiciones del nombre recorrido: `X._item`, `X._first`, `X._last`
 
@@ -117,14 +119,15 @@ se cuentan después de que él decide.
 
 ## Nombres reservados
 
-No les ponga el prefijo `_` a sus propias secuencias — está reservado. No se puede tapar
-un valor integrado; TDC se niega a arrancar y le dice qué nombres están tomados:
+No les ponga el prefijo `_` a sus propias secuencias — está reservado. El nombre de un
+valor integrado se rechaza con `TDC033`, y cualquier otro que empiece por `_`, con `TDC031`;
+los dos mensajes enumeran los nombres tomados.
 
 `tdcv2 bad.tdc`
 
 ```
 error[TDC033]: sequence name "_count" collides with a builtin
-note: Builtins: _count, _first, _last, _total. Pick a different name.
+note: Builtins: _count, _first, _item, _item_id, _last, _total. Pick a different name.
 ```
 
 ## Vea también

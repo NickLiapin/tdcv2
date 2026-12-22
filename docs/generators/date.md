@@ -32,7 +32,7 @@ can differ by core version. What stays fixed is the shape and the format.
 | `weekdays`            | Which weekdays a walked axis keeps: `mon..fri`, `sun,wed`                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `cycle`               | `false` refuses instead of looping when a walked BOUNDED range runs out                                                                                                                                                                                                                                                                                                                                                                                        |
 | `format`              | Output format (see [Formatting the output](#formatting-the-output)); default `L`                                                                                                                                                                                                                                                                                                                                                                               |
-| `local`               | Twenty-five: `ar`, `cs`, `de`, `el`, `en`, `es`, `fi`, `fr`, `hi`, `hu`, `id`, `it`, `ja`, `ko`, `nl`, `pl`, `pt`, `ru`, `sv`, `th`, `tr`, `uk`, `vi`, `zh-cn`, `zh-tw`. Nineteen also answer to a three-letter alias — `ara`, `ces`, `deu`, `ell`, `eng`, `spa`, `fin`, `fra`, `hun`, `ind`, `ita`, `jpn`, `kor`, `nld`, `pol`, `por`, `tur`, `ukr`, `vie` — and `hi`, `ru`, `sv`, `th`, `zh-cn`, `zh-tw` have none (bare `zh` is accepted and reads the Traditional table). Inherited from [`<env>`](../reference/tags.md#top) if omitted |
+| `local`               | Built in: `ar`, `cs`, `de`, `el`, `en`, `es`, `fi`, `fr`, `hi`, `hu`, `id`, `it`, `ja`, `ko`, `nl`, `pl`, `pt`, `ru`, `sv`, `th`, `tr`, `uk`, `vi`, `zh-cn`, `zh-tw`. Any other locale works once its pack is installed, if the pack ships date words. Most built-in ones also answer to a three-letter alias — `ara`, `ces`, `deu`, `ell`, `eng`, `spa`, `fin`, `fra`, `hun`, `ind`, `ita`, `jpn`, `kor`, `nld`, `pol`, `por`, `tur`, `ukr`, `vie` — and `hi`, `ru`, `sv`, `th`, `zh-cn`, `zh-tw` have none (bare `zh` is accepted and reads the Traditional table). Inherited from [`<env>`](../reference/tags.md#top) if omitted |
 | `oldest` / `youngest` | Age window in years for `value="birth"` (defaults `80` and `10`)                                                                                                                                                                                                                                                                                                                                                                                               |
 | `precision`           | `day`, `second`, or `millisecond`                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `of`                  | Measure from another date column instead of drawing — see [An interval](#an-interval-a-date-measured-from-another-date)                                                                                                                                                                                                                                                                                                                                        |
@@ -43,9 +43,9 @@ are three spellings of the same thing. Give none of them and the range runs from
 `1970-01-01` to the current moment; see
 [No bounds at all](#no-bounds-at-all--the-clock-closes-the-range).
 
-The last four attributes belong to a **walked** range and are read only alongside
-`order="sequential"`. On a drawn date `step` or `weekdays` would be silently ignored, so
-they are refused instead (`TDC248`).
+`order`, `step`, `weekdays`, and `cycle` belong to a **walked** range. Without
+`order="sequential"` the other three have nothing to act on, so they are refused: `step` and
+`weekdays` with `TDC248`, `cycle` with `TDC015`.
 
 ## A random date in a range
 
@@ -753,12 +753,12 @@ unpadded pairs differ visibly:
 > **These are tokens, and a near-miss is refused**
 >
 > Every name in the table composes with the others. `LL [at] HH:mm` gives
-> `March 5, 2024 at 00:00`; the named forms are not whole-format keywords that only work
+> `March 5, 2024 at 09:04`; the named forms are not whole-format keywords that only work
 > alone.
 >
 > **A letter that looks like a token but is not one is an error, not text.** `hh:mm A` is
-> Moment's 12-hour clock and AM/PM marker, which TDC does not have; it used to print itself
-> — `hh:00 A` — and the run said nothing. It now fails `check` and names what to do:
+> Moment's 12-hour clock and AM/PM marker, which TDC does not have. It fails `check`, and the
+> error names what to do:
 >
 > ```
 > error[TDC152]: date format: "hh" is not a token — write it as [hh] if it is meant to be literal text
@@ -773,9 +773,10 @@ unpadded pairs differ visibly:
 > help: did you mean "YYYY"?
 > ```
 >
-> Ordinary words are untouched, because their letters are not token letters: `DD of MM`
-> still gives `05 of 03`. Bracket anything you want kept verbatim, which is the rule
-> [below](#literal-text-with-brackets) anyway.
+> **A token is read wherever its letters stand, inside a word too.** In `version YYYY` the `s`
+> is a token, and the output is `ver7ion 2024`. Put every word in
+> [brackets](#literal-text-with-brackets): `[version] YYYY` gives `version 2024`, and
+> `DD [of] MM` gives `05 of 03`.
 >
 > **`mm` is minutes; the month is `MM`.** `%m` and a hand-written `yyyy-mm-dd` both mean the
 > month, so `YYYY-mm-DD` is an easy slip — and on a date without a time it prints `2025-00-24` on
@@ -831,15 +832,15 @@ date: 2024-03-15
 `dddd` and `ddd`. The default locale is `en`. Numeric templates like `YYYY-MM-DD` and
 `DD.MM.YYYY` never depend on the locale — only on the template you write.
 
-Where the words come from: twenty-four locales are built into the engine, and any
-other locale whose data pack ships a `DATE_LOCALE.json` — seventy do — translates
-its dates the moment the pack is visible. Georgian, Latvian, Kazakh and their kind
-render their own months and weekdays now, including the in-a-date month form
-(`15 იანვარს`), where they used to fall back to English without a word. A shipped
-file carries `L` and `LL`; `LLL` and `LLLL` are taken from it when it writes them
-and derived otherwise — `LL` plus the time, the weekday in front. A locale with no
-date words at all still renders English, and the validator says so rather than
-letting it pass silently.
+The locales listed under `local` in the [table above](#at-a-glance) are built into the
+engine. Any other locale translates its dates once its data pack is installed and ships a
+`DATE_LOCALE.json`: Georgian, Latvian, and Kazakh render their own months and weekdays,
+including the month form used inside a date (`15 იანვარს`). The file carries `L` and `LL`;
+`LLL` and `LLLL` are taken from it when it has them, and are otherwise `LL` plus the time,
+with the weekday in front.
+
+A locale with no date words renders English when it is set on `<env>`, with a warning
+(`TDC272`). Set on the `<gen>` itself, it is refused (`TDC153`).
 
 Here is the fixed date `2024-03-15` under `format="LL"`, first in the default English
 locale, then re-rendered with `local="ru"` to show the localized month name and

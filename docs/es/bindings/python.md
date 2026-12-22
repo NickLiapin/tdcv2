@@ -53,9 +53,6 @@ Véase [los mismos nombres en todas partes](same-names.md#top). Los propios `to_
 `rows`, `uses_http`, `diagnostics`, `count` y `engine` de Python no se ven afectados ni
 quedan obsoletos.
 
-Para leer los diagnósticos conviene el [CLI](../reference/cli.md#top): `tdcv2 check`
-imprime los mismos errores señalando el lugar exacto en la configuración.
-
 ## Un valor sin configuración
 
 El paquete exporta además `tdc`, que sortea un solo valor desde los mismos paquetes de
@@ -64,11 +61,13 @@ datos que lee una configuración: sin archivo, sin `<env>`, una llamada.
 ```python
 from tdcv2 import tdc
 
-tdc.person.lastName()                             # Jones
-tdc.country.usa.docs.ssn()                        # 699209702, con sus dígitos de control reales
+tdc.person.lastName()                             # Price
+tdc.country.usa.finance.aba_routing()             # 119939949, con su dígito de control real
 tdc.person.lastName.many(5)                       # cinco de ellos
 tdc.seed("demo").locale("ru").person.lastName()   # fijado y en ruso
 ```
+
+La última línea lee el paquete ruso, que se instala primero: `tdcv2 pack add ru`.
 
 Aquí los segmentos siguen en camelCase, al contrario que los nombres de métodos de
 arriba. Son direcciones que los paquetes ya traen, no identificadores que este paquete

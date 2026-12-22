@@ -107,7 +107,7 @@ In depth: [Conditionals](../compute/conditionals.md#top)
 | [`<over>`](../compute/lists.md#each--map-over-a-list)           | 1 → `str\|list`      | The input list for `<each>` / `<reduce>`        |
 | [`<do>`](../compute/lists.md#each--map-over-a-list)             | 1 → `int\|str\|list` | The iteration body for `<each>` / `<reduce>`    |
 | [`<init>`](../compute/lists.md#reduce--fold-to-one-value)       | 1 → `int\|str\|list` | The accumulator's starting value for `<reduce>` |
-| [`<in>`](../compute/lists.md#at--index-into-a-list)             | 1 → `list`           | The list for `<at>`                             |
+| [`<in>`](../compute/lists.md#at--index-into-a-list)             | 1 → `list`           | The list for `<at>`; it may also wrap the list of `<join>` |
 | [`<index>`](../compute/lists.md#at--index-into-a-list)          | 1 → `int`            | The item index for `<at>`                       |
 | [`<result>`](../compute/overview.md#top)                            | 1 → `int\|str`       | The final value of a `<compute>`                |
 | [`<valid>`](../compute/conditionals.md#valid--reject-and-retry) | 1 → `—`              | Reject and retry until the value is valid       |

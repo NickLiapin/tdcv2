@@ -79,15 +79,16 @@ renumber the rest.
 >
 > Inside `if` the operators are written **as-is**: `if="Age < 18"`,
 > `if="A >= 1 && B <= 9"`. TDC does **not** expand XML entities — `if="Age &lt; 18"`
-> breaks with error `TDC103`. Use the plain characters.
+> is refused with error `TDC100`. Use the plain characters.
 
 ## Where `if` applies
 
-The same expression language works on three tags, with slightly different effects:
+The same expression language works on these tags, with slightly different effects:
 
 | Tag                                                     | Effect of a false `if`                                                                   |
 | :------------------------------------------------------ | :--------------------------------------------------------------------------------------- |
-| [`<line>`](../reference/tags.md#top)                       | The entire line is suppressed — including the between-row separator.                     |
+| [`<line>`](../reference/tags.md#top)                       | The entire line is suppressed, together with its [`<delimiter_line>`](../core-concepts/output-formatting.md#top). `<delimiter_block>`, the separator between records, still prints. |
+| [`<group>`](relational-tables.md#several-lines-per-element-group) | Every line in the group is suppressed at once.                                |
 | [`<data>`](../reference/tags.md#top)                       | Just that text chunk is suppressed; the other `<data>` on the same line still print.     |
 | [`<gen>`](../generators/overview.md#top) in a `<sequence>` | Makes a **conditional sequence** (below). Generators aren't allowed in the output block. |
 
@@ -334,7 +335,7 @@ matches neither, so it gets no tag at all.
 
 | Operator | Meaning                                                                   |
 | :------- | :------------------------------------------------------------------------ |
-| `+`      | Addition (numeric if either operand is a number; otherwise concatenation) |
+| `+`      | Addition when both sides read as numbers; otherwise the two are joined as text |
 | `-`      | Subtraction (operands coerced to number)                                  |
 | `*`      | Multiplication                                                            |
 | `/`      | Division                                                                  |
@@ -366,15 +367,16 @@ sequence just to hold the derived number.
 > **Unsupported operators**
 >
 > `??` (nullish) is refused by validation, before a single row is drawn —
-> `error[TDC101]: unsupported operator "??" in if expression`, and no output at all. The
+> `error[TDC101]: unsupported operator "??" in an if expression`, and no output at all. The
 > message lists every operator and function that IS available.
 >
-> `%` is not among the refused any more: it is the remainder, and it is Euclidean, so
-> `-7 % 3` is `2`. `if="_count % 2 == 0"` selects every second row.
+> `%` is supported: it is the remainder, and it is Euclidean, so `-7 % 3` is `2`. `if="_count % 2 == 0"` selects every second row.
 >
-> `?.` (optional chaining) is worse because it fails **silently**: the parser reads
-> `X?.length` as a plain dotted access `X.length`, which the `X.Value` shorthand turns
-> into the test `X == "length"` — almost always false. Don't use `?.` in `if`.
+> `?.` (optional chaining) is not refused, and it does not mean what it means in JavaScript:
+> the parser reads `X?.length` as a plain dotted access `X.length`, which the `X.Value`
+> shorthand turns into the test `X == "length"` — almost always false. When the config lists
+> the values of `X`, `check` warns with [`TDC216`](../reference/errors.md#top). When they come from
+> a pack or a file, nothing warns. Don't use `?.` in `if`.
 
 ## The `X.Value` shorthand in action
 

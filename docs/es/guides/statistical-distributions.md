@@ -203,7 +203,7 @@ todos los valores visibles dentro de la primera barra:
 
 *Nueve corridas de 8000 valores cada una, contadas. Así se ven de verdad estos nombres.*
 
-- **made** — 20 000 valores generados, contados en cubetas
+- **made** — 8000 valores generados, contados en cubetas
 
 ## `normal` — la campana
 
@@ -319,9 +319,10 @@ menos una vez cada 2 unidades, así que una pausa típica ronda el 2.
 n=300  min=0  max=12
 ```
 
-→ «segundos hasta el siguiente evento»: normalmente poco, a veces mucho. La barra más
-alta está en el extremo bajo y de ahí en adelante cae — los huecos cortos son los más
-comunes.
+→ «segundos hasta el siguiente evento»: normalmente poco, a veces mucho. Los huecos cortos
+son los más comunes, y de ahí las barras van cayendo. La más alta es `1` y no `0` por el
+redondeo: `0` recoge solo las esperas de menos de 0.5, la mitad del ancho de cualquier otra
+barra. Con `decimals="2"` el pico está en cero.
 
 **Cuándo usarla.** Cualquier columna de «cuánto falta para…» / «intervalo entre…».
 
@@ -487,11 +488,13 @@ n=300  min=1  max=97
 ```
 
 → «puesto del producto»: del #1 al #5 con mucha frecuencia, el #58 o el #37 rara vez.
-Los primeros puestos se llevan casi todo (174 de 300 son puestos del 1 al 10); las
-otras 90 posiciones son una cola larga y rara.
+Los puestos del 1 al 10 se llevan 174 de estas 300 filas. En una ejecución larga, el puesto
+1 se lleva él solo el 23%, los cinco primeros la mitad y los diez primeros el 63%; las otras
+90 posiciones se reparten el resto en una cola larga.
 
 **Cuándo usarla.** Cuando necesite modelar «los de arriba dominan» — una elección
-dentro de una lista numerada donde las primeras posiciones se llevan casi todo.
+dentro de una lista numerada donde las primeras posiciones se llevan la mayor parte. Un `s`
+más grande las refuerza: con `s="2"` los diez primeros se llevan el 95%.
 
 ## `gamma` — tiempo total de espera
 
@@ -571,8 +574,8 @@ izquierda se redondean a `0` — revise el pie con `min`/`max` para ver el tramo
 n=300  min=0.008  max=0.583
 ```
 
-→ «tasa de conversión»: normalmente de 0.05 a 0.4 (media ≈ 0.2). Todo queda encerrado
-en 0..1, el pico está cerca de 0.2, y casi nada llega a 1. Como los valores son
+→ «tasa de conversión»: normalmente de 0.05 a 0.4 (media ≈ 0.2). Todo queda dentro de
+0..1, el pico está cerca de 0.125, a la izquierda de la media, y casi nada llega a 1. Como los valores son
 fraccionarios, ponga `decimals` — de lo contrario se redondean a 0/1.
 
 **Cuándo usarla.** Cualquier fracción en el rango 0..1: una probabilidad, un

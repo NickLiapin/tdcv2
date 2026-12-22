@@ -92,26 +92,31 @@ hand. The rest of this page walks through each family of templates with real out
 
 | Path                      | Produces                                         | Locale-aware |
 | :------------------------ | :----------------------------------------------- | :----------: |
-| `person.male.firstName`   | A male first name                                |      86      |
-| `person.female.firstName` | A female first name                              |      86      |
-| `person.lastName`         | A last name (male + locale-common surnames)      |      86      |
-| `person.male.diagnosis`   | A male diagnosis + common ones                   |      86      |
-| `person.female.diagnosis` | A female diagnosis + common ones                 |      86      |
-| `person.gender`           | A random gender; the label comes from the locale |      86      |
+| `person.male.firstName`   | A male first name                                |      yes      |
+| `person.female.firstName` | A female first name                              |      yes      |
+| `person.lastName`         | A last name (see the note below)                 |      yes      |
+| `person.male.diagnosis`   | A male diagnosis + common ones                   |      yes      |
+| `person.female.diagnosis` | A female diagnosis + common ones                 |      yes      |
+| `person.gender`           | A random gender; the label comes from the locale |      yes      |
 | `person.b_day`            | A birthday in the format you specify             | format only  |
 
-All six ship in every one of the **86 language packs** the registry carries — see the
-[catalogue](../data-packs/catalogue.md#top) for the list. Any other locale gets
-[TDC217](../reference/errors.md#top), which names the locales that do ship
-the path rather than letting the run guess.
+The first six ship in every language pack of the registry; the
+[catalogue](../data-packs/catalogue.md#top) lists them. **Only `en` comes with the program.**
+Install any other language before you use it, for example `tdcv2 pack add ru`
+([Installing packs](../data-packs/installing-packs.md#top)). A locale with no pack installed gets
+[TDC217](../reference/errors.md#top), which names the locales that do have the path. A regional
+variant such as `en-gb` reads the pack of its language.
 
 > [!NOTE]
-> **Why `lastName` mixes two pools**
+> **Surnames that change with gender**
 >
-> `person.lastName` combines male surnames with the locale's **common** surnames (the
-> ones shared by both genders). In some locales that distinction matters — inflected
-> surnames have separate male and female forms, while indeclinable ones are common — so
-> the pool is deliberately built this way rather than being strictly "male only".
+> In most languages `person.lastName` is one list for everybody. Where surnames change with
+> gender, as in Polish, Czech or Lithuanian, it holds the form a man carries, and
+> `person.female.lastName` holds the form a woman carries.
+>
+> Russian (`ru`) and Ukrainian (`uk`) are different: there `person.lastName` holds only the
+> surnames that are the same for a man and a woman. The ones that change are at
+> `person.male.lastName` and `person.female.lastName`.
 
 ### First names — male and female
 
@@ -200,12 +205,12 @@ English and once in Russian, to show the **same config** producing localized out
 
 ```
 local="en"           local="ru"
-Ahmed Spangler       Пётр Строяков
-Griffin Richey       Дмитрий Строяков
-Zavier Fong          Михаил Строяков
-Emilio Halstead      Дмитрий Салогуб
-Cullen Bristol       Андрей Долгих
-Titan Bryant         Андрей Белкин
+Wesley Campos        Игорь Белых
+Michael Thomas       Афанасий Костенко
+Michael Peterson     Максим Крутых
+John Young           Даниил Харченко
+Paul Hamilton        Николай Седых
+Lane Zhang           Вячеслав Ковальчук
 ```
 
 The Russian column is a localization demo — the point is that a single path maps onto
@@ -215,7 +220,7 @@ whichever data pack the locale selects. English is the default under `local="en"
 
 | Path               | Produces       | Locale-aware |
 | :----------------- | :------------- | :----------: |
-| `location.country` | A country name | all 86 packs |
+| `location.country` | A country name |     yes      |
 
 ```xml
 <sequence name="C"><gen type="template" value="location.country"/></sequence>
@@ -238,10 +243,10 @@ The list is localized: `local="ru"` yields `Греция`, `Никарагуа`,
 > [!NOTE]
 > **Every locale that has a pack**
 >
-> `location.country` ships in all **86** language packs the registry carries. The lists are not
-> all the same length — a pack names the countries its own language has names for, so they run
-> from 23 entries to 247, with 206 in the middle and 237 in English. A locale with no pack has
-> no list either: the path raises an error there instead of falling back to English.
+> `location.country` ships in every language pack of the registry. The lists differ in length: a
+> pack names the countries its own language has names for, so the shortest holds a couple of
+> dozen and English holds 237. A locale with no pack installed has no list: the path is an
+> error there, not a silent switch to English.
 
 There is no `location.city`. Cities, regions and postcodes live under
 [`geo.*`](#geo--geography-from-the-country-packs), which is the next section, because
@@ -288,42 +293,48 @@ answer for all of them, and a column of country names is simply where you meet i
 
 ## `geo.*` — geography from the country packs
 
-`location.*` is the **language** pack talking: country names in the reader's language — the
-same 233 in every locale but English, which carries 237. `geo.*` is a **country** pack talking: the places inside one country,
-and a country list weighted by how many people live there.
+`location.*` is the **language** pack talking: country names in the reader's language.
+`geo.*` holds two things. Some paths come from the language pack: a country list weighted by
+how many people live there, capitals and currencies. The rest come from a **country** pack:
+the places inside one country.
 
 | Path                          | Comes from     | Produces                                     |
 | :---------------------------- | :------------- | :------------------------------------------- |
 | `geo.country`                 | language pack  | A country name, **weighted by population**   |
-| `geo.capitalByCountry`        | language pack  | A capital, keyed by country                  |
-| `geo.currencyByCountry`       | language pack  | A currency name, keyed by country            |
-| `geo.currencyCodeByCountry`   | language pack  | An ISO currency code, keyed by country       |
-| `geo.direction`               | language pack  | `north`, `south-east`, …                     |
+| `geo.capitalByCountry.<Country>` | language pack | That country's capital |
+| `geo.currencyByCountry.<Country>` | language pack | That country's currency, by name |
+| `geo.currencyCodeByCountry.<Country>` | language pack | That country's currency, as an ISO code |
+| `geo.direction` | language pack | `North`, `Southeast`, `West-Southwest`, … |
 | `<country>.geo.city`          | country pack   | A city in that country                       |
 | `<country>.geo.<division>`    | country pack   | A subdivision, under **that country's** word |
 | `<country>.geo.<postcode>`    | country pack   | A postcode, under that country's word too    |
 | `<country>.geo.streetName`    | country pack   | A street name                                |
 
-The five language-pack rows ship in **`en` and `ru`** today; ask for `geo.country` under
-`local="es"` and the run stops with TDC217, naming the locales that do have it. The
-country-pack rows are where the table has to stay vague, and the reason is the subject
-itself: **a country pack names its subdivisions the way that country names them.**
+The three `…ByCountry` paths end in the name of a country, spelled as `geo.country` spells it:
+`geo.capitalByCountry.Argentina` gives `Buenos Aires`. To follow a drawn country, put its
+sequence there: `value="geo.capitalByCountry.${{Country}}"`
+([Coherent data](../guides/coherent-data.md#top)).
 
-| Leaf              | Country packs that ship it |
-| :---------------- | :------------------------- |
-| `geo.city`        | 147 of 152                 |
-| `geo.postalCode`  | 76                         |
-| `geo.region`      | 68                         |
-| `geo.streetName`  | 45 (plus 38 with `geo.streetNamed`) |
-| `geo.province`    | 35                         |
-| `geo.municipality`| 21                         |
-| `geo.district`    | 21                         |
-| `geo.zip`         | 16                         |
+Not every language pack has the five language-pack rows: `en` and `ru` do, `es` does not. Ask
+for `geo.country` under `local="es"` and the run stops with TDC217, naming the locales that do
+have it.
 
-Some subdivision exists in 137 of the 152 country packs and a postal code in 92 — under
-names that include `department`, `canton`, `governorate`, `voivodeship`, `prefecture`,
-`zip`, `postalCode`, `eircode`, `cep`, `cap` and `cpa`. So `usa.geo.province` is not a path: the United States has
-`usa.geo.state` and `usa.geo.zip`.
+Install a country pack before you use it: `tdcv2 pack add brazil`. Only `usa` comes with the
+program. **A country pack names its subdivisions the way that country names them**, so the last
+part of the path differs from country to country:
+
+| Leaf | Examples |
+| :--- | :------- |
+| `geo.city` | Almost every country pack |
+| `geo.postalCode`, `geo.zip`, `geo.postcode`, `geo.cep` | `germany.geo.postalCode`, `usa.geo.zip`, `united_kingdom.geo.postcode`, `brazil.geo.cep` |
+| `geo.region` | `france.geo.region`, `italy.geo.region` |
+| `geo.province` | `canada.geo.province`, `spain.geo.province` |
+| `geo.state`, `geo.county` | `usa.geo.state`, `usa.geo.county` |
+| `geo.district`, `geo.municipality` | `turkey.geo.district`, `norway.geo.municipality` |
+| `geo.department`, `geo.canton`, `geo.prefecture` | `colombia.geo.department`, `switzerland.geo.canton`, `japan.geo.prefecture` |
+| `geo.streetName`, `geo.streetNamed` | `usa.geo.streetName`, and `usa.geo.streetNamed` for named streets only, no numbers |
+
+So `usa.geo.province` is not a path: the United States has `usa.geo.state` and `usa.geo.zip`.
 
 **Guessing is the intended way to find out.** Write the leaf you expect and run `check` —
 the diagnostic lists what is actually there:
@@ -513,9 +524,17 @@ IBANs, card numbers, checksummed tax and document numbers. Two naming rules:
 
 Most "number-like" identifiers carry a **check digit** computed from the rest of the
 number (Luhn, mod-11, ISO 7064, …). Ten random digits fail the very first format check,
-so tests built on them are worthless. These templates emit values that **pass their
-checksum** yet are deliberately non-real — reserved test ranges, fictional prefixes — so
-they are safe to drop into demos, fixtures, and CI.
+so tests built on them are worthless. These templates compute the check digit, so a value
+**passes its checksum**.
+
+> [!CAUTION]
+> **A valid number may be somebody's number**
+>
+> The rest of the number is drawn at random, so a generated SSN, CPF, PESEL, tax number, IBAN or
+> phone number **may belong to a real person or company**. Do not call or text generated phone
+> numbers, do not send money to generated accounts, and do not submit generated identifiers to a
+> real service. Only a few paths use a range set aside for examples or testing:
+> [Paths that never give a real number](../reference/identifiers.md#paths-that-never-give-a-real-number).
 
 ### IDs and internet
 
@@ -538,7 +557,7 @@ common.system.semver    7.0.7
 ```
 
 Emails and domains use IANA-reserved TLDs (`.test`, `.invalid`, `.example`) and IPs use
-private ranges, so nothing here can collide with a real address. Also available:
+private ranges, so these cannot reach a real mailbox, site or host. Also available:
 `common.id.nanoid`, `common.id.object_id`, `common.internet.url`,
 `common.internet.mac`, `common.internet.slug`, `common.internet.username`.
 
@@ -560,9 +579,10 @@ common.payment.card.pan   4242420270136385
 usa.finance.aba_routing   650270138
 ```
 
-The IBAN carries a valid ISO 7064 mod-97 check, the card PAN a valid Luhn check in the
-Visa test range (`4242…`), and the ABA routing number a valid mod-10 `[3,7,1]` check —
-every one passes format validation while staying non-real.
+The IBAN carries a valid ISO 7064 mod-97 check, the card PAN a valid Luhn check, and the ABA
+routing number a valid mod-10 `[3,7,1]` check. The PAN starts with `411111` or `424242`, but
+that does not make it a test card: for a payment provider's test mode, use the exact numbers
+that provider publishes.
 
 ### Products and devices
 
@@ -608,10 +628,11 @@ Also available: `common.security.jwt`, `common.security.md5`, `common.security.s
 
 ### Phone numbers
 
-`common.phone.e164` picks a random country; each country also has its own path. They
-all emit E.164 form, and where a country reserves numbers for drama and testing the path
-uses them — a real US area code with `555-0100` to `555-0199`, UK Ofcom `07700 900xxx`,
-and so on:
+`common.phone.e164` picks a random country; each country also has its own path. They all emit
+E.164 form. The US, Canadian and UK paths use numbers reserved for fiction, such as
+`555-0100` to `555-0199` after a real US area code. **Most other phone paths build ordinary
+mobile numbers that may be in service**, and `common.phone.e164` mixes both kinds, so never
+call or text them:
 
 ```xml
 <gen type="template" value="usa.phone"/>
@@ -629,8 +650,8 @@ common.phone.e164   +447700900302
 
 ### National tax and document numbers
 
-Every country has its own family of checksummed numbers. The US set alone covers most
-common needs:
+Every country has its own tax and document numbers. The US set alone covers most common needs.
+The SSN, EIN and ITIN have no check digit; the program follows their layout only:
 
 ```xml
 <gen type="template" value="usa.docs.ssn"/>
@@ -648,10 +669,10 @@ usa.tax.itin   970620136
 usa.geo.zip    77093
 ```
 
-Dozens of other countries are available on the same pattern —
-`brazil.tax.cpf`, `poland.docs.pesel`, `germany.tax.vat`, `spain.docs.dni`,
-`france.tax.siren`, and many more. The complete country-by-country catalog lives in the
-[Reference](../reference/generators.md#top).
+Other countries follow the same pattern — `brazil.tax.cpf`, `poland.docs.pesel`,
+`germany.tax.vat`, `spain.docs.dni`, `france.tax.siren` — once their pack is installed:
+`tdcv2 pack add brazil poland germany spain france`. The [catalogue](../data-packs/catalogue.md#top)
+lists every address, country by country.
 
 ```xml
 <gen type="template" value="brazil.tax.cpf"/>
@@ -671,7 +692,8 @@ france.tax.siren     860356302
 
 Four countries, four schemes, one tag: the CPF carries its mod-11 pair of check digits,
 the PESEL its date of birth and mod-10 digit, the VAT number its own mod-11, and the
-SIREN a Luhn check. Every one passes validation without belonging to anybody.
+SIREN a Luhn check. Every one passes its format check, and any of them may belong to a real
+person or company.
 
 ### Parameters
 
@@ -700,12 +722,11 @@ accepts is defined by the [data pack](../data-packs/overview.md#top) behind it: 
 (`TDC072`), never silent — TDC tells you what a path actually accepts.
 
 > [!NOTE]
-> **Simplified variants**
+> **Digits only**
 >
-> When these generators moved into editable packs, a few rarely used parameters and
-> "formatted" variants (the ones with brackets or dashes) were reduced to the plain
-> form. The checksums and the core format are unchanged; only the cosmetic wrapping
-> was dropped.
+> The US numbers come out as plain digits. To print separators, add a
+> [mask](../guides/masks-and-case.md#top): `mask="xxx-xx-xxxx"` turns `691768257` into
+> `691-76-8257`.
 
 ### How the check digits are built
 
@@ -716,11 +737,17 @@ data. If a country changes its rules, you edit the pack's text file, not the eng
 
 ## Where template data lives
 
-Today the template pools ship with the library and are exposed through the built-in
-paths listed above. The plan is to let you load _any_ data file declaratively — with
-metadata describing what it is, how it's delimited, and which class parses it — so you
-can register your own pools the same way the built-ins are registered. Until then, the
-available templates are exactly the built-in ones documented here.
+In [data packs](../data-packs/overview.md#top): plain text files, one per path. Three packs come
+with the program — `common`, `en` and `usa`. Every other language and country is one command
+away:
+
+```sh
+tdcv2 pack add ru brazil
+```
+
+You can also write your own. A list of values in a text file becomes a path of its own, and a
+generator with check digits can live in a pack too: see
+[Writing your own pack](../data-packs/writing-your-own.md#top).
 
 ## See also
 

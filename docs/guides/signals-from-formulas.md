@@ -12,9 +12,10 @@
 
 Most columns in a config are **drawn**: a name from a pack, a number from a range, a date
 from a window. A signal is different. Its value at any instant is not a choice — it follows
-from where you are in time. That makes it a job for
-[`<gen type="formula">`](../generators/formula.md#top), and it is the one construct that can
-produce a shape rather than a bag of values.
+from where you are in time. When you can write that shape as arithmetic, it is a job for
+[`<gen type="formula">`](../generators/formula.md#top). For a ready-made trend, season, and
+noise use [`timeseries`](../generators/timeseries.md#top), and for a curve you would rather draw,
+[`pattern`](../generators/pattern.md#top).
 
 This guide builds a synthetic electrocardiogram: a two-column CSV that draws a recognizable
 heartbeat when you plot it. The same method fits any repeating measurement — a vibration
@@ -193,11 +194,23 @@ spreadsheet, plot column B against column A as a line, and the shape appears.
 
 | To change             | Edit                            | Effect                                    |
 | :-------------------- | :------------------------------ | :---------------------------------------- |
-| Heart rate            | `1000` in `Onset` and `N`       | `600` gives 100 beats per minute          |
+| Heart rate            | the period in `N`, `Onset`, and `Phase` | `600` gives 100 beats per minute, see below |
 | Sampling rate         | `4` in `T`                      | `2` gives 500 samples per second          |
 | Strength of the spike | `1.20` in `Amp`                 | the height of R in millivolts             |
 | Steadiness            | `45` in `Onset`                 | `0` makes every beat exactly a second     |
 | Sensor quality        | `sd` on `Noise`                 | larger is a noisier recording             |
+
+A faster pulse takes three lines. The bells are placed on a beat 1,000 units long, so `Phase`
+squeezes that beat into the new period:
+
+```xml
+<sequence name="N"><gen type="formula" expr="floor(T / 600)"/></sequence>
+<sequence name="Onset"><gen type="formula" expr="N * 600 + 45 * sin(N * 1.7)"/></sequence>
+<sequence name="Phase"><gen type="formula" expr="(T - Onset) * 1000 / 600"/></sequence>
+```
+
+Ten seconds then hold 17 spikes, 532 to 668 milliseconds apart. Leave `Phase` as it was, and
+every beat is cut off inside its T wave.
 
 Setting the `45` to `0` is worth doing once. The trace stays correct and starts looking
 manufactured, which shows how much of "realistic" lives in the irregularity rather than in

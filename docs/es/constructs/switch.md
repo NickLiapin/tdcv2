@@ -131,7 +131,7 @@ valores — la lógica de consulta es reutilizable.
 ## `<map>` — una tabla compacta de literales
 
 Cuando todos los valores son literales simples, no escriba una pila de ramas casi
-idénticas: colápselas en un solo `<map>`. Su cuerpo es **texto escrito a mano** (como
+idénticas: colápselas en un solo `<map>`. Su cuerpo es **texto simple** (como
 [`<data>`](../reference/tags.md#top)): no es marcado, sino registros `CLAVE:VALOR`.
 
 ```xml
@@ -502,9 +502,9 @@ nombra.
 
 ## Reglas de selección
 
-- Gana la **primera** rama que coincide. Las filas de `<map>` se revisan primero (en
-  el orden en que están escritas), luego las ramas `<case>`. Si una clave aparece en
-  ambas, se la lleva la de más arriba — la fila del map.
+- Gana la **primera** rama que coincide, en el orden en que están escritas en el config.
+  Las filas de `<map>` y las ramas `<case>` siguen el mismo orden: si una clave aparece en
+  ambas, se la lleva la que está escrita más arriba.
 - Las claves se comparan como **cadenas** contra el valor del sujeto.
 - Una clave múltiple `A|B|C` coincide cuando el sujeto es igual a `A`, a `B` o a `C`.
 
@@ -526,7 +526,8 @@ CA -> from-map
 CA -> from-map
 ```
 
-Gana la fila del map porque las filas del map se revisan antes que los cases.
+Gana la fila del map porque está escrita primero. Ponga el `<case>` por encima del `<map>` y
+cada fila imprimirá `from-case`.
 
 ## Todo junto
 

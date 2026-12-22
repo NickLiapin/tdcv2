@@ -35,7 +35,7 @@ formato.
 | `weekdays`            | Qué días de la semana conserva un eje recorrido: `mon..fri`, `sun,wed`                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `cycle`               | `false` rechaza en vez de dar la vuelta cuando un rango ACOTADO recorrido se agota                                                                                                                                                                                                                                                                                                                                                                                              |
 | `format`              | Formato de salida (vea [Formato de la salida](#formato-de-la-salida)); por omisión `L`                                                                                                                                                                                                                                                                                                                                                                                          |
-| `local`               | Veinticinco: `ar`, `cs`, `de`, `el`, `en`, `es`, `fi`, `fr`, `hi`, `hu`, `id`, `it`, `ja`, `ko`, `nl`, `pl`, `pt`, `ru`, `sv`, `th`, `tr`, `uk`, `vi`, `zh-cn`, `zh-tw`. Diecinueve responden también a un alias de tres letras — `ara`, `ces`, `deu`, `ell`, `eng`, `spa`, `fin`, `fra`, `hun`, `ind`, `ita`, `jpn`, `kor`, `nld`, `pol`, `por`, `tur`, `ukr`, `vie` —, y `hi`, `ru`, `sv`, `th`, `zh-cn`, `zh-tw` no tienen ninguno (el `zh` a secas se acepta y lee la tabla tradicional). Se hereda de [`<env>`](../reference/tags.md#top) si se omite |
+| `local`               | Integrados: `ar`, `cs`, `de`, `el`, `en`, `es`, `fi`, `fr`, `hi`, `hu`, `id`, `it`, `ja`, `ko`, `nl`, `pl`, `pt`, `ru`, `sv`, `th`, `tr`, `uk`, `vi`, `zh-cn`, `zh-tw`. Cualquier otro locale funciona cuando su pack está instalado y trae palabras de fecha. La mayoría de los integrados responden también a un alias de tres letras — `ara`, `ces`, `deu`, `ell`, `eng`, `spa`, `fin`, `fra`, `hun`, `ind`, `ita`, `jpn`, `kor`, `nld`, `pol`, `por`, `tur`, `ukr`, `vie` —, y `hi`, `ru`, `sv`, `th`, `zh-cn`, `zh-tw` no tienen ninguno (el `zh` a secas se acepta y lee la tabla tradicional). Se hereda de [`<env>`](../reference/tags.md#top) si se omite |
 | `oldest` / `youngest` | Ventana de edad en años para `value="birth"` (por omisión `80` y `10`)                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `precision`           | `day`, `second` o `millisecond`                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `of`                  | Medir desde otra columna de fechas en vez de sortear — vea «Un intervalo» más abajo                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -45,9 +45,9 @@ Solo uno de `value`, `range` o el par `from`/`to` se usa para describir un rango
 tres escrituras de lo mismo. No dé ninguno y el rango va de `1970-01-01` al momento
 actual; vea [Sin límites](#sin-límites--el-reloj-cierra-el-rango).
 
-Los últimos cuatro atributos pertenecen a un rango **recorrido** y solo se leen junto con
-`order="sequential"`. En una fecha sorteada, `step` o `weekdays` quedarían ignorados en
-silencio, así que se rechazan (`TDC248`).
+`order`, `step`, `weekdays` y `cycle` pertenecen a un rango **recorrido**. Sin
+`order="sequential"` los otros tres no tienen sobre qué actuar, así que se rechazan: `step` y
+`weekdays` con `TDC248`, `cycle` con `TDC015`.
 
 ## Una fecha aleatoria dentro de un rango
 
@@ -691,8 +691,8 @@ se mide desde su propia fecha.
 17 de marzo | recogida | el mismo día, en el mostrador
 ```
 
-Un `plus=` con rango dentro de una rama toma el paso de cada fila de la secuencia propia de esa
-fila, así que una fila conserva su paso cuando cambia el reparto de la rama a su alrededor.
+Un `plus=` con rango dentro de una rama sortea el paso de cada fila a partir del flujo propio de
+esa fila, así que una fila conserva su paso cuando cambia el reparto de la rama a su alrededor.
 
 ### Qué descarta `of`
 
@@ -709,6 +709,7 @@ La columna nombrada en `of` debe estar declarada **encima** del desplazamiento
 Un desplazamiento es una columna calculada a partir de otra, así que no es parte ni campo de
 una `<sequence>` compuesta (`TDC295`): las partes de un registro se sortean juntas, y una fecha
 calculada que acaba en otra fila ya no la describe. Declárelo como una secuencia propia.
+
 La capa de formato también queda descartada, por la misma razón que en un total
 acumulado: un desplazamiento se construye en orden de declaración, antes de que esa capa
 se ejecute. `mask`, `case`, `missing`, `missing_as`, `repeat`, `anomaly`,
@@ -767,12 +768,12 @@ Todos los tokens sobre un mismo instante fijo — **martes 5 de marzo de 2024,
 > **Son tokens, y un casi-token se rechaza**
 >
 > Cada nombre de la tabla se combina con los demás. `LL [at] HH:mm` da
-> `March 5, 2024 at 00:00`; las formas con nombre no son palabras clave que solo funcionen
+> `March 5, 2024 at 09:04`; las formas con nombre no son palabras clave que solo funcionen
 > solas.
 >
 > **Una letra que parece un token sin serlo es un error, no texto.** `hh:mm A` es el reloj
-> de 12 horas y la marca AM/PM de Moment, que TDC no tiene; antes se imprimían a sí mismos
-> — `hh:00 A` — y la ejecución no decía nada. Ahora no pasa `check` y dice qué hacer:
+> de 12 horas y la marca AM/PM de Moment, que TDC no tiene. No pasa `check`, y el error dice
+> qué hacer:
 >
 > ```
 > error[TDC152]: date format: "hh" is not a token — write it as [hh] if it is meant to be literal text
@@ -787,9 +788,10 @@ Todos los tokens sobre un mismo instante fijo — **martes 5 de marzo de 2024,
 > help: did you mean "YYYY"?
 > ```
 >
-> Las palabras corrientes no se ven afectadas, porque sus letras no son letras de token:
-> `DD of MM` sigue dando `05 of 03`. Ponga entre corchetes lo que quiera conservar literal,
-> que es la regla [de abajo](#texto-literal-entre-corchetes) de todos modos.
+> **Un token se lee dondequiera que estén sus letras, también dentro de una palabra.** En
+> `version YYYY` la `s` es un token, y la salida es `ver7ion 2024`. Ponga cada palabra entre
+> [corchetes](#texto-literal-entre-corchetes): `[version] YYYY` da `version 2024`, y
+> `DD [of] MM` da `05 of 03`.
 >
 > **`mm` son minutos; el mes es `MM`.** `%m` y un `yyyy-mm-dd` escrito a mano significan el
 > mes, así que `YYYY-mm-DD` es un desliz fácil — y en una fecha sin hora imprime
@@ -845,15 +847,15 @@ date: 2024-03-15
 numéricas como `YYYY-MM-DD` y `DD.MM.YYYY` nunca dependen del locale — solo de la
 plantilla que se escribe.
 
-De dónde salen las palabras: veinticuatro locales vienen integrados en el motor, y
-cualquier otro cuyo pack de datos incluya un `DATE_LOCALE.json` — setenta lo hacen —
-traduce sus fechas en cuanto el pack es visible. El georgiano, el letón, el kazajo y
-los suyos imprimen ahora sus propios meses y días de la semana, incluida la forma del
-mes dentro de una fecha (`15 იანვარს`); antes caían al inglés sin decir palabra. Un
-archivo trae `L` y `LL`; `LLL` y `LLLL` se toman de él cuando los escribe y se derivan
-si no — `LL` más la hora, el día de la semana delante. Un locale sin palabras de fecha
-sigue imprimiendo inglés, y el validador lo dice en voz alta en lugar de dejarlo pasar
-en silencio.
+Los locales enumerados junto a `local` en la [tabla de arriba](#de-un-vistazo) vienen
+integrados en el motor. Cualquier otro traduce sus fechas cuando su pack de datos está
+instalado e incluye un `DATE_LOCALE.json`: el georgiano, el letón y el kazajo imprimen sus
+propios meses y días de la semana, incluida la forma del mes dentro de una fecha
+(`15 იანვარს`). El archivo trae `L` y `LL`; `LLL` y `LLLL` se toman de él cuando los tiene,
+y si no son `LL` más la hora, con el día de la semana delante.
+
+Un locale sin palabras de fecha, puesto en `<env>`, imprime inglés con una advertencia
+(`TDC272`). Puesto en el propio `<gen>`, se rechaza (`TDC153`).
 
 Aquí está la fecha fija `2024-03-15` con `format="LL"`, primero en el locale inglés por
 omisión y luego la misma fecha renderizada de nuevo con `local="ru"` para mostrar el

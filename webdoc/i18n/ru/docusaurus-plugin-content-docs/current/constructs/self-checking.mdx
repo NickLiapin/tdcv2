@@ -52,11 +52,11 @@ import Terminal from '@site/src/components/Terminal';
 
 <Terminal title="tdcv2 orders.tdc">
 {`tdcv2: assert failed: every shipped order should carry a tracking number
-  Tracked == 700   with Tracked = 522`}
+  Tracked == 700   with Tracked = 527`}
 </Terminal>
 
 Больше ничто в TDC про этот конфиг мнения не имеет. Он разбирается, проходит проверку,
-запускается — и 178 отправленных заказов выходят с пустым трек-номером. Ровно ради такого
+запускается — и 173 отправленных заказа выходят с пустым трек-номером. Ровно ради такого
 сбоя утверждение и существует.
 
 Код возврата — 1, поэтому CI на нём останавливается.

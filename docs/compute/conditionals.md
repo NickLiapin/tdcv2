@@ -306,12 +306,12 @@ explicitly instead of inferring it from child order.
 ## The predicates
 
 Every predicate returns yes/no and is valid only inside a `<test>` (or a `<valid>`,
-below). All four take integer operands, and a single character is accepted wherever its
-digit value is what's meant.
+below). `<equals>`, `<greater_than>`, and `<less_than>` compare integers, and a one-digit
+string counts as its number. `<is_digit>` takes a one-character string.
 
 ### `<equals>` — two integers are equal
 
-**Takes** two values → **gives** true or false. Comparison is loose across types: `5` and `"5"` are equal.
+**Takes** two values → **gives** true or false. A one-digit string is read as its number, so `5` and `"5"` are equal. A longer digit string such as `"10"` stops the run until you wrap it in [`<to_number>`](arithmetic.md#to_number).
 
 True when its two children evaluate to the same integer. This is the building block for
 "is the remainder zero", "did the check digit match", and "is this exactly N".
@@ -424,7 +424,7 @@ of ranges (see the grade example above).
 
 ### `<is_digit>` — a character is `0`–`9`
 
-**Takes** one **single-character** string → **gives** true or false. A longer string is false, so `"12"` does not pass.
+**Takes** one **single-character** string → **gives** true or false. A longer string is false, so `"12"` does not pass. A number is false too: wrap the result of arithmetic in [`<concat>`](strings.md#top) to test it as text.
 
 True when its single-character argument is a decimal digit. Useful when classifying the
 characters of a mixed alphanumeric code. Here [`<slice>`](strings.md#top) takes the first
@@ -517,8 +517,8 @@ came up.
 
 An ISBN-10 check value of 10 is normally written as the letter `X`. If a field must stay
 purely numeric, those rows have to be thrown out. This pack computes the weighted mod-11
-check and requires it to be **under 10**; anything else is regenerated. This is the same
-guarantee the built-in ISBN packs give.
+check and requires it to be **under 10**; anything else is regenerated. The bundled
+`common.book.isbn10` has no such rule and writes the `X`.
 
 ```xml
 <sequence name="base"><gen type="regex" value="[0-9]{9}"/></sequence>

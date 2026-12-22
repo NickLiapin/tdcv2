@@ -137,13 +137,14 @@ named like a row column is refused (`TDC320`).
 as the most members a row can have (3 for `count="1..3"`), so the keys rise with gaps where a
 row has fewer.
 
-A field that is a list on every member, a `repeat=` inside the pool, is read inside an `each`
-over the pool. Outside it, it would be a list of lists, and that is refused (`TDC321`).
+A field that may be a list on at least one member, a `repeat=` inside the pool, is read inside
+an `each` over the pool. Outside it, it would be a list of lists, and that is refused (`TDC321`).
 
 ## No member twice: `uniq` on a reference
 
-`uniq="true"` on a `<gen type="pool">` inside a pool draws the referenced records **without
-replacement**. Here no order holds one product twice. It works the same in an ordinary pool:
+`uniq="true"` on a `<sequence>` that holds a `<gen type="pool">`, as on `product` above, draws
+the referenced records **without replacement**. Here no order holds one product twice. It works
+the same in an ordinary pool:
 four doctors in four different offices. A row that asks for more different records than the
 referenced pool has stops the run with the pool, the row and both numbers. `uniq=` and
 `filter=` are not combined on one reference (`TDC218`).
@@ -155,7 +156,7 @@ themselves: `[5,7]`, and `[]` for a row with none.
 
 ## Rules
 
-- `per=` takes `row` (`TDC317`). Without it a pool is built once for the run, as before. A
+- `per=` takes `row` (`TDC317`). Without it a pool is built once for the run. A
   table shared by a group of rows is [`per="Day"` or `renew=`](per-group.md#top).
 - `count=` is a number, a range or a column declared above, from 0 to 10,000 (`TDC318`).
 - A per-row pool is not drawn from: there is no single member for a `<gen type="pool">` to

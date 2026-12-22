@@ -43,8 +43,8 @@ built in the order the config writes it.
 > [`<uniq>`](../constructs/unique-values.md#top).
 >
 > Every data pack that builds an identifier works this way: the `<gen>` siblings do the
-> drawing and the `<compute>` derives the check digit. Of the 188 bundled packs that use
-> `<compute>`, not one has a `<compute>` without a `<gen>` beside it.
+> drawing and the `<compute>` derives the check digit. Every bundled pack that uses `<compute>`
+> has a `<gen>` beside it.
 >
 > A `<sequence>` therefore holds **one or the other, never both**: a `<compute>` next to a
 > `<gen>` is [`TDC219`](../reference/errors.md#top). Put the `<compute>` in its own
@@ -151,10 +151,10 @@ it needs two different things — a list and a position — so each gets its own
 0 → 100
 ```
 
-`<in>` and `<index>` are slots of `<at>`. They mean nothing on their own, they never
-appear anywhere else, and swapping their order changes nothing — the name carries the
-meaning, not the position. Fourteen of the tags on these pages are slots or loop
-variables like this, and each one is introduced together with the tag that owns it.
+`<in>` and `<index>` are slots of `<at>`. They mean nothing on their own, and swapping their
+order changes nothing — the name carries the meaning, not the position. Other tags on these
+pages are slots or loop variables like this, and each one is introduced together with the tag
+that owns it.
 
 ![](../img/compute/studio-at-slots-light.png)
 
@@ -253,7 +253,8 @@ inferred.
 | `<replace from="[ab]"/>`          | a regular expression               | a literal match, so nothing is replaced                  |
 | `<replace from="a" to="X"/>` on `banana` | the first `a`             | `bXnXnX` — every occurrence                              |
 | `<replace from="a"/>` on `banana`, no `to=` | nothing, or an error      | `bnn` — every match is deleted                           |
-| `<equals>` of `5` and `"5"`       | different types, not equal         | equal                                                    |
+| `<equals>` of `5` and `"5"`       | different types, not equal         | equal — a one-digit string is read as its number         |
+| `<equals>` of `10` and `"10"`     | equal, like `5` and `"5"`          | an error: wrap `"10"` in `<to_number>` first             |
 | `<slice from="99">` of `abc`      | an error                           | an empty string, silently                                |
 | `<pad width="2">` of `12345`      | `12`                               | `12345` — `width` is a minimum, never a cut              |
 | `<each>` used as a string         | a string                           | an error: `cannot use a list where a string is expected` |
@@ -411,8 +412,8 @@ Across thousands of rows, not one will have a check value of 10 — every ISBN-1
 **by this config** is ten clean digits.
 
 The bundled `common.book.isbn10` deliberately does the opposite: it carries no `<valid>`
-and writes the `X`, because that is what a real ISBN-10 does. About one in ten ends in
-`X` — measured, 30 of 300. Add the predicate above when a column has to stay numeric;
+and writes the `X`, because that is what a real ISBN-10 does. About one in eleven ends
+in `X`. Add the predicate above when a column has to stay numeric;
 leave it off when you want the standard.
 
 `tdcv2 isbn.tdc`

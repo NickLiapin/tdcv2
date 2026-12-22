@@ -155,8 +155,9 @@ Nadie compra por encima de su presupuesto, y no hubo que enumerar nada a mano.
 > [!WARNING]
 > **Escriba `<=` y `&&` tal cual**
 >
-> TDC no expande entidades XML. `filter="price &lt;= Budget"` llega al analizador como esos
-> nueve caracteres y falla. Escriba el operador que quiere decir.
+> TDC no expande entidades XML. En `filter="price &lt;= Budget"` el `&lt;` se queda como cuatro
+> caracteres literales, y la configuración se rechaza (`TDC100`). Escriba el operador que quiere
+> decir.
 
 ### Lo que cuesta
 

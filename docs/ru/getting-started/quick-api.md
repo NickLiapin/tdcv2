@@ -23,7 +23,7 @@
 ```typescript
 import { tdc } from 'tdcv2';
 
-tdc.person.lastName(); // Jones
+tdc.person.lastName(); // Price
 ```
 
 #### Python
@@ -31,7 +31,7 @@ tdc.person.lastName(); // Jones
 ```python
 from tdcv2 import tdc
 
-tdc.person.lastName()  # Jones
+tdc.person.lastName()  # Price
 ```
 
 #### Java
@@ -41,7 +41,7 @@ import io.github.nickliapin.tdc.quick.Quick;
 
 Quick tdc = Quick.tdc();
 
-tdc.get("person.lastName");  // Jones
+tdc.get("person.lastName");  // Price
 ```
 
 #### C#
@@ -51,7 +51,7 @@ using Tdcv2.Quick;
 
 dynamic tdc = Quick.Tdc;
 
-tdc.person.lastName();  // Jones
+tdc.person.lastName();  // Price
 ```
 
 #### Rust
@@ -61,7 +61,7 @@ use tdcv2::quick::Quick;
 
 let mut tdc = Quick::new();
 
-tdc.get("person.lastName")?;  // Jones
+tdc.get("person.lastName")?;  // Price
 ```
 
 Это весь API. Всё, что ниже, — тот же вызов с чем-нибудь впереди.
@@ -86,56 +86,56 @@ tdc.get("person.lastName")?;  // Jones
 #### TypeScript
 
 ```typescript
-tdc.person.lastName(); // Jones
-tdc.person.male.firstName(); // Robert
-tdc.person.female.firstName(); // Linda
-tdc.company.industry(); // Pharmaceuticals
-tdc.color.name(); // Emerald
-tdc.food.dish(); // Chicken Tikka Masala
+tdc.person.lastName(); // Price
+tdc.person.male.firstName(); // Mark
+tdc.person.female.firstName(); // Martha
+tdc.company.industry(); // Healthcare
+tdc.color.name(); // Crimson
+tdc.food.dish(); // Mushroom Risotto
 ```
 
 #### Python
 
 ```python
-tdc.person.lastName()          # Jones
-tdc.person.male.firstName()    # Robert
-tdc.person.female.firstName()  # Linda
-tdc.company.industry()         # Pharmaceuticals
-tdc.color.name()               # Emerald
-tdc.food.dish()                # Chicken Tikka Masala
+tdc.person.lastName()          # Price
+tdc.person.male.firstName()    # Mark
+tdc.person.female.firstName()  # Martha
+tdc.company.industry()         # Healthcare
+tdc.color.name()               # Crimson
+tdc.food.dish()                # Mushroom Risotto
 ```
 
 #### Java
 
 ```java
-tdc.get("person.lastName");          // Jones
-tdc.get("person.male.firstName");    // Robert
-tdc.get("person.female.firstName");  // Linda
-tdc.get("company.industry");         // Pharmaceuticals
-tdc.get("color.name");               // Emerald
-tdc.get("food.dish");                // Chicken Tikka Masala
+tdc.get("person.lastName");          // Price
+tdc.get("person.male.firstName");    // Mark
+tdc.get("person.female.firstName");  // Martha
+tdc.get("company.industry");         // Healthcare
+tdc.get("color.name");               // Crimson
+tdc.get("food.dish");                // Mushroom Risotto
 ```
 
 #### C#
 
 ```csharp
-tdc.person.lastName();          // Jones
-tdc.person.male.firstName();    // Robert
-tdc.person.female.firstName();  // Linda
-tdc.company.industry();         // Pharmaceuticals
-tdc.color.name();               // Emerald
-tdc.food.dish();                // Chicken Tikka Masala
+tdc.person.lastName();          // Price
+tdc.person.male.firstName();    // Mark
+tdc.person.female.firstName();  // Martha
+tdc.company.industry();         // Healthcare
+tdc.color.name();               // Crimson
+tdc.food.dish();                // Mushroom Risotto
 ```
 
 #### Rust
 
 ```rust
-tdc.get("person.lastName")?;          // Jones
-tdc.get("person.male.firstName")?;    // Robert
-tdc.get("person.female.firstName")?;  // Linda
-tdc.get("company.industry")?;         // Pharmaceuticals
-tdc.get("color.name")?;               // Emerald
-tdc.get("food.dish")?;                // Chicken Tikka Masala
+tdc.get("person.lastName")?;          // Price
+tdc.get("person.male.firstName")?;    // Mark
+tdc.get("person.female.firstName")?;  // Martha
+tdc.get("company.industry")?;         // Healthcare
+tdc.get("color.name")?;               // Crimson
+tdc.get("food.dish")?;                // Mushroom Risotto
 ```
 
 Сегменты пишутся так, как их пишут пакеты, включая camelCase, — и в Python, и в C#
@@ -144,7 +144,8 @@ tdc.get("food.dish")?;                // Chicken Tikka Masala
 справочником, с конфигом и с четырьмя другими реализациями.
 
 Адрес без префикса читается относительно **активной локали** — ровно как в конфиге.
-В `en` выйдет `Jones`; смените локаль, и та же строка даст русскую фамилию.
+В `en` выйдет `Price`; смените локаль на `ru`, и та же строка даст русскую фамилию. Любой
+язык, кроме английского, — это пакет, который сначала ставят: `tdcv2 pack add ru`.
 
 > [!NOTE]
 > **Две записи одного адреса**
@@ -164,8 +165,7 @@ tdc.get("food.dish")?;                // Chicken Tikka Masala
 Адрес может дотянуться дальше активной локали и назвать пакет. Java и Rust пишут такой
 адрес как есть. TypeScript, Python и C# ставят перед ним `common`, `country` или `lang`:
 внутри адреса эти три слова смысла не несут и существуют затем, чтобы список
-автодополнения после `tdc.` оставался списком категорий, а не стеной из 122 кодов
-пакетов.
+автодополнения после `tdc.` оставался списком категорий, а не стеной из кодов пакетов.
 
 | Куда ведёт                              | TypeScript, Python, C#          | Java, Rust             |
 | :-------------------------------------- | :------------------------------ | :--------------------- |
@@ -178,64 +178,64 @@ tdc.get("food.dish")?;                // Chicken Tikka Masala
 
 ```typescript
 tdc.common.id.uuid(); // 3ff6ff76-6ea7-4fad-8b99-3075a14cc7e9
-tdc.common.internet.email(); // u99o89qpeo@test-qu8y3h.invalid
+tdc.common.internet.email(); // u99o89qpeo@atlas-qu8y3h.test
 tdc.common.finance.iban(); // DE62299399441396459682
-tdc.common.finance.currency(); // Swedish Krona
+tdc.common.finance.currency(); // Brazilian Real
 
 tdc.country.usa.docs.ssn(); // 699209702
-tdc.country.usa.finance.aba_routing(); // 659939946
+tdc.country.usa.finance.aba_routing(); // 119939949
 ```
 
 #### Python
 
 ```python
 tdc.common.id.uuid()                   # 3ff6ff76-6ea7-4fad-8b99-3075a14cc7e9
-tdc.common.internet.email()            # u99o89qpeo@test-qu8y3h.invalid
+tdc.common.internet.email()            # u99o89qpeo@atlas-qu8y3h.test
 tdc.common.finance.iban()              # DE62299399441396459682
-tdc.common.finance.currency()          # Swedish Krona
+tdc.common.finance.currency()          # Brazilian Real
 
 tdc.country.usa.docs.ssn()             # 699209702
-tdc.country.usa.finance.aba_routing()  # 659939946
+tdc.country.usa.finance.aba_routing()  # 119939949
 ```
 
 #### Java
 
 ```java
 tdc.get("common.id.uuid");              // 3ff6ff76-6ea7-4fad-8b99-3075a14cc7e9
-tdc.get("common.internet.email");       // u99o89qpeo@test-qu8y3h.invalid
+tdc.get("common.internet.email");       // u99o89qpeo@atlas-qu8y3h.test
 tdc.get("common.finance.iban");         // DE62299399441396459682
-tdc.get("common.finance.currency");     // Swedish Krona
+tdc.get("common.finance.currency");     // Brazilian Real
 
 tdc.get("usa.docs.ssn");                // 699209702
-tdc.get("usa.finance.aba_routing");     // 659939946
+tdc.get("usa.finance.aba_routing");     // 119939949
 ```
 
 #### C#
 
 ```csharp
 tdc.common.id.uuid();                   // 3ff6ff76-6ea7-4fad-8b99-3075a14cc7e9
-tdc.common.internet.email();            // u99o89qpeo@test-qu8y3h.invalid
+tdc.common.internet.email();            // u99o89qpeo@atlas-qu8y3h.test
 tdc.common.finance.iban();              // DE62299399441396459682
-tdc.common.finance.currency();          // Swedish Krona
+tdc.common.finance.currency();          // Brazilian Real
 
 tdc.country.usa.docs.ssn();             // 699209702
-tdc.country.usa.finance.aba_routing();  // 659939946
+tdc.country.usa.finance.aba_routing();  // 119939949
 ```
 
 #### Rust
 
 ```rust
 tdc.get("common.id.uuid")?;             // 3ff6ff76-6ea7-4fad-8b99-3075a14cc7e9
-tdc.get("common.internet.email")?;      // u99o89qpeo@test-qu8y3h.invalid
+tdc.get("common.internet.email")?;      // u99o89qpeo@atlas-qu8y3h.test
 tdc.get("common.finance.iban")?;        // DE62299399441396459682
-tdc.get("common.finance.currency")?;    // Swedish Krona
+tdc.get("common.finance.currency")?;    // Brazilian Real
 
 tdc.get("usa.docs.ssn")?;               // 699209702
-tdc.get("usa.finance.aba_routing")?;    // 659939946
+tdc.get("usa.finance.aba_routing")?;    // 119939949
 ```
 
-Эти два идентификатора не просто похожи на настоящие — в них настоящие контрольные
-цифры, те же, что выдал бы конфиг.
+У IBAN и у банковского номера `aba_routing` настоящие контрольные цифры, те же, что выдал
+бы конфиг.
 
 ## Неустановленный адрес так и скажет
 
@@ -306,35 +306,35 @@ tdc.get("ru.person.lastName");
 
 ```typescript
 tdc.person.lastName.many(5);
-// [ 'Jones', 'Bush', 'Armstrong', 'Andrews', 'Jimenez' ]
+// [ 'Price', 'Vargas', 'Jones', 'Waller', 'Martinez' ]
 ```
 
 #### Python
 
 ```python
 tdc.person.lastName.many(5)
-# ['Jones', 'Bush', 'Armstrong', 'Andrews', 'Jimenez']
+# ['Price', 'Vargas', 'Jones', 'Waller', 'Martinez']
 ```
 
 #### Java
 
 ```java
 List<String> names = tdc.many("person.lastName", 5);
-// [Jones, Bush, Armstrong, Andrews, Jimenez]
+// [Price, Vargas, Jones, Waller, Martinez]
 ```
 
 #### C#
 
 ```csharp
 IReadOnlyList<string> names = tdc.person.lastName.many(5);
-// Jones, Bush, Armstrong, Andrews, Jimenez
+// Price, Vargas, Jones, Waller, Martinez
 ```
 
 #### Rust
 
 ```rust
 let names = tdc.many("person.lastName", 5)?;
-// ["Jones", "Bush", "Armstrong", "Andrews", "Jimenez"]
+// ["Price", "Vargas", "Jones", "Waller", "Martinez"]
 ```
 
 ## Чтобы повторялось
@@ -342,66 +342,67 @@ let names = tdc.many("person.lastName", 5)?;
 По умолчанию каждый вызов свежий — то, что нужно в черновом скрипте. Закрепите сид, и
 значения станут частью теста, а не переменной в нём. Закрепление сида к тому же
 возвращает **новый** объект, а не меняет тот, у которого его вызвали, так что два теста
-могут держать разные сиды одновременно.
+могут держать разные сиды одновременно. Строкам с `ru` ниже нужен русский пакет:
+`tdcv2 pack add ru`.
 
 #### TypeScript
 
 ```typescript
 const t = tdc.seed('demo');
-t.person.lastName(); // Jones — сегодня и через год
+t.person.lastName(); // Price — при каждом запуске
 
 const ru = tdc.seed('fixtures').locale('ru');
 const en = tdc.seed('fixtures').locale('en');
-ru.person.lastName(); // Романенко
-en.person.lastName(); // Pearson
+ru.person.lastName(); // Ткаченко
+en.person.lastName(); // Torres
 ```
 
 #### Python
 
 ```python
 t = tdc.seed("demo")
-t.person.lastName()   # Jones — сегодня и через год
+t.person.lastName()   # Price — при каждом запуске
 
 ru = tdc.seed("fixtures").locale("ru")
 en = tdc.seed("fixtures").locale("en")
-ru.person.lastName()  # Романенко
-en.person.lastName()  # Pearson
+ru.person.lastName()  # Ткаченко
+en.person.lastName()  # Torres
 ```
 
 #### Java
 
 ```java
 Quick t = Quick.seeded("demo");
-t.get("person.lastName");   // Jones — сегодня и через год
+t.get("person.lastName");   // Price — при каждом запуске
 
 Quick ru = Quick.seeded("fixtures").locale("ru");
 Quick en = Quick.seeded("fixtures").locale("en");
-ru.get("person.lastName");  // Романенко
-en.get("person.lastName");  // Pearson
+ru.get("person.lastName");  // Ткаченко
+en.get("person.lastName");  // Torres
 ```
 
 #### C#
 
 ```csharp
 dynamic t = Quick.Seed("demo");
-t.person.lastName();   // Jones — сегодня и через год
+t.person.lastName();   // Price — при каждом запуске
 
 dynamic ru = Quick.Seed("fixtures").locale("ru");
 dynamic en = Quick.Seed("fixtures").locale("en");
-ru.person.lastName();  // Романенко
-en.person.lastName();  // Pearson
+ru.person.lastName();  // Ткаченко
+en.person.lastName();  // Torres
 ```
 
 #### Rust
 
 ```rust
 let mut t = Quick::seeded("demo");
-t.get("person.lastName")?;   // Jones — сегодня и через год
+t.get("person.lastName")?;   // Price — при каждом запуске
 
 let mut ru = Quick::seeded("fixtures").locale("ru");
 let mut en = Quick::seeded("fixtures").locale("en");
-ru.get("person.lastName")?;  // Романенко
-en.get("person.lastName")?;  // Pearson
+ru.get("person.lastName")?;  // Ткаченко
+en.get("person.lastName")?;  // Torres
 ```
 
 ## Генераторы без пакета
@@ -445,8 +446,11 @@ tdc.gen("number", &[("value", "18..80")])?;            // 66
 tdc.gen("regex", &[("value", "[A-Z]{2}-[0-9]{4}")])?;  // FZ-3994
 ```
 
-Строка — это сокращение для `value=`. Чтобы добраться до остальных атрибутов, передайте
-**объект**; а `.many(n, …)` работает у генераторов ровно так же, как у адресов:
+Строка — это сокращение для `value=`. Остальные атрибуты передаются по имени: объектом в
+TypeScript, именованными аргументами в Python, `Map` в Java, `Dictionary` в C#, срезом пар
+в Rust. Несколько значений сразу у генераторов запрашиваются так же, как у адресов:
+
+#### TypeScript
 
 ```typescript
 tdc.gen.date({ from: '2020-01-01', to: '2020-12-31', format: 'DD.MM.YYYY' }); // 11.10.2020
@@ -454,9 +458,65 @@ tdc.gen.number({ distribution: 'normal', mean: '170', sd: '10' }); // 172
 tdc.gen.number.many(5, '1..9'); // [ '7', '6', '8', '6', '3' ]
 tdc.gen.number('50'); // всегда '50' — одно число это значение, а не диапазон
 tdc.gen.number('10,20,35'); // одно из трёх
+
+tdc.country.usa.finance.aba_routing({ prefix: '12' }); // 122993998
 ```
 
-Адрес принимает параметры так же — если пакет их объявляет. `tdc.country.usa.finance.aba_routing({ prefix: '12' })` закрепляет две первые цифры, а остальное пакет подбирает сам и считает контрольную. Адрес, который не объявляет ни одного параметра, откажет по имени, а не молча его проигнорирует.
+#### Python
+
+```python
+tdc.gen.date(**{"from": "2020-01-01", "to": "2020-12-31", "format": "DD.MM.YYYY"})  # 11.10.2020
+tdc.gen.number(distribution="normal", mean="170", sd="10")  # 172
+tdc.gen.number.many(5, "1..9")  # ['7', '6', '8', '6', '3']
+tdc.gen.number("50")  # всегда '50' — одно число это значение, а не диапазон
+tdc.gen.number("10,20,35")  # одно из трёх
+
+tdc.country.usa.finance.aba_routing(prefix="12")  # 122993998
+```
+
+#### Java
+
+```java
+tdc.gen("date", Map.of("from", "2020-01-01", "to", "2020-12-31", "format", "DD.MM.YYYY"));  // 11.10.2020
+tdc.gen("number", Map.of("distribution", "normal", "mean", "170", "sd", "10"));  // 172
+tdc.genMany("number", "1..9", 5);  // [7, 6, 8, 6, 3]
+tdc.gen("number", "50");  // всегда '50' — одно число это значение, а не диапазон
+tdc.gen("number", "10,20,35");  // одно из трёх
+
+tdc.get("usa.finance.aba_routing", Map.of("prefix", "12"));  // 122993998
+```
+
+#### C#
+
+```csharp
+tdc.gen.date(new Dictionary<string, string>
+{
+    ["from"] = "2020-01-01", ["to"] = "2020-12-31", ["format"] = "DD.MM.YYYY",
+});  // 11.10.2020
+tdc.gen.number(new Dictionary<string, string>
+{
+    ["distribution"] = "normal", ["mean"] = "170", ["sd"] = "10",
+});  // 172
+tdc.gen.number.many(5, "1..9");  // 7, 6, 8, 6, 3
+tdc.gen.number("50");  // всегда '50' — одно число это значение, а не диапазон
+tdc.gen.number("10,20,35");  // одно из трёх
+
+tdc.country.usa.finance.aba_routing(new Dictionary<string, string> { ["prefix"] = "12" });  // 122993998
+```
+
+#### Rust
+
+```rust
+tdc.gen("date", &[("from", "2020-01-01"), ("to", "2020-12-31"), ("format", "DD.MM.YYYY")])?;  // 11.10.2020
+tdc.gen("number", &[("distribution", "normal"), ("mean", "170"), ("sd", "10")])?;  // 172
+tdc.gen_many("number", &[("value", "1..9")], 5)?;  // ["7", "6", "8", "6", "3"]
+tdc.gen("number", &[("value", "50")])?;  // всегда '50' — одно число это значение, а не диапазон
+tdc.gen("number", &[("value", "10,20,35")])?;  // одно из трёх
+
+tdc.get_with("usa.finance.aba_routing", &[("prefix", "12")])?;  // 122993998
+```
+
+Адрес принимает параметры так же — если пакет их объявляет: в последней строке `prefix` закрепляет две первые цифры, а остальное пакет подбирает сам и считает контрольную. Адрес, который не объявляет ни одного параметра, откажет по имени, а не молча его проигнорирует.
 
 Все генераторы и их атрибуты — в [справочнике генераторов](../generators/number.md#top).
 
@@ -508,7 +568,7 @@ let age: u32 = tdc.gen("number", &[("value", "18..80")])?.parse()?;
 
 - **[TypeScript](../bindings/typescript.md#top)**, **[Python](../bindings/python.md#top)**, **[Java](../bindings/java.md#top)**, **[C#](../bindings/csharp.md#top)**, **[Rust](../bindings/rust.md#top)** — те же пять пакетов, для целых наборов данных.
 - **[Пакеты данных](../data-packs/overview.md#top)** — что такое пакет и как устроены адреса.
-- **[Установка пакетов](../data-packs/installing-packs.md#top)** — как добавить остальные 120.
+- **[Установка пакетов](../data-packs/installing-packs.md#top)** — как добавить другие языки и страны.
 
 ---
 

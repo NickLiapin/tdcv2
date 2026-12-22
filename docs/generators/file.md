@@ -115,7 +115,8 @@ appear in the file (see [`order=` / `cycle=`](overview.md#top)).
 > your output that nothing draws attention to.
 >
 > Add `cycle="false"` when running out of lines should stop the run rather than repeat
-> it. It names the row that ran out and writes nothing.
+> it. The message names the row that ran out. With `-o` no file is written; on standard output
+> the rows before it are already printed, and the exit code is 1.
 
 ### CSV mode — a value from a column
 
@@ -228,14 +229,15 @@ mary.johnson@example.com
   `error[TDC062]: file generator: CSV column "0" was not found in the header row`.
 - A number past the last column (`column="9"` on a four-column file) fails with
   `error[TDC062]: file generator: CSV column "9" is past the last column — the file has 4`.
-- If the file's separator isn't a comma, set [`delimiter`](../reference/attributes.md#top)
-  — otherwise the whole line lands in one cell and no column is found.
+- If the file's separator isn't a comma, set [`delimiter`](../reference/attributes.md#top).
+  Without it the whole line lands in one cell. A column name, or any number above 1, then
+  fails with `TDC062`; `column="1"` does **not** fail, it returns whole lines.
 
 ## `delimiter` — how cells are separated
 
 **Problem.** Not every table is comma-separated. Exports from spreadsheets often use
-a semicolon or a tab. Tell TDC nothing and it splits on commas, finds no cells, and
-treats the whole line as a single field — the column is never found.
+a semicolon or a tab. Tell TDC nothing and it splits on commas, finds none, and treats the
+whole line as a single field.
 
 `delimiter` takes either a single character (`delimiter=";"`) or one of these
 name aliases:
@@ -489,9 +491,12 @@ data](../guides/coherent-data.md#top)**.
   so the question doesn't arise there.
 - `row` requires [`column`](../reference/attributes.md#top) — it's a CSV feature, and a
   plain text list has nothing to link.
-- The same `row` key with **different** sources does not link them: TDC keeps a
-  separate row group for each combination of source, delimiter, and header mode.
-  This is not an error, just something to be aware of.
+- One `row` key links columns of **one** file. The same key over two files is refused with
+  [`TDC298`](../reference/errors.md#top). The two `src` values are compared as written, so
+  `data/users.csv` and `@data/users.csv` count as two files.
+- Give every column on a link the same `delimiter` and the same `header`. A column given
+  by name always skips the header line; one given by number skips it only with
+  `header="true"`, and mixing the two takes the cells from different lines.
 - `row` cannot be combined with [`repeat`](../reference/attributes.md#top)
   ([`TDC328`](../reference/errors.md#top)). A link gives each row one line of the file,
   and a cell holding several values has no single line to share. Drop `repeat=` to keep
@@ -499,9 +504,7 @@ data](../guides/coherent-data.md#top)**.
 - **The line belongs to the output row.** A field on a link reads the line chosen for
   its row even when it sits under [`parent=`](../core-concepts/sequences.md#top) or inside
   a `<mix>` case. Fields that share one link always land on the same line of the same
-  row, whether or not some of them are filtered. Before 0.6.0, the in-memory engine
-  numbered a filtered field's lines by its place inside the subset, so the engines
-  could pick different lines for the same row.
+  row, whether or not some of them are filtered.
 
 ## `read="quantile"` — a measured sample as a distribution
 
@@ -547,8 +550,10 @@ to prefer it for a measured quantity:
   magnitude long costs no more points than a narrow hump, because the file's own
   density decides where the detail is.
 - **A repeated value stays an atom.** `25.40` twice in the sample above is a flat
-  shelf on the ruler, so it keeps exactly its own share of the run while
-  everything around it stays continuous. Discrete and continuous live in one file.
+  shelf on the ruler. The shelf runs from the first of the equal values to the last, so
+  `k` equal values out of `n` keep about `(k − 1) / n` of the rows: here one row in five
+  is exactly `25.40`, and everything around it stays continuous. Discrete and continuous
+  live in one file.
 - **Nothing beyond the sample is invented.** The generated range is exactly the
   observed one — a sample cannot support a claim about values it never saw.
 
@@ -564,31 +569,31 @@ whole-number sample gives whole numbers, a sample written to the cent gives cent
 >
 > It reproduces the **shape**, not the share of any individual value. Interpolation
 > takes mass from the observed points and gives it to the values in between — that
-> is the whole cure for the comb, and it cannot be had without the trade. On a
-> sample of twenty integers, the value `46` (one of twenty, so 5% of the sample)
-> comes out in 0.4% of the rows; the rest went to 47, 48 and 49, which the sample
-> never saw but the continuum it stands for certainly contains.
+> is the whole cure for the comb, and it cannot be had without the trade.
 >
 > What decides it is the DISTANCE to the next observation, not how often a value
-> repeats. Measured on eight observations, every one of them appearing exactly once —
-> four standing one apart and four far away:
+> repeats. Measured over 100,000 rows with `sample="exact"`, on a file of eight whole
+> numbers, every one of them appearing exactly once — four standing one apart and four far
+> away:
 >
 > ```
-> 10 → 12.500%   11 → 12.500%   12 → 12.500%   13 → 6.481%
-> 40 → 0%        80 → 0%       160 → 0%       320 → 0%
+> 10 → 12.5%    11 → 12.5%    12 → 12.5%    13 → 6.5%
+> 40 → 0.4%     80 → 0.2%    160 → 0.1%    320 → 6.3%
 > ```
 >
-> Each owes 12.5%. The three with a neighbour on both sides keep all of it; `13`
-> keeps half, because one side is dense and the other is a gap; the far four
-> dissolve into the values between them. A big atom survives for the same reason —
-> 40% of the sample being exactly zero comes back as 39.997%, because its plateau
-> dwarfs the ramps at its edges.
+> Each owes 12.5%. `10`, `11` and `12` keep all of it. `13` keeps half, because one side is
+> dense and the other is a gap. `40`, `80` and `160` dissolve into the values between them.
+> `320` keeps half because the ruler ends there: nothing lies beyond the largest value, so
+> half of its share has nowhere to spread. A big atom survives for the same reason — forty
+> zeros in a sample of a hundred come back as between 39.5% and 40% of the rows, depending
+> on how far the next value is.
 >
 > So the check to run on your own file needs no generation at all:
 >
 > - **No gaps at the file's own step** — whole numbers in a row, amounts to the cent
->   in a row — and every share comes out exact. Measured on the integers 0…20 with
->   no gap: worst deviation 0.0003 percentage points across all 21 values.
+>   in a row — and every value keeps its share. Measured on the integers 0…20 with
+>   `sample="exact"`: every one of the 21 stays within 0.05 percentage points of its share
+>   over 100,000 rows.
 > - **Gaps** — the shape is reproduced and an individual value's share spreads into
 >   the gap, the wider the gap the more.
 >
@@ -627,8 +632,7 @@ hundred covers the bands it reached, so its shares are close rather than exact.
 
 The column does **not** come out sorted — the bands are dealt in a seeded, shuffled
 order — and the run stays reproducible, streamable and parallel: all three engines
-produce the same bytes, and `--jobs 7` equals `--jobs 1`. Before 0.6.0, the sweep
-spread the points over the whole run, so changing `count` moved every row.
+produce the same bytes, and `--jobs 7` equals `--jobs 1`.
 
 `sample="exact"` cannot be combined with [`repeat`](../reference/attributes.md#top)
 ([`TDC328`](../reference/errors.md#top)): each row is dealt one band, and a row holding

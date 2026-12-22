@@ -61,11 +61,12 @@ tdcv2-lsp --stdio
 
 ## Qué packs autocompleta
 
-El servidor ofrece las direcciones que realmente ve: los packs incluidos en la
-instalación, más `data/packs/` o `packs/` bajo cualquier carpeta de trabajo abierta.
-Instale un locale con [`tdcv2 pack add`](../data-packs/installing-packs.mdx) y reinicie el
-servidor para que sus direcciones aparezcan en el autocompletado, cada una con la línea
-`description:` del encabezado de su archivo.
+El servidor ofrece las direcciones que realmente ve: los packs incluidos en la instalación,
+las carpetas de `dataPaths` en el `tdcv2.config.json` del proyecto y en el global, y
+`data/packs/` o `packs/` bajo cualquier carpeta de trabajo abierta. Instale un locale con
+[`tdcv2 pack add`](../data-packs/installing-packs.mdx) y sus direcciones aparecen en el
+siguiente autocompletado, sin reiniciar nada, cada una con la línea `description:` del
+encabezado de su archivo.
 
 ## IntelliJ IDEA y otros IDE de JetBrains
 
@@ -86,15 +87,17 @@ servidor para que sus direcciones aparezcan en el autocompletado, cada una con l
 
 ## VS Code
 
-Una extensión envoltorio en la carpeta `editor/vscode/` del repositorio conecta ambas
-piezas y se instala **localmente, sin el marketplace**:
+La extensión de la carpeta `editor/vscode/` del repositorio lleva dentro el resaltado, el
+servidor de lenguaje y los packs iniciales, y se instala **localmente, sin el marketplace**. El
+servidor se toma de la compilación de `typescript/`, así que esa va primero:
 
 ```bash
-cd editor/vscode && npm install && npm run build
+cd typescript && npm install && npm run build
+cd ../editor/vscode && npm install && npm run build
 ```
 
 Después, o abre esa carpeta en VS Code y presiona **F5** para probarla en una segunda
-ventana, o ejecuta `npx @vscode/vsce package` e instala el `.vsix` resultante con
+ventana, o ejecuta `npm run package` e instala el `.vsix` resultante con
 **Install from VSIX…**.
 
 ## Neovim

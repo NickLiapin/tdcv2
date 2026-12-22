@@ -69,8 +69,11 @@ var data = new Tdc(new Tdc.Options
 });
 
 Tdc.Row first = data[0];
-Console.WriteLine(first["Address.city"]);          // поле составной последовательности
-Console.WriteLine(first.Nested()["Address"]);      // или весь адрес целиком
+Console.WriteLine(first["Address.city"]);  // поле составной последовательности
+
+// или весь адрес целиком
+var address = (IReadOnlyDictionary<string, string>)first.Nested()["Address"];
+Console.WriteLine(address["city"]);
 ```
 
 Последовательность, не относящаяся к этой строке, возвращает `null`, а не `""`. У
@@ -86,6 +89,9 @@ Console.WriteLine(first.Nested()["Address"]);      // или весь адрес
 | `NowMillis`                    | Зафиксировать часы, чтобы тест с датой не протух за ночь |
 | `PacksDir`, `DataPaths`        | Где искать паки и источники `@data/…`                    |
 | `BaseDir`                      | Относительно чего считается относительный `src=`         |
+| `Engine` | `1`, `2` или `3` — запросить один движок. `2` бросает исключение на конфиге, который не может выдать потоком. `3` передаёт движку 1 конфиг, который не может построить, и тогда `EngineChoice.Downgraded` равно `true`; исключение он бросает только на группе `<uniq>`, слишком тесной, чтобы разложить её на диске |
+| `Mode` | `"memory"` или `"disk"` — тот же выбор, что и [`--mode`](../reference/cli.md#top). `Engine` сильнее |
+| `OnProgress` | Функция `(phase, done, total)`. Долгий прогон вызывает её сотни раз, поэтому она должна быть быстрой |
 
 В `Diagnostics` лежит всё, о чём конфиг предупредили, но за что не отказали: ошибки
 бросаются из конструктора, так что оставшееся стоит сказать, но не стоит того, чтобы
@@ -102,11 +108,13 @@ using Tdcv2.Quick;
 
 dynamic tdc = Quick.Tdc;
 
-tdc.person.lastName();                              // Jones
-tdc.country.usa.docs.ssn();                         // 699209702, с настоящими контрольными цифрами
+tdc.person.lastName();                              // Price
+tdc.country.usa.finance.aba_routing();              // 119939949, с настоящей контрольной цифрой
 tdc.person.lastName.many(5);                        // сразу пять
 Quick.Seed("demo").locale("ru").person.lastName();  // закреплено и по-русски
 ```
+
+Последняя строка читает русский пакет, его сначала ставят: `tdcv2 pack add ru`.
 
 Это единственная часть библиотеки на `dynamic`, и намеренно: адрес — это путь по данным,
 а не фиксированный набор членов, и класс на каждую папку пакета положил бы в сборку сто

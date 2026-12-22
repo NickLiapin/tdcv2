@@ -50,18 +50,20 @@ with `error[TDC001]: document has no <tdc> root element`. It holds an optional `
 
 | Attribute          | Required | What it does                                                    |
 | :----------------- | :------- | :-------------------------------------------------------------- |
-| `version` / `v`    | no       | Minimum DSL version the file needs                              |
+| `version` / `v`    | no       | Minimum version of the TDC language the file needs              |
 | `regex_max_length` | no       | Global length cap for [`type="regex"`](../generators/regex.mdx) |
 | `comment`          | no       | Free-form comment, ignored by the engine                        |
 
 ### `version` (alias `v`)
 
-Declares the minimum DSL version the file relies on. If `version` — or its short alias
-`v` — is higher than the running engine's version, the file is rejected outright: a
-newer DSL may use [generators](../generators/overview.mdx), conditions, or syntax the
-older engine doesn't understand, and quietly producing wrong data would be worse than
-stopping. Use it when a config depends on a feature added in a specific release and you
-want an out-of-date engine to fail clearly instead of confusingly.
+Declares the minimum version of the TDC **language** the file relies on. The language has a
+version of its own, separate from the version of the program: it is `0.1.0`, whatever
+`tdcv2 --version` prints. If `version` — or its short alias `v` — is higher than that, the
+file is rejected outright: a newer language may use
+[generators](../generators/overview.mdx), conditions, or syntax this engine doesn't
+understand, and quietly producing wrong data would be worse than stopping. So write
+`version="0.1.0"`, or leave the attribute out. A release number such as `version="0.6.0"` is
+refused.
 
 {/* doc-check: skip the error's location line embeds a machine temp path */}
 
@@ -76,7 +78,6 @@ want an out-of-date engine to fail clearly instead of confusingly.
 note: Update TDC before processing this file; newer DSL features may not exist in this runtime.`}
 </Terminal>
 
-Leaving the version off is still allowed, so older configs keep working.
 
 ### `regex_max_length`
 
@@ -202,10 +203,10 @@ id=3`}
 </Terminal>
 
 A short run is the beginning of a long one: the three rows you get from `count="3"` are
-the first three rows of `count="1000"`, shares from `percent` included. Only `uniq` and
-the built-ins that describe the whole run, such as `_total`, change with `count`;
+the first three rows of `count="1000"`, shares from `percent` included. The exceptions are
+combinations kept unique by `uniq` and whatever describes the whole run, such as `_total`;
 [Determinism & proportions](determinism.mdx#a-long-run-starts-with-the-short-one)
-explains why.
+lists them all.
 
 ### `seed`
 
@@ -253,8 +254,9 @@ Phillip`}
 </Terminal>
 
 Switching the locale is how you get the same layout in another language, which makes it
-an easy way to demo localization. With `local="ru"` the identical config draws from the
-Russian name pack instead:
+an easy way to demo localization. Only `en` comes with TDC; install any other locale first,
+for example with `tdcv2 pack add ru`. With `local="ru"` the identical config then draws from
+the Russian name pack instead:
 
 <Terminal title="tdcv2 names.tdc  (local=ru)">
 {`Владимир
@@ -370,9 +372,7 @@ Writing `<env … />` is error `TDC014`:
 {`error[TDC014]: <env/> cannot be self-closing — its attributes and children would be ignored`}
 </Terminal>
 
-This guards against a silent-data bug: a self-closing `<env>` used to drop both `count`
-and `seed`, so a config that asked for three seeded records quietly produced ten on a
-random seed instead. Always write the full `<env> … </env>` form.
+Always write the full `<env> … </env>` form.
 
 ## Next
 

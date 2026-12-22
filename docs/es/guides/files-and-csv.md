@@ -87,9 +87,11 @@ Tijuana
 Monterrey
 ```
 
-Las líneas se eligen de forma uniforme al azar, con repeticiones (`Tijuana` salió dos
-veces). Las líneas vacías se omiten. Para respetar el orden estricto del archivo en vez
-de sacar valores al azar, agregue `order="sequential"` — emite las líneas exactamente en
+Cada línea recibe una parte igual: cinco líneas salen 20 veces cada una en cada 100 filas, en
+orden barajado. Una corrida corta es una parte de esa centena, así que una línea puede
+repetirse (`Tijuana` salió dos veces). Las líneas vacías se omiten. Para respetar el orden
+estricto del archivo, agregue
+`order="sequential"` — emite las líneas exactamente en
 el orden en que aparecen (vea [Máscaras y mayúsculas](masks-and-case.md#top)).
 
 ## Una columna de CSV — un campo de una tabla
@@ -142,13 +144,13 @@ Rodríguez
 Rodríguez
 ```
 
-El mismo archivo con `column="3"` lee la tercera columna, `email` — datos idénticos a
-`column="email"`, solo que direccionados por posición y no por nombre.
+El mismo archivo con `column="3" header="true"` lee la tercera columna, `email` — datos
+idénticos a `column="email"`, solo que direccionados por posición y no por nombre. Sin
+`header="true"`, la propia palabra `email` es uno de los valores.
 
 ### Errores comunes
 
-Dos deslices típicos (el de contar desde cero y el del delimitador) fallan de forma
-ruidosa en vez de silenciosa, así que son fáciles de detectar:
+Una columna que no existe detiene la corrida, y el mensaje dice cuál:
 
 `tdcv2 example.tdc --data-path ./data`
 
@@ -161,15 +163,15 @@ column="9"  ->  error[TDC062]: file generator: CSV column "9" is past the last c
   nombre literal `0`, que no está en el encabezado.
 - Un número más allá de la última columna (`column="9"` en un archivo de cuatro
   columnas) no tiene celdas que leer.
-- Si el separador del archivo no es una coma, ajuste el delimitador (abajo) — de lo
-  contrario la línea entera cae en una sola celda y no se encuentra ninguna columna.
+- Si el separador del archivo no es una coma, ajuste el delimitador (abajo). Sin él, la línea
+  entera cae en una sola celda. Un nombre de columna, o cualquier número mayor que 1, falla
+  entonces; `column="1"` **no** falla: devuelve las líneas enteras.
 
 ## El delimitador — comas, punto y coma, tabuladores
 
 **Conviene usarlo cuando** la exportación no está separada por comas. Las hojas de
-cálculo suelen guardar con punto y coma o con tabulador. Si no se define nada, TDC parte
-por comas, no encuentra celdas y trata la línea entera como un solo campo — así que la
-columna nunca se encuentra. Ajuste [`delimiter`](../generators/file.md#top) para que
+cálculo suelen guardar con punto y coma o con tabulador. Si no se define nada, TDC busca
+comas, no las encuentra y trata la línea entera como un solo campo. Ajuste [`delimiter`](../generators/file.md#top) para que
 coincida con el archivo. Tome a los mismos usuarios guardados con punto y coma,
 `data/users_semicolon.csv`:
 
@@ -321,12 +323,11 @@ incoherentes en silencio. Vea
   bloque de salida no tiene generadores, así que ahí la pregunta ni surge.
 - `row` requiere [`column`](../generators/file.md#top) — es una función de CSV, no de una
   lista de texto plano.
-- La misma clave `row` con fuentes **distintas** las enlaza PROPORCIONALMENTE, no por
-  número de línea. La clave es un sorteo por fila y cada archivo la escala a su propio
-  largo: un archivo de 8 líneas en su línea 8 se empareja con uno de 4 en su línea 4, y su
-  línea 2 con la línea 1. Dos archivos del mismo largo coinciden exactamente; de largos
-  distintos van a la par, pero no línea por línea. Si necesita correspondencia exacta,
-  ponga las columnas en un solo archivo.
+- Una clave `row` enlaza columnas de **un** archivo. La misma clave sobre dos archivos se
+  rechaza con [`TDC298`](../reference/errors.md#top). Para mantener juntas las columnas, póngalas
+  en un solo archivo.
+- Dé a todas las columnas de un enlace el mismo `delimiter` y el mismo `header`; si no, las
+  celdas pueden venir de líneas distintas.
 
 ## Un archivo de mediciones — `read="quantile"`
 

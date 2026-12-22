@@ -158,12 +158,12 @@ one row.
 `tdcv2 migration.tdc (6 rows) — Birth -> Live`
 
 ```
-France      -> Bhutan
-Panama      -> Chile
-Montenegro  -> Japan
-Cameroon    -> Kenya
-Peru        -> Namibia
-Guatemala   -> Grenada
+Cape Verde             -> Micronesia, Federal States of
+Reunion Island         -> Barbados
+Japan                  -> Egypt
+Eritrea                -> Christmas Island
+Sao Tome and Principe  -> Liberia
+Chad                   -> Palau
 ```
 
 **Why here:** the two values now live in separate sequences, so no single sequence can
@@ -173,8 +173,11 @@ birth country and the country of residence never match.
 ## How it works
 
 The engine generates the fields as usual. If two values inside a group collide in a
-row, it **redraws** one of them with the generator's next value, and keeps going until
-they differ. Determinism is preserved: the redraws run in a fixed order, so the output
+row, it **redraws** the one written later in the group with the generator's next value, and
+keeps going until they differ. The one written earlier is never touched, so if one member can
+give only a single value on some row — a [`<switch>`](../constructs/switch.md#top) branch with a
+literal, a list of one word — write that member first. Written last, it has nothing to redraw,
+and the run stops with the error shown [below](#too-few-values-fails-cleanly). Determinism is preserved: the redraws run in a fixed order, so the output
 for a given `seed` doesn't change. It works the same in the in-memory engine and in
 streaming mode — see [Large outputs](large-outputs.md#top).
 
@@ -242,7 +245,8 @@ satisfy.
 ### At the `<env>` level, groups take single-value sequences only
 
 A `<distinct>` inside `<env>` can wrap only **single-value** sequences — a plain
-[`<gen>`](../generators/overview.md#top), a `<mix>` or a `<switch>`. A compound
+[`<gen>`](../generators/overview.md#top), with or without `<data>` text around it, a `<mix>`, or
+a `<switch>`. A compound
 (multi-field) sequence has no single value to compare, so putting one in the group is
 rejected with error `TDC129`:
 
@@ -280,12 +284,12 @@ two of them the same record:
 `tdcv2 clinic.tdc (6 rows, seed=clinic)`
 
 ```
-on duty: Chase | seen by: Ellis
-on duty: Brooks | seen by: Frost
-on duty: Brooks | seen by: Chase
-on duty: Dunn | seen by: Brooks
-on duty: Ellis | seen by: Frost
-on duty: Adams | seen by: Frost
+on duty: Chase | seen by: Frost
+on duty: Adams | seen by: Ellis
+on duty: Adams | seen by: Chase
+on duty: Brooks | seen by: Adams
+on duty: Frost | seen by: Ellis
+on duty: Dunn | seen by: Ellis
 ```
 
 The comparison is by identity, not by name: two members that happened to share a field
@@ -330,6 +334,8 @@ undone. For the vertical rule, see [Unique values](../constructs/unique-values.m
 | :--------------------------------------------- | :------------------ | :------------------------- |
 | [`<gen/>`](../generators/overview.md#top)         | inside `<sequence>` | Fields that must differ    |
 | [`<sequence>`](../core-concepts/sequences.md#top) | inside `<env>`      | Sequences that must differ |
+| [`<mix>`](../constructs/mix.md#top)               | inside `<env>`      | A named mix that must differ from the rest |
+| [`<switch>`](../constructs/switch.md#top)         | inside `<env>`      | A named switch that must differ from the rest |
 
 ## See also
 

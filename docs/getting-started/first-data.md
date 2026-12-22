@@ -75,9 +75,9 @@ Because `seed="demo"` fixes the randomness, the output is the same on every run:
 `tdcv2 demo.tdc`
 
 ```
-Emma, age 59
+David, age 59
 David, age 18
-Carol, age 53
+Alice, age 53
 ```
 
 > [!IMPORTANT]
@@ -98,11 +98,11 @@ npx tdcv2 demo.tdc --count 5 --seed alt
 `tdcv2 demo.tdc --count 5 --seed alt`
 
 ```
-Alice, age 20
-Bob, age 48
-Carol, age 65
+Emma, age 20
+Emma, age 48
+Emma, age 65
+Carol, age 22
 Emma, age 22
-David, age 22
 ```
 
 A new seed gives you a different set that's just as reproducible: rerun with

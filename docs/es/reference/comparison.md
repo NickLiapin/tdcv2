@@ -58,8 +58,8 @@ Code = "1.0": == 1
 Code = "+1": == 1
 ```
 
-Las cuatro columnas **son** el número uno, así que `== 1` es verdadero en las cuatro. Solo la
-primera **se imprime** como `1`, así que `=== 1` es verdadero una vez.
+Los cuatro valores **son** el número uno, así que `== 1` es verdadero en los cuatro. Solo el
+primero **se imprime** como `1`, así que `=== 1` es verdadero una vez.
 
 ## `==` — el mismo número
 

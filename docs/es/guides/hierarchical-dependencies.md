@@ -326,9 +326,10 @@ de lo que sea que haya producido el padre.
 > P=[]  C=[child]
 > ```
 >
-> Si el hijo debe desaparecer junto con los vacíos, dígalo con una condición — `if="P"` es
-> verdadero exactamente cuando `P` produjo algo — en vez de confiar en el `parent=` sin
-> valor.
+> Si el hijo debe desaparecer junto con los vacíos, dígalo con una condición —
+> `if="P !== ''"` es verdadero exactamente cuando `P` produjo algo — en vez de confiar en el
+> `parent=` sin valor. Un simple `if="P"` es otra prueba: también es falso donde `P` contiene la
+> palabra `false`.
 >
 
 ## Interacción con `if`
@@ -363,9 +364,9 @@ US
 RU No
 ```
 
-`Ticket` se renderiza solo donde `FootballFan == Yes`. Las filas US tienen un
-`FootballFan` vacío, que la comparación lee como falso, así que pasan de largo sin
-`Ticket` — y nunca hizo falta escribir `Country == RU` en la condición.
+La marca ` BUY` se imprime solo donde `FootballFan == Yes`. Las filas US tienen un
+`FootballFan` vacío, que la comparación lee como falso, así que salen sin ella — y nunca hizo
+falta escribir `Country == RU` en la condición.
 
 ### Una secuencia con ramas `if=` bajo un padre
 

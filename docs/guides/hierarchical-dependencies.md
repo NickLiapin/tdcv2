@@ -320,8 +320,9 @@ whatever the parent produced.
 > ```
 >
 > If the child must disappear together with the blanks, say so with a condition —
-> `if="P"` is true exactly when `P` produced something — rather than relying on the
-> valueless `parent=`.
+> `if="P !== ''"` is true exactly when `P` produced something — rather than relying on the
+> valueless `parent=`. A bare `if="P"` is not the same test: it is also false where `P` holds the
+> word `false`.
 >
 
 ## Interaction with `if`

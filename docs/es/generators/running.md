@@ -139,10 +139,13 @@ padre» puede significar un total sobre todas las filas, mostrado en algunas, o 
 sobre esas filas. Ponga `parent=` en la columna que lee el total. Un total acumulado se salta
 una celda vacía, así que entonces suma exactamente las filas que eligió el padre.
 
+Una celda rellenada por [`missing_as=`](../guides/missing-data.md#top) no está vacía: contiene
+texto, y la ejecución se detiene ahí. No ponga `missing_as=` en la columna que lee un total.
+
 ## Qué motor lo ejecuta
 
-Los [motores de streaming](../guides/large-outputs.md#top) rechazan un total acumulado, y lo
-nombran al hacerlo; el enrutador manda la configuración al motor en memoria:
+El [motor de streaming](../guides/large-outputs.md#top) rechaza un total acumulado, y lo
+nombra al hacerlo; el enrutador manda la configuración al motor en memoria:
 
 `tdcv2 ledger.tdc --engine 2`
 
@@ -151,8 +154,8 @@ tdcv2: a running total ("Balance") is the accumulation of every row before it, s
 ```
 
 Normalmente nunca ve ese mensaje: el enrutador elige el motor solo, y el rechazo aparece
-únicamente cuando la configuración _nombra_ un motor de streaming y por lo tanto pidió que
-se lo dijeran.
+únicamente cuando la configuración _nombra_ el motor 2 y por lo tanto pidió que se lo
+dijeran. Si nombra el motor 3, la ejecución sigue en memoria, con una nota que lo dice.
 
 Lo que cuesta: un total acumulado vive en memoria durante toda la corrida, como cualquier
 columna del motor en memoria. Ese es el límite honesto de este generador. Un libro mayor

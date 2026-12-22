@@ -118,6 +118,10 @@ dígitos, un signo opcional y una parte decimal opcional. `count` cuenta cualqui
 [`missing=`](../constructs/multiple-values.md#los-valores-faltantes-las-anomalías-y-el-formato-actúan-por-elemento)
 haya vaciado todos sus elementos: `|` es una lista de dos valores faltantes, no una celda vacía.
 
+Una celda rellenada por [`missing_as=`](../guides/missing-data.md#top) tampoco está vacía:
+contiene texto. `count` la cuenta, y cualquier otra operación detiene la ejecución. No ponga
+`missing_as=` en la columna que lee una estadística.
+
 ## Céntimos exactos y `decimals=`
 
 `sum`, `min` y `max` son el último valor de la columna **acumulada** correspondiente. No es
@@ -175,8 +179,9 @@ tdcv2: a statistic ("Average") is computed over every row of the run, including 
 ```
 
 Normalmente nunca ves ese mensaje — el enrutador elige el motor por su cuenta, y el rechazo
-solo sale a la superficie cuando una configuración _nombra_ un motor de streaming y por
-tanto ha pedido que se lo expliquen.
+solo sale a la superficie cuando una configuración _nombra_ el motor 2 y por tanto ha pedido
+que se lo expliquen. Si nombra el motor 3, la ejecución sigue en memoria, con una nota que lo
+dice.
 
 Lo que cuesta es el mismo límite que tiene [`running`](running.md#qué-motor-lo-ejecuta),
 un paso más fuerte: un total acumulado al menos conoce su respuesta cuando llega a una

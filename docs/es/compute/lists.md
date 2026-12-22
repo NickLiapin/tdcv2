@@ -46,7 +46,7 @@ Hay cuatro fuentes, y solo cuatro. Toda lista de esta página es una de ellas.
 4. **Un string cortado por un separador** — `<split sep="|">`, el inverso de `<join>`, y la
    forma de volver a leer una columna que `repeat=` pegó.
 
-Las tres en una configuración:
+Las tres primeras en una configuración:
 
 ```xml
 <tdc>

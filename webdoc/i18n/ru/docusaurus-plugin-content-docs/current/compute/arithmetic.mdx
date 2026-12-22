@@ -385,7 +385,8 @@ import Terminal from '@site/src/components/Terminal';
 
 ### Без него — ошибка
 
-Сложение двух многосимвольных полей напрямую падает ещё до генерации данных:
+Сложение двух многосимвольных полей напрямую останавливает прогон на первой строке, где в
+одном из них две цифры. `check` этого не видит: значения появляются только во время прогона.
 
 ```xml
 <sequence name="A"><gen type="number" value="10..90"/></sequence>
@@ -395,8 +396,8 @@ import Terminal from '@site/src/components/Terminal';
 </sequence>
 ```
 
-<Terminal title="tdcv2 bad.tdc — ошибка до генерации">
-{`tdcv2: expected an integer in <add>, got the string "10" — wrap it in <to_number> to convert a multi-digit string`}
+<Terminal title="tdcv2 bad.tdc — прогон останавливается">
+{`tdcv2: compute ("Sum") on row 1: expected an integer in <add>, got the string "10" — wrap it in <to_number> to convert a multi-digit string`}
 </Terminal>
 
 `"10"` — двузначная строка и сама по себе не приводится к числу. Сообщение об ошибке
@@ -508,8 +509,9 @@ binary   1000001`}
 
 `ascii`/`unicode` дают десятичное `65`; `hex`/`octal`/`binary` дают ту же кодовую
 точку в системе с основанием 16/8/2. Результат — строка; чтобы продолжать вычисления
-над ним, оберните его в [`<to_number>`](#to_number) (хотя один символ `base36`
-подаётся в арифметику напрямую, ведь односимвольная строка приводится к числу сама).
+над ним, оберните его в [`<to_number>`](#to_number). Для `base36` от буквы это обязательно:
+код состоит из двух цифр (`A` → `10`). Код цифры `0`–`9` — это одна цифра, поэтому он
+подаётся в арифметику напрямую.
 
 ## Ограничения
 

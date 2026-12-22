@@ -301,12 +301,12 @@ hijos.
 ## Los predicados
 
 Todo predicado devuelve sí/no y solo es válido dentro de un `<test>` (o de un `<valid>`,
-más abajo). Los cuatro toman operandos enteros; se acepta un carácter donde se entiende su
-valor como dígito.
+más abajo). `<equals>`, `<greater_than>` y `<less_than>` comparan enteros, y un string de un
+solo dígito cuenta como su número. `<is_digit>` toma un string de un carácter.
 
 ### `<equals>` — dos enteros son iguales
 
-**Toma** dos valores → **da** verdadero o falso. La comparación es laxa entre tipos: `5` y `"5"` son iguales.
+**Toma** dos valores → **da** verdadero o falso. Un string de un solo dígito se lee como su número, así que `5` y `"5"` son iguales. Un string de dígitos más largo, como `"10"`, detiene la corrida hasta que lo envuelva en [`<to_number>`](arithmetic.mdx#to_number).
 
 Verdadero cuando sus dos hijos se evalúan al mismo entero. Es el bloque de construcción
 para «¿el residuo es cero?», «¿coincidió el dígito verificador?», «¿esto es exactamente
@@ -414,7 +414,7 @@ escalera de rangos de `low → high` (vea el ejemplo de calificaciones de más a
 
 ### `<is_digit>` — un carácter es `0`–`9`
 
-**Toma** un string de **un solo carácter** → **da** verdadero o falso. Un string más largo da falso, así que `"12"` no pasa.
+**Toma** un string de **un solo carácter** → **da** verdadero o falso. Un string más largo da falso, así que `"12"` no pasa. Un número también da falso: para evaluar como texto el resultado de una operación aritmética, envuélvalo en [`<concat>`](strings.mdx).
 
 Verdadero cuando su argumento de un solo carácter es un dígito decimal. Útil al clasificar
 los caracteres de un código alfanumérico mixto. Aquí [`<slice>`](strings.mdx) toma el
@@ -505,7 +505,7 @@ salió uno par.
 Un valor de control 10 en un ISBN-10 normalmente se escribe con la letra `X`. Si un campo
 debe quedarse puramente numérico, esas filas hay que descartarlas. Este pack calcula la
 revisión ponderada mod-11 y exige que sea **menor que 10**; cualquier otra cosa se
-regenera. Esta es la misma garantía que dan los packs de ISBN integrados.
+regenera. El `common.book.isbn10` incluido no tiene esa regla y escribe la `X`.
 
 ```xml
 <sequence name="base"><gen type="regex" value="[0-9]{9}"/></sequence>

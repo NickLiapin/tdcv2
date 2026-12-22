@@ -106,7 +106,7 @@ The call is identical; the header change is invisible from the config's side:
 
 Use this form to point at a big census or catalog CSV without copying it into the pack.
 
-**Both** engines deal the same rows — the streaming default and `mode="memory"` alike.
+All three engines deal the same rows.
 A weight is a **non-negative integer** (a raw count, not a
 percentage). An empty weight cell (`Smith,`) is an error, not a silent zero, and a
 deliberate `0` excludes the value.
@@ -141,7 +141,7 @@ The same `delimiter:` also sets the column separator for an external `file:` CSV
 A pack can return a **generator** instead of a list, so that the address yields a
 _computed_ value. It's written in TDC's own DSL, so there's nothing new to learn. Set
 `generator: tdc` in the header; the body is a [`<gen>`](../generators/overview.mdx). Here
-is a US-style license plate — three letters, a dash, four digits:
+is a US-style license plate — three letters and four digits:
 
 ```text
 ---
@@ -149,7 +149,7 @@ description: US license plate
 address: usa.vehicle.plate
 generator: tdc
 ---
-<gen type="regex" value="[A-Z]{3}-[0-9]{4}"/>
+<gen type="regex" value="[A-Z]{3}[0-9]{4}"/>
 ```
 
 Call it exactly like a list-backed template:
@@ -164,8 +164,8 @@ YHZ8189
 LRG8608`}
 </Terminal>
 
-It runs on the same engine as your config, so every guarantee holds — determinism, and
-portability to the future Python and Java runtimes — and it's **safe** even when
+It runs on the same engine as your config, so every guarantee holds: the same seed gives
+the same rows, in every implementation. And it's **safe** even when
 downloaded, because it's a parsed, limited DSL with no system access. Give generator
 files a `.tdc` extension (data files stay `.txt`) so you can tell them apart at a
 glance; the file name becomes the last address segment (`plate.tdc` → `…plate`).
@@ -179,7 +179,7 @@ what to return.
 
 Names resolve to English under the default `en` locale. This example deliberately sets
 `locale: es` to show a naming convention English doesn't have: a Spanish full name made
-of two given names and two surnames.
+of two given names and two surnames. It needs the Spanish pack: `tdcv2 pack add es`.
 
 ```text
 ---
@@ -247,9 +247,10 @@ Over 100 rows, exactly 60 carry two surnames and 40 carry one: the split is deal
 windows of 100 rows, like any `percent`, rather than left to chance.
 
 **Engine note.** The streaming engine deals that share row by row like any other, so a
-config using this pack streams. A pack body carrying its own `<valid>` is the exception:
-rejecting a drawn row and drawing again has no row-at-a-time form, so such a config runs
-on the in-memory engine, and its memory grows with `count`. See [Which engine runs your
+config using this pack streams. The exception is a pack that has shares **and** a `<valid>`
+of its own: such a config runs on the in-memory engine, and its memory grows with `count`. A
+weighted list drawn inside the pack counts as shares. A pack with a `<valid>` and no shares
+streams. See [Which engine runs your
 config](../guides/large-outputs.mdx#which-engine-runs-your-config).
 
 Inside a [`<case>`](../reference/tags.mdx#distributions-and-choice), build the value out
@@ -371,8 +372,8 @@ independent of each other.
 
 ## Where custom packs go
 
-- The **built-in set** ships in the repo under `data/packs/` and is scanned
-  automatically at startup.
+- The **built-in set** — `common`, `en` and `usa` — is inside the installed program and is
+  scanned automatically at startup.
 - **Your own folders** are added with the CLI flag `--data-path <folder>` (repeatable)
   or with the library's `dataPaths` — see [Installing packs](installing-packs.mdx).
 
@@ -380,9 +381,10 @@ independent of each other.
 
 - **Two files claiming the same address** → `TDC170`, naming both files. Rename or move
   one.
-- **A file that lands at no address** — a header, but no `address:`, no `locale:`, and a
-  path whose first segment is no locale, country or `common` → `TDC171`, a warning
-  naming the file. It is skipped, so a later `value=` naming it fails with `TDC071`.
+- **A file that lands at no address** — a loose file at the top of a data folder, with a
+  header but no `address:` and no `locale:` → `TDC171`, a warning naming the file. It is
+  skipped, so a later `value=` naming it fails with `TDC071`. Any folder gives the file an
+  address: `mypack/codes.txt` is `mypack.codes`.
 - **A typo in a path** in the config (`value="person.lastNam"`) → `TDC071`,
   "unknown template path", raised before generation starts.
 - Hidden files (anything starting with `.`) and `README` / `LICENSE` / `CHANGELOG` are

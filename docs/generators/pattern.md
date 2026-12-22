@@ -104,7 +104,7 @@ generated values; the orange line is the picture:
 
 ![Generated values land exactly on the drawn curve](../img/pattern/signal.svg)
 
-*Every row lands exactly on the stroke — a single line carries no randomness at all.*
+*Every row lands exactly on the stroke — it is one pixel thick, so there is no randomness at all.*
 
 - **drawn** — the line drawn in the file
 - **made** — generated values (40 rows)
@@ -146,9 +146,12 @@ first mark it meets, and **from the bottom up** to the first mark it meets.
 - **mark** — the readings themselves: top-down and bottom-up
 
 - Both readings land on the **same** spot → that column is an **exact point** on the
-  graph. Every row that falls there gets that one value, with no randomness.
+  graph. Every row that falls there gets that one value, with no randomness. In a PNG the
+  same spot means ink at most two pixels tall.
 - The readings land **apart** → that column is a **band**. A row falling there gets a
   random value between the two edges, fixed by the [`seed`](../core-concepts/determinism.md#top).
+  A thick stroke in a PNG is a band as tall as the stroke, and so is a steep stretch of a
+  thin one. An SVG line has no thickness: its `stroke-width` is ignored.
 
 So a picture with two strokes is a **corridor**, and each row picks a random value
 between them. Here is the input file and 300 rows generated from it:
@@ -296,8 +299,8 @@ Nothing leaves the range, whatever coordinates you drew in. Combine `y_range` wi
 
 `y_range` always means **the range of the values you get**. In `mode="density"` the
 value axis is the drawing's width rather than its height, so there the range is
-stretched across the picture from left to right — the attribute keeps its meaning
-even though the axis changes.
+stretched from the leftmost point of the drawing to the rightmost — the attribute keeps
+its meaning even though the axis changes.
 
 ## `fit` — where a drawing from a file lands
 
@@ -329,6 +332,10 @@ the drawing's **width**, not its height, so `fit` places its left and right edge
 of its lowest and highest point. `fit` is simply a narrower `y_range` for a drawing read
 from `src` — it changes axis exactly where `y_range` changes axis, and never separately.
 
+The image frame of a PNG counts only for the height. Across the width a PNG is measured
+like any other drawing, from its first inked column to its last, so empty margins on the
+left and right change nothing.
+
 `fit` is **refused beside `points` / `upper` / `lower`** ([`TDC300`](../reference/errors.md#top)).
 A typed point is already a percentage of the 0..100 board — `80` means 80% of `y_range` —
 so there is nothing left to place, and writing both would be a config saying two things
@@ -351,7 +358,9 @@ typed   62.3  62.5  73.4  76.0  71.7  75.0  61.3  64.3
 drawn   62.3  62.5  73.4  76.0  71.7  75.0  61.3  64.3
 ```
 
-Digit for digit, and the same in all five implementations — the pair is a shared fixture.
+Each line is a run of its own, with the same seed and the same sequence name, and the two
+agree digit for digit in all five implementations. Two sequences in one config scatter
+independently, as any two sequences do.
 
 > [!NOTE]
 > **Higher on the picture means larger in value**
@@ -409,7 +418,7 @@ for five rows means. Draw in more detail, or ask for more rows: at a million row
 same drawing spells itself out completely, every peak included. The point of the rule is
 that you can look at your own drawing beforehand and say what will come out.
 
-![A zigzag read at 300 rows and at 6 rows](../img/pattern/saw.svg)
+![A zigzag read at 300 rows and at 7 rows](../img/pattern/saw.svg)
 
 *The same zigzag. With rows to spare, every tooth comes through; with seven rows, each one reads the place its own line crosses the drawing, and the teeth in between are simply not among the seven readings asked for.*
 
@@ -496,7 +505,7 @@ The single stroke of `line-input.png` again, this time with `spread="6"`:
 - **band** — the ±6 corridor you never drew
 - **made** — generated values (60 rows)
 
-The trend is untouched; each row just sits somewhere inside ±5 of it. Like the
+The trend is untouched; each row just sits somewhere inside ±6 of it. Like the
 corridor, the scatter is **deterministic** — the same seed reproduces it exactly.
 `spread` also works on a drawing that is already a band: it widens the band by `N` on
 both sides.
@@ -636,19 +645,21 @@ the other and it takes about twice as many of the values:
 
 Things worth knowing about `density`:
 
-- **Zero is the picture's floor.** For a PNG that's the bottom edge of the image; for
-  an SVG or inline points it's the lowest point of the drawing. Wherever the curve is
-  at its lowest, that value never occurs — so bring your curve down to the baseline at
-  the edges of the range you want.
+- **Zero is the picture's floor.** For a PNG that's the bottom edge of the image, for an
+  SVG the lowest point of the drawing, and for inline points the `0` of their 0..100
+  board. Where the curve touches the floor, that value never occurs — so bring your curve
+  down to it at the edges of the range you want.
 - **A band contributes its top edge.** If the drawing is a corridor, the outline is
   what shapes the distribution.
 - **`interp` still applies, and it moves real weight.** `smooth` gives a rounded
   distribution rather than a polygonal one — but if the drawing is a BAR CHART, one
   declared share per bar, use `interp="step"`. It is the only mode that holds a value
   across the whole bar; `linear` and `smooth` run a line THROUGH each point, so a peak
-  bleeds into its neighbours. Measured on ten bars, 200,000 rows, a peak declared at
-  40%: `step` kept the two centre bars at 28.4% and 27.9%, `smooth` concentrated them
-  into 41.5% and 10.0%. Same points, different shares — the choice is not cosmetic.
+  bleeds into its neighbors. `step` holds a point's value until the next point, so ten bars
+  take eleven points, the last one closing the tenth bar:
+  `0,1 10,2 20,4 30,8 40,40 50,25 60,10 70,5 80,3 90,2 100,2`.
+  Over 200,000 rows the bars declared at 8% and 40% come out at 8% and 40% with `step`, at
+  24% and 32% with `linear`, and at 24% and 33% with `smooth`.
 - **`spread` is refused here.** The drawing is already the scatter, so combining the
   two is a mistake rather than a feature.
 - **A flat drawing means "no preference"** and gives a uniform spread across the
@@ -658,7 +669,7 @@ Things worth knowing about `density`:
 
 ## Details
 
-- **Deterministic:** where the drawing is a single line, a row's value is the
+- **Deterministic:** where the drawing is a single thin line, a row's value is the
   height there (no randomness at all); where it is a band — or where `spread` is set
   — the scatter is fixed by the [`seed`](../core-concepts/determinism.md#top). Same seed
   and config → same result.

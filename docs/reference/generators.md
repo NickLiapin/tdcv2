@@ -38,13 +38,13 @@ These work on almost any generator (see [Masks & case](../guides/masks-and-case.
 - `case=` / `mask=` — letter case and display masks.
 - `missing=` — leave a share of the cells blank.
 
-Four types refuse all three ([TDC015](errors.md#top)), and for one reason:
+Four types refuse all three, and `anomaly=` too ([TDC015](errors.md#top)):
 [`formula`](../generators/formula.md#top), [`running`](../generators/running.md#top) and
 [`stat`](../generators/stat.md#top) are resolved in declaration order, before the formatting
 layer runs, and [`pool`](../pools/overview.md#top) hands the row a whole member rather than a
-value of its own. Refused rather than ignored, because the answer exists one step later
-and is better: the interpolation filter runs where the value is PRINTED, so
-`${{Weight|mask:x}}` and `${{Doctor.name|upper}}` work today.
+value of its own. A [`date`](../generators/date.md#top) with `of=` refuses them as well. Format
+these where the value is printed: the interpolation filter runs there, so
+`${{Weight|mask:x}}` and `${{Doctor.name|upper}}` work.
 
 The next two only work when the generator produces something they can act on — and they
 part ways on what happens elsewhere: `order=`/`cycle=` are REFUSED, `anomaly=` is about the
@@ -62,8 +62,9 @@ value rather than the generator:
   including a numeric string from [`text`](../generators/text.md#top),
   [`file`](../generators/file.md#top) or a pack. A non-numeric value beside numeric ones — a
   name in a mixed list — passes through unchanged, because there is no "further out" for
-  it. A list with **no** numbers at all is refused ([TDC243](errors.md#top)): nothing there
-  could ever be pushed out of range, so the attribute would do nothing on every row.
+  it. A list written in the config with **no** numbers at all is refused
+  ([TDC243](errors.md#top)). Names that come from a file, a pack, or a regex are not checked:
+  they pass through unchanged, and nothing is reported.
   See [Anomalies & missing values](../guides/anomalies.md#top).
 
 See also the [Generators overview](../generators/overview.md#top).

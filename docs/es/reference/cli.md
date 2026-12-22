@@ -19,11 +19,11 @@ tdcv2 <input.tdc> [options]
 > [!NOTE]
 > **De dónde sale `tdcv2`**
 >
-> `npm install -D tdcv2`, `pip install tdcv2` y `cargo install tdcv2` dejan el comando
-> `tdcv2` en su PATH desde el mismo paquete que lleva la biblioteca. Maven y NuGet no tienen
-> equivalente del `bin` de npm, así que en Java y C# la línea de comandos es un segundo
-> artefacto; [Instalación](../getting-started/installation.md#top) tiene la pestaña de cada
-> uno. Un alias hace que todos los comandos de esta página se lean igual. Todo lo de abajo
+> `pip install tdcv2` y `cargo install tdcv2` dejan el comando `tdcv2` en su PATH, desde el
+> mismo paquete que lleva la biblioteca. `npm install -D tdcv2` lo deja en `node_modules/.bin`
+> del proyecto, así que ahí escriba `npx tdcv2`. Maven y NuGet no tienen equivalente del `bin`
+> de npm, así que en Java y C# la línea de comandos es un segundo artefacto;
+> [Instalación](../getting-started/installation.md#top) tiene la pestaña de cada uno. Un alias hace que todos los comandos de esta página se lean igual. Todo lo de abajo
 > funciona igual en cualquier implementación.
 
 Además de generar, la CLI tiene `tdcv2 init` y `tdcv2 pack` para la configuración inicial
@@ -92,8 +92,8 @@ archivo. `--seed` lo sobrescribe: las columnas de contador (`Id`) y de recorrido
 `--count 4` renderiza cuatro filas, y son las cuatro primeras de las diez de arriba:
 cada columna, `Status` incluida, continúa la misma serie sea cual sea el conteo. Las
 partes como `percent` son exactas en cada ventana completa de filas, 100 para porcentajes
-enteros. Solo `uniq` y los nombres integrados que describen toda la ejecución, como
-`_total`, cambian con el conteo. Vea
+enteros. Lo que describe toda la ejecución sí cambia con el conteo: `uniq`, un `stat`, un
+`pattern` estirado sobre la ejecución y los nombres integrados como `_total` y `_last`. Vea
 [Determinismo y proporciones](../core-concepts/determinism.md#una-ejecución-larga-empieza-por-la-corta).
 
 ## `--output` — escribir en un archivo
@@ -139,14 +139,16 @@ tdcv2: invalid --now "yesterday" — expected YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss 
 ## `--data-path` — datos externos
 
 Cuando un config lee `src="@data/…"`, la CLI necesita saber dónde está la carpeta
-`data/`. Se le indica con `--data-path` (es repetible — las carpetas se recorren en orden):
+`data/`. Se le indica con `--data-path`. La opción es repetible, y las carpetas se recorren de
+la última a la primera: si dos de ellas tienen el mismo archivo, gana la carpeta indicada en
+último lugar.
 
 ```bash
 tdcv2 demo.tdc --data-path ./data --data-path ./private-data -o out.csv
 ```
 
 Una ruta relativa simple como `src="names.txt"` se busca primero junto al archivo `.tdc`
-y después en las carpetas de `--data-path`.
+y después en las carpetas de `--data-path`, en ese mismo orden.
 
 ## Velocidad y motores — `--jobs`, `--mode`, `--engine`
 
@@ -156,9 +158,10 @@ por su cuenta si paralelizar. En resumen:
 - **`--jobs N`** — fija a mano la cantidad de hilos de trabajo. Esto es **solo cuestión
   de velocidad**: la salida es byte por byte idéntica a la de una corrida de un solo hilo.
 - **`--mode memory`** — el motor pequeño en RAM (una salida de emergencia para datos
-  chicos y para la API de objetos). Da **los mismos valores** que los demás motores
-  ([determinismo](../core-concepts/determinism.md#top)); simplemente mantiene cada columna en
-  RAM en vez de transmitirla.
+  chicos y para la API de objetos). Mantiene cada columna en RAM en vez de transmitirla, y da
+  **los mismos valores** que los demás motores ([determinismo](../core-concepts/determinism.md#top)).
+  Las excepciones son un grupo `<uniq>` y `uniq="true"` en una secuencia compuesta: este motor
+  acomoda sus filas de otra manera que el motor 3.
 - **`--engine 1|2|3`** — fuerza un motor específico; `--stream` es un alias heredado de
   `--engine 2`. `--mode` describe un coste, y una ejecución que describe un coste todavía
   puede acabar en otro motor.
@@ -173,9 +176,11 @@ por su cuenta si paralelizar. En resumen:
   que dice la nota. [Qué motor ejecuta su
   configuración](../guides/large-outputs.md#qué-motor-corre-su-configuración) lista las formas.
 
-TDC calcula cuántos hilos caben en la RAM de esta máquina y toma esa cantidad — en una
-máquina débil la corrida simplemente va más lenta, no se cae a la mitad. Todo el detalle
-está en [Volúmenes grandes](../guides/large-outputs.md#top).
+TypeScript y Python calculan cuántos hilos caben en la RAM de esta máquina y no arrancan más
+que esos: en una máquina débil la corrida simplemente va más lenta, no se cae a la mitad. Java
+y C# toman hasta todos los núcleos menos uno y no miran la memoria: si a la corrida le falta
+RAM, fije `--jobs` a mano. Rust corre en un solo hilo. Todo el detalle está en
+[Volúmenes grandes](../guides/large-outputs.md#top).
 
 ## `--progress` — observar una ejecución larga
 
@@ -207,7 +212,12 @@ Cada refresco escribe `<output>.progress.tmp` y lo renombra sobre `<output>.prog
 que un lector nunca alcanza un archivo a medio escribir. El `.tmp` queda visible junto a la
 salida mientras dura la corrida. `tdcv2 format -w` hace lo mismo con `<file>.tmp`.
 
-Las fases, en este orden cuando ocurren: `uniq-scan` (se calcula el hash de la tupla de cada
+La primera escritura es `{"phase":"starting"}`, antes de que el trabajo tenga un número que
+informar. Está ahí para que el archivo EXISTA desde el primer momento: quien no encuentra
+archivo no puede distinguir "aún no empezó" de "murió", y levantar una docena de workers en
+una configuración grande lleva segundos.
+
+Después vienen las fases, en este orden cuando ocurren: `uniq-scan` (se calcula el hash de la tupla de cada
 fila), `uniq-sort` (se ordenan los montones), `uniq-repair` (se comprueban y reordenan las
 tuplas repetidas) y `render` (se escriben las filas).
 
@@ -224,14 +234,14 @@ sería un número al que esta corrida quizá nunca llegue, y una barra construid
 saltaría, que es lo único que una barra no debe hacer. Dibuje la fase y sus propios números:
 esos siempre son ciertos.
 
-`uniq-repair` no trae `done`/`total` en una corrida paralela: allí el arreglo se calcula en
-una sola llamada y no en pasos contables. En una
-ejecución `uniq` grande ninguna de ellas domina: medida en 6.000.000 de filas sobre
+En una corrida paralela `uniq-repair` trae `done` y `total` en `0`: allí el arreglo se calcula
+en una sola llamada y no en pasos contables. Muestre la fase sin barra.
+
+En una ejecución `uniq` grande ninguna fase domina. Medida en 6.000.000 de filas sobre
 900.000.000 de pares posibles, escribir las filas llevó 17 segundos, calcular el hash de cada
 tupla 12, ordenar los montones 3 y la reparación 7, de unos 40 en total.
 
-Dentro de una fase los números solo suben, y la fase termina en su propio total: una
-barra
+Dentro de una fase los números solo suben, y la fase termina en su propio total: una barra
 dibujada a partir de ellos nunca salta hacia atrás ni se queda corta. `uniq-repair` son
 varios pasos de distinta naturaleza informados sobre una única escala creciente, así que su
 total es el trabajo que la reparación lleva asumido hasta ese momento y no una cifra
@@ -239,12 +249,6 @@ conocida de antemano.
 
 La última escritura es `{"phase":"done","percent":100,...}` con los
 segundos de reloj que duró la ejecución.
-
-La primera escritura es `{"phase":"starting"}`, antes de que el trabajo tenga un número que
-informar. Está ahí para que el archivo EXISTA desde el primer momento: quien no encuentra
-archivo no puede distinguir "aún no empezó" de "murió", y levantar una docena de workers en
-una configuración grande lleva segundos. En una corrida paralela `uniq-repair` no trae
-`done`/`total`: allí el arreglo se calcula en una sola llamada y no en pasos contables.
 
 Dos cosas hacen que sea seguro consultarlo. El archivo se reemplaza de forma atómica, así
 que quien lo lee nunca ve medio JSON. Y se **reescribe al menos una vez por segundo** —el
@@ -255,9 +259,7 @@ está, diga lo que diga su contenido.
 Ese latido es en la medida de lo posible, y conviene saberlo con precisión. El temporizador
 vive en el mismo proceso, así que un tramo de cómputo ininterrumpido puede retenerlo: medido
 en una corrida de 1.500.000 filas con `<uniq>`, el silencio más largo fue de 10,9 segundos,
-durante el arreglo. Antes de que existiera el temporizador, la misma corrida pasó 2 minutos
-16 segundos sin escribir estando perfectamente sana, suficiente para que quien siguiera esta
-página la diera por muerta. Juzgue la vida en minutos y no en segundos, y la regla se
+durante el arreglo. Juzgue si la corrida sigue viva en minutos y no en segundos, y la regla se
 sostiene.
 
 Necesita `-o`: el archivo de estado vive junto a la salida, así que sin salida no hay dónde
@@ -276,13 +278,19 @@ y vuelve a empezar, es que la ejecución se está recorriendo dos veces: convend
 reportarlo como un fallo en vez de convivir con ello.
 
 El mismo canal está en la biblioteca en todas las implementaciones, como una devolución de
-llamada que recibe `(phase, done, total)`.
+llamada. En TypeScript `onProgress` recibe un solo objeto, `{ phase, done, total }`; en Python,
+Java, C# y Rust la función recibe tres argumentos, `(phase, done, total)`.
 
 ## `tdcv2 check`
 
 Lee una configuración, la valida y no genera nada. Es lo que quiere en un hook de
-pre-commit o en un paso de CI: responde «¿esto correría?» sin gastar el tiempo de
-correrlo.
+pre-commit o en un paso de CI: encuentra los errores de una configuración sin gastar el tiempo
+de correrla.
+
+`check` no sortea valores, así que no puede ver lo que solo aparece al sortear: un grupo
+`<uniq>` que pide más combinaciones de las que dan sus valores, o una lista con
+`order="sequential"` y `cycle="false"` más corta que la ejecución. Esos casos detienen la
+ejecución misma, con código de salida 1.
 
 ```bash
 tdcv2 check demo.tdc

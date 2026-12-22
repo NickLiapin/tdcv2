@@ -49,15 +49,16 @@ TDC has three engines and picks one from your config — the fast streaming one 
 default, the exact on-disk one for uniqueness, the small in-RAM one under `mode="memory"`
 and for the shapes that need a whole column at once. The object API is not one of those
 shapes: `toArray`, `iterate` and `getAt` run on whichever engine the router picked, the
-same as text output. **They all produce the same values from the same seed.** A row's value is derived from `(seed, column name, row number)`, so it does
-not depend on which engine computed it, on what the columns beside it drew, or on how
+same as text output. A row's value is derived from `(seed, column name, row number)`, so it
+does not depend on which engine computed it, on what the columns beside it drew, or on how
 many threads wrote the file.
 
-That is worth stating plainly because it used to be false: the engines drew in different
-orders, and one object could answer differently depending on whether you called
-`toString()` or `iterate()`. They agree now, and every shared fixture is checked on all
-three. See [Large outputs](../guides/large-outputs.mdx) for how the engine gets chosen —
-useful for speed and memory, and not something your data depends on.
+**The exception is a combination kept unique**: a [`<uniq>`](../constructs/unique-values.mdx)
+group, or `uniq="true"` on a compound sequence. The in-memory engine and the exact one
+arrange such rows differently. TDC always picks the same engine for the same config, so you
+see the difference only when you name an engine yourself, with `engine=`, `--engine` or
+`mode="memory"`. See [Large outputs](../guides/large-outputs.mdx) for how the engine gets
+chosen.
 :::
 
 `seed` is set on [`<env>`](configuration.mdx). Its value is any string — a hash, a word,
@@ -147,8 +148,8 @@ the rest of the flag are on [`--now`](../reference/cli.mdx#--now--pin-the-clock)
 
 `count` is how many times the block is rendered. It's set on
 [`<env>`](configuration.mdx), defaults to **10**, and is overridden by the CLI flag
-`--count` or the API `{ count }` option. The value is a positive integer written as a
-string.
+`--count` or the API `{ count }` option. The value is a whole number, 0 or more, written as
+a string. `count="0"` prints no records, only the `<before>` and `<after>` text.
 
 ```xml
 <env count="1000" seed="demo" local="en">
@@ -209,14 +210,13 @@ this is a random choice by weight: common names come up more often.
 
 **Two kinds of exception depend on `count` by definition:**
 
-- [`uniq`](../constructs/unique-values.mdx). To keep values from repeating, TDC lays a
-  unique column out across the whole run, so it changes with `count`.
+- [`uniq`](../constructs/unique-values.mdx) over a combination of fields: a `<uniq>` group,
+  or `uniq="true"` on a compound sequence. To keep combinations from repeating, TDC arranges
+  them across the whole run. `uniq="true"` on a single column does not depend on `count`,
+  except on an [`advanced_regex`](../generators/advanced-regex.mdx).
 - `_total`, `_last`, [statistics](../generators/stat.mdx), a
   [`pattern`](../generators/pattern.mdx) stretched over the run, and the row total sent
   to an [`http`](../generators/http.mdx) service.
-
-**Before 0.6.0**, shares were counted against the whole `count`, and changing it
-reshuffled the rows.
 
 ### Built-ins that depend on the total
 

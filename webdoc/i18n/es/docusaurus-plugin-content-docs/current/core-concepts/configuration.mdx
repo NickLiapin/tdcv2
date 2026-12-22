@@ -50,19 +50,19 @@ Hay exactamente un `<tdc>`, y solo como raíz. Un documento sin raíz `<tdc>` fa
 
 | Atributo           | Obligatorio | Qué hace                                                                 |
 | :----------------- | :---------- | :----------------------------------------------------------------------- |
-| `version` / `v`    | no          | Versión mínima del DSL que necesita el archivo                           |
+| `version` / `v`    | no          | Versión mínima del lenguaje TDC que necesita el archivo                  |
 | `regex_max_length` | no          | Límite global de longitud para [`type="regex"`](../generators/regex.mdx) |
 | `comment`          | no          | Comentario libre, ignorado por el motor                                  |
 
 ### `version` (alias `v`)
 
-Declara la versión mínima del DSL de la que depende el archivo. Si `version` —o su alias
-corto `v`— es mayor que la versión del motor en ejecución, el archivo se rechaza de
-inmediato: un DSL más nuevo puede usar [generadores](../generators/overview.mdx),
-condiciones o sintaxis que el motor viejo no entiende, y producir datos incorrectos en
-silencio sería peor que detenerse. Se usa cuando una configuración depende de una función
-agregada en una versión específica y conviene obtener una falla clara en un motor
-desactualizado en lugar de una confusa.
+Declara la versión mínima del **lenguaje** TDC de la que depende el archivo. El lenguaje tiene su
+propia versión, aparte de la del programa: es `0.1.0`,
+imprima lo que imprima `tdcv2 --version`. Si `version` —o su alias corto `v`— es mayor que esa, el archivo se rechaza de inmediato: un
+lenguaje más nuevo puede usar [generadores](../generators/overview.mdx), condiciones o sintaxis
+que este motor no entiende, y producir datos incorrectos en silencio sería peor que detenerse.
+Escriba, pues, `version="0.1.0"`, u omita el atributo. Un número de versión del programa, como
+`version="0.6.0"`, se rechaza.
 
 {/* doc-check: skip the error's location line embeds a machine temp path */}
 
@@ -77,7 +77,6 @@ desactualizado en lugar de una confusa.
 note: Update TDC before processing this file; newer DSL features may not exist in this runtime.`}
 </Terminal>
 
-Omitir la versión sigue permitido, por compatibilidad con configuraciones antiguas.
 
 ### `regex_max_length`
 
@@ -120,7 +119,7 @@ aborted: 1 error`}
 
 </Terminal>
 
-La protección solo permite que un resultado ya finito sea más largo; nunca vuelve finito
+Subir el techo solo permite que un resultado ya finito sea más largo; nunca vuelve finito
 un patrón infinito. El tratamiento completo está en la página del
 [generador regex](../generators/regex.mdx).
 
@@ -205,9 +204,9 @@ id=3`}
 </Terminal>
 
 Una ejecución corta es el comienzo de una larga: las tres primeras filas de `count="3"`
-coinciden con las tres primeras de `count="1000"`, partes de `percent` incluidas. Solo
-`uniq` y los nombres integrados que describen toda la ejecución, como `_total`, cambian
-con `count`; el porqué está en
+coinciden con las tres primeras de `count="1000"`, partes de `percent` incluidas. Las
+excepciones son las combinaciones que `uniq` mantiene únicas y todo lo que describe la ejecución
+entera, como `_total`; la lista completa está en
 [Determinismo y proporciones](determinism.mdx#una-ejecución-larga-empieza-por-la-corta).
 
 ### `seed`
@@ -257,7 +256,8 @@ Phillip`}
 </Terminal>
 
 Cambiar el locale es lo que hace que el mismo diseño produzca datos en otro idioma: una
-demostración de localización. Con `local="es"` la configuración idéntica toma los datos
+demostración de localización. Con TDC viene solo `en`; cualquier otro locale se instala antes, por
+ejemplo con `tdcv2 pack add es`. Con `local="es"` la configuración idéntica toma entonces los datos
 del paquete de nombres en español:
 
 <Terminal title="tdcv2 names.tdc  (local=es)">
@@ -378,10 +378,7 @@ Escribir `<env … />` es el error `TDC014`:
 {`error[TDC014]: <env/> cannot be self-closing — its attributes and children would be ignored`}
 </Terminal>
 
-Es una protección contra un bug de datos silencioso: un `<env>` autocerrado descartaba
-tanto `count` como `seed`, de modo que una configuración que pedía tres registros con semilla
-producía calladamente diez con una semilla aleatoria. Use siempre la forma completa
-`<env> … </env>`.
+Use siempre la forma completa `<env> … </env>`.
 
 ## Siguiente
 

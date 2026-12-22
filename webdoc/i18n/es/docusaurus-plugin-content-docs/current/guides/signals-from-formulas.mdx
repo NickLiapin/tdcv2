@@ -11,9 +11,11 @@ import Legend from '@site/src/components/Legend';
 
 Casi todas las columnas de una configuración se **sortean**: un nombre de un paquete, un
 número de un rango, una fecha de una ventana. Una señal funciona de otra manera. Su valor en
-cada instante no es una elección: se deduce del punto en el tiempo en el que está. Ese es el
-trabajo de [`<gen type="formula">`](../generators/formula.mdx), y es la única construcción
-que produce una forma en lugar de un saco de valores.
+cada instante no es una elección: se deduce del punto en el tiempo en el que está. Cuando esa
+forma se puede escribir con aritmética, es trabajo de
+[`<gen type="formula">`](../generators/formula.mdx). Para una tendencia, una estación y un
+ruido ya hechos use [`timeseries`](../generators/timeseries.mdx), y para una curva que
+prefiera dibujar, [`pattern`](../generators/pattern.mdx).
 
 Esta guía construye un electrocardiograma sintético: un CSV de dos columnas que dibuja un
 latido reconocible al graficarlo. El mismo método sirve para cualquier medición que se
@@ -206,11 +208,23 @@ forma aparece.
 
 | Para cambiar          | Edite                            | Efecto                                        |
 | :-------------------- | :------------------------------- | :-------------------------------------------- |
-| La frecuencia cardíaca| `1000` en `Onset` y `N`          | `600` da 100 latidos por minuto               |
+| La frecuencia cardíaca| el período en `N`, `Onset` y `Phase` | `600` da 100 latidos por minuto, vea abajo |
 | El muestreo           | `4` en `T`                       | `2` da 500 muestras por segundo               |
 | La fuerza del pico    | `1.20` en `Amp`                  | la altura de R en milivoltios                 |
 | La regularidad        | `45` en `Onset`                  | `0` deja cada latido exactamente en un segundo|
 | La calidad del sensor | `sd` en `Noise`                  | más grande es un registro más ruidoso         |
+
+Para acelerar el pulso se cambian tres líneas. Las campanas están colocadas sobre un latido de
+1000 unidades, así que `Phase` comprime ese latido al nuevo período:
+
+```xml
+<sequence name="N"><gen type="formula" expr="floor(T / 600)"/></sequence>
+<sequence name="Onset"><gen type="formula" expr="N * 600 + 45 * sin(N * 1.7)"/></sequence>
+<sequence name="Phase"><gen type="formula" expr="(T - Onset) * 1000 / 600"/></sequence>
+```
+
+En diez segundos caben entonces 17 picos, separados entre 532 y 668 milisegundos. Si deja
+`Phase` como estaba, cada latido se corta dentro de su onda T.
 
 Vale la pena poner el `45` a `0` una vez. El trazo sigue siendo correcto y empieza a parecer
 fabricado, lo que enseña cuánto de «realista» vive en la irregularidad y no en la forma.

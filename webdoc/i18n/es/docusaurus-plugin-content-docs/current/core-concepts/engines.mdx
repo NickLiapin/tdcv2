@@ -18,9 +18,6 @@ máquina y en los cinco lenguajes.
 | **2 — streaming** | Calcula cada fila a partir de su número y la escribe enseguida | No crece con la cantidad de filas |
 | **3 — exacto, en disco** | Calcula las filas como el de streaming, y busca y repara las repeticiones con archivos en disco | No crece mientras haya pocas repeticiones |
 
-El motor 3 tiene una excepción: `uniq="true"` sobre un
-[contador](../generators/counters.mdx) guarda la columna entera en memoria, y la memoria
-crece con `count`.
 
 ## Qué motor le toca a su configuración
 
@@ -28,13 +25,13 @@ Lo decide una sola pregunta: **¿se puede calcular una fila sin mirar las demás
 
 - **Se puede** — el motor de streaming. Así funciona casi todo: listas con
   [`percent`](determinism.mdx#percent--proporciones-exactas), números, fechas, plantillas,
-  contadores, [`parent`](../guides/hierarchical-dependencies.mdx),
+  contadores (también con `uniq="true"`), [`parent`](../guides/hierarchical-dependencies.mdx),
   [`<mix>`](../constructs/mix.mdx), [fórmulas](../generators/formula.mdx).
 - **No se puede, pero la revisión cabe en disco** — el motor exacto. Es el caso de un grupo
   [`<uniq>`](../constructs/unique-values.mdx) a nivel de `<env>`, y de `uniq="true"` sobre una
-  secuencia compuesta o un contador.
+  secuencia compuesta hecha de listas [`text`](../generators/text.mdx).
 - **Hace falta la columna entera a la vez** — el motor en memoria. Es el caso de
-  `uniq="true"` sobre una columna corriente, de un [total acumulado](../generators/running.mdx),
+  `uniq="true"` sobre una sola columna sorteada, de un [total acumulado](../generators/running.mdx),
   de un [estadístico](../generators/stat.mdx) y de unos pocos más. La lista completa está en
   [Salidas grandes](../guides/large-outputs.mdx#qué-motor-corre-su-configuración).
 
@@ -59,11 +56,12 @@ tdcv2: runs on engine 1 (in memory): uniq="true" on "K"`}
 
 - **`mode="disk"`** es el valor por defecto. TDC elige entre los tres motores y toma el
   motor en memoria solo cuando ningún otro sirve.
-- **`mode="memory"`** es siempre el motor 1. Conviene para corridas pequeñas.
+- **`mode="memory"`** significa el motor 1. Conviene para corridas pequeñas.
 
 También existe `engine="1"`, `"2"` o `"3"` (`--engine` en la línea de comandos), que nombra
-el motor directamente. Un motor de streaming nombrado así rechaza la configuración que no
-puede construir en vez de pasarla a otro. Por lo general solo hace falta para mediciones.
+el motor directamente y se impone a `mode`. Si el motor 2 no puede construir la configuración,
+la corrida se detiene con un error. Si el que no puede es el motor 3, la configuración corre en
+el motor 1 y una nota en stderr lo dice. Por lo general solo hace falta para mediciones.
 
 ## Cuándo una corrida se reparte entre núcleos
 
@@ -78,9 +76,10 @@ repartir entre varios núcleos. Los bytes de salida no cambian.
 | C# | desde 100.000 filas | hilos dentro de un proceso |
 | Rust | nunca | siempre un hilo |
 
-Por su cuenta, TDC toma todos los núcleos menos uno. Java toma menos en corridas cortas: un
-hilo por cada 25.000 filas, es decir, cuatro para 100.000. `--jobs N` fija la cantidad a
-mano, y entonces no hay umbral. No se reparten:
+Por su cuenta, TDC toma todos los núcleos menos uno. TypeScript y Python toman menos cuando
+tantos trabajadores no cabrían en la memoria. Java toma menos en corridas cortas: un hilo por
+cada 25.000 filas, es decir, cuatro para 100.000. `--jobs N` fija la cantidad a mano, y entonces
+no hay umbral. No se reparten:
 
 - una corrida en el motor en memoria;
 - `uniq="true"` sobre una secuencia compuesta;

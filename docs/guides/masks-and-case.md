@@ -51,12 +51,12 @@ values **in order** instead of at random.
 > next. What matters is the shape of each transformation.
 
 > [!WARNING]
-> **Two generators do not go through this layer**
+> **Some generators do not go through this layer**
 >
 >
-> `running` and `stat` read a column that already exists and publish the number as it
-> stands, so `mask=`, `case=`, `missing=`, `repeat=` and `anomaly=` **on those two** are
-> refused (TDC015) rather than accepted and ignored. Reach for the filter at the point the
+> `running`, `stat`, `formula`, `pool`, and a `date` with `of=` are worked out from data that
+> already exists, and publish the result as it stands. On them `mask=`, `case=`, `missing=`,
+> `repeat=`, and `anomaly=` are refused (TDC015) rather than accepted and ignored. Reach for the filter at the point the
 > value is printed instead — `${{Total|mask:x}}` — which runs after the number is final.
 >
 
@@ -188,7 +188,8 @@ anna lee       ->  lee, anna
 
 Neither one depends on how long the words are — that's the point of counting words
 rather than characters. `w[-1]` is the last word whether the name has two parts or
-four, and `w[1..-1]` is "everything except the first".
+four, and `w[1..-1]` is "everything except the first". On a value of one word there is
+nothing after the first, so `w[1..-1]` prints nothing.
 
 ### What actually happens: the pool
 

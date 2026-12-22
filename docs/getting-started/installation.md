@@ -40,7 +40,7 @@ own.
 
 #### Node.js — npm
 
-**Requirements:** Node.js **22.22.2** or newer in the 22 line, or **24.15** or newer.
+**Requirements:** Node.js **22.22.2** or newer in the 22 line, **24.15** or newer in the 24 line, or **26** and newer.
 
 ```bash
 npm install -D tdcv2
@@ -53,8 +53,8 @@ one. The `common`, `en` and USA data packs come with the package, so they run
 without downloading anything.
 
 `npx` is not decoration here: `npm install -D` puts the command in
-`node_modules/.bin`, not on your PATH. The other four ecosystems below install it
-as a real command, so their examples say plain `tdcv2`.
+`node_modules/.bin`, not on your PATH. pip, cargo and `dotnet tool` install it as a
+real command, so their examples below say plain `tdcv2`; Java runs a jar.
 
 To work on the engine itself instead, run it from a checkout of the repository.
 Build it once:
@@ -227,18 +227,17 @@ from a range with [`type="number"`](../generators/number.md#top):
 </tdc>
 ```
 
-Run it with whichever command your install gave you. Three ecosystems put
-`tdcv2` on your PATH from the same package that carries the library; Maven and
-NuGet have no equivalent of npm's `bin`, so for those the command line is a
-second artefact:
+Run it with whichever command your install gave you. npm, pip and cargo bring the
+command in the same package that carries the library. Maven and NuGet have no
+equivalent of npm's `bin`, so for those the command line is a second artefact:
 
 | Installed with | The command                                                                                                |
 | :------------- | :--------------------------------------------------------------------------------------------------------- |
-| Node.js        | `npx tdcv2 tdcv2-examples/01-starter.tdc`                                                                  |
-| Python         | `tdcv2 tdcv2-examples/01-starter.tdc`                                                                      |
-| Rust           | `tdcv2 tdcv2-examples/01-starter.tdc`, after `cargo install tdcv2`                                         |
+| Node.js        | `npx tdcv2 demo.tdc`                                                                  |
+| Python         | `tdcv2 demo.tdc`                                                                      |
+| Rust           | `tdcv2 demo.tdc`, after `cargo install tdcv2`                                         |
 | C#             | `tdcv2 demo.tdc`, after `dotnet tool install --global Tdcv2.Cli`                                           |
-| Java           | `java -jar tdcv2-0.6.0-cli.jar tdcv2-examples/01-starter.tdc` — the `cli` classifier of the library's own coordinates            |
+| Java           | `java -jar tdcv2-0.6.0-cli.jar demo.tdc` — the `cli` classifier of the library's own coordinates            |
 
 From the repository root, `./run demo.tdc` is the shortest of them all.
 
@@ -273,10 +272,10 @@ value, the way a faker does — no file, no `<env>`, one call:
 ```typescript
 import { tdc } from 'tdcv2';
 
-tdc.person.lastName(); // Jones
-tdc.person.male.firstName(); // Robert
+tdc.person.lastName(); // Price
+tdc.person.male.firstName(); // Mark
 tdc.common.finance.iban(); // DE62299399441396459682
-tdc.country.usa.docs.ssn(); // 699209702 — with its real check digits
+tdc.country.usa.finance.aba_routing(); // 119939949 — with its real check digit
 tdc.lang.ru.person.lastName(); // after `tdcv2 pack add ru`
 ```
 
@@ -285,11 +284,11 @@ tdc.lang.ru.person.lastName(); // after `tdcv2 pack add ru`
 ```python
 from tdcv2 import tdc
 
-tdc.person.lastName()           # Jones
-tdc.person.male.firstName()     # Robert
-tdc.common.finance.iban()       # DE62299399441396459682
-tdc.country.usa.docs.ssn()      # 699209702 — with its real check digits
-tdc.lang.ru.person.lastName()   # after `tdcv2 pack add ru`
+tdc.person.lastName()                  # Price
+tdc.person.male.firstName()            # Mark
+tdc.common.finance.iban()              # DE62299399441396459682
+tdc.country.usa.finance.aba_routing()  # 119939949 — with its real check digit
+tdc.lang.ru.person.lastName()          # after `tdcv2 pack add ru`
 ```
 
 #### Java
@@ -299,11 +298,11 @@ import io.github.nickliapin.tdc.quick.Quick;
 
 Quick tdc = Quick.tdc();
 
-tdc.get("person.lastName");        // Jones
-tdc.get("person.male.firstName");  // Robert
-tdc.get("common.finance.iban");    // DE62299399441396459682
-tdc.get("usa.docs.ssn");           // 699209702 — with its real check digits
-tdc.get("ru.person.lastName");     // after `java -jar tdcv2-cli.jar pack add ru`
+tdc.get("person.lastName");          // Price
+tdc.get("person.male.firstName");    // Mark
+tdc.get("common.finance.iban");      // DE62299399441396459682
+tdc.get("usa.finance.aba_routing");  // 119939949 — with its real check digit
+tdc.get("ru.person.lastName");       // after `java -jar tdcv2-cli.jar pack add ru`
 ```
 
 #### C#
@@ -313,11 +312,11 @@ using Tdcv2.Quick;
 
 dynamic tdc = Quick.Tdc;
 
-tdc.person.lastName();          // Jones
-tdc.person.male.firstName();    // Robert
-tdc.common.finance.iban();      // DE62299399441396459682
-tdc.country.usa.docs.ssn();     // 699209702 — with its real check digits
-tdc.lang.ru.person.lastName();  // after `tdcv2 pack add ru`
+tdc.person.lastName();                  // Price
+tdc.person.male.firstName();            // Mark
+tdc.common.finance.iban();              // DE62299399441396459682
+tdc.country.usa.finance.aba_routing();  // 119939949 — with its real check digit
+tdc.lang.ru.person.lastName();          // after `tdcv2 pack add ru`
 ```
 
 #### Rust
@@ -327,11 +326,11 @@ use tdcv2::quick::Quick;
 
 let mut tdc = Quick::new();
 
-tdc.get("person.lastName")?;        // Jones
-tdc.get("person.male.firstName")?;  // Robert
-tdc.get("common.finance.iban")?;    // DE62299399441396459682
-tdc.get("usa.docs.ssn")?;           // 699209702 — with its real check digits
-tdc.get("ru.person.lastName")?;     // after `tdcv2 pack add ru`
+tdc.get("person.lastName")?;          // Price
+tdc.get("person.male.firstName")?;    // Mark
+tdc.get("common.finance.iban")?;      // DE62299399441396459682
+tdc.get("usa.finance.aba_routing")?;  // 119939949 — with its real check digit
+tdc.get("ru.person.lastName")?;       // after `tdcv2 pack add ru`
 ```
 
 Both routes read the same data packs, so the surname in a one-line call and the surname
@@ -401,7 +400,7 @@ full workflow (the config file, pack shadowing, removing packs) is covered in
 
 ## What's next
 
-- **[Your first dataset](first-data.md#top)** — write, run, and extend a config in three minutes.
+- **[Your first dataset](first-data.md#top)** — write, run, and extend a config.
 - **[CLI reference](../reference/cli.md#top)** — every flag: `--seed`, `--count`, `--output`, `--locale`, `--data-path`, and exit codes.
 - **[Installing data packs](../data-packs/installing-packs.md#top)** — the full `init` / `pack` workflow.
 

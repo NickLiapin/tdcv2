@@ -10,8 +10,8 @@ import Terminal from '@site/src/components/Terminal';
 
 Names, cities, states, companies, and other lists are [**data packs**](overview.mdx).
 They ship **separately from the engine**, so updating the library never overwrites your
-data, and heavy sets don't bloat every install. A sensible default set is bundled (the
-top 1000 first names, for instance); the full and extra sets are fetched on demand with
+data, and heavy sets don't bloat every install. Three sets come with the program —
+`common`, `en` and `usa`; every other language and country is fetched on demand with
 `tdcv2 pack`.
 
 The whole flow is two commands, and the order matters:
@@ -21,8 +21,8 @@ The whole flow is two commands, and the order matters:
 
 `init` comes first because it answers a question `pack` cannot: which folder is
 _yours_. Packs deliberately do not live inside the installed library — if they did,
-every `npm update`, `pip install -U` or dependency bump would wipe a gigabyte of data
-you chose. `init` writes down a folder that belongs to your project, and every
+every `npm update`, `pip install -U` or dependency bump would wipe the data you
+chose. `init` writes down a folder that belongs to your project, and every
 implementation reads that same file, so a pack downloaded once is found by all of them.
 
 Skip `init` and `pack` has nowhere to put anything, and says so rather than guessing:

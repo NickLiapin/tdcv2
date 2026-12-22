@@ -114,6 +114,7 @@ WTR-3189
 | Литералы               | `ABC-42`                     | Ровно эти символы                          |
 | Экранированные символы | `\.\+\(\)\\`                 | Точка, плюс, скобки, обратный слеш         |
 | Символ по коду         | `\x41`, `\u0410`             | `A`, `А` — символ с этим кодом             |
+| Табуляция              | `\t`                         | Символ табуляции                           |
 | Классы символов        | `[ABC]`, `[a-z]`, `[A-Z0-9]` | Один символ из набора                      |
 | Unicode BMP-диапазон   | `[а-я]`, `[א-ת]`, `[ぁ-ゖ]`  | Один символ из диапазона                   |
 | Именованный алфавит    | `\a{kana.hiragana}`          | Один символ из встроенного алфавита        |
@@ -370,7 +371,7 @@ BCAC-B-C     C-B-ACA-
 AА-29
 ```
 
-Обратная косая черта перед любой другой буквой отвергается, а не читается как буква: `\q` —
+`\t` — это табуляция. Обратная косая черта перед любой другой буквой отвергается, а не читается как буква: `\q` —
 это `TDC097`, и опечатка в шаблоне останавливается на `check`, не доходя до файла.
 
 ## Unicode-алфавиты
@@ -484,8 +485,7 @@ Backreference связывает части строки между собой: 
 `tdcv2 bad.tdc`
 
 ```
-error: invalid regex generator pattern: backreference "\1" points to
-a group that is not generated yet
+error[TDC097]: invalid regex generator pattern: regex: backreference "\1" points to a group that is not generated yet at offset 2
 ```
 
 Если capture находится внутри повторения, backreference использует **последнее**
@@ -575,8 +575,7 @@ YA-900-YA
 `tdcv2 bad.tdc`
 
 ```
-error: invalid regex generator pattern: conditional group "(?(area)...)"
-tests group "area", which is not generated yet
+error[TDC097]: invalid regex generator pattern: regex: conditional group "(?(area)...)" tests group "area", which is not generated yet at offset 8
 ```
 
 ## Ограничение длины — `regex_max_length`
@@ -592,8 +591,7 @@ tests group "area", which is not generated yet
 `tdcv2 token.tdc`
 
 ```
-error: invalid regex generator pattern: regex can produce 40 characters,
-which exceeds regex_max_length=32
+error[TDC097]: invalid regex generator pattern: regex can produce 40 characters, which exceeds regex_max_length=32
 ```
 
 Поднимите лимит для всего конфига на `<tdc>`. Это удобно, когда в конфиге
@@ -659,8 +657,7 @@ PXJS4YC5M13GUWUS7BVTYLT6Y3YFXOC04TLQUFZF
 `tdcv2 bad.tdc`
 
 ```
-error: invalid regex generator pattern: unbounded "+" quantifier is not
-allowed; use "{1,n}"
+error[TDC097]: invalid regex generator pattern: regex: unbounded "+" quantifier is not allowed; use "{1,n}" at offset 5
 ```
 
 ## Уникальные значения — `uniq="true"`
@@ -701,7 +698,7 @@ allowed; use "{1,n}"
 
 ## См. также
 
-- **[Advanced Regex](advanced-regex.md#top)** — тот же движок плюс взвешенный выбор.
+- **[Advanced Regex](advanced-regex.md#top)** — тот же движок плюс взвешенный выбор и `(?if{…})`.
 - **[Symbol](symbol.md#top)** — когда нужен только набор символов, а не структура.
 - [`regex_max_length`](../reference/attributes.md#top) и [`alphabet`](../reference/attributes.md#top).
 

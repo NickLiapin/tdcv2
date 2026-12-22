@@ -40,7 +40,7 @@ Claude Code, Codex, Cursor, VS Code и Gemini CLI могут писать и з�
 <Tabs groupId="install">
 <TabItem value="node" label="Node.js — npm" default>
 
-**Требования:** Node.js **22.22.2** или новее в линейке 22 либо **24.15** или новее.
+**Требования:** Node.js **22.22.2** или новее в линейке 22, **24.15** или новее в линейке 24 либо **26** и новее.
 
 ```bash
 npm install -D tdcv2
@@ -52,8 +52,8 @@ npx tdcv2 init
 `common`, `en` и США идут вместе с пакетом, поэтому они работают без единой загрузки.
 
 `npx` здесь не украшение: `npm install -D` кладёт команду в `node_modules/.bin`, а не
-в PATH. Остальные четыре экосистемы ниже ставят её настоящей командой, поэтому там в
-примерах просто `tdcv2`.
+в PATH. pip, cargo и `dotnet tool` ставят её настоящей командой, поэтому ниже в их
+примерах просто `tdcv2`; в Java запускается jar.
 
 Если же вы хотите работать над самим движком, запускайте его из копии репозитория.
 Соберите его один раз:
@@ -230,17 +230,17 @@ tdcv2 tdcv2-examples/01-starter.tdc
 </tdc>
 ```
 
-Запустите той командой, которую дала ваша установка. Три экосистемы кладут `tdcv2` в
-PATH из того же пакета, что несёт библиотеку; у Maven и NuGet нет аналога npm-овского
-`bin`, поэтому там командная строка — отдельный артефакт:
+Запустите той командой, которую дала ваша установка. npm, pip и cargo приносят команду в
+том же пакете, что и библиотеку. У Maven и NuGet нет аналога npm-овского `bin`, поэтому там
+командная строка — отдельный артефакт:
 
 | Язык    | Команда                                                                                                         |
 | :------ | :-------------------------------------------------------------------------------------------------------------- |
-| Node.js | `npx tdcv2 tdcv2-examples/01-starter.tdc`                                                                                            |
-| Python  | `tdcv2 tdcv2-examples/01-starter.tdc`                                                                                                |
-| Rust    | `tdcv2 tdcv2-examples/01-starter.tdc`, после `cargo install tdcv2`                                                                   |
-| C#      | `tdcv2 tdcv2-examples/01-starter.tdc`, после `dotnet tool install --global Tdcv2.Cli`                                                |
-| Java    | `java -jar tdcv2-%%TDC_JAVA_VERSION%%-cli.jar tdcv2-examples/01-starter.tdc` — классификатор `cli` у координат самой библиотеки                     |
+| Node.js | `npx tdcv2 demo.tdc`                                                                                            |
+| Python  | `tdcv2 demo.tdc`                                                                                                |
+| Rust    | `tdcv2 demo.tdc`, после `cargo install tdcv2`                                                                   |
+| C#      | `tdcv2 demo.tdc`, после `dotnet tool install --global Tdcv2.Cli`                                                |
+| Java    | `java -jar tdcv2-%%TDC_JAVA_VERSION%%-cli.jar demo.tdc` — классификатор `cli` у координат самой библиотеки                     |
 
 Из корня репозитория короче всех — `./run demo.tdc`.
 
@@ -256,7 +256,7 @@ PATH из того же пакета, что несёт библиотеку; у
 конфиг с тем же сидом каждый раз даёт тот же вывод.
 :::
 
-Если вы получили три строки вида `Имя, N лет`, установка работает. Проверьте
+Если вы получили три строки вида `Имя, возраст N`, установка работает. Проверьте
 воспроизводимость, запустив команду второй раз, — три строки будут теми же.
 Затем переопределите число строк и сид прямо из командной строки, не трогая файл:
 
@@ -275,10 +275,10 @@ tdcv2 demo.tdc --count 20 --seed alt
 ```typescript
 import { tdc } from 'tdcv2';
 
-tdc.person.lastName(); // Jones
-tdc.person.male.firstName(); // Robert
+tdc.person.lastName(); // Price
+tdc.person.male.firstName(); // Mark
 tdc.common.finance.iban(); // DE62299399441396459682
-tdc.country.usa.docs.ssn(); // 699209702 — с настоящими контрольными цифрами
+tdc.country.usa.finance.aba_routing(); // 119939949 — с настоящей контрольной цифрой
 tdc.lang.ru.person.lastName(); // после `tdcv2 pack add ru`
 ```
 
@@ -288,11 +288,11 @@ tdc.lang.ru.person.lastName(); // после `tdcv2 pack add ru`
 ```python
 from tdcv2 import tdc
 
-tdc.person.lastName()           # Jones
-tdc.person.male.firstName()     # Robert
-tdc.common.finance.iban()       # DE62299399441396459682
-tdc.country.usa.docs.ssn()      # 699209702 — с настоящими контрольными цифрами
-tdc.lang.ru.person.lastName()   # после `tdcv2 pack add ru`
+tdc.person.lastName()                  # Price
+tdc.person.male.firstName()            # Mark
+tdc.common.finance.iban()              # DE62299399441396459682
+tdc.country.usa.finance.aba_routing()  # 119939949 — с настоящей контрольной цифрой
+tdc.lang.ru.person.lastName()          # после `tdcv2 pack add ru`
 ```
 
 </TabItem>
@@ -303,11 +303,11 @@ import io.github.nickliapin.tdc.quick.Quick;
 
 Quick tdc = Quick.tdc();
 
-tdc.get("person.lastName");        // Jones
-tdc.get("person.male.firstName");  // Robert
-tdc.get("common.finance.iban");    // DE62299399441396459682
-tdc.get("usa.docs.ssn");           // 699209702 — с настоящими контрольными цифрами
-tdc.get("ru.person.lastName");     // после `java -jar tdcv2-cli.jar pack add ru`
+tdc.get("person.lastName");          // Price
+tdc.get("person.male.firstName");    // Mark
+tdc.get("common.finance.iban");      // DE62299399441396459682
+tdc.get("usa.finance.aba_routing");  // 119939949 — с настоящей контрольной цифрой
+tdc.get("ru.person.lastName");       // после `java -jar tdcv2-cli.jar pack add ru`
 ```
 
 </TabItem>
@@ -318,11 +318,11 @@ using Tdcv2.Quick;
 
 dynamic tdc = Quick.Tdc;
 
-tdc.person.lastName();          // Jones
-tdc.person.male.firstName();    // Robert
-tdc.common.finance.iban();      // DE62299399441396459682
-tdc.country.usa.docs.ssn();     // 699209702 — с настоящими контрольными цифрами
-tdc.lang.ru.person.lastName();  // после `tdcv2 pack add ru`
+tdc.person.lastName();                  // Price
+tdc.person.male.firstName();            // Mark
+tdc.common.finance.iban();              // DE62299399441396459682
+tdc.country.usa.finance.aba_routing();  // 119939949 — с настоящей контрольной цифрой
+tdc.lang.ru.person.lastName();          // после `tdcv2 pack add ru`
 ```
 
 </TabItem>
@@ -333,11 +333,11 @@ use tdcv2::quick::Quick;
 
 let mut tdc = Quick::new();
 
-tdc.get("person.lastName")?;        // Jones
-tdc.get("person.male.firstName")?;  // Robert
-tdc.get("common.finance.iban")?;    // DE62299399441396459682
-tdc.get("usa.docs.ssn")?;           // 699209702 — с настоящими контрольными цифрами
-tdc.get("ru.person.lastName")?;     // после `tdcv2 pack add ru`
+tdc.get("person.lastName")?;          // Price
+tdc.get("person.male.firstName")?;    // Mark
+tdc.get("common.finance.iban")?;      // DE62299399441396459682
+tdc.get("usa.finance.aba_routing")?;  // 119939949 — с настоящей контрольной цифрой
+tdc.get("ru.person.lastName")?;       // после `tdcv2 pack add ru`
 ```
 
 </TabItem>
@@ -365,7 +365,8 @@ tdc.get("ru.person.lastName")?;     // после `tdcv2 pack add ru`
 из коробки, поэтому пример из проверки выше работает без каких-либо докачек.
 Полные и дополнительные наборы скачиваются по требованию.
 
-Настраивается это двумя командами — по одному разу каждая:
+Настраивается это двумя командами: `init` — один раз, `pack add` — для всего, что
+понадобится. `pack list` покажет, из чего выбирать:
 
 ```bash
 tdcv2 init            # выбрать, где лежат пакеты, и локаль по умолчанию
@@ -408,6 +409,6 @@ tdcv2 pack add en usa # скачать и подключить нужные па
 
 ## Что дальше
 
-- **[Ваш первый набор данных](first-data.mdx)** — написать, запустить и расширить конфиг за три минуты.
+- **[Ваш первый набор данных](first-data.mdx)** — написать, запустить и расширить конфиг.
 - **[Справочник CLI](../reference/cli.mdx)** — все флаги: `--seed`, `--count`, `--output`, `--locale`, `--data-path` и коды выхода.
 - **[Установка пакетов данных](../data-packs/installing-packs.mdx)** — полный процесс `init` / `pack`.

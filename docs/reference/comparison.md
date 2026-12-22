@@ -58,7 +58,7 @@ Code is "1.0": == 1
 Code is "+1": == 1
 ```
 
-All four columns **are** the number one, so `== 1` is true on all four. Only the first one
+All four values **are** the number one, so `== 1` is true on all four. Only the first one
 **prints** as `1`, so `=== 1` is true once.
 
 ## `==` — the same number
@@ -108,7 +108,7 @@ One rule, no steps: print both sides and compare the characters.
 
 - A column prints as whatever it holds.
 - A number you wrote prints the way it would in the output: `1` is `1`, `1.5` is `1.5`.
-- `true` and `false` print as those five and four letters.
+- `true` and `false` print as those four and five letters.
 - Nothing at all — an empty column — prints as the empty text.
 
 ```xml

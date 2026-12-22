@@ -71,15 +71,14 @@ separada por comas cuando contiene uno de varios:
 50        10`}
 </Terminal>
 
-Ambas formas existen para que una constante o un pequeño conjunto de números se quede
-**dentro del generador numérico**, donde los atributos numéricos significan lo que
-dicen. Antes no se aceptaba ninguna de las dos, y la única manera de escribir «siempre
-50» era `<gen type="text" value="50"/>` — una lista de cadenas que parecen un número.
-Eso funciona, y sigue funcionando, pero la comprobación es distinta de una forma que
-importa: una lista de texto se comprueba leyéndola, así que `value="hello,50"` con
-`anomaly=` pasa y luego genera picos solo la mitad de las veces pedidas, porque una
-palabra no se puede multiplicar. En `number` cada valor es un número por
-construcción, así que la tasa declarada es la tasa entregada.
+La lista se sortea de nuevo en cada fila, así que las proporciones son iguales solo de
+forma aproximada: sobre 3 000 filas `value="10,20,35"` da 1015, 953 y 1032. Cuando los
+conteos tienen que ser exactos, escriba la lista en [`text`](text.mdx), que reparte 1 000 de
+cada uno.
+
+A cambio, en `number` cada valor es un número por construcción. Una lista `text` puede
+llevar palabras, y [`anomaly=`](../guides/anomalies.mdx) no puede multiplicar una palabra:
+con `value="hello,50"` los picos salen solo la mitad de las veces pedidas.
 
 ## Un rango
 
@@ -312,7 +311,7 @@ value="0..100" exclude="40..60"        → 82
 value="0..9" include="100"             → 8`}
 </Terminal>
 
-Dos cosas que vale la pena saber:
+Vale la pena saber:
 
 - **La elección sí es genuinamente uniforme** sobre todo lo que queda. `value="0..9"
 exclude="3"` da exactamente 1/9 para cada uno de los nueve números
@@ -320,7 +319,7 @@ exclude="3"` da exactamente 1/9 para cada uno de los nueve números
   los rangos, no los números.
 - **Un conjunto no tiene decimales.** `include`/`exclude` forman un conjunto de números enteros
   y eligen uno uniformemente, así que `decimals=` no tiene nada que redondear. Juntos se
-  rechazan (`TDC255`) — antes el motor descartaba `decimals` y emitía enteros sin decir nada.
+  rechazan (`TDC255`).
 - **`exclude` tiene la última palabra.** El conjunto final es
   `(base ∪ include) − exclude`, así que un número agregado por `include` y quitado por
   `exclude` desaparece. Si no queda nada después de los modificadores, eso es el error

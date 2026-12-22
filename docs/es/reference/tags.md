@@ -65,12 +65,13 @@ Todas las etiquetas del DSL de TDC, con el lugar donde se explican a fondo.
 | :--------- | :------------------------------------------------------------------ | :------------------------------------------------------------ |
 | `<assert>` | Una propiedad que la ejecución terminada debe cumplir, o se detiene con un mensaje | [Configuraciones que se comprueban solas](../constructs/self-checking.md#top) |
 
-`<data>` aparece dos veces porque se lee de dos maneras. Dentro de una `<line>` es
-salida: texto literal en el que se interpolan los `${{…}}`. Dentro de una
-`<sequence>` es dato: sin nombre, es el pegamento entre los generadores de una
+`<data>` aparece dos veces porque lo que significa depende de dónde está. Dentro de una
+`<line>` es salida: texto literal en el que se interpolan los `${{…}}`. Dentro de un `<case>`
+o un `<default>` es el valor de esa rama, y allí también se interpolan los `${{…}}`. Dentro
+de una `<sequence>` es texto sin más, llaves incluidas: sin nombre, es el pegamento entre los
+generadores de una
 [secuencia compuesta por valor](../core-concepts/sequences.md#una-secuencia-compuesta-por-valor);
-con `name`, es un [campo constante](../core-concepts/sequences.md#un-campo-constante),
-el único campo que no cuesta ni un sorteo.
+con `name`, es un [campo constante](../core-concepts/sequences.md#un-campo-constante).
 
 Las etiquetas de cálculo (dentro de `<compute>`) tienen su propia lista en la
 [referencia de funciones de cálculo](compute.md#top).

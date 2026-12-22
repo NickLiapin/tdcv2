@@ -51,11 +51,11 @@ Las salidas de ejemplo son ilustrativas — los valores exactos pueden variar en
 versiones del core. Lo que importa es la forma de cada transformación.
 :::
 
-:::warning[Dos generadores no pasan por esta capa]
+:::warning[Algunos generadores no pasan por esta capa]
 
-`running` y `stat` leen una columna que ya existe y publican el número tal cual, así que
-`mask=`, `case=`, `missing=`, `repeat=` y `anomaly=` **en esos dos** se rechazan (TDC015)
-en vez de aceptarse en silencio. Use el filtro en el punto donde se imprime el valor —
+`running`, `stat`, `formula`, `pool` y un `date` con `of=` se calculan a partir de datos que ya
+existen y publican el resultado tal cual. En ellos `mask=`, `case=`, `missing=`, `repeat=` y
+`anomaly=` se rechazan (TDC015) en vez de aceptarse en silencio. Use el filtro en el punto donde se imprime el valor —
 `${{Total|mask:x}}` —, que corre cuando el número ya es definitivo.
 
 :::
@@ -186,7 +186,8 @@ anna lee       ->  lee, anna
 
 Ninguno depende de lo largas que sean las palabras — para eso se cuenta por palabras y
 no por caracteres. `w[-1]` es la última palabra tenga el nombre dos partes o cuatro, y
-`w[1..-1]` es "todo menos la primera".
+`w[1..-1]` es "todo menos la primera". En un valor de una sola palabra no queda nada después
+de la primera, así que `w[1..-1]` no imprime nada.
 
 ### Qué ocurre en realidad: el pool
 

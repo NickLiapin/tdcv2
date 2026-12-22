@@ -60,11 +60,13 @@ a config reads — no file, no `<env>`, one call:
 ```python
 from tdcv2 import tdc
 
-tdc.person.lastName()                             # Jones
-tdc.country.usa.docs.ssn()                        # 699209702, with its real check digits
+tdc.person.lastName()                             # Price
+tdc.country.usa.finance.aba_routing()             # 119939949, with its real check digit
 tdc.person.lastName.many(5)                       # five of them
 tdc.seed("demo").locale("ru").person.lastName()   # pinned and in Russian
 ```
+
+The last line reads the Russian pack, which you install first: `tdcv2 pack add ru`.
 
 The segments stay camelCase here, unlike the method names above. They are addresses
 the packs already carry, not identifiers this package chose, and `person.lastName`

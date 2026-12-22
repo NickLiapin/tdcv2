@@ -86,6 +86,36 @@ had one that happened to be empty.
 | `packs_dir`, `data_paths`       | Where packs and `@data/…` sources are found                            |
 | `base_dir`                      | What a relative `src=` is relative to                                  |
 
+## A run bigger than memory
+
+A `Tdc` is the finished run: `Tdc::new` and `Tdc::from_file` build every row and hold it in
+memory, and `rows()` walks what is already there. To write a file without holding the run,
+start from a plan:
+
+```rust
+use std::path::Path;
+use tdcv2::{Options, Tdc};
+
+let plan = Tdc::plan(Options {
+    config_file: Some("users.tdc".into()),
+    ..Options::default()
+})?;
+
+if let Some(warning) = plan.preflight(false) {
+    eprintln!("{}", warning.message);
+}
+if !plan.write_streaming(Path::new("users.csv"))? {
+    plan.build()?.write_file("users.csv")?;
+}
+```
+
+`write_streaming` holds one row at a time. It returns `false` when the run cannot be streamed —
+a Parquet file, or a config that runs in memory — and the last line then builds it. `preflight`
+takes one argument, whether the whole output will be held as one string. Asked of the plan it
+answers before anything is built; asked of a `Tdc`, after. The `tdcv2` command streams by itself.
+
+## Refused configs and warnings
+
 A refused config comes back as `TdcError::Refused`, which carries the diagnostics **and**
 the source they point into — so a caller can render the offending line rather than only
 quote the message. `diagnostics()` on a successful run carries what the config was warned
@@ -102,11 +132,13 @@ use tdcv2::quick::Quick;
 
 let mut tdc = Quick::new();
 
-tdc.get("person.lastName")?;      // Jones
-tdc.get("usa.docs.ssn")?;         // 699209702, with its real check digits
-tdc.many("person.lastName", 5)?;  // five of them
+tdc.get("person.lastName")?;          // Price
+tdc.get("usa.finance.aba_routing")?;  // 119939949, with its real check digit
+tdc.many("person.lastName", 5)?;      // five of them
 Quick::seeded("demo").locale("ru").get("person.lastName")?;  // pinned and in Russian
 ```
+
+The last line reads the Russian pack, which you install first: `tdcv2 pack add ru`.
 
 The address is a string here, where TypeScript, Python and C# walk it as members.
 The member shape needs one generated function per address, and a generated surface
@@ -127,9 +159,9 @@ minor release would break the guarantee this project is built on without changin
 of TDC.
 
 The one exception is HTTPS, which needs a TLS stack nobody should hand-write. `tdcv2 pack`
-and [`<gen type="http">`](../generators/http.md#top) run **curl** as a child process; if it
-is missing, the command says so and prints the install line for the platform it is on.
-Everything else — generating data, reading local packs, every output format — works
+and [`<gen type="http">`](../generators/http.md#top) run **curl** as a child process. If it is
+missing, `tdcv2 pack` says so and lists how to install it on each platform; a config with an
+`http` generator stops and says that there is no curl on the PATH. Everything else — generating data, reading local packs, every output format — works
 without it.
 
 ## The same names in every language

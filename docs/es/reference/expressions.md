@@ -10,17 +10,20 @@
 
 # Expresiones
 
-El pequeño lenguaje con cuatro hogares, todos leídos de la misma manera:
+Un pequeño lenguaje que se lee igual en todos los lugares donde se usa:
 
 | Dónde                      | Qué responde                                                                     |
 | :------------------------- | :-------------------------------------------------------------------------------- |
-| `if=`                      | si un `<gen>`, una `<line>`, un `<case>` o un `<data>` participa en esta fila     |
+| `if=`                      | si un `<gen>`, un `<data>`, una `<line>` o un `<group>` participa en esta fila    |
 | `filter=`                  | de qué miembros de un [pool](../pools/filter.md#top) puede sortear esta fila         |
+| `missing_when=`            | en qué filas un valor [puede faltar](../guides/missing-data.md#top)                  |
+| `renew=`                   | en qué filas un [pool](../pools/per-group.md#top) se construye de nuevo              |
+| `that=` y `each=` de un `<assert>` | si se cumple una [comprobación de los datos](../constructs/self-checking.md#top) |
 | `expr=`                    | el VALOR de una columna [`formula`](../generators/formula.md#top)                    |
 | un parámetro de distribución | el valor de `mean`, `sd`, `lambda` … [en esta fila](../guides/statistical-distributions.md#un-parámetro-puede-seguir-a-otra-columna) |
 
-Los dos primeros consumen la respuesta como un sí/no y tiran el valor; los dos últimos lo
-conservan. Mismos operadores, mismas funciones, mismos nombres para las mismas columnas —
+Los dos últimos conservan el valor que da la expresión; todos los demás lo leen como un sí o un
+no. Mismos operadores, mismas funciones, mismos nombres para las mismas columnas —
 que es lo que impide que una condición y una columna calculada acaben significando cosas
 distintas con las mismas palabras.
 
@@ -64,9 +67,15 @@ condiciones de arriba dejaron pasar — la misma forma que un `else`.
 | `_count`, `_last` | un [integrado](builtins.md#top) — el número de fila, la marca de última fila    |
 
 La palabra desnuda es lo que permite escribir `Gender == Male` sin comillas. También
-significa que **una errata se compara consigo misma y no coincide con nada, en silencio** —
-por eso un nombre desconocido a la derecha de un punto lanza [TDC193](errors.md#top) en vez de
-pasar.
+significa que **una errata se compara como palabra y no coincide con nada**, así que `check`
+busca erratas:
+
+- Un nombre desconocido a la izquierda (`Gendr == Male`) o un campo desconocido
+  (`Person.Emial`) es un error, [TDC215](errors.md#top).
+- Una palabra que la columna nunca produce (`Gender == Mal`, `Gender.Mal`) es una advertencia,
+  [TDC216](errors.md#top), y la corrida sigue con una rama que ninguna fila toma.
+- En una columna que sale de un pack o de un archivo, el config no enumera los valores, así que
+  una palabra mal escrita no se notifica.
 
 ## Números enteros
 
@@ -82,7 +91,7 @@ expresión construida solo sobre doubles responde así:
 
 Las dos cosas son falsas, y falsas en silencio — que para un generador de datos es la peor forma
 de estar equivocado: la ejecución termina y el archivo parece correcto. Por eso un operando que
-ES un número entero se lleva como tal:
+ES un número entero se lleva como tal, y solo pasa a double cuando algo se lo pide:
 
 | | |
 | :--- | :--- |
@@ -94,8 +103,10 @@ ES un número entero se lleva como tal:
 | `/` | **siempre** en coma flotante — la división no es cerrada sobre los enteros |
 | lo que se pasa a `sqrt`, `log`, `sin`… | pasa a double: esas no tienen respuesta exacta que dar |
 
-El dominio son 64 bits con signo, el mismo que la [capa compute](compute.md#top). Un RESULTADO
-aritmético más allá es un rechazo, con las mismas palabras que usa compute:
+El dominio son 64 bits con signo, el mismo que la [capa compute](compute.md#top): el entero más
+ancho que las cinco implementaciones manejan de forma nativa. Un RESULTADO aritmético más allá
+es un rechazo, con las mismas palabras que usa compute, en vez de un deslizamiento silencioso de
+vuelta a la coma flotante:
 
 `tdcv2 ledger.tdc`
 
@@ -112,7 +123,9 @@ funciona; el precio es que dos literales que redondean al mismo double se compar
 que `10000000000000000000 == 10000000000000000001` es **verdadero**. Si quería un identificador
 y no un número, escríbalo como texto.
 
-Un borde que conviene saber: −2⁶³ se alcanza con aritmética pero no se escribe como literal.
+Un borde que conviene saber: −2⁶³ se alcanza con aritmética pero no se escribe como literal,
+porque `-9223372036854775808` es un signo menos aplicado a una magnitud que supera en uno al mayor
+positivo.
 
 ## Operadores
 
@@ -147,8 +160,8 @@ vea [Comparación y verdad](comparison.md#top), que además fija qué cuenta com
 > que un `%` que tomara prestada la convención del anfitrión haría que un mismo motor diera dos
 > respuestas distintas a la misma pregunta según a qué capa acudiera usted.
 
-`in` toma una lista a su derecha y nada más — una lista en cualquier otro sitio lanza
-[TDC259](errors.md#top). La comparación de dentro es tan laxa como la de `==`, así que una
+`in` toma una lista a su derecha. Un solo valor entre comillas o una columna en ese lugar
+funciona como `==`. Una lista `[…]` en cualquier otro sitio lanza [TDC259](errors.md#top). La comparación de dentro es tan laxa como la de `==`, así que una
 columna de texto contra una lista de palabras numéricas sigue coincidiendo.
 
 ```xml
@@ -329,7 +342,8 @@ justo al lado para cuando sí lo es.
 ## Una columna que lee su propio pasado
 
 Todas las funciones anteriores responden desde UNA fila. `prev(Columna, inicial)` es la
-excepción: lee `Columna` de la fila anterior y, en la primera, entrega `inicial`. Es lo que
+excepción: lee `Columna` de la fila anterior. En la primera fila, y después de una fila donde
+`Columna` salió vacía, entrega `inicial`. Es lo que
 necesita un paseo aleatorio — cada fila es la anterior más un paso — y lo que ninguna
 expresión podía decir antes.
 
@@ -385,6 +399,11 @@ como lista: `sum`, `mean`, `median`, `stddev`, `count`, `at`, `join`, `min` y `m
 la columna por su nombre, reciben sus elementos. Los campos de un
 [pool por fila](../pools/per-row.md#top) se leen igual.
 
+Una lista sigue siendo lista venga de donde venga: de un campo de una secuencia compuesta
+(`count(P.tags)`), de una rama `if=`, de un `<mix>` o un `<switch>`, de un pool. Y se puede
+preguntar por ella en cualquier expresión: `expr=`, `if=`, `filter=`, `missing_when=`, `renew=`,
+un `<assert>`, un parámetro de distribución.
+
 ```xml
 <sequence name="Prices">
   <gen type="number" value="10..200" repeat="3" separator=","/>
@@ -394,6 +413,36 @@ la columna por su nombre, reciben sus elementos. Los campos de un
   <gen type="text" value="ordinary"/>
 </sequence>
 ```
+
+Una columna puede tener una lista solo en algunas filas. Un valor único es una lista de un
+elemento, y una celda vacía es una lista vacía:
+
+```xml
+<tdc>
+  <env count="4" seed="demo" local="en">
+    <sequence name="Kind"><gen type="text" value="retail,bulk"/></sequence>
+    <sequence name="Qty">
+      <gen if="Kind == 'bulk'" type="number" value="10..90" repeat="2..4" separator=";"/>
+      <gen type="number" value="1..9"/>
+    </sequence>
+    <sequence name="N"><gen type="formula" expr="count(Qty)"/></sequence>
+    <sequence name="Sum"><gen type="formula" expr="sum(Qty)"/></sequence>
+  </env>
+  <block><line><data>${{Kind}} | ${{Qty}} | ${{N}} | ${{Sum}}</data></line></block>
+</tdc>
+```
+
+`tdcv2 qty.tdc`
+
+```
+retail | 2 | 1 | 2
+bulk | 72;89 | 2 | 161
+bulk | 83;42;58;40 | 4 | 223
+retail | 4 | 1 | 4
+```
+
+Un valor pegado a partir de varias partes es texto, aunque una de las partes sea una lista. Para
+contar sus elementos, dé un nombre a esa parte: `count(P.tags)`, no `count(P)`.
 
 Las demás funciones y todos los operadores siguen viendo el texto: `len(Prices)` cuenta sus
 caracteres, separadores incluidos. `split` es para un texto que no es una columna de lista,
@@ -442,17 +491,18 @@ tiene paso de redondeo, así que ese bit se vuelve otra fila y otro archivo — 
 herramienta cuya promesa entera es que cinco implementaciones producen los mismos bytes.
 
 Por eso TDC las calcula por sí mismo, igual que ya calcula sus propios números aleatorios en
-vez de confiar en los de cada lenguaje. Cada una cae dentro de **4 ulp** del valor verdadero —
-el mismo vecindario que ocupa una libm — y, mucho más importante, sobre el **mismo** double en
-las cinco. Coincidir con una libm concreta no es el objetivo ni podría serlo: las libms no
+vez de confiar en los de cada lenguaje. La mayoría cae dentro de **4 ulp** del valor verdadero —
+el mismo vecindario que ocupa una libm —; `pow` y las funciones
+[de más abajo](#donde-la-cota-deja-de-medirse-en-ulp) tienen cotas propias. Y, mucho más
+importante, todas caen sobre el **mismo** double en las cinco. Coincidir con una libm concreta no es el objetivo ni podría serlo: las libms no
 coinciden entre sí.
 
-Ese 4 se comprueba, no se afirma, sobre mallas que llegan a los extremos del rango de cada
-función. Los extremos son lo que importa: una serie truncada dos términos antes de tiempo es
+Las cotas se comprueban, no se afirman, sobre una malla de puntos para cada función. Los extremos
+de un intervalo son lo que importa: una serie truncada dos términos antes de tiempo es
 invisible en mitad de un intervalo y se desvía trece ulp en el borde — que es exactamente el
 fallo tras el cual se escribió la comprobación.
 
-`pow` es la única con una cota más ancha, por una razón que conviene conocer:
+`pow` tiene una cota más ancha, por una razón que conviene conocer:
 
 | exponente | cómo se calcula | desviación |
 | :--- | :--- | :--- |
@@ -520,15 +570,15 @@ de tomar ningún logaritmo, así que `log2(8)` es 3 y no 2,9999999999999996.
 
 ### Donde la cota deja de medirse en ulp
 
-Estas cuatro llevan una cota que no se resume en «dentro de 4 ulp», y decirlo es
+Estas funciones llevan una cota que no se resume en «dentro de 4 ulp», y decirlo es
 parte de la referencia, no una nota al pie:
 
 | Función | Lo que se garantiza |
 | :--- | :--- |
-| `erf` | dentro de 4 ulp |
 | `erfc` | dentro de 8 ulp — pasa por e^(−x²), y esa exponencial arrastra el redondeo del cuadrado |
 | `gamma` | **exacta** en los enteros hasta 23, dentro de 7 ulp en los 171 que caben en un double; doce cifras significativas en el resto |
 | `lgamma` | dentro de 32 ulp lejos de sus ceros; en x = 1 y x = 2 la cota con sentido es absoluta, bajo 10⁻¹³ |
+| `beta` | dentro de 1 ulp en enteros mientras a + b no pase de 23; doce cifras significativas en el resto, once cuando a + b pasa de 171 |
 
 `lgamma` es el caso interesante. Vale cero en 1 y en 2, y ningún método que sume
 términos de tamaño 1 puede ser *relativamente* exacto sobre que se cancelen a
@@ -590,7 +640,7 @@ carácter directamente:
 
 ```xml
 <gen if="Weight > 20" .../>      <!-- sí -->
-<gen if="Weight &gt; 20" .../>   <!-- no: TDC103, la entidad son cuatro caracteres -->
+<gen if="Weight &gt; 20" .../>   <!-- no: TDC100, la entidad son cuatro caracteres -->
 ```
 
 ---

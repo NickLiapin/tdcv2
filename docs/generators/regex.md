@@ -114,6 +114,7 @@ one prefix), plain `regex` won't do it — reach for
 | Literals            | `ABC-42`                     | Exactly those characters                  |
 | Escaped characters  | `\.\+\(\)\\`                 | Dot, plus, parens, backslash              |
 | Character by code   | `\x41`, `\u0410`             | `A`, `А` — the character with that code   |
+| Tab                 | `\t`                         | A tab character                           |
 | Character class     | `[ABC]`, `[a-z]`, `[A-Z0-9]` | One character from the set                |
 | Unicode BMP range   | `[а-я]`, `[א-ת]`, `[ぁ-ゖ]`  | One character from the range              |
 | Named alphabet      | `\a{kana.hiragana}`          | One character from a built-in alphabet    |
@@ -365,7 +366,7 @@ takes four. Both work inside a class too, so `[\x30-\x39]` is the digits:
 AА-29
 ```
 
-A backslash before any other letter is refused rather than read as the letter: `\q` is
+`\t` is a tab. A backslash before any other letter is refused rather than read as the letter: `\q` is
 `TDC097`, so a typo in a pattern stops at `check` instead of reaching the file.
 
 ## Unicode alphabets
@@ -477,8 +478,7 @@ forward reference is an error:
 `tdcv2 bad.tdc`
 
 ```
-error: invalid regex generator pattern: backreference "\1" points to
-a group that is not generated yet
+error[TDC097]: invalid regex generator pattern: regex: backreference "\1" points to a group that is not generated yet at offset 2
 ```
 
 If the capture sits inside a repetition, the backreference uses the **last** value
@@ -567,8 +567,7 @@ point to one — the group has produced nothing yet, so the branch could never b
 `tdcv2 bad.tdc`
 
 ```
-error: invalid regex generator pattern: conditional group "(?(area)...)"
-tests group "area", which is not generated yet
+error[TDC097]: invalid regex generator pattern: regex: conditional group "(?(area)...)" tests group "area", which is not generated yet at offset 8
 ```
 
 ## The length guard — `regex_max_length`
@@ -584,8 +583,7 @@ could exceed it is rejected **before** generation:
 `tdcv2 token.tdc`
 
 ```
-error: invalid regex generator pattern: regex can produce 40 characters,
-which exceeds regex_max_length=32
+error[TDC097]: invalid regex generator pattern: regex can produce 40 characters, which exceeds regex_max_length=32
 ```
 
 Raise the cap for the whole config on `<tdc>`. Use this when a config has several
@@ -651,8 +649,7 @@ For example, `+` is rejected immediately:
 `tdcv2 bad.tdc`
 
 ```
-error: invalid regex generator pattern: unbounded "+" quantifier is not
-allowed; use "{1,n}"
+error[TDC097]: invalid regex generator pattern: regex: unbounded "+" quantifier is not allowed; use "{1,n}" at offset 5
 ```
 
 ## Unique values — `uniq="true"`
@@ -692,7 +689,7 @@ not "exactly 70/30". For exact shares, use:
 
 ## See also
 
-- **[Advanced Regex](advanced-regex.md#top)** — the same engine plus weighted choice.
+- **[Advanced Regex](advanced-regex.md#top)** — the same engine plus weighted choice and `(?if{…})`.
 - **[Symbol](symbol.md#top)** — when you only need a character set, not structure.
 - [`regex_max_length`](../reference/attributes.md#top) and [`alphabet`](../reference/attributes.md#top).
 

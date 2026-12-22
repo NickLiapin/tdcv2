@@ -15,11 +15,11 @@ tdcv2 <input.tdc> [options]
 ```
 
 :::note[Where `tdcv2` comes from]
-`npm install -D tdcv2`, `pip install tdcv2` and `cargo install tdcv2` each put `tdcv2` on
-your PATH from the package that carries the library. Maven and NuGet have no equivalent of
-npm's `bin`, so for Java and C# the command line is a second artefact —
-[Installation](../getting-started/installation.mdx) has the tab for each. An alias makes
-every command on this page read the same. Everything below is identical whichever
+`pip install tdcv2` and `cargo install tdcv2` put `tdcv2` on your PATH, from the package that
+carries the library. `npm install -D tdcv2` puts it in the project's `node_modules/.bin`, so
+write `npx tdcv2` there. Maven and NuGet have no equivalent of npm's `bin`, so for Java and C#
+the command line is a second artefact — [Installation](../getting-started/installation.mdx)
+has the tab for each. An alias makes every command on this page read the same. Everything below is identical whichever
 implementation you run.
 :::
 
@@ -86,9 +86,9 @@ seed, so only `Status` changes.
 
 `--count 4` renders four rows, and they are the first four rows of the ten above: every
 column, `Status` included, continues the same series whatever the count. Shares such as
-`percent` are exact in every full window of rows, 100 for whole-number percents. Only
-`uniq` and the built-ins that describe the whole run, such as `_total`, change with the
-count. See
+`percent` are exact in every full window of rows, 100 for whole-number percents. What
+describes the whole run does change with the count: `uniq`, a `stat`, a `pattern` stretched
+over the run, and built-ins such as `_total` and `_last`. See
 [Determinism & proportions](../core-concepts/determinism.mdx#a-long-run-starts-with-the-short-one).
 
 ## `--output` — write to a file
@@ -132,14 +132,15 @@ tdcv2: invalid --now "yesterday" — expected YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss 
 ## `--data-path` — external data
 
 When a config reads `src="@data/…"`, the CLI needs to know where `data/` lives. Pass it
-with `--data-path` (repeatable — the folders are searched in order):
+with `--data-path`. The option is repeatable, and the folders are searched from the last one
+to the first: when two of them hold the same file, the folder named last wins.
 
 ```bash
 tdcv2 demo.tdc --data-path ./data --data-path ./private-data -o out.csv
 ```
 
 A bare relative `src="names.txt"` is looked up next to the `.tdc` file first, then in the
-`--data-path` folders.
+`--data-path` folders, in the same order.
 
 ## Speed and engines — `--jobs`, `--mode`, `--engine`
 
@@ -149,9 +150,10 @@ itself whether to parallelize. In short:
 - **`--jobs N`** — set the worker count by hand. This is **only about speed**: the output
   is byte-identical to a single-threaded run.
 - **`--mode memory`** — the small in-RAM engine, an escape hatch for small datasets and
-  the object API. It produces the **same values** as the other engines
-  ([determinism](../core-concepts/determinism.mdx)); it simply holds every column in RAM
-  instead of streaming it.
+  the object API. It holds every column in RAM instead of streaming it, and produces the
+  **same values** as the other engines ([determinism](../core-concepts/determinism.mdx)). The
+  exceptions are a `<uniq>` group and `uniq="true"` on a compound sequence: this engine
+  arranges their rows differently from engine 3.
 - **`--engine 1|2|3`** — force a specific engine; `--stream` is a legacy alias for
   `--engine 2`. `--mode` describes a cost instead, and a run that describes a cost may still
   be handed to a different engine.
@@ -166,8 +168,10 @@ itself whether to parallelize. In short:
   say. [Which engine runs your
   config](../guides/large-outputs.mdx#which-engine-runs-your-config) lists the shapes.
 
-TDC works out how many threads fit in this machine's RAM and uses that many, so on a weak
-machine a run just takes longer instead of dying halfway through. Full details in
+TypeScript and Python work out how many threads fit in this machine's RAM and start no more
+than that, so on a weak machine a run takes longer instead of dying halfway through. Java and
+C# take up to every core but one and do not look at the memory: if a run is short of RAM
+there, set `--jobs` by hand. Rust runs on one thread. Full details in
 [Large outputs](../guides/large-outputs.mdx).
 
 ## `--progress` — watching a long run
@@ -222,12 +226,12 @@ be a number this run might never reach, and a progress bar built on it would jum
 is the one thing a progress bar must not do. Draw the phase and its own numbers; they are
 always true.
 
-`uniq-repair` carries no `done`/`total` on a parallel run — the arrangement is worked out
-in one call there rather than in steps that could be counted — so it reports the phase
-alone. On a large `uniq` run
-No one of them dominates: measured at 6,000,000 rows over 900,000,000 possible pairs,
-writing the rows took 17 seconds, hashing every tuple 12, sorting the piles 3 and the repair
-7, of about 40 in all.
+On a parallel run `uniq-repair` has both `done` and `total` at `0`: the arrangement is worked
+out in one call there, not in steps that could be counted. Show the phase without a bar.
+
+No single phase dominates a large `uniq` run. Measured at 6,000,000 rows over 900,000,000
+possible pairs, writing the rows took 17 seconds, hashing every tuple 12, sorting the piles 3
+and the repair 7, of about 40 in all.
 
 Within a phase the numbers only ever rise, and a phase ends at its own total — so a bar
 drawn from them never jumps backwards and never stops short of full. `uniq-repair` is
@@ -244,9 +248,7 @@ has not moved for minutes means the process is gone, whatever the content still 
 
 That heartbeat is best-effort, and worth knowing precisely. It is a timer inside the same
 process, so a stretch of uninterrupted computation can hold it off: measured on a
-1,500,000-row `uniq` run, the longest silence was 10.9 seconds, during the repair. Before
-the timer existed the same shape of run went 2 minutes 16 seconds without a write while
-perfectly healthy — long enough for a watcher following this page to call it dead. Judge
+1,500,000-row `uniq` run, the longest silence was 10.9 seconds, during the repair. Judge
 liveness in minutes, not seconds, and it holds.
 
 It needs `-o` — the status file lives beside the output, so without an output there is
@@ -263,13 +265,18 @@ writer works in, and there is no moment inside one where a partial group means a
 If the percent ever runs to the end and then starts again, that is a run being walked
 twice — worth reporting as a bug rather than living with.
 
-The same channel is on the library in every implementation, as a callback taking
-`(phase, done, total)`.
+The same channel is on the library in every implementation, as a callback. In TypeScript
+`onProgress` receives one object, `{ phase, done, total }`; in Python, Java, C# and Rust the
+callback takes three arguments, `(phase, done, total)`.
 
 ## `tdcv2 check`
 
 Reads a config, validates it, and generates nothing. What you want in a pre-commit hook
-or a CI step: it answers "would this run?" without spending the time to run it.
+or a CI step: it finds the mistakes in a config without spending the time to run it.
+
+`check` draws no values, so it cannot see what shows only while drawing: a `<uniq>` group that
+asks for more combinations than its values can make, or a list with `order="sequential"` and
+`cycle="false"` that is shorter than the run. Those stop the run itself, with exit code 1.
 
 ```bash
 tdcv2 check demo.tdc

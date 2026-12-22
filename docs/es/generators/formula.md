@@ -140,6 +140,9 @@ siguen [acumulado](running.md#top) y [estadística](stat.md#top) al saltarse una
 vaciada, vista desde el otro lado — y es lo que hace segura una fórmula sobre una
 columna con `missing=`: los vacíos siguen vacíos en vez de volverse aritmética.
 
+No ponga `missing_as=` en una columna que lee una fórmula. Con `missing_as="NULL"` la celda no
+está vacía, contiene el texto `NULL`, y la aritmética sobre texto detiene la ejecución.
+
 `parent=` en la secuencia de la propia fórmula funciona igual. Las filas que el padre no eligió
 quedan vacías, y un `stat` con `op="count"` sobre la fórmula cuenta solo las filas elegidas:
 
@@ -150,11 +153,13 @@ quedan vacías, y un `stat` con `op="count"` sobre la fórmula cuenta solo las f
 
 Una fórmula que lee `prev()` no admite `parent=` (`TDC315`): la fila anterior puede ser una que
 el padre no eligió. Escriba la condición en la propia expresión, como en
-`Status == 'paid' ? prev(Total, 0) + Amount : prev(Total, 0)`.
+`Status == 'paid' ? prev(Total, 0) + Amount : prev(Total, 0)`. Toda fórmula con `prev()`
+necesita `mode="sequential"` en `<env>`; vea
+[Una columna que lee su propio pasado](../reference/expressions.md#una-columna-que-lee-su-propio-pasado).
 
 ## En una rama
 
-Una fórmula lee solo su propia fila, así que también puede ser una de las ramas de una
+Una fórmula sin `prev()` lee solo su propia fila, así que también puede ser una de las ramas de una
 elección por fila: un [`<case>`](../constructs/switch.md#case--una-rama-con-un-generador) de
 un `<switch>` o de un `<mix>`, a cualquier profundidad, o una de las ramas `<gen if="…">` de una
 secuencia. Cada fila que la rama recibe se calcula a partir de esa fila.
@@ -237,8 +242,7 @@ Todo lo que una fórmula necesita se sabe desde el config, así que nada espera 
 - **un nombre que no es una columna declarada arriba** —
   [`TDC240`](../reference/errors.md#top), el mismo código que usan `running` y `stat` para la
   misma regla, con un `did you mean` cuando el nombre se parece a uno real. Este es el que
-  más importa: una errata en un `if=` es una palabra suelta y la rama deja de dispararse en
-  silencio, pero una errata en una fórmula llega a la aritmética.
+  más importa: una errata que llegara a la aritmética sería un valor equivocado en cada fila.
 - **una fórmula donde no puede significar nada** — [`TDC295`](../reference/errors.md#top): una
   que lee `prev()` dentro de un `<case>` o de una rama `if=`, y cualquier fórmula como parte o
   campo de una `<sequence>` compuesta. Vea [En una rama](#en-una-rama).
@@ -251,8 +255,9 @@ aviso es peor que una corrida detenida) y una **división por cero**.
 
 ## Detalles
 
-- **Lee su propia fila.** La fila *i* se calcula de la fila *i* y de nada más, así que una
-  fórmula no consume aleatoriedad: añadir una deja todas las demás columnas donde estaban.
+- **Lee su propia fila.** La fila *i* se calcula de la fila *i* y de nada más, salvo que la
+  expresión use `prev()`. Una fórmula no consume aleatoriedad: añadir una deja todas las
+  demás columnas donde estaban.
 - **Orden de declaración.** Una fórmula se construye con columnas que ya existen, así que
   cada nombre en `expr=` debe pertenecer a una secuencia declarada arriba.
 - **Hace streaming.** Leer solo su propia fila es exactamente aquello sobre lo que está
@@ -260,7 +265,8 @@ aviso es peor que una corrida detenida) y una **división por cero**.
   allí como cualquier columna sorteada y la memoria no crece con el número de filas. Medido
   sobre un config: 1 M de filas 2,1 s, 5 M 3,9 s, 20 M 9,5 s y un archivo de 291 MB, con la
   memoria pico subiendo 1,3× mientras las filas subían 20×. El motor en memoria, con los
-  mismos 5 M, tardó 12,5 s y usó más memoria, y a 20 M no llega.
+  mismos 5 M, tardó 12,5 s y usó más memoria, y a 20 M no llega. La excepción es una fórmula
+  con `prev()`: `mode="sequential"` ejecuta toda la configuración en memoria y en un solo hilo.
 
   Esto es lo que separa una fórmula de [acumulado](running.md#top) y [estadística](stat.md#top):
   esos dos necesitan filas distintas de esta —todas las anteriores, y todas sin más—, así

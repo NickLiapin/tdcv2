@@ -71,15 +71,13 @@ comma-separated list when it should hold one of a few:
 50        10`}
 </Terminal>
 
-Both forms exist so that a constant or a small set of numbers stays **inside the
-numeric generator**, where the numeric attributes mean what they say. Before, neither
-was accepted here and the only way to write "always 50" was `<gen type="text"
-value="50"/>` — a list of strings that happen to look like a number. That works, and
-it still does, but the checking is different in a way that matters: a text list is
-checked by reading it, so `value="hello,50"` with `anomaly=` passes and then quietly
-spikes only half as often as you asked, because a word cannot be multiplied. In
-`number` every value is a number by construction, so a declared rate is a delivered
-rate.
+The list is a draw, made again on every row, so the shares are only roughly equal: over
+3,000 rows `value="10,20,35"` gives 1015, 953, and 1032. When the counts have to be exact,
+write the list in [`text`](text.mdx), which deals 1000 of each.
+
+In exchange, every value in `number` is a number by construction. A `text` list may hold
+words, and [`anomaly=`](../guides/anomalies.mdx) cannot multiply a word: with
+`value="hello,50"` it spikes only half as often as you asked.
 
 ## A range
 
@@ -102,7 +100,7 @@ Two rules about the syntax:
 
 - The separator is **always** `..`, never a single dash.
 - A single `-` inside `value` is the **minus sign** of a negative number, so
-  so a negative range needs no escaping:
+  a negative range needs no escaping:
 
 ```xml
 <gen type="number" value="-500..-200"/>
@@ -307,14 +305,13 @@ value="0..100" exclude="40..60"        → 82
 value="0..9" include="100"             → 8`}
 </Terminal>
 
-Two things worth knowing:
+Worth knowing:
 
 - **The pick is genuinely uniform** over everything that remains. `value="0..9"
 exclude="3"` gives each of the nine surviving numbers exactly a 1-in-9 chance —
   unlike a range list, where ranges, not numbers, are equally weighted.
 - **A set has no decimals.** `include`/`exclude` build a set of whole numbers and pick one
-  uniformly, so `decimals=` has nothing to round. The two together are refused (`TDC255`) —
-  before that the engine dropped `decimals` and emitted integers without a word.
+  uniformly, so `decimals=` has nothing to round. The two together are refused (`TDC255`).
 - **`exclude` has the last word.** The final set is `(base ∪ include) − exclude`,
   so a number added by `include` and removed by `exclude` is gone. If nothing is
   left after the modifiers, that's error `TDC087`.

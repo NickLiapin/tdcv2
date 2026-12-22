@@ -1,6 +1,6 @@
 ---
 title: Descripción general
-description: "Los datos de referencia de TDC: nombres, direcciones y más en 95 idiomas, y datos de 198 países. Cómo funcionan los paquetes y cómo direccionarlos."
+description: "Los datos de referencia de TDC: nombres, direcciones y más, por idioma y por país. Cómo funcionan los paquetes y cómo direccionarlos."
 sidebar_position: 1
 ---
 
@@ -36,8 +36,9 @@ código**: basta con dejar un archivo en una carpeta de datos.
   TDC (vea [Cree su propio paquete](writing-your-own.mdx)). Nada de código arbitrario:
   eso conserva la garantía de TDC de dar el mismo resultado en todos los lenguajes y hace
   que los paquetes de terceros sean seguros de descargar y ejecutar.
-- **UTF-8 simple, un valor por línea.** La extensión no importa (`.txt`, `.csv`, o
-  ninguna).
+- **UTF-8 simple, un valor por línea, en un archivo `.txt` o `.tdc`.** Un archivo con otra
+  extensión, o sin ella, no se lee como paquete: ningún mensaje lo avisa, y su dirección no
+  existe.
 
 ## Cómo se forma la dirección
 
@@ -55,6 +56,8 @@ data/packs/es/person/lastName.txt         →   es.person.lastName
 Los nombres de las carpetas se convierten en los segmentos separados por puntos. No hay
 nada que declarar: la ubicación **es** la dirección. Use esto para todo lo que quepa en
 un árbol de carpetas ordenado; para la mayoría de los paquetes no hace falta más.
+
+Una carpeta suya funciona igual: `mypack/codes.txt` recibe la dirección `mypack.codes`.
 
 Un nombre de carpeta es la excepción: `countries/` nunca se vuelve un segmento. Un archivo
 en `countries/usa/docs/ssn.txt` se direcciona `usa.docs.ssn` — los packs de país se
@@ -75,9 +78,9 @@ plasma-blue
 void-black
 ```
 
-Entonces TDC usa `address:` en lugar de la ruta. El primer segmento debe seguir siendo un
-código de locale, un nombre de país, `common` o `user`. Use esto cuando la dirección y la distribución en disco no
-puedan coincidir: un archivo compartido, una lista de terceros, un paquete generado.
+Entonces TDC usa `address:` en lugar de la ruta. Empiécela con un código de locale,
+un nombre de país, `common` o el nombre de la carpeta suya en la que está el archivo. Use esto
+cuando la dirección y la distribución en disco no puedan coincidir: un archivo compartido, una lista de terceros, un paquete generado.
 
 ### Campos del encabezado
 
@@ -132,17 +135,15 @@ plasma-blue`}
 </Terminal>
 
 Recurra a esto cuando un archivo no pueda estar donde su dirección dice que debería: una
-lista compartida, o un paquete que no acomodó usted mismo. El paquete de México que trae
-TDC hace justo eso: los archivos viven en `data/packs/countries/mexico/geo/`, pero cada
-uno declara `address: mexico.geo.city`, `address: mexico.geo.state`, y así, para que el
-prefijo del país quede limpio en la dirección.
+lista compartida, o un paquete que no acomodó usted mismo.
 
 #### `locale:` — en qué idioma habla el paquete
 
 `locale:` marca el idioma del paquete para que la resolución sensible al locale pueda
 encontrarlo. La misma ruta lógica se resuelve en datos distintos según el locale:
 `person.lastName` da apellidos ingleses bajo el `en` por omisión, y
-`es.person.lastName` da apellidos españoles.
+`es.person.lastName` da apellidos españoles una vez instalado el paquete `es`
+(`tdcv2 pack add es`).
 
 ```xml
 <gen type="template" value="person.lastName"/>
@@ -193,10 +194,10 @@ Así, un archivo llega a su dirección por una de tres vías: `address:` si la c
 nombra, si no la **ruta** en disco, y `locale:` completa el locale cuando la ruta sola
 deja la dirección sin sitio. Las tres funcionan igual en todas las implementaciones.
 
-Un archivo que no llega por ninguna — tiene cabecera, pero ni `address:` ni `locale:`, y
-una ruta cuyo primer segmento no es un locale, un país ni `common` — no es direccionable
-y se omite. La CLI lo dice al cargar con una advertencia `TDC171`, en vez de dejarlo
-desaparecer.
+Un archivo suelto en la raíz de una carpeta de datos, con cabecera pero sin `address:` ni
+`locale:`, no es direccionable y se omite. La CLI lo dice al cargar con una advertencia
+`TDC171`. Un archivo suelto sin ninguna cabecera se omite sin mensaje, porque puede ser un
+archivo de datos corriente que una configuración lee por su nombre.
 
 #### Una variante regional hereda de su idioma base
 
@@ -332,8 +333,9 @@ ambos se explican de principio a fin en
 
 ## Dónde viven los paquetes
 
-- El **conjunto integrado** viene en el repositorio, bajo `data/packs/`, y se escanea
-  automáticamente al arrancar.
+- El **conjunto integrado** —`common`, `en` y `usa`— está dentro del programa instalado y se
+  escanea automáticamente al arrancar.
+- **Los conjuntos descargados** van a su almacén de paquetes: `tdcv2 pack add es`.
 - **Sus propias carpetas** se agregan con la bandera de CLI `--data-path <carpeta>`
   (repetible), o con `dataPaths` de la biblioteca. Vea
   [Instalar paquetes de datos](installing-packs.mdx) para el flujo `tdcv2 init` /
@@ -345,16 +347,20 @@ Los problemas se detectan al cargar, **antes** de que corra cualquier generació
 
 - **Dos archivos que reclaman una misma dirección** → `TDC170`, nombrando ambos
   archivos. Renombre o mueva uno.
-- **Un archivo de paquete que no llega a ninguna dirección** — tiene cabecera, pero nada
-  le da como primer segmento un locale, un país o `common` → `TDC171`, una advertencia
-  que nombra el archivo. Añada `address:` o `locale:`, o muévalo bajo una carpeta de
-  locale.
+- **Un archivo de paquete que no llega a ninguna dirección** — está suelto en la raíz de una
+  carpeta de datos, con cabecera pero sin `address:` ni `locale:` → `TDC171`, una advertencia
+  que nombra el archivo. Añada uno de los dos, o mueva el archivo a una carpeta.
 - **Un error de tecleo en una dirección** dentro de la configuración
   (`value="person.male.firstNam"`) → `TDC071`, `unknown template path`.
 
 <Terminal title="tdcv2 typo.tdc">
-{`TDC071: unknown template path 'person.male.firstNam'
-  did you mean 'person.male.firstName'?`}
+{`error[TDC071]: unknown template path "person.male.firstNam"
+ --> typo.tdc:3:60
+  |
+3 |         <sequence name="First"><gen type="template" value="person.male.firstNam"/></sequence>
+  |                                                            ^^^^^^^^^^^^^^^^^^^^
+  |
+help: did you mean "person.male.firstName"?`}
 </Terminal>
 
 Los archivos ocultos (los que empiezan con `.`), y `README` / `LICENSE` / `CHANGELOG`,

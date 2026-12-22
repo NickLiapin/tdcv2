@@ -141,9 +141,10 @@ una forma real de los datos, y `0..n` la modela sin una segunda secuencia.
 
 ## `lengths=` — qué proporción de filas recibe cada cantidad
 
-Sin él todas las longitudes son igual de probables, y "igual" aquí es **exacto**, no
-aproximado: las longitudes se reparten como una cuota, así que `repeat="0..5"` da a cada una
-de las seis un sexto de las filas, sin ninguna variación de muestreo.
+Sin él cada longitud recibe la misma parte de las filas, y esa parte es **exacta** en cada
+ventana completa. `repeat="0..5"` tiene seis longitudes posibles, y seis partes iguales caben
+justo en 300 filas, así que cada longitud recibe 50 filas de cada 300. Una corrida que se
+detiene a mitad de una ventana sale cerca de lo igual.
 
 Los datos reales de uno-a-muchos nunca se ven así. Pedidos por cliente, visitas por
 paciente, transacciones por cuenta: la mayoría de los padres tienen uno o dos hijos, unos
@@ -225,8 +226,7 @@ sesión. `accumulate=` reemplaza la lista por su total acumulado.
 473.43, 785.34, 1006.51`}
 </Terminal>
 
-A la izquierda, el mismo generador sin `accumulate=`; a la derecha, con él. El último
-elemento es el total, y cada uno antes de él es el subtotal en ese paso.
+El último elemento es el total, y cada uno antes de él es el subtotal en ese paso.
 
 | `accumulate=` | Cada elemento pasa a ser                     |
 | :------------ | :------------------------------------------- |
@@ -234,10 +234,16 @@ elemento es el total, y cada uno antes de él es el subtotal en ese paso.
 | `max`         | el mayor visto hasta ahí — un récord parcial |
 | `min`         | el menor visto hasta ahí                     |
 
+Lo mismo con `max` sobre cinco lecturas:
+
+```xml
+<gen type="number" value="10..99" repeat="5" accumulate="max"/>
+```
+
 <Terminal title="tdcv2 peaks.tdc">
-{`pico 22,22,22,83,83
-pico 11,48,54,54,54
-pico 57,60,62,62,93`}
+{`20,31,31,67,77
+87,87,87,87,87
+48,48,48,48,88`}
 </Terminal>
 
 **La aritmética es exacta, también con centavos.** La suma se hace sobre enteros
@@ -291,7 +297,9 @@ lista de tres a la que le falta el primer elemento. Un [`<line each>`](relationa
 imprime una línea para él con un valor vacío, y [Parquet](#en-parquet-una-lista-de-verdad)
 escribe `null` en su lugar. Una celda con todos sus elementos vaciados, como `|`, sigue siendo
 una lista de dos valores faltantes y no una celda vacía, así que [`stat`](../generators/stat.mdx)
-con `op="count"` la cuenta. Qué hacer con un hueco lo decide quien lee los datos. Para que una
+con `op="count"` la cuenta. Una lista de un solo elemento es la excepción: si ese elemento
+falta, la celda queda vacía, y una celda vacía no es una lista. `each` no imprime nada para
+ella, `stat` no la cuenta y Parquet escribe una lista vacía. Qué hacer con un hueco lo decide quien lee los datos. Para que una
 fila no tenga lista en absoluto, use `repeat="0..3"` o un filtro
 [`parent`](../guides/hierarchical-dependencies.mdx).
 
@@ -397,9 +405,9 @@ apoyándose en sus valores frecuentes — los nombres comunes siguen siendo comu
 Por eso `percent` y `distinct` no pueden estar en el mismo generador: `percent` promete una
 exactitud que la columna ya no puede dar, y TDC rechaza el par
 ([`TDC291`](../reference/errors.mdx)) en vez de cumplir uno en silencio y descartar el otro.
-Si quiere proporciones sobre las **longitudes** de las listas, póngalas en un
-[`<mix>`](./mix.mdx) o un `<switch>` por fuera, con `repeat` en el
-generador de dentro.
+Las proporciones sobre las **longitudes** de las listas son otra cosa:
+[`lengths=`](#lengths--qué-proporción-de-filas-recibe-cada-cantidad) funciona junto a
+`distinct`.
 
 Todo lo demás sobre `repeat` no cambia: las filas siguen siendo independientes, así que el
 streaming y `--jobs` siguen funcionando.
@@ -465,16 +473,15 @@ confundirlas:
 
 - **La longitud** de la lista de cada fila se reparte por las ventanas de arriba. Una
   fila puede deducirla de su propio número — no necesita a sus vecinas.
-- **Los valores** se sacan luego para el **máximo** (para `repeat="1..5"`, cinco) y los
-  sobrantes se descartan, de modo que la posición en el flujo aleatorio depende solo del
-  número de fila y nunca de qué longitud tuvieron las filas anteriores.
+- **Los valores** se sortean uno por uno, y solo tantos como la fila conserva. Cada sorteo
+  queda fijado por el número de fila y el lugar del elemento en la lista, nunca por la
+  longitud que tuvieron las filas anteriores.
 
 Eso es lo que permite calcular una fila sin calcular las anteriores, y es la razón por la
 que la salida multihilo coincide byte por byte con la de un solo hilo.
 
-De ahí sale también el tope de 64: un `repeat` grande es trabajo real gastado, aunque la
-fila termine con solo dos elementos. Vea
-**[Salidas grandes](../guides/large-outputs.mdx)**.
+El costo depende de los valores que se conservan: una fila con dos elementos cuesta dos
+sorteos, incluso con `repeat="1..64"`. Vea **[Salidas grandes](../guides/large-outputs.mdx)**.
 
 ## En Parquet, una lista de verdad
 

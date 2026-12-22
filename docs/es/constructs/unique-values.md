@@ -153,12 +153,12 @@ cuando en el mismo país dentro de una fila.
 `tdcv2 migration.tdc (6 rows) — Birth -> Live`
 
 ```
-Portugal -> Polonia
-Vietnam -> Sudán del Sur
-San Cristóbal y Nieves -> Hungría
-Vanuatu -> Egipto
-Samoa -> Siria
-Antigua y Barbuda -> Isla de Navidad
+Camerún -> Malí
+Portugal -> Barbados
+Islas Marshall -> Eslovaquia
+Estados Unidos -> China
+Rumania -> Kiribati
+Chad -> Nueva Zelanda
 ```
 
 Ahora el país de nacimiento y el país de residencia de una misma fila nunca coinciden.
@@ -166,7 +166,7 @@ Ahora el país de nacimiento y el país de residencia de una misma fila nunca co
 ### Cómo funciona, y los detalles
 
 El motor genera los campos como siempre; si dos valores dentro de un grupo colisionan en
-una fila, **vuelve a extraer** uno de ellos con el siguiente valor del generador hasta
+una fila, **vuelve a extraer** el que está escrito **después**, con el siguiente valor del generador, hasta
 que difieran. El determinismo se conserva — las reextracciones ocurren en un orden fijo,
 así que la salida para un `seed` dado no cambia. Funciona igual en el motor en memoria
 que en streaming.
@@ -182,6 +182,9 @@ Detalles que vale la pena conocer:
 - **Con muy pocos valores falla de forma limpia.** Si una lista tiene menos valores
   distintos que la cantidad de campos que deben diferir (digamos, una palabra para dos
   campos), TDC lanza un error claro en vez de quedarse en un ciclo infinito.
+- **Un valor fijo va primero.** Un [`<switch>`](switch.md#top) cuyos casos son texto simple da siempre
+  el mismo valor, así que en él no hay nada que volver a extraer. Escríbalo antes del miembro que
+  puede cambiar; escrito después, una colisión detiene la corrida con el mismo error.
 - **En el nivel `<env>` el grupo acepta solo secuencias de un valor** — un `<gen>`
   simple, un [`<mix>`](mix.md#top) o un [`<switch>`](switch.md#top). Una secuencia compuesta
   (de varios campos) se rechaza ahí con el error `TDC129`.
@@ -274,22 +277,25 @@ repartiendo 70/30 incluso mientras cada combinación se mantiene única.
 
 ### `uniq` cambia con `count`
 
-En el resto de TDC, una ejecución corta es el comienzo de una larga: las primeras 100
-filas de una ejecución de 1000 son la ejecución de 100. `uniq` es la excepción, por
+En TDC una ejecución corta es el comienzo de una larga: las primeras 100 filas de una ejecución
+de 1000 son la ejecución de 100. Una **combinación** única es una de las excepciones, por
 definición. Que una combinación pueda aparecer depende de todas las demás filas, así
 que TDC acomoda las columnas con `uniq` a lo largo de toda la ejecución de una vez, y otro
 `count` da otro acomodo. Esta es la secuencia `P` de arriba con un tercer nombre y un
-tercer apellido (`Cid`, `Ray`), con `seed="demo"`:
+tercer apellido (`Caro`, `Sanz`), con `seed="demo"`:
 
 `tdcv2 u.tdc  —  count=4 y count=8`
 
 ```
-count=4:   Ann Ray | Cid Ray | Bob Lee | Bob Fox
-count=8:   Bob Lee | Cid Lee | Ann Lee | Cid Ray | Bob Ray | Ann Ray | Bob Fox | Cid Fox
+count=4:   Ana Sanz | Caro Sanz | Beto León | Beto Ruiz
+count=8:   Beto León | Caro León | Ana León | Caro Sanz | Beto Sanz | Ana Sanz | Beto Ruiz | Caro Ruiz
 ```
 
 Depure el formato y los campos con una ejecución pequeña, pero no espere que sus filas
-abran la grande. Vea [Determinismo y proporciones](../core-concepts/determinism.md#una-ejecución-larga-empieza-por-la-corta).
+abran la grande. `uniq="true"` sobre una sola columna sigue la regla general: una ejecución más
+larga solo añade filas al final. Ahí también puede cambiar únicamente una columna
+[`advanced_regex`](../generators/advanced-regex.md#top). Vea [Determinismo y
+proporciones](../core-concepts/determinism.md#una-ejecución-larga-empieza-por-la-corta).
 
 ### La verificación de viabilidad — antes de generar
 
@@ -317,10 +323,11 @@ but 5 were requested. Widen a column's values or lower count.
 > **Deje un margen cómodo**
 >
 > El número máximo de combinaciones únicas está acotado por el producto de la cantidad de
-> valores **distintos** de cada campo. Cuando un campo saca valores al azar
-> ([`text`](../generators/text.md#top) sin `percent`), una muestra sesgada puede reducir el
-> conjunto aprovechable. Para `uniq`, deje un margen cómodo (muchas más combinaciones
-> posibles que el `count`), o fije `percent` para lograr un reparto parejo.
+> valores **distintos** de cada campo. Las listas [`text`](../generators/text.md#top) sin `percent` se
+> reparten en partes iguales, así que alcanzan ese máximo. Dos cosas lo bajan: un `percent` desigual,
+> y un campo que se sortea al azar, como un rango [`number`](../generators/number.md#top), donde algunos
+> valores pueden no salir nunca. Con ellos deje un margen cómodo: muchas más combinaciones posibles
+> que el `count`.
 
 ## `<uniq>` — entre secuencias separadas
 
@@ -346,7 +353,7 @@ pertenece a una fila masculina y a ninguna otra. Así que un grupo con un
 entre sí, las femeninas entre sí— y el alcance del grupo es la suma de lo que
 cabe en cada bloque, no el producto de todas las columnas.
 
-Los demás miembros se mueven libremente, y ahora se **reparten entre los bloques
+Los demás miembros se mueven libremente, y se **reparten entre los bloques
 en proporción a su tamaño** antes de ordenar nada dentro de ellos. Importa más de lo que
 parece. Dentro de un grupo, una lista `text` se dispone en partes exactas sobre la
 columna entera; el corte le entrega luego a un bloque los valores que allí cayeron. En una forma el
@@ -364,11 +371,16 @@ Un grupo reordena los valores que sacó; no vuelve a sacarlos para que encajen.
 Dentro de un grupo, las listas se disponen en partes exactas sobre toda la ejecución
 —una lista `text`, de pack o de archivo por igual—, y el reparto que divide una columna libre entre los bloques del `<switch>` entrega
 sus unidades sobrantes por una lista global de reclamos, de modo que ningún
-bloque se queda sin un valor. El resultado es un borde limpio: medido sobre una
-forma —dos sujetos, tres nombres cada uno, cinco valores compartidos— **todo
-count hasta el techo de 30 se genera, desde cualquier semilla, y todo count por
-encima se rechaza**. La semilla decide qué disposición le toca, nunca si existe
-una.
+bloque se queda sin un valor. Cuando todos los miembros son listas con partes iguales, el
+resultado es un borde limpio: con dos sujetos, tres nombres cada uno y cinco valores compartidos,
+**todo count hasta el techo de 30 se genera, desde cualquier semilla, y todo count por encima se
+rechaza**.
+
+El borde no es limpio cuando un miembro es un rango [`number`](../generators/number.md#top) o una lista
+con `percent` desigual. En el rango pueden faltar algunos valores, y al valor frecuente de la lista
+se le acaban antes las parejas. Entonces una semilla se genera y otra se rechaza, bastante por
+debajo del techo: tres nombres junto al rango `1..9` forman 27 combinaciones como mucho, y una
+corrida de 15 filas sale solo con algunas semillas. Deje un margen.
 
 El rechazo dice qué permitían los datos:
 
@@ -381,9 +393,10 @@ member (more distinct names, wider ranges…) or lower the count.
 ```
 
 La cifra es el alcance del **grupo entero** — los bloques en que lo cortó el
-`<switch>`, sumados — y es exactamente el count más alto que sí se genera. Si un
-count es rechazado, el arreglo es más valores en algún miembro: más nombres
-distintos, rangos más anchos.
+`<switch>`, sumados — para los valores que sacó esta corrida. Con listas de partes iguales es
+exactamente el count más alto que sí se genera; en los demás casos es una cota superior. Si un
+count es rechazado, el arreglo es más valores en algún miembro: más nombres distintos, rangos más
+anchos.
 
 > [!NOTE]
 > **No es un id único**
@@ -419,39 +432,33 @@ igual cuando el límite ya no está.
 
 ## Volúmenes grandes
 
-`uniq` corre en disco de forma predeterminada, sin banderas — pero **ninguna de sus formas
-corre en el motor rápido de streaming**, y cuál de los otros dos la toma depende de cómo la
-haya escrito:
+Qué motor corre `uniq`, y por tanto cuánta memoria ocupa, depende de cómo lo haya escrito:
 
+- **`uniq="true"` sobre un [contador](../generators/counters.md#top)** corre en streaming. Un contador
+  no se repite por sí solo, así que no hay nada que recordar y la memoria no crece.
+- **`uniq="true"` sobre una secuencia compuesta de listas `text`, o un grupo `<uniq>` en el nivel
+  env**, va al motor exacto en disco: acomoda cada columna y luego **revisa las tuplas y repara las
+  colisiones**. La memoria se mantiene acotada mientras haya pocas repeticiones.
 - **`uniq="true"` sobre una sola columna sorteada** — el caso común — extrae sin
   reposición, y para eso hacen falta la bolsa y los valores ya tomados. Ese es el motor en
-  memoria: la memoria crece con `count` y la corrida queda limitada por la RAM.
-- **Un `uniq` compuesto, un `uniq` sobre un contador o un grupo `<uniq>` en el nivel env**
-  van al motor exacto en disco: acomoda cada columna y luego **revisa las tuplas y repara
-  las colisiones**. La memoria se mantiene acotada; el tiempo no.
+  memoria: la memoria crece con `count` y la corrida queda limitada por la RAM. El mismo motor toma
+  una secuencia compuesta con cualquier otro tipo de campo (un número, una fecha, un paquete) o con
+  `parent=`, y un grupo `<uniq>` sobre referencias a un pool.
 
 [Qué motor corre su configuración](../guides/large-outputs.md#qué-motor-corre-su-configuración)
-tiene el enrutamiento completo, incluidas las cuatro formas sin `uniq` que también acaban
-en memoria.
+tiene el enrutamiento completo.
 
 > [!CAUTION]
-> **`uniq` exacto sobre una salida enorme es LENTO — `uniq` + `percent` más que nada**
+> **`uniq` exacto sobre una salida enorme cuesta tiempo, y lo que más cuesta son las repeticiones**
 >
-> La revisión de ordenar-y-reparar es exhaustiva, y su costo crece **más rápido que
-> linealmente** con el número de filas. La memoria se mantiene acotada, pero el tiempo no —
-> cientos de miles de filas únicas ya tardan **minutos**, y los millones pueden correr
-> **horas o más**. Es el precio honesto de garantizar _ningún repetido_ en un archivo enorme.
+> La revisión pasa por cada fila, y luego hay que reparar cada repetición. Cuanto más se acerca
+> `count` al número de combinaciones que sus valores pueden formar, más repeticiones hay y más tarda
+> la corrida. Con pocas, `uniq` es práctico a escala de gigabytes; los tiempos medidos están en
+> [Rendimiento](../guides/performance.md#unicidad-a-escala-de-gigabytes).
 >
-> **`uniq` junto con `percent` sobre las mismas columnas es el peor caso que hay:**
-> proporciones exactas y sin repetidos a la vez es un acomodo con restricciones encima del
-> ordenamiento, más lento otra vez por un amplio margen. Si una corrida tarda una eternidad,
-> soltar el `percent` o el `uniq` suele ser lo que lo arregla.
->
-> Para unicidad a gran escala, prefiera las clases baratas por construcción — un
-> [contador](../generators/counters.md#top) o un rango [`number`](../generators/number.md#top) lo
-> bastante amplio como para que una colisión sea prácticamente imposible — y reserve
-> `uniq="true"` sobre columnas numéricas/percent para los tamaños donde la revisión
-> exhaustiva valga la espera.
+> Si una corrida es demasiado lenta, **dé más valores a las columnas**: listas más largas, rangos más
+> amplios, una columna más en el grupo. Si solo necesita algo que nunca se repita, tome un
+> [contador](../generators/counters.md#top): es único **por construcción** y no cuesta nada.
 
 La salida de emergencia `mode="memory"` (el motor pequeño en RAM) también soporta todas
 las formas de `uniq` — exacto, pero acotado por la RAM. Vea **[Salidas grandes](../guides/large-outputs.md#top)**.

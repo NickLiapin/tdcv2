@@ -114,6 +114,7 @@ Si se necesitan **porciones exactas** de variantes dentro del string (digamos, e
 | Literales            | `ABC-42`                     | Exactamente esos caracteres                      |
 | Caracteres escapados | `\.\+\(\)\\`                 | Punto, más, paréntesis, barra invertida          |
 | Carácter por código  | `\x41`, `\u0410`             | `A`, `А` — el carácter con ese código            |
+| Tabulador            | `\t`                         | Un carácter de tabulación                        |
 | Clase de caracteres  | `[ABC]`, `[a-z]`, `[A-Z0-9]` | Un carácter del conjunto                         |
 | Rango Unicode BMP    | `[а-я]`, `[א-ת]`, `[ぁ-ゖ]`  | Un carácter del rango                            |
 | Alfabeto con nombre  | `\a{kana.hiragana}`          | Un carácter de un alfabeto incorporado           |
@@ -368,7 +369,7 @@ dígitos:
 AА-29
 ```
 
-Una barra invertida ante cualquier otra letra se rechaza en vez de leerse como la letra: `\q` es
+`\t` es un tabulador. Una barra invertida ante cualquier otra letra se rechaza en vez de leerse como la letra: `\q` es
 `TDC097`, así que una errata en un patrón se detiene en `check` en lugar de llegar al archivo.
 
 ## Alfabetos Unicode
@@ -481,8 +482,7 @@ hacia adelante es un error:
 `tdcv2 bad.tdc`
 
 ```
-error: invalid regex generator pattern: backreference "\1" points to
-a group that is not generated yet
+error[TDC097]: invalid regex generator pattern: regex: backreference "\1" points to a group that is not generated yet at offset 2
 ```
 
 Si la captura está dentro de una repetición, la retrorreferencia usa el **último** valor
@@ -572,8 +572,7 @@ podría tomarse.
 `tdcv2 bad.tdc`
 
 ```
-error: invalid regex generator pattern: conditional group "(?(area)...)"
-tests group "area", which is not generated yet
+error[TDC097]: invalid regex generator pattern: regex: conditional group "(?(area)...)" tests group "area", which is not generated yet at offset 8
 ```
 
 ## El límite de longitud — `regex_max_length`
@@ -589,8 +588,7 @@ pudiera excederlo se rechaza **antes** de generar:
 `tdcv2 token.tdc`
 
 ```
-error: invalid regex generator pattern: regex can produce 40 characters,
-which exceeds regex_max_length=32
+error[TDC097]: invalid regex generator pattern: regex can produce 40 characters, which exceeds regex_max_length=32
 ```
 
 Suba el tope para toda la configuración en `<tdc>`. Use esto cuando una configuración
@@ -656,8 +654,7 @@ Por ejemplo, `+` se rechaza de inmediato:
 `tdcv2 bad.tdc`
 
 ```
-error: invalid regex generator pattern: unbounded "+" quantifier is not
-allowed; use "{1,n}"
+error[TDC097]: invalid regex generator pattern: regex: unbounded "+" quantifier is not allowed; use "{1,n}" at offset 5
 ```
 
 ## Valores únicos — `uniq="true"`
@@ -698,7 +695,7 @@ no exactamente 70/30. Para porciones exactas use:
 
 ## Vea también
 
-- **[Advanced Regex](advanced-regex.md#top)** — el mismo motor más elección ponderada.
+- **[Advanced Regex](advanced-regex.md#top)** — el mismo motor más elección ponderada y `(?if{…})`.
 - **[Symbol](symbol.md#top)** — cuando solo se necesita un conjunto de caracteres, no
   estructura.
 - [`regex_max_length`](../reference/attributes.md#top) y [`alphabet`](../reference/attributes.md#top).

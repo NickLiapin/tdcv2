@@ -22,21 +22,24 @@ translate the method names on the way.
 | One record by position       | `getAt(i)`    | `get_at(i)`    | `getAt(i)`    | `GetAt(i)`    | `get_at(i)`    |
 | The run as columns, not rows | `toColumns()` | `to_columns()` | `toColumns()` | `ToColumns()` | `to_columns()` |
 | Written to a file            | `writeFile()` | `write_file()` | `writeFile()` | `WriteFile()` | `write_file()` |
-| The seed actually used       | `seedInfo()`  | `seed_info()`  | `seedInfo()`  | `SeedInfo()`  | `seed_info()`  |
-| What the run will cost       | `preflight()` | `preflight()`  | `preflight()` | `Preflight()` | `preflight()`  |
+| The seed actually used       | `seedInfo()`  | `seed_info()`  | `seedInfo()`  | `SeedInfo`    | `seed_info()`  |
+| What the run will cost       | `preflight()` | `preflight()`  | `preflight()` | `Preflight()` | `preflight(…)` |
 | How many records it produces | `count()`     | `count`        | `count()`     | `Count`       | `count()`      |
 
-`count` is the one row where the parentheses do not carry across. It reads a number the
-config already fixed rather than computing anything, so Python and C# expose it the way
-those languages expose a read — as a property, written without `()`. Every other row is a
-method in all five. Written `data.count()` in Python it raises `TypeError: 'int' object is
-not callable`; written `data.count` it answers.
+Three cells do not carry the parentheses across. `count` reads a number the config already
+fixed rather than computing anything, so Python and C# expose it the way those languages
+expose a read — as a property, written without `()` — and C# exposes `SeedInfo` the same way.
+Everything else is a method. Written `data.count()` in Python it raises `TypeError: 'int'
+object is not callable`; written `data.count` it answers.
+
+`preflight` needs an argument in Rust: whether the whole output will be held as one string. A
+Rust `Tdc` is also the finished run, so to learn the cost before paying it, ask the plan — see
+[Rust](rust.mdx#a-run-bigger-than-memory).
 
 ## Your language's own spelling still works
 
-Each package grew its own names before this table existed, and every one of them keeps
-working. Nothing here is deprecated, and nothing was renamed — a published library does
-not get to break its callers to tidy its own spelling.
+Each package also has names of its own, and every one of them works. None of them is
+deprecated.
 
 | Also valid       | Where      |
 | ---------------- | ---------- |
@@ -63,8 +66,4 @@ being there in **all five**.
 TypeScript, Python, Java and C# ask by reflection whether the member exists; Rust has no
 reflection, so its test names each one in code — the calls do not compile if a name goes
 missing — and compares its list against the same file.
-
-It is guarded because it drifted. Before the guard existed, Python had no `to_string`,
-Java no `toArray`, C# neither `GetAt` nor `Iterate`, Rust neither `to_array` nor
-`get_at`, and this page's ancestors said the names matched anyway.
 :::

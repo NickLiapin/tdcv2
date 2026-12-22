@@ -20,7 +20,7 @@ independent draws, so a row ends up with one doctor's first name next to another
 doctor's room. The data looks plausible and is nonsense: `Dr. John Williams, room 118`
 where no such doctor exists.
 
-The missing idea is that **a doctor is not a value, he is a record** — and thirty of
+The missing idea is that **a doctor is not a value but a record** — and thirty of
 them exist before the first patient does. `<pool>` is that table.
 
 ```xml
@@ -61,7 +61,7 @@ Cynthia -> Dr. Travis Stewart, room 100
 > differ between core versions. Treat them as examples of _shape_, not guarantees.
 
 Four doctors serve eight patients, and each doctor's three fields stay glued together.
-Thomas Lin is in room 186 on every row where he appears, because the row picked
+Thomas Lin is in room 186 on every row that has that doctor, because the row picked
 **Lin** — not "a first name, a last name, and a room".
 
 ![](../img/constructs/pool-member.svg)
@@ -84,12 +84,15 @@ Everything else on this page follows from those two sentences.
 ## At a glance
 
 `<pool>` lives **directly in [`<env>`](../core-concepts/configuration.md#top)**, beside
-`<sequence>`. It is never read directly; a sequence draws from it.
+`<sequence>`. A row reads it through a sequence that draws from it. The whole table can also
+be printed with [`<line each="Doctors">`](../constructs/relational-tables.md#a-whole-pool-record-by-record).
 
 | On `<pool>` | Required | What it does                                    |
 | :---------- | :------- | :---------------------------------------------- |
 | `name`      | yes      | The name a `<gen type="pool">` names in `value` |
 | `count`     | yes      | How many members the table holds                |
+| `per`       | no       | Builds the table again for [every row](per-row.md#top) (`per="row"`) or for [a group of rows](per-group.md#top) (`per="Day"`) |
+| `renew`     | no       | A condition: each row where it holds starts [a new table](per-group.md#a-new-table-when-something-happens-renew) |
 | `comment`   | no       | Free-text note                                  |
 
 | On `<gen type="pool">` | Required | What it does                                                                     |
@@ -133,7 +136,7 @@ things:
 <sequence name="Seen"><gen type="pool" value="Doctors"/></sequence>
 ```
 
-- `Doctors` is the **table**. Nothing in `<block>` refers to it.
+- `Doctors` is the **table**. In `<block>` only `each` names it, to print it record by record.
 - `Seen` is the **column** that holds one doctor per row. You read its fields as
   `${{Seen.firstName}}`.
 
@@ -176,7 +179,7 @@ Because the pool is built by the ordinary machinery, `percent` works inside it e
 as it does at the top level. Thirty percent of the doctors are surgeons:
 
 ```xml
-<pool name="Doctors" count="10">
+<pool name="Doctors" count="100">
   <mix name="role" percent="30,70">
     <case><gen type="text" value="surgeon"/></case>
     <case><gen type="text" value="therapist"/></case>
@@ -185,10 +188,11 @@ as it does at the top level. Thirty percent of the doctors are surgeons:
 </pool>
 ```
 
-The share applies to the **ten members**, not to the rows. Three doctors are surgeons;
-how often those three are seen depends on how the rows draw — and on
-[`filter`](filter.md#top), which is what turns "three of the doctors are surgeons" into
-"patients who need a surgeon get one".
+The share applies to the **members**, not to the rows. It is exact in every hundred of them,
+so thirty of these doctors are surgeons. A pool of ten is only a sample of the same share: it
+holds three surgeons on average, two or five with another seed. How often the surgeons are
+seen depends on how the rows draw — and on [`filter`](filter.md#top), which is what turns "thirty
+of the doctors are surgeons" into "patients who need a surgeon get one".
 
 ## Members that differ from one another
 
@@ -216,11 +220,11 @@ A pool named `Doctors` in a run seeded `main` is built from `main#pool:Doctors`.
 no `seed` attribute on `<pool>` — the derivation is the whole mechanism, and writing one
 is reported (`TDC015`).
 
-**Why it is derived rather than taken.** If the pool drew from the main stream, adding one
-to a config would shift **every column declared below it**: the ids would stay and the
-ages, names and dates would all move, and yesterday's snapshot would stop matching for a
-reason invisible in the diff. A derived seed makes a pool invisible to everything it does
-not feed.
+**Why it is derived.** A value comes from the seed, the column's name, and the row number. A
+seed of its own keeps the pool's fields apart from everything that shares their names: a field
+`name` in `Doctors`, a field `name` in `Nurses`, and a column `name` in the run each get values
+of their own. And a pool is invisible to everything it does not feed: adding one moves no
+column of the run.
 
 Two consequences worth knowing:
 

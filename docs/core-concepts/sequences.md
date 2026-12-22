@@ -19,8 +19,9 @@ rendered you pull a value out by name, either with
 That is the **logical** model, and everything on this page follows from it. Whether the
 column is really held in memory is a separate question the engine answers for you: the
 default engine computes each value from its row number as the row streams past and never
-holds the column at all, while `mode="memory"` and the object API do build the array. The
-values are the same either way — see [Large outputs](../guides/large-outputs.md#top).
+holds the column at all, while `mode="memory"` does build the array. The values are the same
+either way, apart from combinations kept unique by `uniq` — see
+[Determinism & proportions](determinism.md#seed--reproducible-randomness).
 
 Sequences live in `<env>`, right next to `count` and `seed`. The row layout (in
 `<block>`) never generates anything itself — it only reads the columns your sequences
@@ -46,8 +47,8 @@ can differ between core versions.
 | `parent`  | no       | Restricts this sequence to a subset of rows. Syntax: `Parent.Value` |
 | `comment` | no       | A free-text note; ignored by the engine                             |
 
-Every sequence needs at least one [`<gen>`](../generators/overview.md#top) child — that's
-what produces the actual values.
+A sequence needs at least one [`<gen>`](../generators/overview.md#top) child, which produces the
+actual values, or a [`<compute>`](../compute/overview.md#top), which calculates them.
 
 ## A simple sequence
 
@@ -129,7 +130,7 @@ James Johnson
 John Smith
 ```
 
-`${{FullName}}` is one value, so it goes into a card, a CSV column or a Parquet
+`${{FullName}}` is one value, so it goes into a record, a CSV column or a Parquet
 column as it stands — there is nothing to join at the output.
 
 The text in such a `<data>` is taken as written, braces included: `${{…}}` is filled in
@@ -174,8 +175,7 @@ Michael Brown, age 27
 
 ### A constant field
 
-A `<data>` with a `name` is a **constant field** — and, unlike a one-value
-generator, it costs **no draw**:
+A `<data>` with a `name` is a **constant field**: the same text on every record:
 
 ```xml
 <sequence name="Row">
@@ -191,10 +191,9 @@ without the spaces around it, and `<data name="note"/>` is a constant field with
 > [!TIP]
 > **Why not `<gen type="text" value="import-2026"/>`**
 >
-> It produces the same value and still takes one draw per row, so dropping it into
-> an existing config shifts **every column declared after it**. A named `<data>`
-> takes none, which makes it the only way to add a constant to a config someone is
-> already using.
+> For this text both give the same column, and neither moves any other column. The difference
+> is that `value=` is a **list**: `value="Paris, France"` is two values, and each record gets
+> one of them. A `<data>` takes its text as written, commas and spaces included.
 
 ### Compound rules
 
@@ -358,12 +357,12 @@ gets its own grouped entity, and the male subset carries an extra `Rank` field:
 `tdcv2 ranks.tdc (count=6, seed=demo)`
 
 ```
-F: Joanna Truong
-M: John Farley (Private)
-F: Deborah Wells
-M: Vincent Mathis (Private)
-F: Cara Nunez
-M: Owen Hart (Private)
+F: Hannah Weaver
+M: Brad Haynes (Captain)
+F: Kelly Maldonado
+M: Preston Salgado (Private)
+F: Lillie Villa
+M: Jeffrey White (Captain)
 ```
 
 What this guarantees:
@@ -377,16 +376,12 @@ What this guarantees:
 
 ## Determinism & field order
 
-The fields of a compound sequence are materialized **in declaration order**, and each
-`<gen>` draws from the [PRNG](determinism.md#top) independently. That has one consequence
-worth remembering:
-
-**Swapping two `<gen name="…">` tags changes the output at the same seed.** The first
-field now drains a different slice of the random stream, so every field after it shifts
-too.
+A field's value comes from the [seed](determinism.md#top), the field's name and the row number.
+Its place among the other fields takes no part, so **swapping two `<gen name="…">` tags, or
+adding one more, leaves the values as they were**:
 
 ```xml
-<!-- These two produce DIFFERENT values at the same seed -->
+<!-- These two produce THE SAME values at the same seed -->
 <sequence name="Person">
     <gen name="FirstName" type="template" value="person.male.firstName"/>
     <gen name="Age"       type="number"   value="18..60"/>
@@ -398,9 +393,12 @@ too.
 </sequence>
 ```
 
-If you need byte-identical output across runs, **settle on a field order and leave it
-alone** once you've committed to a seed. For more on what the seed does and doesn't
-guarantee, see [Determinism & proportions](determinism.md#top).
+**The name does take part.** Rename a field or the sequence, and its values change. The order
+matters in two places: among the **unnamed** `<gen>`s of
+[a composed sequence](#a-composed-sequence), which are told apart by their position, and
+inside [`<distinct>`](../constructs/unique-values.md#top), where the later field is the one drawn
+again when two are equal. For more on what the seed does and doesn't guarantee, see
+[Determinism & proportions](determinism.md#top).
 
 ## Related value sources
 

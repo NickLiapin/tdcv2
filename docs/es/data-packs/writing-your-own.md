@@ -113,8 +113,7 @@ para la configuración.
 Use esta forma para referirse a un CSV grande de censo o de catálogo sin copiarlo dentro
 del paquete.
 
-**Ambos** motores reparten las mismas filas: tanto el de streaming, que es el de por
-omisión, como `mode="memory"`. Un peso es un **entero no negativo** (un conteo
+Los tres motores reparten las mismas filas. Un peso es un **entero no negativo** (un conteo
 crudo, no un porcentaje); una celda de peso vacía (`Smith,`) es un error, no un cero
 silencioso; un `0` deliberado excluye el valor.
 
@@ -180,9 +179,8 @@ Se llama exactamente igual que una plantilla respaldada por una lista:
 625-RBW
 ```
 
-Corre sobre el mismo motor que su configuración, así que se mantienen todas las garantías
-(determinismo, portabilidad a los futuros runtimes de Python y Java) y es **seguro**
-incluso descargado: un DSL analizado y limitado, sin acceso al sistema. Nombre los
+Corre sobre el mismo motor que su configuración, así que se mantienen todas las garantías:
+la misma semilla da las mismas filas en cualquier implementación. Y es **seguro** incluso descargado: un DSL analizado y limitado, sin acceso al sistema. Nombre los
 archivos de generador con `.tdc` (los de datos se quedan en `.txt`) para distinguirlos de
 un vistazo; el nombre del archivo es el último segmento de la dirección
 (`plate.tdc` → `…plate`).
@@ -196,7 +194,8 @@ nombradas a través del punto) más un
 
 Los nombres se resuelven en inglés bajo el locale `en` por omisión. Este ejemplo pone
 `locale: es` a propósito para mostrar una convención de nombres que el inglés no tiene:
-un nombre completo español de dos nombres de pila y dos apellidos:
+un nombre completo español de dos nombres de pila y dos apellidos. Necesita
+el paquete español: `tdcv2 pack add es`.
 
 ```text
 ---
@@ -273,9 +272,10 @@ proporción se reparte por ventanas de 100 filas, como cualquier `percent`, no a
 
 **Nota sobre el motor.** El motor de streaming reparte esa proporción fila a fila como
 cualquier otra, así que una configuración que use este paquete corre en streaming. La
-excepción es un cuerpo de paquete con su propio `<valid>`: descartar una fila sorteada y
-volver a sortear no tiene forma fila a fila, así que esa configuración corre en el motor
-en memoria y su memoria crece con `count`. Vea [Qué motor corre su
+excepción es un paquete que tiene proporciones **y** un `<valid>` propio: esa configuración
+corre en el motor en memoria, y su memoria crece con `count`. Una lista ponderada de la que
+toma el paquete cuenta como proporciones. Un paquete con `<valid>` y sin proporciones corre en
+streaming. Vea [Qué motor corre su
 configuración](../guides/large-outputs.md#qué-motor-corre-su-configuración).
 
 Dentro de un [`<case>`](../reference/tags.md#distribuciones-y-selección), arme el valor
@@ -359,7 +359,7 @@ falla con `generator reference cycle: …` antes de generar, en lugar de recurri
 > `uniq=` y `order=` también se rechazan, aparezcan donde aparezcan en un paquete. Ambos
 > describen **toda la columna** —qué valores pueden repetirse entre filas y en qué orden
 > salen— y a un paquete se le pide un valor por fila, así que no tiene ni el recuento de
-> filas ni las demás filas para responder. Decláre­los en la secuencia de la configuración
+> filas ni las demás filas para responder. Declárelos en la secuencia de la configuración
 > que sortea del paquete. [`<distinct>`](#distinct--sin-repeticiones-dentro-de-una-fila) es
 > otra cosa y sigue permitido: restringe campos entre sí *dentro* de una fila, algo que un
 > paquete sí puede decidir por su cuenta.
@@ -402,8 +402,8 @@ implementados y son independientes.
 
 ## Dónde van los paquetes propios
 
-- El **conjunto integrado** viene en el repositorio, bajo `data/packs/`, y se escanea
-  automáticamente al arrancar.
+- El **conjunto integrado** —`common`, `en` y `usa`— está dentro del programa instalado y se
+  escanea automáticamente al arrancar.
 - **Sus propias carpetas** se agregan con la bandera de CLI `--data-path <carpeta>`
   (repetible) o con `dataPaths` de la biblioteca; vea
   [Instalar paquetes de datos](installing-packs.md#top).
@@ -412,10 +412,10 @@ implementados y son independientes.
 
 - **Dos archivos que reclaman una misma dirección** → `TDC170`, nombrando ambos
   archivos. Renombre o mueva uno.
-- **Un archivo que no llega a ninguna dirección** — tiene cabecera, pero ni `address:`
-  ni `locale:`, y el primer segmento de su ruta no es un locale, un país ni `common` →
-  `TDC171`, una advertencia que nombra el archivo. Se omite, así que un `value=` que lo
-  nombre luego falla con `TDC071`.
+- **Un archivo que no llega a ninguna dirección** — está suelto en la raíz de una carpeta de
+  datos, con cabecera pero sin `address:` ni `locale:` → `TDC171`, una advertencia que nombra
+  el archivo. Se omite, así que un `value=` posterior que lo nombre falla con `TDC071`.
+  Cualquier carpeta le da una dirección: `mypack/codes.txt` es `mypack.codes`.
 - **Un error de tecleo en una dirección** dentro de la configuración
   (`value="person.lastNam"`) → `TDC071` «unknown template path», lanzado antes de
   generar.

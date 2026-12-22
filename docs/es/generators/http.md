@@ -62,7 +62,7 @@ qué filas son.
 > [!TIP]
 > **Cómo escribir el servicio**
 >
-> Un servicio completo y funcionando — en **Node, Python y Java**, con ambos modos — y cómo
+> Un servicio completo y funcionando — en **Node, Python, Java, C# y Rust**, con ambos modos — y cómo
 > hacerlo reproducible a partir de la semilla, viven en su propia página:
 > **[Escribir un generador de servicio](../guides/writing-a-service.md#top)**.
 
@@ -100,7 +100,10 @@ El motor habla un protocolo pequeño y no espera nada más de vuelta:
 - **`Content-Type: text/plain`**, exactamente eso, sin parámetro charset. Las cinco
   implementaciones envían la misma cadena, así que un servicio puede compararla al pie de la letra.
 - El **cuerpo** son los `N` valores de entrada, **uno por línea**, en orden de fila. Sin
-  `in`, el cuerpo está vacío y `N` viene de la cabecera.
+  `in`, el cuerpo está vacío y `N` viene de la cabecera. Un valor sale tal cual, así que la
+  columna que nombra `in` no debe llevar saltos de línea: un valor de dos líneas hace el cuerpo
+  más largo de lo que dice `X-TDC-Input`, y un servicio que responde línea por línea detiene la
+  corrida con `returned 4 line(s) for a batch of 2`.
 - **`X-TDC-Input: N`** viaja siempre que hay `in`, y dice cuántas líneas de entrada trae el
   cuerpo. Es lo que distingue un manejador de una fuente donde el cuerpo no puede: un `in`
   que nombra una columna con un solo valor vacío envía un cuerpo vacío — byte por byte lo
@@ -346,21 +349,22 @@ Arranque uno, apunte `src` a su puerto y corra el config de
 > [!CAUTION]
 > **Lea esto antes de escribir el suyo — no es opcional**
 >
-> Los servicios de arriba son lo más corto que funciona. **No son reproducibles**: corra el
-> config dos veces y los valores inventados serán los que al servicio se le ocurran.
+> Los servicios de arriba son lo más corto que funciona. Solo numeran las filas e **ignoran la
+> semilla**: cambie `seed` y los valores inventados siguen siendo los mismos. En cambio, un
+> servicio que toma un número al azar o la hora da valores distintos en cada corrida.
 >
 > **[→ Escribir un generador de servicio](../guides/writing-a-service.md#top)** es la página que
 > importa. Allí, con código funcionando en los cinco lenguajes:
 >
-> - **cómo hacer que una corrida se reproduzca** usando el `X-TDC-Seed` que TDC le envía —
->   lo único que le devuelve a este generador su garantía;
+> - **cómo hacer que los valores sigan a la semilla** y se repitan con ella, usando el
+>   `X-TDC-Seed` que TDC le envía — lo único que le devuelve a este generador su garantía;
 > - **por qué `valor(seed, i)` y nunca `next()`** — un servicio no puede prometer el orden de
->   las llamadas, y un iterador se rompe en silencio ante reintentos y concurrencia;
+>   las llamadas, y un iterador se rompe en silencio cuando llegan varias peticiones a la vez;
 > - **la trampa de los 32 bits** que hace que un port ingenuo a Python discrepe de Node y Java;
 > - la lista previa al vuelo: conteo exacto de líneas, orden, saltos de línea, concurrencia, lote.
 >
-> Sáltesela y sus datos se verán bien y no serán reproducibles. Ese es el tipo caro de estar
-> equivocado.
+> Sáltesela y sus datos se verán bien, pero no seguirán a la semilla, y otra corrida puede no
+> repetirlos. Ese es el tipo caro de estar equivocado.
 
 ## Cuando algo falla
 
@@ -378,11 +382,12 @@ El servicio está fuera del control de TDC, así que los fallos se manejan, no s
   vez de colgar la corrida.
 - Un servicio que **inunda** — respondiendo mucho más que un valor por línea — se corta
   a los 64 MB por lote con un error, en vez de leerse en memoria hasta el final.
-- Una **fuente que no devuelve `X-TDC-Offset`** detiene la corrida en cuanto ocupa dos
-  lotes, incluso con `empty`: `answered the batch at row 10000 without echoing
+- Una **fuente que no devuelve `X-TDC-Offset`** detiene una corrida de más de un lote en la
+  primera respuesta, incluso con `empty`: `answered the batch at row 0 without echoing
   X-TDC-Offset`. Si no, cada lote después del primero repetiría el primero.
 - Un **`secret` que no se puede leer** — variable sin definir, archivo ausente — detiene la
-  corrida antes de que salga ninguna petición, nombrando la secuencia. Enviar el lote sin
+  corrida antes de que esa secuencia envíe nada, y el mensaje la nombra. Una secuencia `http`
+  declarada más arriba puede haber llamado ya a su propio servicio. Enviar el lote sin
   firmar sería justo el desenlace que el atributo existe para evitar.
 
 ## Probar que la petición viene de TDC
@@ -414,11 +419,15 @@ cuenta, el desplazamiento del lote, la semilla o el minuto y deja de coincidir. 
 son unas pocas líneas:
 
 ```js
+import crypto from 'node:crypto';
+
+const ts = req.headers['x-tdc-timestamp'];
+const total = req.headers['x-tdc-total'];
 const mine = crypto
   .createHmac('sha256', process.env.TDC_HTTP_SECRET)
   .update(`${req.method}\n${req.url}\n${ts}\n${seed}\n${count}\n${offset}\n${total}\n${body}`)
   .digest('hex');
-if (mine !== req.headers['x-tdc-signature']) return res.status(401).end();
+if (mine !== req.headers['x-tdc-signature']) return res.writeHead(401).end();
 ```
 
 `method` es siempre `POST`. `path` es la ruta y la consulta **exactamente como llegaron en la
@@ -469,16 +478,17 @@ que cualquiera puede falsificar.
   para quien escuche el canal. Si por el servicio pasan secretos de verdad, use también
   `https://` — resuelven problemas distintos.
 - La firma cambia en cada corrida, porque cambia la marca de tiempo. Eso no afecta a los
-  datos, que con `http` nunca fueron reproducibles.
+  datos.
 
 ## Lo que no promete
 
 Este es el único generador que cede garantías que el resto de TDC mantiene. Dígaselas a
 sí mismo antes de recurrir a él:
 
-- **No reproducible.** El servicio decide los valores, así que `seed` no garantiza nada y
-  **volver a correr da datos distintos**. Un config que usa `http` nunca se trata como
-  reproducible.
+- **No reproducible solo con TDC.** El servicio decide los valores, así que `seed` no garantiza
+  nada y **volver a correr puede dar datos distintos**. La corrida se repite solo si el servicio
+  calcula cada valor a partir de lo que TDC le envía — vea
+  [Escribir un generador de servicio](../guides/writing-a-service.md#reproducibilidad-para-qué-sirve-la-semilla).
 - **El orden sigue al servicio**, no a la semilla.
 - **El ritmo de su servicio.** La corrida va tan rápido como responde el servicio — vea el
   [aviso de arriba](#lotes-una-petición-cada-diez-mil-filas). Contra un endpoint público, una corrida grande es además una gran
@@ -494,7 +504,7 @@ sí mismo antes de recurrir a él:
 
 ## Vea también
 
-- [Escribir un generador de servicio](../guides/writing-a-service.md#top) — servicios funcionando en Node, Python y Java
+- [Escribir un generador de servicio](../guides/writing-a-service.md#top) — servicios funcionando en Node, Python, Java, C# y Rust
 - [Visión general de generadores](../generators/overview.md#top)
 - [Códigos de error](../reference/errors.md#top) — `TDC065`–`TDC069`, `TDC284`, `TDC313`, `TDC314` y los fallos en corrida
 

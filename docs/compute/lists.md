@@ -43,7 +43,7 @@ There are four sources, and only four. Every list on this page is one of them.
 4. **A string cut on a separator** — `<split sep="|">`, the inverse of `<join>`, and the
    way to read back a column that `repeat=` glued together.
 
-All three in one config:
+The first three in one config:
 
 ```xml
 <tdc>

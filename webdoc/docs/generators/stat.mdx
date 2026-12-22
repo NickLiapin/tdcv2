@@ -106,6 +106,10 @@ row. A number here is what the running total reads as one: digits, an optional s
 optional fraction. `count` counts any cell. A list cell counts once, even when [`missing=`](../constructs/multiple-values.mdx#missing-anomalies-and-formatting-act-per-element)
 blanked every element in it: `|` is a list of two missing values, not an empty cell.
 
+A cell filled by [`missing_as=`](../guides/missing-data.mdx) is not empty either: it holds
+text. `count` counts it, and every other op stops the run. Leave `missing_as=` off the column
+a statistic reads.
+
 ## Exact decimals, and `decimals=`
 
 `sum`, `min` and `max` are the last value of the corresponding **running** column. That is
@@ -159,7 +163,8 @@ router sends the config to the in-memory one:
 </Terminal>
 
 You normally never see that message — the router picks the engine itself, and the refusal
-only surfaces when a config _names_ a streaming engine and so has asked to be told.
+only surfaces when a config _names_ engine 2 and so has asked to be told. Name engine 3, and
+the run goes ahead in memory, with a note that says so.
 
 What it costs is the same boundary [`running`](running.mdx#which-engine-runs-it) has, one
 step stronger: a running total at least knows its answer by the time it reaches a row,

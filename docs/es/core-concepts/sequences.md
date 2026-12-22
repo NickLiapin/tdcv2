@@ -19,9 +19,9 @@ se toma un valor por su nombre, ya sea con [interpolación](output-formatting.md
 Ese es el modelo **lógico**, y todo lo de esta página se deduce de él. Si la columna
 realmente vive en memoria es otra pregunta que el motor responde por usted: el motor por
 omisión calcula cada valor a partir de su número de fila mientras la fila pasa, y nunca
-guarda la columna, mientras que `mode="memory"` y la API de objetos sí construyen el
-arreglo. Los valores son los mismos en ambos casos — vea
-[Salidas grandes](../guides/large-outputs.md#top).
+guarda la columna, mientras que `mode="memory"` sí construye el arreglo. Los valores son los
+mismos en ambos casos, salvo las combinaciones que `uniq` mantiene únicas — vea
+[Determinismo y proporciones](determinism.md#seed--aleatoriedad-reproducible).
 
 Las secuencias viven en `<env>`, junto a `count` y `seed`. El diseño de una fila (en
 `<block>`) nunca genera valores por sí mismo: solo lee las columnas que sus secuencias ya
@@ -47,8 +47,8 @@ pueden variar entre versiones del núcleo.
 | `parent`  | no          | Restringe esta secuencia a un subconjunto de filas. Sintaxis: `Parent.Value` |
 | `comment` | no          | Una nota de texto libre; el motor la ignora                                  |
 
-El único hijo obligatorio es una o más etiquetas
-[`<gen>`](../generators/overview.md#top), que producen los valores reales.
+Una secuencia necesita al menos un hijo [`<gen>`](../generators/overview.md#top), que produce los
+valores reales, o un [`<compute>`](../compute/overview.md#top), que los calcula.
 
 ## Una secuencia simple
 
@@ -131,7 +131,7 @@ James Johnson
 John Smith
 ```
 
-`${{FullName}}` es un solo valor, así que entra tal cual en una ficha, en una columna
+`${{FullName}}` es un solo valor, así que entra tal cual en un registro, en una columna
 CSV o en una de Parquet: no hay nada que unir en la salida.
 
 El texto de un `<data>` así se toma tal como está escrito, llaves incluidas: `${{…}}` se
@@ -176,8 +176,7 @@ Rodolfo Miranda, edad 26
 
 ### Un campo constante
 
-Un `<data>` con `name` es un **campo constante** y, a diferencia de un generador de
-un solo valor, **no gasta una tirada**:
+Un `<data>` con `name` es un **campo constante**: el mismo texto en todos los registros:
 
 ```xml
 <sequence name="Row">
@@ -193,10 +192,9 @@ lee sin los espacios de alrededor, y `<data name="note"/>` es un campo constante
 > [!TIP]
 > **Por qué no `<gen type="text" value="import-2026"/>`**
 >
-> Produce el mismo valor y aun así gasta una tirada por fila, así que meterlo en una
-> configuración ya escrita desplaza **todas las columnas declaradas después**. Un
-> `<data>` con nombre no gasta ninguna, y es la única forma de añadir una constante a
-> una configuración que alguien ya está usando.
+> Con este texto los dos dan la misma columna, y ninguno mueve otra. La diferencia es que `value=`
+> es una **lista**: `value="Paris, France"` son dos valores, y a cada registro le toca uno de ellos.
+> Un `<data>` toma su texto tal como está escrito, comas y espacios incluidos.
 
 ### Reglas de las compuestas
 
@@ -365,12 +363,12 @@ entidad agrupada, y el subconjunto masculino lleva un campo `Rank` adicional:
 `tdcv2 ranks.tdc (count=6, seed=demo, local=es)`
 
 ```
-M: Enriqueta Salcedo
-H: Mariano Llamas (Soldado)
-M: Libertad Amaya
-H: Samuel Gaviria (Soldado)
-M: Rita Lagos
-H: Luis Vergara (Soldado)
+M: Francisca Zorrilla
+H: Isaac Valbuena (Capitán)
+M: Sonsoles Ibarra
+H: Gabriel Zavala (Soldado)
+M: Matilde Castañeda
+H: Hermenegildo Bejarano (Capitán)
 ```
 
 Lo que esto garantiza:
@@ -384,16 +382,12 @@ Lo que esto garantiza:
 
 ## Determinismo y orden de los campos
 
-Los campos de una secuencia compuesta se materializan **en orden de declaración**, y cada
-`<gen>` consume el [PRNG](determinism.md#top) de forma independiente. Eso tiene una
-consecuencia que vale la pena recordar:
-
-**Intercambiar dos etiquetas `<gen name="…">` cambia la salida con la misma semilla.** El
-primer campo drena una porción distinta del flujo aleatorio que antes, así que todos los
-campos que vienen después se desplazan.
+El valor de un campo sale de la [semilla](determinism.md#top), del nombre del campo y del número de
+fila. Su lugar entre los demás campos no interviene, así que **intercambiar dos etiquetas
+`<gen name="…">`, o agregar una más, deja los valores como estaban**:
 
 ```xml
-<!-- Estos dos producen valores DIFERENTES con el mismo seed -->
+<!-- Estos dos producen LOS MISMOS valores con el mismo seed -->
 <sequence name="Person">
     <gen name="FirstName" type="template" value="person.male.firstName"/>
     <gen name="Age"       type="number"   value="18..60"/>
@@ -405,10 +399,12 @@ campos que vienen después se desplazan.
 </sequence>
 ```
 
-Si necesita una salida reproducible byte por byte entre ejecuciones, **fije el orden de
-los campos una vez y no reordene** los generadores después de haberse comprometido con una
-semilla. Hay más sobre lo que la semilla sí garantiza y lo que no en
-[Determinismo y proporciones](determinism.md#top).
+**El nombre sí interviene.** Cambie el nombre de un campo o de la secuencia y cambian sus valores.
+El orden importa en dos lugares: entre los `<gen>` **sin nombre** de
+[una secuencia compuesta por valor](#una-secuencia-compuesta-por-valor), que se distinguen por su
+posición, y dentro de [`<distinct>`](../constructs/unique-values.md#top), donde el campo posterior es
+el que se vuelve a sortear cuando dos salen iguales. Hay más sobre lo que la semilla sí garantiza y
+lo que no en [Determinismo y proporciones](determinism.md#top).
 
 ## Fuentes de valores relacionadas
 

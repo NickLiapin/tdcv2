@@ -11,8 +11,7 @@
 # Performance
 
 How long a run takes, and how much memory it wants. Every number here was measured on one
-machine by running the five published command lines against the same config — not estimated,
-not remembered from a previous version.
+machine by running the five command lines against the same config, not estimated.
 
 The short answer, if that is all you need: **two million records of six fields take between
 nine and fifteen seconds**, and on the streaming engine the memory does not grow with the row
@@ -20,9 +19,8 @@ count. Python is the outlier at about ninety seconds.
 
 ## What was measured, and how
 
-The benchmark drives the command line each registry hands out, installed into a throwaway
-directory. Nothing in it reads a checkout, which is also what makes it reproducible by
-someone who is not us.
+The benchmark drives the command line each registry hands out, installed into a separate
+directory beforehand. Nothing in it reads a checkout.
 
 Every rule below exists to keep this a measurement rather than an advertisement:
 
@@ -30,9 +28,9 @@ Every rule below exists to keep this a measurement rather than an advertisement:
 - **The engine is chosen in the config**, not on the command line, so all five are asked in
   the one way each certainly understands.
 - **`--now` is pinned**, so a date generator cannot drift between runs.
-- **`--jobs 1` everywhere.** TypeScript is the only implementation that spreads a run across
-  workers; timing that against four single-threaded ones would measure a feature rather than
-  an engine.
+- **`--jobs 1` everywhere.** TypeScript, Python, Java, and C# can split a run over several
+  cores, and Rust always runs on one. On one thread each, the numbers compare the engines and
+  not how the work was split.
 - **Wall clock and peak memory come from `/usr/bin/time -l`**, outside the process, so no
   implementation measures itself with its own timer.
 - **Every output is hashed and the hashes must match.** A speed number for a run that produced
@@ -81,7 +79,7 @@ because that is what explains the shape of the numbers.
 | :----- | :----------- | :------------ |
 | **1 — in memory** | Holds whole columns and answers instantly | Memory grows with the row count |
 | **2 — streaming** | Resolves one row at a time | Memory stays flat; almost everything runs here |
-| **3 — exact on disk** | Keeps promises about a **finished column**, such as `uniq` | Memory stays bounded, paid for with an external sort |
+| **3 — exact on disk** | Keeps promises about a **finished column**, such as `uniq` | Memory stays bounded while repeats are few, paid for with an external sort |
 
 The difference between 2 and 3 is the one worth holding on to, and it is not a matter of
 degree. Uniqueness is a promise about the **finished dataset**, not about any one row, so it
@@ -89,14 +87,14 @@ cannot be settled a row at a time — the streaming engine would have to know wh
 That is why the second table below compares engine 1 with engine **3**: engine 2 is not a
 candidate for that config at all.
 
-[Large outputs](large-outputs.md#top) has the full account, including the five config shapes that
-send a run back to engine 1.
+[Large outputs](large-outputs.md#which-engine-runs-your-config) has the full account,
+including the table of config shapes that send a run back to engine 1.
 
 ## An ordinary config
 
-Six fields chosen to cost different things rather than to look realistic: a counter, two
-weighted draws from a data pack, an exact percentage split, a decimal number, a date, and a
-value assembled from two others.
+Six sequences chosen to cost different things rather than to look realistic: a counter, two
+weighted draws from a data pack, an exact percentage split, a decimal number, and a date. The
+line that prints them adds an email assembled from the two names.
 
 ```xml
 <sequence name="Id"><gen type="increment" value="1"/></sequence>
@@ -105,6 +103,8 @@ value assembled from two others.
 <sequence name="Status"><gen type="text" value="active,trial,closed" percent="70,20,10"/></sequence>
 <sequence name="Balance"><gen type="number" value="0..99999" decimals="2"/></sequence>
 <sequence name="Joined"><gen type="date" range="2015-01-01..2025-12-31" format="YYYY-MM-DD"/></sequence>
+
+<line><data>${{Id}},${{First}} ${{Last}},${{Status}},${{Balance}},${{Joined}},${{First|lower}}.${{Last|lower}}@example.com</data></line>
 ```
 
 The three sizes below are the ones worth having a feel for — a file you can open in
@@ -172,9 +172,10 @@ Peak resident set, megabytes. Lower is better.
 **This is the table to read if you read only one.** On engine 1 the memory column tracks the
 row count: ten times the rows, roughly ten times the memory, in every implementation. On
 engine 2 it does not track the row count — Rust holds 3.7 MB whether you ask for ten thousand
-rows or two million, C# holds about 49 MB, Python about 32 MB. Node moves a little (130 MB at
-10 000 rows, 289 MB at two million) because its heap grows with the work, not with the data:
-2.2× over 200× the rows.
+rows or two million, C# holds about 49 MB, Python about 32 MB. Node moves a little (98 MB at
+10 000 rows, 190 MB at two million) because its heap grows with the work, not with the data:
+1.9× over 200× the rows. Java's grows from 120 MB to 397 MB and stops there: it is already
+395 MB at 200 000 rows.
 
 That is the trade the streaming engine offers, and it is not "faster". It is sometimes very
 slightly slower. What you buy with those fractions of a second is a run whose memory you can
@@ -256,12 +257,12 @@ into 55, and 0.73 GB into 8.4 GB, because each worker builds its own copy of the
 reads. On a machine that has the RAM, take it; on one that does not, a single thread will
 still finish.
 
-For scale, the same 1 GB run before this work took 932 seconds and 9.3 GB, and a
-four-million-row one spent three and a half hours without writing a byte.
-
 ## Running it yourself
 
-The harness is in the repository, and it installs the published command lines itself:
+The harness, `bench/cli_bench.py`, is in the repository. It installs nothing: it runs command
+lines you have installed beforehand. The `INSTALLS` and `COMMANDS` constants at the top of the
+file say where it looks for them, so point those at your own copies first. It takes time and
+memory from `/usr/bin/time -l`, as macOS provides it. Then:
 
 ```bash
 python3 bench/cli_bench.py --config customers --tier all --repeats 3

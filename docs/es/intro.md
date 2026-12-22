@@ -43,12 +43,12 @@ tdc.person.lastName(); // un apellido distinto en cada ejecución
 // …o fije una semilla, y los mismos valores vuelven siempre:
 const demo = tdc.seed("demo");
 
-demo.person.lastName(); // 'Jones'
-demo.person.female.firstName(); // 'Linda'
-demo.country.usa.geo.city(); // 'Los Angeles'
-demo.commerce.department(); // 'Movies'
+demo.person.lastName(); // 'Price'
+demo.person.female.firstName(); // 'Martha'
+demo.country.usa.geo.city(); // 'Tulsa'
+demo.commerce.department(); // 'Kids'
 demo.gen.number("18..80"); // '66'
-demo.person.lastName.many(3); // [ 'Bush', 'Armstrong', 'Andrews' ]
+demo.person.lastName.many(3); // [ 'Vargas', 'Jones', 'Waller' ]
 ```
 
 Lo mismo desde Python: `from tdcv2 import tdc`, y después las mismas llamadas con los mismos

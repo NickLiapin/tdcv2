@@ -139,6 +139,9 @@ The rows where `H` has no value leave `W` empty too. That is the same rule
 seen from the other side — and it is what makes a formula safe to put over a
 `missing=` column: the blanks stay blanks instead of turning into arithmetic.
 
+Leave `missing_as=` off a column a formula reads. With `missing_as="NULL"` the cell is not
+empty, it holds the text `NULL`, and arithmetic on text stops the run.
+
 `parent=` on the formula's own sequence works the same way. The rows the parent did not pick
 are empty, and a `stat` with `op="count"` over the formula counts only the rows it picked:
 
@@ -149,11 +152,13 @@ are empty, and a `stat` with `op="count"` over the formula counts only the rows 
 
 A formula that reads `prev()` cannot take `parent=` (`TDC315`): the row before may be one the
 parent did not pick. Write the condition into the expression instead, as in
-`Status == 'paid' ? prev(Total, 0) + Amount : prev(Total, 0)`.
+`Status == 'paid' ? prev(Total, 0) + Amount : prev(Total, 0)`. Any formula with `prev()`
+needs `mode="sequential"` on `<env>`; see
+[A column that reads its own past](../reference/expressions.md#a-column-that-reads-its-own-past).
 
 ## In a branch
 
-A formula reads only its own row, so it can also be one branch of a per-row choice: a
+A formula without `prev()` reads only its own row, so it can also be one branch of a per-row choice: a
 [`<case>`](../constructs/switch.md#case--a-branch-with-a-generator) of a `<switch>` or a
 `<mix>`, at any depth, or one of a sequence's `<gen if="…">` branches. Each row the branch
 holds is computed from that row.
@@ -235,9 +240,8 @@ Everything a formula needs is knowable from the config, so none of it waits for 
 - **an `expr=` that does not parse** — `TDC294`, pointing at the offending token.
 - **a name that is not a column declared above** — [`TDC240`](../reference/errors.md#top),
   the same code `running` and `stat` use for the same rule, with a `did you mean` when the
-  name is close to a real one. This is the one that matters most: a typo in an `if=` is a
-  bare word and the branch quietly stops firing, but a typo in a formula reaches
-  arithmetic.
+  name is close to a real one. This is the one that matters most: a typo that reached the
+  arithmetic would be a wrong value on every row.
 - **a formula where it cannot mean anything** — [`TDC295`](../reference/errors.md#top): one that
   reads `prev()` inside a `<case>` or an `if=` branch, and any formula as a part or a field of
   a composed `<sequence>`. See [In a branch](#in-a-branch).
@@ -251,8 +255,9 @@ by zero**.
 
 ## Details
 
-- **Reads its own row.** Row *i* is computed from row *i* and nothing else, so a formula
-  consumes no randomness — adding one leaves every other column exactly where it was.
+- **Reads its own row.** Row *i* is computed from row *i* and nothing else, unless the
+  expression says `prev()`. A formula consumes no randomness — adding one leaves every
+  other column exactly where it was.
 - **Declaration order.** A formula is built out of columns that already exist, so every
   name in `expr=` must belong to a sequence declared above it.
 - **It streams.** Reading only its own row is exactly what the
@@ -260,7 +265,8 @@ by zero**.
   any drawn column — memory stays flat as the row count grows. Measured on one config:
   1M rows 2.1 s, 5M rows 3.9 s, 20M rows 9.5 s and a 291 MB file, with peak memory rising
   1.3× while the row count rose 20×. The in-memory engine on the same 5M config took 12.5 s
-  and used more memory, and cannot reach 20M at all.
+  and used more memory, and cannot reach 20M at all. A formula with `prev()` is the
+  exception: `mode="sequential"` runs the whole config in memory, on one thread.
 
   This is what separates a formula from [running](running.md#top) and [stat](stat.md#top): those
   two need rows other than this one — every row before, and every row at all — so they stay

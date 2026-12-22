@@ -107,7 +107,7 @@
 | [`<over>`](../compute/lists.md#each--перебор-списка)                 | 1 → `str\|list`      | Вход-список для `<each>` / `<reduce>`               |
 | [`<do>`](../compute/lists.md#each--перебор-списка)                   | 1 → `int\|str\|list` | Тело перебора для `<each>` / `<reduce>`             |
 | [`<init>`](../compute/lists.md#reduce--свёртка-в-одно-значение)      | 1 → `int\|str\|list` | Начальное значение накопителя для `<reduce>`        |
-| [`<in>`](../compute/lists.md#at--доступ-по-индексу)                  | 1 → `list`           | Список для `<at>`                                   |
+| [`<in>`](../compute/lists.md#at--доступ-по-индексу)                  | 1 → `list`           | Список для `<at>`; им же можно обернуть список `<join>` |
 | [`<index>`](../compute/lists.md#at--доступ-по-индексу)               | 1 → `int`            | Номер элемента для `<at>`                           |
 | [`<result>`](../compute/overview.md#top)                                 | 1 → `int\|str`       | Итоговое значение `<compute>`                       |
 | [`<valid>`](../compute/conditionals.md#valid--отбросить-и-повторить) | 1 → `—`              | Reject-and-retry: перегенерировать, пока не валидно |

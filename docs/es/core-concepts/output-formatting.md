@@ -23,16 +23,16 @@ condiciones).
 
 ![](../../img/concepts/output-layout.svg)
 
-*La salida tal como se imprime, de arriba abajo, para una ejecución de dos tarjetas.*
+*La salida tal como se imprime, de arriba abajo, para una ejecución de dos registros.*
 
 - **A** — se imprime una vez, al mero principio
-- **B** — antes de cada tarjeta
-- **C** — una línea de la tarjeta
-- **D** — entre las líneas de una tarjeta — nunca después de la última línea
-- **E** — después de cada tarjeta
-- **F** — entre tarjetas — nunca después de la última tarjeta
+- **B** — antes de cada registro
+- **C** — una línea del registro
+- **D** — entre las líneas de un registro — nunca después de la última línea
+- **E** — después de cada registro
+- **F** — entre registros — nunca después del último registro
 - **G** — se imprime una vez, al mero final
-- **H** — todo lo que está dentro del corchete se repite una vez por tarjeta
+- **H** — todo lo que está dentro del corchete se repite una vez por registro
 
 ## El bloque de salida: `<block>` → `<line>` → `<data>`
 
@@ -153,12 +153,6 @@ El bloque de salida es solo para **formatear**. No se puede poner un `<gen>` ni 
 directamente en un `<line>`: declare una [`<sequence>`](sequences.md#top) nombrada (o un
 [`<mix>`](../reference/tags.md#top)) en [`<env>`](configuration.md#top) y refiéralo con
 `${{Name}}`. Así se mantiene separado _qué son los datos_ de _cómo se acomodan_.
-
-Un límite relacionado: un generador
-[`advanced_regex`](../generators/advanced-regex.md#top) usado desde la salida no puede
-emplear la forma de selección ponderada `(?%{...})`, porque los porcentajes exactos
-necesitan un contexto de secuencia con un `count` conocido. Declárelo como una secuencia
-nombrada en `<env>`.
 
 ## `<data>` — texto crudo
 
@@ -340,11 +334,17 @@ escapes `csv`/`sql`— está en **[Máscaras y mayúsculas](../guides/masks-and-
 
 ### Dónde _no_ se ejecuta la interpolación
 
-- **No en los atributos.** La interpolación ocurre solo dentro del texto de `<data>`,
-  nunca dentro del valor de un atributo.
+- **No en los atributos, con una excepción.** El `value=` de un generador
+  [`template`](../generators/template.md#top) puede nombrar una columna,
+  `value="common.vehicle.model.${{Brand}}"`; vea
+  [Datos coherentes y relacionales](../guides/coherent-data.md#top). En cualquier otro atributo las
+  llaves son texto literal, y `check` las rechaza (`TDC263`).
 - **Sin anidamiento.** La interpolación es de una sola pasada. Si el valor de una
   secuencia contiene a su vez `${{Something}}`, ese marcador interno **no** se vuelve a
   procesar: se inserta tal cual.
+
+Las fixtures son el único sitio donde se suele esperar que no llegue, y sí llega: vea
+[Fixtures](#fixtures--texto-alrededor-de-los-registros) más abajo.
 
 ## Texto condicional con `if`
 
@@ -423,18 +423,14 @@ contienen `<line>` → `<data>`. El `[` y el `]` del ejemplo JSON de arriba son 
 El `[` se imprimió exactamente una vez arriba y el `]` exactamente una vez abajo, sin
 importar si `count` es 3 o 3 000.
 
-Dos advertencias, ambas obligadas:
+Tres reglas:
 
 - **La interpolación SÍ se ejecuta en las fixtures.** Un `${{Name}}` lee la fila junto a
   la que está la fixture: `<before>` ve la primera, `<after>` la última, y las de registro
   y de línea la fila que envuelven. Eso es lo que permite que un registro ponga sus propios
-  campos alrededor de una lista anidada. (Es uno de los pocos comportamientos que hubo que
-  corregir en la implementación de referencia: imprimía las llaves literalmente mientras
-  los cuatro ports las expandían.)
-- **Los generadores tampoco corren en las fixtures.** Un `<gen>`, `<mix>` o `<switch>`
-  dentro de una fixture es el error `TDC131`. Antes esto fallaba en silencio: un generador
-  `value="500..999"` en una fixture siempre emitía `500` (la cota inferior), lo que parecía
-  un valor real.
+  campos alrededor de una lista anidada.
+- **Los generadores no corren en las fixtures.** Un `<gen>`, `<mix>` o `<switch>`
+  dentro de una fixture es el error `TDC131`.
 - **Las condiciones funcionan en las fixtures, y las fixtures se comprueban.** Un
   `<line if="…">` o un `<data if="…">` en una fixture lee la misma fila que su `${{Name}}` —
   `<before>` la primera, `<after>` la última—, así que `<before><line if="Mode == full">`

@@ -17,8 +17,10 @@ un campo simplemente en blanco. Si solo prueba con filas «perfectas», el prime
 producción rompe todo. El atributo `missing` mezcla vacíos **a propósito** para que
 usted vea la falla antes que sus usuarios.
 
-`missing` es un atributo transversal: funciona en **cualquier**
-[`<gen>`](../generators/overview.mdx), sea lo que sea lo que genere.
+`missing` es un atributo transversal: funciona en todo
+[`<gen>`](../generators/overview.mdx) que produce un valor propio. Los generadores que toman su
+valor de otras columnas lo rechazan (`TDC015`): `formula`, `running`, `stat`, `pool` y un `date`
+con `of=`.
 
 Las salidas de ejemplo de abajo son ilustrativas: las filas exactas que produce un
 `seed` dado pueden cambiar entre versiones del core, pero el comportamiento que el
@@ -174,7 +176,7 @@ más.
 
 ## Faltantes en varios campos
 
-`missing` **se combina con cualquier cosa**: un rango simple, un
+`missing` se combina con un rango simple, un
 [`template`](../generators/template.mdx), un patrón
 [`regex`](../generators/regex.mdx), una distribución estadística. Aquí hay un registro
 armado con tres campos: un nombre (sin vacíos), un teléfono (`missing="0.3"`, marcador
@@ -191,14 +193,14 @@ armado con tres campos: un nombre (sin vacíos), un teléfono (`missing="0.3"`, 
 ```
 
 <Terminal title="tdcv2 record.tdc (count=8, seed=falta)">
-{`Gilberto | phone: +52 55 0799-7766 | income:
-Manuel | phone: N/A | income: 70687
-Roberto | phone: N/A | income: 74842
-Emiliano | phone: +52 55 3252-0924 | income:
-Ángel | phone: +52 55 6794-5318 | income:
-Ubaldo | phone: +52 55 5344-1029 | income: 55652
-Cornelio | phone: +52 55 1697-4757 | income: 45147
-Amado | phone: +52 55 5547-3053 | income: 47706`}
+{`Segismundo | phone: +52 55 0799-7766 | income:
+Álvaro | phone: N/A | income: 70687
+Dámaso | phone: N/A | income: 74842
+Primitivo | phone: +52 55 3252-0924 | income:
+Silvestre | phone: +52 55 6794-5318 | income:
+Severiano | phone: +52 55 5344-1029 | income: 55652
+Alfredo | phone: +52 55 1697-4757 | income: 45147
+Melitón | phone: +52 55 5547-3053 | income: 47706`}
 </Terminal>
 
 Las filas 2 y 3 traen `N/A` en el teléfono; las filas 1, 4 y 5 tienen el ingreso vacío (el
@@ -294,16 +296,15 @@ acuerdo: una celda vaciada ya no tiene pico que etiquetar.
 - **No junto con `repeat=`.** Una celda repetida guarda varios valores en una fila
   y la condición pregunta por uno; en vez de adivinar qué lectura quería, la
   combinación se rechaza.
-- **Los dos motores.** La condición se evalúa por fila con el mismo lector de
-  columnas que usan ambos motores, así que una corrida en streaming y otra en
-  memoria producen el mismo archivo.
+- **Cualquier motor.** La condición se evalúa fila a fila, así que una corrida en
+  streaming y otra en memoria producen el mismo archivo.
 
 ## Detalles
 
 - **Determinista.** El mismo `seed` produce los mismos vacíos — vea [Determinismo y
   proporciones](../core-concepts/determinism.mdx). Un dataset «agujerado» se reproduce
   byte por byte, corrida tras corrida.
-- **Los dos motores, cualquier volumen.** Los vacíos se deciden por número de fila, así
+- **Cualquier motor, cualquier volumen.** Los vacíos se deciden por número de fila, así
   que la memoria no crece con el dataset — vea [Salidas grandes y
   streaming](large-outputs.mdx).
 - **`missing="0"`** significa que no hay ningún vacío — exactamente como si el atributo

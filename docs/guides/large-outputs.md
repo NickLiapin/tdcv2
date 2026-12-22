@@ -13,8 +13,8 @@
 **By default, TDC generates straight to disk.** Memory does **not** grow with the row
 count: each row is computed on the fly from its number rather than stored in an array, so
 the practical limit is disk space and time, not RAM. This needs no setup — it is how an
-ordinary run already behaves. A handful of config shapes are the exception and are
-listed in [Which engine runs your config](#which-engine-runs-your-config).
+ordinary run already behaves. The exceptions are the shapes in the table under
+[Which engine runs your config](#which-engine-runs-your-config).
 
 Example outputs on this page are illustrative and can differ by core version. Where the
 page makes a numeric claim ("exactly 70/30", "128 MB flat"), watch the shape of the
@@ -37,12 +37,12 @@ Two engines run under "disk", and TDC picks between them **from your config**:
   [`<distinct>`](../constructs/unique-values.md#top) — all on the fly.
 - **The exact on-disk engine** — for a promise about the **finished** column rather than
   the current row: an env-level [`<uniq>`](../constructs/unique-values.md#top) group
-  and [`uniq="true"`](../constructs/unique-values.md#top) on a compound sequence or on a counter.
+  and [`uniq="true"`](../constructs/unique-values.md#top) on a compound sequence of `text` lists.
   It guarantees the result exactly, and it pays for that by checking every tuple and
   repairing the few that repeat. Memory stays bounded while the repeats stay under the
-  repair's cap; past that the run hands itself to the in-memory engine and the memory
-  follows `count`. See the table below — the cap is the number to reason about, not the
-  row count.
+  repair's cap. Past the cap, a run of up to 20,000,000 rows hands itself to the in-memory
+  engine, and the memory follows `count`; a longer run stops with an error. See the table
+  below — the cap is the number to reason about, not the row count.
 
   Uniqueness is a promise about the **finished dataset**, not about any one row, so it
   cannot be settled a row at a time. A worker sees only its own range of rows and could not
@@ -51,14 +51,14 @@ Two engines run under "disk", and TDC picks between them **from your config**:
   only lay out the rows they were given. An env-level `<uniq>` group therefore splits across
   `--jobs` like anything else, in every implementation that splits a run.
 
-  `uniq="true"` on a sequence does not, and cannot: it rearranges the generators inside one
-  compound column, which a worker resolving a row on its own has no way to reproduce. That
+  `uniq="true"` on a compound sequence does not, and cannot: it rearranges the generators
+  inside one column, which a worker resolving a row on its own has no way to reproduce. That
   one stays on a single thread and says so.
 
-Disk mode has a third destination, and it is the one worth knowing about: five config
+Disk mode has a third destination, and it is the one worth knowing about: some config
 shapes send the run back to the small in-memory engine, where memory grows with `count`.
-One of them is the commonest way of writing `uniq`. [Which engine runs your
-config](#which-engine-runs-your-config) lists all five.
+One of them is the commonest way of writing `uniq`. The table in [Which engine runs your
+config](#which-engine-runs-your-config) lists them all.
 
 The choice is **deterministic — based on the config, not the hardware** — so the same
 config gives the same result on every machine (reproducibility across machines is a core
@@ -67,16 +67,18 @@ TDC guarantee).
 ## Which engine runs your config
 
 `mode="disk"` asks for bounded memory. It does not always get it. TDC reads the config
-first, and five shapes route the run to the **small in-memory engine**, whose memory grows
-with the row count. They are checked in this order.
+first, and any one of the shapes in the table below routes the run to the **small in-memory
+engine**, whose memory grows with the row count.
 
 | Shape                                                                                                                                                                | Why it cannot stream                                                                                                                           |
 | :------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`weight=`](../generators/file.md#top) and [`row=`](../generators/file.md#top) on the same `file` generator                                                                | Weighting a linked row draw to an exact quota needs the file's totals up front. **`weight=` on its own streams** — it is the pair that cannot.                                                                |
-| `uniq="true"` on a single drawn column, alone or beside literal text                                                                                                 | The draw is **without replacement**, so the pool and the set already taken both span the whole column.                                         |
+| `uniq="true"` on a single drawn column, alone or beside literal text; on a compound sequence where at least one field is not a `text` list; on a compound sequence with [`parent=`](hierarchical-dependencies.md#top) | To avoid a repeat, the engine has to remember everything drawn so far. The exact engine can do that on disk, but only for `text` list fields without `parent=`. |
+| A [`<uniq>`](../constructs/unique-values.md#top) group over [references to a pool](../pools/linking.md#top) | The group decides which member of the pool each row gets, and that takes all the rows at once. |
 | A [running total](../generators/running.md#top) or a [statistic](../generators/stat.md#top) | A running total adds up the rows before its own, and a statistic is computed over every row of the run. |
 | A weighted choice `(?%{…})` in [`advanced_regex`](../generators/advanced-regex.md#top) — in the column itself, in one part of a composed value, in an `if=` branch, a `<mix>` or a `<switch>` | The share is a quota over the rows that **reach** the choice, and which rows those are is known only once the pattern has been walked for every row. |
-| A pack body carrying its own [`<valid>`](../compute/conditionals.md#valid--reject-and-retry) | Rejecting a drawn row and drawing again is a decision about the whole column with no row-at-a-time form. The streaming builder refuses it by name, and the refusal routes the run here. |
+| A pack that both keeps exact shares and rejects values with its own [`<valid>`](../compute/conditionals.md#valid--reject-and-retry) | The shares are counted over the whole column, and a rejected row is drawn again after that. |
+| `mode="sequential"` on `<env>`, which [`prev()`](../reference/expressions.md#top) needs | Each row may read the one before it, so the rows are built strictly in order and held. |
 
 A formula, a date measured from another column, and a template whose address reads another
 column are not on the list. Each reads only its own row, and its draw, if it has one, is
@@ -89,14 +91,18 @@ So `uniq` lands on two different engines depending on how it is written:
 
 | `uniq` written as                                                        | Engine        | Memory                                |
 | :----------------------------------------------------------------------- | :------------ | :------------------------------------ |
-| `uniq="true"` on one drawn column — `text`, `number`, `date`, `template` | in-memory     | grows with `count`                    |
-| `uniq="true"` on a column composed of a drawn part and `<data>` literals | in-memory     | grows with `count`                    |
-| `uniq="true"` on a [counter](../generators/counters.md#top)                 | exact on-disk | grows with `count`                    |
-| `uniq="true"` on a compound sequence (named `<gen>` fields)              | exact on-disk | **bounded** while repeats stay in hand |
+| `uniq="true"` on a [counter](../generators/counters.md#top), alone or beside literal text | streaming | **does not grow** |
+| `uniq="true"` on one drawn column, alone or beside literal text          | in-memory     | grows with `count`                    |
+| `uniq="true"` on a compound sequence of `text` lists                     | exact on-disk | **bounded** while repeats stay in hand |
+| `uniq="true"` on a compound sequence with another kind of field (a number, a date, a pack) or with `parent=` | in-memory | grows with `count` |
 | An env-level [`<uniq>`](../constructs/unique-values.md#top) group           | exact on-disk | **bounded** while repeats stay in hand |
+| An env-level `<uniq>` group over references to a pool                    | in-memory     | grows with `count`                    |
 
-The last two are bounded, and the bound was proved by FORBIDDING the memory rather than
-watching it: each run below was given a hard heap ceiling and had to finish inside it.
+A counter has nothing to remember: it does not repeat itself. A run of 4,000,000 rows
+finished with the heap capped at 64 MB.
+
+The two **bounded** rows were proved by FORBIDDING the memory rather than watching it: each
+run below was given a hard heap ceiling and had to finish inside it.
 
 ```
 env-level <uniq> group   4,800,000 rows   finished with the heap capped at 256 MB
@@ -104,15 +110,16 @@ compound uniq            4,800,000 rows   finished with the heap capped at 256 M
 env-level <uniq> group  10,000,000 rows   finished with the heap capped at 512 MB
 ```
 
-Watching instead of forbidding is what made this table wrong before. Left uncapped, the
-4,800,000-row group peaks around 850 MB — but it completes in 256 MB when it is not allowed
-more, because a garbage-collected runtime takes the room it is given. Peak resident measures
-what the runtime CHOSE; the ceiling measures what the run NEEDS.
+Watching alone would mislead. Left uncapped, the 4,800,000-row group peaks around 850 MB —
+but it completes in 256 MB when it is not allowed more, because a garbage-collected runtime
+takes the room it is given. Peak resident measures what the runtime CHOSE; the ceiling
+measures what the run NEEDS.
 
 **What breaks the bound is repeats, not rows.** The repair works on the rows whose tuples
-collide, and it holds them; past `max(20,000, count / 1000)` of them it stops and hands the
-run to the in-memory engine, where memory follows `count` again. Same 4,800,000 rows, two
-value spaces:
+collide, and it holds them. Past `max(20,000, count / 1000)` of them it stops. A run of up to
+20,000,000 rows then goes to the in-memory engine, where memory follows `count` again; a
+longer one stops with an error, because that many rows would not fit in memory. Same
+4,800,000 rows, two value spaces:
 
 ```
 20,000 x 20,000 values → failed even with the heap capped at 512 MB
@@ -126,12 +133,12 @@ repeats a given config actually produces follows the birthday formula closely �
 groups where the formula predicts about 20,000 — but what that costs does not. Run it and
 watch `--progress`.
 
-The two in-memory rows are the ones that genuinely follow `count`, and
-[`TDC299`](../reference/errors.md#top) warns about them from 100,000 rows up. A `uniq` counter
-does too: 2,000,000 rows needed 512 MB and 4,000,000 needed 1 GB, measured the same way.
+[`TDC299`](../reference/errors.md#top) warns about every `uniq="true"` except a counter's, from
+100,000 rows up.
 
-**No form of `uniq` runs on the fast streaming engine.** It refuses `uniq` by name, so a
-config that asked for streaming is told rather than handed data that quietly repeats:
+**Apart from a counter, no form of `uniq` is sent to the fast streaming engine.** Name that
+engine yourself, and it refuses `uniq="true"` on a sequence rather than hand you data that
+quietly repeats:
 
 `tdcv2 uniq.tdc --engine 2`
 
@@ -142,18 +149,14 @@ tdcv2: stream mode: uniq (a whole-column rearrangement) ("K") is not supported y
 You normally never see a message like that. The router picks the engine itself, and a
 refusal only surfaces when a config _names_ a streaming engine and so has asked to be told.
 
-A downgrade is not a bug. Each of the five shapes is a promise about a whole column, and an
+A downgrade is not a bug. Each shape in the first table needs more than its own row, and an
 engine that answered it from one row would emit data that looks right and is not. What it
 costs is memory: on the in-memory engine the whole column is held, so a run using one of
 these shapes is bounded by RAM rather than by disk. [`preflight()`](#preflight--a-memory-risk-estimate)
 estimates that before the run.
 
-The list above is decided **before** the run, which matters for `--jobs`: a parallel run
-hands each worker a forced streaming engine, and a worker has nowhere to fall back to. A
-last-resort net is still there for a rare `uniq`/`distinct`/`parent` edge case the list
-cannot see — an automatically routed disk run that the streaming engine refuses anyway
-falls back to the in-memory engine rather than failing. A **forced** `--engine 2` still
-fails, which is the point of forcing it:
+The list above is decided **before** the run. Name `--engine 2` yourself, and a config with
+one of these shapes stops with an error — which is the point of naming it:
 
 `tdcv2 report.tdc --engine 2`
 
@@ -165,7 +168,7 @@ A forced `--engine 3` is the exception, and worth knowing before you measure any
 it refuses only a `uniq` too tight for its bounded repair, and hands every other shape in the
 list above to the in-memory engine, which prints the bytes — exit 0. That is deliberate:
 those shapes are the ones the lazy path cannot express at all, and covering them is what
-engine 3 is for. The run says so on stderr, because a memory reading taken with
+naming engine 3 is for. The run says so on stderr, because a memory reading taken with
 `--engine 3` on one of them is a reading of engine 1:
 
 `tdcv2 report.tdc --engine 3`
@@ -179,8 +182,8 @@ tdcv2: note: engine 3 cannot build this config, so engine 1 (in memory) runs it:
 One choice can only be made once the run has started: whether a `<uniq>` group fits engine
 3's bounded repair. `check` names engine 3 for it, because that depends on how many rows the
 group's values can fill, which only the run finds out. When the group is too tight for the
-rows asked, an automatic run hands it to the in-memory engine, whose memory then grows with
-the row count, and says so on stderr:
+rows asked, an automatic run of up to 20,000,000 rows hands it to the in-memory engine, whose
+memory then grows with the row count, and says so on stderr:
 
 `tdcv2 tight.tdc`
 
@@ -188,8 +191,8 @@ the row count, and says so on stderr:
 tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count
 ```
 
-The data is the same either way. To keep such a run on disk, give the group's columns more
-values to combine.
+The promise is kept either way: no combination repeats. To keep such a run on disk, give the
+group's columns more values to combine.
 
 ### What streams that you might expect not to
 
@@ -208,34 +211,30 @@ The dividing line is not "drawn or computed" — it is whether the answer needs 
 other than this one.
 
 > [!CAUTION]
-> **`uniq` on a huge output is SLOW — and `uniq` + `percent` is the slowest thing TDC does**
+> **`uniq` on a huge output costs time, and repeats are what costs the most**
 >
-> Guaranteeing that **no two rows repeat** across a huge file is fundamentally expensive:
-> the exact engine generates, then **sorts the whole output and repairs every collision**,
-> and that work grows **faster than linearly** with the row count. Hundreds of thousands of
-> unique rows already run in **minutes**; millions can run for **hours or longer**. Memory
-> stays flat — **time does not**.
+> Guaranteeing that **no two rows repeat** is work a plain run does not do: the exact engine
+> checks every combination against all the others, then **repairs the ones that repeat**. The
+> check follows the row count; the repair follows the number of repeats.
 >
-> **The worst case by far is `uniq` and `percent` on the same columns.** Hitting exact
-> proportions _and_ no repeats at once is a constrained layout problem stacked on top of the
-> sort. That is dramatically slower again: a run that would finish quickly with only one of
-> the two can take an unreasonable amount of time with both. If you can drop either the exactness (let
-> the proportions be approximate) or the uniqueness, do.
+> With few repeats, `uniq` is practical at gigabyte scale: 9,700,571 unique rows took 55 s on
+> 11 threads and 211 s on one, and 194,011,420 rows took 84 minutes on one thread. The table is
+> in [Performance](performance.md#uniqueness-at-gigabyte-scale). The closer `count` comes to
+> the number of combinations your values can make, the more repeats there are and the longer
+> the run takes.
 >
-> For uniqueness at scale, prefer what's cheap **by construction**: a
-> [counter](../generators/counters.md#top), or a [`number`](../generators/number.md#top) range
-> wide enough that a collision is vanishingly rare. Reserve `uniq="true"` — and especially
-> `uniq` + `percent` — for sizes where you can afford the wait. A plain (non-`uniq`) run of
-> any size stays fast.
+> If a run is too slow, **give the columns more values**: a longer list, a wider range, one
+> more column in the group. If you only need something that never repeats, take a
+> [counter](../generators/counters.md#top): it is unique **by construction** and costs nothing. A
+> plain (non-`uniq`) run of any size stays fast.
 
 > [!NOTE]
 > **Advanced escape hatches**
 >
-> The old `mode="disk"` is now the default — no flag needed. `mode="memory"` runs a
-> **small** in-RAM engine (exact, but doesn't scale) — the same one behind the object API
-> ([`toArray`/`iterate`/`getAt`](../bindings/typescript.md#top)). Force a specific engine
-> with [`--engine 1|2|3`](../reference/cli.md#top); `--stream` is a legacy alias of the fast
-> streaming engine.
+> `mode="disk"` is the default — no flag needed. `mode="memory"` runs a **small** in-RAM
+> engine (exact, but doesn't scale). Force a specific engine with
+> [`--engine 1|2|3`](../reference/cli.md#top); `--stream` is a legacy alias of the fast streaming
+> engine.
 
 ## A billion rows
 
@@ -268,11 +267,9 @@ M,8
 > eight rows above: with the same seed, a short run is the beginning of a long one. The
 > shares are exact in every 100 rows, so eight rows are only a sample of 70/30 — here six
 > `M` and two `F`. A small `count` checks the format, that the fields agree, and which value
-> lands on row 5 of the real run. Only `uniq` and the built-ins that describe the whole
-> run, such as `_total`, change with the count; see
+> lands on row 5 of the real run. Only combinations kept unique by `uniq` and whatever
+> describes the whole run, such as `_total`, change with the count; see
 > [Determinism & proportions](../core-concepts/determinism.md#a-long-run-starts-with-the-short-one).
-> Before 0.6.0, a smaller `count` laid the `percent` column out again and gave different
-> rows.
 
 TDC uses the fast streaming engine here (no heavy uniq). It does **not** materialize a
 registry — each row's value is computed from its number, so memory is **O(fields)**, not
@@ -288,11 +285,11 @@ array held anywhere). The result is deterministic.
 [built-ins](../reference/builtins.md#top) (`_count`/`_first`/`_last`/`_total`),
 [`parent`](hierarchical-dependencies.md#top) dependencies (any depth),
 [`<distinct>`](../constructs/unique-values.md#top), and [`<mix>`](../reference/tags.md#top) — all on the fly,
-exact, and in parallel. What it does not do is any form of
-[`uniq`](../constructs/unique-values.md#top). Uniqueness is a promise about the finished
-column and this engine only ever sees one row, so every `uniq` goes elsewhere — to the
-exact on-disk engine or to the in-memory one, depending on how it is written. [Which
-engine runs your config](#which-engine-runs-your-config) says which.
+exact, and in parallel. The one form of [`uniq`](../constructs/unique-values.md#top) it takes is
+a counter's, which cannot repeat itself. Any other is a promise about the finished column,
+and this engine only ever sees one row, so it goes elsewhere — to the exact on-disk engine or
+to the in-memory one, depending on how it is written. [Which engine runs your
+config](#which-engine-runs-your-config) says which.
 
 ### Parent dependencies in the stream
 
@@ -347,10 +344,10 @@ file, and the share is exact in every hundred of them.
 ### Uniqueness across the whole dataset (`uniq`)
 
 [`uniq="true"`](../constructs/unique-values.md#top) on a compound sequence makes the **tuple of all its
-fields unique across the whole dataset**. That is a promise about the finished column, so
-it runs on the exact on-disk engine rather than the streaming one. Each column is laid out
-to its exact quota and the tuples are then checked against each other; when one column on
-its own already gives every row a different value, the check is skipped.
+fields unique across the whole dataset**. That is a promise about the finished column. When
+every field is a `text` list and there is no `parent=`, it runs on the exact on-disk engine:
+each column is laid out to its exact quota and the tuples are then checked against each other.
+With any other field the in-memory engine does it.
 
 ```xml
 <env count="6" seed="s">
@@ -366,12 +363,12 @@ All 6 rows are different — that's the full `3 × 2` space:
 `tdcv2 uniq.tdc   (all 6 rows)`
 
 ```
-C,2
-A,1
-B,2
-A,2
 C,1
 B,1
+B,2
+C,2
+A,1
+A,2
 ```
 
 The same holds for env-level [`<uniq>`](../constructs/unique-values.md#top), where the unique tuple is
@@ -389,21 +386,20 @@ built from **separate** sequences rather than from the fields of one:
 `tdcv2 env-uniq.tdc   (all 6 combinations of 3 x 2)`
 
 ```
-z,n
-x,n
-x,m
-y,n
 y,m
+x,m
+z,n
 z,m
+x,n
+y,n
 ```
 
-Memory stays bounded in both shapes: the columns are resolved from the row number, and the
-duplicate check runs externally rather than holding the dataset. Time is the cost, not
-RAM — see the warning above.
+In both of these the memory stays bounded while repeats are few: the columns are resolved
+from the row number, and the duplicate check runs on disk rather than holding the dataset.
+Time is the cost, not RAM — see the warning above.
 
 **Capacity is checked before the run starts.** If you ask for more unique rows than the
-data can produce, TDC fails immediately with a clear error — not eight hours later,
-halfway through the file:
+data can produce, TDC fails immediately with a clear error, not halfway through the file:
 
 `tdcv2 oversized-uniq.tdc`
 
@@ -421,7 +417,7 @@ tdcv2: uniq: group "K1 × K2" cannot produce 10000000 unique combinations — th
 >
 > The one thing it will not do is guess. If any member's capacity is not knowable from its
 > spec — a regex, a pack draw, a file — the group is unbounded here and the answer comes from
-> the check over the built columns instead, exactly as before. A refusal is always a proof.
+> the check over the built columns instead. A refusal is always a proof.
 
 ### `<mix>` in the stream
 
@@ -447,9 +443,9 @@ First 6 of 1000 rows:
 
 ```
 active-1
+active-2
 new
 active-3
-closed
 active-1
 closed
 ```
@@ -460,12 +456,14 @@ on the parent's rows.
 
 ## Why `percent` + `uniq` is the expensive pair
 
-Exact percentages are laid out over the whole column; uniqueness is checked over the whole
-column. Each is affordable on its own. Asking for both at once is a constrained layout
-problem stacked on top of the check, and that is either full materialization or an
-NP-hard search. The exact on-disk engine does it anyway, at any size, by holding the
-layout and repairing the collisions it finds — correctly, and much more slowly than either
-constraint alone.
+Each of the two is affordable on its own. Together they make repeats more frequent, and
+repeats are what the exact engine spends its time on. A column with a large share of one value
+gives fewer different combinations: two values at 50/50 combined with ten others make 20
+unique rows, and the same two at 70/30 make 15 at most.
+
+The repair cannot simply draw a new value for a repeated row either, because that would break
+the shares. It exchanges values between rows until no combination repeats, and the shares stay
+exact.
 
 ## Parallelism — automatic
 
@@ -473,9 +471,8 @@ Generation is **CPU-bound**, not disk-bound (writing is far faster than computin
 and rows in the streaming engine are independent (each one comes from its own number), so
 TDC computes them on several cores — which the architecture allows without any extra work on your part.
 
-**You set nothing.** If the config is splittable (fast engine, no in-line built-in
-generators) and the file is big enough, TDC uses `cores − 1` (7 on an 8-core box);
-otherwise it quietly runs on one core:
+**You set nothing.** If the config can be split and the file is big enough, TDC uses
+`cores − 1` (7 on an 8-core box); otherwise it quietly runs on one core:
 
 ```bash
 npx tdcv2 customers.tdc -o customers.csv
@@ -493,11 +490,6 @@ memory stays the same however long the run. That makes a split run safe to pipe:
 ```bash
 npx tdcv2 customers.tdc --count 50000000 | zstd -q -o customers.csv.zst
 ```
-
-Earlier versions wrote each core's share to a temp file first and joined the files at
-the end: as much free disk as the whole output, and nothing in the pipe until the last
-core had finished. Python, Java and C# split a run only with `-o` then; now they split one
-that goes to stdout too.
 
 The automatic count is also cut to fit memory, and this is the usual answer to "why is
 this not faster?". Each worker is charged a fixed amount — 600 MB in TypeScript, 100 MB
@@ -569,12 +561,12 @@ npx tdcv2 customers.tdc --jobs 8 -o customers.csv
 
 Sometimes parallelism does **not** kick in, and the rule is narrower than it looks. Both
 row-at-a-time engines split a run across cores — the fast streaming one and the exact
-on-disk one — so a config that only fell back from engine 2 to engine 3 still uses every
-core. What cannot be split is a run on the **in-memory** engine, and one shape in
-particular: `uniq="true"` on a sequence, which rearranges the generators inside a compound
-column, and a worker resolving a row on its own cannot reproduce that.
+on-disk one — so a config with a `<uniq>` group still uses every core. What cannot be split
+is a run on the **in-memory** engine, and one shape of the exact one: `uniq="true"` on a
+compound sequence, which rearranges the generators inside one column, and a worker resolving
+a row on its own cannot reproduce that.
 
-An `<uniq>` GROUP at the `<env>` level is not that shape and does parallelise. Measured on
+A `<uniq>` GROUP at the `<env>` level is not that shape and does parallelise. Measured on
 1,500,000 rows: `--jobs 1` spent 17.4 s of CPU, `--jobs 8` spent 52.0 s across eight
 workers, and the two files are byte-identical, exactly as `--jobs` promises.
 
@@ -711,8 +703,9 @@ const diagnostic = tdc.preflight();
 ```
 
 On a normal (disk) run even half a million rows is no risk at all — `preflight()` returns
-`undefined`. It only warns for an explicit `mode="memory"` on a large `count`, where the
-data really is materialized:
+`undefined`. It warns when the run holds its columns in memory, on a large `count`: with an
+explicit `mode="memory"`, or with a config that [goes to the in-memory
+engine](#which-engine-runs-your-config) on its own:
 
 ```ts
 // disk (default), 500,000 rows:
@@ -738,10 +731,9 @@ d.hint      This will still run; for very large datasets mode="disk"
             keeps memory flat regardless of count.
 ```
 
-So on an ordinary disk run preflight practically never fires: the streaming engine holds
-O(fields), not O(rows), so a billion rows go through without a complaint — that's what
-it's built for. The estimate is only **advice**; it doesn't switch engines or change
-output.
+On the streaming engine and on the exact one preflight never fires: they hold O(fields), not
+O(rows), so a billion rows go through without a complaint. The estimate is only **advice**;
+it doesn't switch engines or change output.
 
 If you know you'll consume streaming output through `toString()`, name the scenario
 explicitly:
@@ -753,9 +745,8 @@ const diagnostic = tdc.preflight({ output: "streaming" });
 ## What gets materialized in RAM
 
 Both disk engines keep nothing extra in memory. Materialization happens in the **small
-in-RAM engine** — reached by the object API (`toArray`/`iterate`/`getAt`), by an explicit
-`mode="memory"`, and by any of the [five config shapes that route a disk run back to
-it](#which-engine-runs-your-config). There it holds, up front:
+in-RAM engine** — reached by an explicit `mode="memory"` and by any of the [shapes that route
+a disk run back to it](#which-engine-runs-your-config). There it holds, up front:
 
 - the built-ins `_count`, `_first`, `_last`, `_total`;
 - each simple `<sequence>`;
@@ -791,9 +782,10 @@ takes two sequence slots: `Person.FirstName` and `Person.LastName`.
 - A pipe works like a file: `tdcv2 big.tdc | gzip > big.csv.gz` holds one row at a time.
   If a row fails partway, every complete row before it has already gone down the pipe; with
   `-o` the file is left as it was.
-- Before a very large run, check the config against [the five shapes that route it back
-  into memory](#which-engine-runs-your-config). Simple `uniq="true"` is the one to watch.
-- To speed up a big run, add [`--jobs N`](../reference/cli.md#top) (on the fast engine).
+- Before a very large run, check the config against [the shapes that route it back into
+  memory](#which-engine-runs-your-config), or ask `tdcv2 check`, which names the engine.
+  `uniq="true"` on one drawn column is the one to watch.
+- To speed up a big run, add [`--jobs N`](../reference/cli.md#top) (on the two disk engines).
 - `toString()` suits tests and small results, but collects all text into one
   string — not for big files.
 - `toArray()` returns every row as an object, so its memory is the array itself — that one

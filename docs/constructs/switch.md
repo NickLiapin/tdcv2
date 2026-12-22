@@ -484,9 +484,9 @@ the mix decides whether a record is an invoice, the switch decides which tax it 
 
 ## Selection rules
 
-- The **first** matching branch wins. `<map>` rows are checked first (in written
-  order), then `<case>` branches. If a key appears in both, the higher one — the map
-  row — takes it.
+- The **first** matching branch wins, in the order the config writes them. `<map>` rows
+  and `<case>` branches follow the same order, so if a key appears in both, the one
+  written higher takes it.
 - Keys are compared as **strings** against the subject value.
 - A multi-key `A|B|C` matches when the subject equals any of `A`, `B`, or `C`.
 
@@ -507,7 +507,8 @@ CA -> from-map
 CA -> from-map
 ```
 
-The map row wins because map rows are checked before cases.
+The map row wins because it is written first. Move the `<case>` above the `<map>`, and
+every row prints `from-case`.
 
 ## Putting it together
 

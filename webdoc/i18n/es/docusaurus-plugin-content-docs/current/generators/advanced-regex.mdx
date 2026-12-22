@@ -21,12 +21,13 @@ ponderada** (en inglés, _weighted choice_), que acomoda las variantes hasta can
 <gen type="advanced_regex" value="(?%{70:RU;20:US;10:DE})-[0-9]{6}"/>
 ```
 
-`advanced_regex` es un superconjunto de `regex`: el generador común
+`advanced_regex` amplía `regex`: el generador común
 [`type="regex"`](regex.mdx) se mantiene estable y neutral respecto a TDC, mientras que
 `advanced_regex` le suma encima potencia específica de TDC sobre el mismo motor
-finito y portable. Hoy ese extra es exactamente una construcción — la **elección
-ponderada** — y todo lo demás en esta página se hereda sin cambios de
-[Regex](regex.mdx).
+finito y portable. Agrega dos construcciones: la **elección ponderada**, `(?%{…})`, y una
+[condición sobre un grupo con nombre](#que-una-parte-siga-a-otra--if), `(?if{…})`. El
+resto del lenguaje se hereda de [Regex](regex.mdx), salvo el condicional propio de regex,
+`(?(name)sí|no)`, que aquí se rechaza (`TDC130`): en su lugar se escribe `(?if{…})`.
 
 ## Para qué sirve
 
@@ -156,6 +157,7 @@ composición de la columna cambia con ellos.
 | Tope de longitud vía `regex_max_length`   | sí      | sí               |
 | **Porcentajes exactos dentro del patrón** | no      | **sí**           |
 | **Anidar variantes ponderadas**           | no      | **sí**           |
+| **Condición sobre un grupo con nombre, `(?if{…})`** | no      | **sí**           |
 | Elección ponderada en el bloque de salida | no      | no               |
 
 La diferencia se ve mejor lado a lado. El [`regex`](regex.mdx) simple elige cada
@@ -196,11 +198,12 @@ la forma misma carga una distribución estadística.
 
 ## Hereda todo el lenguaje de regex
 
-Toda construcción finita de [`regex`](regex.mdx) funciona también aquí: literales,
+Las construcciones finitas de [`regex`](regex.mdx) funcionan también aquí: literales,
 escapes, clases de caracteres, rangos BMP, alfabetos con nombre `\a{…}`, `\d`/`\w`/`\s`
 y sus inversos, `.`, alternancia, grupos, retrorreferencias, cuantificadores acotados
-y el tope [`regex_max_length`](../reference/attributes.mdx). Un reparto ponderado
-simple sobre códigos latinos:
+y el tope [`regex_max_length`](../reference/attributes.mdx). La única excepción es el
+condicional `(?(name)sí|no)`: escríbalo como [`(?if{…})`](#que-una-parte-siga-a-otra--if).
+Un reparto ponderado simple sobre códigos latinos:
 
 ```xml
 <gen type="advanced_regex" value="(?%{70:[A-Z]{2};30:[A-Z]{3}})-[0-9]{4}"/>
@@ -329,15 +332,15 @@ que en el [`regex`](regex.mdx) normal: los primeros tres dígitos se repiten al 
 </Terminal>
 
 **Una rama ponderada se puede capturar** y repetir con `\1`: la parte capturada se
-repite tal cual y los porcentajes se siguen cumpliendo. Con `count="40"`:
+repite tal cual y los porcentajes se siguen cumpliendo. Con `count="100"`:
 
 ```xml
 <gen type="advanced_regex" value="((?%{25:AB;75:CD}))-\1"/>
 ```
 
-<Terminal title="tdcv2 branch-capture.tdc (40 filas)">
-{`AB-AB   10
-CD-CD   30`}
+<Terminal title="tdcv2 branch-capture.tdc (100 filas)">
+{`AB-AB   25
+CD-CD   75`}
 </Terminal>
 
 El par capturado se repite literalmente, y el reparto 25/75 sobrevive.
@@ -532,8 +535,7 @@ columna se construye en RAM — para salidas muy grandes es preferible
 Los dos se rechazan antes de generar — el segundo:
 
 <Terminal title="tdcv2 bad.tdc">
-{`error: invalid advanced_regex generator pattern: unbounded "+"
-quantifier is not allowed; use "{1,n}"`}
+{`error[TDC130]: invalid advanced_regex generator pattern: advanced_regex: unbounded "+" quantifier is not allowed; use "{1,n}" at offset 5`}
 </Terminal>
 
 ## Ponerle nombre a un grupo — `(?<name>…)`
@@ -565,10 +567,10 @@ vale también cuando uno de los dos está dentro del otro, y no solo al lado.
 ## Que una parte siga a otra — `(?if{…})`
 
 **Úselo cuando** dos partes del mismo valor tienen que concordar. Todo lo demás en
-este generador decide un valor solo a partir del azar, y por eso un patrón podía
-describir un código postal o un identificador pero nunca un tratamiento que
-concuerde con un sexo elegido dos caracteres antes. Eso significaba abandonar
-`advanced_regex` y rehacer la columna como un [`<switch>`](../reference/tags.mdx).
+este generador decide un valor solo a partir del azar: basta para un código postal o un
+identificador, pero no para un tratamiento que concuerde con un sexo elegido dos
+caracteres antes. Si la elección depende de otra columna, use un
+[`<switch>`](../reference/tags.mdx).
 
 ```xml
 <gen type="advanced_regex" value="(?<sex>(?%{50:male;50:female}))/(?if{sex=male:Mr;sex=female:Ms})"/>

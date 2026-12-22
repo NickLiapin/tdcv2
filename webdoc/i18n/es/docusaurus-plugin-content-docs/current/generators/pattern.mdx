@@ -112,7 +112,7 @@ los valores generados; la línea naranja es la figura:
 <Figure
   src="/img/pattern/signal.svg"
   alt="Los valores generados caen exactamente sobre la curva dibujada"
-  caption="Cada fila cae exactamente sobre el trazo — una línea sola no carga ninguna aleatoriedad."
+  caption="Cada fila cae exactamente sobre el trazo — tiene un píxel de grosor, así que no hay ninguna aleatoriedad."
 />
 
 <Legend
@@ -165,10 +165,13 @@ encuentra.
 />
 
 - Las dos lecturas caen en el **mismo** lugar → esa columna es un **punto exacto** del
-  gráfico. Cada fila que caiga ahí recibe ese único valor, sin ninguna aleatoriedad.
+  gráfico. Cada fila que caiga ahí recibe ese único valor, sin ninguna aleatoriedad. En un
+  PNG, el mismo lugar significa tinta de dos píxeles de alto como máximo.
 - Las lecturas caen **separadas** → esa columna es una **banda**. Una fila que caiga
   ahí recibe un valor aleatorio entre los dos bordes, fijado por el
-  [`seed`](../core-concepts/determinism.mdx).
+  [`seed`](../core-concepts/determinism.mdx). Un trazo grueso en un PNG es una banda tan alta
+  como el trazo, y también lo es un tramo empinado de uno fino. Una línea SVG no tiene
+  grosor: su `stroke-width` se ignora.
 
 Por eso una figura con dos trazos es un **corredor**, y cada fila toma un valor
 aleatorio entre ellos. Aquí está el archivo de entrada y 300 filas generadas a partir
@@ -326,8 +329,8 @@ Nada sale del rango, sin importar en qué coordenadas haya dibujado. Combínelo 
 
 `y_range` siempre significa **el rango de los valores que se obtienen**. En
 `mode="density"` el eje de los valores es el ancho del dibujo y no su altura, así que
-ahí el rango se estira sobre la figura de izquierda a derecha — el atributo conserva su
-significado aunque cambie el eje.
+ahí el rango se estira desde el punto más a la izquierda del dibujo hasta el más a la
+derecha — el atributo conserva su significado aunque cambie el eje.
 
 ## `fit` — dónde cae un dibujo venido de un archivo
 
@@ -360,6 +363,10 @@ derecho en vez de su punto más bajo y el más alto. `fit` es simplemente un `y_
 estrecho para un dibujo leído de `src`: cambia de eje exactamente donde `y_range` cambia
 de eje, y nunca por separado.
 
+El marco de un PNG cuenta solo para la altura. A lo ancho, un PNG se mide como cualquier otro
+dibujo, desde su primera columna con tinta hasta la última, así que los márgenes vacíos a
+izquierda y derecha no cambian nada.
+
 Junto a `points` / `upper` / `lower` el atributo **se rechaza**
 ([`TDC300`](../reference/errors.mdx)). Un punto escrito a mano ya es un porcentaje del
 tablero 0..100 — `80` significa el 80% de `y_range` —, así que no queda nada que colocar,
@@ -382,8 +389,9 @@ que la forma escrita a mano lleva en sus números:
 dibujado  62.3  62.5  73.4  76.0  71.7  75.0  61.3  64.3`}
 </Terminal>
 
-Dígito por dígito, y lo mismo en las cinco implementaciones: el par es un fixture
-compartido.
+Cada línea es una ejecución aparte, con la misma semilla y el mismo nombre de secuencia, y las
+dos coinciden dígito por dígito en las cinco implementaciones. Dos secuencias en un mismo
+config se dispersan de forma independiente, como dos secuencias cualesquiera.
 
 :::note[Más alto en la imagen significa mayor en valor]
 SVG cuenta la `y` **hacia abajo**: el tope del archivo es `y=0`. El motor la invierte, así
@@ -439,7 +447,7 @@ que usted puede mirar su propio dibujo de antemano y decir qué va a salir.
 
 <Figure
   src="/img/pattern/saw.svg"
-  alt="Un zigzag leído con 300 filas y con 6 filas"
+  alt="Un zigzag leído con 300 filas y con 7 filas"
   caption="El mismo zigzag. Con filas de sobra se nota cada diente; con siete filas, cada una lee el lugar donde su propia línea cruza el dibujo, y los dientes intermedios simplemente no están entre las siete mediciones pedidas."
 />
 
@@ -528,7 +536,7 @@ El mismo trazo único de `line-input.png`, esta vez con `spread="6"`:
   items={[["dash", "la línea dibujada — el centro"], ["band", "el corredor de ±6 que usted nunca dibujó"], ["made", "valores generados (60 filas)"]]}
 />
 
-La tendencia queda intacta; cada fila simplemente se posa en algún lugar dentro de ±5
+La tendencia queda intacta; cada fila simplemente se posa en algún lugar dentro de ±6
 de ella. Igual que con el corredor, la dispersión es **determinista**: la misma semilla
 la reproduce exactamente. `spread` también funciona sobre un dibujo que ya es una
 banda: la ensancha `N` de cada lado.
@@ -676,20 +684,21 @@ que la otra y se lleva alrededor del doble de los valores:
 
 Cosas que vale la pena saber sobre `density`:
 
-- **El cero es el piso de la figura.** Para un PNG es el borde inferior de la imagen;
-  para un SVG o para puntos en el config es el punto más bajo del dibujo. Donde la
-  curva esté en su punto más bajo, ese valor no ocurre nunca — así que baje su curva
-  hasta la base en los extremos del rango que quiere.
+- **El cero es el piso de la figura.** Para un PNG es el borde inferior de la imagen; para
+  un SVG, el punto más bajo del dibujo; para puntos en el config, el `0` de su tablero
+  0..100. Donde la curva toca el piso, ese valor no ocurre nunca — así que baje su curva
+  hasta él en los extremos del rango que quiere.
 - **De una banda se toma el borde superior.** Si el dibujo es un corredor, es el
   contorno lo que da forma a la distribución.
 - **`interp` sigue aplicando, y mueve peso de verdad.** `smooth` da una distribución
   redondeada en vez de una poligonal — pero si el dibujo es un GRÁFICO DE BARRAS, una
   proporción declarada por barra, use `interp="step"`. Es el único modo que mantiene un
   valor a lo ancho de toda la barra; `linear` y `smooth` pasan una línea POR el punto, y
-  el pico se derrama sobre sus vecinos. Medido con diez barras y 200 000 filas, con un
-  pico declarado del 40%: `step` dejó las dos barras centrales en 28.4% y 27.9%, `smooth`
-  las concentró en 41.5% y 10.0%. Los mismos puntos, proporciones distintas — la elección
-  no es cosmética.
+  el pico se derrama sobre sus vecinos. `step` mantiene el valor de un punto hasta el
+  siguiente, así que diez barras llevan once puntos, y el último cierra la décima barra:
+  `0,1 10,2 20,4 30,8 40,40 50,25 60,10 70,5 80,3 90,2 100,2`.
+  Sobre 200 000 filas, las barras declaradas al 8% y al 40% salen al 8% y al 40% con `step`,
+  al 24% y al 32% con `linear`, y al 24% y al 33% con `smooth`.
 - **`spread` se rechaza aquí.** El dibujo ya es la dispersión, así que combinar las dos
   cosas es un error y no una función.
 - **Un dibujo plano significa «me da igual»** y da una dispersión uniforme sobre el
@@ -699,7 +708,7 @@ Cosas que vale la pena saber sobre `density`:
 
 ## Detalles
 
-- **Determinista:** donde el dibujo es una línea sola, el valor de una fila es
+- **Determinista:** donde el dibujo es una sola línea fina, el valor de una fila es
   simplemente la altura ahí (nada de aleatoriedad); donde es una banda — o donde está
   puesto `spread` — la dispersión queda fijada por el
   [`seed`](../core-concepts/determinism.mdx). Misma semilla y mismo config → mismo

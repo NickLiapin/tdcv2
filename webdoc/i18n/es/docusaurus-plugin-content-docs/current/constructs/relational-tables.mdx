@@ -17,7 +17,7 @@ foránea de vuelta al padre, todo desde una sola configuración.
 
 El atributo [`each`](../reference/attributes.mdx) repite una
 [`<line>`](../core-concepts/output-formatting.mdx) una vez por cada elemento de una
-lista. Una tarjeta se convierte en **N filas de salida** — una tabla normalizada, lista
+lista. Un registro se convierte en **N filas de salida** — una tabla normalizada, lista
 para una base de datos. Apuntado a un [`<pool>`](../pools/overview.mdx), imprime el pool
 registro por registro, así que una tabla de consulta sale de la misma configuración que las
 filas que la referencian.
@@ -49,16 +49,16 @@ Una secuencia destino **debe** llevar [`repeat`](../reference/attributes.mdx): e
 que la convierte en una lista recorrible. Apunte `each` a cualquier otra cosa y TDC le
 dice por qué (vea la última sección de abajo).
 
-## El problema: una lista embutida en una sola tarjeta
+## El problema: una lista embutida en un solo registro
 
-Un cliente hizo tres pedidos. En la tarjeta quedan como una lista:
+Un cliente hizo tres pedidos. En el registro quedan como una lista:
 
 ```
 1;VIP;8648,7170,7063
 ```
 
 Eso no sirve para una base de datos. Usted necesita una tabla `orders` donde **cada
-pedido sea su propia fila**, enlazada de vuelta al cliente. Una tarjeta tiene que
+pedido sea su propia fila**, enlazada de vuelta al cliente. Un registro tiene que
 producir tres filas, no una fila con una lista adentro.
 
 ## La herramienta
@@ -102,7 +102,7 @@ INSERT INTO customers VALUES (4, 'Melitón', 'normal');`}
 
 La línea del pedido está escrita **una sola vez** en la configuración, y sin embargo se
 imprime tantas veces como pedidos tenga el cliente. El cliente 4 (`Melitón`) sacó **cero**
-pedidos, así que no hay ninguna fila de pedido para él, y tampoco queda un hueco vacío de
+pedidos, así que no hay ninguna fila de pedido para ese cliente, y tampoco queda un hueco vacío de
 relleno. El cliente `VIP` saca de `VipOrders` y los clientes `normal` de `StdOrders`,
 y en cada fila se recorre la lista correcta porque
 [`parent`](../guides/hierarchical-dependencies.mdx) ya decidió cuál lista está activa.
@@ -119,13 +119,13 @@ Dentro de una línea bajo `each`, el nombre de la secuencia recorrida significa 
 | Token            | Qué significa                                                                                    |
 | :--------------- | :----------------------------------------------------------------------------------------------- |
 | `${{VipOrders}}` | el elemento **actual**. Fuera de la línea con `each`, el mismo nombre es la lista completa unida |
-| `${{_item}}`     | la posición dentro de la tarjeta: `1`, `2`, `3`                                                  |
-| `${{_item_id}}`  | un número global, único en toda la corrida — su llave primaria                                   |
+| `${{_item}}`     | la posición dentro del registro: `1`, `2`, `3`                                                   |
+| `${{_item_id}}`  | en una línea que recorre una lista: un número único en toda la corrida — su llave primaria       |
 | todo lo demás    | como siempre: `${{Id}}`, [`${{_count}}`](../reference/builtins.mdx), cualquier otra secuencia    |
 
 Justamente por esto funciona la llave foránea: `${{Id}}` sigue significando el
 **cliente** en cada fila de pedido, no el elemento. Si al recorrer se reasignara `Id` al
-elemento, cada pedido apuntaría al lugar equivocado. Las columnas del padre se quedan
+elemento, cada pedido apuntaría al cliente equivocado. Las columnas del padre se quedan
 fijas; solo avanzan el nombre recorrido y `_item` / `_item_id`.
 
 El nombre recorrido también lleva las **posiciones** de la línea:
@@ -152,20 +152,29 @@ línea que de verdad se imprime.
 Mire las llaves primarias: `4`, luego `9, 10`, luego `11, 12, 13`. **Suben**, pero
 con brincos.
 
-Es a propósito. `_item_id` se calcula a partir del número de la tarjeta, de modo que una
+Es a propósito. `_item_id` se calcula a partir del número del registro, de modo que una
 fila puede producirse **sin conocer a sus vecinas** — que es lo que mantiene el
 paralelismo de [`--jobs`](../guides/large-outputs.mdx) idéntico byte por byte a una corrida de un
-solo hilo. El precio son los brincos donde una tarjeta tiene menos pedidos que el máximo.
+solo hilo. El precio son los brincos donde un registro tiene menos pedidos que el máximo.
 Para una llave primaria eso está perfectamente bien: las bases de datos reales tampoco
 suelen tener ids sin brincos.
 
 La unicidad sigue siendo a prueba de balas, incluso entre **varias** listas: `StdOrders`
 usa `4`, `9` y `10` mientras `VipOrders` usa `11, 12, 13`, y los dos espacios nunca chocan. En una
-verificación más grande, 2000 tarjetas produjeron 3494 pedidos con 3494 llaves distintas,
+verificación más grande, 2000 registros produjeron 3494 pedidos con 3494 llaves distintas,
 y cero pedidos apuntando a un cliente inexistente.
 
+Las listas de `repeat=` comparten esta numeración. Los pools no:
+
+- Un pool que se construye [para cada fila](../pools/per-row.mdx) o [para un grupo de
+  filas](../pools/per-group.mdx) cuenta sus propias líneas desde 1. Las llaves son únicas dentro de
+  ese pool, pero los mismos números pueden aparecer en las líneas de una lista o de otro pool.
+- En una línea que recorre un pool construido una sola vez, `_item_id` es la posición del miembro,
+  `1`, `2`, `3`, la misma en cada registro. Si ahí necesita una llave, dele al pool un campo propio,
+  como `id` en la sección siguiente.
+
 **Por qué/cuándo:** confíe en `_item_id` como llave sustituta estable, única y segura en
-paralelo. Use `_item` en cambio cuando quiera un número de orden por tarjeta (`1, 2, 3`
+paralelo. Use `_item` en cambio cuando quiera un número de orden por registro (`1, 2, 3`
 que reinicia en cada padre).
 
 ## Un pool entero, registro a registro
@@ -259,14 +268,14 @@ Los pools `Depts` y `Doctors` son los de
 <Terminal title="tdcv2 nested.tdc">
 {`[
   {"name": "Cardiology", "doctors": [
-    {"name": "Williams",
+    {"name": "Jones",
      "languages": ["English", "Polish"]}
   ]},
   {"name": "Neurology", "doctors": [
-    {"name": "Smith",
-     "languages": ["English"]},
-    {"name": "Johnson",
-     "languages": ["English"]}
+    {"name": "Gilbert",
+     "languages": ["English", "Polish"]},
+    {"name": "Villalobos",
+     "languages": ["English", "Polish"]}
   ]}
 ]`}
 </Terminal>
@@ -416,7 +425,7 @@ adivinar:
 | :------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------ | :------- |
 | `each` sobre una secuencia **sin** [`repeat`](../reference/attributes.mdx) | no hay nada que recorrer                                                                                            | `TDC207` |
 | `each` sobre un nombre que no es ni una secuencia ni un pool               | no existe nada con ese nombre, y la línea no imprimiría nada en absoluto                                            | `TDC206` |
-| `<data name="…">` dentro de una línea con `each` o de un `<group>`        | un `<data>` con nombre es una **columna** para Parquet, y Parquet junta columnas por tarjeta, no por fila recorrida | `TDC209` |
+| `<data name="…">` dentro de una línea con `each` o de un `<group>`        | un `<data>` con nombre es una **columna** para Parquet, y Parquet junta columnas por registro, no por fila recorrida | `TDC209` |
 | `Orders._last` en el `if=` de la misma línea con `each` o del mismo grupo  | las posiciones cuentan las líneas que deja pasar ese `if=`, así que no pueden decidir cuáles son                    | `TDC215` |
 
 <Terminal title="tdcv2 broken.tdc  (each sobre algo que no es una lista)">
@@ -427,7 +436,7 @@ note: Add repeat= to its <gen>, e.g. <gen … repeat="1..5"/>, or drop each=.`}
 Para la salida en **Parquet** no necesita `each` para nada: una lista con
 [`repeat`](../reference/attributes.mdx) se queda como una lista real dentro de la
 columna, que ya es la forma correcta para un archivo columnar. `each` es la herramienta
-para los formatos de **texto** — SQL, CSV, JSON lines — donde una tarjeta debe volverse
+para los formatos de **texto** — SQL, CSV, JSON lines — donde un registro debe volverse
 varias filas físicas.
 
 ## Vea también

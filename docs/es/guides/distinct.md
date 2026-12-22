@@ -126,18 +126,19 @@ Se lee como «First ≠ Middle»: `José Manuel` se permite, `José José` no.
 `tdcv2 person.tdc (6 rows) — First Middle`
 
 ```
-Gustavo Mateo
-Esteban Máximo
-Daniel Aurelio
-Edgar Eleuterio
-Elpidio Florencio
-Jeremías José
+Hilario Ignacio
+Ismael Enrique
+Sixto Eusebio
+Elías Epifanio
+Policarpo Hermenegildo
+Saúl Orlando
 ```
 
 **Por qué aquí:** ambos campos sacan del mismo conjunto de nombres de
 [`template`](../generators/template.md#top) y, aun así, los dos valores de cada fila
 siempre difieren. Este es el caso de todos los días — dos atributos de una misma entidad
-que comparten fuente pero no deben coincidir.
+que comparten fuente pero no deben coincidir. Un valor sí puede repetirse _hacia abajo_ en una
+columna: `<distinct>` mira a lo ancho de una fila, nunca a lo largo del dataset.
 
 ### 2. Dentro de `<env>` — envuelve bloques `<sequence>` completos
 
@@ -159,12 +160,12 @@ fila.
 `tdcv2 migration.tdc (6 rows) — Birth -> Live`
 
 ```
-Portugal -> Polonia
-Vietnam -> Sudán del Sur
-San Cristóbal y Nieves -> Hungría
-Vanuatu -> Egipto
-Samoa -> Siria
-Antigua y Barbuda -> Isla de Navidad
+Camerún -> Malí
+Portugal -> Barbados
+Islas Marshall -> Eslovaquia
+Estados Unidos -> China
+Rumania -> Kiribati
+Chad -> Nueva Zelanda
 ```
 
 **Por qué aquí:** los dos valores viven ahora en secuencias separadas, así que ninguna
@@ -174,8 +175,13 @@ secuencia por sí sola puede compararlos — el grupo tiene que subir un nivel, 
 ## Cómo funciona
 
 El motor genera los campos como siempre. Si dos valores dentro de un grupo colisionan en
-una fila, **vuelve a extraer** uno de ellos con el siguiente valor del generador, y
-repite hasta que difieran. El determinismo se conserva: las reextracciones corren en un
+una fila, **vuelve a extraer** el que está escrito después en el grupo con el siguiente valor
+del generador, y repite hasta que difieran. El que está escrito antes no se toca nunca. Por
+eso, si un miembro solo puede dar un valor en alguna fila — una rama de
+[`<switch>`](../constructs/switch.md#top) con un literal, una lista de una sola palabra —,
+escríbalo primero. Si está escrito al final, no tiene otro valor que extraer, y la corrida se
+detiene con el error que se muestra [más abajo](#con-muy-pocos-valores-falla-de-forma-limpia).
+El determinismo se conserva: las reextracciones corren en un
 orden fijo, así que la salida para un `seed` dado no cambia. Funciona igual en el motor
 en memoria que en streaming — vea [Salidas grandes](large-outputs.md#top).
 
@@ -243,7 +249,8 @@ primera fila que no puede satisfacer.
 ### En el nivel `<env>`, los grupos aceptan solo secuencias de un valor
 
 Un `<distinct>` dentro de `<env>` puede envolver únicamente secuencias de **un solo
-valor** — un [`<gen>`](../generators/overview.md#top) simple, un `<mix>` o un `<switch>`. Una
+valor** — un [`<gen>`](../generators/overview.md#top) simple, con o sin texto `<data>` alrededor,
+un `<mix>` o un `<switch>`. Una
 secuencia compuesta (de varios campos) no tiene un valor único que comparar, así que
 ponerla en el grupo se rechaza con el error `TDC129`:
 
@@ -281,12 +288,12 @@ entrega el mismo registro a dos de ellas:
 `tdcv2 clinic.tdc (6 filas, seed=clinic)`
 
 ```
-on duty: Chase | seen by: Ellis
-on duty: Brooks | seen by: Frost
-on duty: Brooks | seen by: Chase
-on duty: Dunn | seen by: Brooks
-on duty: Ellis | seen by: Frost
-on duty: Adams | seen by: Frost
+on duty: Chase | seen by: Frost
+on duty: Adams | seen by: Ellis
+on duty: Adams | seen by: Chase
+on duty: Brooks | seen by: Adams
+on duty: Frost | seen by: Ellis
+on duty: Dunn | seen by: Ellis
 ```
 
 La comparación es por identidad, no por apellido: dos miembros que coincidieran en algún
@@ -330,6 +337,8 @@ deshace. Para la regla vertical, vea [Valores únicos](../constructs/unique-valu
 | :--------------------------------------------- | :--------------------- | :--------------------------- |
 | [`<gen/>`](../generators/overview.md#top)         | dentro de `<sequence>` | Campos que deben diferir     |
 | [`<sequence>`](../core-concepts/sequences.md#top) | dentro de `<env>`      | Secuencias que deben diferir |
+| [`<mix>`](../constructs/mix.md#top)               | dentro de `<env>`      | Un mix con nombre que debe diferir del resto |
+| [`<switch>`](../constructs/switch.md#top)         | dentro de `<env>`      | Un switch con nombre que debe diferir del resto |
 
 ## Véase también
 

@@ -56,7 +56,7 @@ one value:
 ```typescript
 import { tdc } from "tdcv2";
 
-tdc.person.lastName(); // Jones
+tdc.person.lastName(); // Price
 ```
 
 #### Python
@@ -64,7 +64,7 @@ tdc.person.lastName(); // Jones
 ```python
 from tdcv2 import tdc
 
-tdc.person.lastName()  # Jones
+tdc.person.lastName()  # Price
 ```
 
 #### Java
@@ -73,7 +73,7 @@ tdc.person.lastName()  # Jones
 import io.github.nickliapin.tdc.quick.Quick;
 
 Quick tdc = Quick.tdc();
-tdc.get("person.lastName");  // Jones
+tdc.get("person.lastName");  // Price
 ```
 
 #### C#
@@ -82,7 +82,7 @@ tdc.get("person.lastName");  // Jones
 using Tdcv2.Quick;
 
 dynamic tdc = Quick.Tdc;
-tdc.person.lastName();  // Jones
+tdc.person.lastName();  // Price
 ```
 
 #### Rust
@@ -91,7 +91,7 @@ tdc.person.lastName();  // Jones
 use tdcv2::quick::Quick;
 
 let mut tdc = Quick::new();
-tdc.get("person.lastName")?;  // Jones
+tdc.get("person.lastName")?;  // Price
 ```
 
 [One value at a time](quick-api.md#top) lists everything you can ask for.
@@ -427,7 +427,7 @@ data.WriteFile("customers.csv");  // the same text, written to a file
 let data = Tdc::from_file("customers.tdc")?;
 
 for row in data.rows() {
-    // one row at a time, without holding all 1,000
+    // walks the rows; the finished run is already in memory
 }
 data.get_at(41);                     // one row by its position: the customer with Id 42
 data.count();                        // 1000

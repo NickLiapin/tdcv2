@@ -193,7 +193,7 @@ squash every visible value into the first bar:
 
 *Nine runs of 8000 values each, counted. This is what the names actually look like.*
 
-- **made** — 20,000 generated values, counted into buckets
+- **made** — 8,000 generated values, counted into buckets
 
 ## `normal` — the bell curve
 
@@ -307,8 +307,10 @@ a typical pause is around 2.
 n=300  min=0  max=12
 ```
 
-→ "seconds to the next event": usually a little, sometimes a lot. The tallest bar is at
-the low end and it falls off from there — short gaps are the most common.
+→ "seconds to the next event": usually a little, sometimes a lot. Short gaps are the most
+common, and the bars fall off from there. The tallest bar is `1` rather than `0` because of
+rounding: `0` collects only the waits under 0.5, half the width of every other bar. With
+`decimals="2"` the peak is at zero.
 
 **When to use it.** Any "how long until…" / "interval between…" column.
 
@@ -468,11 +470,13 @@ slowed to a crawl: the table of rank weights is built once and held whole, so a 
 n=300  min=1  max=97
 ```
 
-→ "product rank": #1–#5 most often, #58 or #37 rarely. The first ranks take almost
-everything (174 of 300 are ranks 1–10); the other 90 positions are a rare long tail.
+→ "product rank": #1–#5 most often, #58 or #37 rarely. Ranks 1–10 take 174 of these 300
+rows. Over a long run rank 1 alone takes 23%, the top five half, and the top ten 63%; the
+other 90 positions share the rest as a long tail.
 
 **When to use it.** When you need to model "the top dominates" — a pick from a numbered
-list where the first few positions account for nearly everything.
+list where the first few positions account for most of the picks. A larger `s` makes them
+stronger: at `s="2"` the top ten take 95%.
 
 ## `gamma` — total waiting time
 
@@ -550,8 +554,8 @@ check the `min`/`max` footer for the real span (`0.008..0.583`):
 n=300  min=0.008  max=0.583
 ```
 
-→ "conversion rate": usually 0.05–0.4 (mean ≈ 0.2). Everything is clamped to 0..1, the
-peak is near 0.2, and almost nothing reaches 1. Because the values are fractional, set
+→ "conversion rate": usually 0.05–0.4 (mean ≈ 0.2). Everything stays inside 0..1, the
+peak is near 0.125, left of the mean, and almost nothing reaches 1. Because the values are fractional, set
 `decimals` — otherwise they round to 0 or 1.
 
 **When to use it.** Any fraction in the 0..1 range: a probability, a percentage, a

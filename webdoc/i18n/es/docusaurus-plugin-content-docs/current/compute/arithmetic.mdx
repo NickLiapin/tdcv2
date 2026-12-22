@@ -383,8 +383,9 @@ confunda con «pegar como strings» ([`<concat>`](strings.mdx)).
 
 ### Sin él — un error
 
-Sumar dos campos de varios dígitos directamente falla antes de que se genere cualquier
-dato:
+Sumar dos campos de varios dígitos directamente detiene la corrida en la primera fila donde
+uno de ellos tiene dos dígitos. `check` no lo detecta: los valores solo existen cuando la
+corrida los sortea.
 
 ```xml
 <sequence name="A"><gen type="number" value="10..90"/></sequence>
@@ -394,8 +395,8 @@ dato:
 </sequence>
 ```
 
-<Terminal title="tdcv2 bad.tdc — error antes de la generación">
-{`tdcv2: expected an integer in <add>, got the string "10" — wrap it in <to_number> to convert a multi-digit string`}
+<Terminal title="tdcv2 bad.tdc — la corrida se detiene">
+{`tdcv2: compute ("Sum") on row 1: expected an integer in <add>, got the string "10" — wrap it in <to_number> to convert a multi-digit string`}
 </Terminal>
 
 `"10"` es un string de dos dígitos y no se convierte solo. El mensaje de error apunta
@@ -508,8 +509,9 @@ binary   1000001`}
 
 `ascii`/`unicode` dan el decimal `65`; `hex`/`octal`/`binary` dan el mismo punto de código
 en base 16/8/2. El resultado es un string — para seguir calculando con él, envuélvalo en
-[`<to_number>`](#to_number) (aunque un solo carácter en `base36` alimenta la aritmética
-directo, ya que un string de un carácter se convierte solo).
+[`<to_number>`](#to_number). Para `base36` de una letra es obligatorio, porque el código
+tiene dos dígitos (`A` → `10`). El código de un dígito `0`–`9` es de un solo dígito, así que
+alimenta la aritmética directamente.
 
 ## Limitaciones
 

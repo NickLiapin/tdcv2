@@ -218,8 +218,14 @@ Veinte filas son una muestra pequeña, y se nota: 5 y 9 frente al 0.1 y el 0.5 p
 La tasa es una probabilidad por fila, no una cuota, así que una tirada corta oscila a su
 alrededor y una larga se asienta en ella: la misma configuración sobre 4.000 filas mide
 10,2% y 50,1%. Sus propias veinte filas se verán distintas; eso es la tasa funcionando,
-no fallando. `anomaly` **se combina con cualquier cosa**: un rango, una
-[distribución](../generators/number.md#top) o [`missing`](../generators/overview.md#top).
+no fallando.
+
+`anomaly` se combina con un rango, una [distribución](../generators/number.md#top) y
+[`missing`](../generators/overview.md#top). Las columnas que se calculan o se toman enteras lo
+rechazan (`TDC015`): [`formula`](../generators/formula.md#top),
+[`running`](../generators/running.md#top), [`stat`](../generators/stat.md#top),
+[`pool`](../pools/overview.md#top) y una [`date`](../generators/date.md#top) con `of=`. En las tres
+primeras, ponga `anomaly` en la columna numérica que leen.
 
 **Por qué/cuándo.** Ajuste la tasa al fenómeno que está modelando — un defecto raro en
 `0.01`, un sensor descompuesto y parlanchín en `0.4`.

@@ -215,8 +215,12 @@ it and a long one settles on it — the same config over 4,000 rows measures 10.
 50.1%. Expect your own twenty rows to look different from these; that is the rate
 working, not failing.
 
-`anomaly` **combines with anything**: a range, a
-[distribution](../generators/number.md#top), or [`missing`](../generators/overview.md#top).
+`anomaly` combines with a range, a [distribution](../generators/number.md#top), and
+[`missing`](../generators/overview.md#top). Columns that are computed or picked whole refuse it
+(`TDC015`): [`formula`](../generators/formula.md#top), [`running`](../generators/running.md#top),
+[`stat`](../generators/stat.md#top), [`pool`](../pools/overview.md#top), and a
+[`date`](../generators/date.md#top) with `of=`. For the first
+three, put `anomaly` on the number column they read.
 
 **Why/when.** Match the rate to the phenomenon you're modeling — a rare defect at
 `0.01`, a badly flaky sensor at `0.4`.

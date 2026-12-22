@@ -65,12 +65,12 @@ Every tag in the TDC DSL, and where each one is covered in depth.
 | :--------- | :------------------------------------------------------------ | :-------------------------------------------------------------- |
 | `<assert>` | A property the finished run must have, or it stops with a message | [Self-checking configs](../constructs/self-checking.md#top) |
 
-`<data>` is listed twice because it reads two ways. Inside a `<line>` it is output:
-literal text with `${{…}}` interpolated into it. Inside a `<sequence>` it is data:
-bare, it is the glue between the generators of a
-[composed sequence](../core-concepts/sequences.md#a-composed-sequence); with a
-`name`, it is a [constant field](../core-concepts/sequences.md#a-constant-field) and
-the only field that costs no draw.
+`<data>` is listed twice because what it means depends on where it stands. Inside a `<line>`
+it is output: literal text with `${{…}}` interpolated into it. Inside a `<case>` or a
+`<default>` it is the value of that branch, and `${{…}}` is interpolated there too. Inside a
+`<sequence>` it is plain text, braces included: bare, it is the glue between the generators
+of a [composed sequence](../core-concepts/sequences.md#a-composed-sequence); with a
+`name`, it is a [constant field](../core-concepts/sequences.md#a-constant-field).
 
 Compute tags (the ones that go inside `<compute>`) have their own list in the
 [Compute functions reference](compute.md#top).

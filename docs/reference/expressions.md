@@ -10,17 +10,20 @@
 
 # Expressions
 
-The little language with four homes, all reading the same way:
+One small language, read the same way everywhere it is used:
 
 | Where             | It answers                                                                       |
 | :---------------- | :------------------------------------------------------------------------------- |
-| `if=`             | whether a `<gen>`, a `<line>`, a `<case>` or a `<data>` takes part in this row    |
+| `if=`             | whether a `<gen>`, a `<data>`, a `<line>`, or a `<group>` takes part in this row  |
 | `filter=`         | which members of a [pool](../pools/filter.md#top) this row may draw from             |
+| `missing_when=`   | on which rows a value [may go missing](../guides/missing-data.md#top)                |
+| `renew=`          | on which rows a [pool](../pools/per-group.md#top) is built anew                      |
+| `that=` and `each=` of an `<assert>` | whether a [check on the data](../constructs/self-checking.md#top) holds |
 | `expr=`           | the VALUE of a [`formula`](../generators/formula.md#top) column                      |
 | a distribution parameter | the value of `mean`, `sd`, `lambda` … [on this row](../guides/statistical-distributions.md#a-parameter-can-follow-another-column) |
 
-The first two consume the answer as a yes/no and throw the value away; the last two keep
-it. Same operators, same functions, same names for the same columns — which is what stops
+The last two keep the value the expression gives; all the others read it as a yes or no. Same
+operators, same functions, same names for the same columns — which is what stops
 a condition and a computed column from coming to mean different things by the same words.
 
 ```xml
@@ -63,8 +66,14 @@ did not — the same shape as an `else`.
 | `_count`, `_last` | a [built-in](builtins.md#top) — the row number, the last-row flag           |
 
 A bare word is what lets `Gender == Male` be written without quotes. It also means a **typo
-compares against itself and quietly matches nothing** — which is why an unknown name on the
-right of a dot raises [TDC193](errors.md#top) rather than passing.
+is compared as a word and matches nothing**, so `check` looks for typos:
+
+- An unknown name on the left (`Gendr == Male`) or an unknown field (`Person.Emial`) is an
+  error, [TDC215](errors.md#top).
+- A word the column never produces (`Gender == Mal`, `Gender.Mal`) is a warning,
+  [TDC216](errors.md#top), and the run goes on with a branch that no row takes.
+- For a column drawn from a pack or a file, the config does not list the values, so a
+  misspelled word is not reported.
 
 ## Whole numbers
 
@@ -147,8 +156,8 @@ values deliberately, put them next to each other where they are printed:
 > answered 1, so a `%` that borrowed the host convention would make one engine give two
 > different answers to the same question depending on which layer you reached for.
 
-`in` takes a list on its right and nothing else — a list anywhere else raises
-[TDC259](errors.md#top). Comparison inside it is as loose as `==`, so a text column against a
+`in` takes a list on its right. A single quoted value or a column there works as `==`. A
+`[…]` list anywhere else raises [TDC259](errors.md#top). Comparison inside it is as loose as `==`, so a text column against a
 list of numeric words still matches.
 
 ```xml
@@ -326,8 +335,8 @@ value that ran past its range is usually the caller's arithmetic, not a mistake,
 ## A column that reads its own past
 
 Every function above answers from ONE row. `prev(Column, initial)` is the exception: it
-reads `Column` from the row before this one, and on the first row it gives `initial`
-instead. That is what a random walk needs — each row is the previous row plus a step —
+reads `Column` from the row before this one. On the first row, and after a row where `Column`
+came out empty, it gives `initial` instead. That is what a random walk needs — each row is the previous row plus a step —
 and what no expression could say before.
 
 ```xml
@@ -382,6 +391,11 @@ instead: `sum`, `mean`, `median`, `stddev`, `count`, `at`, `join`, `min` and `ma
 column by name, get its elements. The fields of a [per-row pool](../pools/per-row.md#top) read the
 same way.
 
+A list stays a list wherever it comes from: a field of a compound sequence
+(`count(P.tags)`), an `if=` branch, a `<mix>` or a `<switch>`, a pool. And you can ask about it
+in any expression: `expr=`, `if=`, `filter=`, `missing_when=`, `renew=`, an `<assert>`, a
+distribution parameter.
+
 ```xml
 <sequence name="Prices">
   <gen type="number" value="10..200" repeat="3" separator=","/>
@@ -391,6 +405,36 @@ same way.
   <gen type="text" value="ordinary"/>
 </sequence>
 ```
+
+A column may hold a list on some rows only. A single value is a list of one element, and an
+empty cell is an empty list:
+
+```xml
+<tdc>
+  <env count="4" seed="demo" local="en">
+    <sequence name="Kind"><gen type="text" value="retail,bulk"/></sequence>
+    <sequence name="Qty">
+      <gen if="Kind == 'bulk'" type="number" value="10..90" repeat="2..4" separator=";"/>
+      <gen type="number" value="1..9"/>
+    </sequence>
+    <sequence name="N"><gen type="formula" expr="count(Qty)"/></sequence>
+    <sequence name="Sum"><gen type="formula" expr="sum(Qty)"/></sequence>
+  </env>
+  <block><line><data>${{Kind}} | ${{Qty}} | ${{N}} | ${{Sum}}</data></line></block>
+</tdc>
+```
+
+`tdcv2 qty.tdc`
+
+```
+retail | 2 | 1 | 2
+bulk | 72;89 | 2 | 161
+bulk | 83;42;58;40 | 4 | 223
+retail | 4 | 1 | 4
+```
+
+A value glued together from several parts is text, even when one of the parts is a list. To
+count its elements, give that part a name: `count(P.tags)`, not `count(P)`.
 
 Every other function and every operator still sees the text: `len(Prices)` counts its
 characters, separators included. `split` is for text that is not a list column, such as
@@ -438,17 +482,18 @@ step, so that bit becomes a different row, and a different file, on a tool whose
 promise is that five implementations produce the same bytes.
 
 So TDC computes these itself, the way it already computes its own random numbers rather than
-trusting each language's. Every one lands within **4 ulp** of the true value — the same
-neighbourhood a libm occupies — and, far more importantly, on the **same** double in all five.
+trusting each language's. Most of them land within **4 ulp** of the true value — the same
+neighbourhood a libm occupies; `pow` and the functions
+[listed below](#where-the-bound-stops-being-a-number-of-ulp) have bounds of their own. And, far more importantly, all of them land on the **same** double in all five.
 Matching any particular libm is not the goal and could not be: the libms do not match each
 other.
 
-That 4 is checked rather than claimed, on grids that run to the ends of each function's range.
-The ends are where it matters: a series truncated two terms early is invisible in the middle
+The bounds are checked rather than claimed, on a grid of points for each function. The ends of
+an interval are where it matters: a series truncated two terms early is invisible in the middle
 of an interval and thirteen ulp out at the edge, which is exactly the bug the check was
 written after.
 
-`pow` is the one function with a wider bound, for a reason worth knowing:
+`pow` has a wider bound, for a reason worth knowing:
 
 | exponent | how it is computed | drift |
 | :--- | :--- | :--- |
@@ -515,15 +560,15 @@ exponent before taking any logarithm, so `log2(8)` is 3 rather than 2.9999999999
 
 ### Where the bound stops being a number of ulp
 
-Four of these carry a bound that is not simply "within 4 ulp", and saying so is
+These functions carry a bound that is not simply "within 4 ulp", and saying so is
 part of the reference rather than a footnote:
 
 | Function | What holds |
 | :--- | :--- |
-| `erf` | within 4 ulp |
 | `erfc` | within 8 ulp — it passes through e^(−x²), and that exponential carries the rounding of the square |
 | `gamma` | **exact** on whole numbers to 23, within 7 ulp on all 171 a double can hold; twelve significant digits elsewhere |
 | `lgamma` | within 32 ulp away from its zeros; the meaningful bound AT x = 1 and x = 2 is absolute, under 10⁻¹³ |
+| `beta` | within 1 ulp on whole numbers while a + b is at most 23; twelve significant digits elsewhere, eleven once a + b passes 171 |
 
 `lgamma` is the interesting one. It is zero at 1 and at 2, and no method that
 adds up terms of size 1 can be *relatively* accurate about their cancelling to
@@ -585,7 +630,7 @@ raw character:
 
 ```xml
 <gen if="Weight > 20" .../>      <!-- yes -->
-<gen if="Weight &gt; 20" .../>   <!-- no: TDC103, the entity is four characters -->
+<gen if="Weight &gt; 20" .../>   <!-- no: TDC100, the entity is four characters -->
 ```
 
 ---

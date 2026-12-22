@@ -51,9 +51,6 @@ data.write_file("users.csv")
 [одни и те же имена везде](same-names.md#top). Собственные питоновские `to_list`, `rows`,
 `uses_http`, `diagnostics`, `count` и `engine` не затронуты и не устарели.
 
-Разбираться в диагностике удобно через [CLI](../reference/cli.md#top): `tdcv2 check`
-печатает те же ошибки с подсветкой места в конфиге.
-
 ## Одно значение без конфига
 
 Пакет экспортирует ещё и `tdc` — он вытягивает одно значение из тех же пакетов данных,
@@ -62,11 +59,13 @@ data.write_file("users.csv")
 ```python
 from tdcv2 import tdc
 
-tdc.person.lastName()                             # Jones
-tdc.country.usa.docs.ssn()                        # 699209702, с настоящими контрольными цифрами
+tdc.person.lastName()                             # Price
+tdc.country.usa.finance.aba_routing()             # 119939949, с настоящей контрольной цифрой
 tdc.person.lastName.many(5)                       # сразу пять
 tdc.seed("demo").locale("ru").person.lastName()   # закреплено и по-русски
 ```
+
+Последняя строка читает русский пакет, его сначала ставят: `tdcv2 pack add ru`.
 
 Сегменты здесь остаются в camelCase, в отличие от имён методов выше. Это адреса, которые
 уже несут пакеты, а не идентификаторы, выбранные этим пакетом: `person.lastName` обязан

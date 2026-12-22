@@ -86,7 +86,7 @@ El resto de las opciones del constructor son menos comunes, pero no menos reales
 | `locale`        | **Anula** `<env local=…>` — la configuración pierde                                   |
 | `defaultLocale` | Solo se aplica cuando `<env>` no declara ningún locale. La clave `locale` de `tdcv2.config.json` va a **esta**, no a la anulación |
 | `mode`          | `"memory"` o `"disk"` — la misma elección que [`--mode`](../reference/cli.md#top)         |
-| `engine`        | `1`, `2` o `3` — fuerza un motor, y falla en vez de caer a otro                        |
+| `engine`        | `1`, `2` o `3` — pide un motor concreto. `2` falla con una configuración que no puede transmitir; `3` le pasa al motor 1 la que no puede construir |
 | `stream`        | Alias heredado de `engine: 2`                                                          |
 
 Esa división entre `locale` y `defaultLocale` merece una segunda mirada: un
@@ -94,8 +94,12 @@ Esa división entre `locale` y `defaultLocale` merece una segunda mirada: un
 archivo de configuración, y nada lo reporta. Solo anulan el `locale` del propio
 constructor y el `--locale` de la CLI.
 
-`preflight(opts?)` tiene una opción propia: `output`, que es `"materialized"` (por
-omisión — toda la corrida sostenida a la vez, lo que hace `toArray()`) o `"streaming"`.
+`preflight(opts?)` tiene una opción propia: `output`. `"materialized"` (por omisión) cuenta
+todo el texto de salida como una sola cadena, tal como lo sostiene `toString()`; `"streaming"`
+no lo cuenta, igual que `writeFile()` no lo sostiene. La opción importa en una configuración
+que corre en memoria (motor 1). En un motor de streaming la estimación nunca incluye la salida,
+así que `preflight()` no advierte de un `toString()` o un `toArray()` que no quepa en la
+máquina.
 
 ## Métodos terminales
 
@@ -103,7 +107,7 @@ omisión — toda la corrida sostenida a la vez, lo que hace `toArray()`) o `"st
 | :----------------- | :------------------------------------------- | :--------------------------------------- |
 | `toString()`       | toda la salida como una sola cadena          | resultados chicos o medianos             |
 | `writeFile(path)`  | escribe la salida en un archivo (por trozos) | un archivo de cualquier tamaño           |
-| `toIterator()`     | un generador de líneas (una por registro)    | texto grande, sin cadena entera          |
+| `toIterator()`     | un generador de cadenas: una por registro, más el texto de `<before>` y `<after>` | texto grande, sin cadena entera          |
 | `toStream()`       | un `Readable` de Node.js                     | `pipe` a archivo / HTTP / gzip           |
 | `toColumns()`      | columnas; números como `Float64Array` (`double[]` en Java y C#, `Vec<f64>` en Rust, `array('d')` en Python) | flujos numéricos, muchas ejecuciones |
 | `toArray()`        | un arreglo de objetos-fila                   | fixtures chicos de objetos               |
@@ -111,19 +115,18 @@ omisión — toda la corrida sostenida a la vez, lo que hace `toArray()`) o `"st
 | `getAt(index)`     | un objeto-fila por índice                    | acceso puntual                           |
 | `preflight(opts?)` | un diagnóstico de memoria, o `undefined`     | una revisión antes de una corrida grande |
 | `seedInfo()`       | `{ seed, generated }`                        | leer o registrar la semilla              |
-| `toStringAsync()`  | toda la salida, como promesa                 | código escrito para 0.3                  |
-| `writeFileAsync(path)` | escribe la salida, como promesa          | código escrito para 0.3                  |
+| `toStringAsync()`  | toda la salida, como promesa                 | código que espera una promesa            |
+| `writeFileAsync(path)` | escribe la salida, como promesa          | código que espera una promesa            |
 | `usesHttp()`       | `true` si la configuración llama a la red    | decidir si se reparte una corrida        |
 
-`toString`/`writeFile`/`toIterator`/`toStream` son salida de texto a través del disco,
-con memoria O(cantidad de campos). Vea
-**[Salidas grandes](../guides/large-outputs.md#top)** para las mediciones.
+`writeFile`, `toIterator` y `toStream` entregan el texto por partes. En un motor de streaming
+su memoria es O(cantidad de campos), sea cual sea el número de filas. `toString` sostiene toda
+la salida, y una configuración que corre en memoria (motor 1) sostiene sus columnas con
+cualquier método. Vea **[Salidas grandes](../guides/large-outputs.md#top)** para las mediciones.
 
 Una configuración con [`<gen type="http">`](../generators/http.md#top) funciona con todos
-ellos. Hasta 0.3 tenía que pasar por el par asíncrono; desde 0.4 cada camino espera al
-servicio lote a lote, y `toStringAsync()` / `writeFileAsync()` son `toString()` /
-`writeFile()` envueltos en una promesa, conservados para que el código antiguo siga
-funcionando. Lo que un servicio sí cambia es la reproducibilidad: una corrida que llama a
+ellos: cada uno espera al servicio lote a lote. `toStringAsync()` / `writeFileAsync()` son
+`toString()` / `writeFile()` envueltos en una promesa. Lo que un servicio sí cambia es la reproducibilidad: una corrida que llama a
 uno es tan repetible como lo sea el servicio. `usesHttp()` responde si una configuración
 llama a un servicio sin ejecutar nada — la CLI lo pregunta antes de repartir una corrida
 entre procesos.
@@ -140,10 +143,14 @@ las `<sequence>` materializadas:
 - una secuencia filtrada por `parent` queda como `undefined` en las filas donde no
   aplica.
 
-`getAt(index)` es el trabajo de **una sola fila**, y el índice da igual: en una
-configuración de 200 000 filas, `getAt(0)` y `getAt(199999)` vuelven en unos 2 ms, mientras
-que `toArray()` tarda unos 210 ms en la misma corrida. `iterate()` cuesta lo mismo en
-total que `toArray()`, pero nunca sostiene el arreglo.
+En una configuración de streaming (motor 2), `getAt(index)` es el trabajo de **una sola fila**
+y el índice da igual: con 200 000 filas, `getAt(199999)` cuesta lo mismo que `getAt(0)`. En los
+otros dos motores, adonde mandan una configuración un grupo `<uniq>` o un total acumulado, cada
+llamada a `getAt()` construye la corrida entera, o vuelve a calcular cómo se acomodan todas las
+filas, y cuesta más o menos lo mismo que `toArray()`. Para leer muchas filas de una
+configuración así, llame una sola vez a `toArray()` o a `iterate()`. `tdcv2 check` dice qué motor
+es.
+`iterate()` cuesta lo mismo en total que `toArray()`, pero nunca sostiene el arreglo.
 
 ```ts
 const tdc = new TDC({
@@ -189,9 +196,9 @@ coincidió allí. Así se ve un filtro por padre en la salida de objetos.
 > **Los mismos valores, de a una fila**
 >
 > Los métodos de objetos leen del motor al que el enrutador manda la configuración — el
-> mismo que usa `toString()` — así que los valores coinciden, y `getAt(index)` cuesta una
-> fila en vez de todo lo que va antes: pedir la fila nueve millones de una configuración
-> de diez millones es el trabajo de una sola fila.
+> mismo que usa `toString()` — así que los valores coinciden. En una configuración de
+> streaming, `getAt(index)` cuesta una fila en vez de todo lo que va antes: pedir la fila nueve
+> millones de una configuración de diez millones es el trabajo de una sola fila.
 
 ## Un valor sin configuración
 
@@ -201,13 +208,14 @@ datos que lee una configuración: sin archivo, sin `<env>`, una llamada.
 ```ts
 import { tdc } from "tdcv2";
 
-tdc.person.lastName(); // Jones
-tdc.country.usa.docs.ssn(); // 699209702, con sus dígitos de control reales
+tdc.person.lastName(); // Price
+tdc.country.usa.finance.aba_routing(); // 119939949, con su dígito de control real
 tdc.person.lastName.many(5); // cinco de ellos
 tdc.seed("demo").locale("ru").person.lastName(); // fijado y en ruso
 ```
 
-Cada dirección incluida es una propiedad real del tipo, así que un error de escritura es
+La última línea lee el paquete ruso, que se instala primero: `tdcv2 pack add ru`. Cada
+dirección incluida es una propiedad real del tipo, así que un error de escritura es
 un error de compilación y el autocompletado funciona sin ningún plugin. Toda la
 superficie está en [Un valor a la vez](../getting-started/quick-api.md#top).
 

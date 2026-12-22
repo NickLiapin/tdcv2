@@ -137,9 +137,12 @@ picked" could mean a total over every row, shown on some of them, or a total ove
 alone. Put `parent=` on the column the total reads instead. A running total skips an empty
 cell, so it then adds up exactly the rows the parent picked.
 
+A cell filled by [`missing_as=`](../guides/missing-data.md#top) is not empty: it holds text, and
+the run stops there. Leave `missing_as=` off the column a total reads.
+
 ## Which engine runs it
 
-The [streaming engines](../guides/large-outputs.md#top) refuse a running total, by name, and
+The [streaming engine](../guides/large-outputs.md#top) refuses a running total, by name, and
 the router sends the config to the in-memory one:
 
 `tdcv2 ledger.tdc --engine 2`
@@ -149,7 +152,8 @@ tdcv2: a running total ("Balance") is the accumulation of every row before it, s
 ```
 
 You normally never see that message — the router picks the engine itself, and the refusal
-only surfaces when a config _names_ a streaming engine and so has asked to be told.
+only surfaces when a config _names_ engine 2 and so has asked to be told. Name engine 3, and
+the run goes ahead in memory, with a note that says so.
 
 What it costs: a running total is held in memory for the run, like any in-memory column.
 That is the honest boundary of this generator. A ledger of a few million rows is fine; a

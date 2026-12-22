@@ -94,8 +94,11 @@ leer.
 7 | Juego de cuchillos | 3 pzas | Cocina | 32.00
 ```
 
-**Herramienta.** El filtro [`csv`](masks-and-case.md#top) envuelve un campo entre comillas
-cuando las necesita y duplica cualquier comilla interna — exactamente lo que pide el RFC 4180. Póngalo en **cada** campo de texto que venga de fuera de su configuración:
+**Herramienta.** El filtro [`csv`](masks-and-case.md#top) envuelve el campo entre comillas y duplica
+cualquier comilla interna — exactamente lo que pide el RFC 4180. Entrecomilla **todos** los campos
+en los que lo ponga, no solo los que se romperían sin ello; un campo entrecomillado siempre es CSV
+válido y un lector no nota la diferencia. Póngalo en **cada** campo de texto que venga de fuera de
+su configuración:
 
 ```xml
 <block>
@@ -545,14 +548,14 @@ queda con los del departamento que se está imprimiendo.
 ```
 [
   {"name": "Cardiology", "doctors": [
-    {"name": "Williams",
+    {"name": "Jones",
      "languages": ["English", "Polish"]}
   ]},
   {"name": "Neurology", "doctors": [
-    {"name": "Smith",
-     "languages": ["English"]},
-    {"name": "Johnson",
-     "languages": ["English"]}
+    {"name": "Gilbert",
+     "languages": ["English", "Polish"]},
+    {"name": "Villalobos",
+     "languages": ["English", "Polish"]}
   ]}
 ]
 ```
@@ -678,7 +681,7 @@ psql -f shop.sql
 Para tablas relacionadas — pedidos que referencian clientes existentes, con la llave
 foránea siempre válida — genere una línea por elemento de la lista con
 [`each`](../reference/attributes.md#top); vea
-[Datos coherentes y relacionales](coherent-data.md#top) para el patrón completo.
+[Tablas relacionales](../constructs/relational-tables.md#top) para el patrón completo.
 
 ## Cualquier otra cosa
 
@@ -712,7 +715,8 @@ Las mismas tres piezas construyen cualquier forma de texto — usted controla ca
 | 2 | Marcial | Mérida |
 ```
 
-TDC solo rellena los valores — el formato es el que usted haya escrito.
+TDC solo rellena los valores — el formato es el que usted haya escrito. Las columnas se alinean
+cuando un visor dibuja la tabla; el texto en sí no lleva relleno.
 
 ## Vea también
 
@@ -722,8 +726,10 @@ TDC solo rellena los valores — el formato es el que usted haya escrito.
   `replace` completos.
 - **[Leer archivos y CSV](files-and-csv.md#top)** — cómo traer sus propios valores desde un
   archivo con el generador [`file`](../generators/file.md#top).
-- **[Datos coherentes y relacionales](coherent-data.md#top)** — tablas relacionadas, llaves
-  foráneas y los atributos `each` / `weight` / `row`.
+- **[Tablas relacionales](../constructs/relational-tables.md#top)** — una tabla padre y su tabla
+  hija, llaves foráneas y `each`.
+- **[Datos coherentes y relacionales](coherent-data.md#top)** — campos que deben concordar entre sí,
+  y los atributos `weight` / `row`.
 - **[Salidas grandes y streaming](large-outputs.md#top)** — millones de filas y NDJSON en disco.
 
 ---

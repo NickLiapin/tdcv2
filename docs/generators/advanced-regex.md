@@ -22,12 +22,13 @@ which lays the variants out in **exact** counts in every 100 rows.
 <gen type="advanced_regex" value="(?%{70:RU;20:US;10:DE})-[0-9]{6}"/>
 ```
 
-`advanced_regex` is a superset of `regex`: the ordinary
+`advanced_regex` extends `regex`: the ordinary
 [`type="regex"`](regex.md#top) generator stays stable and TDC-neutral, while
 `advanced_regex` layers TDC-specific power on top of the same finite, portable
-engine. Today that extra power is exactly one construct — **weighted choice** — and
-everything else on this page is inherited unchanged from
-[Regex](regex.md#top).
+engine. It adds two constructs: **weighted choice**, `(?%{…})`, and a
+[condition on a named group](#making-one-part-follow-another--if), `(?if{…})`. The rest
+of the language is inherited from [Regex](regex.md#top), except that the `(?if{…})` form
+replaces regex's own conditional `(?(name)yes|no)`, which is refused here (`TDC130`).
 
 ## Why you need it
 
@@ -158,6 +159,7 @@ makeup of the column changes with them.
 | Length cap via `regex_max_length`        | yes     | yes              |
 | **Exact percentages inside the pattern** | no      | **yes**          |
 | **Nest weighted variants**               | no      | **yes**          |
+| **A condition on a named group, `(?if{…})`** | no      | **yes**          |
 | Weighted choice in the output block      | no      | no               |
 
 The difference is easiest to see side by side. Plain [`regex`](regex.md#top) picks each
@@ -202,11 +204,12 @@ form itself carries a statistical distribution.
 
 ## It inherits the whole regex language
 
-Every finite construct from [`regex`](regex.md#top) works here too — literals, escapes,
+The finite constructs of [`regex`](regex.md#top) work here too — literals, escapes,
 character classes, BMP ranges, named alphabets `\a{…}`, `\d`/`\w`/`\s` and their
 inverses, `.`, alternation, groups, backreferences, bounded quantifiers, and the
-[`regex_max_length`](../reference/attributes.md#top) cap. A simple weighted split over
-plain Latin codes:
+[`regex_max_length`](../reference/attributes.md#top) cap. The one exception is the
+conditional `(?(name)yes|no)`: write it as [`(?if{…})`](#making-one-part-follow-another--if).
+A simple weighted split over plain Latin codes:
 
 ```xml
 <gen type="advanced_regex" value="(?%{70:[A-Z]{2};30:[A-Z]{3}})-[0-9]{4}"/>
@@ -345,17 +348,17 @@ plain [`regex`](regex.md#top) — the first three digits are echoed at the end:
 ```
 
 **A weighted branch can be captured** and repeated with `\1` — the captured part is
-echoed verbatim and the percentages still hold. At `count="40"`:
+echoed verbatim and the percentages still hold. At `count="100"`:
 
 ```xml
 <gen type="advanced_regex" value="((?%{25:AB;75:CD}))-\1"/>
 ```
 
-`tdcv2 branch-capture.tdc (40 rows)`
+`tdcv2 branch-capture.tdc (100 rows)`
 
 ```
-AB-AB   10
-CD-CD   30
+AB-AB   25
+CD-CD   75
 ```
 
 The captured pair is repeated literally, and the 25/75 split survives.
@@ -562,8 +565,7 @@ Both are rejected before generation. Here's the error for the second one:
 `tdcv2 bad.tdc`
 
 ```
-error: invalid advanced_regex generator pattern: unbounded "+"
-quantifier is not allowed; use "{1,n}"
+error[TDC130]: invalid advanced_regex generator pattern: advanced_regex: unbounded "+" quantifier is not allowed; use "{1,n}" at offset 5
 ```
 
 ## Naming a group — `(?<name>…)`
@@ -595,10 +597,10 @@ holds when one of the two sits inside the other, as well as side by side.
 ## Making one part follow another — `(?if{…})`
 
 **Use it when** two parts of the same value have to agree. Everything else in this
-generator decides a value from randomness alone, which is why a pattern could
-describe a postcode or an identifier but never a title that matches a sex chosen
-two characters earlier. That used to mean abandoning `advanced_regex` and
-rebuilding the column as a [`<switch>`](../reference/tags.md#top).
+generator decides a value from randomness alone: enough for a postcode or an
+identifier, but not for a title that matches a sex chosen two characters earlier.
+When the choice depends on another column, use a [`<switch>`](../reference/tags.md#top)
+instead.
 
 ```xml
 <gen type="advanced_regex" value="(?<sex>(?%{50:male;50:female}))/(?if{sex=male:Mr;sex=female:Ms})"/>

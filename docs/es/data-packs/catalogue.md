@@ -14,7 +14,7 @@ Todos los paquetes que se publican, generados a partir del mismo manifiesto que 
 instalador. Si un idioma o un país no aparece aquí, no está terminado: una entrada es la
 promesa de que todas las direcciones que contiene se resuelven.
 
-**Hoy hay 239 conjuntos: `common`, 86 idiomas y 152 países.** Abra uno para ver qué
+**Hoy hay 294 conjuntos: `common`, 95 idiomas y 198 países.** Abra uno para ver qué
 contiene y cómo instalarlo.
 
 > [!NOTE]

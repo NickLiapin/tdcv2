@@ -77,11 +77,14 @@ import io.github.nickliapin.tdc.quick.Quick;
 
 Quick tdc = Quick.tdc();
 
-tdc.get("person.lastName");              // Jones
-tdc.get("usa.docs.ssn");                 // 699209702, con sus dígitos de control reales
+tdc.get("person.lastName");              // Price
+tdc.get("usa.finance.aba_routing");      // 119939949, con su dígito de control real
 tdc.many("person.lastName", 5);          // cinco de ellos
 Quick.seeded("demo").locale("ru").get("person.lastName");  // fijado y en ruso
 ```
+
+La última línea lee el paquete ruso, que se instala primero con el jar de la línea de
+comandos: `java -jar tdcv2-cli.jar pack add ru`.
 
 Aquí la dirección es una cadena, mientras que TypeScript, Python y C# la recorren como
 miembros. La forma con miembros necesita un método generado por dirección, y una

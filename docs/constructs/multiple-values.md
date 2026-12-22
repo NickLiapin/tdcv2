@@ -144,9 +144,10 @@ real data shape, and `0..n` models it without a second sequence.
 
 ## `lengths=` — how many rows get each count
 
-Without it every length is equally likely, and "equally" here is **exact** rather than
-approximate: the lengths are laid out as a quota, so `repeat="0..5"` gives each of the six
-counts one sixth of the rows, with no sampling noise at all.
+Without it every length gets an equal share of the rows, and the share is **exact** in every
+full window. `repeat="0..5"` has six possible lengths, and six equal shares fit exactly into
+300 rows, so each length gets 50 rows out of every 300. A run that stops partway through a
+window comes out close to equal.
 
 Real one-to-many data never looks like that. Orders per customer, visits per patient,
 transactions per account: most parents have one or two children, a few have twenty.
@@ -234,8 +235,7 @@ the list with its running total.
 473.43, 785.34, 1006.51
 ```
 
-The left column is the same generator without `accumulate=`; the right one is with it. The
-last element is the total, and every element before it is the subtotal at that point.
+The last element is the total, and every element before it is the subtotal at that point.
 
 | `accumulate=` | Each element becomes                              |
 | :------------ | :------------------------------------------------ |
@@ -243,12 +243,18 @@ last element is the total, and every element before it is the subtotal at that p
 | `max`         | the largest value seen so far — a high-water mark |
 | `min`         | the smallest so far                               |
 
+The same thing with `max` over five readings:
+
+```xml
+<gen type="number" value="10..99" repeat="5" accumulate="max"/>
+```
+
 `tdcv2 peaks.tdc`
 
 ```
-пик 22,22,22,83,83
-пик 11,48,54,54,54
-пик 57,60,62,62,93
+20,31,31,67,77
+87,87,87,87,87
+48,48,48,48,88
 ```
 
 **The arithmetic is exact, including decimals.** The sum is computed on whole numbers
@@ -304,8 +310,10 @@ different tool: a `<mix>` branch with a record-level `flag`, not `repeat`.
 whose first element is missing. A [`<line each>`](relational-tables.md#top) prints a line for it
 with an empty value, and [Parquet](#in-parquet-a-real-list) writes `null` there. A cell whose
 elements were all blanked, such as `|`, is still a list of two missing values rather than an
-empty cell, so [`stat`](../generators/stat.md#top) with `op="count"` counts it. What to do with a
-gap is left to whoever reads the data. To give a row no list at all, use `repeat="0..3"` or a
+empty cell, so [`stat`](../generators/stat.md#top) with `op="count"` counts it. A list of one is the
+exception: with its only element missing the cell is empty, and an empty cell is no list, so
+`each` prints nothing for it, `stat` does not count it, and Parquet writes an empty list. What
+to do with a gap is left to whoever reads the data. To give a row no list at all, use `repeat="0..3"` or a
 [`parent`](../guides/hierarchical-dependencies.md#top) filter.
 
 ## Word lists and exact proportions
@@ -419,9 +427,9 @@ leans on its frequent values — common first names stay common.
 That is why `percent` and `distinct` cannot both sit on one generator: `percent`
 promises exactness the column can no longer deliver, so TDC refuses the pair
 ([`TDC291`](../reference/errors.md#top)) instead of quietly honoring one and
-dropping the other. If you want proportions over list **lengths**, put them on a
-[`<mix>`](./mix.md#top) or `<switch>` outside, with `repeat`
-on the generator inside.
+dropping the other. Proportions over list **lengths** are
+a different matter: [`lengths=`](#lengths--how-many-rows-get-each-count) works beside
+`distinct`.
 
 Everything else about `repeat` is unchanged: rows stay independent, so streaming
 and `--jobs` keep working.
@@ -487,16 +495,15 @@ easy to mix up:
 
 - **The length** of each row's list is dealt in the windows above. A row can look its
   length up from its own row number — no neighbor needed.
-- **The values** are then drawn for the **maximum** (five, in the case of
-  `repeat="1..5"`) and the extras discarded, so the draw position depends only on the
-  row number and never on how long the previous rows turned out.
+- **The values** are drawn one by one, and only as many as the row keeps. Each draw is
+  addressed by the row number and the element's place in the list, never by how long the
+  previous rows turned out.
 
 That's what lets a row be computed without computing the ones before it, and it's
 why multi-threaded output matches single-threaded byte for byte.
 
-That's also where the cap of 64 comes from: a large `repeat` costs real work even
-when the row ends up with only two elements. See
-**[Large outputs](../guides/large-outputs.md#top)**.
+The cost follows the values that are kept: a row with two elements costs two draws, even
+under `repeat="1..64"`. See **[Large outputs](../guides/large-outputs.md#top)**.
 
 ## In Parquet, a real list
 

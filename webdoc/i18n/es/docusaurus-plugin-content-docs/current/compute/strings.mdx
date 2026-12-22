@@ -389,7 +389,9 @@ códigos largos:
 Como la agrupación corre desde la derecha, `1234567` se parte como `1 234 567` — el `1`
 sobrante se queda a la izquierda. `group size="3"` da miles (con el separador de espacio
 por omisión), `sep="-"` define su propio separador, y `size="4"` se lee como bloques de
-tarjeta. Un `42` corto es más chico que un grupo, así que regresa tal cual. Para agrupar
+tarjeta. Un `42` corto es más chico que un grupo, así que regresa tal cual.
+De un número decimal se agrupa solo la parte entera (`1234567.89` → `1 234 567.89`), y un `-`
+inicial queda fuera de los grupos. Para agrupar
 desde la **izquierda** o por posición, use [`<mask>`](#reestructuración).
 
 ### `<pad>` — rellenar a la izquierda hasta un ancho fijo

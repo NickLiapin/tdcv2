@@ -13,10 +13,9 @@
 Todos los atributos del DSL de etiquetas, con una descripción de una línea y el lugar
 donde se explican.
 
-Las etiquetas `<compute>` llevan sus propios atributos (`v`, `sep`, `as`, `width`,
-`fill`, `from`, `to`, `size`, `pattern`, `default`). Cada uno pertenece a una sola
-etiqueta y se explica donde se explica esa etiqueta — ver la
-[referencia de compute](compute.md#top).
+Las etiquetas `<compute>` llevan sus propios atributos (`v`, `name`, `sep`, `as`,
+`width`, `fill`, `from`, `to`, `size`, `pattern`, `default`). Cada uno se explica donde se
+explican sus etiquetas — ver la [referencia de compute](compute.md#top).
 
 ## Cómo escribir un valor
 
@@ -36,10 +35,10 @@ un texto así va en el cuerpo de un `<data>`, que toma cada carácter tal como e
 
 | Atributo        | Qué define                                         | Ver                                                        |
 | :-------------- | :------------------------------------------------- | :--------------------------------------------------------- |
-| `version` / `v` | Versión del DSL que requiere el archivo            | [Configuración](../core-concepts/configuration.md#top)        |
+| `version` / `v` | La versión del lenguaje TDC en que está escrito el archivo, no la del programa: `v="0.1"` | [Configuración](../core-concepts/configuration.md#top) |
 | `count`         | Cantidad de registros                              | [Determinismo](../core-concepts/determinism.md#top)           |
 | `seed`          | Semilla del generador aleatorio (reproducibilidad) | [Determinismo](../core-concepts/determinism.md#top)           |
-| `local`         | Locale de los datos de plantilla — en `<env>` para toda la ejecución y en un `<gen type="template">` para sobrescribirlo solo en esa secuencia | [Template](../generators/template.md#top)                     |
+| `local` | Locale de los datos de plantilla y de los formatos de fecha — en `<env>` para toda la ejecución y en un `<gen type="template">` o `<gen type="date">` para sobrescribirlo solo en esa secuencia | [Template](../generators/template.md#top), [Fecha](../generators/date.md#top) |
 | `inject`        | Marcador de interpolación propio                   | [Salida y formato](../core-concepts/output-formatting.md#top) |
 | `mode`          | `memory` / `disk` — familia de motores; `stream` es un alias heredado que fuerza el motor 2; `sequential` es un cuarto valor, el que exige `prev()` | [Salidas grandes](../guides/large-outputs.md#top), [Expresiones](expressions.md#una-columna-que-lee-su-propio-pasado)             |
 | `engine`        | `1` / `2` / `3` — forzar un motor (avanzado)       | [Salidas grandes](../guides/large-outputs.md#top)             |
@@ -49,8 +48,8 @@ un texto así va en el cuerpo de un `<data>`, que toma cada carácter tal como e
 
 | Atributo    | Qué define                                                                                                                                                                           | Ver                                                                 |
 | :---------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------ |
-| `name`      | En `<sequence>`: su nombre. En `<gen>`: lo convierte en un campo, `Secuencia.Campo`. En un `<data>` dentro de una secuencia: un campo constante, el único que no cuesta ni un sorteo | [Secuencias](../core-concepts/sequences.md#un-campo-constante)     |
-| `parent`    | Filtro por padre `Parent.Value`                                                                                                                                                      | [Dependencias jerárquicas](../guides/hierarchical-dependencies.md#top) |
+| `name` | En `<sequence>`: su nombre. En `<gen>`: lo convierte en un campo, `Secuencia.Campo`. En un `<data>` dentro de una secuencia: un campo constante. En un `<data>` dentro de una `<line>`: el nombre de la columna en la salida tipada | [Secuencias](../core-concepts/sequences.md#un-campo-constante) |
+| `parent` | Filtro por padre: `Padre.Valor` para un valor del padre, o solo `Padre` | [Dependencias jerárquicas](../guides/hierarchical-dependencies.md#top) |
 | `uniq`      | Combinación única en todas las filas                                                                                                                                                 | [Valores únicos](../constructs/unique-values.md#top)                   |
 | `on` / `is` | Sujeto / clave de rama para `<switch>`                                                                                                                                               | [Switch](../constructs/switch.md#top)                                  |
 | `filter`    | En `<gen type="pool">`: de qué miembros puede sortear esta fila                                                                                                                      | [Registros coherentes](../pools/filter.md#top)                         |
@@ -68,7 +67,7 @@ un texto así va en el cuerpo de un `<data>`, que toma cada carácter tal como e
 
 | Atributo              | Qué define                                                                                       | Ver                                                                                                                    |
 | :-------------------- | :----------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------- |
-| `type`                | Qué generador se usa                                                                             | [Generadores](../generators/overview.md#top)                                                                              |
+| `type` | En `<gen>`: qué generador se usa. En un `<data name="…">` de una `<line>`: el tipo de la columna de salida, como `int64` | [Generadores](../generators/overview.md#top), [Salida tipada](../guides/typed-output-parquet.md#top) |
 | `value`               | El valor principal del generador (según el tipo)                                                 | [Generadores](../generators/overview.md#top)                                                                              |
 | `percent`             | Distribución exacta de los valores                                                               | [Text](../generators/text.md#top)                                                                                         |
 | `accumulate`          | Reemplazar una lista `repeat` por su total acumulado, o decir cómo acumula una columna `running` | [Varios valores en una celda](../constructs/multiple-values.md#accumulate--un-total-acumulado-a-lo-largo-de-la-lista) |
@@ -77,14 +76,14 @@ un texto así va en el cuerpo de un `<data>`, que toma cada carácter tal como e
 | `first_zero`          | Permitir un cero inicial                                                                         | [Number](../generators/number.md#top)                                                                                     |
 | `weekdays`            | Qué días de la semana conserva un eje de fechas recorrido: `mon..fri`, `sun,wed`                 | [Fecha](../generators/date.md#top)                                                                                        |
 | `step`                | Paso del contador, o cuánto avanza un eje de fechas recorrido: `15m`, `1h30m`, `3mo`             | [Contadores](../generators/counters.md#top), [Fecha](../generators/date.md#top)                                               |
-| `regex_max_length`    | Tope de longitud para el regex                                                                   | [Regex](../generators/regex.md#top)                                                                                       |
+| `regex_max_length` | Tope de longitud para el regex — en un `<gen>`, o en `<tdc>` para todo el archivo | [Regex](../generators/regex.md#top) |
 | `include` / `exclude` | Conservar o descartar valores del conjunto                                                       | [Number](../generators/number.md#top)                                                                                     |
 | `decimals`            | Dígitos después del punto decimal                                                                | [Number](../generators/number.md#top)                                                                                     |
 | `oldest` / `youngest` | Ventana de edad para la fecha de nacimiento                                                      | [Date](../generators/date.md#top)                                                                                         |
 | `format`              | Formato de salida de la fecha                                                                    | [Date](../generators/date.md#top)                                                                                         |
 | `from` / `to`         | Extremos del rango dados por separado                                                            | [Date](../generators/date.md#top)                                                                                         |
 | `precision`           | Paso para un rango con fecha y hora                                                              | [Date](../generators/date.md#top)                                                                                         |
-| `range`               | Rango de fechas para `date.range`                                                                | [Template](../generators/template.md#top)                                                                                 |
+| `range` | Rango de fechas. En `<gen type="date">`: `2020-01-01..2020-12-31`. En la plantilla `date.range`: `2020.01.01 - 2020.12.31` | [Fecha](../generators/date.md#top), [Template](../generators/template.md#top) |
 
 ## Forma estadística
 
@@ -95,7 +94,7 @@ un texto así va en el cuerpo de un `<data>`, que toma cada carácter tal como e
 | `missing`        | Proporción de filas dejadas vacías            | [Datos faltantes](../guides/missing-data.md#top)             |
 | `missing_as`     | Cómo se escribe una celda vacía               | [Datos faltantes](../guides/missing-data.md#top)             |
 | `missing_when`   | Qué filas pueden quedar vacías (MAR / MNAR)   | [Datos faltantes](../guides/missing-data.md#top)             |
-| `anomaly`        | Proporción de filas convertidas en atípicas   | [Anomalías](../guides/anomalies.md#top)                      |
+| `anomaly` | Proporción de filas convertidas en atípicas. En un `<case>`, `anomaly="true"` marca la rama que contiene las atípicas, para `flag=` | [Anomalías](../guides/anomalies.md#top), [Mix](../constructs/mix.md#marcar-valores-atípicos-con-flag) |
 | `anomaly_factor` | Cuán lejos se empuja un valor atípico         | [Anomalías](../guides/anomalies.md#top)                      |
 | `anomaly_flag`   | Columna-respuesta que marca los atípicos      | [Anomalías](../guides/anomalies.md#top)                      |
 
@@ -120,7 +119,7 @@ un texto así va en el cuerpo de un `<data>`, que toma cada carácter tal como e
 
 | Atributo    | Qué define                     | Ver                                               |
 | :---------- | :----------------------------- | :------------------------------------------------ |
-| `base`      | Nivel inicial de la serie      | [Series temporales](../generators/timeseries.md#top) |
+| `base` | Nivel inicial de la serie. En `<gen type="running">`: la cantidad desde la que empieza el total | [Series temporales](../generators/timeseries.md#top), [Total acumulado](../generators/running.md#top) |
 | `trend`     | Deriva por paso                | [Series temporales](../generators/timeseries.md#top) |
 | `period`    | Largo de un ciclo estacional   | [Series temporales](../generators/timeseries.md#top) |
 | `amplitude` | Altura del vaivén estacional   | [Series temporales](../generators/timeseries.md#top) |

@@ -56,11 +56,11 @@ acumulan, y la proporción que llega al fichero no aparece en ningún sitio del 
 
 ```
 tdcv2: assert failed: every shipped order should carry a tracking number
-  Tracked == 700   with Tracked = 522
+  Tracked == 700   with Tracked = 527
 ```
 
 Nada más en TDC tiene una opinión sobre esta configuración. Se analiza, se valida, se
-ejecuta, y 178 pedidos enviados salen con el número de seguimiento vacío. Ese es
+ejecuta, y 173 pedidos enviados salen con el número de seguimiento vacío. Ese es
 exactamente el fallo para el que existe una aserción.
 
 El código de salida es 1, así que CI se detiene ahí.

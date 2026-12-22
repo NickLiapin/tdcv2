@@ -207,7 +207,7 @@ Heads
 ```
 
 Aquí el reparto es `2 + 1`. Con otras semillas es `1 + 2`, y en más o menos una ejecución
-de cada cinco las tres filas llevan el mismo valor.
+de cada cuatro las tres filas llevan el mismo valor.
 
 La muestra importa sobre todo cuando la proporción es **pequeña**. `percent="10"` sobre 5
 filas pide media fila. En 2 000 semillas, el valor raro faltó en el 57 % de las
@@ -271,7 +271,7 @@ los lugares donde aparece.
 
 ## Formato
 
-Como cualquier generador, `text` acepta `case=` / `mask=` y `order=` para transformar
+`text` acepta `case=` / `mask=` y `order=` para transformar
 su salida — por ejemplo, poner en mayúsculas la palabra elegida, o forzar el orden
 secuencial. Vea **[Máscaras y mayúsculas](../guides/masks-and-case.md#top)**.
 

@@ -15,10 +15,11 @@ page is a value for [`type="template"`](../generators/template.mdx); the
 [`value`](./attributes.mdx) attribute is a **dotted path** that picks which identifier you
 get.
 
-This page is the full lookup. For a guided tour of the same generator — person data,
-dates, localization — see the [`template` generator](../generators/template.mdx). For the
-person, name, and date families specifically, that page is the better starting point;
-this one is the exhaustive catalog of **technical** identifiers.
+This page lists the identifiers people ask for most. Many more ship in the country packs —
+`mexico.docs.curp`, `united_kingdom.docs.nhs`, `germany.finance.iban` — and the
+[catalogue](../data-packs/catalogue.mdx) shows every address in every pack. For a guided
+tour of the same generator, with person data, dates and localization, see the
+[`template` generator](../generators/template.mdx).
 
 :::note[Outputs are illustrative]
 Every value below comes from a fixed [`seed`](../core-concepts/determinism.mdx), so it's
@@ -40,6 +41,9 @@ Two naming rules split the catalog:
 <gen type="template" value="usa.docs.ssn"/>
 ```
 
+The `common` and `usa` paths work right after installation. For any other country, install
+its pack first: `tdcv2 pack add brazil` ([Installing packs](../data-packs/installing-packs.mdx)).
+
 An unknown path is a hard error, never a silent blank:
 
 <Terminal title="tdcv2 bad.tdc">
@@ -54,10 +58,37 @@ An unknown path is a hard error, never a silent blank:
 
 Most "number-like" identifiers carry a **check digit** computed from the rest of the
 number (Luhn, mod-11, ISO 7064, GS1 mod-10, …). Ten random digits fail the very first
-format check, so a test built on them is worthless. These templates emit values that
-**pass their checksum** yet are deliberately not real — reserved test ranges, fictional
-prefixes, IANA-reserved TLDs — so they're safe to drop into demos, fixtures, and CI. How
-each check digit is defined is covered [below](#how-the-check-digits-are-built).
+format check, so a test built on them is worthless. These templates compute it, so a value
+**passes its checksum**. How each check digit is defined is covered
+[below](#how-the-check-digits-are-built).
+
+:::danger[A valid number may be somebody's number]
+The rest of the number is drawn at random. An SSN, a CPF, a PESEL, a tax number, an IBAN or
+a phone number made this way is well-formed, and **it may belong to a real person or
+company**. Do not call or text generated phone numbers, do not send money to generated
+accounts, and do not submit generated identifiers to a real service.
+:::
+
+### Paths that never give a real number
+
+Only these paths draw from a range set aside for examples, fiction or testing:
+
+| Path | Range | Set aside by |
+| :--- | :---- | :----------- |
+| `common.internet.email`, `common.internet.domain`, `common.internet.url` | Domains under `.test`, `.example` and `.invalid` | [RFC 2606](https://www.rfc-editor.org/rfc/rfc2606) |
+| `common.internet.ipv4` | Private networks: 10/8, 172.16/12, 192.168/16 | [RFC 1918](https://www.rfc-editor.org/rfc/rfc1918) |
+| `common.internet.ipv6` | `2001:db8::/32`, for documentation | [RFC 3849](https://www.rfc-editor.org/rfc/rfc3849) |
+| `usa.phone`, `canada.phone` | `555-0100` to `555-0199` after a real area code | [NANPA](https://nanpa.com/numbering/555-line-numbers) |
+| `united_kingdom.phone` | `07700 900000` to `07700 900999`, for TV and radio drama | Ofcom |
+| `united_kingdom.docs.nino` | Prefix `QQ`, which is never issued | [HMRC](https://www.gov.uk/hmrc-internal-manuals/national-insurance-manual/nim39110) |
+| `norway.docs.testFodselsnummer` | 80 added to the month, the form of Norway's own synthetic test numbers | [Norsk helsenett](https://utviklerportal.nhn.no/en/information-services/persontjenesten/test-and-test-environment) |
+
+A parameter you pin replaces the reserved part: `common.internet.email` with
+`domain="gmail.com"` gives addresses that can be somebody's.
+
+Treat every other path as a number that may be real. When a system under test looks the
+number up or acts on it, use the test values its operator publishes, such as
+[Stripe's test cards](https://docs.stripe.com/testing).
 
 ## Parameters
 
@@ -73,9 +104,9 @@ generator's local part is `user=` and not `local=`: `local=` is the locale overr
 
 A pinned value has to be the **same width** the identifier's own part is. These are fixed
 layouts — a check digit is computed over the whole of the value — so a wider or narrower
-part does not shift the layout, it breaks it. `usa.finance.aba_routing` used to accept
-`prefix="12345"` and then abort mid-run, and `tail="678"` and then write a six-digit
-number that is not a routing number. Both are TDC276 now, before a single row is made.
+part does not shift the layout, it breaks it. `usa.finance.aba_routing` takes a `prefix=` of
+two characters and a `tail=` of six; `prefix="12345"` or `tail="678"` is `TDC276`, before a
+single row is made.
 
 For example, pin the area part of every US Social Security number:
 
@@ -127,10 +158,10 @@ A few representative paths and the parameters they expose:
 | `usa.phone`               | `area`, `line`             |
 | `germany.docs.lanr`       | `doctor`, `specialty`      |
 
-:::note[Simplified variants]
-When these generators moved into editable packs, a few rarely used parameters and
-"formatted" variants (the ones with brackets or dashes) were reduced to the plain form.
-The checksums and the core format are unchanged; only the cosmetic wrapping is gone.
+:::note[Digits only]
+The US numbers come out as plain digits: `usa.docs.ssn` gives `691768257`. To print
+separators, add a [mask](../guides/masks-and-case.mdx): `mask="xxx-xx-xxxx"` gives
+`691-76-8257`.
 :::
 
 ## IDs and internet
@@ -156,7 +187,8 @@ common.system.semver  8.13.7`}
 </Terminal>
 
 Emails and domains use IANA-reserved TLDs (`.test`, `.invalid`, `.example`), and the IPs
-sit in private or documentation ranges, so nothing here can reach a real address:
+sit in private or documentation ranges, so none of them reaches a real mailbox, site or
+host. The MAC address and the username are plain random values:
 
 <Terminal title="tdcv2 internet.tdc">
 {`common.internet.email     qjoasyc4yx@sandbox-8s2332.test
@@ -205,14 +237,15 @@ common.payment.card.pan   4111111726740445
 usa.finance.aba_routing   649946910`}
 </Terminal>
 
-The IBAN carries a valid ISO 7064 mod-97 check, the PAN carries a valid Luhn check in the
-Visa test range (`4111…`), and the routing number carries a valid mod-10 `[3,7,1]` check.
+The IBAN carries a valid ISO 7064 mod-97 check, the PAN a valid Luhn check, and the routing
+number a valid mod-10 `[3,7,1]` check. The PAN starts with `411111` or `424242`, but
+the prefix alone does not make it a test card. The IBAN is always German; the country packs carry their own, such as `france.finance.iban`.
 
 | Path                      | Produces                                                            | Example                  |
 | :------------------------ | :------------------------------------------------------------------ | :----------------------- |
 | `common.finance.bic`      | SWIFT/BIC-11 (4 letters + country + 2 location + 3 branch)          | `VROLFR00F1Y`            |
-| `common.finance.iban`     | IBAN (country defaults to DE, 18-digit BBAN, ISO 7064 mod-97 check) | `DE60077427668812994595` |
-| `common.payment.card.pan` | Payment-card PAN (Visa test range, 16 digits + Luhn check)          | `4111111726740445`       |
+| `common.finance.iban`     | IBAN (always DE, 18-digit BBAN, ISO 7064 mod-97 check) | `DE60077427668812994595` |
+| `common.payment.card.pan` | Payment-card PAN (prefix `411111` or `424242`, 16 digits + Luhn check)          | `4111111726740445`       |
 | `usa.finance.aba_routing` | US ABA routing number (8 digits + mod-10 `[3,7,1]` check)           | `649946910`              |
 
 ## Products and devices
@@ -270,13 +303,13 @@ common.security.totp_secret  76F7GJ5PYJXYHYY7E5DMY2L6G6XGVSAL`}
 
 | Path                          | Produces                                                                 | Example                                                            |
 | :---------------------------- | :----------------------------------------------------------------------- | :----------------------------------------------------------------- |
-| `common.security.api_key`     | API key (`tdc_` prefix by default + 32 alphanumerics)                    | `tdc_cxmmn0eD60xEB5CLOilveNjDyxBcYaaM`                             |
+| `common.security.api_key`     | API key (`tdc_` + 32 alphanumerics)                    | `tdc_cxmmn0eD60xEB5CLOilveNjDyxBcYaaM`                             |
 | `common.security.jwt`         | Fake JWT (fixed base64url header per alg + random payload and signature) | `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.6LKo…`                       |
 | `common.security.md5`         | MD5 digest (32 lowercase hex chars)                                      | `db3d24933e41cbafde844af6dddc769f`                                 |
-| `common.security.otp`         | Numeric one-time passcode (6 digits by default)                          | `874846`                                                           |
+| `common.security.otp`         | Numeric one-time passcode (6 digits)                          | `874846`                                                           |
 | `common.security.sha1`        | SHA-1 digest (40 lowercase hex chars)                                    | `313f20b6a4fb5eedc53cf02ae32e56c2b7ee0d7b`                         |
 | `common.security.sha256`      | SHA-256 digest (64 lowercase hex chars)                                  | `f1be92ba089ddaa35e2273dd6c7d66d712c85e313316a2f006786f383e9f686e` |
-| `common.security.totp_secret` | TOTP shared secret (32 base32 chars by default, RFC 4648 A–Z2–7)         | `76F7GJ5PYJXYHYY7E5DMY2L6G6XGVSAL`                                 |
+| `common.security.totp_secret` | TOTP shared secret (32 base32 chars, RFC 4648 A–Z2–7)         | `76F7GJ5PYJXYHYY7E5DMY2L6G6XGVSAL`                                 |
 
 ## Documents, transport, logistics
 
@@ -316,14 +349,17 @@ common.logistics.container_iso6346  PQXU6242844`}
 ## Phone numbers
 
 `common.phone.e164` picks a random country, and each country also has its own path. They
-all emit E.164 format. Where a country reserves a range for drama and testing, the pack
-uses it. The US and Canada take a real area code in service — every one of them, from the
-NANPA database, kept in `usa.phoneAreaCode` and `canada.phoneAreaCode` — followed by
-`555-0100` to `555-0199`, the line numbers reserved for fiction; the UK uses Ofcom's
-`07700 900xxx`. Most countries reserve no such range, so those paths build a structurally
-valid number out of real prefixes instead: safe to store and to parse, but not a number
-anyone can dial. **Use them when** a contact fixture has to parse as a valid
+all emit E.164 format. **Use them when** a contact fixture has to parse as a valid
 international number.
+
+:::danger[Do not call or text these numbers]
+Only the phone paths in
+[the table above](#paths-that-never-give-a-real-number) use numbers reserved for fiction. The
+US and Canadian ones put such a number after a real area code, any of those kept in
+`usa.phoneAreaCode` and `canada.phoneAreaCode`. Every other phone path joins a real mobile
+prefix with random digits, so the result may be a number in service, and a message to it
+reaches a stranger. `common.phone.e164` mixes both kinds.
+:::
 
 ```xml
 <gen type="template" value="usa.phone"/>
@@ -356,8 +392,8 @@ common.phone.e164     +5491126272479`}
 
 ## National tax and document numbers
 
-Every country listed here has its own family of checksummed tax, identity, and — for a
-few of them — bank numbers. The US set alone covers most common needs:
+Each country listed here has its own tax and identity numbers, and a few have bank numbers
+too. The table says which carry a check digit. The US set alone covers most common needs:
 
 ```xml
 <gen type="template" value="usa.docs.ssn"/>
@@ -391,9 +427,11 @@ france.docs.finess  060053394
 brazil.docs.cns     215078168060009`}
 </Terminal>
 
-**Use these when** a record has to carry a country-appropriate identifier that survives
-that country's validator — a Brazilian CPF, a Polish PESEL, a German VAT number — while
-staying provably fake. Here's the full list, by address:
+**Use these when** a record has to carry an identifier of a given country in the right
+format — a Brazilian CPF, a Polish PESEL, a German VAT number. None of the countries' tax and
+document numbers is reserved for tests except the two in
+[the table above](#paths-that-never-give-a-real-number); any other may belong to a real person
+or company. By address:
 
 | Path                                | Produces                                                                                      | Example                |
 | :---------------------------------- | :-------------------------------------------------------------------------------------------- | :--------------------- |
@@ -407,7 +445,7 @@ staying provably fake. Here's the full list, by address:
 | `brazil.docs.cns`                   | Brazilian health card CNS (valid PIS + 000/001 + Ministry of Health mod-11 digit)             | `215078168060009`      |
 | `brazil.tax.cnpj`                   | Brazilian CNPJ (8-digit root + 4-digit branch + two mod-11 check digits)                      | `25232116564552`       |
 | `brazil.tax.cpf`                    | Brazilian CPF (9-digit base + two mod-11 check digits)                                        | `14806904651`          |
-| `bulgaria.tax.vat`                  | Bulgarian VAT (BG + 9 or 10 digits, no checksum)                                              | `BG380883064`          |
+| `bulgaria.tax.vat` | Bulgarian VAT (BG + 9-digit company number with a weighted mod-11 check) | `BG140407108` |
 | `canada.docs.sin`                   | Canadian SIN (8 digits + Luhn check)                                                          | `585996796`            |
 | `canada.tax.bn`                     | Canadian Business Number (9 digits, no checksum)                                              | `307343577`            |
 | `canada.tax.program_account`        | Canadian program account (BN + program code + 4-digit reference)                              | `921050900RP9000`      |
@@ -418,8 +456,8 @@ staying provably fake. Here's the full list, by address:
 | `costa_rica.docs.cpf`               | Costa Rican fisica ID (10 digits starting with 0, no check digit)                             | `0813694243`           |
 | `costa_rica.tax.cpj`                | Costa Rican juridica ID (class digit + type + 6-digit serial, no check digit)                 | `4000813072`           |
 | `croatia.tax.vat`                   | Croatian VAT / OIB (HR + 10-digit base + ISO 7064 MOD 11,10 check)                            | `HR99570241890`        |
-| `cyprus.tax.vat`                    | Cypriot VAT (CY + 8 digits + 1 uppercase letter)                                              | `CY65642357G`          |
-| `czechia.tax.vat`                   | Czech VAT / DIC (CZ + 8, 9 or 10 digits, no checksum)                                         | `CZ288311951`          |
+| `cyprus.tax.vat` | Cypriot VAT (CY + 8 digits + mod-26 check letter) | `CY14305178Y` |
+| `czechia.tax.vat` | Czech VAT / DIC of a company (CZ + 7 digits + weighted mod-11 check) | `CZ34040714` |
 | `denmark.tax.vat`                   | Danish VAT / CVR (DK + 8 digits, no checksum)                                                 | `DK42005491`           |
 | `dominican_republic.docs.cedula`    | Dominican Cedula (10-digit body + Luhn check digit)                                           | `96179414394`          |
 | `dominican_republic.tax.rnc`        | Dominican RNC (8-digit body + weighted mod-11 check)                                          | `970897251`            |
@@ -427,7 +465,7 @@ staying provably fake. Here's the full list, by address:
 | `ecuador.tax.ruc`                   | Ecuadorian RUC, private-company form (province + 9 + weighted mod-11 check + 001)             | `0294486720001`        |
 | `el_salvador.docs.dui`              | El Salvador DUI (8-digit body + weighted mod-10 check digit)                                  | `332432757`            |
 | `el_salvador.tax.nit`               | El Salvador NIT (8-digit body + weighted mod-10 check digit)                                  | `492719607`            |
-| `estonia.tax.vat`                   | Estonian VAT / KMKR (EE + 9 digits, no checksum)                                              | `EE949727018`          |
+| `estonia.tax.vat` | Estonian VAT / KMKR (EE + 8 digits + weighted mod-10 check) | `EE100404072` |
 | `europe.tax.vat`                    | EU VAT (delegates to a default member state — Germany)                                        | `DE193530291`          |
 | `finland.tax.vat`                   | Finnish VAT / ALV (FI + 7-digit base + weighted mod-11 check)                                 | `FI76372425`           |
 | `france.docs.finess`                | French health establishment FINESS (département + 0 + 5 digits + Luhn check)                  | `060053394`            |
@@ -445,10 +483,10 @@ staying provably fake. Here's the full list, by address:
 | `hungary.tax.vat`                   | Hungarian VAT / ANUM (HU + 7-digit base + weighted mod-10 check)                              | `HU27025501`           |
 | `ireland.tax.vat`                   | Irish VAT (IE + 7 digits + 1 uppercase letter)                                                | `IE8448267L`           |
 | `italy.tax.vat`                     | Italian VAT / Partita IVA (IT + 10 digits + Luhn check)                                       | `IT12124511358`        |
-| `latvia.tax.vat`                    | Latvian VAT / PVN (LV + 11 digits, no checksum)                                               | `LV51009639397`        |
-| `lithuania.tax.vat`                 | Lithuanian VAT / PVM (LT + 9 or 12 digits, no checksum)                                       | `LT117600379`          |
-| `luxembourg.tax.vat`                | Luxembourg VAT / TVA (LU + 8 digits, no checksum)                                             | `LU96561821`           |
-| `malta.tax.vat`                     | Maltese VAT (MT + 8 digits, no checksum)                                                      | `MT07558770`           |
+| `latvia.tax.vat` | Latvian VAT / PVN of a company (LV + 10 digits + weighted mod-11 check) | `LV44040710178` |
+| `lithuania.tax.vat` | Lithuanian VAT / PVM (LT + 9 or 12 digits, the last a two-pass mod-11 check) | `LT404071012` |
+| `luxembourg.tax.vat` | Luxembourg VAT / TVA (LU + 6 digits + two-digit mod-89 check) | `LU10075810` |
+| `malta.tax.vat` | Maltese VAT (MT + 6 digits + two-digit weighted mod-37 check) | `MT14040701` |
 | `mexico.tax.rfc`                    | Mexico RFC (person 4-letter or org 3-letter + YYMMDD + 2 homoclave chars + mod-11 check char) | `TLT870426K69`         |
 | `mexico.tax.rfc_org`                | Mexico RFC for an organization (3 letters + YYMMDD + 2 homoclave chars + mod-11 check char)   | `ESV970818ZA1`         |
 | `mexico.tax.rfc_person`             | Mexico RFC for a person (4 letters + YYMMDD + 2 homoclave chars + mod-11 check char)          | `QEHF820406TE1`        |
@@ -465,7 +503,7 @@ staying provably fake. Here's the full list, by address:
 | `poland.tax.nip`                    | Polish NIP (9 digits + weighted mod-11 check; rejects check==10)                              | `6047995975`           |
 | `poland.tax.vat`                    | Polish VAT (PL + NIP)                                                                         | `PL8126284465`         |
 | `portugal.tax.vat`                  | Portuguese VAT / NIF (PT + 8-digit base + weighted mod-11 check)                              | `PT909207518`          |
-| `romania.tax.vat`                   | Romanian VAT / CIF (RO + 2 to 10 digits, no checksum)                                         | `RO98311815`           |
+| `romania.tax.vat` | Romanian VAT / CIF (RO + company number with a weighted mod-11 check digit) | `RO1185802` |
 | `russia.bank.account`               | Russian 20-digit bank account with cross-field mod-10 control key over the BIK tail           | `40702810299206214921` |
 | `russia.bank.bik`                   | Russian BIK (9 digits: 04 + region + RKC + participant; no checksum)                          | `047225281`            |
 | `russia.bank.correspondent_account` | Russian correspondent account (20 digits, embeds the BIK tail, cross-field mod-10 key)        | `30101810080720184177` |
@@ -476,7 +514,7 @@ staying provably fake. Here's the full list, by address:
 | `russia.tax.kpp`                    | Russian KPP (9 digits: tax office + reason + serial; no checksum)                             | `976244677`            |
 | `russia.tax.ogrn`                   | Russian OGRN for a legal entity (13 digits, whole-number mod-11 check)                        | `1691669019293`        |
 | `russia.tax.ogrnip`                 | Russian OGRNIP for a sole proprietor (15 digits, whole-number mod-13 check)                   | `361197456067674`      |
-| `slovakia.tax.vat`                  | Slovak VAT / IC DPH (SK + 10 digits, no checksum)                                             | `SK2872567116`         |
+| `slovakia.tax.vat` | Slovak VAT / IC DPH (SK + 10 digits, the whole number divisible by 11) | `SK1364071016` |
 | `slovenia.tax.vat`                  | Slovenian VAT / ID za DDV (SI + 7-digit base + weighted mod-11 check)                         | `SI47349972`           |
 | `spain.docs.dni`                    | Spanish DNI (8 digits + mod-23 control letter)                                                | `73742916V`            |
 | `spain.docs.nie`                    | Spanish NIE (X/Y/Z + 7 digits + mod-23 control letter)                                        | `X3914405N`            |
@@ -484,10 +522,10 @@ staying provably fake. Here's the full list, by address:
 | `spain.tax.vat`                     | Spanish VAT (ES + CIF)                                                                        | `ESH50310499`          |
 | `sweden.tax.vat`                    | Swedish VAT / Momsnr (SE + 9-digit base + Luhn check + literal "01")                          | `SE977841031701`       |
 | `united_kingdom.docs.nino`          | UK National Insurance number (2 letters + 6 digits + suffix A–D; no checksum)                 | `QQ995347B`            |
-| `uruguay.docs.ci`                   | Uruguay Cedula de Identidad (up to 7-digit body + weighted mod-10 check digit)                | `01252600`             |
-| `uruguay.tax.rut`                   | Uruguay RUT (11-digit body + weighted mod-11 check)                                           | `218883180011`         |
+| `uruguay.docs.ci` | Uruguay Cedula de Identidad (7-digit body + weighted mod-10 check digit) | `14040719` |
+| `uruguay.tax.rut` | Uruguay RUT (11-digit body + weighted mod-11 check) | `030407100018` |
 | `usa.docs.npi`                      | US National Provider Identifier (9 digits + Luhn check over the 80840 prefix)                 | `1185286543`           |
-| `usa.docs.ssn`                      | US Social Security number (area 001–899 excl. 666, group 01–99, serial 0001–9999)             | `003060008`            |
+| `usa.docs.ssn`                      | US Social Security number (area 001–899 excl. 666, group 01–99, serial 0001–9999; no checksum)             | `003060008`            |
 | `usa.finance.aba_routing`           | US ABA routing number (8 digits + mod-10 `[3,7,1]` check)                                     | `649946910`            |
 | `usa.tax.ein`                       | US Employer Identification Number (valid IRS prefix + 7 digits; no checksum)                  | `678895040`            |
 | `usa.tax.itin`                      | US ITIN (9 + 2 digits + valid group + 4 digits; no checksum)                                  | `975531718`            |

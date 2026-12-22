@@ -55,7 +55,7 @@ TDC — это прежде всего библиотека. Из кода за�
 ```typescript
 import { tdc } from "tdcv2";
 
-tdc.person.lastName(); // Jones
+tdc.person.lastName(); // Price
 ```
 
 #### Python
@@ -63,7 +63,7 @@ tdc.person.lastName(); // Jones
 ```python
 from tdcv2 import tdc
 
-tdc.person.lastName()  # Jones
+tdc.person.lastName()  # Price
 ```
 
 #### Java
@@ -72,7 +72,7 @@ tdc.person.lastName()  # Jones
 import io.github.nickliapin.tdc.quick.Quick;
 
 Quick tdc = Quick.tdc();
-tdc.get("person.lastName");  // Jones
+tdc.get("person.lastName");  // Price
 ```
 
 #### C#
@@ -81,7 +81,7 @@ tdc.get("person.lastName");  // Jones
 using Tdcv2.Quick;
 
 dynamic tdc = Quick.Tdc;
-tdc.person.lastName();  // Jones
+tdc.person.lastName();  // Price
 ```
 
 #### Rust
@@ -90,7 +90,7 @@ tdc.person.lastName();  // Jones
 use tdcv2::quick::Quick;
 
 let mut tdc = Quick::new();
-tdc.get("person.lastName")?;  // Jones
+tdc.get("person.lastName")?;  // Price
 ```
 
 Всё, что можно попросить, перечислено на странице [Quick API](quick-api.md#top).
@@ -425,7 +425,7 @@ data.WriteFile("customers.csv");  // тот же текст, записанны�
 let data = Tdc::from_file("customers.tdc")?;
 
 for row in data.rows() {
-    // по одной строке, не держа в памяти все 1000
+    // обходит строки: готовый прогон уже в памяти
 }
 data.get_at(41);                     // одна строка по позиции: клиент с Id 42
 data.count();                        // 1000

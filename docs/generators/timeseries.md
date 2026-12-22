@@ -17,10 +17,11 @@ repeating season (weekly, yearly), and random noise on top. `timeseries` builds 
 row's value exactly that way:
 
 ```text
-value(i) = base + trend·i + amplitude·sin(2π·i / period) + noise·random
+value(i) = base + trend·i + amplitude·cos(2π·(i − peak_at) / period) + noise·random
 ```
 
-where `i` is the row number (the time axis), counted from zero — so the first row
+where `i` is the row number (the time axis), counted from zero. `peak_at` defaults to a
+quarter of `period`, so the wave starts halfway up, and without `noise` the first row
 (`i = 0`) is exactly `base`.
 
 Example outputs below are illustrative: exact digits can differ by core version and
@@ -89,8 +90,8 @@ does, and when you'd reach for it.
 
 ### `base` — the starting level
 
-`base` fixes the value of the very first row (`i = 0`), and it's the level everything
-else is measured from. On its own — no `trend`, no wave, no `noise` — it's just a
+`base` is the level everything else is measured from. Unless `noise` or `peak_at` moves it,
+the very first row (`i = 0`) is exactly `base`. On its own — no `trend`, no wave, no `noise` — it's just a
 flat line.
 
 ```xml
@@ -217,7 +218,7 @@ Nothing else moved: same `base`, same `amplitude`, same twelve-row cycle. Only t
 month the maximum lands on.
 
 **It is a row, not an angle.** `period` is already counted in rows, so `peak_at` is
-too — 182 of 365 is the first of July, and that is a number you can work out from a
+too — 181 of 365 is the first of July, and that is a number you can work out from a
 calendar rather than from radians. A value beyond the period wraps, so `peak_at="18"`
 over `period="12"` is the same as `6`, and a fraction is allowed when the peak sits
 between two rows.
@@ -257,7 +258,7 @@ difference between a textbook curve and a real measurement.
 ```
 
 Compare with the clean wave above: the shape is the same, but each point jitters a
-little (`1000 → 985`). Turn it up for a noisy sensor, down for a smooth aggregate.
+little (`1000 → 1048` on the first row). Turn it up for a noisy sensor, down for a smooth aggregate.
 The jitter is reproducible — see [Details](#details).
 
 ### `decimals` — fractional values
@@ -364,7 +365,8 @@ day 15: 536
 ```
 
 The weekly peaks are plain to see — days 5, 12 and 19 — and each week sits a little
-higher than the last, because the yearly wave is still climbing towards day 182.
+higher than the last: `trend` adds 14 a week, and the yearly wave is still climbing towards
+day 182.
 
 The three lists describe **the same waves, position by position**, so they have to
 line up: `period="7,365"` needs two amplitudes. A single `amplitude` is the one
@@ -424,9 +426,10 @@ the noise moves, not how big it is.
   what over-corrected control loops look like.
 - **Both engines, any size.** The correlated value is still computed from the row
   number, so a streamed run of a billion rows produces the same file as an in-memory
-  one, and memory stays flat. It remembers the last 64 rows: far enough that the
-  weight of anything older is negligible, near enough that the cost is about 20
-  nanoseconds a row.
+  one, and memory stays flat.
+- **It remembers the last 64 rows.** At `0.9` anything older would weigh 0.1%, so nothing is
+  lost. Closer to 1 the memory is shorter than the number suggests: at `0.99`, rows 32
+  apart correlate at 0.47 instead of 0.72, and rows 64 apart not at all.
 
 ## Details
 

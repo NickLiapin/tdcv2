@@ -12,8 +12,9 @@
 
 El [generador `http`](../generators/http.md#top) deja que un servicio escrito por usted
 decida los valores. Esta página es la otra mitad: **cómo escribir ese servicio**, en
-cualquiera de cinco lenguajes, de modo que sea rápido, correcto y — la parte que todos
-fallan — **reproducible**.
+cualquiera de cinco lenguajes, de modo que sea rápido, correcto y **reproducible**. Lo último
+exige un trabajo deliberado, porque un servicio es libre de responder distinto cada vez que se le
+pregunta.
 
 Abajo hay un servicio funcionando por lenguaje. Cada uno cubre los dos modos: inventa
 números de cuenta cuando le piden valores, y agrega un dígito de control de Luhn cuando le
@@ -40,10 +41,9 @@ Para escribir uno basta con esta parte:
 
 **Compare los nombres de las cabeceras sin distinguir mayúsculas**, como exige HTTP. Las cinco
 implementaciones no los escriben igual en el cable: la biblioteca HTTP de Python canoniza
-`X-TDC-Count` como `X-Tdc-Count` — Go también —, mientras que las otras cuatro envían la
-escritura literal. Todos los ayudantes que aparecen en esta página (`self.headers.get` en
-Python, `getRequestHeaders().getFirst` en Java, `req.headers` en Node) ya ignoran las
-mayúsculas. Un servicio que compare el nombre como una cadena corriente funcionará con cuatro
+`X-TDC-Count` como `X-Tdc-Count`. Todos los ayudantes que aparecen en esta página
+(`self.headers.get` en Python, `getRequestHeaders().getFirst` en Java, `req.headers` en Node) ya
+ignoran las mayúsculas. Un servicio que compare el nombre como una cadena corriente funcionará con cuatro
 tiempos de ejecución y no con el quinto.
 
 ### Lea `X-TDC-Input` si puede
@@ -282,7 +282,7 @@ Ejecútelo con `javac Service.java && java Service` y apunte `src` a
 using System.Net;
 using System.Text;
 
-// FNV-1a (32 bits). C# necesita `unchecked`: su int no se desborda solo.
+// FNV-1a (32 bits). Sin `unchecked` la constante de abajo no compila como int.
 static int Fnv1a(string text)
 {
     unchecked
@@ -499,10 +499,11 @@ mantiene entre lotes: la fila 10 000 llega como línea 0 de la segunda petición
 salir como fila 10 000, no otra vez como fila 0.
 
 Un generador que recorre una secuencia — «llame a `next()` N veces» — tiene que llamarse
-en el orden correcto, desde el principio, exactamente una vez. Un servicio no está en
-posición de garantizar nada de eso: el motor puede reintentar una petición, y las
-peticiones pueden llegar a la vez. Una función sin estado de `(seed, i)` es inmune a todo
-ello, y no cuesta más escribirla.
+en el orden correcto, desde el principio, exactamente una vez. Un servicio no puede contar con
+eso: con `parallel=` o `--jobs` llegan varias peticiones a la vez y en cualquier orden, y la
+corrida siguiente empieza otra vez en la fila 0 mientras el servicio sigue en marcha. Una
+función sin estado de `(seed, i)` da las mismas respuestas en cualquier orden, y no cuesta más
+escribirla.
 
 ### La trampa: 32 bits en cinco lenguajes
 
@@ -514,7 +515,7 @@ port ingenuo, y se arregla con una línea por lenguaje:
 | Node     | `Math.imul(h, prime) >>> 0` — un `*` normal pasaría por un double y perdería los bits bajos         |
 | Python   | `& 0xFFFFFFFF` — los enteros son de precisión arbitraria, nada se desborda solo                     |
 | Java     | nada — la multiplicación de `int` ya da la vuelta                                                   |
-| C#       | `unchecked { … }` — fuera de ahí, .NET _lanza una excepción_ al desbordarse en vez de dar la vuelta |
+| C#       | `unchecked { … }` — `int` da la vuelta solo, pero `(int)0x811C9DC5` no compila sin él |
 | Rust     | `wrapping_mul` — un `*` normal _entra en pánico_ al desbordar en una compilación de depuración      |
 
 Olvídelo en Python y los números crecen sin fin, produciendo en silencio valores distintos
@@ -570,12 +571,19 @@ X-TDC-Signature: hex(HMAC-SHA256(secret, method \n path \n timestamp \n seed \n 
 Verificar son las mismas pocas líneas en cualquier lenguaje: recalcular y comparar.
 
 ```js
+import crypto from 'node:crypto';
+
+const ts = req.headers['x-tdc-timestamp'];
+const total = req.headers['x-tdc-total'];
 const mine = crypto
   .createHmac('sha256', process.env.TDC_HTTP_SECRET)
   .update(`${req.method}\n${req.url}\n${ts}\n${seed}\n${count}\n${offset}\n${total}\n${body}`)
   .digest('hex');
-if (mine !== req.headers['x-tdc-signature']) return res.status(401).end();
+if (mine !== req.headers['x-tdc-signature']) return res.writeHead(401).end();
 ```
+
+`seed`, `count` y `offset` salen de `X-TDC-Seed`, `X-TDC-Count` y `X-TDC-Offset`, y `body` es el
+cuerpo de la petición como texto, antes de separarlo en líneas.
 
 `req.url` es la ruta y la consulta tal como llegaron en la línea de petición, `/hash?v=2`,
 sin analizar ni decodificar. Otros servidores tienen el mismo valor con otro nombre:
@@ -607,8 +615,9 @@ Una lista corta, y cada punto sale de cómo falla este generador en la práctica
 - **Conserve el orden.** La línea _i_ de la respuesta debe responder a la línea _i_ de la
   petición. TDC no puede detectar un barajado; usted simplemente obtendría datos erróneos.
 - **Los valores no deben contener un salto de línea**, en ninguna dirección: el protocolo
-  va por líneas, así que un salto incrustado rompe el conteo. Falla ruidosamente en vez de
-  corromper, pero falla.
+  va por líneas, y TDC envía el valor tal cual. Un valor de dos líneas hace el cuerpo una línea
+  más largo de lo que dice `X-TDC-Input`, y la corrida se detiene con
+  `returned N line(s) for a batch of M`.
 - **Devuelva `X-TDC-Offset`** desde una fuente, con el valor que recibió. Una fuente que lo
   olvida responde cada lote con las filas 0, 1, 2… — TDC rechaza esa corrida en vez de
   escribir los mismos valores una y otra vez.
@@ -616,6 +625,8 @@ Una lista corta, y cada punto sale de cómo falla este generador en la práctica
   Por omisión TDC envía una petición cada vez.
 - **Atienda todo el lote en una petición.** No lo despliegue internamente en una llamada
   por valor; el lote es lo que mantiene esto rápido.
+- **Rechace antes de trabajar.** Si comprueba una firma, compruébela primero: un servicio que
+  calcula el hash de mil contraseñas y después rechaza la petición ya ha gastado el dinero.
 
 ## Vea también
 

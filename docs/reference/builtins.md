@@ -90,11 +90,14 @@ and two more built-ins are available **only there** — see
 | Name       | Value                                                                          |
 | :--------- | :----------------------------------------------------------------------------- |
 | `_item`    | The position **within this record** — `1`, `2`, `3`, restarting on each record |
-| `_item_id` | A number **unique across the whole run** — a ready-made primary key            |
+| `_item_id` | A number **unique across the whole run**, over all your lists — a ready-made primary key |
 
 They exist only on an `each=` line. On an ordinary line the name resolves to nothing, and
 [TDC193](errors.md#top) refuses the config rather than printing `${{_item}}` literally. On a
-line walking a [pool](../pools/overview.md#top), both are the record's position in the pool.
+line walking a [pool](../pools/overview.md#top) that is built once, both are the record's position
+in the pool. A pool built [for every row](../pools/per-row.md#top) or [for a
+group](../pools/per-group.md#top) numbers its own lines from 1: its `_item_id` is unique within that
+pool only.
 
 ### The walked name's positions: `X._item`, `X._first`, `X._last`
 
@@ -115,14 +118,15 @@ after it has decided.
 
 ## Reserved names
 
-Don't prefix your own sequences with `_` — that prefix is reserved. You can't shadow a
-built-in: TDC refuses to start and tells you which names are taken.
+Don't prefix your own sequences with `_` — that prefix is reserved. A name that is a
+built-in is refused as `TDC033`, and any other name that starts with `_` as `TDC031`; both
+list the names that are taken.
 
 `tdcv2 bad.tdc`
 
 ```
 error[TDC033]: sequence name "_count" collides with a builtin
-note: Builtins: _count, _first, _last, _total. Pick a different name.
+note: Builtins: _count, _first, _item, _item_id, _last, _total. Pick a different name.
 ```
 
 ## See also

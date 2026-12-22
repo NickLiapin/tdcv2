@@ -70,8 +70,11 @@ var data = new Tdc(new Tdc.Options
 });
 
 Tdc.Row first = data[0];
-Console.WriteLine(first["Address.city"]);          // un campo de la secuencia compuesta
-Console.WriteLine(first.Nested()["Address"]);      // o la dirección entera de una vez
+Console.WriteLine(first["Address.city"]);  // un campo de la secuencia compuesta
+
+// o la dirección entera de una vez
+var address = (IReadOnlyDictionary<string, string>)first.Nested()["Address"];
+Console.WriteLine(address["city"]);
 ```
 
 Una secuencia que no aplica a la fila devuelve `null`, nunca `""`. Una columna declarada
@@ -87,6 +90,9 @@ que sí lo tiene y que da la casualidad de que está vacío.
 | `NowMillis`                    | Fija el reloj, para que una prueba con fechas no caduque de un día a otro |
 | `PacksDir`, `DataPaths`        | Dónde se buscan los packs y las fuentes `@data/…`                         |
 | `BaseDir`                      | Respecto a qué se resuelve un `src=` relativo                             |
+| `Engine` | `1`, `2` o `3` — pide un motor concreto. `2` lanza una excepción con un config que no puede generar en flujo. `3` pasa al motor 1 un config que no puede construir, y entonces `EngineChoice.Downgraded` es `true`; solo lanza una excepción con un grupo `<uniq>` demasiado ajustado para repararlo en disco |
+| `Mode` | `"memory"` o `"disk"` — la misma elección que [`--mode`](../reference/cli.md#top). `Engine` tiene prioridad |
+| `OnProgress` | Una función `(phase, done, total)`. Una corrida larga la llama cientos de veces, así que debe ser rápida |
 
 `Diagnostics` lleva todo aquello de lo que se advirtió a la configuración sin rechazarla;
 los errores se lanzan desde el constructor, así que lo que quede ahí vale la pena decirlo
@@ -103,11 +109,13 @@ using Tdcv2.Quick;
 
 dynamic tdc = Quick.Tdc;
 
-tdc.person.lastName();                              // Jones
-tdc.country.usa.docs.ssn();                         // 699209702, con sus dígitos de control reales
+tdc.person.lastName();                              // Price
+tdc.country.usa.finance.aba_routing();              // 119939949, con su dígito de control real
 tdc.person.lastName.many(5);                        // cinco de ellos
 Quick.Seed("demo").locale("ru").person.lastName();  // fijado y en ruso
 ```
+
+La última línea lee el paquete ruso, que se instala primero: `tdcv2 pack add ru`.
 
 Esta es la única parte de la librería que es `dynamic`, y a propósito: una dirección es
 un camino por los datos y no un conjunto fijo de miembros, y una clase por carpeta de

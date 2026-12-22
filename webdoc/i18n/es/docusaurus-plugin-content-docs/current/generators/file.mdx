@@ -111,7 +111,9 @@ días de la semana eso es lo deseado; para un archivo de registros reales son du
 en la salida que nada señala.
 
 Ponga `cycle="false"` cuando quedarse sin líneas deba detener la ejecución en lugar de
-repetirla. Nombra la fila que se quedó sin valor y no escribe nada.
+repetirla. El mensaje nombra la fila que se quedó sin valor. Con `-o` no se escribe ningún
+archivo; en la salida estándar las filas anteriores ya están impresas, y el código de salida
+es 1.
 :::
 
 ### Modo CSV — un valor de una columna
@@ -219,15 +221,15 @@ maria.rodriguez@example.com`}
 - Un número más allá de la última columna (`column="9"` en un archivo de cuatro
   columnas) falla con `error[TDC062]: file generator: CSV column "9" is past the last column — the file has 4`.
 - Si el separador del archivo no es una coma, configure
-  [`delimiter`](../reference/attributes.mdx) — de lo contrario toda la línea cae en una
-  sola celda y no se encuentra ninguna columna.
+  [`delimiter`](../reference/attributes.mdx). Sin él, toda la línea cae en una sola celda. Un
+  nombre de columna, o cualquier número mayor que 1, falla entonces con `TDC062`;
+  `column="1"` **no** falla: devuelve las líneas enteras.
 
 ## `delimiter` — cómo se separan las celdas
 
 **Problema.** No toda tabla está separada por comas. Las exportaciones de hojas de
-cálculo suelen usar punto y coma o tabulador. Si no se le dice nada a TDC, corta por
-comas, no encuentra celdas y trata toda la línea como un único campo — la columna nunca
-aparece.
+cálculo suelen usar punto y coma o tabulador. Si no se le dice nada a TDC, busca comas, no las
+encuentra y trata toda la línea como un único campo.
 
 `delimiter` acepta un solo carácter (`delimiter=";"`) o alguno de estos alias con
 nombre:
@@ -468,9 +470,12 @@ relacionales](../guides/coherent-data.mdx)**.
   generadores, así que ahí la pregunta ni siquiera surge.
 - `row` requiere [`column`](../reference/attributes.mdx) — es una función de CSV, no de
   listas de texto plano.
-- La misma clave `row` con fuentes **distintas** no las liga: TDC mantiene un grupo de
-  filas aparte para cada combinación de fuente, delimitador y modo de encabezado. No es
-  un error, solo algo que conviene tener presente.
+- Una clave `row` liga columnas de **un** archivo. La misma clave sobre dos archivos se rechaza
+  con [`TDC298`](../reference/errors.mdx). Los valores de `src` se comparan tal como están
+  escritos, así que `data/users.csv` y `@data/users.csv` cuentan como dos archivos.
+- Dé a todas las columnas de un vínculo el mismo `delimiter` y el mismo `header`. Una columna
+  indicada por nombre siempre salta la línea de encabezado; una indicada por número solo la
+  salta con `header="true"`, y mezclarlas toma las celdas de líneas distintas.
 - `row` no se combina con [`repeat`](../reference/attributes.mdx)
   ([`TDC328`](../reference/errors.mdx)). Un vínculo da a cada fila una línea del archivo,
   y una celda con varios valores no tiene una sola línea que compartir. Quite `repeat=`
@@ -478,9 +483,7 @@ relacionales](../guides/coherent-data.mdx)**.
 - **La línea pertenece a la fila de salida.** Un campo de un vínculo lee la línea elegida
   para su fila aunque esté bajo [`parent=`](../core-concepts/sequences.mdx) o dentro de
   un caso de `<mix>`. Los campos que comparten un vínculo siempre caen en la misma línea
-  en la misma fila, estén filtrados algunos de ellos o no. Antes de 0.6.0, el motor en
-  memoria numeraba las líneas de un campo filtrado por su lugar dentro del subconjunto,
-  así que los motores podían elegir líneas distintas para la misma fila.
+  en la misma fila, estén filtrados algunos de ellos o no.
 
 ## `read="quantile"` — una muestra medida como distribución
 
@@ -527,8 +530,10 @@ una magnitud medida:
   magnitud cuesta los mismos puntos que una joroba estrecha: la densidad del propio
   archivo decide dónde está el detalle.
 - **Un valor repetido sigue siendo un átomo.** `25.40` dos veces en la muestra de
-  arriba es un escalón plano en la regla, así que conserva exactamente su parte de
-  la ejecución mientras todo a su alrededor sigue siendo continuo.
+  arriba es un escalón plano en la regla. El escalón va del primero de los valores iguales
+  al último, así que `k` valores iguales de `n` conservan cerca de `(k − 1) / n` de las
+  filas: aquí una fila de cada cinco es exactamente `25.40`, y todo a su alrededor sigue
+  siendo continuo. Lo discreto y lo continuo viven en un solo archivo.
 - **No se inventa nada fuera de la muestra.** El rango generado es exactamente el
   observado: una muestra no puede responder por valores que nunca vio.
 
@@ -542,31 +547,31 @@ números enteros da enteros; una escrita al céntimo, céntimos.
 
 Reproduce la **forma**, no la proporción de cada valor concreto. La interpolación
 toma masa de los puntos observados y se la da a los valores intermedios — esa es
-justamente la cura del peine, y no se consigue sin ese intercambio. En una muestra
-de veinte enteros, el valor `46` (uno de veinte, o sea el 5% de la muestra) sale en
-el 0.4% de las filas; el resto se fue a 47, 48 y 49, que la muestra nunca vio pero
-que la magnitud continua a la que representa sí contiene.
+justamente la cura del peine, y no se consigue sin ese intercambio.
 
 Lo que decide es la DISTANCIA al siguiente valor observado, no cuántas veces se
-repite uno. Medido sobre ocho observaciones, cada una presente exactamente una vez
-— cuatro separadas por uno y cuatro lejanas:
+repite uno. Medido sobre 100 000 filas con `sample="exact"`, en un archivo de ocho números
+enteros, cada uno presente exactamente una vez — cuatro separados por uno y cuatro
+lejanos:
 
 ```
-10 → 12.500%   11 → 12.500%   12 → 12.500%   13 → 6.481%
-40 → 0%        80 → 0%       160 → 0%       320 → 0%
+10 → 12.5%    11 → 12.5%    12 → 12.5%    13 → 6.5%
+40 → 0.4%     80 → 0.2%    160 → 0.1%    320 → 6.3%
 ```
 
-A cada una le corresponde el 12.5%. Las tres con vecino a ambos lados lo conservan
-entero; `13` conserva la mitad, porque de un lado hay densidad y del otro un hueco;
-las cuatro lejanas se disuelven en los valores intermedios. Un átomo grande
-sobrevive por la misma razón: un 40% de ceros exactos vuelve como 39.997%, porque
-su meseta es mucho más ancha que las rampas de sus bordes.
+A cada uno le corresponde el 12.5%. `10`, `11` y `12` lo conservan entero. `13` conserva la
+mitad, porque de un lado hay densidad y del otro un hueco. `40`, `80` y `160` se disuelven en
+los valores intermedios. `320` conserva la mitad porque la regla termina ahí: más allá del
+valor mayor no hay nada, y la mitad de su parte no tiene adónde repartirse. Un átomo grande
+sobrevive por la misma razón: cuarenta ceros en una muestra de cien vuelven como entre el
+39.5% y el 40% de las filas, según lo lejos que esté el valor siguiente.
 
 De ahí la comprobación que puede hacer sobre su propio archivo sin generar nada:
 
 - **Sin huecos en el paso de la propia muestra** — enteros seguidos, céntimos
-  seguidos — y todas las proporciones salen exactas. Medido sobre los enteros 0…20
-  sin un solo hueco: peor desviación 0.0003 puntos porcentuales en los 21 valores.
+  seguidos — y cada valor conserva su proporción. Medido sobre los enteros 0…20 con
+  `sample="exact"`: cada uno de los 21 queda a menos de 0.05 puntos porcentuales de su
+  proporción en 100 000 filas.
 - **Con huecos** — se reproduce la forma, y la proporción de un valor concreto se
   reparte por el hueco tanto más cuanto más ancho sea.
 
@@ -609,9 +614,7 @@ cercanas, no exactas.
 
 La columna **no** sale ordenada — las franjas se reparten en un orden barajado con la
 semilla — y la ejecución sigue siendo reproducible, transmisible y paralela: los tres
-motores producen los mismos bytes y `--jobs 7` equivale a `--jobs 1`. Antes de 0.6.0,
-el barrido repartía los puntos sobre toda la ejecución, así que cambiar `count` movía
-cada fila.
+motores producen los mismos bytes y `--jobs 7` equivale a `--jobs 1`.
 
 `sample="exact"` no se combina con [`repeat`](../reference/attributes.mdx)
 ([`TDC328`](../reference/errors.mdx)): cada fila recibe una franja, y una fila con

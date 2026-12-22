@@ -405,7 +405,9 @@ codes:
 Because grouping runs from the right, `1234567` splits as `1 234 567` — the leftover
 `1` stays on the left. `group size="3"` gives you thousands (with the default space
 separator), `sep="-"` sets your own separator, and `size="4"` reads like card blocks.
-`42` is shorter than a single group, so it comes back as-is. For grouping from the
+`42` is shorter than a single group, so it comes back as-is. A decimal number is grouped only
+in its whole part (`1234567.89` → `1 234 567.89`), and a leading `-` stays outside the
+groups. For grouping from the
 **left** or by position, use [`<mask>`](#reshaping).
 
 ### `<pad>` — pad on the left to a fixed width
