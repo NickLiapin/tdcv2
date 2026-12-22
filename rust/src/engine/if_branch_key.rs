@@ -1,86 +1,80 @@
-//! Which `if=` branches are a single value's rows — the subset a `<switch>` case keyed on one
-//! value, or `parent="G.Male"`, names.
+//! Which `if=` branches are decided by the values of one list.
 //!
-//! Such a branch can be numbered a row at a time, by the row's rank in the subject's deck, so a
-//! share inside it is exact on every engine and still streams. Every other branch's rows are an
-//! intersection or a union the streaming engines cannot number; a share there is counted in row
-//! order by the in-memory engine, and the router sends the config to it.
-//!
-//! The in-memory engine, the streaming engine and the router all ask this one function, so they
-//! cannot disagree about which branch is which.
+//! `<gen if="G == 'Male'">` takes the rows a `<case is="Male">` would, and `if="G != 'a'"` the
+//! rows of `is="b|c"`. Such a branch's rows are counted from the subject's deck, one window at a
+//! time, which is what lets a reader start in the middle of a run. Every other branch — a
+//! condition on two columns, on a number, a function call — has its rows counted from the first
+//! one. Both give the same numbers; only the cost differs.
 
 use std::collections::BTreeSet;
 
 use crate::expr::{self, evaluate, Expr};
-use crate::generators::advanced_regex;
-use crate::model::{Branch, Gen};
+use crate::model::Branch;
 
-/// The column a branch tests and the one value of it whose rows the branch takes.
+/// The column that decides a branch, and the values of it whose rows the branch takes.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BranchKey {
+pub struct BranchValues {
     pub on: String,
-    pub key: String,
+    pub values: BTreeSet<String>,
 }
 
-/// The value branch `k` is keyed on, or `None` when its rows are not one value's rows.
+/// The values branch `k` takes, or `None` when no single list decides it.
 ///
 /// Branch `k` and every branch before it must each test ONE column — the same one for all of
 /// them — against literals and bare words only: `G == 'Male'`, `G === Male`, `G.Male`,
-/// `G != 'Female'`. No function call, no second column. That column must be a list whose values
-/// `values_of` knows. The branch then takes the values for which no earlier condition holds and
-/// its own does; those are found by asking the conditions themselves, so every operator keeps its
-/// meaning (`'1' == '01'` is true). Exactly one value, listed once, makes the branch rankable.
+/// `G != 'Female'`. No function call, no second column. A branch with no `if=` tests nothing and
+/// takes what the ones before it left. The column must be a list whose values `values_of` knows.
+/// The branch then takes the values for which no earlier condition holds and its own does; those
+/// are found by asking the conditions themselves, so every operator keeps its meaning
+/// (`'1' == '01'` is true).
 ///
-/// `is_column` says which names are columns rather than bare words. Callers pass the columns
-/// declared before this one, as the in-memory engine sees them when it evaluates the conditions.
-pub fn if_branch_key(
+/// `is_column` says which names are columns rather than bare words: the columns declared before
+/// this one.
+pub fn if_branch_values(
     branches: &[Branch],
     k: usize,
     values_of: impl Fn(&str) -> Option<Vec<String>>,
     is_column: impl Fn(&str) -> bool,
-) -> Option<BranchKey> {
+) -> Option<BranchValues> {
     // A built-in (`_count`, `_first` …) changes from row to row like any column.
     let column_like = |name: &str| name.starts_with('_') || is_column(name);
     let mut on: Option<String> = None;
-    for j in 0..=k {
-        let subject = condition_subject(branches.get(j)?.if_expr.as_deref(), &column_like)?;
+    for branch in branches.get(..=k)? {
+        let Some(condition) = &branch.if_expr else {
+            continue;
+        };
+        let subject = condition_subject(condition, &column_like)?;
         if on.as_ref().is_some_and(|o| *o != subject) {
             return None;
         }
         on = Some(subject);
     }
-    let column = on?;
-    let values = values_of(&column)?;
+    let on = on?;
 
-    let mut taken: BTreeSet<&str> = BTreeSet::new();
-    for value in &values {
+    let mut values = BTreeSet::new();
+    for value in BTreeSet::from_iter(values_of(&on)?) {
         let scope = OneColumn {
-            column: &column,
-            value,
+            column: &on,
+            value: &value,
         };
         let mut winner = None;
         for (j, branch) in branches.iter().enumerate().take(k + 1) {
-            // A condition that cannot be evaluated names no rows anyone can number.
-            let holds =
-                evaluate::as_condition(branch.if_expr.as_deref().unwrap_or(""), &scope).ok()?;
+            let holds = match &branch.if_expr {
+                None => true,
+                // A condition that fails on a value (`G % 0 == 1`) fails on the rows too, where
+                // the error is reported.
+                Some(condition) => evaluate::as_condition(condition, &scope).ok()?,
+            };
             if holds {
                 winner = Some(j);
                 break;
             }
         }
         if winner == Some(k) {
-            taken.insert(value);
+            values.insert(value);
         }
     }
-    if taken.len() != 1 {
-        return None;
-    }
-    let key = taken.into_iter().next()?.to_string();
-    // A value listed twice is two sub-populations, each ranked from zero.
-    if values.iter().filter(|v| **v == key).count() != 1 {
-        return None;
-    }
-    Some(BranchKey { on: column, key })
+    Some(BranchValues { on, values })
 }
 
 /// A scope that knows ONE column, holding one value; every other name is a bare word.
@@ -104,8 +98,8 @@ impl evaluate::Scope for OneColumn<'_> {
 }
 
 /// The one column a condition reads, or `None` when it reads none, several, or calls a function.
-fn condition_subject(cond: Option<&str>, is_column: &dyn Fn(&str) -> bool) -> Option<String> {
-    let node = expr::parse(cond?).ok()?;
+fn condition_subject(cond: &str, is_column: &dyn Fn(&str) -> bool) -> Option<String> {
+    let node = expr::parse(cond).ok()?;
     let mut columns = BTreeSet::new();
     if !collect_columns(&node, is_column, &mut columns) || columns.len() != 1 {
         return None;
@@ -148,27 +142,10 @@ fn collect_columns(
     }
 }
 
-/// Does this branch's generator declare a share — a quota whose denominator has to be the
-/// branch's own rows? `percent=`, or a weighted choice in an advanced_regex.
-pub fn gen_carries_share(gen: &Gen) -> bool {
-    gen_carries_percent(gen) || gen_has_weighted_choice(gen)
-}
-
-/// `percent=` on the generator — the share the streaming engines refuse over a subset they
-/// cannot number.
-pub fn gen_carries_percent(gen: &Gen) -> bool {
-    !gen.attr_or("percent", "").trim().is_empty()
-}
-
-/// A weighted choice `(?%{…})` in an advanced_regex.
-pub fn gen_has_weighted_choice(gen: &Gen) -> bool {
-    gen.gen_type == "advanced_regex"
-        && advanced_regex::has_weighted_choice(gen.attr_or("value", ""))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Gen;
 
     fn branches(conds: &[Option<&str>]) -> Vec<Branch> {
         conds
@@ -180,19 +157,22 @@ mod tests {
             .collect()
     }
 
-    fn key_of(conds: &[Option<&str>], k: usize, columns: &[&str]) -> Option<(String, String)> {
+    /// The branch's subject and values, written `G: M|F`.
+    fn taken(conds: &[Option<&str>], k: usize, columns: &[&str]) -> Option<String> {
         let values = |name: &str| match name {
             "G" => Some(vec!["M".to_string(), "F".to_string()]),
             "X" => Some(vec!["a".into(), "b".into(), "c".into()]),
             "T" => Some(vec!["a".into(), "a".into(), "b".into()]),
             _ => None,
         };
-        if_branch_key(&branches(conds), k, values, |n| columns.contains(&n))
-            .map(|key| (key.on, key.key))
+        if_branch_values(&branches(conds), k, values, |n| columns.contains(&n)).map(|taken| {
+            let values: Vec<String> = taken.values.into_iter().collect();
+            format!("{}: {}", taken.on, values.join("|"))
+        })
     }
 
-    fn pair(on: &str, key: &str) -> Option<(String, String)> {
-        Some((on.to_string(), key.to_string()))
+    fn some(text: &str) -> Option<String> {
+        Some(text.to_string())
     }
 
     #[test]
@@ -205,35 +185,43 @@ mod tests {
             "'M' === G",
             "G != 'F'",
         ] {
-            assert_eq!(key_of(&[Some(cond)], 0, &["G"]), pair("G", "M"), "{cond}");
+            assert_eq!(taken(&[Some(cond)], 0, &["G"]), some("G: M"), "{cond}");
         }
     }
 
     #[test]
     fn a_later_branch_takes_what_the_earlier_ones_left() {
-        let conds = [Some("X == 'a'"), Some("X != 'c'")];
-        assert_eq!(key_of(&conds, 1, &["X"]), pair("X", "b"));
+        let conds = [Some("X == 'a'"), Some("X != 'c'"), None];
+        assert_eq!(taken(&conds, 1, &["X"]), some("X: b"));
+        assert_eq!(taken(&conds, 2, &["X"]), some("X: c"));
     }
 
     #[test]
-    fn anything_but_one_value_of_one_column_is_unrankable() {
-        // Two values, a second column, a call, a list, the fallback, an earlier branch on
-        // another column, a value listed twice, a column with no known values.
-        assert_eq!(key_of(&[Some("X == 'a' || X == 'b'")], 0, &["X"]), None);
+    fn a_branch_may_take_several_values_none_or_one_listed_twice() {
         assert_eq!(
-            key_of(&[Some("G == 'M' && X == 'a'")], 0, &["G", "X"]),
+            taken(&[Some("X == 'a' || X == 'b'")], 0, &["X"]),
+            some("X: a|b")
+        );
+        assert_eq!(taken(&[Some("X != 'a'")], 0, &["X"]), some("X: b|c"));
+        assert_eq!(taken(&[Some("X == 'z'")], 0, &["X"]), some("X: "));
+        assert_eq!(taken(&[Some("T == 'a'")], 0, &["T"]), some("T: a"));
+    }
+
+    #[test]
+    fn anything_but_one_known_list_leaves_the_rows_to_be_counted() {
+        // A second column, a call, a list, an earlier branch on another column, a column with no
+        // known values, a condition that fails on a value, no condition at all.
+        assert_eq!(taken(&[Some("G == 'M' && X == 'a'")], 0, &["G", "X"]), None);
+        assert_eq!(taken(&[Some("abs(G) == 1")], 0, &["G"]), None);
+        assert_eq!(taken(&[Some("G in [M]")], 0, &["G"]), None);
+        assert_eq!(
+            taken(&[Some("X == 'a'"), Some("G == 'M'")], 1, &["G", "X"]),
             None
         );
-        assert_eq!(key_of(&[Some("abs(G) == 1")], 0, &["G"]), None);
-        assert_eq!(key_of(&[Some("G in [M]")], 0, &["G"]), None);
-        assert_eq!(key_of(&[Some("G == 'M'"), None], 1, &["G"]), None);
-        assert_eq!(
-            key_of(&[Some("X == 'a'"), Some("G == 'M'")], 1, &["G", "X"]),
-            None
-        );
-        assert_eq!(key_of(&[Some("T == 'a'")], 0, &["T"]), None);
-        assert_eq!(key_of(&[Some("A == 'a'")], 0, &["A"]), None);
+        assert_eq!(taken(&[Some("A == 'a'")], 0, &["A"]), None);
+        assert_eq!(taken(&[Some("G % 0 == 1")], 0, &["G"]), None);
+        assert_eq!(taken(&[None], 0, &["G"]), None);
         // A name that is no column is a bare word, so this reads no column at all.
-        assert_eq!(key_of(&[Some("G == 'M'")], 0, &[]), None);
+        assert_eq!(taken(&[Some("G == 'M'")], 0, &[]), None);
     }
 }

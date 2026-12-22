@@ -136,8 +136,8 @@ pub fn exact_strata(seed: &str, stream_id: &str) -> EngineResult<Deck> {
 /// jitter a column would only ever hold a hundred distinct values.
 ///
 /// Nothing here reads the run's length: row `idx` reads the same point in a run of a hundred rows
-/// and in a run of ten million. `idx` is the row's population index — inside a `parent=` filter,
-/// its rank in the parent's deck — which both engines hand in alike.
+/// and in a run of ten million. `idx` is the row's number among the rows the column is built
+/// over, counted down the file, which both engines hand in alike.
 pub fn exact_at(
     source: &Source,
     decimals: usize,

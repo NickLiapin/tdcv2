@@ -295,7 +295,7 @@ fn constructs() -> Vec<(&'static str, String, bool)> {
                        </switch>"),
                 &["G", "S"],
             ),
-            true,
+            false,
         ),
         (
             "if= branches",

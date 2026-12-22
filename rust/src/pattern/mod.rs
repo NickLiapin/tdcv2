@@ -45,18 +45,20 @@ pub struct PatternGen {
     decimals: usize,
 }
 
+/// `count` values off `prng`, the drawing stretched over a run of `span` rows: value i reads it
+/// at the row `row_at` names, and one row covers 1/(span-1) of its width.
 pub fn generate(
     attrs: &BTreeMap<String, String>,
     count: usize,
+    span: usize,
+    row_at: impl Fn(usize) -> usize,
     prng: &mut Sfc32,
     base_dir: Option<&str>,
     roots: &[String],
 ) -> EngineResult<Vec<String>> {
     let gen = PatternGen::of(attrs, base_dir, roots)?;
     let draws = gen.draws();
-    // The drawing is stretched over the run: row i reads it at i/(count-1), and
-    // one row covers 1/(count-1) of its width.
-    let denom = if count > 1 { (count - 1) as f64 } else { 1.0 };
+    let denom = if span > 1 { (span - 1) as f64 } else { 1.0 };
     let mut result = Vec::with_capacity(count);
     for i in 0..count {
         let u = if draws {
@@ -64,7 +66,7 @@ pub fn generate(
         } else {
             0.0
         };
-        result.push(gen.value_at(i as f64 / denom, u));
+        result.push(gen.value_at(row_at(i) as f64 / denom, u));
     }
     Ok(result)
 }

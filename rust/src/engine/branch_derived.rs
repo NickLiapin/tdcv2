@@ -26,7 +26,8 @@ pub fn is_row_local(gen: &Gen) -> bool {
     gen.gen_type == "formula" || date_offset::is_offset(&gen.gen_type, &gen.attrs)
 }
 
-/// The branch's values, one per position — `""` for a row the build will not keep.
+/// The branch's values, one per position. The rows are the branch's own, in the order of the
+/// file, so the first row that fails is the one the streaming engines name.
 pub fn values(
     gen: &Gen,
     count: usize,
@@ -36,7 +37,6 @@ pub fn values(
     instants: Option<&mut Vec<Option<i64>>>,
 ) -> EngineResult<Vec<String>> {
     let row_of = |i: usize| stream.map_or(i, |s| s.row_at(i));
-    let kept = |row: usize| stream.is_none_or(|s| s.keeps(row));
     let mut out = vec![String::new(); count];
     if gen.gen_type == "formula" {
         let source = gen.attrs.get("expr").map(|s| s.trim()).unwrap_or("");
@@ -46,9 +46,6 @@ pub fn values(
         let decimals = formula::decimals_of(&gen.attrs)?;
         for (i, cell) in out.iter_mut().enumerate() {
             let row = row_of(i);
-            if !kept(row) {
-                continue;
-            }
             // A column this row does not have leaves the cell empty, as it does for a
             // formula that is a whole column: a zero nobody generated is not an answer.
             // No previous row: `prev()` makes a formula a whole column, which TDC295 keeps
@@ -97,16 +94,8 @@ pub fn values(
         let column = stream
             .map(|s| s.id.split('#').next().unwrap_or("").to_string())
             .unwrap_or_default();
-        // In the order of the file, not of the layout that dealt the rows to this branch: each
-        // row's draw is keyed by the row, so the order changes no value — only which failing row
-        // a refusal names first, and the streaming engines meet the rows in file order.
-        let mut positions: Vec<usize> = (0..count).collect();
-        positions.sort_by_key(|&i| row_of(i));
-        for i in positions {
+        for i in 0..count {
             let row = row_of(i);
-            if !kept(row) {
-                continue;
-            }
             let Some(text) = env.sibling_at(&source, row) else {
                 continue;
             };

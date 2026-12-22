@@ -73,9 +73,12 @@ impl Spec {
     }
 }
 
+/// `count` values off `prng`, value i read at the row `row_at` names: the time axis is the
+/// run's.
 pub fn generate(
     attrs: &BTreeMap<String, String>,
     count: usize,
+    row_at: impl Fn(usize) -> usize,
     prng: &mut Sfc32,
 ) -> EngineResult<Vec<String>> {
     let spec = parse(attrs)?;
@@ -101,7 +104,7 @@ pub fn generate(
             0.0
         };
         result.push(numbers::to_fixed(
-            value_at(&spec, i as i64, z),
+            value_at(&spec, row_at(i) as i64, z),
             spec.decimals,
         ));
     }

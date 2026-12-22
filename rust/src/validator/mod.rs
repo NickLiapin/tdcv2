@@ -185,6 +185,9 @@ struct Validator {
     /// sequence asks about a VALUE, and here the values are known. Only recorded
     /// where nothing rewrites them — see [`finite_text_values`].
     finite_values: std::collections::BTreeMap<String, Vec<String>>,
+    /// The same, for what a sequence DRAWS before `case=` or `mask=` reshapes the cell:
+    /// `parent="Kind.alpha"` is a question about the draw.
+    drawn_values: std::collections::BTreeMap<String, Vec<String>>,
     /// Every `if=` seen, where its complaint belongs in the report, and the
     /// builtins in scope there.
     ///
@@ -252,6 +255,9 @@ struct Validator {
     /// While a per-row pool is walked: the row's columns declared above it, which its members
     /// may read besides their own fields.
     row_columns: Option<Vec<String>>,
+    /// While a `per="Day"` pool is walked: Day, and what it draws, put back when the pool closes —
+    /// see [`Validator::read_key_as_printed`].
+    key_draws: Option<(String, Vec<String>)>,
     /// The `<pool>` whose member is being walked, if any.
     current_pool: Option<String>,
     /// Names that are lists — a repeating sequence, a per-row pool's field — which the list
@@ -340,11 +346,16 @@ fn is_group_pool_node(node: &Element) -> bool {
 /// under `per="Day"`, where a table is shared by rows that differ in everything but Day — so its
 /// members see Day alone. A Day that is not declared above leaves nothing; TDC317 says why.
 fn visible_row_columns(pool: &Element, declared: &[String]) -> Vec<String> {
-    let per = pool.attr_value("per").unwrap_or("").trim();
-    if pool.attr("renew").is_none() && !per.is_empty() && per != "row" {
-        return declared.iter().filter(|c| *c == per).cloned().collect();
+    match group_column(pool) {
+        Some(per) => declared.iter().filter(|c| *c == per).cloned().collect(),
+        None => declared.to_vec(),
     }
-    declared.to_vec()
+}
+
+/// The column a `per="Day"` pool shares its table by; `None` for `per="row"` and `renew=`.
+fn group_column(pool: &Element) -> Option<&str> {
+    let per = pool.attr_value("per").unwrap_or("").trim();
+    (pool.attr("renew").is_none() && !per.is_empty() && per != "row").then_some(per)
 }
 
 /// A member whose generator makes a list — `repeat=` on any of its `<gen>`s.
@@ -1469,18 +1480,28 @@ impl Validator {
                     );
                 } else {
                     // `parent="Gender.Male"` where Gender produces M and F: the child is drawn
-                    // on no row. The same question `if="Gender.Male"` warns about, in the same
-                    // words.
+                    // on no row, a column of blanks. A parent written with `case="upper"` is
+                    // compared by what it drew, so the printed spelling lands here too. The same
+                    // question `if="Gender.Male"` warns about, in the same words.
                     let wanted = parent.find('.').map_or("", |dot| &parent[dot + 1..]);
-                    if let Some(values) = self.finite_values.get(parent_name).cloned() {
+                    if let Some(values) = self.drawn_values.get(parent_name).cloned() {
                         if !wanted.is_empty() && !values.iter().any(|v| v == wanted) {
+                            let listed = values.join(", ");
+                            let hint = if self.finite_values.contains_key(parent_name) {
+                                format!("\"{parent_name}\" produces: {listed}.")
+                            } else {
+                                format!(
+                                    "\"{parent_name}\" draws: {listed}. parent= compares the \
+                                     value drawn, before case= or mask= changes how it prints."
+                                )
+                            };
                             self.warn_near(
                                 "TDC216",
                                 format!(
                                     "\"{parent_name}\" never produces \"{wanted}\", so this \
                                      sequence is drawn on no row"
                                 ),
-                                &format!("\"{parent_name}\" produces: {}.", values.join(", ")),
+                                &hint,
                                 open.at("parent"),
                                 &crate::errors::closest_match(wanted, &values),
                             );
@@ -1528,7 +1549,7 @@ impl Validator {
                     if let Some(size) = size {
                         self.check_uniq_memory(open, named, size, in_pool);
                     }
-                    self.check_sequence_body(open, named);
+                    self.check_sequence_body(open, named, declaration.wrapped_in_group.is_some());
                 }
                 _ => {}
             }
@@ -1871,6 +1892,23 @@ impl Validator {
         }
         // Its lifetime is read with the pool's own attributes, in `check_pool`.
         self.row_columns = Some(row_columns);
+        self.read_key_as_printed(pool);
+    }
+
+    /// Inside a `per="Day"` pool `parent="Day.…"` is asked about the Day the rows share, which is
+    /// the one they print, so TDC216 has to look at the printed values there — and stays silent
+    /// when they are not known.
+    fn read_key_as_printed(&mut self, pool: &Element) {
+        let Some(per) = group_column(pool) else {
+            return;
+        };
+        let Some(drawn) = self.drawn_values.remove(per) else {
+            return;
+        };
+        if let Some(printed) = self.finite_values.get(per) {
+            self.drawn_values.insert(per.to_string(), printed.clone());
+        }
+        self.key_draws = Some((per.to_string(), drawn));
     }
 
     /// `per=`, `renew=` and `count=` of a pool that lives per row or per group.
@@ -1969,6 +2007,9 @@ impl Validator {
     /// Those names are declared as the run's own, which is how a later per-row pool sees them.
     fn close_row_pool(&mut self, pool: &Element) {
         self.row_columns = None;
+        if let Some((name, drawn)) = self.key_draws.take() {
+            self.drawn_values.insert(name, drawn);
+        }
         let name = pool.attr_value("name").unwrap_or("").trim().to_string();
         let Some(info) = self.row_pools.get(&name) else {
             return;
@@ -3279,7 +3320,7 @@ impl Validator {
 
     /// A sequence must actually produce something, and a compound must name its
     /// fields.
-    fn check_sequence_body(&mut self, open: &Element, name: Option<&str>) {
+    fn check_sequence_body(&mut self, open: &Element, name: Option<&str>, in_group: bool) {
         let mut gens: Vec<&Element> = Vec::new();
         let mut has_compute = false;
         let mut compute_el = None;
@@ -3435,8 +3476,21 @@ impl Validator {
 
         let simple = gens.len() == 1 && field_names.is_empty() && !composes;
         if simple {
-            if let (Some(n), Some(values)) = (name, finite_text_values(gens[0])) {
-                self.finite_values.insert(n.to_string(), values);
+            if let Some(n) = name {
+                let printed = finite_text_values(gens[0]);
+                // A `<distinct>` or `<uniq>` rearranges its members' finished cells, so a child
+                // of one compares what the cell prints, not what was drawn.
+                let drawn = if in_group {
+                    printed.clone()
+                } else {
+                    listed_text_values(gens[0], &["repeat"])
+                };
+                if let Some(values) = printed {
+                    self.finite_values.insert(n.to_string(), values);
+                }
+                if let Some(values) = drawn {
+                    self.drawn_values.insert(n.to_string(), values);
+                }
             }
         }
     }
@@ -10337,14 +10391,17 @@ fn compare_versions(a: &str, b: &str) -> i32 {
 /// word would then be wrong in both directions — flagging a config that works and
 /// accepting one that never matches. `repeat=` makes the value a list rather than
 /// a word. Any of the three, and the values stop being knowable from here.
+///
+/// What the generator DRAWS is a different question — the one `parent=` asks — and there only
+/// `repeat=` rewrites anything: see [`listed_text_values`].
 fn finite_text_values(gen: &Element) -> Option<Vec<String>> {
-    if gen.attr_value("type")? != "text" {
+    listed_text_values(gen, &["case", "mask", "repeat"])
+}
+
+/// The list in a text generator's `value=`, unless one of `rewrites` is written beside it.
+fn listed_text_values(gen: &Element, rewrites: &[&str]) -> Option<Vec<String>> {
+    if gen.attr_value("type")? != "text" || rewrites.iter().any(|attr| gen.attr(attr).is_some()) {
         return None;
-    }
-    for rewrites in ["case", "mask", "repeat"] {
-        if gen.attr(rewrites).is_some() {
-            return None;
-        }
     }
     let raw = gen.attr_value("value").filter(|v| !v.trim().is_empty())?;
     Some(raw.split(',').map(|v| v.trim().to_string()).collect())

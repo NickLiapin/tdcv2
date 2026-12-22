@@ -2,3 +2,4 @@
 
 pub mod deck;
 pub mod percent_mask;
+pub mod tally;

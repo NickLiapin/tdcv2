@@ -446,13 +446,12 @@ mod a_share_inside_an_if_branch {
     }
 
     #[test]
-    fn any_other_branch_is_counted_in_row_order_in_memory() {
-        // The fallback takes the rows the first branch left — a complement nothing enumerates,
-        // so the streaming engine refuses its share and the in-memory one counts it.
+    fn the_branch_with_no_condition_is_dealt_over_the_rows_left_to_it() {
         let body = "<sequence name=\"D\"><gen type=\"text\" value=\"m\" if=\"G == 'Male'\"/>\
                     <gen type=\"text\" value=\"RARE,usual\" percent=\"10,90\"/></sequence>";
         for seed in 0..8 {
             let memory = rows_of(&config(seed, body), "1");
+            assert_eq!(memory, rows_of(&config(seed, body), "2"), "seed {seed}");
             assert_eq!(count(&memory, "Female,RARE"), 10, "seed {seed}");
         }
     }
@@ -472,10 +471,7 @@ mod a_share_inside_an_if_branch {
 
 /// A branch keyed on a compound's field (`P.g`).
 ///
-/// The field is dealt from its own deck, and both engines number a branch by it — the in-memory
-/// engine from the field's layout, the streaming engine from the field advertised as a parent.
-/// 200 rows: P.g is M on exactly 100, and the branch deals a,b,c,d over those hundred ranks, 25
-/// each.
+/// 200 rows: P.g is M on exactly 100, and the branch deals a,b,c,d over those hundred, 25 each.
 mod a_branch_keyed_on_a_compounds_field {
     use tdcv2::engine;
     use tdcv2::parser::{self, config_builder};
@@ -531,7 +527,7 @@ mod a_branch_keyed_on_a_compounds_field {
     }
 
     #[test]
-    fn a_field_distinct_rearranged_numbers_it_on_neither_engine() {
+    fn a_branch_follows_the_field_distinct_rearranged_not_the_one_it_was_dealt() {
         // After <distinct> the field's deck no longer says which row holds which value.
         let body = "<sequence name=\"Q\"><distinct><gen name=\"g\" type=\"text\" value=\"X,Y\"/>\
                     <gen name=\"h\" type=\"text\" value=\"X,Y\"/></distinct></sequence>\

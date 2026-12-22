@@ -1,18 +1,18 @@
 //! `repeat=` built in memory the way the streaming engine builds it.
 //!
 //! A repeating column has two deals, not one. How MANY values a row keeps is dealt from the
-//! lengths deck (`#replen`, see [`repeat::deal`]), by the row's own population index. What those
+//! lengths deck (`#replen`, see [`repeat::deal`]), by the row's number in its group. What those
 //! values ARE then depends on the generator: a list is dealt from a values deck over the slot
 //! space and read at the row's slots, while anything drawn takes one seekable sub-stream per
 //! element, `#e0`, `#e1`, and so on.
 //!
 //! Both halves are keyed by `(seed, stream_id)` and mirror the reference's `repeat-keyed.ts`. A
 //! build with nothing to key by — an inline generator inside a pack body — is handed a key drawn
-//! from its PRNG (see [`per_row::layout_draws`]) and takes the same road.
+//! from its PRNG (see [`layout_draws`](super::per_row::layout_draws)) and takes the same road.
 
 use std::sync::Arc;
 
-use super::per_row::{self, Draws, Stream};
+use super::per_row::{Draws, Stream};
 use super::EngineResult;
 use crate::distribution::deck;
 use crate::generators::repeat;
@@ -36,7 +36,7 @@ pub fn build_draws(
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
         let row = stream.map_or(i, |s| s.row_at(i));
-        let (keep, _) = deal.at(per_row::pop_index(stream, i));
+        let keep = deal.keep_at(i as u64);
         let mut parts = Vec::with_capacity(keep);
         let mut marks = Vec::with_capacity(keep);
         for k in 0..keep {
@@ -96,11 +96,11 @@ pub fn build_layout(
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
         let row = stream.map_or(i, |s| s.row_at(i));
-        let (keep, start) = deal.at(per_row::pop_index(stream, i));
         // `distinct` leaves the deck behind: a row that must not repeat itself has to CHOOSE
         // from the pool, and a choice cannot be read off a dealt slot. One uniform per pick off
         // the row's own stream, budgeted at the maximum length, so the row still resolves alone.
         let raws: Vec<String> = if spec.distinct {
+            let keep = deal.keep_at(i as u64);
             let picks = seekable::uniforms(
                 &draws.seed,
                 &format!("{}#dist", draws.id),
@@ -120,9 +120,10 @@ pub fn build_layout(
                 "the value list",
             )?
         } else {
-            (0..keep)
-                .map(|k| {
-                    let v = values_deck.category_at(start + k as u64);
+            let (keep, start) = deal.at(i as u64);
+            (start..start + keep as u64)
+                .map(|slot| {
+                    let v = values_deck.category_at(slot);
                     values.get(v).cloned().unwrap_or_default()
                 })
                 .collect()

@@ -13,18 +13,24 @@
 
 pub mod branch_derived;
 pub mod disk;
+mod drawn_values;
 mod each;
 pub mod exact_uniq;
 pub mod external_sort;
 pub mod fingerprint;
+pub mod http_groups;
 pub mod http_uniq;
 pub mod if_branch_key;
 pub mod memory;
 pub mod per_row;
-pub mod repeat_keyed;
+pub mod redraw;
+mod repeat_keyed;
 pub mod router;
 mod row_pool;
 pub mod stream;
+mod stream_domain;
+mod stream_partitions;
+mod switch_branches;
 pub mod uniq_simple;
 
 use crate::model::Config;

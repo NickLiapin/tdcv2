@@ -14,7 +14,8 @@
 //!
 //! What it costs: a share is exact in every FULL window — at 100, 1,000, 10,000 rows for
 //! whole-number percents — and approximate in the last partial one, which is the head of a full
-//! window, a sample without replacement from the deck.
+//! window, a sample without replacement from the deck. The rows of a group are numbered in file
+//! order ([`tally`](super::tally)), so the same holds inside one.
 //!
 //! The arithmetic is the reference's (`typescript/src/distribution/deck.ts`) and is pinned by
 //! `fixtures/cross-language/deck-vectors.json`. Weights are non-negative integers. They are
@@ -56,13 +57,6 @@ pub struct DeckShape {
 pub struct Deck {
     pub shape: Arc<DeckShape>,
     pub key: u32,
-}
-
-/// The value a row is dealt and the row's index among that value's rows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Dealt {
-    pub v: usize,
-    pub r: u64,
 }
 
 /// The fixed shape for these weights. Fails when no weight is positive.
@@ -291,11 +285,6 @@ impl Deck {
         self.shape.w
     }
 
-    /// How many cards of value `v` one window holds.
-    pub fn quota(&self, v: usize) -> u64 {
-        self.shape.q.get(v).copied().unwrap_or(0)
-    }
-
     /// The slot of its window that row `idx` is dealt: `permute(idx mod W, W, window_key(key, w))`.
     pub fn slot_at(&self, idx: u64) -> u64 {
         let size = self.shape.w;
@@ -325,25 +314,6 @@ impl Deck {
     /// The value row `idx` is dealt.
     pub fn category_at(&self, idx: u64) -> usize {
         self.value_of_slot(self.slot_at(idx))
-    }
-
-    /// The value row `idx` is dealt, and the row's index among that value's rows:
-    /// `r = w · q_v + (slot − lo_v)`.
-    ///
-    /// This is how a sub-population is numbered — a `parent=` child, a `<mix>` case, a
-    /// `<switch>` branch. For each value it is a bijection onto 0, 1, 2 …, and it never reads the
-    /// run's length, so a child's rows keep their numbers however long the run grows. Over full
-    /// windows the numbers are contiguous; in the last partial window some are not dealt yet.
-    pub fn rank_at(&self, idx: u64) -> Dealt {
-        let size = self.shape.w;
-        let w = if size == 0 { 0 } else { idx / size };
-        let slot = self.slot_at(idx);
-        let v = self.value_of_slot(slot);
-        let lo = self.shape.lo.get(v).copied().unwrap_or(0);
-        Dealt {
-            v,
-            r: w * self.quota(v) + (slot - lo),
-        }
     }
 }
 

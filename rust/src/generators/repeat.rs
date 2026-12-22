@@ -8,17 +8,19 @@
 //! draws, which breaks that. The way out is to decide the **lengths first**,
 //! dealt from a deck: every window of the lengths deck then holds a known number
 //! of value slots, so nothing is generated and discarded, and a row finds its
-//! slice from its own population index in closed form rather than from a
-//! running total over its predecessors (see [`deal`]).
+//! slice by counting inside its own window rather than over every row before it
+//! (see [`deal`]).
 //!
 //! Deciding lengths first also keeps `percent=` exact. The obvious alternative —
 //! give every row `max` slots and throw away the extras — spends quota on the
 //! discarded slots, and a declared 50/50 split quietly stops coming out 50/50.
 
 use std::collections::BTreeMap;
+use std::convert::Infallible;
 use std::sync::Arc;
 
 use crate::distribution::deck::{self, Deck};
+use crate::distribution::tally::Tally;
 use crate::engine::{invalid, EngineError, EngineResult};
 use crate::numbers;
 
@@ -155,44 +157,45 @@ pub fn without(attrs: &BTreeMap<String, String>) -> BTreeMap<String, String> {
 ///
 /// The naive way gives every row `max` slots and throws away the ones past `N`. The discarded
 /// slots already consumed values, so the declared split stops coming out exact. Dealing the
-/// lengths first removes the waste: the lengths deck (stream `#replen`) gives every window of `W`
-/// rows exactly `q_j` rows of length `min + j`, so the window holds a known
-/// `L_W = Σ q_j · (min + j)` value slots, and the values deck is dealt over those slots.
+/// lengths first removes the waste: a row's first slot is the number of values the rows above it
+/// keep, so nothing dealt is thrown away and the values of a hundred slots stand side by side in
+/// the file.
 ///
-/// Row independence survives because slots are grouped BY LENGTH inside each window: all rows of
-/// length L in window `w` share one contiguous block, and a row's place in it is its rank `r`
-/// among the rows of that length — so the row's first slot is
-///
-/// ```text
-/// w · L_W + Σ_{u<j} q_u · (min + u) + (r − w · q_j) · (min + j)
-/// ```
-///
-/// from its own population index alone, and the same in a run of any length.
+/// Rows stay independent because a full window of the lengths deck keeps a known number of
+/// values: only the row's own window is counted, whatever the length of the run (see [`Tally`]).
 #[derive(Clone, Debug)]
 pub struct Deal {
     min: u64,
     lengths: Deck,
-    /// Where each length's block starts inside a window.
-    block_start: Vec<u64>,
-    /// How many value slots one window of the lengths deck holds.
-    per_window: u64,
+    /// The values kept, counted down the rows: one lane, a card adding its length.
+    slots: Tally,
 }
 
 impl Deal {
+    /// How many values the row at population index `p` keeps. Never counts, so a column whose
+    /// elements are drawn off the row's own streams pays for no slot.
+    pub fn keep_at(&self, p: u64) -> usize {
+        match self.slots.card(p, &|idx| self.length_index(idx)) {
+            Ok(j) => self.min as usize + j.max(0) as usize,
+            Err(never) => match never {},
+        }
+    }
+
     /// How many values the row at population index `p` keeps, and its first value slot.
     pub fn at(&self, p: u64) -> (usize, u64) {
-        let w = p / self.lengths.window();
-        let dealt = self.lengths.rank_at(p);
-        let keep = self.min + dealt.v as u64;
-        let in_block = dealt.r - w * self.lengths.quota(dealt.v);
-        let start = w * self.per_window
-            + self.block_start.get(dealt.v).copied().unwrap_or(0)
-            + in_block * keep;
-        (keep as usize, start)
+        match self.slots.before(p, &|idx| self.length_index(idx)) {
+            Ok(start) => (self.keep_at(p), start.unwrap_or(0)),
+            Err(never) => match never {},
+        }
+    }
+
+    /// Which length row `idx` is dealt, `min` being 0. A deck answers for every row.
+    fn length_index(&self, idx: u64) -> Result<i32, Infallible> {
+        Ok(self.lengths.category_at(idx) as i32)
     }
 }
 
-/// The lengths deck of a repeat and the slot arithmetic over it — `lengths=` read as integer
+/// The lengths deck of a repeat and the count of slots over it — `lengths=` read as integer
 /// weights by the decimal rule, equal weights without it.
 pub fn deal(spec: &Spec, seed: &str, stream_id: &str) -> EngineResult<Deal> {
     let groups = (spec.max - spec.min + 1).max(1) as usize;
@@ -205,17 +208,12 @@ pub fn deal(spec: &Spec, seed: &str, stream_id: &str) -> EngineResult<Deal> {
         deck::permute_key(seed, &format!("{stream_id}#replen")),
     )?;
     let min = spec.min.max(0) as u64;
-    let mut block_start = Vec::with_capacity(groups);
-    let mut per_window = 0u64;
-    for j in 0..groups {
-        block_start.push(per_window);
-        per_window += lengths.quota(j) * (min + j as u64);
-    }
+    let steps = (0..groups as u64).map(|j| min + j).collect();
+    let slots = Tally::of_deck(&lengths, 1, vec![0; groups], Some(steps));
     Ok(Deal {
         min,
         lengths,
-        block_start,
-        per_window,
+        slots,
     })
 }
 

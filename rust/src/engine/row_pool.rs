@@ -116,7 +116,8 @@ pub(super) struct Access {
     body: RefCell<Config>,
     tables: BTreeMap<String, PoolTable>,
     /// The row's columns a member may read: every one declared above the pool, builtins aside —
-    /// a member has its own, and `_count` inside the pool is the member's place. Under
+    /// a member has its own, and `_count` inside the pool is the member's place. What a column
+    /// drew is kept among them for a member whose `parent=` asks (`drawn_values`). Under
     /// `per="Day"`, Day alone.
     above: Vec<String>,
     /// The most members any row can have — the stride of `_item_id` in an `each` over the pool.
@@ -151,7 +152,8 @@ impl Access {
     ) -> Self {
         let above: Vec<String> = above.into_iter().filter(|n| !n.starts_with('_')).collect();
         // A per-Day pool's members see the day and nothing else of the row: the rows of the group
-        // differ in every other column, and the table is the group's, not one row's.
+        // differ in every other column, and the table is the group's, not one row's. That includes
+        // what the day drew: two draws that print alike are one group.
         let above = match &spec.lifetime {
             Some(GroupLifetime::Per(column)) => above.into_iter().filter(|n| n == column).collect(),
             _ => above,

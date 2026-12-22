@@ -129,29 +129,25 @@ fn the_exact_engine_is_for_what_streaming_cannot_answer_per_row() {
     let plain_pattern =
         r#"<sequence name="V"><gen type="advanced_regex" value="[0-9]{3}"/></sequence>"#;
     assert_eq!(engine_for("", plain_pattern), 2);
+}
 
-    // A child of a text parent streams; a child of anything else cannot, since
-    // the set of parent values is not known in advance.
-    let text_parent = concat!(
-        r#"<sequence name="G"><gen type="text" value="M,W"/></sequence>"#,
-        r#"<sequence name="N" parent="G.M"><gen type="text" value="a,b"/></sequence>"#
-    );
-    assert_eq!(engine_for("", text_parent), 2);
-
-    let number_parent = concat!(
-        r#"<sequence name="G"><gen type="number" value="1..9"/></sequence>"#,
-        r#"<sequence name="N" parent="G.5"><gen type="text" value="a,b"/></sequence>"#
-    );
-    assert_eq!(engine_for("", number_parent), 3);
-
-    // A parent with no value asks for the rows where the parent produced anything, which
-    // needs its whole column: engine 1, decided here as the reference decides it, rather
-    // than found out when the streaming build refuses.
-    let bare_parent = concat!(
-        r#"<sequence name="G"><gen type="number" value="1..9"/></sequence>"#,
-        r#"<sequence name="N" parent="G"><gen type="text" value="a,b"/></sequence>"#
-    );
-    assert_eq!(engine_for("", bare_parent), 1);
+/// Whatever the parent is, a child's rows are the ones a question about the row picks, and the
+/// streaming engine counts them in file order.
+#[test]
+fn a_child_streams_whatever_its_parent_is() {
+    let child = r#"<gen type="text" value="x,y" percent="20,80"/>"#;
+    for parent in ["P.US", "P", "P."] {
+        let body = format!(
+            r#"<sequence name="P"><gen type="text" value="US,CA"/></sequence><sequence name="C" parent="{parent}">{child}</sequence>"#
+        );
+        assert_eq!(engine_for("", &body), 2, "{parent}");
+    }
+    for parent in ["N.3", "N"] {
+        let body = format!(
+            r#"<sequence name="N"><gen type="number" value="1..9"/></sequence><sequence name="C" parent="{parent}">{child}</sequence>"#
+        );
+        assert_eq!(engine_for("", &body), 2, "{parent}");
+    }
 }
 
 #[test]
@@ -170,83 +166,114 @@ fn a_mode_or_engine_nobody_ships_is_refused_rather_than_guessed() {
     }
 }
 
-/// A share inside an `if=` branch is a quota over the rows the branch takes (#74). A branch
-/// keyed on ONE value of a plain list is the subset `parent="G.M"` names and streams, as a
-/// single-key `<case>` does; any other branch with a share needs its rows counted in row
-/// order, which only the in-memory engine can do.
-mod a_share_inside_an_if_branch {
+/// A branch is dealt over the rows it takes, counted in file order, whatever picks them.
+mod a_share_inside_a_branch {
     use super::engine_for;
 
-    const G: &str =
-        r#"<sequence name="G"><gen type="text" value="M,F" percent="50,50"/></sequence>"#;
+    const COLUMNS: &str = concat!(
+        r#"<sequence name="G"><gen type="text" value="M,F,X" percent="50,30,20"/></sequence>"#,
+        r#"<sequence name="H"><gen type="text" value="M,F"/></sequence>"#,
+        r#"<sequence name="N"><gen type="number" value="1..1000"/></sequence>"#
+    );
     const SHARE: &str = r#"type="text" value="x,y" percent="20,80""#;
-    const DRAWN: &str = r#"<gen type="number" value="1..1000"/>"#;
 
     #[test]
-    fn keyed_on_one_value_of_a_plain_list_streams() {
-        let body = format!(r#"{G}<sequence name="D"><gen {SHARE} if="G == 'M'"/></sequence>"#);
-        assert_eq!(engine_for("", &body), 2);
-    }
-
-    #[test]
-    fn the_spellings_the_docs_use_stream() {
-        for cond in ["G.M", "G == M", "G != 'F'", "'M' === G"] {
-            let body = format!(r#"{G}<sequence name="D"><gen {SHARE} if="{cond}"/></sequence>"#);
+    fn an_if_branch_streams_whatever_its_condition() {
+        for cond in [
+            "G == 'M'",
+            "G.M",
+            "G == M",
+            "'M' === G",
+            "G != 'F'",
+            "G == 'M' || G == 'F'",
+            "G == 'M' && H == 'M'",
+            "G == H",
+            "abs(N) == 1",
+            "N > 5",
+        ] {
+            let body =
+                format!(r#"{COLUMNS}<sequence name="D"><gen {SHARE} if="{cond}"/></sequence>"#);
             assert_eq!(engine_for("", &body), 2, "{cond}");
         }
     }
 
     #[test]
-    fn a_second_column_or_a_function_in_the_condition_goes_to_memory() {
-        for cond in ["G == 'M' && H == 'M'", "abs(G) == 1", "G == H"] {
+    fn a_later_branch_and_the_one_with_no_if_stream() {
+        for later in [r#" if="G === 'F'""#, ""] {
             let body = format!(
-                r#"{G}<sequence name="H"><gen type="text" value="M,F"/></sequence><sequence name="D"><gen {SHARE} if="{cond}"/></sequence>"#
+                r#"{COLUMNS}<sequence name="D"><gen type="text" value="m" if="G == 'M'"/><gen {SHARE}{later}/></sequence>"#
             );
-            assert_eq!(engine_for("", &body), 1, "{cond}");
+            assert_eq!(engine_for("", &body), 2, "{later}");
         }
     }
 
     #[test]
-    fn a_later_branch_keyed_on_one_value_of_the_same_list_streams() {
-        let body = format!(
-            r#"{G}<sequence name="D"><gen type="text" value="m" if="G == 'M'"/><gen {SHARE} if="G === 'F'"/></sequence>"#
-        );
-        assert_eq!(engine_for("", &body), 2);
-    }
-
-    #[test]
-    fn any_other_condition_goes_to_memory() {
-        let both =
-            format!(r#"{G}<sequence name="D"><gen {SHARE} if="G == 'M' || G == 'F'"/></sequence>"#);
-        assert_eq!(engine_for("", &both), 1);
-        let drawn = format!(
-            r#"<sequence name="A">{DRAWN}</sequence><sequence name="D"><gen {SHARE} if="A > 5"/></sequence>"#
-        );
-        assert_eq!(engine_for("", &drawn), 1);
+    fn a_case_with_several_keys_a_default_and_a_nested_switch_stream() {
+        for body in [
+            format!(r#"<switch name="D" on="G"><case is="M|F"><gen {SHARE}/></case></switch>"#),
+            format!(
+                r#"<switch name="D" on="G"><case is="M"><data>m</data></case><default><gen {SHARE}/></default></switch>"#
+            ),
+            format!(r#"<switch name="D" on="N"><case is="3"><gen {SHARE}/></case></switch>"#),
+            format!(
+                r#"<switch name="D" on="G"><case is="M"><switch on="H"><case is="M"><gen {SHARE}/></case></switch></case></switch>"#
+            ),
+        ] {
+            assert_eq!(engine_for("", &format!("{COLUMNS}{body}")), 2, "{body}");
+        }
     }
 
     /// `X % 0` fails when asked about a value; the rows report it, the router must not.
     #[test]
-    fn a_condition_that_fails_on_a_value_goes_to_memory_not_a_crash() {
+    fn a_condition_that_fails_on_a_value_does_not_stop_the_router() {
         let body = format!(
             r#"<sequence name="X"><gen type="text" value="1,2"/></sequence><sequence name="D"><gen {SHARE} if="X % 0 == 1"/></sequence>"#
         );
-        assert_eq!(engine_for("", &body), 1);
-    }
-
-    #[test]
-    fn the_fallback_branch_goes_to_memory() {
-        let body = format!(
-            r#"{G}<sequence name="D"><gen type="text" value="m" if="G == 'M'"/><gen {SHARE}/></sequence>"#
-        );
-        assert_eq!(engine_for("", &body), 1);
-    }
-
-    #[test]
-    fn a_branch_with_no_share_streams_whatever_its_condition() {
-        let body = format!(
-            r#"<sequence name="A">{DRAWN}</sequence><sequence name="D"><gen type="text" value="x,y" if="A > 5"/></sequence>"#
-        );
         assert_eq!(engine_for("", &body), 2);
+    }
+}
+
+/// A worker that starts in the middle of the file counts a group's rows above its own. A list's
+/// deck answers that; anything else is worked out row by row, and beside a web service that
+/// means asking the service again for each of them.
+#[test]
+fn a_group_counted_from_the_first_row_beside_a_web_service_keeps_one_thread() {
+    let refusal = |body: &str| {
+        let config = format!(
+            r#"<tdc><env count="3" seed="s" local="en">{body}</env><block><line><data>x</data></line></block></tdc>"#
+        );
+        tdcv2::Tdc::plan(tdcv2::Options {
+            config_string: Some(config),
+            ..Default::default()
+        })
+        .unwrap_or_else(|e| panic!("{e}: {body}"))
+        .split_refusal()
+    };
+    let http = r#"<sequence name="H"><gen type="http" src="http://127.0.0.1:1/x"/></sequence>"#;
+    let list = r#"<sequence name="G"><gen type="text" value="M,F"/></sequence>"#;
+    let draw = r#"<gen type="text" value="x,y"/>"#;
+
+    let on_a_list = format!(r#"{http}{list}<sequence name="C" parent="G.M">{draw}</sequence>"#);
+    assert_eq!(refusal(&on_a_list), None);
+    let no_service = format!(
+        r#"{list}<sequence name="C"><gen if="G == 'M'" type="text" value="x"/></sequence>"#
+    );
+    assert_eq!(refusal(&no_service), None);
+
+    for body in [
+        format!(r#"<sequence name="C" parent="H.a">{draw}</sequence>"#),
+        format!(r#"<switch name="C" on="H"><case is="a">{draw}</case></switch>"#),
+        format!(
+            r#"<sequence name="C"><gen if="H == 'a'" type="text" value="x"/>{draw}</sequence>"#
+        ),
+        format!(
+            r#"{list}<switch name="C" on="G"><case is="M"><switch on="H"><case is="a">{draw}</case></switch></case></switch>"#
+        ),
+    ] {
+        let reason = refusal(&format!("{http}{body}"));
+        assert!(
+            reason.is_some_and(|reason| reason.contains("asks a web service")),
+            "{body}: {reason:?}"
+        );
     }
 }

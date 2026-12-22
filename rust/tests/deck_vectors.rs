@@ -8,10 +8,13 @@
 
 mod common;
 
+use std::convert::Infallible;
+
 use tdcv2::distribution::deck::{
     self, decimal_weights, deck_for_whole_run, deck_of, deck_shape, equal_weights, mask_weights,
-    window_key,
+    window_key, Deck,
 };
+use tdcv2::distribution::tally::Tally;
 use tdcv2::generators::repeat;
 use tdcv2::json::Value;
 
@@ -55,6 +58,31 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
         .unwrap_or_else(|| panic!("no string \"{key}\" in {v:?}"))
 }
 
+/// A deck's rows numbered value by value: how many earlier rows were dealt the same one.
+struct Ranks<'a> {
+    deck: &'a Deck,
+    tally: Tally,
+}
+
+impl<'a> Ranks<'a> {
+    fn of(deck: &'a Deck) -> Self {
+        let values = deck.shape.q.len();
+        let own: Vec<i32> = (0..values as i32).collect();
+        Self {
+            deck,
+            tally: Tally::of_deck(deck, values, own, None),
+        }
+    }
+
+    fn at(&self, idx: u64) -> u64 {
+        let card = |i: u64| Ok::<i32, Infallible>(self.deck.category_at(i) as i32);
+        match self.tally.before(idx, &card) {
+            Ok(rank) => rank.expect("every card is a lane of its own"),
+            Err(never) => match never {},
+        }
+    }
+}
+
 /// The four numbers a shape is pinned by.
 fn assert_shape(weights: &[u64], shape: &Value, label: &str) {
     let got = deck_shape(weights).expect("a dealable deck");
@@ -76,6 +104,7 @@ fn the_fixture_is_schema_one_and_every_section_is_present() {
         "deals",
         "repeats",
         "wholeRun",
+        "tallies",
     ] {
         section(&all, name);
     }
@@ -151,6 +180,7 @@ fn every_deal_lands_on_the_pinned_slot_category_and_rank() {
         assert_eq!(u64::from(key), int(v, "key"), "key of {v:?}");
         let dealt = deck_of(&ints(v, "weights"), key).expect("a dealable deck");
         assert_eq!(dealt.window(), int(v, "W"), "W of {v:?}");
+        let ranks = Ranks::of(&dealt);
         for row in v.get("rows").and_then(Value::as_array).expect("rows") {
             let idx = int(row, "idx");
             assert_eq!(dealt.slot_at(idx), int(row, "slot"), "slot at {row:?}");
@@ -159,13 +189,10 @@ fn every_deal_lands_on_the_pinned_slot_category_and_rank() {
                 int(row, "category"),
                 "category at {row:?}"
             );
-            let ranked = dealt.rank_at(idx);
-            assert_eq!(
-                ranked.v as u64,
-                int(row, "category"),
-                "rank's value at {row:?}"
-            );
-            assert_eq!(ranked.r, int(row, "rank"), "rank at {row:?}");
+            // A window of 2^30 rows is not walked by a test; the fixture leaves its rank out.
+            if row.get("rank").is_some() {
+                assert_eq!(ranks.at(idx), int(row, "rank"), "rank at {row:?}");
+            }
         }
     }
 }
@@ -186,18 +213,22 @@ fn a_uniq_member_is_dealt_from_one_window_the_size_of_its_population() {
         assert_eq!(dealt.window(), n, "W of {v:?}");
         assert_eq!(dealt.shape.q, ints(v, "q"), "q of {v:?}");
         assert_eq!(dealt.shape.q.iter().sum::<u64>(), n);
+        let ranks = Ranks::of(&dealt);
         for row in v.get("rows").and_then(Value::as_array).expect("rows") {
             let idx = int(row, "idx");
             assert_eq!(dealt.slot_at(idx), int(row, "slot"), "slot at {row:?}");
-            let ranked = dealt.rank_at(idx);
-            assert_eq!(ranked.v as u64, int(row, "category"), "value at {row:?}");
-            assert_eq!(ranked.r, int(row, "rank"), "rank at {row:?}");
+            assert_eq!(
+                dealt.category_at(idx) as u64,
+                int(row, "category"),
+                "value at {row:?}"
+            );
+            assert_eq!(ranks.at(idx), int(row, "rank"), "rank at {row:?}");
         }
     }
 }
 
 #[test]
-fn repeat_slots_follow_from_the_lengths_deck_in_closed_form() {
+fn a_repeating_row_starts_after_the_values_the_rows_above_it_keep() {
     let all = vectors();
     for v in section(&all, "repeats") {
         let shape = v.get("repeat").expect("repeat");
@@ -217,6 +248,42 @@ fn repeat_slots_follow_from_the_lengths_deck_in_closed_form() {
             let (keep, start) = deal.at(int(row, "p"));
             assert_eq!(keep as u64, int(row, "keep"), "keep at {row:?}");
             assert_eq!(start, int(row, "start"), "start at {row:?}");
+            assert_eq!(deal.keep_at(int(row, "p")), keep, "keep alone at {row:?}");
+        }
+    }
+}
+
+#[test]
+fn a_tally_counts_the_rows_of_a_deck_by_lane() {
+    let all = vectors();
+    for v in section(&all, "tallies") {
+        let dealt = deck_of(
+            &ints(v, "weights"),
+            deck::permute_key(text(v, "seed"), text(v, "stream")),
+        )
+        .expect("a dealable deck");
+        let lane_of: Vec<i32> = v
+            .get("lanes")
+            .and_then(Value::as_array)
+            .expect("lanes")
+            .iter()
+            .map(|x| x.as_f64().expect("a number") as i32)
+            .collect();
+        let lanes = lane_of.iter().max().map_or(0, |&most| most + 1) as usize;
+        let tally = Tally::of_deck(&dealt, lanes, lane_of, None);
+        let card = |i: u64| Ok::<i32, Infallible>(dealt.category_at(i) as i32);
+        for row in v.get("rows").and_then(Value::as_array).expect("rows") {
+            let idx = int(row, "idx");
+            let want = row
+                .get("before")
+                .and_then(Value::as_f64)
+                .map(|before| before as u64);
+            assert_eq!(tally.before(idx, &card), Ok(want), "before {row:?}");
+            assert_eq!(
+                tally.totals(idx, &card),
+                Ok(ints(row, "totals")),
+                "totals {row:?}"
+            );
         }
     }
 }

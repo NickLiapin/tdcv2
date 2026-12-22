@@ -823,14 +823,18 @@ impl Plan {
                  in-memory engine",
             );
         }
-        self.config
-            .sequences
-            .iter()
-            .any(|spec| spec.uniq)
-            .then_some(
-            "--jobs can't split this config: the config has uniq=\"true\" on a sequence, which \
-             rearranges the generators inside one compound column — a worker resolving a row on \
-             its own cannot reproduce that",
+        let specs = &self.config.sequences;
+        if specs.iter().any(|spec| spec.uniq) {
+            return Some(
+                "--jobs can't split this config: the config has uniq=\"true\" on a sequence, \
+                 which rearranges the generators inside one compound column — a worker resolving \
+                 a row on its own cannot reproduce that",
+            );
+        }
+        engine::http_groups::counts_rows_beside_http(specs).then_some(
+            "--jobs can't split this config: the config asks a web service and picks rows by \
+             something other than a plain list, so a worker would ask the service again for every \
+             row above its own",
         )
     }
 
