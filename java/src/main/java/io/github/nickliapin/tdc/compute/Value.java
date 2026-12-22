@@ -42,6 +42,14 @@ public sealed interface Value {
     return new Lst(List.copyOf(v));
   }
 
+  /** What a message calls a value of this type. */
+  static String typeName(Value value) {
+    if (value instanceof Int) {
+      return "a number";
+    }
+    return value instanceof Str ? "a string" : "a list";
+  }
+
   static BigInteger guard64(BigInteger v) {
     if (v.compareTo(INT64_MIN) < 0 || v.compareTo(INT64_MAX) > 0) {
       throw new ComputeError("integer overflow: " + v + " is outside the signed 64-bit range");
@@ -62,7 +70,7 @@ public sealed interface Value {
       return i.v();
     }
     if (value instanceof Str s) {
-      if (s.v().length() == 1 && Character.isDigit(s.v().charAt(0))) {
+      if (s.v().length() == 1 && s.v().charAt(0) >= '0' && s.v().charAt(0) <= '9') {
         return new BigInteger(s.v());
       }
       String hint =

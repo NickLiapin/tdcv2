@@ -17,8 +17,9 @@ public final class Fixed {
   private Fixed() {}
 
   public static String toFixed(double value, int decimals) {
-    if (Double.isNaN(value) || Double.isInfinite(value)) {
-      return Double.toString(value);
+    // From 1e21 up JavaScript's own toFixed gives the exponent form, and so do the other ports.
+    if (Double.isNaN(value) || Double.isInfinite(value) || Math.abs(value) >= 1e21) {
+      return Numbers.toText(value);
     }
     // `new BigDecimal(double)` is the exact binary value; `valueOf` is the shortest printed one.
     return new BigDecimal(value).setScale(decimals, RoundingMode.HALF_UP).toPlainString();

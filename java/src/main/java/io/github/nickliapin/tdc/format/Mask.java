@@ -183,23 +183,45 @@ public final class Mask {
   private static int[] parseIndexSpec(String body) {
     Matcher one = ONE_INDEX.matcher(body);
     if (one.matches()) {
-      int n = Integer.parseInt(one.group(1));
+      int n = position(one.group(1));
       return new int[] {n, n};
     }
     Matcher range = RANGE_INDEX.matcher(body);
     if (!range.matches()) {
       return null;
     }
-    return new int[] {Integer.parseInt(range.group(1)), Integer.parseInt(range.group(2))};
+    return new int[] {position(range.group(1)), position(range.group(2))};
   }
 
-  /** Indices from..to inclusive, counting backwards when the range runs that way. */
+  /** A whole number as a position in a text: one no text reaches stays one no text reaches. */
+  public static int position(String digits) {
+    final int far = 1 << 30;
+    try {
+      return (int) Math.max(-far, Math.min(far, Long.parseLong(digits)));
+    } catch (NumberFormatException e) {
+      return digits.startsWith("-") ? -far : far;
+    }
+  }
+
+  /**
+   * Indices from..to inclusive, counting backwards when the range was WRITTEN that way.
+   *
+   * <p>{@code w[1..-1]} is "from the second to the last", and on a value of one word there is
+   * nothing there. The end resolved to 0 and the range ran backwards onto word 0, so the mask
+   * printed the very word it left out. {@code x[3..0]} and {@code x[-1..0]} still descend.
+   */
   private static List<Integer> walk(int from, int to, int length) {
     int a = from < 0 ? length + from : from;
     int b = to < 0 ? length + to : to;
-    int step = a <= b ? 1 : -1;
     List<Integer> out = new ArrayList<>();
-    for (int i = a; step > 0 ? i <= b : i >= b; i += step) {
+    if (from >= 0 && to < 0 && b < a) {
+      return out;
+    }
+    // Clamped first: a far-off end would be walked one step at a time to emit nothing.
+    int step = a <= b ? 1 : -1;
+    int first = Math.max(-1, Math.min(a, length));
+    int last = Math.max(-1, Math.min(b, length));
+    for (int i = first; step > 0 ? i <= last : i >= last; i += step) {
       if (i >= 0 && i < length) {
         out.add(i);
       }
@@ -242,7 +264,7 @@ public final class Mask {
   }
 
   private static boolean isSpace(String c) {
-    return !c.isEmpty() && Character.isWhitespace(c.codePointAt(0));
+    return !c.isEmpty() && Whitespace.isSpace(c.codePointAt(0));
   }
 
   public static List<String> codePoints(String value) {

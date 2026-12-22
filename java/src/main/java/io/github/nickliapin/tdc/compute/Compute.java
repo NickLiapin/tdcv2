@@ -2,6 +2,7 @@ package io.github.nickliapin.tdc.compute;
 
 import io.github.nickliapin.tdc.format.Mask;
 import io.github.nickliapin.tdc.format.Transforms;
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.parser.generated.TDCParser;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -9,6 +10,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 
 /**
@@ -271,7 +273,7 @@ public final class Compute {
         }
         Value target = evalSlot(n.children(), scope);
         if (!(target instanceof Value.Str text)) {
-          throw new ComputeError("<split>: expected a string, got a list");
+          throw new ComputeError("<split>: expected a string, got " + Value.typeName(target));
         }
         List<Value> pieces = new ArrayList<>();
         // -1 keeps the trailing empty pieces: `a|b|` is three lines, the last one blank, and
@@ -286,9 +288,9 @@ public final class Compute {
         if (!(coll instanceof Value.Lst l)) {
           throw new ComputeError("<at>: <in> must be a list");
         }
-        int idx = Value.asInt(evalWrapper(n, "index", scope), "<at> index").intValueExact();
-        if (idx >= 0 && idx < l.v().size()) {
-          return l.v().get(idx);
+        BigInteger idx = Value.asInt(evalWrapper(n, "index", scope), "<at> index");
+        if (idx.signum() >= 0 && idx.compareTo(BigInteger.valueOf(l.v().size())) < 0) {
+          return l.v().get(idx.intValue());
         }
         String dflt = n.attrs().get("default");
         if (dflt != null) {
@@ -355,7 +357,7 @@ public final class Compute {
       case "to_number":
         return Value.of(Value.parseIntStrict(Value.asStr(evalSlot(n.children(), scope))));
       case "pad": {
-        int width = intAttr(n, "width", 0);
+        int width = Objects.requireNonNullElse(wholeAttr(n, "width"), 0);
         String fill = n.attrs().getOrDefault("fill", "0");
         return Value.of(padStart(Value.asStr(evalSlot(n.children(), scope)), width, fill));
       }
@@ -376,21 +378,19 @@ public final class Compute {
       case "mask":
         return Value.of(
             Mask.apply(n.attrs().getOrDefault("pattern", ""), Value.asStr(evalSlot(n.children(), scope))));
-      case "slice": {
-        String to = n.attrs().get("to");
+      case "slice":
         return Value.of(
             Transforms.slice(
                 Value.asStr(evalSlot(n.children(), scope)),
-                intAttr(n, "from", 0),
-                to == null ? null : Integer.valueOf(to.trim())));
-      }
+                Objects.requireNonNullElse(wholeAttr(n, "from"), 0),
+                wholeAttr(n, "to")));
       case "replace": {
         String from = n.attrs().getOrDefault("from", "");
         String value = Value.asStr(evalSlot(n.children(), scope));
         return Value.of(from.isEmpty() ? value : value.replace(from, n.attrs().getOrDefault("to", "")));
       }
       case "trim":
-        return Value.of(Value.asStr(evalSlot(n.children(), scope)).trim());
+        return Value.of(Whitespace.trim(Value.asStr(evalSlot(n.children(), scope))));
       case "group":
         return Value.of(
             Transforms.group(
@@ -532,6 +532,22 @@ public final class Compute {
       out.put(attr.attrName.getText(), raw.substring(1, raw.length() - 1));
     }
     return out;
+  }
+
+  /**
+   * A position or a width, or null when it is not written. The validator refuses one that is no
+   * whole number first (TDC188); this is for a caller that skipped it.
+   */
+  private static Integer wholeAttr(Node n, String name) {
+    String raw = n.attrs().get(name);
+    if (raw == null) {
+      return null;
+    }
+    String text = Whitespace.trim(raw);
+    if (!text.matches("-?[0-9]+")) {
+      throw new ComputeError("<" + n.name() + ">: \"" + name + "\" must be a whole number");
+    }
+    return Mask.position(text);
   }
 
   private static int intAttr(Node n, String name, int fallback) {

@@ -2,6 +2,7 @@ package io.github.nickliapin.tdc.format;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -15,9 +16,6 @@ import java.util.regex.Pattern;
 public final class Transforms {
 
   public static final List<String> CASE_TRANSFORMS = List.of("upper", "lower", "capitalize", "title");
-
-  /** A run of non-whitespace, for {@code title}. */
-  private static final Pattern WORD = Pattern.compile("\\S+");
 
   /** Every name accepted after a {@code |} inside an interpolation. */
   public static final List<String> FILTER_NAMES =
@@ -57,7 +55,7 @@ public final class Transforms {
         String to = comma < 0 ? "" : a.substring(comma + 1);
         yield from.isEmpty() ? value : value.replace(from, to);
       }
-      case "trim" -> value.trim();
+      case "trim" -> Whitespace.trim(value);
       case "group" -> {
         int comma = a.indexOf(',');
         String size = comma < 0 ? a : a.substring(0, comma);
@@ -94,20 +92,20 @@ public final class Transforms {
     if (size <= 0 || s.isEmpty()) {
       return s;
     }
-    // A decimal number is grouped where a person groups one: the digits BEFORE the separator,
-    // and nowhere else. Chunking the whole string from the right put the space in the fraction —
-    // 1234.56 came out "1 234 .56", a number in no locale, and nothing said so. Only this exact
-    // shape is treated as a number, so group:4 on a card number stays the blocks it was written
-    // for, and so does every other string.
-    java.util.regex.Matcher decimal = DECIMAL.matcher(s);
-    if (decimal.matches()) {
-      return decimal.group(1) + chunkFromRight(decimal.group(2), size, sep) + decimal.group(3);
+    // A number is grouped where a person groups one: the digits BEFORE the point, and neither the
+    // fraction nor the sign. Chunking the whole string from the right put the space in the fraction
+    // — 1234.56 came out "1 234 .56" — and counted the minus as a digit, so -123 came out "-,123".
+    // Plain digits read the same either way: group:4 on a card number gives the blocks it was
+    // written for, and any other string is chunked whole.
+    Matcher number = NUMBER.matcher(s);
+    if (number.matches()) {
+      String fraction = number.group(3) == null ? "" : number.group(3);
+      return number.group(1) + chunkFromRight(number.group(2), size, sep) + fraction;
     }
     return chunkFromRight(s, size, sep);
   }
 
-  private static final java.util.regex.Pattern DECIMAL =
-      java.util.regex.Pattern.compile("([+-]?)(\\d+)(\\.\\d+)");
+  private static final Pattern NUMBER = Pattern.compile("([+-]?)(\\d+)(\\.\\d+)?");
 
   private static String chunkFromRight(String s, int size, String sep) {
     List<String> cp = Mask.codePoints(s);
@@ -133,13 +131,12 @@ public final class Transforms {
    * reintroduce the duplicates the suffix exists to prevent.
    */
   public static String compact(String value, int base) {
-    String text = value.trim();
+    String text = Whitespace.trim(value);
     if (!text.matches("^-?\\d+$") || base < 2 || base > 36) {
       return value;
     }
     try {
-      long n = Long.parseLong(text);
-      return (n < 0 ? "-" : "") + Long.toString(Math.abs(n), base);
+      return Long.toString(Long.parseLong(text), base);
     } catch (NumberFormatException e) {
       return value;
     }
@@ -186,7 +183,7 @@ public final class Transforms {
       int at = value.indexOf(separator, from);
       String part = at < 0 ? value.substring(from) : value.substring(from, at);
       if (from > 0) out.append(", ");
-      out.append(jsonString(part.trim()));
+      out.append(jsonString(Whitespace.trim(part)));
       if (at < 0) break;
       from = at + separator.length();
     }
@@ -221,7 +218,7 @@ public final class Transforms {
 
   private static Integer intOr(String raw, Integer fallback) {
     try {
-      return Integer.valueOf(raw.trim());
+      return Integer.valueOf(Whitespace.trim(raw));
     } catch (NumberFormatException e) {
       return fallback;
     }
@@ -229,8 +226,9 @@ public final class Transforms {
 
   public static String applyCase(String name, String s) {
     return switch (name) {
-      case "upper" -> s.toUpperCase();
-      case "lower" -> s.toLowerCase();
+      // ROOT, or a machine set to Turkish would write "İD" for "id".
+      case "upper" -> s.toUpperCase(Locale.ROOT);
+      case "lower" -> s.toLowerCase(Locale.ROOT);
       case "capitalize" -> upperFirst(s);
       // Only the first letter of each word moves; the rest is left as written, so an
       // already-correct "McDonald" is not flattened to "Mcdonald".
@@ -240,14 +238,18 @@ public final class Transforms {
   }
 
   private static String titleCase(String s) {
-    Matcher m = WORD.matcher(s);
-    StringBuilder out = new StringBuilder();
-    int last = 0;
-    while (m.find()) {
-      out.append(s, last, m.start()).append(upperFirst(m.group()));
-      last = m.end();
+    StringBuilder out = new StringBuilder(s.length());
+    for (int i = 0; i < s.length(); ) {
+      int end = i;
+      while (end < s.length() && !Whitespace.isSpace(s.charAt(end))) {
+        end++;
+      }
+      out.append(upperFirst(s.substring(i, end)));
+      for (i = end; i < s.length() && Whitespace.isSpace(s.charAt(i)); i++) {
+        out.append(s.charAt(i));
+      }
     }
-    return out.append(s.substring(last)).toString();
+    return out.toString();
   }
 
   /** Uppercase the first character by code point, so a surrogate pair is not split. */
@@ -257,6 +259,6 @@ public final class Transforms {
     }
     int first = word.codePointAt(0);
     int width = Character.charCount(first);
-    return new String(Character.toChars(first)).toUpperCase() + word.substring(width);
+    return Character.toString(first).toUpperCase(Locale.ROOT) + word.substring(width);
   }
 }
