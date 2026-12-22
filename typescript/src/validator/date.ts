@@ -514,7 +514,7 @@ function checkNotReversed(
       source: 'validator',
       ...(attr ? attrValueRange(attr) : nodeRange(gen)),
       message: `the range ends before it starts — "${rawEnd}" is earlier than "${rawStart}"`,
-      hint: `Write the smaller bound first: "${rawEnd}".."${rawStart}". A reversed range used to be swapped silently, which meant drawing from a range nobody wrote.`,
+      hint: `Write the earlier bound first: "${rawEnd}".."${rawStart}".`,
       code: 'TDC281',
     });
   }

@@ -104,6 +104,16 @@ function checkFactorOfOne(
   const attr = findAttr(attrs, 'anomaly_factor');
   if (!attr) return;
   const raw = attrMap['anomaly_factor'] ?? '';
+  if (raw.trim() !== '' && !Number.isFinite(Number(raw))) {
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...attrValueRange(attr),
+      message: `invalid anomaly_factor "${raw}" — expected a number`,
+      code: 'TDC090',
+    });
+    return;
+  }
   if (spikeable(raw.trim()) !== 1) return;
   diagnostics.push({
     severity: 'warning',
@@ -200,8 +210,8 @@ export function checkAnomalyFlag(
  *
  * A `<case>` body is several parts JOINED into one value, so a condition on one
  * part has no answer to give: if it were false, the part would have to become
- * something, and there is no honest candidate. The branch already has its own
- * condition — `<case if="…">` — which is the question the shape does raise.
+ * something, and there is no honest candidate. Nor can the branch carry it: a
+ * `<mix>` picks its case by share and a `<switch>` by key (TDC128).
  *
  * It used to be accepted and ignored, so `<gen if="K == p">` inside a case put
  * its value on EVERY row, including the ones the condition excluded, from a
@@ -222,7 +232,7 @@ export function checkGenIfInCase(
     ...attrValueRange(attr),
     message:
       'if= is not read on a <gen> inside a <case>: a case body is several parts joined, so a condition on one part has no value to fall back to',
-    hint: 'Put the condition on the branch — <case if="…"> — or move the <gen> into a <sequence> of its own, where a false condition falls through to the next <gen>.',
+    hint: 'Move the <gen> into a <sequence> of its own, above this one, where a false condition falls through to the next <gen>, and name it in the case: <data>${{Name}}</data>.',
     code: 'TDC269',
   });
 }
