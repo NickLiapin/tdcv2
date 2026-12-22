@@ -9,9 +9,14 @@ every row, because the string "false" is a non-empty string.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable
+from dataclasses import dataclass
 
+from ..format import transforms
 from ..lib import numbers
+from ..lib import text as text_lib
+from ..lib.int64 import is_int64
 from ..math import tdc_math
 from ..prng import seekable
 from .parse import (
@@ -34,17 +39,35 @@ from .parse import (
 _CACHE: dict[str, Node] = {}
 
 
+# The run's sentences about ``prev()``, shared with ``check`` (TDC331) so the two say one thing.
+PREV_NEEDS_ORDER = (
+    'prev() needs rows computed in order — add mode="sequential" to <env>. Without it the engine '
+    "may compute any row without the one before it."
+)
+PREV_NOT_IN_CONDITION = (
+    "prev() cannot be read from a condition — an if=, filter= or assert is answered per row and "
+    'the engine may take the rows in any order. Compute the lookback in a <gen type="formula"> '
+    "and test that column instead."
+)
+PREV_NOT_IN_PARAMETER = (
+    "prev() cannot be read from a distribution parameter — a draw is made per row and the engine "
+    'may take the rows in any order. Compute the lookback in a <gen type="formula"> and name '
+    "that column here."
+)
+
+
 def _prev_in_condition(_name: str) -> str | None:
     """``prev()`` reached from a condition — ``if=``, ``filter=``, ``assert that=``.
 
     Telling a reader to add an attribute their config already carries is worse than not
     answering, so the two reasons a previous row is unavailable get two messages.
     """
-    raise ValueError(
-        "prev() cannot be read from a condition — an if=, filter= or assert is answered "
-        "per row and the engine may take the rows in any order. Compute the lookback in a "
-        '<gen type="formula"> and test that column instead.'
-    )
+    raise ValueError(PREV_NOT_IN_CONDITION)
+
+
+def prev_in_parameter(_name: str) -> str | None:
+    """``prev()`` reached from a distribution parameter."""
+    raise ValueError(PREV_NOT_IN_PARAMETER)
 
 
 #: A column's elements, when it is a list — a ``repeat=`` column, a per-row pool's field — and
@@ -55,6 +78,24 @@ Lists = Callable[[str], "list[str] | None"]
 # The functions that take a list. Handed a list column by name, they get its elements: the joined
 # text would be one string to `sum` and one element to `count`.
 _LIST_TAKING = frozenset({"sum", "mean", "median", "stddev", "count", "at", "join", "min", "max"})
+
+# The statistics an empty list has no answer to. `sum` and `count` are not here: nothing adds up
+# to zero, and there are zero of them.
+_NEEDS_AN_ELEMENT = frozenset({"max", "min", "mean", "median", "stddev"})
+
+
+@dataclass(frozen=True, slots=True)
+class _Scope:
+    """What one row's evaluation reads through."""
+
+    has: Callable[[str], bool]
+    value: Callable[[str], str]
+    prev: Callable[[str], str | None] | None
+    lists: Lists | None
+    #: Told when a statistic was asked of a list with nothing in it. ``max()`` of no members has
+    #: no answer, which is a blank rather than a mistake: a formula leaves the cell empty, as it
+    #: does for a blank operand. A condition needs no telling — it compares with NaN and says no.
+    empty_list: Callable[[], None] | None = None
 
 
 def as_condition(
@@ -76,7 +117,7 @@ def as_condition(
     # answers it may compute rows in any order. `_prev_in_condition` rather than ``None``
     # because "absent" already means something else — the run is not sequential, so add
     # `mode="sequential"` — and a condition refuses `prev()` even WITH that mode.
-    return to_boolean(_eval(ast, has, value, _prev_in_condition, lists))
+    return to_boolean(_eval(ast, _Scope(has, value, _prev_in_condition, lists)))
 
 
 def as_value(
@@ -85,6 +126,7 @@ def as_value(
     value: Callable[[str], str],
     prev: Callable[[str], str | None] | None = None,
     lists: Lists | None = None,
+    empty_list: Callable[[], None] | None = None,
 ):
     """What ``source`` evaluates TO on this row, rather than whether it holds.
 
@@ -95,7 +137,7 @@ def as_value(
     if ast is None:
         ast = parse(source)
         _CACHE[source] = ast
-    return _eval(ast, has, value, prev, lists)
+    return _eval(ast, _Scope(has, value, prev, lists, empty_list))
 
 
 def _named_list(node: Node, lists: Lists) -> list | None:
@@ -109,13 +151,7 @@ def _named_list(node: Node, lists: Lists) -> list | None:
     return None if items is None else list(items)
 
 
-def _eval(
-    node: Node,
-    has: Callable[[str], bool],
-    value: Callable[[str], str],
-    prev: Callable[[str], str | None] | None = None,
-    lists: Lists | None = None,
-):
+def _eval(node: Node, scope: _Scope):
     if isinstance(node, Num):
         return node.value
     if isinstance(node, Str):
@@ -125,62 +161,63 @@ def _eval(
     if isinstance(node, Null):
         return None
     if isinstance(node, Name):
-        return value(node.value) if has(node.value) else node.value
+        return scope.value(node.value) if scope.has(node.value) else node.value
     if isinstance(node, Member):
-        return _member(node.dotted, has, value)
+        return _member(node.dotted, scope.has, scope.value)
     if isinstance(node, Unary):
-        return _unary(node.op, _eval(node.operand, has, value, prev, lists))
+        return _unary(node.op, _eval(node.operand, scope))
     if isinstance(node, Binary):
-        return _binary(
-            node.op,
-            _eval(node.left, has, value, prev, lists),
-            _eval(node.right, has, value, prev, lists),
-        )
+        return _binary(node.op, _eval(node.left, scope), _eval(node.right, scope))
     if isinstance(node, Call):
         # `prev` is not an ordinary function and cannot be one: every other one here
         # receives its arguments already evaluated, so `prev(RR, 700)` would be handed
         # RR's value on THIS row — the one thing it must not see. It needs the NAME,
         # which only the unevaluated tree still has.
-        if node.name == "prev":
-            if len(node.args) != 2:
-                raise ValueError("prev(Column, initial) takes a column name and a first-row value")
-            target = node.args[0]
-            if not isinstance(target, Name):
-                raise ValueError(
-                    "the first argument of prev() must be a column name written plainly, "
-                    "as in prev(RR, 700)"
-                )
-            if prev is None:
-                raise ValueError(
-                    'prev() needs rows computed in order — add mode="sequential" to <env>. '
-                    "Without it the engine may compute any row without the one before it."
-                )
-            earlier = prev(target.value)
-            # No earlier row, or a cell that row did not have: the caller's initial stands in.
-            if earlier is None or earlier == "":
-                return _eval(node.args[1], has, value, prev, lists)
-            # The raw text, exactly as a bare column reference gives it: `prev(X)` has
-            # to BE X one row back.
-            return earlier
-        fn = _FUNCTIONS.get(node.name)
-        if fn is None:
-            raise ValueError(f'if expression: unknown function "{node.name}"')
-        if lists is not None and node.name in _LIST_TAKING:
-            args = []
-            for a in node.args:
-                items = _named_list(a, lists)
-                args.append(_eval(a, has, value, prev, lists) if items is None else items)
-            return fn(args)
-        return fn([_eval(a, has, value, prev, lists) for a in node.args])
+        return _previous(node, scope) if node.name == "prev" else _call(node, scope)
     if isinstance(node, Array):
-        return [_eval(item, has, value, prev, lists) for item in node.items]
+        return [_eval(item, scope) for item in node.items]
     if isinstance(node, Conditional):
-        held = to_boolean(_eval(node.test, has, value, prev, lists))
-        branch = node.consequent if held else node.alternate
-        return _eval(branch, has, value, prev, lists)
+        held = to_boolean(_eval(node.test, scope))
+        return _eval(node.consequent if held else node.alternate, scope)
     if isinstance(node, Computed):
         raise ValueError("computed member access is not supported in if expressions")
-    raise ValueError(f"if expression: unhandled node {node}")
+    raise ValueError(f"unsupported expression: {type(node).__name__}")
+
+
+def _previous(node: Call, scope: _Scope):
+    """``prev(Column, initial)`` — the column one row back."""
+    if len(node.args) != 2:
+        raise ValueError("prev(Column, initial) takes a column name and a first-row value")
+    target = node.args[0]
+    if not isinstance(target, Name):
+        raise ValueError(
+            "the first argument of prev() must be a column name written plainly, "
+            "as in prev(RR, 700)"
+        )
+    if scope.prev is None:
+        raise ValueError(PREV_NEEDS_ORDER)
+    earlier = scope.prev(target.value)
+    # No earlier row, or a cell that row did not have: the caller's initial stands in.
+    if earlier is None or earlier == "":
+        return _eval(node.args[1], scope)
+    # The raw text, exactly as a bare column reference gives it: `prev(X)` has to BE X one row
+    # back.
+    return earlier
+
+
+def _call(node: Call, scope: _Scope):
+    fn = _FUNCTIONS.get(node.name)
+    if fn is None:
+        raise ValueError(f'unknown function "{node.name}"')
+    args = []
+    for arg in node.args:
+        items = None
+        if scope.lists is not None and node.name in _LIST_TAKING:
+            items = _named_list(arg, scope.lists)
+        args.append(_eval(arg, scope) if items is None else items)
+    if node.name in _NEEDS_AN_ELEMENT and args and args[0] == [] and scope.empty_list:
+        scope.empty_list()
+    return fn(args)
 
 
 def _round_half_away_from_zero(x: float) -> float:
@@ -190,12 +227,21 @@ def _round_half_away_from_zero(x: float) -> float:
     +inf, Java rounds half up. None of the three is symmetric, so TDC states its own rule and
     every implementation writes it out rather than calling the host.
     """
-    return -math.floor(-x + 0.5) if x < 0 else math.floor(x + 0.5)
+    return -_rounded(math.floor, -x + 0.5) if x < 0 else _rounded(math.floor, x + 0.5)
+
+
+def _rounded(rounding: Callable[[float], int], x: float) -> float:
+    """``math.floor`` and its siblings with a double for an answer.
+
+    Python's own return an int and raise on NaN and on an infinity; IEEE-754 hands those back,
+    and gives the zero that ``-0.5`` rounds up to the sign it came with.
+    """
+    return math.copysign(float(rounding(x)), x) if math.isfinite(x) else x
 
 
 def _at(args: list, index: int):
     if index >= len(args):
-        raise ValueError("if expression: a function was given too few arguments")
+        raise ValueError("a function was given too few arguments")
     return args[index]
 
 
@@ -297,7 +343,7 @@ def _sum(args: list):
     whole = [_as_exact_int(v) for v in items]
     if items and all(v is not None for v in whole):
         return _checked_int(sum(whole))
-    return sum(as_number(v) for v in items)
+    return numbers.add_up(as_number(v) for v in items)
 
 
 def _mean(args: list) -> float:
@@ -305,7 +351,7 @@ def _mean(args: list) -> float:
     items = _list_of(args, 0)
     if not items:
         return math.nan
-    return sum(as_number(v) for v in items) / len(items)
+    return numbers.add_up(as_number(v) for v in items) / len(items)
 
 
 def _median(args: list) -> float:
@@ -328,19 +374,17 @@ def _stddev(args: list) -> float:
     items = [as_number(v) for v in _list_of(args, 0)]
     if not items:
         return math.nan
-    average = sum(items) / len(items)
-    variance = sum((v - average) * (v - average) for v in items) / len(items)
+    average = numbers.add_up(items) / len(items)
+    variance = numbers.add_up((v - average) * (v - average) for v in items) / len(items)
     return tdc_math.sqrt(variance)
 
 
 def _arg_text(args: list, index: int) -> str:
-    """An argument as text. A list never reaches here — only ``in`` produces one."""
+    """An argument as text, a whole number by its own digits. The validator keeps a list away."""
     value = _at(args, index)
-    if value is None:
-        return ""
     if isinstance(value, list):
-        raise ValueError("if expression: a string function was given a list")
-    return _text(value)
+        raise ValueError("a string function was given a list")
+    return _strict_text(value)
 
 
 # Exact by construction: comparisons and the arithmetic IEEE-754 pins down, so the five
@@ -354,13 +398,13 @@ _FUNCTIONS: dict[str, Callable[[list], object]] = {
     # its size; abs negates a negative one; min and max compare, and the comparison is
     # exact while every argument is whole. Arithmetic already stayed exact, so the value
     # arrived intact and was being destroyed on the way out.
-    "abs": lambda a: _exact_or(a, lambda w: abs(w), lambda x: abs(x)),
-    "ceil": lambda a: _exact_or(a, lambda w: w, lambda x: float(math.ceil(x))),
-    "floor": lambda a: _exact_or(a, lambda w: w, lambda x: float(math.floor(x))),
+    "abs": lambda a: _exact_or(a, lambda w: _checked_int(abs(w)), abs),
+    "ceil": lambda a: _exact_or(a, lambda w: w, lambda x: _rounded(math.ceil, x)),
+    "floor": lambda a: _exact_or(a, lambda w: w, lambda x: _rounded(math.floor, x)),
     "max": lambda a: _extremum(a, True),
     "min": lambda a: _extremum(a, False),
     "round": lambda a: _exact_or(a, lambda w: w, _round_half_away_from_zero),
-    "trunc": lambda a: _exact_or(a, lambda w: w, lambda x: float(math.trunc(x))),
+    "trunc": lambda a: _exact_or(a, lambda w: w, lambda x: _rounded(math.trunc, x)),
     # Strings. None of these touches floating point, so all five agree for free.
     "contains": lambda a: _arg_text(a, 1) in _arg_text(a, 0),
     "ends_with": lambda a: _arg_text(a, 0).endswith(_arg_text(a, 1)),
@@ -368,9 +412,9 @@ _FUNCTIONS: dict[str, Callable[[list], object]] = {
     # len counts CODE POINTS, which is what Python's len() over str already does and
     # what Rust's chars().count() gives; Java and C# reach it with codePointCount.
     "len": lambda a: float(len(_arg_text(a, 0))),
-    "lower": lambda a: _arg_text(a, 0).lower(),
+    "lower": lambda a: transforms.apply_case("lower", _arg_text(a, 0)),
     "starts_with": lambda a: _arg_text(a, 0).startswith(_arg_text(a, 1)),
-    "upper": lambda a: _arg_text(a, 0).upper(),
+    "upper": lambda a: transforms.apply_case("upper", _arg_text(a, 0)),
     # Lists inside one row. A sequence with repeat= puts several values in one field, and an
     # expression sees the JOINED text because that is what the field holds — except that the list
     # functions below, handed a list column by name, get its elements (see `_LIST_TAKING`). For
@@ -459,11 +503,12 @@ def _member(dotted: str, has: Callable[[str], bool], value: Callable[[str], str]
 def _unary(op: str, arg):
     if op == "!":
         return not to_boolean(arg)
-    if op == "-":
-        return -as_number(arg)
-    if op == "+":
-        return as_number(arg)
-    raise ValueError(f"if expression: unsupported operator {op}")
+    if op in ("-", "+"):
+        whole = _as_exact_int(arg)
+        if op == "+":
+            return as_number(arg) if whole is None else whole
+        return -as_number(arg) if whole is None else _checked_int(-whole)
+    raise ValueError(f"unsupported unary operator: {op}")
 
 
 # ── Whole numbers that stay whole ─────────────────────────────────────────────
@@ -484,8 +529,11 @@ def _unary(op: str, arg):
 # receive: without it Python would quietly answer questions the other four
 # implementations refuse.
 
-_INT64_MIN = -9223372036854775808
-_INT64_MAX = 9223372036854775807
+#: Digits, optionally signed, and nothing else — ASCII ones, as in every implementation.
+_WHOLE_NUMBER = re.compile(r"[+-]?[0-9]+")
+
+#: The last whole number before doubles start skipping.
+_MAX_SAFE = 2**53 - 1
 
 
 def _exact_or(args: list, whole_answer, float_answer):
@@ -526,13 +574,13 @@ def _as_exact_int(v):
     if isinstance(v, bool):
         return None
     if isinstance(v, int):
-        return v if _INT64_MIN <= v <= _INT64_MAX else None
-    if isinstance(v, str):
-        body = v[1:] if v[:1] in "+-" else v
-        if body.isdigit():
-            parsed = int(v)
-            if _INT64_MIN <= parsed <= _INT64_MAX:
-                return parsed
+        return v if is_int64(v) else None
+    # A computed whole number the doubles still hold exactly: `pow(10, 9) + 1` stays exact.
+    if isinstance(v, float):
+        return int(v) if v.is_integer() and abs(v) <= _MAX_SAFE else None
+    if isinstance(v, str) and _WHOLE_NUMBER.fullmatch(v):
+        parsed = int(v)
+        return parsed if is_int64(parsed) else None
     return None
 
 
@@ -543,14 +591,15 @@ def _numeric_operand(value):
     if isinstance(value, (int, float)):
         return float(value)
     if isinstance(value, str):
-        text = value.strip()
-        if not text:
-            return None
-        try:
-            return float(text)
-        except ValueError:
-            return None
+        body = text_lib.trim(value)
+        number = numbers.parse(body) if body else math.nan
+        return None if math.isnan(number) else number
     return None
+
+
+def _has_no_answer(value) -> bool:
+    """A calculation that came to nothing printable: NaN or an infinity."""
+    return isinstance(value, float) and not math.isfinite(value)
 
 
 def _both_whole(left, right):
@@ -564,7 +613,7 @@ def _both_whole(left, right):
 
 def _checked_int(v: int) -> int:
     """The result of whole-number arithmetic, refused rather than rounded."""
-    if not (_INT64_MIN <= v <= _INT64_MAX):
+    if not is_int64(v):
         raise ValueError(f"integer overflow: {v} is outside the signed 64-bit range")
     return v
 
@@ -615,9 +664,12 @@ def _binary(op: str, left, right):
         rn = _numeric_operand(right)
         if ln is not None and rn is not None:
             return ln + rn
-        if isinstance(left, float) or isinstance(right, float):
-            return as_number(left) + as_number(right)
-        return _text(left) + _text(right)
+        # One side is text, so the two are joined — whatever the other side is. A whole number
+        # used to join (`Name + 5`) and a decimal to be refused (`Name + 5.5`). A calculation
+        # with no answer stays one: `Name + 0/0` must not print the word "NaN".
+        if _has_no_answer(left) or _has_no_answer(right):
+            return math.nan
+        return _strict_text(left) + _strict_text(right)
     if op == "-":
         if whole:
             return _checked_int(whole[0] - whole[1])
@@ -643,7 +695,7 @@ def _binary(op: str, left, right):
         if isinstance(right, list):
             return any(_loose_equals(left, candidate) for candidate in right)
         return _loose_equals(left, right)
-    raise ValueError(f"if expression: unsupported operator {op}")
+    raise ValueError(f"unsupported operator: {op}")
 
 
 def _loose_equals(left, right) -> bool:
@@ -800,7 +852,7 @@ def _remainder(a: float, b: float) -> float:
     written for floats.
     """
     if b == 0:
-        raise ValueError("if expression: the right side of % must not be zero")
+        raise ValueError("the right side of % must not be zero")
     if math.isnan(a) or math.isnan(b) or math.isinf(a):
         return math.nan
     if math.isinf(b):

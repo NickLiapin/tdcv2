@@ -17,6 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ..lib import text
+from ..lib.int64 import is_int64
 
 #: What the parser says when an expression is complete and the input is not — `A B`,
 #: `A , B`, `A ;`. Agreed beside the only place that writes it, so the validator can
@@ -86,10 +87,6 @@ class Node:
     __slots__ = ()
 
 
-_INT64_MIN = -9223372036854775808
-_INT64_MAX = 9223372036854775807
-
-
 def _whole_or_float(text: str):
     """A literal's own text as an exact whole number where it is one.
 
@@ -99,7 +96,7 @@ def _whole_or_float(text: str):
     body = text[1:] if text[:1] in "+-" else text
     if body.isdigit():
         v = int(text)
-        if _INT64_MIN <= v <= _INT64_MAX:
+        if is_int64(v):
             return v
     return float(text)
 

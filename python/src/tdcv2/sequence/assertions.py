@@ -109,7 +109,7 @@ def _describe(claim: str, read: dict[str, str | None]) -> str:
     """The expression, followed by what each name it read actually held."""
     if not read:
         return claim
-    held = (f"{name} = {'(empty)' if value is None else value}" for name, value in read.items())
+    held = (f"{name} = {value or '(empty)'}" for name, value in read.items())
     return f"{claim}   with {', '.join(held)}"
 
 

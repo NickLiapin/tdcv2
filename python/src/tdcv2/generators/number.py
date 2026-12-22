@@ -16,22 +16,27 @@ import functools
 import math
 import re
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
 
 from ..distribution import deck, percent_mask
+from ..lib import numbers
+from ..lib.int64 import is_int64
 from ..prng import rand
 from ..prng.prng import Sfc32
+from .int_range import SpanSet
 
-_RANGE = re.compile(r"^\s*(-?\d+)\s*\.\.\s*(-?\d+)\s*$")
-_SINGLE = re.compile(r"^-?\d+$")
-_INT = re.compile(r"^-?\d+$")
+_RANGE = re.compile(r"^\s*(-?[0-9]+)\s*\.\.\s*(-?[0-9]+)\s*$")
+_SINGLE = re.compile(r"^-?[0-9]+$")
 _LENGTH_RANGE = re.compile(r"^(\d+)\s*-\s*(\d+)$")
 _DIGITS_ONLY = re.compile(r"^\d+$")
 
 
 @dataclass(frozen=True, slots=True)
 class Range:
-    """An inclusive integer range; ``width`` is the zero-padding the source text implied."""
+    """An inclusive integer range.
+
+    ``width`` is how many DIGITS its bounds were written with when one has a leading zero —
+    ``007..012`` is 3 — and 0 otherwise.
+    """
 
     min: int
     max: int
@@ -94,18 +99,36 @@ def generate(attrs: dict[str, str], count: int, prng: Sfc32) -> list[str]:
 
     decimals = _parse_decimals(attrs.get("decimals"))
     if decimals > 0 and ranges and allowed is None:
-        return [_random_decimal(ranges, decimals, prng) for _ in range(count)]
+        # Drawn over the SCALED integers, so every representable value is equally likely, and
+        # printed with the point put back: the last decimal is as exact as the first.
+        scale = 10**decimals
+        grid = SpanSet([(r.min * scale, r.max * scale) for r in ranges])
+        return [numbers.with_point(str(grid.draw(prng)), decimals) for _ in range(count)]
+
+    # Every number that is left is as likely as any other: `value="0..9" exclude="3"` is uniform
+    # over the nine, so the intervals are drawn from as one set.
+    left = None if allowed is None else SpanSet([(iv.min, iv.max) for iv in allowed])
+    spans = [] if left else [SpanSet([(r.min, r.max)]) for r in ranges]
+
+    def draw_number(width: int) -> str:
+        if left is not None:
+            return _padded(left.draw(prng), width, allowed_width)
+        picked = 0 if len(spans) == 1 else rand.next_int(prng, 0, len(spans))
+        return _padded(spans[picked].draw(prng), width, ranges[picked].width)
 
     widths = _materialize_widths(count, length_choices, percent, prng)
     out: list[str] = []
-    for i in range(count):
-        width = widths[i]
-        if allowed is not None:
-            out.append(_draw_guarded(allowed, width or allowed_width, allow_leading_zero, prng))
-        elif not ranges:
+    for width in widths:
+        if not ranges:
             out.append(_digit_string(width, allow_leading_zero, prng))
-        else:
-            out.append(_draw_guarded_range(ranges, width, allow_leading_zero, prng))
+            continue
+        drawn = draw_number(width)
+        # Redraw a leading zero away, but only so many times — a range of zeroes has none else.
+        guard = 0
+        while not allow_leading_zero and drawn.startswith(("0", "-0")) and guard < 100:
+            drawn = draw_number(width)
+            guard += 1
+        out.append(drawn)
     return out
 
 
@@ -218,19 +241,17 @@ def _parse_range(text: str) -> Range:
 
 def _make_range(min_text: str, max_text: str, source: str) -> Range:
     minimum, maximum = int(min_text), int(max_text)
-    if minimum > maximum:
+    if not is_int64(minimum) or not is_int64(maximum) or minimum > maximum:
         raise ValueError(f'number generator: invalid numeric range "{source}"')
     return Range(minimum, maximum, _infer_width(min_text, max_text))
 
 
 def _infer_width(min_text: str, max_text: str) -> int:
     """Zero-padding is implied by the way the bounds were written, never by their magnitude."""
-    if min_text.startswith("-") or max_text.startswith("-"):
-        return 0
-    has_leading_zeros = (len(min_text) > 1 and min_text.startswith("0")) or (
-        len(max_text) > 1 and max_text.startswith("0")
-    )
-    return max(len(min_text), len(max_text)) if has_leading_zeros else 0
+    # The minus is not a digit: `-05..05` is two digits wide on both sides of zero.
+    written = [bound.removeprefix("-") for bound in (min_text, max_text)]
+    has_leading_zeros = any(len(digits) > 1 and digits.startswith("0") for digits in written)
+    return max(len(digits) for digits in written) if has_leading_zeros else 0
 
 
 def parse_length_choices(source: str) -> list[LengthChoice]:
@@ -277,13 +298,10 @@ def _parse_interval_list(source: str, label: str) -> list[Interval]:
     out: list[Interval] = []
     for raw in spec.split(","):
         part = raw.strip()
-        if _INT.match(part):
-            n = int(part)
-            out.append(Interval(n, n))
-            continue
         m = _RANGE.match(part)
-        if m:
-            a, b = int(m.group(1)), int(m.group(2))
+        written = m.groups() if m else (part, part) if _SINGLE.match(part) else None
+        a, b = (int(written[0]), int(written[1])) if written else (None, None)
+        if a is not None and b is not None and is_int64(a) and is_int64(b):
             if a > b:
                 raise ValueError(f'number generator: {label} range "{part}" is reversed')
             out.append(Interval(a, b))
@@ -365,56 +383,6 @@ def _random_length_choices(
     return [choices[rand.next_int(prng, 0, len(choices))] for _ in range(count)]
 
 
-def _draw_guarded_range(
-    ranges: list[Range], width: int, allow_leading_zero: bool, prng: Sfc32
-) -> str:
-    """Redraw a leading zero away, but only so many times — a range of zeroes has none else."""
-    s = _draw_range(ranges, width, prng)
-    guard = 0
-    while not allow_leading_zero and s.startswith("0") and guard < 100:
-        s = _draw_range(ranges, width, prng)
-        guard += 1
-    return s
-
-
-def _draw_range(ranges: list[Range], width: int, prng: Sfc32) -> str:
-    r = ranges[0] if len(ranges) == 1 else ranges[rand.next_int(prng, 0, len(ranges))]
-    n = _next_long(prng, r.min, r.max + 1)
-    s = str(n)
-    actual_width = width if width > 0 else r.width
-    return _pad(s, actual_width) if actual_width > 0 else s
-
-
-def _draw_guarded(
-    intervals: list[Interval], width: int, allow_leading_zero: bool, prng: Sfc32
-) -> str:
-    s = _draw_weighted(intervals, width, prng)
-    guard = 0
-    while not allow_leading_zero and s.startswith("0") and guard < 100:
-        s = _draw_weighted(intervals, width, prng)
-        guard += 1
-    return s
-
-
-def _draw_weighted(intervals: list[Interval], width: int, prng: Sfc32) -> str:
-    """One draw over the total size, then map it into whichever interval holds that index.
-
-    Drawing an interval first and a value second would make a one-element hole as likely as a
-    thousand-element run.
-    """
-    total = sum(iv.max - iv.min + 1 for iv in intervals)
-    k = _next_long(prng, 0, total)
-    n = intervals[0].min
-    for iv in intervals:
-        size = iv.max - iv.min + 1
-        if k < size:
-            n = iv.min + k
-            break
-        k -= size
-    s = str(n)
-    return _pad(s, width) if width > 0 else s
-
-
 def _digit_string(width: int, allow_leading_zero: bool, prng: Sfc32) -> str:
     out = []
     for i in range(width):
@@ -423,37 +391,13 @@ def _digit_string(width: int, allow_leading_zero: bool, prng: Sfc32) -> str:
     return "".join(out)
 
 
-def _random_decimal(ranges: list[Range], decimals: int, prng: Sfc32) -> str:
-    """Drawn over the SCALED integers, so every representable value is equally likely."""
-    scale = 10.0**decimals
-    lo: list[int] = []
-    size: list[int] = []
-    total = 0
-    for r in ranges:
-        low = round(r.min * scale)
-        lo.append(low)
-        span = round(r.max * scale) - low + 1
-        size.append(span)
-        total += span
+def _padded(value: int, length: int, digits: int) -> str:
+    """A drawn number at its width, the zeros between the sign and the digits: ``-045``.
 
-    pick = math.floor(prng.next() * total)
-    for i in range(len(ranges)):
-        if pick < size[i]:
-            return _fixed(lo[i] + pick, scale, decimals)
-        pick -= size[i]
-    last = len(ranges) - 1
-    return _fixed(lo[last] + size[last] - 1, scale, decimals)
-
-
-def _fixed(scaled: int, scale: float, decimals: int) -> str:
-    quantum = Decimal(1).scaleb(-decimals)
-    return str(Decimal(repr(scaled / scale)).quantize(quantum, rounding=ROUND_HALF_UP))
-
-
-def _next_long(prng: Sfc32, minimum: int, maximum: int) -> int:
-    """``[min, max)`` over integers wider than 32 bits — the range form can exceed them."""
-    return math.floor(prng.next() * float(maximum - minimum) + float(minimum))
-
-
-def _pad(s: str, width: int) -> str:
-    return s.rjust(width, "0") if len(s) < width else s
+    ``length`` is a display width, so it counts characters: at ``length="4"`` both ``0045`` and
+    ``-045`` are four wide and the column lines up. The width a range was WRITTEN with counts
+    digits, so ``-05..05`` prints ``-03`` and ``03``, the way its own bounds are spelled.
+    """
+    sign = "-" if value < 0 else ""
+    width = length - len(sign) if length > 0 else digits
+    return sign + str(abs(value)).rjust(width, "0")

@@ -24,8 +24,12 @@ worked.
 
 from __future__ import annotations
 
-_INT64_MIN = -(2**63)
-_INT64_MAX = 2**63 - 1
+import re
+
+from ..lib.int64 import is_int64
+
+#: Digits, optionally signed, and nothing else — the same test the evaluator uses.
+_WHOLE_NUMBER = re.compile(r"[+-]?[0-9]+")
 
 
 def match_key(value: str) -> str:
@@ -34,12 +38,9 @@ def match_key(value: str) -> str:
     ``"1.0"`` and ``"1"`` do not share one, because ``==`` between two texts does not read a
     decimal point either.
     """
-    body = value[1:] if value[:1] in "+-" else value
-    if not body or not body.isdigit():
+    if not _WHOLE_NUMBER.fullmatch(value):
         return value
     parsed = int(value)
     # Outside the exact domain the evaluator stops treating it as a whole number, and so does
     # this.
-    if parsed < _INT64_MIN or parsed > _INT64_MAX:
-        return value
-    return str(parsed)
+    return str(parsed) if is_int64(parsed) else value

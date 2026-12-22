@@ -74,8 +74,19 @@ def hash_unit(n: float, salt: float) -> float:
     a double differs between languages, while those 64 bits are pinned by the
     standard and printing an integer as hex is exact everywhere. The mixing is
     cyrb128 and the stream is sfc32 — the PRNG the rest of TDC already runs on.
+
+    Text where a number belongs arrives as NaN, and the answer to it is NaN, as in every other
+    function. Hashing its bits gave one plausible number on every row, and a different one in a
+    language whose NaN has the sign bit set.
     """
-    return generator("hash", f"{_bits_hex(n)}|{_bits_hex(salt)}", 0).next()
+    if math.isnan(n) or math.isnan(salt):
+        return math.nan
+    return generator("hash", f"{_bits_hex(_unsigned(n))}|{_bits_hex(_unsigned(salt))}", 0).next()
+
+
+def _unsigned(x: float) -> float:
+    """Zero has two bit patterns and one meaning, so ``-0.0`` draws what ``0`` draws."""
+    return 0.0 if x == 0 else x
 
 
 def noise_unit(t: float, scale: float, salt: float) -> float:
@@ -95,14 +106,12 @@ def noise_unit(t: float, scale: float, salt: float) -> float:
     A `scale` of zero divides by zero and the answer is NaN — the same answer
     `sqrt(-1)` gives here.
     """
-    # Python RAISES on float division by zero where IEEE-754 — and the other four
-    # implementations — return an infinity. Downstream that infinity always ends
-    # as NaN, whatever `t` is: floor(inf) is inf and inf - inf is NaN, and 0/0 is
-    # NaN to begin with. So return NaN directly rather than let this one language
-    # throw where the rest answer. Same rule as `_divide` in expr/evaluate.py.
-    if scale == 0:
+    # Python RAISES where IEEE-754 — and the other four implementations — answer: on a division by
+    # zero, and on the floor of an infinity or a NaN. All of them end as NaN: floor(inf) is inf and
+    # inf - inf is NaN. So say NaN rather than let this one language throw where the rest answer.
+    x = t / scale if scale != 0 else math.nan
+    if not math.isfinite(x):
         return math.nan
-    x = t / scale
     cell = math.floor(x)
     u = x - cell
     eased = u * u * (3 - 2 * u)

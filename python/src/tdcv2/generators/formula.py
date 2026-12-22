@@ -32,10 +32,13 @@ class FormulaError(ValueError):
 class ColumnsRead:
     """What one row's evaluation read, so a refusal can point at the cause."""
 
-    #: A referenced column was empty on this row.
+    #: A referenced column was empty on this row, or a statistic was asked of an empty list.
     empty: bool = False
     #: The first column that held TEXT rather than a number, and what it held.
     text: tuple[str, str] | None = field(default=None)
+
+    def mark_empty(self) -> None:
+        self.empty = True
 
 
 def expression_of(attrs: dict[str, str]) -> str:
@@ -147,7 +150,7 @@ def value_at_row(
     """
     read = ColumnsRead()
     has, value = row_scope(value_at, has_column, iteration, read)
-    answer = as_value(source, has, value, prev, lists)
+    answer = as_value(source, has, value, prev, lists, read.mark_empty)
     if read.empty:
         return None
     return render(answer, decimals, read)

@@ -16,6 +16,8 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from ..lib import numbers
+
 #: The value this row would have held, inside ``missing_when`` — what makes MNAR MNAR.
 #: Named like the run's other built-ins (``_count``, ``_first``, ``_last``, ``_total``)
 #: because it is one: a name the language provides rather than one a config declares.
@@ -213,7 +215,7 @@ def _keep_shape(original: str, spiked: float) -> str:
     scale = 10**places
     scaled = spiked * scale
     rounded = -math.floor(-scaled + 0.5) if scaled < 0 else math.floor(scaled + 0.5)
-    text = f"{rounded / scale:.{places}f}"
+    text = numbers.to_fixed(rounded / scale, places)
 
     # Only a value that was ZERO-PADDED has a width to preserve. `12.89` is five characters
     # wide because the number is, not because the column asked for five.
@@ -228,13 +230,6 @@ def _keep_shape(original: str, spiked: float) -> str:
     whole = body if cut < 0 else body[:cut]
     rest = "" if cut < 0 else body[cut:]
     return ("-" if negative else "") + whole.rjust(len(whole_part), "0") + rest
-
-
-def _number_to_string(n: float) -> str:
-    """``String(n)`` as JavaScript writes it: a whole number carries no decimal point."""
-    if n == round(n) and abs(n) < 1e21:
-        return str(int(n))
-    return repr(n)
 
 
 def _probability(raw: str, label: str) -> float:

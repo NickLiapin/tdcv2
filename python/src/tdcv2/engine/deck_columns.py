@@ -26,8 +26,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 def counter_values(gen: Gen, count: int) -> list[str]:
     """An ``increment``/``decrement`` column. Inside a group it counts the group's rows as they
     stand in the file, on every engine."""
-    ascending = gen.type != "decrement"
-    return [counter.value_at(gen.attrs, i, ascending) for i in range(count)]
+    return counter.generate(gen.attrs, count, ascending=gen.type != "decrement")
 
 
 #: Builds ONE value of a gen for one row — the caller's own column builder, handed in so this

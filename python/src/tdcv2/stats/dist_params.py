@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..expr import as_value
-from ..expr.evaluate import Lists
+from ..expr.evaluate import Lists, prev_in_parameter
 from ..lib import numbers
 
 #: Every parameter any of the nine distributions reads.
@@ -120,7 +120,11 @@ def resolve(
                     seen_text = (ref, cell)
             return cell if cell is not None else ""
 
-        answer = as_value(source, has, read, None, lists)
+        def no_elements() -> None:
+            nonlocal seen_empty
+            seen_empty = True
+
+        answer = as_value(source, has, read, prev_in_parameter, lists, empty_list=no_elements)
         empty = empty or seen_empty
         if seen_text is not None and text is None:
             text = seen_text
@@ -128,7 +132,7 @@ def resolve(
         if isinstance(answer, bool):
             continue
         if isinstance(answer, (int, float)) and answer == answer and abs(answer) != float("inf"):
-            out[name] = numbers.to_text(float(answer))
+            out[name] = str(answer) if isinstance(answer, int) else numbers.to_text(answer)
             continue
         # A bare column reference resolves to the cell's TEXT — `mean="M"` where M holds "100".
         # Arithmetic would have produced a number, but naming a column and nothing else is the

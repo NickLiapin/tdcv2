@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from enum import Enum
 
+from ..lib import numbers
+
 _TOLERANCE = 0.0001
 
 
@@ -60,11 +62,15 @@ def expand(mask: str, value_count: int) -> list[float]:
         fixed_sum += n
 
     if fixed_sum > 100 + _TOLERANCE:
-        raise MaskError(f"percent values sum to {_number(fixed_sum)}, expected <= 100", Kind.SUM)
+        raise MaskError(
+            f"percent values sum to {numbers.to_text(fixed_sum)}, expected <= 100", Kind.SUM
+        )
 
     if not blanks:
         if abs(fixed_sum - 100) > _TOLERANCE:
-            raise MaskError(f"percent values sum to {_number(fixed_sum)}, expected 100", Kind.SUM)
+            raise MaskError(
+                f"percent values sum to {numbers.to_text(fixed_sum)}, expected 100", Kind.SUM
+            )
         return fixed
 
     remainder = (100 - fixed_sum) / len(blanks)
@@ -114,10 +120,3 @@ def normalize_parts(mask: str, value_count: int) -> list[str]:
         # A leading comma means the first entry is anchored and the padding follows it.
         return [parts[0], *([""] * missing), *parts[1:]]
     return [*parts, *([""] * missing)]
-
-
-def _number(value: float) -> str:
-    """A number as JavaScript writes it — a whole one carries no decimal point."""
-    if value == int(value) and abs(value) < 1e21:
-        return str(int(value))
-    return repr(value)

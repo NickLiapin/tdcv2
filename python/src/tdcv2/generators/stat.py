@@ -98,7 +98,7 @@ def statistic(values: list[str | None], op: str, decimals: int | None) -> str:
 
 
 def _mean(values: list[float]) -> float:
-    return sum(values) / len(values)
+    return numbers.add_up(values) / len(values)
 
 
 def _median(values: list[float]) -> float:
@@ -112,7 +112,7 @@ def _median(values: list[float]) -> float:
 def _stddev(values: list[float]) -> float:
     """The POPULATION standard deviation — divided by n, matching ``stddev()`` in an expression."""
     average = _mean(values)
-    variance = sum((v - average) * (v - average) for v in values) / len(values)
+    variance = numbers.add_up((v - average) * (v - average) for v in values) / len(values)
     return tdc_math.sqrt(variance)
 
 
