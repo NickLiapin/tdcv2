@@ -252,13 +252,8 @@ fn keep_shape(original: &str, spiked: f64) -> String {
     } else {
         (scaled + 0.5).floor()
     };
-    let text = format!("{:.*}", places, rounded / scale);
-    // A spike that rounds to zero prints as zero, without a sign, as `decimals=` prints it
-    // everywhere else: `-3 × 0.1` is `0`, not `-0`, in all five.
-    let text = match text.strip_prefix('-') {
-        Some(rest) if rest.bytes().all(|b| b == b'0' || b == b'.') => rest.to_string(),
-        _ => text,
-    };
+    // A spike that rounds to zero prints as zero, without a sign: `-3 × 0.1` is `0`, not `-0`.
+    let text = crate::numbers::to_fixed(rounded / scale, places);
 
     // Only a value that was ZERO-PADDED has a width to preserve. `12.89` is five
     // characters wide because the number is, not because the column asked for five.

@@ -11,6 +11,7 @@ use std::cmp::Ordering;
 
 use super::Expr;
 use crate::engine::{invalid, EngineResult};
+use crate::format::whitespace;
 use crate::numbers;
 
 /// What a name resolves to. Separate `has` because an absent name is not empty.
@@ -44,14 +45,14 @@ pub trait Scope {
         false
     }
 
-    /// Whether this scope is a CONDITION — an `if=`, a `filter=`, an `assert that=`.
+    /// Why this scope refuses `prev()`, when it has no previous row to give.
     ///
     /// Only the refusal message reads it, and only to keep one note from answering two
     /// questions: a condition refuses `prev()` even WITH `mode="sequential"`, so telling
     /// its reader to add an attribute their config already carries is worse than saying
     /// nothing. See `ConditionScope`.
-    fn in_condition(&self) -> bool {
-        false
+    fn prev_refusal(&self) -> &'static str {
+        PREV_NEEDS_ORDER
     }
 
     /// A column's elements, when it is a list — a `repeat=` column, a per-row pool's field.
@@ -63,12 +64,34 @@ pub trait Scope {
     fn list(&self, _name: &str) -> Option<Vec<String>> {
         None
     }
+
+    /// Told when a statistic was asked of a list with nothing in it. `max()` of no members has no
+    /// answer, which is a blank rather than a mistake: a formula leaves the cell empty, as it does
+    /// for a blank operand. A condition needs no telling — it compares with NaN and says no.
+    fn empty_list(&self) {}
 }
+
+/// The run's sentences about `prev()`, shared with `check` (TDC331).
+pub const PREV_NEEDS_ORDER: &str = "prev() needs rows computed in order — add \
+     mode=\"sequential\" to <env>. Without it the engine may compute any row without the one \
+     before it.";
+
+pub const PREV_NOT_IN_CONDITION: &str = "prev() cannot be read from a condition — an if=, \
+     filter= or assert is answered per row and the engine may take the rows in any order. Compute \
+     the lookback in a <gen type=\"formula\"> and test that column instead.";
+
+pub const PREV_NOT_IN_PARAMETER: &str = "prev() cannot be read from a distribution parameter — a \
+     draw is made per row and the engine may take the rows in any order. Compute the lookback in a \
+     <gen type=\"formula\"> and name that column here.";
 
 /// The functions that take a list. Handed a list column by name, they get its elements.
 const LIST_TAKING: [&str; 9] = [
     "sum", "mean", "median", "stddev", "count", "at", "join", "min", "max",
 ];
+
+/// The statistics an empty list has no answer to. `sum` and `count` are not here: nothing adds up
+/// to zero, and there are zero of them.
+const NEEDS_AN_ELEMENT: [&str; 5] = ["max", "min", "mean", "median", "stddev"];
 
 /// The elements behind `node` when it names a list column; `None` for anything else.
 ///
@@ -100,8 +123,8 @@ impl Scope for ConditionScope<'_> {
         self.0.value(name)
     }
 
-    fn in_condition(&self) -> bool {
-        true
+    fn prev_refusal(&self) -> &'static str {
+        PREV_NOT_IN_CONDITION
     }
 
     fn list(&self, name: &str) -> Option<Vec<String>> {
@@ -193,6 +216,11 @@ fn eval(node: &Expr, scope: &dyn Scope) -> EngineResult<V> {
                     None => values.push(eval(arg, scope)?),
                 }
             }
+            if matches!(values.first(), Some(V::Lst(items)) if items.is_empty())
+                && NEEDS_AN_ELEMENT.contains(&name.as_str())
+            {
+                scope.empty_list();
+            }
             call_function(name, &values)?
         }
         Expr::Array(items) => {
@@ -211,7 +239,7 @@ fn eval(node: &Expr, scope: &dyn Scope) -> EngineResult<V> {
             eval(branch, scope)?
         }
         Expr::Computed(_) => {
-            return invalid("if expression: computed member access x[i] is not supported")
+            return invalid("computed member access is not supported in if expressions")
         }
     })
 }
@@ -223,7 +251,7 @@ fn eval(node: &Expr, scope: &dyn Scope) -> EngineResult<V> {
 /// give two answers depending on which layer the author reached for.
 fn euclidean_remainder(a: f64, b: f64) -> EngineResult<f64> {
     if b == 0.0 {
-        return invalid("if expression: the right side of % must not be zero");
+        return invalid("the right side of % must not be zero");
     }
     let magnitude = b.abs();
     let r = a % magnitude;
@@ -247,15 +275,16 @@ fn call_function(name: &str, args: &[V]) -> EngineResult<V> {
     // could not tell the two families apart.
     let num = |i: usize| -> EngineResult<f64> {
         args.get(i).map_or_else(
-            || invalid("if expression: a function was given too few arguments"),
+            || invalid("a function was given too few arguments"),
             |v| Ok(as_number(v)),
         )
     };
     let text = |i: usize| -> EngineResult<String> {
         match args.get(i) {
-            None => invalid("if expression: a function was given too few arguments"),
-            Some(V::Lst(_)) => invalid("if expression: a string function was given a list"),
-            Some(v) => Ok(text(v)),
+            None => invalid("a function was given too few arguments"),
+            Some(V::Lst(_)) => invalid("a string function was given a list"),
+            // A whole number by its own digits: `starts_with(Pan, 4)` asks about the digit 4.
+            Some(v) => Ok(strict_text(v)),
         }
     };
     // A whole number already IS its own rounding, whatever its size, and taking it
@@ -423,7 +452,7 @@ fn call_function(name: &str, args: &[V]) -> EngineResult<V> {
         "sqrt" => V::Num(crate::math::sqrt(num(0)?)),
         "tanh" => V::Num(crate::math::tanh(num(0)?)),
         "tan" => V::Num(crate::math::tan(num(0)?)),
-        _ => return invalid(&format!("if expression: unknown function \"{name}\"")),
+        _ => return invalid(&format!("unknown function \"{name}\"")),
     })
 }
 
@@ -466,7 +495,7 @@ fn list_of(args: &[V], index: usize) -> Cow<'_, [V]> {
 fn list_value(args: &[V], index: usize) -> EngineResult<&[V]> {
     match args.get(index) {
         Some(V::Lst(items)) => Ok(items),
-        None => invalid("if expression: a function was given too few arguments"),
+        None => invalid("a function was given too few arguments"),
         Some(v) => invalid(&format!(
             "at() needs a list, and {} is a single value — split it first, \
              as in at(split(Items, \",\"), 1)",
@@ -478,7 +507,7 @@ fn list_value(args: &[V], index: usize) -> EngineResult<&[V]> {
 /// An index: a whole number, zero or more. Anything else is a mistake, not a shape.
 fn index_value(args: &[V], index: usize) -> EngineResult<usize> {
     let Some(raw) = args.get(index) else {
-        return invalid("if expression: a function was given too few arguments");
+        return invalid("a function was given too few arguments");
     };
     let n = as_number(raw);
     if !n.is_finite() || n.fract() != 0.0 || n < 0.0 {
@@ -583,7 +612,7 @@ fn unary_op(op: &str, arg: &V) -> EngineResult<V> {
             None => V::Num(as_number(arg)),
         },
         other => {
-            return invalid(&format!("if expression: unsupported operator {other}"));
+            return invalid(&format!("unsupported operator {other}"));
         }
     })
 }
@@ -630,18 +659,14 @@ fn binary_op(op: &str, left: &V, right: &V) -> EngineResult<V> {
                 // common thing anyone does with numbers, and `+` was the ONE operator with
                 // this hole -- `-`, `*`, `/` and `%` all go through `as_number` and were
                 // always right, which is why nothing else showed it.
-                //
-                // Joining stays for genuine text (`"a" + "b"`), the only case the escape
-                // hatch was ever meant to serve.
                 match (numeric_operand(left), numeric_operand(right)) {
                     (Some(a), Some(b)) => V::Num(a + b),
-                    _ => {
-                        if matches!(left, V::Num(_)) || matches!(right, V::Num(_)) {
-                            V::Num(as_number(left) + as_number(right))
-                        } else {
-                            V::Str(text(left) + &text(right))
-                        }
-                    }
+                    // One side is text, so the two are joined — whatever the other side is. A
+                    // whole number used to join (`Name + 5`) and a decimal to be refused (`Name +
+                    // 5.5`). A calculation with no answer stays one: `Name + 0/0` must not print
+                    // the word "NaN".
+                    _ if has_no_answer(left) || has_no_answer(right) => V::Num(f64::NAN),
+                    _ => V::Str(strict_text(left) + &strict_text(right)),
                 }
             }
         },
@@ -679,7 +704,7 @@ fn binary_op(op: &str, left: &V, right: &V) -> EngineResult<V> {
             other => loose_equals(left, other),
         }),
         other => {
-            return invalid(&format!("if expression: unsupported operator {other}"));
+            return invalid(&format!("unsupported operator {other}"));
         }
     })
 }
@@ -877,13 +902,18 @@ fn as_number(v: &V) -> f64 {
     }
 }
 
+/// A calculation that came to nothing printable: NaN or an infinity.
+fn has_no_answer(v: &V) -> bool {
+    matches!(v, V::Num(n) if !n.is_finite())
+}
+
 /// The value as a number when it reads as one, else `None` -- the `+` rule's test.
 fn numeric_operand(v: &V) -> Option<f64> {
     match v {
         V::Num(d) => Some(*d),
         V::Int(n) => Some(*n as f64),
         V::Str(s) => {
-            let t = s.trim();
+            let t = whitespace::trim(s);
             if t.is_empty() {
                 return None;
             }
@@ -899,23 +929,54 @@ fn numeric_operand(v: &V) -> Option<f64> {
 }
 
 /// `Number(x)` as JavaScript defines it: blank is zero, unreadable is NaN.
-fn js_number(raw: &str) -> f64 {
-    let s = raw.trim();
+pub fn js_number(raw: &str) -> f64 {
+    let s = whitespace::trim(raw);
     if s.is_empty() {
         return 0.0;
     }
-    if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
-        return i64::from_str_radix(hex, 16).map_or(f64::NAN, |v| v as f64);
+    match s {
+        "Infinity" | "+Infinity" => return f64::INFINITY,
+        "-Infinity" => return f64::NEG_INFINITY,
+        _ => {}
     }
-    // Rust's own parser accepts things JavaScript does not read as numbers:
-    // `inf`, `NaN`, and a leading `+` on some forms. Refusing them here is what
-    // keeps `if="Age > inf"` behaving the same everywhere.
-    if s.chars().any(|c| c.is_alphabetic()) && !s.contains('e') && !s.contains('E') {
+    let bytes = s.as_bytes();
+    if bytes.len() > 2 && bytes[0] == b'0' {
+        let radix = match bytes[1] {
+            b'x' | b'X' => 16,
+            b'o' | b'O' => 8,
+            b'b' | b'B' => 2,
+            _ => 0,
+        };
+        if radix > 0 {
+            return in_radix(&s[2..], radix);
+        }
+    }
+    // Rust also reads `inf`, `infinity` and `NaN`, which JavaScript does not: only the characters
+    // of a decimal are let through, and what they spell is left to the parser.
+    if !bytes.iter().all(|b| b"0123456789.+-eE".contains(b)) {
         return f64::NAN;
     }
-    s.parse::<f64>()
-        .map(|n| if n.is_infinite() { f64::NAN } else { n })
-        .unwrap_or(f64::NAN)
+    s.parse::<f64>().unwrap_or(f64::NAN)
+}
+
+/// `0x1F`, `0o17`, `0b101` without the prefix, rounded once to the nearest double.
+fn in_radix(digits: &str, radix: u32) -> f64 {
+    let mut head: u128 = 0;
+    let mut dropped = 0i32;
+    let mut lost = false;
+    for c in digits.chars() {
+        let Some(digit) = c.to_digit(radix) else {
+            return f64::NAN;
+        };
+        if head >> 120 == 0 {
+            head = head * u128::from(radix) + u128::from(digit);
+        } else {
+            // Past what a double can tell apart: only whether anything was there still counts.
+            dropped += 1;
+            lost |= digit != 0;
+        }
+    }
+    (head | u128::from(lost)) as f64 * f64::from(radix).powi(dropped)
 }
 
 /// `String(x)`: a whole number prints without a decimal point, as in JavaScript.
@@ -943,17 +1004,7 @@ fn eval_prev(args: &[Expr], scope: &dyn Scope) -> EngineResult<V> {
         );
     };
     if !scope.has_previous() {
-        if scope.in_condition() {
-            return invalid(
-                "prev() cannot be read from a condition — an if=, filter= or assert is \
-                 answered per row and the engine may take the rows in any order. Compute the \
-                 lookback in a <gen type=\"formula\"> and test that column instead.",
-            );
-        }
-        return invalid(
-            "prev() needs rows computed in order — add mode=\"sequential\" to <env>. Without it \
-             the engine may compute any row without the one before it.",
-        );
+        return invalid(scope.prev_refusal());
     }
     match scope.previous(target) {
         // No earlier row, or a cell that row did not have: the caller's initial stands in.

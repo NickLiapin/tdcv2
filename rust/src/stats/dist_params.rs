@@ -13,8 +13,9 @@
 use std::collections::BTreeMap;
 
 use crate::engine::{EngineError, EngineResult};
-use crate::expr::evaluate::{as_value, Scope, V};
-use crate::numbers;
+use crate::expr::evaluate::{as_value, Scope, PREV_NOT_IN_PARAMETER, V};
+use crate::format::whitespace;
+use crate::numbers::{self, is_plain_number};
 
 /// Every parameter any of the nine distributions reads.
 pub const PARAMS: [&str; 15] = [
@@ -30,15 +31,6 @@ pub struct Resolved {
     pub attrs: BTreeMap<String, String>,
     /// A referenced column was empty on this row, so nothing can be drawn.
     pub empty: bool,
-}
-
-/// Digits, a point, a sign, an exponent — anything a plain number can be.
-fn is_plain_number(text: &str) -> bool {
-    let body = text.trim();
-    if body.is_empty() {
-        return false;
-    }
-    body.parse::<f64>().is_ok()
 }
 
 /// The parameters this generator wrote as an expression rather than a number.
@@ -95,6 +87,14 @@ impl Scope for WatchedScope<'_> {
         name == "_count" || (self.has_column)(name)
     }
 
+    fn prev_refusal(&self) -> &'static str {
+        PREV_NOT_IN_PARAMETER
+    }
+
+    fn empty_list(&self) {
+        self.seen.borrow_mut().empty = true;
+    }
+
     fn value(&self, name: &str) -> String {
         if name == "_count" {
             return (self.row + 1).to_string();
@@ -102,7 +102,7 @@ impl Scope for WatchedScope<'_> {
         let cell = (self.value_at)(name).unwrap_or_default();
         if (self.has_column)(name) {
             let mut seen = self.seen.borrow_mut();
-            if cell.trim().is_empty() {
+            if whitespace::trim(&cell).is_empty() {
                 seen.empty = true;
             } else if seen.text.is_none() && !is_plain_number(&cell) {
                 seen.text = Some((name.to_string(), cell.clone()));

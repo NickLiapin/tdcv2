@@ -15,14 +15,17 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use super::int_range::{IntRange, Span};
 use super::rand;
 use super::scan;
 use crate::distribution::{deck, percent_mask};
 use crate::engine::{invalid, EngineError, EngineResult};
 use crate::memo::TextMemo;
+use crate::numbers;
 use crate::prng::Sfc32;
 
-/// An inclusive integer range; `width` is the zero-padding the source implied.
+/// An inclusive integer range; `width` is how many DIGITS its bounds were written with when one
+/// has a leading zero — `007..012` is 3 — and 0 otherwise.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Range {
     pub min: i64,
@@ -99,24 +102,55 @@ pub fn generate(
 
     let decimals = parse_decimals(attr("decimals"))?;
     if decimals > 0 && !ranges.is_empty() && allowed.is_none() {
+        let grid = decimal_grid(&ranges, decimals);
         return Ok((0..count)
-            .map(|_| random_decimal(&ranges, decimals, prng))
+            .map(|_| numbers::with_point(grid.draw(prng), decimals))
             .collect());
     }
+
+    // Every number that is left is as likely as any other: `value="0..9" exclude="3"` is uniform
+    // over the nine, so the intervals are drawn from as one set.
+    let left = allowed.map(|intervals| {
+        IntRange::new(
+            intervals
+                .iter()
+                .map(|iv| Span {
+                    min: i128::from(iv.min),
+                    max: i128::from(iv.max),
+                })
+                .collect(),
+        )
+    });
+    let spans: Vec<IntRange> = ranges.iter().map(|r| IntRange::of(r.min, r.max)).collect();
+    let draw_number = |width: usize, prng: &mut Sfc32| -> String {
+        if let Some(left) = &left {
+            return padded(left.draw(prng), width, allowed_width);
+        }
+        // One range costs no draw of its own. Spending one to "choose" among a single option would
+        // shift every column after this one.
+        let picked = if spans.len() == 1 {
+            0
+        } else {
+            rand::next_int(prng, 0, spans.len() as i32).max(0) as usize
+        };
+        padded(spans[picked].draw(prng), width, ranges[picked].width)
+    };
 
     let widths = materialize_widths(count, &length_choices, percent, prng)?;
     let mut result = Vec::with_capacity(count);
     for width in widths {
-        let value = match &allowed {
-            Some(intervals) => draw_guarded(
-                intervals,
-                if width > 0 { width } else { allowed_width },
-                allow_leading_zero,
-                prng,
-            ),
-            None if ranges.is_empty() => digit_string(width, allow_leading_zero, prng),
-            None => draw_guarded_range(&ranges, width, allow_leading_zero, prng),
-        };
+        if ranges.is_empty() {
+            result.push(digit_string(width, allow_leading_zero, prng));
+            continue;
+        }
+        // Bounded at 100 attempts, exactly as the reference bounds it: a range that can only
+        // produce leading zeros would otherwise spin forever.
+        let mut value = draw_number(width, prng);
+        let mut guard = 0;
+        while !allow_leading_zero && leads_with_zero(&value) && guard < 100 {
+            value = draw_number(width, prng);
+            guard += 1;
+        }
         result.push(value);
     }
 
@@ -198,9 +232,10 @@ fn parse_range(range: &str) -> EngineResult<Range> {
 }
 
 fn make_range(min_text: &str, max_text: &str, source: &str) -> EngineResult<Range> {
+    // A bound past the signed 64-bit range is a number, only not one a column can hold.
     let (Ok(min), Ok(max)) = (min_text.parse::<i64>(), max_text.parse::<i64>()) else {
         return invalid(&format!(
-            "number generator: invalid range \"{source}\" (expected MIN..MAX)"
+            "number generator: invalid numeric range \"{source}\""
         ));
     };
     if min > max {
@@ -217,9 +252,9 @@ fn make_range(min_text: &str, max_text: &str, source: &str) -> EngineResult<Rang
 
 /// Zero-padding is implied by the way the bounds were written, never by magnitude.
 fn infer_width(min_text: &str, max_text: &str) -> usize {
-    if min_text.starts_with('-') || max_text.starts_with('-') {
-        return 0;
-    }
+    // The minus is not a digit: `-05..05` is two digits wide on both sides of zero.
+    let min_text = min_text.strip_prefix('-').unwrap_or(min_text);
+    let max_text = max_text.strip_prefix('-').unwrap_or(max_text);
     let leading_zero = |s: &str| s.len() > 1 && s.starts_with('0');
     if leading_zero(min_text) || leading_zero(max_text) {
         min_text.len().max(max_text.len())
@@ -400,7 +435,10 @@ fn merge(mut intervals: Vec<Interval>) -> Vec<Interval> {
     let mut merged: Vec<Interval> = Vec::new();
     for iv in intervals {
         match merged.last_mut() {
-            Some(last) if iv.min <= last.max + 1 => last.max = last.max.max(iv.max),
+            // Subtracted rather than added: `max + 1` leaves the domain at its very end.
+            Some(last) if iv.min <= last.max || iv.min - 1 == last.max => {
+                last.max = last.max.max(iv.max);
+            }
             _ => merged.push(iv),
         }
     }
@@ -434,43 +472,6 @@ fn subtract(ranges: &[Interval], excludes: &[Interval]) -> Vec<Interval> {
     result
 }
 
-/// A draw, redrawn while it starts with a zero it is not allowed to start with.
-///
-/// The guard is bounded at 100 attempts, exactly as the reference bounds it: a
-/// range that can only produce leading zeros would otherwise spin forever, and
-/// giving up after a fixed number keeps the draw count predictable.
-fn draw_guarded(
-    intervals: &[Interval],
-    width: usize,
-    allow_leading_zero: bool,
-    prng: &mut Sfc32,
-) -> String {
-    let mut s = draw_weighted(intervals, width, prng);
-    let mut guard = 0;
-    while !allow_leading_zero && s.starts_with('0') && guard < 100 {
-        s = draw_weighted(intervals, width, prng);
-        guard += 1;
-    }
-    s
-}
-
-/// One draw over the total size, then map it into whichever interval holds that
-/// index.
-fn draw_weighted(intervals: &[Interval], width: usize, prng: &mut Sfc32) -> String {
-    let total: i64 = intervals.iter().map(|iv| iv.max - iv.min + 1).sum();
-    let mut k = rand::next_long(prng, 0, total);
-    let mut n = intervals[0].min;
-    for iv in intervals {
-        let size = iv.max - iv.min + 1;
-        if k < size {
-            n = iv.min + k;
-            break;
-        }
-        k -= size;
-    }
-    pad(&n.to_string(), width)
-}
-
 fn parse_decimals(raw: Option<&str>) -> EngineResult<usize> {
     let Some(raw) = raw else { return Ok(0) };
     if raw.trim().is_empty() {
@@ -482,34 +483,6 @@ fn parse_decimals(raw: Option<&str>) -> EngineResult<usize> {
     }
 }
 
-fn draw_guarded_range(
-    ranges: &[Range],
-    width: usize,
-    allow_leading_zero: bool,
-    prng: &mut Sfc32,
-) -> String {
-    let mut s = draw_range(ranges, width, prng);
-    let mut guard = 0;
-    while !allow_leading_zero && s.starts_with('0') && guard < 100 {
-        s = draw_range(ranges, width, prng);
-        guard += 1;
-    }
-    s
-}
-
-fn draw_range(ranges: &[Range], width: usize, prng: &mut Sfc32) -> String {
-    // One range costs no draw of its own. Spending one to "choose" among a
-    // single option would shift every column after this one.
-    let range = if ranges.len() == 1 {
-        ranges[0]
-    } else {
-        ranges[rand::next_int(prng, 0, ranges.len() as i32).max(0) as usize]
-    };
-    let n = rand::next_long(prng, range.min, range.max + 1);
-    let actual = if width > 0 { width } else { range.width };
-    pad(&n.to_string(), actual)
-}
-
 fn digit_string(width: usize, allow_leading_zero: bool, prng: &mut Sfc32) -> String {
     let mut result = String::with_capacity(width);
     for i in 0..width {
@@ -519,72 +492,47 @@ fn digit_string(width: usize, allow_leading_zero: bool, prng: &mut Sfc32) -> Str
     result
 }
 
-/// A uniform draw over the decimal grid of the range.
+/// The decimal grid of the ranges, to draw from uniformly.
 ///
 /// Scaling by a power of ten and drawing one integer costs the same single draw
 /// an integer range costs. Drawing the whole part and the fraction separately
-/// would cost two and would over-represent the endpoints.
-fn random_decimal(ranges: &[Range], decimals: usize, prng: &mut Sfc32) -> String {
-    let scale = 10f64.powi(decimals as i32);
-    let mut lo = Vec::with_capacity(ranges.len());
-    let mut size = Vec::with_capacity(ranges.len());
-    let mut total = 0i64;
-    for r in ranges {
-        // `round` is half-away-from-zero in Rust and in .NET's
-        // MidpointRounding.AwayFromZero; the reference's Math.round is
-        // half-up, which differs only for negative halves — and a bound is an
-        // integer here, so the product lands on one exactly.
-        let l = (r.min as f64 * scale).round() as i64;
-        let s = (r.max as f64 * scale).round() as i64 - l + 1;
-        lo.push(l);
-        size.push(s);
-        total += s;
-    }
-
-    let mut pick = (prng.next() * total as f64).floor() as i64;
-    for i in 0..ranges.len() {
-        if pick < size[i] {
-            return fixed(lo[i] + pick, decimals);
-        }
-        pick -= size[i];
-    }
-
-    let last = ranges.len() - 1;
-    fixed(lo[last] + size[last] - 1, decimals)
-}
-
-/// A scaled integer written back out with its decimal point.
-///
-/// Done on the integer rather than by dividing and formatting the double. The
-/// value has exactly `decimals` places by construction, so there is nothing to
-/// round — and rounding is where .NET, JavaScript and Rust each pick a different
-/// rule for a tie. Formatting the integer cannot land on one.
-fn fixed(scaled: i64, decimals: usize) -> String {
-    if decimals == 0 {
-        return scaled.to_string();
-    }
-    let negative = scaled < 0;
-    let digits = scaled.unsigned_abs().to_string();
-    let padded = if digits.len() <= decimals {
-        format!("{}{}", "0".repeat(decimals + 1 - digits.len()), digits)
-    } else {
-        digits
-    };
-    let split = padded.len() - decimals;
-    format!(
-        "{}{}.{}",
-        if negative { "-" } else { "" },
-        &padded[..split],
-        &padded[split..]
+/// would cost two and would over-represent the endpoints. The integer is printed
+/// with the point put back, so the last decimal is as exact as the first however
+/// large the range.
+fn decimal_grid(ranges: &[Range], decimals: usize) -> IntRange {
+    let scale = 10i128.pow(decimals as u32);
+    IntRange::new(
+        ranges
+            .iter()
+            .map(|r| Span {
+                min: i128::from(r.min) * scale,
+                max: i128::from(r.max) * scale,
+            })
+            .collect(),
     )
 }
 
-fn pad(s: &str, width: usize) -> String {
-    if s.len() >= width {
-        s.to_string()
+/// The first DIGIT is a zero — the sign is not one.
+fn leads_with_zero(text: &str) -> bool {
+    text.strip_prefix('-').unwrap_or(text).starts_with('0')
+}
+
+/// A drawn number at its width, the zeros between the sign and the digits: `-045`, never `0-45`.
+///
+/// `length` is a display width, so it counts characters: at `length="4"` both `0045` and `-045`
+/// are four wide and the column lines up. The width a range was WRITTEN with counts digits, so
+/// `-05..05` prints `-03` and `03`, the way its own bounds are spelled.
+fn padded(number: i128, length: usize, digits: usize) -> String {
+    let sign = if number < 0 { "-" } else { "" };
+    let width = if length > 0 {
+        length - sign.len()
     } else {
-        format!("{}{s}", "0".repeat(width - s.len()))
-    }
+        digits
+    };
+    let text = number.unsigned_abs().to_string();
+    // Not a format width: that is a u16, and a wide `length=` would panic.
+    let zeros = "0".repeat(width.saturating_sub(text.len()));
+    format!("{sign}{zeros}{text}")
 }
 
 /// The length groups of a `length=` that also carries a `percent=`, or `None`.

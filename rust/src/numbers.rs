@@ -22,11 +22,19 @@
 //! is `m × 5^|e|` over `10^|e|`. So the expansion is computed exactly, in
 //! decimal, and rounded there.
 
+use crate::format::whitespace;
+
+/// Above it a double no longer holds every whole number, and the shortest digits are not all of
+/// them.
+const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
+
 /// `value` as JavaScript's `String(value)` would write it.
 ///
-/// The rule that catches a port out: a whole number carries no decimal point.
-/// `100`, never `100.0` — and every diagnostic that quotes a number compares as
-/// text.
+/// The rule is ECMAScript's `Number.prototype.toString`, the same in all five implementations: the
+/// fewest digits that read back as the same double, an exponent only from 1e21 up and below 1e-6,
+/// and no decimal point on a whole number. Every place a double is printed goes through here — a
+/// formula, a statistic, a distribution parameter, a message — and `number-vectors.json` holds the
+/// table all five are checked against.
 pub fn to_text(value: f64) -> String {
     if value.is_nan() {
         return "NaN".to_string();
@@ -34,17 +42,67 @@ pub fn to_text(value: f64) -> String {
     if value.is_infinite() {
         return if value > 0.0 { "Infinity" } else { "-Infinity" }.to_string();
     }
-    if value == value.trunc() && value.abs() < 1e21 {
+    if value == value.trunc() && value.abs() <= MAX_SAFE {
         // `-0` prints as `0` in JavaScript.
-        let whole = value as i64;
-        return whole.to_string();
+        return (value as i64).to_string();
     }
-    let mut s = format!("{value}");
-    if s.contains('e') {
-        // Rust writes `1e21`; JavaScript writes `1e+21`.
-        s = s.replace('e', "e+").replace("e+-", "e-");
+    // `{:e}` gives the shortest digits; where the point goes is JavaScript's rule, not Rust's.
+    let scientific = format!("{:e}", value.abs());
+    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
+    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let exponent: i32 = exponent.parse().unwrap_or(0);
+    // The value is 0.DIGITS × 10^point.
+    let point = exponent + 1;
+    let sign = if value < 0.0 { "-" } else { "" };
+    if point > 21 || point <= -6 {
+        let fraction = if digits.len() > 1 {
+            format!(".{}", &digits[1..])
+        } else {
+            String::new()
+        };
+        let sign_of_exponent = if exponent < 0 { '-' } else { '+' };
+        return format!(
+            "{sign}{}{fraction}e{sign_of_exponent}{}",
+            &digits[..1],
+            exponent.abs()
+        );
     }
-    s
+    if point <= 0 {
+        return format!(
+            "{sign}0.{}{digits}",
+            "0".repeat(point.unsigned_abs() as usize)
+        );
+    }
+    let point = point as usize;
+    if point >= digits.len() {
+        return format!("{sign}{digits}{}", "0".repeat(point - digits.len()));
+    }
+    format!("{sign}{}.{}", &digits[..point], &digits[point..])
+}
+
+/// Whether a text reads as a number: digits with an optional sign, point and exponent. Not what
+/// Rust's own parser takes, which reads `inf` and `NaN` as numbers and a config does not.
+pub fn is_plain_number(text: &str) -> bool {
+    let body = whitespace::trim(text);
+    body.bytes()
+        .all(|b| b.is_ascii_digit() || b"+-.eE".contains(&b))
+        && body.parse::<f64>().is_ok()
+}
+
+/// A whole number of units of the last decimal place, with the point put back: `149` at two
+/// decimals is `1.49`. Exact, where `149 / 100` printed is only as good as the division.
+pub fn with_point(units: i128, decimals: usize) -> String {
+    if decimals == 0 {
+        return units.to_string();
+    }
+    let digits = format!("{:0>width$}", units.unsigned_abs(), width = decimals + 1);
+    let point = digits.len() - decimals;
+    format!(
+        "{}{}.{}",
+        if units < 0 { "-" } else { "" },
+        &digits[..point],
+        &digits[point..]
+    )
 }
 
 /// `value` rounded to `decimals` places, as JavaScript's `toFixed` rounds it.

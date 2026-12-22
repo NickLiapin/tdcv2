@@ -6,7 +6,89 @@
 //! *silently*, and a table written from memory would have agreed with my
 //! memory rather than with the reference.
 
+mod common;
+
+use std::collections::BTreeMap;
+
+use tdcv2::expr::evaluate::js_number;
+use tdcv2::generators::counter;
+use tdcv2::json::Value;
 use tdcv2::numbers::{to_fixed, to_text};
+
+#[test]
+fn a_double_prints_as_the_reference_prints_it() {
+    let fixture = common::read_fixture("number-vectors.json");
+    let vectors = fixture
+        .get("vectors")
+        .and_then(Value::as_array)
+        .expect("the fixture has vectors");
+    assert!(vectors.len() > 400, "only {} vectors", vectors.len());
+    for vector in vectors {
+        let bits = vector.get("bits").and_then(Value::as_str).expect("bits");
+        let value = f64::from_bits(u64::from_str_radix(bits, 16).expect("sixteen hex digits"));
+        assert_eq!(
+            to_text(value),
+            vector.get("text").and_then(Value::as_str).expect("text"),
+            "{bits}"
+        );
+    }
+}
+
+#[test]
+fn a_text_counts_as_the_number_the_reference_reads() {
+    let fixture = common::read_fixture("number-vectors.json");
+    let reads = fixture
+        .get("reads")
+        .and_then(Value::as_array)
+        .expect("the fixture has reads");
+    assert!(reads.len() > 80, "only {} reads", reads.len());
+    for read in reads {
+        let text = read.get("text").and_then(Value::as_str).expect("text");
+        let value = js_number(text);
+        let bits = if value.is_nan() {
+            "NaN".to_string()
+        } else {
+            format!("{:016x}", value.to_bits())
+        };
+        assert_eq!(
+            bits,
+            read.get("bits").and_then(Value::as_str).expect("bits"),
+            "{text:?}"
+        );
+    }
+}
+
+fn counter_attrs(value: &str, step: &str) -> BTreeMap<String, String> {
+    [("value", value), ("step", step)]
+        .map(|(name, text)| (name.to_string(), text.to_string()))
+        .into()
+}
+
+#[test]
+fn a_counter_reaches_the_ends_of_sixty_four_bits() {
+    let max = "9223372036854775807";
+    let min = "-9223372036854775808";
+    for (value, step, row, up, want) in [
+        ("0", max, 1, true, max),
+        (max, max, 2, false, "-9223372036854775807"),
+        ("0", min, 1, true, min),
+        ("-1", max, 1, false, min),
+    ] {
+        assert_eq!(
+            counter::value_at(&counter_attrs(value, step), row, up).expect("in range"),
+            want
+        );
+    }
+}
+
+#[test]
+fn a_counter_past_the_end_is_refused_by_name() {
+    let refused = counter::value_at(&counter_attrs("0", "-9223372036854775808"), 1, false);
+    assert_eq!(
+        refused.expect_err("one past the end").to_string(),
+        "a counter cannot reach 9223372036854775808: it is outside the signed 64-bit range"
+    );
+}
 
 #[test]
 fn to_fixed_matches_javascript_on_the_cases_the_two_languages_disagree_about() {

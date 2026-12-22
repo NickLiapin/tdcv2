@@ -15,13 +15,8 @@ use std::collections::BTreeMap;
 
 use crate::engine::{EngineError, EngineResult};
 use crate::expr::evaluate::{as_value, Scope, V};
+use crate::format::whitespace;
 use crate::numbers;
-
-/// Digits, a point, a sign, an exponent — anything a plain number can be.
-pub fn is_plain_number(text: &str) -> bool {
-    let body = text.trim();
-    !body.is_empty() && body.parse::<f64>().is_ok()
-}
 
 /// `expr=`, which a formula cannot do without.
 pub fn expression_of(attrs: &BTreeMap<String, String>) -> EngineResult<String> {
@@ -55,7 +50,7 @@ pub fn decimals_of(attrs: &BTreeMap<String, String>) -> EngineResult<Option<usiz
 /// What one row's evaluation read, so a refusal can point at the cause.
 #[derive(Default)]
 pub struct ColumnsRead {
-    /// A referenced column was empty on this row.
+    /// A referenced column was empty on this row, or a statistic was asked of an empty list.
     pub empty: bool,
     /// The first column that held TEXT rather than a number, and what it held.
     pub text: Option<(String, String)>,
@@ -142,6 +137,10 @@ impl Scope for RowScope<'_> {
         (self.list_at?)(name)
     }
 
+    fn empty_list(&self) {
+        self.read.borrow_mut().empty = true;
+    }
+
     fn value(&self, name: &str) -> String {
         if name == "_count" {
             return (self.row + 1).to_string();
@@ -149,9 +148,9 @@ impl Scope for RowScope<'_> {
         let cell = (self.value_at)(name).unwrap_or_default();
         if (self.has_column)(name) {
             let mut read = self.read.borrow_mut();
-            if cell.trim().is_empty() {
+            if whitespace::trim(&cell).is_empty() {
                 read.empty = true;
-            } else if read.text.is_none() && !is_plain_number(&cell) {
+            } else if read.text.is_none() && !numbers::is_plain_number(&cell) {
                 read.text = Some((name.to_string(), cell.clone()));
             }
         }

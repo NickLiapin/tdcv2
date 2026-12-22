@@ -14,6 +14,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
+use crate::generators::counter;
 use crate::model::{Config, Gen, Item, Mix, SequenceSpec, Source};
 use crate::output::column_type::{ColumnType, Kind, TypeError};
 
@@ -266,7 +267,8 @@ fn derive_gen(gen: &Gen, config: &Config) -> Option<ColumnType> {
             // cell fractional, and calling that an int64 does not merely mislabel it: the
             // Parquet writer refuses the first row and the run dies, on a config that
             // prints perfectly well as text.
-            let fractional = is_fractional(gen.attr("value")) || is_fractional(gen.attr("step"));
+            let fractional =
+                counter::of(&gen.attrs, gen.gen_type == "increment").is_ok_and(|c| c.decimals > 0);
             with_nullable(if fractional { "double" } else { "int64" }, nullable)
         }
         // A running total is the arithmetic of the column it reads, so its type
@@ -500,16 +502,4 @@ fn numeric_source(of: &str, config: &Config, nullable: bool) -> Option<ColumnTyp
 
 fn positive(raw: &str) -> bool {
     raw.trim().parse::<f64>().is_ok_and(|v| v > 0.0)
-}
-
-/// A written number with a fractional part — `9.99` and `0.50`, but not `10` or an
-/// attribute that was never given.
-fn is_fractional(text: Option<&str>) -> bool {
-    let Some(body) = text.map(str::trim) else {
-        return false;
-    };
-    if body.is_empty() {
-        return false;
-    }
-    matches!(body.parse::<f64>(), Ok(v) if v.is_finite() && v.fract() != 0.0)
 }

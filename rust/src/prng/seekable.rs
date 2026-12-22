@@ -62,9 +62,25 @@ fn bits_hex(value: f64) -> String {
 /// a double differs between languages, while those 64 bits are pinned by the
 /// standard and printing an integer as hex is exact everywhere. The mixing is
 /// cyrb128 and the stream is sfc32 — the PRNG the rest of TDC already runs on.
+///
+/// Text where a number belongs arrives as NaN, and the answer to it is NaN, as in every other
+/// function. Hashing its bits gave one plausible number on every row, and a different one in a
+/// language whose NaN has the sign bit set.
 pub fn hash_unit(n: f64, salt: f64) -> f64 {
-    let key = format!("{}|{}", bits_hex(n), bits_hex(salt));
+    if n.is_nan() || salt.is_nan() {
+        return f64::NAN;
+    }
+    let key = format!("{}|{}", bits_hex(unsigned(n)), bits_hex(unsigned(salt)));
     generator("hash", &key, 0).next()
+}
+
+/// Zero has two bit patterns and one meaning, so `-0` draws what `0` draws.
+fn unsigned(x: f64) -> f64 {
+    if x == 0.0 {
+        0.0
+    } else {
+        x
+    }
 }
 
 /// Smooth one-dimensional value noise — `noise(t, scale, salt)`.

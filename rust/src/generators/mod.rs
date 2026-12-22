@@ -11,6 +11,7 @@ pub mod http;
 pub mod http_column;
 pub mod http_target;
 pub mod imperfections;
+pub mod int_range;
 pub mod number;
 pub mod quantile;
 pub mod rand;
