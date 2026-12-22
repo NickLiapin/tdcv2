@@ -780,348 +780,50 @@ public static class ConfigBuilder
 
 
     /// <summary>
-    /// A pack whose body is a lone <c>&lt;gen&gt;</c> tag rather than a list of values.
+    /// Every sequence an <c>&lt;env&gt;</c>-shaped body declares, in the order of the file: what a
+    /// pack generator is made of.
     /// </summary>
     /// <remarks>
-    /// Some things cannot be listed — every UUID, every account number — so the pack ships the rule
-    /// that makes one instead. It is written in the same language a config is, and parsed by the
-    /// same grammar, so a pack author needs no second dialect.
+    /// A <c>&lt;mix&gt;</c> and a <c>&lt;switch&gt;</c> stand beside the sequences and are read by
+    /// name as they are. A sequence with nothing in it that makes a value declares no name, so a
+    /// text that prints it is told so.
     /// </remarks>
-    public static Gen ParseGenTag(string source)
+    internal static IReadOnlyList<SequenceSpec> BodySequences(TDCParser.OpenCloseElementContext body)
     {
-        TdcParserFacade.Result parsed = TdcParserFacade.Parse(source);
-        if (!parsed.Ok)
-        {
-            throw new ArgumentException(
-                "pack generator did not parse: " + string.Join("; ", parsed.Problems));
-        }
-
-        foreach (TDCParser.ElementContext element in parsed.Tree.element())
-        {
-            TDCParser.AttrContext[]? selfAttrs = GenAttrsOf(element);
-            if (selfAttrs is not null)
-            {
-                IReadOnlyDictionary<string, string> attrs = Attributes(selfAttrs);
-                string type = attrs.GetValueOrDefault("type", "");
-                if (type.Length == 0)
-                {
-                    throw new ArgumentException(
-                        "<gen> in a generator body is missing a \"type\" attribute");
-                }
-
-                if (!PrimitiveGeneratorTypes.Contains(type))
-                {
-                    throw new ArgumentException(
-                        $"generator type \"{type}\" is not supported as a single-<gen> body "
-                            + $"(supported: {string.Join(", ", PrimitiveGeneratorTypes)}); "
-                            + "to reference data, use <sequence>\u2026</sequence> + <data>");
-                }
-
-                return new Gen(type, attrs);
-            }
-        }
-
-        throw new ArgumentException($"pack generator body has no <gen> tag: {source}");
-    }
-
-    /// <summary>
-    /// A composed pack generator: local sequences, an output template, and an optional
-    /// <c>&lt;valid&gt;</c> predicate.
-    /// </summary>
-    /// <remarks>
-    /// This is how an identifier with a check digit is expressed as editable data rather than as
-    /// engine code: the pack declares the parts, computes the digit, and names the shape they join
-    /// into.
-    /// </remarks>
-    public sealed record PackGenerator(
-        IReadOnlyList<SequenceSpec> Sequences,
-        string Output,
-        TDCParser.OpenCloseElementContext? Validate);
-
-    public static PackGenerator ParsePackBody(string body)
-    {
-        // Wrapped in a document before parsing, exactly as the reference does, so a pack is written
-        // in the same language as a config and read by the same grammar.
-        TdcParserFacade.Result parsed =
-            TdcParserFacade.Parse("<tdc><env count=\"1\">" + body + "</env></tdc>");
-        if (!parsed.Ok)
-        {
-            throw new ArgumentException(
-                "pack generator did not parse: " + string.Join("; ", parsed.Problems));
-        }
-
-        TDCParser.OpenCloseElementContext? tdc = FindElement(parsed.Tree, "tdc");
-        TDCParser.OpenCloseElementContext? env =
-            tdc is null ? null : FindElement(tdc.content(), "env");
-        if (env is null)
-        {
-            throw new ArgumentException("pack generator body did not parse");
-        }
-
         var sequences = new List<SequenceSpec>();
-        string? output = null;
-        foreach (TDCParser.ElementContext child in env.content().element())
+        foreach (TDCParser.OpenCloseElementContext open in Children(body))
         {
-            TDCParser.OpenCloseElementContext open = child.openCloseElement();
-            if (open is not null && open.name.Text == "sequence")
+            switch (open.name.Text)
             {
-                string? refused = WholeColumnDeclaration(open) ?? UnreachableParameter(open);
-                if (refused is not null)
-                {
-                    throw new ArgumentException(refused);
-                }
-
-                string? misplaced = MisplacedInSequence(open);
-                if (misplaced is not null)
-                {
-                    throw new ArgumentException(misplaced);
-                }
-
-                string? badType = DisallowedGenType(open);
-                if (badType is not null)
-                {
-                    throw new ArgumentException(badType);
-                }
-
-                sequences.Add(Sequence(open));
-                continue;
-            }
-
-            // A standalone `<mix name="…">` or `<switch name="…">` is a SEQUENCE, declared beside
-            // the others rather than inside one — the same reading the config parser gives it
-            // above. Skipping them here left the `${{name}}` in the output template with nothing
-            // to resolve against, so the pack emitted its own placeholder as data: `${{p}}` on
-            // every row, exit 0, and `check` calling it valid. It is a documented shape ("Exact
-            // percentages inside a generator") and two shipped packs use it.
-            if (open is not null && open.name.Text is "mix" or "switch")
-            {
-                sequences.Add(open.name.Text == "mix" ? MixSequence(open) : SwitchSequence(open));
-                continue;
-            }
-
-            if (child.dataElement() is TDCParser.DataWithBodyContext withBody)
-            {
-                output = PairedData.Restore(withBody.dataContent().GetText());
+                case "sequence" when MakesAValue(open):
+                    sequences.Add(Sequence(open));
+                    break;
+                case "mix":
+                    sequences.Add(MixSequence(open));
+                    break;
+                case "switch":
+                    sequences.Add(SwitchSequence(open));
+                    break;
+                case "uniq" or "distinct":
+                    sequences.AddRange(BodySequences(open));
+                    break;
             }
         }
 
-        if (output is null)
-        {
-            throw new ArgumentException(
-                "a composed pack generator needs a <data>...</data> output template");
-        }
-
-        return new PackGenerator(sequences, output, FindElement(env.content(), "valid"));
+        return sequences.Where(spec => spec.Name.Length > 0).ToList();
     }
 
-    /// <summary>
-    /// Constructs that belong somewhere other than directly inside a <c>&lt;sequence&gt;</c>.
-    /// </summary>
-    /// <remarks>
-    /// The same five the validator refuses in a config with TDC013, and refused here for the same
-    /// reason — except that in a pack body nothing was refusing them at all. A <c>&lt;mix&gt;</c>
-    /// written inside a pack's <c>&lt;sequence&gt;</c> produced no value and no complaint in the
-    /// reference: the interpolation reached the output as eight literal characters, which is the
-    /// one outcome worse than an error, because the run looks like it worked.
-    /// <para>
-    /// Distribution is an env-level construct: a pack declares its own shares with a
-    /// <c>&lt;mix&gt;</c> at the top of its body, beside the sequences rather than inside one.
-    /// </para>
-    /// </remarks>
-    private static readonly string[] MisplacedInSequenceTags =
-    {
-        "mix", "switch", "case", "default", "map"
-    };
+    private static bool MakesAValue(TDCParser.OpenCloseElementContext sequence) =>
+        FindElement(sequence.content(), "compute") is not null
+        || sequence.content().element().Any(child => GenAttrsOf(child) is not null)
+        || Children(sequence).Any(child => child.name.Text == "distinct"
+            && child.content().element().Any(inner => GenAttrsOf(inner) is not null));
 
-    /// <summary>Why this pack sequence is refused, or null when its children all belong.</summary>
-    private static string? MisplacedInSequence(TDCParser.OpenCloseElementContext sequence)
-    {
-        if (sequence.content() is null)
-        {
-            return null;
-        }
+    private static IEnumerable<TDCParser.OpenCloseElementContext> Children(
+        TDCParser.OpenCloseElementContext parent) =>
+        parent.content().element().Select(child => child.openCloseElement()).Where(open => open is not null);
 
-        foreach (TDCParser.ElementContext child in sequence.content().element())
-        {
-            TDCParser.OpenCloseElementContext open = child.openCloseElement();
-            TDCParser.SelfClosingElementContext self = child.selfClosingElement();
-            string? name = open?.name.Text ?? self?.name.Text;
-            if (name is null || !MisplacedInSequenceTags.Contains(name))
-            {
-                continue;
-            }
-
-            return $"generator has <{name}> directly inside <sequence>, which is not allowed. "
-                + "A <mix> or <switch> is a named construct of its own — declare it beside the "
-                + "sequences in the pack body and reach it as ${{Name}}.";
-        }
-
-        return null;
-    }
-
-    /// <summary>Generator types a pack may use as its whole body.</summary>
-    /// <remarks>
-    /// A pack is a value, so its body may only be something that PRODUCES one on its own. What is
-    /// missing from this list is what makes it worth having: <c>file</c> would read a path relative
-    /// to nothing in particular, <c>http</c> would put a network call behind an address that looks
-    /// like a word list, and <c>template</c> would let one pack call another and cycle.
-    /// </remarks>
-    private static readonly string[] PrimitiveGeneratorTypes =
-    {
-        "text", "number", "regex", "advanced_regex", "symbol", "date", "increment", "decrement"
-    };
-
-    /// <summary>
-    /// Types allowed for a <c>&lt;gen&gt;</c> inside a composed pack's local sequences.
-    /// </summary>
-    /// <remarks>
-    /// <c>template</c> is allowed here and not above: a composed body's whole purpose is to join
-    /// values that come from data lists, and a data list is a leaf, so no cycle is possible through
-    /// one.
-    /// </remarks>
-    private static readonly string[] ComposedGenTypes =
-    {
-        "text", "number", "regex", "advanced_regex", "symbol", "date", "increment", "decrement",
-        "template"
-    };
-
-    /// <summary>
-    /// The first <c>&lt;gen&gt;</c> in this subtree whose type a pack may not use, said as a
-    /// refusal, or null when every one of them is allowed.
-    /// </summary>
-    /// <remarks>
-    /// The parse tree is walked rather than the built spec: a <c>&lt;mix&gt;</c> nested inside a
-    /// pack's <c>&lt;sequence&gt;</c> does not reach the spec here, so walking the spec would look
-    /// straight past the one place a network call is easiest to hide.
-    /// </remarks>
-    private static string? DisallowedGenType(TDCParser.OpenCloseElementContext element)
-    {
-        foreach ((string name, IReadOnlyDictionary<string, string> attrs) in Descendants(element))
-        {
-            if (name != "gen")
-            {
-                continue;
-            }
-
-            string type = attrs.GetValueOrDefault("type", "");
-            if (type.Length > 0 && !ComposedGenTypes.Contains(type))
-            {
-                return $"generator uses <gen type=\"{type}\"> which is not allowed inside a pack "
-                    + "generator";
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>Every element below this one, self-closing and paired alike, depth first.</summary>
-    private static List<(string Name, IReadOnlyDictionary<string, string> Attrs)> Descendants(
-        TDCParser.OpenCloseElementContext element)
-    {
-        var found = new List<(string, IReadOnlyDictionary<string, string>)>();
-        if (element.content() is null)
-        {
-            return found;
-        }
-
-        foreach (TDCParser.ElementContext child in element.content().element())
-        {
-            TDCParser.SelfClosingElementContext self = child.selfClosingElement();
-            if (self is not null)
-            {
-                found.Add((self.name.Text, Attributes(self.attr())));
-                continue;
-            }
-
-            TDCParser.OpenCloseElementContext open = child.openCloseElement();
-            if (open is not null)
-            {
-                found.Add((open.name.Text, Attributes(open.attr())));
-                found.AddRange(Descendants(open));
-            }
-        }
-
-        return found;
-    }
-
-    /// <summary>
-    /// Whole-COLUMN declarations, which a pack body cannot honour.
-    /// </summary>
-    /// <remarks>
-    /// A pack describes how to build ONE value and is asked for one per row. These two say
-    /// something about the column as a whole — which values may repeat across rows, and in what
-    /// order they come out — and answering that needs the row count and every other row, neither of
-    /// which a pack has. Worse, one pack can be drawn from by several sequences in one config, so
-    /// there is no single column for the pack to be speaking about.
-    /// <para>
-    /// <c>&lt;distinct&gt;</c> is deliberately NOT here. It reads like a sibling of <c>uniq=</c> and
-    /// is not one: it constrains fields against each other WITHIN one row, which is exactly what a
-    /// pack can answer on its own — and five shipped full-name packs rely on it to keep a person's
-    /// two surnames from coming out the same.
-    /// </para>
-    /// </remarks>
-    private static readonly string[] WholeColumnAttrs = { "uniq", "order" };
-
-    /// <summary>
-    /// What the ENGINE reads off the calling <c>&lt;gen type="template"&gt;</c> before the pack
-    /// runs. A <c>&lt;sequence&gt;</c> named one of these can never be set by a caller: the
-    /// parameter simply does not exist, however plainly the pack declares it.
-    /// </summary>
-    private static readonly string[] ReservedTemplateNames =
-        new[]
-        {
-            "type", "value", "local", "name", "if", "comment", "anomaly", "anomaly_factor",
-            "anomaly_flag", "missing", "missing_as", "missing_when", "mask", "case", "order", "cycle",
-        };
-
-    /// <summary>
-    /// A pack sequence whose name the engine takes for itself, so no caller can set it.
-    /// </summary>
-    /// <remarks>
-    /// Measured before this was added: 34 shipped packs were in that state, including
-    /// <c>common.internet.email</c>, whose documented <c>local=</c> chose a LOCALE instead of
-    /// the address's local part.
-    /// </remarks>
-    private static string? UnreachableParameter(TDCParser.OpenCloseElementContext sequence)
-    {
-        IReadOnlyDictionary<string, string> attrs = Attributes(sequence.attr());
-        if (!attrs.TryGetValue("name", out string? name)
-            || Array.IndexOf(ReservedTemplateNames, name) < 0)
-        {
-            return null;
-        }
-
-        return $"generator declares <sequence name=\"{name}\">, and \"{name}\" is read by the "
-            + "engine off the calling <gen> before this pack runs, so no caller can ever set it. "
-            + "Rename the sequence: a pack's parameters are its sequence names, and this one is "
-            + "taken.";
-    }
-
-    /// <summary>Why this pack sequence is refused, or null when there is nothing wrong.</summary>
-    private static string? WholeColumnDeclaration(TDCParser.OpenCloseElementContext sequence)
-    {
-        IReadOnlyDictionary<string, string> attrs = Attributes(sequence.attr());
-        string where = attrs.TryGetValue("name", out string? named)
-            ? $"<sequence name=\"{named}\">"
-            : "<sequence>";
-
-        foreach (string attr in WholeColumnAttrs)
-        {
-            if (!attrs.TryGetValue(attr, out string? value) || value.Trim().Length == 0)
-            {
-                continue;
-            }
-
-            return $"generator declares {attr}= on {where}, which a pack cannot honour: a pack "
-                + $"builds ONE value and is asked for one per row, while {attr}= is a property of "
-                + "the whole column. Declare it on the sequence in the config that draws from this "
-                + "pack instead.";
-        }
-
-        return null;
-    }
-
-    private static IReadOnlyDictionary<string, string> Attributes(TDCParser.AttrContext[] attrs)
+    internal static IReadOnlyDictionary<string, string> Attributes(TDCParser.AttrContext[] attrs)
     {
         var result = new Dictionary<string, string>();
         foreach (TDCParser.AttrContext attr in attrs)
@@ -1134,7 +836,7 @@ public static class ConfigBuilder
         return result;
     }
 
-    private static TDCParser.OpenCloseElementContext? FindElement(IParseTree? parent, string name)
+    internal static TDCParser.OpenCloseElementContext? FindElement(IParseTree? parent, string name)
     {
         if (parent is null)
         {
@@ -1179,7 +881,7 @@ public static class ConfigBuilder
     /// <c>&lt;gen type="text" value="a,b"&gt;&lt;/gen&gt;</c> — the ordinary alternative spelling
     /// — was not seen as a generator at all, and the sequence was blamed for having none.
     /// </remarks>
-    private static TDCParser.AttrContext[]? GenAttrsOf(TDCParser.ElementContext child)
+    internal static TDCParser.AttrContext[]? GenAttrsOf(TDCParser.ElementContext child)
     {
         TDCParser.SelfClosingElementContext self = child.selfClosingElement();
         if (self is not null && self.name.Text == "gen")

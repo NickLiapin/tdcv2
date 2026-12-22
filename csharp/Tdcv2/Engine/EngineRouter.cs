@@ -237,7 +237,7 @@ public static class EngineRouter
         // at a time. It used to be routed to engine 3, whose lazy build refused it and handed the
         // run to the in-memory engine every time: `check` named an engine that never ran, and under
         // --jobs the refusal reached workers that had nowhere to fall back to (#67).
-        string? weightedChoice = GenAnywhere(config, IsWeightedAdvancedRegex);
+        string? weightedChoice = GenAnywhere(config, gen => HasWeightedChoice(gen, config, packs));
         if (weightedChoice is not null)
         {
             return new Choice(1, $"\"{weightedChoice}\" has a weighted choice in advanced_regex");
@@ -278,9 +278,18 @@ public static class EngineRouter
             : null;
     }
 
-    /// <summary>A weighted choice in an advanced_regex.</summary>
-    private static bool IsWeightedAdvancedRegex(Gen gen) =>
-        gen.Type == "advanced_regex" && AdvancedRegexGen.HasWeightedChoice(gen.Attr("value") ?? "");
+    /// <summary>
+    /// A weighted choice in an advanced_regex, the config's own or one inside a pack it draws.
+    /// </summary>
+    private static bool HasWeightedChoice(Gen gen, Config config, DataPacks? packs)
+    {
+        string value = gen.Attr("value") ?? "";
+        return gen.Type == "advanced_regex"
+            ? AdvancedRegexGen.HasWeightedChoice(value)
+            : gen.Type == "template"
+                && packs?.HasWeightedChoice(
+                    value, gen.Attr("local") ?? config.Locale, config.Locale) == true;
+    }
 
     /// <summary>A <c>&lt;gen type="file"&gt;</c> that combines <c>weight=</c> and <c>row=</c>.</summary>
     private static bool LinksWeightedRow(Gen gen) =>
@@ -302,7 +311,8 @@ public static class EngineRouter
         return packs is not null
             && address.Length > 0
             && !IsDynamic(address)
-            && packs.RejectsAndApportions(address, gen.Attr("local") ?? config.Locale);
+            && packs.RejectsAndApportions(
+                address, gen.Attr("local") ?? config.Locale, config.Locale);
     }
 
     /// <summary>Any <c>uniq="true"</c> the exact engine cannot lay out, in words.</summary>

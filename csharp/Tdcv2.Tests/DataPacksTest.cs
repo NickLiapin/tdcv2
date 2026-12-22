@@ -117,7 +117,7 @@ public class WeightedPackGeneratorTest
     public void APackReachingAWeightedListIsWholeColumn(string locale, string address)
     {
         Assert.True(
-            DataPacks.Discover().NeedsWholeColumn(address, locale),
+            DataPacks.Discover().NeedsWholeColumn(address, locale, locale),
             address + " draws from a weighted list and must be marked whole-column");
 
         // The mark used to send the whole config to the engine that holds the column. It no
@@ -159,7 +159,7 @@ public class WeightedPackGeneratorTest
     public void APackOverPlainListsStaysPerRow(string locale, string address)
     {
         Assert.False(
-            DataPacks.Discover().NeedsWholeColumn(address, locale),
+            DataPacks.Discover().NeedsWholeColumn(address, locale, locale),
             address + " draws from no weighted list and must keep the streaming engines");
         Assert.Equal(2, Probe(locale, address).Engine);
         Assert.Equal(8, Distinct(locale, address));
@@ -190,8 +190,8 @@ public class WeightedPackGeneratorTest
         File.WriteAllText(Path.Combine(root, "xx", "b.tdc"), Ring("xx.a"));
 
         var packs = new DataPacks(root);
-        Assert.False(packs.NeedsWholeColumn("xx.a", "xx"));
-        Assert.False(packs.NeedsWholeColumn("xx.b", "xx"));
+        Assert.False(packs.NeedsWholeColumn("xx.a", "xx", "xx"));
+        Assert.False(packs.NeedsWholeColumn("xx.b", "xx", "xx"));
 
         Directory.Delete(root, recursive: true);
     }
@@ -207,11 +207,11 @@ public class WeightedPackGeneratorTest
         string data = Path.Combine(PrngVectorsTest.FixturesDir(), "cases", "data");
         DataPacks packs = DataPacks.ForProject(data, new[] { data });
 
-        Assert.True(packs.RejectsAndApportions(address, "en"));
+        Assert.True(packs.RejectsAndApportions(address, "en", "en"));
         // A share alone, no share at all, and no such address.
-        Assert.False(packs.RejectsAndApportions("fa.person.male.fullName", "fa"));
-        Assert.False(packs.RejectsAndApportions("de.person.male.fullName", "de"));
-        Assert.False(packs.RejectsAndApportions("common.demo.no_such_pack", "en"));
+        Assert.False(packs.RejectsAndApportions("fa.person.male.fullName", "fa", "fa"));
+        Assert.False(packs.RejectsAndApportions("de.person.male.fullName", "de", "de"));
+        Assert.False(packs.RejectsAndApportions("common.demo.no_such_pack", "en", "en"));
 
         // Far past the count where a config with nothing to hold leaves the in-memory engine.
         Assert.Equal(1, EngineRouter.Resolve(
@@ -220,6 +220,16 @@ public class WeightedPackGeneratorTest
                 + "<gen type=\"template\" value=\"" + address + "\"/></sequence></env>"
                 + "<block><line><data>${{P}}</data></line></block></tdc>").Tree),
             packs));
+    }
+
+    [Fact]
+    public void TheLocaleListIsTheReferences()
+    {
+        string shared = File.ReadAllText(
+            Path.Combine(PrngVectorsTest.FixturesDir(), "pack-locales.json"));
+        Assert.Equal(
+            System.Text.Json.JsonSerializer.Deserialize<string[]>(shared),
+            Locales.Canonical.OrderBy(l => l, StringComparer.Ordinal));
     }
 
     private static string Ring(string reference) =>

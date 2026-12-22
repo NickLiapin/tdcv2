@@ -338,8 +338,13 @@ public sealed class Tdc
         // even when every value either of them produces is right.
         // `--count` decides how many rows there will be, so the warnings that are arithmetic
         // over the count have to be about that number and not the one in <env>.
-        IReadOnlyList<Diagnostic> found =
-            Validator.Validate(parsed.Tree, _baseDir, _packs, options.Count);
+        // The locale comes from outside too: `--locale`, or the project config's for a config that
+        // names none. That is the same file the packs came from, so a project that installed `ru`
+        // and wrote it down gets Russian without repeating itself in every .tdc.
+        string? projectLocale =
+            ProjectConfig.Load(_baseDir ?? Directory.GetCurrentDirectory()).Locale;
+        IReadOnlyList<Diagnostic> found = Validator.Validate(
+            parsed.Tree, _baseDir, _packs, options.Count, options.Locale, projectLocale);
         // A seed given from outside — `--seed`, or the SeedValue option — fixes the file after
         // all, so the config's missing one is no longer news.
         Diagnostics = options.SeedValue is null
@@ -350,13 +355,8 @@ public sealed class Tdc
             throw new TdcDiagnosticException(Diagnostics, Source);
         }
 
-        // The project config's `locale` is the fallback for a config that declares none — the same
-        // file the packs came from, so a project that installed `ru` and wrote it down gets Russian
-        // without repeating itself in every .tdc.
         _config = ConfigBuilder
-            .Build(
-                parsed.Tree,
-                ProjectConfig.Load(_baseDir ?? Directory.GetCurrentDirectory()).Locale)
+            .Build(parsed.Tree, projectLocale)
             .Override(options.Count, options.SeedValue, options.Locale)
             .WithEngineSelection(
                 options.Engine?.ToString(CultureInfo.InvariantCulture), TrimToNull(options.Mode));

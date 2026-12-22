@@ -60,7 +60,7 @@ public sealed partial class Validator
     };
 
     /// <summary>The nine builtin template paths, in the order the reference lists them.</summary>
-    private static readonly IReadOnlyList<string> KnownTemplatePaths = new[]
+    internal static readonly IReadOnlyList<string> KnownTemplatePaths = new[]
     {
         "person.male.firstName",
         "person.female.firstName",
@@ -118,29 +118,6 @@ public sealed partial class Validator
     /// <summary>Constructs that live at env level; inside a &lt;sequence&gt; they are simply misplaced.</summary>
     private static readonly IReadOnlySet<string> MisplacedInSequence =
         Set("mix", "switch", "case", "default", "map");
-
-    /// <summary>
-    /// What the ENGINE reads off a <c>&lt;gen type="template"&gt;</c> before the pack runs.
-    /// </summary>
-    /// <remarks>
-    /// Kept in step with <c>MemoryEngine.ReservedTemplateAttrs</c>. A pack may claim any OTHER
-    /// name, which is why the ownership table has no jurisdiction there: it refused
-    /// <c>base=</c> on the 39 packs that declare a <c>&lt;sequence name="base"&gt;</c> — the
-    /// whole check-digit family — on configs the engine would have run.
-    /// </remarks>
-    private static readonly IReadOnlySet<string> ReservedTemplateAttrs = Set(
-        "type", "value", "local", "name", "if", "comment", "anomaly", "anomaly_factor",
-        "anomaly_flag", "missing", "missing_as", "missing_when", "mask", "case", "order", "cycle");
-
-    /// <summary>
-    /// What the pack-parameter check may skip: the engine-reserved names plus the wrappers
-    /// applied around the produced value. Using the union of EVERY generator's attributes
-    /// instead meant a name like <c>points=</c> was reported by nobody once the ownership
-    /// check stopped guessing.
-    /// </summary>
-    private static readonly IReadOnlySet<string> PackWrapperAttrs = Set(
-        "anomaly", "anomaly_factor", "anomaly_flag", "case", "comment", "count", "cycle", "flag", "if", "local",
-        "mask", "missing", "missing_as", "missing_when", "name", "order", "parent", "repeat", "separator", "type", "value", "distinct");
 
     /// <summary>
     /// The same, for a date measured from another column — keyed on <c>of=</c>, not on a type.
@@ -639,10 +616,6 @@ public sealed partial class Validator
     private const string UnknownGenAttr =
         "Check the spelling, or see the attributes reference for what a generator takes.";
 
-    /// <summary>Attributes a &lt;gen&gt; may carry that are not pack parameters.</summary>
-    private static readonly IReadOnlySet<string> NotAPackParam =
-        new HashSet<string> { "parent", "count", "flag" };
-
     /// <summary>
     /// Everything a <c>&lt;gen&gt;</c> may carry, whatever its type.
     ///
@@ -686,7 +659,7 @@ public sealed partial class Validator
     /// No pack is named after them, so looking them up on disk would report a missing address for
     /// the two paths that always work.
     /// </remarks>
-    private static readonly IReadOnlySet<string> BuiltinTemplatePaths =
+    internal static readonly IReadOnlySet<string> BuiltinTemplatePaths =
         Set("person.b_day", "date.range");
 
     /// <summary>The document versions this runtime understands.</summary>
@@ -718,6 +691,9 @@ public sealed partial class Validator
     /// while the run uses another is describing a run that is not happening.
     /// </remarks>
     private long? _countOverride;
+
+    /// <summary>The locale the caller asked for, which the config's own does not change.</summary>
+    private readonly string? _localeOverride;
 
     /// <summary>Every sequence name the config declares — what an interpolation may refer to.</summary>
     private readonly HashSet<string> _declaredNames = new(StringComparer.Ordinal);
@@ -992,11 +968,15 @@ public sealed partial class Validator
     private readonly List<(int At, string Expression, string Pool, string Field, string Other,
         int Line, int Column, string? Enclosing, bool Quoted)> _pendingPoolFilters = new();
 
-    private Validator(string? baseDir, DataPacks? packs, long? countOverride)
+    private Validator(
+        string? baseDir, DataPacks? packs, long? countOverride, string? locale,
+        string? defaultLocale)
     {
         _baseDir = baseDir;
         _packs = packs;
         _countOverride = countOverride;
+        _localeOverride = locale;
+        _locale = locale ?? defaultLocale ?? "en";
     }
 
     public static IReadOnlyList<Diagnostic> Validate(TDCParser.DocumentContext document) =>
@@ -1012,18 +992,33 @@ public sealed partial class Validator
     /// one in <c>&lt;env&gt;</c>.
     /// </summary>
     public static IReadOnlyList<Diagnostic> Validate(
-        TDCParser.DocumentContext document, string? baseDir, DataPacks? packs, long? count)
+        TDCParser.DocumentContext document, string? baseDir, DataPacks? packs, long? count) =>
+        Validate(document, baseDir, packs, count, null, null);
+
+    /// <summary>
+    /// The same, plus the locale the run will use.
+    /// </summary>
+    /// <param name="locale">
+    /// The locale the CALLER asked for — <c>--locale</c>, or the option of that name — which the run
+    /// takes instead of <c>&lt;env local="…"&gt;</c>. Without it a config was checked against one
+    /// language and rendered in another: refused for a name list the run would never open, or passed
+    /// and then stopped at the first row.
+    /// </param>
+    /// <param name="defaultLocale">
+    /// The project's own, from <c>tdcv2.config.json</c>, for a config that names none.
+    /// </param>
+    public static IReadOnlyList<Diagnostic> Validate(
+        TDCParser.DocumentContext document, string? baseDir, DataPacks? packs, long? count,
+        string? locale, string? defaultLocale)
     {
-        var v = new Validator(baseDir, packs, count);
+        var v = new Validator(baseDir, packs, count, locale, defaultLocale);
         v.Run(document);
         if (packs is null)
         {
             return v._diagnostics;
         }
 
-        // A pack file the address scan read and could not place — TDC171. Reported after the walk
-        // because the scan is what the walk's own lookups trigger: asking before it has run would
-        // always find nothing.
+        // What is wrong with the pack folders themselves: a file the scan read and could not place.
         var found = new List<Diagnostic>(v._diagnostics);
         found.AddRange(packs.HeaderWarnings());
         return found;
@@ -1816,10 +1811,13 @@ public sealed partial class Validator
             : rounded.ToString(CultureInfo.InvariantCulture);
     }
 
+    private static string? NullIfBlank(string? text) =>
+        string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
     private void CheckEnv(TDCParser.OpenCloseElementContext env)
     {
         IReadOnlyDictionary<string, string> envAttrs = Attributes(env.attr());
-        _locale = envAttrs.GetValueOrDefault("local", "en");
+        _locale = _localeOverride ?? NullIfBlank(envAttrs.GetValueOrDefault("local")) ?? _locale;
 
         // `--count` decides what the run does, so it decides what the arithmetic checks are about.
         // The declared one still has to parse: an override does not excuse `count="x"`.
@@ -1837,44 +1835,22 @@ public sealed partial class Validator
         // have to carry one to match. inject="[%]-[%]" with <data>[Id]-[Id]</data> came out as
         // [Id]-[Id] in five implementations and was refused by none.
         string? inject = envAttrs.GetValueOrDefault("inject");
-        if (inject is not null)
+        if (inject is not null && Format.Interpolate.InjectFault(inject) is { } injectFault)
         {
-            int holes = 0;
-            for (int i = 1; i + 1 < inject.Length; i++)
-            {
-                if (inject[i] == '%')
-                {
-                    holes++;
-                }
-            }
-
             (int line, int column) = At(env, "inject");
-            if (holes == 0)
-            {
-                Error(
-                    "TDC021",
-                    inject.Contains('%')
-                        ? $"inject pattern \"{inject}\" has nothing on both sides of its \"%\" — "
-                            + "interpolation will never match"
-                        : $"inject pattern \"{inject}\" has no \"%\" placeholder — interpolation will "
-                            + "never match",
-                    "The `%` is where the sequence name goes, and it needs an opening and a closing "
-                    + "part around it: inject=\"${{%}}\", inject=\"[%]\", inject=\"%{%}%\".",
-                    line, column);
-            }
-            else if (holes > 1)
-            {
-                Error(
-                    "TDC021",
-                    $"inject pattern \"{inject}\" marks {holes} holes — one marker has room for one",
-                    "A `%` is the hole where the sequence name goes, and there is one of them. The "
-                    + "engine reads the rightmost, so the others stay as a literal `%` in the "
-                    + "wrapper and your text would have to contain one to match. Write a single "
-                    + "hole — inject=\"[%]\" — and repeat the name in the <data> instead: "
-                    + "<data>[Id]-[Id]</data>. inject=\"%{%}%\" is fine, because only its middle "
-                    + "`%` has text on both sides.",
-                    line, column);
-            }
+            Error(
+                "TDC021",
+                injectFault,
+                injectFault.Contains(" holes — ")
+                    ? "A `%` is the hole where the sequence name goes, and there is one of them. The "
+                        + "engine reads the rightmost, so the others stay as a literal `%` in the "
+                        + "wrapper and your text would have to contain one to match. Write a single "
+                        + "hole — inject=\"[%]\" — and repeat the name in the <data> instead: "
+                        + "<data>[Id]-[Id]</data>. inject=\"%{%}%\" is fine, because only its middle "
+                        + "`%` has text on both sides."
+                    : "The `%` is where the sequence name goes, and it needs an opening and a closing "
+                        + "part around it: inject=\"${{%}}\", inject=\"[%]\", inject=\"%{%}%\".",
+                line, column);
         }
 
         // No seed=: a file that will not come out the same twice. A warning, because fresh data
@@ -6769,7 +6745,7 @@ public sealed partial class Validator
                 {
                     Ignored(gen, name, "");
                 }
-                else if (ReservedTemplateAttrs.Contains(name)
+                else if (PackBody.EngineAttributes.Contains(name)
                     && AttributeOwners.TryGetValue(name, out IReadOnlySet<string>? owns)
                     && !owns.Contains("template"))
                 {
@@ -6995,19 +6971,22 @@ public sealed partial class Validator
             return false;
         }
 
-        IReadOnlyList<string>? declared = _packs.ParameterNames(path, _locale);
+        // In the locale the pack is picked in: the <gen>'s own `local=`, or the run's.
+        string? own = NullIfBlank(attrs.GetValueOrDefault("local"));
+        IReadOnlyList<string>? declared = _packs.ParameterNames(path, own ?? _locale);
         if (declared is null)
         {
             return false;
         }
 
-        IReadOnlyDictionary<string, int> widths = _packs.ParameterWidths(path, _locale);
+        IReadOnlyDictionary<string, int> widths = _packs.ParameterWidths(path, own ?? _locale);
 
         foreach (KeyValuePair<string, string> attr in attrs)
         {
-            // parent, count and flag may sit on a <gen> and are each reported by their own
-            // rule; a pack-parameter check must not read them as typos.
-            if (PackWrapperAttrs.Contains(attr.Key) || NotAPackParam.Contains(attr.Key))
+            // What the ENGINE reads off any template <gen>, or refuses on all of them under a rule
+            // of its own, is no parameter of the pack's. Everything else has to be one the pack
+            // declares.
+            if (PackBody.EngineAttributes.Contains(attr.Key))
             {
                 continue;
             }
@@ -7208,19 +7187,14 @@ public sealed partial class Validator
 
                 if (_packs.Exists(path, tLocale))
                 {
-                    // The address resolves; whether the file behind it is usable is a separate
-                    // question, and one worth answering now. A pack a user wrote themselves is
-                    // exactly the kind that is malformed, and finding out on the first row wastes
-                    // the run.
-                    try
-                    {
-                        _packs.Load(path, tLocale);
-                    }
-                    catch (Exception e) when (e is ArgumentException or IOException)
+                    // The address resolves; whether the file behind it is usable, and every pack
+                    // that file draws from, is a separate question, and one worth answering now. A
+                    // pack a user wrote themselves is exactly the kind that is malformed, and
+                    // finding out on the first row wastes the run.
+                    if (_packs.Fault(path, tLocale, _locale) is { } fault)
                     {
                         (int line, int column) = At(gen, "value");
-                        Error(
-                            "TDC170", e.Message, $"Data pack file for \"{path}\".", line, column);
+                        Error("TDC170", fault, "", line, column);
                     }
                 }
                 else
@@ -8229,8 +8203,7 @@ public sealed partial class Validator
 
         Warn(
             "TDC272",
-            $"<env local=\"{_locale}\"> ships no date translations, so this date renders in "
-            + "English",
+            $"locale \"{_locale}\" ships no date translations, so this date renders in English",
             $"Built-in date locales: {Candidates(DateLocales.Names, 6)} \u2014 and any locale "
             + "whose data pack ships a DATE_LOCALE.json translates its dates too. Use "
             + "format=\"YYYY-MM-DD\" \u2014 or any format without month or weekday names \u2014 to get the same text "
@@ -12078,8 +12051,7 @@ public sealed partial class Validator
             string genLocale = local.Length == 0 ? _locale : local;
             bool generator = Engine.UniqSimple.IsGeneratorTemplate(path)
                 || (_packs is not null
-                    && _packs.Exists(path, genLocale)
-                    && _packs.Load(path, genLocale).IsGenerator);
+                    && _packs.Find(_packs.Resolve(path, genLocale))?.IsGenerator == true);
             if (generator)
             {
                 reason = $"template \"{path}\" is a generator \u2014 it composes each value when "

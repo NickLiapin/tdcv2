@@ -148,7 +148,8 @@ internal static class RowPoolColumns
 
         var outer = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var outerInstants = new Dictionary<string, long?[]>(StringComparer.Ordinal);
-        var outerLists = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var outerLists =
+            new Dictionary<string, Func<int, IReadOnlyList<string>>>(StringComparer.Ordinal);
         foreach (string name in above)
         {
             string value = cell(name)!;
@@ -164,7 +165,7 @@ internal static class RowPoolColumns
 
             if (itemsOf(name, row) is { } items)
             {
-                outerLists[name] = items;
+                outerLists[name] = _ => items;
             }
         }
 

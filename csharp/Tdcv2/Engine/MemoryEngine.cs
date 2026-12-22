@@ -96,7 +96,10 @@ public static class MemoryEngine
         // validator has made sure none of them is also a field (TDC320).
         IReadOnlyDictionary<string, string[]>? Outer = null,
         IReadOnlyDictionary<string, long?[]>? OuterInstants = null,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? OuterLists = null)
+        IReadOnlyDictionary<string, Func<int, IReadOnlyList<string>>>? OuterLists = null,
+        // This build is the body of a pack generator, or a part of one: see BodyBuild. Read once,
+        // by the build it was made for.
+        BodyBuild? Body = null)
     {
         /// <summary>The row of the run behind position <paramref name="i"/> of this build.</summary>
         /// <remarks>
@@ -110,6 +113,26 @@ public static class MemoryEngine
 
         internal string? Locale => Config.Locale;
     }
+
+    /// <summary>
+    /// What a pack generator's body asks of the build that a run does not.
+    /// </summary>
+    /// <param name="Prng">
+    /// The generator the caller's column has reached. A run starts its own off the seed.
+    /// </param>
+    /// <param name="RunTotal">
+    /// The rows of the run the body speaks for, which <c>_total</c> and <c>_last</c> answer with,
+    /// however few of them it is built over.
+    /// </param>
+    /// <param name="Siblings">
+    /// Every sequence of the body, when only some of them are being built. A column keeps more than
+    /// its text when another one reads more — the instant behind a date, the value before a mask —
+    /// and that reader may not be among these.
+    /// </param>
+    /// <param name="Instants">Where the build puts those instants, for whoever builds the rest.</param>
+    internal sealed record BodyBuild(
+        Sfc32 Prng, int RunTotal, IReadOnlyList<SequenceSpec> Siblings,
+        Dictionary<string, long?[]> Instants);
 
     public static string Render(Config config) => Render(config, null, null, null);
 
@@ -466,7 +489,7 @@ public static class MemoryEngine
         IReadOnlyDictionary<string, PoolTable> pools,
         IReadOnlyDictionary<string, string[]>? outer,
         IReadOnlyDictionary<string, long?[]>? outerInstants,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? outerLists)
+        IReadOnlyDictionary<string, Func<int, IReadOnlyList<string>>>? outerLists)
     {
         if (count < 1)
         {
@@ -1113,11 +1136,15 @@ public static class MemoryEngine
     /// <c>each=</c> lines print as well, or the outer run's, which is how a POOL body is
     /// materialised so that one of its members can draw from a pool declared above it.
     /// </summary>
-    private static RunColumns BuildColumns(
+    internal static RunColumns BuildColumns(
         Ctx ctx, IReadOnlyDictionary<string, PoolTable>? prebuilt)
     {
         Config config = ctx.Config;
         int count = config.Count;
+        BodyBuild? body = ctx.Body;
+        ctx = ctx with { Body = null };
+        int runTotal = body?.RunTotal ?? count;
+        IReadOnlyList<SequenceSpec> siblings = body?.Siblings ?? config.Sequences;
         // Before a single row exists: can the uniq groups cover `count` at all? The post-build
         // check asks the same question over the finished columns, which means reaching it costs
         // the allocation this refusal is meant to save.
@@ -1137,9 +1164,10 @@ public static class MemoryEngine
         // best and impossible at worst — the last form has thrown the year away. So the column
         // that produced it keeps what it actually generated, and an offset measures from THAT.
         // Only the columns named by some `of=` are kept, so a config with no offset pays nothing.
-        var instants = new Dictionary<string, long?[]>(StringComparer.Ordinal);
+        Dictionary<string, long?[]> instants =
+            body?.Instants ?? new Dictionary<string, long?[]>(StringComparer.Ordinal);
         // An offset inside a `<case>` or an `if=` branch counts too.
-        HashSet<string> wantsInstant = BranchDerived.OffsetSources(config);
+        HashSet<string> wantsInstant = BranchDerived.OffsetSources(siblings);
 
         // Handed to every builder below, so a nested <switch> can look its subject up. The
         // dictionary is filled as the loop runs and read only when a row is resolved, by which
@@ -1170,8 +1198,8 @@ public static class MemoryEngine
         {
             counts[i] = (i + 1).ToString(CultureInfo.InvariantCulture);
             first[i] = i == 0 ? "true" : "false";
-            last[i] = i == count - 1 ? "true" : "false";
-            total[i] = count.ToString(CultureInfo.InvariantCulture);
+            last[i] = i == runTotal - 1 ? "true" : "false";
+            total[i] = runTotal.ToString(CultureInfo.InvariantCulture);
         }
 
         columns["_count"] = counts;
@@ -1193,15 +1221,16 @@ public static class MemoryEngine
             instants[outer.Key] = outer.Value;
         }
 
-        foreach (KeyValuePair<string, IReadOnlyList<string>> outer in ctx.OuterLists
-                     ?? new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal))
+        foreach (KeyValuePair<string, Func<int, IReadOnlyList<string>>> outer in ctx.OuterLists
+                     ?? new Dictionary<string, Func<int, IReadOnlyList<string>>>(
+                         StringComparer.Ordinal))
         {
-            columns.ListOf(outer.Key, _ => outer.Value);
+            columns.ListOf(outer.Key, outer.Value);
         }
 
-        Sfc32 prng = Prng.Prng.Create(config.Seed);
+        Sfc32 prng = body?.Prng ?? Prng.Prng.Create(config.Seed);
         // The run every pack body inside this build speaks for, as `_total` and `_last` do here.
-        ctx = ctx with { Total = count };
+        ctx = ctx with { Total = runTotal };
 
         // A column that takes part in a uniq is dealt over the whole run — see `WholeRun` on the
         // context for why uniq keeps that guarantee.
@@ -1593,7 +1622,7 @@ public static class MemoryEngine
 
             // What the column drew, kept beside what its cells print, for the children that name
             // it. Keyed by the column's own name, a second build draws what the first one drew.
-            if (DrawnValues.KeptBeside(spec, config.Sequences) is { } drawnGen)
+            if (DrawnValues.KeptBeside(spec, siblings) is { } drawnGen)
             {
                 IReadOnlyList<string> kept =
                     applicable == 0 ? Array.Empty<string>()
@@ -2113,7 +2142,7 @@ public static class MemoryEngine
 
         if (entry.IsGenerator)
         {
-            return PackBodyValues(entry, count, prng, ctx, gen.Attrs, gen);
+            return PackGenerator.Values(entry, count, prng, ctx, gen.Attrs, gen);
         }
 
         // A weighted pack is dealt from a deck of its own line counts — the same road percent=
@@ -2129,7 +2158,7 @@ public static class MemoryEngine
             prng);
     }
 
-    private static string ComputeRow(
+    internal static string ComputeRow(
         SequenceSpec spec, IReadOnlyDictionary<string, string[]> columns, int row) =>
         Tdcv2.Compute.Compute.EvaluateRow(
             spec.Name,
@@ -2137,9 +2166,6 @@ public static class MemoryEngine
             (TDCParser.OpenCloseElementContext)spec.Compute!,
             Tdcv2.Compute.Compute.FieldsOf(
                 name => columns.TryGetValue(name, out string[]? column) ? column[row] : null));
-
-
-
 
     // ── row-linked files ─────────────────────────────────────────────────────────────────────
 
@@ -2363,9 +2389,24 @@ public static class MemoryEngine
             locale = ctx.Locale;
         }
 
+        // An attribute names a column with ${{…}} whatever marker the printed text uses.
         Sfc32 prng = Seekable.Generator(ctx.Config.Seed, column, row);
-        string address = Interpolate.Apply(template, ctx.Config.Inject, lookup);
-        DataPacks.Entry? listed = DynamicListEntry(address, locale ?? "", ctx);
+        string address = Interpolate.Apply(template, PackBody.DefaultInject, lookup);
+        bool builtin = address is BirthDayPath or DateRangePath;
+        if (!builtin)
+        {
+            // The config never wrote this address, so the refusal names the template it came from.
+            // One that is right with a broken file behind it is told that file's own fault.
+            string? fault = ctx.Packs.Exists(address, locale)
+                ? ctx.Packs.Fault(address, locale, ctx.Locale)
+                : $"sequence: template value \"{template}\" resolved to unknown address \"{address}\"";
+            if (fault is not null)
+            {
+                throw new ArgumentException(fault);
+            }
+        }
+
+        DataPacks.Entry? listed = builtin ? null : DynamicListEntry(address, locale, ctx);
         if (listed is not null)
         {
             // One draw for the row, whether the list carries weights or not: there is no column
@@ -2382,21 +2423,12 @@ public static class MemoryEngine
             ["local"] = locale ?? "",
         };
         // A body built for one row of an address only the row knows: it counts its own run of one,
-        // as the reference's build of it does.
-        try
-        {
-            IReadOnlyList<string> built = Template(
-                new Gen("template", attrs), 1, prng, ctx with { Total = null }, null);
-            return built.Count == 0 ? "" : built[0];
-        }
-        catch (ArgumentException e)
-            when (address is not (BirthDayPath or DateRangePath) && !ctx.Packs.IsPlaced(address, locale))
-        {
-            // The config never wrote this address, so the refusal names the template it came from.
-            throw new ArgumentException(
-                $"sequence: template value \"{template}\" resolved to unknown address \"{address}\"",
-                e);
-        }
+        // as the reference's build of it does, and is seeded by the column and the row like any body
+        // built for one row. Without them every row that named the same pack got the same value.
+        IReadOnlyList<string> built = Template(
+            new Gen("template", attrs), 1, prng,
+            ctx with { Total = null, ColumnStreamId = column, ColumnRow = row, OneRow = true }, null);
+        return built.Count == 0 ? "" : built[0];
     }
 
     /// <summary>
@@ -2411,24 +2443,10 @@ public static class MemoryEngine
     /// every row, on 389 shipped packs that declare <c>weighted: true</c>, while the SAME file
     /// read by a FIXED address was exact to the row.
     /// </summary>
-    private static DataPacks.Entry? DynamicListEntry(string address, string locale, Ctx ctx)
+    private static DataPacks.Entry? DynamicListEntry(string address, string? locale, Ctx ctx)
     {
-        if (address.Length == 0 || ctx.Packs is null || !ctx.Packs.Exists(address, locale))
-        {
-            return null;
-        }
-
-        DataPacks.Entry entry;
-        try
-        {
-            entry = ctx.Packs.Load(address, locale);
-        }
-        catch (Exception e) when (e is ArgumentException or IOException)
-        {
-            return null;
-        }
-
-        return entry.IsGenerator || entry.Values.Count == 0 ? null : entry;
+        DataPacks.Entry entry = ctx.Packs.Load(address, locale);
+        return entry.IsGenerator ? null : entry;
     }
 
     /// <summary>
@@ -3470,370 +3488,6 @@ public static class MemoryEngine
         return (text, ListItems.SeparatorOf(ListItems.SoleItem(spec.Items)));
     }
 
-    /// <summary>Pack bodies parse once per body text and are then reused.</summary>
-    /// <remarks>
-    /// Keyed by the body's own text, not by its address: one address names a different body in
-    /// every locale (<c>person.male.fullName</c> is Spanish under <c>es</c> and Hungarian under
-    /// <c>hu</c>), and this cache outlives a run, so an address key handed one locale's body to the
-    /// next run that asked for the same address under another.
-    /// </remarks>
-    private static readonly Dictionary<string, object> PackBodies = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// A pack that ships a rule rather than a list.
-    /// </summary>
-    /// <remarks>
-    /// Only the lone-<c>&lt;gen&gt;</c> shape is ported. The composed shape — local sequences
-    /// feeding an output template, which is how an identifier with a check digit is written as
-    /// editable data — needs the compute layer, and refuses by name until that is here.
-    /// </remarks>
-    /// <summary>
-    /// Attributes on a <c>&lt;gen type="template"&gt;</c> that steer the CALL rather than
-    /// parameterise the pack behind it. Everything else may replace a same-named local sequence.
-    /// </summary>
-    private static readonly IReadOnlySet<string> ReservedTemplateAttrs =
-        new HashSet<string>(StringComparer.Ordinal)
-        {
-            "type", "value", "local", "name", "if", "comment", "anomaly", "anomaly_factor",
-            "anomaly_flag", "missing", "missing_as", "mask", "case", "order", "cycle",
-        };
-
-    /// <summary>
-    /// A pack generator's BODY, built for a column: one value per position.
-    /// </summary>
-    /// <remarks>
-    /// <para>The streaming engine resolves a body's own sequences at the cell's number in its
-    /// group, which is the position here.</para>
-    ///
-    /// <para>A body that is one <c>&lt;gen&gt;</c> and needs the whole column is built as the
-    /// one-sequence body the streaming engine builds from it, a sequence named <c>value</c>, so its
-    /// layout is keyed the same. The body's <c>_total</c> and <c>_last</c> speak for the RUN,
-    /// however few rows the body is built over.</para>
-    /// </remarks>
-    private static IReadOnlyList<string> PackBodyValues(
-        DataPacks.Entry entry,
-        int count,
-        Sfc32 prng,
-        Ctx ctx,
-        IReadOnlyDictionary<string, string>? callerAttrs,
-        Gen gen) =>
-        PackGenerator(
-            entry, count, prng, ctx, callerAttrs, PackNeedsWholeColumn(gen, ctx), ctx.Total ?? count);
-
-    private static IReadOnlyList<string> PackGenerator(
-        DataPacks.Entry entry,
-        int count,
-        Sfc32 prng,
-        Ctx ctx,
-        IReadOnlyDictionary<string, string>? callerAttrs,
-        bool wholeColumn,
-        int runTotal)
-    {
-        object body;
-        string source = entry.Generator!;
-        lock (PackBodies)
-        {
-            if (!PackBodies.TryGetValue(source, out body!))
-            {
-                // A body holding <sequence> or <data> is composed; anything else is a lone <gen>.
-                body = source.Contains("<sequence") || source.Contains("<data")
-                    ? ConfigBuilder.ParsePackBody(source)
-                    : ConfigBuilder.ParseGenTag(source);
-                PackBodies[source] = body;
-            }
-        }
-
-        /*
-         * The body gets a SEED and a stream identity, like every other sequence.
-         *
-         * It used to get neither, and the body's local sequences drew off the prng they were
-         * handed. So a weighted pack column MOVED when an unrelated sequence was added in front
-         * of it, the same pack in two columns drew alike, and with no stream identity the body
-         * could not be planned over a column at all — which is why every share-declaring pack
-         * went to this engine.
-         *
-         * The ROW is part of the salt when the body is being built for ONE row: a pack that does
-         * not need the whole column is built per row, and handed a column-wide seed at count 1
-         * the body's own exact-layout machinery plans one slot and gives it to one value, so
-         * every row would draw the same.
-         */
-        string bodySeed = ctx.Config.Seed + "|" + (ctx.ColumnStreamId ?? string.Empty)
-            + (ctx.OneRow && count == 1 && ctx.ColumnRow is int only
-                ? "|" + only.ToString(CultureInfo.InvariantCulture)
-                : string.Empty);
-        // The body is a build of its own: no column identity, no subset, no uniq group — and a
-        // run total that is the outer run's, so `_total` and `_last` inside it describe that run.
-        ctx = ctx with
-        {
-            Config = ctx.Config.WithSeed(bodySeed),
-            ColumnStreamId = null,
-            ColumnRow = null,
-            OneRow = ctx.OneRow,
-            WholeRun = false,
-            Total = runTotal,
-        };
-
-        if (body is Gen packGen)
-        {
-            if (!wholeColumn)
-            {
-                // A lone <gen> body is built with no stream at all, so anything it lays out is
-                // dealt under a key drawn from the PRNG — and a pack nested inside it counts its
-                // own run, as the reference's single-gen build does.
-                return Generate(packGen, count, prng, ctx with { Total = null });
-            }
-
-            // One that apportions a share over the whole column is the one-sequence body the
-            // streaming engine builds from it: a sequence named `value` whose one unnamed part
-            // composes its value, so the part is keyed `value#p0` as any first part is.
-            return ColumnValues(
-                packGen,
-                count,
-                prng,
-                ctx,
-                new PerRow.Stream(ctx.Config.Seed, "value#p0", null));
-        }
-
-        var pack = (ConfigBuilder.PackGenerator)body;
-        var local = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        var pinned = new Dictionary<string, string>(StringComparer.Ordinal);
-
-        // The built-ins, as in any build: `_count` and `_first` count the body's own positions,
-        // `_last` and `_total` the run the body is built for.
-        var counts = new string[count];
-        var first = new string[count];
-        var last = new string[count];
-        var total = new string[count];
-        string totalText = runTotal.ToString(CultureInfo.InvariantCulture);
-        for (int i = 0; i < count; i++)
-        {
-            counts[i] = (i + 1).ToString(CultureInfo.InvariantCulture);
-            first[i] = i == 0 ? "true" : "false";
-            last[i] = i == runTotal - 1 ? "true" : "false";
-            total[i] = totalText;
-        }
-
-        local["_count"] = counts;
-        local["_first"] = first;
-        local["_last"] = last;
-        local["_total"] = total;
-        foreach (SequenceSpec spec in pack.Sequences)
-        {
-            // A caller attribute whose name matches this local sequence replaces it with a
-            // constant column: `<gen type="template" value="common.internet.email"
-            // domain="example.test"/>` is how a pack is parameterised. It draws nothing, so the
-            // rest of the body's deterministic stream is exactly where it would otherwise be.
-            if (callerAttrs is not null
-                && !ReservedTemplateAttrs.Contains(spec.Name)
-                && callerAttrs.TryGetValue(spec.Name, out string? overridden))
-            {
-                var constant = new string[count];
-                Array.Fill(constant, overridden);
-                local[spec.Name] = constant;
-                pinned[spec.Name] = overridden;
-                continue;
-            }
-
-            foreach ((string name, string[] values) in MaterializeLocal(spec, count, prng, ctx, local))
-            {
-                local[name] = values;
-            }
-        }
-
-        if (pack.Validate is not null)
-        {
-            EnforceValid(pack, local, count, prng, ctx, pinned);
-        }
-
-        var rendered = new List<string>(count);
-        for (int row = 0; row < count; row++)
-        {
-            rendered.Add(Interpolate.Apply(pack.Output, ctx.Config.Inject, new RowLookup(local, row)));
-        }
-
-        return rendered;
-    }
-
-    /// <summary>
-    /// One local sequence of a pack body, as the column or columns it contributes.
-    /// </summary>
-    /// <remarks>
-    /// A COMPOUND sequence contributes one column per field, named <c>sequence.field</c> — the same
-    /// shape it has in a config, because the reference runs a pack body through the very sequence
-    /// builder a config goes through. Every <c>.tdc</c> pack that ships is written this way.
-    /// </remarks>
-    private static List<(string Name, string[] Values)> MaterializeLocal(
-        SequenceSpec spec, int count, Sfc32 prng, Ctx ctx,
-        IReadOnlyDictionary<string, string[]> local)
-    {
-        var produced = new List<(string, string[])>();
-        if (spec.IsComputed)
-        {
-            var values = new string[count];
-            for (int i = 0; i < count; i++)
-            {
-                values[i] = ComputeRow(spec, local, i);
-            }
-
-            produced.Add((spec.Name, values));
-            return produced;
-        }
-
-        if (spec.Fields is not null)
-        {
-            // Declaration order off the shared prng: a pack body is a nested build with no stream
-            // of its own, so the fields of one row draw one after another rather than each keying
-            // itself — which is what pairs a given name with the surname beside it.
-            var byField = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-            foreach (Field field in spec.Fields)
-            {
-                IReadOnlyList<string> drawn = ColumnValues(
-                    field.Gen,
-                    count,
-                    prng,
-                    ctx,
-                    new PerRow.Stream(ctx.Config.Seed, spec.Name + "." + field.Name, null),
-                    new bool[count]);
-                byField[field.Name] = drawn.ToList();
-            }
-
-            // After every field exists, never during: a group's members must all be there before
-            // the constraint between them means anything.
-            if (spec.DistinctGroups is not null)
-            {
-                EnforceDistinct(spec, byField, count, prng, ctx, Array.Empty<int>(), true);
-            }
-
-            foreach (Field field in spec.Fields)
-            {
-                produced.Add((spec.Name + "." + field.Name, byField[field.Name].ToArray()));
-            }
-
-            return produced;
-        }
-
-        if (spec.IsMix)
-        {
-            // A `<mix percent>` is how a pack declares a share of its OWN — 60% of Spanish
-            // surnames are two words. The '#switch' suffix is the key the streaming engine
-            // spells, and a pack body is built there too: the two engines have to agree on the
-            // key or they disagree on the value. Without this branch the sequence was not built
-            // at all and the `spec.Gen!` below took the run down with a null reference.
-            IReadOnlyList<string> mixed = MixValues(
-                spec.Mix!,
-                count,
-                prng,
-                new bool[count],
-                ctx,
-                new PerRow.Stream(ctx.Config.Seed, spec.Name + "#switch", null));
-            produced.Add((spec.Name, mixed.ToArray()));
-            return produced;
-        }
-
-        // Keyed by its own name, exactly as a config's sequence is. The body used to be a
-        // nested build with no stream of its own, so no whole-column layout could fire inside it.
-        IReadOnlyList<string> single = ColumnValues(
-            spec.Gen!,
-            count,
-            prng,
-            ctx,
-            new PerRow.Stream(ctx.Config.Seed, spec.Name, null),
-            new bool[count]);
-        produced.Add((spec.Name, single.ToArray()));
-        return produced;
-    }
-
-    /// <summary>How many redraws a <c>&lt;valid&gt;</c> constraint gets before the pack is called impossible.</summary>
-    private const int ValidFuse = 100;
-
-    /// <summary>
-    /// Reject and redraw until the pack's <c>&lt;valid&gt;</c> predicate holds.
-    /// </summary>
-    /// <remarks>
-    /// Some identifiers have combinations that were never issued — a region code that does not
-    /// exist, a date inside a national ID that never happened. Redrawing appends to the stream, so
-    /// the result stays deterministic; the fuse is there because a constraint no draw can satisfy
-    /// would otherwise hang the run rather than report itself.
-    /// </remarks>
-    private static void EnforceValid(
-        ConfigBuilder.PackGenerator pack, Dictionary<string, string[]> local, int count,
-        Sfc32 prng, Ctx ctx, IReadOnlyDictionary<string, string> pinned)
-    {
-        // A PINNED sequence is never redrawn. A caller parameter replaces a local sequence with
-        // a constant, and redrawing it threw that constant away: a config asking for a particular
-        // base got values with nothing to do with it and no word of complaint. When the pin is
-        // all the guard reads there is nothing left to re-roll either, so the answer is fixed
-        // before the first attempt and saying so at once beats a hundred no-ops per row.
-        bool redrawable = pack.Sequences.Any(s => !s.IsComputed && !pinned.ContainsKey(s.Name));
-
-        for (int row = 0; row < count; row++)
-        {
-            int attempts = 0;
-            if (!redrawable && !Holds(pack, local, row))
-            {
-                string named = pinned.Count == 0
-                    ? "the pinned parameters"
-                    : string.Join(", ", pinned.Select(p => $"{p.Key}=\"{p.Value}\""));
-                throw new InvalidOperationException(
-                    $"pack generator <valid> rejects the value built from {named}, and every "
-                    + "sequence the guard reads is pinned, so there is nothing left to redraw. "
-                    + "Pass a value the pack accepts, or drop the parameter and let the pack "
-                    + "draw its own.");
-            }
-
-            while (!Holds(pack, local, row))
-            {
-                if (attempts >= ValidFuse)
-                {
-                    throw new InvalidOperationException(
-                        $"pack generator <valid> constraint could not be satisfied for row {row} "
-                        + $"after {ValidFuse} attempts — the base cannot produce a valid value");
-                }
-
-                attempts++;
-
-                // Every base first, off the shared prng with no keyed stream, as the reference
-                // redraws. A stream keyed by the seed and the sequence name answers the same on
-                // every attempt, so a `text` base under it drew one value a hundred times: a pack
-                // whose guard rejected that value failed outright, and one with a second base
-                // redrew only the other and landed elsewhere than the four.
-                foreach (SequenceSpec spec in pack.Sequences)
-                {
-                    if (spec.IsComputed || pinned.ContainsKey(spec.Name))
-                    {
-                        continue;
-                    }
-
-                    if (spec.Gen is null || spec.Fields is not null)
-                    {
-                        throw new InvalidOperationException(
-                            "pack generator <valid> requires simple <gen> base sequences; "
-                            + $"sequence \"{spec.Name}\" is not supported");
-                    }
-
-                    local[spec.Name][row] =
-                        ColumnValues(spec.Gen, 1, prng, ctx with { OneRow = true }, null)[0];
-                }
-
-                // Then the derived values, on this row, in declaration order.
-                foreach (SequenceSpec spec in pack.Sequences)
-                {
-                    if (spec.IsComputed)
-                    {
-                        local[spec.Name][row] = ComputeRow(spec, local, row);
-                    }
-                }
-            }
-        }
-    }
-
-    private static bool Holds(
-        ConfigBuilder.PackGenerator pack, IReadOnlyDictionary<string, string[]> local, int row) =>
-        Tdcv2.Compute.Compute.EvaluatePredicate(
-            pack.Validate!,
-            Tdcv2.Compute.Compute.FieldsOf(
-                name => local.TryGetValue(name, out string[]? column) ? column[row] : null));
-
     /// <summary>
     /// A conditional sequence: the first branch whose condition holds wins.
     /// </summary>
@@ -4537,7 +4191,7 @@ public static class MemoryEngine
                 stream?.Rows ?? (count == 1 && ctx.ColumnRow is int row ? new[] { row } : null));
     }
 
-    private static IReadOnlyList<string> ColumnValues(
+    internal static IReadOnlyList<string> ColumnValues(
         Gen gen,
         int count,
         Sfc32 prng,
@@ -4987,7 +4641,7 @@ public static class MemoryEngine
     /// Whether a pack GENERATOR apportions a share over the whole column. Its values are
     /// computed rather than listed, so there is no list to lay out.
     /// </summary>
-    private static bool PackNeedsWholeColumn(Gen gen, Ctx ctx)
+    internal static bool PackNeedsWholeColumn(Gen gen, Ctx ctx)
     {
         if (gen.Type != "template")
         {
@@ -4998,7 +4652,7 @@ public static class MemoryEngine
         string locale = PackLocale(gen, ctx);
         return path.Length != 0
             && ctx.Packs.Exists(path, locale)
-            && ctx.Packs.NeedsWholeColumn(path, locale);
+            && ctx.Packs.NeedsWholeColumn(path, locale, ctx.Locale);
     }
 
     /// <summary>
@@ -5501,7 +5155,7 @@ public static class MemoryEngine
         }
     }
 
-    private sealed class RowLookup : Interpolate.ILookup, Evaluate.IScope
+    internal sealed class RowLookup : Interpolate.ILookup, Evaluate.IScope
     {
         private readonly IReadOnlyDictionary<string, string[]> _columns;
         private readonly int _row;

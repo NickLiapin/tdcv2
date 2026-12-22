@@ -73,6 +73,44 @@ public static class Interpolate
         return result.ToString();
     }
 
+    /// <summary>The names a text refers to, in the order it reads, for a check that they exist.</summary>
+    public static IEnumerable<string> NamesIn(string text, string? inject) =>
+        PatternFor(inject) is { } pattern
+            ? pattern.Matches(text).Select(m => ParseReference(m.Groups[1].Value).Name)
+            : Array.Empty<string>();
+
+    /// <summary>
+    /// What is wrong with an <c>inject</c> pattern, in words, or <c>null</c> when it can be used.
+    /// </summary>
+    /// <remarks>
+    /// The renderer splits it on <c>(.+)%(.+)</c>, so it needs one <c>%</c> with text on BOTH
+    /// sides. A pattern that cannot be split stops interpolation altogether, and every reference
+    /// reaches the output as it is written. Asked of <c>&lt;env inject=&gt;</c> and of a pack
+    /// header's <c>inject:</c> alike.
+    /// </remarks>
+    public static string? InjectFault(string pattern)
+    {
+        int holes = 0;
+        for (int i = 1; i + 1 < pattern.Length; i++)
+        {
+            if (pattern[i] == '%')
+            {
+                holes++;
+            }
+        }
+
+        return holes switch
+        {
+            1 => null,
+            > 1 => $"inject pattern \"{pattern}\" marks {holes} holes — one marker has room for one",
+            _ => pattern.Contains('%')
+                ? $"inject pattern \"{pattern}\" has nothing on both sides of its \"%\" — "
+                    + "interpolation will never match"
+                : $"inject pattern \"{pattern}\" has no \"%\" placeholder — interpolation will "
+                    + "never match",
+        };
+    }
+
     private sealed record Filter(string Kind, string? Arg);
 
     private sealed record Reference(string Name, IReadOnlyList<Filter> Filters);

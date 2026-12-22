@@ -154,7 +154,10 @@ internal static class BranchDerived
     /// Those columns keep the instant they generated, so the offset works from the value whatever
     /// <c>format=</c> spelled it as.
     /// </remarks>
-    internal static HashSet<string> OffsetSources(Config config)
+    internal static HashSet<string> OffsetSources(Config config) => OffsetSources(config.Sequences);
+
+    /// <summary>The same over a list of sequences: a pack's body, a pool's members.</summary>
+    internal static HashSet<string> OffsetSources(IReadOnlyList<SequenceSpec> sequences)
     {
         var sources = new HashSet<string>(StringComparer.Ordinal);
         void Visit(Gen? gen)
@@ -200,7 +203,7 @@ internal static class BranchDerived
             }
         }
 
-        foreach (SequenceSpec spec in config.Sequences)
+        foreach (SequenceSpec spec in sequences)
         {
             Visit(spec.Gen);
             foreach (Branch branch in spec.Branches ?? Array.Empty<Branch>())
@@ -222,7 +225,7 @@ internal static class BranchDerived
             // the patient's own admission — so that column has to keep its instants too.
             if (spec.RowPool is not null)
             {
-                sources.UnionWith(OffsetSources(config.WithSequences(spec.RowPool.Body.Sequences)));
+                sources.UnionWith(OffsetSources(spec.RowPool.Body.Sequences));
             }
         }
 

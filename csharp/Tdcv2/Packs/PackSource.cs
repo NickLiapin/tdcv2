@@ -125,6 +125,8 @@ public sealed class DirectorySource : IPackSource
 
     public DirectorySource(string root) => _root = root;
 
+    internal string Root => _root;
+
     private string Resolve(string relativePath) =>
         Path.Combine(_root, relativePath.Replace('/', Path.DirectorySeparatorChar));
 
@@ -181,8 +183,8 @@ public sealed class DirectorySource : IPackSource
 
     public string? Locate(string relativePath)
     {
-        string path = Path.Combine(_root, relativePath.Replace('/', Path.DirectorySeparatorChar));
-        return File.Exists(path) ? path : null;
+        string path = Resolve(relativePath);
+        return File.Exists(path) ? Path.GetFullPath(path) : null;
     }
 
     public override string ToString() => _root;
@@ -201,6 +203,9 @@ public sealed class LayeredSource : IPackSource
     private readonly IReadOnlyList<IPackSource> _sources;
 
     public LayeredSource(IReadOnlyList<IPackSource> sources) => _sources = sources.ToArray();
+
+    /// <summary>The folders themselves, lowest priority first.</summary>
+    internal IReadOnlyList<IPackSource> Sources => _sources;
 
     private IPackSource? Owning(string relativePath)
     {

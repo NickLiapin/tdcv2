@@ -218,6 +218,41 @@ public class QuickTest
             Assert.Equal(c.GetProperty("message").GetString(), caught.Message);
         }
 
+        foreach (System.Text.Json.JsonElement c in root.GetProperty("diagnostics").EnumerateArray())
+        {
+            string name = c.GetProperty("name").GetString()!;
+            var attrs = new Dictionary<string, string>(System.StringComparer.Ordinal)
+            {
+                ["value"] = c.GetProperty("address").GetString()!,
+            };
+            if (c.TryGetProperty("attrs", out System.Text.Json.JsonElement given))
+            {
+                foreach (System.Text.Json.JsonProperty a in given.EnumerateObject())
+                {
+                    attrs[a.Name] = a.Value.GetString()!;
+                }
+            }
+
+            var draw = new QuickDraw(
+                c.GetProperty("seed").GetString()!, c.GetProperty("locale").GetString());
+            string message = Assert.ThrowsAny<Exception>(() => draw.Draw("template", attrs, 1)).Message;
+            if (c.GetProperty("verbatim").GetBoolean())
+            {
+                Assert.True(c.GetProperty("message").GetString() == message, $"{name}: {message}");
+                continue;
+            }
+
+            foreach (System.Text.Json.JsonElement part in c.GetProperty("contains").EnumerateArray())
+            {
+                Assert.True(message.Contains(part.GetString()!), $"{name}: {message}");
+            }
+
+            foreach (System.Text.Json.JsonElement part in c.GetProperty("absent").EnumerateArray())
+            {
+                Assert.False(message.Contains(part.GetString()!), $"{name}: {message}");
+            }
+        }
+
         foreach (System.Text.Json.JsonElement c in root.GetProperty("generators").EnumerateArray())
         {
             string seed = c.GetProperty("seed").GetString()!;

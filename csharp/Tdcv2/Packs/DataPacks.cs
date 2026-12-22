@@ -1,8 +1,7 @@
-using System.Globalization;
+using System.Collections.Concurrent;
 using System.Text.Json;
-using Tdcv2.Errors;
-
 using Tdcv2.Date;
+using Tdcv2.Errors;
 
 namespace Tdcv2.Packs;
 
@@ -18,35 +17,6 @@ namespace Tdcv2.Packs;
 /// </remarks>
 public sealed class DataPacks
 {
-    /// <summary>The extensions a dotted address is tried against, in order.</summary>
-    /// <remarks>
-    /// Nearly every pack is a <c>.txt</c> list; a COMPOSED pack — one whose value a generator body
-    /// builds rather than a line of the file — is a <c>.tdc</c>. The reference ignores the
-    /// extension altogether, and so does the address index below; this list is only the fast path
-    /// that spares an ordinary run the scan.
-    /// </remarks>
-    private static readonly string[] PackExtensions = { ".txt", ".tdc" };
-
-    /// <summary>
-    /// A relative path without its final extension, the way the reference derives an address from
-    /// one. Only the last segment is considered, so <c>nl-be/person/name</c> keeps the dot in its
-    /// folder.
-    /// </summary>
-    private static string StripExtension(string path)
-    {
-        int start = path.LastIndexOf('/') + 1;
-        int dot = path.LastIndexOf('.');
-        return dot > start ? path[..dot] : path;
-    }
-
-    /// <summary>
-    /// A loaded pack.
-    /// </summary>
-    /// <remarks>
-    /// <c>Percents</c> is null unless the pack is weighted. <c>Generator</c> is null unless the pack
-    /// is a generator rather than a list — some packs describe how to build a value instead of
-    /// listing values, because listing every UUID is not a thing anyone can do.
-    /// </remarks>
     /// <summary>The address found a file, and the file cannot be used.</summary>
     /// <remarks>
     /// Its own type because <see cref="Exists"/> has to tell it apart from "no such address". The
@@ -61,12 +31,39 @@ public sealed class DataPacks
         }
     }
 
+    /// <summary>
+    /// A loaded pack.
+    /// </summary>
+    /// <remarks>
+    /// <c>Percents</c> is null unless the pack is weighted. <c>Generator</c> is null unless the pack
+    /// is a generator rather than a list — some packs describe how to build a value instead of
+    /// listing values, because listing every UUID is not a thing anyone can do.
+    /// </remarks>
     public sealed record Entry(
         IReadOnlyList<string> Values, double[]? Percents, string? Generator, double[]? Weights = null)
     {
         public bool Weighted => Percents is not null;
 
         public bool IsGenerator => Generator is not null;
+
+        /// <summary>The generator, read and checked. Present exactly when <c>Generator</c> is.</summary>
+        internal PackBody? Body { get; init; }
+
+        /// <summary>The address the file answers to, whichever way it was asked for.</summary>
+        internal string Address { get; init; } = "";
+
+        /// <summary>
+        /// Why the file cannot be used, or <c>null</c>: an empty list, a body that does not parse,
+        /// a weight that is not a count, two files at one address.
+        /// </summary>
+        /// <remarks>
+        /// Kept beside the address instead of thrown at the scan, because it is a complaint about
+        /// the config that asks for the pack. A broken file nobody uses stops nobody.
+        /// </remarks>
+        internal string? Unusable { get; init; }
+
+        internal static Entry Broken(string address, string sentence) =>
+            new(Array.Empty<string>(), null, null) { Address = address, Unusable = sentence };
     }
 
     /// <summary>
@@ -77,20 +74,14 @@ public sealed class DataPacks
     /// source would silently drop every bundled locale.
     /// </remarks>
     public IPackSource Source { get; }
-    private readonly Dictionary<string, Entry> _cache = new(StringComparer.Ordinal);
 
-    /// <summary>address -&gt; relative file path, built on the first miss and kept.</summary>
-    /// <remarks>
-    /// Null until then: most runs resolve every address straight from its path and never pay for
-    /// the scan.
-    /// </remarks>
-    private Dictionary<string, string>? _addressIndex;
+    /// <summary>The folders behind <see cref="Source"/>, lowest priority first.</summary>
+    private readonly IReadOnlyList<PackLayer> _layers;
 
-    /// <summary>The files the index build read and could not place — TDC171.</summary>
-    /// <remarks>
-    /// Filled by the same pass, so saying so costs nothing over dropping them silently.
-    /// </remarks>
-    private IReadOnlyList<Diagnostic> _unaddressable = Array.Empty<Diagnostic>();
+    /// <summary>What each request resolved to, and what each address holds. Runs may share a loader.</summary>
+    private readonly ConcurrentDictionary<string, string> _resolved = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Entry?> _entries = new(StringComparer.Ordinal);
+    private readonly PackReach _reach;
 
     /// <summary>
     /// Folders searched by <c>src="@data/…"</c>, and by a relative <c>src=</c> the config's own
@@ -102,8 +93,29 @@ public sealed class DataPacks
     {
         Source = source;
         DataRoots = dataRoots?.ToArray() ?? Array.Empty<string>();
+        _layers = (source is LayeredSource layered ? layered.Sources : new[] { source })
+            .Select(folder => new PackLayer(folder, IsShipped(folder))).ToList();
+        _reach = new PackReach(this);
         RegisterDateLocales(source);
     }
+
+    /// <summary>
+    /// The packs that came with this build, whose files stand where their addresses say.
+    /// </summary>
+    /// <remarks>
+    /// Never the folder <c>TDCV2_PACKS</c> names: that one is somebody's own, and its headers are
+    /// read like any other's.
+    /// </remarks>
+    private static bool IsShipped(IPackSource source) =>
+        source is EmbeddedSource
+        || (source is DirectorySource folder && Path.GetFullPath(folder.Root) == ShippedPacks.Value);
+
+    private static readonly Lazy<string?> ShippedPacks = new(() =>
+        (SourceCheckoutPacks(AppContext.BaseDirectory)
+            ?? Path.Combine(AppContext.BaseDirectory, "packs")) is { } folder
+        && Directory.Exists(folder)
+            ? Path.GetFullPath(folder)
+            : null);
 
     /// <summary>
     /// The date words each locale ships — <c>DATE_LOCALE.json</c> beside its name lists.
@@ -117,7 +129,7 @@ public sealed class DataPacks
     /// the built-in fallback to English then stands, and the validator's warning says so.
     /// </remarks>
     /// <summary>Sources already harvested, by their own description — see the note inside.</summary>
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool>
+    private static readonly ConcurrentDictionary<string, bool>
         DateLocaleSources = new(StringComparer.Ordinal);
 
     private static void RegisterDateLocales(IPackSource source)
@@ -356,91 +368,6 @@ public sealed class DataPacks
             : new DataPacks(new LayeredSource(layers), roots);
     }
 
-    /// <summary>Whether an address resolves, without loading it.</summary>
-    public bool Exists(string dottedPath, string? locale)
-    {
-        // A duplicate address RESOLVES — twice, which is the whole complaint, and Load is what
-        // reports it. Answering "no" here would report the collision as a misspelled address and
-        // send the reader hunting for a typo that is not there.
-        if (Candidates(BasePath(dottedPath, locale)).Count > 1)
-        {
-            return true;
-        }
-
-        try
-        {
-            Load(dottedPath, locale);
-            return true;
-        }
-        catch (EmptyPackException)
-        {
-            // It resolves — to nothing at all, which IS the complaint. Load is what reports it.
-            return true;
-        }
-        catch (Exception e) when (e is ArgumentException or IOException)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>Does any file answer this address, usable or not?</summary>
-    /// <remarks>
-    /// Where <see cref="Load"/> looks, without reading what it finds: a file that is there and
-    /// broken is a complaint about the file, never about the address.
-    /// </remarks>
-    internal bool IsPlaced(string dottedPath, string? locale) =>
-        Candidates(BasePath(dottedPath, locale)).Count > 0
-        || (Addresses().TryGetValue(AbsoluteAddress(dottedPath, locale), out string? placed)
-            && Source.Has(placed))
-        || (BaseLocale(locale) is { } fallback && IsPlaced(dottedPath, fallback));
-
-    /// <summary>A pack that lists nothing is refused here rather than drawn from later.</summary>
-    /// <remarks>
-    /// A file with a header and no lines under it parses perfectly well and yields an empty list.
-    /// Nothing downstream expects one: the generator picks <c>values[floor(random * count)]</c>
-    /// and every implementation but the reference crashed on the index — an out-of-range here, an
-    /// IndexError in Python, a panic in Rust — none of them naming the file. Said the way the
-    /// reference has always said it, so the sentence is one sentence in five implementations.
-    /// </remarks>
-    private Entry Checked(Entry entry, string dottedPath, string? locale, string file)
-    {
-        if (entry.Generator is null && entry.Values.Count == 0)
-        {
-            throw new EmptyPackException(
-                $"data-pack address \"{AbsoluteAddress(dottedPath, locale)}\" "
-                    + $"({LocateOr(file)}) has no values");
-        }
-
-        // A `generator: tdc` pack ships a rule instead of a list, and a header with nothing under
-        // it ships neither. This used to answer "pack generator body has no <gen> tag:" without
-        // naming the file, which leaves the author a folder to search by hand.
-        if (entry.Generator is not null && string.IsNullOrWhiteSpace(entry.Generator))
-        {
-            throw new EmptyPackException(
-                $"generator \"{AbsoluteAddress(dottedPath, locale)}\" "
-                    + $"({LocateOr(file)}) has an empty body");
-        }
-
-        // A body that does not PARSE is the same mistake made a different way, and it used to
-        // be found on the first row, as "pack generator did not parse:" — no code, no address,
-        // no file. The grammar is checked here, once per (address, locale) thanks to the cache,
-        // so `check` names the file and the problem before a run — worded the way the
-        // reference words it.
-        if (entry.Generator is not null)
-        {
-            Parser.TdcParserFacade.Result parsed = Parser.TdcParserFacade.Parse(entry.Generator);
-            if (!parsed.Ok)
-            {
-                throw new EmptyPackException(
-                    $"generator \"{AbsoluteAddress(dottedPath, locale)}\" "
-                        + $"({LocateOr(file)}): "
-                        + string.Join("; ", parsed.Problems));
-            }
-        }
-
-        return entry;
-    }
-
     /// <summary>The base language of a regional variant — <c>en-gb</c> to <c>en</c>.</summary>
     /// <remarks>
     /// One step, deliberately. A variant defers to the language it is a variant OF and to nothing
@@ -458,78 +385,88 @@ public sealed class DataPacks
         return dash > 0 ? locale[..dash] : null;
     }
 
-    /// <summary>Where this address's files sit, extension aside.</summary>
-    private string BasePath(string dottedPath, string? locale)
-    {
-        string first = dottedPath.Split('.', 2)[0];
-        if (Source.HasTopLevel(first))
-        {
-            // A locale or a reserved bucket: the address is already absolute.
-            return dottedPath.Replace('.', '/');
-        }
-
-        if (Source.HasCountry(first))
-        {
-            // A country: absolute too, but its files live under the countries/ grouping, which is
-            // not part of the address anyone writes.
-            return "countries/" + dottedPath.Replace('.', '/');
-        }
-
-        // Relative to the active locale, so `person.lastName` under `ru` is a Russian surname.
-        return (locale + "." + dottedPath).Replace('.', '/');
-    }
-
     /// <summary>
-    /// The files this address's path resolves to, one per extension that exists. More than one is
-    /// a collision, because the extension is not part of an address.
-    /// </summary>
-    private List<string> Candidates(string @base) =>
-        PackExtensions.Select(extension => @base + extension).Where(Source.Has).ToList();
-
-    /// <summary>
-    /// Where a file is on disk when the source can say, and its relative path when it cannot.
-    /// </summary>
-    private string LocateOr(string relativePath) => Source.Locate(relativePath) ?? relativePath;
-
-    /// <summary>
-    /// Whether a pack generator apportions a share over the whole column.
+    /// The address a path is found at, asked in a locale.
     /// </summary>
     /// <remarks>
-    /// <para>Two ways to earn it.</para>
-    /// <para>
-    /// A <c>percent=</c> anywhere in a generator's body — on its <c>&lt;mix&gt;</c>, on a
-    /// <c>&lt;gen&gt;</c>, on a compound field — makes its quota a property of the run rather than of
-    /// a row.
-    /// </para>
-    /// <para>
-    /// And a body that merely DRAWS from a weighted list, which the body does not say. A weighted
-    /// list was laid out to an exact Hamilton quota over the run, so each value took its measured
-    /// share of the rows; asked for ONE row that plan was computed over a column of one and the row
-    /// went to the largest share, every time, for every seed. Twelve shipped full-name packs were in
-    /// that state — eight rows of <c>hu.person.male.fullName</c> came back as eight copies of
-    /// "Nagy László" — because the body says <c>value="hu.person.lastName"</c> and nothing in that
-    /// line says the list on the other end carries weights. German and Polish full names were fine,
-    /// and the only difference is that their name lists carry no weights.
-    /// </para>
-    /// <para>
-    /// The router asks this before sending a config to an engine that resolves one row at a time,
-    /// and so does the row-at-a-time path inside the engine itself.
-    /// </para>
-    /// <para>
-    /// A plain LIST answers false even when it is weighted: whoever draws one lays its quota out
-    /// over the rows already, and marking it here would cost every weighted draw the streaming
-    /// engines for nothing. Only a GENERATOR over such a list is stuck.
-    /// </para>
+    /// If the first segment names a locale, a reserved root, or a namespace some folder opens, the
+    /// path is already whole. Otherwise the locale goes in front, so <c>person.lastName</c> under
+    /// <c>ru</c> is a Russian surname. A regional variant answers for itself where it ships
+    /// something and defers to its base language everywhere else, one step and never a chain:
+    /// <c>zh-tw</c> does not walk on to <c>zh-cn</c> and hand Traditional readers Simplified data.
     /// </remarks>
-    public bool NeedsWholeColumn(string dottedPath, string? locale)
+    internal string Resolve(string dottedPath, string? locale)
     {
-        Entry entry = Load(dottedPath, locale);
-        return entry.IsGenerator
-            && BodyNeedsWholeColumn(
-                entry.Generator!,
-                locale,
-                new HashSet<string>(StringComparer.Ordinal) { CacheKey(dottedPath, locale) });
+        string request = dottedPath + "|" + locale;
+        if (_resolved.TryGetValue(request, out string? known))
+        {
+            return known;
+        }
+
+        string head = dottedPath.Split('.', 2)[0];
+        string address = dottedPath;
+        if (!Locales.Opens(head) && !_layers.Any(layer => layer.Opens(head)))
+        {
+            address = locale + "." + dottedPath;
+            if (BaseLocale(locale) is { } language
+                && !Has(address)
+                && Has(language + "." + dottedPath))
+            {
+                address = language + "." + dottedPath;
+            }
+        }
+
+        return _resolved[request] = address;
     }
+
+    /// <summary>Does any file answer to this whole address, usable or not?</summary>
+    private bool Has(string address) => _layers.Any(layer => layer.Find(address) is not null);
+
+    /// <summary>What stands at a whole address, or <c>null</c>. A later folder shadows an earlier one.</summary>
+    internal Entry? Find(string address) => _entries.GetOrAdd(address, wanted =>
+    {
+        for (int i = _layers.Count - 1; i >= 0; i--)
+        {
+            if (_layers[i].Find(wanted) is { } placed)
+            {
+                return PackEntryReader.Read(_layers[i], wanted, placed);
+            }
+        }
+
+        return null;
+    });
+
+    /// <summary>Whether any file answers this path, usable or not.</summary>
+    /// <remarks>
+    /// A file that is there and broken is a complaint about the file, never about the address, so
+    /// it counts as found: see <see cref="Fault"/>.
+    /// </remarks>
+    public bool Exists(string dottedPath, string? locale) =>
+        Find(Resolve(dottedPath, locale)) is not null;
+
+    /// <summary>
+    /// Why the pack a path leads to cannot be used, or <c>null</c>: its own file is broken, or it
+    /// draws from a pack that is broken, absent, or itself.
+    /// </summary>
+    /// <param name="runLocale">
+    /// The locale of the run. A <c>local=</c> on the calling <c>&lt;gen&gt;</c> picks the pack and
+    /// is not handed on to what the pack's body draws.
+    /// </param>
+    internal string? Fault(string dottedPath, string? locale, string? runLocale) =>
+        _reach.Fault(Resolve(dottedPath, locale), runLocale);
+
+    /// <summary>
+    /// Whether a path leads to a generator whose value is only right across a whole column.
+    /// </summary>
+    /// <remarks>See <see cref="PackReach.NeedsWholeColumn"/>. A plain list answers no.</remarks>
+    internal bool NeedsWholeColumn(string dottedPath, string? locale, string? runLocale) =>
+        _reach.NeedsWholeColumn(Resolve(dottedPath, locale), runLocale);
+
+    /// <summary>
+    /// Whether a path leads to a generator that reaches a weighted choice in an advanced_regex.
+    /// </summary>
+    internal bool HasWeightedChoice(string dottedPath, string? locale, string? runLocale) =>
+        _reach.HasWeightedChoice(Resolve(dottedPath, locale), runLocale);
 
     /// <summary>
     /// Whether a pack generator both keeps a share over the whole column and rejects values with a
@@ -539,287 +476,38 @@ public sealed class DataPacks
     /// An address with no pack behind it — a synthetic one, or one that does not resolve — is
     /// neither: the validator speaks about the second.
     /// </remarks>
-    public bool RejectsAndApportions(string dottedPath, string? locale)
-    {
-        try
-        {
-            return NeedsWholeColumn(dottedPath, locale)
-                && Load(dottedPath, locale).Generator is { } body
-                && (body.Contains("<sequence") || body.Contains("<data"))
-                && Parser.ConfigBuilder.ParsePackBody(body).Validate is not null;
-        }
-        catch (Exception e) when (e is ArgumentException or IOException)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>
-    /// The same question about an address reached from INSIDE another pack's body.
-    /// </summary>
-    /// <remarks>
-    /// Here a weighted list is the answer rather than a plain no: it is the leaf this walk is
-    /// looking for, and the generator that drew it inherits its quota.
-    /// </remarks>
-    /// <param name="visiting">
-    /// The addresses already on this walk. A generator that references itself, directly or round a
-    /// ring, is reported by the pack loader as its own error; this walk just stops instead of
-    /// recursing until the stack runs out.
-    /// </param>
-    private bool DrawsWholeColumn(string dottedPath, string? locale, HashSet<string> visiting)
-    {
-        if (!visiting.Add(CacheKey(dottedPath, locale)))
-        {
-            return false;
-        }
-
-        Entry entry;
-        try
-        {
-            entry = Load(dottedPath, locale);
-        }
-        catch (Exception e) when (e is ArgumentException or IOException)
-        {
-            // An address that does not resolve is the validator's problem, not this walk's.
-            return false;
-        }
-
-        return entry.Weighted
-            || (entry.IsGenerator && BodyNeedsWholeColumn(entry.Generator!, locale, visiting));
-    }
-
-    private bool BodyNeedsWholeColumn(string body, string? locale, HashSet<string> visiting)
-    {
-        Parser.ConfigBuilder.PackGenerator composed;
-        try
-        {
-            composed = Parser.ConfigBuilder.ParsePackBody(body);
-        }
-        catch (ArgumentException)
-        {
-            // A single bare <gen>: it declares a share only through its own percent=, and a bare
-            // <gen> may not be a template, so there is no list behind it to inherit one from.
-            return body.Contains("percent=");
-        }
-
-        foreach (Model.SequenceSpec spec in composed.Sequences)
-        {
-            if (spec.IsMix && Declares(spec.Mix!.Percent))
-            {
-                return true;
-            }
-
-            foreach (Model.Gen gen in GensOf(spec))
-            {
-                if (Declares(gen.Attrs.GetValueOrDefault("percent"))
-                    || DrawsWeights(gen, locale, visiting))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Does this <c>&lt;gen&gt;</c> inside a pack body reach a weighted list, directly or through
-    /// another pack generator?
-    /// </summary>
-    private bool DrawsWeights(Model.Gen gen, string? locale, HashSet<string> visiting)
-    {
-        if (gen.Type != "template")
-        {
-            return false;
-        }
-
-        string target = gen.Attrs.GetValueOrDefault("value") ?? "";
-
-        // `common.vehicle.model.${{Brand}}` — an address that is not known until the row is, so
-        // there is no list here to ask about.
-        if (target.Length == 0 || target.Contains("${{"))
-        {
-            return false;
-        }
-
-        string? inner = gen.Attrs.GetValueOrDefault("local");
-        return DrawsWholeColumn(
-            target, string.IsNullOrWhiteSpace(inner) ? locale : inner, visiting);
-    }
-
-    /// <summary>Every <c>&lt;gen&gt;</c> a pack body's sequence holds, whichever shape it took.</summary>
-    /// <remarks>
-    /// The compound shape is the one the full-name packs use — two NAMED gens, which is a compound
-    /// and not a lone <c>Gen</c> — while a composed body keeps its gens in <c>Items</c> and a
-    /// conditional keeps them in <c>Branches</c>. Reading one of the shapes and not the others is
-    /// how the weighted draw stayed invisible in the first place.
-    /// </remarks>
-    private static IEnumerable<Model.Gen> GensOf(Model.SequenceSpec spec)
-    {
-        if (spec.Gen is not null)
-        {
-            yield return spec.Gen;
-        }
-
-        foreach (Model.Field field in spec.Fields ?? Enumerable.Empty<Model.Field>())
-        {
-            yield return field.Gen;
-        }
-
-        foreach (Model.Item item in spec.Items ?? Enumerable.Empty<Model.Item>())
-        {
-            if (item.Gen is not null)
-            {
-                yield return item.Gen;
-            }
-
-            if (item.Field is not null)
-            {
-                yield return item.Field.Gen;
-            }
-        }
-
-        foreach (Model.Branch branch in spec.Branches ?? Enumerable.Empty<Model.Branch>())
-        {
-            yield return branch.Gen;
-        }
-    }
-
-    private static bool Declares(string? percent) => !string.IsNullOrWhiteSpace(percent);
-
-    /// <summary>One address as it is asked for: a dotted path under two locales is two packs.</summary>
-    private static string CacheKey(string dottedPath, string? locale) => dottedPath + "|" + locale;
+    internal bool RejectsAndApportions(string dottedPath, string? locale, string? runLocale) =>
+        NeedsWholeColumn(dottedPath, locale, runLocale)
+        && Find(Resolve(dottedPath, locale))?.Body?.Validate is not null;
 
     /// <summary>
     /// Resolve a dotted path against a locale and load it.
     /// </summary>
-    /// <remarks>
-    /// The rule the reference uses: if the first segment names a locale, a country, or a reserved
-    /// bucket, the path is already absolute; otherwise the active locale is prepended, so
-    /// <c>person.lastName</c> under <c>en</c> is <c>en/person/lastName.txt</c>.
-    /// </remarks>
     public Entry Load(string dottedPath, string? locale)
     {
-        string key = CacheKey(dottedPath, locale);
-        if (_cache.TryGetValue(key, out Entry? cached))
-        {
-            return cached;
-        }
-
-        string @base = BasePath(dottedPath, locale);
-
-        List<string> candidates = Candidates(@base);
-        if (candidates.Count > 1)
-        {
-            // The extension is not part of an address, so two files that differ only by it claim
-            // the SAME one. Picking the first silently would make the other dead weight its author
-            // cannot see — the run keeps working and reads the same file forever.
-            throw new ArgumentException(
-                $"duplicate data-pack address \"{AbsoluteAddress(dottedPath, locale)}\" declared "
-                    + $"by both \"{LocateOr(candidates[1])}\" and \"{LocateOr(candidates[0])}\""
-                    + " — rename or move one");
-        }
-
-        string? file = candidates.Count == 0 ? null : candidates[0];
-
-        if (file is null)
-        {
-            // The path did not answer, so ask the headers: a file may declare its own `address:`
-            // and then live anywhere at all — which is how someone keeps a flat folder of their
-            // own lists.
-            if (!Addresses().TryGetValue(AbsoluteAddress(dottedPath, locale), out string? placed)
-                || !Source.Has(placed))
-            {
-                // A regional variant answers for itself where it ships something, and defers to
-                // its base language everywhere else — the rule RFC 4647 lookup and moment's own
-                // `en-gb` -> `en` follow. One step, never a chain: `zh-tw` reaches `zh` (which
-                // ships nothing) and stops rather than walking on to `zh-cn` and handing
-                // Traditional readers Simplified data. An absolute address never gets here: its
-                // first segment already named the locale.
-                string? fallback = BaseLocale(locale);
-                if (fallback is not null)
-                {
-                    try
-                    {
-                        Entry inherited = Load(dottedPath, fallback);
-                        _cache[key] = inherited;
-                        return inherited;
-                    }
-                    catch (ArgumentException)
-                    {
-                        // fall through to the refusal below, which names what was asked for
-                    }
-                }
-
-                throw new ArgumentException(
-                    $"unknown template path \"{dottedPath}\" (looked for {@base}.txt in {Source})");
-            }
-
-            Entry placedEntry = Checked(
-                Parse(Source.ReadLines(placed), placed), dottedPath, locale, placed);
-            _cache[key] = placedEntry;
-            return placedEntry;
-        }
-
-        Entry entry = Checked(Parse(Source.ReadLines(file), file), dottedPath, locale, file);
-        _cache[key] = entry;
-        return entry;
+        string address = Resolve(dottedPath, locale);
+        Entry entry = Find(address)
+            ?? throw new ArgumentException(
+                $"unknown template path \"{dottedPath}\" "
+                    + $"(looked for {address.Replace('.', '/')}.txt in {Source})");
+        return entry.Unusable is null ? entry : throw new EmptyPackException(entry.Unusable);
     }
 
-    /// <summary>The address as the index holds it: locale-prefixed unless already absolute.</summary>
-    private string AbsoluteAddress(string dottedPath, string? locale)
-    {
-        string first = dottedPath.Split('.', 2)[0];
-        return Source.HasTopLevel(first) || Source.HasCountry(first)
-            ? dottedPath
-            : locale + "." + dottedPath;
-    }
-
-    /// <summary>The parameters a generator pack accepts, or <c>null</c> when it is not one.</summary>
+    /// <summary>
+    /// The parameters a pack accepts, in the order it declares them, or <c>null</c> when nothing is
+    /// known about the path.
+    /// </summary>
     /// <remarks>
-    /// A pack's parameters ARE its local <c>&lt;sequence&gt;</c> names: writing
-    /// <c>domain="example.test"</c> on the calling <c>&lt;gen&gt;</c> replaces the sequence called
-    /// <c>domain</c> with that constant. A single-<c>&lt;gen&gt;</c> pack declares none, and a
-    /// plain list of values is not a generator at all — passing anything to either is always a
-    /// no-op, so both return an empty set rather than <c>null</c>.
-    /// <para>
-    /// Read by scanning for <c>&lt;sequence name="…"&gt;</c> rather than by parsing the body: the
-    /// validator asks before anything is built, and parsing here would report a pack author's
-    /// syntax error at the caller's line.
-    /// </para>
+    /// A pack's parameters ARE the names its body declares: writing <c>domain="example.test"</c> on
+    /// the calling <c>&lt;gen&gt;</c> replaces the sequence called <c>domain</c> with that constant.
+    /// A single-<c>&lt;gen&gt;</c> pack declares none, and a plain list of values is not a generator
+    /// at all — passing anything to either is always a no-op, so both return an empty list.
     /// </remarks>
-    public IReadOnlyList<string>? ParameterNames(string dottedPath, string? locale)
-    {
-        Entry entry;
-        try
-        {
-            entry = Load(dottedPath, locale);
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-
-        // DECLARATION order: the names go into a refusal that lists them, and a pack declaring `user` then `domain` was reported as "domain, user".
-        var names = new List<string>();
-        if (entry.Generator is null)
-        {
-            // A plain list of values has no parameters at all, which is not the same as
-            // "unknown": an attribute aimed at one does nothing, and an attribute that does
-            // nothing is indistinguishable from a typo.
-            return names;
-        }
-
-        foreach (System.Text.RegularExpressions.Match m in SequenceName.Matches(entry.Generator))
-        {
-            if (!names.Contains(m.Groups["name"].Value, StringComparer.Ordinal))
-            {
-                names.Add(m.Groups["name"].Value);
-            }
-        }
-
-        return names;
-    }
+    public IReadOnlyList<string>? ParameterNames(string dottedPath, string? locale) =>
+        Find(Resolve(dottedPath, locale)) is { Unusable: null } entry
+            ? (entry.Body?.Sequences ?? Array.Empty<Model.SequenceSpec>())
+                .Select(spec => spec.Name).Distinct().ToList()
+            : null;
 
     /// <summary>
     /// How many characters each parameter's own sequence produces, where that is a FACT.
@@ -829,257 +517,26 @@ public sealed class DataPacks
     /// carry a check digit compute it over a fixed layout — see <see cref="ParamWidth"/> for
     /// what counts as provable.
     /// </remarks>
-    public IReadOnlyDictionary<string, int> ParameterWidths(string dottedPath, string? locale)
-    {
-        Entry entry;
-        try
-        {
-            entry = Load(dottedPath, locale);
-        }
-        catch (Exception)
-        {
-            return new Dictionary<string, int>(StringComparer.Ordinal);
-        }
-
-        return entry.Generator is null
-            ? new Dictionary<string, int>(StringComparer.Ordinal)
-            : ParamWidth.ParameterWidths(entry.Generator);
-    }
-
-    private static readonly System.Text.RegularExpressions.Regex SequenceName =
-        new("<sequence\\s+[^>]*name\\s*=\\s*([\"'])(?<name>(?:(?!\\1).)+)\\1",
-            System.Text.RegularExpressions.RegexOptions.Compiled);
+    public IReadOnlyDictionary<string, int> ParameterWidths(string dottedPath, string? locale) =>
+        Find(Resolve(dottedPath, locale)) is { Generator: { } body, Unusable: null }
+            ? ParamWidth.ParameterWidths(body)
+            : new Dictionary<string, int>(StringComparer.Ordinal);
 
     /// <summary>Every address these packs can answer to, in no particular order.</summary>
     /// <remarks>
     /// The quick API needs the whole list rather than a yes-or-no about one address: to say "did
-    /// you mean" it has to compare what was typed against all of them. Building the index is the
-    /// cost of the first call only.
+    /// you mean" it has to compare what was typed against all of them.
     /// </remarks>
-    public IReadOnlyCollection<string> AddressList() => Addresses().Keys;
+    public IReadOnlyCollection<string> AddressList() => _addresses ??=
+        _layers.SelectMany(layer => layer.Addresses()).ToHashSet(StringComparer.Ordinal);
 
-    /// <summary>Every pack file's address, read from its header — built once, kept.</summary>
+    private IReadOnlyCollection<string>? _addresses;
+
+    /// <summary>What is wrong with the folders themselves: a file that lands at no address.</summary>
     /// <remarks>
-    /// A header may carry <c>address:</c> (authoritative) and <c>locale:</c> (used only when the
-    /// path-derived address has no locale of its own). A file that resolves to neither a locale, a
-    /// country nor a folder of its own is not addressable and is left out, which is the rule the
-    /// reference applies.
+    /// Said before a run whichever packs it uses, because the author of such a file has no other
+    /// way to learn that it was read and dropped.
     /// </remarks>
-    private Dictionary<string, string> Addresses()
-    {
-        if (_addressIndex is not null)
-        {
-            return _addressIndex;
-        }
-
-        var index = new Dictionary<string, string>(StringComparer.Ordinal);
-        var dropped = new List<Diagnostic>();
-        foreach (string file in Source.ListFiles())
-        {
-            IReadOnlyList<string> lines = Source.ReadLines(file);
-            Dictionary<string, string> header = HeaderOf(lines);
-            string address;
-            if (header.TryGetValue("address", out string? declared)
-                && !string.IsNullOrWhiteSpace(declared))
-            {
-                address = declared.Trim();
-            }
-            else
-            {
-                string derived = StripExtension(file).Replace('/', '.');
-                if (derived.StartsWith("countries.", StringComparison.Ordinal))
-                {
-                    derived = derived["countries.".Length..];
-                }
-
-                string head = derived.Split('.', 2)[0];
-                if (Source.HasTopLevel(head) || Source.HasCountry(head))
-                {
-                    address = derived;
-                }
-                else if (header.TryGetValue("locale", out string? declaredLocale)
-                    && !string.IsNullOrWhiteSpace(declaredLocale))
-                {
-                    // Not under a locale folder: the header's own `locale:` is the only thing that
-                    // can say where this belongs.
-                    address = declaredLocale.Trim() + "." + derived;
-                }
-                else
-                {
-                    if (HasHeader(lines))
-                    {
-                        dropped.Add(UnaddressableWarning(Source.Locate(file) ?? file, derived));
-                    }
-
-                    continue;
-                }
-            }
-
-            index[address] = file;
-        }
-
-        _addressIndex = index;
-        _unaddressable = dropped;
-        return index;
-    }
-
-    /// <summary>Every pack file the address scan read and could not place — TDC171.</summary>
-    /// <remarks>
-    /// Empty until something has looked an address up and missed, because that is when the scan
-    /// runs. The reference walks every pack root before it starts and can therefore say this about
-    /// a file no config mentions; here the walk is the fallback path, and a run that resolves
-    /// everything by path never pays for it. The author who wrote the unplaceable file always
-    /// takes the fallback — their own address is the one that misses — so the file gets named at
-    /// the moment it matters. <c>fixtures/cross-language/cli.json</c> records the difference.
-    /// </remarks>
-    public IReadOnlyList<Diagnostic> HeaderWarnings() => _unaddressable;
-
-    /// <summary>A pack file the scan read and could not address.</summary>
-    /// <remarks>
-    /// A warning rather than an error: the run continues on everything else, and the author hears
-    /// about the file instead of meeting it later as "unknown template path" with nothing to
-    /// connect the two.
-    /// </remarks>
-    private static Diagnostic UnaddressableWarning(string file, string address) =>
-        Diagnostic.Warning(
-            "TDC171",
-            $"data-pack file \"{file}\" is not addressable: \"{address}\" does not match where "
-            + "the file is, and its first segment is not a known locale. A folder opens a "
-            + "namespace of its own — move the file into one, or give it an `address:` or a "
-            + "`locale:` that says where it belongs.",
-            $"Data pack file: {file}",
-            1,
-            0);
-
-    /// <summary>Whether the file opens with the <c>---</c> fence.</summary>
-    /// <remarks>
-    /// A file with no header at all stays silent when it cannot be placed: it is probably a raw
-    /// <c>@data</c> source that happens to sit in a pack folder, not a pack somebody meant to
-    /// publish.
-    /// </remarks>
-    private static bool HasHeader(IReadOnlyList<string> lines) =>
-        lines.Count > 0 && lines[0].Trim() == "---";
-
-    /// <summary>Just the <c>---</c> fenced header, for the address scan: no body, no validation.</summary>
-    private static Dictionary<string, string> HeaderOf(IReadOnlyList<string> lines)
-    {
-        var header = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (lines.Count == 0 || lines[0].Trim() != "---")
-        {
-            return header;
-        }
-
-        for (int i = 1; i < lines.Count; i++)
-        {
-            string line = lines[i].Trim();
-            if (line == "---")
-            {
-                break;
-            }
-
-            if (line.Length == 0 || line.StartsWith('#'))
-            {
-                continue;
-            }
-
-            int colon = line.IndexOf(':', StringComparison.Ordinal);
-            if (colon > 0)
-            {
-                header[line[..colon].Trim().ToLowerInvariant()] = line[(colon + 1)..].Trim();
-            }
-        }
-
-        return header;
-    }
-
-    private static Entry Parse(IReadOnlyList<string> lines, string file)
-    {
-        var header = new Dictionary<string, string>(StringComparer.Ordinal);
-        int start = 0;
-        if (lines.Count > 0 && lines[0].Trim() == "---")
-        {
-            int end = 1;
-            while (end < lines.Count && lines[end].Trim() != "---")
-            {
-                string line = lines[end];
-                int colon = line.IndexOf(':');
-                if (colon > 0)
-                {
-                    header[line[..colon].Trim()] = line[(colon + 1)..].Trim();
-                }
-
-                end++;
-            }
-
-            start = end + 1;
-        }
-
-        var body = new List<string>();
-        for (int i = start; i < lines.Count; i++)
-        {
-            if (!string.IsNullOrWhiteSpace(lines[i]))
-            {
-                body.Add(lines[i]);
-            }
-        }
-
-        // `generator: tdc` marks a pack whose body is a <gen> tag rather than a list of values.
-        // Some things cannot be listed — a UUID, an account number — so the pack ships the rule.
-        if (header.GetValueOrDefault("generator") == "tdc")
-        {
-            return new Entry(Array.Empty<string>(), null, string.Join("\n", body));
-        }
-
-        if (header.GetValueOrDefault("weighted") != "true")
-        {
-            return new Entry(body, null, null);
-        }
-
-        string delimiter = header.GetValueOrDefault("delimiter", ",");
-        var values = new List<string>(body.Count);
-        var counts = new List<double>(body.Count);
-        double total = 0;
-        foreach (string line in body)
-        {
-            int at = line.LastIndexOf(delimiter, StringComparison.Ordinal);
-            if (at < 0)
-            {
-                throw new ArgumentException(
-                    $"weighted pack {file}: line \"{line}\" has no count");
-            }
-
-            double weight = double.Parse(
-                line[(at + delimiter.Length)..].Trim(), NumberStyles.Float,
-                CultureInfo.InvariantCulture);
-
-            // A zero weight means "never drawn". Dropping it rather than carrying it at zero
-            // probability is what the reference does, and census files are full of them.
-            if (weight == 0)
-            {
-                continue;
-            }
-
-            values.Add(line[..at]);
-            counts.Add(weight);
-            total += weight;
-        }
-
-        if (values.Count == 0)
-        {
-            throw new ArgumentException($"weighted pack {file} has no positive counts");
-        }
-
-        var percents = new double[counts.Count];
-        for (int i = 0; i < counts.Count; i++)
-        {
-            // Written exactly as the reference computes it. Reordering these operations changes the
-            // last bits of the double, which moves a bound a weighted pick or a uniq pool's draw
-            // compares against — and the output stops matching.
-            percents[i] = counts[i] / total * 100;
-        }
-
-        // The counts as written are the deck's weights: a weighted pack is dealt from its own line
-        // counts, one array for the life of the entry, so the deck's shape is worked out once.
-        return new Entry(values, percents, null, counts.ToArray());
-    }
+    public IReadOnlyList<Diagnostic> HeaderWarnings() =>
+        _layers.SelectMany(layer => layer.Problems).ToList();
 }

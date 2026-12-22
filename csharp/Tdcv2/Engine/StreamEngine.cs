@@ -2204,53 +2204,27 @@ public sealed partial class StreamEngine
     private Built? WholeColumnPackBody(Gen gen, string streamId, Domain domain, Modifier? mod)
     {
         string address = gen.Attrs.GetValueOrDefault("value", "");
-        DataPacks.Entry entry;
-        try
-        {
-            entry = _packs.Load(address, LocaleOf(gen.Attrs));
-        }
-        catch (Exception e) when (e is ArgumentException or IOException)
+        if (_packs.Load(address, LocaleOf(gen.Attrs)).Body is not { Validate: null } body)
         {
             return null;
         }
 
-        string? source = entry.Generator;
-        if (source is null)
-        {
-            return null;
-        }
-
-        IReadOnlyList<SequenceSpec> sequences;
-        string output;
-        string? inject;
-        if (source.Contains("<sequence") || source.Contains("<data"))
-        {
-            Parser.ConfigBuilder.PackGenerator body = Parser.ConfigBuilder.ParsePackBody(source);
-            if (body.Validate is not null)
+        // The default markers for a lone <gen>, whatever anybody injects with: that output is the
+        // engine's own text, never an author's.
+        bool lone = body.Single is not null;
+        IReadOnlyList<SequenceSpec> sequences = lone
+            ? new[]
             {
-                return null;
+                new SequenceSpec(
+                    PackGenerator.SingleName, null, null, Items: new[] { new Item(Gen: body.Single) }),
             }
-
-            sequences = body.Sequences;
-            output = body.Output;
-            inject = _config.Inject;
-        }
-        else
-        {
-            const string name = "value";
-            Gen single = Parser.ConfigBuilder.ParseGenTag(source);
-            sequences = new[]
-            {
-                new SequenceSpec(name, null, null, Items: new[] { new Item(Gen: single) }),
-            };
-            output = "${{" + name + "}}";
-            // The default markers, whatever the outer config injects with: this output is the
-            // engine's own text, never the config author's.
-            inject = null;
-        }
-
+            : PackGenerator.Pin(body.Sequences, gen.Attrs).Specs;
+        string output = lone ? "${{" + PackGenerator.SingleName + "}}" : body.Output;
         var inner = new StreamEngine(
-            _config.WithSeed(_seed + "|" + streamId).WithSequences(sequences),
+            new Config(
+                _config.Count, _seed + "|" + streamId, _config.Locale, body.Inject,
+                _config.RegexMaxLength, sequences, _config.Block, _config.Fixtures,
+                _config.Mode, _config.Engine),
             _packs,
             _nowMillis,
             _baseDir,
@@ -2260,7 +2234,7 @@ public sealed partial class StreamEngine
         return InlineBuilt(mod, row =>
         {
             int r = domain.PopIndexAt(row);
-            return r < 0 ? null : Interpolate.Apply(output, inject, new BodyLookup(inner, r));
+            return r < 0 ? null : Interpolate.Apply(output, body.Inject, new BodyLookup(inner, r));
         }, streamId, gen, domain);
     }
 
@@ -2294,7 +2268,8 @@ public sealed partial class StreamEngine
         }
 
         string? locale = LocaleOf(gen.Attrs);
-        return _packs.Exists(address, locale) && _packs.NeedsWholeColumn(address, locale);
+        return _packs.Exists(address, locale)
+            && _packs.NeedsWholeColumn(address, locale, _config.Locale);
     }
 
     /// <summary>

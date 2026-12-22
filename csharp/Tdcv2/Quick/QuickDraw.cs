@@ -129,10 +129,14 @@ public sealed class QuickDraw
         }
 
         string address = attrs.TryGetValue("value", out string? v) ? v : string.Empty;
-        string locale = _locale ?? "en";
-        List<string> known = KnownAddresses();
+        (List<string> known, string usual) = Reach();
+        string locale = _locale ?? usual;
+        if (Resolves(address, locale, known))
+        {
+            return error;
+        }
 
-        string? missing = UninstalledPack(address, known);
+        string? missing = UninstalledPack(address, locale, known);
         if (missing is not null)
         {
             return new TdcQuickException(
@@ -141,61 +145,74 @@ public sealed class QuickDraw
                 "(run `tdcv2 init` once first, to say where packs go).");
         }
 
-        if (known.Contains(address) || known.Contains($"{locale}.{address}"))
-        {
-            return error;
-        }
-
         string? near = Nearest(address, locale, known);
         string hint = near is null ? string.Empty : $". Did you mean \"{near}\"?";
         return new TdcQuickException($"unknown address \"{address}\" (locale \"{locale}\"){hint}");
     }
 
-    private static List<string> KnownAddresses()
+    /// <summary>
+    /// Every address reachable right now, and the language spoken when nobody names one: the
+    /// project's own.
+    /// </summary>
+    private static (List<string> Known, string Locale) Reach()
     {
         try
         {
-            return DataPacks.ForProject(System.IO.Directory.GetCurrentDirectory()).AddressList().ToList();
+            string here = System.IO.Directory.GetCurrentDirectory();
+            return (
+                DataPacks.ForProject(here).AddressList().ToList(),
+                ProjectConfig.Load(here).Locale ?? "en");
         }
         catch (System.Exception)
         {
             // A broken project config must not hide the real error behind its own.
-            return new List<string>();
+            return (new List<string>(), "en");
         }
     }
 
     /// <summary>
-    /// The pack an address names, when that pack is real but not on this machine.
+    /// Does the run find this address: as written, under the locale, or under its base language?
+    /// </summary>
+    private static bool Resolves(string address, string locale, List<string> known) =>
+        known.Contains(address)
+        || known.Contains($"{locale}.{address}")
+        || (DataPacks.BaseLocale(locale) is { } language && known.Contains($"{language}.{address}"));
+
+    /// <summary>
+    /// The pack an address needs, when that pack is not on this machine.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// A build carries a starter set — <c>common</c>, <c>en</c>, <c>usa</c> — and the registry
     /// carries the other hundred-odd, so <c>ru.person.lastName</c> on a fresh checkout fails not
-    /// because <c>ru</c> is a typo but because <c>ru</c> has not been downloaded. The test is
-    /// structural rather than a table of locale codes, so it holds for packs that do not exist
-    /// yet: nothing at all under the first segment, but the REST of the address resolves
-    /// somewhere. A typo in the tail fails one of the two halves and falls through to the
-    /// nearest address.
+    /// because <c>ru</c> is a typo but because <c>ru</c> has not been downloaded. A bare
+    /// <c>person.lastName</c> under the locale <c>ru</c> asks for the very same pack, by the locale.
+    /// </para>
+    /// <para>
+    /// The test is structural rather than a table of codes, so it holds for packs that do not exist
+    /// yet: some installed pack answers the path WITHOUT its own first segment, and the segment it
+    /// was asked under has nothing at all. The path has to be the whole of what follows a pack's
+    /// name. <c>person.lastName</c> is; the <c>lastName</c> of <c>persn.lastName</c> is not, and
+    /// matching it as any address's ending told a caller with a typo to install a pack called
+    /// <c>persn</c>.
+    /// </para>
     /// </remarks>
-    private static string? UninstalledPack(string address, List<string> known)
+    private static string? UninstalledPack(string address, string locale, List<string> known)
     {
+        var heads = known.Select(a => a.Split('.', 2)[0]).ToHashSet(System.StringComparer.Ordinal);
+        var shapes = known.Select(a => a[(a.IndexOf('.') + 1)..])
+            .ToHashSet(System.StringComparer.Ordinal);
+        if (shapes.Contains(address))
+        {
+            bool installed = heads.Contains(locale)
+                || (DataPacks.BaseLocale(locale) is { } language && heads.Contains(language));
+            return installed ? null : locale;
+        }
+
         int dot = address.IndexOf('.');
-        if (dot <= 0 || dot == address.Length - 1)
-        {
-            return null;
-        }
-
-        string head = address[..dot];
-        string tail = address[(dot + 1)..];
-        string prefix = head + ".";
-        if (known.Any(a => a.StartsWith(prefix, System.StringComparison.Ordinal)))
-        {
-            return null;
-        }
-
-        string suffix = "." + tail;
-        bool tailResolves = known.Any(a =>
-            a == tail || a.EndsWith(suffix, System.StringComparison.Ordinal));
-        return tailResolves ? head : null;
+        return dot > 0 && !heads.Contains(address[..dot]) && shapes.Contains(address[(dot + 1)..])
+            ? address[..dot]
+            : null;
     }
 
     /// <summary>

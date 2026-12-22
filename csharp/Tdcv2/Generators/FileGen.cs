@@ -76,11 +76,25 @@ public static class FileGen
             return null;
         }
 
-        string column = TrimToNull(attrs.GetValueOrDefault("column"))
-            ?? throw new ArgumentException(
+        if (TrimToNull(attrs.GetValueOrDefault("column")) is null)
+        {
+            throw new ArgumentException(
                 $"file generator: weight=\"{weightColumn}\" needs a \"column\" to weight");
+        }
 
-        string path = Resolve(attrs.GetValueOrDefault("src", "").Trim(), baseDir, roots);
+        return WeightedValuesOf(
+            Resolve(attrs.GetValueOrDefault("src", "").Trim(), baseDir, roots), attrs);
+    }
+
+    /// <summary>
+    /// The values and shares of a table already found: what <c>weight=</c> reads, and what a pack
+    /// whose header names <c>file:</c>, <c>column:</c> and <c>weight:</c> reads.
+    /// </summary>
+    internal static Weighted WeightedValuesOf(string path, IReadOnlyDictionary<string, string> attrs)
+    {
+        string weightColumn = attrs["weight"].Trim();
+        string column = TrimToNull(attrs.GetValueOrDefault("column"))
+            ?? throw new ArgumentException("file generator: CSV column must be provided");
         char delimiter = ParseDelimiter(attrs.GetValueOrDefault("delimiter"));
         List<List<string>> rows = NonBlankRows(Read(path), delimiter);
         if (rows.Count == 0)
@@ -100,13 +114,20 @@ public static class FileGen
         var values = new List<string>();
         var counts = new List<double>();
         double total = 0;
-        for (int i = 1; i < rows.Count; i++)
+        int first = SkipsHeader(attrs, column) ? 1 : 0;
+        for (int i = first; i < rows.Count; i++)
         {
             List<string> row = rows[i];
             string value = valueIndex < row.Count ? row[valueIndex].Trim() : "";
+
+            // The refusal the plain path makes, for the reason it makes it: a row left out takes
+            // its value out of the run, and nobody is told.
             if (value.Length == 0)
             {
-                continue;
+                throw new ArgumentException(
+                    $"file generator: column \"{column}\" is empty on value row {i - first + 1} — a "
+                    + "blank cell would drop that row from the values and quietly change the "
+                    + "proportions. Fill it in, remove the row, or point column= at a complete column");
             }
 
             double weight = ParseWeight(
@@ -260,6 +281,16 @@ public static class FileGen
         }
 
         string path = Resolve(src.Trim(), baseDir, roots);
+        IReadOnlyList<string> values = ValuesOf(path, attrs);
+        return values.Count > 0
+            ? values
+            : throw new ArgumentException($"file generator: list at \"{path}\" is empty");
+    }
+
+    /// <summary>The values of a file already found: a list, or one column of a table.</summary>
+    internal static IReadOnlyList<string> ValuesOf(
+        string path, IReadOnlyDictionary<string, string> attrs)
+    {
         string content = Read(path);
 
         string? column = TrimToNull(attrs.GetValueOrDefault("column"));
@@ -268,14 +299,7 @@ public static class FileGen
             throw new ArgumentException("file generator: column must not be empty");
         }
 
-        IReadOnlyList<string> values =
-            column is null ? ListValues(content) : CsvColumn(content, column, attrs, path);
-        if (values.Count == 0)
-        {
-            throw new ArgumentException($"file generator: list at \"{path}\" is empty");
-        }
-
-        return values;
+        return column is null ? ListValues(content) : CsvColumn(content, column, attrs, path);
     }
 
     /// <summary>
@@ -436,10 +460,7 @@ public static class FileGen
         }
 
         int columnIndex = ColumnIndex(rows[0], column);
-        // A named column implies a header row; a numbered one only skips it when told to, because a
-        // file of pure data has no header to skip.
-        bool skipHeader =
-            ParseHeaderFlag(attrs.GetValueOrDefault("header")) || !Numbered.IsMatch(column);
+        bool skipHeader = SkipsHeader(attrs, column);
 
         // A blank cell is REFUSED, not skipped. Dropping it takes the row out of the pool, so
         // the file's own proportions stop being the run's: measured on a three-person CSV with
@@ -468,6 +489,13 @@ public static class FileGen
 
         return values;
     }
+
+    /// <summary>
+    /// A named column implies a header row; a numbered one only skips it when told to, because a
+    /// file of pure data has no header to skip.
+    /// </summary>
+    private static bool SkipsHeader(IReadOnlyDictionary<string, string> attrs, string column) =>
+        ParseHeaderFlag(attrs.GetValueOrDefault("header")) || !Numbered.IsMatch(column);
 
     private static int ColumnIndex(IReadOnlyList<string> headerRow, string column)
     {
