@@ -11019,7 +11019,7 @@
       {
         "code": "TDC252",
         "message": "peak_at=\"summer\" is not a number",
-        "hint": "peak_at is the row the seasonal wave peaks on, counted like period= — peak_at=\"182\" over period=\"365\" puts the peak at the first of July. One entry per period=, so period=\"7,365\" takes peak_at=\"5,182\"."
+        "hint": "peak_at is the row the seasonal wave peaks on, in the same rows as period= and counted from 0 — peak_at=\"181\" over period=\"365\" puts the peak at the first of July. One entry per period=, so period=\"7,365\" takes peak_at=\"5,181\"."
       }
     ],
     "mutations.json/timeseries--peak-at-with-no-period--garble-value": [
@@ -19791,7 +19791,7 @@
       {
         "code": "TDC252",
         "message": "peak_at=\"summer\" is not a number",
-        "hint": "peak_at is the row the seasonal wave peaks on, counted like period= — peak_at=\"182\" over period=\"365\" puts the peak at the first of July. One entry per period=, so period=\"7,365\" takes peak_at=\"5,182\"."
+        "hint": "peak_at is the row the seasonal wave peaks on, in the same rows as period= and counted from 0 — peak_at=\"181\" over period=\"365\" puts the peak at the first of July. One entry per period=, so period=\"7,365\" takes peak_at=\"5,181\"."
       }
     ],
     "mutations.json/timeseries--peak-at-with-no-period--drop-gen--2": [
@@ -19812,7 +19812,7 @@
       {
         "code": "TDC015",
         "message": "<gen> has no \"phase\" attribute",
-        "hint": "A seasonal wave is shifted with peak_at=, which names the ROW the wave peaks on rather than an angle: peak_at=\"182\" over period=\"365\" puts the peak at the first of July."
+        "hint": "A seasonal wave is shifted with peak_at=, which names the ROW the wave peaks on, counted from 0, rather than an angle: peak_at=\"181\" over period=\"365\" puts the peak at the first of July."
       },
       {
         "code": "TDC309",
@@ -21481,6 +21481,27 @@
         "hint": "A walked row draws nothing — its values are decided by its position — so there is no draw for distinct= to make without replacement. Remove distinct=, or remove order=\"sequential\" so the row draws its values."
       }
     ],
+    "series.json/peak-at-hint-counts-rows-from-0": [
+      {
+        "code": "TDC252",
+        "message": "peak_at=\"July\" is not a number",
+        "hint": "peak_at is the row the seasonal wave peaks on, in the same rows as period= and counted from 0 — peak_at=\"181\" over period=\"365\" puts the peak at the first of July. One entry per period=, so period=\"7,365\" takes peak_at=\"5,181\"."
+      }
+    ],
+    "series.json/phase-hint-counts-rows-from-0": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"phase\" attribute",
+        "hint": "A seasonal wave is shifted with peak_at=, which names the ROW the wave peaks on, counted from 0, rather than an angle: peak_at=\"181\" over period=\"365\" puts the peak at the first of July."
+      }
+    ],
+    "series.json/two-waves-one-peak-hint-counts-rows-from-0": [
+      {
+        "code": "TDC304",
+        "message": "peak_at=\"5\" has 1 entries and period= has 2 — they describe the same waves",
+        "hint": "One peak_at per period: period=\"7,365\" peak_at=\"5,181\"."
+      }
+    ],
     "shares.json/share-below-one-row-in-a-switch-branch": [
       {
         "code": "TDC251",
@@ -21933,7 +21954,7 @@
       {
         "code": "TDC252",
         "message": "peak_at=\"summer\" is not a number",
-        "hint": "peak_at is the row the seasonal wave peaks on, counted like period= — peak_at=\"182\" over period=\"365\" puts the peak at the first of July. One entry per period=, so period=\"7,365\" takes peak_at=\"5,182\"."
+        "hint": "peak_at is the row the seasonal wave peaks on, in the same rows as period= and counted from 0 — peak_at=\"181\" over period=\"365\" puts the peak at the first of July. One entry per period=, so period=\"7,365\" takes peak_at=\"5,181\"."
       }
     ],
     "timeseries.json/peak-at-with-no-period": [
@@ -21948,7 +21969,7 @@
       {
         "code": "TDC015",
         "message": "<gen> has no \"phase\" attribute",
-        "hint": "A seasonal wave is shifted with peak_at=, which names the ROW the wave peaks on rather than an angle: peak_at=\"182\" over period=\"365\" puts the peak at the first of July."
+        "hint": "A seasonal wave is shifted with peak_at=, which names the ROW the wave peaks on, counted from 0, rather than an angle: peak_at=\"181\" over period=\"365\" puts the peak at the first of July."
       }
     ],
     "timeseries.json/seasonal-lists-of-different-lengths": [

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "peak-at-hint-counts-rows-from-0",
+      "demonstrates": "TDC252",
+      "description": "The first of July is row 181 of a year whose first row is 0",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"G\"><gen type=\"timeseries\" base=\"15\" amplitude=\"10\" period=\"365\" peak_at=\"July\"/></sequence></env><block><line><data>${{G}}</data></line></block></tdc>",
+      "expected": ["error TDC252 1:118"]
+    },
+    {
+      "name": "phase-hint-counts-rows-from-0",
+      "demonstrates": "TDC015",
+      "description": "The word people reach for is phase; the attribute is peak_at, and it names a row counted from 0",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"G\"><gen type=\"timeseries\" base=\"15\" amplitude=\"10\" period=\"365\" phase=\"1.57\"/></sequence></env><block><line><data>${{G}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:116"]
+    },
+    {
+      "name": "two-waves-one-peak-hint-counts-rows-from-0",
+      "demonstrates": "TDC304",
+      "description": "One peak per period, each a row counted from 0",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"G\"><gen type=\"timeseries\" base=\"15\" amplitude=\"3,10\" period=\"7,365\" peak_at=\"5\"/></sequence></env><block><line><data>${{G}}</data></line></block></tdc>",
+      "expected": ["error TDC304 1:122"]
+    }
+  ]
+}

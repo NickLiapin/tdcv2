@@ -401,9 +401,9 @@ _MISPLACED = {
     # spells differently. The nearest accepted string to `phase` is `case`, which sends
     # someone shifting a seasonal wave off to look at branching.
     "gen:phase": (
-        "A seasonal wave is shifted with peak_at=, which names the ROW the wave peaks on "
-        'rather than an angle: peak_at="182" over period="365" puts the peak at the first '
-        "of July."
+        "A seasonal wave is shifted with peak_at=, which names the ROW the wave peaks on, "
+        'counted from 0, rather than an angle: peak_at="181" over period="365" puts the peak at '
+        "the first of July."
     ),
     # `count` belongs to <env> (rows in the run) and to <pool> (members in the table). On a
     # <gen> nothing reads it, and it looks exactly like a way to ask for several values —
@@ -5887,8 +5887,8 @@ class _Validator:
         ``peak_at`` names the row the wave is highest on. Without it the peak sits a quarter
         period in, which is where a plain sine already peaked — and for a year of daily rows
         that is early April, the one season nobody means by "warmer in summer". It is a ROW,
-        not a shift, because the row is what the author knows: 182 of 365 is the first of
-        July. Same unit as ``period``, which is also counted in rows.
+        not a shift, because the row is what the author knows: 181 of 365 is the first of
+        July, the first row being 0. Same unit as ``period``, which is also counted in rows.
         """
         if type_ != "timeseries":
             return
@@ -5909,9 +5909,9 @@ class _Validator:
             self._error(
                 "TDC252",
                 f'peak_at="{raw}" is not a number',
-                "peak_at is the row the seasonal wave peaks on, counted like period= — "
-                'peak_at="182" over period="365" puts the peak at the first of July. One '
-                'entry per period=, so period="7,365" takes peak_at="5,182".',
+                "peak_at is the row the seasonal wave peaks on, in the same rows as period= "
+                'and counted from 0 — peak_at="181" over period="365" puts the peak at the first '
+                'of July. One entry per period=, so period="7,365" takes peak_at="5,181".',
                 line,
                 column,
             )
@@ -5969,7 +5969,7 @@ class _Validator:
                 'One amplitude per period — period="7,365" amplitude="120,400" — or a single '
                 "amplitude for waves of equal height."
                 if name == "amplitude"
-                else 'One peak_at per period: period="7,365" peak_at="5,182".'
+                else 'One peak_at per period: period="7,365" peak_at="5,181".'
             )
             self._error(
                 "TDC304",

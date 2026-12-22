@@ -551,8 +551,8 @@ const MISPLACED: ReadonlyMap<string, string> = new Map([
     // `case`, which sends someone shifting a seasonal wave to look at branching.
     'gen:phase',
     'A seasonal wave is shifted with peak_at=, which names the ROW the wave ' +
-      'peaks on rather than an angle: peak_at="182" over period="365" puts the ' +
-      'peak at the first of July.',
+      'peaks on, counted from 0, rather than an angle: peak_at="181" over ' +
+      'period="365" puts the peak at the first of July.',
   ],
   [
     // `count` belongs to <env> (rows in the run) and to <pool> (members in the

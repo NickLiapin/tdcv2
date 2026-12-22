@@ -613,9 +613,9 @@ public sealed class Validator
         // spells differently. The nearest accepted string to `phase` is `case`, which sends
         // someone shifting a seasonal wave off to look at branching.
         ["gen:phase"] =
-            "A seasonal wave is shifted with peak_at=, which names the ROW the wave peaks on "
-            + "rather than an angle: peak_at=\"182\" over period=\"365\" puts the peak at the "
-            + "first of July.",
+            "A seasonal wave is shifted with peak_at=, which names the ROW the wave peaks on, "
+            + "counted from 0, rather than an angle: peak_at=\"181\" over period=\"365\" puts the "
+            + "peak at the first of July.",
 
         // `count` belongs to <env> (rows in the run) and to <pool> (members in the table). On a
         // <gen> nothing reads it, and it looks exactly like a way to ask for several values —
@@ -7753,7 +7753,8 @@ public sealed class Validator
     /// <c>peak_at=</c> is the row the wave is highest on. Without it the peak sits a quarter
     /// period in, which is where a plain sine already peaked — and for a year of daily rows that
     /// is early April, the one season nobody means by "warmer in summer". It is a ROW, not a
-    /// shift: 182 of 365 is the first of July, and <c>period</c> is already counted in rows.
+    /// shift: 181 of 365 is the first of July, the first row being 0, and
+    /// <c>period</c> is already counted in rows.
     /// </para>
     /// </remarks>
     private void CheckTimeseries(
@@ -7785,9 +7786,9 @@ public sealed class Validator
         {
             Error(
                 "TDC252", $"peak_at=\"{raw}\" is not a number",
-                "peak_at is the row the seasonal wave peaks on, counted like period= — "
-                + "peak_at=\"182\" over period=\"365\" puts the peak at the first of July. One "
-                + "entry per period=, so period=\"7,365\" takes peak_at=\"5,182\".",
+                "peak_at is the row the seasonal wave peaks on, in the same rows as period= and "
+                + "counted from 0 — peak_at=\"181\" over period=\"365\" puts the peak at the "
+                + "first of July. One entry per period=, so period=\"7,365\" takes peak_at=\"5,181\".",
                 line, column);
             return;
         }
@@ -7852,7 +7853,7 @@ public sealed class Validator
             string hint = name == "amplitude"
                 ? "One amplitude per period — period=\"7,365\" amplitude=\"120,400\" — or a "
                     + "single amplitude for waves of equal height."
-                : "One peak_at per period: period=\"7,365\" peak_at=\"5,182\".";
+                : "One peak_at per period: period=\"7,365\" peak_at=\"5,181\".";
             Error(
                 "TDC304",
                 $"{name}=\"{string.Join(",", entries)}\" has {entries.Count} entries and period= "

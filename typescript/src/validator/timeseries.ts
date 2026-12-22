@@ -11,8 +11,9 @@
  * quarter period in, which is where a plain sine already peaked — and for a year
  * of daily rows that is early April, the one season nobody means by "warmer in
  * summer". It is a ROW, not a shift, because the row is what the author knows:
- * 182 of 365 is the first of July. It is in the same unit as `period`, which is
- * also counted in rows, so the two read as one idea rather than two.
+ * 181 of 365 is the first of July, the first row being 0. It is in the same unit as
+ * `period`, which is also counted in rows, so the two read as one idea rather than
+ * two.
  */
 
 import type { Diagnostic } from '../errors/index.js';
@@ -66,7 +67,7 @@ export function checkGenTimeseries(
       source: 'validator',
       ...attrValueRange(peakAttr),
       message: `peak_at="${raw}" is not a number`,
-      hint: 'peak_at is the row the seasonal wave peaks on, counted like period= — peak_at="182" over period="365" puts the peak at the first of July. One entry per period=, so period="7,365" takes peak_at="5,182".',
+      hint: 'peak_at is the row the seasonal wave peaks on, in the same rows as period= and counted from 0 — peak_at="181" over period="365" puts the peak at the first of July. One entry per period=, so period="7,365" takes peak_at="5,181".',
       code: 'TDC252',
     });
     return;
@@ -138,7 +139,7 @@ function checkWaveLists(
       hint:
         name === 'amplitude'
           ? 'One amplitude per period — period="7,365" amplitude="120,400" — or a single amplitude for waves of equal height.'
-          : 'One peak_at per period: period="7,365" peak_at="5,182".',
+          : 'One peak_at per period: period="7,365" peak_at="5,181".',
       code: 'TDC304',
     });
   }
