@@ -845,18 +845,6 @@ public sealed partial class Validator
     private readonly Dictionary<string, List<string>> _drawnValues = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// What the key column of the <c>per="Day"</c> pool being walked draws, put back on the way out
-    /// — see <see cref="ReadKeyAsPrinted"/>.
-    /// </summary>
-    private (string Name, List<string> Values)? _keyDrawn;
-
-    /// <summary>Operators whose right side may be a bare word rather than a name.</summary>
-    private static readonly HashSet<string> ComparisonOperators = new(StringComparer.Ordinal)
-    {
-        "==", "!=", "===", "!==", "<", ">", "<=", ">=",
-    };
-
-    /// <summary>
     /// Every <c>if=</c> seen, where its complaint belongs in the report, and whether the builtins
     /// of an <c>each=</c> line are in scope.
     /// </summary>
@@ -868,7 +856,7 @@ public sealed partial class Validator
     private readonly List<(int At, string Expression, int Line, int Column, bool Each,
         HashSet<string>? Scope, string? Extra,
         (HashSet<string> Names, List<string> Listed)? DeclaredAbove,
-        HashSet<string>? Published, HashSet<string>? Withheld)>
+        HashSet<string>? Published, HashSet<string>? Withheld, string Attribute)>
         _pendingExpressions = new();
 
     /// <summary>
@@ -955,9 +943,10 @@ public sealed partial class Validator
     /// — a sibling field read as undeclared, and an env column read as fine.
     /// </remarks>
     private void DeferExpression(
-        string expression, int line, int column, bool each, string? extra = null) =>
+        string expression, int line, int column, bool each, string attribute = "if") =>
         _pendingExpressions.Add(
-            (_diagnostics.Count, expression, line, column, each, _exprScope, extra, null, null, null));
+            (_diagnostics.Count, expression, line, column, each, _exprScope, null, null, null, null,
+                attribute));
 
     /// <summary>The same, for a condition on an <c>each</c> line, with the names that line publishes.</summary>
     private void DeferLineExpression(
@@ -965,7 +954,7 @@ public sealed partial class Validator
         HashSet<string>? withheld = null) =>
         _pendingExpressions.Add(
             (_diagnostics.Count, expression, line, column, each, _exprScope, null, null, published,
-                withheld));
+                withheld, "if"));
 
     /// <summary>
     /// The same, for a condition that decides a column while that column is BUILT.
@@ -981,14 +970,14 @@ public sealed partial class Validator
     /// declaration order says nothing there.
     /// </remarks>
     private void DeferBuildCondition(
-        string expression, int line, int column, string? extra = null) =>
+        string expression, int line, int column, string attribute, string? extra = null) =>
         _pendingExpressions.Add(
             (_diagnostics.Count, expression, line, column, false, _exprScope, extra,
                 _exprScope is not null
                     ? null
                     : (new HashSet<string>(_declaredNames, StringComparer.Ordinal),
                         new List<string>(_declaredAboveOrder)),
-                null, null));
+                null, null, attribute));
 
     /// <summary>
     /// Every <c>filter=</c> seen, and where its complaint belongs in the report.
@@ -1123,14 +1112,14 @@ public sealed partial class Validator
         var pending = new List<(int At, string Expression, int Line, int Column, bool Each,
             HashSet<string>? Scope, string? Extra,
             (HashSet<string> Names, List<string> Listed)? DeclaredAbove,
-            HashSet<string>? Published, HashSet<string>? Withheld)>(
+            HashSet<string>? Published, HashSet<string>? Withheld, string Attribute)>(
             _pendingExpressions);
         _pendingExpressions.Clear();
         int shift = 0;
         foreach ((int at, string expression, int line, int column, bool each,
             HashSet<string>? scope, string? extra,
             (HashSet<string> Names, List<string> Listed)? above,
-            HashSet<string>? published, HashSet<string>? withheld) in pending)
+            HashSet<string>? published, HashSet<string>? withheld, string attribute) in pending)
         {
             int before = _diagnostics.Count;
             HashSet<string>? outer = null;
@@ -1175,7 +1164,7 @@ public sealed partial class Validator
             _expressionExtra = published ?? new HashSet<string>(StringComparer.Ordinal);
             _expressionWithheld = withheld;
             _scopedExpression = scope is not null;
-            CheckExpressionNames(expression, line, column, each);
+            CheckExpressionNames(expression, line, column, each, extra, attribute);
             _expressionWithheld = null;
             _scopedExpression = false;
             _expressionExtra = new HashSet<string>(StringComparer.Ordinal);
@@ -1929,6 +1918,7 @@ public sealed partial class Validator
 
         // A pool's member names are unique within the pool, as the run's are within the run.
         HashSet<string>? poolNames = null;
+        NameFacts? runFacts = null;
         void LeavePool()
         {
             Put(declared, outside.Declared);
@@ -2011,13 +2001,27 @@ public sealed partial class Validator
             // built inside the row, so what is declared above it is known only here.
             if (tag == "pool")
             {
-                if (Model.RowPoolCount.DeclaresLifetime(Attributes(open.attr())))
+                bool opens = _poolsEntered.Add(open);
+                bool perRow = Model.RowPoolCount.DeclaresLifetime(Attributes(open.attr()));
+                if (opens)
+                {
+                    runFacts = KnownNames();
+                }
+                else
+                {
+                    KnowNames(runFacts!);
+                }
+
+                if (perRow)
                 {
                     this.RowPoolBoundary(open, declared);
                 }
+                else if (opens)
+                {
+                    KnowNames(NameFacts.None);
+                }
 
-                _diagnostics.AddRange(
-                    _poolsEntered.Add(open) ? _poolHead[open] : _poolTail[open]);
+                _diagnostics.AddRange(opens ? _poolHead[open] : _poolTail[open]);
                 continue;
             }
 
@@ -2225,6 +2229,9 @@ public sealed partial class Validator
                     foreach (string drawn in this.CheckPoolReferences(
                                  open, this._poolMemberPool.GetValueOrDefault(open)))
                     {
+                        // A record, not a value, for as long as the pool is walked: its own
+                        // members read it by a field.
+                        _valuelessNames.Add(name);
                         foreach (string field in _poolFields[drawn])
                         {
                             _declaredNames.Add($"{name}.{field}");
@@ -2290,6 +2297,45 @@ public sealed partial class Validator
         // view now.
         RowLinkSource();
         _exprScope = null;
+    }
+
+    /// <summary>
+    /// What the walk knows of the names so far: which are records, which values they take.
+    /// </summary>
+    /// <remarks>
+    /// It is kept under the name, and a pool's names are its own. Past the pool, <c>color</c> drawn
+    /// from "red,blue" inside it refused <c>parent="color.3"</c> on the run's own <c>color</c>.
+    /// </remarks>
+    private sealed record NameFacts(
+        HashSet<string> Records,
+        HashSet<string> References,
+        Dictionary<string, List<string>> Finite,
+        Dictionary<string, List<string>> Drawn)
+    {
+        public static readonly NameFacts None = new(new(), new(), new(), new());
+    }
+
+    private NameFacts KnownNames() =>
+        new(new(_valuelessNames), new(_poolReferences), new(_finiteValues), new(_drawnValues));
+
+    /// <summary>Puts <see cref="NameFacts"/> in force, as a pool begins and when it ends.</summary>
+    private void KnowNames(NameFacts facts)
+    {
+        _valuelessNames.Clear();
+        _valuelessNames.UnionWith(facts.Records);
+        _poolReferences.Clear();
+        _poolReferences.UnionWith(facts.References);
+        _finiteValues.Clear();
+        _drawnValues.Clear();
+        foreach ((string name, List<string> values) in facts.Finite)
+        {
+            _finiteValues[name] = values;
+        }
+
+        foreach ((string name, List<string> values) in facts.Drawn)
+        {
+            _drawnValues[name] = values;
+        }
     }
 
     /// <summary>Field names per pool, gathered before the members are walked.</summary>
@@ -2564,7 +2610,7 @@ public sealed partial class Validator
                 CheckIfExpression(renew, rl, rc, "renew= expression", "a");
                 HashSet<string>? memberScope = _exprScope;
                 _exprScope = null;
-                this.DeferBuildCondition(renew, rl, rc);
+                this.DeferBuildCondition(renew, rl, rc, "renew");
                 _exprScope = memberScope;
             }
 
@@ -2589,12 +2635,6 @@ public sealed partial class Validator
         }
 
         _rowPoolsOpen.Remove(pool);
-        if (_keyDrawn is { } key)
-        {
-            _drawnValues[key.Name] = key.Values;
-            _keyDrawn = null;
-        }
-
         if (!_rowPools.TryGetValue(poolName, out RowPoolInfo? info))
         {
             return;
@@ -2744,12 +2784,11 @@ public sealed partial class Validator
     private void ReadKeyAsPrinted(IReadOnlyDictionary<string, string> poolAttrs)
     {
         if (GroupColumn(poolAttrs) is not { } per
-            || !_drawnValues.TryGetValue(per, out List<string>? drawn))
+            || !_drawnValues.ContainsKey(per))
         {
             return;
         }
 
-        _keyDrawn = (per, drawn);
         if (_finiteValues.TryGetValue(per, out List<string>? printed))
         {
             _drawnValues[per] = printed;
@@ -4310,7 +4349,8 @@ public sealed partial class Validator
     private void CheckFormula(
         TDCParser.SelfClosingElementContext gen,
         IReadOnlyDictionary<string, string> attrs,
-        string? type)
+        string? type,
+        string place)
     {
         if (type != "formula")
         {
@@ -4382,7 +4422,7 @@ public sealed partial class Validator
                 dl, dc);
         }
 
-        CheckParamNames(gen, "expr", source);
+        CheckParamNames(gen, "expr", source, place);
     }
 
     /// <summary>A derived column in a place it cannot mean anything.</summary>
@@ -5937,7 +5977,7 @@ public sealed partial class Validator
         CheckHttp(gen, attrs, type);
         CheckRunning(gen, attrs, type);
         CheckStat(gen, attrs, type);
-        CheckFormula(gen, attrs, type);
+        CheckFormula(gen, attrs, type, place);
         CheckPrevInPool(gen, attrs, type, place);
         CheckCounter(gen, attrs, type);
         CheckDateTemplates(gen, attrs, type);
@@ -5950,7 +5990,7 @@ public sealed partial class Validator
         {
             (int gl, int gc) = At(gen, "if");
             CheckIfExpression(genCondition, gl, gc);
-            this.DeferBuildCondition(genCondition, gl, gc);
+            this.DeferBuildCondition(genCondition, gl, gc, "if");
         }
 
         this.CheckMissingWhenExpression(gen, attrs);
@@ -6354,7 +6394,8 @@ public sealed partial class Validator
 
         (int line, int column) = At(gen.attr(), "missing_when", Line(gen), Column(gen));
         CheckIfExpression(when, line, column);
-        this.DeferBuildCondition(when, line, column, Generators.Imperfections.MissingValueName);
+        this.DeferBuildCondition(
+            when, line, column, "missing_when", Generators.Imperfections.MissingValueName);
     }
 
     /// <summary>
@@ -7365,6 +7406,10 @@ public sealed partial class Validator
                 "<gen type=\"number\"> include/exclude require a numeric range in \"value\"",
                 "Add a range first, e.g. value=\"0..9\" exclude=\"3\".", Line(gen), Column(gen));
         }
+        else if (hasModifier)
+        {
+            CheckIncludeExclude(gen, attrs, value!);
+        }
 
         this.CheckDecimalsReachSomething(gen, attrs);
         this.CheckFirstZeroIsReachable(gen, attrs);
@@ -7382,6 +7427,56 @@ public sealed partial class Validator
                     ? "Number percent currently applies to length groups, so provide "
                       + "length=\"A,B-C\" first."
                     : null);
+        }
+    }
+
+    /// <summary>
+    /// <c>include=</c> and <c>exclude=</c> read by the generator's own parser, so <c>check</c> says
+    /// what the run would stop on: a list that is no list, a set with nothing left in it.
+    /// </summary>
+    private void CheckIncludeExclude(
+        TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs, string value)
+    {
+        bool readable = true;
+        foreach (string label in new[] { "include", "exclude" })
+        {
+            string? list = attrs.GetValueOrDefault(label);
+            if (string.IsNullOrWhiteSpace(list))
+            {
+                continue;
+            }
+
+            try
+            {
+                NumberGen.ParseIntervalList(list, label);
+            }
+            catch (ArgumentException e)
+            {
+                readable = false;
+                (int line, int column) = At(gen, label);
+                Error(
+                    "TDC087", e.Message,
+                    "Use integers or ranges, e.g. exclude=\"3\" or exclude=\"3,7,40..60\".", line, column);
+            }
+        }
+
+        if (!readable)
+        {
+            return;
+        }
+
+        try
+        {
+            NumberGen.ComputeAllowed(
+                NumberGen.ParseRanges(value),
+                attrs.GetValueOrDefault("include"), attrs.GetValueOrDefault("exclude"));
+        }
+        catch (ArgumentException e)
+        {
+            Error(
+                "TDC087", e.Message,
+                "Make sure include/exclude do not remove every value from the range.",
+                Line(gen), Column(gen));
         }
     }
 
@@ -7416,6 +7511,20 @@ public sealed partial class Validator
                 "Give it a range to draw from: value=\"0..100\" decimals=\"2\". A number with "
                 + "only length= is an identifier of that many digits, and an identifier has no "
                 + "decimal places.",
+                line, column);
+            return;
+        }
+
+        // A bit is one of two whole numbers. `decimals=` turned it into the range 0..1 without a
+        // word, so a flag column came out holding 0.78 and 0.59.
+        if (range == "bit")
+        {
+            (int line, int column) = At(gen, "decimals");
+            Error(
+                "TDC277",
+                $"decimals=\"{decimals}\" has nothing to round — value=\"bit\" is a 0 or a 1",
+                "Drop decimals= to keep the flag. For a fraction between the two, name the range: "
+                + "value=\"0..1\" decimals=\"2\".",
                 line, column);
             return;
         }
@@ -7459,7 +7568,7 @@ public sealed partial class Validator
         }
 
         List<int> widths = new();
-        long biggest;
+        string widest;
         try
         {
             foreach (var choice in NumberGen.ParseLengthChoices(length))
@@ -7470,32 +7579,37 @@ public sealed partial class Validator
                 }
             }
 
-            biggest = NumberGen.ParseRanges(range).Max(r => r.Max);
+            // Every value lies between the bounds, so none is printed wider than one of them. The
+            // sign counts, as it does in `length`: -50 fills three characters.
+            widest = NumberGen.ParseRanges(range)
+                .SelectMany(r => new[] { r.Max, r.Min })
+                .Select(n => n.ToString(CultureInfo.InvariantCulture))
+                .Aggregate((a, b) => b.Length > a.Length ? b : a);
         }
         catch (Exception)
         {
             return; // a malformed range or length is already reported above
         }
 
-        // A value renders without a leading zero at width W only if it has at least W digits
-        // of its own, which needs max >= 10^(W-1).
-        List<int> unreachable = widths.Where(w => w > 1 && biggest < Math.Pow(10, w - 1)).ToList();
+        // A value renders without a leading zero at width W only if it fills W on its own.
+        List<int> unreachable = widths.Where(w => w > 1 && widest.Length < w).ToList();
         if (unreachable.Count == 0)
         {
             return;
         }
 
-        int smallest = unreachable.Min();
-        string digits = unreachable.Count == 1 ? $"{unreachable[0]} digits" : $"{smallest} digits";
-        long low = (long)Math.Pow(10, smallest - 1);
-        long high = (long)Math.Pow(10, smallest) - 1;
+        int width = unreachable.Min();
+        // Written out digit by digit, and only while such a range exists: nineteen nines are past
+        // the 64-bit bounds a range may have.
+        string wider = width > 18
+            ? "Drop"
+            : $"Widen the range — value=\"1{new string('0', width - 1)}..{new string('9', width)}\" — or drop";
         (int fzLine, int fzColumn) = At(gen, "first_zero");
         Error(
             "TDC279",
-            $"first_zero=\"false\" cannot be honoured — no value in \"{range}\" reaches {digits}, "
+            $"first_zero=\"false\" cannot be honoured — no value in \"{range}\" reaches {width} digits, "
             + "so every draw has to be padded",
-            $"The widest value the range offers is {biggest}. Widen the range — "
-            + $"value=\"{low}..{high}\" — or drop length=, or allow the zero.",
+            $"The widest value the range offers is {widest}. {wider} length=, or allow the zero.",
             fzLine, fzColumn);
     }
 
@@ -8489,22 +8603,21 @@ public sealed partial class Validator
             return;
         }
 
-        foreach (string name in new[] { "value", "step" })
+        // The generator's own reading, so `check` and the run cannot disagree about what a
+        // number is. Blank is not one: a start that names nothing used to count 0 1 2.
+        foreach (Generators.Counter.Fault fault in Generators.Counter.Faults(
+            attrs.GetValueOrDefault("value"), attrs.GetValueOrDefault("step")))
         {
-            if (!attrs.TryGetValue(name, out string? raw))
-            {
-                continue;
-            }
-
-            if (!double.TryParse(
-                    raw.Trim(), System.Globalization.NumberStyles.Float,
-                    System.Globalization.CultureInfo.InvariantCulture, out double v)
-                || !double.IsFinite(v))
-            {
-                (int line, int column) = At(gen, name);
-                Error(
-                    "TDC090", $"invalid {name} \"{raw}\" — expected a number", "", line, column);
-            }
+            (int line, int column) = At(gen, fault.Attribute);
+            Error(
+                "TDC090", fault.Message,
+                fault.TooLong
+                    ? "A counter counts in units of its last decimal place — the longer of value= "
+                      + "and step= — and that number has to fit a signed 64-bit integer: "
+                      + "9223372036854775807 for a whole counter, 92233720368547758.07 for one with "
+                      + "two decimals."
+                    : "",
+                line, column);
         }
     }
 
@@ -8519,7 +8632,7 @@ public sealed partial class Validator
     /// thing.
     /// </remarks>
     private void CheckParamNames(
-        TDCParser.SelfClosingElementContext gen, string param, string source)
+        TDCParser.SelfClosingElementContext gen, string param, string source, string place = "sequence")
     {
         // The little language itself. The name loop below is about which COLUMNS a parameter
         // reads and says nothing about whether the expression is one the evaluator can run.
@@ -8538,9 +8651,12 @@ public sealed partial class Validator
             return; // Not an expression at all — TDC089 reports it.
         }
 
-        // In the order they are written: two names are reported as a reader meets them.
-        var names = new List<string>();
-        CollectIdentifiers(parsed, names);
+        if (param == "expr" && !(_sequential || place != "sequence") && CallsPrev(parsed))
+        {
+            // Inside a branch or a record TDC295 has the whole story, whatever the mode.
+            Error("TDC331", Expr.Evaluate.PrevNeedsOrder, "", pl, pc);
+        }
+
         // A column may read its OWN previous row — that is what prev() is for — so its own name
         // is exempt HERE and nowhere else. Everything else still answers to declared-above.
         var prevTargets = new HashSet<string>(StringComparer.Ordinal);
@@ -8549,23 +8665,30 @@ public sealed partial class Validator
             && _currentSequence is not null && prevTargets.Contains(_currentSequence)
             ? _currentSequence
             : null;
-        foreach (string name in names.Distinct(StringComparer.Ordinal))
+        var visible = new ExprReads.VisibleNames(_declaredAboveOrder, _valuelessNames, _finiteValues);
+        var site = new ExprReads.Site(param, pl, pc);
+        // In the order they are written: two names are reported as a reader meets them.
+        (List<ExprReads.Read> names, List<ExprReads.Read> words) = ExprReads.In(parsed);
+        var reported = new HashSet<string>(StringComparer.Ordinal);
+        foreach (ExprReads.Read read in names)
         {
-            if (Checks.IsRowBuiltin(name)
-                || _declaredAboveOrder.Contains(name, StringComparer.Ordinal)
-                || name == own)
+            string name = read.Root;
+            if (Checks.IsRowBuiltin(name) || name == own)
             {
                 continue;
             }
 
-            // A pool with a lifetime is read by its fields only — `Lines.total` — so the pool's own
-            // name is declared through them rather than on its own.
-            if (_declaredAboveOrder.Any(d => d.StartsWith(name + ".", StringComparison.Ordinal)))
+            bool settled = ExprReads.Settled(read, visible, site, out Diagnostic? complaint);
+            if (complaint is not null)
+            {
+                _diagnostics.Add(complaint);
+            }
+
+            if (settled || _declaredAboveOrder.Contains(name, StringComparer.Ordinal) || !reported.Add(name))
             {
                 continue;
             }
 
-            (int line, int column) = At(gen, param);
             // The sentence follows what this attribute IS. `expr=` is the formula itself, and
             // calling it "a parameter" described something else entirely — the note is the half a
             // reader acts on, so it has to be about the thing in front of them.
@@ -8578,7 +8701,29 @@ public sealed partial class Validator
                         : "A parameter reads columns that already exist, so the columns it reads "
                           + "have to come first."
                     : "Declared above: " + Candidates(_declaredAboveOrder, 6) + ".",
-                line, column, Diagnostic.ClosestMatch(name, _declaredAboveOrder));
+                pl, pc, Diagnostic.ClosestMatch(name, _declaredAboveOrder));
+        }
+
+        foreach (ExprReads.Read word in words)
+        {
+            CheckWord(word, visible, site);
+        }
+    }
+
+    /// <summary>
+    /// A word that stands where text may be meant: a record's name or a field it lacks is refused
+    /// there too, and a word one slip away from a column is worth a warning.
+    /// </summary>
+    private void CheckWord(ExprReads.Read word, ExprReads.VisibleNames visible, ExprReads.Site site)
+    {
+        if (!ExprReads.Settled(word, visible, site, out Diagnostic? complaint))
+        {
+            complaint = ExprReads.NearColumnWarning(word, visible, site);
+        }
+
+        if (complaint is not null)
+        {
+            _diagnostics.Add(complaint);
         }
     }
 
@@ -8620,78 +8765,6 @@ public sealed partial class Validator
                 foreach (Expr.Expr item in a.Items)
                 {
                     CollectPrevTargets(item, found);
-                }
-
-                break;
-            default:
-                break;
-        }
-    }
-
-    /// <summary>
-    /// Every COLUMN name an expression reads.
-    ///
-    /// Most identifiers in a formula are columns: the whole expression is arithmetic whose
-    /// answer is printed, so a name that is not a column is a typo rather than a word.
-    ///
-    /// Two places are the exception, and they are the same two <c>if=</c> has. The right-hand
-    /// side of a COMPARISON may be a bare word — <c>Gender == Male</c> — and so may both
-    /// branches of a TERNARY, which is how a formula writes a LABEL rather than a number:
-    /// <c>expr="BMI &gt; 25 ? over : normal"</c>. Collecting those as columns refused the
-    /// formula page's own headline example with TDC240, on a config the reference runs.
-    /// </summary>
-    private static void CollectIdentifiers(
-        Expr.Expr node, ICollection<string> found, bool bareWordsAllowed = false)
-    {
-        switch (node)
-        {
-            case Expr.Expr.Name n:
-                if (!bareWordsAllowed)
-                {
-                    found.Add(n.Value);
-                }
-
-                break;
-            case Expr.Expr.Member m:
-                // `Person.Age` — the ROOT is the column; the tail is its field, and a field
-                // cannot be known from the config alone.
-                if (!bareWordsAllowed)
-                {
-                    found.Add(m.Dotted.Split('.')[0]);
-                }
-
-                break;
-            case Expr.Expr.Unary u:
-                CollectIdentifiers(u.Operand, found, bareWordsAllowed);
-                break;
-            case Expr.Expr.Binary b when b.Op is "&&" or "||":
-                CollectIdentifiers(b.Left, found, bareWordsAllowed);
-                CollectIdentifiers(b.Right, found, bareWordsAllowed);
-                break;
-            case Expr.Expr.Binary b:
-                // The right of a comparison may be a bare word, the same reading `if=` gives
-                // it. Arithmetic has no such case: both sides are numbers.
-                bool compare = b.Op is "==" or "!=" or "===" or "!==" or "<" or ">" or "<=" or ">=";
-                CollectIdentifiers(b.Left, found);
-                CollectIdentifiers(b.Right, found, compare || bareWordsAllowed);
-                break;
-            case Expr.Expr.Conditional t:
-                CollectIdentifiers(t.Test, found);
-                // Both branches may be labels — see the note above.
-                CollectIdentifiers(t.Consequent, found, true);
-                CollectIdentifiers(t.Alternate, found, true);
-                break;
-            case Expr.Expr.Call c:
-                foreach (Expr.Expr arg in c.Args)
-                {
-                    CollectIdentifiers(arg, found);
-                }
-
-                break;
-            case Expr.Expr.Arr a:
-                foreach (Expr.Expr item in a.Items)
-                {
-                    CollectIdentifiers(item, found, true);
                 }
 
                 break;
@@ -10613,7 +10686,8 @@ public sealed partial class Validator
     /// </remarks>
     private bool _scopedExpression;
 
-    private void CheckExpressionNames(string expression, int line, int column, bool each)
+    private void CheckExpressionNames(
+        string expression, int line, int column, bool each, string? extra, string attribute)
     {
         Expr.Expr? parsed;
         try
@@ -10630,30 +10704,87 @@ public sealed partial class Validator
             return; // Several expressions, or none: TDC100 says so, and they name nothing.
         }
 
-        WalkExpressionNames(parsed, line, column, each, asName: true);
+        // What the place itself provides: a line's own names, `_value` in a missing_when.
+        var provided = new HashSet<string>(_expressionExtra, StringComparer.Ordinal);
+        if (each)
+        {
+            provided.Add("_item");
+            provided.Add("_item_id");
+        }
+
+        if (extra is not null)
+        {
+            provided.Add(extra);
+        }
+
+        // Built once and only when a word asks: most conditions compare against a literal.
+        var visible = new Lazy<ExprReads.VisibleNames>(() => new ExprReads.VisibleNames(
+            NearCandidates(provided),
+            _scopedExpression ? NoNames : _valuelessNames,
+            _scopedExpression ? NoValues : _finiteValues));
+        var site = new ExprReads.Site(attribute, line, column);
+        WalkExpressionNames(
+            parsed, line, column, each, asName: true, null,
+            (node, beside) =>
+            {
+                if (ExprReads.Of(node, beside) is { } read && !provided.Contains(read.Text))
+                {
+                    CheckWord(read, visible.Value, site);
+                }
+            });
     }
 
+    private static readonly HashSet<string> NoNames = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, List<string>> NoValues = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// <paramref name="asName"/> says whether an identifier here is a reference or a bare word;
+    /// <paramref name="checkWord"/> is asked about the words — the right of a comparison, a
+    /// function's argument, a ternary's branch.
+    /// </summary>
     private void WalkExpressionNames(
-        Expr.Expr node, int line, int column, bool each, bool asName)
+        Expr.Expr node, int line, int column, bool each, bool asName, string? beside,
+        Action<Expr.Expr, string?> checkWord)
     {
+        void Walk(Expr.Expr inner, bool name, string? next = null) =>
+            WalkExpressionNames(inner, line, column, each, name, next, checkWord);
+
         switch (node)
         {
-            case Expr.Expr.Name name:
-                if (asName)
+            case Expr.Expr.Name or Expr.Expr.Member:
+            {
+                if (!asName)
                 {
-                    CheckExpressionName(name.Value, line, column, each);
+                    checkWord(node, beside);
+                    return;
+                }
+
+                string path = ExprReads.Of(node)!.Text;
+                CheckExpressionName(path, line, column, each);
+                // A record compared or tested on its own was its own name as text on every row.
+                if (node is Expr.Expr.Name && !_scopedExpression && _valuelessNames.Contains(path)
+                    && _declaredAbove?.Contains(path) != false)
+                {
+                    checkWord(node, null);
                 }
 
                 return;
-            case Expr.Expr.Member member:
-                if (asName)
+            }
+
+            case Expr.Expr.Call call:
+                foreach (Expr.Expr arg in call.Args)
                 {
-                    CheckExpressionName(member.Dotted, line, column, each);
+                    Walk(arg, false);
                 }
 
+                return;
+            case Expr.Expr.Conditional ternary:
+                Walk(ternary.Test, true);
+                Walk(ternary.Consequent, false);
+                Walk(ternary.Alternate, false);
                 return;
             case Expr.Expr.Unary unary:
-                WalkExpressionNames(unary.Operand, line, column, each, asName);
+                Walk(unary.Operand, asName);
                 return;
             case Expr.Expr.Binary binary:
             {
@@ -10661,14 +10792,16 @@ public sealed partial class Validator
                 // is meaningless, so both sides are names there; on a comparison the right side may
                 // be the word to match.
                 bool logical = binary.Op is "&&" or "||";
-                bool comparison = ComparisonOperators.Contains(binary.Op);
-                WalkExpressionNames(binary.Left, line, column, each, true);
+                bool comparison = ExprReads.IsComparison(binary.Op);
+                Walk(binary.Left, true);
                 if (!logical)
                 {
                     CheckEqualityValue(binary, line, column, each);
                 }
 
-                WalkExpressionNames(binary.Right, line, column, each, logical || !comparison);
+                Walk(
+                    binary.Right, logical || !comparison,
+                    comparison ? ExprReads.ComparedColumn(binary.Left) : null);
                 return;
             }
 
@@ -11065,7 +11198,7 @@ public sealed partial class Validator
 
         (int tl, int tc) = At(written, attrName, line, column);
         this.CheckIfExpression(expression, tl, tc);
-        this.DeferExpression(expression, tl, tc, false);
+        this.DeferExpression(expression, tl, tc, false, attrName);
     }
 
     /// <summary>The little language, wherever it is written.</summary>
@@ -11127,7 +11260,12 @@ public sealed partial class Validator
             return;
         }
 
-        CheckExprNode(parsed, line, column, label, article);
+        string? noPrev = label.EndsWith("parameter", StringComparison.Ordinal)
+            ? Expr.Evaluate.PrevNotInParameter
+            : label.StartsWith("expr=", StringComparison.Ordinal)
+                ? null
+                : Expr.Evaluate.PrevNotInCondition;
+        CheckExprNode(parsed, line, column, new ExprSite(label, article, noPrev));
     }
 
     /// <summary>
@@ -11137,7 +11275,7 @@ public sealed partial class Validator
     /// A parser that is more permissive than the evaluator is a trap: the config is accepted, and
     /// the operator it asked for is quietly not the operator it gets.
     /// </remarks>
-    private void CheckExprNode(Expr.Expr node, int line, int column, string label, string article)
+    private void CheckExprNode(Expr.Expr node, int line, int column, ExprSite site)
     {
         switch (node)
         {
@@ -11150,35 +11288,40 @@ public sealed partial class Validator
                     line, column);
                 foreach (Expr.Expr item in array.Items)
                 {
-                    CheckExprNode(item, line, column, label, article);
+                    CheckExprNode(item, line, column, site);
                 }
 
                 return;
 
             case Expr.Expr.Conditional ternary:
-                CheckExprNode(ternary.Test, line, column, label, article);
-                CheckExprNode(ternary.Consequent, line, column, label, article);
-                CheckExprNode(ternary.Alternate, line, column, label, article);
+                CheckExprNode(ternary.Test, line, column, site);
+                CheckExprNode(ternary.Consequent, line, column, site);
+                CheckExprNode(ternary.Alternate, line, column, site);
                 return;
 
             case Expr.Expr.Binary binary:
                 if (binary.Op == "in" && binary.Right is Expr.Expr.Arr members)
                 {
                     // The one place a list belongs: check its items, not the list.
-                    CheckExprNode(binary.Left, line, column, label, article);
+                    CheckExprNode(binary.Left, line, column, site);
                     foreach (Expr.Expr item in members.Items)
                     {
-                        CheckExprNode(item, line, column, label, article);
+                        CheckExprNode(item, line, column, site);
                     }
 
                     return;
+                }
+
+                if (binary.Op == "in")
+                {
+                    MarkListPlace(binary.Right, site.ListPlaces);
                 }
 
                 if (!SupportedBinaryOperators.Contains(binary.Op))
                 {
                     string nearOp = Diagnostic.ClosestMatch(binary.Op, SupportedBinaryOperators);
                     ErrorNear(
-                        "TDC101", $"unsupported operator \"{binary.Op}\" in {article} {label}",
+                        "TDC101", $"unsupported operator \"{binary.Op}\" in {site.Article} {site.Label}",
                         "Supported binary operators: "
                         + string.Join(" ", SupportedBinaryOperators)
                         + ". Functions: " + string.Join(", ", ExprFunctionNames.OrderBy(n => n, StringComparer.Ordinal))
@@ -11188,8 +11331,8 @@ public sealed partial class Validator
                         line, column, nearOp == binary.Op ? "" : nearOp);
                 }
 
-                CheckExprNode(binary.Left, line, column, label, article);
-                CheckExprNode(binary.Right, line, column, label, article);
+                CheckExprNode(binary.Left, line, column, site);
+                CheckExprNode(binary.Right, line, column, site);
                 return;
 
             case Expr.Expr.Call call:
@@ -11202,8 +11345,8 @@ public sealed partial class Validator
                     Error(
                         "TDC257",
                         planned
-                            ? $"{call.Callee}() is not available yet in {article} {label}"
-                            : $"unknown function \"{call.Callee}\" in {article} {label}",
+                            ? $"{call.Callee}() is not available yet in {site.Article} {site.Label}"
+                            : $"unknown function \"{call.Callee}\" in {site.Article} {site.Label}",
                         planned
                             ? "TDC computes its own mathematics rather than calling each "
                               + "language's, because the libms disagree in the last bit and a "
@@ -11243,14 +11386,37 @@ public sealed partial class Validator
                         string.Empty, line, column);
                 }
 
+                if (ListReturningFunctions.Contains(call.Callee) && !site.ListPlaces.Contains(call))
+                {
+                    Error(
+                        "TDC259", $"{call.Callee}() makes a list, and a single value is read here",
+                        "Take one part with at(split(Items, \",\"), 0), count them with "
+                        + "count(split(Items, \",\")), or write them back as text with "
+                        + "join(split(Items, \",\"), \" \"). On the right of \"in\" it is the "
+                        + "list to look in.",
+                        line, column);
+                }
+
+                if (call.Callee == "prev" && site.NoPrev is not null)
+                {
+                    Error("TDC331", site.NoPrev, "", line, column);
+                }
+
                 if (call.Callee == "at")
                 {
                     CheckAtCall(call, line, column);
                 }
 
+                if (call.Args.Count > 0
+                    && (ListReadingFunctions.Contains(call.Callee)
+                        || (ListOrValuesFunctions.Contains(call.Callee) && call.Args.Count == 1)))
+                {
+                    MarkListPlace(call.Args[0], site.ListPlaces);
+                }
+
                 foreach (Expr.Expr arg in call.Args)
                 {
-                    CheckExprNode(arg, line, column, label, article);
+                    CheckExprNode(arg, line, column, site);
                 }
 
                 return;
@@ -11262,23 +11428,54 @@ public sealed partial class Validator
                 // parameter"). Written as a literal it printed the two braces themselves --
                 // "not supported in {article} {label}" -- reaching the user as the template
                 // rather than the sentence.
-                    "TDC103", $"computed member access is not supported in {article} {label}",
+                    "TDC103", $"computed member access is not supported in {site.Article} {site.Label}",
                     "Use plain dotted access like Gender.Male or Person.FirstName.", line, column);
-                CheckExprNode(computed.Object, line, column, label, article);
+                CheckExprNode(computed.Object, line, column, site);
                 return;
 
             case Expr.Expr.Unary unary:
                 if (!SupportedUnaryOperators.Contains(unary.Op))
                 {
                     Error(
-                        "TDC102", $"unsupported unary operator \"{unary.Op}\" in {article} {label}",
+                        "TDC102", $"unsupported unary operator \"{unary.Op}\" in {site.Article} {site.Label}",
                         "Supported unary operators: "
                         + string.Join(" ", SupportedUnaryOperators) + ".",
                         line, column);
                 }
 
-                CheckExprNode(unary.Operand, line, column, label, article);
+                CheckExprNode(unary.Operand, line, column, site);
                 return;
+        }
+    }
+
+    /// <summary>Where an expression stands, and what may stand where inside it.</summary>
+    /// <param name="NoPrev">Why <c>prev()</c> cannot be read here, when it cannot. A formula answers for itself.</param>
+    private sealed record ExprSite(string Label, string Article, string? NoPrev)
+    {
+        /// <summary>The nodes a list MADE by a function may stand at — see <see cref="MarkListPlace"/>.</summary>
+        internal HashSet<Expr.Expr> ListPlaces { get; } = new(ReferenceEqualityComparer.Instance);
+    }
+
+    /// <summary>The functions whose first argument is a list.</summary>
+    private static readonly HashSet<string> ListReadingFunctions = new(StringComparer.Ordinal)
+    {
+        "at", "count", "join", "mean", "median", "stddev", "sum",
+    };
+
+    /// <summary>These range over a list given alone, and over loose values otherwise.</summary>
+    private static readonly HashSet<string> ListOrValuesFunctions = new(StringComparer.Ordinal)
+    {
+        "max", "min",
+    };
+
+    /// <summary><paramref name="node"/> may be a list — and, when it is a ternary, so may either branch.</summary>
+    private static void MarkListPlace(Expr.Expr node, HashSet<Expr.Expr> places)
+    {
+        places.Add(node);
+        if (node is Expr.Expr.Conditional ternary)
+        {
+            MarkListPlace(ternary.Consequent, places);
+            MarkListPlace(ternary.Alternate, places);
         }
     }
 
@@ -11350,9 +11547,7 @@ public sealed partial class Validator
 
     /// <summary>A double as a person wrote it: whole numbers without a point, as JavaScript prints.</summary>
     private static string LiteralText(double value) =>
-        value == Math.Floor(value) && !double.IsInfinity(value)
-            ? ((long)value).ToString(CultureInfo.InvariantCulture)
-            : value.ToString("R", CultureInfo.InvariantCulture);
+        Stats.Numbers.ToText(value);
 
     // ── placement ────────────────────────────────────────────────────────────────────────────
 

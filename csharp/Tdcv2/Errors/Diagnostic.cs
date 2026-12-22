@@ -55,9 +55,8 @@ public sealed record Diagnostic(
     /// the maximum — or past about half the needle's length — is not a typo but a different word,
     /// where saying "did you mean" is worse than saying nothing.
     /// </summary>
-    public static string ClosestMatch(string needle, IEnumerable<string> candidates)
+    public static string ClosestMatch(string needle, IEnumerable<string> candidates, int maxDistance = 3)
     {
-        const int maxDistance = 3;
         List<string> names = candidates.ToList();
         if (string.IsNullOrEmpty(needle) || names.Count == 0)
         {

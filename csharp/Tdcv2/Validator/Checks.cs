@@ -40,8 +40,12 @@ internal static class Checks
     /// resolved to nothing and were printed as written — refused by the reference, and accepted
     /// here.
     /// </remarks>
+    internal static readonly IReadOnlyList<string> RowBuiltinOrder =
+        new[] { "_count", "_first", "_last", "_total" };
+
+    /// <summary>The same as a set: an order is only wanted where the nearest name is picked.</summary>
     internal static readonly IReadOnlySet<string> RowBuiltins =
-        new HashSet<string>(StringComparer.Ordinal) { "_count", "_first", "_last", "_total" };
+        new HashSet<string>(RowBuiltinOrder, StringComparer.Ordinal);
 
     internal static bool IsRowBuiltin(string name) => RowBuiltins.Contains(name);
 
