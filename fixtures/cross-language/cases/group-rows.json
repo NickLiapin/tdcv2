@@ -4743,7 +4743,7 @@
     },
     {
       "name": "a-distinct-redraws-a-curve-at-its-row-memory",
-      "description": "A curve is stretched over the run, and a redraw reads it at the row it repairs. The in-memory engine read a redraw as if the run were one row long.",
+      "description": "A curve is stretched over the run, and a redraw reads it at the row it repairs. The streaming engines read a redraw as if the run were one row long.",
       "config": "<tdc><env count=\"40\" seed=\"gr\" local=\"en\" mode=\"memory\"><distinct><sequence name=\"A\"><gen type=\"pattern\" upper=\"0,20 50,40 100,20\" lower=\"0,5 50,10 100,5\" y_range=\"0..10\" decimals=\"0\"/></sequence><sequence name=\"B\"><gen type=\"pattern\" upper=\"0,20 50,40 100,20\" lower=\"0,5 50,10 100,5\" y_range=\"0..10\" decimals=\"0\"/></sequence></distinct><sequence name=\"P\"><distinct><gen name=\"a\" type=\"pattern\" upper=\"0,20 50,40 100,20\" lower=\"0,5 50,10 100,5\" y_range=\"0..10\" decimals=\"0\"/><gen name=\"b\" type=\"pattern\" upper=\"0,20 50,40 100,20\" lower=\"0,5 50,10 100,5\" y_range=\"0..10\" decimals=\"0\"/></distinct></sequence></env><block><line><data>${{A}} ${{B}} ${{P.a}} ${{P.b}}</data></line></block></tdc>",
       "expected": [
         "1 2 2 1",
@@ -4790,7 +4790,7 @@
     },
     {
       "name": "a-distinct-redraws-a-curve-at-its-row-disk",
-      "description": "A curve is stretched over the run, and a redraw reads it at the row it repairs. The in-memory engine read a redraw as if the run were one row long.",
+      "description": "A curve is stretched over the run, and a redraw reads it at the row it repairs. The streaming engines read a redraw as if the run were one row long.",
       "config": "<tdc><env count=\"40\" seed=\"gr\" local=\"en\" mode=\"disk\"><distinct><sequence name=\"A\"><gen type=\"pattern\" upper=\"0,20 50,40 100,20\" lower=\"0,5 50,10 100,5\" y_range=\"0..10\" decimals=\"0\"/></sequence><sequence name=\"B\"><gen type=\"pattern\" upper=\"0,20 50,40 100,20\" lower=\"0,5 50,10 100,5\" y_range=\"0..10\" decimals=\"0\"/></sequence></distinct><sequence name=\"P\"><distinct><gen name=\"a\" type=\"pattern\" upper=\"0,20 50,40 100,20\" lower=\"0,5 50,10 100,5\" y_range=\"0..10\" decimals=\"0\"/><gen name=\"b\" type=\"pattern\" upper=\"0,20 50,40 100,20\" lower=\"0,5 50,10 100,5\" y_range=\"0..10\" decimals=\"0\"/></distinct></sequence></env><block><line><data>${{A}} ${{B}} ${{P.a}} ${{P.b}}</data></line></block></tdc>",
       "expected": [
         "1 2 2 1",

@@ -74,7 +74,7 @@ page — is tracked in that implementation's own changelog:
   outside the pool. It compares the value drawn. Inside `<pool per="Day">` the members share
   the `Day` the rows print, and `parent="Day.…"` is about that one.
 - **A `type="pattern"` member of a `<distinct>` differed between engines** once a value had to be
-  redrawn: engine 1 read the curve as if the run were one row long.
+  redrawn: engines 2 and 3 read the curve as if the run were one row long.
 - **`<distinct>` gave up after 64 or 100 redraws in Python, C# and Rust**, and after 1000 in
   TypeScript and Java, so a list with one rare value printed in one language and was refused in
   another. The limit is 1000 in all five.
