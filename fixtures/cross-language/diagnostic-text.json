@@ -6118,6 +6118,222 @@
         "hint": "Examples: value=\"2020-01-01..2025-12-31\", value=\"birth\", value=\"today\", or value=\"now\"."
       }
     ],
+    "mutations.json/dates--a-java-year-token--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"percnt\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"percent\"?"
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"yyyy\" is not a token — write it as [yyyy] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"YYYY\"?"
+      }
+    ],
+    "mutations.json/dates--a-java-two-digit-year--garble-value": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"yy\" is not a token — write it as [yy] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"YY\"?"
+      }
+    ],
+    "mutations.json/dates--a-java-year-against-the-next-token--drop-attribute": [
+      {
+        "code": "TDC309",
+        "message": "<env> has no seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"yyyy\" is not a token — write it as [yyyy] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"YYYY\"?"
+      }
+    ],
+    "mutations.json/dates--an-ordinal-day--misspell-tag": [],
+    "mutations.json/dates--an-ordinal-month--garble-value": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"x\" is not a token — write it as [x] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "mutations.json/dates--an-iso-week--stray-attribute": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"GGGG\" is not a token — write it as [GGGG] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "mutations.json/dates--a-unix-timestamp--misspell-tag": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <env>: \"<sqeuence>\"",
+        "hint": "Allowed inside <env>: after, after_block, after_line, assert, before, before_block, … (9 more).",
+        "suggestion": "did you mean \"<sequence>\"?"
+      },
+      {
+        "code": "TDC193",
+        "message": "\"A\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/dates--a-one-to-twenty-four-hour--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"A\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/dates--a-java-year-on-a-birth-date--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"fromat\" attribute",
+        "hint": "Parameters of \"person.b_day\": format, oldest, precision, youngest.",
+        "suggestion": "did you mean \"format\"?"
+      }
+    ],
+    "mutations.json/dates--a-java-year-on-an-offset--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"uniq\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"if\"?"
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"yyyy\" is not a token — write it as [yyyy] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"YYYY\"?"
+      }
+    ],
+    "mutations.json/dates--words-in-a-format-are-left-alone--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"sede\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"seed\"?"
+      },
+      {
+        "code": "TDC309",
+        "message": "<env> has no seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      }
+    ],
+    "mutations.json/dates--the-format-is-reported-before-the-locale--double-sequence": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"dd\" is not a token — write it as [dd] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      },
+      {
+        "code": "TDC153",
+        "message": "unknown date locale \"xx\"",
+        "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json is known once its packs are installed.",
+        "suggestion": "did you mean \"ar\"?"
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"dd\" is not a token — write it as [dd] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      },
+      {
+        "code": "TDC153",
+        "message": "unknown date locale \"xx\"",
+        "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json is known once its packs are installed.",
+        "suggestion": "did you mean \"ar\"?"
+      }
+    ],
+    "mutations.json/dates--an-unknown-locale-on-a-birth-date--misspell-tag": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <env>: \"<sqeuence>\"",
+        "hint": "Allowed inside <env>: after, after_block, after_line, assert, before, before_block, … (9 more).",
+        "suggestion": "did you mean \"<sequence>\"?"
+      }
+    ],
+    "mutations.json/dates--an-unknown-locale-on-a-date-range-template--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"raneg\" attribute",
+        "hint": "Parameters of \"date.range\": format, precision, range.",
+        "suggestion": "did you mean \"range\"?"
+      },
+      {
+        "code": "TDC072",
+        "message": "<gen value=\"date.range\"> requires a \"range\" attribute",
+        "hint": "Syntax: range=\"YYYY.MM.DD - YYYY.MM.DD\"."
+      }
+    ],
+    "mutations.json/dates--an-offset-date-in-a-run-locale-without-dates--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"locla\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"local\"?"
+      }
+    ],
+    "mutations.json/dates--half-a-range-is-refused-alone--double-sequence": [
+      {
+        "code": "TDC150",
+        "message": "<gen type=\"date\"> requires both \"from\" and \"to\" when either is used",
+        "hint": "Use from=\"2020-01-01\" to=\"2025-12-31\" or value=\"2020-01-01..2025-12-31\"."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC150",
+        "message": "<gen type=\"date\"> requires both \"from\" and \"to\" when either is used",
+        "hint": "Use from=\"2020-01-01\" to=\"2025-12-31\" or value=\"2020-01-01..2025-12-31\"."
+      }
+    ],
+    "mutations.json/dates--a-range-that-does-not-parse-is-not-judged-for-its-direction--double-sequence": [
+      {
+        "code": "TDC280",
+        "message": "<gen type=\"date\"> carries value= and from=/to= — they are two spellings of the same range, and only the first is read",
+        "hint": "Keep one: value=\"2020-01-01..2025-12-31\", or from=\"2020-01-01\" to=\"2025-12-31\", or range=\"2020-01-01..2025-12-31\". `value=\"today\"`, `\"now\"` and `\"birth\"` are spellings too, so they cannot carry a from/to either."
+      },
+      {
+        "code": "TDC151",
+        "message": "date: invalid date \"nonsense\" (expected YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss)",
+        "hint": "Examples: value=\"2020-01-01..2025-12-31\", value=\"birth\", value=\"today\", or value=\"now\"."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC280",
+        "message": "<gen type=\"date\"> carries value= and from=/to= — they are two spellings of the same range, and only the first is read",
+        "hint": "Keep one: value=\"2020-01-01..2025-12-31\", or from=\"2020-01-01\" to=\"2025-12-31\", or range=\"2020-01-01..2025-12-31\". `value=\"today\"`, `\"now\"` and `\"birth\"` are spellings too, so they cannot carry a from/to either."
+      },
+      {
+        "code": "TDC151",
+        "message": "date: invalid date \"nonsense\" (expected YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss)",
+        "hint": "Examples: value=\"2020-01-01..2025-12-31\", value=\"birth\", value=\"today\", or value=\"now\"."
+      }
+    ],
     "mutations.json/derived-columns--a-formula-that-names-a-column-that-is-not-there--misspell-attribute": [
       {
         "code": "TDC015",
@@ -7228,6 +7444,81 @@
       }
     ],
     "mutations.json/expressions2--an-entity-explains-it-before-the-shape-does--misspell-tag": [],
+    "mutations.json/expressions2--and-for-two-ampersands--misspell-tag": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"A != 1 and B != 2\": this is not a single expression",
+        "hint": "Write && instead of \"and\"."
+      }
+    ],
+    "mutations.json/expressions2--or-for-two-bars--stray-attribute": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"A != 1 or B != 2\": this is not a single expression",
+        "hint": "Write || instead of \"or\"."
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "mutations.json/expressions2--and-in-capitals--move-sequence-last": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"A != 1 AND B != 2\": this is not a single expression",
+        "hint": "Write && instead of \"and\"."
+      }
+    ],
+    "mutations.json/expressions2--and-beside-or--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"A\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"A != 1 and B != 2 or B != 3\": this is not a single expression",
+        "hint": "Write && instead of \"and\", and || instead of \"or\"."
+      }
+    ],
+    "mutations.json/expressions2--and-before-a-parenthesis--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"B\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"(A != 1) and (B != 2)\": this is not a single expression",
+        "hint": "Write && instead of \"and\"."
+      }
+    ],
+    "mutations.json/expressions2--and-inside-quotes-is-text--move-sequence-last": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"A == 'x and y' B\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "mutations.json/expressions2--a-name-that-contains-and-is-not-the-word--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"B\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"A == brand land\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
     "mutations.json/filters--filter-slice-ends-before-it-starts--misspell-tag": [
       {
         "code": "TDC010",
@@ -8430,6 +8721,19 @@
         "hint": "The rows of one group draw from the same table and the rows of another from a different one, so there is no one set of members to draw from without replacement. To keep a group's members apart, write uniq=\"true\" on a member inside the pool."
       }
     ],
+    "mutations.json/group-pool--a-member-asks-about-the-value-the-group-shares--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"K\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC216",
+        "message": "\"K\" never produces \"U\", so this sequence is drawn on no row",
+        "hint": "\"K\" draws: u, v. parent= compares the value drawn, before case= or mask= changes how it prints.",
+        "suggestion": "did you mean \"u\"?"
+      }
+    ],
     "mutations.json/imperfections--an-anomaly-share-that-is-not-a-number--misspell-tag": [
       {
         "code": "TDC010",
@@ -8511,6 +8815,52 @@
         "hint": "Drop repeat=, or drop missing_when= and use plain missing=\"p\", which does apply to every element of the cell."
       }
     ],
+    "mutations.json/imperfections--an-anomaly-on-a-list-whose-only-numbers-are-not-plain-decimals--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<data> has no \"percnt\" attribute",
+        "hint": "Attributes of <data>: comment, if, name, pair, type."
+      },
+      {
+        "code": "TDC243",
+        "message": "anomaly=\"0.3\" has nothing to perturb — no value in \"0x10,1e3,+7\" is a number",
+        "hint": "An anomaly multiplies a numeric value by anomaly_factor, so a list of words comes back unchanged. Put the anomaly on a numeric generator, or drop it."
+      }
+    ],
+    "mutations.json/imperfections--a-factor-of-one-changes-nothing--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"vlaue\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"value\"?"
+      },
+      {
+        "code": "TDC329",
+        "message": "anomaly_factor=\"1\" leaves every value as it was",
+        "hint": "A spike multiplies the value by anomaly_factor, so a factor of 1 changes nothing and anomaly_flag is false on every row. Use a factor other than 1, or drop anomaly=."
+      }
+    ],
+    "mutations.json/imperfections--a-factor-of-one-written-with-a-fraction--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"anomlay\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"anomaly\"?"
+      },
+      {
+        "code": "TDC329",
+        "message": "anomaly_factor=\"1.0\" leaves every value as it was",
+        "hint": "A spike multiplies the value by anomaly_factor, so a factor of 1 changes nothing and anomaly_flag is false on every row. Use a factor other than 1, or drop anomaly=."
+      }
+    ],
+    "mutations.json/imperfections--a-factor-of-zero-is-not-warned--stray-attribute": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "mutations.json/imperfections--a-negative-factor-is-not-warned--drop-attribute": [],
     "mutations.json/misplaced-attrs--parent-on-a-gen-instead-of-its-sequence--misspell-tag": [
       {
         "code": "TDC015",
@@ -10029,11 +10379,23 @@
         "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
       }
     ],
-    "mutations.json/silent-traps--minutes-beside-a-named-date--drop-gen": [
+    "mutations.json/silent-traps--minutes-beside-a-named-date--double-sequence": [
       {
-        "code": "TDC036",
-        "message": "<sequence name=\"A\"> has no <gen> child",
-        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+        "code": "TDC310",
+        "message": "\"mm\" in format=\"ISO mm\" is minutes, and nothing else here is a time of day",
+        "hint": "A date without a time prints minutes as 00 on every row. The month is \"MM\" (or \"M\"); if the minutes are meant, put the hour beside them — HH:mm.",
+        "suggestion": "did you mean \"MM\" (the month)?"
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC310",
+        "message": "\"mm\" in format=\"ISO mm\" is minutes, and nothing else here is a time of day",
+        "hint": "A date without a time prints minutes as 00 on every row. The month is \"MM\" (or \"M\"); if the minutes are meant, put the hour beside them — HH:mm.",
+        "suggestion": "did you mean \"MM\" (the month)?"
       }
     ],
     "mutations.json/silent-traps--minutes-on-a-birth-date--drop-attribute": [],
@@ -11249,6 +11611,28 @@
         "message": "\"G\" never produces \"Male\", so this sequence is drawn on no row",
         "hint": "\"G\" produces: M, F.",
         "suggestion": "did you mean \"M\"?"
+      }
+    ],
+    "mutations.json/wording--a-parent-value-in-its-printed-spelling--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"G\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/wording--a-parent-value-as-drawn-under-case--stray-attribute": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "mutations.json/wording--a-parent-value-of-a-group-member-under-case--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"paretn\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq.",
+        "suggestion": "did you mean \"parent\"?"
       }
     ],
     "mutations.json/wording--an-unknown-template-path-lists-its-neighbours--garble-value": [
@@ -14394,6 +14778,232 @@
       }
     ],
     "mutations.json/dates--year-zero-at-the-start-of-an-endless-walk-is-refused--drop-attribute--2": [],
+    "mutations.json/dates--a-java-year-token--double-sequence--2": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"yyyy\" is not a token — write it as [yyyy] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"YYYY\"?"
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"yyyy\" is not a token — write it as [yyyy] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"YYYY\"?"
+      }
+    ],
+    "mutations.json/dates--a-java-two-digit-year--double-sequence--2": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"yy\" is not a token — write it as [yy] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"YY\"?"
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"yy\" is not a token — write it as [yy] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"YY\"?"
+      }
+    ],
+    "mutations.json/dates--a-java-year-against-the-next-token--misspell-tag--2": [],
+    "mutations.json/dates--an-ordinal-day--double-sequence--2": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"Do\" is not a token — write it as [Do] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"D\"?"
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"Do\" is not a token — write it as [Do] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"D\"?"
+      }
+    ],
+    "mutations.json/dates--an-ordinal-month--garble-value--2": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"Mo\" is not a token — write it as [Mo] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"M\"?"
+      }
+    ],
+    "mutations.json/dates--a-quarter-token--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"tyep\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"type\"?"
+      },
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/dates--an-iso-week--drop-attribute--2": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"GGGG\" is not a token — write it as [GGGG] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      },
+      {
+        "code": "TDC150",
+        "message": "<gen type=\"date\"> requires both \"from\" and \"to\" when either is used",
+        "hint": "Use from=\"2020-01-01\" to=\"2025-12-31\" or value=\"2020-01-01..2025-12-31\"."
+      }
+    ],
+    "mutations.json/dates--a-unix-timestamp--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"form\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"format\"?"
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"X\" is not a token — write it as [X] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      },
+      {
+        "code": "TDC150",
+        "message": "<gen type=\"date\"> requires both \"from\" and \"to\" when either is used",
+        "hint": "Use from=\"2020-01-01\" to=\"2025-12-31\" or value=\"2020-01-01..2025-12-31\"."
+      }
+    ],
+    "mutations.json/dates--a-one-to-twenty-four-hour--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"colour\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq."
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"kk\" is not a token — write it as [kk] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "mutations.json/dates--a-java-year-on-a-birth-date--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"coutn\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"count\"?"
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"yyyy\" is not a token — write it as [yyyy] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"YYYY\"?"
+      }
+    ],
+    "mutations.json/dates--a-java-year-on-an-offset--stray-attribute--2": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"yyyy\" is not a token — write it as [yyyy] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].",
+        "suggestion": "did you mean \"YYYY\"?"
+      }
+    ],
+    "mutations.json/dates--words-in-a-format-are-left-alone--stray-attribute--2": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "mutations.json/dates--a-bracketed-foreign-letter-is-text--drop-attribute--2": [
+      {
+        "code": "TDC150",
+        "message": "<gen type=\"date\"> requires both \"from\" and \"to\" when either is used",
+        "hint": "Use from=\"2020-01-01\" to=\"2025-12-31\" or value=\"2020-01-01..2025-12-31\"."
+      }
+    ],
+    "mutations.json/dates--the-format-is-reported-before-the-locale--drop-attribute--2": [
+      {
+        "code": "TDC153",
+        "message": "unknown date locale \"xx\"",
+        "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json is known once its packs are installed.",
+        "suggestion": "did you mean \"ar\"?"
+      }
+    ],
+    "mutations.json/dates--an-unknown-locale-on-a-birth-date--drop-gen--2": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"A\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/dates--an-unknown-locale-on-a-date-range-template--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"sede\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"seed\"?"
+      },
+      {
+        "code": "TDC309",
+        "message": "<env> has no seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      },
+      {
+        "code": "TDC153",
+        "message": "unknown date locale \"xx\"",
+        "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json is known once its packs are installed.",
+        "suggestion": "did you mean \"ar\"?"
+      }
+    ],
+    "mutations.json/dates--an-offset-date-in-a-run-locale-without-dates--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<line> has no \"percnt\" attribute",
+        "hint": "Attributes of <line>: comment, each, if."
+      },
+      {
+        "code": "TDC272",
+        "message": "<env local=\"xx\"> ships no date translations, so this date renders in English",
+        "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json translates its dates too. Use format=\"YYYY-MM-DD\" — or any format without month or weekday names — to get the same text in every language, or accept the English month names."
+      }
+    ],
+    "mutations.json/dates--half-a-range-is-refused-alone--drop-attribute--2": [
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/dates--a-range-that-does-not-parse-is-not-judged-for-its-direction--garble-value--2": [
+      {
+        "code": "TDC280",
+        "message": "<gen type=\"date\"> carries value= and from=/to= — they are two spellings of the same range, and only the first is read",
+        "hint": "Keep one: value=\"2020-01-01..2025-12-31\", or from=\"2020-01-01\" to=\"2025-12-31\", or range=\"2020-01-01..2025-12-31\". `value=\"today\"`, `\"now\"` and `\"birth\"` are spellings too, so they cannot carry a from/to either."
+      },
+      {
+        "code": "TDC151",
+        "message": "date: invalid date \"?? 1\" (expected YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss)",
+        "hint": "Examples: value=\"2020-01-01..2025-12-31\", value=\"birth\", value=\"today\", or value=\"now\"."
+      }
+    ],
     "mutations.json/derived-columns--a-formula-that-names-a-column-that-is-not-there--misspell-tag--2": [
       {
         "code": "TDC010",
@@ -15574,6 +16184,92 @@
         "hint": "write > directly — TDC reads the characters as typed, and the raw character is what the expression parser reads"
       }
     ],
+    "mutations.json/expressions2--and-for-two-ampersands--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"A != 1 and B != 2\": this is not a single expression",
+        "hint": "Write && instead of \"and\"."
+      }
+    ],
+    "mutations.json/expressions2--or-for-two-bars--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"percnt\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq.",
+        "suggestion": "did you mean \"parent\"?"
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"A != 1 or B != 2\": this is not a single expression",
+        "hint": "Write || instead of \"or\"."
+      }
+    ],
+    "mutations.json/expressions2--and-in-capitals--garble-value--2": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"A != 1 AND B != 2\": this is not a single expression",
+        "hint": "Write && instead of \"and\"."
+      }
+    ],
+    "mutations.json/expressions2--and-beside-or--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"colour\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"column\"?"
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"A != 1 and B != 2 or B != 3\": this is not a single expression",
+        "hint": "Write && instead of \"and\", and || instead of \"or\"."
+      }
+    ],
+    "mutations.json/expressions2--and-before-a-parenthesis--drop-gen--2": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"B\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"(A != 1) and (B != 2)\": this is not a single expression",
+        "hint": "Write && instead of \"and\"."
+      }
+    ],
+    "mutations.json/expressions2--and-inside-quotes-is-text--garble-value--2": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"A == 'x and y' B\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "mutations.json/expressions2--a-name-that-contains-and-is-not-the-word--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"uniq\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"if\"?"
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"A == brand land\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
     "mutations.json/filters--filter-slice-ends-before-it-starts--garble-value--2": [
       {
         "code": "TDC273",
@@ -16732,6 +17428,14 @@
         "hint": "The rows of one group draw from the same table and the rows of another from a different one, so there is no one set of members to draw from without replacement. To keep a group's members apart, write uniq=\"true\" on a member inside the pool."
       }
     ],
+    "mutations.json/group-pool--a-member-asks-about-the-value-the-group-shares--garble-value--2": [
+      {
+        "code": "TDC216",
+        "message": "\"K\" never produces \"U\", so this sequence is drawn on no row",
+        "hint": "\"K\" draws: u, v. parent= compares the value drawn, before case= or mask= changes how it prints.",
+        "suggestion": "did you mean \"u\"?"
+      }
+    ],
     "mutations.json/imperfections--an-anomaly-share-that-is-not-a-number--misspell-attribute--2": [
       {
         "code": "TDC015",
@@ -16843,6 +17547,62 @@
         "message": "\"Agee\" is not a declared sequence — the condition reads it as the literal text \"Agee\"",
         "hint": "A condition that is a bare word is always true. Name a sequence declared in <env>, or compare against the word: Gender == Male.",
         "suggestion": "did you mean \"Age\"?"
+      }
+    ],
+    "mutations.json/imperfections--an-anomaly-on-a-list-whose-only-numbers-are-not-plain-decimals--drop-attribute--2": [
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC243",
+        "message": "anomaly=\"0.3\" has nothing to perturb — no value in \"0x10,1e3,+7\" is a number",
+        "hint": "An anomaly multiplies a numeric value by anomaly_factor, so a list of words comes back unchanged. Put the anomaly on a numeric generator, or drop it."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"X\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/imperfections--a-factor-of-one-changes-nothing--drop-attribute--2": [],
+    "mutations.json/imperfections--a-factor-of-one-written-with-a-fraction--double-sequence--2": [
+      {
+        "code": "TDC329",
+        "message": "anomaly_factor=\"1.0\" leaves every value as it was",
+        "hint": "A spike multiplies the value by anomaly_factor, so a factor of 1 changes nothing and anomaly_flag is false on every row. Use a factor other than 1, or drop anomaly=."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"X\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC329",
+        "message": "anomaly_factor=\"1.0\" leaves every value as it was",
+        "hint": "A spike multiplies the value by anomaly_factor, so a factor of 1 changes nothing and anomaly_flag is false on every row. Use a factor other than 1, or drop anomaly=."
+      }
+    ],
+    "mutations.json/imperfections--a-factor-of-zero-is-not-warned--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"valeu\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"value\"?"
+      }
+    ],
+    "mutations.json/imperfections--a-negative-factor-is-not-warned--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <env>: \"<sqeuence>\"",
+        "hint": "Allowed inside <env>: after, after_block, after_line, assert, before, before_block, … (9 more).",
+        "suggestion": "did you mean \"<sequence>\"?"
+      },
+      {
+        "code": "TDC193",
+        "message": "\"X\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
       }
     ],
     "mutations.json/misplaced-attrs--parent-on-a-gen-instead-of-its-sequence--garble-value--2": [
@@ -18436,25 +19196,6 @@
         "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
       }
     ],
-    "mutations.json/silent-traps--minutes-beside-a-named-date--double-sequence--2": [
-      {
-        "code": "TDC310",
-        "message": "\"mm\" in format=\"ISO mm\" is minutes, and nothing else here is a time of day",
-        "hint": "A date without a time prints minutes as 00 on every row. The month is \"MM\" (or \"M\"); if the minutes are meant, put the hour beside them — HH:mm.",
-        "suggestion": "did you mean \"MM\" (the month)?"
-      },
-      {
-        "code": "TDC032",
-        "message": "duplicate sequence name \"A\"",
-        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
-      },
-      {
-        "code": "TDC310",
-        "message": "\"mm\" in format=\"ISO mm\" is minutes, and nothing else here is a time of day",
-        "hint": "A date without a time prints minutes as 00 on every row. The month is \"MM\" (or \"M\"); if the minutes are meant, put the hour beside them — HH:mm.",
-        "suggestion": "did you mean \"MM\" (the month)?"
-      }
-    ],
     "mutations.json/silent-traps--minutes-on-a-date-offset--stray-attribute--2": [
       {
         "code": "TDC015",
@@ -19591,6 +20332,41 @@
         "message": "\"G\" never produces \"Male\", so this sequence is drawn on no row",
         "hint": "\"G\" produces: M, F.",
         "suggestion": "did you mean \"M\"?"
+      },
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/wording--a-parent-value-in-its-printed-spelling--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"csae\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"case\"?"
+      },
+      {
+        "code": "TDC216",
+        "message": "\"G\" never produces \"ANN\", so this sequence is drawn on no row",
+        "hint": "\"G\" produces: ann, bob.",
+        "suggestion": "did you mean \"ann\"?"
+      }
+    ],
+    "mutations.json/wording--a-parent-value-as-drawn-under-case--garble-value--2": [
+      {
+        "code": "TDC216",
+        "message": "\"G\" never produces \"BOB\", so this sequence is drawn on no row",
+        "hint": "\"G\" draws: ann, bob. parent= compares the value drawn, before case= or mask= changes how it prints.",
+        "suggestion": "did you mean \"bob\"?"
+      }
+    ],
+    "mutations.json/wording--a-parent-value-of-a-group-member-under-case--drop-attribute--2": [
+      {
+        "code": "TDC216",
+        "message": "\"H\" never produces \"ann\", so this sequence is drawn on no row",
+        "hint": "\"H\" produces: ANN, BOB.",
+        "suggestion": "did you mean \"ANN\"?"
       },
       {
         "code": "TDC040",

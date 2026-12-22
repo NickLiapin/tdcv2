@@ -1860,6 +1860,148 @@
       "expected": ["error TDC151 1:82"]
     },
     {
+      "name": "dates--a-java-year-token--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to dates.json / a-java-year-token",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen percnt=\"50\" type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"DD.MM.yyyy\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:61", "error TDC152 1:119"]
+    },
+    {
+      "name": "dates--a-java-two-digit-year--garble-value",
+      "demonstrates": "",
+      "description": "garble-value applied to dates.json / a-java-two-digit-year",
+      "config": "<tdc><env count=\"?? 1..x\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"yy-MM-DD\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17", "error TDC152 1:113"]
+    },
+    {
+      "name": "dates--a-java-year-against-the-next-token--drop-attribute",
+      "demonstrates": "",
+      "description": "drop-attribute applied to dates.json / a-java-year-against-the-next-token",
+      "config": "<tdc><env count=\"3\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"yyyyMMDD\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["warning TDC309 1:6", "error TDC152 1:98"]
+    },
+    {
+      "name": "dates--an-ordinal-day--misspell-tag",
+      "demonstrates": "",
+      "description": "misspell-tag applied to dates.json / an-ordinal-day",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"MMMM Do, YYYY\"/></sequence></env><block><line><dtaa>${{A}}</dtaa></line></block></tdc>",
+      "expected": [
+        "error PARSE 1:159",
+        "error PARSE 1:160",
+        "error PARSE 1:161",
+        "error PARSE 1:163",
+        "error PARSE 1:164",
+        "error PARSE 1:162"
+      ]
+    },
+    {
+      "name": "dates--an-ordinal-month--garble-value",
+      "demonstrates": "",
+      "description": "garble-value applied to dates.json / an-ordinal-month",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"?? 1..x\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:107"]
+    },
+    {
+      "name": "dates--an-iso-week--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to dates.json / an-iso-week",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"GGGG-[W]WW\"/></sequence></env><block><line><data if=\"\">${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:107", "error TDC100 1:160"]
+    },
+    {
+      "name": "dates--a-unix-timestamp--misspell-tag",
+      "demonstrates": "",
+      "description": "misspell-tag applied to dates.json / a-unix-timestamp",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sqeuence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"X\"/></sqeuence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC010 1:29", "error TDC193 1:141"]
+    },
+    {
+      "name": "dates--a-one-to-twenty-four-hour--drop-gen",
+      "demonstrates": "",
+      "description": "drop-gen applied to dates.json / a-one-to-twenty-four-hour",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC036 1:29"]
+    },
+    {
+      "name": "dates--a-java-year-on-a-birth-date--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to dates.json / a-java-year-on-a-birth-date",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"template\" value=\"person.b_day\" fromat=\"DD.MM.yyyy\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:98"]
+    },
+    {
+      "name": "dates--a-java-year-on-an-offset--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to dates.json / a-java-year-on-an-offset",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\"/></sequence><sequence name=\"B\"><gen uniq=\"maybe\" type=\"date\" of=\"A\" plus=\"1d\" format=\"DD.MM.yyyy\"/></sequence></env><block><line><data>${{B}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:141", "error TDC152 1:185"]
+    },
+    {
+      "name": "dates--words-in-a-format-are-left-alone--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to dates.json / words-in-a-format-are-left-alone",
+      "config": "<tdc><env count=\"3\" sede=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"DD MMMM by YYYY e Week of DD\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:26", "warning TDC309 1:6"]
+    },
+    {
+      "name": "dates--the-format-is-reported-before-the-locale--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to dates.json / the-format-is-reported-before-the-locale",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" local=\"xx\" format=\"DD.MM.dd\"/></sequence><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" local=\"xx\" format=\"DD.MM.dd\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC152 1:118",
+        "error TDC153 1:106",
+        "error TDC032 1:156",
+        "error TDC152 1:229",
+        "error TDC153 1:217"
+      ]
+    },
+    {
+      "name": "dates--an-unknown-locale-on-a-birth-date--misspell-tag",
+      "demonstrates": "",
+      "description": "misspell-tag applied to dates.json / an-unknown-locale-on-a-birth-date",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sqeuence name=\"A\"><gen type=\"template\" value=\"person.b_day\" local=\"xx\"/></sqeuence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC010 1:29"]
+    },
+    {
+      "name": "dates--an-unknown-locale-on-a-date-range-template--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to dates.json / an-unknown-locale-on-a-date-range-template",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"template\" value=\"date.range\" raneg=\"2020.01.01 - 2020.12.31\" local=\"xx\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC015 1:95", "error TDC072 1:48"]
+    },
+    {
+      "name": "dates--an-offset-date-in-a-run-locale-without-dates--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to dates.json / an-offset-date-in-a-run-locale-without-dates",
+      "config": "<tdc><env count=\"3\" seed=\"s\" locla=\"xx\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"B\"><gen type=\"date\" of=\"A\" plus=\"1d\" format=\"DD MMMM\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC015 1:36"]
+    },
+    {
+      "name": "dates--half-a-range-is-refused-alone--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to dates.json / half-a-range-is-refused-alone",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"nonsense\" range=\"2020-01-01..2020-02-01\"/></sequence><sequence name=\"A\"><gen type=\"date\" from=\"nonsense\" range=\"2020-01-01..2020-02-01\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": [
+        "error TDC150 1:48",
+        "error TDC032 1:140",
+        "error TDC150 1:143"
+      ]
+    },
+    {
+      "name": "dates--a-range-that-does-not-parse-is-not-judged-for-its-direction--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to dates.json / a-range-that-does-not-parse-is-not-judged-for-its-direction",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" value=\"nonsense\" from=\"2025-12-31\" to=\"2025-01-01\"/></sequence><sequence name=\"A\"><gen type=\"date\" value=\"nonsense\" from=\"2025-12-31\" to=\"2025-01-01\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": [
+        "error TDC280 1:48",
+        "error TDC151 1:72",
+        "error TDC032 1:144",
+        "error TDC280 1:147",
+        "error TDC151 1:171"
+      ]
+    },
+    {
       "name": "derived-columns--a-formula-that-names-a-column-that-is-not-there--misspell-attribute",
       "demonstrates": "",
       "description": "misspell-attribute applied to derived-columns.json / a-formula-that-names-a-column-that-is-not-there",
@@ -2603,6 +2745,55 @@
         "error PARSE 1:136",
         "error PARSE 1:134"
       ]
+    },
+    {
+      "name": "expressions2--and-for-two-ampersands--misspell-tag",
+      "demonstrates": "",
+      "description": "misspell-tag applied to expressions2.json / and-for-two-ampersands",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gne type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"A != 1 and B != 2\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC010 1:48", "error TDC100 1:169"]
+    },
+    {
+      "name": "expressions2--or-for-two-bars--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to expressions2.json / or-for-two-bars",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"A != 1 or B != 2\" says=\"no\"/></env><block><line if=\"\"><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:169", "error TDC100 1:221"]
+    },
+    {
+      "name": "expressions2--and-in-capitals--move-sequence-last",
+      "demonstrates": "",
+      "description": "move-sequence-last applied to expressions2.json / and-in-capitals",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"A != 1 AND B != 2\" says=\"no\"/><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:106"]
+    },
+    {
+      "name": "expressions2--and-beside-or--drop-gen",
+      "demonstrates": "",
+      "description": "drop-gen applied to expressions2.json / and-beside-or",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"A != 1 and B != 2 or B != 3\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC036 1:29", "error TDC100 1:136"]
+    },
+    {
+      "name": "expressions2--and-before-a-parenthesis--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to expressions2.json / and-before-a-parenthesis",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"(A != 1) and (B != 2)\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC032 1:171", "error TDC100 1:232"]
+    },
+    {
+      "name": "expressions2--and-inside-quotes-is-text--move-sequence-last",
+      "demonstrates": "",
+      "description": "move-sequence-last applied to expressions2.json / and-inside-quotes-is-text",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"A == 'x and y' B\" says=\"no\"/><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:106"]
+    },
+    {
+      "name": "expressions2--a-name-that-contains-and-is-not-the-word--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to expressions2.json / a-name-that-contains-and-is-not-the-word",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"A == brand land\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC032 1:171", "error TDC100 1:232"]
     },
     {
       "name": "filters--filter-slice-ends-before-it-starts--misspell-tag",
@@ -3472,6 +3663,13 @@
       ]
     },
     {
+      "name": "group-pool--a-member-asks-about-the-value-the-group-shares--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to group-pool.json / a-member-asks-about-the-value-the-group-shares",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"K\"><gen type=\"text\" value=\"u,v\" case=\"upper\"/></sequence><sequence name=\"K\"><gen type=\"text\" value=\"u,v\" case=\"upper\"/></sequence><pool name=\"S\" count=\"1\" per=\"K\"><sequence name=\"c\" parent=\"K.U\"><gen type=\"text\" value=\"hit\"/></sequence></pool><pool name=\"Q\" count=\"1\" per=\"row\"><sequence name=\"d\" parent=\"K.U\"><gen type=\"text\" value=\"hit\"/></sequence></pool></env><block><line><data>${{S.c}}${{Q.d}}</data></line></block></tdc>",
+      "expected": ["error TDC032 1:129", "warning TDC216 1:361"]
+    },
+    {
       "name": "imperfections--an-anomaly-share-that-is-not-a-number--misspell-tag",
       "demonstrates": "",
       "description": "misspell-tag applied to imperfections.json / an-anomaly-share-that-is-not-a-number",
@@ -3558,6 +3756,41 @@
         "error TDC032 1:172",
         "error TDC303 1:247"
       ]
+    },
+    {
+      "name": "imperfections--an-anomaly-on-a-list-whose-only-numbers-are-not-plain-decimals--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to imperfections.json / an-anomaly-on-a-list-whose-only-numbers-are-not-plain-decimals",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen type=\"text\" value=\"0x10,1e3,+7\" anomaly=\"0.3\"/></sequence></env><block><line><data percnt=\"50\">${{X}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:155", "error TDC243 1:105"]
+    },
+    {
+      "name": "imperfections--a-factor-of-one-changes-nothing--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to imperfections.json / a-factor-of-one-changes-nothing",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen type=\"number\" vlaue=\"1..9\" anomaly=\"0.1\" anomaly_factor=\"1\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:85", "warning TDC329 1:121"]
+    },
+    {
+      "name": "imperfections--a-factor-of-one-written-with-a-fraction--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to imperfections.json / a-factor-of-one-written-with-a-fraction",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen type=\"number\" value=\"1..9\" anomlay=\"0.1\" anomaly_factor=\"1.0\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:100", "warning TDC329 1:121"]
+    },
+    {
+      "name": "imperfections--a-factor-of-zero-is-not-warned--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to imperfections.json / a-factor-of-zero-is-not-warned",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.1\" anomaly_factor=\"0\"/></sequence></env><block><line><data if=\"\">${{X}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:165"]
+    },
+    {
+      "name": "imperfections--a-negative-factor-is-not-warned--drop-attribute",
+      "demonstrates": "",
+      "description": "drop-attribute applied to imperfections.json / a-negative-factor-is-not-warned",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen type=\"number\" value=\"1..9\" anomaly_factor=\"-1\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>",
+      "expected": []
     },
     {
       "name": "misplaced-attrs--parent-on-a-gen-instead-of-its-sequence--misspell-tag",
@@ -4751,11 +4984,15 @@
       "expected": ["error TDC032 1:143"]
     },
     {
-      "name": "silent-traps--minutes-beside-a-named-date--drop-gen",
+      "name": "silent-traps--minutes-beside-a-named-date--double-sequence",
       "demonstrates": "",
-      "description": "drop-gen applied to silent-traps.json / minutes-beside-a-named-date",
-      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
-      "expected": ["error TDC036 1:29"]
+      "description": "double-sequence applied to silent-traps.json / minutes-beside-a-named-date",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"ISO mm\"/></sequence><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"ISO mm\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": [
+        "warning TDC310 1:107",
+        "error TDC032 1:143",
+        "warning TDC310 1:205"
+      ]
     },
     {
       "name": "silent-traps--minutes-on-a-birth-date--drop-attribute",
@@ -5622,6 +5859,27 @@
       "description": "garble-value applied to wording.json / a-parent-value-never-produced",
       "config": "<tdc><env count=\"?? 1..x\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"C\" parent=\"G.Male\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
       "expected": ["error TDC020 1:17", "warning TDC216 1:133"]
+    },
+    {
+      "name": "wording--a-parent-value-in-its-printed-spelling--drop-gen",
+      "demonstrates": "",
+      "description": "drop-gen applied to wording.json / a-parent-value-in-its-printed-spelling",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"></sequence><sequence name=\"C\" parent=\"G.ANN\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC036 1:40"]
+    },
+    {
+      "name": "wording--a-parent-value-as-drawn-under-case--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to wording.json / a-parent-value-as-drawn-under-case",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen if=\"\" type=\"text\" value=\"ann,bob\" case=\"upper\"/></sequence><sequence name=\"C\" parent=\"G.ann\"><gen type=\"text\" value=\"x\"/></sequence><sequence name=\"D\" parent=\"G.BOB\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC100 1:68"]
+    },
+    {
+      "name": "wording--a-parent-value-of-a-group-member-under-case--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to wording.json / a-parent-value-of-a-group-member-under-case",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><distinct><sequence name=\"G\"><gen type=\"text\" value=\"ann,bob\" case=\"upper\"/></sequence><sequence name=\"H\"><gen type=\"text\" value=\"ANN,BOB\"/></sequence></distinct><sequence name=\"C\" parent=\"G.ANN\"><gen type=\"text\" value=\"x\"/></sequence><sequence name=\"D\" paretn=\"H.ann\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC015 1:302"]
     },
     {
       "name": "wording--an-unknown-template-path-lists-its-neighbours--garble-value",
@@ -7728,6 +7986,166 @@
       "expected": []
     },
     {
+      "name": "dates--a-java-year-token--double-sequence--2",
+      "demonstrates": "",
+      "description": "double-sequence applied to dates.json / a-java-year-token",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"DD.MM.yyyy\"/></sequence><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"DD.MM.yyyy\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC152 1:107",
+        "error TDC032 1:147",
+        "error TDC152 1:209"
+      ]
+    },
+    {
+      "name": "dates--a-java-two-digit-year--double-sequence--2",
+      "demonstrates": "",
+      "description": "double-sequence applied to dates.json / a-java-two-digit-year",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"yy-MM-DD\"/></sequence><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"yy-MM-DD\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC152 1:107",
+        "error TDC032 1:145",
+        "error TDC152 1:207"
+      ]
+    },
+    {
+      "name": "dates--a-java-year-against-the-next-token--misspell-tag--2",
+      "demonstrates": "",
+      "description": "misspell-tag applied to dates.json / a-java-year-against-the-next-token",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"yyyyMMDD\"/></sequence></env><block><line><dtaa>${{A}}</dtaa></line></block></tdc>",
+      "expected": [
+        "error PARSE 1:154",
+        "error PARSE 1:155",
+        "error PARSE 1:156",
+        "error PARSE 1:158",
+        "error PARSE 1:159",
+        "error PARSE 1:157"
+      ]
+    },
+    {
+      "name": "dates--an-ordinal-day--double-sequence--2",
+      "demonstrates": "",
+      "description": "double-sequence applied to dates.json / an-ordinal-day",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"MMMM Do, YYYY\"/></sequence><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"MMMM Do, YYYY\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC152 1:107",
+        "error TDC032 1:150",
+        "error TDC152 1:212"
+      ]
+    },
+    {
+      "name": "dates--an-ordinal-month--garble-value--2",
+      "demonstrates": "",
+      "description": "garble-value applied to dates.json / an-ordinal-month",
+      "config": "<tdc><env count=\"?? 1..x\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"Mo YYYY\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17", "error TDC152 1:113"]
+    },
+    {
+      "name": "dates--a-quarter-token--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to dates.json / a-quarter-token",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen tyep=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-[Q]Q\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:59", "error TDC040 1:48"]
+    },
+    {
+      "name": "dates--an-iso-week--drop-attribute--2",
+      "demonstrates": "",
+      "description": "drop-attribute applied to dates.json / an-iso-week",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" format=\"GGGG-[W]WW\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:91", "error TDC150 1:48"]
+    },
+    {
+      "name": "dates--a-unix-timestamp--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to dates.json / a-unix-timestamp",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" form=\"2025-01-01\" to=\"2025-12-31\" format=\"X\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:71",
+        "error TDC152 1:107",
+        "error TDC150 1:48"
+      ]
+    },
+    {
+      "name": "dates--a-one-to-twenty-four-hour--stray-attribute--2",
+      "demonstrates": "",
+      "description": "stray-attribute applied to dates.json / a-one-to-twenty-four-hour",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence colour=\"red\" name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-MM-DD kk:mm\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:47", "error TDC152 1:120"]
+    },
+    {
+      "name": "dates--a-java-year-on-a-birth-date--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to dates.json / a-java-year-on-a-birth-date",
+      "config": "<tdc><env coutn=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"template\" value=\"person.b_day\" format=\"DD.MM.yyyy\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:17", "error TDC152 1:98"]
+    },
+    {
+      "name": "dates--a-java-year-on-an-offset--stray-attribute--2",
+      "demonstrates": "",
+      "description": "stray-attribute applied to dates.json / a-java-year-on-an-offset",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\"/></sequence><sequence uniq=\"maybe\" name=\"B\"><gen type=\"date\" of=\"A\" plus=\"1d\" format=\"DD.MM.yyyy\"/></sequence></env><block><line><data>${{B}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:185"]
+    },
+    {
+      "name": "dates--words-in-a-format-are-left-alone--stray-attribute--2",
+      "demonstrates": "",
+      "description": "stray-attribute applied to dates.json / words-in-a-format-are-left-alone",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"DD MMMM by YYYY e Week of DD\"/></sequence></env><block><line><data if=\"\">${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:178"]
+    },
+    {
+      "name": "dates--a-bracketed-foreign-letter-is-text--drop-attribute--2",
+      "demonstrates": "",
+      "description": "drop-attribute applied to dates.json / a-bracketed-foreign-letter-is-text",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" to=\"2025-12-31\" format=\"[yyyy] D[o]\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC150 1:48"]
+    },
+    {
+      "name": "dates--the-format-is-reported-before-the-locale--drop-attribute--2",
+      "demonstrates": "",
+      "description": "drop-attribute applied to dates.json / the-format-is-reported-before-the-locale",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" local=\"xx\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC153 1:106"]
+    },
+    {
+      "name": "dates--an-unknown-locale-on-a-birth-date--drop-gen--2",
+      "demonstrates": "",
+      "description": "drop-gen applied to dates.json / an-unknown-locale-on-a-birth-date",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC036 1:29"]
+    },
+    {
+      "name": "dates--an-unknown-locale-on-a-date-range-template--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to dates.json / an-unknown-locale-on-a-date-range-template",
+      "config": "<tdc><env count=\"3\" sede=\"s\"><sequence name=\"A\"><gen type=\"template\" value=\"date.range\" range=\"2020.01.01 - 2020.12.31\" local=\"xx\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:26",
+        "warning TDC309 1:6",
+        "error TDC153 1:127"
+      ]
+    },
+    {
+      "name": "dates--an-offset-date-in-a-run-locale-without-dates--stray-attribute--2",
+      "demonstrates": "",
+      "description": "stray-attribute applied to dates.json / an-offset-date-in-a-run-locale-without-dates",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"xx\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"B\"><gen type=\"date\" of=\"A\" plus=\"1d\" format=\"DD MMMM\"/></sequence></env><block><line percnt=\"50\"><data>x</data></line></block></tdc>",
+      "expected": ["error TDC015 1:251", "warning TDC272 1:161"]
+    },
+    {
+      "name": "dates--half-a-range-is-refused-alone--drop-attribute--2",
+      "demonstrates": "",
+      "description": "drop-attribute applied to dates.json / half-a-range-is-refused-alone",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen from=\"nonsense\" range=\"2020-01-01..2020-02-01\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC040 1:48"]
+    },
+    {
+      "name": "dates--a-range-that-does-not-parse-is-not-judged-for-its-direction--garble-value--2",
+      "demonstrates": "",
+      "description": "garble-value applied to dates.json / a-range-that-does-not-parse-is-not-judged-for-its-direction",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" value=\"?? 1..x\" from=\"2025-12-31\" to=\"2025-01-01\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC280 1:48", "error TDC151 1:72"]
+    },
+    {
       "name": "derived-columns--a-formula-that-names-a-column-that-is-not-there--misspell-tag--2",
       "demonstrates": "",
       "description": "misspell-tag applied to derived-columns.json / a-formula-that-names-a-column-that-is-not-there",
@@ -8481,6 +8899,55 @@
       "description": "drop-gen applied to expressions2.json / an-entity-explains-it-before-the-shape-does",
       "config": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"A\"></sequence></env><block><line if=\"A &gt; 5\"><data>${{A}}</data></line></block></tdc>",
       "expected": ["error TDC036 1:29", "error TDC100 1:82"]
+    },
+    {
+      "name": "expressions2--and-for-two-ampersands--misspell-tag--2",
+      "demonstrates": "",
+      "description": "misspell-tag applied to expressions2.json / and-for-two-ampersands",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gne type=\"number\" value=\"1..9\"/></sequence><assert each=\"A != 1 and B != 2\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC010 1:111", "error TDC100 1:169"]
+    },
+    {
+      "name": "expressions2--or-for-two-bars--stray-attribute--2",
+      "demonstrates": "",
+      "description": "stray-attribute applied to expressions2.json / or-for-two-bars",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence percnt=\"50\" name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"A != 1 or B != 2\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:47", "error TDC100 1:181"]
+    },
+    {
+      "name": "expressions2--and-in-capitals--garble-value--2",
+      "demonstrates": "",
+      "description": "garble-value applied to expressions2.json / and-in-capitals",
+      "config": "<tdc><env count=\"?? 1..x\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"A != 1 AND B != 2\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17", "error TDC100 1:175"]
+    },
+    {
+      "name": "expressions2--and-beside-or--stray-attribute--2",
+      "demonstrates": "",
+      "description": "stray-attribute applied to expressions2.json / and-beside-or",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen colour=\"red\" type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"A != 1 and B != 2 or B != 3\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:61", "error TDC100 1:182"]
+    },
+    {
+      "name": "expressions2--and-before-a-parenthesis--drop-gen--2",
+      "demonstrates": "",
+      "description": "drop-gen applied to expressions2.json / and-before-a-parenthesis",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"></sequence><assert each=\"(A != 1) and (B != 2)\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC036 1:92", "error TDC100 1:136"]
+    },
+    {
+      "name": "expressions2--and-inside-quotes-is-text--garble-value--2",
+      "demonstrates": "",
+      "description": "garble-value applied to expressions2.json / and-inside-quotes-is-text",
+      "config": "<tdc><env count=\"?? 1..x\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"A == 'x and y' B\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17", "error TDC100 1:175"]
+    },
+    {
+      "name": "expressions2--a-name-that-contains-and-is-not-the-word--stray-attribute--2",
+      "demonstrates": "",
+      "description": "stray-attribute applied to expressions2.json / a-name-that-contains-and-is-not-the-word",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen uniq=\"maybe\" type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"A == brand land\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:59", "error TDC100 1:182"]
     },
     {
       "name": "filters--filter-slice-ends-before-it-starts--garble-value--2",
@@ -9307,6 +9774,13 @@
       "expected": ["error TDC325 1:178", "error TDC325 1:241"]
     },
     {
+      "name": "group-pool--a-member-asks-about-the-value-the-group-shares--garble-value--2",
+      "demonstrates": "",
+      "description": "garble-value applied to group-pool.json / a-member-asks-about-the-value-the-group-shares",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"K\"><gen type=\"text\" value=\"u,v\" case=\"upper\"/></sequence><pool name=\"S\" count=\"1\" per=\"K\"><sequence name=\"c\" parent=\"K.U\"><gen type=\"text\" value=\"?? 1..x\"/></sequence></pool><pool name=\"Q\" count=\"1\" per=\"row\"><sequence name=\"d\" parent=\"K.U\"><gen type=\"text\" value=\"hit\"/></sequence></pool></env><block><line><data>${{S.c}}${{Q.d}}</data></line></block></tdc>",
+      "expected": ["warning TDC216 1:292"]
+    },
+    {
       "name": "imperfections--an-anomaly-share-that-is-not-a-number--misspell-attribute--2",
       "demonstrates": "",
       "description": "misspell-attribute applied to imperfections.json / an-anomaly-share-that-is-not-a-number",
@@ -9380,6 +9854,49 @@
       "description": "move-sequence-last applied to imperfections.json / missing-when-names-no-column",
       "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen type=\"text\" value=\"a,b,c\" missing=\"0.4\" missing_when=\"Agee < 30\"/></sequence><sequence name=\"Age\"><gen type=\"number\" value=\"18..60\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>",
       "expected": ["error TDC215 1:118"]
+    },
+    {
+      "name": "imperfections--an-anomaly-on-a-list-whose-only-numbers-are-not-plain-decimals--drop-attribute--2",
+      "demonstrates": "",
+      "description": "drop-attribute applied to imperfections.json / an-anomaly-on-a-list-whose-only-numbers-are-not-plain-decimals",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence><gen type=\"text\" value=\"0x10,1e3,+7\" anomaly=\"0.3\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC030 1:40",
+        "error TDC243 1:96",
+        "error TDC193 1:132"
+      ]
+    },
+    {
+      "name": "imperfections--a-factor-of-one-changes-nothing--drop-attribute--2",
+      "demonstrates": "",
+      "description": "drop-attribute applied to imperfections.json / a-factor-of-one-changes-nothing",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.1\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "imperfections--a-factor-of-one-written-with-a-fraction--double-sequence--2",
+      "demonstrates": "",
+      "description": "double-sequence applied to imperfections.json / a-factor-of-one-written-with-a-fraction",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.1\" anomaly_factor=\"1.0\"/></sequence><sequence name=\"X\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.1\" anomaly_factor=\"1.0\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>",
+      "expected": [
+        "warning TDC329 1:121",
+        "error TDC032 1:154",
+        "warning TDC329 1:219"
+      ]
+    },
+    {
+      "name": "imperfections--a-factor-of-zero-is-not-warned--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to imperfections.json / a-factor-of-zero-is-not-warned",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen type=\"number\" valeu=\"1..9\" anomaly=\"0.1\" anomaly_factor=\"0\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:85"]
+    },
+    {
+      "name": "imperfections--a-negative-factor-is-not-warned--misspell-tag--2",
+      "demonstrates": "",
+      "description": "misspell-tag applied to imperfections.json / a-negative-factor-is-not-warned",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sqeuence name=\"X\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.1\" anomaly_factor=\"-1\"/></sqeuence></env><block><line><data>${{X}}</data></line></block></tdc>",
+      "expected": ["error TDC010 1:40", "error TDC193 1:156"]
     },
     {
       "name": "misplaced-attrs--parent-on-a-gen-instead-of-its-sequence--garble-value--2",
@@ -10512,17 +11029,6 @@
       "expected": ["error TDC020 1:17"]
     },
     {
-      "name": "silent-traps--minutes-beside-a-named-date--double-sequence--2",
-      "demonstrates": "",
-      "description": "double-sequence applied to silent-traps.json / minutes-beside-a-named-date",
-      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"ISO mm\"/></sequence><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"ISO mm\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
-      "expected": [
-        "warning TDC310 1:107",
-        "error TDC032 1:143",
-        "warning TDC310 1:205"
-      ]
-    },
-    {
       "name": "silent-traps--minutes-on-a-date-offset--stray-attribute--2",
       "demonstrates": "",
       "description": "stray-attribute applied to silent-traps.json / minutes-on-a-date-offset",
@@ -11341,6 +11847,27 @@
         "warning TDC216 1:127",
         "error TDC040 1:135"
       ]
+    },
+    {
+      "name": "wording--a-parent-value-in-its-printed-spelling--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to wording.json / a-parent-value-in-its-printed-spelling",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"ann,bob\" csae=\"upper\"/></sequence><sequence name=\"C\" parent=\"G.ANN\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC015 1:98", "warning TDC216 1:144"]
+    },
+    {
+      "name": "wording--a-parent-value-as-drawn-under-case--garble-value--2",
+      "demonstrates": "",
+      "description": "garble-value applied to wording.json / a-parent-value-as-drawn-under-case",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"ann,bob\" case=\"upper\"/></sequence><sequence name=\"C\" parent=\"G.ann\"><gen type=\"text\" value=\"x\"/></sequence><sequence name=\"D\" parent=\"G.BOB\"><gen type=\"text\" value=\"?? 1..x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC216 1:217"]
+    },
+    {
+      "name": "wording--a-parent-value-of-a-group-member-under-case--drop-attribute--2",
+      "demonstrates": "",
+      "description": "drop-attribute applied to wording.json / a-parent-value-of-a-group-member-under-case",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><distinct><sequence name=\"G\"><gen type=\"text\" value=\"ann,bob\" case=\"upper\"/></sequence><sequence name=\"H\"><gen type=\"text\" value=\"ANN,BOB\"/></sequence></distinct><sequence name=\"C\" parent=\"G.ANN\"><gen type=\"text\" value=\"x\"/></sequence><sequence name=\"D\" parent=\"H.ann\"><gen value=\"x\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC216 1:302", "error TDC040 1:309"]
     },
     {
       "name": "wording--a-template-path-without-data-for-the-locale--double-sequence--2",
