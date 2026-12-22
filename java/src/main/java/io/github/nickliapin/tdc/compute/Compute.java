@@ -55,7 +55,7 @@ public final class Compute {
   }
 
   /** A normalised view of one element: its name, attributes and element children. */
-  private record Node(String name, Map<String, String> attrs, List<TDCParser.ElementContext> children) {}
+  record Node(String name, Map<String, String> attrs, List<TDCParser.ElementContext> children) {}
 
   private Compute() {}
 
@@ -484,7 +484,7 @@ public final class Compute {
     throw new ComputeError("<over>: expected a string or list to iterate");
   }
 
-  private static Node node(TDCParser.ElementContext el) {
+  static Node node(TDCParser.ElementContext el) {
     TDCParser.OpenCloseElementContext open = el.openCloseElement();
     if (open != null) {
       return new Node(open.name.getText(), attributes(open.attr()), elements(open.content()));
@@ -496,7 +496,7 @@ public final class Compute {
     throw new ComputeError("unexpected <data> or malformed element inside <compute>");
   }
 
-  private static String nodeName(TDCParser.ElementContext el) {
+  static String nodeName(TDCParser.ElementContext el) {
     TDCParser.OpenCloseElementContext open = el.openCloseElement();
     if (open != null) {
       return open.name.getText();
@@ -521,7 +521,7 @@ public final class Compute {
     return n.children();
   }
 
-  private static List<TDCParser.ElementContext> elements(TDCParser.ContentContext content) {
+  static List<TDCParser.ElementContext> elements(TDCParser.ContentContext content) {
     return content == null ? List.of() : content.element();
   }
 
@@ -550,7 +550,7 @@ public final class Compute {
     return Mask.position(text);
   }
 
-  private static int intAttr(Node n, String name, int fallback) {
+  static int intAttr(Node n, String name, int fallback) {
     String raw = n.attrs().get(name);
     if (raw == null || raw.isBlank()) {
       return fallback;

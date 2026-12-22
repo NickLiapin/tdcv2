@@ -6,7 +6,6 @@ import io.github.nickliapin.tdc.date.DateGen;
 import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.expr.Evaluate;
 import io.github.nickliapin.tdc.format.Interpolate;
-import io.github.nickliapin.tdc.format.Mask;
 import io.github.nickliapin.tdc.format.Transforms;
 import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.generators.DateOffset;
@@ -3830,13 +3829,7 @@ public final class MemoryEngine {
       if (missingAt != null && missingAt.at(row, k) < missing.probability()) {
         out = missing.token();
       }
-      if (mask != null) {
-        out = Mask.apply(mask, out);
-      }
-      if (caseName != null && Transforms.isCaseTransform(caseName)) {
-        out = Transforms.applyCase(caseName, out);
-      }
-      return out;
+      return Transforms.formatCell(mask, caseName, out);
     };
   }
 
@@ -3907,12 +3900,9 @@ public final class MemoryEngine {
    */
   private static List<String> formatValues(List<String> out, Map<String, String> attrs) {
     String mask = attrs.get("mask");
-    if (mask != null) {
-      out.replaceAll(v -> Mask.apply(mask, v));
-    }
     String caseName = attrs.get("case");
-    if (caseName != null && Transforms.isCaseTransform(caseName)) {
-      out.replaceAll(v -> Transforms.applyCase(caseName, v));
+    if (mask != null || caseName != null) {
+      out.replaceAll(v -> Transforms.formatCell(mask, caseName, v));
     }
     return out;
   }

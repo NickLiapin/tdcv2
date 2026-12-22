@@ -211,6 +211,38 @@ public final class AdvancedRegexGen {
     }
   }
 
+  /** Can the pattern make an empty text? See {@link RegexGen#canBeEmpty}. */
+  public static boolean canBeEmpty(String pattern) {
+    return canBeEmpty(compiled(pattern, Integer.MAX_VALUE));
+  }
+
+  private static boolean canBeEmpty(Node node) {
+    if (node instanceof Literal l) {
+      return l.value().isEmpty();
+    }
+    if (node instanceof Sequence s) {
+      return s.parts().stream().allMatch(AdvancedRegexGen::canBeEmpty);
+    }
+    if (node instanceof Alternation a) {
+      return a.choices().stream().anyMatch(AdvancedRegexGen::canBeEmpty);
+    }
+    if (node instanceof Capture c) {
+      return canBeEmpty(c.node());
+    }
+    if (node instanceof Weighted w) {
+      return w.choices().stream().anyMatch(b -> b.percent() > 0 && canBeEmpty(b.node()));
+    }
+    if (node instanceof Conditional c) {
+      // A row no branch answers for gets nothing, which is what a `*` branch prevents.
+      return c.branches().stream().allMatch(b -> b.test() != null)
+          || c.branches().stream().anyMatch(b -> canBeEmpty(b.node()));
+    }
+    if (node instanceof Repeat r) {
+      return r.min() == 0 || canBeEmpty(r.node());
+    }
+    return node instanceof Empty || node instanceof Backref;
+  }
+
   // Keyed the way RegexGen keys its own parse: limit, colon, pattern. Only for drawing; a planned
   // column compiles its own tree, because it tells weighted choices apart by identity.
   private static final io.github.nickliapin.tdc.lib.TextMemo<Node> COMPILED =

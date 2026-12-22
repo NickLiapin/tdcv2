@@ -224,6 +224,22 @@ public final class Transforms {
     }
   }
 
+  /**
+   * A generator's {@code mask=} and then its {@code case=} on one cell; either may be absent.
+   *
+   * <p>An empty cell stays empty. A mask prints its own characters whatever it is handed, so a value
+   * {@code missing=} took away used to come out as {@code -} or {@code () -}, and nothing downstream
+   * could tell the hole from a value. A {@code missing_as} marker is a text like any other and is
+   * masked.
+   */
+  public static String formatCell(String mask, String caseName, String value) {
+    if (value.isEmpty()) {
+      return value;
+    }
+    String masked = mask == null ? value : Mask.apply(mask, value);
+    return caseName != null && isCaseTransform(caseName) ? applyCase(caseName, masked) : masked;
+  }
+
   public static String applyCase(String name, String s) {
     return switch (name) {
       // ROOT, or a machine set to Turkish would write "İD" for "id".

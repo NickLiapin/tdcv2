@@ -143,6 +143,83 @@ public final class NumberGen {
     return out;
   }
 
+  // ── what a typed column asks before the run ──────────────────────────────────────────────
+
+  /**
+   * Can this column print a zero in front of a value — {@code 007}, a width the config asked for?
+   *
+   * <p>An integer column would drop that zero, so a typed output keeps such a column as text. The
+   * answer follows {@link #generate}: which width a value is padded to, and when none is.
+   */
+  public static boolean keepsLeadingZeros(Map<String, String> attrs) {
+    if (!attrs.getOrDefault("distribution", "").isBlank()) {
+      return false;
+    }
+    String length = attrs.get("length");
+    int asked =
+        length == null
+            ? 0
+            : parseLengthChoices(length).stream().mapToInt(LengthChoice::max).max().orElse(0);
+    String firstZero = attrs.get("first_zero");
+    String value = attrs.getOrDefault("value", "").trim();
+    if (value.isEmpty()) {
+      return asked > 1 && firstZero != null && !firstZero.equals("false");
+    }
+
+    List<Range> ranges = RANGES.get(value);
+    String include = attrs.get("include");
+    String exclude = attrs.get("exclude");
+    boolean modified =
+        (include != null && !include.isBlank()) || (exclude != null && !exclude.isBlank());
+    if (!modified && parseDecimals(attrs.get("decimals")) > 0) {
+      return false;
+    }
+    List<Range> spans = ranges;
+    if (modified) {
+      int shared = ranges.stream().mapToInt(Range::width).filter(w -> w > 0).findFirst().orElse(0);
+      spans =
+          computeAllowed(ranges, include, exclude).stream()
+              .map(iv -> new Range(iv.min(), iv.max(), shared))
+              .toList();
+    }
+    return spans.stream().anyMatch(span -> padsWithZeros(span, asked, firstZero));
+  }
+
+  private static boolean padsWithZeros(Range span, int asked, String firstZero) {
+    // The two widths of `padded`: `length` counts the minus, a written range does not.
+    int digits = asked > 0 ? asked : span.width();
+    if (digits < 2) {
+      return false;
+    }
+    BigInteger min = BigInteger.valueOf(span.min());
+    BigInteger max = BigInteger.valueOf(span.max());
+    BigInteger full =
+        countFrom(min, max, BigInteger.TEN.pow(digits - 1))
+            .add(
+                countFrom(
+                    max.negate(),
+                    min.negate(),
+                    BigInteger.TEN.pow(asked > 0 ? digits - 2 : digits - 1)));
+    BigInteger shorter = max.subtract(min).add(BigInteger.ONE).subtract(full);
+    // `first_zero="false"` draws again while the text starts with a zero, a hundred times at most:
+    // enough unless most values are short, and never enough when all of them are.
+    return "false".equals(firstZero) ? shorter.compareTo(full) > 0 : shorter.signum() > 0;
+  }
+
+  /** How many of the numbers min..max are {@code floor} or above. */
+  private static BigInteger countFrom(BigInteger min, BigInteger max, BigInteger floor) {
+    BigInteger from = min.max(floor);
+    return max.compareTo(from) < 0 ? BigInteger.ZERO : max.subtract(from).add(BigInteger.ONE);
+  }
+
+  /** Is every value this column can draw above {@code floor}? */
+  public static boolean everyValueAbove(Map<String, String> attrs, long floor) {
+    String value = attrs.getOrDefault("value", "").trim();
+    return !value.isEmpty()
+        && computeAllowed(RANGES.get(value), attrs.get("include"), attrs.get("exclude")).stream()
+            .allMatch(interval -> interval.min() > floor);
+  }
+
   // ── parsing ──────────────────────────────────────────────────────────────────────────────
 
   /**

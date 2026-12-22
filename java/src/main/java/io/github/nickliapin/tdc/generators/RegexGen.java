@@ -180,6 +180,34 @@ public final class RegexGen {
     return total;
   }
 
+  /** Can the pattern make an empty text? Asked of a column's type: such a cell is a blank. */
+  public static boolean canBeEmpty(String pattern) {
+    return canBeEmpty(compiled(pattern, Integer.MAX_VALUE));
+  }
+
+  private static boolean canBeEmpty(Node node) {
+    if (node instanceof Literal l) {
+      return l.value().isEmpty();
+    }
+    if (node instanceof Sequence s) {
+      return s.parts().stream().allMatch(RegexGen::canBeEmpty);
+    }
+    if (node instanceof Alternation a) {
+      return a.choices().stream().anyMatch(RegexGen::canBeEmpty);
+    }
+    if (node instanceof Capture c) {
+      return canBeEmpty(c.node());
+    }
+    if (node instanceof Conditional c) {
+      return canBeEmpty(c.yes()) || canBeEmpty(c.no());
+    }
+    if (node instanceof Repeat r) {
+      return r.min() == 0 || canBeEmpty(r.node());
+    }
+    // The group a backref repeats may sit under a `?` and never have been taken.
+    return node instanceof Empty || node instanceof Backref;
+  }
+
   // Keyed by the limit, a colon, then the pattern: the limit is digits only, so the first colon
   // always ends it, whatever the pattern holds. See TextMemo for why a parse is kept.
   private static final io.github.nickliapin.tdc.lib.TextMemo<Node> COMPILED =

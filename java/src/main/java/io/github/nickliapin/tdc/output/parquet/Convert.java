@@ -3,9 +3,8 @@ package io.github.nickliapin.tdc.output.parquet;
 import io.github.nickliapin.tdc.output.ColumnType;
 import java.math.BigInteger;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeParseException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -38,6 +37,10 @@ public final class Convert {
   private static final Pattern INTEGER = Pattern.compile("^[+-]?\\d+$");
   private static final Pattern DATE = Pattern.compile("^(\\d{4})-(\\d{2})-(\\d{2})$");
   private static final Pattern DECIMAL = Pattern.compile("^([+-]?)(\\d+)(?:\\.(\\d*))?$");
+  private static final Pattern INSTANT =
+      Pattern.compile(
+          "^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\\.([0-9]+))?)?"
+              + "(Z|[+-][0-9]{2}:?[0-9]{2})?)?$");
   private static final Pattern HEX32 = Pattern.compile("^[0-9a-f]{32}$");
 
   private Convert() {}
@@ -117,7 +120,7 @@ public final class Convert {
       case DATE:
         return new IntValue(days(text));
       case TIMESTAMP:
-        return new LongValue(millis(text, raw));
+        return new LongValue(millis(text));
       case DECIMAL:
         return new LongValue(decimal(text, type.precision(), type.scale()));
       case UUID:
@@ -182,23 +185,46 @@ public final class Convert {
     return (int) date.toEpochDay();
   }
 
-  private static long millis(String text, String raw) {
-    try {
-      return OffsetDateTime.parse(text).toInstant().toEpochMilli();
-    } catch (DateTimeParseException ignored) {
-      // Not offset-qualified; a bare local timestamp is read as UTC, as the reference does.
+  /** An ISO-8601 instant in milliseconds since the epoch, no zone meaning UTC. */
+  private static long millis(String text) {
+    Matcher m = INSTANT.matcher(text);
+    if (!m.matches()) {
+      throw notATimestamp(text);
     }
-    try {
-      return java.time.LocalDateTime.parse(text).toInstant(ZoneOffset.UTC).toEpochMilli();
-    } catch (DateTimeParseException ignored) {
-      // Fall through to a plain date.
-    }
-    try {
-      return LocalDate.parse(text).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli();
-    } catch (DateTimeParseException e) {
+    String fraction = m.group(7) == null ? "" : m.group(7);
+    // The column counts milliseconds. Digits past the third used to be cut without a word, while
+    // `decimal` beside it refuses the same loss; zeros there lose nothing.
+    if (fraction.length() > 3 && !fraction.substring(3).chars().allMatch(c -> c == '0')) {
       throw new IllegalArgumentException(
-          "\"" + raw + "\" is not a timestamp (expected ISO-8601)");
+          "\"" + text + "\" is finer than a millisecond, the smallest step a timestamp holds — "
+              + "refusing to cut it (write at most 3 digits after the second, or type=\"string\")");
     }
+    LocalDateTime at;
+    try {
+      at =
+          LocalDateTime.of(
+              part(m, 1), part(m, 2), part(m, 3), part(m, 4), part(m, 5), part(m, 6),
+              Integer.parseInt(padRight(fraction, 3).substring(0, 3)) * 1_000_000);
+    } catch (java.time.DateTimeException e) {
+      throw notATimestamp(text);
+    }
+    long ms = at.toInstant(ZoneOffset.UTC).toEpochMilli();
+    String zone = m.group(8);
+    if (zone == null || zone.equals("Z")) {
+      return ms;
+    }
+    int minutes =
+        Integer.parseInt(zone.substring(1, 3)) * 60
+            + Integer.parseInt(zone.substring(zone.length() - 2));
+    return ms + (zone.startsWith("-") ? minutes : -minutes) * 60_000L;
+  }
+
+  private static int part(Matcher m, int group) {
+    return m.group(group) == null ? 0 : Integer.parseInt(m.group(group));
+  }
+
+  private static IllegalArgumentException notATimestamp(String text) {
+    return new IllegalArgumentException("\"" + text + "\" is not a timestamp (expected ISO-8601)");
   }
 
   /** A decimal as its unscaled integer — refusing anything the declared type cannot hold. */

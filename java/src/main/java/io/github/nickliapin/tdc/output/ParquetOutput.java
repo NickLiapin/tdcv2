@@ -29,9 +29,6 @@ public final class ParquetOutput {
    */
   public static final int ROW_GROUP_ROWS = 50_000;
 
-  /** An untyped column is text. Never guess from the values — a string never corrupts data. */
-  private static final ColumnType DEFAULT_TYPE = ColumnType.parse("string");
-
   private ParquetOutput() {}
 
   /** Write the run to a sink as a {@code .parquet} file. */
@@ -99,23 +96,28 @@ public final class ParquetOutput {
     }
     Columns.checkUnique(declared);
 
+    List<Config.SequenceSpec> specs = config.sequences();
+    BlankCells blanks = new BlankCells(config.pools(), config.inject());
     List<ColumnType> types = new ArrayList<>(declared.size());
     List<String> separators = new ArrayList<>(declared.size());
     List<String> soles = new ArrayList<>(declared.size());
     List<Writer.Column> columns = new ArrayList<>(declared.size());
     for (Columns.Declared column : declared) {
-      soles.add(Columns.soleReference(column.template(), config.inject()));
-      ColumnType type = Columns.resolve(column, config);
-      if (type == null) {
-        type = DEFAULT_TYPE;
-      }
+      String sole = Columns.soleReference(column.template(), config.inject());
+      soles.add(sole);
+      // An explicit type= wins; otherwise the generator that feeds the column is asked.
+      ColumnType type =
+          column.type() != null
+              ? column.type()
+              : Columns.infer(column.template(), config.inject(), specs, blanks);
       types.add(type);
       // A declared []T needs a separator too; a comma when the column was typed by hand rather
       // than derived from a repeating generator.
       if (type.isRepeated()) {
-        Columns.Source source = Columns.columnSource(column.template(), config);
+        ColumnSource source =
+            sole == null ? null : ColumnSource.resolve(sole, specs, config.pools());
         String separator =
-            source == null ? null : Columns.separatorOf(source.name(), source.config());
+            source == null ? null : Columns.separatorOf(source.name(), source.specs());
         separators.add(separator == null ? "," : separator);
       } else {
         separators.add(null);

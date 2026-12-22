@@ -110,6 +110,15 @@ public final class Evaluate {
   private static final java.util.Set<String> NEEDS_AN_ELEMENT =
       java.util.Set.of("max", "min", "mean", "median", "stddev");
 
+  static boolean takesList(String function) {
+    return LIST_TAKING.contains(function);
+  }
+
+  /** Has the function no answer for a list with nothing in it? */
+  static boolean needsElement(String function) {
+    return NEEDS_AN_ELEMENT.contains(function);
+  }
+
   /** The elements behind {@code node} when it names a list column; {@code null} for anything else. */
   private static List<Object> namedList(Expr node, Scope scope) {
     String name =

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -61,11 +62,7 @@ public final class Interpolate {
       if (!lookup.has(ref.name())) {
         out.append(m.group());
       } else {
-        String value = lookup.value(ref.name());
-        for (Filter f : ref.filters()) {
-          value = Transforms.applyFilter(f.kind(), f.arg(), value);
-        }
-        out.append(value);
+        out.append(filtered(lookup.value(ref.name()), ref));
       }
       last = m.end();
     }
@@ -107,6 +104,50 @@ public final class Interpolate {
         ? named
             + " has nothing on both sides of its \"%\" — interpolation will never match"
         : named + " has no \"%\" placeholder — interpolation will never match";
+  }
+
+  /**
+   * Can the template come out with nothing in it, when {@code blank} says which columns can be
+   * empty?
+   *
+   * <p>Any text outside a reference is there on every row. A filter may turn an empty cell into
+   * something ({@code csv} prints its quotes, a mask its own characters) and a value into nothing: a
+   * {@code slice} past its end, a {@code replace} that takes a word away.
+   */
+  public static boolean canPrintNothing(String text, String inject, Predicate<String> blank) {
+    Pattern pattern = pattern(inject);
+    if (pattern == null) {
+      return text.isEmpty();
+    }
+    Matcher m = pattern.matcher(text);
+    int last = 0;
+    while (m.find()) {
+      Reference ref = parseReference(m.group(1));
+      boolean nothing =
+          m.start() == last
+              && ((blank.test(ref.name()) && filtered("", ref).isEmpty())
+                  || filtered("x", ref).isEmpty()
+                  || ref.filters().stream().anyMatch(Interpolate::erases));
+      if (!nothing) {
+        return false;
+      }
+      last = m.end();
+    }
+    return last == text.length();
+  }
+
+  private static String filtered(String value, Reference ref) {
+    String out = value;
+    for (Filter f : ref.filters()) {
+      out = Transforms.applyFilter(f.kind(), f.arg(), out);
+    }
+    return out;
+  }
+
+  /** A {@code replace:from,to} with nothing after the comma, or no comma at all. */
+  private static boolean erases(Filter f) {
+    String arg = f.arg() == null ? "" : f.arg();
+    return "replace".equals(f.kind()) && (!arg.contains(",") || arg.endsWith(","));
   }
 
   private record Filter(String kind, String arg) {}

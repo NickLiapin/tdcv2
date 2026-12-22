@@ -11,7 +11,6 @@ import io.github.nickliapin.tdc.engine.StreamDomain.ParentCapable;
 import io.github.nickliapin.tdc.engine.StreamDomain.Partition;
 import io.github.nickliapin.tdc.expr.Evaluate;
 import io.github.nickliapin.tdc.format.Interpolate;
-import io.github.nickliapin.tdc.format.Mask;
 import io.github.nickliapin.tdc.format.Transforms;
 import io.github.nickliapin.tdc.generators.HttpColumn;
 import io.github.nickliapin.tdc.generators.Counter;
@@ -3229,13 +3228,7 @@ public final class StreamEngine {
               < missing.probability()) {
         out = missing.token();
       }
-      if (mask != null) {
-        out = Mask.apply(mask, out);
-      }
-      if (caseName != null && Transforms.isCaseTransform(caseName)) {
-        out = Transforms.applyCase(caseName, out);
-      }
-      return out;
+      return Transforms.formatCell(mask, caseName, out);
     };
   }
 
