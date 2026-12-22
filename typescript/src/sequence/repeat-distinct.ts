@@ -10,7 +10,9 @@
  * they would quietly stop doing so.
  */
 
+import { missingTextOf, redrawFresh } from './distinct-repair.js';
 import { DISTINCT_MAX_TRIES, RepeatError } from './repeat.js';
+import type { GenSpec } from './types.js';
 
 /**
  * Ask `draw` for a value that is not already in `seen`.
@@ -18,7 +20,8 @@ import { DISTINCT_MAX_TRIES, RepeatError } from './repeat.js';
  * `draw` receives the sub-stream suffix to use: the empty string for the first
  * attempt (so a config WITHOUT `distinct` reads the very same stream and the
  * two produce identical output up to the first collision), then `r1`, `r2` and
- * so on.
+ * so on. An element `missing=` blanked is not a value: it repeats freely, and is no answer to a
+ * collision.
  *
  * Exhausting the tries throws rather than returning a duplicate or a short
  * list. `<gen type="regex" value="[01]" repeat="5" distinct="true">` cannot be
@@ -26,10 +29,10 @@ import { DISTINCT_MAX_TRIES, RepeatError } from './repeat.js';
  */
 export function redrawUntilFresh(
   seen: readonly string[],
-  genType: string,
+  gen: GenSpec,
   draw: (suffix: string) => string,
 ): string {
-  return redrawUntilFreshAt(seen, genType, draw).value;
+  return redrawUntilFreshAt(seen, gen, draw).value;
 }
 
 /**
@@ -43,21 +46,24 @@ export function redrawUntilFresh(
  */
 export function redrawUntilFreshAt(
   seen: readonly string[],
-  genType: string,
+  gen: GenSpec,
   draw: (suffix: string) => string,
 ): { value: string; suffix: string } {
-  let suffix = '';
-  let value = draw(suffix);
-  for (let attempt = 1; seen.includes(value) && attempt <= DISTINCT_MAX_TRIES; attempt++) {
-    suffix = `r${String(attempt)}`;
-    value = draw(suffix);
-  }
-  if (seen.includes(value)) {
-    throw new RepeatError(
-      `repeat with distinct="true" could not find ${String(seen.length + 1)} different values for ` +
-        `<gen type="${genType}"> after ${String(DISTINCT_MAX_TRIES)} tries — the generator does ` +
-        'not produce that many',
-    );
-  }
-  return { value, suffix };
+  const missed = missingTextOf([gen]);
+  const first = draw('');
+  if (missed(first) || !seen.includes(first)) return { value: first, suffix: '' };
+  const { value, attempt } = redrawFresh(
+    (text) => seen.includes(text),
+    missed,
+    DISTINCT_MAX_TRIES,
+    (n) => draw(`r${String(n)}`),
+    (attempts) =>
+      new RepeatError(
+        `repeat with distinct="true" could not find ` +
+          `${String(seen.filter((text) => !missed(text)).length + 1)} different values for ` +
+          `<gen type="${gen.type}"> after ${String(attempts)} tries — the generator does ` +
+          'not produce that many',
+      ),
+  );
+  return { value, suffix: `r${String(attempt)}` };
 }

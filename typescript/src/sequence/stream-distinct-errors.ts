@@ -3,21 +3,18 @@
  * that file stays under its line ceiling.
  */
 
-/** Max redraws before a `<distinct>` row is declared unsatisfiable (matches Engine 1). */
-export const DISTINCT_FUSE = 1000;
-
-export function distinctFuseError(seqName: string, fieldName: string): Error {
+export function distinctFuseError(seqName: string, fieldName: string, attempts: number): Error {
   return new Error(
     `stream mode: <distinct> in sequence "${seqName}": could not find a value for field ` +
-      `"${fieldName}" different from the others after ${String(DISTINCT_FUSE)} attempts — ` +
+      `"${fieldName}" different from the others after ${String(attempts)} attempts — ` +
       'its source likely has too few distinct values.',
   );
 }
 
-export function envDistinctFuseError(name: string): Error {
+export function envDistinctFuseError(name: string, attempts: number): Error {
   return new Error(
     `stream mode: <distinct> across sequences: could not find a value for sequence ` +
-      `"${name}" different from the others after ${String(DISTINCT_FUSE)} attempts — ` +
+      `"${name}" different from the others after ${String(attempts)} attempts — ` +
       'its source likely has too few distinct values.',
   );
 }

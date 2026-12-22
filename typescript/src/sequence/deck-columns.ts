@@ -15,12 +15,11 @@ import {
   type GenerateRow,
 } from '../generators/advanced-regex.js';
 import { counterOf, counterTextAt } from '../generators/counter.js';
-import { numberWeighted } from '../generators/advanced-regex-plan.js';
 import type { NumberLengthChoice } from '../generators/number.js';
 import { parseRegexMaxLength } from '../generators/regex.js';
 import { seekableGen } from '../prng/seekable.js';
 import type { GeneratorBody } from '../data-pack/generator.js';
-import { runGenerator, type SequenceBuildOptions } from './build.js';
+import { paramOverrides, runGenerator, type SequenceBuildOptions } from './build.js';
 import type { SequenceBuildContext } from './context.js';
 import { absoluteRow, keyedDraws, layoutDeck, layoutDraws } from './per-row.js';
 import { choiceDealer } from './repeat-shares.js';
@@ -145,6 +144,20 @@ export function dealAdvancedRegexRows(
  *
  * A body that is one `<gen>` is built as the one-sequence body the streaming
  * engine builds from it (`wholeColumnPackBody`), so its layout is keyed the same.
+ *
+ * The body gets a SEED and a stream identity, like every other sequence. Without them its inner
+ * sequences keyed their draws off the empty string and took their tie-breaks from the shared
+ * sequential prng: a weighted pack column moved when an unrelated sequence was added in front of
+ * it, and a pack nested in the body answered every row alike.
+ *
+ * The ROW is part of the salt when the body is built for one row, and that is not a detail. A pack
+ * that does not need the whole column is built per row at `count = 1`; handed a column-wide seed,
+ * the body's own exact-layout machinery plans one slot and gives it to one value, so every row
+ * draws the same: `usa.finance.aba_routing` came out as six numbers all starting `27`, where its
+ * 37-value prefix list should vary. A body planned over the whole column has no row to salt with
+ * and gets the column's seed, which is what makes it identical on all three engines — which is why
+ * `perRow` is in the test and not `count === 1` alone: a column-wide build may happen to hold one
+ * row, in a run of `count="1"`, and is not a build of one.
  */
 export function packBodyValues(
   gen: GenSpec,
@@ -154,12 +167,26 @@ export function packBodyValues(
   locale: string,
   now: number,
   ctx: SequenceBuildContext,
-  options: SequenceBuildOptions,
   instantsOut?: CellInstant[],
 ): string[] {
+  const only =
+    ctx.perRow === true && count === 1 && ctx.rows?.length === 1 ? ctx.rows[0] : undefined;
+  // The streaming path carries the column's identity under its own names, because setting
+  // `seed`/`streamId` on a one-row context would switch on whole-column layouts inside it.
+  const seed = `${ctx.columnSeed ?? ctx.seed ?? ''}|${ctx.columnStreamId ?? ctx.streamId ?? ''}`;
   const whole = body.kind === 'single' ? wholeColumnPackBody(gen, ctx.packs, locale) : undefined;
-  // The body's `_total` and `_last` speak for the run, however few rows it is built over.
   const parts = whole ? { kind: 'composed' as const, ...whole } : body;
-  const inRun = { ...options, runTotal: ctx.total ?? count };
-  return runGenerator(parts, count, prng, locale, now, inRun, instantsOut);
+  const options: SequenceBuildOptions = {
+    regexMaxLength: ctx.regexMaxLength,
+    dataSources: ctx.dataSources,
+    packs: ctx.packs,
+    overrides: paramOverrides(gen.attrs),
+    seed: only === undefined ? seed : `${seed}|${String(only)}`,
+    // The row is already in the seed, and a body that planned per row on top of that would draw
+    // from a different stream than the salt intends.
+    perRow: ctx.perRow,
+    // The body's `_total` and `_last` speak for the run, however few rows it is built over.
+    runTotal: ctx.total ?? count,
+  };
+  return runGenerator(parts, count, prng, locale, now, options, instantsOut);
 }

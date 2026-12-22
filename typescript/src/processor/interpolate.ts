@@ -152,6 +152,11 @@ export function soleReference(text: string, inject: string): string | undefined 
   return more.length === 0 && typeof only === 'object' ? only.name : undefined;
 }
 
+/** The names the text reads, in the order it writes them. */
+export function interpolationNames(text: string, inject: string): string[] {
+  return compileTemplate(text, inject).flatMap((s) => (typeof s === 'string' ? [] : [s.name]));
+}
+
 /** A `NAME | filter | filter…` reference inside `${{…}}`. */
 interface Filter {
   readonly kind: string;

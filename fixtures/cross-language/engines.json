@@ -5615,6 +5615,1196 @@
         ]
       }
     },
+    "draws/two-blanks-on-a-row-do-not-collide": {
+      "engine2": {
+        "lines": [
+          "[] [y]",
+          "[y] []",
+          "[] []",
+          "[x] []",
+          "[] []",
+          "[] [x]",
+          "[z] [y]",
+          "[z] [y]",
+          "[] []",
+          "[x] [y]",
+          "[x] []",
+          "[] [y]",
+          "[x] []",
+          "[z] [x]",
+          "[] []",
+          "[] []",
+          "[] [y]",
+          "[z] [x]",
+          "[] []",
+          "[x] []",
+          "[x] [z]",
+          "[y] [z]",
+          "[z] [y]",
+          "[] [x]"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "[] [y]",
+          "[y] []",
+          "[] []",
+          "[x] []",
+          "[] []",
+          "[] [x]",
+          "[z] [y]",
+          "[z] [y]",
+          "[] []",
+          "[x] [y]",
+          "[x] []",
+          "[] [y]",
+          "[x] []",
+          "[z] [x]",
+          "[] []",
+          "[] []",
+          "[] [y]",
+          "[z] [x]",
+          "[] []",
+          "[x] []",
+          "[x] [z]",
+          "[y] [z]",
+          "[z] [y]",
+          "[] [x]"
+        ]
+      }
+    },
+    "draws/two-blanks-in-the-fields-of-a-sequence": {
+      "engine2": {
+        "lines": [
+          "X. N/A.",
+          "N/A. N/A.",
+          "N/A. N/A.",
+          "X. Z.",
+          "Z. Y.",
+          "Z. N/A.",
+          "Z. Y.",
+          "N/A. Z.",
+          "X. N/A.",
+          "Y. N/A.",
+          "N/A. N/A.",
+          "Z. N/A.",
+          "N/A. N/A.",
+          "N/A. N/A.",
+          "N/A. N/A.",
+          "Y. X.",
+          "N/A. N/A.",
+          "X. N/A.",
+          "X. Y.",
+          "X. N/A.",
+          "Y. X.",
+          "Y. N/A.",
+          "Z. X.",
+          "N/A. N/A."
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "X. N/A.",
+          "N/A. N/A.",
+          "N/A. N/A.",
+          "X. Z.",
+          "Z. Y.",
+          "Z. N/A.",
+          "Z. Y.",
+          "N/A. Z.",
+          "X. N/A.",
+          "Y. N/A.",
+          "N/A. N/A.",
+          "Z. N/A.",
+          "N/A. N/A.",
+          "N/A. N/A.",
+          "N/A. N/A.",
+          "Y. X.",
+          "N/A. N/A.",
+          "X. N/A.",
+          "X. Y.",
+          "X. N/A.",
+          "Y. X.",
+          "Y. N/A.",
+          "Z. X.",
+          "N/A. N/A."
+        ]
+      }
+    },
+    "draws/a-pair-blank-on-the-same-condition": {
+      "engine2": {
+        "lines": [
+          "1 [] []",
+          "1 [] []",
+          "2 [y] [x]",
+          "1 [] []",
+          "2 [y] [x]",
+          "1 [] []",
+          "1 [] []",
+          "1 [] []"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "1 [] []",
+          "1 [] []",
+          "2 [y] [x]",
+          "1 [] []",
+          "2 [y] [x]",
+          "1 [] []",
+          "1 [] []",
+          "1 [] []"
+        ]
+      }
+    },
+    "draws/blanks-of-a-parent-a-switch-and-a-mix": {
+      "engine2": {
+        "lines": [
+          "2 [] [y] [-] [z]",
+          "1 [z] [] [x] [y]",
+          "3 [] [] [-] [y]",
+          "1 [y] [] [-] [x]",
+          "1 [y] [] [-] [z]",
+          "2 [] [y] [z] [x]",
+          "2 [] [x] [z] [-]",
+          "3 [] [] [z] [x]",
+          "3 [] [] [y] [-]",
+          "1 [z] [] [y] [-]",
+          "1 [y] [] [-] [-]",
+          "3 [] [] [y] [-]",
+          "1 [x] [] [-] [-]",
+          "1 [x] [] [y] [z]",
+          "2 [] [z] [x] [y]",
+          "1 [y] [] [-] [-]"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "2 [] [y] [-] [z]",
+          "1 [z] [] [x] [y]",
+          "3 [] [] [-] [y]",
+          "1 [y] [] [-] [x]",
+          "1 [y] [] [-] [z]",
+          "2 [] [y] [z] [x]",
+          "2 [] [x] [z] [-]",
+          "3 [] [] [z] [x]",
+          "3 [] [] [y] [-]",
+          "1 [z] [] [y] [-]",
+          "1 [y] [] [-] [-]",
+          "3 [] [] [y] [-]",
+          "1 [x] [] [-] [-]",
+          "1 [x] [] [y] [z]",
+          "2 [] [z] [x] [y]",
+          "1 [y] [] [-] [-]"
+        ]
+      }
+    },
+    "draws/blanks-in-a-list-without-repeats": {
+      "engine2": {
+        "lines": [
+          "4,5,-,-",
+          "1,-,-,-",
+          "2,1,4,-",
+          "-,-,-,3",
+          "-,5,4,-",
+          "-,1,4,2",
+          "2,-,1,5",
+          "3,-,-,4",
+          "2,-,-,4",
+          "-,2,-,5",
+          "-,5,-,-",
+          "-,2,-,4"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "4,5,-,-",
+          "1,-,-,-",
+          "2,1,4,-",
+          "-,-,-,3",
+          "-,5,4,-",
+          "-,1,4,2",
+          "2,-,1,5",
+          "3,-,-,4",
+          "2,-,-,4",
+          "-,2,-,5",
+          "-,5,-,-",
+          "-,2,-,4"
+        ]
+      }
+    },
+    "draws/a-redraw-may-still-land-on-an-empty-value": {
+      "engine2": {
+        "lines": [
+          "[x] []",
+          "[x] []",
+          "[x] []",
+          "[x] []",
+          "[x] []",
+          "[x] []",
+          "[x] []",
+          "[x] []"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "[x] []",
+          "[x] []",
+          "[x] []",
+          "[x] []",
+          "[x] []",
+          "[x] []",
+          "[x] []",
+          "[x] []"
+        ]
+      }
+    },
+    "draws/a-member-of-distinct-chosen-by-another": {
+      "engine2": {
+        "lines": [
+          "b a [c]",
+          "a c [d]",
+          "b a [d]",
+          "b c []",
+          "b c []",
+          "b a [d]",
+          "b a [c]",
+          "a c []",
+          "a c [d]",
+          "a b []",
+          "a c []",
+          "b a [c]",
+          "b c []",
+          "a b []",
+          "a b []",
+          "b c []"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "b a [c]",
+          "a c [d]",
+          "b a [d]",
+          "b c []",
+          "b c []",
+          "b a [d]",
+          "b a [c]",
+          "a c []",
+          "a c [d]",
+          "a b []",
+          "a c []",
+          "b a [c]",
+          "b c []",
+          "a b []",
+          "a b []",
+          "b c []"
+        ]
+      }
+    },
+    "draws/a-member-of-distinct-switched-on-another": {
+      "engine2": {
+        "lines": [
+          "b a c d",
+          "a c b g",
+          "b a c d",
+          "b c a e",
+          "b c e h",
+          "b a c d",
+          "b a d g",
+          "a c b e",
+          "a c d g",
+          "a b e h",
+          "a c f e",
+          "b a d c",
+          "b c a f",
+          "a b e f",
+          "a b f h",
+          "b c f h"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "b a c d",
+          "a c b g",
+          "b a c d",
+          "b c a e",
+          "b c e h",
+          "b a c d",
+          "b a d g",
+          "a c b e",
+          "a c d g",
+          "a b e h",
+          "a c f e",
+          "b a d c",
+          "b c a f",
+          "a b e f",
+          "a b f h",
+          "b c f h"
+        ]
+      }
+    },
+    "draws/a-member-of-distinct-under-another": {
+      "engine2": {
+        "lines": [
+          "b a [d] [e] []",
+          "a c [d] [e] []",
+          "b a [d] [e] []",
+          "b c [] [] [f]",
+          "b c [] [] [f]",
+          "b a [d] [e] []",
+          "b a [d] [e] []",
+          "a c [] [] [e]",
+          "a c [b] [e] []",
+          "a b [] [] [f]",
+          "a c [] [] [e]",
+          "b a [d] [e] []",
+          "b c [] [] [e]",
+          "a b [] [] [d]",
+          "a b [] [] [c]",
+          "b c [] [] [a]"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "b a [d] [e] []",
+          "a c [d] [e] []",
+          "b a [d] [e] []",
+          "b c [] [] [f]",
+          "b c [] [] [f]",
+          "b a [d] [e] []",
+          "b a [d] [e] []",
+          "a c [] [] [e]",
+          "a c [b] [e] []",
+          "a b [] [] [f]",
+          "a c [] [] [e]",
+          "b a [d] [e] []",
+          "b c [] [] [e]",
+          "a b [] [] [d]",
+          "a b [] [] [c]",
+          "b c [] [] [a]"
+        ]
+      }
+    },
+    "draws/members-of-uniq-that-read-each-other": {
+      "engine2": {
+        "lines": ["b [] a []", "a [d] b [c]", "a [c] b []", "b [] a [c]"]
+      },
+      "engine3": {
+        "lines": ["b [] a []", "a [d] b [c]", "a [c] b []", "b [] a [c]"]
+      }
+    },
+    "draws/a-switch-member-redrawn-with-the-text-of-its-row": {
+      "engine2": {
+        "lines": [
+          "m 1-1 1-2",
+          "m 2-2 2-1",
+          "f 2 1",
+          "m 4-1 4-2",
+          "f 1 2",
+          "m 6-2 6-1",
+          "f 3 2",
+          "m 8-2 8-1",
+          "f 2 1",
+          "m 10-1 10-2",
+          "m 11-1 11-2",
+          "f 1 2",
+          "f 3 1",
+          "f 1 2",
+          "m 15-2 15-1",
+          "m 16-2 16-1",
+          "f 1 3",
+          "f 3 2",
+          "f 2 3",
+          "f 1 2",
+          "m 21-1 21-2",
+          "m 22-2 22-1",
+          "m 23-2 23-1",
+          "m 24-2 24-1"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "m 1-1 1-2",
+          "m 2-2 2-1",
+          "f 2 1",
+          "m 4-1 4-2",
+          "f 1 2",
+          "m 6-2 6-1",
+          "f 3 2",
+          "m 8-2 8-1",
+          "f 2 1",
+          "m 10-1 10-2",
+          "m 11-1 11-2",
+          "f 1 2",
+          "f 3 1",
+          "f 1 2",
+          "m 15-2 15-1",
+          "m 16-2 16-1",
+          "f 1 3",
+          "f 3 2",
+          "f 2 3",
+          "f 1 2",
+          "m 21-1 21-2",
+          "m 22-2 22-1",
+          "m 23-2 23-1",
+          "m 24-2 24-1"
+        ]
+      }
+    },
+    "draws/a-nested-switch-redrawn-on-its-row": {
+      "engine2": {
+        "lines": [
+          "m a b",
+          "m a b",
+          "f c d",
+          "m a b",
+          "f d c",
+          "m a b",
+          "f d c",
+          "m a b",
+          "f c d",
+          "m b a",
+          "m b a",
+          "f c d",
+          "f d c",
+          "f d c",
+          "m a b",
+          "m a b",
+          "f d c",
+          "f c d",
+          "f d c",
+          "f c d",
+          "m a b",
+          "m b a",
+          "m a b",
+          "m a b"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "m a b",
+          "m a b",
+          "f c d",
+          "m a b",
+          "f d c",
+          "m a b",
+          "f d c",
+          "m a b",
+          "f c d",
+          "m b a",
+          "m b a",
+          "f c d",
+          "f d c",
+          "f d c",
+          "m a b",
+          "m a b",
+          "f d c",
+          "f c d",
+          "f d c",
+          "f c d",
+          "m a b",
+          "m b a",
+          "m a b",
+          "m a b"
+        ]
+      }
+    },
+    "draws/each-over-a-list-in-one-branch": {
+      "engine2": {
+        "lines": ["1 b 1 1", "1 c 2 2", "2 c 1 3", "2 b 2 4", "3 x 1 5"]
+      },
+      "engine3": {
+        "lines": ["1 b 1 1", "1 c 2 2", "2 c 1 3", "2 b 2 4", "3 x 1 5"]
+      }
+    },
+    "draws/each-over-a-list-in-one-branch-beside-another-list": {
+      "engine2": {
+        "lines": [
+          "tag 1 a 1",
+          "tag 1 c 2",
+          "order 1 92 3 false",
+          "order 1 68 4 false",
+          "order 1 45 5 true",
+          "tag 2 a 6",
+          "tag 2 b 7",
+          "order 2 5 8 true",
+          "tag 3 b 11",
+          "order 3 83 13 false",
+          "order 3 16 14 false",
+          "order 3 49 15 true",
+          "tag 4 c 16",
+          "order 4 1 18 true"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "tag 1 a 1",
+          "tag 1 c 2",
+          "order 1 92 3 false",
+          "order 1 68 4 false",
+          "order 1 45 5 true",
+          "tag 2 a 6",
+          "tag 2 b 7",
+          "order 2 5 8 true",
+          "tag 3 b 11",
+          "order 3 83 13 false",
+          "order 3 16 14 false",
+          "order 3 49 15 true",
+          "tag 4 c 16",
+          "order 4 1 18 true"
+        ]
+      }
+    },
+    "draws/each-over-a-list-joined-by-nothing": {
+      "engine2": {
+        "lines": [
+          "1 c 3 1",
+          "1 a 3 2",
+          "1 b 3 3",
+          "2 a 3 1",
+          "2 b 3 2",
+          "2 c 3 3",
+          "3 c 2 1",
+          "3 a 2 2"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "1 c 3 1",
+          "1 a 3 2",
+          "1 b 3 3",
+          "2 a 3 1",
+          "2 b 3 2",
+          "2 c 3 3",
+          "3 c 2 1",
+          "3 a 2 2"
+        ]
+      }
+    },
+    "draws/count-of-a-list-joined-by-nothing": {
+      "engine2": {
+        "lines": ["xxx 3", "yxy 3", "xxx 3", "xxx 3", "xxx 3"]
+      },
+      "engine3": {
+        "lines": ["xxx 3", "yxy 3", "xxx 3", "xxx 3", "xxx 3"]
+      }
+    },
+    "draws/uniq-over-a-curve-read-from-a-column": {
+      "engine2": {
+        "refused": "stream mode: uniq (a whole-column rearrangement) (\"C\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "2 3 | 2",
+          "2 3 | 1",
+          "3 4 | 1",
+          "2 2 | 2",
+          "2 1 | 2",
+          "2 2 | 1",
+          "3 4 | 2"
+        ]
+      }
+    },
+    "draws/a-switch-in-uniq-on-a-column-with-blanks": {
+      "engine2": {
+        "lines": [
+          "x [q] 3 a",
+          "x [p] 1 a",
+          "y [] 4 d",
+          "x [q] 3 d",
+          "y [] 2 b",
+          "x [p] 1 c",
+          "x [] 1 d",
+          "y [] 3 c",
+          "x [] 1 b"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "x [q] 3 a",
+          "x [p] 1 a",
+          "y [] 4 d",
+          "x [q] 3 d",
+          "y [] 2 b",
+          "x [p] 1 c",
+          "x [] 1 d",
+          "y [] 3 c",
+          "x [] 1 b"
+        ]
+      }
+    },
+    "draws/uniq-redraw-of-a-listed-and-a-drawn-field": {
+      "engine2": {
+        "refused": "stream mode: uniq (a whole-column rearrangement) (\"P\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": ["F 1", "F 3", "F 8", "M 8", "F 6", "M 1", "M 3", "M 6", "F 2"]
+      }
+    },
+    "draws/a-pack-address-from-a-column-in-a-field": {
+      "engine2": {
+        "lines": [
+          "male Jeremy Ian 5 Dr Joshua 6",
+          "male Erik Abraham 9 Dr Garrett 4",
+          "female Ashley Shannon 5 Dr Sarah 6",
+          "male Robert Matthew 6 Dr Frederick 8",
+          "female Patricia Susan 8 Dr Mary 4",
+          "male Steven Christopher 4 Dr Colton 5",
+          "male Tony Charlie 1 Dr Ryan 2",
+          "male James Emiliano 3 Dr Luis 5"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "male Jeremy Ian 5 Dr Joshua 6",
+          "male Erik Abraham 9 Dr Garrett 4",
+          "female Ashley Shannon 5 Dr Sarah 6",
+          "male Robert Matthew 6 Dr Frederick 8",
+          "female Patricia Susan 8 Dr Mary 4",
+          "male Steven Christopher 4 Dr Colton 5",
+          "male Tony Charlie 1 Dr Ryan 2",
+          "male James Emiliano 3 Dr Luis 5"
+        ]
+      }
+    },
+    "draws/a-pack-address-from-a-column-in-a-branch": {
+      "engine2": {
+        "lines": [
+          "male [-] [Mr Barry] [August]",
+          "male [-] [Mr Christopher] [Billy]",
+          "female [-] [Marlene] [STEPHANIE]",
+          "male [John] [Mr Norman] [Michael]",
+          "female [Kelly] [Harley] [NATALIE]",
+          "male [-] [Mr George] [Ronald]",
+          "male [Jason] [Mr Kenneth] [Joseph]",
+          "male [-] [Mr Tommy] [Robert]",
+          "male [Patrick] [Mr Paul] [John]",
+          "male [-] [Mr Carlos] [Michael]"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "male [-] [Mr Barry] [August]",
+          "male [-] [Mr Christopher] [Billy]",
+          "female [-] [Marlene] [STEPHANIE]",
+          "male [John] [Mr Norman] [Michael]",
+          "female [Kelly] [Harley] [NATALIE]",
+          "male [-] [Mr George] [Ronald]",
+          "male [Jason] [Mr Kenneth] [Joseph]",
+          "male [-] [Mr Tommy] [Robert]",
+          "male [Patrick] [Mr Paul] [John]",
+          "male [-] [Mr Carlos] [Michael]"
+        ]
+      }
+    },
+    "draws/a-pack-address-from-a-column-in-a-list": {
+      "engine2": {
+        "lines": [
+          "male Gregory,Bernard James ",
+          "male Hiram,Julian Paul;Dorian;Mark Dorian",
+          "female Mary,Courtney Alison;Kali;Andrea Kali",
+          "male Eric,Daniel Nicholas;Christopher;Matthew Christopher",
+          "female Riley,Crystal Mabel;Karla Karla",
+          "male Sean,Paul Earl;Michael;Ross Michael",
+          "male Colby,Edward Duane;Anthony;Daniel Anthony",
+          "male Bradford,Richard Jacob;James;Matthew James"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "male Gregory,Bernard James ",
+          "male Hiram,Julian Paul;Dorian;Mark Dorian",
+          "female Mary,Courtney Alison;Kali;Andrea Kali",
+          "male Eric,Daniel Nicholas;Christopher;Matthew Christopher",
+          "female Riley,Crystal Mabel;Karla Karla",
+          "male Sean,Paul Earl;Michael;Ross Michael",
+          "male Colby,Edward Duane;Anthony;Daniel Anthony",
+          "male Bradford,Richard Jacob;James;Matthew James"
+        ]
+      }
+    },
+    "draws/a-pack-address-from-a-column-formatted": {
+      "engine2": {
+        "lines": [
+          "male KYLE e-bSastian [Aaron]",
+          "male N/A o-nJathan [Jeffrey]",
+          "female N/A e-aJnette []",
+          "male N/A e-nKneth [William]",
+          "female N/A l-eEanor []",
+          "male N/A a-lDe [William]",
+          "male N/A o-nR [Chase]",
+          "male N/A r-aFnk [David]",
+          "male N/A o-bRert [Floyd]",
+          "male N/A e-oGrge [Russell]"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "male KYLE e-bSastian [Aaron]",
+          "male N/A o-nJathan [Jeffrey]",
+          "female N/A e-aJnette []",
+          "male N/A e-nKneth [William]",
+          "female N/A l-eEanor []",
+          "male N/A a-lDe [William]",
+          "male N/A o-nR [Chase]",
+          "male N/A r-aFnk [David]",
+          "male N/A o-bRert [Floyd]",
+          "male N/A e-oGrge [Russell]"
+        ]
+      }
+    },
+    "draws/a-pack-address-from-a-column-in-a-pool": {
+      "engine2": {
+        "lines": [
+          "male Dylan x Matthew",
+          "female Stephanie x Marilyn",
+          "female Ella x Ellen",
+          "female Stephanie x Stefanie",
+          "female Ella x Miriam",
+          "male Dylan x Robert"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "male Dylan x Matthew",
+          "female Stephanie x Marilyn",
+          "female Ella x Ellen",
+          "female Stephanie x Stefanie",
+          "female Ella x Miriam",
+          "male Dylan x Robert"
+        ]
+      }
+    },
+    "draws/a-pack-generator-chosen-by-a-column": {
+      "engine2": {
+        "lines": [
+          "email s9nfpstcxy@synthetic-ydhmz9.invalid 2",
+          "domain alpha-bzegzy.example 2",
+          "domain sample-9kbpai.test 4",
+          "domain alpha-md8cyb.example 4",
+          "domain alpha-kycu2p.test 4",
+          "email ijqzvfv33o@synthetic-czcvcj.invalid 9",
+          "domain fixture-k3id1d.example 1",
+          "email q947pyf425@alpha-wlzi0z.invalid 3"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "email s9nfpstcxy@synthetic-ydhmz9.invalid 2",
+          "domain alpha-bzegzy.example 2",
+          "domain sample-9kbpai.test 4",
+          "domain alpha-md8cyb.example 4",
+          "domain alpha-kycu2p.test 4",
+          "email ijqzvfv33o@synthetic-czcvcj.invalid 9",
+          "domain fixture-k3id1d.example 1",
+          "email q947pyf425@alpha-wlzi0z.invalid 3"
+        ]
+      }
+    },
+    "draws/a-pack-address-from-a-column-in-uniq": {
+      "engine2": {
+        "lines": [
+          "male Paul 2",
+          "female Laverne 1",
+          "male Gary 2",
+          "male Michael 2",
+          "female Angeline 2",
+          "male Logan 2",
+          "male Robert 2",
+          "female Diane 1",
+          "male Glenn 2",
+          "female Carrie 1",
+          "male Boyd 2",
+          "female Carrie 2",
+          "male Julian 1",
+          "male Clifton 2",
+          "male Brian 1",
+          "female Michelle 2",
+          "female Theresa 1",
+          "female Ruby 2",
+          "female Eva 1",
+          "female Valentina 2",
+          "female Zoe 1",
+          "male Myles 2",
+          "female Deborah 1",
+          "male Robert 1",
+          "male Jeffrey 1",
+          "female Esther 2",
+          "female Priscilla 1",
+          "female Deborah 2",
+          "male Gerald 2",
+          "male Lonnie 1",
+          "male Fabian 2",
+          "female Cheryl 2",
+          "male Thomas 1",
+          "female Diana 1",
+          "female Renee 2",
+          "female Sheryl 1",
+          "female Mary 2",
+          "female Fannie 1",
+          "male John 2",
+          "male Hollis 1"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "male Paul 2",
+          "female Laverne 1",
+          "male Gary 2",
+          "male Michael 2",
+          "female Angeline 2",
+          "male Logan 2",
+          "male Robert 2",
+          "female Diane 1",
+          "male Glenn 2",
+          "female Carrie 1",
+          "male Boyd 2",
+          "female Carrie 2",
+          "male Julian 1",
+          "male Clifton 2",
+          "male Brian 1",
+          "female Michelle 2",
+          "female Theresa 1",
+          "female Ruby 2",
+          "female Eva 1",
+          "female Valentina 2",
+          "female Zoe 1",
+          "male Myles 2",
+          "female Deborah 1",
+          "male Robert 1",
+          "male Jeffrey 1",
+          "female Esther 2",
+          "female Priscilla 1",
+          "female Deborah 2",
+          "male Gerald 2",
+          "male Lonnie 1",
+          "male Fabian 2",
+          "female Cheryl 2",
+          "male Thomas 1",
+          "female Diana 1",
+          "female Renee 2",
+          "female Sheryl 1",
+          "female Mary 2",
+          "female Fannie 1",
+          "male John 2",
+          "male Hollis 1"
+        ]
+      }
+    },
+    "draws/a-case-that-reads-its-row-in-uniq": {
+      "engine2": {
+        "lines": [
+          "m Cy 7 m-2 6",
+          "m Al 7 m-1 4",
+          "f Ann 9 f-3 3",
+          "m Bo 4 m-1 9",
+          "f Cat 5 f-2 7",
+          "m Bo 8 m-1 3",
+          "m Bo 2 m-3 8",
+          "m Al 9 m-2 2",
+          "m Cy 2 m-1 5",
+          "m Cy 6 m-3 4",
+          "f Cat 2 f-3 6",
+          "f Ann 3 f-2 9",
+          "m Al 5 m-3 3",
+          "f Bea 1 f-1 2",
+          "f Bea 5 f-1 8",
+          "f Cat 1 f-2 3"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "m Cy 7 m-2 6",
+          "m Al 7 m-1 4",
+          "f Ann 9 f-3 3",
+          "m Bo 4 m-1 9",
+          "f Cat 5 f-2 7",
+          "m Bo 8 m-1 3",
+          "m Bo 2 m-3 8",
+          "m Al 9 m-2 2",
+          "m Cy 2 m-1 5",
+          "m Cy 6 m-3 4",
+          "f Cat 2 f-3 6",
+          "f Ann 3 f-2 9",
+          "m Al 5 m-3 3",
+          "f Bea 1 f-1 2",
+          "f Bea 5 f-1 8",
+          "f Cat 1 f-2 3"
+        ]
+      }
+    },
+    "draws/a-case-in-a-pool-prints-a-field-of-the-pool": {
+      "engine2": {
+        "lines": [
+          "p 1 y 4,4 xp4,y",
+          "q 1 y 4,4 xq4,y",
+          "q 1 y 4,4 xq4,y",
+          "q 1 y 4,3 xq4,y",
+          "q 1 y 3,4 xq3,y",
+          "p 1 y 3,3 y,xp3"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "p 1 y 4,4 xp4,y",
+          "q 1 y 4,4 xq4,y",
+          "q 1 y 4,4 xq4,y",
+          "q 1 y 4,3 xq4,y",
+          "q 1 y 3,4 xq3,y",
+          "p 1 y 3,3 y,xp3"
+        ]
+      }
+    },
+    "draws/lengths-of-a-list-from-a-pack": {
+      "engine2": {
+        "lines": [
+          "1 Bryant",
+          "1 Nguyen",
+          "1 Davis",
+          "1 Morales",
+          "3 Watson;Sanders;Herrera",
+          "1 Taylor",
+          "1 Adams",
+          "3 Wang;Boyle;Rice",
+          "2 Bauer;Mccarty",
+          "2 Montgomery;Diaz",
+          "1 Herman",
+          "2 Castro;Jones",
+          "1 Jacobs",
+          "2 Mendoza;Murphy",
+          "1 Black",
+          "3 Ramirez;Anderson;Watkins",
+          "1 Ford",
+          "2 Flores;Martinez",
+          "2 Rice;Wilson",
+          "3 Mann;Rodriguez;Harvey",
+          "1 Freeman",
+          "1 Arias",
+          "1 Smith",
+          "1 Steele",
+          "2 Vargas;Roberts",
+          "2 Valentine;Mckinney",
+          "3 Baker;Newman;Stanton",
+          "1 Larsen",
+          "1 Ramos",
+          "2 Robinson;Mejia",
+          "1 Vo",
+          "2 Dean;Smith",
+          "2 Rivera;Barry",
+          "1 Castro",
+          "1 Garcia",
+          "3 Mcdaniel;Carter;Tucker",
+          "2 Gallagher;Ramos",
+          "1 Smith",
+          "3 Brown;Burgess;Rodriguez",
+          "1 Durham",
+          "2 Moreno;Mcconnell",
+          "1 Sanchez",
+          "1 Torres",
+          "1 Cabrera",
+          "3 Guzman;Chang;Goodman",
+          "1 Robles",
+          "2 Guevara;Rivera",
+          "3 Castro;Richmond;Gordon",
+          "1 Jones",
+          "2 Parker;Hernandez",
+          "2 Reyes;Crane",
+          "1 Hancock",
+          "1 Decker",
+          "2 Martinez;Lee",
+          "3 Vazquez;Johnson;Martin",
+          "3 Huber;Jackson;Sims",
+          "3 Smith;Harris;Obrien",
+          "1 Foster",
+          "2 Hall;Carson",
+          "1 Hudson",
+          "1 Wood",
+          "1 Miller",
+          "2 Kennedy;Morris",
+          "2 Moody;Arnold",
+          "1 Schmidt",
+          "1 Brown",
+          "2 Garcia;Vega",
+          "1 Cox",
+          "2 Huffman;Henderson",
+          "2 Peterson;Taylor",
+          "3 Wood;Ruiz;Johnson",
+          "1 Price",
+          "1 Villarreal",
+          "1 Martinez",
+          "1 Johnson",
+          "1 Young",
+          "2 Little;Garcia",
+          "3 Harris;Medina;Wright",
+          "1 Ayala",
+          "1 Robinson",
+          "1 Moore",
+          "2 Franklin;Raymond",
+          "3 Romero;Martin;White",
+          "2 Martin;Hicks",
+          "3 Moore;Price;Dixon",
+          "1 Cox",
+          "1 Johnson",
+          "3 Landry;Austin;Doyle",
+          "3 Jennings;Hicks;Calderon",
+          "1 Hanna",
+          "3 Hines;Chapman;Richardson",
+          "1 Briggs",
+          "1 Cordova",
+          "1 Baker",
+          "2 Lambert;West",
+          "2 Reyes;Sanders",
+          "1 Holt",
+          "2 Phillips;Simmons",
+          "2 Roberson;Woods",
+          "3 Miller;Goodman;Adams"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "1 Bryant",
+          "1 Nguyen",
+          "1 Davis",
+          "1 Morales",
+          "3 Watson;Sanders;Herrera",
+          "1 Taylor",
+          "1 Adams",
+          "3 Wang;Boyle;Rice",
+          "2 Bauer;Mccarty",
+          "2 Montgomery;Diaz",
+          "1 Herman",
+          "2 Castro;Jones",
+          "1 Jacobs",
+          "2 Mendoza;Murphy",
+          "1 Black",
+          "3 Ramirez;Anderson;Watkins",
+          "1 Ford",
+          "2 Flores;Martinez",
+          "2 Rice;Wilson",
+          "3 Mann;Rodriguez;Harvey",
+          "1 Freeman",
+          "1 Arias",
+          "1 Smith",
+          "1 Steele",
+          "2 Vargas;Roberts",
+          "2 Valentine;Mckinney",
+          "3 Baker;Newman;Stanton",
+          "1 Larsen",
+          "1 Ramos",
+          "2 Robinson;Mejia",
+          "1 Vo",
+          "2 Dean;Smith",
+          "2 Rivera;Barry",
+          "1 Castro",
+          "1 Garcia",
+          "3 Mcdaniel;Carter;Tucker",
+          "2 Gallagher;Ramos",
+          "1 Smith",
+          "3 Brown;Burgess;Rodriguez",
+          "1 Durham",
+          "2 Moreno;Mcconnell",
+          "1 Sanchez",
+          "1 Torres",
+          "1 Cabrera",
+          "3 Guzman;Chang;Goodman",
+          "1 Robles",
+          "2 Guevara;Rivera",
+          "3 Castro;Richmond;Gordon",
+          "1 Jones",
+          "2 Parker;Hernandez",
+          "2 Reyes;Crane",
+          "1 Hancock",
+          "1 Decker",
+          "2 Martinez;Lee",
+          "3 Vazquez;Johnson;Martin",
+          "3 Huber;Jackson;Sims",
+          "3 Smith;Harris;Obrien",
+          "1 Foster",
+          "2 Hall;Carson",
+          "1 Hudson",
+          "1 Wood",
+          "1 Miller",
+          "2 Kennedy;Morris",
+          "2 Moody;Arnold",
+          "1 Schmidt",
+          "1 Brown",
+          "2 Garcia;Vega",
+          "1 Cox",
+          "2 Huffman;Henderson",
+          "2 Peterson;Taylor",
+          "3 Wood;Ruiz;Johnson",
+          "1 Price",
+          "1 Villarreal",
+          "1 Martinez",
+          "1 Johnson",
+          "1 Young",
+          "2 Little;Garcia",
+          "3 Harris;Medina;Wright",
+          "1 Ayala",
+          "1 Robinson",
+          "1 Moore",
+          "2 Franklin;Raymond",
+          "3 Romero;Martin;White",
+          "2 Martin;Hicks",
+          "3 Moore;Price;Dixon",
+          "1 Cox",
+          "1 Johnson",
+          "3 Landry;Austin;Doyle",
+          "3 Jennings;Hicks;Calderon",
+          "1 Hanna",
+          "3 Hines;Chapman;Richardson",
+          "1 Briggs",
+          "1 Cordova",
+          "1 Baker",
+          "2 Lambert;West",
+          "2 Reyes;Sanders",
+          "1 Holt",
+          "2 Phillips;Simmons",
+          "2 Roberson;Woods",
+          "3 Miller;Goodman;Adams"
+        ]
+      }
+    },
+    "draws/one-row-key-in-a-pool-and-in-the-run": {
+      "engine2": {
+        "lines": [
+          "Brent IN Brent 30",
+          "Avon OH Avon 10",
+          "Brent IN Brent 30",
+          "Avon OH Carlow MI",
+          "Brent IN Carlow MI",
+          "Brent IN Brent 30"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "Brent IN Brent 30",
+          "Avon OH Avon 10",
+          "Brent IN Brent 30",
+          "Avon OH Carlow MI",
+          "Brent IN Carlow MI",
+          "Brent IN Brent 30"
+        ]
+      }
+    },
+    "draws/braces-are-text-under-another-marker": {
+      "engine2": {
+        "lines": [
+          "p ${{Z}} p ${{X|shout}}",
+          "p ${{Z}} p ${{X|shout}}",
+          "p ${{Z}} p ${{X|shout}}",
+          "q ${{Z}} ${{Z}}"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "p ${{Z}} p ${{X|shout}}",
+          "p ${{Z}} p ${{X|shout}}",
+          "p ${{Z}} p ${{X|shout}}",
+          "q ${{Z}} ${{Z}}"
+        ]
+      }
+    },
     "engine-routes/a-pool-reference-under-a-parent": {
       "engine2": {
         "lines": [
@@ -16675,7 +17865,7 @@
           "3 1 3 3 ",
           "1 1 3 3 2",
           "3 1  3 2",
-          "2 1  1 ",
+          "2 1  1 3",
           "2 3 2 3 ",
           "2 2  2 ",
           "1 2 1 3 2",
@@ -16692,7 +17882,7 @@
           "1 3 2 2 3",
           "2 3  1 2",
           "2 3 2 1 3",
-          "2 1 2 3 ",
+          "2 1 2 3 1",
           "3 1  2 ",
           "1 1 2 3 2",
           "1 3 2 3 1",
@@ -16719,7 +17909,7 @@
           "3 1 3 3 ",
           "1 1 3 3 2",
           "3 1  3 2",
-          "2 1  1 ",
+          "2 1  1 3",
           "2 3 2 3 ",
           "2 2  2 ",
           "1 2 1 3 2",
@@ -16736,7 +17926,7 @@
           "1 3 2 2 3",
           "2 3  1 2",
           "2 3 2 1 3",
-          "2 1 2 3 ",
+          "2 1 2 3 1",
           "3 1  2 ",
           "1 1 2 3 2",
           "1 3 2 3 1",
@@ -16765,7 +17955,7 @@
           "3 1 3 3 ",
           "1 1 3 3 2",
           "3 1  3 2",
-          "2 1  1 ",
+          "2 1  1 3",
           "2 3 2 3 ",
           "2 2  2 ",
           "1 2 1 3 2",
@@ -16782,7 +17972,7 @@
           "1 3 2 2 3",
           "2 3  1 2",
           "2 3 2 1 3",
-          "2 1 2 3 ",
+          "2 1 2 3 1",
           "3 1  2 ",
           "1 1 2 3 2",
           "1 3 2 3 1",
@@ -16809,7 +17999,7 @@
           "3 1 3 3 ",
           "1 1 3 3 2",
           "3 1  3 2",
-          "2 1  1 ",
+          "2 1  1 3",
           "2 3 2 3 ",
           "2 2  2 ",
           "1 2 1 3 2",
@@ -16826,7 +18016,7 @@
           "1 3 2 2 3",
           "2 3  1 2",
           "2 3 2 1 3",
-          "2 1 2 3 ",
+          "2 1 2 3 1",
           "3 1  2 ",
           "1 1 2 3 2",
           "1 3 2 3 1",
@@ -19076,9 +20266,9 @@
           "1 3 ",
           "1 3 ",
           "1 3 4",
-          "3 2 ",
+          "3 2 4",
           "2 1 4",
-          "2 1 ",
+          "2 1 4",
           "1 3 ",
           "2 1 3",
           "3 1 4",
@@ -19096,14 +20286,14 @@
           "1 3 ",
           "1 2 4",
           "3 2 4",
-          "1 2 ",
+          "1 2 4",
           "3 1 2",
           "3 1 2",
           "1 3 ",
           "2 3 ",
           "1 2 3",
           "1 3 2",
-          "1 3 ",
+          "1 3 2",
           "2 3 1",
           "3 2 ",
           "2 3 ",
@@ -19120,11 +20310,11 @@
           "2 3 ",
           "2 3 1",
           "1 2 ",
-          "1 2 ",
+          "1 2 3",
           "1 3 ",
           "2 3 1",
           "3 2 ",
-          "2 3 ",
+          "2 3 1",
           "1 3 4",
           "2 3 4",
           "1 3 ",
@@ -19140,9 +20330,9 @@
           "1 3 ",
           "1 3 ",
           "1 3 4",
-          "3 2 ",
+          "3 2 4",
           "2 1 4",
-          "2 1 ",
+          "2 1 4",
           "1 3 ",
           "2 1 3",
           "3 1 4",
@@ -19160,14 +20350,14 @@
           "1 3 ",
           "1 2 4",
           "3 2 4",
-          "1 2 ",
+          "1 2 4",
           "3 1 2",
           "3 1 2",
           "1 3 ",
           "2 3 ",
           "1 2 3",
           "1 3 2",
-          "1 3 ",
+          "1 3 2",
           "2 3 1",
           "3 2 ",
           "2 3 ",
@@ -19184,11 +20374,11 @@
           "2 3 ",
           "2 3 1",
           "1 2 ",
-          "1 2 ",
+          "1 2 3",
           "1 3 ",
           "2 3 1",
           "3 2 ",
-          "2 3 ",
+          "2 3 1",
           "1 3 4",
           "2 3 4",
           "1 3 ",
@@ -19206,9 +20396,9 @@
           "1 3 ",
           "1 3 ",
           "1 3 4",
-          "3 2 ",
+          "3 2 4",
           "2 1 4",
-          "2 1 ",
+          "2 1 4",
           "1 3 ",
           "2 1 3",
           "3 1 4",
@@ -19226,14 +20416,14 @@
           "1 3 ",
           "1 2 4",
           "3 2 4",
-          "1 2 ",
+          "1 2 4",
           "3 1 2",
           "3 1 2",
           "1 3 ",
           "2 3 ",
           "1 2 3",
           "1 3 2",
-          "1 3 ",
+          "1 3 2",
           "2 3 1",
           "3 2 ",
           "2 3 ",
@@ -19250,11 +20440,11 @@
           "2 3 ",
           "2 3 1",
           "1 2 ",
-          "1 2 ",
+          "1 2 3",
           "1 3 ",
           "2 3 1",
           "3 2 ",
-          "2 3 ",
+          "2 3 1",
           "1 3 4",
           "2 3 4",
           "1 3 ",
@@ -19270,9 +20460,9 @@
           "1 3 ",
           "1 3 ",
           "1 3 4",
-          "3 2 ",
+          "3 2 4",
           "2 1 4",
-          "2 1 ",
+          "2 1 4",
           "1 3 ",
           "2 1 3",
           "3 1 4",
@@ -19290,14 +20480,14 @@
           "1 3 ",
           "1 2 4",
           "3 2 4",
-          "1 2 ",
+          "1 2 4",
           "3 1 2",
           "3 1 2",
           "1 3 ",
           "2 3 ",
           "1 2 3",
           "1 3 2",
-          "1 3 ",
+          "1 3 2",
           "2 3 1",
           "3 2 ",
           "2 3 ",
@@ -19314,11 +20504,11 @@
           "2 3 ",
           "2 3 1",
           "1 2 ",
-          "1 2 ",
+          "1 2 3",
           "1 3 ",
           "2 3 1",
           "3 2 ",
-          "2 3 ",
+          "2 3 1",
           "1 3 4",
           "2 3 4",
           "1 3 ",

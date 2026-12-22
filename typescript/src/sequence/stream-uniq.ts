@@ -6,6 +6,7 @@
  * tuples distinct while every column keeps the multiset it drew.
  */
 
+import { boundColumns } from './bound-columns.js';
 import { repairExactUniq } from './exact-uniq.js';
 import { sequenceValueAt } from './index.js';
 import { movedCells } from './settled-cells.js';
@@ -27,9 +28,10 @@ import type { Sequence, SequenceBuildOptions, SequenceSpec } from './index.js';
  * refusal (`ExactUniqRepairNeeded`) hands a pathologically tight config back to
  * the in-memory engine, so nothing is lost when the space really is too small.
  *
- * A `<switch>` member draws from a different list per subject value, so the
- * rearrangement is told which rows may trade with which — otherwise it would
- * put a female first name on a male row and call the tuple unique.
+ * A `<switch>` member draws from a different list per subject value, and a pack
+ * address with a `${{Field}}` from a different pack, so the rearrangement is told
+ * which rows may trade with which — otherwise it would put a female first name on
+ * a male row and call the tuple unique.
  *
  * **This changes the arrangement.** A repaired dataset is not the one the
  * in-memory engine produced from the same seed. Both are correct — every tuple
@@ -72,8 +74,12 @@ export function applyEnvUniq(
       spec?.switchSpec !== undefined
     );
   };
-  const subjectNames = new Set(members.map((name) => specByName.get(name)?.switchSpec?.on));
-  const carrier = members.find((name) => canBeEmpty(name) && !subjectNames.has(name));
+  // The columns the members answer to (`boundColumns`). Empty for an ordinary group, and then
+  // every row may trade with every other.
+  const subjects = [
+    ...new Set(members.flatMap((name) => boundColumns(specByName.get(name), options.inject))),
+  ].filter((name) => registry[name] !== undefined);
+  const carrier = members.find((name) => canBeEmpty(name) && !subjects.includes(name));
   // The columns as drawn, captured before the repaired ones replace them.
   const drawn = members.filter(canBeEmpty).map((name) => registry[name]);
   const outside =
@@ -95,13 +101,6 @@ export function applyEnvUniq(
     };
   });
 
-  // The columns a switch member is keyed by. Empty for an ordinary group, and
-  // then every row may trade with every other, as it always could.
-  const subjects: string[] = [];
-  for (const name of members) {
-    const on = specByName.get(name)?.switchSpec?.on;
-    if (on !== undefined && !subjects.includes(on) && registry[on] !== undefined) subjects.push(on);
-  }
   const subjectOf =
     subjects.length === 0
       ? undefined

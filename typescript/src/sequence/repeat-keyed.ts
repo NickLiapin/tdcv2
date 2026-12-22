@@ -90,7 +90,7 @@ export function buildKeyedRepeatDraws(
         const draw = seekableGen(seed, element, row);
         return buildGenValues(drawn, 1, draw, locale, now, oneRow, flags)[0] ?? '';
       };
-      const value = spec.distinct ? redrawUntilFresh(parts, gen.type, drawAt) : drawAt('');
+      const value = spec.distinct ? redrawUntilFresh(parts, gen, drawAt) : drawAt('');
       parts.push(value);
       if (flags) marks.push(flags[0] ?? 'false');
     }

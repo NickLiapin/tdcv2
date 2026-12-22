@@ -144,16 +144,15 @@ describe('a name inside a <case> that nobody declared', () => {
     ).toEqual([]);
   });
 
-  it('accepts a name declared BELOW the case that reads it', () => {
-    // The deferred pass is the whole reason this is legal: mid-walk the column
-    // does not exist yet, and refusing there would invent errors on configs
-    // that work.
+  it('TDC240 — refuses a name declared BELOW the case that reads it', () => {
+    // The in-memory engine builds the columns in the order they are written, so the
+    // case printed the marker itself where the streaming engines printed the value.
     expect(
       codes(
         '<mix name="S" percent="60"><case><data>${{City}}</data></case>' +
           `<case><data>plain</data></case></mix>${CITY}`,
       ),
-    ).toEqual([]);
+    ).toEqual(['TDC240']);
   });
 
   it('stands down when the document sets its own inject marker', () => {

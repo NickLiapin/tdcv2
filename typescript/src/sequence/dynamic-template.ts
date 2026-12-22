@@ -1,39 +1,36 @@
 /**
  * A `<gen type="template">` whose `value` interpolates a sibling field —
- * `value="common.vehicle.model.${{Brand}}"`. The address is resolved PER ROW from the
- * registry, so the child pack is the one the parent named on that row (draw
- * "Fiat" → a Fiat model). TDC's coherent parent→child-by-name.
+ * `value="common.vehicle.model.${{Brand}}"`. The address is resolved PER ROW, so the
+ * child pack is the one the parent named on that row (draw "Fiat" → a Fiat model).
+ * TDC's coherent parent→child-by-name.
  *
- * In-memory engine only: the lazy (Engine 2) and on-disk (Engine 3) paths can't
- * resolve a per-row address, so a config that uses this is routed to Engine 1
- * (see `resolveRenderEngine`).
+ * It is a generator like any other: `buildGenValues` calls this for the rows it is
+ * building, wherever the `<gen>` stands — a whole sequence, a field, a part of a composed
+ * value, a `<case>`, an `if=` branch, an element of a `repeat=` list — and `missing=`,
+ * `mask=` and the rest are applied to what it returns. It used to be built by the sequence
+ * that held it, so every other place passed `check` and stopped the run.
  */
 
 import { packFault, resolvePackAddress } from '../data-pack/index.js';
 import { textUniform } from '../generators/text.js';
-import { interpolate } from '../processor/interpolate.js';
+import { DEFAULT_INJECT, interpolateWith } from '../processor/interpolate.js';
 import { resolveTemplate } from '../templates/resolver.js';
-import { seekableGen } from '../prng/seekable.js';
 
-import { paramOverrides, runGenerator, streamCtx, type SequenceBuildOptions } from './build.js';
-import { isDynamicTemplateValue } from '../validator/known.js';
 import type { SequenceBuildContext } from './context.js';
-import type { CellInstant, GenSpec, Sequence, SequenceRegistry, SequenceSpec } from './types.js';
+import { packBodyValues } from './deck-columns.js';
+import { absoluteRow } from './per-row.js';
+import type { CellInstant, GenSpec } from './types.js';
 
 /**
- * Build the values for a dynamic-address template gen. For each applicable row
- * (in order) the address is interpolated from the registry, the pack is looked
- * up, and ONE value is drawn — a uniform pick, or the pack generator run once.
- * Deterministic: rows are walked in order, one PRNG draw each. Returns one value
- * per applicable row, in the order `rows` gives them (what `assembleAt` consumes).
+ * One value for each of the `count` rows this build covers: the address is interpolated from the
+ * row's own columns, the pack looked up, and one value drawn from `prng` — a pick, or the pack
+ * generator run once. Built one row at a time (`perRowBuildable`), so `prng` is the row's own
+ * stream and a row's value does not depend on the rows or the columns before it.
  */
-export function buildDynamicTemplateValues(
+export function dynamicTemplateValues(
   gen: GenSpec,
-  /** The column's name: each row draws from `seed|column|row`, not from a shared stream. */
-  column: string,
-  rows: readonly number[],
-  registry: SequenceRegistry,
-  fallback: () => number,
+  count: number,
+  prng: () => number,
   locale: string,
   now: number,
   ctx: SequenceBuildContext,
@@ -42,30 +39,25 @@ export function buildDynamicTemplateValues(
   const template = gen.attrs['value'] ?? '';
   const localeAttr = gen.attrs['local'] ?? locale;
   const out: string[] = [];
-  for (const i of rows) {
+  for (let i = 0; i < count; i++) {
+    const row = absoluteRow(ctx, i);
     const one: CellInstant[] | undefined = instantsOut && [];
-    // Keyed by the row, like every other drawn column: a row's name does not depend on how
-    // many draws the columns above it made, and the streaming engines can build row i alone.
-    const prng = ctx.seed === undefined ? fallback : seekableGen(ctx.seed, column, i);
-    const address = interpolate(template, '${{%}}', i, registry);
+    const address = interpolateWith(template, DEFAULT_INJECT, (name) =>
+      ctx.hasColumn?.(name) === true ? (ctx.valueAt?.(name, row) ?? '') : undefined,
+    );
     const packEntry = ctx.packs?.get(resolvePackAddress(address, localeAttr, ctx.packs));
     // The address is right and the file behind it is not: its own fault, in its own words.
     const fault =
       ctx.packs && packEntry ? packFault(ctx.packs, packEntry.address, locale) : undefined;
     if (fault !== undefined) throw new Error(fault);
     if (packEntry?.generator) {
-      const body: SequenceBuildOptions = {
-        regexMaxLength: ctx.regexMaxLength,
-        dataSources: ctx.dataSources,
-        packs: ctx.packs,
-        overrides: paramOverrides(gen.attrs),
-        // The seed any pack body built for one row has: the column's, with the row in it.
-        seed: `${ctx.seed ?? ''}|${column}|${String(i)}`,
-        perRow: true,
-        runTotal: ctx.total,
-      };
-      out.push(runGenerator(packEntry.generator, 1, prng, locale, now, body, one)[0] ?? '');
-      if (instantsOut) instantsOut[out.length - 1] = one?.[0];
+      // The body is built as one row of the address the row named: seeded by the column and the
+      // row, so a pack nested in it does not answer every row alike.
+      const named = { ...gen, attrs: { ...gen.attrs, value: address } };
+      const oneRow = { ...ctx, rows: [row], perRow: true };
+      const { generator } = packEntry;
+      out.push(packBodyValues(named, generator, 1, prng, locale, now, oneRow, one)[0] ?? '');
+      if (instantsOut) instantsOut[i] = one?.[0];
       continue;
     }
     if (packEntry?.values) {
@@ -90,7 +82,7 @@ export function buildDynamicTemplateValues(
       );
     }
     out.push(source(prng, gen.attrs, locale, now, one));
-    if (instantsOut) instantsOut[out.length - 1] = one?.[0];
+    if (instantsOut) instantsOut[i] = one?.[0];
   }
   return out;
 }
@@ -116,52 +108,4 @@ function weightedPick(
     if (r < 0) return values[i] ?? '';
   }
   return values[values.length - 1] ?? '';
-}
-
-/**
- * A whole column of such templates for the streaming engines: row `i` resolves its own address
- * and draws from the stream keyed by the row — the call the in-memory engine makes for the same
- * row, so the bytes are the same. A row its parent filter leaves out has no value.
- */
-export function lazyDynamicTemplate(
-  spec: SequenceSpec,
-  registry: SequenceRegistry,
-  domain: { readonly has: (i: number) => boolean },
-  seed: string,
-  locale: string,
-  now: number,
-  options: SequenceBuildOptions,
-): Sequence {
-  const gen = spec.gen;
-  const rowCtx: SequenceBuildContext = { ...streamCtx(options), seed };
-  const none = (): number => 0;
-  const row = (i: number, instant?: CellInstant[]): string | undefined =>
-    gen === undefined || !domain.has(i)
-      ? undefined
-      : buildDynamicTemplateValues(
-          gen,
-          spec.name,
-          [i],
-          registry,
-          none,
-          locale,
-          now,
-          rowCtx,
-          instant,
-        )[0];
-  return {
-    name: spec.name,
-    values: [],
-    resolve: (i) => row(i),
-    instantAt: (i) => {
-      const instant: CellInstant[] = [];
-      row(i, instant);
-      return instant[0];
-    },
-  };
-}
-
-/** A `<gen type="template">` whose address interpolates a field, resolved per row. */
-export function isDynamicTemplateGen(gen: GenSpec): boolean {
-  return gen.type === 'template' && isDynamicTemplateValue(gen.attrs['value'] ?? '');
 }

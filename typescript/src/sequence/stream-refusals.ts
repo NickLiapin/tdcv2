@@ -116,22 +116,6 @@ export function refuseIfLazyImpossible(gen: GenSpec, streamId: string, known: Kn
     throw unsupported('advanced_regex weighted choice "(?%{…})"', streamId);
   }
 
-  /*
-   * A `${{Field}}`-interpolated address is resolved per row against the other
-   * columns, which the lazy path cannot read. `build.ts` refuses it too — but
-   * only when a row is actually rendered, and by then engine 3 has returned its
-   * registry and left the catch. So `--engine 3` failed outright on a config the
-   * other four ports quietly ran in memory, and it was this fixture, not a user,
-   * that caught it: the same escape the module header describes, one instance
-   * later. Engine 2, which has no fallback, still reports it word for word.
-   */
-  if (gen.type === 'template' && isDynamicTemplateValue(gen.attrs['value'] ?? '')) {
-    throw new StreamUnsupportedError(
-      `template value "${gen.attrs['value'] ?? ''}" interpolates a field; ` +
-        'the in-memory engine resolves it per row',
-    );
-  }
-
   refusePackThatRejects(gen, known);
 }
 

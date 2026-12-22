@@ -14,7 +14,6 @@ import { uniqFields, uniqNeedsColumn } from '../sequence/composed.js';
 import type { CaseSpec, GenSpec, SequenceSpec, SwitchSpec } from '../sequence/index.js';
 import { poolRefName } from '../sequence/pool.js';
 import { type KnownPacks, rejectsAndApportions } from '../sequence/stream-refusals.js';
-import { isDynamicTemplateValue } from '../validator/known.js';
 
 import type { AttrMap } from './attrs.js';
 import type { EngineId, EngineSelection } from './render.js';
@@ -93,13 +92,6 @@ function diskRoute(
   known: KnownPacks | undefined,
 ): EngineChoice {
   const memory = (why: string): EngineChoice => ({ engine: 1, why });
-  // A template `value` that interpolates a field (`common.vehicle.model.${{Brand}}`)
-  // resolves its address per row from the sibling registry — neither the lazy
-  // (Engine 2) nor the on-disk (Engine 3) path can do that, only the in-memory
-  // engine. Route disk mode there. (An explicitly forced engine above is honoured
-  // and will error clearly if it can't resolve the address.)
-  const dynamic = dynamicTemplateOwner(specs);
-  if (dynamic !== undefined) return memory(`"${dynamic}" picks its pack per row`);
   // `weight=` + `row=` draws a linked CSV row to an exact weighted quota — the
   // in-memory engine does it; the streaming engines can't weight a per-card row
   // draw without the global total, so route it to Engine 1 too.
@@ -250,17 +242,6 @@ function hasWeightedChoice(gen: GenSpec, known: KnownPacks | undefined): boolean
   if (gen.type !== 'template' || known?.packs === undefined) return false;
   const address = resolvePackAddress(value, gen.attrs['local'] ?? known.locale, known.packs);
   return packHasWeightedChoice(known.packs, address, known.locale);
-}
-
-/**
- * A compound FIELD whose `<gen type="template">` interpolates a field. A whole column of that
- * shape streams — each row resolves its own address and draws keyed by the row — but a field
- * of a compound is built with its record, on the in-memory engine's path.
- */
-function dynamicTemplateOwner(specs: readonly SequenceSpec[]): string | undefined {
-  const dynamic = (g: { readonly type: string; readonly attrs: AttrMap }): boolean =>
-    g.type === 'template' && isDynamicTemplateValue(g.attrs['value'] ?? '');
-  return specs.find((s) => (s.gens ?? []).some((f) => dynamic(f.gen)))?.name;
 }
 
 /**

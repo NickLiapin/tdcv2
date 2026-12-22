@@ -305,7 +305,8 @@ describe('the pieces underneath', () => {
   });
 
   it('redrawUntilFresh gives up loudly instead of returning a duplicate', () => {
-    expect(() => redrawUntilFresh(['x'], 'regex', () => 'x')).toThrow(RepeatError);
-    expect(redrawUntilFresh(['x'], 'regex', (s) => (s === '' ? 'x' : 'y'))).toBe('y');
+    const gen = { type: 'regex', attrs: { value: 'x' } };
+    expect(() => redrawUntilFresh(['x'], gen, () => 'x')).toThrow(RepeatError);
+    expect(redrawUntilFresh(['x'], gen, (s) => (s === '' ? 'x' : 'y'))).toBe('y');
   });
 });

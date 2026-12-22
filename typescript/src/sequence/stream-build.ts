@@ -61,11 +61,10 @@ import {
 } from './list-items.js';
 import { type DrawnCell, redrawnCells } from './settled-cells.js';
 import { datedColumn, printsDate } from './stream-instants.js';
-import { isDynamicTemplateGen, lazyDynamicTemplate } from './dynamic-template.js';
 import { instantReader, isDateOffset, lazyDateOffset } from './date-offset.js';
 import { parentRowFilter } from './assemble.js';
+import { cellGens, type MissingText, missingTextOf, settleDistinct } from './distinct-repair.js';
 import {
-  DISTINCT_FUSE,
   distinctFuseError,
   distinctValues,
   envDistinctFuseError,
@@ -262,7 +261,7 @@ export function buildLazyRegistry(
         locale,
         now,
         options,
-        registry,
+        reads,
         parents,
         uniqMember,
       );
@@ -371,8 +370,6 @@ export function buildLazyRegistry(
         : base;
       for (const [name, seq] of fields) registry[`${spec.name}.${name}`] = seq;
       advertiseFields(spec, fieldParents, parents);
-    } else if (spec.gen && isDynamicTemplateGen(spec.gen)) {
-      registry[spec.name] = lazyDynamicTemplate(spec, reads, domain, seed, locale, now, options);
     } else if (spec.gen) {
       const {
         sequence,
@@ -845,7 +842,7 @@ function buildValueSequence(
       return joinPartsOpt(
         perElement(i, (k, drawn) => {
           const value = genRepeat.distinct
-            ? redrawUntilFresh(seen, gen.type, (suffix) => drawAt(drawn, i, k, suffix))
+            ? redrawUntilFresh(seen, gen, (suffix) => drawAt(drawn, i, k, suffix))
             : drawAt(drawn, i, k, '');
           seen.push(value);
           return value;
@@ -874,7 +871,7 @@ function buildValueSequence(
           return perElement(i, (k, drawn) => {
             let suffix = '';
             if (genRepeat.distinct) {
-              const won = redrawUntilFreshAt(seen, gen.type, (s) => drawAt(drawn, i, k, s));
+              const won = redrawUntilFreshAt(seen, gen, (s) => drawAt(drawn, i, k, s));
               seen.push(won.value);
               suffix = won.suffix;
             }
@@ -998,6 +995,7 @@ function applyDistinct(
   if (groups.length === 0) return base;
 
   const genByField = fieldGens(spec);
+  const missed = new Map([...genByField].map(([field, gen]) => [field, missingTextOf([gen])]));
 
   let cachedRow = -1;
   let cached = new Map<string, string | undefined>();
@@ -1011,19 +1009,21 @@ function applyDistinct(
     for (const group of groups) {
       const seen = new Set<string>();
       for (const fieldName of group) {
-        let value = values.get(fieldName);
-        if (value === undefined) continue; // inactive row (parent-filtered)
-        let attempt = 0;
-        while (seen.has(value)) {
-          attempt += 1;
-          if (attempt > DISTINCT_FUSE) throw distinctFuseError(spec.name, fieldName);
-          const gen = genByField.get(fieldName);
-          const key = `${spec.name}.${fieldName}#d${String(attempt)}`;
-          value = gen ? resolveGenValueAt(gen, i, seed, key, locale, now, options) : value;
-          redrawnOn.set(fieldName, key);
-        }
-        values.set(fieldName, value);
-        seen.add(value);
+        const value = values.get(fieldName);
+        const gen = genByField.get(fieldName);
+        if (value === undefined || !gen) continue; // inactive row (parent-filtered)
+        const settled = settleDistinct(
+          seen,
+          value,
+          missed.get(fieldName) ?? (() => false),
+          (attempt) => {
+            const key = `${spec.name}.${fieldName}#d${String(attempt)}`;
+            redrawnOn.set(fieldName, key);
+            return resolveGenValueAt(gen, i, seed, key, locale, now, options);
+          },
+          (attempts) => distinctFuseError(spec.name, fieldName, attempts),
+        );
+        values.set(fieldName, settled);
       }
     }
     cachedRow = i;
@@ -1070,9 +1070,12 @@ function applyEnvDistinct(
   if (members.length < 2) return;
 
   const base = new Map<string, Sequence>();
+  const missed = new Map<string, MissingText>();
   for (const name of members) {
     const seq = registry[name];
     if (seq) base.set(name, seq);
+    const spec = specByName.get(name);
+    if (spec) missed.set(name, missingTextOf(cellGens(spec)));
   }
   // A redraw may read a fellow member too: `missing_when=`, a template's address, a switch's subject.
   const reads = beforeTheGroup(registry, members);
@@ -1092,23 +1095,24 @@ function applyEnvDistinct(
     }
     const seen = new Set<string>();
     for (const name of members) {
-      let value = values.get(name);
-      if (value === undefined) continue; // inactive (parent-filtered) row
-      let attempt = 0;
-      while (seen.has(value)) {
-        attempt += 1;
-        if (attempt > DISTINCT_FUSE) throw envDistinctFuseError(name);
-        const spec = specByName.get(name);
-        const key = `${name}#ed${String(attempt)}`;
-        const draw = seekableGen(seed, key, i);
-        const oneRow = redrawCtx(drawing, i, key);
-        if (!spec) continue;
-        const drawn = produceOneScalar(spec, draw, locale, now, oneRow, reads, i);
-        value = drawn.value;
-        redrawn.set(name, drawn);
-      }
-      values.set(name, value);
-      seen.add(value);
+      const value = values.get(name);
+      const spec = specByName.get(name);
+      if (value === undefined || !spec) continue; // inactive (parent-filtered) row
+      const settled = settleDistinct(
+        seen,
+        value,
+        missed.get(name) ?? (() => false),
+        (attempt) => {
+          const key = `${name}#ed${String(attempt)}`;
+          const oneRow = redrawCtx(drawing, i, key);
+          const draw = seekableGen(seed, key, i);
+          const drawn = produceOneScalar(spec, draw, locale, now, oneRow, reads, i);
+          redrawn.set(name, drawn);
+          return drawn.value;
+        },
+        (attempts) => envDistinctFuseError(name, attempts),
+      );
+      values.set(name, settled);
     }
     cachedRow = i;
     cached = values;

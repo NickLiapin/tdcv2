@@ -13,7 +13,8 @@
  *   - a `<mix>` may — the multiset is preserved, so the shares survive;
  *   - a `<switch>` may ONLY MOVE BETWEEN ROWS WITH THE SAME SUBJECT — its value
  *     answers the subject of its own row, and a free swap would put a male name
- *     in a female row;
+ *     in a female row — and so may anything else that reads a column of its row
+ *     to decide what to print (`boundColumns`);
  *   - a `<compute>` may not, and never joins: it is a function of other columns
  *     in the same row (TDC218);
  *   - a compound may not: it owns a field per gen, not one column (TDC129).
@@ -21,9 +22,11 @@
 
 import { seekableGen } from '../prng/seekable.js';
 
+import { boundColumns } from './bound-columns.js';
 import { buildGenValues } from './build.js';
 import { composesOwnValue } from './composed.js';
 import type { SequenceBuildContext } from './context.js';
+import { cellGens, type MissingText, missingTextOf, settleDistinct } from './distinct-repair.js';
 import { buildCaseValues, buildMixValues } from './mix-values.js';
 import { redrawCtx } from './per-row.js';
 import type { CellNotes } from './cell-notes.js';
@@ -39,9 +42,6 @@ import {
   type SwitchSpec,
   sequenceValueAt,
 } from './types.js';
-
-/** Maximum redraws for one field of a `<distinct>` group before giving up. */
-const DISTINCT_FUSE = 1000;
 
 /**
  * A sequence yields a single value per row (not a compound of fields): one generator, with or
@@ -61,17 +61,17 @@ export function isScalarSpec(spec: SequenceSpec): boolean {
 }
 
 /**
- * The subjects the group's `<switch>` members are keyed by, in declaration
- * order and without repeats. Empty when no member is a switch, which is the
- * ordinary case and leaves the behaviour exactly as it was.
+ * The columns the group's members answer to, in declaration order and without repeats. Empty when
+ * every member is a plain draw, which leaves one block holding every row.
  */
-function subjectsOf(members: readonly string[], specByName: Map<string, SequenceSpec>): string[] {
-  const subjects: string[] = [];
-  for (const name of members) {
-    const on = specByName.get(name)?.switchSpec?.on;
-    if (on !== undefined && !subjects.includes(on)) subjects.push(on);
-  }
-  return subjects;
+function subjectsOf(
+  members: readonly string[],
+  specByName: Map<string, SequenceSpec>,
+  registry: Record<string, Sequence>,
+  inject: string | undefined,
+): string[] {
+  const names = members.flatMap((name) => boundColumns(specByName.get(name), inject));
+  return [...new Set(names)].filter((name) => registry[name] !== undefined);
 }
 
 /**
@@ -91,7 +91,9 @@ function partitionRows(
   if (subjects.length === 0) return [[...rows]];
   const blocks = new Map<string, number[]>();
   for (const row of rows) {
-    const key = JSON.stringify(subjects.map((s) => registry[s]?.values[row] ?? ''));
+    const key = JSON.stringify(
+      subjects.map((s) => (registry[s] && sequenceValueAt(registry[s], row)) ?? ''),
+    );
     const block = blocks.get(key);
     if (block) block.push(row);
     else blocks.set(key, [row]);
@@ -221,6 +223,7 @@ export function enforceEnvUniq(
   specs: readonly SequenceSpec[],
   registry: Record<string, Sequence>,
   count: number,
+  inject?: string,
 ): void {
   const specByName = new Map<string, SequenceSpec>();
   for (const spec of specs) specByName.set(spec.name, spec);
@@ -242,7 +245,7 @@ export function enforceEnvUniq(
     const label = members.join(' × ');
     const arrangedByRow = new Map<number, string[]>();
 
-    const subjects = subjectsOf(members, specByName);
+    const subjects = subjectsOf(members, specByName, registry, inject);
     const blocks = partitionRows(rows, subjects, registry);
     const blockSizes = blocks.map((b) => b.length);
     /*
@@ -251,12 +254,13 @@ export function enforceEnvUniq(
      * is a single block and the deal is the identity — the old behaviour, bit
      * for bit.
      *
-     * TWO members are held back, for two different reasons. A `<switch>`
-     * answers the subject of its own row, so moving it would put a male name in
-     * a female row. And the SUBJECT itself is what the blocks were cut by: deal
-     * it and the block no longer describes the rows in it — measured, and the
-     * output had eighteen rows of thirty-six carrying the wrong gender's name,
-     * every one of them counted as a distinct row.
+     * TWO kinds of member are held back, for two different reasons. A `<switch>`
+     * answers the subject of its own row (and see `boundColumns` for what else
+     * does), so moving it would put a male name in a female row. And the SUBJECT
+     * itself is what the blocks were cut by: deal it and the block no longer
+     * describes the rows in it — measured, and the output had eighteen rows of
+     * thirty-six carrying the wrong gender's name, every one of them counted as
+     * a distinct row.
      */
     // One block means nothing was cut, so there is nothing to deal — and dealing
     // anyway is NOT a no-op: it rebuilds the column grouped by value, which is a
@@ -266,7 +270,7 @@ export function enforceEnvUniq(
     // pay a changed output for it.
     const dealt = members.map((name) =>
       blocks.length > 1 &&
-      specByName.get(name)?.switchSpec === undefined &&
+      boundColumns(specByName.get(name), inject).length === 0 &&
       !subjects.includes(name)
         ? dealAcrossBlocks(
             rows.map((i) => registry[name]?.values[i] ?? ''),
@@ -378,12 +382,15 @@ export function enforceEnvDistinct(
 
     // Mutable working copies of each member's values.
     const arrays = new Map<string, (string | undefined)[]>();
-    for (const name of members) arrays.set(name, [...(registry[name]?.values ?? [])]);
+    const missed = new Map<string, MissingText>();
     // For a member that keeps something beside its text: each row drawn again.
     const redrawn = new Map<string, Map<number, DrawnCell>>();
     for (const name of members) {
       const column = registry[name];
+      arrays.set(name, [...(column?.values ?? [])]);
       if (column?.items !== undefined || keepsInstants(column)) redrawn.set(name, new Map());
+      const spec = specByName.get(name);
+      if (spec) missed.set(name, missingTextOf(cellGens(spec)));
     }
 
     for (let i = 0; i < count; i++) {
@@ -391,29 +398,28 @@ export function enforceEnvDistinct(
       for (const name of members) {
         const values = arrays.get(name);
         if (!values) continue;
-        let value = values[i];
-        if (value === undefined) continue; // filtered-out row for this sequence
-        let attempts = 0;
-        while (seen.has(value)) {
-          if (attempts >= DISTINCT_FUSE) {
-            throw new Error(
+        const value = values[i];
+        const memberSpec = specByName.get(name);
+        if (value === undefined || !memberSpec) continue; // filtered-out row for this sequence
+        values[i] = settleDistinct(
+          seen,
+          value,
+          missed.get(name) ?? (() => false),
+          (attempt) => {
+            const stream = `${name}#ed${String(attempt)}`;
+            const draw = keyed ? seekableGen(keyed.seed, stream, i) : prng;
+            const oneRow = keyed ? redrawCtx(ctx, i, stream) : ctx;
+            const drawn = produceOneScalar(memberSpec, draw, locale, now, oneRow, registry, i);
+            redrawn.get(name)?.set(i, drawn);
+            return drawn.value;
+          },
+          (attempts) =>
+            new Error(
               `<distinct> across sequences: could not find a value for sequence ` +
-                `"${name}" different from the others after ${String(DISTINCT_FUSE)} attempts — ` +
+                `"${name}" different from the others after ${String(attempts)} attempts — ` +
                 'its source likely has too few distinct values.',
-            );
-          }
-          attempts += 1;
-          const memberSpec = specByName.get(name);
-          const stream = `${name}#ed${String(attempts)}`;
-          const draw = keyed ? seekableGen(keyed.seed, stream, i) : prng;
-          const oneRow = keyed ? redrawCtx(ctx, i, stream) : ctx;
-          if (!memberSpec) continue;
-          const drawn = produceOneScalar(memberSpec, draw, locale, now, oneRow, registry, i);
-          value = drawn.value;
-          redrawn.get(name)?.set(i, drawn);
-        }
-        values[i] = value;
-        seen.add(value);
+            ),
+        );
       }
     }
 

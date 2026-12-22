@@ -45,8 +45,7 @@ import {
 } from '../generators/timeseries.js';
 import { resolveTemplate } from '../templates/resolver.js';
 import { isDynamicTemplateValue } from '../validator/known.js';
-import { buildDynamicTemplateValues } from './dynamic-template.js';
-import { StreamUnsupportedError } from './stream-build.js';
+import { dynamicTemplateValues } from './dynamic-template.js';
 import { openUnit, seekableGen, seekableUniforms } from '../prng/seekable.js';
 import {
   absoluteRow,
@@ -105,6 +104,7 @@ import { DateKeeper, measuredColumns, NO_DATE, withInstants } from './instants.j
 import { registerLivedPool } from './group-pool.js';
 import { soleItem, withGenItems } from './list-items.js';
 import { enforceUniqRedrawing, type Redraw } from './enforce-uniq.js';
+import { missingTextOf, settleDistinct } from './distinct-repair.js';
 import { enforceEnvDistinct, enforceEnvUniq } from './env-groups.js';
 import { checkEnvUniqCapacity } from './uniq-capacity.js';
 import { poolRefName, type PoolTables } from './pool.js';
@@ -801,7 +801,7 @@ function groupSettler(
     }
     if (uniq.length > 0) {
       pending.uniq = pending.uniq.filter((group) => !ready(group));
-      enforceEnvUniq(uniq, specs, registry, count);
+      enforceEnvUniq(uniq, specs, registry, count, options.inject);
     }
   };
 }
@@ -825,26 +825,6 @@ function materializeSimple(
   const rows = rowsIn(mask);
   const applicableCount = rows.length;
   const dates = new DateKeeper(ctx.instantColumns, spec.name);
-
-  // A template whose `value` interpolates a sibling field (`common.vehicle.model.${{Brand}}`)
-  // resolves its address per row from the registry — the child pack is the one the
-  // parent named on that row. Each row draws from its own keyed stream, so the streaming
-  // engines build the same row the same way.
-  if (gen.type === 'template' && isDynamicTemplateValue(gen.attrs['value'] ?? '')) {
-    const instants = dates.ofValue();
-    const produced = buildDynamicTemplateValues(
-      gen,
-      spec.name,
-      rows,
-      registry,
-      prng,
-      locale,
-      now,
-      ctx,
-      instants,
-    );
-    return withInstants(assembleAt(spec.name, rows, produced, count), rows, instants);
-  }
 
   // `uniq="true"` on a simple sequence: a draw WITHOUT REPLACEMENT. A single
   // column has no room to be both proportional and unique, so — unlike the
@@ -889,14 +869,6 @@ function materializeSimple(
 }
 
 /**
- * Maximum redraws for a single `<distinct>` field before giving up. A
- * high bound so legitimate small pools still resolve, but finite so an
- * impossible constraint (e.g. a 1-value source in a 2-field group) fails
- * fast with a clear error instead of hanging.
- */
-const DISTINCT_FUSE = 1000;
-
-/**
  * Enforce `<distinct>` groups on a compound sequence's materialized fields.
  *
  * For each group and each applicable row, walk the group's fields in
@@ -924,6 +896,7 @@ function enforceDistinct(
   // attempt below names one for its field.
   const keyed = ctx.seed === undefined ? undefined : { seed: ctx.seed };
   const genByField = fieldGens(spec);
+  const missed = new Map([...genByField].map(([field, gen]) => [field, missingTextOf([gen])]));
 
   for (const group of spec.distinctGroups ?? []) {
     const fields = group.filter((f) => produced.has(f) && genByField.has(f));
@@ -936,30 +909,31 @@ function enforceDistinct(
         const values = produced.get(fieldName);
         const gen = genByField.get(fieldName);
         if (!values || !gen) continue;
-        let value = values[i] ?? '';
-        let attempts = 0;
-        while (seen.has(value)) {
-          if (attempts >= DISTINCT_FUSE) {
-            throw new Error(
+        const value = settleDistinct(
+          seen,
+          values[i] ?? '',
+          missed.get(fieldName) ?? (() => false),
+          (attempt) => {
+            // Each attempt has a stream of its own, named for the field and the
+            // attempt number — the same names the streaming engine redraws under,
+            // so both engines land on the same replacement.
+            const stream = `${spec.name}.${fieldName}#d${String(attempt)}`;
+            const draw = keyed ? seekableGen(keyed.seed, stream, row) : prng;
+            const oneRow = keyed ? redrawCtx(ctx, row, stream) : ctx;
+            const dates = instants.get(fieldName);
+            const one: CellInstant[] | undefined = dates && [];
+            const drawn = buildGenValues(gen, 1, draw, locale, now, oneRow, undefined, one)[0];
+            if (dates) dates[i] = one?.[0];
+            return drawn ?? '';
+          },
+          (attempts) =>
+            new Error(
               `<distinct> in sequence "${spec.name}": could not find a value for field ` +
-                `"${fieldName}" different from the others after ${String(DISTINCT_FUSE)} attempts — ` +
+                `"${fieldName}" different from the others after ${String(attempts)} attempts — ` +
                 'its source likely has too few distinct values.',
-            );
-          }
-          attempts += 1;
-          // Each attempt has a stream of its own, named for the field and the
-          // attempt number — the same names the streaming engine redraws under,
-          // so both engines land on the same replacement.
-          const stream = `${spec.name}.${fieldName}#d${String(attempts)}`;
-          const draw = keyed ? seekableGen(keyed.seed, stream, row) : prng;
-          const oneRow = keyed ? redrawCtx(ctx, row, stream) : ctx;
-          const dates = instants.get(fieldName);
-          const one: CellInstant[] | undefined = dates && [];
-          value = buildGenValues(gen, 1, draw, locale, now, oneRow, undefined, one)[0] ?? '';
-          if (dates) dates[i] = one?.[0];
-        }
+            ),
+        );
         values[i] = value;
-        seen.add(value);
       }
     }
   }
@@ -1225,13 +1199,8 @@ function buildGenValuesRaw(
     }
     case 'template': {
       const path = gen.attrs['value'] ?? '';
-      // A `${{Field}}`-interpolated address is resolved per row by the in-memory
-      // engine (materializeSimple). Reaching HERE means a lazy/exact path tried to
-      // resolve it statically — defer so the caller falls back to Engine 1.
       if (isDynamicTemplateValue(path)) {
-        throw new StreamUnsupportedError(
-          `template value "${path}" interpolates a field; the in-memory engine resolves it per row`,
-        );
+        return dynamicTemplateValues(gen, count, prng, locale, now, ctx, instantsOut);
       }
       // Soft/hard locale resolution: a bare address is relative to the
       // (gen or env) locale; a locale-prefixed address is absolute. Data-pack
@@ -1250,60 +1219,7 @@ function buildGenValuesRaw(
         if (ctx.perRow && ctx.seed === undefined) {
           refusePackThatRejects(gen, { packs: ctx.packs, locale });
         }
-        /*
-         * The body gets a SEED and a stream identity, like every other sequence.
-         *
-         * It used to get neither, and the body's inner sequences keyed their
-         * draws off the empty string while taking their tie-breaks from the
-         * shared sequential prng. So a weighted pack column MOVED when an
-         * unrelated sequence was added in front of it — measured on x,y,z at
-         * 50/30/20, seed `s`: `y y x x y y …` alone against `x y x x x y …`
-         * behind a `<uniq>` — and with no stream identity the body could not be
-         * planned over a column at all, which is why every whole-column pack
-         * went to the in-memory engine.
-         *
-         * The ROW is part of the salt when this body is being built for one row,
-         * and that is not a detail. A pack that does NOT need the whole column
-         * is built per row at `count = 1` — the outer `<gen type="template">` is
-         * itself a per-row type. Handed a column-wide seed at count 1, the
-         * body's own exact-layout machinery plans one slot and gives it to one
-         * value, so every row draws the same: `usa.finance.aba_routing` came out
-         * as six numbers all starting `27`, where its 37-value prefix list
-         * should vary. Salting with the row keeps each one-row build its own
-         * draw; a body planned over the whole column has no row to salt with and
-         * gets the column's seed, which is what makes it identical on all three
-         * engines.
-         *
-         * Which is why `perRow` is in the test and not `count === 1` alone. A
-         * count of one does not make a build per-row: a pack that needs the
-         * WHOLE column, in a run of `count="1"`, is a column-wide build that
-         * happens to hold one row. Salted there, engine 1 answered a config
-         * differently from engines 2 and 3 — which build such a body their own
-         * way and never salted it — and only at that one count.
-         */
-        const bodyRow =
-          ctx.perRow === true && count === 1 && ctx.rows?.length === 1 ? ctx.rows[0] : undefined;
-        // The streaming path carries the column's identity under its own names,
-        // because setting `seed`/`streamId` on a one-row context would switch on
-        // whole-column layouts inside it. Either way this is the same identity.
-        const columnSeed = ctx.columnSeed ?? ctx.seed ?? '';
-        const columnStream = ctx.columnStreamId ?? ctx.streamId ?? '';
-        const bodySeed =
-          `${columnSeed}|${columnStream}` + (bodyRow === undefined ? '' : `|${String(bodyRow)}`);
-        const body: SequenceBuildOptions = {
-          regexMaxLength: ctx.regexMaxLength,
-          dataSources: ctx.dataSources,
-          packs: ctx.packs,
-          overrides: paramOverrides(gen.attrs),
-          seed: bodySeed,
-          // A body built for ONE row is inside a one-row build, and its own
-          // sequences have to know: the row is already in `bodySeed` above, and
-          // a body that planned per row on top of that would draw from a
-          // different stream than the salt intends.
-          perRow: ctx.perRow,
-        };
-        const { generator } = packEntry;
-        return packBodyValues(gen, generator, count, prng, locale, now, ctx, body, instantsOut);
+        return packBodyValues(gen, packEntry.generator, count, prng, locale, now, ctx, instantsOut);
       }
       if (packEntry?.values) {
         // A WEIGHTED pack is drawn to an exact Hamilton quota — the same path
