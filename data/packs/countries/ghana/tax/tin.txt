@@ -1,8 +1,24 @@
 ---
 address: ghana.tax.tin
-description: The legacy GRA Taxpayer Identification Number for an INDIVIDUAL — eleven characters, the letter P then ten digits, written P0012345678. This is the number on Ghanaian tax records up to 2021 and it will sit in historical data for a long time, which is why it is kept rather than dropped; for the number a Ghanaian quotes today see ghana.tax.taxId, which is the Ghana Card PIN. THE P IS A CATEGORY LETTER, not a serial: the Ghana Revenue Authority issued P for persons, C for companies, G for government agencies, V for public institutions and Q for foreign missions, all in the same eleven-character shape, so the first character tells you what kind of taxpayer you are looking at before you look anything up. See ghana.tax.tinCorporate for the entity forms, which are still issued and still live. NO CHECK DIGIT IS COMPUTED HERE. Some third-party validators describe the last character as a checksum; the GRA publishes no algorithm for it and no test vector, so there is nothing to implement and nothing to verify against, and inventing one would make these numbers look more trustworthy than real ones. Validation in Ghana means the GRA's own TIN verification portal. Note the "00" after the category letter: in the issued numbers it is effectively fixed padding rather than a meaningful field, so it is written as a literal here rather than drawn.
+description: The legacy GRA Taxpayer Identification Number for an INDIVIDUAL — eleven characters: the letter P, nine digits and a check character, written P0012345679. This is the number on Ghanaian tax records up to 2021 and it will sit in historical data for a long time, which is why it is kept rather than dropped; for the number a Ghanaian quotes today see ghana.tax.taxId, which is the Ghana Card PIN. THE P IS A CATEGORY LETTER, not a serial: the Ghana Revenue Authority issued P for persons, C for companies, G for government agencies, V for public institutions and Q for foreign missions, all in the same eleven-character shape, so the first character tells you what kind of taxpayer you are looking at before you look anything up. See ghana.tax.tinCorporate for the entity forms, which are still issued and still live. THE LAST CHARACTER IS A CHECK CHARACTER: the nine digits before it are weighted 1 to 9 from the left and the sum is taken mod 11, with X standing for 10. The GRA does not print the rule, but the TINs that companies, agencies and individuals publish all satisfy it. A passing check says the number is well formed, not that it was issued; that is what the GRA's own TIN verification portal answers. Note the "00" after the category letter: in the issued numbers it is effectively fixed padding rather than a meaningful field, so it is written as a literal here rather than drawn.
 generator: tdc
 locale: en
 ---
-<sequence name="serial"><gen type="regex" value="[0-9]{8}"/></sequence>
-<data>P00${{serial}}</data>
+<sequence name="serial"><gen type="regex" value="[0-9]{7}"/></sequence>
+<sequence name="number"><compute>
+  <!-- The two zeros after the letter take weights 1 and 2 and add nothing. -->
+  <let name="sum"><reduce>
+    <over><field name="serial"/></over>
+    <init><int v="0"/></init>
+    <do><add><acc/><multiply><current/>
+      <at><in><list v="3,4,5,6,7,8,9"/></in><index><current_index/></index></at>
+    </multiply></add></do>
+  </reduce></let>
+  <let name="raw"><mod><use name="sum"/><int v="11"/></mod></let>
+  <let name="check"><choose>
+    <when><test><equals><use name="raw"/><int v="10"/></equals></test><then><str v="X"/></then></when>
+    <otherwise><use name="raw"/></otherwise>
+  </choose></let>
+  <result><concat><str v="00"/><field name="serial"/><use name="check"/></concat></result>
+</compute></sequence>
+<data>P${{number}}</data>

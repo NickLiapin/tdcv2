@@ -1,7 +1,19 @@
 ---
 address: mozambique.docs.nuit
-description: Mozambican taxpayer number (NUIT / Número Único de Identificação Tributária) — 9 digits whose first digit marks the taxpayer class (1 or 2 for individuals, 4 for companies). Structure only; the official check algorithm is not published.
+description: Mozambican taxpayer number (NUIT / Número Único de Identificação Tributária) — nine digits: the first marks the taxpayer class (1 or 2 for individuals, 4 for companies), then a seven-digit serial and a mod-11 check digit. The first eight digits are weighted 8,9,4,5,6,7,8,9; a remainder of 10 is written as 1.
 generator: tdc
 locale: pt
 ---
-<gen type="regex" value="[124][0-9]{8}"/>
+<sequence name="base"><gen type="regex" value="[124][0-9]{7}"/></sequence>
+<sequence name="nuit"><compute>
+  <let name="sum"><reduce>
+    <over><field name="base"/></over>
+    <init><int v="0"/></init>
+    <do><add><acc/><multiply><current/>
+      <at><in><list v="8,9,4,5,6,7,8,9"/></in><index><current_index/></index></at>
+    </multiply></add></do>
+  </reduce></let>
+  <let name="check"><at><in><list v="0,1,2,3,4,5,6,7,8,9,1"/></in><index><mod><use name="sum"/><int v="11"/></mod></index></at></let>
+  <result><concat><field name="base"/><use name="check"/></concat></result>
+</compute></sequence>
+<data>${{nuit}}</data>

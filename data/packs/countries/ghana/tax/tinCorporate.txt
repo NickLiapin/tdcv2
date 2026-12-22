@@ -1,9 +1,25 @@
 ---
 address: ghana.tax.tinCorporate
-description: The GRA Taxpayer Identification Number for an ENTITY — eleven characters, a category letter then ten digits: C0012345678 for a company, G00 for a government agency, V00 for a public institution, Q00 for a foreign mission. UNLIKE THE INDIVIDUAL TIN THIS ONE DID NOT GO AWAY. The 2021 reform replaced the individual's TIN with their Ghana Card PIN, because a person already had a national identity number to hang tax on; a company has no Ghana Card, so companies, agencies and missions still get and still use a GRA-issued TIN in exactly this form. That asymmetry is the thing to know about Ghanaian tax identifiers, and a schema that assumes one format for all taxpayers will be wrong for one side of it whichever side it picks. THIS IS ALSO GHANA'S VAT NUMBER — there is no separate VAT registration identifier, see ghana.tax.vat. NO CHECK DIGIT: the GRA publishes no checksum algorithm for the TIN in any of its category forms, so none is computed, and a number is checked against the GRA portal rather than by arithmetic. Not to be confused with the company's REGISTRATION NUMBER from the Office of the Registrar of Companies, which is a different identifier on the same certificate.
+description: The GRA Taxpayer Identification Number for an ENTITY — eleven characters, a category letter, nine digits and a check character: C0000803561 for a company, G00 for a government agency, V00 for a public institution, Q00 for a foreign mission. UNLIKE THE INDIVIDUAL TIN THIS ONE DID NOT GO AWAY. The 2021 reform replaced the individual's TIN with their Ghana Card PIN, because a person already had a national identity number to hang tax on; a company has no Ghana Card, so companies, agencies and missions still get and still use a GRA-issued TIN in exactly this form. That asymmetry is the thing to know about Ghanaian tax identifiers, and a schema that assumes one format for all taxpayers will be wrong for one side of it whichever side it picks. THIS IS ALSO GHANA'S VAT NUMBER — there is no separate VAT registration identifier, see ghana.tax.vat. THE LAST CHARACTER IS A CHECK CHARACTER, the same in every category: the nine digits before it weighted 1 to 9 from the left, mod 11, with X standing for 10. Whether a number was really issued is a question for the GRA portal. Not to be confused with the company's REGISTRATION NUMBER from the Office of the Registrar of Companies, which is a different identifier on the same certificate.
 generator: tdc
 locale: en
 ---
 <sequence name="kind"><gen type="text" value="C,G,V,Q"/></sequence>
-<sequence name="serial"><gen type="regex" value="[0-9]{8}"/></sequence>
-<data>${{kind}}00${{serial}}</data>
+<sequence name="serial"><gen type="regex" value="[0-9]{7}"/></sequence>
+<sequence name="number"><compute>
+  <!-- The two zeros after the letter take weights 1 and 2 and add nothing. -->
+  <let name="sum"><reduce>
+    <over><field name="serial"/></over>
+    <init><int v="0"/></init>
+    <do><add><acc/><multiply><current/>
+      <at><in><list v="3,4,5,6,7,8,9"/></in><index><current_index/></index></at>
+    </multiply></add></do>
+  </reduce></let>
+  <let name="raw"><mod><use name="sum"/><int v="11"/></mod></let>
+  <let name="check"><choose>
+    <when><test><equals><use name="raw"/><int v="10"/></equals></test><then><str v="X"/></then></when>
+    <otherwise><use name="raw"/></otherwise>
+  </choose></let>
+  <result><concat><str v="00"/><field name="serial"/><use name="check"/></concat></result>
+</compute></sequence>
+<data>${{kind}}${{number}}</data>
