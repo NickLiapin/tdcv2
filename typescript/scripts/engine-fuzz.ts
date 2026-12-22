@@ -342,6 +342,7 @@ function build(index: number): Built {
       'type="number" value="1..3"',
       'type="text" value="1,2,3"',
       'type="regex" value="[1-3]"',
+      'type="pattern" upper="0,80 100,100" lower="0,0 100,20" y_range="1..5" decimals="0"',
     ]);
     const steady = numbers.filter((x) => !followers.has(x));
     const [d1, d2, d3, inner] = [name(), name(), name(), name()];
@@ -384,6 +385,30 @@ function build(index: number): Built {
     shown.push(u1, u2, u3, below);
     for (const member of [u1, u2, u3]) followers.add(member);
     features.add('uniq members that read each other');
+  }
+
+  // Pools built inside the rows, whose members stand under a column that prints something else than
+  // it drew: `parent=` asks what it drew, except that a table shared by one K knows the K printed.
+  if (chance(0.3)) {
+    const [k, perRow, renewed, shared, beside] = [name(), name(), name(), name(), name()];
+    const changed = pick([' case="upper"', ' mask="x-"', ' missing="0.3" missing_as="?"', '']);
+    const member = '<sequence name="m" parent="K.u"><gen type="increment" value="1"/></sequence>';
+    const pool = (p: string, life: string): string =>
+      `<pool name="${p}" count="${pick(['1', '3', '0..2'])}" ${life}>${member.replace('K.u', `${k}.u`)}</pool>`;
+    env.push(
+      `<sequence name="${k}"><gen type="text" value="u,v,w"${changed}/></sequence>`,
+      pool(perRow, 'per="row"'),
+      pool(renewed, `renew="_count % ${String(2 + Math.floor(rnd() * 5))} == 0"`),
+      pool(shared, `per="${k}"`),
+    );
+    if (chance(0.5)) {
+      env.push(
+        `<sequence name="${beside}" parent="${k}.u"><gen type="text" value="z"/></sequence>`,
+      );
+      shown.push(beside);
+    }
+    shown.push(k, `${perRow}.m`, `${renewed}.m`, `${shared}.m`, `${perRow}._length`);
+    features.add('pool in the rows under a column of the row');
   }
 
   const data = shown.map((s) => `\${{${s}}}`).join('|');
