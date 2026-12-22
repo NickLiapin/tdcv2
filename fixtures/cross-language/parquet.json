@@ -143,6 +143,13 @@
       "config": "<tdc><env count=\"12\" seed=\"pq-flags\" local=\"en\"><sequence name=\"Kind\"><gen type=\"text\" value=\"a,b\"/></sequence><mix name=\"Late\" parent=\"Kind.a\" percent=\"50,50\" flag=\"is_late\"><case><gen type=\"number\" value=\"1..9\"/></case><case anomaly=\"true\"><gen type=\"number\" value=\"90..99\"/></case></mix><sequence name=\"Load\" parent=\"Kind.b\"><gen type=\"number\" value=\"10..20\" anomaly=\"0.5\" anomaly_flag=\"spiked\"/></sequence><sequence name=\"Free\"><gen type=\"number\" value=\"10..20\" anomaly=\"0.5\" anomaly_flag=\"plain\"/></sequence></env><block><line><data name=\"is_late\">${{is_late}}</data><data name=\"spiked\">${{spiked}}</data><data name=\"plain\">${{plain}}</data></line></block></tdc>",
       "size": 307,
       "sha256": "19af1ec40b44c6b6c6b1a5238c769b05ed6e8cf60edeb91516ebe70e998b6560"
+    },
+    {
+      "name": "timestamps-hold-milliseconds",
+      "description": "One, two and three digits after the second, and zeros past the third, which lose nothing; a space for the T, an offset without a colon, a day with no time. A digit past the third is refused instead; cli.json holds that refusal.",
+      "config": "<tdc><env count=\"7\" seed=\"pq-ms\" local=\"en\"><sequence name=\"At\"><gen type=\"text\" value=\"2020-05-14T10:20:30.1Z,2020-05-14T10:20:30.12Z,2020-05-14T10:20:30.123Z,2020-05-14T10:20:30.123000000+02:00,2020-05-14 10:20,2020-05-14T10:20:30-0330,2020-05-14\"/></sequence></env><block><line><data name=\"at\" type=\"timestamp\">${{At}}</data></line></block></tdc>",
+      "size": 178,
+      "sha256": "5a3854795a08fc50096e59ba8240a640ff8ff9529f01a2b279ef337d9d9ecab3"
     }
   ]
 }

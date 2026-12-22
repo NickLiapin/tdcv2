@@ -60,22 +60,35 @@ function toDays(text: string): number {
  * whose meaning varies by host.
  */
 const ISO_INSTANT =
-  /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3})\d*)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+  /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 function toMillis(text: string): number {
   const m = ISO_INSTANT.exec(text.trim());
   if (!m) throw new Error(`"${text}" is not a timestamp (expected ISO-8601)`);
   const [, y, mo, d, hh = '0', mi = '0', ss = '0', frac = '', zone] = m;
-  const ms = Date.UTC(
-    Number(y),
-    Number(mo) - 1,
-    Number(d),
-    Number(hh),
-    Number(mi),
-    Number(ss),
-    Number(frac.padEnd(3, '0')),
-  );
-  if (!Number.isFinite(ms)) throw new Error(`"${text}" is not a timestamp (expected ISO-8601)`);
+  // The column counts milliseconds. Digits past the third used to be cut without a word, while
+  // `decimal` beside it refuses the same loss; zeros there lose nothing.
+  if (/[1-9]/.test(frac.slice(3))) {
+    throw new Error(
+      `"${text}" is finer than a millisecond, the smallest step a timestamp holds — refusing ` +
+        'to cut it (write at most 3 digits after the second, or type="string")',
+    );
+  }
+  // Built field by field and read back: `Date.UTC` rolls February 30 over into March without a
+  // word, and takes the year 50 for 1950.
+  const at = new Date(0);
+  at.setUTCFullYear(Number(y), Number(mo) - 1, Number(d));
+  at.setUTCHours(Number(hh), Number(mi), Number(ss), Number(frac.slice(0, 3).padEnd(3, '0')));
+  if (
+    at.getUTCMonth() !== Number(mo) - 1 ||
+    at.getUTCDate() !== Number(d) ||
+    at.getUTCHours() !== Number(hh) ||
+    at.getUTCMinutes() !== Number(mi) ||
+    at.getUTCSeconds() !== Number(ss)
+  ) {
+    throw new Error(`"${text}" is not a timestamp (expected ISO-8601)`);
+  }
+  const ms = at.getTime();
   if (zone === undefined || zone === 'Z') return ms;
   const sign = zone.startsWith('-') ? 1 : -1;
   const [zh, zm] = zone.slice(1).replace(':', '').match(/\d{2}/g) ?? ['0', '0'];

@@ -89,6 +89,34 @@ describe('timestamp', () => {
     expect(convertValue('2020-05-14T00:00:00Z', t('timestamp'))).toBe(1589414400000n);
   });
 
+  it('takes up to three digits after the second, and zeros past them', () => {
+    const at = 1589451630000n;
+    expect(convertValue('2020-05-14T10:20:30.1Z', t('timestamp'))).toBe(at + 100n);
+    expect(convertValue('2020-05-14T10:20:30.123Z', t('timestamp'))).toBe(at + 123n);
+    expect(convertValue('2020-05-14T10:20:30.123000000Z', t('timestamp'))).toBe(at + 123n);
+  });
+
+  it('refuses a value finer than a millisecond instead of cutting it', () => {
+    for (const fraction of ['1234', '123456', '000000001']) {
+      const value = `2020-05-14T10:20:30.${fraction}Z`;
+      expect(() => convertValue(value, t('timestamp'))).toThrow(
+        `"${value}" is finer than a millisecond`,
+      );
+    }
+  });
+
+  it('takes a space for the T, an offset without a colon, and a day with no time', () => {
+    expect(convertValue('2020-05-14 10:20', t('timestamp'))).toBe(1589451600000n);
+    expect(convertValue('2020-05-14T10:20:30+0200', t('timestamp'))).toBe(1589444430000n);
+    expect(convertValue('2020-05-14', t('timestamp'))).toBe(1589414400000n);
+  });
+
+  it('refuses a day or an hour that does not exist instead of rolling it over', () => {
+    for (const value of ['2023-02-30T10:00:00Z', '2023-13-01', '2023-01-01T24:00:00Z']) {
+      expect(() => convertValue(value, t('timestamp'))).toThrow(/not a timestamp/);
+    }
+  });
+
   it('rejects a malformed timestamp', () => {
     expect(() => convertValue('not a time', t('timestamp'))).toThrow(/not a timestamp/);
   });

@@ -34,6 +34,11 @@ public static class Convert
     private static readonly Regex Integer = new(@"^[+-]?\d+$", RegexOptions.Compiled);
     private static readonly Regex DatePattern = new(@"^(\d{4})-(\d{2})-(\d{2})$", RegexOptions.Compiled);
     private static readonly Regex DecimalPattern = new(@"^([+-]?)(\d+)(?:\.(\d*))?$", RegexOptions.Compiled);
+    private static readonly Regex Instant =
+        new(
+            @"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.([0-9]+))?)?"
+            + "(Z|[+-][0-9]{2}:?[0-9]{2})?)?$",
+            RegexOptions.Compiled);
     private static readonly Regex Hex32 = new("^[0-9a-f]{32}$", RegexOptions.Compiled);
     private static readonly Regex NumberText =
         new(@"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$", RegexOptions.Compiled);
@@ -139,7 +144,7 @@ public static class Convert
             case ColumnKind.Date:
                 return new Value.Int(Days(text));
             case ColumnKind.Timestamp:
-                return new Value.Long(Millis(text, raw));
+                return new Value.Long(Millis(text));
             case ColumnKind.Decimal:
                 return new Value.Long(Decimal(text, type.Precision, type.Scale));
             case ColumnKind.Uuid:
@@ -211,19 +216,58 @@ public static class Convert
         }
     }
 
-    private static long Millis(string text, string raw)
+    /// <summary>An ISO-8601 instant in milliseconds since the epoch, no zone meaning UTC.</summary>
+    /// <remarks>
+    /// Read field by field: .NET's own parser takes far more shapes than the reference does, and
+    /// rounds or cuts the digits it cannot hold.
+    /// </remarks>
+    private static long Millis(string text)
     {
-        // Offset-qualified first; a bare local timestamp is read as UTC, as the reference does.
-        if (DateTimeOffset.TryParse(
-                text, CultureInfo.InvariantCulture,
-                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
-                out DateTimeOffset parsed))
+        Match m = Instant.Match(text);
+        if (!m.Success)
         {
-            return parsed.ToUnixTimeMilliseconds();
+            throw NotATimestamp(text);
         }
 
-        throw new ArgumentException($"\"{raw}\" is not a timestamp (expected ISO-8601)");
+        string fraction = m.Groups[7].Value;
+        // The column counts milliseconds. Digits past the third used to be cut without a word, while
+        // `decimal` beside it refuses the same loss; zeros there lose nothing.
+        if (fraction.Length > 3 && fraction[3..].Any(digit => digit != '0'))
+        {
+            throw new ArgumentException(
+                $"\"{text}\" is finer than a millisecond, the smallest step a timestamp holds — "
+                + "refusing to cut it (write at most 3 digits after the second, or type=\"string\")");
+        }
+
+        int Part(int group) =>
+            m.Groups[group].Success ? int.Parse(m.Groups[group].Value, CultureInfo.InvariantCulture) : 0;
+        DateTime at;
+        try
+        {
+            at = new DateTime(
+                Part(1), Part(2), Part(3), Part(4), Part(5), Part(6),
+                int.Parse(fraction.PadRight(3, '0')[..3], CultureInfo.InvariantCulture),
+                DateTimeKind.Utc);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw NotATimestamp(text);
+        }
+
+        long ms = (at - DateTime.UnixEpoch).Ticks / TimeSpan.TicksPerMillisecond;
+        string zone = m.Groups[8].Value;
+        if (zone.Length < 2)
+        {
+            return ms;
+        }
+
+        int minutes = (int.Parse(zone[1..3], CultureInfo.InvariantCulture) * 60)
+            + int.Parse(zone[^2..], CultureInfo.InvariantCulture);
+        return ms + ((zone[0] == '-' ? minutes : -minutes) * 60_000L);
     }
+
+    private static ArgumentException NotATimestamp(string text) =>
+        new($"\"{text}\" is not a timestamp (expected ISO-8601)");
 
     /// <summary>A decimal as its unscaled integer — refusing anything the declared type cannot hold.</summary>
     private static long Decimal(string text, int precision, int scale)

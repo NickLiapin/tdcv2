@@ -103,7 +103,9 @@
     "weightedChoiceMix": "<tdc><env count=\"6\" seed=\"h6\" local=\"en\"><mix name=\"P\" percent=\"40,60\"><case><data>-</data></case><case><gen type=\"advanced_regex\" value=\"(?%{70:RU;20:US;10:DE})-[0-9]{2}\"/></case></mix></env><block><line><data>${{P}}</data></line></block></tdc>",
     "shareInIfOneValue": "<tdc><env count=\"6\" seed=\"h6\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\" percent=\"50,50\"/></sequence><sequence name=\"D\"><gen type=\"text\" value=\"x,y\" percent=\"20,80\" if=\"G.M\"/></sequence></env><block><line><data>${{G}} ${{D}}</data></line></block></tdc>",
     "shareInIfTwoValues": "<tdc><env count=\"8\" seed=\"h6\" local=\"en\"><sequence name=\"X\"><gen type=\"text\" value=\"a,b,c,d\"/></sequence><sequence name=\"D\"><gen type=\"text\" value=\"x,y\" percent=\"20,80\" if=\"X == 'a' || X == 'b'\"/></sequence></env><block><line><data>${{X}} ${{D}}</data></line></block></tdc>",
-    "weightedChoiceSwitch": "<tdc><env count=\"6\" seed=\"h6\" local=\"en\"><sequence name=\"X\"><gen type=\"text\" value=\"a,b\"/></sequence><switch name=\"P\" on=\"X\"><case is=\"a\"><gen type=\"advanced_regex\" value=\"(?%{70:RU;20:US;10:DE})-[0-9]{2}\"/></case><default><data>-</data></default></switch></env><block><line><data>${{X}} ${{P}}</data></line></block></tdc>"
+    "weightedChoiceSwitch": "<tdc><env count=\"6\" seed=\"h6\" local=\"en\"><sequence name=\"X\"><gen type=\"text\" value=\"a,b\"/></sequence><switch name=\"P\" on=\"X\"><case is=\"a\"><gen type=\"advanced_regex\" value=\"(?%{70:RU;20:US;10:DE})-[0-9]{2}\"/></case><default><data>-</data></default></switch></env><block><line><data>${{X}} ${{P}}</data></line></block></tdc>",
+    "timestampTooFine": "<tdc><env count=\"4\" seed=\"cli\" local=\"en\"><sequence name=\"At\"><gen type=\"text\" value=\"2020-05-14T10:20:30.123456Z\"/></sequence></env><block><line><data name=\"at\" type=\"timestamp\">${{At}}</data></line></block></tdc>",
+    "timestampNoSuchDay": "<tdc><env count=\"4\" seed=\"cli\" local=\"en\"><sequence name=\"At\"><gen type=\"text\" value=\"2023-02-30T10:20:30Z\"/></sequence></env><block><line><data name=\"at\" type=\"timestamp\">${{At}}</data></line></block></tdc>"
   },
   "cases": [
     {
@@ -2177,6 +2179,30 @@
         "out.parquet": "previous parquet\n"
       },
       "absent": ["out.parquet.partial"]
+    },
+    {
+      "name": "a timestamp finer than a millisecond is refused, not cut",
+      "note": "A timestamp column counts milliseconds. The digits past the third used to be dropped with nothing said, so .123456 was stored as .123, while a decimal column beside it refuses to lose a digit. Zeros past the third lose nothing and are accepted (parquet.json, timestamps-hold-milliseconds).",
+      "files": {
+        "at.tdc": "@timestampTooFine"
+      },
+      "argv": ["{dir}/at.tdc", "-o", "{dir}/out.parquet"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: column \"at\", row 1: \"2020-05-14T10:20:30.123456Z\" is finer than a millisecond, the smallest step a timestamp holds — refusing to cut it (write at most 3 digits after the second, or type=\"string\")\n",
+      "absent": ["out.parquet"]
+    },
+    {
+      "name": "a timestamp on a day that does not exist is refused, not moved to the next one",
+      "note": "The reference built the instant with Date.UTC, which rolls February 30 over into March 2, so the file held a day nobody wrote. A date column refused the same day all along.",
+      "files": {
+        "at.tdc": "@timestampNoSuchDay"
+      },
+      "argv": ["{dir}/at.tdc", "-o", "{dir}/out.parquet"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: column \"at\", row 1: \"2023-02-30T10:20:30Z\" is not a timestamp (expected ISO-8601)\n",
+      "absent": ["out.parquet"]
     },
     {
       "name": "a parallel run that fails leaves the previous file as it was",
