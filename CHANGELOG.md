@@ -66,6 +66,10 @@ page — is tracked in that implementation's own changelog:
 - **More configs stream:** a pool reference with `parent=`, `uniq="true"` on a counter, and a
   `<distinct>` that holds a `<mix>`, a `<switch>`, a value with a literal beside it or a single
   `<gen if="…">`. They went to engine 1 before, or were refused under `--engine 2`.
+- **A `uniq="true"` counter kept a run on one thread.** `--jobs` said the config held a compound
+  column and could not be split. A counter gives every row a number of its own, so the run now
+  splits, on its own from 100,000 rows. `uniq="true"` on a `type="http"` sequence still keeps one
+  thread, and `--jobs` says why.
 - **`uniq="true"` and `<distinct>`/`<uniq>` groups let repeats through in silence** when a member
   carried a literal: `<data>x</data>` beside the `<gen>` took the column out of the group, and
   switched `uniq="true"` off for a record. The same for a member with a single `<gen if="…">`.

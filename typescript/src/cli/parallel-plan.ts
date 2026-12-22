@@ -21,6 +21,7 @@
 import { parseStrict } from '../parser/index.js';
 import {
   hasHttpCountedGroups,
+  hasHttpUniqueness,
   hasInlineRenderGenerators,
   hasUnsplittableUniqueness,
 } from '../processor/render.js';
@@ -45,6 +46,9 @@ export function parallelBlockReason(source: string): string | undefined {
   }
   if (hasUnsplittableUniqueness(document)) {
     return 'the config has uniq="true" on a sequence, which rearranges the generators inside one compound column — a worker resolving a row on its own cannot reproduce that';
+  }
+  if (hasHttpUniqueness(document)) {
+    return 'the config has uniq="true" on a type="http" sequence, and only a thread that sees every answer of the service can tell a repeat';
   }
   if (hasHttpCountedGroups(document)) {
     return 'the config asks a web service and picks rows by something other than a plain list, so a worker would ask the service again for every row above its own';

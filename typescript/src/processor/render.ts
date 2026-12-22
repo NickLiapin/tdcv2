@@ -49,6 +49,7 @@ import { advancedRegexGenerator, parseAdvancedRegexProgram } from '../generators
 import { dateGenerator } from '../generators/date.js';
 import { HttpSession, type RowSpan } from '../generators/http-column.js';
 import { countsRowsBesideHttp } from '../sequence/http-groups.js';
+import { uniqNeedsColumn } from '../sequence/composed.js';
 import { checkHttpAnswersUnique, httpUniqSequences } from '../sequence/http-uniq.js';
 import { syncHttpTransport } from '../generators/http-transport.js';
 import { fileUniform } from '../generators/file.js';
@@ -439,7 +440,8 @@ export function hasUniqueness(document: DocumentContext): boolean {
  * a small map of which rows moved where, and a thread handed that map resolves
  * its own rows without knowing what the others hold. `uniq="true"` on a single
  * sequence is: it rearranges the gens INSIDE one compound column, which no
- * per-row resolver reproduces.
+ * per-row resolver reproduces. A counter asks for no arrangement (see
+ * `uniqNeedsColumn`), so it splits like any other column.
  */
 /**
  * The env-level `<uniq>` groups' members, as the config declares them.
@@ -475,8 +477,14 @@ export function checkUniqFeasible(document: DocumentContext, count: number): voi
 export function hasUnsplittableUniqueness(document: DocumentContext): boolean {
   const tdc = findTdc(document);
   const env = tdc ? findChildElement(tdc.content(), 'env') : undefined;
-  if (!env) return false;
-  return extractSequenceSpecs(env).some((spec) => spec.uniq === true);
+  return env !== undefined && extractSequenceSpecs(env).some(uniqNeedsColumn);
+}
+
+/** A repeat among a service's answers shows only to a thread that sees all of them. */
+export function hasHttpUniqueness(document: DocumentContext): boolean {
+  const tdc = findTdc(document);
+  const env = tdc ? findChildElement(tdc.content(), 'env') : undefined;
+  return env !== undefined && httpUniqSequences(extractSequenceSpecs(env)).length > 0;
 }
 
 /** See `countsRowsBesideHttp`: a split run would ask the service for the same rows many times. */

@@ -101,7 +101,9 @@ public static class ParallelWrite
     /// Engine 1 holds the whole run and has nothing to split. Everything else resolves a row
     /// from its own number — that is what the seekable generator buys — EXCEPT <c>uniq="true"</c>
     /// on a sequence, which rearranges the generators inside one compound column: a worker
-    /// resolving a row on its own cannot reproduce that.
+    /// resolving a row on its own cannot reproduce that. A counter asks for no arrangement, so it
+    /// splits like any other column; on an <c>http</c> column only a worker that sees every answer
+    /// of the service can tell a repeat.
     /// <para>
     /// An env-level <c>&lt;uniq&gt;</c> group is not in that class and used to be excluded
     /// anyway, because this asked for engine 2 and every uniq routes to engine 3. It splits now:
@@ -121,7 +123,7 @@ public static class ParallelWrite
 
         foreach (SequenceSpec spec in config.Sequences)
         {
-            if (spec.Uniq)
+            if (UniqShape.NeedsColumn(spec) || (spec.Uniq && spec.Gen?.Type == "http"))
             {
                 return false;
             }

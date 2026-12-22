@@ -436,9 +436,12 @@ public sealed class Tdc
             return null;
         }
 
-        return "--jobs can't split this config: " + (_config.Sequences.Any(spec => spec.Uniq)
+        return "--jobs can't split this config: " + (_config.Sequences.Any(UniqShape.NeedsColumn)
             ? "the config has uniq=\"true\" on a sequence, which rearranges the generators inside "
                 + "one compound column — a worker resolving a row on its own cannot reproduce that"
+            : _config.Sequences.Any(spec => spec.Uniq && spec.Gen?.Type == "http")
+            ? "the config has uniq=\"true\" on a type=\"http\" sequence, and only a thread that sees "
+                + "every answer of the service can tell a repeat"
             : "the config asks a web service and picks rows by something other than a plain list, "
                 + "so a worker would ask the service again for every row above its own");
     }

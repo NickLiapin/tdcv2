@@ -4,6 +4,7 @@ import io.github.nickliapin.tdc.generators.HttpColumn;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.output.AtomicFile;
 import io.github.nickliapin.tdc.packs.DataPacks;
+import io.github.nickliapin.tdc.sequence.Composed;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -127,8 +128,9 @@ public final class Parallel {
    * <p>Engine 1 holds the whole run and has nothing to split. Everything else resolves a row
    * from its own number — that is what the seekable generator buys — EXCEPT {@code uniq="true"}
    * on a sequence, which rearranges the generators inside one compound column: a worker
-   * resolving a row on its own cannot reproduce that. A web service is the other exception: see
-   * {@link HttpGroups}.
+   * resolving a row on its own cannot reproduce that. A counter asks for no arrangement, so it
+   * splits like any other column. A web service is the other exception: only a worker that sees
+   * every answer can tell a repeat, and see {@link HttpGroups}.
    *
    * <p>An env-level {@code <uniq>} group is not in that class and used to be excluded anyway,
    * because this asked for engine 2 and every uniq routes to engine 3. It splits now: the
@@ -140,10 +142,16 @@ public final class Parallel {
           + "in-memory engine";
     }
     for (Config.SequenceSpec spec : config.sequences()) {
-      if (spec.uniq()) {
+      if (Composed.uniqNeedsColumn(spec)) {
         return "--jobs can't split this config: the config has uniq=\"true\" on a sequence, which "
             + "rearranges the generators inside one compound column — a worker resolving a row on "
             + "its own cannot reproduce that";
+      }
+    }
+    for (Config.SequenceSpec spec : config.sequences()) {
+      if (spec.uniq() && spec.gen() != null && "http".equals(spec.gen().type())) {
+        return "--jobs can't split this config: the config has uniq=\"true\" on a type=\"http\" "
+            + "sequence, and only a thread that sees every answer of the service can tell a repeat";
       }
     }
     if (HttpGroups.countsRowsBesideHttp(config.sequences())) {

@@ -2901,6 +2901,34 @@
       }
     },
     {
+      "name": "--jobs splits a uniq=\"true\" counter and says nothing",
+      "note": "Every row of a counter has a number of its own, so there is no arrangement to share between workers.",
+      "files": {
+        "c.tdc": "<tdc><env count=\"5\" seed=\"s\"><sequence name=\"A\" uniq=\"true\"><gen type=\"increment\" value=\"7\" step=\"3\"/></sequence><sequence name=\"B\" uniq=\"true\"><data>N-</data><gen type=\"decrement\" value=\"9\"/></sequence></env><block><line><data>${{A}} ${{B}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/c.tdc", "--jobs", "2", "-o", "{dir}/out.txt"],
+      "exit": 0,
+      "stdout": "",
+      "stderr": "",
+      "wrote": {
+        "out.txt": "7 N-9\n10 N-8\n13 N-7\n16 N-6\n19 N-5\n"
+      }
+    },
+    {
+      "name": "--jobs says that a uniq=\"true\" http column keeps one thread",
+      "note": "The attribute checks the answers against each other, so one thread has to see them all. The service is not there, so the run fails after the note.",
+      "files": {
+        "h.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"H\" uniq=\"true\"><gen type=\"http\" src=\"http://127.0.0.1:1/x\" timeout=\"1\"/></sequence></env><block><line><data>${{H}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/h.tdc", "--jobs", "2", "-o", "{dir}/out.txt"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: --jobs can't split this config: the config has uniq=\"true\" on a type=\"http\" sequence, and only a thread that sees every answer of the service can tell a repeat. Running single-threaded.\n"
+      ],
+      "absent": ["out.txt"]
+    },
+    {
       "name": "--jobs says that rows picked by a web service's answer keep one thread",
       "note": "A worker starting in the middle of the file counts the group's rows above its own, and here counting them means asking the service for them: every batch would be fetched once per worker. The service is not there, so the run fails after the note.",
       "files": {
