@@ -20,9 +20,11 @@ What works today, in full:
   (`person.es.…`, with descriptions), sequence names for `parent=`.
 - **Hover** — a short description on a tag or attribute; on `${{Name}}`, which
   sequence it is and whether it is declared.
-- **Go to definition** — Ctrl+click on `${{Name}}` or `parent="Name"` jumps to
-  `<sequence name="Name">`.
-- **Find all references** and **rename** a sequence across the whole file.
+- **Go to definition** — Ctrl+click on a name, in `${{Name}}`, `parent="Name"`,
+  an `if=` or any other place that reads one, jumps to where it is declared.
+- **Find all references** and **rename** a sequence, a field, a pool or a pool's
+  member across the whole file. Words in quotes and plain values are left alone,
+  and a rename that would change what the config says is refused with the reason.
 
 ## Build the server
 
@@ -63,9 +65,11 @@ The extension in **[`editor/vscode/`](./vscode/)** carries everything in one pac
 highlighting, the language server and the starter packs. To build it and try it:
 
 ```bash
-cd typescript && npm install && npm run build   # the server is bundled from this output
-cd ../editor/vscode && npm install && npm run build
+cd editor/vscode && npm install && npm run build
 ```
+
+The build makes the language server from `typescript/` first, and on a clean clone installs what
+that needs, so there is nothing to prepare by hand.
 
 Then open the `editor/vscode` folder in VS Code and press **F5**: a second window opens with
 the extension on. `npm run package` makes a `.vsix`, which installs through "Install from
