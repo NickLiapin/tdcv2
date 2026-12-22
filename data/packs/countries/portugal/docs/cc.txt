@@ -1,7 +1,40 @@
 ---
 address: portugal.docs.cc
-description: Portuguese Citizen Card number (Cartão de Cidadão) — 8 digits + a check digit + 2 letters + a version check digit. Structure only; the official check algorithm is not reproduced here.
+description: Portuguese Citizen Card number (Cartão de Cidadão) — the eight-digit civil identification number and its mod-11 check digit, then a two-letter version and a second check digit over the whole number, written 00000000 0 ZZ4. The first check digit weighs the eight digits 9 down to 2 and is 11 minus the remainder, 10 and 11 becoming 0. The second doubles every other character from the right (letters count A = 10 to Z = 35, and a doubled value above 9 loses 9) and brings the sum to a multiple of 10.
 generator: tdc
 locale: pt
 ---
-<gen type="regex" value="[0-9]{8} [0-9] [A-Z]{2}[0-9]"/>
+<sequence name="civil"><gen type="regex" value="[0-9]{8}"/></sequence>
+<sequence name="version"><gen type="regex" value="[A-Z]{2}"/></sequence>
+<sequence name="civilCheck"><compute>
+  <let name="sum"><reduce>
+    <over><field name="civil"/></over>
+    <init><int v="0"/></init>
+    <do><add><acc/><multiply><current/>
+      <at><in><list v="9,8,7,6,5,4,3,2"/></in><index><current_index/></index></at>
+    </multiply></add></do>
+  </reduce></let>
+  <let name="raw"><subtract><int v="11"/><mod><use name="sum"/><int v="11"/></mod></subtract></let>
+  <result><choose>
+    <when><test><greater_than><use name="raw"/><int v="9"/></greater_than></test><then><int v="0"/></then></when>
+    <otherwise><use name="raw"/></otherwise>
+  </choose></result>
+</compute></sequence>
+<sequence name="cardCheck"><compute>
+  <let name="base"><concat><field name="civil"/><field name="civilCheck"/><field name="version"/></concat></let>
+  <!-- Eleven characters, so "every other from the right" is every even index. -->
+  <let name="sum"><reduce>
+    <over><use name="base"/></over>
+    <init><int v="0"/></init>
+    <do>
+      <let name="value"><to_number><encode as="base36"><current/></encode></to_number></let>
+      <add><acc/><choose>
+        <when><test><equals><mod><current_index/><int v="2"/></mod><int v="1"/></equals></test><then><use name="value"/></then></when>
+        <when><test><less_than><use name="value"/><int v="5"/></less_than></test><then><multiply><use name="value"/><int v="2"/></multiply></then></when>
+        <otherwise><subtract><multiply><use name="value"/><int v="2"/></multiply><int v="9"/></subtract></otherwise>
+      </choose></add>
+    </do>
+  </reduce></let>
+  <result><mod><subtract><int v="10"/><mod><use name="sum"/><int v="10"/></mod></subtract><int v="10"/></mod></result>
+</compute></sequence>
+<data>${{civil}} ${{civilCheck}} ${{version}}${{cardCheck}}</data>

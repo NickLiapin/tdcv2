@@ -1,7 +1,27 @@
 ---
 address: kuwait.docs.civilId
-description: Kuwait Civil ID (الرقم المدني) — 12 digits: a leading 2 or 3 (century of birth) + 11 digits. Structural; no public check digit.
+description: Kuwait Civil ID (الرقم المدني) — 12 digits: the century of birth (2 for the 1900s, 3 for the 2000s), the date of birth as YYMMDD, a four-digit serial and a mod-11 check digit. The eleven digits are weighted 2,1,6,3,7,9,10,5,8,4,2 and the check digit is 11 minus the remainder; a result of 10 or 11 is not issued, so the number is redrawn.
 generator: tdc
 locale: ar
 ---
-<gen type="regex" value="[23][0-9]{11}"/>
+<sequence name="dob"><gen type="date" from="1940-01-01" to="2023-12-31" format="YYYYMMDD"/></sequence>
+<sequence name="serial"><gen type="regex" value="[0-9]{4}"/></sequence>
+<sequence name="base"><compute>
+  <let name="century"><choose>
+    <when><test><less_than><to_number><slice from="0" to="4"><field name="dob"/></slice></to_number><int v="2000"/></less_than></test><then><str v="2"/></then></when>
+    <otherwise><str v="3"/></otherwise>
+  </choose></let>
+  <result><concat><use name="century"/><slice from="2" to="8"><field name="dob"/></slice><field name="serial"/></concat></result>
+</compute></sequence>
+<sequence name="check"><compute>
+  <let name="sum"><reduce>
+    <over><field name="base"/></over>
+    <init><int v="0"/></init>
+    <do><add><acc/><multiply><current/>
+      <at><in><list v="2,1,6,3,7,9,10,5,8,4,2"/></in><index><current_index/></index></at>
+    </multiply></add></do>
+  </reduce></let>
+  <result><subtract><int v="11"/><mod><use name="sum"/><int v="11"/></mod></subtract></result>
+</compute></sequence>
+<valid><less_than><to_number><field name="check"/></to_number><int v="10"/></less_than></valid>
+<data>${{base}}${{check}}</data>

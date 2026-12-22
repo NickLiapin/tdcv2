@@ -1,9 +1,23 @@
 ---
 address: mauritius.docs.nid
-description: Mauritian National Identity Card number — a letter followed by twelve digits, in which the digits encode the holder's date of birth. The biometric card introduced in 2013 was challenged in the Supreme Court over the storage of fingerprints and the state was required to destroy the centralised biometric database while keeping the card, which is an unusually clean example of a national ID scheme being constrained by a court after rollout.
+description: Mauritian National Identity Card number — fourteen characters: the first letter of the surname at birth, the date of birth as DDMMYY, a six-digit serial and a check character. The check character weighs the thirteen characters before it 14 down to 2 (a letter counts as in base 36, A = 10) and is what brings the sum to a multiple of 17, written 0-9 and then A-G. The biometric card introduced in 2013 was challenged in the Supreme Court over the storage of fingerprints and the state was required to destroy the centralised biometric database while keeping the card, which is an unusually clean example of a national ID scheme being constrained by a court after rollout.
 generator: tdc
 locale: en
 ---
 <sequence name="letter"><gen type="regex" value="[A-Z]"/></sequence>
-<sequence name="digits"><gen type="regex" value="[0-9]{12}"/></sequence>
-<data>${{letter}}${{digits}}</data>
+<sequence name="dob"><gen type="date" from="1940-01-01" to="2008-12-31" format="DDMMYY"/></sequence>
+<sequence name="serial"><gen type="regex" value="[0-9]{6}"/></sequence>
+<sequence name="nid"><compute>
+  <let name="base"><concat><field name="letter"/><field name="dob"/><field name="serial"/></concat></let>
+  <let name="sum"><reduce>
+    <over><use name="base"/></over>
+    <init><int v="0"/></init>
+    <do><add><acc/><multiply><to_number><encode as="base36"><current/></encode></to_number>
+      <at><in><list v="14,13,12,11,10,9,8,7,6,5,4,3,2"/></in><index><current_index/></index></at>
+    </multiply></add></do>
+  </reduce></let>
+  <let name="idx"><mod><subtract><int v="17"/><mod><use name="sum"/><int v="17"/></mod></subtract><int v="17"/></mod></let>
+  <let name="check"><at><in><list><str v="0"/><str v="1"/><str v="2"/><str v="3"/><str v="4"/><str v="5"/><str v="6"/><str v="7"/><str v="8"/><str v="9"/><str v="A"/><str v="B"/><str v="C"/><str v="D"/><str v="E"/><str v="F"/><str v="G"/></list></in><index><use name="idx"/></index></at></let>
+  <result><concat><use name="base"/><use name="check"/></concat></result>
+</compute></sequence>
+<data>${{nid}}</data>
