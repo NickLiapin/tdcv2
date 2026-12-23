@@ -40,7 +40,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use crate::packs::DataPacks;
+use crate::packs::{base_locale, DataPacks};
 use crate::tdc::Tdc;
 
 /// Rows per underlying run.
@@ -287,21 +287,21 @@ impl Quick {
             .find(|(k, _)| k == "value")
             .map(|(_, v)| v.as_str())
             .unwrap_or("");
-        let locale = self.locale.as_deref().unwrap_or("en");
-        let known = known_addresses();
+        let reach = reach();
+        let known = &reach.known;
+        let locale = self.locale.as_deref().unwrap_or(&reach.locale);
 
-        if let Some(missing) = uninstalled_pack(address, &known) {
+        if resolves(address, locale, known) {
+            return QuickError(error.to_string());
+        }
+        if let Some(missing) = uninstalled_pack(address, locale, known) {
             return QuickError(format!(
                 "the \"{missing}\" pack is not installed, so \"{address}\" cannot be drawn. \
                  Install it with `tdcv2 pack add {missing}` \
                  (run `tdcv2 init` once first, to say where packs go)."
             ));
         }
-        let qualified = format!("{locale}.{address}");
-        if known.iter().any(|a| a == address || *a == qualified) {
-            return QuickError(error.to_string());
-        }
-        let hint = match nearest(address, locale, &known) {
+        let hint = match nearest(address, locale, known) {
             Some(near) => format!(". Did you mean \"{near}\"?"),
             None => String::new(),
         };
@@ -354,34 +354,67 @@ fn random_seed() -> String {
     format!("{nanos:x}{address:x}")
 }
 
-fn known_addresses() -> Vec<String> {
-    // A broken project config must not hide the real error behind its own.
-    DataPacks::for_project(None, &[])
-        .map(|packs| packs.address_list())
-        .unwrap_or_default()
+/// What the packs hold when the caller names neither a file nor a language.
+struct Reach {
+    /// Every address reachable right now — bundled packs plus the project's own.
+    known: Vec<String>,
+    /// The language spoken when nobody names one: the project's own.
+    locale: String,
 }
 
-/// The pack an address names, when that pack is real but not on this machine.
+fn reach() -> Reach {
+    // A broken project config must not hide the real error behind its own.
+    let project = crate::packs::project::load(None)
+        .ok()
+        .and_then(|p| p.locale);
+    match DataPacks::for_project(None, &[]) {
+        Ok(packs) => Reach {
+            known: packs.address_list().to_vec(),
+            locale: project.unwrap_or_else(|| "en".to_string()),
+        },
+        Err(_) => Reach {
+            known: Vec::new(),
+            locale: "en".to_string(),
+        },
+    }
+}
+
+/// Does the run find this address: as written, under the locale, or under its base language?
+fn resolves(address: &str, locale: &str, known: &[String]) -> bool {
+    let under = |locale: &str| known.contains(&format!("{locale}.{address}"));
+    known.iter().any(|a| a == address) || under(locale) || base_locale(locale).is_some_and(under)
+}
+
+/// The pack an address needs, when that pack is not on this machine.
 ///
 /// The binary carries a starter set and the registry carries the other
 /// hundred-odd, so `ru.person.lastName` fails not because `ru` is a typo but
-/// because `ru` has not been downloaded. The test is structural rather than a
-/// table of locale codes, so it holds for packs that do not exist yet: nothing
-/// at all under the first segment, but the REST of the address resolves
-/// somewhere.
-fn uninstalled_pack(address: &str, known: &[String]) -> Option<String> {
+/// because `ru` has not been downloaded. A bare `person.lastName` under the
+/// locale `ru` asks for the very same pack, by the locale.
+///
+/// The test is structural rather than a table of locale codes, so it holds for
+/// packs that do not exist yet: some installed pack answers the path WITHOUT its
+/// own first segment, and the segment it was asked under has nothing at all. The
+/// path has to be the whole of what follows a pack's name. `person.lastName` is;
+/// the `lastName` of `persn.lastName` is not, and matching it as any address's
+/// ending told a caller with a typo to install a pack called `persn`.
+fn uninstalled_pack(address: &str, locale: &str, known: &[String]) -> Option<String> {
+    let has_head = |head: &str| {
+        known
+            .iter()
+            .any(|a| a.split_once('.').map_or(a.as_str(), |(h, _)| h) == head)
+    };
+    let is_shape = |shape: &str| {
+        known
+            .iter()
+            .any(|a| a.split_once('.').is_some_and(|(_, tail)| tail == shape))
+    };
+    if is_shape(address) {
+        let spoken = has_head(locale) || base_locale(locale).is_some_and(has_head);
+        return (!spoken).then(|| locale.to_string());
+    }
     let (head, tail) = address.split_once('.')?;
-    if head.is_empty() || tail.is_empty() {
-        return None;
-    }
-    let prefix = format!("{head}.");
-    if known.iter().any(|a| a.starts_with(&prefix)) {
-        return None;
-    }
-    let suffix = format!(".{tail}");
-    known
-        .iter()
-        .any(|a| a == tail || a.ends_with(&suffix))
+    (!head.is_empty() && !tail.is_empty() && is_shape(tail) && !has_head(head))
         .then(|| head.to_string())
 }
 

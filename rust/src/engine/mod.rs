@@ -11,6 +11,7 @@
 //! and [`disk`] is [`stream`] with `uniq` built exactly — falling back to
 //! [`memory`] for the configs that cannot be both exact and bounded.
 
+mod body_reads;
 pub mod branch_derived;
 pub mod disk;
 mod drawn_values;
@@ -22,6 +23,8 @@ pub mod http_groups;
 pub mod http_uniq;
 pub mod if_branch_key;
 pub mod memory;
+mod pack_generator;
+mod pack_valid;
 pub mod per_row;
 pub mod redraw;
 mod repeat_keyed;

@@ -33,6 +33,7 @@ use std::sync::Arc;
 
 use super::drawn_values::{drawn_gen, drawn_name, GroupsToSettle};
 use super::memory::{self, Env, DISTINCT_FUSE};
+use super::pack_generator;
 use super::per_row;
 use super::redraw::{Cell, Drawn};
 use super::row_pool;
@@ -61,6 +62,7 @@ use crate::model::{
 use crate::numbers;
 use crate::packs::DataPacks;
 use crate::parser::ast::Element;
+use crate::parser::config_builder::DEFAULT_INJECT;
 use crate::pattern::PatternGen;
 use crate::prng::seekable;
 use crate::sequence::composed::{composes_own_value, named_fields, uniq_fields, uniq_needs_column};
@@ -89,11 +91,11 @@ struct Modifier {
 }
 
 /// What a share-declaring pack body is planned from: its sequences, and the text they are
-/// assembled into under `inject` (`None` for the default markers).
+/// assembled into under `inject`.
 struct PackBodyPlan {
     sequences: Vec<SequenceSpec>,
     output: String,
-    inject: Option<String>,
+    inject: String,
 }
 
 /// A LISTED column — a `text` list, a weighted or plain pack, a weighted or plain file — dealt
@@ -399,7 +401,7 @@ enum Column {
         domain: Domain,
         columns: Overlay,
         output: String,
-        inject: Option<String>,
+        inject: std::rc::Rc<str>,
         /// The seed the nested engine BUILT these columns with. Carried because they are
         /// evaluated by the outer engine, which has a different one — see `scopes`.
         seed: std::rc::Rc<str>,
@@ -525,6 +527,8 @@ struct Offset {
 struct Shelf {
     columns: BTreeMap<String, Column>,
     lists: BTreeMap<String, Cut>,
+    /// Those of the columns that keep the instant behind their date.
+    instant_sources: std::collections::BTreeSet<String>,
 }
 
 type Overlay = std::rc::Rc<Shelf>;
@@ -534,6 +538,8 @@ enum Scope {
     /// A pack body: its values are drawn with its own seed, and its names are its own sequences.
     Body {
         seed: std::rc::Rc<str>,
+        /// The marker its texts name a sequence with.
+        inject: std::rc::Rc<str>,
         columns: Overlay,
     },
     /// A member of an env-level group: its fellow members as they were drawn, and every other
@@ -1210,7 +1216,15 @@ impl<'a> StreamEngine<'a> {
                     if composes_own_value(items) {
                         // The witness is kept only when nothing unnamed draws;
                         // otherwise the unnamed parts already answer for the row.
-                        let witness = (unnamed == 0).then_some(witness).flatten();
+                        // With nothing drawn at all — a parameter of a pack pinned to
+                        // its text — the rows are the sequence's own.
+                        let nothing_drawn = || {
+                            Box::new(Column::Constant {
+                                domain: domain.clone(),
+                                text: String::new(),
+                            })
+                        };
+                        let witness = (unnamed == 0).then(|| witness.unwrap_or_else(nothing_drawn));
                         self.put(&spec.name, Column::Composed { parts, witness });
                         self.keep_cut(&spec.name, sole_item(items).and_then(Cut::of_gen));
                     }
@@ -1686,10 +1700,11 @@ impl StreamEngine<'_> {
             // engine named outright, and the route to memory for one that was not.
             let address = gen.attr_or("value", "");
             if !address.is_empty()
-                && self
-                    .env
-                    .packs
-                    .needs_whole_column(address, self.locale_of(attrs))
+                && self.env.packs.needs_whole_column(
+                    address,
+                    self.locale_of(attrs),
+                    self.env.config.locale_or_default(),
+                )
             {
                 // …unless this engine can plan the body over the column itself,
                 // which it now can: the body's own sequences are built over the
@@ -2572,6 +2587,7 @@ impl StreamEngine<'_> {
         std::rc::Rc::new(Shelf {
             columns: of(names, &self.columns),
             lists: of(names, &self.lists),
+            instant_sources: std::collections::BTreeSet::new(),
         })
     }
 
@@ -2992,31 +3008,29 @@ impl StreamEngine<'_> {
             .packs
             .load(address, self.locale_of(&gen.attrs))
             .ok()?;
-        let source = entry.generator.as_deref()?;
-        if !source.contains("<sequence") && !source.contains("<data") {
-            let body = crate::parser::config_builder::parse_gen_tag(source).ok()?;
+        let body = entry.body.as_ref()?;
+        if let Some(single) = &body.single {
+            let name = pack_generator::SINGLE_NAME;
             return Some(PackBodyPlan {
                 sequences: vec![SequenceSpec {
-                    name: "value".to_string(),
+                    name: name.to_string(),
                     parent: None,
-                    source: Source::Items(vec![Item::Gen(body)]),
+                    source: Source::Items(vec![Item::Gen(single.clone())]),
                     distinct_groups: Vec::new(),
                     uniq: false,
                 }],
-                // Written with the default markers, so it is read with them too — the
-                // config's own `inject=` has nothing to say about a text no author wrote.
-                output: "${{value}}".to_string(),
-                inject: None,
+                output: format!("${{{{{name}}}}}"),
+                inject: DEFAULT_INJECT.to_string(),
             });
         }
-        let body = crate::parser::config_builder::parse_pack_body(source).ok()?;
         if body.validate.is_some() {
             return None;
         }
+        let pinned = pack_generator::pin(&body.sequences, &gen.attrs);
         Some(PackBodyPlan {
-            sequences: body.sequences,
-            output: body.output,
-            inject: self.env.config.inject.clone(),
+            sequences: pinned.specs.into_owned(),
+            output: body.output.clone(),
+            inject: body.inject.clone(),
         })
     }
 
@@ -3042,8 +3056,11 @@ impl StreamEngine<'_> {
         domain: Domain,
         modifier: Option<Modifier>,
     ) -> EngineResult<Built> {
-        let mut inner_config = self.env.config.clone();
-        inner_config.seed = format!("{}|{stream_id}", self.seed);
+        let mut inner_config = pack_generator::body_config(
+            self.env.config,
+            format!("{}|{stream_id}", self.seed),
+            &plan.inject,
+        );
         inner_config.sequences = plan.sequences;
         let inner = StreamEngine::build_with(
             &inner_config,
@@ -3056,12 +3073,14 @@ impl StreamEngine<'_> {
         let columns = std::rc::Rc::new(Shelf {
             columns: inner.columns,
             lists: inner.lists,
+            instant_sources: inner.instant_sources,
         });
+        let inject: std::rc::Rc<str> = std::rc::Rc::from(plan.inject.as_str());
         let body = |modifier: Option<Modifier>| Column::PackBody {
             domain: domain.clone(),
             columns: columns.clone(),
             output: plan.output.clone(),
-            inject: plan.inject.clone(),
+            inject: inject.clone(),
             seed: std::rc::Rc::from(inner_config.seed.as_str()),
             modifier,
         };
@@ -3430,12 +3449,25 @@ impl StreamEngine<'_> {
     /// An `Rc` rather than a `String` because this is read once per seeded draw per row, and a
     /// clone of the text would be an allocation on the hot path of a billion-row run.
     fn drawing_seed(&self) -> std::rc::Rc<str> {
+        self.body_scope(|seed, _, _| seed.clone())
+            .unwrap_or_else(|| self.seed.clone())
+    }
+
+    /// Something of the pack body being read — its seed, its marker, its columns — or `None` when
+    /// it is the run's own columns that are read.
+    fn body_scope<T>(
+        &self,
+        take: impl Fn(&std::rc::Rc<str>, &std::rc::Rc<str>, &Overlay) -> T,
+    ) -> Option<T> {
         let scopes = self.scopes.borrow();
-        let body = scopes.iter().rev().find_map(|scope| match scope {
-            Scope::Body { seed, .. } => Some(seed),
+        scopes.iter().rev().find_map(|scope| match scope {
+            Scope::Body {
+                seed,
+                inject,
+                columns,
+            } => Some(take(seed, inject, columns)),
             Scope::Fellows(_) => None,
-        });
-        body.unwrap_or(&self.seed).clone()
+        })
     }
 
     fn value_of(&self, column: &Column, row: i32) -> EngineResult<Option<String>> {
@@ -3814,11 +3846,12 @@ impl StreamEngine<'_> {
             }
 
             Column::Text(text) => Ok(Some(text.clone())),
-            Column::CaseText(text) => Ok(Some(interpolate::apply(
-                text,
-                self.env.config.inject.as_deref(),
-                &StreamLookup { engine: self, row },
-            )?)),
+            Column::CaseText(text) => {
+                let body = self.body_scope(|_, inject, _| inject.clone());
+                let inject = body.as_deref().or(self.env.config.inject.as_deref());
+                let lookup = StreamLookup { engine: self, row };
+                interpolate::apply(text, inject, &lookup).map(Some)
+            }
 
             Column::Constant { domain, text } => {
                 Ok(self.has_row(domain, row)?.then(|| text.clone()))
@@ -3921,6 +3954,7 @@ impl StreamEngine<'_> {
                 // draws it left until value time have to agree with that.
                 let scope = Scope::Body {
                     seed: seed.clone(),
+                    inject: inject.clone(),
                     columns: columns.clone(),
                 };
                 let lookup = BodyLookup {
@@ -3929,7 +3963,7 @@ impl StreamEngine<'_> {
                     row: r,
                 };
                 let result = self.within(scope, || {
-                    self.settled(interpolate::apply(output, inject.as_deref(), &lookup))
+                    self.settled(interpolate::apply(output, Some(inject), &lookup))
                 });
                 // Only now, with the body's seed off again: the modifier belongs to the column
                 // that NAMED the pack, and draws on that column's keyed streams.
@@ -4020,7 +4054,12 @@ impl StreamEngine<'_> {
     /// the row's draw with the dates kept, a walked axis reads its own step. A cell `missing=`
     /// blanked has no date, as in memory.
     fn instant_at(&self, name: &str, row: i32) -> EngineResult<Option<Option<i64>>> {
-        let Some(column) = self.columns.get(name) else {
+        let body = self.body_scope(|_, _, columns| columns.clone());
+        let (columns, sources) = match &body {
+            Some(shelf) => (&shelf.columns, &shelf.instant_sources),
+            None => (&self.columns, &self.instant_sources),
+        };
+        let Some(column) = columns.get(name) else {
             return Ok(None);
         };
         if let Column::DateOffset(offset) = column {
@@ -4028,7 +4067,7 @@ impl StreamEngine<'_> {
                 self.offset_landed(offset, row)?.map(date::to_epoch_millis),
             ));
         }
-        if !self.instant_sources.contains(name) {
+        if !sources.contains(name) {
             return Ok(None);
         }
         let blank = |engine: &Self| -> EngineResult<bool> {
@@ -4822,7 +4861,7 @@ fn trim_to_none(value: Option<&str>) -> Option<&str> {
 /// one `<gen type="date">`. What the in-memory engine keeps instants for, and so what answers
 /// them here; anything else is read back from its ISO text, on both engines.
 fn instant_sources(config: &Config) -> std::collections::BTreeSet<String> {
-    let sources = super::branch_derived::offset_sources(config);
+    let sources = super::branch_derived::offset_sources(&config.sequences);
     config
         .sequences
         .iter()

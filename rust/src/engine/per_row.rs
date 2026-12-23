@@ -37,33 +37,22 @@ pub struct Stream {
     /// of the column that names it. Anything only correct across a whole column has to refuse
     /// here rather than plan a quota over one row.
     pub one_row: bool,
-    /// This stream builds a sequence INSIDE a pack body. The reference gives a
-    /// body's inner sequences no stream identity, so its plain-list layout never
-    /// fires there — a plain pack or file drawn inside a body stays a per-row
-    /// pick, and this flag is how the same rule is stated here.
-    pub in_body: bool,
     /// Set while building a column that takes part in a uniq — a field of a compound
     /// `uniq="true"`, or a member of a `<uniq>` group. Its layouts are then dealt WHOLE-RUN
     /// ([`deck::deck_for_whole_run`]) over the positions being built instead of in windows: uniq
     /// rearranges the run as a whole, and a small group is only feasible when each share is exact
     /// over it. See [`layout_deck`].
     pub whole_run: bool,
-    /// The rows of the whole run this column belongs to, when that is not the run the engine was
-    /// configured for — a sequence inside a pack body, whose run is the body's. A body built for
-    /// a column reports it as its `_total`.
-    pub total: Option<usize>,
 }
 
 impl Stream {
     pub fn new(seed: &str, id: &str) -> Self {
         Self {
-            in_body: false,
             seed: seed.to_string(),
             id: id.to_string(),
             rows: None,
             one_row: false,
             whole_run: false,
-            total: None,
         }
     }
 
@@ -81,22 +70,14 @@ impl Stream {
         self
     }
 
-    /// The same stream, marked as building inside a pack body.
-    pub fn for_body(mut self) -> Self {
-        self.in_body = true;
-        self
-    }
-
     /// The same stream under a different name, keeping the row list.
     pub fn named(&self, id: &str) -> Self {
         Self {
-            in_body: self.in_body,
             seed: self.seed.clone(),
             id: id.to_string(),
             rows: self.rows.clone(),
             one_row: self.one_row,
             whole_run: self.whole_run,
-            total: self.total,
         }
     }
 
@@ -105,28 +86,24 @@ impl Stream {
     /// it.
     pub fn with_rows(seed: &str, id: &str, rows: Vec<usize>) -> Self {
         Self {
-            in_body: false,
             seed: seed.to_string(),
             id: id.to_string(),
             rows: Some(rows),
             one_row: false,
             whole_run: false,
-            total: None,
         }
     }
 
     /// The same build over a subset of its rows under another name — a `<mix>` case, a
-    /// `<switch>` branch: everything else (one row or not, inside a body, whole-run, the run it
-    /// belongs to) carries over, as a derived context does in the reference.
+    /// `<switch>` branch: everything else (one row or not, whole-run) carries over, as a derived
+    /// context does in the reference.
     pub fn with_subset(&self, id: &str, rows: Vec<usize>) -> Self {
         Self {
-            in_body: self.in_body,
             seed: self.seed.clone(),
             id: id.to_string(),
             rows: Some(rows),
             one_row: self.one_row,
             whole_run: self.whole_run,
-            total: self.total,
         }
     }
 
@@ -136,25 +113,16 @@ impl Stream {
         Self::with_rows(seed, id, vec![row]).for_one_row()
     }
 
-    /// The same stream, belonging to a run of `total` rows (see [`Stream::total`]).
-    #[must_use]
-    pub fn in_run_of(mut self, total: Option<usize>) -> Self {
-        self.total = total;
-        self
-    }
-
     /// The same stream, building ONE row of its column — `row` — the way a per-row build or one
     /// element of a repeat does, marked as one row.
     #[must_use]
     pub fn at_row(&self, id: &str, row: usize) -> Self {
         Self {
-            in_body: self.in_body,
             seed: self.seed.clone(),
             id: id.to_string(),
             rows: Some(vec![row]),
             one_row: true,
             whole_run: false,
-            total: self.total,
         }
     }
 

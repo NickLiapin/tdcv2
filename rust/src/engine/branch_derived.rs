@@ -18,7 +18,7 @@ use super::EngineResult;
 use crate::date::calendar::{add_step, apply_offset, parse_column_offset, parse_offset};
 use crate::date::{format, in_printable_years, to_epoch_millis};
 use crate::generators::{date_offset, formula};
-use crate::model::{Case, CasePart, Config, Gen, SequenceSpec, Source, Switch};
+use crate::model::{Case, CasePart, Gen, SequenceSpec, Source, Switch};
 use crate::prng::Sfc32;
 
 /// A formula, or a date measured from another column: the two that read only their row.
@@ -144,7 +144,7 @@ pub fn values(
 /// Every column some date offset measures from, wherever the offset stands — a whole column,
 /// a `<case>` at any depth, an `if=` branch. Those columns keep the instant they generated, so
 /// the offset works from the value whatever `format=` spelled it as.
-pub fn offset_sources(config: &Config) -> BTreeSet<String> {
+pub fn offset_sources(specs: &[SequenceSpec]) -> BTreeSet<String> {
     fn visit(gen: &Gen, out: &mut BTreeSet<String>) {
         if date_offset::is_offset(&gen.gen_type, &gen.attrs) {
             out.insert(date_offset::source_of(&gen.attrs).to_string());
@@ -181,6 +181,6 @@ pub fn offset_sources(config: &Config) -> BTreeSet<String> {
         }
     }
     let mut out = BTreeSet::new();
-    visit_specs(&config.sequences, &mut out);
+    visit_specs(specs, &mut out);
     out
 }

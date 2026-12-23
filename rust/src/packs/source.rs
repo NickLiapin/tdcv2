@@ -103,6 +103,19 @@ pub trait PackSource: std::fmt::Debug {
         None
     }
 
+    /// The folder on disk, for whoever needs more of it than its packs.
+    fn folder(&self) -> Option<&Path> {
+        None
+    }
+
+    /// The packs that came with this build, whose files stand where their addresses say.
+    ///
+    /// Never the folder `TDCV2_PACKS` names: that one is somebody's own, and its headers are read
+    /// like any other's.
+    fn is_shipped(&self) -> bool {
+        false
+    }
+
     fn describe(&self) -> String;
 }
 
@@ -192,6 +205,21 @@ impl PackSource for DirectorySource {
     fn locate(&self, relative_path: &str) -> Option<String> {
         let path = self.resolve(relative_path);
         path.is_file().then(|| path.display().to_string())
+    }
+
+    fn folder(&self) -> Option<&Path> {
+        Some(&self.root)
+    }
+
+    fn is_shipped(&self) -> bool {
+        // Asked of the disk, so that two spellings of one folder are one folder.
+        source_checkout_packs(Path::new(env!("CARGO_MANIFEST_DIR"))).is_some_and(|shipped| {
+            shipped == self.root
+                || matches!(
+                    (shipped.canonicalize(), self.root.canonicalize()),
+                    (Ok(ours), Ok(theirs)) if ours == theirs
+                )
+        })
     }
 
     fn describe(&self) -> String {
@@ -302,97 +330,15 @@ impl PackSource for EmbeddedSource {
             .any(|(path, _)| path.starts_with(&prefix))
     }
 
+    fn is_shipped(&self) -> bool {
+        true
+    }
+
     fn describe(&self) -> String {
         format!(
             "the {} packs built into this binary",
             super::bundled_files::FILES.len()
         )
-    }
-}
-
-/// Several sources searched in order, the last one winning.
-///
-/// This is what lets a project's own packs shadow the bundled ones without
-/// replacing them: a downloaded or hand-written pack at the same address is
-/// found first, and everything else still resolves. The order is low priority to
-/// high, so the search runs backwards.
-#[derive(Debug)]
-pub struct LayeredSource {
-    sources: Vec<Box<dyn PackSource + Send + Sync>>,
-}
-
-impl LayeredSource {
-    pub fn new(sources: Vec<Box<dyn PackSource + Send + Sync>>) -> Self {
-        Self { sources }
-    }
-
-    fn owning(&self, relative_path: &str) -> Option<&(dyn PackSource + Send + Sync)> {
-        self.sources
-            .iter()
-            .rev()
-            .find(|s| s.has(relative_path))
-            .map(AsRef::as_ref)
-    }
-}
-
-impl PackSource for LayeredSource {
-    fn has(&self, relative_path: &str) -> bool {
-        self.owning(relative_path).is_some()
-    }
-
-    fn list_top_level_names(&self) -> Vec<String> {
-        // The union of the children's own cheap listings, not the default's
-        // full file walk — a DataPacks is constructed often, and this runs
-        // each time.
-        let mut out: Vec<String> = Vec::new();
-        for source in &self.sources {
-            for name in source.list_top_level_names() {
-                if !out.contains(&name) {
-                    out.push(name);
-                }
-            }
-        }
-        out
-    }
-
-    fn read_lines(&self, relative_path: &str) -> Option<Vec<String>> {
-        self.owning(relative_path)?.read_lines(relative_path)
-    }
-
-    fn list_files(&self) -> Vec<String> {
-        // In order, each path once. The membership test is a set: against the list itself it
-        // compared every path with every earlier one, and over the bundled store's 33,000 files
-        // that was seconds of a run with one `--data-path`.
-        let mut out: Vec<String> = Vec::new();
-        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-        for source in &self.sources {
-            for path in source.list_files() {
-                if seen.insert(path.clone()) {
-                    out.push(path);
-                }
-            }
-        }
-        out
-    }
-
-    fn has_top_level(&self, name: &str) -> bool {
-        self.sources.iter().any(|s| s.has_top_level(name))
-    }
-
-    fn has_country(&self, name: &str) -> bool {
-        self.sources.iter().any(|s| s.has_country(name))
-    }
-
-    fn locate(&self, relative_path: &str) -> Option<String> {
-        self.owning(relative_path)?.locate(relative_path)
-    }
-
-    fn describe(&self) -> String {
-        self.sources
-            .iter()
-            .map(|s| s.describe())
-            .collect::<Vec<_>>()
-            .join(", ")
     }
 }
 

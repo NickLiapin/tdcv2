@@ -457,14 +457,21 @@ impl Tdc {
         // right.
         // `--count` decides how many rows there will be, so the warnings that are
         // arithmetic over the count have to be about that number and not <env>'s.
-        let mut diagnostics = validator::validate_counted(
+        //
+        // The locale comes from outside too: `--locale`, or the project config's for a
+        // config that names none — the same file the packs came from, so a project that
+        // installed `ru` and wrote it down gets Russian without repeating itself in every
+        // .tdc.
+        let default_locale = project::load(search_from.as_deref())?.locale;
+        let (mut diagnostics, packs) = validator::validate_run(
             &parsed.tree,
-            Some(DataPacks::for_project(
-                search_from.as_deref(),
-                &options.data_paths,
-            )?),
+            packs,
             base_dir.as_deref(),
-            options.count.map(|n| n as i64),
+            validator::Asked {
+                count: options.count.map(|n| n as i64),
+                locale: options.locale.as_deref(),
+                default_locale: default_locale.as_deref(),
+            },
         );
         // A seed given from outside — `--seed`, or the `seed` option — fixes the
         // file after all, so the config's missing one is no longer news.
@@ -478,11 +485,6 @@ impl Tdc {
             });
         }
 
-        // The project config's `locale` is the fallback for a config that
-        // declares none — the same file the packs came from, so a project that
-        // installed `ru` and wrote it down gets Russian without repeating itself
-        // in every .tdc.
-        let default_locale = project::load(search_from.as_deref())?.locale;
         let mut config = config_builder::build(&parsed.tree, default_locale.as_deref())
             .map_err(|e| TdcError::Engine(EngineError::Invalid(e.message)))?
             .with_overrides(

@@ -64,15 +64,28 @@ pub fn load_weighted(
     let Some(weight_column) = trim_to_none(attrs.get("weight")) else {
         return Ok(None);
     };
-    let Some(column) = trim_to_none(attrs.get("column")) else {
+    if trim_to_none(attrs.get("column")).is_none() {
         return invalid(&format!(
             "file generator: weight=\"{weight_column}\" needs a \"column\" to weight"
         ));
-    };
-
+    }
     let path = resolve(attrs.get("src").map_or("", |s| s.trim()), base_dir, roots)?;
+    weighted_values_of(&read(&path)?, attrs, &path).map(Some)
+}
+
+/// The values and shares of a table already read: what `weight=` takes, and what a pack whose
+/// header names `file:`, `column:` and `weight:` takes.
+pub(crate) fn weighted_values_of(
+    content: &str,
+    attrs: &BTreeMap<String, String>,
+    path: &str,
+) -> EngineResult<Weighted> {
+    let weight_column = trim_to_none(attrs.get("weight")).unwrap_or_default();
+    let Some(column) = trim_to_none(attrs.get("column")) else {
+        return invalid("file generator: CSV column must be provided");
+    };
     let delimiter = parse_delimiter(attrs.get("delimiter").map(String::as_str))?;
-    let rows = non_blank_rows(&read(&path)?, delimiter)?;
+    let rows = non_blank_rows(content, delimiter)?;
     if rows.is_empty() {
         return invalid(&format!("file generator: CSV file at \"{path}\" is empty"));
     }
@@ -88,10 +101,17 @@ pub fn load_weighted(
     let mut values = Vec::new();
     let mut counts: Vec<f64> = Vec::new();
     let mut total = 0.0;
-    for row in rows.iter().skip(1) {
+    let first = usize::from(skips_header(attrs, column)?);
+    for (position, row) in rows.iter().skip(first).enumerate() {
         let value = cell(row, value_index);
+        // The same refusal the plain path makes, for the same reason.
         if value.is_empty() {
-            continue;
+            return invalid(&format!(
+                "file generator: column \"{column}\" is empty on value row {} — a blank cell \
+                 would drop that row from the values and quietly change the proportions. Fill it \
+                 in, remove the row, or point column= at a complete column",
+                position + 1
+            ));
         }
         let weight = parse_weight(&cell(row, weight_index), &value, weight_column)?;
         // A zero weight means never drawn, so carrying it costs memory and buys
@@ -109,11 +129,17 @@ pub fn load_weighted(
             "file generator: no values with a positive weight in column \"{weight_column}\""
         ));
     }
-    Ok(Some(Weighted {
+    Ok(Weighted {
         values,
         percents: counts.iter().map(|c| c / total * 100.0).collect(),
         weights: crate::distribution::deck::decimal_weights(&counts),
-    }))
+    })
+}
+
+/// A named column implies a header row; a numbered one only skips it when told to, because a file of
+/// pure data has no header to skip.
+fn skips_header(attrs: &BTreeMap<String, String>, column: &str) -> EngineResult<bool> {
+    Ok(parse_header_flag(attrs.get("header"))? || !is_numbered(column))
 }
 
 pub fn load_rows(
@@ -135,9 +161,7 @@ pub fn load_rows(
     }
 
     let index = column_index(&all[0], column)?;
-    // A named column implies a header row; a numbered one only skips it when
-    // told to, because a file of pure data has no header to skip.
-    let skip_header = parse_header_flag(attrs.get("header"))? || !is_numbered(column);
+    let skip_header = skips_header(attrs, column)?;
     let rows: Vec<Vec<String>> = if skip_header {
         all[1..].to_vec()
     } else {
@@ -231,21 +255,27 @@ pub fn load(
     };
 
     let path = resolve(src, base_dir, roots)?;
-    let content = read(&path)?;
-
-    let column = trim_to_none(attrs.get("column"));
-    if attrs.contains_key("column") && column.is_none() {
-        return invalid("file generator: column must not be empty");
-    }
-
-    let values = match column {
-        None => list_values(&content),
-        Some(column) => csv_column(&content, column, attrs, &path)?,
-    };
+    let values = values_of(&read(&path)?, attrs, &path)?;
     if values.is_empty() {
         return invalid(&format!("file generator: list at \"{path}\" is empty"));
     }
     Ok(values)
+}
+
+/// The values of a file already read: a list, or one column of a table.
+pub(crate) fn values_of(
+    content: &str,
+    attrs: &BTreeMap<String, String>,
+    path: &str,
+) -> EngineResult<Vec<String>> {
+    let column = trim_to_none(attrs.get("column"));
+    if attrs.contains_key("column") && column.is_none() {
+        return invalid("file generator: column must not be empty");
+    }
+    match column {
+        None => Ok(list_values(content)),
+        Some(column) => csv_column(content, column, attrs, path),
+    }
 }
 
 /// Where a `src=` points, in the order the reference implementation looks.
@@ -370,7 +400,7 @@ pub fn format_attempts(paths: &[String]) -> String {
 /// Absolute, with `.` and `..` folded away — without touching the filesystem, so
 /// a path that does not exist still normalises and the error names something
 /// readable.
-fn normalize(path: &Path) -> String {
+pub(crate) fn normalize(path: &Path) -> String {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
     } else {
@@ -449,9 +479,7 @@ fn csv_column(
     }
 
     let index = column_index(&rows[0], column)?;
-    // A named column implies a header row; a numbered one only skips it when
-    // told to, because a file of pure data has no header to skip.
-    let skip_header = parse_header_flag(attrs.get("header"))? || !is_numbered(column);
+    let skip_header = skips_header(attrs, column)?;
 
     let values: Vec<String> = rows
         .iter()

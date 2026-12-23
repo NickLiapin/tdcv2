@@ -312,9 +312,18 @@ fn matches_the_shared_quick_vectors() {
             .and_then(|v| v.as_bool())
             .expect("verbatim");
 
+        let mut attrs = case
+            .get("attrs")
+            .map(|a| a.as_string_map())
+            .unwrap_or_default();
+        attrs.insert("value".to_string(), address.to_string());
+        let borrowed: Vec<(&str, &str)> = attrs
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
         let message = Quick::seeded(seed)
             .locale(locale)
-            .get(address)
+            .gen_many("template", &borrowed, 1)
             .expect_err(name)
             .0;
 

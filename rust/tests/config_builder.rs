@@ -262,26 +262,3 @@ fn regex_max_length_must_be_a_positive_integer() {
     assert_eq!(config_builder::parse_max_length(None).unwrap(), 32);
     assert_eq!(config_builder::parse_max_length(Some(" 64 ")).unwrap(), 64);
 }
-
-#[test]
-fn a_pack_generator_body_parses_as_the_same_language() {
-    let gen = config_builder::parse_gen_tag(r#"<gen type="regex" value="[A-Z]{3}"/>"#).unwrap();
-    assert_eq!(gen.gen_type, "regex");
-    assert_eq!(gen.attr("value"), Some("[A-Z]{3}"));
-
-    let composed = config_builder::parse_pack_body(concat!(
-        r#"<sequence name="Body"><gen type="number" value="100..999"/></sequence>"#,
-        r#"<data>${{Body}}</data>"#
-    ))
-    .unwrap();
-    assert_eq!(composed.sequences.len(), 1);
-    assert_eq!(composed.output, "${{Body}}");
-    assert!(composed.validate.is_none());
-
-    // Without an output template there is nothing to emit, and saying so beats
-    // producing an empty column.
-    assert!(config_builder::parse_pack_body(
-        r#"<sequence name="B"><gen type="text" value="a"/></sequence>"#
-    )
-    .is_err());
-}

@@ -35,13 +35,14 @@ use crate::date::calendar;
 use crate::distribution::percent_mask;
 use crate::errors::Diagnostic;
 use crate::expr;
-use crate::format::{mask, transforms};
+use crate::format::{interpolate, mask, transforms};
 use crate::generators::{
     accumulate, advanced_regex, counter, file, imperfections, number, regex, repeat, stat,
 };
 use crate::numbers;
 use crate::output::column_type::ColumnType;
-use crate::packs::DataPacks;
+use crate::packs::pack_body::ENGINE_ATTRIBUTES;
+use crate::packs::{template_paths, DataPacks};
 use crate::stats::{dist_params, distribution};
 use crate::unicode;
 
@@ -76,40 +77,69 @@ pub fn validate_in(
     packs: Option<DataPacks>,
     base_dir: Option<&str>,
 ) -> Vec<Diagnostic> {
-    validate_counted(document, packs, base_dir, None)
+    walk(document, packs, base_dir, Asked::default()).0
 }
 
-/// The same again, plus the row count the run will ACTUALLY use.
+/// What the caller asks of the run, over what the config says.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Asked<'a> {
+    /// The row count the run will ACTUALLY use, `--count`.
+    ///
+    /// Several warnings are arithmetic over the count — a share that rounds to less
+    /// than one record, a `uniq` column too wide to hold — and one computed over the
+    /// declared value while the run uses another is describing a run that is not
+    /// happening. Measured before this existed: `--count 1000` on a `count="3"`
+    /// config warned about 3 rows and generated 1000, and the mirror image said
+    /// nothing at all about a run that really did ask for 0.99 of a record.
+    pub count: Option<i64>,
+    /// `--locale`, which the run takes instead of `<env local="…">`. Without it a config was checked
+    /// against one language and rendered in another: refused for a name list the run would never
+    /// open, or passed and then stopped at the first row.
+    pub locale: Option<&'a str>,
+    /// The project's own, from `tdcv2.config.json`, for a config that names none.
+    pub default_locale: Option<&'a str>,
+}
+
+/// The same again for a run about to start, over the very packs it will draw from.
 ///
-/// Several warnings are arithmetic over the count — a share that rounds to less
-/// than one record, a `uniq` column too wide to hold — and one computed over the
-/// declared value while the run uses another is describing a run that is not
-/// happening. Measured before this existed: `--count 1000` on a `count="3"`
-/// config warned about 3 rows and generated 1000, and the mirror image said
-/// nothing at all about a run that really did ask for 0.99 of a record.
-pub fn validate_counted(
+/// They come back with the verdict, so the folders are read once.
+pub fn validate_run(
+    document: &Document,
+    packs: DataPacks,
+    base_dir: Option<&str>,
+    asked: Asked<'_>,
+) -> (Vec<Diagnostic>, DataPacks) {
+    let (diagnostics, packs) = walk(document, Some(packs), base_dir, asked);
+    (
+        diagnostics,
+        packs.expect("the walk gives back what it was given"),
+    )
+}
+
+fn walk(
     document: &Document,
     packs: Option<DataPacks>,
     base_dir: Option<&str>,
-    count: Option<i64>,
-) -> Vec<Diagnostic> {
+    asked: Asked<'_>,
+) -> (Vec<Diagnostic>, Option<DataPacks>) {
+    let locale = asked.locale.or(asked.default_locale).unwrap_or("en");
     let mut v = Validator {
         packs,
         base_dir: base_dir.map(str::to_string),
         document_max_length: regex::DEFAULT_MAX_LENGTH,
-        count_override: count,
+        count_override: asked.count,
         rows: i64::from(DEFAULT_COUNT),
+        locale: locale.to_string(),
+        locale_overridden: asked.locale.is_some(),
         ..Validator::default()
     };
     v.run(document);
 
-    // A pack file the address scan read and could not place — TDC171. Reported
-    // after the walk because the scan is what the walk's own lookups trigger:
-    // asking before it has run would always find nothing.
+    // What is wrong with the pack folders themselves: a file the scan read and could not place.
     if let Some(packs) = v.packs.as_ref() {
         v.diagnostics.extend(packs.header_warnings());
     }
-    v.diagnostics
+    (v.diagnostics, v.packs)
 }
 
 #[derive(Default)]
@@ -126,6 +156,8 @@ struct Validator {
     /// it there. `prev()` needs exactly that.
     current_sequence: Option<String>,
     locale: String,
+    /// The caller asked for that locale, so the config's own does not change it.
+    locale_overridden: bool,
     /// The run length from `<env count="…">`. Needed by checks whose answer
     /// depends on SIZE rather than shape — a `uniq` column costs nothing at a
     /// hundred rows and gigabytes at ten million.
@@ -137,7 +169,7 @@ struct Validator {
     sequential: bool,
     /// Whether `<env>` names the in-memory engine, by mode or by number.
     in_memory: bool,
-    /// `--count`, when the caller has one. See `validate_counted`.
+    /// `--count`, when the caller has one. See [`Asked`].
     count_override: Option<i64>,
     /// The packs a template address is looked up in, when the caller has them.
     /// Absent means addresses are taken on trust — a check that cannot be made
@@ -1274,7 +1306,11 @@ impl Validator {
     }
 
     fn check_env(&mut self, env: &Element) {
-        self.locale = env.attr_value("local").unwrap_or("en").to_string();
+        if let Some(local) = env.attr_value("local").map(str::trim) {
+            if !local.is_empty() && !self.locale_overridden {
+                self.locale = local.to_string();
+            }
+        }
 
         // The override is applied after the declared value is read, because the declared
         // one still has to parse — an override does not excuse `count="x"`.
@@ -1286,60 +1322,23 @@ impl Validator {
 
         if let Some(inject) = env.attr_value("inject").map(str::to_string) {
             self.custom_inject = inject != "${{%}}";
-            // The renderer splits on `(.+)%(.+)`, so the pattern needs a `%` with
-            // something on BOTH sides. Counting the `%` alone let "%%" and "%x"
-            // through: they have one, they cannot be split, and the renderer
-            // quietly stopped interpolating.
-            // Exactly what `(.+)%(.+)` asks: SOME `%` with at least one
-            // character on each side. Testing only the first one would refuse
-            // the documented `%{%}%`, whose usable `%` is the middle one.
-            // Several holes is the other half of the same defect: the renderer
-            // takes the RIGHTMOST, so the rest survive as a literal `%` in the
-            // wrapper and the text would have to carry one to match.
-            // `inject="[%]-[%]"` with `<data>[Id]-[Id]</data>` came out as
-            // `[Id]-[Id]` in five implementations and was refused by none.
-            let holes = inject
-                .char_indices()
-                .filter(|&(i, c)| c == '%' && i > 0 && i + c.len_utf8() < inject.len())
-                .count();
-            if holes == 0 {
-                let message = if inject.contains('%') {
-                    format!(
-                        "inject pattern \"{inject}\" has nothing on both sides of its \"%\" \
-                         — interpolation will never match"
-                    )
-                } else {
-                    format!(
-                        "inject pattern \"{inject}\" has no \"%\" placeholder — interpolation \
-                         will never match"
-                    )
-                };
-                self.error(
-                    "TDC021",
-                    message,
-                    // A PLAIN string, not a format one: `{{` is two literal braces here, not an
-                    // escape. Doubled as if it were, the advice printed `inject="${{{{%}}}}"`
-                    // and `inject="%{{%}}%"` — patterns that would not do what the sentence says.
+            if let Some(fault) = interpolate::inject_fault(&inject) {
+                // PLAIN strings, not format ones: `{{` is two literal braces here, not an
+                // escape. Doubled as if it were, the advice printed `inject="${{{{%}}}}"`
+                // and `inject="%{{%}}%"` — patterns that would not do what the sentence says.
+                let hint = if fault.ends_with("never match") {
                     "The `%` is where the sequence name goes, and it needs an opening and a \
                      closing part around it: inject=\"${{%}}\", inject=\"[%]\", \
-                     inject=\"%{%}%\".",
-                    env.at("inject"),
-                );
-            } else if holes > 1 {
-                self.error(
-                    "TDC021",
-                    format!(
-                        "inject pattern \"{inject}\" marks {holes} holes — one marker has room \
-                         for one"
-                    ),
+                     inject=\"%{%}%\"."
+                } else {
                     "A `%` is the hole where the sequence name goes, and there is one of them. \
                      The engine reads the rightmost, so the others stay as a literal `%` in the \
                      wrapper and your text would have to contain one to match. Write a single \
                      hole — inject=\"[%]\" — and repeat the name in the <data> instead: \
                      <data>[Id]-[Id]</data>. inject=\"%{%}%\" is fine, because only its \
-                     middle `%` has text on both sides.",
-                    env.at("inject"),
-                );
+                     middle `%` has text on both sides."
+                };
+                self.error("TDC021", fault, hint, env.at("inject"));
             }
         }
 
@@ -3961,8 +3960,9 @@ impl Validator {
                 .map_or_else(|| self.locale.clone(), str::to_string);
             let generator = crate::engine::uniq_simple::is_generator_template(path)
                 || self.packs.as_ref().is_some_and(|packs| {
-                    packs.exists(path, &locale)
-                        && packs.load(path, &locale).is_ok_and(|e| e.is_generator())
+                    packs
+                        .find(&packs.resolve(path, &locale))
+                        .is_some_and(|entry| entry.is_generator())
                 });
             if generator {
                 reason = Some(format!(
@@ -5465,7 +5465,7 @@ impl Validator {
                 if let Some(why) = misplaced("gen", name) {
                     self.ignored(gen, name, why);
                 } else if let Some(owners) = tables::lookup(&tables::ATTRIBUTE_OWNERS, name)
-                    .filter(|_| tables::RESERVED_TEMPLATE_ATTRS.contains(&name.as_str()))
+                    .filter(|_| ENGINE_ATTRIBUTES.contains(&name.as_str()))
                 {
                     // A name the pack may claim is the pack's business, and the
                     // pack-parameter check judges it with the registry in hand.
@@ -5648,7 +5648,7 @@ impl Validator {
                 paths.push(candidate);
             }
         };
-        for known in tables::KNOWN_TEMPLATE_PATHS {
+        for known in template_paths::CANONICAL {
             add(known.to_string());
         }
         for address in addresses {
@@ -5673,10 +5673,7 @@ impl Validator {
         let (near, hint) = if siblings.is_empty() {
             (
                 crate::errors::closest_match(path, &paths),
-                format!(
-                    "Known paths: {}.",
-                    candidates(&tables::KNOWN_TEMPLATE_PATHS)
-                ),
+                format!("Known paths: {}.", candidates(&template_paths::CANONICAL)),
             )
         } else {
             let listed: Vec<&str> = siblings.iter().map(String::as_str).collect();
@@ -5752,7 +5749,13 @@ impl Validator {
         if path.is_empty() {
             return false;
         }
-        let locale = self.locale.clone();
+        // In the locale the pack is picked in: the <gen>'s own `local=`, or the run's.
+        let locale = gen
+            .attr_value("local")
+            .map(str::trim)
+            .filter(|local| !local.is_empty())
+            .unwrap_or(&self.locale)
+            .to_string();
         let Some(packs) = self.packs.as_ref() else {
             return false;
         };
@@ -5779,11 +5782,10 @@ impl Validator {
             .map(|a| (a.name.clone(), a.value().to_string()))
             .collect();
         for (name, value) in written {
-            // `parent`, `count` and `flag` may sit on a <gen> and are each reported by their
-            // own rule; a pack-parameter check must not read them as typos.
-            if tables::PACK_WRAPPER_ATTRS.contains(&name.as_str())
-                || matches!(name.as_str(), "parent" | "count" | "flag")
-            {
+            // What the ENGINE reads off any template <gen>, or refuses on all of them under a rule
+            // of its own, is no parameter of the pack's. Everything else has to be one the pack
+            // declares.
+            if ENGINE_ATTRIBUTES.contains(&name.as_str()) {
                 continue;
             }
             let at = gen.at(&name);
@@ -5908,7 +5910,7 @@ impl Validator {
                         "<gen type=\"template\"> requires a \"value\" attribute".to_string(),
                         &format!(
                             "Use a known template path, e.g. {}.",
-                            candidates_max(&tables::KNOWN_TEMPLATE_PATHS, 3)
+                            candidates_max(&template_paths::CANONICAL, 3)
                         ),
                         gen.pos,
                     );
@@ -5924,7 +5926,7 @@ impl Validator {
                     return;
                 }
                 let path = value.trim();
-                if tables::BUILTIN_TEMPLATE_PATHS.contains(&path) {
+                if template_paths::BUILTIN.contains(&path) {
                     return;
                 }
                 let Some(packs) = &self.packs else {
@@ -5940,18 +5942,13 @@ impl Validator {
                     Some(ref l) if !l.is_empty() => l.clone(),
                     _ => self.locale.clone(),
                 };
-                // The address resolves; whether the file behind it is usable is a separate
-                // question, and one worth answering now. A pack a user wrote themselves is
-                // exactly the kind that is malformed, and finding out on the first row wastes
-                // the run.
+                // The address resolves; whether the file behind it is usable, and every pack that
+                // file draws from, is a separate question, and one worth answering now. A pack a
+                // user wrote themselves is exactly the kind that is malformed, and finding out on
+                // the first row wastes the run.
                 if packs.exists(path, &locale) {
-                    if let Err(e) = packs.load(path, &locale) {
-                        self.error(
-                            "TDC170",
-                            e.message().to_string(),
-                            &format!("Data pack file for \"{path}\"."),
-                            gen.at("value"),
-                        );
+                    if let Some(fault) = packs.fault(path, &locale, &self.locale) {
+                        self.error("TDC170", fault, "", gen.at("value"));
                         self.template_unresolved = true;
                     }
                     return;
@@ -5964,10 +5961,11 @@ impl Validator {
                         .find('.')
                         .is_some_and(|dot| dot > 0 && &address[dot + 1..] == path)
                 };
-                let known = tables::KNOWN_TEMPLATE_PATHS.contains(&path)
+                let known = template_paths::CANONICAL.contains(&path)
                     || addresses.iter().any(|a| a == path)
                     || addresses.iter().any(shipped);
                 if !known {
+                    let addresses = addresses.to_vec();
                     self.unknown_template_path(gen, value, path, &addresses);
                     self.template_unresolved = true;
                     return;
@@ -7047,8 +7045,7 @@ impl Validator {
         self.warn(
             "TDC272",
             format!(
-                "<env local=\"{locale}\"> ships no date translations, so this date renders in \
-                 English"
+                "locale \"{locale}\" ships no date translations, so this date renders in English"
             ),
             &format!(
                 "Built-in date locales: {} \u{2014} and any locale whose data pack ships a \

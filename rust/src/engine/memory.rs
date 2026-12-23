@@ -20,6 +20,7 @@ use std::sync::Arc;
 
 use super::branch_derived;
 use super::drawn_values::{drawn_gen, drawn_name, is_kept_beside};
+use super::pack_generator;
 use super::per_row;
 use super::redraw::{Cell, Drawn};
 use super::row_pool;
@@ -45,9 +46,8 @@ use crate::model::{
     Branch, Case, CasePart, Config, Field, Gen, Item, Line, Mix, PoolSpec, SequenceSpec, Source,
     Switch,
 };
-use crate::packs::DataPacks;
+use crate::packs::{template_paths, DataPacks};
 use crate::parser::ast::Element;
-use crate::parser::config_builder;
 use crate::pattern;
 use crate::prng::{self, seekable, Sfc32};
 use crate::sequence::composed::{
@@ -109,6 +109,9 @@ impl RowSource for MaterializedRows {
 /// itself could not be pinned by a fixture.
 pub struct Env<'a> {
     pub config: &'a Config,
+    /// Every sequence that may read a column built here: the config's own, or the whole of a pack
+    /// body when only some of its sequences are being built.
+    pub(super) readers: &'a [SequenceSpec],
     pub packs: &'a DataPacks,
     pub now_millis: i64,
     /// Where a relative `src=` resolves from — the config file's own folder, not
@@ -154,6 +157,7 @@ impl<'a> Env<'a> {
     ) -> Self {
         Self {
             config,
+            readers: &config.sequences,
             packs,
             now_millis,
             base_dir,
@@ -167,6 +171,24 @@ impl<'a> Env<'a> {
             ),
             lists: RefCell::new(row_pool::Lists::default()),
         }
+    }
+
+    /// The build of a pack body inside `outer`, or of a part of one: a registry of its own, over the
+    /// same packs. `readers` is the whole body.
+    pub(super) fn for_body(
+        config: &'a Config,
+        readers: &'a [SequenceSpec],
+        outer: &Env<'a>,
+    ) -> Self {
+        Self {
+            readers,
+            ..Self::new(config, outer.packs, outer.now_millis, outer.base_dir)
+        }
+    }
+
+    /// Where every column built here that can hold a list is cut.
+    pub(super) fn cuts(&self) -> BTreeMap<String, Cuts> {
+        self.lists.borrow().every_cut()
     }
 
     /// An `if=` condition on one row of `columns`, list functions and all — what a group
@@ -236,7 +258,7 @@ impl<'a> Env<'a> {
 
     /// Keep a finished column, if some expression in this config can read it.
     pub(super) fn remember_sibling(&self, name: &str, column: &[Option<String>]) {
-        if self.siblings.borrow().contains_key(name) || !expression_reads(self.config, name) {
+        if self.siblings.borrow().contains_key(name) || !expression_reads(self.readers, name) {
             return;
         }
         self.siblings
@@ -1385,7 +1407,63 @@ fn build_columns_with(
     // a field (TDC320).
     outer: Option<&row_pool::Outer>,
 ) -> EngineResult<BTreeMap<String, Vec<Option<String>>>> {
+    let specs: Vec<&SequenceSpec> = env.config.sequences.iter().collect();
     let count = env.config.count.max(0) as usize;
+    let mut prng = prng::create(&env.config.seed);
+    let part = Part {
+        specs: &specs,
+        count,
+        prng: &mut prng,
+        one_row: false,
+        above: None,
+    };
+    let mut built = build_columns_into(env, prebuilt, outer, part)?;
+    // What a column drew was kept for the children built beside it; it is no column of the config's.
+    built.columns.retain(|name, _| !is_kept_beside(name));
+    Ok(built.columns)
+}
+
+/// Finished columns, and what some of them know beyond their text: the instant behind a date, where
+/// a list is cut.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Standing {
+    pub columns: BTreeMap<String, Vec<Option<String>>>,
+    pub instants: BTreeMap<String, Vec<Option<i64>>>,
+    /// Filled by who needs it: the registry keeps them ([`Env::cuts`]).
+    pub lists: BTreeMap<String, Cuts>,
+}
+
+/// What the builder is asked to build, and out of which generator.
+///
+/// A run builds all of its config off its own seed. A pack body — or some of its sequences, when a
+/// `<valid>` has them drawn again — goes through the very same builder.
+pub(super) struct Part<'p, 's> {
+    pub specs: &'p [&'s SequenceSpec],
+    /// How many rows to build, which for a pack body may be fewer than the run has: `_total` and
+    /// `_last` answer for the run.
+    pub count: usize,
+    pub prng: &'p mut Sfc32,
+    /// The part is built for ONE row of the column that names it, so nothing in it is laid out over
+    /// a column.
+    pub one_row: bool,
+    /// The columns that stand already, over the same rows.
+    pub above: Option<Standing>,
+}
+
+pub(super) fn build_columns_into(
+    env: &Env,
+    prebuilt: Option<&BTreeMap<String, PoolTable>>,
+    outer: Option<&row_pool::Outer>,
+    part: Part<'_, '_>,
+) -> EngineResult<Standing> {
+    let Part {
+        specs,
+        count,
+        prng,
+        one_row,
+        above,
+    } = part;
+    let run_total = env.config.count.max(0) as usize;
     let mut columns: BTreeMap<String, Vec<Option<String>>> = BTreeMap::new();
     // A config-level group over pool references settles every one of its members
     // at once, the first time any of them is reached: a later member needs the
@@ -1406,7 +1484,7 @@ fn build_columns_with(
 
     let mut instants: BTreeMap<String, Vec<Option<i64>>> = BTreeMap::new();
     // An offset inside a `<case>` or an `if=` branch counts too.
-    let wants_instant: BTreeSet<String> = branch_derived::offset_sources(env.config);
+    let wants_instant: BTreeSet<String> = branch_derived::offset_sources(env.readers);
 
     // Built-ins first. They are positional, consume no randomness, and are
     // therefore identical for a given count no matter what else the config does.
@@ -1418,9 +1496,9 @@ fn build_columns_with(
         counts.push(Some((i + 1).to_string()));
         first.push(Some(if i == 0 { "true" } else { "false" }.to_string()));
         last.push(Some(
-            if i + 1 == count { "true" } else { "false" }.to_string(),
+            if i + 1 == run_total { "true" } else { "false" }.to_string(),
         ));
-        total.push(Some(count.to_string()));
+        total.push(Some(run_total.to_string()));
     }
     columns.insert("_count".to_string(), counts);
     columns.insert("_first".to_string(), first);
@@ -1438,7 +1516,13 @@ fn build_columns_with(
         }
     }
 
-    let mut prng = prng::create(&env.config.seed);
+    if let Some(above) = above {
+        columns.extend(above.columns);
+        instants.extend(above.instants);
+        for (name, cuts) in above.lists {
+            env.keep_cuts(&name, Some(cuts));
+        }
+    }
 
     // Pools first, and off a DERIVED seed. A pool must be invisible to every
     // column it does not feed: adding one leaves the ids, the ages and the names
@@ -1457,7 +1541,7 @@ fn build_columns_with(
     // member" is early enough for every reader. Both draw from keyed streams, so settling
     // earlier moves no other column.
     let mut groups = PendingGroups::of(env.config);
-    for (index, spec) in env.config.sequences.iter().enumerate() {
+    for (index, &spec) in specs.iter().enumerate() {
         groups.settle(env, &mut columns, &mut instants, count, index)?;
         // Everything published so far, kept only if an expression somewhere can name it.
         // At the TOP of the iteration rather than the bottom: several shapes below finish
@@ -1496,8 +1580,13 @@ fn build_columns_with(
             .any(|group| group.contains(&spec.name))
             || !uniq_fields(spec).is_empty();
         let column_stream = |id: &str| {
-            per_row::Stream::with_rows(&env.config.seed, id, rows.clone())
-                .dealt_whole_run(whole_run)
+            let stream = per_row::Stream::with_rows(&env.config.seed, id, rows.clone())
+                .dealt_whole_run(whole_run);
+            if one_row {
+                stream.for_one_row()
+            } else {
+                stream
+            }
         };
 
         // A reference to a <pool>: this row gets one member, and every field of
@@ -1650,7 +1739,7 @@ fn build_columns_with(
                             gen,
                             &repeat_spec,
                             applicable,
-                            &mut prng,
+                            prng,
                             env,
                             Some(&stream),
                             collected.as_mut(),
@@ -1669,7 +1758,7 @@ fn build_columns_with(
                         let built = column_values_into(
                             gen,
                             applicable,
-                            &mut prng,
+                            prng,
                             env,
                             Some(&stream),
                             Some(&mut anomaly_flags),
@@ -1701,11 +1790,11 @@ fn build_columns_with(
                 columns.insert(spec.name.clone(), spread(&rows, values, count));
                 // A child compares what this column drew, so a column whose cells print
                 // something else is built a second time without what happens after the draw.
-                if let Some(drawn) = drawn_gen(spec, &env.config.sequences) {
+                if let Some(drawn) = drawn_gen(spec, env.readers) {
                     let values = column_values(
                         &drawn,
                         applicable,
-                        &mut prng,
+                        prng,
                         env,
                         Some(&stream),
                         None,
@@ -1747,7 +1836,7 @@ fn build_columns_with(
                 let values = mix_values(
                     mix,
                     applicable,
-                    &mut prng,
+                    prng,
                     Some(&mut flags),
                     env,
                     Some(&stream),
@@ -1793,7 +1882,7 @@ fn build_columns_with(
                     sw,
                     &column_stream(&spec.name),
                     &rows,
-                    &mut prng,
+                    prng,
                     env,
                     Around {
                         columns: &columns,
@@ -1859,7 +1948,7 @@ fn build_columns_with(
                                 column_values(
                                     &field.gen,
                                     applicable,
-                                    &mut prng,
+                                    prng,
                                     env,
                                     Some(&part),
                                     None,
@@ -1886,7 +1975,7 @@ fn build_columns_with(
                                 column_values(
                                     gen,
                                     applicable,
-                                    &mut prng,
+                                    prng,
                                     env,
                                     Some(&part),
                                     None,
@@ -1914,7 +2003,7 @@ fn build_columns_with(
                     let (mut arranged, constants) = produced
                         .into_iter()
                         .partition::<Vec<_>, _>(|(name, _)| uniq.iter().any(|f| f.name == *name));
-                    enforce_uniq_redrawing(spec, &uniq, &mut arranged, applicable, &mut prng, env)?;
+                    enforce_uniq_redrawing(spec, &uniq, &mut arranged, applicable, prng, env)?;
                     produced = arranged.into_iter().chain(constants).collect();
                 }
                 // Only when something unnamed actually composed it. A body of
@@ -1947,7 +2036,7 @@ fn build_columns_with(
                         column_values(
                             &field.gen,
                             applicable,
-                            &mut prng,
+                            prng,
                             env,
                             Some(&stream),
                             None,
@@ -1966,14 +2055,7 @@ fn build_columns_with(
                     enforce_distinct(spec, &fields, &mut produced, &env.config.seed, env, &rows)?;
                 }
                 if spec.uniq {
-                    enforce_uniq_redrawing(
-                        spec,
-                        &fields,
-                        &mut produced,
-                        applicable,
-                        &mut prng,
-                        env,
-                    )?;
+                    enforce_uniq_redrawing(spec, &fields, &mut produced, applicable, prng, env)?;
                 }
                 for (name, values) in produced {
                     columns.insert(
@@ -1986,7 +2068,7 @@ fn build_columns_with(
             Source::Branches(branches, constants) => {
                 let built = conditional(
                     branches,
-                    &mut prng,
+                    prng,
                     &columns,
                     &mask,
                     env,
@@ -2016,17 +2098,12 @@ fn build_columns_with(
     }
 
     // Whatever is left: a group whose last member is the last sequence.
-    groups.settle(
-        env,
-        &mut columns,
-        &mut instants,
-        count,
-        env.config.sequences.len(),
-    )?;
-    // What a column drew was kept for the children built above; it is no column of the config's.
-    columns.retain(|name, _| !is_kept_beside(name));
-
-    Ok(columns)
+    groups.settle(env, &mut columns, &mut instants, count, specs.len())?;
+    Ok(Standing {
+        columns,
+        instants,
+        lists: BTreeMap::new(),
+    })
 }
 
 /// The generator that makes the whole of a sequence's own value, when it is the same one on every
@@ -3042,10 +3119,7 @@ fn weighted_template_pack(gen: &Gen, env: &Env) -> EngineResult<Option<Listed>> 
         return Ok(None);
     }
     let path = gen.attr_or("value", "");
-    let locale = gen
-        .attr("local")
-        .or(env.config.locale.as_deref())
-        .unwrap_or("en");
+    let locale = pack_locale(gen, env.config);
     if path.is_empty() || !env.packs.exists(path, locale) {
         return Ok(None);
     }
@@ -3056,21 +3130,30 @@ fn weighted_template_pack(gen: &Gen, env: &Env) -> EngineResult<Option<Listed>> 
     })
 }
 
+/// The locale a pack address resolves in: `local=` on the `<gen>` when it carries one, the run's
+/// otherwise — the rule `<env local=>` follows.
+pub(super) fn pack_locale<'g>(gen: &'g Gen, config: &'g Config) -> &'g str {
+    match gen.attr("local").map(str::trim) {
+        Some(local) if !local.is_empty() => local,
+        _ => config.locale_or_default(),
+    }
+}
+
 /// Whether a pack GENERATOR apportions a share over the whole column. Its values are computed
 /// rather than listed, so there is no list to lay out.
-fn pack_needs_whole_column(gen: &Gen, env: &Env) -> bool {
+pub(super) fn pack_needs_whole_column(gen: &Gen, env: &Env) -> bool {
     if gen.gen_type != "template" {
         return false;
     }
     let path = gen.attr_or("value", "");
-    let locale = gen
-        .attr("local")
-        .or(env.config.locale.as_deref())
-        .unwrap_or("en");
+    let locale = pack_locale(gen, env.config);
     // The same question the router asks, answered from the same place: this
     // engine and the router disagreeing about one pack would put the column on
     // the per-row path in an engine chosen precisely because it must not be.
-    !path.is_empty() && env.packs.needs_whole_column(path, locale)
+    !path.is_empty()
+        && env
+            .packs
+            .needs_whole_column(path, locale, env.config.locale_or_default())
 }
 
 /// A weighted file column read as a value list and its deck weights.
@@ -3113,7 +3196,7 @@ pub(super) fn column_values(
 /// somewhere new cannot leave its sibling uncached. A whole-config scan per column would
 /// be wasteful, so this answers one name at a time and the callers ask only about
 /// columns they have just finished.
-fn expression_reads(config: &Config, name: &str) -> bool {
+fn expression_reads(specs: &[SequenceSpec], name: &str) -> bool {
     fn mentions(source: &str, name: &str) -> bool {
         source
             .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '.')
@@ -3198,7 +3281,7 @@ fn expression_reads(config: &Config, name: &str) -> bool {
                 .any(|member| spec_reads(member, name)),
         }
     }
-    config.sequences.iter().any(|spec| spec_reads(spec, name))
+    specs.iter().any(|spec| spec_reads(spec, name))
 }
 
 /// A repeating generator's cells — a LIST per row — wherever the generator is written.
@@ -3827,10 +3910,7 @@ fn listed_values(gen: &Gen, env: &Env) -> EngineResult<Option<Listed>> {
 fn plain_listed_values(gen: &Gen, env: &Env) -> EngineResult<Option<Vec<String>>> {
     if gen.gen_type == "template" {
         let path = gen.attr_or("value", "");
-        let locale = gen
-            .attr("local")
-            .or(env.config.locale.as_deref())
-            .unwrap_or("en");
+        let locale = pack_locale(gen, env.config);
         if path.is_empty() || !env.packs.exists(path, locale) {
             return Ok(None);
         }
@@ -4592,21 +4672,38 @@ pub(super) fn dynamic_template_at(
     env: &Env,
 ) -> EngineResult<String> {
     let template = gen.attr_or("value", "");
-    let locale = match gen.attr("local").map(str::trim).filter(|l| !l.is_empty()) {
-        Some(l) => l.to_string(),
-        None => env.config.locale_or_default().to_string(),
-    };
+    let locale = pack_locale(gen, env.config).to_string();
     let mut prng = seekable::generator(seed, column, i32::try_from(row).unwrap_or(i32::MAX));
-    let address = interpolate::apply(template, env.config.inject.as_deref(), lookup)?;
-
-    if let Some((values, percents)) = dynamic_weighted_values(&address, &locale, env) {
-        return Ok(weighted_pick(&mut prng, &values, &percents));
-    }
-    // A PLAIN list pack is one uniform pick off the row's own draw, as the reference makes it.
-    // The column-wide road deals a list from a deck, which a single row with an address of its
-    // own has no column to deal over.
-    if let Some(values) = dynamic_plain_values(&address, &locale, env) {
-        return Ok(crate::generators::rand::pick(&mut prng, &values));
+    // An attribute names a column with ${{…}} whatever marker the printed text uses.
+    let address = interpolate::apply(template, None, lookup)?;
+    if !template_paths::BUILTIN.contains(&address.as_str()) {
+        // The config never wrote this address, so the refusal names the template it came from. One
+        // that is right with a broken file behind it is told that file's own fault.
+        let fault = if env.packs.exists(&address, &locale) {
+            env.packs
+                .fault(&address, &locale, env.config.locale_or_default())
+        } else {
+            Some(format!(
+                "sequence: template value \"{template}\" resolved to unknown address \"{address}\""
+            ))
+        };
+        if let Some(fault) = fault {
+            return invalid(&fault);
+        }
+        let entry = env.packs.load(&address, &locale)?;
+        if !entry.is_generator() {
+            // The address is not known until the row is, so there is no column to lay an exact
+            // quota over — but the shares are still the shares, and a per-row draw honours them.
+            // Sent through the generic build at a count of ONE it went the other way entirely: the
+            // exact layout planned a single slot and gave it to the heaviest value, so
+            // `person.${{Sex}}.firstName` was `Mary` and `James` on every row.
+            //
+            // A PLAIN list is one uniform pick off the row's own draw, as the reference makes it.
+            return Ok(match &entry.percents {
+                Some(percents) => weighted_pick(&mut prng, &entry.values, percents),
+                None => crate::generators::rand::pick(&mut prng, &entry.values),
+            });
+        }
     }
 
     let mut attrs = gen.attrs.clone();
@@ -4614,47 +4711,11 @@ pub(super) fn dynamic_template_at(
     attrs.insert("local".to_string(), locale);
     let resolved = Gen::new("template", attrs);
 
-    let built = template_values(&resolved, 1, &mut prng, env, None)?;
+    // The body of a pack that ships a rule is seeded by the column and the row, like any body built
+    // for one row. Without them every row that named the same pack got the same value.
+    let one = per_row::Stream::for_row(seed, column, row);
+    let built = template_values(&resolved, 1, &mut prng, env, Some(&one))?;
     Ok(built.into_iter().next().unwrap_or_default())
-}
-
-/// The values and shares of a WEIGHTED list pack, or `None` when this is not one.
-///
-/// A weighted pack keeps its weights behind an interpolated address. The address is not known
-/// until the row is, so there is no column to lay an exact quota over — but the shares are still
-/// the shares, and a per-row draw can honour them. Sent through the generic build at a count of
-/// ONE it went the other way entirely: the exact layout planned a single slot and gave it to the
-/// heaviest value, so `person.${{Sex}}.firstName` was `Mary` and `James` on every row, on 389
-/// shipped packs that declare `weighted: true`, while the SAME file read by a fixed address was
-/// exact to the row.
-fn dynamic_weighted_values(
-    address: &str,
-    locale: &str,
-    env: &Env,
-) -> Option<(Vec<String>, Vec<f64>)> {
-    if address.is_empty() || !env.packs.exists(address, locale) {
-        return None;
-    }
-    let entry = env.packs.load(address, locale).ok()?;
-    if entry.generator.is_some() || !entry.weighted() {
-        return None;
-    }
-    entry
-        .percents
-        .clone()
-        .map(|percents| (entry.values.clone(), percents))
-}
-
-/// The values of a PLAIN list pack — no generator, no weights — or `None` when this is not one.
-fn dynamic_plain_values(address: &str, locale: &str, env: &Env) -> Option<Vec<String>> {
-    if address.is_empty() || !env.packs.exists(address, locale) {
-        return None;
-    }
-    let entry = env.packs.load(address, locale).ok()?;
-    if entry.generator.is_some() || entry.weighted() || entry.values.is_empty() {
-        return None;
-    }
-    Some(entry.values.clone())
 }
 
 /// One value from a weighted list, on ONE draw.
@@ -4998,7 +5059,7 @@ fn cell_text(
 }
 
 /// One row of the `<compute>` sequence `column`, against the columns already built.
-fn compute_row(
+pub(super) fn compute_row(
     column: &str,
     tree: &Element,
     columns: &BTreeMap<String, Vec<Option<String>>>,
@@ -5009,352 +5070,15 @@ fn compute_row(
 }
 
 /// The columns of one row, as the compute layer sees them.
-struct ColumnFields<'a> {
-    columns: &'a BTreeMap<String, Vec<Option<String>>>,
-    row: usize,
+pub(super) struct ColumnFields<'a> {
+    pub columns: &'a BTreeMap<String, Vec<Option<String>>>,
+    pub row: usize,
 }
 
 impl compute::Fields for ColumnFields<'_> {
     fn get(&self, name: &str) -> Option<String> {
         self.columns.get(name)?.get(self.row)?.clone()
     }
-}
-
-/// How many redraws a `<valid>` constraint gets before the pack is called impossible.
-const VALID_FUSE: usize = 100;
-
-/// A pack whose body is a rule rather than a list.
-///
-/// Two shapes: a lone `<gen>`, which is just that generator; or a COMPOSED body
-/// — local sequences, an output template, and an optional `<valid>` predicate.
-/// The composed form is how an identifier with a check digit lives as editable
-/// data instead of engine code.
-/// Attributes on a `<gen type="template">` that steer the CALL rather than
-/// parameterise the pack behind it. Everything else may replace a same-named
-/// local sequence in the pack body.
-const RESERVED_TEMPLATE_ATTRS: [&str; 15] = [
-    "type",
-    "value",
-    "local",
-    "name",
-    "if",
-    "comment",
-    "anomaly",
-    "anomaly_factor",
-    "anomaly_flag",
-    "missing",
-    "missing_as",
-    "mask",
-    "case",
-    "order",
-    "cycle",
-];
-
-fn pack_generator(
-    body: &str,
-    count: usize,
-    prng: &mut Sfc32,
-    env: &Env,
-    caller: Option<&Gen>,
-    body_seed: &str,
-    // The body is being built for ONE row of the column that named it. The row is already
-    // folded into `body_seed`; a body that ALSO planned per row would draw from a stream the
-    // salt never meant.
-    one_row: bool,
-    // The pack apportions a share over the whole column, so a lone `<gen>` body is built as the
-    // one-sequence body the streaming engine builds from it, keyed the same.
-    whole_column: bool,
-    // The rows of the run the body speaks for in `_total` and `_last`.
-    run_total: usize,
-) -> EngineResult<Vec<String>> {
-    // A body holding <sequence> or <data> is composed; anything else is a lone
-    // <gen>.
-    if !body.contains("<sequence") && !body.contains("<data") {
-        let gen =
-            config_builder::parse_gen_tag(body).map_err(|e| EngineError::Invalid(e.message))?;
-        if !whole_column {
-            return generate(&gen, count, prng, env);
-        }
-        // The one sequence is named `value` and the gen is its first unnamed part, so its
-        // stream is `value#p0` under the body's seed.
-        let mut stream = per_row::Stream::new(body_seed, "value#p0")
-            .for_body()
-            .in_run_of(Some(run_total));
-        if one_row {
-            stream = stream.for_one_row();
-        }
-        return column_values(&gen, count, prng, env, Some(&stream), None, None);
-    }
-
-    let pack =
-        config_builder::parse_pack_body(body).map_err(|e| EngineError::Invalid(e.message))?;
-    let mut local: BTreeMap<String, Vec<Option<String>>> = BTreeMap::new();
-    // The body's built-ins, as a config's: positional, and `_last`/`_total` answering for the
-    // run the body speaks for rather than the span it is built over.
-    local.insert(
-        "_count".to_string(),
-        (0..count).map(|i| Some((i + 1).to_string())).collect(),
-    );
-    local.insert(
-        "_first".to_string(),
-        (0..count).map(|i| Some((i == 0).to_string())).collect(),
-    );
-    local.insert(
-        "_last".to_string(),
-        (0..count)
-            .map(|i| Some((i + 1 == run_total).to_string()))
-            .collect(),
-    );
-    local.insert(
-        "_total".to_string(),
-        vec![Some(run_total.to_string()); count],
-    );
-    let mut pinned: BTreeMap<String, String> = BTreeMap::new();
-    for spec in &pack.sequences {
-        // A caller attribute whose name matches this local sequence replaces it
-        // with a constant column: `<gen type="template"
-        // value="common.internet.email" domain="example.test"/>` is how a pack is
-        // parameterised. It draws nothing, so the rest of the body's
-        // deterministic stream is exactly where it would otherwise be.
-        let overridden = caller
-            .filter(|_| !RESERVED_TEMPLATE_ATTRS.contains(&spec.name.as_str()))
-            .and_then(|g| g.attr(&spec.name))
-            .map(str::to_string);
-        if let Some(value) = overridden {
-            local.insert(spec.name.clone(), vec![Some(value.clone()); count]);
-            pinned.insert(spec.name.clone(), value);
-            continue;
-        }
-        for (name, values) in materialize_local(
-            spec, count, prng, env, &local, body_seed, one_row, run_total,
-        )? {
-            local.insert(name, values);
-        }
-    }
-
-    if let Some(valid) = &pack.validate {
-        enforce_valid(&pack, valid, &mut local, count, prng, env, &pinned)?;
-    }
-
-    let mut rendered = Vec::with_capacity(count);
-    for row in 0..count {
-        let lookup = RowLookup {
-            columns: &local,
-            row,
-            lists: None,
-        };
-        rendered.push(interpolate::apply(
-            &pack.output,
-            env.config.inject.as_deref(),
-            &lookup,
-        )?);
-    }
-    Ok(rendered)
-}
-
-/// One local sequence of a pack body, as the column or columns it contributes.
-///
-/// A COMPOUND sequence contributes one column per field, named `sequence.field`
-/// — the same shape it has in a config, because the reference runs a pack body
-/// through the very sequence builder a config goes through. Every `.tdc` pack
-/// that ships is written this way.
-#[allow(clippy::too_many_arguments)]
-fn materialize_local(
-    spec: &SequenceSpec,
-    count: usize,
-    prng: &mut Sfc32,
-    env: &Env,
-    local: &BTreeMap<String, Vec<Option<String>>>,
-    body_seed: &str,
-    one_row: bool,
-    run_total: usize,
-) -> EngineResult<Vec<(String, Vec<Option<String>>)>> {
-    /// Every stream a body sequence opens inherits whether the body is one row, and the run it
-    /// belongs to.
-    macro_rules! body_stream {
-        ($id:expr) => {{
-            let s = per_row::Stream::new(body_seed, &$id)
-                .for_body()
-                .in_run_of(Some(run_total));
-            if one_row {
-                s.for_one_row()
-            } else {
-                s
-            }
-        }};
-    }
-    if let Source::Compute(tree) = &spec.source {
-        let mut values = Vec::with_capacity(count);
-        for row in 0..count {
-            values.push(Some(compute_row(&spec.name, tree, local, row)?));
-        }
-        return Ok(vec![(spec.name.clone(), values)]);
-    }
-
-    // A `<mix percent>` is how a pack declares a share of its own — 60% of
-    // Spanish surnames are two words — and it is laid out over the whole
-    // generated column, which is why a config that draws from such a pack is
-    // routed here in the first place.
-    if let Source::Mix(mix) = &spec.source {
-        // Keyed by its own name off the body's seed, exactly as the plain-gen branch below is
-        // and as a config's sequence is. Passing no stream left the mix and everything inside
-        // it drawing off the shared prng, so a `<gen type="template">` inside a `<case>` landed
-        // on a different value here than in the other four — the only shape that showed it,
-        // because the case SELECTION agreed and a plain `<data>` or `text` case draws nothing.
-        // "#switch" is the suffix the streaming engine keys a top-level mix by, and a pack body
-        // is built there too — the two engines have to agree on the key or they disagree on the
-        // value.
-        let stream = body_stream!(format!("{}#switch", spec.name));
-        let around = Around {
-            columns: &BTreeMap::new(),
-            siblings: env,
-        };
-        let values = mix_values(mix, count, prng, None, env, Some(&stream), around, None)?
-            .into_iter()
-            .map(Some)
-            .collect();
-        return Ok(vec![(spec.name.clone(), values)]);
-    }
-
-    if let Source::Fields(fields) = &spec.source {
-        // Each field keyed by its own name, exactly as a config's compound field
-        // is. The body used to be a nested build with no stream of its own, so
-        // its fields drew one after another off the shared prng and no
-        // whole-column layout could fire inside one.
-        let mut by_field: Vec<(String, Vec<String>)> = Vec::with_capacity(fields.len());
-        for field in fields {
-            let stream = body_stream!(format!("{}.{}", spec.name, field.name));
-            let values = column_values(&field.gen, count, prng, env, Some(&stream), None, None)?;
-            by_field.push((field.name.clone(), values));
-        }
-        // After every field exists, never during: a group's members must all be
-        // there before the constraint between them means anything.
-        if !spec.distinct_groups.is_empty() {
-            let fields: Vec<&Field> = fields.iter().collect();
-            enforce_distinct(spec, &fields, &mut by_field, body_seed, env, &[])?;
-        }
-        return Ok(by_field
-            .into_iter()
-            .map(|(field_name, values)| {
-                (
-                    format!("{}.{field_name}", spec.name),
-                    values.into_iter().map(Some).collect(),
-                )
-            })
-            .collect());
-    }
-
-    let Some(gen) = spec.gen() else {
-        return not_ported("a pack sequence that is neither a <gen>, a <mix> nor a <compute>");
-    };
-    let stream = body_stream!(spec.name.clone());
-    let produced = column_values(gen, count, prng, env, Some(&stream), None, None)?;
-    let values = produced.into_iter().map(Some).collect();
-    Ok(vec![(spec.name.clone(), values)])
-}
-
-/// Reject and redraw until the pack's `<valid>` predicate holds.
-///
-/// Some identifiers have combinations that were never issued — a region code
-/// that does not exist, a date inside a national ID that never happened.
-/// Redrawing APPENDS to the stream, so the result stays deterministic; the fuse
-/// is there because a constraint no draw can satisfy would otherwise hang the
-/// run rather than report itself.
-#[allow(clippy::too_many_arguments)]
-fn enforce_valid(
-    pack: &config_builder::PackGenerator,
-    valid: &Element,
-    local: &mut BTreeMap<String, Vec<Option<String>>>,
-    count: usize,
-    prng: &mut Sfc32,
-    env: &Env,
-    pinned: &BTreeMap<String, String>,
-) -> EngineResult<()> {
-    // A PINNED sequence is never redrawn. A caller parameter replaces a local sequence
-    // with a constant, and redrawing it threw that constant away: a config asking for a
-    // particular base got values with nothing to do with it and no word of complaint.
-    // When the pin is all the guard reads there is nothing left to re-roll either, so
-    // the answer is fixed before the first attempt and saying so at once beats a
-    // hundred no-ops per row.
-    let redrawable = pack
-        .sequences
-        .iter()
-        .any(|s| !s.is_computed() && !pinned.contains_key(&s.name));
-
-    for row in 0..count {
-        let mut attempts = 0usize;
-        if !redrawable && !holds(valid, local, row)? {
-            let named = pinned
-                .iter()
-                .map(|(name, value)| format!("{name}=\"{value}\""))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let named = if named.is_empty() {
-                "the pinned parameters".to_string()
-            } else {
-                named
-            };
-            return invalid(&format!(
-                "pack generator <valid> rejects the value built from {named}, and every \
-                 sequence the guard reads is pinned, so there is nothing left to redraw. \
-                 Pass a value the pack accepts, or drop the parameter and let the pack \
-                 draw its own."
-            ));
-        }
-        while !holds(valid, local, row)? {
-            if attempts >= VALID_FUSE {
-                return invalid(&format!(
-                    "pack generator <valid> constraint could not be satisfied for row {row} \
-                     after {VALID_FUSE} attempts — the base cannot produce a valid value"
-                ));
-            }
-            attempts += 1;
-            // Every base first, off the shared prng with no keyed stream, as the reference
-            // redraws. A stream keyed by the body's seed and the sequence name answers the
-            // same on every attempt, so a `text` base under it drew one value a hundred
-            // times: a pack whose guard rejected that value failed outright, and one with a
-            // second base redrew only the other and landed elsewhere than the four.
-            for spec in &pack.sequences {
-                if spec.is_computed() || pinned.contains_key(&spec.name) {
-                    continue;
-                }
-                let Some(gen) = spec.gen() else {
-                    return invalid(&format!(
-                        "pack generator <valid> requires simple <gen> base sequences; \
-                         sequence \"{}\" is not supported",
-                        spec.name
-                    ));
-                };
-                let mut one = column_values(gen, 1, prng, env, None, None, None)?;
-                if let Some(column) = local.get_mut(&spec.name) {
-                    column[row] = Some(one.remove(0));
-                }
-            }
-            // Then the derived values, on THIS row, in declaration order. A one-row
-            // recompute read row 0 of every column it named.
-            for spec in &pack.sequences {
-                if let Source::Compute(tree) = &spec.source {
-                    let value = compute_row(&spec.name, tree, local, row)?;
-                    if let Some(column) = local.get_mut(&spec.name) {
-                        column[row] = Some(value);
-                    }
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-fn holds(
-    valid: &Element,
-    local: &BTreeMap<String, Vec<Option<String>>>,
-    row: usize,
-) -> EngineResult<bool> {
-    let fields = ColumnFields {
-        columns: local,
-        row,
-    };
-    compute::evaluate_predicate(valid, &fields).map_err(|e| EngineError::Invalid(e.message))
 }
 
 /// `<gen type="template" value="person.lastName"/>` — a value out of a pack.
@@ -5397,13 +5121,10 @@ fn template_values(
 
     // The pack may name its own locale, which is how one config mixes a Russian
     // name with a French address.
-    let locale = match gen.attr("local").map(str::trim).filter(|l| !l.is_empty()) {
-        Some(l) => l,
-        None => env.config.locale_or_default(),
-    };
+    let locale = pack_locale(gen, env.config);
     let entry = env.packs.load(path, locale)?;
 
-    if let Some(body) = &entry.generator {
+    if entry.is_generator() {
         /*
          * The body gets a SEED and a stream identity, like every other sequence.
          *
@@ -5435,16 +5156,14 @@ fn template_values(
             Some(row) => format!("{column_seed}|{column_id}|{row}"),
             None => format!("{column_seed}|{column_id}"),
         };
-        return pack_body_values(
+        return pack_generator::values(
+            &entry,
             gen,
-            body,
             count,
             prng,
             env,
-            stream,
             &body_seed,
             column_row.is_some(),
-            env.packs.needs_whole_column(path, locale),
         );
     }
 
@@ -5456,40 +5175,6 @@ fn template_values(
         .clone()
         .unwrap_or_else(|| deck::equal_weights(entry.values.len()));
     per_row::exact_text_layout(&entry.values, &weights, count, stream, prng)
-}
-
-/// A pack generator's BODY, built for a column: one value per position.
-///
-/// The body is a run of its own, as long as the column that names the pack — a group's rows, for
-/// a column inside one. Its `_total` and `_last` speak for the whole run, whatever part of it the
-/// column covers.
-#[allow(clippy::too_many_arguments)]
-fn pack_body_values(
-    gen: &Gen,
-    body: &str,
-    count: usize,
-    prng: &mut Sfc32,
-    env: &Env,
-    stream: Option<&per_row::Stream>,
-    body_seed: &str,
-    one_row: bool,
-    whole_column: bool,
-) -> EngineResult<Vec<String>> {
-    let run_total = match stream {
-        Some(s) => s.total.unwrap_or(env.config.count.max(0) as usize),
-        None => count,
-    };
-    pack_generator(
-        body,
-        count,
-        prng,
-        env,
-        Some(gen),
-        body_seed,
-        one_row,
-        whole_column,
-        run_total,
-    )
 }
 
 /// `<gen type="text" value="a,b,c"/>` — one of a written-down list.

@@ -25,7 +25,6 @@ use super::{invalid, EngineResult};
 use crate::generators::advanced_regex;
 use crate::model::{Case, CasePart, Config, Gen, Item, SequenceSpec, Source, Switch};
 use crate::packs::DataPacks;
-use crate::parser::config_builder;
 use crate::sequence::composed::{uniq_fields, uniq_needs_column};
 
 /// The engine a config runs on: 1 in memory, 2 streaming, 3 exact on disk.
@@ -222,7 +221,7 @@ fn disk_route(config: &Config, packs: Option<&DataPacks>) -> EngineChoice {
     // a time. It used to be routed to engine 3, whose lazy build refused it and handed the run to
     // the in-memory engine every time: `check` named an engine that never ran, and under --jobs
     // the refusal reached workers that had nowhere to fall back to (#67).
-    if let Some(owner) = gen_anywhere(config, is_weighted_advanced_regex) {
+    if let Some(owner) = gen_anywhere(config, |gen| has_weighted_choice(gen, config, packs)) {
         return EngineChoice::new(
             1,
             format!("\"{owner}\" has a weighted choice in advanced_regex"),
@@ -261,15 +260,33 @@ fn exact_reason(config: &Config) -> Option<String> {
 }
 
 /// A `<gen type="advanced_regex">` whose pattern weights its branches —
-/// `(?%{70:RU;20:US;10:DE})`.
+/// `(?%{70:RU;20:US;10:DE})` — or a pack whose body draws from one.
 ///
 /// A weighted choice is an exact share over the whole column, so it cannot be
 /// answered one row at a time. Decided by parsing the pattern and counting, not
 /// by searching for the opener: `(?%{` can also appear inside a character class,
 /// where it is four ordinary characters.
-fn is_weighted_advanced_regex(gen: &Gen) -> bool {
-    gen.gen_type == "advanced_regex"
-        && advanced_regex::has_weighted_choice(gen.attr_or("value", ""))
+fn has_weighted_choice(gen: &Gen, config: &Config, packs: Option<&DataPacks>) -> bool {
+    let value = gen.attr_or("value", "");
+    if gen.gen_type == "advanced_regex" {
+        return advanced_regex::has_weighted_choice(value);
+    }
+    pack_of(gen, config, packs)
+        .is_some_and(|(packs, locale, run)| packs.has_weighted_choice(value, locale, run))
+}
+
+/// The packs, the locale the address is read in and the run's own, for a `<gen type="template">`
+/// whose address is known before the run.
+fn pack_of<'p>(
+    gen: &'p Gen,
+    config: &'p Config,
+    packs: Option<&'p DataPacks>,
+) -> Option<(&'p DataPacks, &'p str, &'p str)> {
+    if gen.gen_type != "template" || is_dynamic(gen.attr_or("value", "")) {
+        return None;
+    }
+    let run = config.locale_or_default();
+    Some((packs?, trim_to_none(gen.attr("local")).unwrap_or(run), run))
 }
 
 /// Any `uniq="true"` the exact engine cannot lay out, in words.
@@ -329,23 +346,9 @@ fn links_weighted_row(gen: &Gen) -> bool {
 /// share is planned over the whole column and a rejected row is drawn again after it, and that
 /// order has no form a row at a time.
 fn rejects_and_apportions(gen: &Gen, config: &Config, packs: Option<&DataPacks>) -> bool {
-    let Some(packs) = packs else {
-        return false;
-    };
-    let path = gen.attr_or("value", "");
-    if gen.gen_type != "template" || is_dynamic(path) {
-        return false;
-    }
-    let locale = trim_to_none(gen.attr("local")).unwrap_or_else(|| config.locale_or_default());
-    if !packs.needs_whole_column(path, locale) {
-        return false;
-    }
-    // The question above opened the pack already, so this reads what it kept.
-    packs
-        .load(path, locale)
-        .ok()
-        .and_then(|entry| config_builder::parse_pack_body(entry.generator.as_deref()?).ok())
-        .is_some_and(|body| body.validate.is_some())
+    pack_of(gen, config, packs).is_some_and(|(packs, locale, run)| {
+        packs.rejects_and_apportions(gen.attr_or("value", ""), locale, run)
+    })
 }
 
 /// The first sequence holding a `<gen>` that passes, wherever in it the `<gen>` is written: its

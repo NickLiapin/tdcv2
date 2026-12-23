@@ -414,25 +414,6 @@ pub const GEN_TYPE_ORDER: [&str; 17] = [
     "formula",
 ];
 
-/// The nine builtin template paths, in the order the reference lists them.
-///
-/// Named here rather than derived from the pack registry: this is the list a REFUSAL offers when
-/// no path was given at all, and it has to be the same nine everywhere. Offering one example
-/// where the reference offers three told a reader the language is narrower than it is.
-pub const KNOWN_TEMPLATE_PATHS: [&str; 9] = [
-    "person.male.firstName",
-    "person.female.firstName",
-    "person.lastName",
-    "person.male.diagnosis",
-    "person.female.diagnosis",
-    "person.gender",
-    "person.b_day",
-    "location.country",
-    "date.range",
-];
-
-pub const BUILTIN_TEMPLATE_PATHS: [&str; 2] = ["person.b_day", "date.range"];
-
 pub const PLACEMENT_HINTS: [(&str, &str); 10] = [
     (
         "gen",
@@ -637,60 +618,6 @@ pub const PLANNED_EXPR_FUNCTIONS: [&str; 6] = [
 pub fn lookup<'a>(table: &'a [(&'a str, &'a [&'a str])], key: &str) -> Option<&'a [&'a str]> {
     table.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
 }
-
-/// What the ENGINE reads off a `<gen type="template">` before the pack runs.
-///
-/// Kept in step with `engine::memory::RESERVED_TEMPLATE_ATTRS`. A pack may claim
-/// any OTHER name, which is why the ownership table has no jurisdiction there:
-/// it refused `base=` on the 39 packs that declare a `<sequence name="base">`,
-/// the whole check-digit family, on configs the engine would have run.
-pub const RESERVED_TEMPLATE_ATTRS: [&str; 16] = [
-    "type",
-    "value",
-    "local",
-    "name",
-    "if",
-    "comment",
-    "anomaly",
-    "anomaly_factor",
-    "anomaly_flag",
-    "missing",
-    "missing_as",
-    "missing_when",
-    "mask",
-    "case",
-    "order",
-    "cycle",
-];
-
-/// What the pack-parameter check may skip: the engine-reserved names plus the
-/// wrappers applied around the produced value. Using the union of EVERY
-/// generator's attributes instead meant a name like `points=` was reported by
-/// nobody once the ownership check stopped guessing.
-pub const PACK_WRAPPER_ATTRS: [&str; 22] = [
-    "anomaly",
-    "anomaly_factor",
-    "anomaly_flag",
-    "case",
-    "comment",
-    "count",
-    "cycle",
-    "flag",
-    "if",
-    "local",
-    "mask",
-    "missing",
-    "missing_as",
-    "missing_when",
-    "name",
-    "order",
-    "parent",
-    "repeat",
-    "separator",
-    "type",
-    "value",
-    "distinct",
-];
 
 /// The output wrappers a generator type does NOT put its value through.
 ///

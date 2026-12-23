@@ -17,7 +17,7 @@ use crate::sequence::row_pool;
 
 pub const DEFAULT_COUNT: i32 = 10;
 const DEFAULT_LOCALE: &str = "en";
-const DEFAULT_INJECT: &str = "${{%}}";
+pub(crate) const DEFAULT_INJECT: &str = "${{%}}";
 
 /// The cap on what one regex generator may expand to, when nothing says otherwise.
 pub const DEFAULT_REGEX_MAX_LENGTH: i32 = 32;
@@ -359,7 +359,7 @@ fn case_spec(element: &Element) -> Case {
     }
 }
 
-fn gen_of(element: &Element) -> Gen {
+pub(crate) fn gen_of(element: &Element) -> Gen {
     let attrs = element.attr_map();
     let gen_type = attrs.get("type").cloned().unwrap_or_default();
     Gen::new(gen_type, attrs)
@@ -676,282 +676,35 @@ fn lines(container: &Element) -> Vec<Line> {
         .collect()
 }
 
-/// A pack whose body is a lone `<gen>` tag rather than a list of values.
+/// Every sequence an `<env>`-shaped body declares, in the order of the file: what a pack generator is
+/// made of.
 ///
-/// Some things cannot be listed — every UUID, every account number — so the pack
-/// ships the rule that makes one instead. It is written in the same language a
-/// config is, and parsed by the same grammar, so a pack author needs no second
-/// dialect.
-pub fn parse_gen_tag(source: &str) -> Result<Gen, BuildError> {
-    let parsed = super::parse(source);
-    if !parsed.ok() {
-        let problems: Vec<String> = parsed.problems.iter().map(ToString::to_string).collect();
-        return err(format!(
-            "pack generator did not parse: {}",
-            problems.join("; ")
-        ));
-    }
-    for element in &parsed.tree.elements {
-        if is_gen(element) {
-            let kind = element.attr_value("type").unwrap_or("");
-            if kind.is_empty() {
-                return err("<gen> in a generator body is missing a \"type\" attribute");
-            }
-            if !PRIMITIVE_GENERATOR_TYPES.contains(&kind) {
-                return err(format!(
-                    "generator type \"{kind}\" is not supported as a single-<gen> body \
-                     (supported: {}); to reference data, use <sequence>\u{2026}</sequence> + <data>",
-                    PRIMITIVE_GENERATOR_TYPES.join(", ")
-                ));
-            }
-            return Ok(gen_of(element));
-        }
-    }
-    err(format!("pack generator body has no <gen> tag: {source}"))
-}
-
-/// A composed pack generator: local sequences, an output template, and an
-/// optional `<valid>` predicate.
-///
-/// This is how an identifier with a check digit is expressed as editable data
-/// rather than as engine code: the pack declares the parts, computes the digit,
-/// and names the shape they join into.
-#[derive(Clone, Debug)]
-pub struct PackGenerator {
-    pub sequences: Vec<SequenceSpec>,
-    pub output: String,
-    pub validate: Option<Element>,
-}
-
-/// Constructs that belong somewhere other than directly inside a `<sequence>`.
-///
-/// The same five the validator refuses in a config with TDC013, and refused here
-/// for the same reason — except that in a pack body nothing was refusing them at
-/// all. A `<mix>` written inside a pack's `<sequence>` produced no value and no
-/// complaint in the reference: `${{p.m}}` reached the output as eight literal
-/// characters, which is the one outcome worse than an error, because the run
-/// looks like it worked.
-///
-/// Distribution is an env-level construct: a pack declares its own shares with a
-/// `<mix>` at the top of its body, beside the sequences rather than inside one.
-const MISPLACED_IN_SEQUENCE: [&str; 5] = ["mix", "switch", "case", "default", "map"];
-
-/// Why this pack sequence is refused, or `None` when its children all belong.
-fn misplaced_in_sequence(sequence: &Element) -> Option<String> {
-    for child in &sequence.children {
-        if !MISPLACED_IN_SEQUENCE.contains(&child.name.as_str()) {
-            continue;
-        }
-        let name = &child.name;
-        return Some(format!(
-            "generator has <{name}> directly inside <sequence>, which is not allowed. A <mix> or \
-             <switch> is a named construct of its own — declare it beside the sequences in the \
-             pack body and reach it as ${{{{Name}}}}."
-        ));
-    }
-    None
-}
-
-/// Generator types a pack may use as its whole body.
-///
-/// A pack is a value, so its body may only be something that PRODUCES one on its
-/// own. What is missing from this list is what makes it worth having: `file`
-/// would read a path relative to nothing in particular, `http` would put a
-/// network call behind an address that looks like a word list, and `template`
-/// would let one pack call another and cycle.
-const PRIMITIVE_GENERATOR_TYPES: [&str; 8] = [
-    "text",
-    "number",
-    "regex",
-    "advanced_regex",
-    "symbol",
-    "date",
-    "increment",
-    "decrement",
-];
-
-/// Types allowed for a `<gen>` inside a composed pack's local sequences.
-/// `template` is allowed here and not above: a composed body's whole purpose is
-/// to join values that come from data lists, and a data list is a leaf, so no
-/// cycle is possible through one.
-const COMPOSED_GEN_TYPES: [&str; 9] = [
-    "text",
-    "number",
-    "regex",
-    "advanced_regex",
-    "symbol",
-    "date",
-    "increment",
-    "decrement",
-    "template",
-];
-
-/// The first `<gen>` in this subtree whose type a pack may not use, said as a
-/// refusal.
-///
-/// The parse tree is walked rather than the built spec: a `<mix>` nested inside a
-/// pack's `<sequence>` does not reach the spec here, so walking the spec would
-/// look straight past the one place a network call is easiest to hide.
-fn disallowed_gen_type(element: &Element) -> Option<String> {
-    for node in descendants(element) {
-        if node.name != "gen" {
-            continue;
-        }
-        let kind = node.attr_value("type").unwrap_or("");
-        if !kind.is_empty() && !COMPOSED_GEN_TYPES.contains(&kind) {
-            return Some(format!(
-                "generator uses <gen type=\"{kind}\"> which is not allowed inside a pack generator"
-            ));
-        }
-    }
-    None
-}
-
-/// Every element below this one, depth first.
-fn descendants(element: &Element) -> Vec<&Element> {
-    let mut found = Vec::new();
-    for child in &element.children {
-        found.push(child);
-        found.extend(descendants(child));
-    }
-    found
-}
-
-/// Whole-COLUMN declarations, which a pack body cannot honour.
-///
-/// A pack describes how to build ONE value and is asked for one per row. These
-/// two say something about the column as a whole — which values may repeat
-/// across rows, and in what order they come out — and answering that needs the
-/// row count and every other row, neither of which a pack has. Worse, one pack
-/// can be drawn from by several sequences in one config, so there is no single
-/// column for the pack to be speaking about.
-///
-/// `<distinct>` is deliberately NOT here. It reads like a sibling of `uniq=` and
-/// is not one: it constrains fields against each other WITHIN one row, which is
-/// exactly what a pack can answer on its own — and five shipped full-name packs
-/// rely on it to keep a person's two surnames from coming out the same.
-const WHOLE_COLUMN_ATTRS: [&str; 2] = ["uniq", "order"];
-
-/// What the ENGINE reads off the calling `<gen type="template">` before the pack
-/// runs. A `<sequence>` named one of these can never be set by a caller: the
-/// parameter simply does not exist, however plainly the pack declares it.
-const RESERVED_TEMPLATE_NAMES: [&str; 16] = [
-    "type",
-    "value",
-    "local",
-    "name",
-    "if",
-    "comment",
-    "anomaly",
-    "anomaly_factor",
-    "anomaly_flag",
-    "missing",
-    "missing_as",
-    "missing_when",
-    "mask",
-    "case",
-    "order",
-    "cycle",
-];
-
-/// A pack sequence whose name the engine takes for itself, so no caller can set it.
-///
-/// Measured before this was added: 34 shipped packs were in that state, including
-/// `common.internet.email`, whose documented `local=` chose a LOCALE instead of the
-/// address's local part.
-fn unreachable_parameter(sequence: &Element) -> Option<String> {
-    let name = sequence.attr_value("name")?;
-    if !RESERVED_TEMPLATE_NAMES.contains(&name) {
-        return None;
-    }
-    Some(format!(
-        "generator declares <sequence name=\"{name}\">, and \"{name}\" is read by the engine \
-         off the calling <gen> before this pack runs, so no caller can ever set it. Rename the \
-         sequence: a pack's parameters are its sequence names, and this one is taken."
-    ))
-}
-
-/// Why this pack sequence is refused, or `None` when there is nothing wrong.
-fn whole_column_declaration(sequence: &Element) -> Option<String> {
-    let where_ = match sequence.attr_value("name") {
-        Some(name) => format!("<sequence name=\"{name}\">"),
-        None => "<sequence>".to_string(),
-    };
-    for attr in WHOLE_COLUMN_ATTRS {
-        if sequence.attr_value(attr).unwrap_or("").trim().is_empty() {
-            continue;
-        }
-        return Some(format!(
-            "generator declares {attr}= on {where_}, which a pack cannot honour: a pack builds \
-             ONE value and is asked for one per row, while {attr}= is a property of the whole \
-             column. Declare it on the sequence in the config that draws from this pack instead."
-        ));
-    }
-    None
-}
-
-pub fn parse_pack_body(body: &str) -> Result<PackGenerator, BuildError> {
-    // Wrapped in a document before parsing, exactly as the reference does, so a
-    // pack is written in the same language as a config and read by the same
-    // grammar.
-    let parsed = super::parse(&format!("<tdc><env count=\"1\">{body}</env></tdc>"));
-    if !parsed.ok() {
-        let problems: Vec<String> = parsed.problems.iter().map(ToString::to_string).collect();
-        return err(format!(
-            "pack generator did not parse: {}",
-            problems.join("; ")
-        ));
-    }
-
-    let env = open_child_of_document(&parsed.tree, "tdc").and_then(|tdc| open_child(tdc, "env"));
-    let Some(env) = env else {
-        return err("pack generator body did not parse");
-    };
-
+/// A `<mix>` and a `<switch>` stand beside the sequences and are read by name as they are. A sequence
+/// with nothing in it that makes a value declares no name, so a text that prints it is told so.
+pub(crate) fn body_sequences(body: &Element) -> Result<Vec<SequenceSpec>, BuildError> {
     let mut sequences = Vec::new();
-    let mut output: Option<String> = None;
-    for child in &env.children {
-        if child.kind == Kind::OpenClose {
-            // The same three tags `<env>` reads as a column, because a pack body
-            // IS an `<env>` — a standalone `<mix name="s" percent="60,40">` is
-            // how a pack declares its own shares. Reading only `<sequence>` here
-            // dropped that column silently, and `${{s}}` reached the output as
-            // eight literal characters.
-            match child.name.as_str() {
-                "sequence" => {
-                    if let Some(refused) =
-                        whole_column_declaration(child).or_else(|| unreachable_parameter(child))
-                    {
-                        return err(refused);
-                    }
-                    if let Some(refused) = misplaced_in_sequence(child) {
-                        return err(refused);
-                    }
-                    if let Some(refused) = disallowed_gen_type(child) {
-                        return err(refused);
-                    }
-                    sequences.push(sequence(child)?);
-                }
-                "mix" => sequences.push(mix_sequence(child)),
-                "switch" => sequences.push(switch_sequence(child)),
-                _ => {}
-            }
-            continue;
-        }
-        if child.kind == Kind::Data {
-            output = Some(child.text.clone());
+    for child in body.children.iter().filter(|c| c.kind == Kind::OpenClose) {
+        match child.name.as_str() {
+            "sequence" if makes_a_value(child) => sequences.push(sequence(child)?),
+            "mix" => sequences.push(mix_sequence(child)),
+            "switch" => sequences.push(switch_sequence(child)),
+            "uniq" | "distinct" => sequences.extend(body_sequences(child)?),
+            // `<data>` and `<valid>` are read by whoever asked.
+            _ => {}
         }
     }
+    sequences.retain(|spec| !spec.name.is_empty());
+    Ok(sequences)
+}
 
-    let Some(output) = output else {
-        return err("a composed pack generator needs a <data>...</data> output template");
-    };
-
-    Ok(PackGenerator {
-        sequences,
-        output,
-        validate: open_child(env, "valid").cloned(),
-    })
+fn makes_a_value(sequence: &Element) -> bool {
+    let holds_gen = |parent: &Element| parent.children.iter().any(is_gen);
+    open_child(sequence, "compute").is_some()
+        || holds_gen(sequence)
+        || sequence
+            .children
+            .iter()
+            .any(|c| c.kind == Kind::OpenClose && c.name == "distinct" && holds_gen(c))
 }
 
 /// A boolean attribute, read the way every other one in the DSL is read.

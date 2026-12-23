@@ -371,6 +371,11 @@ impl Lists {
         self.cuts.get(name)
     }
 
+    /// Where every column that can hold a list is cut.
+    pub(super) fn every_cut(&self) -> BTreeMap<String, Cuts> {
+        self.cuts.clone()
+    }
+
     /// The per-row pool of that name, built.
     pub fn pool(&self, name: &str) -> Option<&Rc<Built>> {
         self.pools.get(name)

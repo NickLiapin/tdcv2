@@ -157,6 +157,52 @@ fn find_close(text: &str, content_start: usize, suffix: &str) -> Option<usize> {
     }
 }
 
+/// The names a text refers to, in the order it reads, for a check that they exist.
+pub fn names_in(text: &str, inject: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    let Some((prefix, suffix)) = split_inject(Some(inject)) else {
+        return names;
+    };
+    let mut search = 0usize;
+    while let Some(rel) = text[search..].find(prefix) {
+        let start = search + rel;
+        let content_start = start + prefix.len();
+        search = match find_close(text, content_start, suffix) {
+            Some(content_end) => {
+                names.push(parse_reference(&text[content_start..content_end]).name);
+                content_end + suffix.len()
+            }
+            None => start + next_char_len(text, start),
+        };
+    }
+    names
+}
+
+/// What is wrong with an `inject` pattern, in words, or `None` when it can be used.
+///
+/// The renderer splits it on `(.+)%(.+)`, so it needs one `%` with text on BOTH sides. A pattern that
+/// cannot be split stops interpolation altogether, and every reference reaches the output as it is
+/// written. Asked of `<env inject=>` and of a pack header's `inject:` alike.
+pub fn inject_fault(pattern: &str) -> Option<String> {
+    let holes = pattern
+        .char_indices()
+        .filter(|&(at, c)| c == '%' && at > 0 && at + 1 < pattern.len())
+        .count();
+    match holes {
+        1 => None,
+        0 if pattern.contains('%') => Some(format!(
+            "inject pattern \"{pattern}\" has nothing on both sides of its \"%\" — interpolation \
+             will never match"
+        )),
+        0 => Some(format!(
+            "inject pattern \"{pattern}\" has no \"%\" placeholder — interpolation will never match"
+        )),
+        _ => Some(format!(
+            "inject pattern \"{pattern}\" marks {holes} holes — one marker has room for one"
+        )),
+    }
+}
+
 fn next_char_len(text: &str, at: usize) -> usize {
     text[at..].chars().next().map_or(1, char::len_utf8)
 }
