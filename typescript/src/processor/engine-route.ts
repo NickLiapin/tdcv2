@@ -8,10 +8,7 @@
  * implementation has to agree on.
  */
 
-import {
-  packHasWeightedChoice,
-  resolvePackAddress,
-} from '../data-pack/index.js';
+import { packHasWeightedChoice, resolvePackAddress } from '../data-pack/index.js';
 import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
 import { uniqFields, uniqNeedsColumn } from '../sequence/composed.js';
 import type { CaseSpec, GenSpec, SequenceSpec, SwitchSpec } from '../sequence/index.js';
