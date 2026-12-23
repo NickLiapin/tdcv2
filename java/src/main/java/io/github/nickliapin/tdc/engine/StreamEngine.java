@@ -182,6 +182,22 @@ public final class StreamEngine {
    */
   private StreamReads reads = live;
 
+  /** The columns are built to learn whether they can be, and nothing is read from them. */
+  private boolean buildOnly;
+
+  /**
+   * Build the columns and stop there: no row is read, and no service is asked.
+   *
+   * <p>What {@code check} asks of a config that names this engine. A column this engine cannot
+   * build throws {@link Unsupported} here, in the words the run would have used.
+   */
+  public static void buildOnly(Config config, DataPacks packs, long nowMillis, Path baseDir) {
+    StreamEngine engine =
+        new StreamEngine(config, packs, nowMillis, baseDir, false, null, null, null);
+    engine.buildOnly = true;
+    engine.buildColumns();
+  }
+
   private StreamEngine(
       Config config,
       DataPacks packs,
@@ -621,8 +637,11 @@ public final class StreamEngine {
 
     // Env-level <uniq> comes last, for the same reason <distinct> comes second-to-last: the
     // constraint is about a tuple, so every member has to exist before it can be looked at.
-    for (List<String> group : config.envUniqGroups()) {
-      applyEnvUniq(group, byName);
+    // Finding the tuples that repeat is a pass over every row, which is the run's to make.
+    if (!buildOnly) {
+      for (List<String> group : config.envUniqGroups()) {
+        applyEnvUniq(group, byName);
+      }
     }
 
     // A row asks for one column more than once: `if="Hash == ''"` and the line both read Hash,
@@ -1766,12 +1785,9 @@ public final class StreamEngine {
       throw new Unsupported(
           "pack generator \""
               + attrs.getOrDefault("value", "")
-              + "\" (\""
-              + streamId
-              + "\") has a value apportioned across the whole column — either a share its body "
-              + "declares or a weighted list its body draws from — which cannot be resolved one "
-              + "row at a time; the in-memory engine handles it (run without a forced streaming "
-              + "engine)");
+              + "\" has a value apportioned across the whole column — either a share its body "
+              + "declares or a weighted list its body draws from — which the streaming engines "
+              + "cannot do row by row. Use mode=\"memory\" or omit the engine override.");
     }
 
     String weightColumn = "file".equals(type) ? trimToNull(attrs.get("weight")) : null;

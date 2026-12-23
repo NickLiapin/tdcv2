@@ -239,6 +239,7 @@ public final class TdcParserFacade {
     try {
       TDCParser.DocumentContext tree = parser.document();
       problems.addAll(withClosingTagMismatch(fromAntlr, closingTags.found));
+      EmptyTags.open(tree);
       return new Result(tree, List.copyOf(problems));
     } catch (ElementDepthException refusal) {
       // Past the ceiling there is no tree worth building — parsing it IS the

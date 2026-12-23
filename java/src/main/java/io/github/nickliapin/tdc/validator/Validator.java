@@ -815,7 +815,8 @@ public final class Validator {
       Set<String> scope,
       String extra,
       List<String> declaredAbove,
-      Set<String> published) {}
+      Set<String> published,
+      Set<String> withheld) {}
 
   /**
    * The names a deferred expression may see, where they are NOT the run's.
@@ -886,15 +887,25 @@ public final class Validator {
       String expression, int line, int column, boolean each, String extra) {
     pendingExpressions.add(
         new Pending(
-            diagnostics.size(), expression, line, column, each, exprScope, extra, null, Set.of()));
+            diagnostics.size(), expression, line, column, each, exprScope, extra, null, Set.of(),
+            Set.of()));
   }
 
-  /** The same, for a condition on an {@code each} line, with the names that line publishes. */
+  /**
+   * The same, for a condition on an {@code each} line, with the names that line publishes and the
+   * ones it holds back — see {@link #expressionWithheld}.
+   */
   private void deferLineExpression(
-      String expression, int line, int column, boolean each, Set<String> published) {
+      String expression,
+      int line,
+      int column,
+      boolean each,
+      Set<String> published,
+      Set<String> withheld) {
     pendingExpressions.add(
         new Pending(
-            diagnostics.size(), expression, line, column, each, exprScope, null, null, published));
+            diagnostics.size(), expression, line, column, each, exprScope, null, null, published,
+            withheld));
   }
 
   /**
@@ -919,6 +930,7 @@ public final class Validator {
             exprScope,
             extra,
             above,
+            Set.of(),
             Set.of()));
   }
 
@@ -929,7 +941,7 @@ public final class Validator {
    * expressions are: a case body may name a column declared BELOW it, and the run resolves that
    * happily, so checking mid-walk would invent errors on configs that work.
    */
-  private record PendingData(int at, String text, int line, int column) {}
+  private record PendingData(int at, String text, int line, int column, Set<String> scope) {}
 
   private final List<PendingData> pendingCaseData = new ArrayList<>();
 
@@ -951,7 +963,8 @@ public final class Validator {
       String other,
       int line,
       int column,
-      String enclosing) {}
+      String enclosing,
+      boolean quoted) {}
 
   private final List<PendingFilter> pendingPoolFilters = new ArrayList<>();
 
@@ -1031,6 +1044,7 @@ public final class Validator {
       documentRegexMaxLength = RegexGen.DEFAULT_MAX_LENGTH;
     }
 
+    checkOneTdc(document, tdc);
     checkOneEnvOneBlock(tdc);
     TDCParser.OpenCloseElementContext env = findElement(tdc.content(), "env");
     TDCParser.OpenCloseElementContext block = findElement(tdc.content(), "block");
@@ -1047,6 +1061,7 @@ public final class Validator {
     // thought to hook would keep its silence — and because the reference reports them first.
     checkAllUnknownAttrs(tdc.content().element(), false);
     checkClosedTagAttrs("tdc", tdc.attr(), line(tdc), column(tdc));
+    checkEnvEngine(env);
     // Printed anywhere in the output: a lookup table printed once in <before> is read too.
     Set<String> printed = new LinkedHashSet<>(JsonLists.eachPools(block));
     if (env != null && env.content() != null) {
@@ -1101,10 +1116,12 @@ public final class Validator {
         }
       }
       expressionExtra = item.published();
+      expressionWithheld = item.withheld();
       expressionScoped = item.scope() != null;
       checkExpressionNames(item.expression(), item.line(), item.column(), item.each());
       expressionScoped = false;
       expressionExtra = Set.of();
+      expressionWithheld = Set.of();
       published.forEach(declaredNames::remove);
       declaredAbove = null;
       expressionBuiltin = null;
@@ -1129,7 +1146,17 @@ public final class Validator {
     int dataShift = 0;
     for (PendingData item : pendingData) {
       int before = diagnostics.size();
+      Set<String> outer = null;
+      if (item.scope() != null) {
+        outer = new LinkedHashSet<>(declaredNames);
+        declaredNames.clear();
+        declaredNames.addAll(item.scope());
+      }
       checkInterpolationNames(item.text(), item.line(), item.column());
+      if (outer != null) {
+        declaredNames.clear();
+        declaredNames.addAll(outer);
+      }
       List<Diagnostic> found = new ArrayList<>(diagnostics.subList(before, diagnostics.size()));
       diagnostics.subList(before, diagnostics.size()).clear();
       for (int i = 0; i < found.size(); i++) {
@@ -1141,6 +1168,11 @@ public final class Validator {
     // Last, over the whole document in order: an entity prints the same wherever a <data>
     // stands, so the pass does not care where that is.
     checkDataEntities(tdc);
+
+    // Asked of a config that is right in every other way: it reads the columns as the run does.
+    if (env != null && !Diagnostic.hasErrors(diagnostics)) {
+      checkUniqGroupsFit(document, env);
+    }
   }
 
   /** The code a run takes back — see {@link #checkEnv}; {@code check} is where it is shown. */
@@ -1617,24 +1649,13 @@ public final class Validator {
     Map<String, String> envAttrs = attributes(env.attr());
     locale = envAttrs.getOrDefault("local", "en");
 
+    // `--count` decides what the run does, so it decides what the arithmetic checks are about.
+    // The declared one still has to parse: an override does not excuse `count="x"`.
     String count = envAttrs.get("count");
-    if (count != null) {
-      try {
-        if (Integer.parseInt(count.trim()) < 0) {
-          throw new NumberFormatException();
-        }
-        envCount = Long.parseLong(count.trim());
-      } catch (NumberFormatException e) {
-        error("TDC020", "invalid count \"" + count + "\" — expected a non-negative integer",
-            "", at(env, "count")[0], at(env, "count")[1]);
-      }
-    }
-
-    // Applied after the declared value is read, because the declared one still has to parse —
-    // an override does not excuse `count="x"`.
-    if (countOverride != null) {
-      envCount = countOverride;
-    }
+    Long declaredCount = count == null ? null : readEnvCount(env, count);
+    Long asked = countOverride != null ? countOverride : declaredCount;
+    envCount = asked == null ? envCount : asked;
+    rows = asked == null ? DEFAULT_COUNT : asked;
 
     // The renderer splits on `(.+)%(.+)`, so the pattern needs a `%` with something on BOTH
     // sides. Counting the `%` alone let "%%" and "%x" through: they have one, they cannot be
@@ -1724,7 +1745,7 @@ public final class Validator {
         } else if ("assert".equals(tag)) {
           // An assertion is read over the finished run, against the run's own names.
           exprScope = null;
-          checkAssert(self);
+          checkAssert(self.attr(), line(self), column(self));
         }
         continue;
       }
@@ -1742,6 +1763,10 @@ public final class Validator {
       } else if (FIXTURE_TAG_NAMES.contains(tag)) {
         // A fixture holds text and <line>s; anything else was ignored in silence.
         checkFixtureItems(open, tag);
+      } else if ("assert".equals(tag)) {
+        exprScope = null;
+        checkAssertBody(open);
+        checkAssert(open.attr(), line(open), column(open));
       }
     }
     // Once, at the end: a row= link is free to span sequences, so its members are only all in view
@@ -1750,12 +1775,19 @@ public final class Validator {
     exprScope = null;
   }
 
-  /** The pool whose members the walk is in, and where its names start — see leavePool. */
+  /** The pool whose members the walk is in, and where its own names start on the one list. */
   private TDCParser.OpenCloseElementContext walkedPool;
 
   private int poolOrderFrom;
 
-  private Set<String> poolNamesBefore = Set.of();
+  /** What was declared when the walk entered the pool, given back as it leaves. */
+  private List<String> outsideOrder = List.of();
+
+  private Set<String> outsideNames = Set.of();
+
+  /** The row's columns the members of a pool with a lifetime may read; absent for a pool of the run. */
+  private final Map<TDCParser.OpenCloseElementContext, List<String>> poolSees =
+      new java.util.IdentityHashMap<>();
 
   /**
    * The pools declared so far, in order: a member may draw from one of those and from nothing
@@ -1777,9 +1809,7 @@ public final class Validator {
     checkPool(pool);
     checkPoolMemberRefs(pool, poolsAbove);
 
-    walkedPool = pool;
-    poolOrderFrom = declaredOrder.size();
-    poolNamesBefore = new java.util.HashSet<>(declaredNames);
+    enterPool(pool);
     Set<String> passes = new java.util.HashSet<>(POOL_CHILDREN);
     passes.add("block");
     for (TDCParser.ElementContext child : pool.content().element()) {
@@ -1803,8 +1833,7 @@ public final class Validator {
         walkGroupMembers(open, tag);
       }
     }
-    leavePool(poolOrderFrom, poolNamesBefore);
-    walkedPool = null;
+    leavePool();
 
     String declaredPool = attributes(pool.attr()).get("name");
     if (declaredPool != null && !declaredPool.isBlank()) {
@@ -1954,7 +1983,10 @@ public final class Validator {
     String parent = attrs.get("parent");
     if (parent != null) {
       String parentName = parent.contains(".") ? parent.substring(0, parent.indexOf('.')) : parent;
-      if (parentName.isEmpty()) {
+      // `parent="Gender."` asks for a row whose Gender is nothing at all, which no row is: the
+      // column came out blank from top to bottom. A dot promises a value.
+      boolean promised = parent.length() == parentName.length() + 1;
+      if (parentName.isEmpty() || promised) {
         error("TDC034", "invalid parent reference \"" + parent + "\"",
             "Syntax: parent=\"ParentName\" or parent=\"ParentName.Value\".",
             at(open, "parent")[0], at(open, "parent")[1]);
@@ -1989,6 +2021,7 @@ public final class Validator {
         checkParentOnWholeColumn(open, parent);
       }
       if (!parentName.isEmpty()
+          && !promised
           && declaredOrder.contains(parentName)
           && valuelessNames.contains(parentName)) {
         // A parent selects rows by the VALUE it produced. A compound is a group of fields and
@@ -2008,6 +2041,7 @@ public final class Validator {
     } else if ("mix".equals(tag)) {
       checkMix(open);
     } else if ("sequence".equals(tag)) {
+      checkBooleanAttr(open.attr(), "uniq", Validator::anyCaseBoolean);
       // Size, not shape: what this column will COST at this run length.
       if (!drawsCounter(open)) {
         checkUniqMemory(open, name);
@@ -2022,6 +2056,7 @@ public final class Validator {
       for (TDCParser.ElementContext inner : open.content().element()) {
         checkGensIn(inner, shape);
       }
+      checkWalkIsLongEnough(open);
     }
     currentSequence = null;
     if ("conditional".equals(shape)) {
@@ -2107,9 +2142,30 @@ public final class Validator {
    * {@code <pool name="P"><sequence name="m">} is {@code P.m} to a row, and a bare {@code m} below
    * is no sequence (TDC215, TDC193). The reference drops them from its one list at this point.
    */
-  private void leavePool(int orderFrom, Set<String> namesBefore) {
-    declaredOrder.subList(orderFrom, declaredOrder.size()).clear();
-    declaredNames.retainAll(namesBefore);
+  private void leavePool() {
+    declaredOrder.clear();
+    declaredOrder.addAll(outsideOrder);
+    declaredNames.clear();
+    declaredNames.addAll(outsideNames);
+    walkedPool = null;
+  }
+
+  /**
+   * The walk reaches a pool's members, and what they may not read is put away until it leaves.
+   *
+   * <p>A formula, a {@code <switch on=>}, an {@code of=}, a {@code parent=} and a {@code <compute>}
+   * all ask these lists what is declared, so {@code expr="Price + 1"} naming a column no member can
+   * see was a valid config — and the run read the name as a word and printed {@code Price1}. Only
+   * {@code if=} was ever told the difference.
+   */
+  private void enterPool(TDCParser.OpenCloseElementContext pool) {
+    outsideOrder = new ArrayList<>(declaredOrder);
+    outsideNames = new LinkedHashSet<>(declaredNames);
+    List<String> visible = poolSees.getOrDefault(pool, List.of());
+    declaredOrder.retainAll(visible);
+    declaredNames.retainAll(new java.util.HashSet<>(visible));
+    poolOrderFrom = declaredOrder.size();
+    walkedPool = pool;
   }
 
   /**
@@ -2799,6 +2855,7 @@ public final class Validator {
     }
     checkRowPoolFieldNames(pool, poolName, rowColumns);
     rowPoolColumns.put(poolName.trim(), rowColumns);
+    poolSees.put(pool, rowColumns);
     // A member's if= reads the pool's own fields and, here, the row's columns as well.
     for (TDCParser.OpenCloseElementContext member : poolMemberNodesOf(pool)) {
       Set<String> scope = poolMemberScope.get(member);
@@ -3229,6 +3286,20 @@ public final class Validator {
     }
     String left = sides[0].trim();
     String right = sides[1].trim();
+    // `dept == 'North'` is `dept == North` with the word marked as one. Only the bare spelling was
+    // read here, so a filter that could never match passed the check and stopped the run.
+    String word = fields.contains(left) ? quotedText(right) : null;
+    String subject = left;
+    if (word == null && fields.contains(right)) {
+      word = quotedText(left);
+      subject = right;
+    }
+    if (word != null) {
+      pendingPoolFilters.add(new PendingFilter(
+          diagnostics.size(), expression.trim(), poolName, subject, word, line, column, enclosing,
+          true));
+      return;
+    }
     if (!PLAIN_NAME.matcher(left).matches() || !PLAIN_NAME.matcher(right).matches()) {
       return;
     }
@@ -3240,7 +3311,7 @@ public final class Validator {
     }
     pendingPoolFilters.add(new PendingFilter(
         diagnostics.size(), expression.trim(), poolName,
-        leftIsField ? left : right, leftIsField ? right : left, line, column, enclosing));
+        leftIsField ? left : right, leftIsField ? right : left, line, column, enclosing, false));
   }
 
   /**
@@ -3290,6 +3361,8 @@ public final class Validator {
                 || (declaredNames.contains(item.other()) && !poolOnly);
         columnValues = finiteValues.get(item.other());
       }
+      // In quotes it is a word whatever the columns are called.
+      isColumn &= !item.quoted();
       List<String> otherValues = isColumn ? columnValues : List.of(item.other());
       if (otherValues == null || otherValues.isEmpty()) {
         continue;
@@ -3809,7 +3882,14 @@ public final class Validator {
   private void checkDerivedPlace(
       TDCParser.SelfClosingElementContext gen, Map<String, String> attrs, String type,
       String place) {
-    if ("sequence".equals(place) || !isDerived(type, attrs)) {
+    if ("sequence".equals(place)) {
+      return;
+    }
+    if ("template".equals(type) && attrs.getOrDefault("value", "").contains("${{")) {
+      checkRowAddressPlace(gen, attrs, place);
+      return;
+    }
+    if (!isDerived(type, attrs)) {
       return;
     }
     boolean wholeRun =
@@ -4077,7 +4157,10 @@ public final class Validator {
     // count of values, whatever the run's count is.
     boolean inPool = poolMemberNodes.contains(open);
     Long count = inPool ? poolMemberSize.get(open) : Long.valueOf(envCount);
-    if (count == null || count < UNIQ_WARN_ROWS) {
+    // A compound of text lists is laid out on disk and holds no column, so it is worth a word only
+    // when <env> asks for the in-memory engine by name.
+    boolean onDisk = !inPool && laidOutOnDisk(open);
+    if (count == null || count < UNIQ_WARN_ROWS || (onDisk && !inMemory)) {
       return;
     }
     double mb = count * (double) UNIQ_BYTES_PER_VALUE / 1024 / 1024;
@@ -4089,12 +4172,7 @@ public final class Validator {
             + grouped(count) + (inPool
                 ? " pool members — memory that follows the pool's count"
                 : " rows — memory that follows the row count"),
-        "Keeping a promise about the finished column costs memory that follows count, on every "
-            + "engine — the cost belongs to the promise, not to one of them. About 250 bytes a "
-            + "value, measured; a compound uniq measures higher still. A single drawn column pays "
-            + "twice: drawing without replacement cannot be done a row at a time, so that shape "
-            + "also runs in memory whatever mode= asks for. It works — it is worth being "
-            + "deliberate about at this size.",
+        whyHeld(inPool, onDisk),
         line(open), column(open));
   }
 
@@ -4546,6 +4624,15 @@ public final class Validator {
       TDCParser.OpenCloseElementContext open,
       List<TDCParser.OpenCloseElementContext> cases,
       boolean named) {
+    // A word that is neither says nothing about which branch was meant, so the wiring waits for
+    // it.
+    boolean readable = true;
+    for (TDCParser.OpenCloseElementContext branch : cases) {
+      readable &= checkBooleanAttr(branch.attr(), "anomaly", Validator::anyCaseBoolean);
+    }
+    if (!readable) {
+      return;
+    }
     String flag = attributes(open.attr()).get("flag");
     TDCParser.OpenCloseElementContext firstMarked = null;
     for (TDCParser.OpenCloseElementContext branch : cases) {
@@ -4930,6 +5017,7 @@ public final class Validator {
     checkRunning(gen, attrs, type);
     checkStat(gen, attrs, type);
     checkFormula(gen, attrs, type);
+    checkPrevInPool(gen, attrs, type, place);
     checkCounter(gen, attrs, type);
     checkDateTemplates(gen, attrs, type);
     // A conditional gen carries `if` as its branch condition, and a plain one may have one too.
@@ -5299,6 +5387,11 @@ public final class Validator {
       TDCParser.SelfClosingElementContext gen, Map<String, String> attrs) {
     String raw = attrs.get("anomaly_factor");
     if (raw == null) {
+      return;
+    }
+    if (!raw.isBlank() && !Double.isFinite(asNumber(raw))) {
+      error("TDC090", "invalid anomaly_factor \"" + raw + "\" — expected a number", "",
+          at(gen, "anomaly_factor")[0], at(gen, "anomaly_factor")[1]);
       return;
     }
     Double factor = io.github.nickliapin.tdc.generators.Imperfections.spikeable(raw.trim());
@@ -6233,7 +6326,8 @@ public final class Validator {
               line(gen), column(gen));
         } else if (value.contains("${{")) {
           // An address that names a field is not known until the row is, so there is nothing
-          // to look up here. The engine resolves it per row and reports what it cannot find.
+          // to look up here but the columns it is made of.
+          checkAddressNames(gen, value);
           return;
         } else if (!BUILTIN_TEMPLATE_PATHS.contains(value.trim())
             && packs != null
@@ -6978,6 +7072,7 @@ public final class Validator {
     List<String> amplitudes = waveEntries(attrs.get("amplitude"));
     List<String> peaks = waveEntries(attrs.get("peak_at"));
 
+    checkLevels(gen, attrs);
     checkDecimalsAttr(gen, attrs);
     checkNoiseCorrelation(gen, attrs);
     checkWaveLists(gen, periods, amplitudes, peaks);
@@ -7311,9 +7406,7 @@ public final class Validator {
       error("TDC281",
           "the range ends before it starts — \"" + pair[1] + "\" is earlier than \"" + pair[0]
               + "\"",
-          "Write the smaller bound first: \"" + pair[1] + "\"..\"" + pair[0]
-              + "\". A reversed range used to be swapped silently, which meant drawing from a "
-              + "range nobody wrote.",
+          "Write the earlier bound first: \"" + pair[1] + "\"..\"" + pair[0] + "\".",
           where[0], where[1]);
     }
   }
@@ -7595,9 +7688,9 @@ public final class Validator {
       }
       error("TDC263",
           "${{…}} in " + entry.getKey() + "= is not expanded — the braces are literal text here",
-          "Interpolation reaches the text inside the <data> of a <line> and <gen "
-              + "type=\"template\" value=>, and nowhere else. To make one column depend on "
-              + "another, read it in an if= condition, or build the value in a <compute> sequence.",
+          "Interpolation reaches the text inside the <data> of a <line>, a <case> or a <default>, "
+              + "and <gen type=\"template\" value=>. To make one column depend on another, read it "
+              + "in an if= condition, or build the value in a <compute> sequence.",
           at(gen, entry.getKey())[0], at(gen, entry.getKey())[1]);
       found = true;
     }
@@ -7730,15 +7823,8 @@ public final class Validator {
     if (raw == null) {
       return;
     }
-    String word = raw.trim();
-    if (!"true".equals(word) && !"false".equals(word)) {
-      error("TDC289", "\"distinct\" takes true or false, not \"" + word + "\"",
-          "distinct=\"true\" draws a repeat list without replacement. Omit it, or write "
-              + "distinct=\"false\".",
-          at(gen, "distinct")[0], at(gen, "distinct")[1]);
-      return;
-    }
-    if ("false".equals(word)) {
+    if (!checkBooleanAttr(gen.attr(), "distinct", word -> isBooleanWord(word.trim()))
+        || "false".equals(raw.trim())) {
       return;
     }
 
@@ -7837,8 +7923,9 @@ public final class Validator {
    *
    * <p>A case body is several parts JOINED into one value, so a condition on one part has no
    * answer to give: if it were false, the part would have to become something, and there is no
-   * honest candidate. The branch already carries its own condition. It used to be accepted and
-   * ignored, so the value appeared on EVERY row.
+   * honest candidate. Nor can the branch carry it: a {@code <mix>} picks its case by share and a
+   * {@code <switch>} by key (TDC128). It used to be accepted and ignored, so the value appeared on
+   * EVERY row.
    */
   private void checkCaseGenIf(String condition, int[] pos) {
     if (condition == null) {
@@ -7847,9 +7934,8 @@ public final class Validator {
     error("TDC269",
         "if= is not read on a <gen> inside a <case>: a case body is several parts joined, so a "
             + "condition on one part has no value to fall back to",
-        "Put the condition on the branch \u2014 <case if=\"\u2026\"> \u2014 or move the <gen> "
-            + "into a <sequence> of its own, where a false condition falls through to the next "
-            + "<gen>.",
+        "Move the <gen> into a <sequence> of its own, above this one, where a false condition "
+            + "falls through to the next <gen>, and name it in the case: <data>${{Name}}</data>.",
         pos[0], pos[1]);
   }
 
@@ -7899,7 +7985,11 @@ public final class Validator {
                   diagnostics.size(),
                   PairedData.restore(data.dataContent().getText()),
                   data.getStart().getLine(),
-                  data.getStart().getCharPositionInLine()));
+                  data.getStart().getCharPositionInLine(),
+                  // Inside a pool only what a member may read, declared above this case: a pool is
+                  // filled in declaration order by every engine, so a name below reached the output
+                  // as the text ${{Name}}.
+                  exprScope == null ? null : new LinkedHashSet<>(declaredOrder)));
         }
         continue;
       }
@@ -8000,6 +8090,9 @@ public final class Validator {
       error("TDC191", "unknown order \"" + order + "\"",
           "Supported: random (default), sequential.",
           at(gen, "order")[0], at(gen, "order")[1]);
+    }
+    if ("sequential".equals(order)) {
+      checkBooleanAttr(gen.attr(), "cycle", Validator::isBooleanWord);
     }
   }
 
@@ -8243,7 +8336,9 @@ public final class Validator {
       checkIfExpression(condition, where[0], where[1]);
       Set<String> published = new LinkedHashSet<>(scope.names());
       published.addAll(eachNames(eachName, true));
-      deferLineExpression(condition, where[0], where[1], scope.each() || each != null, published);
+      deferLineExpression(
+          condition, where[0], where[1], scope.each() || each != null, published,
+          ownPositions(eachName, scope));
     }
     String column = firstNamedData(group);
     if (column != null) {
@@ -8375,7 +8470,8 @@ public final class Validator {
       checkIfExpression(lineCondition, where[0], where[1]);
       Set<String> published = new LinkedHashSet<>(scope.names());
       published.addAll(eachNames(eachName, true));
-      deferLineExpression(lineCondition, where[0], where[1], walksAList, published);
+      deferLineExpression(
+          lineCondition, where[0], where[1], walksAList, published, ownPositions(eachName, scope));
       // The same rule one level up: a conditional <line> holding a typed column. The column is
       // collected once per card either way, so the condition is dropped. Said once, for the
       // first such column.
@@ -8431,7 +8527,7 @@ public final class Validator {
                 where[0], where[1]);
           }
           checkIfExpression(condition, where[0], where[1]);
-          deferLineExpression(condition, where[0], where[1], walksAList, names);
+          deferLineExpression(condition, where[0], where[1], walksAList, names, Set.of());
         }
         for (String[] found : JsonLists.check(text, listSeparators, walked)) {
           warn("TDC312", found[0], found[1], dataLine, dataColumn);
@@ -8506,9 +8602,7 @@ public final class Validator {
       return names;
     }
     if (!forIf) {
-      for (String position : List.of("_item", "_first", "_last")) {
-        names.add(eachName + "." + position);
-      }
+      names.addAll(positionNames(eachName));
     }
     if (!declaredNames.contains(eachName)) {
       for (String field : poolFields.getOrDefault(eachName, List.of())) {
@@ -8851,6 +8945,7 @@ public final class Validator {
     if (expressionScoped || !EQUALITY_OPERATORS.contains(binary.op())) {
       return;
     }
+    checkQuotedValue(binary, line, column);
     if (!(binary.left() instanceof io.github.nickliapin.tdc.expr.Expr.Name left)
         || !(binary.right() instanceof io.github.nickliapin.tdc.expr.Expr.Name right)) {
       return;
@@ -8953,6 +9048,14 @@ public final class Validator {
     // A whole path the line itself publishes — a pool record's field or a position on an `each`
     // line (`Doctors.dept.id`, `Doctors._last`) — whose root is a pool, not a sequence.
     if (tail != null && expressionExtra.contains(path)) {
+      return;
+    }
+    if (expressionWithheld.contains(path)) {
+      error("TDC215",
+          "\"" + path + "\" cannot be read here — it counts the elements this if= lets through",
+          "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\""
+              + root + "\">.",
+          line, column);
       return;
     }
 
@@ -9466,14 +9569,14 @@ public final class Validator {
    * {@code each=} is answered on every row, and a tag carrying both would leave a reader to guess
    * which the sentence in {@code says=} describes.
    */
-  private void checkAssert(TDCParser.SelfClosingElementContext self) {
+  private void checkAssert(List<TDCParser.AttrContext> tag, int line, int column) {
     {
-      Map<String, String> attrs = attributes(self.attr());
+      Map<String, String> attrs = attributes(tag);
       String that = attrs.getOrDefault("that", "").trim();
       String each = attrs.getOrDefault("each", "").trim();
       String says = attrs.getOrDefault("says", "").trim();
       if (!that.isEmpty() && !each.isEmpty()) {
-        int[] where = at(self, "each");
+        int[] where = at(tag, "each", line, column);
         error(
             "TDC306",
             "<assert> has both that= and each= — they answer different questions",
@@ -9487,8 +9590,8 @@ public final class Validator {
         // Point at whichever of the two was actually written. A blank each= is the commonest way
         // to reach here, and a caret on the tag would leave a reader looking for an attribute
         // that is right there.
-        int[] fallback = at(self, "each");
-        int[] where = at(self.attr(), "that", fallback[0], fallback[1]);
+        int[] fallback = at(tag, "each", line, column);
+        int[] where = at(tag, "that", fallback[0], fallback[1]);
         error(
             "TDC265",
             "<assert> has no condition — that= or each= is required",
@@ -9502,7 +9605,7 @@ public final class Validator {
       String attrName = that.isEmpty() ? "each" : "that";
       String written = that.isEmpty() ? each : that;
       if (says.isEmpty()) {
-        int[] where = at(self, "says");
+        int[] where = at(tag, "says", line, column);
         error(
             "TDC266",
             "<assert " + attrName + "=\"" + written + "\"> has no message — says= is required",
@@ -9511,9 +9614,555 @@ public final class Validator {
             where[0],
             where[1]);
       }
-      int[] where = at(self, attrName);
+      int[] where = at(tag, attrName, line, column);
       checkIfExpression(written, where[0], where[1]);
       deferExpression(written, where[0], where[1], false);
+    }
+  }
+
+  // ── what the run cannot use, said before it ──────────────────────────────────────────────
+
+  private static final Set<String> ENGINE_WORDS = Set.of("1", "2", "3");
+
+  private static final Set<String> MODE_WORDS = Set.of("memory", "disk", "sequential", "stream");
+
+  /** How many rows a config without {@code count=} makes. */
+  private static final long DEFAULT_COUNT = 10;
+
+  /** Digits, with spaces around them if the author left some: no other script's, no sign but +. */
+  private static final java.util.regex.Pattern WHOLE_COUNT =
+      java.util.regex.Pattern.compile("\\s*\\+?[0-9]+\\s*");
+
+  /** What to write instead of a word that is neither true nor false, by attribute. */
+  private static final Map<String, String> BOOLEAN_HINTS =
+      Map.of(
+          "distinct",
+          "distinct=\"true\" draws a repeat list without replacement. Omit it, or write "
+              + "distinct=\"false\".",
+          "uniq",
+          "uniq=\"true\" gives every row a value no other row has. Omit it, or write "
+              + "uniq=\"false\".",
+          "cycle",
+          "cycle=\"false\" stops the run when an order=\"sequential\" list has no value left; "
+              + "cycle=\"true\", which is also what leaving it out means, starts the list again.",
+          "anomaly",
+          "anomaly=\"true\" on a <case> marks its rows in the column flag= names. Omit it, or "
+              + "write anomaly=\"false\".");
+
+  private static final java.util.regex.Pattern QUOTED =
+      java.util.regex.Pattern.compile("'([^'\\\\]+)'|\"([^\"\\\\]+)\"");
+
+  /** How many rows the run makes, whoever says so: --count, {@code <env count=>} or neither. */
+  private long rows = DEFAULT_COUNT;
+
+  /** {@code <env mode="sequential">} — the one mode {@code prev()} works in. */
+  private boolean sequentialMode;
+
+  /** {@code <env>} names the in-memory engine, by mode or by number. */
+  private boolean inMemory;
+
+  /**
+   * The positions the condition being checked may not read — {@code Orders._last} in the {@code
+   * if=} of {@code <line each="Orders">}.
+   *
+   * <p>They count the elements the condition keeps, so they are not there yet when it is asked. For
+   * a pool nothing of that name was declared and the condition was refused; a list IS a sequence,
+   * so {@code Orders._last} read as "is this order the word _last", which is never true, and the
+   * line vanished without a word.
+   */
+  private Set<String> expressionWithheld = Set.of();
+
+  /** {@code <env count=>}, or null — said as TDC020 — when it is not a whole number. */
+  private Long readEnvCount(TDCParser.OpenCloseElementContext env, String raw) {
+    if (WHOLE_COUNT.matcher(raw).matches()) {
+      try {
+        return (long) Integer.parseInt(raw.trim());
+      } catch (NumberFormatException e) {
+        // Past what a run can count to: the same refusal.
+      }
+    }
+    error("TDC020", "invalid count \"" + raw + "\" — expected a non-negative integer", "",
+        at(env, "count")[0], at(env, "count")[1]);
+    return null;
+  }
+
+  /**
+   * TDC338 for a word neither attribute knows, and for two attributes that contradict each other.
+   *
+   * <p>{@code engine=} and {@code mode=} used to be read by the run alone, so {@code engine="4"}
+   * and {@code mode="fast"} were valid configs that stopped with a sentence carrying no code and no
+   * line. The run keeps its own check, for callers who render without validating.
+   */
+  private void checkEnvEngine(TDCParser.OpenCloseElementContext env) {
+    if (env == null) {
+      return;
+    }
+    Map<String, String> attrs = attributes(env.attr());
+    String engine = attrs.getOrDefault("engine", "");
+    String mode = attrs.getOrDefault("mode", "");
+    // Blank is the same as not written, to the run as well.
+    if (!mode.isEmpty() && !MODE_WORDS.contains(mode)) {
+      error("TDC338",
+          "invalid mode \"" + mode + "\" — expected \"memory\", \"disk\" or \"sequential\"",
+          "disk is the default and picks an engine from the config. memory holds the whole run at "
+              + "once; sequential computes rows strictly in order, which is what prev() needs.",
+          at(env, "mode")[0], at(env, "mode")[1]);
+    }
+    if (!engine.isEmpty() && !ENGINE_WORDS.contains(engine)) {
+      error("TDC338",
+          "invalid engine \"" + engine + "\" — expected \"1\" (in-memory), \"2\" (streaming), or "
+              + "\"3\" (exact-on-disk)",
+          "Leave engine= out and the run picks one from the config.",
+          at(env, "engine")[0], at(env, "engine")[1]);
+    } else if (!engine.isEmpty() && "sequential".equals(mode) && !"1".equals(engine)) {
+      error("TDC338",
+          "engine=\"" + engine + "\" contradicts mode=\"sequential\"",
+          "Rows must be computed in order, and only engine 1 does that. Drop one of the two.",
+          at(env, "engine")[0], at(env, "engine")[1]);
+    }
+    sequentialMode = "sequential".equals(mode);
+    // `engine=` is read before `mode=`, as the run reads it.
+    inMemory =
+        engine.isEmpty() ? "memory".equals(mode) || "sequential".equals(mode) : "1".equals(engine);
+  }
+
+  /** The TDC342 of a named engine that cannot build the config, at the attribute that named it. */
+  public static Diagnostic namedEngineRefuses(TDCParser.DocumentContext document, String message) {
+    TDCParser.OpenCloseElementContext tdc = findElement(document, "tdc");
+    TDCParser.OpenCloseElementContext env = findElement(tdc.content(), "env");
+    TDCParser.OpenCloseElementContext named = env == null ? tdc : env;
+    String by = attributes(named.attr()).getOrDefault("engine", "").isEmpty() ? "mode" : "engine";
+    int[] where = at(named, by);
+    return Diagnostic.error("TDC342", message,
+        "Leave " + by + "= out, and the run picks an engine that can build every column.",
+        where[0], where[1]);
+  }
+
+  /**
+   * Anything beside the one {@code <tdc>} a file holds.
+   *
+   * <p>The run takes one {@code <tdc>} and looks no further, so a second one — two configs pasted
+   * into one file — was dropped whole, and so was an {@code <env>} left outside the tag, both from
+   * a file {@code check} called valid.
+   */
+  private void checkOneTdc(
+      TDCParser.DocumentContext document, TDCParser.OpenCloseElementContext tdc) {
+    for (TDCParser.ElementContext child : document.element()) {
+      String name = childName(child);
+      if (name == null || child.openCloseElement() == tdc) {
+        continue;
+      }
+      // Where the tag starts: an <element> may begin with the blank before it.
+      org.antlr.v4.runtime.Token start =
+          ((org.antlr.v4.runtime.ParserRuleContext) childNode(child)).getStart();
+      int line = start.getLine();
+      int column = start.getCharPositionInLine();
+      if ("tdc".equals(name)) {
+        error("TDC270",
+            "the file holds more than one <tdc> — only one is read, and this one is discarded "
+                + "whole",
+            "Put it in a file of its own, or move its columns and lines into the other <tdc>.",
+            line, column);
+      } else {
+        error("TDC013",
+            "<" + name + "> stands outside <tdc>, where nothing reads it",
+            "A file holds one <tdc>, with everything inside it. Move <" + name + "> into it.",
+            line, column);
+      }
+    }
+  }
+
+  private static ParseTree childNode(TDCParser.ElementContext child) {
+    if (child.openCloseElement() != null) {
+      return child.openCloseElement();
+    }
+    if (child.selfClosingElement() != null) {
+      return child.selfClosingElement();
+    }
+    return child.dataElement() != null ? child.dataElement() : child.mapElement();
+  }
+
+  /** The tag a child is, or null for the blank between two tags. */
+  private static String childName(TDCParser.ElementContext child) {
+    ParseTree node = childNode(child);
+    if (node instanceof TDCParser.OpenCloseElementContext open) {
+      return open.name.getText();
+    }
+    if (node instanceof TDCParser.SelfClosingElementContext self) {
+      return self.name.getText();
+    }
+    return node == null ? null : node == child.dataElement() ? "data" : "map";
+  }
+
+  /** The words {@code uniq=} and a case's {@code anomaly=} are read by: any case, blanks around. */
+  private static boolean anyCaseBoolean(String raw) {
+    return isBooleanWord(raw.trim().toLowerCase(java.util.Locale.ROOT));
+  }
+
+  private static boolean isBooleanWord(String raw) {
+    return "true".equals(raw) || "false".equals(raw);
+  }
+
+  /**
+   * TDC289 when the attribute is written and its value is not one the run knows.
+   *
+   * <p>{@code uniq="yes"} used to pass {@code check} and do nothing: the run looks for {@code true},
+   * found another word and printed a column full of repeats, from a config that asked for none.
+   * {@code cycle="no"} was the mirror of it.
+   */
+  private boolean checkBooleanAttr(
+      List<TDCParser.AttrContext> attrs, String name, java.util.function.Predicate<String> known) {
+    String raw = attributes(attrs).get(name);
+    if (raw == null || known.test(raw)) {
+      return true;
+    }
+    int[] where = at(attrs, name, 0, 0);
+    error("TDC289", "\"" + name + "\" takes true or false, not \"" + raw.trim() + "\"",
+        BOOLEAN_HINTS.get(name), where[0], where[1]);
+    return false;
+  }
+
+  /**
+   * A compound whose drawn fields are all {@code type="text"} and that has no {@code parent=}: the
+   * one {@code uniq} the disk engine lays out from the lists alone, in memory that does not follow
+   * the row count. The router's own rule, read from the tags.
+   */
+  private boolean laidOutOnDisk(TDCParser.OpenCloseElementContext sequence) {
+    if (attributes(sequence.attr()).containsKey("parent")) {
+      return false;
+    }
+    boolean draws = false;
+    for (TDCParser.ElementContext child : sequence.content().element()) {
+      List<TDCParser.AttrContext> written =
+          child.openCloseElement() != null
+              ? child.openCloseElement().attr()
+              : child.selfClosingElement() != null ? child.selfClosingElement().attr() : null;
+      if (written == null) {
+        continue;
+      }
+      Map<String, String> attrs = attributes(written);
+      if (!attrs.containsKey("name") || !"text".equals(attrs.get("type"))) {
+        return false;
+      }
+      draws = true;
+    }
+    return draws;
+  }
+
+  /** Why the column is held, for the shape at hand — and the shape that is not. */
+  private static String whyHeld(boolean inPool, boolean onDisk) {
+    String measured = "About 250 bytes a value, measured; a compound measures higher.";
+    if (inPool) {
+      return "A pool is built in memory before the first row, and a uniq column in it is held "
+          + "whole. " + measured;
+    }
+    return onDisk
+        ? "The in-memory engine was asked for, and it holds the whole column. " + measured
+            + " Without mode= and engine= this compound is laid out on disk, in memory that does "
+            + "not follow the row count."
+        : "Never repeating a value means remembering every one taken, so this sequence runs in "
+            + "memory whatever mode= asks for. " + measured + " A compound whose fields are all "
+            + "type=\"text\" is the exception: it is laid out on disk.";
+  }
+
+  /**
+   * {@code base}, {@code trend}, {@code noise}, {@code period} and {@code amplitude} are numbers,
+   * the last two one per wave.
+   *
+   * <p>Read only where the series is drawn, so {@code base="x"} was a valid config that stopped the
+   * run with a sentence carrying no line. Blank is left alone: every one of them has a default, and
+   * the run reads an empty attribute as an absent one.
+   */
+  private void checkLevels(TDCParser.SelfClosingElementContext gen, Map<String, String> attrs) {
+    for (String name : List.of("base", "trend", "noise", "period", "amplitude")) {
+      String raw = attrs.getOrDefault(name, "");
+      if (raw.isBlank()) {
+        continue;
+      }
+      List<String> values =
+          "period".equals(name) || "amplitude".equals(name) ? waveEntries(raw) : List.of(raw);
+      boolean negative =
+          ("noise".equals(name) || "period".equals(name))
+              && values.stream().anyMatch(v -> asNumber(v) < 0);
+      if (allNumbers(values) && !negative) {
+        continue;
+      }
+      error("TDC090",
+          "invalid " + name + " \"" + raw + "\" — expected "
+              + (values.size() > 1 ? "numbers separated by commas" : "a number")
+              + (negative ? ", zero or more" : ""),
+          "", at(gen, name)[0], at(gen, name)[1]);
+    }
+  }
+
+  /**
+   * A template whose address reads another column — {@code common.vehicle.model.${{Brand}}} —
+   * anywhere but as a whole {@code <sequence>}.
+   *
+   * <p>It looks its pack up row by row, which only a whole sequence does. Anywhere else every
+   * engine stopped the run, from a config {@code check} had called valid.
+   */
+  private void checkRowAddressPlace(
+      TDCParser.SelfClosingElementContext gen, Map<String, String> attrs, String place) {
+    String where =
+        "branch".equals(place) && attrs.containsKey("if") ? "carry if=" : placeWhere(place);
+    error("TDC295",
+        "a template whose address holds ${{…}} picks its pack for each row, so it cannot " + where,
+        "part".equals(place) || "field".equals(place)
+            ? "Declare it as a <sequence> of its own and put it into the record where the record "
+                + "is printed: <data>${{Model}}</data>."
+            : "Declare it as a <sequence> of its own, above this one, and use it by name in a "
+                + "<case>: <case><data>${{Model}}</data></case>.",
+        at(gen, "value")[0], at(gen, "value")[1]);
+  }
+
+  /**
+   * The columns named inside an address: declared above, as a formula's are.
+   *
+   * <p>A name that is no column used to pass, and then the run looked for a pack called {@code
+   * common.vehicle.model.${{Brand}}}. A column declared below had two answers: the streaming engine
+   * found it and the in-memory one did not.
+   */
+  private void checkAddressNames(TDCParser.SelfClosingElementContext gen, String address) {
+    java.util.regex.Matcher m = INTERPOLATION.matcher(address);
+    while (m.find()) {
+      String name = m.group(1).split("\\|", -1)[0].trim();
+      if (name.isEmpty() || declaredOrder.contains(name) || Checks.isRowBuiltin(name)) {
+        continue;
+      }
+      errorNear("TDC240", "\"" + name + "\" in value= is not a sequence declared above this one",
+          declaredOrder.isEmpty()
+              ? "An address is looked up with the values of columns that already exist, so the "
+                  + "columns it reads have to come first."
+              : "Declared above: " + candidates(declaredOrder, 6) + ".",
+          at(gen, "value")[0], at(gen, "value")[1],
+          Diagnostic.closestMatch(name, declaredOrder));
+    }
+  }
+
+  /**
+   * {@code prev()} in a formula inside a {@code <pool>}.
+   *
+   * <p>It reads a column one row back, and a member of a pool is not a row: the pool is a table of
+   * its own, filled before the rows or inside one. The run said {@code add mode="sequential" to
+   * <env>} — to a config that had it, because no mode gives a member a row before it. Asked only
+   * where the mode IS sequential: without it the ordinary answer is already the right one, and one
+   * mistake is worth one message. Inside a branch or a record TDC295 has the whole story.
+   */
+  private void checkPrevInPool(
+      TDCParser.SelfClosingElementContext gen, Map<String, String> attrs, String type,
+      String place) {
+    if (!"formula".equals(type)
+        || !"sequence".equals(place)
+        || !sequentialMode
+        || exprScope == null
+        || !callsPrev(attrs.getOrDefault("expr", ""))) {
+      return;
+    }
+    error("TDC331",
+        "prev() cannot be read inside a <pool> — a member of a pool has no row before it",
+        "Compute the lookback in a <sequence> of <env>, outside the pool, where "
+            + "mode=\"sequential\" gives every row the one before it.",
+        at(gen, "expr")[0], at(gen, "expr")[1]);
+  }
+
+  /** Nothing goes inside an {@code <assert>}: the condition and the message are attributes. */
+  private void checkAssertBody(TDCParser.OpenCloseElementContext assertion) {
+    for (TDCParser.ElementContext child : assertion.content().element()) {
+      String name = childName(child);
+      if (name == null) {
+        continue;
+      }
+      error("TDC010", "unknown child of <assert>: \"<" + name + ">\"",
+          "<assert> holds nothing: its condition goes in that= or each=, its message in says=.",
+          child.getStart().getLine(), child.getStart().getCharPositionInLine());
+    }
+  }
+
+  /** What a walked name publishes about the walk: which element this is, first, last. */
+  private static List<String> positionNames(String eachName) {
+    return List.of(eachName + "._item", eachName + "._first", eachName + "._last");
+  }
+
+  /**
+   * The positions a condition on the walking tag itself may not read — unless a group around it
+   * walks the same name, whose positions are settled by then.
+   */
+  private static Set<String> ownPositions(String eachName, OutputScope outer) {
+    if (eachName.isEmpty()) {
+      return Set.of();
+    }
+    Set<String> own = new LinkedHashSet<>(positionNames(eachName));
+    own.removeAll(outer.names());
+    return own;
+  }
+
+  /**
+   * {@code Gender == 'Mal'} — TDC216 with the word in quotes, on either side.
+   *
+   * <p>Quotes settle that a word is meant and not a column, so nothing has to be declared or not:
+   * only the values are asked. They are compared as the operator compares them — {@code ==} reads
+   * {@code '01'} and {@code 1} as one number, {@code ===} does not. An empty pair of quotes asks
+   * whether the cell is blank, which {@code missing=} may make it.
+   */
+  private void checkQuotedValue(
+      io.github.nickliapin.tdc.expr.Expr.Binary binary, int line, int column) {
+    boolean nameFirst = binary.left() instanceof io.github.nickliapin.tdc.expr.Expr.Name;
+    var named = nameFirst ? binary.left() : binary.right();
+    var literal = nameFirst ? binary.right() : binary.left();
+    if (!(named instanceof io.github.nickliapin.tdc.expr.Expr.Name name)
+        || !(literal instanceof io.github.nickliapin.tdc.expr.Expr.Str text)
+        || text.value().isEmpty()) {
+      return;
+    }
+    List<String> values = finiteValues.get(name.value());
+    if (values == null) {
+      return;
+    }
+    boolean exact = binary.op().length() == 3;
+    String word = exact ? text.value() : MatchKey.of(text.value());
+    for (String value : values) {
+      if ((exact ? value : MatchKey.of(value)).equals(word)) {
+        return;
+      }
+    }
+    boolean never = "==".equals(binary.op()) || "===".equals(binary.op());
+    warnNear("TDC216",
+        "\"" + name.value() + "\" never produces \"" + text.value()
+            + "\", so this branch is taken on " + (never ? "no" : "every") + " row",
+        "\"" + name.value() + "\" produces: " + String.join(", ", values) + ".",
+        line, column, Diagnostic.closestMatch(text.value(), values));
+  }
+
+  /**
+   * The text of {@code 'North'} or {@code "North"} — null for a name, an empty pair of quotes or an
+   * escape.
+   */
+  private static String quotedText(String text) {
+    java.util.regex.Matcher m = QUOTED.matcher(text);
+    return !m.matches() ? null : m.group(1) != null ? m.group(1) : m.group(2);
+  }
+
+  // More rows than there are values, where nothing may come twice. Two constructs promise that and
+  // can be counted before the run: a list walked with cycle="false", and a <uniq> group. A count
+  // past what they hold stopped the run — after three rows of two hundred thousand, or before the
+  // first — from a config `check` had called valid. Both are asked here with the engine's own
+  // arithmetic, and only where the answer is certain: a file, a pack or a branch taken on some rows
+  // is left to the run.
+
+  /** TDC340: {@code order="sequential" cycle="false"} over fewer values than the column has rows. */
+  private void checkWalkIsLongEnough(TDCParser.OpenCloseElementContext sequence) {
+    // A parent or a condition gives the column some of the rows, and which ones is the run's to say.
+    if (attributes(sequence.attr()).containsKey("parent")) {
+      return;
+    }
+    List<GenNode> gens = new ArrayList<>();
+    drawnGens(sequence, gens);
+    for (GenNode gen : gens) {
+      if (attributes(gen.attrs()).containsKey("if")) {
+        return;
+      }
+    }
+    // The run's rows, or the members of the pool the sequence stands in.
+    boolean member = poolMemberNodes.contains(sequence);
+    long count = member ? poolMemberSize.getOrDefault(sequence, 0L) : rows;
+    for (GenNode gen : gens) {
+      Map<String, String> attrs = attributes(gen.attrs());
+      if (!"sequential".equals(attrs.get("order")) || !"false".equals(attrs.get("cycle"))) {
+        continue;
+      }
+      Long values = walkLength(attrs);
+      Integer each = perRow(attrs);
+      if (values == null || each == null || values >= count * each) {
+        continue;
+      }
+      long whole = values / each;
+      int[] where = at(gen.attrs(), "cycle", gen.line(), gen.column());
+      error("TDC340",
+          "cycle=\"false\" ends the walk after " + values + (values == 1 ? " value" : " values")
+              + ", so " + (member ? "member" : "row") + " " + (whole + 1) + " of " + count
+              + " has none",
+          "Ask for " + whole + " with count=, lengthen the "
+              + ("date".equals(attrs.get("type")) ? "range" : "list")
+              + ", or drop cycle=\"false\" and the walk starts again from the first value.",
+          where[0], where[1]);
+    }
+  }
+
+  /** Every {@code <gen>} a {@code <sequence>} draws with, a {@code <distinct>} looked through. */
+  private void drawnGens(TDCParser.OpenCloseElementContext holder, List<GenNode> out) {
+    for (TDCParser.ElementContext child : holder.content().element()) {
+      GenNode gen = genNodeOf(child);
+      TDCParser.OpenCloseElementContext inner = child.openCloseElement();
+      if (gen != null) {
+        out.add(gen);
+      } else if (inner != null && "distinct".equals(inner.name.getText())) {
+        drawnGens(inner, out);
+      }
+    }
+  }
+
+  /** The number of values the walk holds, or null where only the run can tell. */
+  private Long walkLength(Map<String, String> attrs) {
+    String type = attrs.get("type");
+    if ("text".equals(type)) {
+      String list = attrs.getOrDefault("value", "");
+      return list.isBlank() ? null : Long.valueOf(list.split(",", -1).length);
+    }
+    if (!"date".equals(type)) {
+      return null;
+    }
+    try {
+      return io.github.nickliapin.tdc.date.DateGen.dateAxis(
+              attrs, locale, System.currentTimeMillis())
+          .size();
+    } catch (RuntimeException e) {
+      return null; // a range that does not read is another check's to report
+    }
+  }
+
+  /** Values one row takes: {@code repeat=}, or one. Null when it is not one number. */
+  private static Integer perRow(Map<String, String> attrs) {
+    try {
+      Repeat.Spec repeat = Repeat.parse(attrs);
+      if (repeat == null) {
+        return 1;
+      }
+      return repeat.min() == repeat.max() && repeat.min() > 0 ? repeat.min() : null;
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
+  /**
+   * TDC341: a {@code <uniq>} group whose members cannot make {@code count} different rows between
+   * them.
+   */
+  private void checkUniqGroupsFit(
+      TDCParser.DocumentContext document, TDCParser.OpenCloseElementContext env) {
+    List<TDCParser.OpenCloseElementContext> groups = new ArrayList<>();
+    for (TDCParser.OpenCloseElementContext open : openChildren(env)) {
+      if ("uniq".equals(open.name.getText())) {
+        groups.add(open);
+      }
+    }
+    if (groups.isEmpty()) {
+      return;
+    }
+    io.github.nickliapin.tdc.model.Config config = ConfigBuilder.build(document);
+    for (TDCParser.OpenCloseElementContext group : groups) {
+      List<String> members = new ArrayList<>();
+      for (TDCParser.OpenCloseElementContext member : openChildren(group)) {
+        String name = attributes(member.attr()).getOrDefault("name", "");
+        if (isDeclarationTag(member.name.getText()) && !name.isEmpty()) {
+          members.add(name);
+        }
+      }
+      String message =
+          io.github.nickliapin.tdc.engine.MemoryEngine.uniqGroupShortfall(config, members, rows);
+      if (message != null) {
+        error("TDC341", message, "", line(group), column(group));
+      }
     }
   }
 

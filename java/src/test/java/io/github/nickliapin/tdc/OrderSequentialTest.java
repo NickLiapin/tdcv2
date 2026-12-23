@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.nickliapin.tdc.errors.TdcDiagnosticException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -48,9 +49,9 @@ class OrderSequentialTest {
   @Test
   @DisplayName("cycle=\"false\" reports how far the data went")
   void refusesToLoopWhenTold() {
-    IllegalStateException e =
+    TdcDiagnosticException e =
         assertThrows(
-            IllegalStateException.class,
+            TdcDiagnosticException.class,
             () ->
                 TDC.options()
                     .configString(
@@ -61,7 +62,9 @@ class OrderSequentialTest {
                     .build()
                     .toString());
     // The reference's wording, and its arithmetic: three values, and the fourth row is where it
-    // ran out.
-    assertTrue(e.getMessage().contains("only 3 values, so row 4 has none"), e.getMessage());
+    // runs out. `check` counts them, so the run never starts.
+    assertTrue(
+        e.getMessage().contains("ends the walk after 3 values, so row 4 of 5 has none"),
+        e.getMessage());
   }
 }

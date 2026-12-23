@@ -537,11 +537,32 @@ public final class Config {
     return engine;
   }
 
-  /** A copy pinned to one engine — what the library's {@code engine()} option sets. */
-  public Config withEngine(String newEngine) {
+  /**
+   * A copy that runs on what the caller asked for — the library's {@code engine()} and {@code
+   * mode()} options. Null and null leave the config's own choice standing.
+   *
+   * <p>The two replace each other rather than layering, because they answer the same question at
+   * different levels of detail: naming an engine says which one, naming a mode says what the run
+   * may cost. Keeping the file's {@code engine="2"} alongside a caller's {@code mode="disk"} would
+   * let the file win over the command line, because the router reads the engine first.
+   *
+   * <p>{@code mode="sequential"} stays, whatever the caller asks. It is not a cost but the order
+   * the rows are computed in, and a config whose {@code prev()} lost it was told to add the
+   * attribute it carries. Beside another engine the router names the two that contradict.
+   */
+  public Config withEngineSelection(String newEngine, String newMode) {
+    if (newEngine == null && (newMode == null || inOrder())) {
+      return this;
+    }
     return new Config(
-        count, seed, locale, inject, regexMaxLength, sequences, block, fixtures, mode, newEngine,
+        count, seed, locale, inject, regexMaxLength, sequences, block, fixtures,
+        newEngine == null ? newMode : inOrder() ? mode : null, newEngine,
         envUniqGroups, envDistinctGroups, pools, asserts);
+  }
+
+  /** Whether rows are computed one after another, so {@code prev()} has a row to read. */
+  public boolean inOrder() {
+    return mode != null && "sequential".equals(mode.trim());
   }
 
   /** A copy whose sequences are {@code newSequences} — a pool's members read as their own env. */

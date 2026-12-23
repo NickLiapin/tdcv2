@@ -32,10 +32,10 @@ import java.util.regex.Pattern;
 public final class ParamWidth {
 
   private static final Pattern SEQUENCE_BLOCK =
-      Pattern.compile("<sequence\\s+[^>]*name\\s*=\\s*\"([^\"]+)\"[^>]*>(.*?)</sequence>",
+      Pattern.compile("<sequence\\s+[^>]*name\\s*=\\s*([\"'])((?:(?!\\1).)+)\\1[^>]*>(.*?)</sequence>",
           Pattern.DOTALL);
   private static final Pattern GEN_TAG = Pattern.compile("<gen\\b([^>]*)/?>");
-  private static final Pattern ATTR = Pattern.compile("(\\w+)\\s*=\\s*\"([^\"]*)\"");
+  private static final Pattern ATTR = Pattern.compile("(\\w+)\\s*=\\s*([\"'])((?:(?!\\2).)*)\\2");
   private static final Pattern CONTAINER = Pattern.compile("<(compute|mix|switch|case)\\b");
   /** One class or escape repeated an exact number of times: {@code [0-9]{6}}, {@code \\d{4}}. */
   private static final Pattern FIXED_REGEX =
@@ -84,8 +84,8 @@ public final class ParamWidth {
     Map<String, Integer> out = new LinkedHashMap<>();
     Matcher block = SEQUENCE_BLOCK.matcher(body);
     while (block.find()) {
-      String name = block.group(1);
-      String inner = block.group(2);
+      String name = block.group(2);
+      String inner = block.group(3);
       Matcher gens = GEN_TAG.matcher(inner);
       if (!gens.find()) {
         continue;
@@ -99,7 +99,7 @@ public final class ParamWidth {
       Map<String, String> attrs = new LinkedHashMap<>();
       Matcher a = ATTR.matcher(genAttrs);
       while (a.find()) {
-        attrs.put(a.group(1), a.group(2));
+        attrs.put(a.group(1), a.group(3));
       }
       // A named <gen> is one field of a compound; repetition or formatting means the bare
       // width read below is no longer what the sequence produces.

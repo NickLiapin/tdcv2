@@ -2095,56 +2095,56 @@ public final class MemoryEngine {
    * never a guess: no config that could have worked is turned away.
    */
   public static void checkEnvUniqCapacity(Config config, int count) {
-    Map<String, Config.SequenceSpec> byName = new LinkedHashMap<>();
-    for (Config.SequenceSpec spec : config.sequences()) {
-      byName.put(spec.name(), spec);
-    }
-
     for (List<String> group : config.envUniqGroups()) {
-      List<Config.SequenceSpec> members = new ArrayList<>();
-      for (String name : group) {
-        Config.SequenceSpec spec = byName.get(name);
-        if (spec != null && Composed.isScalar(spec)) {
-          members.add(spec);
-        }
-      }
-      if (members.size() < 2) {
-        continue;
-      }
-      // A parent filter means fewer rows carry the tuple than `count`, and the exact number is not
-      // known until the parent is built.
-      boolean filtered = false;
-      for (Config.SequenceSpec spec : members) {
-        if (spec.parent() != null && !spec.parent().isEmpty()) {
-          filtered = true;
-          break;
-        }
-      }
-      if (filtered) {
-        continue;
-      }
-
-      double ceiling = 1;
-      for (Config.SequenceSpec spec : members) {
-        Long capacity = staticCapacity(spec);
-        if (capacity == null) {
-          ceiling = Double.POSITIVE_INFINITY;
-          break;
-        }
-        ceiling *= capacity;
-        if (ceiling >= count) {
-          break;
-        }
-      }
-
-      if (count > ceiling) {
-        throw new IllegalStateException(
-            uniqGroupMessage(String.join(" × ", group), count, (int) ceiling));
+      String message = uniqGroupShortfall(config, group, count);
+      if (message != null) {
+        throw new IllegalStateException(message);
       }
     }
   }
 
-  private static String uniqGroupMessage(String label, int need, int available) {
+  /**
+   * Why this {@code <uniq>} group cannot possibly cover {@code count} rows, or null when it may.
+   * {@code check} asks the same question (TDC341), so a run started from a config reaches it only
+   * with a count it was given later.
+   */
+  public static String uniqGroupShortfall(Config config, List<String> group, long count) {
+    Map<String, Config.SequenceSpec> byName = new LinkedHashMap<>();
+    for (Config.SequenceSpec spec : config.sequences()) {
+      byName.put(spec.name(), spec);
+    }
+    List<Config.SequenceSpec> members = new ArrayList<>();
+    for (String name : group) {
+      Config.SequenceSpec spec = byName.get(name);
+      if (spec == null || !Composed.isScalar(spec)) {
+        continue;
+      }
+      // A parent filter means fewer rows carry the tuple than `count`, and the exact number is not
+      // known until the parent is built.
+      if (spec.parent() != null && !spec.parent().isEmpty()) {
+        return null;
+      }
+      members.add(spec);
+    }
+    if (members.size() < 2) {
+      return null;
+    }
+
+    double ceiling = 1;
+    for (Config.SequenceSpec spec : members) {
+      Long capacity = staticCapacity(spec);
+      if (capacity == null) {
+        return null;
+      }
+      ceiling *= capacity;
+      if (ceiling >= count) {
+        return null;
+      }
+    }
+    return uniqGroupMessage(String.join(" × ", group), count, (long) ceiling);
+  }
+
+  private static String uniqGroupMessage(String label, long need, long available) {
     return "uniq: group \""
         + label
         + "\" cannot produce "

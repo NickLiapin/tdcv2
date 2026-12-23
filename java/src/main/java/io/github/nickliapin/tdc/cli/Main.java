@@ -52,8 +52,9 @@ public final class Main {
       Usage:
         tdcv2 <input.tdc> [options]       Generate data from a config
         tdcv2 init [--global]             Set up a config (asks where; --yes for defaults)
-        tdcv2 pack [list|add|remove <id>] Install / remove data packs (list with no args)
-        tdcv2 check <input.tdc>           Validate a config without generating anything
+        tdcv2 pack [list|add|remove <id>] Install / remove data packs (menu with no args)
+        tdcv2 check [--brief] <input.tdc> Validate a config without generating anything
+                                         (--brief: one line per diagnostic, no excerpt)
         tdcv2 format [-w] <file.tdc>      Pretty-print a config (-w writes it in place)
 
       Options:
@@ -86,8 +87,8 @@ public final class Main {
         -h, --help               Show this message
         -v, --version            Show version and exit
 
-      Data paths also come from tdcv2.config.json (nearest one up from the current
-      directory) and the global config — { "dataPaths": [...], "locale": ".." }.
+      Data paths also come from tdcv2.config.json (nearest one up from the .tdc file)
+      and ~/.config/tdcv2/config.json — { "dataPaths": [...], "locale": ".." }.
       Order of priority: --data-path > project config > global config > bundled packs.
 
       See https://github.com/NickLiapin/tdcv2 for the DSL reference.
@@ -193,10 +194,10 @@ public final class Main {
         }
         built.dataPaths(roots);
       }
-      Integer engine = options.engine() != null ? options.engine() : engineFor(options.mode());
-      if (engine != null) {
-        built.engine(engine);
+      if (options.engine() != null) {
+        built.engine(options.engine());
       }
+      built.mode(options.mode());
       data = built.build();
 
       int code = produce(data, options);
@@ -471,9 +472,22 @@ public final class Main {
       return 2;
     }
 
+    if (!java.nio.file.Files.exists(Path.of(files.get(0)))) {
+      System.err.print(missingConfigMessage(files.get(0)));
+      return 1;
+    }
+
     TDC data;
     try {
       data = new TDC(files.get(0));
+      // The one refusal that needs the engine to answer: a config that names an engine which
+      // cannot build it is not one the run accepts.
+      Diagnostic refusal = data.engineRefusal();
+      if (refusal != null) {
+        List<Diagnostic> all = new ArrayList<>(data.diagnostics());
+        all.add(refusal);
+        throw new TdcDiagnosticException(all, data.source());
+      }
     } catch (TdcDiagnosticException e) {
       report(e.diagnostics(), files.get(0), e.source(), brief);
       return 1;
@@ -514,6 +528,9 @@ public final class Main {
       } else if (arg.startsWith("-")) {
         fail("format: unknown option: " + arg, false);
         return 2;
+      } else if (!files.isEmpty()) {
+        fail("format: unexpected argument: " + arg, false);
+        return 2;
       } else {
         files.add(arg);
       }
@@ -525,6 +542,10 @@ public final class Main {
     }
 
     Path path = Path.of(files.get(0));
+    if (!java.nio.file.Files.exists(path)) {
+      System.err.print(missingConfigMessage(files.get(0)));
+      return 1;
+    }
     String source;
     try {
       source = java.nio.file.Files.readString(path);
@@ -568,11 +589,6 @@ public final class Main {
       return 1;
     }
     return 0;
-  }
-
-  /** {@code --mode memory} is the in-memory engine by name; {@code disk} is the default already. */
-  private static Integer engineFor(String mode) {
-    return "memory".equals(mode) ? Integer.valueOf(1) : null;
   }
 
   /** Diagnostics to stderr, so they stay out of a piped or redirected run's data. */

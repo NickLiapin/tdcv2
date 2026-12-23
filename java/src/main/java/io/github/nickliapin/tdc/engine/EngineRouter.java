@@ -48,6 +48,11 @@ public final class EngineRouter {
     }
   }
 
+  /** Whether {@code <env>} names an engine, by number or by {@code mode="stream"}. */
+  public static boolean forced(Config config) {
+    return trimToNull(config.engine()) != null || "stream".equals(trimToNull(config.mode()));
+  }
+
   /** How each engine is named next to its number. */
   public static String label(int engine) {
     return switch (engine) {

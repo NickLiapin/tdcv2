@@ -183,6 +183,7 @@ public final class TDC {
     private List<Path> dataPaths = List.of();
     private Path baseDir;
     private Integer engine;
+    private String mode;
     private io.github.nickliapin.tdc.engine.Progress onProgress;
     private java.util.function.Consumer<String> onNote;
 
@@ -268,6 +269,15 @@ public final class TDC {
      */
     public Options engine(int value) {
       this.engine = value;
+      return this;
+    }
+
+    /**
+     * {@code "memory"} or {@code "disk"} — what the run may cost, in place of the config's own
+     * {@code mode=} and {@code engine=}. An {@link #engine} named beside it wins.
+     */
+    public Options mode(String value) {
+      this.mode = value;
       return this;
     }
 
@@ -398,7 +408,8 @@ public final class TDC {
         ConfigBuilder.build(parsed.tree(), ProjectConfig.load(projectDir).locale())
             .override(options.count, options.seed, options.locale);
     Config chosen =
-        options.engine == null ? built : built.withEngine(String.valueOf(options.engine));
+        built.withEngineSelection(
+            options.engine == null ? null : String.valueOf(options.engine), options.mode);
 
     // Nothing named a seed, so one is invented — and USED, which is the whole point. Leaving it
     // empty would make every seedless run produce the same bytes while seedInfo() reported a random
@@ -836,6 +847,28 @@ public final class TDC {
    */
   public EngineRouter.Choice engineChoice() {
     return EngineRouter.explain(config, packs);
+  }
+
+  /**
+   * TDC342: the config names the streaming engine, and that engine cannot build one of its columns.
+   * Null when the run will not stop there.
+   *
+   * <p>{@code check} named engine 2 for such a config and called it valid, and the run then stopped
+   * with the builder's refusal. The columns are BUILT here to answer, not looked up in a list: a
+   * list would have to be kept in step with every refusal of the builder, and each one missing from
+   * it is a config called valid that does not run. Building costs what it costs the run, which for
+   * this engine is nothing that grows with the rows.
+   */
+  public Diagnostic engineRefusal() {
+    if (!EngineRouter.forced(config) || engine() != 2) {
+      return null;
+    }
+    try {
+      io.github.nickliapin.tdc.engine.StreamEngine.buildOnly(config, packs, nowMillis, baseDir);
+      return null;
+    } catch (io.github.nickliapin.tdc.engine.StreamEngine.Unsupported e) {
+      return Validator.namedEngineRefuses(TdcParserFacade.parse(source).tree(), e.getMessage());
+    }
   }
 
   /**

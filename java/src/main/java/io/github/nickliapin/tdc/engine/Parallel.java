@@ -590,12 +590,17 @@ public final class Parallel {
     Progress perWorker =
         (phase, done, total) -> {
           if (run.onProgress != null && "render".equals(phase)) {
-            run.rendered.set(slot, before[0] + done);
-            long sum = 0;
-            for (int k = 0; k < run.rendered.length(); k++) {
-              sum += run.rendered.get(k);
+            // One worker at a time, from its own rows to the report. Added up side by side, two
+            // workers could each take a sum and hand them over the other way round, and the
+            // watcher's number went down.
+            synchronized (run.rendered) {
+              run.rendered.set(slot, before[0] + done);
+              long sum = 0;
+              for (int k = 0; k < run.rendered.length(); k++) {
+                sum += run.rendered.get(k);
+              }
+              run.onProgress.report("render", (int) sum, run.count);
             }
-            run.onProgress.report("render", (int) sum, run.count);
           }
           if (supersededAt(run.failures, block[0])) {
             throw new SupersededByEarlierBlock();

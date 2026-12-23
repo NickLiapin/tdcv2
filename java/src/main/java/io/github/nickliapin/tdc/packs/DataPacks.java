@@ -777,7 +777,7 @@ public final class DataPacks {
    * parsing a pack body there would report a pack author's syntax error at the caller's line.
    */
   private static final java.util.regex.Pattern SEQUENCE_NAME =
-      java.util.regex.Pattern.compile("<sequence\\s+[^>]*name\\s*=\\s*\"([^\"]+)\"");
+      java.util.regex.Pattern.compile("<sequence\\s+[^>]*name\\s*=\\s*([\"'])((?:(?!\\1).)+)\\1");
 
   /**
    * The parameters a generator pack accepts, or {@code null} when it is not one.
@@ -804,7 +804,7 @@ public final class DataPacks {
     }
     java.util.regex.Matcher m = SEQUENCE_NAME.matcher(entry.generator());
     while (m.find()) {
-      names.add(m.group(1));
+      names.add(m.group(2));
     }
     return names;
   }

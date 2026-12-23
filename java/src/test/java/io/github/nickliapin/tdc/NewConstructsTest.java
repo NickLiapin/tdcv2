@@ -152,8 +152,14 @@ class NewConstructsTest {
     void runsOutLoudly() {
       // The message names a position in the WALK, not a row number that is really an element
       // index — that would send a reader to the wrong attribute.
-      String message =
-          refusal(walked("a,b,c,d,e", " repeat=\"2\" cycle=\"false\""), 5, "${{V}}", "memory");
+      //
+      // Under a parent, because how many rows it has is known only once it is drawn: without one
+      // `check` counts them and the run never starts (TDC340).
+      String under =
+          "<sequence name=\"P\"><gen type=\"text\" value=\"x\"/></sequence>"
+              + walked("a,b,c,d,e", " repeat=\"2\" cycle=\"false\"")
+                  .replace("name=\"V\"", "name=\"V\" parent=\"P.x\"");
+      String message = refusal(under, 5, "${{V}}", "memory");
       assertTrue(message.contains("row 3 runs out at element 2"), message);
     }
   }

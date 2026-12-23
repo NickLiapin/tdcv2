@@ -68,21 +68,20 @@ public final class ConfigBuilder {
 
     if (env != null) {
       for (TDCParser.ElementContext child : env.content().element()) {
-        // `<assert/>` is the one env child written self-closing, so it is read here rather than
-        // lost by the open/close walk below.
+        // Written `<assert …/>`, or `<assert …></assert>`, which used to be skipped in silence:
+        // the run printed rows its own assertion refused.
         TDCParser.SelfClosingElementContext self = child.selfClosingElement();
-        if (self != null) {
-          if (self.name.getText().equals("assert")) {
-            Map<String, String> a = attributes(self.attr());
-            asserts.add(
-                new Config.AssertSpec(
-                    a.getOrDefault("that", ""),
-                    a.getOrDefault("says", ""),
-                    a.getOrDefault("each", "")));
-          }
+        TDCParser.OpenCloseElementContext open = child.openCloseElement();
+        String tag = self != null ? self.name.getText() : open != null ? open.name.getText() : "";
+        if (tag.equals("assert")) {
+          Map<String, String> a = attributes(self != null ? self.attr() : open.attr());
+          asserts.add(
+              new Config.AssertSpec(
+                  a.getOrDefault("that", ""),
+                  a.getOrDefault("says", ""),
+                  a.getOrDefault("each", "")));
           continue;
         }
-        TDCParser.OpenCloseElementContext open = child.openCloseElement();
         if (open == null) {
           continue;
         }
