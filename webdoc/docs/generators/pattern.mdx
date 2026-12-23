@@ -59,8 +59,8 @@ single line with `points`, or a band with `upper` / `lower`:
 | `y_range`         | **Required.** `min..max` — what the drawing's canvas floor and ceiling become                                   |
 | `fit`             | `low..high` — where a drawing read from `src` lands ([below](#fit--where-a-drawing-from-a-file-lands))          |
 | `interp`          | `linear` (default) / `smooth` / `step` — how the line behaves between points                                    |
-| `spread`          | Randomize every row by ±N in `y_range` units (default `0` — an exact line)                                      |
-| `ink_threshold`   | `0..1` — how dark a PNG pixel must be to count as ink (default `0.5`)                                           |
+| `spread`          | Randomize every row by ±N in `y_range` units, never past its ends (default `0` — an exact line)                 |
+| `ink_threshold`   | Between `0` and `1` — how dark a PNG pixel must be to count as ink (default `0.5`)                              |
 | `decimals`        | Digits after the decimal point (default `0`)                                                                    |
 
 ## `src` — the picture is the config

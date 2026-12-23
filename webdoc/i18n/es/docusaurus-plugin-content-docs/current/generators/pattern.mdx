@@ -61,8 +61,8 @@ puntos en línea: una sola línea con `points`, o una banda con `upper` / `lower
 | `y_range`         | **Obligatorio.** `min..max` — en qué se convierten el piso y el techo del lienzo del dibujo                                           |
 | `fit`             | `bajo..alto` — dónde cae un dibujo leído de `src` ([abajo](#fit--dónde-cae-un-dibujo-venido-de-un-archivo))                           |
 | `interp`          | `linear` (por omisión) / `smooth` / `step` — el comportamiento de la línea entre puntos                                               |
-| `spread`          | Dispersa cada fila en ±N, en unidades de `y_range` (por omisión `0` — línea exacta)                                                   |
-| `ink_threshold`   | `0..1` — qué tan oscuro debe ser un píxel del PNG para contar como tinta (por omisión `0.5`)                                          |
+| `spread`          | Dispersa cada fila en ±N, en unidades de `y_range`, sin pasar de sus extremos (por omisión `0` — línea exacta)                        |
+| `ink_threshold`   | Entre `0` y `1` — qué tan oscuro debe ser un píxel del PNG para contar como tinta (por omisión `0.5`)                                 |
 | `decimals`        | Dígitos después del punto decimal (por omisión `0`)                                                                                   |
 
 ## `src` — la figura es el config
